@@ -13,6 +13,8 @@ import { tradeCurrency } from '@/lib/symbols';
 
 /** The drawing's span: 24 Nov to 23 Dec. */
 const DAYS = 30;
+/** The least a shaded part takes, as a share of the prices drawn. */
+const SHADED_ROOM = 0.05;
 
 const dayWords = (date: string) =>
   new Date(`${date}T00:00:00Z`).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', timeZone: 'UTC' });
@@ -71,7 +73,10 @@ export function AlertChart({ symbol, startName, startPrice, steps, level }: {
   const money = (price: number) => formatCurrency(price, tradeCurrency(symbol));
   const closes = read.points.map(({ value }) => value);
   const { levels, alerts, off, low, high } = alertLines({ closes, startName, startPrice, steps, level: level ?? null, money });
-  const marks = priceMarks(low, high);
+  // An alert on the outermost gridline would have no height to shade, so the scale leaves room past it.
+  const room = (high - low) * SHADED_ROOM;
+  const has = (side: 'above' | 'below') => alerts.some((alert) => alert.side === side);
+  const marks = priceMarks(low - (has('below') ? room : 0), high + (has('above') ? room : 0));
   const first = dayWords(read.points[0]!.date);
   const last = dayWords(read.points.at(-1)!.date);
   const fires = alerts.map(({ side, price }) => `from ${money(price)} ${side === 'above' ? 'up' : 'down'}`).join(' and ');
