@@ -15,9 +15,9 @@ import type { SoldShares } from '@/lib/true-return/sold-shares';
 import type { PortfolioHolding } from '@/types/scanner';
 
 const LOT_COLUMNS = 'id, symbol, currency, quantity, bought_on, cost, sold_on, proceeds, trade_number, fingerprint, piece, created_at';
-const LOG_COLUMNS = 'id, symbol, side, notional_value, quantity_delta, fill_price, cash_delta, status, source, created_at, undone_at, currency, traded_on';
-/** The sale's own fee, and the holding just before it (migration 149). */
-const BESIDE_COLUMNS = 'fee, previous_quantity, previous_average_buy_price, previous_brokerage_fee, previous_purchase_date';
+const LOG_COLUMNS = 'id, symbol, side, notional_value, quantity_delta, fill_price, cash_delta, status, source, created_at, undone_at, currency, traded_on, fee';
+/** The holding just before the sale (migration 149). */
+const BESIDE_COLUMNS = 'previous_quantity, previous_average_buy_price, previous_brokerage_fee, previous_purchase_date';
 type Stored = number | string | null;
 type LogRow = Omit<LocalTradeLog, 'notional_value' | 'quantity_delta' | 'fill_price' | 'cash_delta' | 'fee'> & Record<'notional_value' | 'quantity_delta' | 'fill_price' | 'cash_delta', number | string> & {
   fee?: Stored;
