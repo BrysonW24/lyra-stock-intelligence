@@ -29,7 +29,7 @@ const ideaState = (name: string, question: string, text: string, label: string, 
     const ask = page.getByRole('button', { name: /^(Open )?Ask Lyra$/ }).filter({ visible: true }).first();
     await started(ask);
     await ask.click();
-    const sheet = page.getByRole('dialog', { name: 'Lyra copilot chat' });
+    const sheet = page.getByRole('dialog', { name: 'Ask Lyra' });
     await sheet.getByLabel('Message to Lyra').fill(question);
     await sheet.getByLabel('Message to Lyra').press('Enter');
     await expect(sheet.getByRole('button', { name: label })).toBeVisible();
