@@ -196,7 +196,7 @@ describe('alerts for a book', () => {
     const list = screen.getByRole('dialog', { name: 'Alerts' });
     expect(list.textContent).toContain('For now, only a price level you set sends an alert.');
     const row = (name: string) => screen.getByRole('switch', { name }).closest('li')!.textContent;
-    expect(row('NVDA')).toBe('NVIDIA$140 level');
+    expect(row('NVDA')).toBe('NVIDIAUS$140 level');
     expect(row('AMD')).toBe('Advanced Micro DevicesNo level set');
   });
 

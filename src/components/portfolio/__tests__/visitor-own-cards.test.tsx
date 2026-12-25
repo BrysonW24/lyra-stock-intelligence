@@ -30,7 +30,7 @@ vi.mock('@/lib/request-quote', () => ({
 }));
 vi.mock('@/lib/request-holding-actions', () => ({
   holdingsKey: (held: Array<{ symbol: string }>) => held.map((h) => h.symbol).join(','),
-  requestHoldingActions: async () => ({}),
+  requestHoldingActions: async () => ({ 'QVA.AX': { dividends: [], splits: [], currency: 'AUD' } }),
 }));
 vi.mock('@/lib/request-portfolio-frame', () => ({
   requestPortfolioFrame: async () => ({ audPerUsd: 1.5, rateSession: null, indices: { USD: null, AUD: null } }),
