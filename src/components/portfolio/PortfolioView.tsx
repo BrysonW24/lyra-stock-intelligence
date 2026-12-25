@@ -740,7 +740,7 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
         symbol={fallHeld.symbol}
         now={nowOf(fallHeld.symbol)}
         currency={currencyOf(fallHeld)}
-        account={data.mode === 'supabase'}
+        account={salesKept}
         reason={planRead.state === 'ready' ? planRead.plans.get(fallHeld.symbol)?.reason : undefined}
         onBack={closeHolding}
       />
@@ -885,7 +885,7 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
             <div className="mt-1 min-h-10">{readingPrices}</div>
           </div>
         ) : (
-          <BookFigures holdings={holdings} worth={worth} days={days.map(({ figure }) => figure)} fx={data.fx ?? null} account={data.mode === 'supabase'} dividends={showDividends} />
+          <BookFigures holdings={holdings} worth={worth} days={days.map(({ figure }) => figure)} fx={data.fx ?? null} account={data.mode === 'supabase'} dividends={showDividends} sample={readOnly} />
         )}
         {pendingCosts.length > 0 && (
           <div className="mt-2 space-y-1 px-1 text-xs text-ink-2">
@@ -912,6 +912,7 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
           <AgainstIndexCard
             holdings={holdings}
             account={data.mode === 'supabase'}
+            salesKept={salesKept}
             period={period ?? firstSpan(holdings)}
             onPeriod={setPeriod}
             onOpen={phone ? (symbol) => openHolding(keyOf(holdings.find((holding) => holding.symbol === symbol)!)) : undefined}
@@ -919,7 +920,8 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
           />
           <FallCards
             holdings={holdings}
-            account={data.mode === 'supabase'}
+            // A visitor's limit stays on this device, as their holdings do.
+            account={salesKept}
             // A book in one currency is given in it, as its worth is.
             currency={worth.length === 1 ? worth[0]!.currency : baseCurrency === 'USD' ? 'USD' : 'AUD'}
             nowOf={nowOf}
