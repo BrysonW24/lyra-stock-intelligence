@@ -202,7 +202,7 @@ it('goes back for a stop with the order kept', async () => {
 });
 
 it('still shows the loss on an order the risk check stopped, with nothing to approve', async () => {
-  await openDraft({ ...proposal, status: 'blocked_by_risk', token: undefined, intent: { ...pending, status: 'blocked' }, report: { passed: false, blocking: [{ id: 'cash', label: 'Not enough cash', passed: false, severity: 'error' }], warnings: [] },
+  await openDraft({ ...proposal, status: 'blocked_by_risk', token: undefined, intent: { ...pending, status: 'blocked' }, report: { passed: false, requiresApproval: false, blocking: [{ id: 'cash', label: 'Not enough cash', passed: false, severity: 'error' }], warnings: [] },
     ifWrong: { stopPrice: 18, perShare: 2, loss: 6, currency: 'USD' } });
   expect(document.body.textContent).toContain('Lost if sold at your stop');
   expect(document.body.textContent).toContain('US$6.00');

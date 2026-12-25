@@ -75,7 +75,7 @@ export async function readGoalSales(today: string, readers: SalesReaders = READE
     const loggedFrom = `${addDays(since, -1) ?? since}T00:00:00Z`;
     const [lots, logs] = await Promise.all([
       fetchAllRows<Row & { created_at: string }>((from, to) => supabase.from('sold_lots').select(LOT_COLUMNS).eq('user_id', userId).eq('source', 'import').is('undone_at', null).gt('sold_on', since).order('id').range(from, to)),
-      fetchAllRows<LogRow>((from, to) => supabase.from('user_trade_logs').select(atAverage ? `${LOG_COLUMNS}, ${BESIDE_COLUMNS}` : LOG_COLUMNS).eq('user_id', userId).eq('status', 'applied').eq('side', 'sell').gte('created_at', loggedFrom).order('id').range(from, to)),
+      fetchAllRows<LogRow>((from, to) => supabase.from('user_trade_logs').select<string, LogRow>(atAverage ? `${LOG_COLUMNS}, ${BESIDE_COLUMNS}` : LOG_COLUMNS).eq('user_id', userId).eq('status', 'applied').eq('side', 'sell').gte('created_at', loggedFrom).order('id').range(from, to)),
     ]);
     if (!lots.complete || !logs.complete) return null;
     const kept: ReadLot[] = lots.rows.map((row) => ({ ...fromRow(row), savedAt: row.created_at }));

@@ -91,7 +91,7 @@ async function closesSince(client: SupabaseLike, first: string, last: string, sy
   if (!symbols.length || !named) return [];
   const until = new Date(Date.parse(last) + 1).toISOString();
   const bars = await every<{ symbol: string; candle_time: string; close: number | string | null; source: string | null }>(() =>
-    client.from('stock_candles').select('symbol,candle_time,close,source').eq('timeframe', '1h').in('symbol', symbols).gte('candle_time', new Date(Date.parse(first)).toISOString()).lt('candle_time', until).order('candle_time').order('symbol') as unknown as Page,
+    client.from('stock_candles').select('symbol,candle_time,close,source').eq('timeframe', '1h').in('symbol', symbols).gte('candle_time', new Date(Date.parse(first)).toISOString()).lt('candle_time', until).order('candle_time').order('symbol'),
   );
   const days = new Map<string, { symbol: string; on: string; close: number }>();
   for (const { symbol, candle_time, close, source } of bars) {

@@ -877,7 +877,7 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
         </>
       )}
       {/* A person who has sold everything still has their return, and can see and remove their saved sales. */}
-      {empty && !adding && !readOnly && <SoldEverything account={data.mode === 'supabase'} salesKept={salesKept} base={baseCurrency} />}
+      {empty && !adding && !readOnly && <SoldEverything account={data.mode === 'supabase'} salesKept={salesKept} base={baseCurrency ?? null} />}
       {/* What it is worth and the day's move lead the page; the gap to the index comes second, over its chart
           (review fix list, row 19). The order changed and nothing was added. */}
       {bookRead && !empty && !adding && !opened && !mineWaits && (
