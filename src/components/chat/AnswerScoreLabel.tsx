@@ -6,6 +6,8 @@ interface Answer {
   rows?: { score: number }[];
   chart?: { scores: number[] };
   facts?: { pulse: string };
+  /** One name with its evidence, which says whether it is a strong setup. */
+  idea?: { symbol: string };
   action?: { score?: number | null };
   actionStatus?: string;
 }
@@ -26,8 +28,8 @@ const SAYS_ONE = new RegExp(
   'i',
 );
 
-export function saysScore({ content, rows, chart, facts, action, actionStatus }: Answer): boolean {
-  if (rows?.length || chart || facts) return true;
+export function saysScore({ content, rows, chart, facts, idea, action, actionStatus }: Answer): boolean {
+  if (rows?.length || chart || facts || idea) return true;
   if (typeof action?.score === 'number' && actionStatus !== 'dismissed') return true;
   return SAYS_ONE.test(content);
 }
