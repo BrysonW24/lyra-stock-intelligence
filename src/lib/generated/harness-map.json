@@ -959,6 +959,7 @@
         "src/lib/looking-around.ts",
         "src/lib/looking-around-server.ts",
         "src/lib/price-range.ts",
+        "src/lib/alert-chart.ts",
         "src/lib/portfolio-map.ts",
         "src/lib/portfolio-look.ts",
         "src/lib/tree-map.ts",
