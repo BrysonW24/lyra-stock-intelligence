@@ -12,9 +12,9 @@
  */
 import largeList from '../../../content/large-us-companies.json';
 import { detectInjectionAttempt } from '@/lib/ai/guardrails/injection';
-import { fetchAllRows } from '@/lib/supabase/paging';
 import { describeMove } from '@/lib/world/compute';
 import { fetchDailyBars } from '@/lib/world/fetch';
+import { storedForMessages } from '@/lib/news/message-news';
 import { companyHeadlines, type Headline } from '@/lib/world/news';
 import { getSmallCapCompanies } from '@/lib/world-radar';
 
@@ -116,21 +116,11 @@ async function inBatches<T, R>(items: readonly T[], work: (item: T) => Promise<R
 /* eslint-disable @typescript-eslint/no-explicit-any -- the Supabase client's builder types are not exported usefully */
 type Db = { from: (table: string) => any };
 
-/** Every stored headline of the last 24 hours, newest first; null when any page of them could not be read. */
+/** Stored headlines of the last 24 hours that name one of the messages' own companies, newest first; null when the read failed. */
 async function storedHeadlines(db: Db, nowMs: number): Promise<Headline[] | null> {
   try {
-    const { rows, complete } = await fetchAllRows<any>((from, to) =>
-      db
-        .from('news_items')
-        .select('headline, title, source, url, published_at')
-        .gte('published_at', new Date(nowMs - DAY_MS).toISOString())
-        .lte('published_at', new Date(nowMs).toISOString())
-        .order('published_at', { ascending: false })
-        .order('id')
-        .range(from, to),
-    );
-    if (!complete) return null;
-    return rows
+    const data = await storedForMessages<any>(db, 'headline, title, source, url, published_at', new Date(nowMs - DAY_MS).toISOString(), new Date(nowMs).toISOString());
+    return data && data
       .map((r) => ({ headline: String(r.headline ?? r.title ?? ''), source: String(r.source ?? ''), url: String(r.url ?? ''), at: String(r.published_at) }))
       .filter((h) => h.headline && /^https?:\/\//.test(h.url));
   } catch {
@@ -168,7 +158,7 @@ async function group(companies: Company[], stored: Headline[] | null, options: C
     const kept = stored ? find(stored) : null;
     if (kept) return { ...mover, newsRead: true, headline: kept };
     const live = await news(mover.symbol, now);
-    // The stored news covers the scanned names only, so for the rest a failed read is not a quiet day.
+    // The stored news covers the messages' own companies only, so for the rest a failed read is not a quiet day.
     return { ...mover, newsRead: live !== null, headline: live ? find(live) : null };
   });
   return { status: 'ok', session, movers, read: compared.length, of: companies.length };

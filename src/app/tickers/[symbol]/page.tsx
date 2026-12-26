@@ -30,6 +30,7 @@ import { TwinCaptureBeacon } from '@/components/twin/TwinCaptureBeacon';
 import { getDashboardData } from '@/lib/data';
 import type { DailyPriceSeries } from '@/lib/live-signals';
 import { getIntelligenceLive } from '@/lib/intelligence-live';
+import { readCompanyNews, withCompanyNews } from '@/lib/news/company-news';
 import { tradingCurrency } from '@/lib/fx';
 import { getAccountLimits } from '@/lib/next-reader';
 import { isRetired } from '@/lib/retired-symbols';
@@ -57,9 +58,10 @@ export default async function TickerPage({ params, searchParams }: TickerPagePro
   if (view === 'setup') redirect(`/tickers/${encodeURIComponent(decodeURIComponent(symbol))}/more?view=setup`);
   // The engine's own year of daily closes for this name, from the same read that scores it: the price card's last month.
   const history: { series?: DailyPriceSeries } = {};
-  const [data, intel] = await Promise.all([
+  const [data, intel, companyNews] = await Promise.all([
     getDashboardData({ symbol: symbol.toUpperCase(), receive: (series) => { history.series = series; } }),
     getIntelligenceLive().catch(() => null),
+    readCompanyNews(symbol.toUpperCase()),
   ]);
   const signal = data.signals.find((candidate) => candidate.symbol.toLowerCase() === symbol.toLowerCase());
 
@@ -221,8 +223,8 @@ export default async function TickerPage({ params, searchParams }: TickerPagePro
             ) : undefined
           }
           intel={{
-            news: intel?.feed ?? [],
-            newsSource: intel?.source ?? 'unavailable',
+            // A sample row or a copy with no account is not a real name's read, so it takes the shared feed alone.
+            ...withCompanyNews(signal.symbol, intel, data.mode === 'supabase' && signal.sample !== true ? companyNews : null),
             pageMode: data.mode,
           }}
         />

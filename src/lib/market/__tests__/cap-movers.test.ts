@@ -8,13 +8,13 @@ const thu = Date.parse('2026-12-17T21:00:00Z') / 1000;
 const fri = Date.parse('2026-12-18T21:00:00Z') / 1000;
 const bars = (from: number, to: number, days = [thu, fri]) => ({ closes: [from, to], times: days, timezone: 'America/New_York', period: null });
 
-/** A database holding the given headlines; `newsError` fails the headline read. */
+/** A database holding the given headlines, each tagged to one of the messages' companies; `newsError` fails the headline read. */
 function db(headlines: unknown[], newsError = false) {
   return {
     from() {
       const chain: Record<string, unknown> = {};
       for (const name of ['select', 'order', 'gte', 'lte']) chain[name] = () => chain;
-      chain.range = async () => (newsError ? { data: null, error: { message: 'x' } } : { data: headlines, error: null });
+      chain.range = async () => (newsError ? { data: null, error: { message: 'x' } } : { data: headlines.map((row) => ({ ticker: 'NVDA', ...(row as object) })), error: null });
       return chain;
     },
   };
@@ -63,7 +63,7 @@ describe('capMovers', () => {
   it('finds the story behind a move among a day of news on 650 companies, however early it was', async () => {
     // Two stories a company: 1,300 rows, more than one answer holds. The one that matters is the oldest.
     const busy = Array.from({ length: 1300 }, (_, i) => ({ id: `n${i}`, headline: `Company N${i % 650} opens an office`, source: 'Wire', url: `https://x.test/${i}`, published_at: new Date(now - (i + 1) * 60_000).toISOString() }));
-    const { large } = await run(fakeSupabase({ news_items: [...busy, { id: 'old', ...stored[0]!, published_at: '2026-12-18T00:30:00Z' }] }) as never);
+    const { large } = await run(fakeSupabase({ news_items: [...busy, { id: 'old', ...stored[0]!, published_at: '2026-12-18T00:30:00Z' }], ticker_news_map: [{ id: 't', ticker: 'NVDA', headline: stored[0]!.headline, source: stored[0]!.source, published_at: '2026-12-18T00:30:00Z' }] }) as never);
     expect(large.status === 'ok' && large.movers.find((m) => m.symbol === 'NVDA')!.headline?.url).toBe('https://x.test/a');
   });
 
