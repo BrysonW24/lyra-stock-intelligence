@@ -20,6 +20,13 @@ export function byYear(items: readonly NewItem[]): { year: string; items: NewIte
 const joined = (kinds: readonly string[]) => [kinds.slice(0, -1).join(', '), kinds.at(-1)].filter(Boolean).join(' and ');
 const listed = (kinds: readonly string[]) => joined(kinds).replace(/^./, (c) => c.toUpperCase());
 
+/** Why the list has the deals and funding it has, or none. */
+const FILINGS_SAID = {
+  read: 'Deals and funding are from SEC filings in the last 30 days only.',
+  unread: 'Deals and funding are missing here: Lyra has no list of its SEC filings to hand.',
+  never: "Lyra does not read this company's filings for deals or funding.",
+};
+
 /** What did not load, and Try again, which asks for the whole page again, so the page needs it once. */
 function Trouble({ headline, line, again = true }: { headline: string; line: string; again?: boolean }) {
   return (
@@ -36,7 +43,7 @@ function Trouble({ headline, line, again = true }: { headline: string; line: str
  * While the results are still being read (`waiting`) the other rows are here to use. A kind that did not load is named, with
  * Try again, and results kept from before are shown with the day they were read.
  */
-export function EventList({ symbol, items, failed, old: oldKinds = [], cut, resultsReadAt, resultsOld, waiting = false }: EventsRead & { symbol: string; waiting?: boolean }) {
+export function EventList({ symbol, items, failed, old: oldKinds = [], cut, filings, resultsReadAt, resultsOld, waiting = false }: EventsRead & { symbol: string; waiting?: boolean }) {
   const sources = sourcesOf(items);
   const missing = waiting ? failed.filter((kind) => kind !== 'results') : failed;
   const old = !waiting && resultsOld && resultsReadAt ? `The results here were read on ${dayWords(localDayIso(new Date(resultsReadAt)))}.` : null;
@@ -65,6 +72,7 @@ export function EventList({ symbol, items, failed, old: oldKinds = [], cut, resu
       {onlyResults ? trouble : null}
       {old && missing.length === 0 ? <Trouble headline="The newest results did not load." line={old} again={!oldDay} /> : null}
       {old && missing.length > 0 ? <p className="px-[4px] text-xs text-ink-3">{old}</p> : null}
+      <p className="px-[4px] text-xs text-ink-3">{FILINGS_SAID[filings ?? 'never']}</p>
       {cut ? <p className="px-[4px] text-xs text-ink-3">Only the newest of each kind are listed.</p> : null}
       <SourceLine source={sources.length > 0 ? sources.join(' · ') : undefined} />
     </>
