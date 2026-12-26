@@ -481,3 +481,58 @@ describe('the panel on a laptop', () => {
     window.removeEventListener(OPEN_LAUNCHER_EVENT, opened);
   });
 });
+
+describe('with a phone\'s keyboard up', () => {
+  it('leaves the box alone at the foot, brings the end of the answer above it, and puts the rest back after', async () => {
+    const view = Object.assign(new EventTarget(), { height: window.innerHeight, offsetTop: 0, scale: 1 });
+    vi.stubGlobal('visualViewport', view);
+    await chatted('How is NVDA?', 'NVDA scores 61.');
+    const fold = screen.getByText('How it works').closest('details')!;
+    expect(fold.hidden).toBe(false);
+    const at = (element: Element, top: number, bottom: number) => { element.getBoundingClientRect = () => ({ top, bottom }) as DOMRect; };
+    let end = 400;
+    const place = () => at(document.querySelector('[data-answer]')!, end - 300, end);
+    const moved = vi.fn((_x: number, by: number) => { end -= by; place(); });
+    vi.stubGlobal('scrollBy', moved);
+    const cover = async (px: number, top: number) => {
+      at(fold.parentElement!, top, top + 68);
+      await act(async () => {
+        view.height = window.innerHeight - px;
+        view.dispatchEvent(new Event('resize'));
+        await new Promise((done) => requestAnimationFrame(done));
+      });
+    };
+    place();
+    act(() => box().focus());
+    await cover(200, 300);
+    expect(fold.hidden).toBe(true);
+    expect(moved.mock.calls).toEqual([[0, 108]]);
+    // It opens in two steps, then is a little smaller: only growing brings the answer up again.
+    await cover(300, 200);
+    expect(moved.mock.calls).toEqual([[0, 108], [0, 100]]);
+    end = 500;
+    place();
+    await cover(280, 220);
+    expect(moved).toHaveBeenCalledTimes(2);
+    await cover(0, 500);
+    // Safari opens it with its view slid down, then slides back as the reader scrolls up: the keyboard has not grown.
+    end = 400;
+    place();
+    view.offsetTop = 200;
+    await cover(300, 300);
+    expect(fold.hidden).toBe(true);
+    expect(moved).toHaveBeenCalledTimes(3);
+    end = 700;
+    place();
+    // Slid as far as the keyboard is tall, nothing of the page is covered, and the keyboard is still open.
+    for (const slid of [300, 0]) {
+      view.offsetTop = slid;
+      await cover(300, 200);
+      expect(fold.hidden).toBe(true);
+      expect(moved).toHaveBeenCalledTimes(3);
+    }
+    await cover(0, 500);
+    expect(fold.hidden).toBe(false);
+    expect(moved).toHaveBeenCalledTimes(3);
+  });
+});
