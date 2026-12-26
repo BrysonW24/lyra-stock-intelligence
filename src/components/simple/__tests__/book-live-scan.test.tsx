@@ -57,7 +57,7 @@ describe('Your book, from the stored scan to the card', () => {
     const data = await getDashboardData();
     expect(data.signals.map((signal) => signal.priceChange1d.toFixed(2))).toEqual(['2.00', '2.00']);
     const { container } = render(<SimpleBook data={data} market={market} />);
-    await waitFor(() => expect(container.textContent).toMatch(/\+2\.0%\+\$\d+/));
+    await waitFor(() => expect(container.textContent).toMatch(/\+2\.0%\+US\$\d+/));
     expect(container.textContent).not.toMatch(/not known|no (price )?move/i);
   });
 

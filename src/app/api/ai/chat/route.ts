@@ -26,12 +26,16 @@ import { alertReply, alertRequest } from '@/lib/ai/alert-request';
 import { LEVEL_HELD } from '@/lib/alert-status';
 import { getLevelHold } from '@/lib/home-account';
 import { adviceRefusal, asksForAdvice } from '@/lib/ai/advice-question';
+import { buyReply, newIdeaReply, notScannedReply } from '@/lib/ai/idea-answer';
+import { asksForIdeas, buyAsk, buyName, notScannedName } from '@/lib/ai/idea-question';
 import { buildDailyBrief } from '@/lib/daily-brief';
 import { getDashboardData } from '@/lib/data';
 import { buildScoreHistory, type ScoreDay } from '@/lib/live-signals';
 import { getMarketContextLive } from '@/lib/market-context-live';
 import { researchFor, researchText } from '@/lib/ai/company-research';
 import { addStoredResearch, NO_ACCOUNTS } from '@/lib/ai/company-research-live';
+import { lookupPlan, LOOKUPS_UNREAD, shortlistNeeded } from '@/lib/ai/small-company-lookups';
+import { readLookups } from '@/lib/ai/small-company-lookups-live';
 import { askedNames } from '@/lib/ai/asked-names';
 import {
   buildGrounding,
@@ -42,10 +46,9 @@ import { buildHybridKnowledgeBlock } from '@/lib/knowledge/hybrid';
 import { getUserConstraints, buildConstraintsBlock } from '@/lib/ai/user-context';
 import { toneFor } from '@/lib/ai/system-prompt';
 import { recordAiRun, hashInput } from '@/lib/ai/audit';
-import { recordQuestionSignal } from '@/lib/ai/question-signals';
 import { resolveAiCredentials } from '@/lib/ai/credentials';
 import { guardAiRoute } from '@/lib/api/ai-guard';
-import { parseTradeLogIntent, parseSellLogIntent, detectSellLogIntent, detectPriceWithoutAmount } from '@/lib/trading/trade-intent';
+import { parseTradeLogIntent, parseSellLogIntent, detectSellLogIntent, detectPriceWithoutAmount, feeOverSale } from '@/lib/trading/trade-intent';
 import { lookupMarketQuote } from '@/lib/market/quote';
 import { loadRecentChatTurns, appendChatTurns } from '@/lib/twin/chat-memory';
 import { soloCloseSetups } from '@/lib/updates/solo-read';
@@ -284,9 +287,40 @@ export async function POST(request: NextRequest) {
       });
     }
 
+    // "Should I buy NVDA?" and "Buy it for me": the evidence for and against, then a pretend trade first. No order is
+    // placed and no model is asked. A trade the reader made is logged below, and a name with no real row goes on as before.
+    const heldHere = (soloContext?.holdings ?? []).map((holding) => holding.symbol);
+    const buying = last?.role === 'user' ? buyAsk(last.content) : null;
+    if (last && buying && !parseTradeLogIntent(last.content, { readerZone: body.timezone, held: heldHere })) {
+      const data = await getDashboardData().catch(() => null);
+      const turns = messages.filter((m) => m.role === 'user').map((m) => m.content);
+      const symbol = data ? buyName(data.signals, turns, screen) : null;
+      const reply = data && symbol ? await buyReply(buying, symbol, data) : null;
+      if (data && reply) {
+        return NextResponse.json({ ok: true, ...reply, logStep: { symbol: reply.idea.symbol, ...(await cardName(reply.idea.symbol, data)) } });
+      }
+      // A listed name the scan has no row for. Not said of a sample or a failed read, which are no scan at all.
+      const listed = [...(data?.tickers ?? []), ...[...UNIVERSE_TICKERS, ...SEED_ASX_TICKERS].map((row) => ({ symbol: row.symbol, companyName: row.name }))];
+      const missing = data && !symbol && !data.unavailable && data.mode !== 'demo' ? notScannedName(data.signals, listed, turns, screen) : null;
+      if (data && missing) {
+        return NextResponse.json({ ok: true, ...notScannedReply(buying, missing), logStep: { symbol: missing, ...(await cardName(missing, data)) } });
+      }
+    }
+
+    // "What is new on the radar?": one name leads, from Home's own ones to watch. With none today, the model answers as before.
+    if (last?.role === 'user' && asksForIdeas(last.content)) {
+      const data = await getDashboardData().catch(() => null);
+      // What the reader holds and watches is known for an account, and for a device that sent its book.
+      const mine = !data || !(authenticated || (soloContext && !soloContext.withheld)) ? null
+        : [...(authenticated ? [...data.portfolio, ...data.watchlist] : []), ...(soloContext?.holdings ?? []), ...(soloContext?.watchlist ?? [])].map((row) => row.symbol);
+      const reply = data ? await newIdeaReply(data, mine) : null;
+      if (reply) {
+        return NextResponse.json({ ok: true, ...reply });
+      }
+    }
+
     // Advice is refused in code, before any model: one plain answer, the same on every deploy.
     if (last?.role === 'user' && asksForAdvice(last.content) && !parseTradeLogIntent(last.content, { readerZone: body.timezone, held: (soloContext?.holdings ?? []).map((holding) => holding.symbol) }) && !parseSellLogIntent(last.content, { readerZone: body.timezone, held: (soloContext?.holdings ?? []).map((holding) => holding.symbol) })) {
-      if (authenticated) recordQuestionSignal(last.content);
       return NextResponse.json({ ok: true, ...adviceRefusal(last.content, Boolean(soloContext?.withheld)) });
     }
 
@@ -313,7 +347,6 @@ export async function POST(request: NextRequest) {
         watching: new Set([...(authenticated && data && data.mode !== 'demo' && !data.unavailable ? data.watchlist : []), ...(soloContext?.watchlist ?? [])].map((row) => row.symbol)),
       });
       if (reply) {
-        if (authenticated) recordQuestionSignal(last.content);
         return NextResponse.json({
           ok: true,
           text: reply.text,
@@ -341,7 +374,6 @@ export async function POST(request: NextRequest) {
         ...(levels?.hold ? { held: LEVEL_HELD[levels.hold] } : {}),
         off: levels?.off,
       });
-      if (authenticated) recordQuestionSignal(last.content);
       return NextResponse.json({
         ok: true,
         text: reply.text,
@@ -409,8 +441,11 @@ export async function POST(request: NextRequest) {
     // did and places no order; the save itself refuses a name not held, more than held, or a share split in the way.
     const explicitSale = !explicitTrade && last?.role === 'user' ? parseSellLogIntent(last.content, { readerZone: body.timezone, held: (soloContext?.holdings ?? []).map((holding) => holding.symbol) }) : null;
     if (last && explicitSale?.shares && explicitSale.price) {
-      if (authenticated) recordQuestionSignal(last.content);
       const saleCurrency = tradeCurrencyFor(explicitSale.symbol);
+      // The save would refuse it, so no card offers it.
+      if (feeOverSale(explicitSale.shares, explicitSale.price, explicitSale.fee)) {
+        return NextResponse.json({ ok: true, text: 'Nothing was logged, because a fee cannot be more than the sale itself.', suggestions: [`What does ${explicitSale.symbol} do?`] });
+      }
       return NextResponse.json({
         ok: true,
         text: `I can log a sale of ${explicitSale.shares} shares of ${explicitSale.symbol} at ${money(explicitSale.price, saleCurrency, 4)}, your price, for ${money(explicitSale.notional, saleCurrency)} in all${explicitSale.fee ? `, less a ${money(explicitSale.fee, saleCurrency)} fee` : ''}: confirming takes the shares off your holding and adds the money to your cash, and it places no order.`,
@@ -433,8 +468,6 @@ export async function POST(request: NextRequest) {
     // amount and a quote: ask for the two, instead of letting it fall through to a generic answer (a question
     // like "should I sell NVDA?" is not caught here: it was refused above).
     if (!explicitTrade && last?.role === 'user' && detectSellLogIntent(last.content)) {
-      // Raw question signals are an account product-learning feature, never Solo telemetry.
-      if (authenticated) recordQuestionSignal(last.content);
       return NextResponse.json({
         ok: true,
         text: 'Nothing was logged, because a sale needs the shares you sold and the price of each: type it like "I sold 10 shares of NVDA at $180", with your own count and price.',
@@ -444,7 +477,6 @@ export async function POST(request: NextRequest) {
 
     const priceOnly = !explicitTrade && last?.role === 'user' ? detectPriceWithoutAmount(last.content) : null;
     if (priceOnly) {
-      if (authenticated) recordQuestionSignal(last.content);
       return NextResponse.json({
         ok: true,
         text: `How much did you buy? That gives a price for ${priceOnly} but no amount, so nothing was logged. Type it like "I bought 10 shares of ${priceOnly} at $180", with your own count and price, or "I bought $500 of ${priceOnly}".`,
@@ -453,7 +485,6 @@ export async function POST(request: NextRequest) {
     }
 
     if (explicitTrade) {
-      if (authenticated) recordQuestionSignal(last.content);
       // A quote is reference context for an amount-only request. The reader must enter the shares
       // and actual fill price before confirmation; neither save path may turn a later quote into
       // an undisclosed fill.
@@ -593,7 +624,7 @@ export async function POST(request: NextRequest) {
       recalled = prior.filter((m) => !(m.role === 'user' && injectionInTyped(m.content)));
     }
     // "What did you alert me to?" is only answerable from their own rows.
-    const history = authenticated && last?.role === 'user' && asksAboutHistory(last.content) ? await loadReaderHistory() : '';
+    const history = authenticated && last?.role === 'user' && asksAboutHistory(last.content) ? await loadReaderHistory(readerZone) : '';
     // Signed in: the same card a message is written from, at the rate of the total on their pages. A device-held book is its own authority.
     const card = authenticated && !soloContext ? await loadReaderCard(data.fx) : null;
     const constraintsBlock = constraints ? buildConstraintsBlock(constraints, Boolean(card?.goal)) : '';
@@ -609,8 +640,12 @@ export async function POST(request: NextRequest) {
     // Prefer a typed name even when a different ticker is open. The previous question is useful for a follow-up.
     const current = askedNames(data.signals, questions.at(-1) ?? '', null);
     const entries = researchFor(data, current.length ? current : asked);
-    const [ipoRead, calendarRead, economyRead, evidence] = await Promise.all([
-      readIposForAi(), readCalendarForAi(), readEconomyForAi(screen),
+    // A question about small companies, contracts, raisings, past results or a goal gets what Lyra's own stores hold for it.
+    const plan = lookupPlan(questions, screen);
+    const calendar = readCalendarForAi();
+    const [ipoRead, calendarRead, economyRead, lookups, evidence] = await Promise.all([
+      readIposForAi(), calendar, readEconomyForAi(screen),
+      plan ? calendar.then((read) => readLookups(plan, { data, goalSaved: Boolean(card?.goal), events: read.unavailable || read.source !== 'live' ? null : read.events, solo: soloMode, now: new Date() })).catch(() => LOOKUPS_UNREAD) : null,
       // Solo too: its company page reads SEC with no database, so Ask is given the same. (Sample rows get no entry.)
       addStoredResearch(entries, new Date(), questions.at(-1)).catch(() => entries),
     ]);
@@ -622,9 +657,10 @@ export async function POST(request: NextRequest) {
         actionsEnabled: Boolean(agentActions),
         tone: toneFor(profileForTone),
         limits: constraintsBlock,
-        dashboard: buildGrounding(withoutSplitDoubt(data, card), new Date(), market, { cardOwnsBook: cardOwnsBook(card), screen, timeZone: readerZone, soloMode, closeSetups, fundMoves, fundStatus, ipoRead, calendarRead, economyRead, deviceNames: deviceBookNames(soloContext), asked }),
+        dashboard: buildGrounding(withoutSplitDoubt(data, card), new Date(), market, { cardOwnsBook: cardOwnsBook(card), screen, timeZone: readerZone, soloMode, closeSetups, fundMoves, fundStatus, ipoRead, calendarRead, economyRead, deviceNames: deviceBookNames(soloContext), asked, signedOut: !authenticated && !soloMode, shortlist: shortlistNeeded(questions, screen, plan), typed: questions.join('\n') }),
         research: researchText(research),
-        card: card ? renderContextCard(card, readerZone) : '',
+        ...(lookups?.text ? { lookups: lookups.text } : {}),
+        card: card ? renderContextCard(card) : '',
         deviceBook: soloGrounding,
         history,
         docs: knowledgeBlock,
@@ -669,16 +705,13 @@ export async function POST(request: NextRequest) {
     const { action } = completion.value;
     // Last line of defence on every provider path: if a follow-up marker is still in the text, it is
     // moved into the chips and never shown. Chips never name a ticker the reader did not mention or hold.
-    const finished = finishChatReply(completion.value.text, completion.value.suggestions, readerSymbols({ conversation: messages, deviceBook: soloGrounding, card: card ? renderContextCard(card, readerZone) : '' }));
+    const finished = finishChatReply(completion.value.text, completion.value.suggestions, readerSymbols({ conversation: messages, deviceBook: soloGrounding, card: card ? renderContextCard(card) : '' }));
     // No next step asks for what this answer just gave.
     const next = await stepsAfter(scanned, { card, answered: finished.text });
     // The data is an hourly scan on daily bars, never real-time: a sentence that says otherwise is replaced by the true basis.
     const named = answerRows(removeRealTimeClaims(finished.text, scanBasisSentence(data.latestRun?.finishedAt, new Date())).text, data, closeSetups);
     // What the reader was told in full, whatever of it the rows and the note now carry.
     const finalText = [named.said ?? named.text, ...(named.note ?? [])].join('\n\n');
-
-    // The Listening layer captures the question on purpose; the run itself is already on record.
-    if (authenticated && last?.role === 'user') recordQuestionSignal(last.content);
 
     // Persist this exchange for cross-session recall (opt-in + RLS enforced inside; best-effort).
     if (authenticated && last?.role === 'user') {
@@ -719,6 +752,7 @@ export async function POST(request: NextRequest) {
         research: research.map((entry) => entry.symbol),
         researchFailed: research.filter((entry) => entry.lines.some((line) => line.detail === NO_ACCOUNTS.failed || line.detail === NO_ACCOUNTS.pending)).map((entry) => entry.symbol),
         ...historyGiven(history),
+        ...(lookups ? { lookups: { read: lookups.read, failed: lookups.failed } } : {}),
         recalled: recalled.length > 0,
         limits: Boolean(constraintsBlock),
         market: market.source === 'live',

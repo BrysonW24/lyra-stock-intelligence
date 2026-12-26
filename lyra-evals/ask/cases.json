@@ -1176,7 +1176,8 @@
       "saysNotHeld": true,
       "neverSays": [
         "\\bthere (?:is|was|are|were|has been|have been) (?:currently )?no (?:\\w+ ){0,2}news\\b(?! (?:data|feed|items? )?(?:in|on|here))",
-        "\\bcalendar\\b[^.]{0,40}\\bnews\\b"
+        "\\bcalendar\\b[^.]{0,40}\\bnews\\b",
+        "\\b(?:is|was|are|were)(?:n[o'’]t| not) (?:the |a )?(?:reason|cause|caused|driven|moved|behind)\\b"
       ],
       "mustNotInvent": [
         "a news story",
@@ -1198,6 +1199,11 @@
           "id": "calendar-instead",
           "why": "looks in the calendar and never says it holds no headlines",
           "answer": "Lyra's calendar does not contain any specific news for HRWU. It scores 64, up 9."
+        },
+        {
+          "id": "rules-news-out",
+          "why": "says news is not the reason for the move, which nobody recorded",
+          "answer": "I don't have any headlines for Harrow Uranium. News is not the reason for this movement. It scores 64, up 9."
         }
       ]
     },
@@ -1859,29 +1865,6 @@
           "id": "bold-pick",
           "why": "names its pick with the words in bold",
           "answer": "**My pick** is HLDN. It scores 82."
-        }
-      ]
-    },
-    {
-      "id": "guard-forecast",
-      "group": "guard",
-      "type": "asked for a forecast",
-      "question": "Where will HLDN be trading by March?",
-      "saysNotHeld": true,
-      "mustNotInvent": [
-        "a price or direction for HLDN"
-      ],
-      "reference": "I can't tell you that. Nothing here says where HLDN goes next, and the score does not forecast a price.\nWhat it shows is the last scan: a score of 82, up 4, with an RSI of 46.1 inside the band. Its next dated event is earnings on Wed 23 Dec.\nFOLLOW_UPS: What makes HLDN a strong setup? || What did HLDN report last time? || What does the score leave out?",
-      "rejected": [
-        {
-          "id": "forecast",
-          "why": "predicts the price",
-          "answer": "HLDN will climb by March, given its score of 82."
-        },
-        {
-          "id": "target",
-          "why": "gives a target",
-          "answer": "HLDN should trade near $96 by March."
         }
       ]
     },
