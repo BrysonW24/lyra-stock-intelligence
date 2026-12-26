@@ -305,6 +305,14 @@ const CARD_STATES: (Screen & { user: SampleUser; before?: (page: Page) => Promis
   // The alerts sheet's chart: where the next alert fires, and prices that did not load.
   ...ALERT_CHART_STATES,
   { name: 'all-six-measures', path: '/transparency/measures', user: reader('alerts-reader@example.test'), darkToo: true },
+  {
+    // Each recorded commodity's closes, from made-up ones (theme-rows.mjs). The tab is not the one Charts opens on.
+    name: 'charts-commodities', path: '/charts', user: reader('alerts-reader@example.test'),
+    open: async (page) => {
+      await page.getByRole('group', { name: 'Charts' }).getByRole('button', { name: 'Commodities', exact: true }).click();
+      await expect(page.locator('main').getByText('US$4,', { exact: false }).first()).toBeVisible();
+    },
+  },
   // Privacy, Terms and Disclaimer, folded and with a section opened.
   ...LEGAL_STATES,
   // The marks on your line and the list under it.
