@@ -104,6 +104,7 @@ for (const theme of ['light', 'dark'] as const) {
 
         const row = page.getByRole('main').getByRole('button', { name: /Ask about this/ }).filter({ hasText: has });
         await expect(row).toHaveCount(1);
+        await started(row);
         await row.scrollIntoViewIfNeeded();
         // Pressed anywhere across the card, whatever padding the card has of its own.
         const edges = await row.evaluate((button) => {
