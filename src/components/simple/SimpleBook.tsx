@@ -17,6 +17,7 @@ import { moveDayWords, sharedSession } from '@/lib/home-words';
 import { dayMove, type DayMove, type MoveDay } from '@/lib/day-move';
 import { PriceAsOf } from '@/components/tickers/PriceAsOf';
 import { formatSharePrice, formatWholeMoney } from '@/lib/format';
+import { heldPriceWords } from '@/lib/mark-price';
 
 export { PRICE_WAIT_MS };
 
@@ -167,7 +168,7 @@ export function SimpleBook({ data, market, sample = false }: { /** Look around's
 
   if (reading) {
     const waiting = (inUsDollars: boolean, rate?: 'room' | null) => (
-      <PortfolioAgainstIndex head={null} total={null} rate={rate} holdings={null} inUsDollars={inUsDollars} account={false} waiting={localRead ? 'Reading prices for your portfolio' : 'Loading your portfolio'}>
+      <PortfolioAgainstIndex head={null} total={null} source="room" rate={rate} holdings={null} inUsDollars={inUsDollars} account={false} waiting={localRead ? 'Reading prices for your portfolio' : 'Loading your portfolio'}>
         {priorRows.length ? <PriorPrices rows={priorRows} refreshing={refreshing} /> : null}
       </PortfolioAgainstIndex>
     );
@@ -203,6 +204,8 @@ export function SimpleBook({ data, market, sample = false }: { /** Look around's
         sample={sample}
         account={data.mode === 'supabase'}
         holdings={holdings}
+        // No total, so no prices to name: the line keeps its place, and Portfolio says each price's own.
+        source="room"
         rate={rateRoom}
         waiting={reading ? 'Still reading prices' : undefined}
         head={{
@@ -244,6 +247,9 @@ export function SimpleBook({ data, market, sample = false }: { /** Look around's
   // What the total really holds: a holding in a currency with no rate is left out of it too, not only an unclear split.
   const valued = uniqueNames(book.valued.map((row) => row.holding)).length;
   const name = sample ? 'Sample portfolio' : 'Your portfolio';
+  // The demo's own scan is made up, so a price from it is given no source.
+  const inTotal = book.valued.map((row) => row.holding);
+  const priceWords = data.mode === 'demo' && inTotal.some((holding) => holding.scanned) ? 'Share prices: sample figures' : heldPriceWords(inTotal);
 
   return (
     <PortfolioAgainstIndex
@@ -262,6 +268,7 @@ export function SimpleBook({ data, market, sample = false }: { /** Look around's
             }
           : { label: sample ? 'A sample portfolio' : name, value: formatWholeMoney(book.value, book.currency), line: { figure: 'Latest move not known' } }
       }
+      source={priceWords}
       rate={bookRateLine(book, data.fx) ?? rateRoom}
       total={{
         value: change || part ? formatWholeMoney(book.value, book.currency) : 'Open portfolio',

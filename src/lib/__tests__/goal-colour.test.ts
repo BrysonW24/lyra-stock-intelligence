@@ -197,6 +197,23 @@ describe('what the card says', () => {
     expect(colourNote({ state: 'amber', changePct: -0.04, reasons })!.headline).toBe('The shares you hold today have fallen less than 0.1% in a month');
   });
 
+  it('says one tap down whose prices the fall is worked out on, and the close each exchange runs to', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-07-01T01:00:00Z') });
+    try {
+      // New York's last close is a day behind Sydney's.
+      const us = series(fallingFor(120));
+      const closes = { 'TST1.AX': series(fallingFor(120)), TST2: { dates: us.dates.slice(0, -1), closes: us.closes.slice(0, -1) } };
+      const note = (holdings: PortfolioHolding[], sales: HeldLot[] = []) => colourNote(goalColour(holdings, closes, one, TODAY, sales))!.meaning!.lines.at(-1);
+      expect(note([holding()])).toBe("Prices: Yahoo Finance, Wednesday's close.");
+      expect(note([holding(), holding({ symbol: 'TST2', currency: 'USD' })])).toBe("Prices: Yahoo Finance, US Tuesday's close, ASX Wednesday's close.");
+      // All of it sold: the month ends at what it sold for, so no close is named.
+      const sales = colourSales(sold([parcel(10, fallingFor(120))]), TODAY);
+      expect(note([], 'lots' in sales ? sales.lots : [])).toBe('Prices: Yahoo Finance.');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('leaves out a share that took off less than one whole unit, which would read as nothing', () => {
     expect(colourNote({ state: 'amber', changePct: -1.4, reasons: [{ symbol: 'NVDA', currency: 'USD', change: -820 }, { symbol: 'BHP.AX', currency: 'AUD', change: -0.3 }] })!.lines).toEqual(['NVDA took off US$820.']);
   });

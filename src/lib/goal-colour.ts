@@ -2,6 +2,7 @@ import { addDays, addMonths } from '@/lib/goal';
 import { BACKWARDS_MEANING, BACKWARDS_PCT, goingBackwards, type Backwards, type HeldLot, type PriceBook } from '@/lib/goal-backwards';
 import { wholeMoneyNamed } from '@/lib/money-named';
 import { currencyOf } from '@/lib/portfolio-totals';
+import { markSourceWords, sessionsBehind } from '@/lib/mark-price';
 import type { SoldShares } from '@/lib/true-return/sold-shares';
 import type { PortfolioHolding } from '@/types/scanner';
 
@@ -92,7 +93,7 @@ export const heldLots = (holdings: PortfolioHolding[]): HeldLot[] =>
   }));
 
 /** `withSold`: a share sold in the months the figure covers is counted in it, so the card must not say it is only the shares held today. */
-export type GoalColour = (Backwards & { withSold?: boolean }) | { state: 'unreadable'; symbol: string; missing: 'split' | 'cost' | 'sale' };
+export type GoalColour = (Backwards & { withSold?: boolean; /** Whose prices the fall is worked out on, and the close they run to (`fallPrices`). */ prices?: string }) | { state: 'unreadable'; symbol: string; missing: 'split' | 'cost' | 'sale' };
 
 /**
  * The day the figure starts from: a sale after it is in the figure. Amber speaks of the past month. Red speaks of
@@ -102,6 +103,18 @@ export type GoalColour = (Backwards & { withSold?: boolean }) | { state: 'unread
 export function figureSince(state: 'amber' | 'red', today: string): string {
   if (state === 'amber') return addMonths(today, -1) ?? today;
   return addMonths(addMonths(today, -2) ?? today, -1) ?? today;
+}
+
+/**
+ * Whose prices the month's fall is worked out on, and the close they run to, each exchange's own. A share held today is
+ * priced at its last close; with every one of them sold, the month ends at what they sold for, so no close is named.
+ */
+function fallPrices(holdings: PortfolioHolding[], closes: Record<string, CloseSeries | null | undefined>): string {
+  const last = colourSymbols(holdings).flatMap((symbol) => {
+    const priceDay = closes[symbol]?.dates.at(-1);
+    return priceDay ? [{ symbol, priceDay, priceFinal: closes[symbol]?.lastDayFinished !== false }] : [];
+  });
+  return `${markSourceWords(sessionsBehind(last)) ?? 'Prices: Yahoo Finance'}.`;
 }
 
 /** The colour for a book today. A share whose split could not be read has no count to trust, so there is no colour and it is named. */
@@ -117,7 +130,9 @@ export function goalColour(holdings: PortfolioHolding[], closes: Record<string, 
   }
   if (result.state === 'amber' || result.state === 'red') {
     const since = figureSince(result.state, today);
-    if (sold.some((lot) => typeof lot.soldOn === 'string' && lot.soldOn > since)) return { ...result, withSold: true };
+    const prices = fallPrices(holdings, closes);
+    if (sold.some((lot) => typeof lot.soldOn === 'string' && lot.soldOn > since)) return { ...result, withSold: true, prices };
+    return { ...result, prices };
   }
   return result;
 }
@@ -169,6 +184,6 @@ export function colourNote(colour: GoalColour): ColourNote | null {
       // A share that took off less than one whole unit of its currency would read as taking off nothing.
       ...colour.reasons.filter((reason) => Math.abs(reason.change) >= 0.5).map((reason) => `${reason.symbol} took off ${wholeMoneyNamed(Math.abs(reason.change), reason.currency)}.`),
     ],
-    meaning: { label: red ? 'What red means' : 'What amber means', lines: [...BACKWARDS_MEANING[red ? 'red' : 'amber'], BACKWARDS_MEANING.counted, ...SOLD_COUNTED] },
+    meaning: { label: red ? 'What red means' : 'What amber means', lines: [...BACKWARDS_MEANING[red ? 'red' : 'amber'], BACKWARDS_MEANING.counted, ...SOLD_COUNTED, ...(colour.prices ? [colour.prices] : [])] },
   };
 }

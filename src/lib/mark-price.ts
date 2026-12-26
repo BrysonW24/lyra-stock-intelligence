@@ -34,7 +34,8 @@ export function markSessions(data: Pick<DashboardData, 'signals' | 'unavailable'
 
 type DatedPrice = MoveSource & { early?: boolean };
 
-function sessionsBehind(signals: readonly DatedPrice[], now?: Date): MarkSession[] {
+/** The session each dated price is from, one for each exchange: New York and Sydney close on different days. */
+export function sessionsBehind(signals: readonly DatedPrice[], now?: Date): MarkSession[] {
   const oldest = new Map<string, string>();
   const undated = new Set<string>();
   const early = new Set<string>();
