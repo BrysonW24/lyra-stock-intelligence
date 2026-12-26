@@ -76,7 +76,7 @@ describe('the stored news the messages choose from', () => {
       ticker_news_map: [tag('TSLA', 'Tesla recalls cars', 5), tag('NVDA', 'Nvidia rallies', 6)],
     });
     const asked: string[] = [];
-    const { large } = await capMovers(db as never, { now: new Date(ms), bars: (async (symbol: string) => bars(moved[symbol] ?? 100.1)) as never, news: (async (symbol: string) => { asked.push(symbol); return []; }) as never });
+    const { large } = await capMovers(db as never, { now: ms, bars: (async (symbol: string) => bars(moved[symbol] ?? 100.1)) as never, news: (async (symbol: string) => { asked.push(symbol); return []; }) as never });
     const by = Object.fromEntries(large.status === 'ok' ? large.movers.map((mover) => [mover.symbol, mover.headline?.headline ?? null]) : []);
     expect(by.TSLA).toBeNull();
     expect(by.NVDA).toBe('Nvidia rallies');
