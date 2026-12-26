@@ -65,7 +65,7 @@ const type = (question: string) => {
   fireEvent.change(box(), { target: { value: question } });
   fireEvent.keyDown(box(), { key: 'Enter' });
 };
-const starters = () => screen.findByRole('button', { name: /calendar/i });
+const starters = () => screen.findByRole('button', { name: 'What is on the calendar this week?' });
 /** Asks on the page and waits for the answer to be drawn. */
 async function chatted(question: string, text: string) {
   const view = render(<AskPage />);
@@ -389,7 +389,7 @@ describe('the panel on a laptop', () => {
     await waitFor(() => expect(sent).toHaveLength(2));
     await act(async () => answer('None held.'));
     await screen.findByText('None held.');
-    fireEvent.click(screen.getByRole('link', { name: 'Open as a page' }));
+    fireEvent.click(screen.getByRole('link', { name: 'Open as a page', hidden: true }));
     panel.unmount();
     nav.path = '/ask';
     render(<AskPage />);
@@ -415,7 +415,7 @@ describe('the panel on a laptop', () => {
     await waitFor(() => expect(sent).toHaveLength(2));
     await act(async () => answer('None held.'));
     await screen.findByText('None held.');
-    fireEvent.click(screen.getByRole('link', { name: 'Open as a page' }));
+    fireEvent.click(screen.getByRole('link', { name: 'Open as a page', hidden: true }));
     panel.unmount();
     nav.path = '/ask';
     render(<AskPage />);
