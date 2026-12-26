@@ -59,12 +59,12 @@ class Styles {
     const found = list.indexOf(item);
     return found >= 0 ? found : list.push(item) - 1;
   }
-  of({ color = '1F2933', bold, italic, underline, size = 10, fill, top: high, line, format, wrap, align }) {
+  of({ color = '1F2933', bold, italic, underline, size = 10, fill, top: high, line, format, wrap, align, indent }) {
     const font = this.index(this.fonts, `<font>${bold ? '<b/>' : ''}${italic ? '<i/>' : ''}${underline ? '<u/>' : ''}<sz val="${size}"/><color rgb="FF${color}"/><name val="Arial"/></font>`);
     const back = fill ? this.index(this.fills, `<fill><patternFill patternType="solid"><fgColor rgb="FF${fill}"/><bgColor indexed="64"/></patternFill></fill>`) : 0;
     const border = line ? this.index(this.borders, `<border><left/><right/><top${line === 'top' ? ' style="thin"><color rgb="FF7B8794"/></top>' : '/>'}<bottom${line === 'bottom' ? ' style="thin"><color rgb="FFCBD2D9"/></bottom>' : '/>'}<diagonal/></border>`) : 0;
     const number = format ? 164 + this.index(this.formats, format) : 0;
-    const alignment = wrap || high || align ? `<alignment${align ? ` horizontal="${align}"` : ''}${high ? ' vertical="top"' : ''}${wrap ? ' wrapText="1"' : ''}/>` : '';
+    const alignment = wrap || high || align || indent ? `<alignment${align || indent ? ` horizontal="${align ?? 'left'}"` : ''}${indent ? ` indent="${indent}"` : ''}${high ? ' vertical="top"' : ''}${wrap ? ' wrapText="1"' : ''}/>` : '';
     return this.index(this.uses, `<xf numFmtId="${number}" fontId="${font}" fillId="${back}" borderId="${border}" xfId="0"${number ? ' applyNumberFormat="1"' : ''} applyFont="1"${back ? ' applyFill="1"' : ''}${border ? ' applyBorder="1"' : ''}${alignment ? ' applyAlignment="1">' + alignment + '</xf>' : '/>'}`);
   }
   file() {

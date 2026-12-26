@@ -18,7 +18,8 @@ import { Sheet, columnName, serial, workbookFile } from './spreadsheet.mjs';
 
 const NAVY = '102A43', GREY = '7B8794', BLUE = '0000FF', GREEN = '00703C', YELLOW = 'FFF7D6', PALE = 'EEF2F6';
 const MONEY = '#,##0.0;(#,##0.0);0.0', SHARE = '$#,##0.00;($#,##0.00);$0.00', PERCENT = '0.0%;(0.0%);0.0%', TIMES = '0.0"x"', DAY = 'd mmm yyyy', PLAIN = '0.00';
-const MISSING = 'Not in the data';
+const MISSING = 'Missing';
+const NOTE = { color: GREY, indent: 1 };
 /** What each kind of figure looks like. The same four words are written beside every line. */
 const LOOK = { Fact: { color: BLUE }, Forecast: { color: BLUE, fill: YELLOW }, Assumption: { color: BLUE, fill: YELLOW }, Calculated: {}, Link: { color: GREEN }, Missing: { color: GREY, italic: true, align: 'right' } };
 const NAMES = {
@@ -48,14 +49,14 @@ export function buildWorkbook(facts, inputs) {
   if (late) throw new Error(`${late.company} ${late.tag} was filed ${late.filed}, after the valuation date ${asOf}`);
   const sheets = [];
   const sheet = (name, shape) => (sheets.push(new Sheet(name, shape)), sheets.at(-1));
-  const front = sheet('Read first', { widths: [34, 15, 15, 15, 15, 58] });
-  const accounts = sheet('Accounts', { widths: [32, 11, 11, 11, 11, 11, 11, 14, 70], freeze: 'C5' });
-  const rate = sheet('Rate', { widths: [42, 12, 14, 90] });
-  const forecast = sheet('Forecast', { widths: [36, 11, 14, 12, 12, 12, 12, 12, 64], freeze: 'C4' });
+  const front = sheet('Read first', { widths: [40, 14, 14, 14, 4, 84] });
+  const accounts = sheet('Accounts', { widths: [32, 11, 11, 11, 11, 11, 11, 14, 108], freeze: 'C5' });
+  const rate = sheet('Rate', { widths: [44, 12, 14, 124] });
+  const forecast = sheet('Forecast', { widths: [38, 12, 14, 13, 13, 13, 13, 13, 104], freeze: 'C4' });
   const grid = sheet('Grid', { widths: [22, 13, 13, 13, 13, 13, 40] });
-  const peers = sheet('Comparables', { widths: [30, 11, ...companies.map(() => 15.5)], freeze: 'C5' });
+  const peers = sheet('Comparables', { widths: [30, 11, ...companies.map(() => 17)], freeze: 'C5' });
   const gaps = sheet('Missing', { widths: [40, 16, 16, 90] });
-  const prices = sheet('Prices', { widths: [22, 9, 12, 13, 10, 10, 10, 9, 13, 13, 12] });
+  const prices = sheet('Prices', { widths: [22, 9, 12, 13, 11, 10, 14, 9, 13, 13, 28] });
   const list = sheet('Facts', { widths: [18, 34, 60, 13, 13, 15, 12, 13, 10, 12], freeze: 'A4' });
 
   // --- Facts: every figure from the accounts, once -------------------------------------------------
@@ -63,7 +64,7 @@ export function buildWorkbook(facts, inputs) {
   const id = (company, tag, start, end) => `${company}|${tag}|${start ?? ''}|${end}`;
   list.put('A1', ...Object.values(title('Every figure from the accounts')));
   list.put('A2', 'US$ millions, and millions of shares. Each is a fact: the newest report of that period filed by the valuation date. "Filing" opens it at the SEC.', { color: GREY });
-  ['Company', 'What it is', 'The SEC’s name for it', 'From', 'To', 'Amount', 'Unit', 'Filed', 'Form', 'Source'].forEach((text, index) => list.put(`${columnName(index)}3`, text, { ...HEADER, align: index === 5 ? 'right' : undefined }));
+  ['Company', 'What it is', 'The SEC’s name for it', 'From', 'To', 'Amount', 'Unit', 'Filed', 'Form', 'Source'].forEach((text, index) => list.put(`${columnName(index)}3`, text, { ...HEADER, align: index === 5 ? 'right' : undefined, indent: index === 6 ? 1 : undefined }));
   facts.facts.forEach((row, index) => {
     const at = index + 4, date = { format: DAY, align: 'left' };
     list.put(`A${at}`, companies.find((company) => company.symbol === row.company).name);
@@ -72,7 +73,7 @@ export function buildWorkbook(facts, inputs) {
     list.put(`D${at}`, row.start ? serial(row.start) : 'On the day', row.start ? date : { color: GREY });
     list.put(`E${at}`, serial(row.end), date);
     const ref = list.put(`F${at}`, million(row), { ...LOOK.Fact, format: MONEY });
-    list.put(`G${at}`, row.unit === 'shares' ? 'm shares' : 'US$ m', { color: GREY });
+    list.put(`G${at}`, row.unit === 'shares' ? 'm shares' : 'US$ m', NOTE);
     list.put(`H${at}`, serial(row.filed), date);
     list.put(`I${at}`, row.form);
     list.put(`J${at}`, 'Filing', { color: BLUE, underline: true });
@@ -105,7 +106,7 @@ export function buildWorkbook(facts, inputs) {
   // --- Prices --------------------------------------------------------------------------------------
   prices.put('A1', ...Object.values(title('Prices, how each share moves, and the safe rate')));
   prices.put('A2', 'Closing prices from Yahoo Finance, adjusted for splits and not for dividends. Beta is worked out from each week’s last close beside the S&P 500’s.', { color: GREY });
-  ['Company', 'Symbol', 'Close', 'Day', 'Currency', 'Beta', 'Give or take', 'Weeks', 'From', 'To', 'Kind'].forEach((text, index) => prices.put(`${columnName(index)}4`, text, { ...HEADER, align: index > 1 && index < 8 && index !== 4 ? 'right' : undefined }));
+  ['Company', 'Symbol', 'Close', 'Day', 'Currency', 'Beta', 'Give or take', 'Weeks', 'From', 'To', 'Kind'].forEach((text, index) => prices.put(`${columnName(index)}4`, text, { ...HEADER, align: index > 1 && index < 10 && index !== 4 ? 'right' : undefined, indent: index === 4 || index === 10 ? 1 : undefined }));
   const price = {}, beta = {};
   companies.forEach((company, index) => {
     const at = index + 5, close = facts.prices[company.symbol], moves = facts.betas[company.symbol];
@@ -113,19 +114,19 @@ export function buildWorkbook(facts, inputs) {
     prices.put(`B${at}`, company.symbol);
     price[company.symbol] = { value: close.close, ref: prices.put(`C${at}`, close.close, { ...LOOK.Fact, format: SHARE }) };
     prices.put(`D${at}`, serial(close.day), { format: DAY, align: 'right' });
-    prices.put(`E${at}`, close.currency);
+    prices.put(`E${at}`, close.currency, { indent: 1 });
     beta[company.symbol] = { value: moves.beta, ref: prices.put(`F${at}`, moves.beta, { format: PLAIN }) };
     prices.put(`G${at}`, moves.standardError, { format: PLAIN });
     prices.put(`H${at}`, moves.weeks, { format: '0' });
     prices.put(`I${at}`, serial(moves.start), { format: DAY });
     prices.put(`J${at}`, serial(moves.end), { format: DAY });
-    prices.put(`K${at}`, 'Fact, calculated', { color: GREY });
+    prices.put(`K${at}`, 'Price a fact, beta calculated', NOTE);
   });
   const under = companies.length + 6;
   prices.put(`A${under}`, facts.rate.name);
   const safe = { value: facts.rate.percent / 100, ref: prices.put(`C${under}`, facts.rate.percent / 100, { ...LOOK.Fact, format: '0.00%' }) };
   prices.put(`D${under}`, serial(facts.rate.day), { format: DAY, align: 'right' });
-  prices.put(`E${under}`, 'Fact. The yield the US Treasury published for that day.', { color: GREY });
+  prices.put(`E${under}`, 'Fact. The yield the US Treasury published for that day.', NOTE);
 
   // --- Accounts ------------------------------------------------------------------------------------
   const ends = yearEnds(own, subject).reverse();
@@ -133,7 +134,7 @@ export function buildWorkbook(facts, inputs) {
   const columns = [...shown.map((end, index) => ({ end, letter: columnName(index + 2) })), { months: true, letter: 'H' }];
   accounts.put('A1', ...Object.values(title('Vertiv: five years of accounts')));
   accounts.put('A2', 'US$ millions unless it says otherwise. Green figures come from the Facts sheet, where each has its filing. Black ones are worked out here.', { color: GREY });
-  ['', 'Kind', ...shown.map((end) => end.slice(0, 4)), '12 months to', 'What to know'].forEach((text, index) => accounts.put(`${columnName(index)}3`, text, { ...HEADER, align: index > 1 && index < 8 ? 'right' : undefined }));
+  ['', 'Kind', ...shown.map((end) => end.slice(0, 4)), '12 months to', 'What to know'].forEach((text, index) => accounts.put(`${columnName(index)}3`, text, { ...HEADER, align: index > 1 && index < 8 ? 'right' : undefined, indent: index === 8 ? 1 : undefined }));
   ['', '', ...shown.map(() => '31 Dec'), '30 Sep 2026', ''].forEach((text, index) => accounts.put(`${columnName(index)}4`, text, { ...HEADER, bold: false, align: index > 1 && index < 8 ? 'right' : undefined }));
   const book = {};
   let at = 5;
@@ -150,7 +151,7 @@ export function buildWorkbook(facts, inputs) {
       show(accounts, `${letter}${at}`, found, format);
       return { value: found?.value ?? null, ref: accounts.at(`${letter}${at}`), cell: `${letter}${at}` };
     });
-    accounts.put(`I${at}`, note, { color: GREY });
+    accounts.put(`I${at}`, note, NOTE);
     at++;
   };
   const sumLine = (key, label, work, { note = '', format = MONEY, bold = false } = {}) => {
@@ -161,7 +162,7 @@ export function buildWorkbook(facts, inputs) {
       accounts.calc(`${letter}${at}`, formula, words(sum), { format, bold, ...(sum.value === null ? LOOK.Missing : {}) });
       return { value: sum.value, ref: accounts.at(`${letter}${at}`), cell: `${letter}${at}` };
     });
-    accounts.put(`I${at}`, note, { color: GREY });
+    accounts.put(`I${at}`, note, NOTE);
     at++;
   };
   const margin = (figure, whole) => (get) => ({ sum: sums.partOf(get(figure).value, get(whole).value), formula: `${get(figure).cell}/${get(whole).cell}` });
@@ -207,7 +208,7 @@ export function buildWorkbook(facts, inputs) {
   // --- Rate ----------------------------------------------------------------------------------------
   rate.put('A1', ...Object.values(title('The discount rate')));
   rate.put('A2', 'What people who fund Vertiv would ask for in a year. A higher rate makes later cash worth less today.', { color: GREY });
-  ['', 'Kind', '', 'Where it comes from'].forEach((text, index) => rate.put(`${columnName(index)}3`, text, HEADER));
+  ['', 'Kind', '', 'Where it comes from'].forEach((text, index) => rate.put(`${columnName(index)}3`, text, { ...HEADER, indent: index === 3 ? 1 : undefined }));
   const r = {};
   let line = 4;
   const rateLine = (key, label, what, value, formula, format, note, bold) => {
@@ -216,7 +217,7 @@ export function buildWorkbook(facts, inputs) {
     const cell = `C${line}`;
     if (formula) rate.calc(cell, formula, typeof value === 'number' ? value : words(value), { ...(what === 'Calculated' ? {} : LOOK.Link), format, bold });
     else rate.put(cell, value, { ...LOOK[what], format });
-    rate.put(`D${line}`, note, { color: GREY });
+    rate.put(`D${line}`, note, NOTE);
     r[key] = { value: typeof value === 'number' ? value : value.value, cell, ref: rate.at(cell) };
     line++;
   };
@@ -231,7 +232,7 @@ export function buildWorkbook(facts, inputs) {
   rateLine('debtCost', 'What a lender asks for', 'Calculated', r.safe.value + r.debtExtra.value, `${r.safe.cell}+${r.debtExtra.cell}`, PERCENT, 'Before tax. Interest lowers the tax bill, which the last line counts.');
   rateLine('taxRate', 'Tax rate', 'Assumption', method.taxRate, null, PERCENT, method.taxRateWhy);
   line++;
-  rateLine('price', 'Price of a share, US$', 'Fact', price[subject].value, price[subject].ref, SHARE, `The close on ${asOf}.`);
+  rateLine('price', 'Price of a share, US$', 'Fact', price[subject].value, price[subject].ref, SHARE, 'The close on 24 December 2026.');
   rateLine('shares', 'Diluted shares, millions', 'Fact', now.shares.value, now.shares.ref, MONEY, 'The average for July to September 2026.');
   rateLine('market', 'All the shares at that price', 'Calculated', sums.marketValue(r.price.value, r.shares.value), `${r.price.cell}*${r.shares.cell}`, MONEY, 'US$ millions.');
   rateLine('debt', 'Debt', 'Fact', now.debt.value, now.debt.ref, MONEY, 'US$ millions, on 30 September 2026, at the value in the accounts.');
@@ -247,7 +248,7 @@ export function buildWorkbook(facts, inputs) {
   // --- Forecast ------------------------------------------------------------------------------------
   forecast.put('A1', ...Object.values(title('Three forecasts, and what each is worth today')));
   forecast.put('A2', 'US$ millions unless it says otherwise. Yellow cells are choices: change one and the rest follows. No case is called the likely one.', { color: GREY });
-  ['', 'Kind', '12 months to', ...method.yearsEnding.map(() => '12 months to'), 'Why'].forEach((text, index) => forecast.put(`${columnName(index)}3`, text, { ...HEADER, align: index > 1 && index < 8 ? 'right' : undefined }));
+  ['', 'Kind', '12 months to', ...method.yearsEnding.map(() => '12 months to'), 'Why'].forEach((text, index) => forecast.put(`${columnName(index)}3`, text, { ...HEADER, align: index > 1 && index < 8 ? 'right' : undefined, indent: index === 8 ? 1 : undefined }));
   const f = {};
   line = 5;
   const common = (key, label, what, value, formula, format, note) => {
@@ -256,7 +257,7 @@ export function buildWorkbook(facts, inputs) {
     const cell = `C${line}`;
     if (formula) forecast.calc(cell, formula, value, { ...(formula.includes('!') ? LOOK.Link : {}), format });
     else forecast.put(cell, value, { ...LOOK[what], format });
-    forecast.put(`D${line}`, note, { color: GREY });
+    forecast.put(`D${line}`, note, NOTE);
     f[key] = { value, cell, ref: forecast.at(cell) };
     line++;
   };
@@ -300,7 +301,7 @@ export function buildWorkbook(facts, inputs) {
           forecast.calc(`${letter}${y}`, formula, value, { format, bold });
         }
       });
-      forecast.put(`I${y}`, note, { color: GREY });
+      forecast.put(`I${y}`, note, NOTE);
     };
     put('growth', 'Sales growth', 'Forecast', now.growth, 'Four quarters like the latest one would already be about 32% above the last twelve months.', PERCENT, { choice: plan.growth });
     put('sales', 'Sales', 'Calculated', now.sales, '', MONEY, { sum: (index, letter, left) => [years[index].sales.value, `${left}${row.sales}*(1+${letter}${row.growth})`] });
@@ -325,7 +326,7 @@ export function buildWorkbook(facts, inputs) {
       forecast.put(`A${line}`, label, { bold });
       kind(forecast, line, key === 'price' ? 'Fact' : 'Calculated');
       forecast.calc(`C${line}`, formula, words(sum), { format, bold, ...(key === 'share' ? { line: 'top' } : {}) });
-      forecast.put(`D${line}`, note, { color: GREY });
+      forecast.put(`D${line}`, note, NOTE);
       end[key] = { value: sum.value, shown: words(sum), cell: `C${line}`, ref: forecast.at(`C${line}`) };
       line++;
     };
@@ -381,7 +382,7 @@ export function buildWorkbook(facts, inputs) {
     return { value: words(sum), ref: grid.at(ref) };
   });
   grid.calc(`E${foot}`, f.price.ref, f.price.value, { ...LOOK.Link, format: SHARE, line: 'top' });
-  grid.put(`F${foot}`, 'The rate with the middle beta of the companies like it', { color: GREY });
+  grid.put(`F${foot}`, 'The rate with the middle beta of the companies like it', NOTE);
   grid.words(foot + 2, 'A', 'G', 'The shaded row is the rate from the Rate sheet. The last row is the same three forecasts at the rate its peers would have. Nothing about Vertiv’s business differs between the two rows: only which beta is believed.', { color: GREY });
 
   // --- Comparables ---------------------------------------------------------------------------------
@@ -436,7 +437,13 @@ export function buildWorkbook(facts, inputs) {
   const PARTED = 'Left out: before and after a split-off';
   peerLine('toEbitda', 'Whole company to EBITDA', 'Calculated', TIMES, (company, has) => (company.priceDoesNotMatch ? { literal: PARTED } : { sum: sums.andThen({ value: has.whole.value, why: 'missing', missing: ['debt'] }, (value) => sums.multiple(value, has.ebitda.value)), formula: `IF(ISNUMBER(${has.whole.cell}),${guarded(has.whole.cell, has.ebitda.cell)},"Missing: debt")` }), true);
   peerLine('toProfit', 'Price to net profit', 'Calculated', TIMES, (company, has) => (company.priceDoesNotMatch ? { literal: PARTED } : { sum: sums.multiple(has.price.value, has.each.value), formula: guarded(has.price.cell, has.each.cell) }), true);
-  for (const company of companies.filter((one) => one.priceDoesNotMatch)) for (const key of ['toEbitda', 'toProfit']) Object.assign(peers.cells.get(c[company.symbol][key].cell).style, LOOK.Missing);
+  for (const company of companies) {
+    for (const key of ['toEbitda', 'toProfit']) {
+      const { style, value } = peers.cells.get(c[company.symbol][key].cell);
+      Object.assign(style, typeof value === 'string' ? { ...LOOK.Missing, bold: false, wrap: true, top: true } : { top: true });
+      peers.heights.set(Number(c[company.symbol][key].cell.replace(/\D/g, '')), 41);
+    }
+  }
   line++;
   const range = (key) => `${c[counted[0].symbol][key].cell}:${c[counted.at(-1).symbol][key].cell}`;
   const values = (key) => counted.flatMap((company) => c[company.symbol][key].value ?? []);
@@ -485,18 +492,18 @@ export function buildWorkbook(facts, inputs) {
   // --- Missing -------------------------------------------------------------------------------------
   gaps.put('A1', ...Object.values(title('What is missing, and what was left out')));
   gaps.put('A2', 'Nothing here was taken for zero without saying so. Where a figure exists, the third column says what counting it as owed would take from each share.', { color: GREY });
-  ['', 'US$ millions', 'US$ a share', 'Why, and what it could change'].forEach((text, index) => gaps.put(`${columnName(index)}4`, text, { ...HEADER, align: index === 1 || index === 2 ? 'right' : undefined }));
+  ['', 'US$ millions', 'US$ a share', 'Why, and what it could change'].forEach((text, index) => gaps.put(`${columnName(index)}4`, text, { ...HEADER, align: index === 1 || index === 2 ? 'right' : undefined, indent: index === 3 ? 1 : undefined }));
   line = 5;
-  const gap = (label, found, text) => {
+  const gap = (label, found, text, word = MISSING) => {
     gaps.put(`A${line}`, label, { bold: true, top: true, wrap: true });
     if (found) {
       gaps.calc(`B${line}`, found.ref, found.value, { ...LOOK.Link, format: MONEY, top: true });
       gaps.calc(`C${line}`, `B${line}/${now.shares.ref}`, sums.perShare(found.value, now.shares.value).value, { format: SHARE, top: true });
     } else {
-      gaps.put(`B${line}`, MISSING, { ...LOOK.Missing, top: true });
+      gaps.put(`B${line}`, word, { ...LOOK.Missing, top: true });
       gaps.put(`C${line}`, '', {});
     }
-    gaps.words(line, 'D', 'D', text);
+    gaps.words(line, 'D', 'D', text, { indent: 1 });
     line++;
   };
   gap('Finance leases', null, 'Vertiv files no figure for these, so none is counted as owed. The peers that do file one show small amounts. None is counted for any company, so all are treated alike.');
@@ -504,14 +511,14 @@ export function buildWorkbook(facts, inputs) {
   gap('Operating leases', newest(own, SUBJECT_BALANCES.operatingLeases), 'At 31 December 2025. Not counted as owed, because the rent is already taken from operating profit. Counting both would take it twice.');
   gap('Pensions owed', newest(own, SUBJECT_BALANCES.pensions), 'At 31 December 2025. Some people count this as debt. It is left out here.');
   gap('Still owed for companies bought', held(own, SUBJECT_BALANCES.owedForPurchases), 'At 30 September 2026. It depends on how those companies do. Left out.');
-  gap('Paid ahead by customers', held(own, SUBJECT_BALANCES.paidAhead), 'At 30 September 2026. Counted in working capital, not as debt. This money has to be earned by delivering, and the cash it brought in is part of the cash counted above. The largest item on this page.');
+  gap('Paid ahead by customers', held(own, SUBJECT_BALANCES.paidAhead), 'At 30 September 2026. Counted in working capital, not as debt. This money has to be earned by delivering, and the cash it brought in is part of the cash in net debt. The largest item on this page.');
   gap('Cash it cannot use freely', held(own, SUBJECT_BALANCES.restricted), 'At 30 September 2026. Left out of cash. Counting it would add this much to a share, not take it.');
   gap('What shares pay above the safe rate', null, 'No source in Lyra. 4.5% is a round figure. One point more or less moves the discount rate by about 1.7 points. A published source would need its terms read, and the founder’s yes, first.');
   gap('Orders and backlog', null, 'Vertiv reports these, but not in the data the SEC gives out as figures. They would be the best check on the first two forecast years.');
-  gap('Other people’s forecasts', null, 'None is used. Lyra has no licensed source, so the forecasts are Lyra’s own and nobody has checked them against the market’s.');
+  gap('Other people’s forecasts', null, 'None is used. Lyra has no licensed source, so the forecasts are Lyra’s own and nobody has checked them against the market’s.', 'Not used');
   gap('Sales by region and by kind of customer', null, 'Not in this data as figures. How much depends on a few very large customers cannot be seen here, and it matters.');
-  gap('Buying companies, and buying back shares', null, 'The forecast has neither. Vertiv has done both, so its share count and its cash will not follow this path exactly.');
-  gap('Growth beside the multiples', null, 'A multiple of last year’s profit takes no account of how fast profit is growing. Vertiv is growing faster than most of the companies counted, which is one reason its own multiple is higher.');
+  gap('Buying companies, and buying back shares', null, 'The forecast has neither. Vertiv has done both, so its share count and its cash will not follow this path exactly.', 'Not forecast');
+  gap('Growth beside the multiples', null, 'A multiple of last year’s profit takes no account of how fast profit is growing. Vertiv is growing faster than most of the companies counted, which is one reason its own multiple is higher.', 'Not counted');
 
   // --- Read first ----------------------------------------------------------------------------------
   front.put('A1', ...Object.values(title('Vertiv (VRT): what might a share be worth?')));
@@ -553,7 +560,7 @@ export function buildWorkbook(facts, inputs) {
     ['Forecast', 'Lyra’s own guess at a coming year. Yellow. Change it and everything follows.', LOOK.Forecast],
     ['Assumption', 'A choice about method. Yellow, with its reason beside it.', LOOK.Assumption],
     ['Calculated', 'Worked out from the others. Black.', LOOK.Calculated],
-    [MISSING, 'Never taken for zero without saying so. See Missing.', { ...LOOK.Missing, align: undefined }],
+    [MISSING, 'Not filed, or not in the data the SEC gives out as figures. Never taken for zero without saying so. See Missing.', { ...LOOK.Missing, align: undefined }],
   ].forEach(([name, text, style], index) => {
     front.put(`A${index + 17}`, name, style);
     front.put(`B${index + 17}`, text);

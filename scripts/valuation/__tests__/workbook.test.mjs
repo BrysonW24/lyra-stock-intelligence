@@ -61,7 +61,7 @@ describe('a gap in the accounts', () => {
   it('shows a line nobody filed as missing, not as nought', () => {
     const book = buildWorkbook(facts, inputs);
     expect(book.answers.now.financeLeases.value).toBeNull();
-    expect(cell(book, 'Accounts', book.answers.now.financeLeases.cell)).toBe('Not in the data');
+    expect(cell(book, 'Accounts', book.answers.now.financeLeases.cell)).toBe('Missing');
   });
 
   it('leaves out a multiple of a loss, and one of almost nothing', () => {

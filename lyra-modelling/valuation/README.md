@@ -30,5 +30,5 @@ Treasury's 10 year yield. It runs on GitHub only, stores nothing and is given no
 
 - Nothing filed after the valuation date is used. Where a period was reported more than once by then, the newest report wins.
 - Only annual and quarterly reports count. A proxy statement repeats net profit in its pay table, sometimes in the wrong unit.
-- A figure that was not filed is shown as "Not in the data". It is never taken for zero without saying so.
+- A figure that was not filed is shown as "Missing". It is never taken for zero without saying so.
 - A multiple of a loss, or of a profit close to nothing, is left out and says why.

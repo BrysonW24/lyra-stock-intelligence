@@ -56,7 +56,7 @@
     {
       "symbol": "ETN", "name": "Eaton", "counted": true, "lastYearEnd": "2025-12-31", "latest": "2026-09-30",
       "why": "Closest match. Switchgear, backup power and, since it bought Boyd's thermal business in March 2026, liquid cooling for data centres.",
-      "care": "It borrowed the whole price of Boyd, but the last twelve months hold under seven months of Boyd's profit. That makes its multiple look a little high.",
+      "care": "It borrowed the whole price of Boyd, but the last twelve months hold under seven months of Boyd's profit. That makes its multiple look a little high. It gives no operating profit in this data, so profit before tax plus interest stands in for it.",
       "source": "https://datacentrereview.com/2026/03/eaton-completes-boyd-thermal-acquisition-as-it-bolsters-liquid-cooling-offering/",
       "sales": "RevenueFromContractWithCustomerExcludingAssessedTax", "operatingProfit": null, "beforeTax": "IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest", "interest": "InterestExpenseNonoperating",
       "depreciation": ["DepreciationDepletionAndAmortization"], "netProfit": "NetIncomeLoss", "debt": ["LongTermDebt", "ShortTermBorrowings"], "minorities": "MinorityInterest", "cash": ["CashAndCashEquivalentsAtCarryingValue", "ShortTermInvestments"]
