@@ -35,17 +35,16 @@ describe('a small company opened, with the once-a-day read', () => {
     expect(html).not.toContain('href="/tickers/POWL"');
   });
 
-  it('has no Latest close card when no company was read lately', async () => {
+  it('never says a company was not read before when nothing at all was read lately', async () => {
     const html = await open([]);
-    expect(html).not.toContain('Latest close');
-    expect(html).not.toContain('No read in the last');
-    expect(html).toContain('Why it matters');
+    expect(html).toContain('No recent read');
+    expect(html).not.toContain('Not read yet');
   });
 
   it('says the data is unavailable when the daily read or the scan could not be read', async () => {
     expect(await open(null)).toContain('Data unavailable');
     const unread = await open([], { unavailable: true });
     expect(unread).toContain('Data unavailable');
-    expect(unread).not.toContain('No read in the last');
+    expect(unread).not.toContain('No recent read');
   });
 });
