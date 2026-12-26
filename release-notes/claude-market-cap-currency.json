@@ -1,9 +1,8 @@
 {
-  "title": "Market caps are only shown when they are surely in US dollars",
-  "bump": "patch",
+  "title": "Market caps are shown for US companies only",
   "highlights": [
-    "Taiwan Semiconductor and ASML had a market cap in their home currency shown as US dollars, so one read far too big and the other a little too small.",
-    "Lyra now shows a market cap for US companies only, and says when one is left out because its currency is not certain.",
-    "In the briefing, companies are now sorted by their size in US dollars, not by a figure in another currency."
-  ]
+    "A company's page shows its market cap when the figure is surely in US dollars, and says why when it is left out.",
+    "The briefing sorts companies by their size in US dollars."
+  ],
+  "bump": "patch"
 }

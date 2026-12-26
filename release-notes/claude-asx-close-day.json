@@ -1,8 +1,7 @@
 {
   "title": "ASX closes count on the day",
-  "bump": "patch",
   "highlights": [
-    "After the ASX shut, Lyra could still say the session was open until late evening in Sydney, with the score a day behind.",
-    "An ASX price now counts as the day's close about half an hour after the ASX shuts, and the score is worked out from it."
-  ]
+    "About half an hour after the ASX shuts, a share's price counts as that day's close, and its score is worked out from it."
+  ],
+  "bump": "patch"
 }

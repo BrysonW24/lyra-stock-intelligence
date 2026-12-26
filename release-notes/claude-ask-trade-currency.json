@@ -1,9 +1,8 @@
 {
-  "title": "Ask names the currency and the day of the trades you logged",
+  "title": "Ask knows the currency and day of your logged trades",
   "highlights": [
-    "When you ask about your past trades, an ASX buy is in A$ and a US one in US$.",
-    "If Lyra can't tell which currency a trade was in, Ask is told so.",
-    "Each trade is given by the day you made it, or by the day you logged it if that is all Lyra has."
+    "Ask about your past trades, and Ask is given each one in its own currency: A$ for an ASX share, US$ for a US one.",
+    "Each comes with the day you made it, or the day you logged it if that is all Lyra has."
   ],
   "bump": "patch"
 }

@@ -1,8 +1,8 @@
 {
-  "title": "One figure since you bought, on Portfolio's chart and in its list",
+  "title": "One figure since you bought, on Portfolio",
   "highlights": [
-    "By holding and the small holding charts now measure each share since you bought it from what you paid with its buying fee, as the list always has, so one share no longer shows two figures.",
-    "Each of those lines ends on the same price the list shows, and says so when that price is from an earlier day than the rest.",
-    "A week, a month and a year are unchanged: they are the share's own price."
-  ]
+    "The By holding chart and the small charts now count your buying fee, as the list does, so a share no longer shows two different figures.",
+    "If a price is from an earlier day than the rest, the chart says so."
+  ],
+  "bump": "patch"
 }

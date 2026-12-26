@@ -6,6 +6,7 @@ import { useId, type ReactNode } from 'react';
 import Link from 'next/link';
 import { ChevronRight, Sparkles, X, type LucideIcon } from 'lucide-react';
 import { GitHubMark } from '@/components/GitHubMark';
+import { JourneyPulse } from '@/components/JourneyPulse';
 import { loadsAhead } from '@/components/kitLink';
 import { LogoTile } from '@/components/LogoTile';
 import { SKELETON } from '@/components/phone/Figure';
@@ -978,7 +979,7 @@ export function LessonJourney({ track, lessons, current }: { track: string; less
         if (i === next) {
           return (
             <g key={i} data-node="current">
-              <circle cx={x} cy={y} r={22} className="fill-blue-tint [transform-box:fill-box] [transform-origin:center] motion-safe:animate-journey-pulse" />
+              <JourneyPulse x={x} y={y} />
               <circle cx={x} cy={y} r={17} className="fill-blue" />
               <text x={x} y={y + 5} textAnchor="middle" className={`fill-white ${JOURNEY_NUMBER}`}>
                 {i + 1}

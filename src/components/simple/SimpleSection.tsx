@@ -103,7 +103,7 @@ export function SimpleSection({
           <div className={`${header} relative pr-[2px] ${(children || label) && !bare ? 'border-b border-line' : ''}`}>
             {heading}
             {arrow}
-            {action ? <div className="shrink-0 pr-[14px]">{action}</div> : null}
+            {action ? <div className="-ml-[6px] shrink-0 pr-[14px]">{action}</div> : null}
           </div>
           {body}
         </>

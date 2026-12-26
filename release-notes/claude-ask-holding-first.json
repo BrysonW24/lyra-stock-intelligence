@@ -1,8 +1,9 @@
 {
-  "title": "Ask Lyra says how your holding is doing",
+  "title": "Ask starts with your gain or loss",
   "highlights": [
-    "Ask how a holding is doing and the answer starts with its gain or loss since you bought it and the day of the price, then its score.",
-    "Ask no longer says whether news moved a price unless a source gives the reason.",
-    "When an answer draws on one of Lyra's guides, it names the guide by its title."
-  ]
+    "Ask how a holding is doing, and Ask is now set to start with your gain or loss since you bought and the day of the price, then the score.",
+    "It is also set to say when it does not know why a price moved.",
+    "When an answer uses one of Lyra's guides, it names the guide."
+  ],
+  "bump": "patch"
 }

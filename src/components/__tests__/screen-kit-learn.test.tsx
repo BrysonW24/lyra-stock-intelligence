@@ -6,7 +6,7 @@
  * (B1) and a Back that returns to the previous Lyra page or else to a given page (B2). Then, from
  * learn-live-trading.html: the figure's sub line (K1) and the muted tag (K2).
  */
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GraduationCap } from 'lucide-react';
 import { BrandBar, HeadlineFigure, PlainRow, Tag } from '@/components/ScreenKit';
@@ -102,6 +102,29 @@ describe('LessonJourney (L4)', () => {
     // Without names it still counts.
     expect(journeyLabel('Lyra itself', [{ done: true }, { done: false }], 1)).toBe('Lyra itself: one lesson done, lesson two is next, the last one');
     expect(journeyLabel('Lyra itself', EMOTIONS.map((l) => ({ ...l, done: true })), -1)).toBe('Lyra itself: all five lessons done');
+  });
+
+  it('rests the pulse while the picture is off the screen, and starts it again when it is back', () => {
+    const told: ((entries: { isIntersecting: boolean }[]) => void)[] = [];
+    const watched: Element[] = [];
+    vi.stubGlobal('IntersectionObserver', class {
+      constructor(callback: (entries: { isIntersecting: boolean }[]) => void) { told.push(callback); }
+      observe(element: Element) { watched.push(element); }
+      disconnect() {}
+    });
+    try {
+      const { container } = render(<LessonJourney track="Managing emotions" lessons={EMOTIONS} />);
+      const pulse = container.querySelector<SVGElement>('.motion-safe\\:animate-journey-pulse')!;
+      expect(watched).toEqual([screen.getByRole('img')]);
+      expect(pulse.style.animationPlayState).toBe('');
+      act(() => told[0]!([{ isIntersecting: false }]));
+      expect(pulse.style.animationPlayState).toBe('paused');
+      act(() => told[0]!([{ isIntersecting: true }]));
+      expect(pulse.style.animationPlayState).toBe('');
+    } finally {
+      cleanup();
+      vi.unstubAllGlobals();
+    }
   });
 
   it('ticks the lessons done, pulses the next one and names it beside its node', () => {
