@@ -16,12 +16,12 @@ import { againstYearEarlier } from '@/lib/sec/quarters';
 import { keptQuartersOrThrow } from '@/lib/sec/read';
 import { YARDSTICK_COLUMNS, type ScoreTestRow } from '@/lib/score-test';
 import type { SupabaseLike } from '@/lib/subscribe-store';
-import { fetchAllRows, SIGNAL_OUTCOMES_MAX_PAGES } from '@/lib/supabase/paging';
+import { SIGNAL_OUTCOMES_MAX_PAGES } from '@/lib/supabase/paging';
 import { addDays, finite, type Company, type Scan } from './briefing-edition';
 import { sourceName, type GoalIdeaRows, type InsiderRow, type QuarterSales } from './goal-ideas';
 import { isWeekend, type GoalSet } from './goal-note';
 import { ownBar } from './goal-own-price';
-import { recentScan, rows } from './read-sources';
+import { every, recentScan, rows } from './read-sources';
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -29,15 +29,6 @@ const DAY = 24 * HOUR;
 const SPLIT_SHARE = 0.5;
 
 const orNull = <T>(work: Promise<T>): Promise<T | null> => work.catch(() => null);
-
-type Page = { order: (column: string, options?: { ascending: boolean }) => Page; range: (from: number, to: number) => PromiseLike<{ data: never[] | null; error: unknown }> };
-
-/** Every row of a query, or a throw: a list cut short must not pass for the whole one. `query` puts it in a fixed order. */
-async function every<T>(query: () => Page, maxPages?: number): Promise<T[]> {
-  const read = await fetchAllRows<T>((from, to) => query().range(from, to) as PromiseLike<{ data: T[] | null; error: unknown }>, maxPages ? { maxPages } : {});
-  if (!read.complete) throw new Error('unreadable');
-  return read.rows;
-}
 
 /** Where the scan's prices come from, as stored with them. */
 async function priceSourceOf(client: SupabaseLike): Promise<string | null> {
@@ -101,7 +92,7 @@ async function closesSince(client: SupabaseLike, first: string, last: string, sy
   if (!symbols.length || !named) return [];
   const until = new Date(Date.parse(last) + 1).toISOString();
   const bars = await every<{ symbol: string; candle_time: string; close: number | string | null; source: string | null }>(() =>
-    client.from('stock_candles').select('symbol,candle_time,close,source').eq('timeframe', '1h').in('symbol', symbols).gte('candle_time', new Date(Date.parse(first)).toISOString()).lt('candle_time', until).order('candle_time').order('symbol') as unknown as Page,
+    client.from('stock_candles').select('symbol,candle_time,close,source').eq('timeframe', '1h').in('symbol', symbols).gte('candle_time', new Date(Date.parse(first)).toISOString()).lt('candle_time', until).order('candle_time').order('symbol'),
   );
   const days = new Map<string, { symbol: string; on: string; close: number }>();
   for (const { symbol, candle_time, close, source } of bars) {

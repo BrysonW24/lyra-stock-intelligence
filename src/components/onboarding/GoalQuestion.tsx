@@ -300,7 +300,6 @@ export function GoalQuestion({ onNext }: { /** On to the next question. */ onNex
         void save();
       }}
     >
-      <p className="text-sub text-ink-2">Optional, and you can change it any time.</p>
       {held.currency === null ? (
         <div className="grid gap-[8px]">
           <p className="text-sub text-ink-2">Your goal needs a currency, and Lyra does not guess one.</p>
@@ -319,7 +318,6 @@ export function GoalQuestion({ onNext }: { /** On to the next question. */ onNex
       <fieldset disabled={!currency || busy} className={`${CARD} grid min-w-0 gap-[16px] p-[16px]`}>
         <Segmented<GoalKind>
           label="What you are aiming for"
-          fit
           value={draft.kind}
           // A figure is not a rate, so the box starts again.
           onChange={(kind) => kind !== draft.kind && change({ kind, target: '' })}
