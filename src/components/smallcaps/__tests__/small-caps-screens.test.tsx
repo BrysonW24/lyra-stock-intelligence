@@ -18,7 +18,7 @@ vi.mock('@/lib/retired-symbols', () => ({ isRetired: async (symbol: string) => r
 // The stored insider purchases and contracts, by symbol: the page's one read of them.
 const stored: Record<string, NewReason[]> = {};
 vi.mock('@/components/tickers/read-new', async (original) => ({ ...(await original<typeof import('@/components/tickers/read-new')>()), readNew: async (symbol: string) => stored[symbol] ?? [] }));
-// The page asks the SEC for the company opened. These tests never reach it: company-filings.test.tsx covers the read.
+// The company's saved SEC filings have a test of their own: company-filings.test.tsx.
 vi.mock('@/lib/sec/company-filings', () => ({ readCompanyFilings: async () => ({ status: 'unavailable' }) }));
 vi.mock('@/components/AppShell', () => ({ AppShell: ({ children }: { children: ReactNode }) => <>{children}</> }));
 
