@@ -78,7 +78,7 @@ Choose **Look around first** on either site. Finish or skip the quick tour, then
 
 <a href="docs/screens/telegram-three-reads.png"><img src="docs/screens/telegram-three-reads.png" width="100%" alt="Three sample Telegram reads side by side, one short message each. Morning opens with a table of the main exchanges by continent, then what is new, small caps, large caps, government spending, themes and your names. Midday shows what is trading now and evening what closed, each with what is new since the read before"></a>
 
-The figures and company names are made up. An account set to briefings only gets three reads a day in Sydney time: 8am, 12pm on weekdays and 6pm. Each is one short message that opens with the world pulse, then only what is new since the read before. **Full read** opens the rest in Lyra, and **Explore themes** opens the themes.
+The figures and company names are made up. An account set to briefings only gets three reads a day in Sydney time: 8am, 12pm on weekdays and 6pm. Each is one short message that opens with the world pulse, then only what is new since the read before. At midday and in the evening, **Full read** opens the rest in Lyra and **Explore themes** opens the themes. In the morning, the buttons open the first setup's evidence, a try with pretend money, every name and Lyra itself.
 
 <p align="center">
   <a href="docs/screens/telegram-morning.png"><img src="docs/screens/telegram-morning.png" width="318" alt="Sample 8am Telegram read: a table of the main exchanges by continent, new today, small caps, large caps, government spending, themes on the move and your names, with Full read and Explore themes buttons"></a>

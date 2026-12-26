@@ -128,7 +128,9 @@ describe('the morning read in full', () => {
         prior: prior ? rows.map(([symbol, , was, before]) => at(symbol, '2026-12-17T20:30:00Z', was, before, 100)) : [],
         companies: rows.map(([symbol, company_name]) => ({ symbol, company_name, industry: 'Software' })),
       };
-      return { html: note(input).messages.join('\n\n'), text: part(words(input), 'Setups') };
+      const told = note(input);
+      const index = told.messages.findIndex((html) => html.includes('Setups turning up'));
+      return { html: told.messages.join('\n\n'), text: part(words(input), 'Setups'), buttons: told.buttons[index]!, keys: told.keys[index]! };
     };
     const ROWS: Row[] = [
       ['AAA', 'Alder', 'watchlist_setup', 40, 'watchlist_setup', 65],
@@ -175,7 +177,63 @@ describe('the morning read in full', () => {
       expect(setups(still).text).toContain('No setup rose by 5 points or more.');
       expect(setups(still).text).not.toContain('Losing strength');
       expect(setups(still, false).text).toContain('No earlier scan to compare with.');
-      expect(setups(still, false).text).not.toContain('No share is');
+      expect(setups(still, false).text).not.toContain('No setup rose');
+    });
+
+    it('opens the first share, a try with pretend money, every name and Home, and links each name to its page', () => {
+      const { html, buttons } = setups(ROWS);
+      expect(buttons).toEqual([
+        [{ text: "See Cedar's evidence", url: `${APP}/tickers/CCC` }, { text: 'Try with pretend money', url: `${APP}/test-an-idea?symbol=CCC` }],
+        [{ text: 'See every name', url: `${APP}/radar` }, { text: 'Open Lyra', url: `${APP}/` }],
+      ]);
+      expect(html).toContain(`<b><a href="${APP}/tickers/BBB">Birch</a></b>`);
+      expect(html).toContain(`Losing strength: <a href="${APP}/tickers/EEE">Elm</a>`);
+    });
+
+    it('has no button about one share when none is turning up, and names a long one by its ticker', () => {
+      const still = ROWS.map(([symbol, name]): Row => [symbol, name, 'watchlist_setup', 55, 'watchlist_setup', 56]);
+      expect(setups(still).buttons).toEqual([[{ text: 'See every name', url: `${APP}/radar` }, { text: 'Open Lyra', url: `${APP}/` }]]);
+      const long = ROWS.map((row): Row => (row[0] === 'CCC' ? ['CCC', 'Cedarwood Semiconductor', ...row.slice(2)] as Row : row));
+      expect(setups(long).buttons[0]![0]!.text).toBe("See CCC's evidence");
+    });
+
+    it('records the setups it named, so a later read can say how they did', () => {
+      expect(setups(ROWS).keys).toEqual(expect.arrayContaining(['setup/CCC', 'setup/BBB', 'setup/AAA']));
+      expect(setups(ROWS).keys).not.toContain('setup/EEE');
+    });
+  });
+
+  it('tells how the last three did under the setups, the falls too, beside the S&P 500', () => {
+    const lastThree = { shares: [{ symbol: 'KSTL', change: 2.14 }, { symbol: 'NVRB', change: -1.4 }, { symbol: 'ORDV', change: 0.01 }], market: 0.62, key: 'did/2026-12-18' };
+    const told = note({ ...monday(), lastThree });
+    const text = visibleText(told.messages.join('\n\n'));
+    expect(part(text, '🔁')).toBe('🔁 How the last three did\n🟢 Kestrel Micro +2.1%\n🔴 Norvale Robotics -1.4%\n➖ Orrin Devices 0.0%\nSince you first saw them.\nS&P 500 +0.6%.');
+    expect(markers(text).indexOf('🔁')).toBe(markers(text).indexOf('🎯') + 1);
+    expect(told.keys.flat()).toContain('did/2026-12-18');
+    const one = words({ ...monday(), lastThree: { ...lastThree, shares: lastThree.shares.slice(0, 1) } });
+    expect(part(one, '🔁')).toBe('🔁 How the last one did\n🟢 Kestrel Micro +2.1%\nSince you first saw it.\nS&P 500 +0.6%.');
+    expect(words(monday())).not.toContain('🔁');
+  });
+
+  describe('IPOs', () => {
+    const ipo = (name: string, date: string, more: object = {}) => ({ symbol: 'QRYL', name, date, offerPrice: 0, ...more });
+    const last = ipo('Football Manager SPAC Corp.', '2026-12-04', { symbol: 'FBLLU', offerPrice: 10 });
+    const told = (listings: MorningInputs['listings']) => note({ ...monday(), listings }).messages.join('\n\n').split('\n\n').find((p) => p.startsWith('🆕'))!;
+
+    it('says that none has a date, and names the last one that listed', () => {
+      expect(visibleText(told({ due: [], last }))).toBe("🆕 IPOs\nNo US listing on Lyra's calendar has a date yet.\nSome appear only the day before.\nLast one: Football Manager SPAC, Fri 4 Dec\nSee all IPOs");
+      expect(told({ due: [], last })).toContain(`<a href="${APP}/ipos/FBLLU">Football Manager SPAC</a>`);
+      expect(told({ due: [], last })).toContain(`<a href="${APP}/ipos">See all IPOs</a>`);
+      expect(visibleText(told({ due: [], last: null }))).not.toContain('Last one');
+    });
+
+    it('names the next three with their day, and their price when it is known', () => {
+      const due = [ipo('Quarry Labs, Inc.', '2026-12-22', { offerPrice: 18 }), ipo('Harrow Grid', '2026-12-23', { offerPrice: 14, offerPriceHigh: 16 }), ipo('Tallow Systems', '2027-01-08'), ipo('Orrin Devices', '2027-01-09')];
+      expect(visibleText(told({ due, last }))).toBe('🆕 IPOs\n• Quarry Labs, Tue 22 Dec, US$18.00\n• Harrow Grid, Wed 23 Dec, US$14.00 - US$16.00\n• Tallow Systems, Fri 8 Jan\nSee all IPOs');
+    });
+
+    it.each([[{ due: null, last }], [undefined]])('never says that none is due when the calendar could not be read', (listings) => {
+      expect(visibleText(told(listings))).toBe("🆕 IPOs\nLyra's IPO calendar could not be read.\nSee all IPOs");
     });
   });
 

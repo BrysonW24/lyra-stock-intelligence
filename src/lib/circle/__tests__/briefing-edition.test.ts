@@ -218,6 +218,9 @@ function setup() {
   return { tables, io, pref };
 }
 
+/** A story that is still in the news at every read, so only the record of what was shown can leave it out. */
+const quarry = async (ms: number) => [headline, { ...headline, headline: 'Quarry Labs opens a second plant', url: 'https://example.test/quarry', at: new Date(ms - 3600000).toISOString() }];
+
 /** Everything the reader was sent, in order: the morning read is two messages here. */
 const everyWord = (io: { send: { mock: { calls: unknown[][] } } }) => io.send.mock.calls.map((args) => String(args[1])).join('\n\n');
 
@@ -227,22 +230,22 @@ describe('through the real sender', () => {
     vi.unstubAllEnvs();
   });
 
+  const FOR_THE_DAY = [[{ text: 'Full read', url: `${app}/updates/read` }, { text: 'Explore themes', url: `${app}/themes` }]];
+  const HOME = { text: 'Open Lyra', url: `${app}/` };
+  const SETUPS = [[{ text: "See ORDV's evidence", url: `${app}/tickers/ORDV` }, { text: 'Try with pretend money', url: `${app}/test-an-idea?symbol=ORDV` }], [{ text: 'See every name', url: `${app}/radar` }, HOME]];
   it.each([
-    ['morning', morning, 2],
-    ['midday', noon, 1],
-    ['evening', night, 1],
-  ])('delivers the %s read whole and formatted, with its two buttons under the last message', async (_, at, parts) => {
+    ['morning', morning, [[[HOME]], SETUPS]],
+    ['midday', noon, [FOR_THE_DAY]],
+    ['evening', night, [FOR_THE_DAY]],
+  ])('delivers the %s read whole and formatted, with its buttons, and a way into the app under every part of the morning', async (_, at, buttons) => {
     const { tables, io } = setup();
     const telegram = fakeTelegram();
     vi.stubGlobal('fetch', telegram.fetch);
     vi.stubEnv('TELEGRAM_BOT_TOKEN', '123456:test-token-never-real');
     expect(await sendEdition({ ...io, now: () => at, send: sendTelegramMessage })).toBe('sent');
-    expect(telegram.bodies).toHaveLength(parts);
-    for (const early of telegram.delivered.slice(0, -1)) expect(early).not.toHaveProperty('reply_markup');
-    expect(telegram.delivered.slice(-1)).toMatchObject([
-      { parse_mode: 'HTML', reply_markup: { inline_keyboard: [[{ text: 'Full read', url: `${app}/updates/read` }, { text: 'Explore themes', url: `${app}/themes` }]] } },
-    ]);
-    expect(tables.notification_deliveries).toMatchObject(Array(parts).fill({ status: 'sent', error_message: null }));
+    expect(telegram.bodies).toHaveLength(buttons.length);
+    expect(telegram.delivered).toMatchObject(buttons.map((inline_keyboard) => ({ parse_mode: 'HTML', reply_markup: { inline_keyboard } })));
+    expect(tables.notification_deliveries).toMatchObject(buttons.map(() => ({ status: 'sent', error_message: null })));
   });
 });
 
@@ -424,10 +427,10 @@ describe('private delivery', () => {
     });
 
     describe('a morning of three messages', () => {
-      // The news and the new listing are in the last message, so what it held is easy to tell.
+      // The news is in the last message, so what it held is easy to tell.
       const long = () => {
         const rig = start();
-        rig.tables.ipos = [{ symbol: 'QRYL', company_name: 'Quarry Labs', ipo_date: '2026-12-15', exchange: 'NYSE', status: 'priced', offer_price: '18' }];
+        rig.io.headlines.mockImplementation(quarry);
         rig.tables.portfolio_positions = Array.from({ length: 110 }, (_, i) => ({ user_id: 'only', is_active: true, symbol: `H${String.fromCharCode(65 + (i % 26))}${String.fromCharCode(65 + Math.floor(i / 26))}` }));
         return rig;
       };
@@ -439,7 +442,7 @@ describe('private delivery', () => {
         expect(rig.io.send).toHaveBeenCalledTimes(3);
         for (const { symbol } of rig.tables.portfolio_positions as Array<{ symbol: string }>) expect(everyWord(rig.io)).toContain(`<b>${symbol}</b>`);
         expect(String(rig.io.send.mock.calls[2]![1])).toContain('Quarry Labs');
-        expect(shown(rig)).toContain('ipo/QRYL');
+        expect(shown(rig)).toContain('example.test/quarry');
       });
 
       it('still sends the third when the second times out, and says that one is unsure', async () => {
@@ -448,7 +451,7 @@ describe('private delivery', () => {
         await expect(sendEdition(rig.io)).rejects.toThrow('check_delivery');
         expect(rig.io.send).toHaveBeenCalledTimes(3);
         expect(rig.tables.notification_deliveries.map((row) => row.status)).toEqual(['sent', 'failed', 'sent']);
-        expect(shown(rig)).toContain('ipo/QRYL');
+        expect(shown(rig)).toContain('example.test/quarry');
       });
 
       it('stops when the second is refused, and leaves what the third held for the next read', async () => {
@@ -456,7 +459,7 @@ describe('private delivery', () => {
         rig.io.send.mockResolvedValueOnce({ status: 'sent', providerMessageId: '77' }).mockResolvedValueOnce(refused);
         await expect(sendEdition(rig.io)).rejects.toThrow('check_delivery');
         expect(rig.io.send).toHaveBeenCalledTimes(2);
-        expect(shown(rig)).not.toContain('ipo/QRYL');
+        expect(shown(rig)).not.toContain('example.test/quarry');
       });
 
       it('ends inside the 60-second job however slowly Telegram answers', async () => {
@@ -499,7 +502,7 @@ describe('private delivery', () => {
         await expect(sendEdition(rig.io)).rejects.toThrow('check_delivery');
         expect(rig.io.send).toHaveBeenCalledOnce();
         expect(rig.tables.notification_deliveries).toMatchObject([{ status: 'sent' }, { status: 'failed', error_message: '[refused_retry] not sent: the read ran out of time' }]);
-        expect(shown(rig)).not.toContain('ipo/QRYL');
+        expect(shown(rig)).not.toContain('example.test/quarry');
       });
     });
 
@@ -544,14 +547,14 @@ describe('private delivery', () => {
 
   it('shows again what a read that failed to send held, and never what a delivered one held', async () => {
     const { tables, io } = setup();
-    tables.ipos = [{ symbol: 'QRYL', company_name: 'Quarry Labs', ipo_date: '2026-12-15', exchange: 'NYSE', status: 'priced', offer_price: '18' }];
+    io.headlines.mockImplementation(quarry);
     const day = 24 * 3600_000;
     io.now = () => morning;
     io.send.mockResolvedValueOnce({ status: 'failed', errorMessage: 'telegram sendMessage timed out after 8000ms' });
     await expect(sendEdition(io)).rejects.toThrow('check_delivery');
     // The first message failed, so the second was never tried.
     expect(io.send).toHaveBeenCalledOnce();
-    // The reader never got it, so the next morning still has the listing to show.
+    // The reader never got it, so the next morning still has the story to show.
     io.send.mockClear();
     io.now = () => morning + day;
     expect(await sendEdition(io)).toBe('sent');
@@ -576,9 +579,57 @@ describe('private delivery', () => {
     expect(everyWord(io)).not.toContain('Australian economy');
   });
 
+  it('says two mornings later how the setups it named have done, once, from what each delivery recorded', async () => {
+    const { io } = setup();
+    const closes = vi.fn(async (symbol: string) => {
+      const [first, second] = symbol === '^GSPC' ? [6000, 6060] : symbol === 'KSTL' ? [50, 48] : [100, 103];
+      return { closes: [90, first!, second!], times: ['2026-12-15', '2026-12-16', '2026-12-17'].map((day) => Date.parse(`${day}T14:30:00Z`) / 1000), timezone: 'America/New_York', period: null };
+    });
+    const at = async (days: number) => {
+      io.send.mockClear();
+      expect(await sendEdition({ ...io, closes, now: () => morning + days * 24 * 3600_000 })).toBe('sent');
+      return visibleText(everyWord(io));
+    };
+    expect(await at(0)).not.toContain('How the last');
+    expect(closes).not.toHaveBeenCalled();
+    expect(await at(1)).not.toContain('How the last');
+    const told = await at(2);
+    expect(told).toContain('How the last three did');
+    expect(told).toContain('🔴 Kestrel Micro -4.0%');
+    expect(told).toContain('Since you first saw them.\nS&P 500 +1.0%.');
+    // No market has closed since, so the same result is not told again.
+    expect(await at(3)).not.toContain('How the last');
+  });
+
+  it('leaves the result out when the reader has since muted one of its names, and never tells the others alone', async () => {
+    const { tables, io } = setup();
+    const closes = async () => ({ closes: [100, 103], times: ['2026-12-16', '2026-12-17'].map((day) => Date.parse(`${day}T14:30:00Z`) / 1000), timezone: 'America/New_York', period: null });
+    io.now = () => morning;
+    expect(await sendEdition({ ...io, closes })).toBe('sent');
+    tables.user_alert_preferences![0]!.muted_symbols = ['KSTL'];
+    io.send.mockClear();
+    expect(await sendEdition({ ...io, closes, now: () => morning + 48 * 3600_000 })).toBe('sent');
+    expect(everyWord(io)).not.toContain('How the last');
+  });
+
+  it('asks the listings calendar for every day ahead, and names only one that listed as the last one', async () => {
+    const { tables, io } = setup();
+    const row = (symbol: string, company_name: string, ipo_date: string, status: string, provider_status: string) => ({ symbol, company_name, ipo_date, status, provider_status, offer_price: '10', offer_price_high: null });
+    tables.ipos = [row('FILE', 'Filed Only', '2027-01-20', 'filed', 'filed'), row('LATE', 'Never Confirmed', '2026-12-14', 'unconfirmed', 'expected'), row('OLDR', 'Older Listing', '2026-11-13', 'recent', 'priced'), row('LAST', 'Last Listing', '2026-12-04', 'recent', 'priced')];
+    io.now = () => morning;
+    expect(await sendEdition(io)).toBe('sent');
+    expect(visibleText(everyWord(io))).toContain("No US listing on Lyra's calendar has a date yet.\nSome appear only the day before.\nLast one: Last Listing, Fri 4 Dec");
+    // Eight weeks out is still a date, so "none" would be wrong.
+    tables.ipos.push(row('DUEE', 'Due Later', '2027-02-10', 'upcoming', 'expected'));
+    io.send.mockClear();
+    io.now = () => morning + 24 * 3600_000;
+    expect(await sendEdition(io)).toBe('sent');
+    expect(visibleText(everyWord(io))).toContain('IPOs\n• Due Later, Wed 10 Feb, US$10.00\nSee all IPOs');
+  });
+
   it('counts every earlier read as shown when the deliveries cannot be read', async () => {
     const { tables, io } = setup();
-    tables.ipos = [{ symbol: 'QRYL', company_name: 'Quarry Labs', ipo_date: '2026-12-15', exchange: 'NYSE', status: 'priced', offer_price: '18' }];
+    io.headlines.mockImplementation(quarry);
     io.now = () => morning;
     expect(await sendEdition(io)).toBe('sent');
     const from = io.client.from;
