@@ -3,14 +3,17 @@ import { SourceLine } from '@/components/ScreenKit';
 import { PageHeader } from '@/components/ScreenKitForms';
 import { LoopGoalCard, LoopIdeaCard, LoopPaidCard, LoopSteps, LoopTryingCard } from '@/components/loop/LoopCards';
 import { LoopTry } from '@/components/loop/LoopTry';
+import { OpenedShareCard } from '@/components/loop/OpenedShareCard';
+import { CannotTry } from '@/components/practice/CannotTry';
 import { getDashboardData } from '@/lib/data';
-import { LOOP_EXAMPLE_GOAL, LOOP_EXAMPLE_IDEA, LOOP_EXAMPLE_PAID, LOOP_EXAMPLE_TRYING } from '@/lib/loop/example';
+import { LOOP_EXAMPLE_GOAL, LOOP_EXAMPLE_IDEA, LOOP_EXAMPLE_OPENED, LOOP_EXAMPLE_PAID, LOOP_EXAMPLE_TRYING } from '@/lib/loop/example';
 
 export const metadata = { title: 'Visual library: Test an idea' };
 
 /**
  * The Test an idea page's cards with made-up companies and figures, so a browser can picture and measure every state:
- * ahead and paid, behind and did not pay (the same size), the first time, and a part that failed. On the real page
+ * ahead and paid, behind and did not pay (the same size), the first time, a part that failed, and a share opened from
+ * a link: one to try, one being tried, one Lyra has no scan of and one that could not be read. On the real page
  * they depend on the reader's goal, the day's idea and their pretend trades. Nothing links here from a reader's screen.
  */
 export default async function VisualLibraryTestAnIdeaPage() {
@@ -42,6 +45,12 @@ export default async function VisualLibraryTestAnIdeaPage() {
           <LoopGoalCard goal={{ state: 'unread' }} />
           <LoopIdeaCard read={{ state: 'failed' }} trying={false} action={tryIt} />
           <LoopTryingCard state="failed" rows={[]} />
+        </div>
+        <div data-loop-frame="opened" className="space-y-[16px]">
+          <OpenedShareCard share={LOOP_EXAMPLE_OPENED} trying={false} action={tryIt(LOOP_EXAMPLE_OPENED.symbol)} />
+          <OpenedShareCard share={LOOP_EXAMPLE_OPENED} trying action={null} />
+          <OpenedShareCard share={{ symbol: 'SMPL', price: null, evidence: 'none' }} trying={false} action={<CannotTry why={{ kind: 'no_scan', reason: '', because: 'Lyra has no scan of it' }} />} />
+          <OpenedShareCard share={{ symbol: 'SMPL', price: null, evidence: 'none' }} trying={false} failed action={null} />
         </div>
         <SourceLine source="Past results do not predict the next one · Made-up figures" />
       </div>
