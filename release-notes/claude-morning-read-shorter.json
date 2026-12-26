@@ -1,10 +1,10 @@
 {
-  "title": "A shorter morning read on Telegram",
+  "title": "A simpler morning read on Telegram",
   "highlights": [
     "A green dot means a price went up and a red dot means it went down, in place of the red triangles.",
-    "Setups now names the three shares whose score rose most, then one line for the ones losing strength.",
+    "Setups names the three shares whose score rose most, then one line for the ones losing strength.",
     "Europe and Asia show the same three markets every day. The rest are on the Full read.",
-    "Worth knowing gives three facts at most, with the shares it is true of on one line."
+    "Worth knowing gives three facts at most, with the shares each one is true of on one line."
   ],
   "bump": "patch"
 }

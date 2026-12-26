@@ -32,8 +32,8 @@ describe('the morning read in full', () => {
       move('^TNX', 'US 10-year yield', 'macro', 0.04, 0.09, FRI, { kind: 'rate', unit: 'points', last: 4.31 }),
     );
     const text = words({ ...monday(), world });
-    expect(text).toContain('United States - Fri 18 Dec close\n🟢 S&P 500 6,812 (+0.6%) · 🟢 Nasdaq 100 100.00 (+0.9%)');
-    expect(text).toContain('\n🔴 Nikkei 225 -0.8% (Thu 17 Dec)\n');
+    expect(text).toContain('United States - Fri 18 Dec close\nS&P 500 6,812 (+0.6%)');
+    expect(text).toContain('🌏 Asia · Fri 18 Dec\n🔴 Nikkei 225, Thu 17 Dec -0.8%\n');
     expect(part(text, 'Macro')).toBe('🧭 Macro - Fri 18 Dec\nAUD/USD 0.6512 (-0.3%) · USD/JPY 151.20 (+0.2%)\nGold 4,187 (+0.4%) · Crude oil 61.84 (-1.2%) · Bitcoin 88,420 (-2.6%, Sun 20 Dec)\nUS 10-year yield 4.31% (+0.04 pts)');
   });
 
@@ -67,36 +67,47 @@ describe('the morning read in full', () => {
   });
 
   it('names the same three markets in Europe and in Asia every day, one a line', () => {
-    const lines = (text: string, head: string) => part(text, head).split('\n').slice(1).map((line) => line.replace(/^\S+ | [-+]?\d.*$/gu, ''));
     // The biggest movers are others: a loud day in Milan or Mumbai does not change who is listed.
-    const loud = board(FRI);
+    const loud = board(FRI, { '^GDAXI': { session: '2026-12-17' } });
     loud.moves.push(move('FTSEMIB.MI', 'FTSE MIB', 'europe', 6.2, 8, FRI), move('^NSEI', 'Nifty 50', 'asia', -5.1, -7, FRI), move('ASML.AS', 'ASML', 'europe', 7, 9, FRI, { kind: 'stock', tech: true }));
-    for (const world of [board(FRI), loud]) {
-      const text = words({ ...monday(), world });
-      expect(lines(text, 'Europe -')).toEqual(['STOXX Europe', 'DAX', 'FTSE']);
-      expect(lines(text, 'Asia -')).toEqual(['Nikkei', 'Hang Seng', 'KOSPI']);
-    }
-    // One that was not read gives its place to the next on the list.
+    const text = words({ ...monday(), world: loud });
+    expect(part(text, '🌍')).toBe('🌍 Europe · Fri 18 Dec\n🟢 STOXX 600 +0.4%\n🟢 FTSE 100 +0.2%\n🟢 DAX, Thu 17 Dec +0.7%');
+    expect(part(text, '🌏')).toBe('🌏 Asia · Fri 18 Dec\n🔴 Nikkei 225 -0.8%\n🔴 Hang Seng -0.4%\n🔴 Shanghai -0.2%');
+    // Tokyo and Shanghai traded on Christmas Day and the rest of Asia did not: the heading keeps the day most of the region has.
+    const holiday = board('2026-12-24', { '^N225': { session: '2026-12-25', change1d: -0.6 }, '000001.SS': { session: '2026-12-25', change1d: -0.7 } });
+    expect(part(words({ ...monday(), world: holiday }, eightAm('2026-12-27'), '2026-12-27'), '🌏')).toBe('🌏 Asia · Thu 24 Dec\n🔴 Nikkei 225, Fri 25 Dec -0.6%\n🔴 Hang Seng -0.4%\n🔴 Shanghai, Fri 25 Dec -0.7%');
+    // One that was not read is left out: another never stands in for it.
     const short = board(FRI);
     short.moves = short.moves.filter((m) => m.symbol !== '^HSI');
-    expect(lines(words({ ...monday(), world: short }), 'Asia -')).toEqual(['Nikkei', 'KOSPI', 'Taiex']);
+    expect(part(words({ ...monday(), world: short }), '🌏')).toBe('🌏 Asia · Fri 18 Dec\n🔴 Nikkei 225 -0.8%\n🔴 Shanghai -0.2%');
   });
 
   describe('worth knowing', () => {
     const known = (...notable: InstrumentMove[]) => part(words({ ...monday(), world: { ...board(FRI), notable } }), 'Worth knowing');
     const one = (label: string, flags: InstrumentMove['flags'], more: Partial<InstrumentMove> = {}) => move(label.toUpperCase(), label, 'asia', -6.1, -12.3, FRI, { kind: 'stock', fromHigh: -36.4, flags, ...more });
 
-    it('puts names with the same fact on one line, each with the figure that earned it', () => {
-      expect(known(one('Alder', ['bear_market', 'week_selloff']), one('Birch', ['bear_market'], { fromHigh: -41, session: '2026-12-17' }), one('Cedar', ['week_selloff']))).toBe(
-        '💡 Worth knowing - Fri 18 Dec\n• More than 35% below their three-month high: Alder -36.4% and Birch -41.0% (Thu 17 Dec)\n• A sell-off week: Cedar -12.3%',
+    it('puts names with the same fact on one line, and tells a name by the newest fact true of it', () => {
+      const chips = move('^SOX', 'US semiconductors (SOX)', 'us', -0.9, -4.3, FRI, { fromHigh: -26.3, flags: ['week_selloff', 'bear_market'] });
+      expect(known(one('Alder', ['bear_market']), chips, one('Birch', ['bear_market']))).toBe(
+        '💡 Worth knowing\nMore than 35% below their three-month highs: Alder, Birch.\n🔴 US chip shares fell 4.3% over five sessions.',
       );
+      expect(known(one('Alder', ['bear_market']))).toContain('More than 35% below its three-month high: Alder.');
+    });
+
+    it('says which way each move went, and over which days', () => {
+      expect(known(one('Alder', ['week_selloff']), one('Birch', ['week_selloff'], { change5d: -10 }))).toContain('🔴 Alder fell 12.3%, Birch 10.0% over five sessions.');
+      expect(known(one('Alder', ['week_rally'], { change5d: 14 }))).toContain('🟢 Alder rose 14.0% over five sessions.');
+      expect(known(one('Alder', ['sharp_drop']))).toContain('🔴 Alder fell 6.1% on the day.');
+      // A coin with no bar for Saturday: its fall covers two days, so it is not the day's.
+      const coin = one('Coin', ['sharp_drop'], { kind: 'crypto', session: '2026-12-20', priorSession: '2026-12-18' });
+      expect(known(one('Alder', ['sharp_drop']), coin)).toContain('🔴 Alder fell 6.1% on the day.\n🔴 Coin fell 6.1% since Fri 18 Dec.');
+      expect(known(one('VIX', ['stress'], { kind: 'volatility', last: 27.3 }))).toContain('Volatility at a stressed level: VIX 27.30.');
     });
 
     it('gives three facts at most, and four names to a fact', () => {
       const text = known(...['Alder', 'Birch', 'Cedar', 'Doum', 'Elm', 'Fir'].map((l) => one(l, ['bear_market'])), one('Gorse', ['week_selloff']), one('Hazel', ['sharp_drop']), one('Iris', ['correction']));
       expect(text.split('\n')).toHaveLength(4);
-      expect(text).toContain('Doum -36.4% and 2 others');
-      expect(text).toContain('• A sharp fall on the day: Hazel -6.1%');
+      expect(text).toContain('Alder, Birch, Cedar, Doum and 2 others.');
       expect(text).not.toContain('Iris');
     });
 
@@ -134,32 +145,37 @@ describe('the morning read in full', () => {
     it('gives the three largest rises, new strong ones first, and one line for what is losing strength', () => {
       expect(setups(ROWS).text).toBe(
         [
-          '🎯 Setups turning up - Fri 18 Dec close',
-          '🟢 Cedar (CCC) · US$103.00 · +3.0%',
-          'Score 38 to 70',
-          '🔴 Birch (BBB) · US$99.00 · -1.0%',
-          'Score 58 to 66',
-          '🟢 Alder (AAA) · US$103.00 · +3.0%',
-          'Score 40 to 65',
-          'Losing strength: Elm Networks, Fir, Gorse and 2 others',
-          'A strong setup is a beaten-down name starting to turn, not a forecast.',
-          'See all 9 names',
+          '🎯 Setups turning up · Fri 18 Dec',
+          '🟢 Cedar US$103.00 +3.0%',
+          '   Score 38 to 70',
+          '🔴 Birch US$99.00 -1.0%',
+          '   Score 58 to 66',
+          '🟢 Alder US$103.00 +3.0%',
+          '   Score 40 to 65',
+          'Losing strength: Elm, Fir, Gorse and 2 others',
+          'See every name',
         ].join('\n'),
       );
     });
 
-    it('opens the list that has every name, and says which prices the scores are from', () => {
+    it('opens the list that has every name, and ends by saying what a setup is and which prices the scores are from', () => {
       const { html } = setups(ROWS);
-      expect(html).toContain(`<a href="${APP}/radar">See all 9 names</a>`);
-      expect(visibleText(html)).toContain('Scores here are from hourly prices.');
+      expect(html).toContain(`<a href="${APP}/radar">See every name</a>`);
+      expect(visibleText(html)).toMatch(/\n\nA setup is a beaten-down share starting to turn up\.\nIt is not a forecast\.\n\nScores here are from hourly prices\./);
+    });
+
+    it('counts a company with two classes of share once', () => {
+      const two: Row[] = [['AAA', 'Alder Class A', 'no_setup', 40, 'strong_setup', 70], ['AAB', 'Alder Class C', 'no_setup', 40, 'strong_setup', 69], ...ROWS.slice(1, 4)];
+      expect(setups(two).text.match(/Alder/g)).toHaveLength(1);
+      expect(setups(two).text.match(/Score/g)).toHaveLength(3);
     });
 
     it('says so when none rose, and never says it of a scan with nothing to compare', () => {
       const still = ROWS.map(([symbol, name]): Row => [symbol, name, 'watchlist_setup', 55, 'watchlist_setup', 56]);
-      expect(setups(still).text).toContain('No setup rose by 5 points or more.');
+      expect(setups(still).text).toContain('No share is turning up.');
       expect(setups(still).text).not.toContain('Losing strength');
-      expect(setups(still, false).text).toContain('what changed is not shown');
-      expect(setups(still, false).text).not.toContain('No setup rose');
+      expect(setups(still, false).text).toContain('The day before could not be read, so Lyra cannot say which shares are turning up.');
+      expect(setups(still, false).text).not.toContain('No share is');
     });
   });
 
@@ -179,7 +195,7 @@ describe('the morning read in full', () => {
     expect(messages.length).toBeGreaterThan(2);
     const texts = messages.map((html) => visibleText(html));
     for (const text of texts) {
-      expect(text.split(line)).toHaveLength(/ · score \d|^Score \d/m.test(text) ? 2 : 1);
+      expect(text.split(line)).toHaveLength(/ · score \d|^ +Score \d/m.test(text) ? 2 : 1);
       expect(text.length).toBeLessThanOrEqual(NOTE_CHARS);
     }
     expect(texts.filter((text) => text.includes(line)).length).toBeGreaterThan(1);
