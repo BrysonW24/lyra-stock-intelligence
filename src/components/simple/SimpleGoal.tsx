@@ -323,7 +323,7 @@ export function SimpleGoal({
             </>
           ) : null}
           {isEmptyState ? (
-            <p className="text-sub text-ink-2">{cashUnread ? 'Your cash could not be read just now.' : goalUnread ? 'No holdings or cash saved yet.' : 'Nothing saved yet.'}</p>
+            <p className="text-sub text-ink-2">{cashUnread ? 'Your cash could not be read just now.' : 'No holdings or cash saved yet.'}</p>
           ) : bookLine ? (
             <p className="text-sub text-ink-2">{bookLine}</p>
           ) : null}

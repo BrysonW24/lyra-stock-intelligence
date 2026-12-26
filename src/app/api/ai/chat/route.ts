@@ -295,14 +295,12 @@ export async function POST(request: NextRequest) {
       const symbol = data ? buyName(data.signals, turns, screen) : null;
       const reply = data && symbol ? await buyReply(buying, symbol, data) : null;
       if (data && reply) {
-        if (authenticated) recordQuestionSignal(last.content);
         return NextResponse.json({ ok: true, ...reply, logStep: { symbol: reply.idea.symbol, ...(await cardName(reply.idea.symbol, data)) } });
       }
       // A listed name the scan has no row for. Not said of a sample or a failed read, which are no scan at all.
       const listed = [...(data?.tickers ?? []), ...[...UNIVERSE_TICKERS, ...SEED_ASX_TICKERS].map((row) => ({ symbol: row.symbol, companyName: row.name }))];
       const missing = data && !symbol && !data.unavailable && data.mode !== 'demo' ? notScannedName(data.signals, listed, turns, screen) : null;
       if (data && missing) {
-        if (authenticated) recordQuestionSignal(last.content);
         return NextResponse.json({ ok: true, ...notScannedReply(buying, missing), logStep: { symbol: missing, ...(await cardName(missing, data)) } });
       }
     }
@@ -315,7 +313,6 @@ export async function POST(request: NextRequest) {
         : [...(authenticated ? [...data.portfolio, ...data.watchlist] : []), ...(soloContext?.holdings ?? []), ...(soloContext?.watchlist ?? [])].map((row) => row.symbol);
       const reply = data ? await newIdeaReply(data, mine) : null;
       if (reply) {
-        if (authenticated) recordQuestionSignal(last.content);
         return NextResponse.json({ ok: true, ...reply });
       }
     }
