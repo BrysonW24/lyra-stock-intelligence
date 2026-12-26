@@ -3,7 +3,8 @@
   "highlights": [
     "Quiet hours are one line under On and Muted: \"Quiet from 10pm to 7am\", and a tap opens the page where you change them",
     "When they are switched off the line says so. It used to show the hours either way",
-    "Tapping On keeps the quiet hours you saved. It used to switch them off"
+    "Tapping On keeps the quiet hours you saved. It used to switch them off",
+    "On the smallest phones the four move sizes sit on one line, and How alerts work no longer leaves a gap in its sentence"
   ],
   "bump": "patch"
 }

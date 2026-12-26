@@ -5,7 +5,7 @@ import { ChannelLogo } from '@/components/notifications/ChannelLogo';
 import { useEffect, useRef, useState } from 'react';
 import { ChevronRight, Smartphone } from 'lucide-react';
 import { communitySignupHref } from '@/lib/community';
-import { Action, ICON, ListCard, Notice, PlainRow, TextAction } from '@/components/ScreenKit';
+import { Action, ICON, ListCard, Notice, NOTICE_LINK, PlainRow, TextAction } from '@/components/ScreenKit';
 import { OfferCard } from '@/components/ScreenKitCards';
 import { TelegramLogo } from '@/components/TelegramLogo';
 import { ChoiceList, compactFieldClass, Sheet, StaticChips, SwitchRow } from '@/components/ScreenKitForms';
@@ -345,7 +345,7 @@ export function PushNotificationSetup() {
         />
       )}
       {ready && account.briefingsOnly && (
-        <TelegramTimes />
+        <TelegramTimes alertsSaid />
       )}
       {ready && (
         <AlertModeChoice choice={choice} snoozedUntil={snoozedUntil} busy={waiting} quiet={prefs} status={alertStatus({
@@ -409,7 +409,7 @@ export function PushNotificationSetup() {
       {status !== 'loading' && !account.briefingsOnly && (
         <p className="text-center text-xs text-ink-3">
           Each channel stays off until you turn it on.{' '}
-          <button type="button" aria-haspopup="dialog" disabled={waiting} className={`min-h-11 text-blue-info underline ${focusButton}`} onClick={() => open('How alerts work')}>How alerts work</button>
+          <button type="button" aria-haspopup="dialog" disabled={waiting} className={`${NOTICE_LINK} ${focusButton}`} onClick={() => open('How alerts work')}>How alerts work</button>
         </p>
       )}
       <Sheet open={!!panel} title={channel ? channels[channel] : panel ?? ''} onClose={close}>
