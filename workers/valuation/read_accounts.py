@@ -70,6 +70,11 @@ SHARE_FLOWS = ("WeightedAverageNumberOfDilutedSharesOutstanding", "WeightedAvera
 SHARE_COUNTS = (("us-gaap", "CommonStockSharesOutstanding"), ("dei", "EntityCommonStockSharesOutstanding"))
 
 
+#: Accounts come from annual and quarterly reports only. A proxy statement repeats net profit in its pay table, sometimes in
+#: thousands or millions marked as dollars, and it is filed after the annual report, so it would replace the right figure.
+REPORTS = ("10-K", "10-Q", "10-K/A", "10-Q/A", "10-KT")
+
+
 def get(url: str) -> bytes:
     request = urllib.request.Request(url, headers={"User-Agent": os.environ.get("SEC_USER_AGENT") or DEFAULT_UA})
     with urllib.request.urlopen(request, timeout=30) as response:  # noqa: S310 - fixed https hosts below
@@ -85,7 +90,7 @@ def newest_reports(rows: Iterable[dict[str, Any]], as_of: str) -> list[dict[str,
     kept: dict[tuple[str, str], dict[str, Any]] = {}
     for row in rows:
         end, filed, value = row.get("end"), row.get("filed"), row.get("val")
-        if not end or not filed or filed > as_of or isinstance(value, bool) or not isinstance(value, (int, float)):
+        if row.get("form") not in REPORTS or not end or not filed or filed > as_of or isinstance(value, bool) or not isinstance(value, (int, float)):
             continue
         key = (row.get("start") or "", end)
         if key not in kept or (filed, row.get("accn", "")) > (kept[key]["filed"], kept[key].get("accn", "")):
