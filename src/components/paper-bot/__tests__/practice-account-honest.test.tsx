@@ -63,14 +63,14 @@ describe('a read of the practice account that fails after one has worked', () =>
       return new Response(null, { status: 404 });
     }));
     render(<PaperBotView />);
-    await screen.findByText('$5,199');
+    await screen.findByText('$5,199.00');
     expect(screen.queryByText(STALE)).toBeNull();
 
     works = false;
     await vi.advanceTimersByTimeAsync(15_000);
     expect((await screen.findByText(STALE)).getAttribute('role')).toBe('status');
     // The last reading is still there to read.
-    expect(screen.getByText('$5,199')).toBeTruthy();
+    expect(screen.getByText('$5,199.00')).toBeTruthy();
 
     works = true;
     await vi.advanceTimersByTimeAsync(15_000);
@@ -90,7 +90,7 @@ describe('a read of the practice account that fails after one has worked', () =>
       return new Response(null, { status: 404 });
     }));
     render(<PaperBotView />);
-    await screen.findByText('$5,199');
+    await screen.findByText('$5,199.00');
     works = false;
     await vi.advanceTimersByTimeAsync(15_000);
     expect(await screen.findByText(STALE)).toBeTruthy();
@@ -117,7 +117,7 @@ describe('a practice account left open in a hidden tab', () => {
       return Response.json({ flags: [], channels: [] });
     }));
     render(<PaperBotView />);
-    await screen.findByText('$5,199');
+    await screen.findByText('$5,199.00');
     expect(asked).toBe(1);
 
     show('hidden');
@@ -132,5 +132,31 @@ describe('a practice account left open in a hidden tab', () => {
     expect(asked).toBe(2);
     await vi.advanceTimersByTimeAsync(15_000);
     expect(asked).toBe(3);
+  });
+});
+
+describe('a sign-in that ends while the account is open', () => {
+  it('keeps the reader\'s own figures and says they are signed out, until they are signed in again', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const starting: Account = { ...account, positions: [], openPositions: 0, closedTrades: 0, fillCount: 0, marketValue: 0, equity: 5000, equityCurve: [5000], currency: 'USD', signedOut: true };
+    let signedIn = true;
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL | Request) => {
+      if (String(input) === '/api/trading/paper-account') return Response.json(signedIn ? account : starting);
+      return Response.json({ flags: [], channels: [] });
+    }));
+    render(<PaperBotView />);
+    await screen.findByText('$5,199.00');
+    expect(screen.queryByText('You are signed out.')).toBeNull();
+
+    signedIn = false;
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(await screen.findByText('You are signed out.')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Sign in' }).getAttribute('href')).toBe('/auth/login');
+    expect(screen.getByText('$5,199.00')).toBeTruthy();
+    expect(screen.queryByText('No pretend trades yet')).toBeNull();
+
+    signedIn = true;
+    await vi.advanceTimersByTimeAsync(15_000);
+    await waitFor(() => expect(screen.queryByText('You are signed out.')).toBeNull());
   });
 });

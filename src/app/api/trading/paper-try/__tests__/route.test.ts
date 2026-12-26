@@ -25,6 +25,10 @@ const db = vi.hoisted(() => ({
   later: null as { close: number; lastUpdated: string } | null,
   /** The account's currency for one unit of the share's own, or none. */
   rate: 1.5 as number | null,
+  /** The scan could not be read, or the read itself broke. */
+  scan: 'read' as 'read' | 'unread' | 'broken',
+  /** The reader's saved trades with an order's id. */
+  trades: [{ id: 'trade-1' }] as Array<{ id: string }> | null,
   /** The day of the name's results. */
   results: null as string | null,
   year: { currency: 'USD', points: [{ date: '2025-12-26', value: 100 }, { date: '2026-07-14', value: 120 }, { date: '2026-10-09', value: 90 }, { date: '2026-12-23', value: 110 }] },
@@ -45,6 +49,7 @@ function client(log: Call[], failure: () => { code: string } | null) {
         log.push(call);
         if (failure()) return { data: null, error: failure() };
         if (table === 'company_events') return { data: db.results && db.results >= days.from && db.results <= days.to ? [{ event_date: db.results, source_name: 'Finnhub' }] : [], error: null };
+        if (table === 'paper_trades' && 'source_order_id' in call.where) return { data: db.trades, error: db.trades ? null : { code: '57014' } };
         const account = { id: 'acct', starting_cash: db.cash, currency: db.currency };
         return { data: table === 'paper_accounts' ? (one ? account : [account]) : one ? null : [], error: null };
       };
@@ -78,7 +83,7 @@ vi.mock('@/lib/supabase/server', () => ({
   createSupabaseServerClient: async () => client(db.own, () => null),
   createSupabaseServiceClient: () => client(db.service, () => db.serviceError),
 }));
-vi.mock('@/lib/data', () => ({ getDashboardData: async (history?: { symbol: string; receive: (series: unknown) => void }) => (history?.receive(db.year), { ...demoDashboardData, signals: [...demoDashboardData.signals, { ...cheapest, symbol: ASX_NAME }].map((row) => ({ ...row, lastUpdated: db.scanned, ...(!history && row.symbol === cheapest.symbol ? db.later : null) })) }) }));
+vi.mock('@/lib/data', () => ({ getDashboardData: async (history?: { symbol: string; receive: (series: unknown) => void }) => { if (db.scan === 'broken') throw new Error('the read broke'); if (db.scan === 'unread') return { ...demoDashboardData, mode: 'supabase', signals: [], unavailable: true }; history?.receive(db.year); return { ...demoDashboardData, signals: [...demoDashboardData.signals, { ...cheapest, symbol: ASX_NAME }].map((row) => ({ ...row, lastUpdated: db.scanned, ...(!history && row.symbol === cheapest.symbol ? db.later : null) })) }; } }));
 // The risk line's two SEC reads. What they answer is tested beside the line itself (paper-risk.test.ts).
 vi.mock('@/lib/sec/read', () => ({ readSecCompany: async () => null }));
 vi.mock('@/lib/emerging-winner/insider-filings', () => ({ getInsiderFilings: async () => ({ status: 'unavailable' }) }));
@@ -95,7 +100,7 @@ vi.mock('@/lib/market/aud-per-usd-read', async (original) => ({ ...(await origin
 import { NextRequest } from 'next/server';
 import { listFlags } from '@/lib/trading/notifications-store';
 import { signClaim } from '@/lib/trading/intent-signing';
-import { POST } from '../route';
+import { POST, maxDuration } from '../route';
 
 const cheapest = [...demoDashboardData.signals].filter((row) => row.close > 0 && !row.symbol.includes('.')).sort((a, b) => a.close - b.close)[0];
 const NAME = cheapest.symbol;
@@ -126,7 +131,7 @@ const outside = vi.fn(() => Promise.reject(new Error('the network was used')));
 
 beforeEach(() => {
   visit += 1;
-  Object.assign(db, { user: `reader-${visit}`, signInError: null, cash: 5000, signInsLeft: Infinity, saves: [], own: [], service: [], serviceError: null, currency: 'USD', scanned: '2026-12-24T18:00:00Z', rate: 1.5, results: null, later: null, indexCloses: { '2026-12-23': 600, '2026-12-24': 612.5 }, answer: { data: [{ saved_trade_id: 'trade-1', already_saved: false }], error: null } });
+  Object.assign(db, { user: `reader-${visit}`, scan: 'read', signInError: null, cash: 5000, trades: [{ id: 'trade-1' }], signInsLeft: Infinity, saves: [], own: [], service: [], serviceError: null, currency: 'USD', scanned: '2026-12-24T18:00:00Z', rate: 1.5, results: null, later: null, indexCloses: { '2026-12-23': 600, '2026-12-24': 612.5 }, answer: { data: [{ saved_trade_id: 'trade-1', already_saved: false }], error: null } });
   model.mockClear();
   outside.mockClear();
   vi.useFakeTimers({ toFake: ['Date'], now: NOW });
@@ -137,6 +142,37 @@ afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
+});
+
+describe('what became of a buy with no answer', () => {
+  const became = async (over: object = {}) => {
+    const { order, token } = await check();
+    db.own = [];
+    return ask({ action: 'bought', ...order, token, ...over });
+  };
+
+  it('says whether that order was saved for this reader, and buys nothing', async () => {
+    expect(await became()).toMatchObject({ ok: true, bought: true });
+    expect(db.own.find((call) => call.table === 'paper_trades')?.where).toMatchObject({ user_id: db.user, source_order_id: expect.stringContaining(`intent_${NAME}_`) });
+    db.trades = [];
+    expect(await became()).toMatchObject({ ok: true, bought: false });
+    expect(db.saves).toEqual([]);
+  });
+
+  it('never says "not bought" when the trades could not be read', async () => {
+    db.trades = null;
+    const answer = await became();
+    expect(answer).toMatchObject({ ok: false, reason: 'Lyra could not check your last buy just now.' });
+    expect(answer).not.toHaveProperty('bought');
+  });
+
+  it("says nothing of an order that was checked for someone else", async () => {
+    const { order, token } = await check();
+    db.user = `other-${visit}`;
+    const answer = await ask({ action: 'bought', ...order, token });
+    expect(answer).toMatchObject({ ok: false, notYours: true });
+    expect(answer).not.toHaveProperty('bought');
+  });
 });
 
 describe('two taps', () => {
@@ -155,6 +191,15 @@ describe('two taps', () => {
       name: 'save_paper_fill', p_order_id: first.order.id, p_symbol: NAME, p_quantity: 2, p_reason_code: 'paper_try',
       p_idea: { came_from: 'stock_page', reason: 'Sales are growing', stop_price: null, target_price: null },
     });
+  });
+
+  it('names the day its price is from, and keeps a buy from the practice ticket as the reader\'s own idea', async () => {
+    const first = await offer();
+    expect(first).toMatchObject({ ok: true, from: { sessions: [{ market: 'US', day: '2026-12-24' }] } });
+    const size = first.sizes.find((one) => one.token)!;
+    expect(await ask({ action: 'buy', id: first.id, symbol: first.symbol, quantity: size.shares, token: size.token, upTo: size.costOwn, idea: { cameFrom: 'own_idea' } })).toMatchObject({ ok: true });
+    expect(db.saves).toHaveLength(1);
+    expect(db.saves[0]).toMatchObject({ p_quantity: size.shares, p_idea: { came_from: 'own_idea', reason: null, stop_price: null, target_price: null } });
   });
 
   it('keeps with the trade the reason tags the sheet showed, worked out from the scan at the buy', async () => {
@@ -406,6 +451,25 @@ describe('when it cannot be done', () => {
 
   it('says so when Lyra has no scan for the name', async () => {
     expect(await check({ symbol: 'NOSUCH' })).toMatchObject({ ok: false, reason: 'Lyra has no scan for NOSUCH yet, so there is no price to use.' });
+  });
+
+  it('ends before the sheet stops waiting (no-answer-in-time.test.tsx)', () => {
+    expect(maxDuration).toBeLessThanOrEqual(30);
+  });
+
+  it('says a scan that was not read was not read, and never that there is none', async () => {
+    const { order, token } = await check();
+    db.scan = 'unread';
+    expect(await offer()).toMatchObject({ ok: false, reason: 'Lyra could not read its scan just now, so try again.' });
+    // The same for a buy: nothing was bought, so nobody is sent to look for a trade.
+    expect(await ask({ action: 'buy', id: order.id, symbol: order.symbol, quantity: order.quantity, token, idea })).toMatchObject({ ok: false, reason: 'Lyra could not read its scan just now, so try again.' });
+  });
+
+  it('sends nobody to look for a trade when the first tap breaks, and does when a buy breaks', async () => {
+    const { order, token } = await check();
+    db.scan = 'broken';
+    expect(await offer()).toMatchObject({ status: 500, ok: false, reason: 'Lyra could not read a price just now, so try again.' });
+    expect(await ask({ action: 'buy', id: order.id, symbol: order.symbol, quantity: order.quantity, token, idea })).toMatchObject({ status: 500, ok: false, reason: 'Check your practice account before you try again, because Lyra could not finish that.' });
   });
 });
 
