@@ -37,6 +37,7 @@ import { firstSpan } from '@/lib/portfolio-first-card';
 import type { LineSpan } from '@/lib/portfolio-lines';
 import { HoldingsMapCard, HoldingsMapPending } from '@/components/portfolio/HoldingsMapCard';
 import { holdingsMap } from '@/lib/portfolio-map';
+import { AfterTaxRow } from '@/components/portfolio/AfterTaxRow';
 import { SoldEverything } from '@/components/portfolio/SoldEverything';
 import { SoldSharesRow } from '@/components/portfolio/SoldSharesRow';
 import { NeedsALookCard } from '@/components/portfolio/NeedsALookCard';
@@ -1370,6 +1371,7 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
             </OpeningRow>
           )}
           {!readOnly && <PlainRow name="Index fund or stocks" second="The same money in a fund" icon={Layers} chevron href="/portfolio/index-or-stocks" />}
+          {!pricesPending && !readOnly && <AfterTaxRow />}
           {!pricesPending && !readOnly && <TradeCheckRow holdings={holdings} base={baseCurrency === 'USD' ? 'USD' : 'AUD'} limit={sizeLimit} />}
           {showDividends && (
             <OpeningRow name="Dividends" icon={Coins} group="discover" chevron="right">

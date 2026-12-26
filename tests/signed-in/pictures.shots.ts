@@ -5,6 +5,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
 import { ASK_CARD_STATES } from './ask-card-states';
 import { expect, expectNoCrash, test } from '../e2e/support';
+import { AFTER_TAX_STATES } from './after-tax-states';
 import { AI_LOGO_STATES } from './ai-logo-states';
 import { ALERT_CHART_STATES } from './alert-chart-states';
 import { FALL_STATES } from './fall-states';
@@ -339,7 +340,7 @@ const CARD_STATES: (Screen & { user: SampleUser; before?: (page: Page) => Promis
   // The marks on your line and the list under it.
   ...LINE_STATES,
   // The one return on Portfolio, held and sold shares together.
-  ...RETURN_STATES,
+  ...RETURN_STATES, ...AFTER_TAX_STATES,
   // Index fund or stocks, every state, from a visitor's own made-up book.
   ...INDEX_OR_STOCKS_STATES,
   // The Model Lab, from the question to a finished run.
