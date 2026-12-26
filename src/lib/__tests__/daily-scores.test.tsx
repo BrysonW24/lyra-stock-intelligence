@@ -101,6 +101,11 @@ describe('a small company read once a day', () => {
     for (const html of [page('none'), scoreOnly]) expect(html).not.toContain('US$');
   });
 
+  it('names whose prices the close and the setup are from at the foot, and nobody when there is no read', () => {
+    expect(page(daily('POWL', 61.6))).toContain('Lyra research, written June 2026 · Prices: Yahoo Finance');
+    for (const html of [page('none'), page('unavailable'), page()]) expect(html).not.toContain('Prices: Yahoo Finance');
+  });
+
   it('has no such card for a company in the scan', () => {
     expect(page()).not.toContain('Latest close');
   });

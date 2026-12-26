@@ -33,6 +33,14 @@ it('shows the once-a-day score of a company that has one', async () => {
   expect(await score([row])).toMatch(/62.*Read once a day/);
 });
 
+it('says whose prices the once-a-day score is worked out on, beside its day, and claims none with no score', async () => {
+  expect(await score([row])).toContain('last after the close on Thu 24 Dec Its prices are from Yahoo Finance.');
+  cleanup();
+  expect(await score([])).not.toContain('Yahoo');
+  cleanup();
+  expect(await score(null)).not.toContain('Yahoo');
+});
+
 it('says there is no score only when the read worked', async () => {
   expect(await score([{ ...row, symbol: 'YYYQ' }])).toContain('Lyra has no score');
   cleanup();

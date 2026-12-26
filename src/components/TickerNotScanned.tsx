@@ -9,7 +9,7 @@ import { SourceLink } from '@/components/SourceLink';
 import { HeadlineFigure, ICON, ListCard, PlainRow, SourceLine, kitLabelClass } from '@/components/ScreenKit';
 import { endedListing } from '@/lib/ended-listings';
 import { dayInWords } from '@/lib/local-day';
-import { HOURLY_SCREEN_LINES } from '@/lib/bar-basis';
+import { HOURLY_SCREEN_LINES, ONCE_A_DAY_PRICES } from '@/lib/bar-basis';
 import type { DailyScore } from '@/lib/daily-scores';
 import { formatSharePrice, statusLabel } from '@/lib/format';
 import type { MarketQuote } from '@/lib/market/quote';
@@ -122,7 +122,7 @@ export function TickerNotScanned({
                   history is shown. A holding or watch you have under {clean} is kept.
                 </>
               ) : daily ? (
-                <Sentences plain headline={statusLabel(daily.status)} lines={[`Read once a day, last after the close on ${dayInWords(daily.day)}`, ...HOURLY_SCREEN_LINES]} />
+                <Sentences plain headline={statusLabel(daily.status)} lines={[`Read once a day, last after the close on ${dayInWords(daily.day)}`, `Its prices are from ${ONCE_A_DAY_PRICES}.`, ...HOURLY_SCREEN_LINES]} />
               ) : read === 'unread' ? (
                 <>The score for {clean} could not be read just now.</>
               ) : priced ? (
