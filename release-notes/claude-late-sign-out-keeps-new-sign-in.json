@@ -1,0 +1,8 @@
+{
+  "title": "Signing straight back in works on a slow connection",
+  "highlights": [
+    "If you signed out and back in while an old sign-in was still being renewed, Lyra could sign you out again.",
+    "Your new sign-in now stays."
+  ],
+  "bump": "patch"
+}
