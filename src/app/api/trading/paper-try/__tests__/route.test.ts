@@ -192,7 +192,7 @@ describe('two taps', () => {
   });
 
   it('keeps the same price, day, score and index wherever the trade was started, and only the place differs', async () => {
-    const places = ['stock_page', 'goal_card', 'plan', 'ask', 'message'];
+    const places = ['stock_page', 'goal_card', 'plan', 'ask', 'message', 'message_link'];
     const kept = [];
     for (const cameFrom of places) {
       Object.assign(db, { user: `reader-${visit}-${cameFrom}`, saves: [], service: [] });

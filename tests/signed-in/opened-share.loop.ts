@@ -65,7 +65,7 @@ test('signed in: the link opens the share, and two taps keep it as tried from a 
   // A$1,000 is picked already. At US$84.10 and 1.5385 it buys 7, costs included.
   await sheet.getByRole('button', { name: 'Buy 7 with pretend money' }).click();
   await expect(sheet.getByText(`7 ${IDEA} bought with pretend money`)).toBeVisible();
-  expect((await kept()).find((row) => row.symbol === IDEA)?.came_from).toBe('message');
+  expect((await kept()).find((row) => row.symbol === IDEA)?.came_from).toBe('message_link');
 
   // The same link again: it is being tried, so a second buy is not offered.
   await page.goto(LINK);

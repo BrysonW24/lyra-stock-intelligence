@@ -1,0 +1,8 @@
+{
+  "title": "Track Record says when a try came from a message",
+  "highlights": [
+    "A pretend trade you start from a link in a message now says so in Track Record: \"Tried from a message\".",
+    "Trades you started on Test an idea itself still say \"Tried from Test an idea\"."
+  ],
+  "bump": "patch"
+}

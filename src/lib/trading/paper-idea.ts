@@ -17,7 +17,9 @@ import type { PaperFill } from './paper-bot';
 /** The same list and limits as the table's own rules. Anything else in the request is refused, not ignored. */
 export const PaperIdeaInput = z
   .object({
-    cameFrom: z.enum(['stock_page', 'radar', 'small_caps', 'ask', 'message', 'plan', 'own_idea', 'goal_card']),
+    // Two of these mislead by name. 'message' is the Test an idea page itself, opened with no share named: no message was
+    // tapped. 'message_link' (migration 157) is a link in a message, which opened that page on one share.
+    cameFrom: z.enum(['stock_page', 'radar', 'small_caps', 'ask', 'message', 'plan', 'own_idea', 'goal_card', 'message_link']),
     reason: z.string().trim().max(300).optional(),
     stopPrice: z.number().positive().finite().optional(),
     targetPrice: z.number().positive().finite().optional(),

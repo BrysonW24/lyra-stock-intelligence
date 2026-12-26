@@ -70,7 +70,7 @@ export default async function TestAnIdeaPage({ searchParams }: { searchParams: P
   // An idea can rest on insider buying alone, so its company may have no score. The button is offered only where the order can be placed.
   const tryIt = (symbol: string) => {
     const why = data.unavailable ? null : whyNotTry(signalOf(symbol), symbol, now);
-    return why ? <CannotTry why={why} /> : <LoopTry symbol={symbol} />;
+    return why ? <CannotTry why={why} /> : <LoopTry symbol={symbol} cameFrom={opened ? 'message_link' : 'message'} />;
   };
 
   return (

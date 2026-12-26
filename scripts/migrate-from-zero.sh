@@ -79,6 +79,8 @@ echo "migrate-from-zero: asserting a reader's own limit is theirs alone (scripts
 $PSQL -f scripts/account-fall-limits-owner-only.sql
 echo "migrate-from-zero: asserting a pretend trade is saved once, whole, and only by its owner (scripts/paper-trade-ideas-owner-only.sql)"
 $PSQL -f scripts/paper-trade-ideas-owner-only.sql
+echo "migrate-from-zero: asserting a try from a message's link is kept as one, and the undo of 157 keeps every row (scripts/paper-trade-came-from.sql)"
+$PSQL -f scripts/paper-trade-came-from.sql
 
 tables=$($PSQL -t -A -c "select count(*) from information_schema.tables where table_schema = 'public'")
 echo ""
