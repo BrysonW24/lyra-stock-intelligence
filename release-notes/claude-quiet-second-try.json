@@ -1,0 +1,8 @@
+{
+  "title": "The last good figures when new ones do not load",
+  "highlights": [
+    "If the newest figures do not load, Themes this week and the world charts can show the last ones read, and say so.",
+    "New this week has a Try again button when something is missing."
+  ],
+  "bump": "patch"
+}
