@@ -27,6 +27,7 @@ import { monthlyNow, monthsKeptOnly, monthsWithoutGoal } from '@/lib/goal-monthl
 import { readGoalMonths } from '@/lib/goal-months-read';
 import { readFee } from '@/lib/goal-fee';
 import { withinRange } from '@/lib/goal-made-up';
+import { hasGoalMessages } from '@/lib/goal-messages/open';
 import { readGoalRoad, readMadeUp } from '@/lib/goal-road-read';
 import { localDayIso } from '@/lib/local-day';
 import { readSavedGoal } from '@/lib/goal-saved';
@@ -66,7 +67,7 @@ async function MadeUp({ goal, amount, names, feePct, beside }: { goal: SavedGoal
 
 /** Your own goal and the road to it. Personal only: signed out and in Solo there is no goal to show. */
 export default async function GoalPage({ searchParams }: { searchParams?: Promise<Record<string, string | string[] | undefined>> }) {
-  const [params, data, saved, constraints, kept] = await Promise.all([searchParams, getDashboardData(), readSavedGoal(), getUserConstraints().catch(() => null), readGoalMonths()]);
+  const [params, data, saved, constraints, kept, messages] = await Promise.all([searchParams, getDashboardData(), readSavedGoal(), getUserConstraints().catch(() => null), readGoalMonths(), hasGoalMessages()]);
   // The rate Home and Portfolio total with, so the goal starts from the same figure.
   const now = goalNow(data.portfolio, constraints, data.fx ?? null);
   const goal = saved.state === 'saved' && data.mode === 'supabase' ? saved.goal : null;
@@ -119,6 +120,11 @@ export default async function GoalPage({ searchParams }: { searchParams?: Promis
             <PlainRow name="See it in six pictures" second={PICTURES_ROW_LINE} href={pictureHref(1)} chevron />
             <PlainRow name="Most in one share" second="What this limit means" href={limitHref('one-share')} chevron />
             <PlainRow name="Deepest fall you would sit through" second="What this limit means" href={limitHref('fall')} chevron />
+          </ListCard>
+        ) : null}
+        {messages && data.mode === 'supabase' && data.lookAround !== true ? (
+          <ListCard label="Your goal messages">
+            <PlainRow name="Goal messages" second="What became of each idea" href="/goal/message" chevron />
           </ListCard>
         ) : null}
       </div>
