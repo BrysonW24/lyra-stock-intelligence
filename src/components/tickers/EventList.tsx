@@ -57,7 +57,7 @@ export function EventList({ symbol, items, failed, old: oldKinds = [], cut, resu
       {byYear(items).map(({ year, items: rows }) => (
         <ListCard key={year} title={year}>
           {rows.map((item) => (
-            <HeadlineRow key={item.id} title={item.title} meta={item.meta} href={item.href} external whole valueUnder={Boolean(item.purpose)} value={item.value} valueNote={item.valueNote} />
+            <HeadlineRow key={item.id} title={item.title} meta={item.meta} href={item.href} external whole valueUnder={item.kind === 'contract'} value={item.value} valueNote={item.valueNote} />
           ))}
         </ListCard>
       ))}
