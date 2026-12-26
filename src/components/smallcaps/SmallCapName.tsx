@@ -1,4 +1,3 @@
-import type { ReactNode } from 'react';
 import { Action, ListCard, PlainRow, SourceLine } from '@/components/ScreenKit';
 import { FactorCard } from '@/components/ScreenKitCards';
 import { PageHeader } from '@/components/ScreenKitForms';
@@ -50,9 +49,9 @@ const fromTheList = (item: NewItem) => item.kind === 'contract' && Boolean(item.
  * `news` is the stock page's own "What is new" rows, for the names with no stock page too. It is drawn straight above the
  * evidence, whose last line is the risk, and is left out when there is nothing to show: no contract here never means none was won.
  * `coverage` is how many of the week's largest contracts were read, and when.
- * `latest` is the once-a-day read, for a company outside the scan. `filings` is the company's own SEC filings, read after the page is drawn.
+ * `latest` is the once-a-day read, for a company outside the scan.
  */
-export function SmallCapName({ detail, tickerPage, news = [], coverage, latest, filings }: { detail: SmallCapDetail; tickerPage: TickerPageState; news?: readonly NewItem[]; coverage?: readonly string[] | null; latest?: LatestRead; filings?: ReactNode }) {
+export function SmallCapName({ detail, tickerPage, news = [], coverage, latest }: { detail: SmallCapDetail; tickerPage: TickerPageState; news?: readonly NewItem[]; coverage?: readonly string[] | null; latest?: LatestRead }) {
   // Its price part names its own scan below, so the month is given to the written research alone.
   const scanned = detail.parts.some((part) => part.name === 'Price momentum' && part.share !== null);
   return (
@@ -79,7 +78,6 @@ export function SmallCapName({ detail, tickerPage, news = [], coverage, latest, 
           ))}
         </div>
       ) : null}
-      {filings}
       <Action quiet wide href={`/supply-chain?theme=${detail.themeSlug}`}>
         See its value chain
       </Action>
