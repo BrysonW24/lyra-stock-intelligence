@@ -1,6 +1,7 @@
 import { priceDayOf } from '@/lib/price-as-of';
 import { Suspense } from 'react';
 import { AppShell } from '@/components/AppShell';
+import { ScanCoverageLine } from '@/components/ScanCoverageLine';
 import { ListCard, Notice, PlainRow, SourceLine } from '@/components/ScreenKit';
 import { LinkChips, PageHeader } from '@/components/ScreenKitForms';
 import { SaveButton } from '@/components/research/SaveButton';
@@ -101,6 +102,8 @@ export default async function TickerMorePage({ params, searchParams }: MorePageP
               <PlainRow tall name="See the full radar" second={scored != null && listed ? ofListed(scored, listed) : undefined} href="/radar" chevron />
             </ListCard>
           ) : null}
+          {/* Which scan "9 of the 62 names" is counted from, and when it finished. */}
+          {names.length > 0 && scored != null && listed ? <ScanCoverageLine data={data} /> : null}
           <SourceLine source={basics ? `Company basics: EODHD, ASX, read ${dayWords(localDayIso(new Date(basics.readAt)))}` : undefined} />
         </div>
       </AppShell>

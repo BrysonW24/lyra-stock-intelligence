@@ -271,6 +271,8 @@ describe('More about a name Lyra does not score', () => {
     const radar = card().getByRole('link', { name: /See the full radar/ });
     expect(radar.getAttribute('href')).toBe('/radar');
     expect(radar.textContent).toContain('9 of the 62 names Lyra lists');
+    // The count's own source: which scan it is of, and when that finished.
+    expect(screen.getByText('scan coverage line')).toBeTruthy();
   });
 
   it('with no company name to give, or a name Lyra stopped covering, says why so little is here', async () => {
