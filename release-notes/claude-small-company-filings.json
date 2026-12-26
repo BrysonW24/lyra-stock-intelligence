@@ -1,7 +1,7 @@
 {
-  "title": "Small companies show what they filed with the SEC",
+  "title": "A place for what small companies file with the SEC",
   "highlights": [
-    "A small company's page lists what it filed with the SEC in the last 30 days, each with its day and a link to the filing. If the SEC does not answer, the page says so."
+    "A small company's page has a card for what it filed with the SEC in the last 30 days, each with its day and a link to the filing. It says when the SEC was read. Until Lyra has saved a list, the card says so."
   ],
   "bump": "patch"
 }

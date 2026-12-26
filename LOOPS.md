@@ -805,8 +805,11 @@ Open half-loop: `fundamental_snapshots` / `valuation_metrics` have no live write
 SEC EDGAR company facts (no key, no table), at most once a day per name, kept in the shared cache
 (`src/lib/sec/`). It is a read on demand, not a job: a view starts it and finishes it after
 answering.
-A small company's page asks SEC for that one company's filing list when it is opened (`src/lib/sec/company-filings.ts`),
-held in the shared cache for twelve hours, with no table and nothing read ahead.
+A small company's page never asks SEC. `filing-summaries.yml` has a second step, off until the variable
+ENABLE_SMALL_FILINGS is 'true', that saves the last 30 days' filing list of every company with a page at
+/small-caps/<symbol> (`workers/filing_summaries/small_companies.py`), one row a company in `small_cap_source_events`,
+replaced in place. The page reads that row (`src/lib/sec/company-filings.ts`) and says when SEC was read, or that
+nothing is saved yet. A failed read saves nothing, so the last good list stays with its own day.
 
 ## 8. The AI copilot loop - grounded, budgeted, remembered
 
@@ -1271,7 +1274,7 @@ means no code reads it back. A pull request opened before this check is covered 
 | `sentiment_scores` | none | in the schema; no code reads or writes it |
 | `simulation_runs` | none | in the schema; no code reads or writes it |
 | `small_cap_research_scores` | none | in the schema; no code reads or writes it |
-| `small_cap_source_events` | none | in the schema; no code reads or writes it |
+| `small_cap_source_events` | 7 | nightly, only while the variable ENABLE_SMALL_FILINGS is 'true': `workers/filing_summaries/small_companies.py` saves each small company's SEC filing list of the last 30 days, one row a company, replaced in place; /small-caps/<symbol> reads it and says when SEC was read |
 | `source_chunks` | none | in the schema; no code reads or writes it |
 | `source_documents` | none | in the schema; no code reads or writes it |
 | `stock_universe_members` | none | in the schema; no code reads or writes it |

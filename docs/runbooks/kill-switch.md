@@ -125,6 +125,7 @@ Checked on 25 December 2026 with `gh variable list` (names only; no value was re
 | `ENABLE_FEEDBACK_DIGEST` | Off: feedback-digest.yml runs on schedule only while it is `true` |
 | `PRICE_CROSS_CHECK` | Off: price-cross-check.yml runs only while it is `on` or `counts` |
 | `DELIVERY_RECOVERY` | Off: the workflows pass `off`, and delivery-watch.yml's recovery job runs only while it is `on` |
+| `ENABLE_SMALL_FILINGS` | Off: filing-summaries.yml asks SEC for the small companies' filing lists only while it is `true`. Turned off again, each page keeps the last list saved and its day |
 | `ENABLE_READER_GUIDE`, `ENABLE_SCHEDULED_UPDATES`, `ENABLE_DELIVERY_CANARY`, `ENABLE_GOAL_STANDING` | Off: the workflows pass `false` |
 | `ENABLE_NEWS_TAG_SNAPSHOT` | Off: daily-news.yml and nightly-maintenance.yml pass it through, and `workers/intelligence_worker/main.py` keeps the snapshot only while it is `true` |
 | `ENABLE_MORNING_GUIDE` | On: the workflows pass `true` |

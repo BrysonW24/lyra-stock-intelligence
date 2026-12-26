@@ -1,0 +1,29 @@
+{
+  "id": "4f032a60-4778-5a22-bb88-5519f4ca6a3c",
+  "checksum": "sec-filings:POWL",
+  "source_type": "regulator",
+  "source_name": "SEC EDGAR",
+  "source_url": "https://data.sec.gov/submissions/CIK0000080420.json",
+  "symbol": "POWL",
+  "company_name": "Powell Industries",
+  "event_type": "filing_list",
+  "title": "Filed with the SEC in the 30 days before it was read",
+  "payload": {
+    "state": "listed",
+    "readAt": "2026-12-26T11:50:00+00:00",
+    "filings": [
+      {
+        "form": "8-K",
+        "filed": "2026-12-21",
+        "items": "3.02,9.01",
+        "url": "https://www.sec.gov/Archives/edgar/data/80420/000008042026000004/news.htm"
+      },
+      {
+        "form": "S-3",
+        "filed": "2026-11-27",
+        "items": "",
+        "url": "https://www.sec.gov/Archives/edgar/data/80420/000008042026000003/s3.htm"
+      }
+    ]
+  }
+}
