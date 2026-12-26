@@ -20,7 +20,7 @@ const size = (amount: number, shares: number, cost: number): PaperTrySize => ({
   amount, shares, cost, costOwn: Math.round((cost / 1.5385) * 100) / 100, currencyCost: 0, cashLeft: 10_000 - cost, accountShare: 9, mostShares: false, token: `token-${shares}`,
 });
 const OFFER: PaperTryOffer = {
-  ok: true, id: 'intent_NWR_1798153200000', symbol: 'NWR', company: 'Northwind Robotics', price: 84.1, priceFrom: 'Yahoo Finance', currency: 'USD',
+  ok: true, id: 'intent_NWR_1798153200000', symbol: 'NWR', company: 'Northwind Robotics', price: 84.1, priceFrom: 'Yahoo Finance', priceDay: '2026-12-23', currency: 'USD',
   move: { text: '+1.8% today', tone: 'up' }, reasons: [{ short: 'Volume 2.1x usual', long: 'Volume 2.1x usual on Wed 23 Dec' }],
   risk: { fact: 'Its biggest fall in the past year was 23%, July to October.', from: 'US$96.40 on 14 July to US$74.20 on 9 Oct (Yahoo).' },
   account: 'AUD', cash: 10_000, rate: { rate: 1.5385, day: '2026-12-23' }, oneCosts: 134.13, smallest: 500,

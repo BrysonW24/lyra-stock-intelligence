@@ -55,7 +55,7 @@ function DayStrip({ sent, quiet }: Day) {
   // Quiet hours that run past midnight are both ends of the day.
   const spans = from <= to ? [[from, to]] : [[0, to], [from, 100]];
   return (
-    <span aria-hidden data-day-strip className="relative my-[4px] block h-[8px] min-w-0 flex-1 rounded-full bg-well">
+    <span aria-hidden data-day-strip className="relative my-[4px] block h-[8px] min-w-0 flex-1 rounded-full bg-track">
       <span className="absolute inset-0 overflow-hidden rounded-full">
         {spans.map(([start, end]) => (end > start ? <span key={start} data-quiet className="absolute inset-y-0 bg-ink-3" style={{ left: `${start}%`, width: `${end - start}%` }} /> : null))}
       </span>

@@ -1,4 +1,4 @@
-import { formatWholeCurrency } from '@/lib/format';
+import { formatWholeMoney } from '@/lib/format';
 import { addDays, formatRate, readGoal } from '@/lib/goal';
 import { DEPOSIT_ANSWERS, NOT_ANSWERED, depositQuestion, depositToAsk, doubledMonth, dueDay, nextDeposit, ordinal, type DepositAnswer, type DepositDue, type DepositMonth } from '@/lib/goal-deposits';
 import { GoalPlanInput, type SavedGoal } from '@/lib/goal-input';
@@ -15,7 +15,7 @@ const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 
 export const monthName = (day: string): string => MONTHS[Number(day.slice(5, 7)) - 1] ?? '';
 /** "23 Jan". */
 export const shortDay = (day: string): string => `${Number(day.slice(8))} ${monthName(day).slice(0, 3)}`;
-const money = (amount: number, currency: string) => formatWholeCurrency(amount, currency);
+const money = (amount: number, currency: string) => formatWholeMoney(amount, currency);
 
 /** What the goal card and Your goal need to know about the monthly amount today. */
 export interface MonthlyNow {
@@ -158,6 +158,10 @@ export const dueLine = (kept: DepositMonth): string => `${money(kept.agreedAmoun
 
 /** The words when an answer could not be kept, as drawn. */
 export const ANSWER_NOT_SAVED = { headline: 'Your answer was not saved.', lines: ['Pick it again, or answer later on Your goal.'] } as const;
+/** The words when the reader's sign-in has ended: picking it again cannot work until they sign in. */
+export const ANSWER_SIGNED_OUT = { headline: 'You are signed out.', lines: ['Your answer was not saved.', 'Sign in, then answer again.'] } as const;
+/** The words when no answer came back: it may have been kept before the connection went. */
+export const ANSWER_UNSURE = { headline: 'No answer came back.', lines: ["Lyra can't tell whether that saved.", 'Check your months before you answer again.'] } as const;
 /** The words when the months could not be read, as drawn. */
 export const MONTHS_NOT_LOADED = { headline: 'Your months did not load.', lines: ['Nothing is shown in their place.'] } as const;
 /** A month Lyra is asking about now, as it is listed before its row is kept: not answered. */

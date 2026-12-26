@@ -23,8 +23,11 @@ vi.mock('@/lib/data', async () => {
   return { getDashboardData: async (history?: { receive?: (read: unknown) => void }) => (mocks.data.series && history?.receive?.(mocks.data.series), { ...demoDashboardData, signals: signals(), ...visitor(), ...(mocks.data.mode === 'solo' ? { mode: 'solo' as const } : {}), latestRun: { ...demoDashboardData.latestRun, coverage: { listed: 62, scored: 9, priceOnly: 0 } } }) };
 });
 vi.mock('@/lib/calendar-live', () => ({ getCalendarEventsLive: async () => ({ events: [], source: 'live', unavailable: false }) }));
+vi.mock('@/lib/local-day-server', () => ({ savedZone: async () => null }));
 vi.mock('@/lib/retired-symbols', () => ({ isRetired: mocks.retired }));
 vi.mock('@/lib/market/quote', () => ({ lookupMarketQuote: mocks.quote }));
+const listed = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/market/listed-company', () => ({ listedByNameOnly: listed }));
 vi.mock('@/lib/fundamentals-live', () => ({ getTickerFundamentals: mocks.figures }));
 vi.mock('@/lib/emerging-winner/insider-filings', () => ({ getInsiderFilings: mocks.insider, getInsiderFilingsKept: mocks.insiderKept }));
 vi.mock('@/components/AppShell', () => ({ AppShell: ({ children }: { children: React.ReactNode }) => children }));
@@ -67,6 +70,7 @@ beforeEach(() => {
   mocks.insiderKept.mockResolvedValue(TWO_SALES);
   mocks.insider.mockResolvedValue(TWO_SALES);
   mocks.quote.mockResolvedValue(null);
+  listed.mockResolvedValue(null);
   mocks.retired.mockResolvedValue(false);
 });
 afterEach(() => {
@@ -78,7 +82,7 @@ describe('More about a name', () => {
   it('names what each company row holds while it is shut, and never asks SEC for a shut row', async () => {
     await open();
     expect(row('figures').textContent).toContain('Market cap $4.45T · P/E 52.3x · stored 11 Dec 2026');
-    expect(row('insider').textContent).toContain('2 sales in the last 90 days');
+    expect(row('insider').textContent).toContain('2 sales in the 90 days to 12 Dec 2026');
     expect(mocks.figures).toHaveBeenCalledOnce();
     expect(mocks.insiderKept).toHaveBeenCalledWith('AMD');
     expect(mocks.insider).not.toHaveBeenCalled();
@@ -98,7 +102,7 @@ describe('More about a name', () => {
   it('says more were not read when the scan cut its insider read short, shut and open', async () => {
     mocks.insiderKept.mockResolvedValue({ ...TWO_SALES, notRead: 3 });
     await open();
-    expect(row('insider').textContent).toContain('2 sales in the last 90 days, more not read');
+    expect(row('insider').textContent).toContain('2 sales in the 90 days to 12 Dec 2026, more not read');
     cleanup();
     mocks.insider.mockResolvedValue({ ...TWO_SALES, notRead: 3 });
     await open({ open: 'insider' });
@@ -271,6 +275,23 @@ describe('More about a name Lyra does not score', () => {
     const radar = card().getByRole('link', { name: /See the full radar/ });
     expect(radar.getAttribute('href')).toBe('/radar');
     expect(radar.textContent).toContain('9 of the 62 names Lyra lists');
+  });
+
+  it('names a company the weekly list holds by name alone, and says what is not known about it', async () => {
+    const unknown = "Lyra does not know this company's size, industry or website.";
+    await open({}, 'cba.ax');
+    expect(screen.queryByText(unknown)).toBeNull();
+    cleanup();
+    listed.mockResolvedValue('Quiet Holdings');
+    await open({}, 'quiet');
+    expect(screen.getByText('Quiet Holdings')).toBeTruthy();
+    expect(screen.getByText(unknown)).toBeTruthy();
+    cleanup();
+    // An ASX close with no company basics back: they may be known, so nothing is said to be unknown.
+    mocks.quote.mockResolvedValue({ valid: true, symbol: 'QUIET.AX', name: 'Quiet Holdings', price: 1.2, currency: 'AUD', source: 'EODHD · ASX' });
+    await open({}, 'quiet.ax');
+    expect(screen.getByText('Quiet Holdings')).toBeTruthy();
+    expect(screen.queryByText(unknown)).toBeNull();
   });
 
   it('with no company name to give, or a name Lyra stopped covering, says why so little is here', async () => {

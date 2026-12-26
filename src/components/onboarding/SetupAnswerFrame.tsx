@@ -45,7 +45,7 @@ export function SetupAnswerFrame({ label, title, sub, eyebrow, counts = 'Step', 
         <div className="mb-[16px] flex items-center gap-[12px]">
           {backButton}
           <div className="min-w-0 flex-1">
-            <div className="h-[6px] overflow-hidden rounded-full bg-well" role="progressbar" aria-label={label}
+            <div className="h-[6px] overflow-hidden rounded-full bg-track" role="progressbar" aria-label={label}
               aria-valuemin={1} aria-valuemax={total} aria-valuenow={step} aria-valuetext={progress}>
               <div className="h-full rounded-full bg-blue" style={{ width: `${step * 100 / total}%` }} />
             </div>

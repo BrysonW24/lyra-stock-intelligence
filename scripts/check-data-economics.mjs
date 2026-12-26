@@ -72,6 +72,9 @@ const MONITORED = [
   // session. The app deletes rows more than 30 days older than the session it saves, so about 22 rows are held.
   // Read only when the shared store does not answer, or answers and holds nothing for a session.
   { table: 'published_read_facts', ageColumn: 'saved_at', horizonDays: 30, budgetMb: 5, prunedBy: 'the app, at each save (src/lib/updates/saved-facts.ts)', awaitingApply: true, feeds: 'the facts route, the publish check and the Updates page figures, when the shared store does not answer' },
+  // The evening briefing on a night the shared store does not answer (migration 156, applied by hand): one row of a
+  // few KB per such evening, none on any other. Read only while the store is away, and once more to put it back.
+  { table: 'published_briefings', ageColumn: 'saved_at', horizonDays: null, budgetMb: 5, prunedBy: 'keep', awaitingApply: true, feeds: 'the briefing job, /briefing, /updates and the Home card, when the shared store does not answer' },
   // Market moves worth a look, a few hundred rows a year. Migration 080 is applied by hand.
   // Nightly dividend history (migration 094, applied by hand): a few rows per name per year.
   { table: 'dividends', ageColumn: 'ex_date', horizonDays: null, budgetMb: 5, prunedBy: 'keep', awaitingApply: true, feeds: 'dividend dates and amounts, each with its source and time read' },
@@ -81,6 +84,8 @@ const MONITORED = [
   { table: 'insider_buys', ageColumn: 'filed_on', horizonDays: null, budgetMb: 2, prunedBy: 'keep', awaitingApply: true, feeds: 'the insider family of the crossover job, and a later test of whether clusters of buying helped' },
   // Each scanned US company's year of profit and share counts (migration 135, applied by hand): one ~500-byte row a company, replaced in place.
   { table: 'company_values', ageColumn: 'tried_at', horizonDays: null, budgetMb: 2, prunedBy: 'keep', awaitingApply: true, feeds: 'the price for each $1 of profit and the company value on the scan list (src/lib/sec/company-value.ts)' },
+  // The newest once-a-day score of each company outside the scan (migration 154, applied by hand): one row under 1 KB, written over.
+  { table: 'daily_scores', ageColumn: 'tried_at', horizonDays: null, budgetMb: 2, prunedBy: 'keep (replaced in place)', awaitingApply: true, feeds: 'Small companies and the page of a stock outside the half-hourly scan' },
   // Live government awards as read (migration 095, applied by hand): tens of rows, rewritten in place by award id.
   { table: 'gov_awards', ageColumn: 'read_at', horizonDays: null, budgetMb: 5, prunedBy: 'keep', awaitingApply: true, feeds: 'the award record links, kept as read' },
   { table: 'market_events', ageColumn: 'session_date', horizonDays: 90, budgetMb: 5, prunedBy: 'nightly prune-old-rows.sql (under PRUNE_OLD_ROWS, on since 10 Dec 2026; skipped while the table is absent)', awaitingApply: true, feeds: 'nothing yet - the message jobs, once built' },

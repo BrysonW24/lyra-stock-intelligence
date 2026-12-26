@@ -14,7 +14,7 @@ const KNOB = 'pointer-events-none absolute top-1/2 h-[24px] w-[24px] -translate-
  */
 export function RsiHandles({ low, high, onLow, onHigh }: { low: number; high: number; onLow: (value: number) => void; onHigh: (value: number) => void }) {
   return (
-    <div className="relative mx-[7px] my-[18px] h-[8px] rounded-full bg-well">
+    <div className="relative mx-[7px] my-[18px] h-[8px] rounded-full bg-track">
       <span aria-hidden className="absolute inset-y-0 rounded-full bg-blue" style={{ left: `${low}%`, right: `${100 - high}%` }} />
       {/* Past the middle the low handle sits on top, so two handles together at 100 can still be parted. */}
       <input

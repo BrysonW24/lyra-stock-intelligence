@@ -1,4 +1,4 @@
-import { asReturningVisitor, expect, test } from './support';
+import { asReturningVisitor, expect, started, test } from './support';
 import { TAP_FLOOR_PX } from '../../lyra-ux/mobile-measure.mjs';
 
 /**
@@ -32,11 +32,15 @@ for (const theme of ['light', 'dark'] as const) {
         await page.route('**/api/ai/chat', (route) => route.fulfill({ json: reply }));
 
         await page.goto('/');
-        await page.getByRole('button', { name: /^(Open )?Ask Lyra$/ }).filter({ visible: true }).first().click();
+        const ask = page.locator('[data-count="ask-open"]').filter({ visible: true }).first();
+        await started(ask);
+        await ask.click();
         await page.getByRole('textbox', { name: 'Message to Lyra' }).fill(question);
         await page.getByRole('button', { name: 'Send', exact: true }).click();
 
-        const sheet = page.getByRole('dialog', { name: 'Ask Lyra' });
+        // On a phone Ask is a page.
+        await expect(page).toHaveURL(/\/ask$/);
+        const sheet = page.getByRole('main');
         const link = sheet.getByRole('list', { name: 'Learn' }).getByRole('link', { name: 'Learn: RSI in plain words' });
         await expect(link).toBeVisible();
         await expect(link).toHaveAttribute('href', '/education/lesson/lyra-itself/rsi-in-plain-words');

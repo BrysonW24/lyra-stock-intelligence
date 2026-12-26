@@ -13,6 +13,8 @@ const state = vi.hoisted(() => ({
   storeOn: true,
   storeFails: false,
   stored: [] as StoredBriefing[],
+  /** What the database kept while the store was away. */
+  saved: 'unreadable' as StoredBriefing[] | 'unreadable',
 }));
 
 vi.mock('@/lib/supabase/server', () => ({
@@ -31,7 +33,9 @@ vi.mock('@/lib/updates/store', () => ({
   },
 }));
 
-import { getBriefings } from '../briefing-live';
+vi.mock('@/lib/updates/saved-briefing', () => ({ loadBriefingCopies: async (limit: number) => (state.saved === 'unreadable' ? state.saved : state.saved.slice(0, limit)) }));
+
+import { getBriefings, readLatestBriefing } from '../briefing-live';
 
 const ITEM = {
   headline: 'Constellation (Nasdaq: CEG)',
@@ -59,6 +63,7 @@ describe('getBriefings', () => {
     state.storeOn = true;
     state.storeFails = false;
     state.stored = [];
+    state.saved = 'unreadable';
   });
 
   it('merges both, one per date, newest first, keeping the paid briefing where both exist', async () => {
@@ -90,6 +95,27 @@ describe('getBriefings', () => {
   it('says it could not look, never that there is none, when a source did not answer and nothing was found', async () => {
     state.storeFails = true;
     expect(await getBriefings()).toEqual({ briefings: [], source: 'none', failed: true });
+  });
+
+  it('with the store away, shows the evenings the database kept and still says a newer one may be missing', async () => {
+    state.storeFails = true;
+    state.saved = [freeEntry('2026-11-20'), freeEntry('2026-11-19')];
+    state.rows = [paidRow('2026-11-18')];
+    const { briefings, source, failed } = await getBriefings();
+    expect(briefings.map((b) => `${b.date}:${b.provider || 'paid'}`)).toEqual(['2026-11-20:local', '2026-11-19:local', '2026-11-18:paid']);
+    expect({ source, failed }).toEqual({ source: 'live', failed: true });
+    expect(await readLatestBriefing()).toMatchObject({ status: 'stored', briefing: { date: '2026-11-20' } });
+    // None kept is not "none published": the store that would know did not answer.
+    state.saved = [];
+    state.rows = null;
+    expect(await getBriefings()).toEqual({ briefings: [], source: 'none', failed: true });
+    expect(await readLatestBriefing()).toEqual({ status: 'failed' });
+  });
+
+  it('never reads the database copy while the store answers', async () => {
+    state.stored = [freeEntry('2026-11-19')];
+    state.saved = [freeEntry('2026-11-20')];
+    expect((await getBriefings()).briefings.map((b) => b.date)).toEqual(['2026-11-19']);
   });
 
   it('caps the merged list', async () => {

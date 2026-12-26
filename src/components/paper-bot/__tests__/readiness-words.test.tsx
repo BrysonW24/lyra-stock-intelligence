@@ -31,14 +31,10 @@ async function read(run: BotRun) {
     if (url === '/api/trading/notifications') return Response.json({ flags: [], channels: [] });
     return Response.json(run);
   });
-  render(<PaperBotView />);
-  await screen.findByText('No practice trades yet.');
-  fireEvent.click(screen.getByRole('button', { name: 'Propose a practice trade' }));
-  fireEvent.change(screen.getByRole('textbox', { name: 'Ticker' }), { target: { value: 'msft' } });
-  fireEvent.change(screen.getByRole('textbox', { name: 'Shares' }), { target: { value: '3' } });
+  render(<PaperBotView start={{ symbol: 'MSFT', quantity: 3 }} />);
   fireEvent.click(screen.getByRole('button', { name: 'Review practice trade' }));
   await screen.findByLabelText('Practice trade checks');
-  return screen.getByRole('button', { name: /Lyra’s read/ }).textContent;
+  return screen.getByText(/Lyra’s read/).closest('summary')?.textContent;
 }
 
 describe("Lyra's read", () => {

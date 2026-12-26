@@ -83,14 +83,14 @@ describe('Portfolio’s figures, from the stored scan to the tiles', () => {
     }
   });
 
-  it('says on the tile that the day is not known when no move came back, never a flat day', async () => {
+  it('gives the day of the scanned price on the tile when no move came back, never a flat day', async () => {
     priceSource(false);
     tables.stock_tickers = { data: [storedRow('MSFT')], error: null };
     tables.portfolio_positions = { data: [held('MSFT')], error: null };
     render(<PortfolioView data={await getDashboardData()} firstView />);
     const list = await screen.findByRole('list', { name: 'A small chart for each holding' });
-    // No move and no day for the price came back: the tile says the day is not known, and prints no percent for it.
-    expect(list.textContent).toContain('US$101.00Day not known');
+    // No move came back. The price is the scan's, and the scan has its time: the tile gives that day, and prints no percent for it.
+    expect(list.textContent).toMatch(/US\$101\.00Price (?:today|\d{1,2} [A-Z][a-z]{2})/);
     expect(list.textContent).not.toMatch(/0\.0%/);
   });
 
