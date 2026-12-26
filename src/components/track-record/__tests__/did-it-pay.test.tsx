@@ -322,7 +322,7 @@ describe('the picture and its source', () => {
     asked.length = 0;
     reply(AAPL);
     render(<DidItPay id="a-trade" />);
-    await waitFor(() => expect(screen.getByRole('list', { name: 'When Lyra checks it' })).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole('region', { name: 'When Lyra checks it' })).toBeTruthy());
     expect(asked).toEqual(['/api/trading/pretend-trades/a-trade']);
     vi.unstubAllGlobals();
   });
