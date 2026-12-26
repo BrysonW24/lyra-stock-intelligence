@@ -22,7 +22,7 @@ function priceWords(i: IpoCompany): string {
 }
 
 function when(i: IpoCompany): string {
-  if (i.status === 'filed') return `filed to list on ${i.ipoDate}, the calendar gives no listing day`;
+  if (i.status === 'filed') return `filed on ${i.ipoDate} to list, the calendar gives no listing day`;
   if (i.status === 'unconfirmed') return i.dayUnnamed ? `dated ${i.ipoDate} on the calendar, not confirmed as listed` : `expected ${i.ipoDate}, date passed and not confirmed as listed`;
   if (i.status === 'upcoming') return `expected ${i.ipoDate}`;
   if (i.status === 'priced') return `priced, expected ${i.ipoDate}`;
