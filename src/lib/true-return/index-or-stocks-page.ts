@@ -211,7 +211,8 @@ export function moneyLine(parcels: Parcel[], row: TrueReturn, closes: ClosesBySy
     const to = parcel.soldOn ? placeOf(days, parcel.soldOn) : null;
     const payments = row.withDividends ? (terms.actions?.[parcel.symbol]?.dividends ?? []).filter(({ exDate }) => exDate > parcel.boughtOn && (!parcel.soldOn || exDate <= parcel.soldOn)) : [];
     const paidOut = days.map(() => 0);
-    for (const { exDate, amount } of payments) if (exDate <= days[end]!) paidOut[placeOf(days, exDate)]! += amount * parcel.sharesToday * into(exDate);
+    // On the first day drawn on or after it. The line skips days, and a payment put on the day before would be shown before it was due.
+    for (const { exDate, amount } of payments) if (exDate <= days[end]!) paidOut[days.findIndex((day) => day >= exDate)]! += amount * parcel.sharesToday * into(exDate);
 
     let dividends = 0;
     let gone: { yours: number; fund: number } | null = null;

@@ -1,5 +1,5 @@
 import { marketSessions, moveSession, type MarketSession, type MoveSource } from '@/lib/home-words';
-import { localDayIso, sessionDayWords } from '@/lib/local-day';
+import { localDayIso, noYear, sessionDayWords, withinTheWeek } from '@/lib/local-day';
 import { isPriced } from '@/lib/portfolio-totals';
 import { isKnown } from '@/lib/score-words';
 import { listingOf, priceAsOf, priceDayOf, priceSources, scanPriceReach } from '@/lib/price-as-of';
@@ -105,11 +105,11 @@ export function scoreDayWords(signals: readonly ScoredRow[], now?: Date): string
   return sessions.some((session) => session.undated) ? null : markSourceWords(sessions, now, 'Scores: Lyra');
 }
 
-/** "US Wednesday, ASX Thursday", short enough for Home's foot. Null when the scores of one exchange are not all from one close. */
+/** "US Wednesday, ASX Thursday", or "US 1 Dec, ASX 30 Nov" once older, short enough for one line of Home's foot. Null when the scores of one exchange are not all from one close. */
 export function scoreDaysShort(signals: readonly ScoredRow[], now?: Date): string | null {
   const sessions = scoreSessions(signals);
   if (sessions.length === 0 || sessions.some((session) => session.undated || session.oldest)) return null;
-  return sessions.map((session) => `${session.market} ${sessionDayWords(session.day, now)}`).join(', ');
+  return sessions.map((session) => `${session.market} ${withinTheWeek(session.day, now) ? sessionDayWords(session.day, now) : noYear(session.day)}`).join(', ');
 }
 
 /** "Prices: Yahoo Finance, Friday's close", or each exchange once where they differ: "US Thursday's close, ASX session open";

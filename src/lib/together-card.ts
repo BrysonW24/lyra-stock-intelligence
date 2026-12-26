@@ -6,7 +6,7 @@
  */
 import { fallScale } from '@/lib/fall-card';
 import { formatNumber, formatSignedPercent, formatWholeCurrency, roundsToNothing } from '@/lib/format';
-import { DEFAULT_DAY_ZONE, dayInWords, writtenDay } from '@/lib/local-day';
+import { DEFAULT_DAY_ZONE, dayInWords, withWeekday, writtenDay } from '@/lib/local-day';
 import { closeOn, exchangeOf, nyParts, US_MARKET_HALF_DAYS, type Exchange } from '@/lib/market-calendar';
 import {
   fallOnHoldings, LEAST_COVERED_PCT, LEAST_DAYS, marketFalls, readCloses, sharedExposures, worstDays, worthOf,
@@ -381,7 +381,7 @@ export interface TogetherCard {
 }
 
 /** In the words of the card above it. A day counted here has always closed. */
-const sourceWords = (day: string) => `Prices: Yahoo Finance, ${dayInWords(day)} close`;
+const sourceWords = (day: string) => `Prices: Yahoo Finance, ${withWeekday(day)} close`;
 
 export interface LastClose {
   symbol: string;
@@ -402,7 +402,7 @@ export function lastCloses(ends: LastClose[]): string {
     if (oneMarket && rows.length === ends.filter((end) => end.market === market).length) return market;
     return rows.length > 2 ? `${rows.length} ${oneMarket ? `${market} ` : ''}shares` : nameList(rows.map(({ symbol }) => symbol));
   };
-  const said = groups.map((rows) => `${who(rows)} ${rows[0]!.day.slice(0, 4) === newest.slice(0, 4) ? dayInWords(rows[0]!.day) : writtenDay(rows[0]!.day)}`);
+  const said = groups.map((rows) => `${who(rows)} ${rows[0]!.day.slice(0, 4) === newest.slice(0, 4) ? withWeekday(rows[0]!.day) : writtenDay(rows[0]!.day)}`);
   return `Prices: Yahoo Finance, last closes differ: ${said.join(', ')}`;
 }
 
@@ -410,7 +410,7 @@ export function lastCloses(ends: LastClose[]): string {
 export function daySource(day: string, symbols: string[], newYork: string[]): string {
   const before = newYork.filter((open) => open < day).sort().pop();
   const markets = new Set(symbols.map(exchangeOf));
-  return markets.size > 1 && before ? `Prices: Yahoo Finance, ASX ${dayInWords(day)} close, US ${dayInWords(before)} close` : sourceWords(day);
+  return markets.size > 1 && before ? `Prices: Yahoo Finance, ASX ${withWeekday(day)} close, US ${withWeekday(before)} close` : sourceWords(day);
 }
 
 /** Null when nothing held has a worth now, or no closes can be counted. */
