@@ -15,7 +15,7 @@ import { bookOf, convert, currencyOf, bookTotals, costOf, isPriced, totalsByCurr
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { ArrowUpRight, Coins, ListChecks, PieChart, Trash2 } from 'lucide-react';
+import { ArrowUpRight, Coins, Layers, ListChecks, PieChart, Trash2 } from 'lucide-react';
 import { StatusBadge } from '@/components/StatusBadge';
 import { AddHoldingForm } from '@/components/portfolio/AddHoldingForm';
 import { ImportHoldings } from '@/components/portfolio/ImportHoldings';
@@ -1368,6 +1368,7 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
               {convertedTotal?.rateNote && <p data-gain-rate className="mt-2 text-xs leading-5 text-ink-2">{convertedTotal.rateNote}</p>}
             </OpeningRow>
           )}
+          {!readOnly && <PlainRow name="Index fund or stocks" second="The same money in a fund" icon={Layers} chevron href="/portfolio/index-or-stocks" />}
           {!pricesPending && !readOnly && <TradeCheckRow holdings={holdings} base={baseCurrency === 'USD' ? 'USD' : 'AUD'} limit={sizeLimit} />}
           {showDividends && (
             <OpeningRow name="Dividends" icon={Coins} group="discover" chevron="right">

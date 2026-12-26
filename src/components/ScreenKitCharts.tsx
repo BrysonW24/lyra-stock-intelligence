@@ -569,6 +569,7 @@ export function AgainstIndexChart({
   pins = [],
   openPin = null,
   onPin,
+  wash = true,
 }: {
   own: Array<number | null>;
   index?: Array<number | null> | null;
@@ -578,6 +579,8 @@ export function AgainstIndexChart({
   pins?: ChartPin[];
   openPin?: number | null;
   onPin?: (pin: number | null) => void;
+  /** `false` leaves the space between the lines bare, on a page that takes neither side (`MoneyPairChart`). */
+  wash?: boolean;
 }) {
   const id = useId();
   if (own.filter(finite).length < 2) return null;
@@ -598,7 +601,7 @@ export function AgainstIndexChart({
     else runs.push([day]);
   }
   const between =
-    runs
+    (wash ? runs : [])
       .filter((run) => run.length >= 2)
       .map((run) => `M${run.map((day) => spot(day.position, day.mine)).join(' L')} L${[...run].reverse().map((day) => spot(day.position, day.theirs)).join(' L')} Z`)
       .join(' ') || null;
