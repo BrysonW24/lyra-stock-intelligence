@@ -1,0 +1,8 @@
+{
+  "title": "One figure since you bought, on Portfolio",
+  "highlights": [
+    "The By holding chart and the small charts now count your buying fee, as the list does, so a share no longer shows two different figures.",
+    "If a price is from an earlier day than the rest, the chart says so."
+  ],
+  "bump": "patch"
+}

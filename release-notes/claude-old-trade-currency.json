@@ -1,0 +1,8 @@
+{
+  "title": "Trades says when a currency is unknown",
+  "highlights": [
+    "If Lyra is not sure which currency an old trade on an ASX share was in, it now says the currency is unknown.",
+    "You see this on Trades, on a holding's own trades and on Changes Lyra made. Your saved trades are not changed."
+  ],
+  "bump": "patch"
+}

@@ -101,12 +101,13 @@ describe('links that the global hit area skips get their own (row 614)', () => {
   });
 
   it('the other way in under each auth form is a full-height button at every width', () => {
-    // 52px since the auth forms took the renders' block buttons (auth-sign-in.html): above the 44px floor.
+    // 52px on sign in, as auth-sign-in.html draws it. Sign up is a joining screen, whose buttons join-in-five-v3.html draws at 44px.
     render(<AuthForm mode="login" />);
     expect(screen.getByRole('link', { name: 'Create an account' }).classList.contains('min-h-[52px]')).toBe(true);
     cleanup();
     render(<AuthForm mode="signup" />);
-    expect(screen.getByRole('link', { name: 'I have an account' }).classList.contains('min-h-[52px]')).toBe(true);
+    const other = screen.getByRole('link', { name: 'I have an account' }).classList;
+    expect([other.contains('min-h-11'), other.contains('w-full')]).toEqual([true, true]);
   });
 
   it("Today's action link (\"Portfolio\")", () => {

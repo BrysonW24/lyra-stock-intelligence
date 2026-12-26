@@ -19,7 +19,7 @@ const status = {
   signedIn: false, profileComplete: false, hasPortfolio: false, hasWatchlist: false, hasNotifications: false,
 } as unknown as SetupStatus;
 
-const profileLink = () => screen.queryByRole('link', { name: /set your goal and risk.*tunes every read/i });
+const profileLink = () => screen.queryByRole('link', { name: /set your experience and risk.*tunes every read/i });
 
 beforeEach(() => {
   const store = new Map<string, string>();

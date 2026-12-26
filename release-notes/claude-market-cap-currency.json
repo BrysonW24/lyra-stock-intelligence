@@ -1,0 +1,8 @@
+{
+  "title": "Market caps are shown for US companies only",
+  "highlights": [
+    "A company's page shows its market cap when the figure is surely in US dollars, and says why when it is left out.",
+    "The briefing sorts companies by their size in US dollars."
+  ],
+  "bump": "patch"
+}

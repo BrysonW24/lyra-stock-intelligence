@@ -1,0 +1,9 @@
+{
+  "title": "Prices are checked against the company's name",
+  "highlights": [
+    "If a ticker passes to a different company, Lyra no longer shows the new owner's price under the old name. It shows no price instead.",
+    "The same goes for its dividends and share splits: they are left out, and Lyra says so.",
+    "A dividend date from the wrong company is left out too."
+  ],
+  "bump": "patch"
+}
