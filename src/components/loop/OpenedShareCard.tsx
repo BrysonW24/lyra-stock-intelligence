@@ -4,10 +4,12 @@ import { Action, HeadlineRow, Notice, PlainRow, TickerRow } from '@/components/S
 import { RiskCard } from '@/components/ScreenKitCards';
 import { ScoreLabel } from '@/components/track-record/ScoreLabel';
 import { TryAgain } from '@/components/TryAgain';
+import { CannotTry } from '@/components/practice/CannotTry';
 import { displaySymbol } from '@/lib/format';
 import { ideaSource, shortDay, signedPct } from '@/lib/loop/idea';
 import type { OpenedShare } from '@/lib/loop/opened-share';
 import { moneyNamed } from '@/lib/money-named';
+import type { NotTried } from '@/lib/trading/can-try';
 import type { PracticeEvidence } from '@/lib/trading/practice-evidence';
 import { Sources } from './LoopCards';
 
@@ -29,14 +31,16 @@ const RISK_NOT_READ = { fact: 'Lyra could not check what could go wrong.', from:
 
 /**
  * The share a link opened, in the place of today's idea: its price and its evidence, what could go wrong, then
- * `action`, the one main button on the page or why it can't be tried. The lines are the ones a practice trade shows
- * before it is approved (practice-evidence.ts), so they are there for any share Lyra scans, on any day. `failed`: the
- * scan itself could not be read, so nothing is said about the share. There is always a way on, to today's idea.
+ * `action`, the one main button on the page. `cannotTry`: why there is no button, kept in the share's own card. The lines
+ * are the ones a practice trade shows before it is approved (practice-evidence.ts), so they are there for any share Lyra
+ * scans, on any day. `failed`: the scan itself could not be read, so nothing is said about the share. There is always a
+ * way on, to today's idea.
  */
-export function OpenedShareCard({ share, trying, failed = false, action }: { share: OpenedShare; trying: boolean; failed?: boolean; action: ReactNode }) {
+export function OpenedShareCard({ share, trying, failed = false, cannotTry = null, action }: { share: OpenedShare; trying: boolean; failed?: boolean; cannotTry?: NotTried | null; action: ReactNode }) {
   const { symbol, price, evidence } = share;
   const known = !failed && evidence !== 'none';
   const shown = known && !trying;
+  const why = failed || trying ? null : cannotTry;
   return (
     <div className="grid gap-[16px]" data-loop-card="opened">
       <section className="terminal-panel rounded-panel">
@@ -49,19 +53,20 @@ export function OpenedShareCard({ share, trying, failed = false, action }: { sha
             company={share.company}
             value={price ? moneyNamed(price.value, price.currency) : undefined}
             sub={price?.change != null ? `${signedPct(price.change)} on ${shortDay(price.source.on)}` : undefined}
-            tone={!price?.change ? 'flat' : price.change > 0 ? 'up' : 'down'}
+            subTone={!price?.change ? 'flat' : price.change > 0 ? 'up' : 'down'}
           />
           {shown ? <Evidence evidence={evidence} /> : null}
         </ul>
-        {failed || trying || price ? (
+        {failed || trying || why || price ? (
           <div className="grid gap-[12px] px-[16px] pb-[16px] pt-[12px]">
             {failed ? (
               <>
-                <Notice kind="trouble" headline={`${displaySymbol(symbol)} could not be read just now.`} lines={['The rest of this page is not changed by that.']} />
+                <Notice kind="trouble" headline={`${displaySymbol(symbol)} could not be read just now.`} lines={["Lyra's scan did not load."]} />
                 <TryAgain />
               </>
             ) : null}
             {trying ? <p className="text-body font-semibold text-ink">You are trying it</p> : null}
+            {why ? <CannotTry why={why} /> : null}
             {/* The count is a rise rate, so it carries the one line on what the score is worth. */}
             {shown && evidence?.count ? <ScoreLabel /> : null}
             <Sources lines={price ? [ideaSource(price.source)] : []} />
@@ -69,7 +74,7 @@ export function OpenedShareCard({ share, trying, failed = false, action }: { sha
         ) : null}
       </section>
       {shown ? <RiskCard risks={[evidence?.risk ?? RISK_NOT_READ]} /> : null}
-      {failed || trying ? null : action}
+      {failed || trying || why ? null : action}
       <Action quiet wide href="/test-an-idea">See today&apos;s idea</Action>
     </div>
   );

@@ -13,7 +13,7 @@ import { Action } from '@/components/ScreenKit';
  * it came from: 'message' for this page's own idea, 'message_link' for a share a message's link opened (paper-idea.ts
  * says why the names are so). A link only names the share: neither tap is ever made for the reader.
  */
-export function LoopTry({ symbol, cameFrom = 'message' }: { symbol: string; cameFrom?: 'message' | 'message_link' }) {
+export function LoopTry({ symbol, cameFrom }: { symbol: string; cameFrom: 'message' | 'message_link' }) {
   const [open, setOpen] = useState(false);
   const router = useRouter();
   const close = () => {
