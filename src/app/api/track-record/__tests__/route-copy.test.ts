@@ -151,10 +151,10 @@ describe('GET /api/track-record from its second copy', () => {
 
   it('gives the ideas against the fund from the same copy', async () => {
     hoisted.publicClient = holding(outcomes(4));
-    const { proof } = (await ask()).body;
+    const { proof } = (await ask('?proof=1')).body;
     expect(proof).toMatchObject({ compared: 4, raisedChecked: false });
     hoisted.publicClient = table(async () => { throw new Error('read again'); });
-    expect((await ask()).body.proof).toEqual(proof);
+    expect((await ask('?proof=1')).body.proof).toEqual(proof);
   });
 
   it('gives the flags behind a bar from the same copy', async () => {
@@ -222,7 +222,7 @@ describe('GET /api/track-record from its second copy', () => {
       hoisted.store = 'none';
       hoisted.publicClient = holding(outcomes(40));
       expect((await ask()).body.scoreTest!.passMark).toBeTruthy();
-      hoisted.memory.set('track-record:v4', JSON.stringify({ scoreTest: null }));
+      hoisted.memory.set('track-record:v5', JSON.stringify({ scoreTest: null }));
       expect(await mark()).toEqual({ ok: true, mark: null });
     });
   });

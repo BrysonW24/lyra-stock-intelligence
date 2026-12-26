@@ -35,8 +35,9 @@ import { cacheGet, cacheSet, sharedStoreConfigured } from '@/lib/cache';
  * `?band=85 to 89` answers with the flags behind one bar of the chart. They are kept beside the record and not in it,
  * because every signal list reads the record and only a reader who opens a bar needs them.
  *
- * `proof` is every Strong idea against the fund, for Track Record's own card. It names each idea, so it is kept beside
- * the record too: the score's label reads the kept record on most pages and never needs it.
+ * `?proof=1` adds `proof`, the Strong ideas against the fund, for Track Record's own card. It names each idea, so it is
+ * kept beside the record too, and only that page asks for it: the other pages that open the record draw no card, and
+ * must not cost the shared store one more read each time.
  *
  * `?mark=1` answers with the market test's verdict alone, from the kept record, for the label beside every score
  * (src/lib/score-label.ts). Home, a stock's page and the watchlist all ask it, so it never measures and never starts
@@ -277,17 +278,19 @@ export async function GET(request: NextRequest) {
     if (flags) return NextResponse.json({ ok: true, flags: flags[band] ?? [] });
   }
 
+  const withProof = request.nextUrl.searchParams.has('proof');
   const kept = band === null ? await cacheGet<Reply>(CACHE_KEY) : null;
   if (kept) {
     // Written this way round so a missing or unreadable time counts as old.
     if (!(Date.now() - Date.parse(kept.measuredAt ?? '') < FRESH_MS)) after(measureAgain);
-    return NextResponse.json({ ok: true, ...kept, proof: await cacheGet<PicksProof>(PROOF_KEY) });
+    return NextResponse.json({ ok: true, ...kept, ...(withProof ? { proof: await cacheGet<PicksProof>(PROOF_KEY) } : {}) });
   }
 
   try {
     const measured = await copyOrMeasured(supabase);
     if (!measured) return NextResponse.json({ ok: false, error: 'The track record could not be read in full.' }, { status: 500 });
-    return NextResponse.json({ ok: true, ...(band === null ? { ...measured.reply, proof: measured.proof } : { flags: measured.flags[band] ?? [] }) });
+    if (band !== null) return NextResponse.json({ ok: true, flags: measured.flags[band] ?? [] });
+    return NextResponse.json({ ok: true, ...measured.reply, ...(withProof ? { proof: measured.proof } : {}) });
   } catch {
     return NextResponse.json({ ok: false, error: 'The track record could not be read.' }, { status: 500 });
   }

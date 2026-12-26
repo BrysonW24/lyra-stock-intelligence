@@ -60,7 +60,7 @@ test('the holdings table scrolls inside its box, never the page', async ({ page 
 test('phone fit: a track record with measured rows', async ({ page }) => {
   await asReturningVisitor(page);
   const horizons = ['1d', '5d', '20d', '60d'].map((horizon) => ({ horizon, n: 120, winRatePct: 54, avgReturnPct: -12.34, medianReturnPct: 10.56 }));
-  await page.route('**/api/track-record', (route) =>
+  await page.route(/\/api\/track-record\?proof=1$/, (route) =>
     route.fulfill({
       json: {
         ok: true,

@@ -26,11 +26,18 @@ vi.mock('@/lib/ratelimit', () => ({
   rateLimitShared: async () => ({ allowed: true, remaining: 100, retryAfterSec: 0 }),
 }));
 
+// The real cache, with each key it is asked for noted: every one is a read the shared store is charged for.
+const asked = vi.hoisted(() => ({ keys: [] as string[] }));
+vi.mock('@/lib/cache', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@/lib/cache')>();
+  return { ...real, cacheGet: (key: string) => { asked.keys.push(key); return real.cacheGet(key); } };
+});
+
 import { resetCacheForTests } from '@/lib/cache';
 import { GET } from '../route';
 
-function request(): NextRequest {
-  return new NextRequest('http://localhost/api/track-record');
+function request(query = ''): NextRequest {
+  return new NextRequest(`http://localhost/api/track-record${query}`);
 }
 
 /**
@@ -352,14 +359,14 @@ describe('GET /api/track-record', () => {
     });
     const ROWS = [
       idea('NVDA', '2026-12-14', null, null),
-      idea('AMD', '2026-10-06', -3.7, 1.2),
-      // The same stock flagged again the next day is the same idea.
-      idea('AMD', '2026-10-07', -9, 1.2),
+      idea('AMD', '2026-10-05', -3.7, 1.2),
+      // The same stock flagged again the next day is the same idea. The four weeks from 9 September end on 6 October.
+      idea('AMD', '2026-10-06', -9, 1.2),
       idea('MSFT', '2026-09-09', 10.3, 2),
       idea('TXN', '2026-09-10', 5, null),
       idea('KO', '2026-09-09', 30, 2, { signal_status: 'watchlist_setup', signal_score: 71 }),
     ];
-    const ask = async () => (await (await GET(request())).json()) as Answer;
+    const ask = async () => (await (await GET(request('?proof=1'))).json()) as Answer;
     beforeEach(() => {
       vi.useFakeTimers({ toFake: ['Date'] });
       vi.setSystemTime(new Date('2026-12-26T01:00:00Z'));
@@ -368,8 +375,8 @@ describe('GET /api/track-record', () => {
     it('sends each one once with its day, its result after costs and the fund\'s, and leaves none out', async () => {
       hoisted.client = clientWithRows(ROWS);
       const { proof, scoreTest } = await ask();
-      expect(proof).toMatchObject({ from: '2026-09-09', to: '2026-10-06', ideas: 4, compared: 2, waiting: 1, mayClaim: false });
-      expect(proof!.finished.map(({ symbol, day, fundPct }) => [symbol, day, fundPct])).toEqual([['AMD', '2026-10-06', 1.2], ['MSFT', '2026-09-09', 2]]);
+      expect(proof).toMatchObject({ from: '2026-09-09', to: '2026-10-05', ideas: 4, compared: 2, waiting: 1, mayClaim: false });
+      expect(proof!.finished.map(({ symbol, day, fundPct }) => [symbol, day, fundPct])).toEqual([['AMD', '2026-10-05', 1.2], ['MSFT', '2026-09-09', 2]]);
       expect(proof!.finished[0].pickPct).toBeCloseTo(-4, 6);
       expect(proof!.finished[1].pickPct).toBeCloseTo(10, 6);
       expect(proof!.running).toMatchObject([{ symbol: 'NVDA', day: '2026-12-14' }]);
@@ -378,6 +385,35 @@ describe('GET /api/track-record', () => {
       const month = scoreTest.bands.find((band) => band.signalStatus === 'strong_setup')!.horizons.find((row) => row.horizon === '20d')!;
       expect(month.index!.n).toBe(proof!.compared);
       expect(month.index!.differencePct).toBeCloseTo(proof!.finished.reduce((sum, one) => sum + one.pickPct - one.fundPct, 0) / proof!.compared, 6);
+    });
+
+    it('counts a small company as the market test does, though the main figures leave it out', async () => {
+      const month = ({ scoreTest }: Answer) => scoreTest.bands.find((band) => band.signalStatus === 'strong_setup')!.horizons.find((row) => row.horizon === '20d')!.index!;
+      hoisted.client = clientWithRows(ROWS);
+      const without = await ask();
+      resetCacheForTests();
+      hoisted.client = clientWithRows([...ROWS, idea('LUNR', '2026-09-15', -40, 2)]);
+      const mixed = await ask();
+      expect(mixed).toMatchObject({ smallLeftOut: 1, totalOutcomes: ROWS.length });
+      expect(mixed.proof!.finished.map(({ symbol }) => symbol)).toContain('LUNR');
+      expect([without.proof!.compared, mixed.proof!.compared]).toEqual([2, 3]);
+      expect(month(mixed).n).toBe(mixed.proof!.compared);
+      expect(month(mixed).differencePct).toBeCloseTo(mixed.proof!.finished.reduce((sum, one) => sum + one.pickPct - one.fundPct, 0) / mixed.proof!.compared, 6);
+    });
+
+    it('sends them only when asked, and otherwise costs the shared store no read for them', async () => {
+      hoisted.client = clientWithRows(ROWS);
+      const ideasRead = () => asked.keys.filter((key) => key.endsWith(':proof')).length;
+      asked.keys = [];
+      // First with nothing kept, then from the kept answer.
+      for (const _time of ['measured', 'kept']) {
+        const plain = await (await GET(request())).json();
+        expect(plain).toMatchObject({ ok: true, provenance: 'measured' });
+        expect(plain).not.toHaveProperty('proof');
+      }
+      expect(ideasRead()).toBe(0);
+      expect((await ask()).proof!.compared).toBe(2);
+      expect(ideasRead()).toBe(1);
     });
 
     it('never says every flag was counted, as the flags themselves are not read', async () => {

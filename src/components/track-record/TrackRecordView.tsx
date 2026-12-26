@@ -28,6 +28,9 @@ import {
   roseCount,
 } from '@/lib/track-record';
 
+/** The record with the ideas against the fund, which only this page draws, so only this page asks for them. */
+const RECORD_URL = '/api/track-record?proof=1';
+
 interface TrackRecordResponse extends TrackRecord {
   ok: boolean;
   demo?: boolean;
@@ -379,7 +382,7 @@ export function TrackRecordView({ mine = false }: { mine?: boolean } = {}) {
 
   useEffect(() => {
     let alive = true;
-    fetch('/api/track-record')
+    fetch(RECORD_URL)
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`track record ${r.status}`))))
       .then((json: TrackRecordResponse) => {
         if (!alive) return;

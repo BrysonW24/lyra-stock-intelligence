@@ -45,7 +45,7 @@ function serve(pages: Record<string, object | number>, recordExtra: object = {})
   vi.stubGlobal('fetch', vi.fn(async (input: string | URL | Request) => {
     const url = String(input);
     asked.push(url);
-    if (url === '/api/track-record') return Response.json({ ok: true, ...record, window: { from: '2026-06-03', to: today }, ...recordExtra });
+    if (url === '/api/track-record?proof=1') return Response.json({ ok: true, ...record, window: { from: '2026-06-03', to: today }, ...recordExtra });
     const reply = pages[url];
     if (reply === undefined) return new Response('{}', { status: 404 });
     return typeof reply === 'number' ? new Response('{}', { status: reply }) : Response.json(reply);
