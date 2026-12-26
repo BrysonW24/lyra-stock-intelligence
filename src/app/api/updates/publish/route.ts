@@ -23,6 +23,7 @@ import {
   type StoredBriefing,
 } from '@/lib/updates/store';
 import type { SessionFacts } from '@/lib/updates/facts';
+import { loadBriefingCopy, saveBriefingCopy } from '@/lib/updates/saved-briefing';
 import { loadFactsCopy, loadSavedReadFor, saveFactsCopy, savedFacts } from '@/lib/updates/saved-facts';
 import { saveReadCopy } from '@/lib/updates/saved-read';
 
@@ -53,6 +54,8 @@ export const dynamic = 'force-dynamic';
  * facts the app served (src/lib/updates/saved-facts.ts), and is published to the database's copy of the
  * read, which is what the Updates page shows on such a day. No check is dropped: with no saved facts to
  * check against, the publish is refused as before. A rewrite from the final volume waits for the store.
+ * A briefing carries its own page windows, so its check needs no store: it is made in full and the briefing
+ * is published to the database (src/lib/updates/saved-briefing.ts), which the pages read on such a day.
  */
 const MAX_BODY_CHARS = 240_000;
 
@@ -231,9 +234,21 @@ async function publishRead(parsed: z.infer<typeof MarketRead>) {
   return NextResponse.json({ ok: true, session: read.session, prose: prose !== null, rehearsal, ...(storeFailed ? { savedOnly: true } : {}) });
 }
 
+/** Whether a date already has its briefing. With the store away the database says; one that cannot say refuses the publish, as before. */
+async function briefingHeld(date: string): Promise<boolean> {
+  try {
+    return (await loadBriefing(date)) !== null;
+  } catch (error) {
+    if (error instanceof StoreUnavailableError) throw error;
+    const saved = await loadBriefingCopy(date);
+    if (saved === 'unreadable') throw error;
+    return saved !== null;
+  }
+}
+
 async function publishBriefing(parsed: z.infer<typeof Briefing>) {
   const rehearsal = parsed.rehearsal === true;
-  if (!rehearsal && !parsed.replace && (await loadBriefing(parsed.date))) {
+  if (!rehearsal && !parsed.replace && (await briefingHeld(parsed.date))) {
     return NextResponse.json({ ok: true, date: parsed.date, already: true });
   }
 
@@ -278,7 +293,17 @@ async function publishBriefing(parsed: z.infer<typeof Briefing>) {
       generated_at: publishedAt,
     },
   };
+  let savedOnly = false;
   if (rehearsal) await saveBriefingRehearsal(briefing);
-  else await saveBriefing(briefing);
-  return NextResponse.json({ ok: true, date: parsed.date, items: kept.length, dropped, droppedFor, stored: true, rehearsal });
+  else {
+    try {
+      await saveBriefing(briefing);
+    } catch (error) {
+      // The store did not take it: the database does, and the pages read it from there (saved-briefing.ts).
+      // Held nowhere a reader could be shown it: not published.
+      if (error instanceof StoreUnavailableError || !(await saveBriefingCopy(briefing))) throw error;
+      savedOnly = true;
+    }
+  }
+  return NextResponse.json({ ok: true, date: parsed.date, items: kept.length, dropped, droppedFor, stored: true, rehearsal, ...(savedOnly ? { savedOnly } : {}) });
 }
