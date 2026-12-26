@@ -1046,9 +1046,10 @@
       ]
     },
     {
-      "section": "Valuation (the one set of sums the lessons, the workbook and the tests share, and the six worked examples)",
+      "section": "Valuation (the one set of sums the lessons, the workbook and the tests share, the six worked examples, and one company's accounts read for the workbook on its own branch)",
       "paths": [
-        "src/lib/valuation/"
+        "src/lib/valuation/",
+        "workers/valuation/"
       ],
       "chains": [
         "signal-quality"
