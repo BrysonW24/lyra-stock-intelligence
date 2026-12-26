@@ -12,7 +12,6 @@
  */
 import largeList from '../../../content/large-us-companies.json';
 import { detectInjectionAttempt } from '@/lib/ai/guardrails/injection';
-import { fetchAllRows } from '@/lib/supabase/paging';
 import { describeMove } from '@/lib/world/compute';
 import { fetchDailyBars } from '@/lib/world/fetch';
 import { storedForMessages } from '@/lib/news/message-news';

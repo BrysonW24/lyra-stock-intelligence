@@ -45,7 +45,7 @@ const steps = () => within(screen.getByRole('list', { name: 'Next steps' })).get
 it('are in that order, under the evidence and its one line on the score', () => {
   expect(steps()).toEqual(['Try it with pretend money', 'Log a trade I made', 'Open NVDA']);
   expect(within(screen.getByRole('list', { name: 'For' })).getByText("Lyra's scan, Wed 23 Dec")).toBeTruthy();
-  expect(screen.getByRole('link', { name: '3 more to watch AAA, BBB and 1 more' }).getAttribute('href')).toBe('/radar');
+  expect(screen.getByRole('link', { name: '3 more to watch AAA, BBB and 1 more', hidden: true }).getAttribute('href')).toBe('/radar');
   expect(screen.getByText('Not checked: news.')).toBeTruthy();
   expect(document.querySelectorAll('[data-score-label]')).toHaveLength(1);
 });

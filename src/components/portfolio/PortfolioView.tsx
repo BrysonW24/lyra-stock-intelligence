@@ -937,7 +937,7 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
             nowOf={nowOf}
             onOpen={(symbol) => openHolding(fallKey(symbol))}
           />
-          <TogetherCards holdings={holdings} account={data.mode === 'supabase'} />
+          <TogetherCards holdings={holdings} account={salesKept} />
         </>
       )}
       {bookRead && !empty && !adding && !opened && !mineWaits && (

@@ -63,7 +63,7 @@ describe('capMovers', () => {
   it('finds the story behind a move among a day of news on 650 companies, however early it was', async () => {
     // Two stories a company: 1,300 rows, more than one answer holds. The one that matters is the oldest.
     const busy = Array.from({ length: 1300 }, (_, i) => ({ id: `n${i}`, headline: `Company N${i % 650} opens an office`, source: 'Wire', url: `https://x.test/${i}`, published_at: new Date(now - (i + 1) * 60_000).toISOString() }));
-    const { large } = await run(fakeSupabase({ news_items: [...busy, { id: 'old', ...stored[0]!, published_at: '2026-12-18T00:30:00Z' }] }) as never);
+    const { large } = await run(fakeSupabase({ news_items: [...busy, { id: 'old', ...stored[0]!, published_at: '2026-12-18T00:30:00Z' }], ticker_news_map: [{ id: 't', ticker: 'NVDA', headline: stored[0]!.headline, source: 'Wire', published_at: '2026-12-18T00:30:00Z' }] }) as never);
     expect(large.status === 'ok' && large.movers.find((m) => m.symbol === 'NVDA')!.headline?.url).toBe('https://x.test/a');
   });
 
