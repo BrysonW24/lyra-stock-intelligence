@@ -1,9 +1,8 @@
 {
-  "title": "More figures say where they are from and which day",
+  "title": "More figures say where they are from",
   "highlights": [
-    "The goal card's count of past setups names its prices and its newest setup.",
-    "Company figures, watched scores on Charts, practice money on Home and the amount filled in on Set a goal say their day.",
-    "The Radar list says where the profits are from, as the dots do."
+    "The goal card, Set a goal, Charts, Radar and Home's practice money now give the source or the day of more of their figures.",
+    "The cybersecurity and quantum pages say where each fact came from and the day it was checked. If this, then what says which day its counts are from."
   ],
   "bump": "patch"
 }

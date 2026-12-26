@@ -1,6 +1,8 @@
 {
   "title": "What is new on a small company's page",
   "highlights": [
-    "A company opened from Small companies now lists the US government contracts Lyra has stored for it, newest first, each opening its own record, with its risk straight after. It also says that defense contracts are published about 90 days late."
-  ]
+    "A small company's page now lists the US government contracts Lyra has stored for it, newest first. Tap one to open its record.",
+    "Defense contracts are published about 90 days late, and the page says so."
+  ],
+  "bump": "patch"
 }
