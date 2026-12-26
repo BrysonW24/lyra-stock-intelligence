@@ -1046,10 +1046,12 @@
       ]
     },
     {
-      "section": "Valuation (the one set of sums the lessons, the workbook and the tests share, the six worked examples, and one company's accounts read for the workbook on its own branch)",
+      "section": "Valuation (the one set of sums the lessons, the workbook and the tests share, the six worked examples, and one company's accounts read on its own branch, and the workbook built from them)",
       "paths": [
         "src/lib/valuation/",
-        "workers/valuation/"
+        "workers/valuation/",
+        "scripts/valuation/",
+        "lyra-modelling/valuation/"
       ],
       "chains": [
         "signal-quality"

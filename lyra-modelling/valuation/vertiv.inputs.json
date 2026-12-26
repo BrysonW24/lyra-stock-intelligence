@@ -1,0 +1,130 @@
+{
+  "about": "Every choice behind the Vertiv workbook. Change one here and build again: node scripts/valuation/build.mjs. Figures from the accounts are in vertiv.facts.json and are never typed in here.",
+  "asOf": "2026-12-24",
+  "subject": "VRT",
+  "method": {
+    "firstYearMiddle": "2027-03-31",
+    "yearsEnding": ["Sep 2027", "Sep 2028", "Sep 2029", "Sep 2030", "Sep 2031"],
+    "growthForEver": 0.03,
+    "growthForEverWhy": "Below the 10 year US Treasury yield, so the company never outgrows the economy it sells into.",
+    "taxRate": 0.23,
+    "taxRateWhy": "Between the 23.5% of 2025 and the lower rate of the last twelve months.",
+    "betaWeight": 0.6666666666666666,
+    "betaWeightWhy": "Two thirds measured, one third the market's own. A usual convention: two years of weekly prices is a short record.",
+    "marketExtra": 0.045,
+    "marketExtraWhy": "Lyra has no source for this. A round figure inside the range people commonly use, to be replaced if a source is approved.",
+    "debtExtra": 0.0125,
+    "debtExtraWhy": "What Vertiv might pay above the US Treasury to borrow for ten years. Lyra has no source for it. Debt is a small part of the whole, so it moves little.",
+    "gridRates": [-0.03, -0.02, -0.01, 0, 0.01, 0.02, 0.03],
+    "gridGrowth": [0.02, 0.025, 0.03, 0.035, 0.04]
+  },
+  "cases": [
+    {
+      "name": "Low",
+      "says": "The rush to build data centres cools. Sales rise into 2027, fall the next year, then grow slowly. Prices come under pressure and customers stop paying so far ahead.",
+      "growth": [0.2, -0.05, 0.02, 0.04, 0.04],
+      "margin": [0.19, 0.16, 0.16, 0.17, 0.17],
+      "depreciation": [0.031, 0.032, 0.031, 0.03, 0.03],
+      "capitalSpending": [0.037, 0.03, 0.03, 0.031, 0.031],
+      "workingCapital": [0.08, 0.14, 0.16, 0.16, 0.16]
+    },
+    {
+      "name": "Middle",
+      "says": "Orders already taken carry the next two years, then growth slows each year. The margin holds near the latest quarter's. Part of what customers have paid ahead unwinds.",
+      "growth": [0.4, 0.22, 0.14, 0.09, 0.06],
+      "margin": [0.225, 0.23, 0.23, 0.23, 0.23],
+      "depreciation": [0.029, 0.028, 0.027, 0.027, 0.027],
+      "capitalSpending": [0.038, 0.034, 0.032, 0.03, 0.03],
+      "workingCapital": [0.04, 0.06, 0.07, 0.08, 0.08]
+    },
+    {
+      "name": "High",
+      "says": "Building goes on for longer. Growth stays above 10% for four years, each extra sale earns more than the last, and customers keep paying well ahead.",
+      "growth": [0.5, 0.32, 0.2, 0.13, 0.08],
+      "margin": [0.24, 0.25, 0.26, 0.26, 0.26],
+      "depreciation": [0.028, 0.026, 0.025, 0.025, 0.025],
+      "capitalSpending": [0.04, 0.036, 0.033, 0.03, 0.03],
+      "workingCapital": [0.03, 0.03, 0.04, 0.04, 0.04]
+    }
+  ],
+  "companies": [
+    {
+      "symbol": "VRT", "name": "Vertiv", "lastYearEnd": "2025-12-31", "latest": "2026-09-30",
+      "sales": "RevenueFromContractWithCustomerExcludingAssessedTax", "operatingProfit": "OperatingIncomeLoss", "depreciation": ["DepreciationDepletionAndAmortization"], "netProfit": "NetIncomeLoss",
+      "debt": ["LongTermDebt"], "minorities": "MinorityInterest", "cash": ["CashAndCashEquivalentsAtCarryingValue", "DebtSecuritiesHeldToMaturityAmortizedCostAfterAllowanceForCreditLossCurrent"]
+    },
+    {
+      "symbol": "ETN", "name": "Eaton", "counted": true, "lastYearEnd": "2025-12-31", "latest": "2026-09-30",
+      "why": "Closest match. Switchgear, backup power and, since it bought Boyd's thermal business in March 2026, liquid cooling for data centres.",
+      "care": "It borrowed the whole price of Boyd, but the last twelve months hold under seven months of Boyd's profit. That makes its multiple look a little high.",
+      "source": "https://datacentrereview.com/2026/03/eaton-completes-boyd-thermal-acquisition-as-it-bolsters-liquid-cooling-offering/",
+      "sales": "RevenueFromContractWithCustomerExcludingAssessedTax", "operatingProfit": null, "beforeTax": "IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest", "interest": "InterestExpenseNonoperating",
+      "depreciation": ["DepreciationDepletionAndAmortization"], "netProfit": "NetIncomeLoss", "debt": ["LongTermDebt", "ShortTermBorrowings"], "minorities": "MinorityInterest", "cash": ["CashAndCashEquivalentsAtCarryingValue", "ShortTermInvestments"]
+    },
+    {
+      "symbol": "NVT", "name": "nVent", "counted": true, "lastYearEnd": "2025-12-31", "latest": "2026-09-30",
+      "why": "Enclosures, power connections and liquid cooling, with data centres leading its growth.",
+      "source": "https://zacks.com/stock/news/3020679/nvent-electric-q3-earnings-beat-estimates-on-data-center-demand",
+      "sales": "RevenueFromContractWithCustomerExcludingAssessedTax", "operatingProfit": "OperatingIncomeLoss", "depreciation": ["Depreciation", "AmortizationOfIntangibleAssets"], "netProfit": "NetIncomeLoss",
+      "debt": ["LongTermDebt"], "minorities": "MinorityInterest", "cash": ["CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents"]
+    },
+    {
+      "symbol": "HUBB", "name": "Hubbell", "counted": true, "lastYearEnd": "2025-12-31", "latest": "2026-09-30",
+      "why": "Electrical equipment for the grid and for buildings. Its data centre sales are growing fast, but it does not say how large they are.",
+      "source": "https://globenewswire.com/news-release/2026/10/27/3388868/0/en/hubbell-reports-third-quarter-2026-results.html",
+      "sales": "RevenueFromContractWithCustomerExcludingAssessedTax", "operatingProfit": "OperatingIncomeLoss", "depreciation": ["DepreciationDepletionAndAmortization"], "netProfit": "NetIncomeLoss",
+      "debt": ["LongTermDebtNoncurrent", "DebtCurrent"], "minorities": "MinorityInterest", "cash": ["CashAndCashEquivalentsAtCarryingValue", "ShortTermInvestments"]
+    },
+    {
+      "symbol": "TT", "name": "Trane", "counted": true, "lastYearEnd": "2025-12-31", "latest": "2026-09-30",
+      "why": "Large cooling plant. Most of the very large projects it follows are data centres, though it also sells to homes and other buildings.",
+      "source": "https://s2.q4cdn.com/950394465/files/doc_events/2026/Oct/29/Trane-Technologies-Q3-2026-Earnings-Transcript.pdf",
+      "sales": "RevenueFromContractWithCustomerExcludingAssessedTax", "operatingProfit": "OperatingIncomeLoss", "depreciation": ["DepreciationAmortizationAndAccretionNet"], "netProfit": "NetIncomeLoss",
+      "debt": ["LongTermDebtNoncurrent", "DebtCurrent"], "minorities": "MinorityInterest", "cash": ["CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalentsIncludingDisposalGroupAndDiscontinuedOperations"]
+    },
+    {
+      "symbol": "JCI", "name": "Johnson Controls", "counted": true, "lastYearEnd": "2026-09-30", "latest": "2026-09-30",
+      "why": "Cooling and controls for large buildings. It expected data centres to be a high-teens percentage of its 2026 sales.",
+      "care": "It gives no operating profit in this data, so profit before tax plus interest stands in for it. Its diluted shares are the year's average.",
+      "source": "https://www.nasdaq.com/articles/johnson-controls-international-q3-earnings-call-highlights",
+      "sales": "RevenueFromContractWithCustomerExcludingAssessedTax", "operatingProfit": null, "beforeTax": "IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest", "interest": "InterestExpense",
+      "depreciation": ["DepreciationDepletionAndAmortization"], "netProfit": "NetIncomeLoss", "debt": ["LongTermDebt", "ShortTermBorrowings"], "minorities": "MinorityInterest", "cash": ["CashAndCashEquivalentsAtCarryingValue"]
+    },
+    {
+      "symbol": "CARR", "name": "Carrier", "counted": true, "lastYearEnd": "2025-12-31", "latest": "2026-09-30",
+      "why": "Cooling plant for buildings and data centres.",
+      "care": "It wrote $3.1bn off its European business in the last quarter, which leaves a net loss and very little EBITDA to divide by. Both multiples are left out rather than adjusted by hand.",
+      "source": "https://www.prnewswire.com/news-releases/carrier-reports-third-quarter-2026-results-302923479.html",
+      "sales": "RevenueFromContractWithCustomerExcludingAssessedTax", "operatingProfit": "OperatingIncomeLoss", "depreciation": ["DepreciationAmortizationAndAccretionNet"], "netProfit": "NetIncomeLoss",
+      "debt": ["LongTermDebtNoncurrent", "DebtCurrent"], "minorities": "MinorityInterest", "cash": ["CashAndCashEquivalentsAtCarryingValue"]
+    },
+    {
+      "symbol": "MOD", "name": "Modine", "counted": false, "lastYearEnd": "2026-03-31", "latest": "2026-09-30",
+      "why": "Data centre cooling is a good match, but it handed its vehicle business to shareholders at the start of October. Its price is from after that and its accounts are from before, so the two cannot be divided.",
+      "source": "https://www.gurufocus.com/news/9106380", "priceDoesNotMatch": true,
+      "sales": "RevenueFromContractWithCustomerExcludingAssessedTax", "operatingProfit": "OperatingIncomeLoss", "depreciation": ["DepreciationDepletionAndAmortization"], "netProfit": "NetIncomeLoss",
+      "debt": ["LongTermDebtAndCapitalLeaseObligationsIncludingCurrentMaturities"], "minorities": "MinorityInterest", "cash": ["CashAndCashEquivalentsAtCarryingValue"]
+    },
+    {
+      "symbol": "POWL", "name": "Powell", "counted": false, "lastYearEnd": "2026-09-30", "latest": "2026-09-30",
+      "why": "Makes switchgear and has won data centre orders, but oil, gas and power companies are its long-standing customers, and it is about a tenth of Vertiv's size.",
+      "source": "https://www.globenewswire.com/news-release/2026/11/16/3404107/0/en/index.html",
+      "sales": "RevenueFromContractWithCustomerExcludingAssessedTax", "operatingProfit": "OperatingIncomeLoss", "depreciation": ["DepreciationDepletionAndAmortization"], "netProfit": "NetIncomeLoss",
+      "debt": ["LongTermDebt"], "minorities": "MinorityInterest", "cash": ["CashAndCashEquivalentsAtCarryingValue"]
+    },
+    {
+      "symbol": "GEV", "name": "GE Vernova", "counted": false, "lastYearEnd": "2025-12-31", "latest": "2026-09-30",
+      "why": "Sells grid equipment, but most of its sales are power stations and wind turbines. Its net profit is also far above its operating profit this year, so a multiple of it would say little.",
+      "source": "https://www.gevernova.com/news/ge-vernova-reports-strong-third-quarter-2026-financial-performance",
+      "sales": "RevenueFromContractWithCustomerExcludingAssessedTax", "operatingProfit": "OperatingIncomeLoss", "depreciation": ["Depreciation", "AmortizationOfIntangibleAssets"], "netProfit": "NetIncomeLoss",
+      "debt": ["LongTermDebtAndCapitalLeaseObligationsIncludingCurrentMaturities"], "minorities": "MinorityInterest", "cash": ["CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents"]
+    },
+    {
+      "symbol": "ANET", "name": "Arista", "counted": false, "lastYearEnd": "2025-12-31", "latest": "2026-09-30",
+      "why": "Sells to the same data centres, but network switches and software, not power and cooling. It keeps more than twice as much of each sale.",
+      "source": "https://www.morningstar.com/news/business-wire/20261103862513/arista-networks-inc-reports-third-quarter-2026-financial-results",
+      "sales": "RevenueFromContractWithCustomerExcludingAssessedTax", "operatingProfit": "OperatingIncomeLoss", "depreciation": ["DepreciationDepletionAndAmortization"], "netProfit": "NetIncomeLoss",
+      "debt": ["LongTermDebt"], "minorities": "MinorityInterest", "cash": ["CashAndCashEquivalentsAtCarryingValue", "AvailableForSaleSecuritiesDebtSecuritiesCurrent"]
+    }
+  ]
+}

@@ -9,6 +9,7 @@
 - **The deterministic score model** - the reset-band (RSI 35-50), improving-but-negative MACD histogram,
   and within-~10%-of-60-low logic the engine turns into a score. This is the always-on backbone.
 - **Predictive-model research + planning** in [`research/`](./research/).
+- **A company valued two ways** in [`valuation/`](./valuation/): the workbook, its choices and its filed figures. A study, used by no page.
 - **Reference diagrams** (renamed 2026-07-30 from UUID captures), three sets:
   - `deck-1of7 ... 7of7-*.png` - the Emerging Winner Engine 6-model deck (overview + Models 1-6). The authoritative visual spec for `workers/emerging_winner/`.
   - `families-1of5 ... 5of5-*.png` - candidate model families (GBDT, Temporal Fusion Transformer, TCN/GRU/LSTM, Dynamic Graph NN, Stacked Ensemble + Uncertainty).

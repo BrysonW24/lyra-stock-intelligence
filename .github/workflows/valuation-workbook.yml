@@ -1,0 +1,57 @@
+name: Valuation Workbook
+
+# Builds the valuation workbook again on a clean machine, has LibreOffice work out every formula for itself, and
+# keeps pictures of the sheets for a week. It stores nothing else, asks no outside source, and is given no secret.
+# It runs only on this one branch: it is held work and is not meant for main.
+
+on:
+  push:
+    branches: [claude/valuation-workbook]
+    paths:
+      - '.github/workflows/valuation-workbook.yml'
+      - 'lyra-modelling/valuation/**'
+      - 'scripts/valuation/**'
+      - 'src/lib/valuation/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: valuation-workbook
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+
+      - name: The saved workbook is what its files build
+        run: node scripts/valuation/build.mjs --check
+
+      - name: Install LibreOffice
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends libreoffice-calc poppler-utils fonts-liberation > /dev/null
+          pip install --quiet openpyxl
+
+      - name: LibreOffice comes to the same figures
+        run: python scripts/valuation/recalculate.py lyra-modelling/valuation/vertiv-2026-12-24.xlsx
+
+      - name: Pictures of the sheets
+        run: |
+          mkdir pictures
+          soffice --headless --convert-to pdf --outdir pictures lyra-modelling/valuation/vertiv-2026-12-24.xlsx > /dev/null
+          pdftoppm -r 70 -png -l 12 pictures/vertiv-2026-12-24.pdf pictures/page
+          ls pictures
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: valuation-pictures
+          path: pictures/*.png
+          retention-days: 7
