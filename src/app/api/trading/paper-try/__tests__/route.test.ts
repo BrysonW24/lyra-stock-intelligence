@@ -282,7 +282,8 @@ describe('what it can never do', () => {
 
     db.cash = 5000;
     const { order, token } = await check();
-    db.cash = 100;
+    // It was never saved: one that was is let through, as its own cost is what used the cash.
+    Object.assign(db, { cash: 100, trades: [] });
     expect(await ask({ action: 'buy', id: order.id, symbol: order.symbol, quantity: order.quantity, token, idea })).toMatchObject({ ok: false, saved: 'over_cash' });
     expect(db.saves).toEqual([]);
   });
