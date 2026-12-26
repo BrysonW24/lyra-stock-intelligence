@@ -264,7 +264,7 @@ describe('on Track Record', () => {
     vi.stubGlobal('fetch', fetched);
     render(<TrackRecordView />);
     expect(await screen.findByText('Could not load the track record.')).toBeTruthy();
-    expect(fetched.mock.calls.map(([url]) => url)).toEqual(['/api/track-record']);
+    expect(fetched.mock.calls.map(([url]) => url)).toEqual(['/api/track-record?proof=1']);
     expect(screen.queryByText('Your pretend trades')).toBeNull();
   });
 
@@ -303,7 +303,7 @@ describe('on Track Record', () => {
       ok: true, provenance: 'measured', totalOutcomes: 40, signalTypes: ['recovery'], window: { from: '2026-01-01', to: '2026-12-22' },
       groups: [{ signalStatus: 'strong_setup', totalRows: 40, horizons: ['1d', '5d', '20d', '60d'].map((h) => ({ horizon: h, ...horizon })) }],
     };
-    vi.stubGlobal('fetch', vi.fn(async (url: string) => (url === '/api/track-record' ? { ok: true, json: async () => record } : { ok: false, status: 503, json: async () => ({ state: 'failed' }) })));
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => (url === '/api/track-record?proof=1' ? { ok: true, json: async () => record } : { ok: false, status: 503, json: async () => ({ state: 'failed' }) })));
     render(<TrackRecordView mine />);
     expect(await screen.findByText('By score band')).toBeTruthy();
     expect(await screen.findByText('Could not be read')).toBeTruthy();

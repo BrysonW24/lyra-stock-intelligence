@@ -41,7 +41,7 @@ export async function serveFlags(page: Page, bands: Band[], trouble: Trouble = {
   const horizons = ['1d', '5d', '20d', '60d'].map((horizon) => ({ horizon, n: 557, winRatePct: 53, avgReturnPct: 0.9, medianReturnPct: 0.4, bestPct: 11, worstPct: -8 }));
   const day = (at: number) => new Date(at).toISOString().slice(0, 10);
   let reads = 0;
-  await page.route(/\/api\/track-record(\?band=.*)?$/, (route) => {
+  await page.route(/\/api\/track-record(\?(band=.*|proof=1))?$/, (route) => {
     const band = new URL(route.request().url()).searchParams.get('band');
     const failed = () => route.fulfill({ status: 500, json: { ok: false } });
     // Not answered at all: the screen is pictured while it waits.

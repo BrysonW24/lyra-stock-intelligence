@@ -5,7 +5,7 @@
  * also the enforcement point for "no history -> say so", so both are pinned here.
  */
 import { NextRequest } from 'next/server';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const hoisted = vi.hoisted(() => ({ client: null as unknown, publicClient: null as unknown }));
 
@@ -26,13 +26,20 @@ vi.mock('@/lib/ratelimit', () => ({
   rateLimitShared: async () => ({ allowed: true, remaining: 100, retryAfterSec: 0 }),
 }));
 
+// The real cache, with each key it is asked for noted: every one is a read the shared store is charged for.
+const asked = vi.hoisted(() => ({ keys: [] as string[] }));
+vi.mock('@/lib/cache', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@/lib/cache')>();
+  return { ...real, cacheGet: (key: string) => { asked.keys.push(key); return real.cacheGet(key); } };
+});
+
 import { resetCacheForTests } from '@/lib/cache';
 import { readSignalHistory } from '@/lib/signal-history';
 import { roseCount, type TrackRecord } from '@/lib/track-record';
 import { GET } from '../route';
 
-function request(): NextRequest {
-  return new NextRequest('http://localhost/api/track-record');
+function request(query = ''): NextRequest {
+  return new NextRequest(`http://localhost/api/track-record${query}`);
 }
 
 /**
@@ -366,6 +373,98 @@ describe('GET /api/track-record', () => {
     const data = (await res.json()) as { ok: boolean; totalOutcomes?: number };
     expect(data.ok).toBe(false);
     expect(data.totalOutcomes).toBeUndefined();
+  });
+
+  describe('every Strong idea against the fund', () => {
+    interface Proof { from: string; to: string; ideas: number; compared: number; waiting: number; finished: { symbol: string; day: string; pickPct: number; fundPct: number }[]; running: { symbol: string; day: string; endsOn: string }[]; noFund: { symbol: string; day: string }[]; raisedChecked: boolean; mayClaim: boolean }
+    interface Answer { provenance: string; proof: Proof | null; scoreTest: { bands: { signalStatus: string; horizons: { horizon: string; index: { n: number; differencePct: number } | null }[] }[] } }
+    const idea = (symbol: string, day: string, return_20d: number | null, index_return_20d: number | null, more = {}) => ({
+      symbol, signal_type: 'momentum_recovery_v1', signal_status: 'strong_setup', signal_score: 82, entry_price: 41.2, return_1d: 0.4, return_5d: 1.1, return_20d, return_60d: null,
+      scan_return_20d: index_return_20d === null ? null : 1.5, index_return_20d, signal_candle_time: `${day}T14:30:00+00:00`, ...more,
+    });
+    const ROWS = [
+      idea('NVDA', '2026-12-14', null, null),
+      idea('AMD', '2026-10-05', -3.7, 1.2),
+      // The same stock flagged again the next day is the same idea. The four weeks from 9 September end on 6 October.
+      idea('AMD', '2026-10-06', -9, 1.2),
+      idea('MSFT', '2026-09-09', 10.3, 2),
+      idea('TXN', '2026-09-10', 5, null),
+      idea('KO', '2026-09-09', 30, 2, { signal_status: 'watchlist_setup', signal_score: 71 }),
+    ];
+    const ask = async () => (await (await GET(request('?proof=1'))).json()) as Answer;
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2026-12-26T01:00:00Z'));
+    });
+
+    it('sends each one once with its day, its result after costs and the fund\'s, and leaves none out', async () => {
+      hoisted.client = clientWithRows(ROWS);
+      const { proof, scoreTest } = await ask();
+      expect(proof).toMatchObject({ from: '2026-09-09', to: '2026-10-05', ideas: 4, compared: 2, waiting: 1, mayClaim: false });
+      expect(proof!.finished.map(({ symbol, day, fundPct }) => [symbol, day, fundPct])).toEqual([['AMD', '2026-10-05', 1.2], ['MSFT', '2026-09-09', 2]]);
+      expect(proof!.finished[0].pickPct).toBeCloseTo(-4, 6);
+      expect(proof!.finished[1].pickPct).toBeCloseTo(10, 6);
+      expect(proof!.running).toMatchObject([{ symbol: 'NVDA', day: '2026-12-14' }]);
+      expect(proof!.noFund).toEqual([{ symbol: 'TXN', day: '2026-09-10' }]);
+      // The market test's own count and gap, idea for idea.
+      const month = scoreTest.bands.find((band) => band.signalStatus === 'strong_setup')!.horizons.find((row) => row.horizon === '20d')!;
+      expect(month.index!.n).toBe(proof!.compared);
+      expect(month.index!.differencePct).toBeCloseTo(proof!.finished.reduce((sum, one) => sum + one.pickPct - one.fundPct, 0) / proof!.compared, 6);
+    });
+
+    it('counts a small company as the market test does, though the main figures leave it out', async () => {
+      const month = ({ scoreTest }: Answer) => scoreTest.bands.find((band) => band.signalStatus === 'strong_setup')!.horizons.find((row) => row.horizon === '20d')!.index!;
+      hoisted.client = clientWithRows(ROWS);
+      const without = await ask();
+      resetCacheForTests();
+      hoisted.client = clientWithRows([...ROWS, idea('LUNR', '2026-09-15', -40, 2)]);
+      const mixed = await ask();
+      expect(mixed).toMatchObject({ smallLeftOut: 1, totalOutcomes: ROWS.length });
+      expect(mixed.proof!.finished.map(({ symbol }) => symbol)).toContain('LUNR');
+      expect([without.proof!.compared, mixed.proof!.compared]).toEqual([2, 3]);
+      expect(month(mixed).n).toBe(mixed.proof!.compared);
+      expect(month(mixed).differencePct).toBeCloseTo(mixed.proof!.finished.reduce((sum, one) => sum + one.pickPct - one.fundPct, 0) / mixed.proof!.compared, 6);
+    });
+
+    it('sends them only when asked, and otherwise costs the shared store no read for them', async () => {
+      hoisted.client = clientWithRows(ROWS);
+      const ideasRead = () => asked.keys.filter((key) => key.endsWith(':proof')).length;
+      asked.keys = [];
+      // First with nothing kept, then from the kept answer.
+      for (const _time of ['measured', 'kept']) {
+        const plain = await (await GET(request())).json();
+        expect(plain).toMatchObject({ ok: true, provenance: 'measured' });
+        expect(plain).not.toHaveProperty('proof');
+      }
+      expect(ideasRead()).toBe(0);
+      expect((await ask()).proof!.compared).toBe(2);
+      expect(ideasRead()).toBe(1);
+    });
+
+    it('never says every flag was counted, as the flags themselves are not read', async () => {
+      hoisted.client = clientWithRows(ROWS);
+      expect((await ask()).proof!.raisedChecked).toBe(false);
+    });
+
+    it('gives the next reader the same ideas from the kept answer', async () => {
+      hoisted.client = clientWithRows(ROWS);
+      const first = await ask();
+      hoisted.client = { from: () => { throw new Error('read again'); } };
+      expect(await ask()).toEqual(first);
+    });
+
+    it('sends none, and the rest of the record, when the fund figures cannot be read', async () => {
+      let columns = '';
+      const chain = {
+        select: (names: string) => { columns = names; return chain; },
+        order: () => chain,
+        range: () => Promise.resolve(columns.includes('index_return_20d')
+          ? { data: null, error: { code: '42703', message: 'column signal_outcomes.index_return_20d does not exist' } }
+          : { data: ROWS.map(({ index_return_20d: _fund, scan_return_20d: _scan, entry_price: _price, ...row }) => row), error: null }),
+      };
+      hoisted.client = { from: () => chain };
+      expect(await ask()).toMatchObject({ provenance: 'measured', proof: null });
+    });
   });
 
   describe('?band=, the flags behind one bar', () => {

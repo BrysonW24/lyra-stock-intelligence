@@ -29,6 +29,9 @@ import {
   roseCount,
 } from '@/lib/track-record';
 
+/** The record with the ideas against the fund, which only this page draws, so only this page asks for them. */
+const RECORD_URL = '/api/track-record?proof=1';
+
 interface TrackRecordResponse extends TrackRecord {
   ok: boolean;
   demo?: boolean;
@@ -380,7 +383,7 @@ export function TrackRecordView({ mine = false }: { mine?: boolean } = {}) {
 
   useEffect(() => {
     let alive = true;
-    fetch('/api/track-record')
+    fetch(RECORD_URL)
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`track record ${r.status}`))))
       .then((json: TrackRecordResponse) => {
         if (!alive) return;
@@ -466,7 +469,7 @@ export function TrackRecordView({ mine = false }: { mine?: boolean } = {}) {
             {/* Under the verdict on a phone. On a laptop it is the wide side, beside the verdict and the rows. */}
             {withProof ? (
               <div className="min-w-0 xl:col-start-2 xl:row-span-2 xl:row-start-1">
-                {proof ? <ProofCard proof={proof} onOpen={ideas.show} /> : <ProofFailed trying={trying} onRetry={() => { setTrying(true); setAttempt((value) => value + 1); }} />}
+                {proof ? <ProofCard proof={proof} test={test} onOpen={ideas.show} /> : <ProofFailed trying={trying} onRetry={() => { setTrying(true); setAttempt((value) => value + 1); }} />}
               </div>
             ) : null}
             {/* On a laptop the chart and its two cards are a row of their own under the verdict, side by side as drawn. */}
