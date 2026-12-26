@@ -59,6 +59,10 @@ export interface BotRun {
   costs?: Pick<PaperFill, 'simulatedFee' | 'currencyCost' | 'currency'>;
   /** Where the price the order or the fill was worked out from came from. Absent when the scan no longer has the name. */
   price?: OrderPriceFrom;
+  /** The reader's own stop, and shares times the gap down to it, in the share's own currency. Absent when they set none. */
+  ifWrong?: { stopPrice: number; perShare: number; loss: number; currency: 'USD' | 'AUD' | null };
+  /** How much of the practice account the share would be after the order, and the limit for one share, in percent. */
+  accountShare?: { percent: number; limit: number };
   requiresApproval?: boolean;
   error?: string;
   /** Set when a signed-in reader's account did not keep the fill. */
@@ -171,11 +175,14 @@ export function requiresApproval(intent: OrderIntent, settings: TradingSettings 
  */
 export const NO_RATE = 'Lyra has no exchange rate it can use right now, so try again.';
 
+/** Their practice account waits for a currency. The sheet knows these words, and links to where it is set. */
+export const NO_CURRENCY = "Your currency isn't set, so set it in Your money first.";
+
 /** What the reader's practice account has for this share, or why it cannot be told. */
 export async function readRoom(symbol: string): Promise<PracticeRoom | string> {
   const account = await getPaperAccountSummaryAuthAware();
   if (!account) return 'Lyra could not read your practice account, so try again.';
-  if (account.needsCurrency) return "Your currency isn't set, so set it in Your money first.";
+  if (account.needsCurrency) return NO_CURRENCY;
   return (await practiceRoom(account, symbol)) ?? NO_RATE;
 }
 
@@ -271,7 +278,7 @@ export interface CloseRun {
 export async function runClose(symbol: string, owner: string | null): Promise<CloseRun> {
   const sym = symbol.toUpperCase();
   const data = await getDashboardData();
-  const summary = await getPaperAccountSummaryAuthAware();
+  const summary = await getPaperAccountSummaryAuthAware(sym);
   // Signed in when the request began and not now: their account was not read, which is not "no position".
   if (!summary || (summary.signedOut && owner !== null)) return { status: 'error', symbol: sym, error: 'Nothing was sold because Lyra could not read your practice account, so try again.' };
   const pos = summary.positions.find((p) => p.symbol === sym);

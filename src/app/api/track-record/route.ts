@@ -5,6 +5,7 @@ import { aggregateTrackRecord, type OutcomeRow, type TrackRecord, type TrackReco
 import { STRONG_BAND_LABELS, flagCalibration, flagsBehindBands, type FlagCalibration, type FlagRow, type MeasuredFlag } from '@/lib/flag-calibration';
 import { countedOnce, testScore, YARDSTICK_COLUMNS, type ScoreTest } from '@/lib/score-test';
 import { picksProof, type PicksProof } from '@/lib/picks-proof';
+import { isSmallName } from '@/lib/small-names';
 import { rateLimitShared } from '@/lib/ratelimit';
 import { clientIp } from '@/lib/api/ai-guard';
 import { SIGNAL_OUTCOMES_MAX_PAGES, fetchAllRows } from '@/lib/supabase/paging';
@@ -39,8 +40,8 @@ import { cacheGet, cacheSet, sharedStoreConfigured } from '@/lib/cache';
  *
  * `?mark=1` answers with the market test's verdict alone, from the kept record, for the label beside every score
  * (src/lib/score-label.ts). Home, a stock's page and the watchlist all ask it, so it never measures and never starts
- * a measurement: with nothing kept it says null, which the label reads as no pass. It has its own allowance, so a
- * run of page loads cannot use up Track Record's.
+ * a measurement. It looks at the first copy, then the second. With neither it says null, which the label reads as no
+ * pass. It has its own allowance, so a run of page loads cannot use up Track Record's.
  */
 
 export const dynamic = 'force-dynamic';
@@ -76,8 +77,11 @@ type WindowRow = OutcomeRow & FlagRow & { signal_candle_time: string | null };
 
 const SELECT = 'symbol, signal_type, signal_status, signal_score, return_1d, return_5d, return_20d, return_60d, signal_candle_time';
 
-/** `calibration` is left out of a reply cached before it existed: read it as missing, never as no flags. */
-type Reply = TrackRecord & { window: { from: string; to: string } | null; scoreTest: ScoreTest | null; calibration?: FlagCalibration | null; measuredAt?: string };
+/**
+ * `calibration` is left out of a reply cached before it existed: read it as missing, never as no flags.
+ * `smallLeftOut` counts the signals from small companies, which every figure leaves out but the market test's and the ideas in `proof`.
+ */
+type Reply = TrackRecord & { window: { from: string; to: string } | null; scoreTest: ScoreTest | null; calibration?: FlagCalibration | null; measuredAt?: string; smallLeftOut?: number };
 
 /**
  * The status groups, each stock counted once in four weeks as the test counts it. A stock is flagged every hour it
@@ -87,7 +91,10 @@ type Reply = TrackRecord & { window: { from: string; to: string } | null; scoreT
  * CHANGED on 25 December 2026, after results had been seen. Until then every hourly signal counted here.
  */
 function groupsCountedOnce(rows: WindowRow[]): TrackRecordGroup[] {
-  const { live, setups } = countedOnce(rows);
+  // The stretches start where the market test's do, so the small companies are taken out after the count, not before.
+  const counted = countedOnce(rows);
+  const live = counted.live.filter((row) => !isSmallName(row.symbol));
+  const setups = counted.setups.filter((row) => !isSmallName(row.symbol));
   const dates = new Map(aggregateTrackRecord(live).groups.map(({ signalStatus, newest, oldest }) => [signalStatus, { newest, oldest }]));
   return aggregateTrackRecord(setups).groups.map((group) => ({ ...group, ...dates.get(group.signalStatus) }));
 }
@@ -143,10 +150,13 @@ async function measure(supabase: Client): Promise<Measured | null> {
   let result = await read(`${SELECT}, entry_price, ${YARDSTICK_COLUMNS}`);
   const noFundColumns = !result.complete && newColumnsMissing(failure);
   if (noFundColumns) result = await read(SELECT);
-  const { rows, complete } = result;
+  const { rows: every, complete } = result;
 
   // Part of the history is not the history: never publish a partial aggregate as the record.
   if (!complete) return null;
+  // Small companies are kept out of the main figures. Only the market test reads every row, as its own rule says, and the
+  // ideas against the fund with it: that card shows the test's own ideas and its verdict.
+  const rows = every.filter((row) => !isSmallName(row.symbol));
   const record = aggregateTrackRecord(rows);
 
   // Honest window: the first/last labelled signal this aggregate covers.
@@ -155,14 +165,31 @@ async function measure(supabase: Client): Promise<Measured | null> {
     ? { from: times[0].slice(0, 10), to: times[times.length - 1].slice(0, 10) }
     : null;
 
-  const reply: Reply = { ...record, groups: groupsCountedOnce(rows), window, scoreTest: rows.length ? testScore(rows) : null, calibration: flagCalibration(rows), measuredAt };
+  const reply: Reply = { ...record, groups: groupsCountedOnce(every), window, scoreTest: every.length ? testScore(every) : null, calibration: flagCalibration(rows), measuredAt, smallLeftOut: every.length - rows.length };
 
   // With no fund figures read at all, no idea could be compared, which is not the same as none having finished.
-  const measured = { reply, flags: flagsBehindBands(rows), proof: noFundColumns ? null : proofOf(rows, measuredAt) };
+  const measured = { reply, flags: flagsBehindBands(rows), proof: noFundColumns ? null : proofOf(every, measuredAt) };
 
   // Only a measured record is kept: a failed or empty read is asked again next time.
   if (record.provenance === 'measured') await keep(measured);
   return measured;
+}
+
+/**
+ * The second copy, made by `work` when there is none. Next finds it by this inner function's own text as well as its
+ * key, so everything that reads the copy comes through here.
+ */
+const secondCopy = (work: () => Promise<Measured>, freshSeconds: number): Promise<Measured> =>
+  unstable_cache(() => work(), [CACHE_KEY, 'copy'], { revalidate: freshSeconds })();
+
+/** The record from the second copy, or null. It never measures, and like the first copy it is no use after KEEP_SECONDS. */
+async function copyOnly(): Promise<Reply | null> {
+  try {
+    const { reply } = await secondCopy(async () => { throw new Error('no copy is kept, and this read never measures'); }, KEEP_SECONDS);
+    return Date.now() - Date.parse(reply.measuredAt ?? '') < KEEP_SECONDS * 1000 ? reply : null;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -174,16 +201,12 @@ async function copyOrMeasured(supabase: Client): Promise<Measured | null> {
   const start = () => measure(createSupabasePublicClient() ?? supabase);
   const run: { own?: ReturnType<typeof measure> } = {};
   try {
-    const copy = await unstable_cache(
-      async () => {
-        run.own = start();
-        const measured = await run.own;
-        if (measured?.reply.provenance !== 'measured') throw new Error('not a measured record, so it is not kept');
-        return measured;
-      },
-      [CACHE_KEY, 'copy'],
-      { revalidate: COPY_FRESH_SECONDS },
-    )();
+    const copy = await secondCopy(async () => {
+      run.own = start();
+      const measured = await run.own;
+      if (measured?.reply.provenance !== 'measured') throw new Error('not a measured record, so it is not kept');
+      return measured;
+    }, COPY_FRESH_SECONDS);
     // With no shared store this server keeps its own answer, which `?mark=1` reads. A shared one may hold a newer
     // record than this and only have failed to answer, so it is never written over from here.
     if (!run.own && !sharedStoreConfigured()) await keep(copy);
@@ -208,13 +231,13 @@ async function measureAgain(): Promise<void> {
   }
 }
 
-/** The verdict alone, from the kept record. It reads no table. */
+/** The verdict alone, from whichever copy of the record is there. It reads no table. */
 async function markOnly(request: NextRequest): Promise<NextResponse> {
   const limited = await rateLimitShared(clientIp(request), { scope: 'track-record-mark', capacity: 120, windowMs: 60_000 });
   if (!limited.allowed) {
     return NextResponse.json({ ok: false, error: 'Rate limit exceeded.' }, { status: 429, headers: { 'Retry-After': String(limited.retryAfterSec) } });
   }
-  const kept = await cacheGet<Reply>(CACHE_KEY);
+  const kept = (await cacheGet<Reply>(CACHE_KEY)) ?? (await copyOnly());
   return NextResponse.json({ ok: true, mark: kept?.scoreTest?.passMark ?? null });
 }
 

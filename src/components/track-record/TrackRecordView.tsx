@@ -38,6 +38,8 @@ interface TrackRecordResponse extends TrackRecord {
   scoreTest?: ScoreTest | null;
   /** The flags counted by score. Left out of replies cached before it existed. */
   calibration?: FlagCalibration | null;
+  /** Signals from small companies, left out of these figures. */
+  smallLeftOut?: number;
   /** Every Strong idea against the fund. Null when it could not be worked out; left out of replies cached before it existed. */
   proof?: PicksProof | null;
 }
@@ -517,6 +519,7 @@ export function TrackRecordView({ mine = false }: { mine?: boolean } = {}) {
                       {data.demo ? <DataMark kind="sample" /> : null}
                       <span>
                         {withCommas(data.totalOutcomes)} signals recorded{data.window ? `, ${dayWords(data.window.from)} to ${dayWords(data.window.to)}` : ''}.
+                        {data.smallLeftOut ? ` ${withCommas(data.smallLeftOut)} more, from small companies, ${data.smallLeftOut === 1 ? 'is' : 'are'} left out of these figures.` : ''}
                         {data.measuredAt ? ` Measured ${dayWords(new Date(data.measuredAt).toLocaleDateString('en-CA'))}.` : ''}
                       </span>
                     </p>

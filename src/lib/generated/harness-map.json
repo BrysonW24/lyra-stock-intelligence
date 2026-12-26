@@ -249,6 +249,7 @@
       "section": "The circle (Lyra on Telegram for a few invited friends: private AI chat on the free pool, twice-daily world reads, feedback to the owner - Redis only, no paid key), the three Sydney reads for a briefings-only account (`daily-read.ts`: morning, weekday midday and evening, composed by code from stored data) and the world board (Asia, Europe, the US and Australia from Yahoo daily closes, the tech pulse, Finnhub headlines and IPOs)",
       "paths": [
         "src/lib/circle/",
+        "src/lib/small-names.ts",
         "src/app/telegram/",
         "src/lib/world/",
         "src/app/api/circle/",
@@ -379,6 +380,7 @@
         "src/lib/onboarding.ts",
         "src/lib/onboarding-save.ts",
         "src/lib/onboarding-beat.ts",
+        "src/lib/hold-time.ts",
         "src/lib/onboarding-progress.ts",
         "src/lib/onboarding-summary.ts",
         "src/lib/saved-profile.ts",
@@ -450,6 +452,7 @@
         "src/lib/supabase/",
         "src/lib/merge-lots.ts",
         "src/lib/cache.ts",
+        "src/lib/server-hold.ts",
         "src/lib/done-within.ts",
         "src/lib/today-here.ts",
         "src/lib/data.ts",
@@ -494,6 +497,7 @@
     {
       "section": "Market-intel data libs",
       "paths": [
+        "src/lib/reads",
         "src/lib/price-context.ts",
         "src/lib/price-context-live.ts",
         "src/lib/backing-checks.ts",
@@ -958,6 +962,7 @@
         "src/lib/looking-around.ts",
         "src/lib/looking-around-server.ts",
         "src/lib/price-range.ts",
+        "src/lib/alert-chart.ts",
         "src/lib/portfolio-map.ts",
         "src/lib/portfolio-look.ts",
         "src/lib/tree-map.ts",

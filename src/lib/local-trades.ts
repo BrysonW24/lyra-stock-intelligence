@@ -67,7 +67,7 @@ export interface LocalTradeLog {
 import { holdingSplit, inNewShares, knownSplits, splitDays, type HoldingSplit, type SplitActions } from '@/lib/holding-splits';
 import { requestHoldingActions } from '@/lib/request-holding-actions';
 import { NOT_COVERED, requestTickerLookup } from '@/lib/request-quote';
-import { isTypedPair } from '@/lib/trading/trade-intent';
+import { FEE_OVER_SALE, feeOverSale, isTypedPair } from '@/lib/trading/trade-intent';
 import {
   addLocalHolding,
   loadLocalHoldings,
@@ -76,7 +76,7 @@ import {
   type LocalHolding,
 } from './local-portfolio';
 import { tradeCurrency } from './symbols';
-import { formatCurrency, formatSessionDay, formatShares } from './format';
+import { formatSessionDay, formatSharePrice, formatShares } from './format';
 import {
   loadOnboardingSummary,
   saveOnboardingSummary,
@@ -304,6 +304,9 @@ interface CashPlan {
   why?: string;
 }
 
+/** What a trade does to cash. A fee is paid either way: on top of a buy, and out of what a sale brings in (as migration 149). */
+const cashOf = (side: 'buy' | 'sell', notional: number, fee: number) => (side === 'buy' ? -(notional + fee) : notional - fee);
+
 /**
  * What a trade does to the saved cash. The same currency moves it by cash_delta. Another currency is
  * converted at the rate the holdings use, and the rate and its day go on the log. With no saved cash
@@ -342,8 +345,8 @@ async function planCash(cashDelta: number, tradeIn: string | undefined, tradedOn
     const moved = cents(cashDelta * fx.rate);
     fields = { cash_moved: moved, cash_currency: cashIn, fx_rate: fx.rate, fx_session: fx.session, ...(fx.source ? { fx_source: fx.source } : {}) };
     const rate = `${rateWords(fx.rate)} ${cashIn} per ${tradeIn}`;
-    words = `This buy comes to ${formatCurrency(Math.abs(moved), cashIn)} at ${rate}, more than the cash you have saved in Lyra, so it was not logged.`;
-    const amount = formatCurrency(Math.abs(moved), cashIn);
+    words = `This buy comes to ${formatSharePrice(Math.abs(moved), cashIn)} at ${rate}, more than the cash you have saved in Lyra, so it was not logged.`;
+    const amount = formatSharePrice(Math.abs(moved), cashIn);
     const day = formatSessionDay(fx.session);
     // A back-dated trade still takes the latest rate Lyra has: say so, rather than imply it is that day's.
     // A trade dated today is not back-dated, even when the latest rate is yesterday's close.
@@ -366,7 +369,9 @@ export type CashPreview =
   /** The cash is left alone, and why, as a phrase. */
   | { kind: 'left'; why: string }
   /** A buy bigger than the saved cash: the store will not log it. */
-  | { kind: 'too-big'; amount: number; cashIn: string };
+  | { kind: 'too-big'; amount: number; cashIn: string }
+  /** A sale whose fee is more than it brings in: the store will not log it, in these words. */
+  | { kind: 'refused'; words: string };
 
 /**
  * The same plan addLocalTradeLog makes, for a trade the reader has typed but not logged, so the form
@@ -374,11 +379,12 @@ export type CashPreview =
  * trade's currency is its listing's (a quote naming another currency can still change it when logged).
  */
 export async function previewTradeCash(input: { side: 'buy' | 'sell'; symbol: string; shares: number; price: number; fee?: number; tradedOn?: string }): Promise<CashPreview> {
+  if (input.side === 'sell' && feeOverSale(input.shares, input.price, input.fee)) return { kind: 'refused', words: FEE_OVER_SALE };
   const symbol = input.symbol.trim().toUpperCase();
   const tradeIn = tradeCurrency(symbol);
   const fee = typeof input.fee === 'number' && input.fee > 0 ? Math.round(input.fee * 100) / 100 : 0;
   const notional = Math.round(input.shares * input.price * 10_000) / 10_000;
-  const cashDelta = (input.side === 'buy' ? -1 : 1) * (notional + fee);
+  const cashDelta = cashOf(input.side, notional, fee);
   const plan = await planCash(cashDelta, tradeIn, input.tradedOn);
   const cashIn = plan.fields.cash_currency ?? '';
   if (plan.refusal) return { kind: 'too-big', amount: Math.abs(plan.fields.cash_moved ?? cashDelta), cashIn };
@@ -422,6 +428,10 @@ export async function addLocalTradeLog(input: {
   if (!symbol || !Number.isFinite(notional) || notional <= 0) return null;
 
   const side = input.side === 'sell' ? 'sell' : 'buy';
+  if (side === 'sell' && typed && feeOverSale(typed.shares, typed.price, input.fee)) {
+    input.onRefused?.(FEE_OVER_SALE);
+    return null;
+  }
   const tradedOn = typed && input.tradedOn && /^\d{4}-\d{2}-\d{2}$/.test(input.tradedOn) ? input.tradedOn : undefined;
   // A sale cannot be bigger than the position: the store refuses it, not only a form in front of it.
   const splits = snapshotHolding(symbol) ? await readSplits(symbol) : null;
@@ -495,7 +505,7 @@ export async function addLocalTradeLog(input: {
   const fee = typed && typeof input.fee === 'number' && input.fee > 0 ? Math.round(input.fee * 100) / 100 : 0;
   // A unit that is not a currency code (London's pence) is left unnamed, never read as dollars.
   const currency = tradeCurrency(symbol, quoted);
-  const cashDelta = (side === 'buy' ? -1 : 1) * (notional + fee);
+  const cashDelta = cashOf(side, notional, fee);
   const plan = await planCash(cashDelta, currency, tradedOn);
   if (plan.refusal) {
     input.onRefused?.(plan.refusal, 'shares');
