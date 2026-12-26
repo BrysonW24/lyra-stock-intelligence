@@ -172,9 +172,9 @@ describe('the morning read in full', () => {
 
     it('says so when none rose, and never says it of a scan with nothing to compare', () => {
       const still = ROWS.map(([symbol, name]): Row => [symbol, name, 'watchlist_setup', 55, 'watchlist_setup', 56]);
-      expect(setups(still).text).toContain('No share is turning up.');
+      expect(setups(still).text).toContain('No setup rose by 5 points or more.');
       expect(setups(still).text).not.toContain('Losing strength');
-      expect(setups(still, false).text).toContain('The day before could not be read, so Lyra cannot say which shares are turning up.');
+      expect(setups(still, false).text).toContain('No earlier scan to compare with.');
       expect(setups(still, false).text).not.toContain('No share is');
     });
   });

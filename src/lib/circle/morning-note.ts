@@ -557,7 +557,7 @@ export function composeMorning(date: string, ms: number, raw: MorningInputs, app
           head: `🎯 ${bold('Setups turning up')} · ${esc(dayLabel(session))}`,
           lines: [
             ...turning.map(row),
-            ...(turning.length ? [] : [compared ? 'No share is turning up.' : 'The day before could not be read, so Lyra cannot say which shares are turning up.']),
+            ...(turning.length ? [] : [compared ? 'No setup rose by 5 points or more.' : 'No earlier scan to compare with.']),
             ...(losing.length ? [`Losing strength: ${some(losing.map((d) => esc(called(d))), 3)}`] : []),
             // No number: the Radar page also lists what this reader muted, and may be on a later scan.
             link(`${app}/radar`, 'See every name'),
