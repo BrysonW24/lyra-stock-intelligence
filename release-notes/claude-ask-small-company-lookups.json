@@ -1,8 +1,9 @@
 {
   "title": "Ask Lyra knows more about small companies",
   "highlights": [
-    "Ask which small companies stand out today, who won a US government contract this week, or who has filed to raise money. Each figure comes with its source and its date.",
-    "Ask about a small company and the answer always says what could go wrong with it.",
-    "Ask whether past setups paid, or what to look at for your goal, and Ask answers from Lyra's own records. When Lyra does not have something, it says so."
-  ]
+    "Ask can now look up which small companies stand out today, US government contracts signed in the last seven days, and companies that have filed to raise money.",
+    "When an answer names a small company from Lyra's research, it also gives a risk from Lyra's notes.",
+    "Ask whether past setups paid, and it answers from Lyra's own records."
+  ],
+  "bump": "patch"
 }
