@@ -238,6 +238,12 @@ describe('Search pages', () => {
     expect(screen.queryByLabelText('Search pages')).toBeNull();
   });
 
+  it('finds Track Record by the words it had before, and says so', () => {
+    const { menu, hrefs } = search('how past signals');
+    expect(hrefs()).toContain('/track-record');
+    expect(within(menu).getByText('was How past signals did')).toBeTruthy();
+  });
+
   it('finds an old name on a phone without opening a group first', () => {
     phone = true;
     const { hrefs } = search('Capital Flows');
