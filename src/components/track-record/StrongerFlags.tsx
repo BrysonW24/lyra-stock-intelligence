@@ -56,7 +56,7 @@ function BandRow({ band, colour }: { band: FlagBand; colour: keyof typeof COLOUR
         <span className="whitespace-nowrap font-semibold tabular-nums text-ink">{of ? times(of.beat, of.measured) : noCount(band)}</span>
       </span>
       {enough(of) ? (
-        <span aria-hidden data-band-bar className="relative block h-[8px] rounded-full bg-well">
+        <span aria-hidden data-band-bar className="relative block h-[8px] rounded-full bg-track">
           <span className={`absolute inset-y-0 rounded-full opacity-35 ${COLOUR[colour]}`} style={{ left: `${of.likely.from}%`, width: `${of.likely.to - of.likely.from}%` }} />
           <span className="absolute -inset-y-[5px] left-1/2 -ml-px w-[2px] bg-ink" />
           <span

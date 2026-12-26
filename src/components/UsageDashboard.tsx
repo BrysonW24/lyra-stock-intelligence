@@ -159,8 +159,8 @@ export function UsageDashboard() {
           {`${s.visits} visit${s.visits === 1 ? '' : 's'}`}
         </span>
       </span>
-      {/* The drawn meter: 8px tall on the well, 6px under the name. Grey, since a colour here would mean a holding. */}
-      <span aria-hidden className="mt-[6px] block h-[8px] overflow-hidden rounded-full bg-well">
+      {/* The drawn meter: 8px tall on the track, 6px under the name. Grey, since a colour here would mean a holding. */}
+      <span aria-hidden className="mt-[6px] block h-[8px] overflow-hidden rounded-full bg-track">
         <span className="block h-full rounded-full bg-ink-3" style={{ width: `${top > 0 ? Math.max(3, Math.round((s.visits / top) * 100)) : 0}%` }} />
       </span>
     </>

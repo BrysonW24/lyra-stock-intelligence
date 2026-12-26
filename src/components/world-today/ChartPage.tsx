@@ -16,7 +16,7 @@ function Change({ title, dir, record }: ChartFacts['changes'][number]) {
         record ? <p className="text-small text-ink-3">{`${record.n} ${record.n === 1 ? 'time' : 'times'} in up to ten years`}</p> : null
       ) : (
         <>
-          <span role="img" aria-label={`${record.rate}% of the time, against a usual ${record.usual}%`} className="relative my-[8px] block h-[8px] rounded-full bg-well">
+          <span role="img" aria-label={`${record.rate}% of the time, against a usual ${record.usual}%`} className="relative my-[8px] block h-[8px] rounded-full bg-track">
             <span className="absolute inset-y-0 left-0 rounded-full bg-blue-info" style={{ width: `${record.rate}%` }} />
             <span className="absolute bottom-[-4px] top-[-4px] w-[2px] bg-ink" style={{ left: `${record.usual}%` }} />
           </span>

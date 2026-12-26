@@ -90,7 +90,7 @@ function Reflection({ twin }: { twin: TwinReflection }) {
                 <span className="break-words font-semibold">{key}</span>
                 <span className="tabular-nums">{sharePct}%</span>
               </div>
-              <div className="mt-[6px] h-[6px] overflow-hidden rounded-full bg-well" aria-hidden>
+              <div className="mt-[6px] h-[6px] overflow-hidden rounded-full bg-track" aria-hidden>
                 <div className="h-full rounded-full bg-blue" style={{ width: `${Math.min(100, sharePct)}%` }} />
               </div>
             </li>
