@@ -301,21 +301,25 @@ describe('the models, the tests and the limits', () => {
     const { LIMITS, MEASURES } = await import('@/lib/ai/system-map/limits');
     await draw((await import('@/app/transparency/limits/page')).default());
     const working = LIMITS.filter((one) => one.state === 'working').length;
-    expect(within(screen.getByRole('region', { name: 'In place today' })).getAllByRole('link')).toHaveLength(working);
+    expect(within(screen.getByRole('region', { name: 'In place' })).getAllByRole('link')).toHaveLength(working);
     const coming = within(screen.getByRole('region', { name: 'New powers need new limits' })).getAllByRole('link');
     expect(coming).toHaveLength(LIMITS.length - working);
     for (const link of coming) expect(link.textContent).toMatch(/Not built yet|Partly in place/);
     cleanup();
     await draw((await import('@/app/transparency/tests/page')).default());
-    expect(screen.getByText('How Ask did in its last test')).toBeTruthy();
-    for (const mark of askTest.models) expect(document.body.textContent).toContain(`${mark.passed} of ${mark.marked}`);
-    expect(document.body.textContent).toContain(`${writtenDay(askTest.day)}: ${askTest.questions} made-up questions`);
-    expect(document.body.textContent).toContain('This is not a ranking');
+    const marks = screen.getByRole('region', { name: "Passed in Ask's last test" });
+    for (const mark of askTest.models) expect(marks.textContent).toContain(`${mark.passed} of ${mark.marked}`);
+    expect(marks.textContent).toContain(`${writtenDay(askTest.day)}, ${askTest.questions} made-up questions.`);
+    expect(marks.textContent).toContain('Each model was marked on different ones, so this is not a ranking.');
+    expect(marks.textContent).toContain(askTest.since);
+    // The checks run again on the rules page, not on this one, so the row names that page and opens it.
+    expect(screen.getByRole('link', { name: /^As you open Rules and checks/ }).getAttribute('href')).toBe('/transparency/rules');
     // Only what Ask is given today: the questions that hand it a source it does not have are not counted.
     expect(askTest.questions).toBe(loadAskCases().filter((c) => contextOf(c) === 'today').length);
     const open = screen.getByRole('region', { name: 'What nobody can say yet' });
     expect(within(open).getAllByRole('link')).toHaveLength(MEASURES.length);
-    expect(open.textContent).toContain('Not built yet: Thumbs under every answer');
+    // The questions alone here; what is not built yet is on each one's own page.
+    expect(open.textContent).not.toContain('Thumbs under every answer');
     cleanup();
     await draw(await (await import('@/app/transparency/limits/[item]/page')).default({ params: Promise.resolve({ item: 'trade' }) }));
     expect(screen.getByRole('region', { name: 'Today' }).textContent).toContain('In place');

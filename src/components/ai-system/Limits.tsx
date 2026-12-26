@@ -13,7 +13,7 @@ const PICTURE: Record<string, LucideIcon> = {
 
 /** What it may never do. The limits in place come first, then the ones its new powers would need. */
 export function Limits({ items }: { items: Item[] }) {
-  const lists = [['In place today', items.filter((item) => item.state === 'working')], ['New powers need new limits', items.filter((item) => item.state !== 'working')]] as const;
+  const lists = [['In place', items.filter((item) => item.state === 'working')], ['New powers need new limits', items.filter((item) => item.state !== 'working')]] as const;
   return lists.map(([label, some]) => (
     <section key={label} aria-label={label} className="grid gap-[8px]">
       <h2 className={kitLabelClass}>{label}</h2>

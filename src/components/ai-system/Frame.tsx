@@ -8,8 +8,9 @@ import { RULES } from './groups';
 /**
  * A page of "How Lyra's AI works", inside the app's own frame. Public: someone with no account gets the
  * frame without the signed-in controls, as on Updates and What's New. `narrow` is a list or one part.
+ * `foot={false}` leaves out the last line, on a page whose own rows already say it.
  */
-export async function Frame({ title, sub, backHref, beside, narrow = false, children }: { title: string; sub: string; backHref: string; beside?: ReactNode; narrow?: boolean; children: ReactNode }) {
+export async function Frame({ title, sub, backHref, beside, narrow = false, foot = true, children }: { title: string; sub: string; backHref: string; beside?: ReactNode; narrow?: boolean; foot?: boolean; children: ReactNode }) {
   const data = await getDashboardData();
   return (
     <AppShell data={data} publicPage>
@@ -19,7 +20,7 @@ export async function Frame({ title, sub, backHref, beside, narrow = false, chil
           {beside}
         </div>
         {children}
-        <SourceLine words="On every change, a check looks for each part in the app's code." href={RULES} linkLabel="Rules and checks" />
+        {foot ? <SourceLine words="On every change, a check looks for each part in the app's code." href={RULES} linkLabel="Rules and checks" /> : null}
       </div>
     </AppShell>
   );

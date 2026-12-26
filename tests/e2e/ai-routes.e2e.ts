@@ -9,7 +9,7 @@ import { asReturningVisitor, expect, expectNoCrash, test } from './support';
  */
 const PAGES = [
   '/transparency', '/transparency/routes', '/transparency/routes/ask', '/transparency/routes/press',
-  '/transparency/models', '/transparency/models/chat', '/transparency/tests', '/transparency/limits', '/transparency/limits/trade',
+  '/transparency/models', '/transparency/models/chat', '/transparency/tests', '/transparency/tests/useful', '/transparency/limits', '/transparency/limits/trade',
 ];
 
 const shot = async (page: Page, name: string) => {
@@ -79,6 +79,8 @@ test('a row opens its route, and a step on a laptop says what happens there', as
   await page.goto('/transparency/models');
   await expect(main.getByText('Asked first').first()).toBeVisible();
   await shot(page, `ai-${info.project.name}-1280-models`);
+  await page.goto('/transparency/tests');
+  await shot(page, `ai-${info.project.name}-1280-tests`);
   await page.goto('/transparency/limits');
   await shot(page, `ai-${info.project.name}-1280-limits`);
   await page.goto('/transparency/routes');
