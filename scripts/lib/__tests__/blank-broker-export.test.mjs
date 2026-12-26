@@ -248,7 +248,8 @@ describe('run on a file', () => {
     expect(readFileSync(join(folder, 'blanked-export.csv'), 'utf8')).toBe(first);
     expect(readFileSync(real, 'utf8')).toBe(text);
     expect(said.join('\n')).toMatch(/Blanked\s+Confirmation No\./);
-    expect(said.at(-1)).toMatch(/check every column before you give it to anyone/i);
+    // The last line says which file to delete if a name is found, so this one is just before it.
+    expect(said.at(-2)).toMatch(/check every column before you give it to anyone/i);
   });
 
   it('lists every share code it kept, one to a line, and asks the person to look for a name', () => {

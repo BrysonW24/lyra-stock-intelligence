@@ -85,7 +85,10 @@ describe('PaperAccountPanel figures', () => {
     expect(words).toContain('Lyra has no exchange rate for BHP.AX right now, so nothing is added up.');
     expect(words).toContain('A$440');
     expect(words).toContain('+A$38.00 unrealised');
-    expect(words).not.toMatch(/US\$[1-9]/);
+    // The one US figure is the line on why an account starts at US$5,000. Every total and part stays without one.
+    const opening = 'A practice account starts at US$5,000 when you have no cash saved, or less than the smallest pretend trade.';
+    expect(container.querySelector('[data-opening-cash]')?.textContent).toBe(opening);
+    expect(words.replace(opening, '')).not.toMatch(/US\$[1-9]/);
     expect(words).not.toContain('since you started');
   });
 
