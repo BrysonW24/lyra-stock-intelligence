@@ -205,6 +205,20 @@ describe('a holding opened on a phone', () => {
     expect(words).not.toMatch(/\$0(?!\.80)|NaN/);
   });
 
+  it('has one main button, with Log a trade, Edit and Remove one tap down in a closed More row', () => {
+    const named = (el: Element) => el.getAttribute('aria-label') ?? el.textContent;
+    render(<PortfolioView data={book()} />);
+    const opened = tapRow();
+    const more = opened.querySelector('[data-row-more] details')!;
+    expect(more.hasAttribute('open')).toBe(false);
+    expect(more.querySelector('summary')!.textContent).toBe('MoreLog a trade, Edit, Remove');
+    expect([...more.querySelectorAll('a, button')].map(named)).toEqual(['Log a trade in NVDA', 'Edit NVDA', 'Remove NVDA']);
+    // Outside it, nothing changes the holding: only the way back, the bell, the plan and Open.
+    const outside = [...opened.querySelectorAll('a, button')].filter((el) => !more.contains(el)).map(named);
+    expect(outside).toContain('Open NVDA');
+    expect(outside.filter((name) => /^(Log a trade|Edit NVDA|Remove)/.test(name ?? ''))).toEqual([]);
+  });
+
   it('goes back to the list on Remove, with Undo', async () => {
     render(<PortfolioView data={book()} />);
     fireEvent.click(within(tapRow()).getByRole('button', { name: 'Remove NVDA' }));

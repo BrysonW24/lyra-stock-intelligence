@@ -94,7 +94,12 @@ test.describe('someone already set up', () => {
     await page.getByRole('button', { name: 'Add holding' }).click();
 
     const remove = page.getByRole('button', { name: 'Remove AMD' }).filter({ visible: true }).first();
-    const openHolding = () => page.getByRole('button', { name: 'AMD details', exact: true }).click();
+    // Remove sits one tap down, in the opened holding's More row.
+    const openHolding = async () => {
+      await page.getByRole('button', { name: 'AMD details', exact: true }).click();
+      await expect(remove).toBeHidden();
+      await page.locator('[data-row-more] summary').filter({ visible: true }).click();
+    };
     await openHolding();
     await expect(remove).toBeVisible();
     await page.reload();

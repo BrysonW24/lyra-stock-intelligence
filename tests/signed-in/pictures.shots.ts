@@ -114,6 +114,15 @@ const SCREENS: Screen[] = [
   // Made-up contracts: on the real page they depend on the week.
   { name: 'this-weeks-contracts', path: '/visual-library/this-weeks-contracts?state=many', only: ['alerts-on'], darkAt320: true },
   { name: 'portfolio', path: '/portfolio', darkAt320: true },
+  {
+    // An opened holding, then its More row: one main button, with Log a trade, Edit and Remove one tap down.
+    name: 'portfolio-holding-opened', path: '/portfolio', only: ['alerts-on'], darkAt320: true,
+    open: async (page) => {
+      await page.getByRole('button', { name: 'NVDA details', exact: true }).filter({ visible: true }).first().click();
+      await page.locator('[data-row-more] summary:visible').first().click();
+      await expect(page.getByRole('button', { name: 'Remove NVDA' }).filter({ visible: true })).toBeVisible();
+    },
+  },
   { name: 'updates', path: '/updates' },
   // Only its bell differs between the two account states, so it is pictured once.
   { name: 'stock-page', path: '/tickers/NVDA', only: ['alerts-on'], darkAt320: true },

@@ -1261,19 +1261,26 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
                           {openState(holding) === 'scanned'
                             ? <Action quiet wide className="md:max-w-[320px]" href={`/tickers/${holding.symbol}`}>Open {holding.symbol}</Action>
                             : noOpenWords(holding) && <p className="text-ink-3">{noOpenWords(holding)}</p>}
-                          {!readOnly && <RowActions>
-                            <TextAction ariaLabel={`${planLabel} for ${holding.symbol}`} label={planLabel} onClick={() => openPlan(holding.symbol)} />
-                            {soloMode ? <TextAction ariaLabel={`Log a trade in ${holding.symbol}`} label="Log a trade" onClick={() => setLogFor(holding.symbol)} /> : (
-                              // An account's trades are logged on the trade log page, which opens its form on this name.
-                              <HandsOver to="trade" symbol={holding.symbol} className="inline-flex">
-                                <TextAction href="/trades" label="Log a trade" ariaLabel={`Log a trade in ${holding.symbol}`} />
-                              </HandsOver>
-                            )}
-                            <HandsOver to="edit-holding" symbol={holding.symbol} className="inline-flex">
-                              <TextAction href="/holdings" label="Edit" />
-                            </HandsOver>
-                            <TextAction label="Remove" ariaLabel={`Remove ${holding.symbol}`} danger disabled={removing === holding.symbol} onClick={() => handleRemove(holding)} />
-                          </RowActions>}
+                          {/* The rest one tap down, as on the phone page: Remove no longer sits beside the first thing pressed. */}
+                          {!readOnly && (
+                            <ul data-row-more>
+                              <OpeningRow name="More" second={`${planLabel}, Log a trade, Edit, Remove`}>
+                                <RowActions>
+                                  <TextAction ariaLabel={`${planLabel} for ${holding.symbol}`} label={planLabel} onClick={() => openPlan(holding.symbol)} />
+                                  {soloMode ? <TextAction ariaLabel={`Log a trade in ${holding.symbol}`} label="Log a trade" onClick={() => setLogFor(holding.symbol)} /> : (
+                                    // An account's trades are logged on the trade log page, which opens its form on this name.
+                                    <HandsOver to="trade" symbol={holding.symbol} className="inline-flex">
+                                      <TextAction href="/trades" label="Log a trade" ariaLabel={`Log a trade in ${holding.symbol}`} />
+                                    </HandsOver>
+                                  )}
+                                  <HandsOver to="edit-holding" symbol={holding.symbol} className="inline-flex">
+                                    <TextAction href="/holdings" label="Edit" />
+                                  </HandsOver>
+                                  <TextAction label="Remove" ariaLabel={`Remove ${holding.symbol}`} danger disabled={removing === holding.symbol} onClick={() => handleRemove(holding)} />
+                                </RowActions>
+                              </OpeningRow>
+                            </ul>
+                          )}
                         </>
                       )}
                     />

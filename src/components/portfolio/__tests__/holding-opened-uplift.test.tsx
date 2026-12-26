@@ -133,6 +133,22 @@ describe('an opened holding on an account', () => {
   });
 });
 
+describe('the rest of an opened holding\'s actions on a wide screen', () => {
+  it('sit one tap down in a closed More row, beside no other button', () => {
+    const { container } = render(<PortfolioView data={account} />);
+    const area = opened(container, 'NVDA');
+    const more = area.querySelector('[data-row-more] details')!;
+    expect(more.hasAttribute('open')).toBe(false);
+    const words = more.querySelector('summary')!.textContent!;
+    const actions = [...more.querySelectorAll('a, button')].map((el) => el.textContent);
+    expect(actions.slice(1)).toEqual(['Log a trade', 'Edit', 'Remove']);
+    expect(actions[0]).toMatch(/plan$/);
+    // The closed row names each thing it holds.
+    expect(words).toBe(`More${actions.join(', ')}`);
+    expect([...area.querySelectorAll('a, button')].filter((el) => !more.contains(el) && /^(Add plan|Edit|Your plan|Log a trade|Remove)/.test(el.textContent ?? ''))).toEqual([]);
+  });
+});
+
 describe('an opened holding the scan does not carry', () => {
   it('offers no Open on a wide screen either, and says why in its place', () => {
     const { container } = render(<PortfolioView data={{ ...account, signals: [] } as unknown as DashboardData} />);
