@@ -441,7 +441,9 @@ export function buildWorkbook(facts, inputs) {
     for (const key of ['toEbitda', 'toProfit']) {
       const { style, value } = peers.cells.get(c[company.symbol][key].cell);
       Object.assign(style, typeof value === 'string' ? { ...LOOK.Missing, bold: false, wrap: true, top: true } : { top: true });
-      peers.heights.set(Number(c[company.symbol][key].cell.replace(/\D/g, '')), 41);
+      const row = Number(c[company.symbol][key].cell.replace(/\D/g, ''));
+      peers.heights.set(row, 41);
+      for (const column of ['A', 'B']) peers.cells.get(`${column}${row}`).style.top = true;
     }
   }
   line++;
