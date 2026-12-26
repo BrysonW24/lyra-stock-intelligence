@@ -118,6 +118,19 @@ test('signed in: the goal card\'s own idea, bought in two taps, and Did it pay n
   const next = page.locator('[data-home-widgets] [data-widget="goal-cockpit"]').getByRole('region', { name: 'Next for your goal' });
   const press = next.getByRole('button', { name: 'Try it with pretend money' });
 
+  await test.step('Test an idea names the same company as the goal card, with the same risk', async () => {
+    await expect(next).toContainText(IDEA);
+    const risk = (await next.locator('[data-goal-next-risk]').innerText()).match(/Down \d+(\.\d)?% in \d+ days/)?.[0];
+    expect(risk).toBeTruthy();
+    await page.goto('/test-an-idea');
+    const idea = page.locator('[data-loop-card="idea"]');
+    // The card's head opens the company it names.
+    await expect(idea.getByRole('link').first()).toHaveAttribute('href', `/tickers/${IDEA}`);
+    await expect(idea).toContainText(risk!);
+    await expect(idea.getByRole('button', { name: /pretend money/ })).toBeVisible();
+    await page.goto('/');
+  });
+
   await test.step('first tap, on the goal card: the sheet opens with the risk in sight', async () => {
     await expect(next).toContainText(IDEA);
     // The rule Test an idea uses chose it, and its risk is on the card before the button: US$97.60 on 23 Nov, US$84.10 now.
