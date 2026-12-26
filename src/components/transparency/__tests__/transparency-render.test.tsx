@@ -177,7 +177,7 @@ describe('/transparency/helpers', () => {
     // A helper nothing calls is not shown as one Lyra has, nor is the tool only it holds.
     expect(titles).not.toContain('Alert writer');
     expect(container.textContent).not.toContain('Word an alert');
-    expect(titles).toEqual(['Research analyst', 'Risk analyst', 'Bear case', 'News sorter', 'Filings reader', 'Ask', 'Paper Bot check', 'Never given to any helper']);
+    expect(titles).toEqual(['Research analyst', 'Risk analyst', 'Bear case', 'News sorter', 'Filings reader', 'Ask', 'Practice trade check', 'Never given to any helper']);
     expect(rowsOf(screen.getByRole('region', { name: 'Ask' })).map((row) => row[0])).toContain('Read your book');
     expect(rowsOf(screen.getByRole('region', { name: 'Never given to any helper' })).map((row) => row[0])).toEqual(FORBIDDEN_TOOLS.map(neverGivenWords));
     expect(container.textContent).toContain('Placing a trade');

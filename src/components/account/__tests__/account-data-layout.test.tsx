@@ -255,6 +255,6 @@ describe('How Lyra handles your data, on its own page', () => {
     expect(within(card).getByText('Private to you.').textContent).toBe('Private to you.');
     expect(document.body.textContent).not.toMatch(/never sold/i);
     expect(within(card).getByText('On this device, Lyra keeps your profile, preferences, board layout and any AI key in local storage.')).toBeTruthy();
-    expect(card.textContent).toContain('When you are signed in, your profile, settings, watchlist and paper-trade history are also saved to your private Lyra account');
+    expect(card.textContent).toContain('When you are signed in, your profile, settings, watchlist and practice trade history are also saved to your private Lyra account');
   });
 });

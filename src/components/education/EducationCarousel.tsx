@@ -102,7 +102,7 @@ const LESSONS: Lesson[] = [
     points: [
       'Calls / puts (options): contracts to buy or sell later - powerful but can expire worthless.',
       'Margin loans: borrowing to invest more - amplifies losses as much as gains.',
-      'Learn each thoroughly (and paper-trade) long before risking real money.',
+      'Learn each thoroughly, and practise, long before risking real money.',
     ],
     takeaway: 'Master the basics first. Leverage punishes mistakes - respect it.',
     tag: 'For later',

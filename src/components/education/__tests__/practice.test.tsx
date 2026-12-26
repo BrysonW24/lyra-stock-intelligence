@@ -364,7 +364,7 @@ describe('the Practice page', () => {
     const rows = within(screen.getByRole('region', { name: 'More practice' })).getAllByRole('listitem');
     expect(rows.map((row) => row.textContent?.replace(/Your MDB trade.*/, 'Your MDB trade'))).toEqual([
       'What would you do?A past setup, then what happened',
-      'Try it with pretend moneyOpens the Paper Bot',
+      'Try it with pretend moneyOpens your practice account',
       'Reflect on a tradeYour MDB trade',
     ]);
     // A compass, a flask and a book, as drawn; each row with its arrow.

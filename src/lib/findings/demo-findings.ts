@@ -149,7 +149,7 @@ export const DEMO_FINDINGS: Finding[] = [
       { kind: 'watch', label: 'Add to watchlist', href: '/watchlist' },
       { kind: 'compare', label: 'Compare', href: '/comparison' },
       { kind: 'ask_lyra', label: 'Ask Lyra' },
-      { kind: 'paper_bot', label: 'Paper Bot review', href: '/paper-bot' },
+      { kind: 'paper_bot', label: 'Practice trade', href: '/paper-bot' },
       { kind: 'review_risk', label: 'Review risk' },
     ],
     createdAt: '2026-06-17T22:10:00Z',
