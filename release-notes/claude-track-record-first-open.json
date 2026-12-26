@@ -1,8 +1,7 @@
 {
-  "title": "Track Record opens faster",
+  "title": "Track Record opens with its last results",
   "highlights": [
-    "Track Record keeps a copy of its last measured results, so the page no longer works out every past signal again each time it is opened.",
-    "The page still says when the results were measured. No figure is worked out differently."
+    "Track Record opens with the last results it measured, and measures again in the background when they are more than a few minutes old. The page still says the day they are from."
   ],
   "bump": "patch"
 }
