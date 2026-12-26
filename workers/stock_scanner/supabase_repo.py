@@ -41,6 +41,8 @@ _PAGE_ROWS = 1000
 _WRITE_BATCH = 500
 # A stored close stands for today's price this long: past the longest holiday weekend, and no further.
 CLOSE_MAX_AGE = timedelta(days=7)
+# The first saved reading of a period stands for its start this long, and no further.
+PERIOD_START_WITHIN = timedelta(days=7)
 
 
 # The most rows this process has seen the server return in one response. The server's max rows is one
@@ -740,16 +742,17 @@ class SupabaseRepository:
         return len(rows)
 
     def load_snapshot_value_at_or_after(self, key: str, start: datetime) -> float | None:
-        """A numeric payload field from the EARLIEST market-context snapshot at/after
-        `start` - the window-open baseline for benchmark and AUD-terms lines. None when
-        no snapshot covers the window (history only accrues once captures land) - callers
-        omit the line, never guess."""
+        """A numeric payload field from the EARLIEST market-context snapshot in the week
+        from `start` - the window-open baseline for benchmark and AUD-terms lines. None when
+        that week holds none, and callers omit the line, never guess: nothing was saved before
+        17 July 2026, and July's reading is not where the year began."""
         if not self.client:
             return None
         result = (
             self.client.table("market_context_snapshots")
             .select("payload")
             .gte("captured_at", start.isoformat())
+            .lte("captured_at", (start + PERIOD_START_WITHIN).isoformat())
             .order("captured_at", desc=False)
             .limit(1)
             .execute()
