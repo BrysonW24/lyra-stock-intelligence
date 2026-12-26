@@ -183,14 +183,22 @@ const NEWEST: MoveFlag[] = ['stress', 'week_selloff', 'sharp_drop', 'week_rally'
 /** The order the facts are told in, as the board weighs them (FLAG_WEIGHT in compute.ts). */
 const HEAVIEST: MoveFlag[] = ['bear_market', 'stress', 'week_selloff', 'sharp_drop', 'correction', 'week_rally', 'sharp_rise'];
 
-/** Three facts at most, a line each. Names with the same fact share its line. */
+/** "Thu 24 Dec", or "Thu 24 to Sun 27 Dec" for more than one day. */
+function span(from: string, to: string): string {
+  const [first, last] = [dayLabel(from), dayLabel(to)];
+  const month = last.slice(last.lastIndexOf(' '));
+  return first === last ? last : `${first.endsWith(month) ? first.slice(0, -month.length) : first} to ${last}`;
+}
+
+/** Three facts at most, a line each, with the day it runs to. Names share a line when the fact is the same, and a move only when its days are too. */
 function worthKnowing(world: WorldSnapshot, allowed: (symbol: string) => boolean): Section | null {
   const facts = new Map<string, { flag: MoveFlag; moves: InstrumentMove[] }>();
   for (const move of world.notable ?? []) {
     const flag = allowed(move.symbol) && NEWEST.find((fact) => move.flags.includes(fact));
     if (!flag) continue;
-    // A coin with no bar for the day before says since when; two names measured over different days never share a line.
-    const words = flag === 'week_selloff' || flag === 'week_rally' ? 'over five sessions' : flag === 'sharp_drop' || flag === 'sharp_rise' ? (dayChangeSince(move) ? `since ${dayLabel(dayChangeSince(move))}` : 'on the day') : flagWords(move, flag);
+    // A coin with no bar for the day before moved over more than one day, and says which.
+    const since = dayChangeSince(move);
+    const words = flag === 'week_selloff' || flag === 'week_rally' ? `over five sessions to ${dayLabel(move.session)}` : flag === 'sharp_drop' || flag === 'sharp_rise' ? (since ? `from ${span(since, move.session)}` : `on ${dayLabel(move.session)}`) : flagWords(move, flag);
     const key = `${flag}/${words}`;
     facts.set(key, { flag, moves: [...(facts.get(key)?.moves ?? []), move] });
   }
@@ -201,9 +209,11 @@ function worthKnowing(world: WorldSnapshot, allowed: (symbol: string) => boolean
     .slice(0, 3)
     .map(([key, { flag, moves }]) => {
       const words = key.slice(flag.length + 1);
-      if (flag === 'bear_market' || flag === 'correction' || flag === 'stress') {
-        const fact = moves.length > 1 ? words.replace(/\bits\b(.*)high$/, 'their$1highs') : words;
-        return `${esc(fact.charAt(0).toUpperCase() + fact.slice(1))}: ${some(moves.map((m) => (flag === 'stress' ? `${called(m)} ${level(m)}` : called(m))), 4)}.`;
+      const fact = words.charAt(0).toUpperCase() + words.slice(1);
+      if (flag === 'stress') return `${esc(fact)}: ${some(moves.map((m) => `${called(m)} ${level(m)}, ${esc(dayLabel(m.session))}`), 4)}.`;
+      if (flag === 'bear_market' || flag === 'correction') {
+        const days = moves.slice(0, 4).map((m) => m.session).sort();
+        return `${esc(moves.length > 1 ? fact.replace(/\bits\b(.*)high$/, 'their$1highs') : fact)}, ${esc(span(days[0]!, days.at(-1)!))}: ${some(moves.map(called), 4)}.`;
       }
       const rose = flag === 'week_rally' || flag === 'sharp_rise';
       const by = (m: InstrumentMove) => size(flag === 'week_selloff' || flag === 'week_rally' ? m.change5d : m.change1d, m);
