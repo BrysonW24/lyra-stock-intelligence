@@ -12,7 +12,7 @@ import { accountSave } from '@/lib/account-save';
 import { bumpAiUsage } from '@/lib/usage-store';
 import Link from 'next/link';
 import { X, ArrowUp, ArrowUpRight, Check, ChevronRight, FlaskConical, KeyRound, Loader2, NotebookPen, RotateCcw, SquarePen, Star, TrendingUp, Undo2 } from 'lucide-react';
-import { AiCompanies } from '@/components/AiCompanies';
+import { MarkedText } from '@/components/MarkedText';
 import { BrandLogo } from '@/components/BrandLogo';
 import { Action, GroupLabel, ICON, IconTile, ListCard, Notice, PlainRow, TextAction, TickerRow, kitLabelClass } from '@/components/ScreenKit';
 import { PageHeader, SwitchRow, TextField } from '@/components/ScreenKitForms';
@@ -39,7 +39,6 @@ import type { ChatProfile } from '@/lib/ai/chat-context';
 import { usePathname } from 'next/navigation';
 import { isSupabaseConfigured } from '@/lib/supabase/client';
 import { loadShareBook, saveShareBook } from '@/lib/ai/share-book';
-import { FREE_MODEL_HOSTS } from '@/lib/ai/companies';
 import { whoAnswersReader } from '@/lib/ai/who-answers';
 import { soloHoldingsForModel, soloWatchForModel } from '@/lib/ai/solo-book';
 import { withoutTradeTurns } from '@/lib/ai/trade-turns';
@@ -1692,10 +1691,9 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
                       {m.feedback?.issue && <OpenIssue issue={m.feedback.issue} />}
                       {m.figuresOnly && <p className="mt-1.5 text-xs text-ink-dim">Figures only - no model wrote this reply.</p>}
                       {m.freeStandIn && (
-                        <div className="mt-1.5 grid gap-[6px] text-xs text-ink-dim">
-                          <p>The hosted model could not answer, so Lyra&apos;s free open-source model (hosted by Cloudflare or Groq) wrote this reply.</p>
-                          <AiCompanies label="Free, run by" ids={FREE_MODEL_HOSTS} />
-                        </div>
+                        <p className="mt-1.5 text-xs text-ink-dim">
+                          The hosted model could not answer, so Lyra&apos;s free open-source model (hosted by <MarkedText text="Cloudflare or Groq" />) wrote this reply.
+                        </p>
                       )}
                     </AnswerCard>
                     <AnswerScoreLabel answer={m} />
@@ -1811,10 +1809,14 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
                   {sourceWords} <span className={INLINE_LINK}>How it works</span>
                 </summary>
                 <div className="max-h-[40vh] space-y-3 overflow-y-auto pb-2">
-                  {usingFree ? <AiCompanies label="Free, run by" ids={FREE_MODEL_HOSTS} /> : null}
                   {usingFree ? (
                     <p>
-                      A free open-source model answers.{bookChoice ? ' Your book stays on this device unless you tick Include my book.' : ''} Free answers are written by an open-source model hosted by Cloudflare or Groq. Your question and this conversation are sent to whichever of them answers, with a one-line tone instruction based on the experience and risk comfort you entered
+                      A free open-source model answers.{bookChoice ? ' Your book stays on this device unless you tick Include my book.' : ''} Free answers are written by an open-source model hosted by <MarkedText text="Cloudflare or Groq" />.
+                    </p>
+                  ) : null}
+                  {usingFree ? (
+                    <p>
+                      Your question and this conversation are sent to whichever of them answers, with a one-line tone instruction based on the experience and risk comfort you entered
                       {bookChoice
                         ? '. Your book - holdings with quantities and average prices, watchlist targets, and the cash and goal settings you entered - is sent only while Include my book is switched on; switching it off starts a new chat.'
                         : ', and the account details that ground the answer: your holdings and their profit or loss, your watchlist, and your cash, goal, horizon and risk settings.'}{' '}
@@ -1833,6 +1835,9 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
                       </Link>
                     </>
                   )}
+                  <Link href="/transparency" className="flex min-h-11 items-center text-sm font-medium text-blue-info hover:underline">
+                    How Lyra&apos;s AI works
+                  </Link>
                   {empty ? moreQuestions : <p>Tap a question you asked to save it or to start a new chat.</p>}
                 </div>
               </details>
