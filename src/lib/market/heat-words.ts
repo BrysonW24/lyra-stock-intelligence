@@ -41,8 +41,8 @@ export const titled = (name: string, when: string) => (when === 'last session' ?
 /** The day beside a move in a row, "Thu" for "on Thursday": at 320 the whole word leaves the ticker no room. The card's title says it in full. */
 export const rowDay = (when: string) => when.replace(/^on (\w{3})\w*day$/, '$1');
 
-/** Under a price with no move for the map's day: the day that price is from. */
-export const priceFrom = (day: string | null) => (day ? `Price from ${day}` : DAY_NOT_KNOWN);
+/** Under a price with no move for the map's day: the day that price is from, alone. At 320 any more words cut the name beside it. */
+export const priceFrom = (day: string | null) => day || DAY_NOT_KNOWN;
 
 export type Shade = 'up-strong' | 'up' | 'flat' | 'down' | 'down-strong';
 

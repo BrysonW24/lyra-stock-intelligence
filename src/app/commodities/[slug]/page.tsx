@@ -25,7 +25,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 function moveLine(signal: SignalRow, movePct: number | null): Pick<ExposedRow, 'move' | 'tone'> {
   const session = moveSession(signal);
   if (!signal.sample && !session) return { move: DAY_NOT_KNOWN, tone: 'flat' };
-  if (movePct === null) return { move: signal.sample || !session ? undefined : `Price from ${dayLabel(session.day)}`, tone: 'flat' };
+  if (movePct === null) return { move: signal.sample || !session ? undefined : dayLabel(session.day), tone: 'flat' };
   return { move: `${formatSignedPercent(movePct)} ${moveDayWords([signal])}`, tone: movePct === 0 ? 'flat' : movePct > 0 ? 'up' : 'down' };
 }
 
