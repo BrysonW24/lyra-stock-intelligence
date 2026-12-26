@@ -22,6 +22,9 @@ for (const width of [375, 1280]) {
     await expect(line).toHaveCSS('text-align', 'center');
     await page.locator('section').filter({ has: line }).getByRole('button', { name: 'Send feedback' }).click();
     const sheet = page.getByRole('dialog', { name: 'Send feedback' });
+    // The sheet opens before Lyra knows where feedback goes, and widens once it does. On a laptop that moves the words
+    // by 170px, so a box read before it and its label read after it do not line up.
+    await expect(sheet).toHaveAttribute('data-sheet', 'columns');
 
     const box = (await sheet.getByRole('textbox', { name: 'What should change?' }).boundingBox())!;
     const label = await words(sheet.getByText('What should change?', { exact: true }));
