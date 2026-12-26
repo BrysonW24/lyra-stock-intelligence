@@ -117,12 +117,16 @@ def test_the_ipo_call_names_its_dates_and_survives_real_shapes(monkeypatch) -> N
 def test_a_past_listing_is_recent_only_when_the_provider_says_priced() -> None:
     s = events_provider.ipo_status
     assert s("expected", "2026-07-01", "2026-07-17") == "unconfirmed"
-    assert s("filed", "2026-07-01", "2026-07-17") == "unconfirmed"
     assert s(None, "2026-07-01", "2026-07-17") == "unconfirmed"
     assert s("priced", "2026-07-01", "2026-07-17") == "recent"
     assert s("priced", "2026-07-20", "2026-07-17") == "priced"
     assert s("expected", "2026-07-20", "2026-07-17") == "upcoming"
     assert s("withdrawn", "2026-07-20", "2026-07-17") == "withdrawn"
+
+
+def test_a_company_that_has_only_filed_is_filed_whatever_its_date() -> None:
+    # The feed's date is then the day it filed: on that day itself it used to read as a listing due today.
+    assert {events_provider.ipo_status("filed", day, "2026-07-17") for day in ("2026-07-01", "2026-07-17", "2026-07-20")} == {"filed"}
 
 
 def test_a_listing_missing_from_a_complete_read_is_marked_and_a_listing_whose_date_moved_is_not() -> None:

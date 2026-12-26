@@ -13,10 +13,12 @@ import { ArrowUpDown, CalendarX } from 'lucide-react';
 import { TableHeading, sortedTableRows, useTableSort } from '@/components/tables/heading';
 import {
   compareIpoDates,
+  hasListingDay,
   ipoCategoryLabel,
   isSpacUnit,
   ipoStatusClass,
   ipoStatusLabel,
+  listingDayWords,
   offerPriceLabel,
   type IpoCompany,
   type IpoCategory,
@@ -87,8 +89,28 @@ function ExampleChip() {
 function SpacChip() {
   return (
     <span data-spac-mark className="mt-0.5 inline-block rounded border border-line-strong bg-well px-1.5 py-0.5 font-mono text-xs font-medium uppercase tracking-[0.08em] text-ink-3">
-      SPAC unit - a blank-cheque shell
+      SPAC - a blank-cheque shell
     </span>
+  );
+}
+
+/** Companies with no listing day to give, behind one row on a phone that opens: each with its own day words and its mark. */
+function PhoneGroup({ label, name, second, ipos }: { label: string; name: string; second: string; ipos: IpoCompany[] }) {
+  if (ipos.length === 0) return null;
+  return (
+    <ul className="hidden border-t border-line px-3 max-md:block" aria-label={label}>
+      <OpeningRow name={name} second={second}>
+        <div className="divide-y divide-line">
+          {ipos.map((ipo) => (
+            <Link key={ipo.symbol} href={listingHref(ipo.symbol)} prefetch={false} className="block min-h-11 w-full py-3 text-left">
+              <p className="font-mono font-semibold text-ink">{ipo.companyName}</p>
+              <p className="font-mono text-xs text-ink-3">{ipo.symbol} · {listingDayWords(ipo, ipo.status)}</p>
+              {isSpacUnit(ipo) && <SpacChip />}
+            </Link>
+          ))}
+        </div>
+      </OpeningRow>
+    </ul>
   );
 }
 
@@ -129,8 +151,10 @@ export function IpoExplorer({ ipos: all, source, updatedAt }: IpoExplorerProps) 
       if (aHeld !== Number.isFinite(bv)) return aHeld ? -1 : 1;
       return (aHeld ? bv - av : 0) || compareIpoDates(a, b, now, zone);
     });
+    // By date, a filing day or an unconfirmed day is no listing day, so those wait after the listings.
+    const ordered = sortKey === 'ipoDate' ? [...sorted.filter((i) => hasListingDay(i.status)), ...sorted.filter((i) => !hasListingDay(i.status))] : sorted;
     // Real companies first, blank-cheque shells after them, each keeping the chosen order.
-    return [...sorted.filter((i) => !isSpacUnit(i)), ...sorted.filter((i) => isSpacUnit(i))];
+    return [...ordered.filter((i) => !isSpacUnit(i)), ...ordered.filter((i) => isSpacUnit(i))];
   }, [all, categoryFilter, sortKey, zone]);
   // Said as it runs. By date the calendar puts what is still to come first (soonest), then what has traded (newest first);
   // for a figure, largest first from the Sort menu. Missing figures and blank-cheque companies always come last.
@@ -169,11 +193,13 @@ export function IpoExplorer({ ipos: all, source, updatedAt }: IpoExplorerProps) 
   // Listed means trading. A priced deal has its terms set and has not traded, so it waits with Upcoming.
   // A past listing the provider never confirmed is neither Upcoming nor Recent: it waits in its own list, with its words.
   const notConfirmed = useMemo(() => sortedAll.filter((i) => i.status === 'unconfirmed'), [sortedAll]);
+  // A company that has only filed may list one day, so it waits under Upcoming, in its own list with its filing day.
+  const filed = useMemo(() => sortedAll.filter((i) => i.status === 'filed'), [sortedAll]);
   // Recent is the last 90 days; older listings sit behind Show all. They are grouped first (last 90 days, then Earlier),
   // and the chosen sort and blank-cheque shells last keep their order inside each group, so Earlier is one block with nothing recent under it.
   const windowStart = useMemo(() => new Date(Date.parse(`${todayHere(new Date(), zone)}T12:00:00Z`) - 90 * 86_400_000).toISOString().slice(0, 10), [zone]);
   const phoneRows = useMemo(() => {
-    if (tab === 'upcoming') return sortedAll.filter((i) => i.status !== 'recent' && i.status !== 'unconfirmed');
+    if (tab === 'upcoming') return sortedAll.filter((i) => i.status === 'upcoming' || i.status === 'priced');
     const traded = sortedAll.filter((i) => i.status === 'recent');
     return [...traded.filter((i) => i.ipoDate >= windowStart), ...traded.filter((i) => i.ipoDate < windowStart)];
   }, [sortedAll, tab, windowStart]);
@@ -189,7 +215,7 @@ export function IpoExplorer({ ipos: all, source, updatedAt }: IpoExplorerProps) 
   const SECTOR_ORDER: IpoCategory[] = ['mega_cap_platform', 'ai_infrastructure', 'semiconductor', 'software', 'cloud_data', 'cybersecurity', 'consumer_internet', 'fintech_tech', 'uncategorised'];
   const present = new Set(all.map((i) => i.category));
   const categories: (IpoCategory | 'all')[] = ['all', ...SECTOR_ORDER.filter((c) => present.has(c))];
-  const statuses: (IpoStatus | 'all')[] = ['all', 'recent', 'priced', 'upcoming', 'unconfirmed'];
+  const statuses: (IpoStatus | 'all')[] = ['all', 'recent', 'priced', 'upcoming', 'filed', 'unconfirmed'];
 
   // Rotating stat-tile faces - derived once from the full set (3 sides per tile).
   const upcomingIpos = all.filter((i) => i.status === 'upcoming');
@@ -201,10 +227,12 @@ export function IpoExplorer({ ipos: all, source, updatedAt }: IpoExplorerProps) 
   const sectorCount = new Set(all.map((i) => i.category).filter((c) => c !== 'uncategorised')).size;
   const spacCount = all.filter(isSpacUnit).length;
   const notConfirmedCount = all.filter((i) => i.status === 'unconfirmed').length;
+  const filedCount = all.filter((i) => i.status === 'filed').length;
   const trackedDetail = [
     sectorCount === 0 ? 'No sector data yet' : `${sectorCount} ${sectorCount === 1 ? 'sector' : 'sectors'} covered`,
+    filedCount > 0 ? `${filedCount} more only filed` : null,
     notConfirmedCount > 0 ? `${notConfirmedCount} more not confirmed` : null,
-    spacCount > 0 ? `${spacCount} ${spacCount === 1 ? 'is a SPAC unit' : 'are SPAC units'}` : null,
+    spacCount > 0 ? `${spacCount} ${spacCount === 1 ? 'is a SPAC' : 'are SPACs'}` : null,
   ].filter(Boolean).join(' · ');
   // The largest KNOWN valuation; with none known there is no top row, not an arbitrary first one.
   const topIpo = [...all].filter((i) => Number.isFinite(i.valuationUsdM)).sort((a, b) => b.valuationUsdM - a.valuationUsdM)[0];
@@ -229,7 +257,7 @@ export function IpoExplorer({ ipos: all, source, updatedAt }: IpoExplorerProps) 
     {
       key: 'tracked',
       faces: [
-        { label: 'Tracked IPOs', value: (all.length - notConfirmedCount).toString(), detail: trackedDetail, tone: 'text-ink' },
+        { label: 'Tracked IPOs', value: (all.length - notConfirmedCount - filedCount).toString(), detail: trackedDetail, tone: 'text-ink' },
         { label: 'Priced', value: pricedIpos.length.toString(), detail: 'Terms set, not trading', tone: 'text-blue-info' },
         { label: 'Top 5 value', value: billions(top5ValM), detail: 'Five largest combined', tone: 'text-ink-title' },
       ],
@@ -406,9 +434,9 @@ export function IpoExplorer({ ipos: all, source, updatedAt }: IpoExplorerProps) 
           <table className="w-full text-left text-xs" data-ipo-table>
             <thead className="bg-chrome font-mono uppercase text-ink-3">
               <tr>
-                <TableHeading label="Company" help="Company name; SPAC units stay after operating companies." className="px-2 py-2 xl:px-2" />
-                <TableHeading label="IPO Date" help="Scheduled or actual IPO date; missing dates sort last." className="px-2 py-2 xl:px-2" sortKey="ipoDate" sort={headingSort} onSort={(key) => { setSortKey(key); toggleHeadingSort(key); }} />
-                <TableHeading label="Status" help="Upcoming, priced or recently traded status." className="px-2 py-2 xl:px-2" />
+                <TableHeading label="Company" help="Company name; SPACs stay after operating companies." className="px-2 py-2 xl:px-2" />
+                <TableHeading label="IPO Date" help="The listing day, or the day the company filed where the row says Filed; missing dates sort last." className="px-2 py-2 xl:px-2" sortKey="ipoDate" sort={headingSort} onSort={(key) => { setSortKey(key); toggleHeadingSort(key); }} />
+                <TableHeading label="Status" help="Upcoming, priced, recently traded, filed or not confirmed." className="px-2 py-2 xl:px-2" />
                 <TableHeading label="Offer" help="Offer price when known; not a current market price." className="px-2 py-2 xl:px-2" />
                 <TableHeading label="Raised" help="Known proceeds in US dollars; missing figures sort last." className="px-2 py-2 xl:px-2" sortKey={sortable('proceedsUsdM')} sort={headingSort} onSort={(key) => { setSortKey(key); toggleHeadingSort(key); }} />
                 <TableHeading label="Valuation" help="Known valuation in US dollars; missing figures sort last." className="px-2 py-2 xl:px-2" sortKey={sortable('valuationUsdM')} sort={headingSort} onSort={(key) => { setSortKey(key); toggleHeadingSort(key); }} />
@@ -441,7 +469,7 @@ export function IpoExplorer({ ipos: all, source, updatedAt }: IpoExplorerProps) 
                       </div>
                     </div>
                   </td>
-                  <td className="px-2 py-2 xl:px-2">{ipo.status === 'unconfirmed' ? `Expected ${writtenDay(ipo.ipoDate)}, not confirmed` : writtenDay(ipo.ipoDate)}</td>
+                  <td className="px-2 py-2 xl:px-2">{hasListingDay(ipo.status) ? writtenDay(ipo.ipoDate) : listingDayWords(ipo, ipo.status)}</td>
                   <td className="px-2 py-2 xl:px-2"><span className={`rounded-full border px-2 py-0.5 text-xs uppercase tracking-[0.1em] ${ipoStatusClass(ipo.status)}`}>{ipoStatusLabel(ipo.status)}</span></td>
                   <td className="px-2 py-2 xl:px-2">{offerPriceLabel(ipo, formatCurrency)}</td>
                   <td className="px-2 py-2 xl:px-2">{billions(ipo.proceedsUsdM)}</td>
@@ -492,19 +520,10 @@ export function IpoExplorer({ ipos: all, source, updatedAt }: IpoExplorerProps) 
           })}
         </ul>
         {/* Past listing days the calendar never confirmed: not in the render's list, so they wait behind one row that opens. */}
-        {tab === 'recent' && notConfirmed.length > 0 && (
-          <ul className="hidden border-t border-line px-3 max-md:block" aria-label="Not confirmed listings">
-            <OpeningRow name="Not confirmed" second={`${notConfirmed.length} past ${notConfirmed.length === 1 ? 'listing' : 'listings'} the calendar has not confirmed`}>
-              <div className="divide-y divide-line">
-                {notConfirmed.map((ipo) => (
-                  <Link key={ipo.symbol} href={listingHref(ipo.symbol)} prefetch={false} className="block min-h-11 w-full py-3 text-left">
-                    <p className="font-mono font-semibold text-ink">{ipo.companyName}</p>
-                    <p className="font-mono text-xs text-ink-3">{ipo.symbol} · Expected {writtenDay(ipo.ipoDate)}, not confirmed</p>
-                  </Link>
-                ))}
-              </div>
-            </OpeningRow>
-          </ul>
+        {tab === 'recent' ? (
+          <PhoneGroup label="Not confirmed listings" name="Not confirmed" second={`${notConfirmed.length} past ${notConfirmed.length === 1 ? 'listing' : 'listings'} the calendar has not confirmed`} ipos={notConfirmed} />
+        ) : (
+          <PhoneGroup label="Filed to list" name="Filed" second={`${filed.length} ${filed.length === 1 ? 'company has' : 'companies have'} filed to list, with no listing day on the calendar`} ipos={filed} />
         )}
 
         {/* Honest empty-column note: on live deploys the sync doesn't compute

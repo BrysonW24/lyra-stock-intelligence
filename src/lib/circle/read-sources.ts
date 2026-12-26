@@ -6,6 +6,7 @@
  * A copy with no database (Solo, or no keys) has a null client: it gets the board, the news and the
  * filings, and nothing else.
  */
+import { storedIpoStatus } from '@/lib/ipos';
 import { SYDNEY } from '@/lib/notifications/briefing-mode';
 import { MESSAGE_NEWS_NAMES, storedForMessages } from '@/lib/news/message-news';
 import type { LiveFiling } from '@/lib/sec/filings-live';
@@ -194,10 +195,10 @@ export async function marketInputs(io: LiveSources, ms: number): Promise<Omit<In
         .lte('event_date', plusDays(ms, 15))
         .limit(100),
     ),
-    optional<NonNullable<Inputs['ipos']>[number]>(client, (db) =>
+    optional<NonNullable<Inputs['ipos']>[number] & { provider_status?: string | null }>(client, (db) =>
       db
         .from('ipos')
-        .select('symbol,company_name,ipo_date,exchange,status,offer_price')
+        .select('symbol,company_name,ipo_date,exchange,status,provider_status,offer_price')
         .gte('ipo_date', plusDays(ms, -7))
         .lte('ipo_date', plusDays(ms, 14))
         .limit(40),
@@ -214,7 +215,11 @@ export async function marketInputs(io: LiveSources, ms: number): Promise<Omit<In
     events,
     calendar: calendar.list,
     calendarUnread: calendar.unread,
-    ipos,
+    // The status every screen gives it. A company that has only filed, or withdrew, has no listing to tell of.
+    ipos: ipos.flatMap(({ provider_status, ...row }) => {
+      const status = storedIpoStatus({ status: row.status, provider_status });
+      return status && status !== 'filed' ? [{ ...row, status }] : [];
+    }),
     ...pulse,
     // A story seen twice keeps its first copy, so the tagged ones come first. Like the stored ones, only those naming one
     // of the messages' 15 companies.
