@@ -1,7 +1,0 @@
-{
-  "title": "Less repeated work on company sentences and filing summaries",
-  "highlights": [
-    "Lyra writes a company's sentence, or a filing's summary, only when there is something new to read. What you see stays the same."
-  ],
-  "bump": "patch"
-}

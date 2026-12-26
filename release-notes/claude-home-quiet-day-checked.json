@@ -1,7 +1,7 @@
 {
-  "title": "Home says when the day's prices were not read",
+  "title": "Ones to watch says what was checked",
   "highlights": [
-    "Ones to watch says nothing is new only when names were really checked on the day's prices, and says how many could not be checked."
+    "On a quiet day, Ones to watch on Home says how many names could not be checked on the day's prices."
   ],
   "bump": "patch"
 }
