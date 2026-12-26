@@ -5,7 +5,8 @@ import { CommoditiesFailed, CommodityOpened, type ExposedRow } from '@/component
 import { commodityBySlug, MONTHLY_SERIES } from '@/lib/commodities';
 import { getDashboardData } from '@/lib/data';
 import { formatListingPrice, formatSignedPercent } from '@/lib/format';
-import { moveDayWords } from '@/lib/home-words';
+import { DAY_NOT_KNOWN, moveDayWords, moveSession } from '@/lib/home-words';
+import { dayLabel } from '@/lib/local-day';
 import { scannedCompaniesExposedTo } from '@/lib/value-chain';
 import { readCommodityPrices } from '@/lib/world/commodity-prices';
 import { readMonthlyPrices } from '@/lib/world/monthly-prices';
@@ -15,6 +16,17 @@ import type { SignalRow } from '@/types/scanner';
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   return { title: commodityBySlug(decodeURIComponent(slug))?.name ?? 'Commodities' };
+}
+
+/**
+ * "+2.0% today", or the day of the price alone where there is no move. A real price whose day is not known says so,
+ * and keeps no colour: green or red would still show a move the row does not print.
+ */
+function moveLine(signal: SignalRow, movePct: number | null): Pick<ExposedRow, 'move' | 'tone'> {
+  const session = moveSession(signal);
+  if (!signal.sample && !session) return { move: DAY_NOT_KNOWN, tone: 'flat' };
+  if (movePct === null) return { move: signal.sample || !session ? undefined : dayLabel(session.day), tone: 'flat' };
+  return { move: `${formatSignedPercent(movePct)} ${moveDayWords([signal])}`, tone: movePct === 0 ? 'flat' : movePct > 0 ? 'up' : 'down' };
 }
 
 /**
@@ -31,8 +43,7 @@ function exposed(material: string, signals: readonly SignalRow[]): { companies: 
     symbol: company.symbol,
     company: `${company.name} · ${company.link}${mixed && isSample(company.symbol) ? ' · sample price' : ''}`,
     price: formatListingPrice(company.close, company.symbol),
-    move: company.movePct === null ? undefined : `${formatSignedPercent(company.movePct)} ${moveDayWords([signalOf.get(company.symbol)!])}`,
-    tone: company.movePct === null || company.movePct === 0 ? 'flat' : company.movePct > 0 ? 'up' : 'down',
+    ...moveLine(signalOf.get(company.symbol)!, company.movePct),
   }));
   if (samples === listed.length) return { companies };
   return { companies, pricedBy: mixed ? 'Yahoo Finance, except where a row says sample price' : 'Yahoo Finance' };
