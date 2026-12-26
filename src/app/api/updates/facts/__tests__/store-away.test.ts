@@ -128,10 +128,23 @@ describe('the facts with the shared store away', () => {
     expect(await (await get()).json()).not.toHaveProperty('refresh');
   });
 
-  it('serves an earlier session from the database, or says it cannot', async () => {
+  it('serves an earlier session from the database, and says not served for one it holds nothing for', async () => {
     state.dbFacts.set('2026-12-22', facts('tuesday', '2026-12-22'));
     expect(await (await get('?session=2026-12-22')).json()).toMatchObject({ ok: true, published: false, session: '2026-12-22', hash: 'tuesday' });
-    expect((await get('?session=2026-12-21')).status).toBe(500);
+    // A holiday, or a day the database never held. The writer passes over it instead of failing its run.
+    const none = await get('?session=2026-12-21');
+    expect(none.status).toBe(404);
+    expect(await none.json()).toEqual({ ok: false, reason: 'not_served' });
+    // An earlier session is never worked out afresh.
+    expect(state.computeCalls).toBe(0);
+  });
+
+  it('never says an earlier session was not served when the database cannot say what it holds', async () => {
+    state.dbFacts.set('2026-12-22', facts('tuesday', '2026-12-22'));
+    state.db = 'unreadable';
+    const response = await get('?session=2026-12-22');
+    expect(response.status).toBe(500);
+    expect(await response.json()).toEqual({ ok: false, reason: 'error' });
   });
 });
 
