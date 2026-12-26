@@ -203,8 +203,8 @@ export function PushNotificationSetup() {
 
   /**
    * The Alerts control and its switch write the account at once (src/lib/alerts-control.ts). No
-   * mutedUntil is ever sent: a running snooze stays. On and Quiet hours send muteAll false, which
-   * ends a mute with no end time; the switch sends only the mode, so it never unmutes.
+   * mutedUntil is ever sent: a running snooze stays. On sends muteAll false, which ends a mute with no
+   * end time; the switch sends only the mode, so it never unmutes. None of them names quiet hours.
    */
   async function writeAlerts(patch: AccountAlertsPatch) {
     setBusy('prefs');
@@ -227,12 +227,11 @@ export function PushNotificationSetup() {
       // Muted, or a snooze: what this screen loads as muteAll. The switch is off while muted, so
       // after any other write the only mute left is a running snooze.
       const muted = patch.alertMode === 'muted';
-      const quiet = 'quietHoursEnabled' in patch ? { quietHoursEnabled: patch.quietHoursEnabled } : {};
-      const change = { alertMode: patch.alertMode, perStockPings: !muted, muteAll: muted || until !== null, ...quiet };
+      const change = { alertMode: patch.alertMode, perStockPings: !muted, muteAll: muted || until !== null };
       updatePrefs(change);
       saveNotificationPreferences(change);
       // The device follows the account's snooze; with no answer it keeps its own.
-      const device: Partial<AlertPrefs> = { mode: patch.alertMode, ...quiet };
+      const device: Partial<AlertPrefs> = { mode: patch.alertMode, quietHoursEnabled: prefs.quietHoursEnabled };
       saveAlertPrefsOnDevice(answered ? { ...device, mutedUntil: until ? Date.parse(until) : null } : device);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not save your alerts.');
@@ -349,7 +348,7 @@ export function PushNotificationSetup() {
         <TelegramTimes />
       )}
       {ready && (
-        <AlertModeChoice choice={choice} snoozedUntil={snoozedUntil} busy={waiting} status={alertStatus({
+        <AlertModeChoice choice={choice} snoozedUntil={snoozedUntil} busy={waiting} quiet={prefs} status={alertStatus({
           briefsOnly: account.briefingsOnly === true,
           muted: choice === 'muted',
           snoozed: snoozedUntil !== null,
@@ -393,7 +392,6 @@ export function PushNotificationSetup() {
           <SheetRow title="How many" value={ready ? HOW_MANY_NAME[howMany(prefs.minRelevanceScore)] : undefined}
             second={ready ? howManySends(howMany(prefs.minRelevanceScore), prefs.minRelevanceScore) : undefined} onClick={() => open('How many')} />
           <SheetRow title="Voice" value={ready ? voicePreset(prefs.voice).name : undefined} onClick={() => open('Voice')} />
-          {ready && <PlainRow name="Quiet hours" value={`${prefs.quietStart} to ${prefs.quietEnd}`} href="/account/schedule" chevron />}
         </ListCard>
         <Action wide quiet={!connected && account.telegramConnect !== false} className={focusButton} disabled={!ready || waiting} onClick={savePrefs}>
           {busy === 'save' ? 'Saving…' : <><span aria-hidden>Save</span><span className="sr-only">Save preferences</span></>}
