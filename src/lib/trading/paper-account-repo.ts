@@ -22,15 +22,18 @@ import { amountsIn, commissionFor, DEFAULT_PAPER_STARTING_CASH } from '@/lib/edg
 import { exchangeOf } from '@/lib/market-calendar';
 import { priceDayOf } from '@/lib/price-as-of';
 import { tradingCurrency } from '@/lib/fx';
+import { changesMoney } from '@/lib/symbols';
 import { ideaForSave, noteIndexAtSale, noteLyrasReading, type PaperIdea } from './paper-idea';
 import { beforeCurrencyCost, currencyCostOn, isOverCash, paperRates, paysCurrencyCost, practiceRoom, ratesFrom, type BeforeCurrencyCost, type PaperRates } from './paper-money';
 import { getPaperAccountSummary as getInMemorySummary, emptyPaperAccountSummary, computeTradeAnalytics, withPriceSessions, type PaperAccountSummary } from './paper-account-store';
 import { buyBecame, exchangeDay, heldInLaterShares, soldBuyBecame, type SavedBuy, type SplitsOf } from './trade-splits';
 import { readTradeSplits } from './trade-splits-read';
+import { orderDays } from './order-rules';
+import { setAsideFor, type WaitingLine } from './waiting-orders';
 import type { OrderIntent } from './types';
 import type { PaperFill } from './paper-bot';
 
-type ServerClient = NonNullable<Awaited<ReturnType<typeof createSupabaseServerClient>>>;
+export type ServerClient = NonNullable<Awaited<ReturnType<typeof createSupabaseServerClient>>>;
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 const PAPER_ACCOUNT_NAME = 'Lyra Paper';
@@ -289,8 +292,13 @@ export function nobodySignedIn(error: { name?: string; status?: number } | null)
   return error.name === 'AuthApiError' && status >= 400 && status < 500 && status !== 429;
 }
 
+export interface PaperWriter {
+  supabase: ServerClient;
+  userId: string;
+}
+
 /** The signed-in reader, or why there is none. A sign-in that could not be checked is not "nobody is signed in". */
-async function resolveWriter(): Promise<{ supabase: ServerClient; userId: string } | false | 'not_saved'> {
+export async function resolveWriter(): Promise<PaperWriter | false | 'not_saved'> {
   const supabase = await createSupabaseServerClient();
   if (!supabase) return false;
   const { data, error } = await supabase.auth.getUser();
@@ -302,10 +310,10 @@ async function resolveWriter(): Promise<{ supabase: ServerClient; userId: string
 export const READ_LIMIT_MS = 8_000;
 
 /** The answer, or `late` once the limit has passed. For reads only: a write that is late may still land. */
-async function inTime<T>(read: Promise<T>, late: T): Promise<T> {
+export async function inTime<T>(read: Promise<T>, late: T, limitMs = READ_LIMIT_MS): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const limit = new Promise<T>((done) => {
-    timer = setTimeout(() => done(late), READ_LIMIT_MS);
+    timer = setTimeout(() => done(late), limitMs);
   });
   try {
     return await Promise.race([read, limit]);
@@ -340,7 +348,7 @@ function firstAccountId(userId: string): string | null {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-8${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
 }
 
-async function readAccount(supabase: ServerClient, userId: string) {
+export async function readAccount(supabase: ServerClient, userId: string) {
   return supabase
     .from('paper_accounts')
     .select('id, starting_cash, currency')
@@ -350,7 +358,7 @@ async function readAccount(supabase: ServerClient, userId: string) {
     .maybeSingle();
 }
 
-interface PaperAccount {
+export interface PaperAccount {
   id: string;
   starting_cash: number;
   /** The currency its cash, totals and line are in. Set when it is opened and never changed after. */
@@ -358,7 +366,7 @@ interface PaperAccount {
 }
 
 /** The reader's account, opened on first use. `no_currency`: they have none, and saved cash without saying which currency it is in. */
-async function getOrCreateAccount(supabase: ServerClient, userId: string): Promise<PaperAccount | 'no_currency' | null> {
+export async function getOrCreateAccount(supabase: ServerClient, userId: string): Promise<PaperAccount | 'no_currency' | null> {
   const { data: existing, error: readErr } = await readAccount(supabase, userId);
   // An unread account is not a missing one. Making another would put the next trade where nobody looks.
   if (readErr) return null;
@@ -456,7 +464,7 @@ export async function orderSaved(orderId: string): Promise<boolean | 'unread'> {
 async function refusedForCash(supabase: ServerClient, userId: string, account: PaperAccount, fill: PaperFill, orderId: string): Promise<'not_saved' | FillRefused | null> {
   const summary = await readPersistedSummary(supabase, userId, account);
   if (!summary) return 'not_saved';
-  const room = await practiceRoom(summary, fill.symbol);
+  const room = await practiceRoom(summary, fill.symbol, orderId);
   if (!room) return 'no_rate';
   if (!isOverCash(room, fill)) return null;
   // Until migration 134 there is no order id to look for: that read fails, and the buy is refused.
@@ -464,8 +472,24 @@ async function refusedForCash(supabase: ServerClient, userId: string, account: P
   return before?.length ? null : 'over_cash';
 }
 
-/** The trade, then the averaged position, then the order line and a point on the equity curve. */
-async function saveFill({ supabase, userId }: { supabase: ServerClient; userId: string }, simulated: PaperFill, intent: OrderIntent, idea?: PaperIdea): Promise<KeptFill | FillNotKept> {
+/**
+ * A waiting order is found to have been bought on an earlier day than it is saved, so its trade is given that day. Its
+ * own line in paper_orders says what it was, so the market line the save adds beside it is taken away. The trade is
+ * already kept: neither is worth undoing it for.
+ */
+async function datedFill({ supabase, userId }: PaperWriter, tradeId: string, reasonCode: string, filledAt: string): Promise<void> {
+  const answers = await Promise.all([
+    supabase.from('paper_trades').update({ entry_time: filledAt }).eq('id', tradeId).eq('user_id', userId),
+    supabase.from('paper_orders').delete().eq('user_id', userId).eq('order_type', 'market').eq('reason_code', reasonCode),
+  ]);
+  for (const { error } of answers) if (error) console.warn(JSON.stringify({ event: 'lyra.paper_waiting_fill_not_dated', code: error.code ?? 'unknown' }));
+}
+
+/**
+ * The trade, then the averaged position, then the order line and a point on the equity curve. `filledAt` is for a
+ * waiting order, whose reason code is its own and no other order's.
+ */
+export async function saveFill({ supabase, userId }: PaperWriter, simulated: PaperFill, intent: OrderIntent, idea?: PaperIdea, filledAt?: string): Promise<KeptFill | FillNotKept> {
   let started = false;
   try {
     const account = await getOrCreateAccount(supabase, userId);
@@ -506,10 +530,11 @@ async function saveFill({ supabase, userId }: { supabase: ServerClient; userId: 
       if (!error) {
         const kept = (data as Array<{ saved_trade_id: string; already_saved: boolean }> | null)?.[0];
         if (!kept) return 'unsure';
+        if (filledAt) await datedFill({ supabase, userId }, kept.saved_trade_id, intent.reasonCode, filledAt);
         // Another server, or this one before a restart, saved it. Telling it as a new fill would name a new price.
         if (kept.already_saved) return 'already_filled';
         await snapshotEquity(supabase, userId, account);
-        if (idea) await noteLyrasReading({ tradeId: kept.saved_trade_id, userId, fill, signal: intent.signalSnapshot });
+        if (idea) await noteLyrasReading({ tradeId: kept.saved_trade_id, userId, fill, signal: intent.signalSnapshot, boughtAt: filledAt });
         return { fill };
       }
       // Until 134 is applied the function is not there, nothing was written, and the steps below save it.
@@ -716,6 +741,36 @@ export async function persistCloseIfAuthed(symbol: string, exitPrice: number, ex
   }
 }
 
+/** One line of paper_orders for a limit buy, waiting or over. */
+export interface LimitRow {
+  id: string;
+  symbol: string;
+  quantity: number;
+  limit_price: number;
+  status: string;
+  reason_code: string | null;
+  filled_at: string | null;
+  created_at: string;
+}
+export const LIMIT_COLUMNS = 'id, symbol, quantity, limit_price, status, reason_code, filled_at, created_at';
+
+/** The limit buys still waiting, oldest first. Null when they could not be read, which is never "there are none". */
+export async function readWaiting(supabase: ServerClient, accountId: string): Promise<LimitRow[] | null> {
+  const { data, error } = await supabase.from('paper_orders').select(LIMIT_COLUMNS).eq('paper_account_id', accountId).eq('order_type', 'limit').eq('status', 'open').order('created_at', { ascending: true });
+  return error ? null : ((data ?? []) as LimitRow[]).map((row) => ({ ...row, quantity: Number(row.quantity), limit_price: Number(row.limit_price) }));
+}
+
+function waitingLines(rows: LimitRow[], currency: string, rates: PaperRates): Pick<PaperAccountSummary, 'waiting' | 'setAside'> {
+  if (rows.length === 0) return {};
+  const waiting = rows.map((row): WaitingLine => {
+    const own = tradingCurrency(row.symbol);
+    const perUnit = rates.perUnit(row.symbol);
+    const setAside = perUnit === null ? null : setAsideFor(row.quantity, row.limit_price, { perUnit, changes: changesMoney(own, currency) === true });
+    return { id: row.id, symbol: row.symbol, quantity: row.quantity, limit: row.limit_price, currency: own, setAside, endsOn: orderDays(row.symbol, row.created_at).endsOn };
+  });
+  return { waiting, setAside: round2(waiting.reduce((sum, order) => sum + (order.setAside ?? 0), 0)) };
+}
+
 export async function readPersistedSummary(
   supabase: ServerClient,
   userId: string,
@@ -725,7 +780,7 @@ export async function readPersistedSummary(
   const data = await getDashboardData();
   const signalOf = (symbol: string) => data.signals.find((s) => s.symbol === symbol);
 
-  const [posRes, tradeRes, snapRes] = await Promise.all([
+  const [posRes, tradeRes, snapRes, waitingRows] = await Promise.all([
     supabase.from('paper_positions').select('symbol, quantity, average_price').eq('paper_account_id', account.id),
     supabase.from('paper_trades').select(`symbol, quantity, fees, exit_time, exit_price, realised_pnl, risk_snapshot, ${BUY_COLUMNS}`).eq('paper_account_id', account.id),
     supabase
@@ -735,10 +790,11 @@ export async function readPersistedSummary(
       // The newest ones: an account with more points than this would otherwise end its line on an old one.
       .order('captured_at', { ascending: false })
       .limit(120),
+    readWaiting(supabase, account.id),
   ]);
   // If the core reads errored (RLS/network), null says it could not be read: never an empty account
   // that looks like data loss.
-  if (posRes.error || tradeRes.error) return null;
+  if (posRes.error || tradeRes.error || !waitingRows) return null;
   const posRows = posRes.data;
   const tradeRows = (tradeRes.data ?? []) as unknown as ClosedRow[];
   // Read newest first, drawn oldest first.
@@ -766,7 +822,7 @@ export async function readPersistedSummary(
     ...tradeRows.filter((row) => row.exit_time && (row.realised_pnl ?? null) === null),
   ].map((row) => row.symbol);
   const [rates, splitsOf] = await Promise.all([
-    paperRates([...((posRows ?? []) as DbPosition[]), ...tradeRows].map((row) => row.symbol), currency),
+    paperRates([...((posRows ?? []) as DbPosition[]), ...tradeRows, ...waitingRows].map((row) => row.symbol), currency),
     readTradeSplits(askSplits, selling),
   ]);
   const heldSplitsUnread = new Set<string>();
@@ -783,7 +839,7 @@ export async function readPersistedSummary(
     return rate === null ? [] : [{ ...t, realised_pnl: Number(t.realised_pnl ?? 0) * rate }];
   });
 
-  return withPriceSessions(rollupPersisted({
+  const summary = withPriceSessions(rollupPersisted({
     positions,
     feesBySymbol,
     // A price from after a split that could not be read is not set against what was paid before it.
@@ -801,6 +857,7 @@ export async function readPersistedSummary(
     rates,
     currency,
   }), data);
+  return { ...summary, ...waitingLines(waitingRows, currency, rates) };
 }
 
 /**

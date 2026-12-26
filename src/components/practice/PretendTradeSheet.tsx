@@ -76,9 +76,9 @@ function countOf(text: string): number | null {
 export const ANSWER_LIMIT_MS = 35_000;
 
 /** Null when no answer came back, or none came in time. One that is not Lyra's own, or was cut off, has no reason in it. */
-export async function post<T>(body: unknown): Promise<{ status: number; answer: T | Refused } | null> {
+export async function post<T>(body: unknown, address = ADDRESS): Promise<{ status: number; answer: T | Refused } | null> {
   try {
-    const response = await fetch(ADDRESS, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(ANSWER_LIMIT_MS) });
+    const response = await fetch(address, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(ANSWER_LIMIT_MS) });
     return { status: response.status, answer: ((await response.json().catch(() => null)) ?? { ok: false }) as T | Refused };
   } catch {
     return null;
@@ -546,7 +546,7 @@ const currencyNamed = (currency: string, count: 'one' | 'many' = 'many') => CURR
 /** What goes in front of an amount in this currency: "A$", "US$". */
 const signOf = (currency: string) => moneyNamed(0, currency).replace(/0.*$/, '');
 /** The rate to the four places the buy uses, so the figure shown is the figure used: "US$1 = A$1.5385". */
-export const rateWords = (offer: PaperTryOffer, rate: number) => `${signOf(offer.currency)}1 = ${signOf(offer.account)}${rate.toFixed(4)}`;
+export const rateWords = (offer: Pick<PaperTryOffer, 'currency' | 'account'>, rate: number) => `${signOf(offer.currency)}1 = ${signOf(offer.account)}${rate.toFixed(4)}`;
 /** To the cent, with a half always up: 876.945 is 876.95, though a computer holds it a hair under. */
 const toCent = (value: number) => Math.round(value * 100 + 1e-6) / 100;
 

@@ -12,7 +12,9 @@ import { orderPriceWords, type OrderPriceFrom } from '@/lib/mark-price';
 import { wholeMoneyNamed } from '@/lib/money-named';
 import { PaperAccountPanel, cashText, hasPaperTrades, sharePrice } from './PaperAccountPanel';
 import { loadAi } from '@/lib/account';
+import { PracticeOrder } from '@/components/practice/PracticeOrder';
 import { PracticeTicket } from '@/components/practice/PracticeTicket';
+import { freeCash } from '@/lib/trading/waiting-orders';
 import { PaperTickerInput } from './PaperTickerInput';
 import { PracticeApprove, PracticeStopped, ReadLines } from './PracticeApprove';
 import { levelOf, levelWrong } from '@/components/practice/level';
@@ -57,6 +59,26 @@ const READ_LIMIT_MS = 14_000;
 /** The same, where a fill is typed and not tapped. */
 const CLI_NOT_SAVED = 'You are not signed in, so a fill made here is not saved.';
 
+const OPENED = 'lyra.practiceOrdersOpened';
+/** The finished orders this browser has opened. They leave the account's list; what became of them is kept in the account. */
+function openedOrders(): string[] {
+  try {
+    const kept: unknown = JSON.parse(localStorage.getItem(OPENED) ?? '[]');
+    return Array.isArray(kept) ? kept.filter((id): id is string => typeof id === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+function keepOpened(id: string): string[] {
+  const kept = [...openedOrders().filter((one) => one !== id), id].slice(-50);
+  try {
+    localStorage.setItem(OPENED, JSON.stringify(kept));
+  } catch {
+    // With no room to keep it the row stays, and says the same again.
+  }
+  return kept;
+}
+
 /** Where a practice order's price is from and whose rates its costs are: on the page from the review until the fill is closed. */
 function OrderSource({ from }: { from: OrderPriceFrom | null }) {
   return (
@@ -94,7 +116,11 @@ export function PaperBotView({ isTour, guest = false, start }: {
   const [tour, setTour] = useState(false);
   const [form, setForm] = useState(Boolean(start));
   /** "Propose a practice trade" opens the ticket, which asks no AI. The form is for the tour and for a link that names a company. */
-  const [ticket, setTicket] = useState(false);
+  const [ticket, setTicket] = useState<{ symbol: string; limit: number } | boolean>(false);
+  /** The waiting or finished order whose own screen is up. */
+  const [order, setOrder] = useState<string | null>(null);
+  const [opened, setOpened] = useState<string[]>([]);
+  useEffect(() => setOpened(openedOrders()), []);
   const [loading, setLoading] = useState(true);
   /** The last read of the account failed: the figures on screen are an earlier reading. */
   const [stale, setStale] = useState(false);
@@ -322,7 +348,7 @@ export function PaperBotView({ isTour, guest = false, start }: {
   const notTheirs = ended && account?.signedOut === true;
   const estimate = liveQuote?.price && quantity ? liveQuote.price * quantity : null;
   // With a share in no total, or a sale whose result is not known, what is free is not known.
-  const free = account && !account.notCounted ? account.equity - account.marketValue : null;
+  const free = account && !account.notCounted ? freeCash(account) : null;
   // Signed in with no currency saved: there is no account to buy in until it is set.
   const needsCurrency = !tour && account?.needsCurrency === true;
   // An order in another currency than the account's is not set against its cash.
@@ -350,7 +376,20 @@ export function PaperBotView({ isTour, guest = false, start }: {
     setTicket(false);
     void loadAccount();
   };
-  if (ticket) return <div className="mx-auto max-w-xl pb-8"><PracticeTicket onClose={closeTicket} onExample={startTour} signedOut={unsaved} needsCurrency={needsCurrency} /></div>;
+  const openOrder = (id: string) => {
+    setTicket(false);
+    setOrder(id);
+    // Only an order that is over leaves the list once it has been looked at. One still waiting stays until it ends.
+    if (account?.finished?.some((one) => one.id === id)) setOpened(keepOpened(id));
+  };
+  const closeOrder = () => {
+    setOrder(null);
+    void loadAccount();
+  };
+  if (order) {
+    return <div className="mx-auto max-w-xl pb-8"><PracticeOrder key={order} id={order} onClose={closeOrder} onAgain={(symbol, limit) => { setOrder(null); setTicket({ symbol, limit }); }} /></div>;
+  }
+  if (ticket) return <div className="mx-auto max-w-xl pb-8"><PracticeTicket start={ticket === true ? undefined : ticket} onPlaced={openOrder} onClose={closeTicket} onExample={startTour} signedOut={unsaved} needsCurrency={needsCurrency} /></div>;
 
   return <div className="mx-auto max-w-xl space-y-3 pb-8">
     <PageHeader title={form ? 'Practice trade' : 'Practice account'} onBack={form ? exit : undefined} />
@@ -422,7 +461,7 @@ export function PaperBotView({ isTour, guest = false, start }: {
       {closeError && <Notice kind="trouble" headline={closeError} />}
       {guest && <Notice headline={VISITOR.headline} lines={VISITOR.lines} link={VISITOR.link} />}
       {ended && <Notice kind="caution" headline={SIGNED_OUT.headline} lines={[notTheirs ? 'Sign in to see your practice account.' : 'These figures are from the last reading.']} link={SIGNED_OUT.link} />}
-      {notTheirs ? <Action wide onClick={() => setTicket(true)}>Propose a practice trade</Action> : <PaperAccountPanel account={account} loading={loading} stale={stale} onPropose={() => setTicket(true)} closing={closing} onClosePosition={closePosition}>
+      {notTheirs ? <Action wide onClick={() => setTicket(true)}>Propose a practice trade</Action> : <PaperAccountPanel account={account} loading={loading} stale={stale} onPropose={() => setTicket(true)} onOpenOrder={openOrder} opened={opened} closing={closing} onClosePosition={closePosition}>
         <OpeningRow name="Position alerts" icon={Bell} group="practice" second={alertsOn ? 'On' : 'Off'}>
           <FlagsPanel flags={flags} channels={channels} alertsOn={alertsOn} onToggleAlerts={() => setAlertsOn(a => !a)} />
         </OpeningRow>

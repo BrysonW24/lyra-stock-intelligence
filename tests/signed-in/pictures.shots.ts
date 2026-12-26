@@ -24,6 +24,7 @@ import { HOW_IT_WORKS_STATES } from './how-it-works-states';
 import { smallTargets } from './tap-sizes';
 import { PRACTICE_ACCOUNT_STATES } from './practice-account-states';
 import { PRACTICE_STATES } from './practice-states';
+import { PRACTICE_ORDER_STATES } from './practice-order-states';
 import { PRACTICE_TICKET_STATES } from './practice-ticket-states';
 import { BODY_FLOOR_PX, CONTROL_FLOOR_PX, measureMobile, TAP_FLOOR_PX, TEXT_FLOOR_PX } from '../../lyra-ux/mobile-measure.mjs';
 import { VERDICT_STATES } from './verdict-states';
@@ -325,6 +326,7 @@ const CARD_STATES: (Screen & { user: SampleUser; before?: (page: Page) => Promis
   ...PRACTICE_STATES,
   // The practice ticket: a company, the price, the wait, no price, and bought.
   ...PRACTICE_TICKET_STATES,
+  ...PRACTICE_ORDER_STATES,
   ...PRACTICE_ACCOUNT_STATES,
 ];
 

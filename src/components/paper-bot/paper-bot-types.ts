@@ -6,6 +6,7 @@
 import type { OrderPriceFrom } from '@/lib/mark-price';
 import type { PracticeEvidence } from '@/lib/trading/practice-evidence';
 import type { BeforeCurrencyCost } from '@/lib/trading/paper-money';
+import type { FinishedLine, WaitingLine } from '@/lib/trading/waiting-orders';
 import { aiFailureMessage, normaliseAiFailureReason } from '@/lib/ai/failures';
 
 export interface MarketQuote {
@@ -160,6 +161,11 @@ export interface Account {
   priceSessions?: Array<{ market: string; open: boolean; day: string; oldest?: string; undated?: boolean }>;
   /** Signed in, and no currency is saved to open an account in. */
   needsCurrency?: boolean;
+  /** Limit buys still waiting, oldest first, and the practice cash they keep back. Absent when there are none. */
+  waiting?: WaitingLine[];
+  setAside?: number;
+  /** Limit buys that were bought or ended in the last month, newest first. */
+  finished?: FinishedLine[];
 }
 
 export interface Flag {

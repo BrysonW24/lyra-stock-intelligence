@@ -47,7 +47,13 @@ describe('Orders and instruments', () => {
     expect(lessonLink(TRACK, 'margin-loans')).toBe('/education/lesson/orders-and-instruments/margin-loans');
   });
 
-  it.each([1, 3, 4, 5, 7, 8])('lesson %i says Lyra has nowhere to try it, and its row opens nothing', (n) => {
+  it('lesson 1 opens the practice account, which has both kinds of order it teaches', () => {
+    play(1);
+    expect(screen.getByRole('link', { name: /Try it/ }).getAttribute('href')).toBe('/paper-bot');
+    expect(tryRow().textContent).toMatch(/place a pretend limit order/);
+  });
+
+  it.each([3, 4, 5, 7, 8])('lesson %i says Lyra has nowhere to try it, and its row opens nothing', (n) => {
     play(n);
     const row = tryRow();
     expect(row.textContent).toMatch(/^Try itLyra/);

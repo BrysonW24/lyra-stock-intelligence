@@ -40,6 +40,8 @@ beforeEach(() => {
     sent.push({ address, body: init?.body ? JSON.parse(init.body) : undefined });
     if (address === '/api/trading/paper-account') return Response.json(account);
     if (address === '/api/trading/notifications') return Response.json({ flags: [], channels: [] });
+    // The limit ticket's own reading, which is not what is tested here (limit-ticket.test.tsx).
+    if (address === '/api/trading/practice-orders') throw new TypeError('Failed to fetch');
     const next = await answers.shift();
     if (!next || next === 'lost') throw new TypeError('Failed to fetch');
     return { status: next.status ?? 200, json: async () => next.body };
@@ -63,6 +65,7 @@ const pick = async (...given: Answer[]) => {
   await openTicket();
   fireEvent.change(screen.getByRole('textbox', { name: 'Which company?' }), { target: { value: 'north' } });
   fireEvent.click(button(/Northwind Robotics/)!);
+  fireEvent.click(button(/^Market/)!);
   await waitFor(() => expect(screen.queryByText(/^Reading the price/)).toBeNull());
 };
 
@@ -78,10 +81,18 @@ describe('picking a company', () => {
     expect(tries()).toEqual([]);
   });
 
-  it('shows nothing that does not work yet: no Sell, no Short and no other order type', async () => {
+  it('shows nothing that does not work yet: no Sell, no Short and no stop', async () => {
+    const none = () => {
+      for (const name of [/sell/i, /short/i, /stop/i]) expect(button(name)).toBeNull();
+      expect(screen.queryByRole('radio', { name: /sell|short/i })).toBeNull();
+    };
     await pick({ body: OFFER });
-    for (const name of [/sell/i, /short/i, /limit/i, /stop/i]) expect(button(name)).toBeNull();
-    expect(screen.queryByRole('radio', { name: /sell|short/i })).toBeNull();
+    none();
+    // The kind it is buying by leads back to the two there are.
+    fireEvent.click(button(/^Market.*Change the kind of order/)!);
+    expect(button(/^Market/)).toBeTruthy();
+    expect(button(/^Limit/)).toBeTruthy();
+    none();
   });
 
   it('takes the company typed in full when Enter is pressed, and says so when there is none', async () => {
@@ -90,6 +101,7 @@ describe('picking a company', () => {
     const box = screen.getByRole('textbox', { name: 'Which company?' });
     fireEvent.change(box, { target: { value: 'nwrx' } });
     fireEvent.keyDown(box, { key: 'Enter' });
+    fireEvent.click(button(/^Market/)!);
     await waitFor(() => expect(tries()).toEqual([{ action: 'offer', symbol: 'NWRX' }]));
     cleanup();
     found.stocks = [];
@@ -178,6 +190,7 @@ describe('opened again after a buy with no answer', () => {
     fireEvent.click(button('Propose a practice trade')!);
     fireEvent.change(screen.getByRole('textbox', { name: 'Which company?' }), { target: { value: 'north' } });
     fireEvent.click(button(/Northwind Robotics/)!);
+    fireEvent.click(button(/^Market/)!);
     expect(await screen.findByText('Checking what became of your last buy...')).toBeTruthy();
     // It may still be on its way, so nothing is asked and nothing can be bought until its time has passed.
     expect(tries()).toHaveLength(2);
