@@ -100,6 +100,9 @@ describe("a session's facts in the database", () => {
     expect(await loadFactsCopy('2026-12-23', database({}, { code: '42P01' }).client)).toBe('unreadable');
     expect(await loadFactsCopy('2026-12-23', { from: () => { throw new Error('network'); } })).toBe('unreadable');
     expect(await loadFactsCopy('2026-12-23', null)).toBe('unreadable');
+    // No error and no list: what the database library gives for an empty reply from a gateway.
+    const empty = { from: () => ({ select: () => ({ eq: () => ({ limit: async () => ({ data: null, error: null }) }) }) }) };
+    expect(await loadFactsCopy('2026-12-23', empty)).toBe('unreadable');
   });
 
   it('never throws on a save, and reports it as not saved', async () => {
