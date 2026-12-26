@@ -12,6 +12,9 @@ Pins the three things that make the reviews trustworthy:
 
 from dataclasses import replace
 from datetime import date, datetime, timezone
+from types import SimpleNamespace
+
+import pytest
 
 from workers.stock_scanner.config import Settings
 from workers.stock_scanner.digest_job import with_weekly_performance
@@ -26,6 +29,7 @@ from workers.stock_scanner.review_job import (
     review_targets,
     send_periodic_reviews,
 )
+from workers.stock_scanner.supabase_repo import SupabaseRepository
 from workers.stock_scanner import review_job
 
 
@@ -129,13 +133,23 @@ class TestComputePortfolioPerformance:
         assert perf.positions_from_entry == 1
         assert abs(perf.performance_pct - ((1100 - 955) / 955) * 100) < 1e-9
 
-    def test_missing_window_open_close_falls_back_to_cost_base(self):
+    def test_held_from_before_the_window_with_no_price_at_its_open_is_skipped_and_counted(self):
+        # Its cost would measure it from January, and the review would say it was bought during the window.
+        held = position(purchase_date="2026-01-05")
         perf = compute_portfolio_performance(
-            [position(purchase_date="2026-01-05")], {"NVDA": None}, {"NVDA": 110.0}, self.WINDOW
+            [held, position(symbol="PLTR")], {"NVDA": None, "PLTR": 100.0}, {"NVDA": 240.0, "PLTR": 110.0}, self.WINDOW
         )
         assert perf is not None
-        assert perf.positions_from_entry == 1  # honest: measured since entry
-        assert perf.performance_pct == 10.0  # cost base 1000 -> 1100
+        assert perf.performance_pct == 10.0  # PLTR alone
+        assert (perf.positions_measured, perf.positions_skipped, perf.positions_from_entry) == (1, 1, 0)
+        assert compute_portfolio_performance([held], {"NVDA": None}, {"NVDA": 240.0}, self.WINDOW) is None
+
+    def test_bought_in_the_window_needs_no_price_at_its_open(self):
+        perf = compute_portfolio_performance(
+            [position(purchase_date="2026-07-20")], {"NVDA": None}, {"NVDA": 110.0}, self.WINDOW
+        )
+        assert perf is not None
+        assert (perf.performance_pct, perf.positions_from_entry, perf.positions_skipped) == (10.0, 1, 0)
 
     def test_missing_latest_close_is_skipped_and_counted(self):
         perf = compute_portfolio_performance(
@@ -205,6 +219,54 @@ class TestComposeReview:
         assert title == "July 2026 review: no positions tracked"
         assert "Add your holdings" in body
         assert "performance_pct" not in payload
+
+
+class TestPeriodStartPrice:
+    """The first price of a period comes from its first week, or there is none."""
+
+    CANDLES = [(utc(2026, 7, 6), 120.0), (utc(2026, 10, 1), 150.0), (utc(2026, 12, 30), 180.0)]
+
+    def repo(self) -> SupabaseRepository:
+        candles = self.CANDLES
+
+        class Query:
+            """The candles table, honouring the times and the order asked for."""
+
+            def __init__(self):
+                self.rows = candles
+
+            def gte(self, _column, value):
+                self.rows = [row for row in self.rows if row[0] >= datetime.fromisoformat(value)]
+                return self
+
+            def lte(self, _column, value):
+                self.rows = [row for row in self.rows if row[0] <= datetime.fromisoformat(value)]
+                return self
+
+            def order(self, _column, desc):
+                self.rows = sorted(self.rows, reverse=desc)
+                return self
+
+            def __getattr__(self, _name):
+                return lambda *_a, **_k: self
+
+            def execute(self):
+                return SimpleNamespace(data=[{"close": close} for _at, close in self.rows[:1]])
+
+        repo = SupabaseRepository.__new__(SupabaseRepository)
+        repo.client = SimpleNamespace(table=lambda _name: Query())
+        return repo
+
+    @pytest.mark.parametrize(
+        ("start", "close"),
+        [
+            (utc(2026, 1, 1, 0), None),  # the scan first read it in July: not where its year began
+            (utc(2026, 7, 1, 0), 120.0),  # a holiday week still has a price inside seven days
+            (utc(2026, 10, 1, 0), 150.0),
+        ],
+    )
+    def test_first_close_is_from_the_start_of_the_period(self, start, close):
+        assert self.repo().first_close_at_or_after("NVDA", "1h", start) == close
 
 
 class FakeRepo:

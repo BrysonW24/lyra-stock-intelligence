@@ -13,8 +13,8 @@ Performance doctrine: every number is measured, never inferred. A position held 
 window open is measured from the first stored close at/after the window start; a position
 BOUGHT during the window is measured from its actual cost base (quantity * avg price +
 fee) - measuring it from the window open would credit or blame price action the user
-never held. Positions with no stored candles are skipped and the skip is counted, not
-hidden. No currency symbols: positions may be in mixed currencies, so the review speaks
+never held. A position with no stored candle at the end, or none in the first days of a
+window it was held through, is skipped and the skip is counted, not hidden. No currency symbols: positions may be in mixed currencies, so the review speaks
 in percentages and counts only.
 
 Run via digest_job (nightly-maintenance.yml). Demo-safe: no Supabase / no dispatch
@@ -205,13 +205,12 @@ def compute_portfolio_performance(
             start_value = cost_base
         else:
             start_close = start_close_by_symbol.get(position.symbol)
-            if start_close is not None and start_close > 0:
-                start_value = position.quantity * start_close
-            else:
-                # No candle covers the window open (e.g. symbol added recently) - fall
-                # back to cost base, which measures honestly from the user's entry.
-                start_value = cost_base
-                bought_in_window = True
+            if start_close is None or start_close <= 0:
+                # Held from before the window, and no price says what it was worth when the window opened. Its cost
+                # would measure it from before the period, and the review would call it bought during the period.
+                skipped.add(position.symbol)
+                continue
+            start_value = position.quantity * start_close
 
         if start_value is None:
             # Only the cost could say where this one started.
