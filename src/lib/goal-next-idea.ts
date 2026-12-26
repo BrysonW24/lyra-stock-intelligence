@@ -56,7 +56,7 @@ export function ideaResults(events: readonly CalendarEvent[] | null, symbol: str
 /**
  * The first of Home's own "Ones to watch" that can be tried: a strong setup the reader neither holds nor watches,
  * with a reason to show. Null for a reader with no account's book (the sample, Solo), when the day's rows could not
- * be read, and on a day with no such name: the card then ends as it did before.
+ * be read, and on a day with no such name. Ask uses this; Home's goal card is chosen by loop/read-idea.ts.
  */
 export function goalIdea({ data, sourced, history, events, today, now }: {
   data: Pick<DashboardData, 'mode' | 'unavailable' | 'signals' | 'watchlist' | 'portfolio'>;
