@@ -89,19 +89,32 @@ describe('the morning read in full', () => {
     it('puts names with the same fact on one line, and tells a name by the newest fact true of it', () => {
       const chips = move('^SOX', 'US semiconductors (SOX)', 'us', -0.9, -4.3, FRI, { fromHigh: -26.3, flags: ['week_selloff', 'bear_market'] });
       expect(known(one('Alder', ['bear_market']), chips, one('Birch', ['bear_market']))).toBe(
-        '💡 Worth knowing\nMore than 35% below their three-month highs: Alder, Birch.\n🔴 US chip shares fell 4.3% over five sessions.',
+        '💡 Worth knowing\nMore than 35% below their three-month highs, Fri 18 Dec: Alder, Birch.\n🔴 US chip shares fell 4.3% over five sessions to Fri 18 Dec.',
       );
-      expect(known(one('Alder', ['bear_market']))).toContain('More than 35% below its three-month high: Alder.');
+      expect(known(one('Alder', ['bear_market']))).toContain('More than 35% below its three-month high, Fri 18 Dec: Alder.');
+    });
+
+    it('gives the first and last day of the names on a list, and only of those it names', () => {
+      const low = (label: string, session: string) => one(label, ['bear_market'], { session });
+      expect(known(low('Alder', FRI), low('Coin', '2026-12-20'), low('Birch', '2026-12-17'))).toContain('three-month highs, Thu 17 to Sun 20 Dec: Alder, Coin, Birch.');
+      expect(known(low('Alder', '2026-11-30'), low('Birch', '2026-12-01'))).toContain('three-month highs, Mon 30 Nov to Tue 1 Dec: Alder, Birch.');
+      expect(known(...['Alder', 'Birch', 'Cedar', 'Doum'].map((l) => low(l, FRI)), low('Elm', '2026-12-16'))).toContain('three-month highs, Fri 18 Dec: Alder, Birch, Cedar, Doum and 1 other.');
+    });
+
+    it('never puts two names on one line when their moves are from different days', () => {
+      const day = (label: string, flag: 'sharp_drop' | 'week_selloff', session: string) => one(label, [flag], { session });
+      expect(known(day('Coin', 'sharp_drop', '2026-12-20'), day('Alder', 'sharp_drop', FRI), day('Birch', 'sharp_drop', FRI))).toBe('💡 Worth knowing\n🔴 Coin fell 6.1% on Sun 20 Dec.\n🔴 Alder fell 6.1%, Birch 6.1% on Fri 18 Dec.');
+      expect(known(day('Alder', 'week_selloff', FRI), day('Birch', 'week_selloff', '2026-12-17'))).toBe('💡 Worth knowing\n🔴 Alder fell 12.3% over five sessions to Fri 18 Dec.\n🔴 Birch fell 12.3% over five sessions to Thu 17 Dec.');
     });
 
     it('says which way each move went, and over which days', () => {
-      expect(known(one('Alder', ['week_selloff']), one('Birch', ['week_selloff'], { change5d: -10 }))).toContain('🔴 Alder fell 12.3%, Birch 10.0% over five sessions.');
-      expect(known(one('Alder', ['week_rally'], { change5d: 14 }))).toContain('🟢 Alder rose 14.0% over five sessions.');
-      expect(known(one('Alder', ['sharp_drop']))).toContain('🔴 Alder fell 6.1% on the day.');
+      expect(known(one('Alder', ['week_selloff']), one('Birch', ['week_selloff'], { change5d: -10 }))).toContain('🔴 Alder fell 12.3%, Birch 10.0% over five sessions to Fri 18 Dec.');
+      expect(known(one('Alder', ['week_rally'], { change5d: 14 }))).toContain('🟢 Alder rose 14.0% over five sessions to Fri 18 Dec.');
+      expect(known(one('Alder', ['sharp_drop']))).toContain('🔴 Alder fell 6.1% on Fri 18 Dec.');
       // A coin with no bar for Saturday: its fall covers two days, so it is not the day's.
       const coin = one('Coin', ['sharp_drop'], { kind: 'crypto', session: '2026-12-20', priorSession: '2026-12-18' });
-      expect(known(one('Alder', ['sharp_drop']), coin)).toContain('🔴 Alder fell 6.1% on the day.\n🔴 Coin fell 6.1% since Fri 18 Dec.');
-      expect(known(one('VIX', ['stress'], { kind: 'volatility', last: 27.3 }))).toContain('Volatility at a stressed level: VIX 27.30.');
+      expect(known(one('Alder', ['sharp_drop']), coin)).toContain('🔴 Alder fell 6.1% on Fri 18 Dec.\n🔴 Coin fell 6.1% from Fri 18 to Sun 20 Dec.');
+      expect(known(one('VIX', ['stress'], { kind: 'volatility', last: 27.3 }))).toContain('Volatility at a stressed level: VIX 27.30, Fri 18 Dec.');
     });
 
     it('gives three facts at most, and four names to a fact', () => {
