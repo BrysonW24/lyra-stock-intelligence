@@ -4,6 +4,9 @@ from __future__ import annotations
 import re
 from datetime import date, datetime, timezone
 from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
 
 from workers import finnhub_http
 from workers.emerging_winner import fresh_events
@@ -256,3 +259,37 @@ def test_a_failed_page_is_asked_twice():
 
     assert sc.fetch_page(date(2026, 12, 19), date(2026, 12, 26), 1, post, lambda _s: None) == {"results": []}
     assert len(calls) == 2
+
+
+@pytest.fixture
+def night(monkeypatch):
+    """One night's job against a made-up database and source. Returns what was asked for, kept and recorded."""
+
+    def go(switch):
+        if switch is None:
+            monkeypatch.delenv("ENABLE_SMALL_CONTRACTS", raising=False)
+        else:
+            monkeypatch.setenv("ENABLE_SMALL_CONTRACTS", switch)
+        did = []
+        repo = SimpleNamespace(
+            enabled=True, client=None, create_run=lambda *_: did.append("run started"),
+            finish_run=lambda _id, **what: did.append(what["status"]),
+        )
+        monkeypatch.setenv("FINNHUB_API_KEY", "made-up")
+        monkeypatch.setattr(sc, "load_settings", lambda: did.append("settings read"))
+        monkeypatch.setattr(sc, "SupabaseRepository", lambda _settings: repo)
+        monkeypatch.setattr(sc, "company_names_by_symbol", lambda _folder: did.append("names asked for") or COMPANIES)
+        monkeypatch.setattr(sc, "run", lambda *_a, **_k: did.append("contracts read") or {"weeks": [{"read": 1}], "sizes_failed": 0, "sizes_asked": 0})
+        sc.main()
+        return did
+
+    return go
+
+
+@pytest.mark.parametrize("switch", [None, "", "false", "1"])
+def test_nothing_is_asked_for_or_written_unless_it_is_switched_on(night, switch):
+    assert night(switch) == []
+
+
+def test_switched_on_the_night_runs(night):
+    assert night("true") == ["settings read", "run started", "names asked for", "contracts read", "success"]

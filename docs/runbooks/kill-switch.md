@@ -123,6 +123,7 @@ Checked on 25 December 2026 with `gh variable list` (names only; no value was re
 | `ENABLE_INDICATOR_READ` | Off: indicators.yml writes the read only while it is `true` |
 | `ENABLE_FEEDBACK_DIGEST` | Off: feedback-digest.yml runs on schedule only while it is `true` |
 | `PRICE_CROSS_CHECK` | Off: price-cross-check.yml runs only while it is `on` or `counts` |
+| `ENABLE_SMALL_CONTRACTS` | Off: nightly-maintenance.yml reads the contracts small companies won only while it is `true`. Rows already kept stay, and no screen shows them while `SMALL_CONTRACTS_CHECKED` is false |
 | `DELIVERY_RECOVERY` | Off: the workflows pass `off`, and delivery-watch.yml's recovery job runs only while it is `on` |
 | `ENABLE_READER_GUIDE`, `ENABLE_SCHEDULED_UPDATES`, `ENABLE_DELIVERY_CANARY`, `ENABLE_GOAL_STANDING` | Off: the workflows pass `false` |
 | `ENABLE_NEWS_TAG_SNAPSHOT` | Off: daily-news.yml and nightly-maintenance.yml pass it through, and `workers/intelligence_worker/main.py` keeps the snapshot only while it is `true` |

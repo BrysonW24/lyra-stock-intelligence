@@ -16,6 +16,9 @@ Small Caps page repeats (src/lib/small-contracts.ts).
 - The rows go in gov_awards under a kind of their own, so the messages, the Track Record and the crossover job, which
   read the other kinds, do not change because more is read.
 
+Off unless ENABLE_SMALL_CONTRACTS is 'true': nothing is asked for and nothing is written. Turning it on shows nothing by
+itself. The rows stay off every screen until SMALL_CONTRACTS_CHECKED (src/lib/small-contracts.ts) is turned on too.
+
 Run: python -m workers.small_contracts.main   (.github/workflows/nightly-maintenance.yml)
 """
 from __future__ import annotations
@@ -79,6 +82,10 @@ STEREOTAXIS STEWARDS STRATEGY SYNAPTICS SYNOPSYS TAPESTRY TIDEWATER TRANSOCEAN U
 WOODWARD
 """.split())
 EMPTY_WORDS = re.compile(r"^(see (the )?(statement of work|sow|attached)|express report\b)", re.IGNORECASE)
+
+
+def switched_on() -> bool:
+    return os.environ.get("ENABLE_SMALL_CONTRACTS", "").strip().lower() == "true"
 
 
 def weeks(today: date) -> list[tuple[date, date]]:
@@ -301,6 +308,9 @@ def went_wrong(counts: dict[str, Any]) -> bool:
 
 
 def main() -> None:
+    if not switched_on():
+        print("Small companies' contracts are off (ENABLE_SMALL_CONTRACTS), so nothing was read.")
+        return
     repo = SupabaseRepository(load_settings())
     if not repo.enabled:
         LOGGER.info("Supabase not configured - nothing to store")
