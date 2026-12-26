@@ -1,7 +1,7 @@
 {
-  "title": "Ask about this, on every stock",
+  "title": "Ask about this, on every stock Lyra scans",
   "highlights": [
-    "Every stock Lyra scans now has Ask about this on its page. When there are no recent results or reasons to ask about, it asks what Lyra has on record."
+    "Every stock Lyra scans now has Ask about this on its page."
   ],
   "bump": "patch"
 }

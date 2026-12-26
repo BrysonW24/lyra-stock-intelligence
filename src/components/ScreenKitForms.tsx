@@ -300,6 +300,8 @@ export function TextField({
     | 'aria-controls'
     | 'aria-activedescendant'
     | 'aria-autocomplete'
+    /** The whole spoken name, where the label on the page leaves out what the row above it says ("Shares", "Shares of NVDA"). */
+    | 'aria-label'
   >;
   /** A control inside the box on the right, such as "Show". */
   suffix?: ReactNode;
