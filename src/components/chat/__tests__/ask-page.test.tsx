@@ -168,7 +168,7 @@ describe('the questions to start from', () => {
     status = () => new Promise((done) => { known = () => done(Response.json({ freeAvailable: true, authenticated: false })); });
     render(<AskPage />);
     await act(async () => {});
-    expect(offered()).toEqual(['', '', '', '', '']);
+    expect(offered()).toEqual(Array(5).fill('Loading a question'));
     await act(async () => known());
     expect(offered()[4]).toBe('What does RSI mean?');
   });
@@ -389,7 +389,8 @@ describe('who may see a kept chat', () => {
     seen.push(document.body.textContent ?? '');
     await starters();
     watch.disconnect();
-    expect(seen.join()).not.toMatch(/QZXW|my portfolio\?/);
+    // The question the first reader asked, not "How does the economy affect my portfolio?", which the page offers everyone.
+    expect(seen.join()).not.toMatch(/QZXW|How is my portfolio\?/);
     expect(keptChat()).toBeNull();
     type('What is RSI?');
     await waitFor(() => expect(sent).toHaveLength(2));
@@ -499,8 +500,9 @@ describe('with a phone\'s keyboard up', () => {
       await act(async () => {
         view.height = window.innerHeight - px;
         view.dispatchEvent(new Event('resize'));
-        await new Promise((done) => requestAnimationFrame(done));
       });
+      // The page looks once more on the next frame, so that frame is over before the answer is moved again.
+      await act(async () => { await new Promise((done) => requestAnimationFrame(done)); });
     };
     place();
     act(() => box().focus());
