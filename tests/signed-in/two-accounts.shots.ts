@@ -225,6 +225,8 @@ test.describe('a sign-in that comes back after Sign out', () => {
   });
 
   test('signing in again works as usual', async ({ page }) => {
+    // As above: the welcome page can still be finishing, and would clear a sign-in made under it.
+    await page.goto('about:blank');
     await signIn(page, FIRST, 'another-session');
     await page.goto('/portfolio');
     await expect(portfolio(page)).toBeVisible();
