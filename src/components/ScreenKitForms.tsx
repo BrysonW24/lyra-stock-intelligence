@@ -960,13 +960,14 @@ export function ChipLinks({ title, items }: { title: string; items: { label: str
 
 /**
  * Pills that show settings, all on and not a choice, as the Notifications render draws the move sizes
- * ("5%", "10%", "20%"): the look of a chosen chip, but plain text, so nothing offers a tap.
+ * ("5%", "10%", "20%"): the look of a chosen chip, but plain text, so nothing offers a tap. Under 360px
+ * they are 8px narrower, so four stay on one line.
  */
 export function StaticChips({ items, label }: { items: string[]; label: string }) {
   return (
     <ul aria-label={label} className="flex flex-wrap gap-[8px]">
       {items.map((item) => (
-        <li key={item} className={`inline-flex min-h-11 items-center rounded-full px-[16px] text-sub ${kitChipOnClass}`}>
+        <li key={item} className={`inline-flex min-h-11 items-center rounded-full px-[16px] text-sub max-[359px]:px-[12px] ${kitChipOnClass}`}>
           {item}
         </li>
       ))}

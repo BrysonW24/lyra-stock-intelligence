@@ -59,15 +59,15 @@ describe('a tap writes only what it says', () => {
     expect(alertsChoicePatch('on', { mode: 'quiet', modeChosen: true })).toEqual({ mode: 'quiet', quietHoursEnabled: false });
     expect(alertsChoicePatch('quiet-hours', { mode: 'quiet', modeChosen: true })).toEqual({ mode: 'quiet', quietHoursEnabled: true });
     expect(alertsChoicePatch('on', { mode: 'live', modeChosen: true })).toEqual({ mode: 'live', quietHoursEnabled: false });
-    expect(accountAlertsPatch('on', { alertMode: 'quiet' })).toEqual({ alertMode: 'quiet', muteAll: false, quietHoursEnabled: false });
-    expect(accountAlertsPatch('quiet-hours', { alertMode: 'live' })).toEqual({ alertMode: 'live', muteAll: false, quietHoursEnabled: true });
+    // On Notifications, On leaves the saved quiet hours alone: they are said and set on their own line.
+    expect(accountAlertsPatch('on', { alertMode: 'quiet' })).toEqual({ alertMode: 'quiet', muteAll: false });
   });
 
   it('either one unmutes, and Custom becomes Live, which it always sent the same as', () => {
     expect(alertsChoicePatch('quiet-hours', { mode: 'muted', modeChosen: true })).toEqual({ mode: 'live', quietHoursEnabled: true });
     expect(alertsChoicePatch('on', { mode: 'custom', modeChosen: true })).toEqual({ mode: 'live', quietHoursEnabled: false });
-    expect(accountAlertsPatch('on', { alertMode: 'muted' })).toEqual({ alertMode: 'live', muteAll: false, quietHoursEnabled: false });
-    expect(accountAlertsPatch('quiet-hours', { alertMode: 'custom' })).toEqual({ alertMode: 'live', muteAll: false, quietHoursEnabled: true });
+    expect(accountAlertsPatch('on', { alertMode: 'muted' })).toEqual({ alertMode: 'live', muteAll: false });
+    expect(accountAlertsPatch('on', { alertMode: 'custom' })).toEqual({ alertMode: 'live', muteAll: false });
   });
 
   it('a first choice is Live, even when this device still holds another account\'s Quiet', () => {
@@ -81,10 +81,8 @@ describe('a tap writes only what it says', () => {
 
   it('no tap ever names a snooze, so a running one keeps running', () => {
     const patches = [
-      ...(['on', 'quiet-hours', 'muted'] as const).flatMap((choice) => [
-        alertsChoicePatch(choice, { mode: 'live', modeChosen: true }),
-        accountAlertsPatch(choice, { alertMode: 'live' }),
-      ]),
+      ...(['on', 'quiet-hours', 'muted'] as const).map((choice) => alertsChoicePatch(choice, { mode: 'live', modeChosen: true })),
+      ...(['on', 'muted'] as const).map((choice) => accountAlertsPatch(choice, { alertMode: 'live' })),
       onlyImportantPatch(true),
       onlyImportantPatch(false),
     ];
@@ -146,5 +144,8 @@ describe('what is sent stays the same (the router)', () => {
     // A strong setup, portfolio risk and the digest; not a weaker setup, a price move or a theme.
     expect(sent(after).map((decision) => decision.deliver)).toEqual([true, false, true, false, false, false, true]);
     expect(sent(after)).toEqual(sent(before));
+    // At night too: a tap on On no longer ends the quiet hours the reader saved.
+    expect(after.quietHoursEnabled).toBe(true);
+    expect(sent(after, night)).toEqual(sent(before, night));
   });
 });
