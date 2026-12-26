@@ -1,6 +1,7 @@
 /**
  * The morning read in full, as drawn in telegram-reads-full.html: the markets first, then the reader's own
- * names, the setups, what is coming up and the news. Composed by code from what Lyra stores. No model
+ * names, the setups, what is coming up and the news. Each part gives the few lines that matter most, and the
+ * full read has the rest. Composed by code from what Lyra stores. No model
  * writes any of it, and a figure that was not read is left out or said to be missing.
  *
  * A long morning is sent as two messages or more. A break falls between sections, and "Your names" opens
@@ -15,10 +16,11 @@ import { escapeHtml as esc, visibleText } from '@/lib/notifications/telegram-tem
 import { SYDNEY } from '@/lib/notifications/briefing-mode';
 import { SCORE_FROM_HOURLY } from '@/lib/score-words';
 import { tradeCurrency } from '@/lib/symbols';
-import { dayChangeSince, type InstrumentMove, type TechPulse, type WorldSnapshot } from '@/lib/world/compute';
+import { shortName } from '@/lib/market/cap-movers';
+import { dayChangeSince, type InstrumentMove, type MoveFlag, type TechPulse, type WorldSnapshot } from '@/lib/world/compute';
 import type { WorldRegion } from '@/lib/world/instruments';
 import { fiveSessionsTo, pulseDays, pulseMoves } from '@/lib/world/pulse-days';
-import { formatChange as signedChange, formatLevel, byTime, notableHtml, regionParts, sessionLabel as withComma, unfinishedWords } from '@/lib/world/text';
+import { formatChange as signedChange, formatLevel, byTime, flagWords, regionParts, sessionLabel as withComma, unfinishedWords } from '@/lib/world/text';
 import { addDays, articles, companyReports, day, dollars, finite, https, inPast, link, nameDays, stamp, valid, type CalendarItem, type Inputs, type NameDay } from './briefing-edition';
 import { bellRung, forReader } from './daily-read';
 import { pulse, pulseSentence } from './pulse';
@@ -56,6 +58,14 @@ export const formatChange = (...move: Parameters<typeof signedChange>) => signed
 /** 'Fri 18 Dec', as the drawing writes a day. */
 export const dayLabel = (session: string | null) => withComma(session).replace(',', '');
 export const arrow = (n: number | null) => (n === null || Math.abs(n) < 0.05 ? '➖' : n > 0 ? '🔺' : '🔻');
+/** The same three in this read: a dot in the colour of the move, which a red triangle on a rise is not. */
+const mark = (n: number | null) => (n === null || Math.abs(n) < 0.05 ? '➖' : n > 0 ? '🟢' : '🔴');
+/** "Arista, Nebius, Broadcom and 2 others". */
+const some = (names: string[], most: number) => {
+  const left = names.length - most;
+  const shown = left > 0 ? [names.slice(0, most).join(', '), `${left} ${left === 1 ? 'other' : 'others'}`] : names.length > 1 ? [names.slice(0, -1).join(', '), names.at(-1)] : names;
+  return shown.join(' and ');
+};
 export const dots = (parts: Array<string | null | undefined | false>) => parts.filter(Boolean).join(' · ');
 const rows = <T>(items: T[], size: number) => Array.from({ length: Math.ceil(items.length / size) }, (_, i) => items.slice(i * size, (i + 1) * size));
 /** "AI software", "chip equipment": lower case, but for a word that is all capitals. */
@@ -114,33 +124,54 @@ export function mostSession(moves: ReadonlyArray<{ session: string | null }>): s
   return [...count].sort(([a, n], [b, k]) => k - n || b.localeCompare(a))[0]?.[0] ?? null;
 }
 
+/** A region is told by the first three of its main markets that were read, so the same ones show every day. The others are on the full read. */
+const MARKETS = 3;
+
 function region(world: WorldSnapshot, { region: id, emoji, name, lead }: Place): Section | null {
   const on = world.moves.filter((m) => m.region === id && m.change1d !== null);
-  const board = on.filter((m) => !m.themeOnly);
-  // The day most of its exchanges last traded, so that a market shut for a holiday carries its own date.
-  const session = mostSession(board.filter((m) => m.kind === 'index'));
+  const main = lead.flatMap((symbol) => on.find((m) => m.symbol === symbol) ?? []).slice(0, MARKETS);
+  // The day most of them last traded, so that a market shut for a holiday carries its own date.
+  const session = mostSession(main);
   if (!session) return null;
-  const trading = board.some((m) => m.kind === 'index' && m.trading);
-  const place = (m: InstrumentMove) => (lead.includes(m.symbol) ? lead.indexOf(m.symbol) : lead.length);
-  const indices = board.filter((m) => (m.kind === 'index' || m.kind === 'fund') && !m.smallCap).sort((a, b) => place(a) - place(b));
-  const first = indices.filter((m) => lead.includes(m.symbol));
-  const others = indices.filter((m) => !lead.includes(m.symbol));
-  const small = board.filter((m) => m.smallCap);
-  const { futures } = regionParts({ region: id, label: name, session, trading, moves: board });
-  // The scan covers US shares under its own heading. A region without one names its largest technology moves here.
-  const tech = id === 'us' ? [] : board.filter((m) => m.kind === 'stock').sort((a, b) => Math.abs(b.change1d!) - Math.abs(a.change1d!)).slice(0, TECH_NAMES);
+  const trading = main.some((m) => m.trading);
+  const { futures } = regionParts({ region: id, label: name, session, trading, moves: on.filter((m) => !m.themeOnly) });
   const centres = on.filter((m) => DATA_CENTRES.includes(m.symbol));
+  const far = id === 'europe' || id === 'asia';
   return {
     head: `${emoji} ${bold(name)} - ${esc(dayLabel(session))}${trading ? ', trading now' : ' close'}`,
     lines: [
-      dots(first.map((m) => gauge(m, session))),
-      small.map((m) => `Small caps: ${gauge(m, session)}${m.change5d !== null ? `, 5 sessions ${formatChange(m.change5d)}` : ''}`).join('\n'),
-      dots(others.map((m) => chip(m, session))),
-      tech.length ? `Tech: ${dots(tech.map((m) => chip(m, session)))}` : '',
+      ...(far ? main.map((m) => `${mark(m.change1d)} ${chip(m, session)}`) : [dots(main.map((m) => `${mark(m.change1d)} ${gauge(m, session)}`))]),
       centres.length ? `Data centres: ${dots(centres.map((m) => chip(m, session)))}` : '',
       ...futures.map((f) => `${f.live ? 'Futures now' : `Futures, ${esc(dayLabel(f.session))}`}: ${dots(f.moves.map((m) => `${esc(m.label.replace(/ futures$/, ''))} ${formatChange(m.change1d, m.unit)}`))}`),
     ].filter(Boolean),
   };
+}
+
+/** The facts a move can carry, in the order the board weighs them (FLAG_WEIGHT in compute.ts). */
+const FACTS: MoveFlag[] = ['bear_market', 'stress', 'week_selloff', 'sharp_drop', 'correction', 'week_rally', 'sharp_rise'];
+
+/** Three facts at most, the fact first and then every name it is true of, each with the figure that earned it. */
+function worthKnowing(world: WorldSnapshot, allowed: (symbol: string) => boolean): Section | null {
+  const facts = new Map<string, { flag: MoveFlag; moves: InstrumentMove[] }>();
+  for (const move of world.notable ?? []) {
+    const flag = allowed(move.symbol) && FACTS.find((fact) => move.flags.includes(fact));
+    if (!flag) continue;
+    const words = flagWords(move, flag);
+    facts.set(words, { flag, moves: [...(facts.get(words)?.moves ?? []), move] });
+  }
+  const shown = [...facts].slice(0, 3);
+  const session = mostSession(shown.flatMap(([, { moves }]) => moves));
+  const figure = (flag: MoveFlag, m: InstrumentMove) => {
+    if (flag === 'stress') return level(m);
+    if (flag === 'bear_market' || flag === 'correction') return formatChange(m.fromHigh);
+    return formatChange(flag === 'week_selloff' || flag === 'week_rally' ? m.change5d : m.change1d, m.unit);
+  };
+  const lines = shown.map(([words, { flag, moves }]) => {
+    const names = moves.map((m) => `${label(m)} ${figure(flag, m)}${m.session !== session ? ` (${esc(dayLabel(m.session))})` : ''}`);
+    const fact = moves.length > 1 ? words.replace(/\bits\b/, 'their') : words;
+    return `• ${esc(fact.charAt(0).toUpperCase() + fact.slice(1))}: ${some(names, 4)}`;
+  });
+  return lines.length ? { head: `💡 ${bold('Worth knowing')} - ${esc(dayLabel(session))}`, lines } : null;
 }
 
 /** The gauges in the drawing's order: fear and the cost of money, currencies, then what is dug up. */
@@ -167,11 +198,13 @@ export const TECH: Record<Exclude<TechPulse['level'], 'unknown'>, [string, strin
   rally: ['🔺', 'rallying'],
 };
 
+const PULSE_MARK: Record<keyof typeof TECH, string> = { selloff: '⚠️', weak: '🔴', steady: '➖', firm: '🟢', rally: '🟢' };
+
 /** The Tech pulse part of the morning note. Exported so its words can be checked on their own. */
 export function tech(world: WorldSnapshot, allowed: (symbol: string) => boolean): Section | null {
   const read = world.techPulse;
   if (!read?.level || read.level === 'unknown') return null;
-  const [emoji, word] = TECH[read.level];
+  const [, word] = TECH[read.level];
   // The day, or days, the five sessions end on, from the names the pulse counts. Where those days differ, each
   // fall and gain says its own; on one day they take the sentence's.
   const counted = pulseMoves(world);
@@ -181,11 +214,11 @@ export function tech(world: WorldSnapshot, allowed: (symbol: string) => boolean)
   const falls = week(read.worst, false);
   const gains = week(read.best, true);
   return {
-    head: `${emoji} ${bold(`Tech pulse: ${word}`)}`,
+    head: `${PULSE_MARK[read.level]} ${bold(`Tech pulse: ${word}`)}`,
     lines: [
       `${read.down5d} of ${read.count} tech names and gauges are down over ${over} (average ${formatChange(read.avg5d)}).`,
-      falls && `🔻 Biggest falls: ${falls}`,
-      gains && `🔺 Biggest gains: ${gains}`,
+      falls && `🔴 Biggest falls: ${falls}`,
+      gains && `🟢 Biggest gains: ${gains}`,
     ].filter(Boolean),
   };
 }
@@ -209,7 +242,7 @@ function caps(input: Inputs, ms: number, head: string, moves: CapMove[] | null |
       const news = m.news && inPast(m.news.at, ms, day) && !detectInjectionAttempt(m.news.text) ? m.news : null;
       const url = news?.url ? https(news.url) : null;
       const told = news ? `: ${url ? link(url.href, news.text) : esc(news.text)} - ${esc(news.source.slice(0, 48))}` : '';
-      return `${arrow(m.changePct)} ${bold(m.name.slice(0, 40))} (${esc(m.symbol)}) ${formatChange(m.changePct)}${m.trading ? ' so far' : ''}${m.session !== session ? ` (${esc(dayLabel(m.session))})` : ''}${told}`;
+      return `${mark(m.changePct)} ${bold(m.name.slice(0, 40))} (${esc(m.symbol)}) ${formatChange(m.changePct)}${m.trading ? ' so far' : ''}${m.session !== session ? ` (${esc(dayLabel(m.session))})` : ''}${told}`;
     }),
     // The story beside a move is told here, so the news below does not tell it again.
     keys: shown.flatMap((m) => {
@@ -389,8 +422,8 @@ function split(section: Section, room: number): Section[] {
   return pieces;
 }
 /** The sections as messages: the title and the opening words on the first, the link and the footer on the last. */
-/** " · score 71", as scored(), standing() and the setup rows print it. Every one is the hourly scan's. */
-const SCORED = / · score \d/;
+/** " · score 71", as scored() and standing() print it, and a setup's own line, "Score 38 to 70". Every one is the hourly scan's. */
+const SCORED = /(?: · s|\nS)core \d/;
 
 export function inMessages(name: string, emoji: string, date: string, intro: string, parts: Section[][], app: string): MorningNote {
   const messages = pack(parts, intro);
@@ -425,10 +458,9 @@ export function composeMorning(date: string, ms: number, raw: MorningInputs, app
     all.length >= 5 && session
       ? {
           head: `📊 ${bold(`Lyra's ${all.length} names`)} - ${esc(dayLabel(session))} session`,
-          lines: [`${up.length} up · ${down.length} down · median ${formatChange(mid)}`, up.length ? `🚀 Led: ${movers(up.slice(0, 3))}` : '', down.length ? `🔻 Fell most: ${movers(down.slice(-3).reverse())}` : ''].filter(Boolean),
+          lines: [`${up.length} up · ${down.length} down · median ${formatChange(mid)}`, up.length ? `🚀 Led: ${movers(up.slice(0, 3))}` : '', down.length ? `🔴 Fell most: ${movers(down.slice(-3).reverse())}` : ''].filter(Boolean),
         }
       : null;
-  const noted = world ? notableHtml({ ...world, notable: (world.notable ?? []).filter((m) => allowed(m.symbol)) }) : '';
   const [us, ...rest] = world ? REGIONS.map((r) => region(world, r)) : [];
   const markets: Array<Section | null | undefined> = [
     world && tech(world, allowed),
@@ -439,7 +471,7 @@ export function composeMorning(date: string, ms: number, raw: MorningInputs, app
     caps(input, ms, `🏢 ${bold('Large companies on the move')}`, input.largeCaps),
     ...rest,
     world && macro(world, ms),
-    noted ? { head: `💡 ${noted.split('\n')[0]}`, lines: noted.split('\n').slice(1) } : null,
+    world && worthKnowing(world, allowed),
   ];
 
   // --- The reader's own names ---
@@ -451,17 +483,21 @@ export function composeMorning(date: string, ms: number, raw: MorningInputs, app
   const gained = (d: NameDay) => (d.score !== null && d.priorScore !== null ? d.score - d.priorScore : 0);
   const setups = [...days.values()].filter((d) => allowed(d.symbol));
   const is = (status: string | undefined) => Boolean(status && status in SETUP);
-  const strong = setups.filter((d) => d.status === 'strong_setup').sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
-  const fresh = strong.filter((d) => d.priorStatus !== undefined && d.priorStatus !== 'strong_setup');
-  const watch = setups.filter((d) => d.status === 'watchlist_setup');
-  const firming = setups.filter((d) => is(d.status) && gained(d) >= 5 && !fresh.includes(d)).sort((a, b) => gained(b) - gained(a)).slice(0, 5);
-  const fading = setups.filter((d) => is(d.priorStatus) && gained(d) <= -5).sort((a, b) => gained(a) - gained(b)).slice(0, 5);
-  const gone = setups.filter((d) => is(d.priorStatus) && !is(d.status)).length;
+  const byRise = (a: NameDay, b: NameDay) => gained(b) - gained(a);
+  const fresh = setups.filter((d) => d.status === 'strong_setup' && d.priorStatus !== undefined && d.priorStatus !== 'strong_setup').sort(byRise);
+  const firming = setups.filter((d) => is(d.status) && gained(d) >= 5 && !fresh.includes(d)).sort(byRise);
+  const turning = [...fresh, ...firming].slice(0, 3);
+  // A setup whose score fell by five points or more, or by enough that it is no longer one.
+  const losing = setups.filter((d) => is(d.priorStatus) && (gained(d) <= -5 || (gained(d) < 0 && !is(d.status)))).sort((a, b) => gained(a) - gained(b));
+  const compared = setups.some((d) => d.priorStatus !== undefined);
   // A setup is told at the scan's own close, which its score was worked from.
-  const at = (d: NameDay) => dots([d.close !== null && price(d.symbol, d.close), d.change !== null && formatChange(d.change)]);
-  const row = (emoji: string, word: string, d: NameDay) => {
-    const about = companies.get(d.symbol);
-    return dots([`${emoji} ${word}: ${about?.company_name ? `${bold(about.company_name.slice(0, 40))} (${esc(d.symbol)})` : bold(d.symbol)}`, at(d), industryWords(about?.industry), d.score !== null && `score ${d.priorScore !== null && Math.round(d.priorScore) !== Math.round(d.score) ? `${Math.round(d.priorScore)} to ` : ''}${Math.round(d.score)}`]);
+  const row = (d: NameDay) => {
+    const company = companies.get(d.symbol)?.company_name;
+    const from = d.priorScore !== null && Math.round(d.priorScore) !== Math.round(d.score ?? d.priorScore) ? `${Math.round(d.priorScore)} to ` : '';
+    return [
+      `${mark(d.change)} ${dots([company ? `${bold(company.slice(0, 40))} (${esc(d.symbol)})` : bold(d.symbol), d.close !== null && price(d.symbol, d.close), d.change !== null && formatChange(d.change)])}`,
+      d.score !== null && `Score ${from}${Math.round(d.score)}`,
+    ].filter(Boolean).join('\n');
   };
 
   const told = new Set(markets.flatMap((s) => (s && s.keys) || []));
@@ -477,18 +513,17 @@ export function composeMorning(date: string, ms: number, raw: MorningInputs, app
   const contracts = (input.govContracts?.items ?? []).filter((g) => https(g.url) && g.amountUsd > 0 && g.date <= date && !input.previous.has(`gov/${g.id}`));
 
   const yours: Array<Section | null> = [
-    held.length ? { head: `💼 ${bold('Your names')}${day1(heldDay)}`, lines: held.map((n) => `${arrow(n.change)} ${dots([titled(n), industryWords(n.industry)])}\n${dots([priced(n, heldDay), n.week !== null && `5 sessions ${formatChange(n.week)}`, scored(n)])}`) } : null,
-    watched.length ? { head: `👀 ${bold('Names you watch')}${day1(watchedDay)}`, lines: watched.map((n) => `${arrow(n.change)} ${dots([titled(n), industryWords(n.industry)])}\n${dots([priced(n, watchedDay), againstLevel(n), scored(n)])}`) } : null,
+    held.length ? { head: `💼 ${bold('Your names')}${day1(heldDay)}`, lines: held.map((n) => `${mark(n.change)} ${dots([titled(n), industryWords(n.industry)])}\n${dots([priced(n, heldDay), n.week !== null && `5 sessions ${formatChange(n.week)}`, scored(n)])}`) } : null,
+    watched.length ? { head: `👀 ${bold('Names you watch')}${day1(watchedDay)}`, lines: watched.map((n) => `${mark(n.change)} ${dots([titled(n), industryWords(n.industry)])}\n${dots([priced(n, watchedDay), againstLevel(n), scored(n)])}`) } : null,
     setups.length && session
       ? {
-          head: `🎯 ${bold('Setups at the close')} - ${setups.length} names scanned, ${esc(dayLabel(session))}`,
+          head: `🎯 ${bold('Setups turning up')} - ${esc(dayLabel(session))} close`,
           lines: [
-            `${strong.length} strong · ${watch.length} on watch`,
-            ...fresh.slice(0, 5).map((d) => row('⬆️', 'New strong', d)),
-            ...firming.map((d) => row('📈', 'Firming', d)),
-            ...fading.map((d) => row('📉', 'Fading', d)),
-            ...(gone ? [`❌ No longer a setup: ${gone} ${gone === 1 ? 'name' : 'names'}`] : []),
+            ...turning.map(row),
+            ...(turning.length ? [] : [compared ? 'No setup rose by 5 points or more.' : 'The scan before this one could not be read, so what changed is not shown.']),
+            ...(losing.length ? [`Losing strength: ${some(losing.map((d) => esc(shortName(companies.get(d.symbol)?.company_name ?? '') || d.symbol)), 3)}`] : []),
             'A strong setup is a beaten-down name starting to turn, not a forecast.',
+            link(`${app}/radar`, `See all ${setups.length} names`),
           ],
         }
       : null,
