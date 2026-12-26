@@ -16,6 +16,7 @@ import io
 import json
 import math
 import os
+import re
 import sys
 import time
 import urllib.request
@@ -118,10 +119,16 @@ def fact_lines(symbol: str, facts: dict[str, Any], as_of: str) -> list[str]:
     return lines
 
 
-def tag_lines(symbol: str, facts: dict[str, Any], as_of: str) -> list[str]:
-    """Every US-dollar item the company reports, with its newest amount: what a list of names chosen here could miss."""
+#: The items companies name differently: what they owe and hold, and their profit before interest and tax.
+OFTEN_RENAMED = re.compile(r"Cash|Debt|Borrow|Notes|Lease|CommercialPaper|Minority|Noncontrolling|OperatingIncome|BeforeIncomeTax|Interest|Impairment")
+
+
+def tag_lines(symbol: str, facts: dict[str, Any], as_of: str, only: re.Pattern[str] | None = None) -> list[str]:
+    """The US-dollar items the company reports, with the newest amount of each: what a list of names chosen here could miss."""
     lines = []
     for tag, node in sorted(facts.get("us-gaap", {}).items()):
+        if only and not only.search(tag):
+            continue
         reports = newest_reports(node.get("units", {}).get("USD", []), as_of)
         if reports:
             newest = max(reports, key=lambda row: (row["end"], row.get("start") or ""))
@@ -197,8 +204,7 @@ def main() -> int:
             facts = json.loads(get(FACTS_URL.format(cik=cik)))
             print("|".join(["COMPANY", symbol, str(cik), str(facts.get("entityName", "")), str(filer.get("sic", "")), str(filer.get("sicDescription", "")), str(filer.get("fiscalYearEnd", ""))]))
             print("\n".join(fact_lines(symbol, facts["facts"], as_of)))
-            if symbol == SUBJECT:
-                print("\n".join(tag_lines(symbol, facts["facts"], as_of)))
+            print("\n".join(tag_lines(symbol, facts["facts"], as_of, None if symbol == SUBJECT else OFTEN_RENAMED)))
         except Exception as exc:  # noqa: BLE001 - one company that cannot be read is named, and the rest are still read
             trouble.append(f"{symbol} accounts: {type(exc).__name__}")
 
