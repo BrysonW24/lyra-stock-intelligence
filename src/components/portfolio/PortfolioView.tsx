@@ -662,6 +662,8 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
       company: companies.get(symbol),
       price: holding && !holding.retired && isPriced(holding) ? formatSharePrice(holding.currentPrice, currencyOf(holding)) : null,
       move: holding && move !== null ? placed(holding, move) : null,
+      // The demo's prices are made up, so they are given no source.
+      held: data.mode === 'demo' ? null : holding,
     };
   }
   /** What the opened page says about one holding, worked out here from the same figures as its row. */

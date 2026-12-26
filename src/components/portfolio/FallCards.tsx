@@ -23,6 +23,7 @@ import { dayInWords } from '@/lib/local-day';
 import { whyWords } from '@/lib/portfolio-first-card';
 import { namesBySize, type ClosesBySymbol } from '@/lib/portfolio-lines';
 import { ADD_PURCHASE_DATE_HREF } from '@/lib/portfolio-totals';
+import { heldPriceWords } from '@/lib/mark-price';
 import { holdingsKey } from '@/lib/request-holding-actions';
 import { requestHoldingCloses } from '@/lib/request-holding-closes';
 import { requestPortfolioFrame } from '@/lib/request-portfolio-frame';
@@ -48,6 +49,8 @@ export interface NameNow {
   company?: string;
   price: string | null;
   move: { text: string; tone: 'up' | 'down' | 'flat' } | null;
+  /** The holding `price` is of, to say where it is from and its close. Left out for a made-up price, which has neither. */
+  held?: PortfolioHolding | null;
 }
 const MOVE = { up: 'text-positive', down: 'text-negative-soft', flat: 'text-ink-2' } as const;
 
@@ -277,7 +280,7 @@ export const fallKey = (symbol: string) => `${FALL}${symbol}`;
 export const fallSymbol = (key: string | null) => (key?.startsWith(FALL) ? key.slice(FALL.length) : null);
 
 /** One name below its own peak: the card and its rows, for Portfolio's opened name and the stock page of a name you hold. */
-export function NameFallCard({ symbol, currency, account, reason }: { symbol: string; currency: string; account: boolean; reason?: string }) {
+export function NameFallCard({ symbol, currency, account, reason, priceFrom }: { symbol: string; currency: string; account: boolean; reason?: string; /** Where the price in the heading is from, said while the past closes are read and when they could not be. */ priceFrom?: string | null }) {
   const { closes, again } = useCloses(symbol);
   const { limit } = useFallLimit(account);
   const [span, setSpan] = useState<FallSpan>('1Y');
@@ -303,7 +306,7 @@ export function NameFallCard({ symbol, currency, account, reason }: { symbol: st
           {reason ? <OpeningRow name="Why you own it" second="Your note" chevron="right"><p className="whitespace-pre-line break-words text-sub text-ink">{reason}</p></OpeningRow> : null}
         </ul>
       ) : null}
-      {name ? <SourceLine source={sourceOf(closes)} href={howItWorks('watchlistPortfolio')} /> : null}
+      {name ? <SourceLine source={sourceOf(closes)} href={howItWorks('watchlistPortfolio')} /> : priceFrom ? <SourceLine source={priceFrom} href={howItWorks('watchlistPortfolio')} /> : null}
     </div>
   );
 }
@@ -330,7 +333,7 @@ export function NameFallPage({ symbol, now, currency, account, reason, onBack }:
           </p>
         </div>
       </div>
-      <NameFallCard symbol={symbol} currency={currency} account={account} reason={reason} />
+      <NameFallCard symbol={symbol} currency={currency} account={account} reason={reason} priceFrom={now.price && now.held ? heldPriceWords([now.held]) : null} />
     </div>
   );
 }
