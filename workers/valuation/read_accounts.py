@@ -2,8 +2,8 @@
 from closes, and the US Treasury's 10 year yield. It stores nothing, touches no database and needs no key.
 
 Runs on GitHub only (.github/workflows/valuation-read.yml, on its own branch). Every line it prints is public: SEC
-filings, a published yield, one closing price a company. The lines are copied into content/valuation/ by
-`workers/valuation/keep_accounts.py`, and the workbook is built from that file, so anyone can build it again.
+filings, a published yield, one closing price a company. scripts/valuation/keep-facts.mjs keeps the lines the workbook
+uses in lyra-modelling/valuation/, and the workbook is built from that file, so anyone can build it again.
 
 Nothing filed after VALUATION_DATE is printed. Where a period was reported more than once by then, the newest report wins.
 
@@ -33,7 +33,7 @@ FILER_URL = "https://data.sec.gov/submissions/CIK{cik:010d}.json"
 DEFAULT_UA = "Lyra research audit (contact: research@vivacityai.com.au)"
 SPACING_SECONDS = 1.0
 FIRST_YEAR_END = "2020-11-30"
-FIRST_PART_YEAR = "2025-01-01"
+FIRST_PART_YEAR = "2024-01-01"
 MARKET = "^GSPC"
 
 FLOWS = (
@@ -55,12 +55,14 @@ FLOWS = (
 )
 BALANCES = (
     "CashAndCashEquivalentsAtCarryingValue", "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents", "RestrictedCashAndCashEquivalentsAtCarryingValue", "RestrictedCashCurrent",
-    "ShortTermInvestments", "MarketableSecuritiesCurrent", "AvailableForSaleSecuritiesDebtSecuritiesCurrent",
+    "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalentsIncludingDisposalGroupAndDiscontinuedOperations",
+    "DebtSecuritiesHeldToMaturityAmortizedCostAfterAllowanceForCreditLossCurrent", "ShortTermInvestments", "MarketableSecuritiesCurrent", "AvailableForSaleSecuritiesDebtSecuritiesCurrent",
     "LongTermDebtNoncurrent", "LongTermDebtCurrent", "LongTermDebt", "DebtCurrent", "ShortTermBorrowings", "CommercialPaper", "DebtInstrumentCarryingAmount",
     "LongTermDebtAndCapitalLeaseObligations", "LongTermDebtAndCapitalLeaseObligationsCurrent", "LongTermDebtAndCapitalLeaseObligationsIncludingCurrentMaturities",
     "OperatingLeaseLiability", "OperatingLeaseLiabilityCurrent", "OperatingLeaseLiabilityNoncurrent", "FinanceLeaseLiability", "FinanceLeaseLiabilityCurrent", "FinanceLeaseLiabilityNoncurrent",
     "PreferredStockValue", "PreferredStockValueOutstanding", "TemporaryEquityCarryingAmountAttributableToParent", "MinorityInterest", "RedeemableNoncontrollingInterestEquityCarryingAmount",
     "PensionAndOtherPostretirementDefinedBenefitPlansLiabilitiesNoncurrent", "DefinedBenefitPensionPlanLiabilitiesNoncurrent",
+    "DefinedBenefitPlanAmountsRecognizedInBalanceSheet", "BusinessCombinationContingentConsiderationLiability",
     "AssetsCurrent", "LiabilitiesCurrent", "Assets", "Liabilities", "StockholdersEquity",
     "AccountsReceivableNetCurrent", "ReceivablesNetCurrent", "InventoryNet", "AccountsPayableCurrent", "ContractWithCustomerLiabilityCurrent",
 )

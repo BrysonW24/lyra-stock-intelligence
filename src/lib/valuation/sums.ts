@@ -40,6 +40,33 @@ function from<K extends string>(inputs: Record<K, Known>, work: (known: Record<K
   return work(inputs as Record<K, number>);
 }
 
+// --- from the accounts --------------------------------------------------------------------------
+
+/** The last twelve months: the last whole year, plus this year so far, less the same part of the year before. */
+export function lastTwelveMonths(year: Known, soFar: Known, sameLastYear: Known): Sum {
+  return from({ year, soFar, sameLastYear }, (known) => answer(known.year + known.soFar - known.sameLastYear));
+}
+
+/** Operating profit before the wear on what the company owns: roughly the cash its trading brings in. */
+export function ebitda(operatingProfit: Known, depreciation: Known): Sum {
+  return from({ operatingProfit, depreciation }, (known) => answer(known.operatingProfit + known.depreciation));
+}
+
+/** How far a figure moved from the one before, as a fraction. A move from a loss, or from nothing, means nothing. */
+export function change(before: Known, now: Known): Sum {
+  return from({ before, now }, (known) => (known.before <= 0 ? none('not_positive') : answer(known.now / known.before - 1)));
+}
+
+/** One figure as a part of another, as a fraction: a margin, or spending beside sales. */
+export function partOf(figure: Known, whole: Known): Sum {
+  return from({ figure, whole }, (known) => (known.whole <= 0 ? none('not_positive') : answer(known.figure / known.whole)));
+}
+
+/** Money tied up in trading: what customers owe and what is in stock, less what suppliers are owed and what customers paid ahead. */
+export function workingCapital(held: { receivables: Known; stock: Known; owedToSuppliers: Known; paidAhead: Known }): Sum {
+  return from(held, (known) => answer(known.receivables + known.stock - known.owedToSuppliers - known.paidAhead));
+}
+
 // --- from the whole company to one share ---------------------------------------------------------
 
 /** What is owed ahead of the shareholders, less cash. Leases, preferred shares and minorities count as owed. */
