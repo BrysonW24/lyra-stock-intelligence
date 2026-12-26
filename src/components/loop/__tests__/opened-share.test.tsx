@@ -109,6 +109,8 @@ describe('opened on one share', () => {
       got.data = { ...got.data, signals };
       await open('NVDA');
       expect(words(card())).toContain(`You can't try this one with pretend money yet, because ${because}.`);
+      // It is a fact about the share, so it is in the share's own card and not loose between two.
+      expect(card()!.querySelector('[data-cannot-try]')!.closest('section')!.textContent).toContain('NVDA');
       expect(tryIt()).toBeNull();
       expect(within(card()!).getByRole('link', { name: "See today's idea" }).getAttribute('href')).toBe('/test-an-idea');
       cleanup();
@@ -120,6 +122,9 @@ describe('opened on one share', () => {
     await open('NVDA');
     expect(within(card()!).getByRole('alert').textContent).toContain('NVDA could not be read just now.');
     expect(within(card()!).getByRole('button', { name: 'Try again' })).toBeTruthy();
+    // The goal beside it can't be worked out either, so nothing is said about the rest of the page.
+    expect(words(card())).toContain("Lyra's scan did not load.");
+    expect(words(card())).not.toContain('rest of this page');
     expect(words(card())).not.toContain('no scan');
     expect(tryIt()).toBeNull();
   });
@@ -148,6 +153,38 @@ describe('opened on one share', () => {
     expect(screen.getByRole('link', { name: 'Sign in' }).getAttribute('href')).toBe('/auth/login');
     expect(got.evidence).not.toHaveBeenCalled();
     expect(got.trades).not.toHaveBeenCalled();
+  });
+});
+
+describe('what must never show on it', () => {
+  it('no button while they are trying it, and it says so', async () => {
+    const steps = [5, 20, 60].map((days, i) => ({ days, state: 'due', dueOn: ['2026-12-24', '2027-01-15', '2027-03-16'][i] }));
+    got.trades.mockResolvedValue({ state: 'ready', counts: { ahead: 0, behind: 0 }, trades: [{ id: 't', symbol: 'NVDA', countedFrom: '2026-12-17', sold: null, steps }] });
+    await open('NVDA');
+    expect(words(card())).toContain('You are trying it');
+    expect(tryIt()).toBeNull();
+    expect(words(card())).not.toContain(EVIDENCE.risk.fact);
+  });
+
+  it('a price with no day is left out, with no button', async () => {
+    got.data = { ...got.data, signals: [row({ priceDay: null, lastUpdated: null })] };
+    await open('NVDA');
+    expect(words(card())).not.toContain('US$118.40');
+    expect(words(card())).toContain("because Lyra can't tell which day its price is from");
+    expect(tryIt()).toBeNull();
+  });
+
+  it('a day still trading is never called a close', async () => {
+    got.data = { ...got.data, signals: [row({ priceFinal: false })] };
+    await open('NVDA');
+    expect(words(card())).toContain('Price: Yahoo Finance, 18 Dec');
+    expect(words(card())).not.toContain('18 Dec close');
+  });
+
+  it('links to no stock page for a name with no scan', async () => {
+    got.data = { ...got.data, signals: [] };
+    await open('ZZZQ');
+    expect([...card()!.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual(['/test-an-idea']);
   });
 });
 

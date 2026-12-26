@@ -68,8 +68,9 @@ export default async function TestAnIdeaPage({ searchParams }: { searchParams: P
   const tryingIdea = idea.state === 'idea' && trying.some((row) => row.symbol === idea.idea.symbol);
 
   // An idea can rest on insider buying alone, so its company may have no score. The button is offered only where the order can be placed.
+  const notTried = (symbol: string) => (data.unavailable ? null : whyNotTry(signalOf(symbol), symbol, now));
   const tryIt = (symbol: string) => {
-    const why = data.unavailable ? null : whyNotTry(signalOf(symbol), symbol, now);
+    const why = notTried(symbol);
     return why ? <CannotTry why={why} /> : <LoopTry symbol={symbol} />;
   };
 
@@ -84,7 +85,7 @@ export default async function TestAnIdeaPage({ searchParams }: { searchParams: P
         ) : (
           <>
             {opened ? (
-              <OpenedShareCard share={openedShare(opened, openedSignal, evidence)} trying={trying.some((row) => row.symbol === opened)} failed={Boolean(data.unavailable)} action={tryIt(opened)} />
+              <OpenedShareCard share={openedShare(opened, openedSignal, evidence)} trying={trying.some((row) => row.symbol === opened)} failed={Boolean(data.unavailable)} cannotTry={notTried(opened)} action={<LoopTry symbol={opened} />} />
             ) : (
               <LoopSteps on={[goal.state === 'standing' || goal.state === 'no_standing', idea.state === 'idea', trying.length > 0, result !== null]} />
             )}
