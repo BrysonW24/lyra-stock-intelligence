@@ -99,11 +99,12 @@ export async function loadFactsCopy(session: string, client: SupabaseLike | null
   if (!client) return 'unreadable';
   try {
     const found = (await within(limitMs, client.from(FACTS_TABLE).select('session_day, facts, facts_hash').eq('session_day', session).limit(1))) as Answer;
-    if (found.error) {
+    // An answer with no list in it (an empty reply from a gateway) says nothing about the row: only an empty list is none.
+    if (found.error || !Array.isArray(found.data)) {
       note('facts_not_read', found.error);
       return 'unreadable';
     }
-    const [row] = Array.isArray(found.data) ? (found.data as Array<{ session_day?: unknown; facts?: unknown; facts_hash?: unknown }>) : [];
+    const [row] = found.data as Array<{ session_day?: unknown; facts?: unknown; facts_hash?: unknown }>;
     if (!row) return null;
     const facts = Facts.safeParse(row.facts);
     // The row's day and hash must be the facts' own: facts are never used under another session's key.
