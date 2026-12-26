@@ -27,6 +27,7 @@ import { readDailyScores } from '@/lib/daily-scores';
 import { localDayIso } from '@/lib/local-day';
 import { isRetired } from '@/lib/retired-symbols';
 import { EODHD_ASX_SOURCE, readAsxFundamentals } from '@/lib/market/eodhd-asx';
+import { listedByNameOnly } from '@/lib/market/listed-company';
 import { lookupMarketQuote } from '@/lib/market/quote';
 import { ofListed } from '@/lib/scan-coverage';
 import { isKnown, NO_SCORE_YET } from '@/lib/score-words';
@@ -75,7 +76,7 @@ export default async function TickerMorePage({ params, searchParams }: MorePageP
 
   // A name Lyra lists but does not score: what is stored about it, and the names it does score.
   if (!signal || retired) {
-    const quote = retired ? null : await lookupMarketQuote(symbol).catch(() => null);
+    const [quote, listedName] = retired ? [null, null] : await Promise.all([lookupMarketQuote(symbol).catch(() => null), listedByNameOnly(symbol)]);
     const asxClose = quote?.valid && quote.source === EODHD_ASX_SOURCE ? quote : null;
     const basics = asxClose ? await readAsxFundamentals(asxClose.symbol) : null;
     const scored = data.latestRun?.coverage?.scored;
@@ -83,12 +84,13 @@ export default async function TickerMorePage({ params, searchParams }: MorePageP
     const names = data.signals.slice(0, 6);
     // The company's own name under the heading, as drawn; without one, the line says why so little is here.
     const known = data.tickers.find((candidate) => candidate.symbol.toUpperCase() === symbol)?.companyName ?? (quote?.valid ? quote.name : null)
-      ?? (retired || data.mode !== 'supabase' ? null : (await readDailyScores())?.find((row) => row.symbol === symbol)?.companyName ?? null);
+      ?? (retired || data.mode !== 'supabase' ? null : (await readDailyScores())?.find((row) => row.symbol === symbol)?.companyName ?? null) ?? listedName;
     const company = known && known.toUpperCase() !== symbol ? known : null;
     return (
       <AppShell data={data}>
         <div className="mx-auto max-w-2xl space-y-3 px-3 pb-28 pt-2">
           <MoreHead symbol={symbol} sub={retired ? `Lyra no longer covers ${symbol}, so nothing is stored to show.` : company ?? `Lyra does not score ${symbol}, so little is stored.`} />
+          {listedName && !asxClose ? <p className="text-sub leading-relaxed text-ink-2">Lyra does not know this company&apos;s size, industry or website.</p> : null}
           {basics ? (
             <ListCard title="The company" titleLook="label">
               {basics.sector ? <PlainRow tall name="Sector" value={basics.sector} /> : null}
