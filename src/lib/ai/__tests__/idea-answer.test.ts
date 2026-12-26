@@ -4,7 +4,7 @@ import type { DashboardData, SignalRow } from '@/types/scanner';
 const got = vi.hoisted(() => ({ evidence: vi.fn() }));
 vi.mock('@/lib/trading/practice-evidence', () => ({ readPracticeEvidence: got.evidence }));
 
-import { buyReply, newIdeaReply, notScannedReply } from '@/lib/ai/idea-answer';
+import { buyReply, newIdeaReply, nothingNewReply, notScannedReply } from '@/lib/ai/idea-answer';
 import { demoDashboardData } from '@/lib/demo-data';
 
 const row = (over: Partial<SignalRow>): SignalRow => ({
@@ -98,7 +98,8 @@ describe('a new idea', () => {
   it('has one name leading and the next two named', async () => {
     const reply = await newIdeaReply(data(four), []);
     expect(reply?.idea.symbol).toBe('NVDA');
-    expect(reply?.idea.note[0]).toBe('Also on the list: AAA, BBB and 1 more.');
+    expect(reply?.idea.others).toEqual({ symbols: ['AAA', 'BBB'], name: '3 more to watch', names: 'AAA, BBB and 1 more' });
+    expect(reply?.said).toContain('Also on the list: AAA, BBB and 1 more.');
     expect(reply?.tryStep?.label).toBe('Test NVDA with pretend money');
     expect(reply?.suggestions).toEqual(['What could go wrong with NVDA?']);
     expect(got.evidence).toHaveBeenCalledTimes(1);
@@ -114,5 +115,39 @@ describe('a new idea', () => {
   it('is nothing on the sample, or on a day with no strong setup', async () => {
     expect(await newIdeaReply(data(four, { mode: 'demo' }), [])).toBeNull();
     expect(await newIdeaReply(data([row({ status: 'watchlist_setup' })]), [])).toBeNull();
+  });
+});
+
+describe('a day with nothing new', () => {
+  const quiet = (over: Partial<SignalRow> = {}) => row({ status: 'watchlist_setup', ...over });
+
+  it('says how many names were checked, on which day, and opens the radar', () => {
+    expect(nothingNewReply(data([quiet(), quiet({ symbol: 'AAA' })]), null)).toEqual({
+      text: 'Nothing new worth a look today.\nLyra checked 2 names, on prices from Wed 23 Dec.', suggestions: [], link: { label: 'Open radar', href: '/radar' },
+    });
+  });
+
+  it('gives both days when the names were not all scanned on one', () => {
+    expect(nothingNewReply(data([quiet(), quiet({ symbol: 'AAA', scoredDay: '2026-12-22' })]), [])?.text).toContain('on prices from Tue 22 Dec to Wed 23 Dec.');
+  });
+
+  it('says what the reader has is left out, when that is why there is none', () => {
+    expect(nothingNewReply(data([row({})]), ['NVDA'])?.text).toContain('What you already hold or watch is left out.');
+  });
+
+  it('counts only names read on daily prices, and says how many were not', () => {
+    const hourly = quiet({ symbol: 'AAA', scoredOn: undefined });
+    expect(nothingNewReply(data([hourly]), null)).toBeNull();
+    expect(nothingNewReply(data([quiet(), hourly]), null)?.text).toBe('Nothing new worth a look today.\nLyra checked 1 name, on prices from Wed 23 Dec.\n1 more could not be checked.');
+  });
+
+  it('is not said where it would be a guess', () => {
+    expect(nothingNewReply(data([row({})]), null)).toBeNull();
+    // A strong setup on the hourly scan's row: its reasons were not read.
+    expect(nothingNewReply(data([row({ scoredOn: undefined })]), null)).toBeNull();
+    expect(nothingNewReply(data([quiet({ sample: true })]), null)).toBeNull();
+    expect(nothingNewReply(data([]), null)).toBeNull();
+    expect(nothingNewReply(data([quiet()], { unavailable: true }), null)).toBeNull();
+    expect(nothingNewReply(data([quiet()], { mode: 'demo' }), null)).toBeNull();
   });
 });

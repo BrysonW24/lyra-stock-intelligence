@@ -22,7 +22,9 @@ import { TILE_STATES } from './tile-states';
 import { reader, signIn, type SampleUser } from './session';
 import { HOW_IT_WORKS_STATES } from './how-it-works-states';
 import { smallTargets } from './tap-sizes';
+import { PRACTICE_ACCOUNT_STATES } from './practice-account-states';
 import { PRACTICE_STATES } from './practice-states';
+import { PRACTICE_TICKET_STATES } from './practice-ticket-states';
 import { BODY_FLOOR_PX, CONTROL_FLOOR_PX, measureMobile, TAP_FLOOR_PX, TEXT_FLOOR_PX } from '../../lyra-ux/mobile-measure.mjs';
 import { VERDICT_STATES } from './verdict-states';
 
@@ -171,6 +173,7 @@ const CARD_STATES: (Screen & { user: SampleUser; before?: (page: Page) => Promis
         intent: { id: 'sample', symbol: 'NVDA', side: 'buy', quantity: 10, notionalValue: 1000, status: 'pending_approval' },
         report: { passed: true, requiresApproval: true, blocking: [], warnings: [] },
         costs: { simulatedFee: 3, currencyCost: 5, currency: 'USD' },
+        each: { price: 100, currency: 'USD' },
         price: { sessions: [{ market: 'US', open: false, day: '2026-12-24' }] },
         evidence: {
           reasons: [{ fact: 'Volume 2.1 times its 20-day average', from: "Lyra's scan, Thu 24 Dec" }],
@@ -187,6 +190,25 @@ const CARD_STATES: (Screen & { user: SampleUser; before?: (page: Page) => Promis
       await page.getByRole('region', { name: 'Practice trade checks' }).evaluate((el) => el.scrollIntoView({ block: 'start' }));
     },
   })),
+  // The same order, stopped by the risk check. Its answer is made up here too.
+  {
+    name: 'practice-trade-stopped', path: '/paper-bot?symbol=NVDA', user: reader('trying-reader@example.test'), darkToo: true,
+    before: async (page: Page) => {
+      await page.route('**/api/trading/paper-bot', (route) => route.fulfill({ json: {
+        ok: true, status: 'blocked_by_risk',
+        verdict: { readiness: 'paper_trade_eligible', reasons: ['Sample reading.'], citations: [] },
+        intent: { id: 'sample', symbol: 'NVDA', side: 'buy', quantity: 200, notionalValue: 20000, status: 'blocked' },
+        report: { passed: false, requiresApproval: false, blocking: [{ id: 'practice_cash', label: 'More than your practice cash', detail: 'It costs US$20,008 with the fee and currency cost, and you have US$9,000.', passed: false, severity: 'blocking' }], warnings: [] },
+        each: { price: 100, currency: 'USD' },
+        price: { sessions: [{ market: 'US', open: false, day: '2026-12-24' }] },
+        ifWrong: { stopPrice: 90, perShare: 10, loss: 2000, currency: 'USD' },
+      } }));
+    },
+    open: async (page: Page) => {
+      await page.getByRole('button', { name: 'Review practice trade' }).click();
+      await expect(page.getByText('Risk check stopped it.')).toBeVisible();
+    },
+  },
   {
     // A target one cent over the buy, so costs use up the gain and red sits on both sides of the buy: can its dot still be told apart?
     name: 'plan-loss-at-target', path: '/plan', user: reader('trying-reader@example.test'), darkToo: true,
@@ -301,6 +323,9 @@ const CARD_STATES: (Screen & { user: SampleUser; before?: (page: Page) => Promis
   ...MOOD_STATES,
   // A past setup on Practice, before and after a choice.
   ...PRACTICE_STATES,
+  // The practice ticket: a company, the price, the wait, no price, and bought.
+  ...PRACTICE_TICKET_STATES,
+  ...PRACTICE_ACCOUNT_STATES,
 ];
 
 /** A finger needs 44px. */
