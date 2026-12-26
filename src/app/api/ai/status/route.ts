@@ -66,6 +66,8 @@ async function figuresLeft(signedIn: boolean): Promise<FiguresLeft> {
  * For a SIGNED-IN user, `hostedAvailable` is whether the deployment has a hosted key: every signed-in
  * account is included, with no trial and no lapse.
  *
+ * `account` is the caller's own id, so a conversation kept on the page is never shown to another account.
+ *
  * Who would answer THIS caller is not reported here, because it depends on the provider they have
  * selected in the browser (the house may hold a key for one provider and not the other). The UI
  * works it out from these facts with whoAnswers() in src/lib/ai/who-answers.ts.
@@ -110,6 +112,7 @@ export async function GET() {
     openFirst: openFirstEnabled() || componentMode('chat') !== 'paid',
     hostedKeyOnDeployment: deploymentHasKey,
     aiIncluded: included,
+    account: user.id,
     granted,
     authenticated: true,
     watches,
