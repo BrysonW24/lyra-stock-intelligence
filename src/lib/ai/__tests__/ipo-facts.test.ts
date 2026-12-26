@@ -32,7 +32,7 @@ describe('listings the AI may read', () => {
   });
   it('calls a company that has only filed filed, with its day named as the filing day, and never listed or expected', () => {
     const text = ipoGrounding(live([row({ symbol: 'ZZFL', company_name: 'Zeta Filed Inc', ipo_date: '2026-11-25', status: 'unconfirmed', provider_status: 'filed', offer_price: 0 })]));
-    expect(text).toContain('Zeta Filed Inc (ZZFL): filed to list on 2026-11-25, the calendar gives no listing day; no offer price stored');
+    expect(text).toContain('Zeta Filed Inc (ZZFL): filed on 2026-11-25 to list, the calendar gives no listing day; no offer price stored');
     expect(text).not.toMatch(/listed 2026-11-25|expected 2026-11-25/);
   });
   it('does not call an old row listed, or its day expected, when the calendar never said which it was', () => {
