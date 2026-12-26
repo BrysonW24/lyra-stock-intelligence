@@ -53,8 +53,8 @@ const res = await fetch(`${base}/api/circle/broadcast`, {
 }).catch((error) => ({ ok: false, status: 0, json: async () => ({ reason: error instanceof Error ? error.name : 'network' }) }));
 
 const result = await res.json().catch(() => ({}));
-const { readId, status, rehearsal, recipients, delivered, failed, blocked, skipped, held, unanswered, note, short, missing, lateBy, announced, waiting, ideas, ideasUnread, reason, page } = result ?? {};
-console.log(JSON.stringify({ http: res.status, readId, status, rehearsal, recipients, delivered, failed, blocked, skipped, held, unanswered, note, short, missing, lateBy, announced, waiting, ideas, ideasUnread, reason, page }));
+const { readId, status, rehearsal, recipients, delivered, failed, blocked, skipped, held, unanswered, note, short, missing, lateBy, announced, waiting, ideas, ideasUnread, reason, step, page } = result ?? {};
+console.log(JSON.stringify({ http: res.status, readId, status, rehearsal, recipients, delivered, failed, blocked, skipped, held, unanswered, note, short, missing, lateBy, announced, waiting, ideas, ideasUnread, reason, step, page }));
 if (status === 'off') {
   if (goal) {
     console.log('circle-read: the daily goal message is switched off on the app (GOAL_MESSAGE_ENABLED) - nothing sent.');
@@ -76,6 +76,10 @@ if (res.status === 503 && reason === 'store_unreachable') {
   console.log('::error::circle-read: the shared store did not answer - the read was not finished; some copies may have gone. Later firings of this read try again and stay quiet.');
   process.exit(1);
 }
+if (reason === 'error') {
+  console.log(`::error::circle-read: the app stopped at this step: ${step ?? 'not said'}. Some copies may have gone; a later firing tries again.`);
+  process.exit(1);
+}
 if (status === 'circle_off') {
   console.log('::warning::circle-read: the circle is switched off on the app (no CIRCLE_INVITE_CODE) - nothing sent.');
   process.exit(0);
@@ -83,6 +87,21 @@ if (status === 'circle_off') {
 if (status === 'too_early') {
   console.log("circle-read: this firing is before the read's Sydney time - a later firing sends it.");
   process.exit(0);
+}
+// Somebody's goal message could not be made or sent. The app says `page: true` at the day's last firing only.
+if (goal && res.status === 200 && typeof page === 'boolean') {
+  console.log(`::${page ? 'error' : 'warning'}::circle-read: a goal message could not be made or sent. The app's own log says why.${page ? '' : ' A later firing tries again.'}`);
+  if (page || status === 'rule_stands') process.exit(page ? 1 : 0);
+  // Anything else that went wrong at this firing is still told below.
+}
+// `why` is about one person and this log is public, so it only tells the two cases apart and is never printed.
+if (status === 'rule_stands' && result.why) {
+  console.log("::warning::circle-read: no goal message was sent: nobody was due. The app's own log says why.");
+  process.exit(0);
+}
+if (reason === 'claim_unanswered') {
+  console.log("::error::circle-read: it could not be told whether today's goal message has gone, so none was sent.");
+  process.exit(1);
 }
 if (status === 'rule_stands') {
   console.log('::warning::circle-read: the rule that no line speaks of a goal still stands (src/lib/preferences/goal-message.ts) - nothing sent, a rehearsal included.');
