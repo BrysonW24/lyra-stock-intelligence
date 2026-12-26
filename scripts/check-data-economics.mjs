@@ -72,6 +72,9 @@ const MONITORED = [
   // session. The app deletes rows more than 30 days older than the session it saves, so about 22 rows are held.
   // Read only when the shared store does not answer, or answers and holds nothing for a session.
   { table: 'published_read_facts', ageColumn: 'saved_at', horizonDays: 30, budgetMb: 5, prunedBy: 'the app, at each save (src/lib/updates/saved-facts.ts)', awaitingApply: true, feeds: 'the facts route, the publish check and the Updates page figures, when the shared store does not answer' },
+  // The evening briefing on a night the shared store does not answer (migration 156, applied by hand): one row of a
+  // few KB per such evening, none on any other. Read only while the store is away, and once more to put it back.
+  { table: 'published_briefings', ageColumn: 'saved_at', horizonDays: null, budgetMb: 5, prunedBy: 'keep', awaitingApply: true, feeds: 'the briefing job, /briefing, /updates and the Home card, when the shared store does not answer' },
   // Market moves worth a look, a few hundred rows a year. Migration 080 is applied by hand.
   // Nightly dividend history (migration 094, applied by hand): a few rows per name per year.
   { table: 'dividends', ageColumn: 'ex_date', horizonDays: null, budgetMb: 5, prunedBy: 'keep', awaitingApply: true, feeds: 'dividend dates and amounts, each with its source and time read' },

@@ -1,0 +1,7 @@
+{
+  "title": "The evening briefing keeps going when Lyra's shared store is away",
+  "highlights": [
+    "If Lyra's shared store does not answer, the evening briefing is now written, kept in Lyra's database and shown from there. Lyra still tells you when a newer one may be missing."
+  ],
+  "bump": "patch"
+}
