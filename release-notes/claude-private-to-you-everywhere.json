@@ -1,7 +1,7 @@
 {
-  "title": "The same privacy words in three places",
+  "title": "The same privacy words in two places",
   "highlights": [
-    "How Lyra handles your data and the last step of setup now say Private to you, the same words as Data and privacy.",
+    "How Lyra handles your data now says Private to you, the same words as Data and privacy.",
     "The Privacy policy still says your data is not sold."
   ],
   "bump": "patch"
