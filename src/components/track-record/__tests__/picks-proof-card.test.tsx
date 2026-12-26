@@ -2,6 +2,7 @@
 /** Every Strong idea against the fund: every idea is somewhere, and no word claims a lead the market test has not given. */
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ProofSample } from '@/app/visual-library/picks-proof/ProofSample';
 import { BARS_SHOWN, ProofCard } from '@/components/track-record/ProofCard';
 import { ProofIdeas } from '@/components/track-record/ProofIdeas';
 import { TrackRecordView } from '@/components/track-record/TrackRecordView';
@@ -290,5 +291,15 @@ describe('On the page', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
     await waitFor(() => expect(proofCard()).not.toBeNull());
     expect(words()).toContain('How often Strong setups rose');
+  });
+});
+
+describe('On the sample page', () => {
+  it('draws the card when the failed read is tried again, so its button is never a dead end', () => {
+    render(<ProofSample proof={PROOF} at="2026-12-26T01:00:00Z" failed />);
+    expect(words()).toContain('Could not load the ideas');
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(words()).not.toContain('Could not load the ideas');
+    expect(screen.getByRole('region', { name: 'Every Strong idea, against the fund' })).toBeTruthy();
   });
 });
