@@ -48,11 +48,11 @@ const contrast = (a: Rgb, b: Rgb) => {
 
 const classesOf = (el: Element) => (el.getAttribute('class') ?? '').split(/\s+/);
 const groundOf = (el: Element) => classesOf(el).find((c) => c !== 'bg-transparent' && /^bg-[a-z]+(-[a-z0-9]+)*$/.test(c))?.slice('bg-'.length);
-/** A coloured thing on a bar, let through by its own opacity. */
-const drawn = (el: Element, on: Rgb, theme: Theme): Rgb => {
-  const own = token(groundOf(el)!, theme);
-  const through = Number(classesOf(el).find((c) => /^opacity-\d+$/.test(c))?.slice('opacity-'.length) ?? 100) / 100;
-  return own.map((v, i) => v * through + on[i]! * (1 - through));
+/** How far a mark stands out on its bar: by its fill, let through by its own opacity, or by the ring round it. */
+const standsOut = (mark: Element, on: Rgb, theme: Theme) => {
+  const through = Number(classesOf(mark).find((c) => /^opacity-\d+$/.test(c))?.slice('opacity-'.length) ?? 100) / 100;
+  const ring = classesOf(mark).find((c) => /^border-[a-z]+(-[a-z0-9]+)*$/.test(c))?.slice('border-'.length);
+  return Math.max(...[groundOf(mark)!, ...(ring ? [ring] : [])].map((name) => contrast(token(name, theme).map((v, i) => v * through + on[i]! * (1 - through)), on)));
 };
 /** Every bar drawn: round-ended, 4 to 8px tall and filled with a colour of its own, not a part lying on another bar. */
 const barsIn = (box: Element) => {
@@ -100,7 +100,7 @@ describe('the empty part of a bar', () => {
       for (const theme of ['dark', 'light'] as const) {
         const empty = token(groundOf(bar)!, theme);
         for (const mark of [...bar.querySelectorAll('*')].filter(groundOf)) {
-          expect(contrast(drawn(mark, empty, theme), empty), `${mark.className} on its bar in ${theme}`).toBeGreaterThanOrEqual(1.3);
+          expect(standsOut(mark, empty, theme), `${mark.className} on its bar in ${theme}`).toBeGreaterThanOrEqual(1.3);
         }
       }
     }
