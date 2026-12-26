@@ -54,6 +54,16 @@ describe('price beside the level field', () => {
     expect(container.querySelector('[data-price-note]')!.textContent).toBe("NVDA was US$141.22 at Friday's close.");
   });
 
+  it('names whose price it is, as the lookup says, before what Solo does not score', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-21T02:50:00Z'));
+    lookup.mockResolvedValue({ json: async () => ({ valid: true, price: 45.1, currency: 'AUD', sessionDate: '2026-12-18', source: 'EODHD' }) });
+    const { container } = render(<AddWatchRuleForm scored={['NVDA']} />);
+    await type(container, 'symbol', 'BHP.AX');
+    await settle();
+    expect(container.querySelector('[data-price-note]')!.textContent).toMatch(/^BHP\.AX was A\$45\.10 at the close on Fri 18 Dec\. Price from EODHD\. /);
+  });
+
   it.each([
     { symbol: 'COST', configured: false, notScored: true },
     { symbol: 'NVDA', configured: false, notScored: false },
