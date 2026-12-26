@@ -197,6 +197,7 @@ export function GovAwardsView({
   const [order, setOrder] = useState<'largest' | 'newest'>('largest');
   const [filter, setFilter] = useState('');
   const [all, setAll] = useState(false);
+  const [allNew, setAllNew] = useState(false);
   const [opened, setOpened] = useState<GovAward | null>(null);
   const [openedNew, setOpenedNew] = useState<WeekContract | null>(null);
   const view = useRef<HTMLDivElement>(null);
@@ -271,6 +272,8 @@ export function GovAwardsView({
       line={week ? `${week.contracts.length} signed since ${dayLabel(week.since)}` : ''}
       none="None of the largest new US contracts went to a company Lyra follows."
       failed="This week's contracts did not load"
+      all={allNew}
+      onAll={setAllNew}
       onOpen={openNew}
       foot={week ? (
         <>

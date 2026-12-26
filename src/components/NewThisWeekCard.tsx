@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { DayMarkLine } from '@/components/DayMark';
 import { Action, ICON, Notice, Tag } from '@/components/ScreenKit';
@@ -70,8 +70,10 @@ function WeekLine({ since, to, items }: { since: string; to: string; items: NewI
  * "New this week" at the top of the page a count on Home opens (marks-from-home-v3.html): the count, the days it covers
  * with each name on its day, then a row each. One card for every such page. `items` is null when the read failed, which
  * is never shown as none.
+ *
+ * The page keeps `all`: an opened row takes the card's place, and Back must find the row it was opened from.
  */
-export function NewThisWeekCard({ since, to, items, line, none, failed, foot, onOpen }: {
+export function NewThisWeekCard({ since, to, items, line, none, failed, foot, all, onAll, onOpen }: {
   since: string;
   to: string;
   items: NewItem[] | null;
@@ -83,9 +85,11 @@ export function NewThisWeekCard({ since, to, items, line, none, failed, foot, on
   failed: string;
   /** What the list leaves out, and its source with the time it was read. */
   foot?: ReactNode;
+  /** Whether every row is shown, and not only the first five. */
+  all: boolean;
+  onAll: (all: boolean) => void;
   onOpen: (id: string) => void;
 }) {
-  const [all, setAll] = useState(false);
   return (
     <section aria-label="New this week" data-week-card className="terminal-panel rounded-panel">
       <h2 className="px-[16px] pb-[4px] pt-[12px] text-body font-[650] text-ink">New this week</h2>
@@ -121,7 +125,7 @@ export function NewThisWeekCard({ since, to, items, line, none, failed, foot, on
               ))}
             </ul>
           ) : null}
-          {items.length > FIRST ? <div className="px-[16px] pb-[12px]"><Action quiet wide onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${items.length} new`}</Action></div> : null}
+          {items.length > FIRST ? <div className="px-[16px] pb-[12px]"><Action quiet wide onClick={() => onAll(!all)}>{all ? 'Show fewer' : `Show all ${items.length} new`}</Action></div> : null}
           {foot ? <p className={`mx-[16px] pb-[12px] pt-[8px] text-xs leading-relaxed text-ink-3 ${items.length ? 'border-t border-line' : ''}`}>{foot}</p> : null}
         </>
       )}

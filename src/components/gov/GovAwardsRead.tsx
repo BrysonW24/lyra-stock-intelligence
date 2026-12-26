@@ -9,8 +9,12 @@ import { getThemes } from '@/lib/world-radar';
 
 /** The awards, streamed in behind the page. They are kept company by company, so this waits only when none are held. */
 export async function GovAwardsRead({ title, data }: { title: string; data: Awaited<ReturnType<typeof getDashboardData>> }) {
-  const db = await createSupabaseServerClient().catch(() => null);
-  const [awards, week] = await Promise.all([resolveGovAwards(), readWeekContracts(db as Parameters<typeof readWeekContracts>[0])]);
+  // Null is a copy with no database to keep the week in, as Solo is: it has no card, not one that says it did not load.
+  const db = await createSupabaseServerClient().catch(() => undefined);
+  const [awards, week] = await Promise.all([
+    resolveGovAwards(),
+    db === null ? undefined : readWeekContracts((db ?? null) as Parameters<typeof readWeekContracts>[0]),
+  ]);
   // Only a stock page that can open is offered from an opened contract.
   const pages = await tickerPagesFor([...new Set((week?.contracts ?? []).map((contract) => contract.tickers[0]!))], data);
   const { rest } = awards;

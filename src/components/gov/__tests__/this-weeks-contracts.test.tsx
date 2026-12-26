@@ -120,6 +120,15 @@ describe("this week's contracts", () => {
     expect(document.querySelector('a[href^="/tickers/"]')).toBeNull();
   });
 
+  it('returns to a row that was behind "Show all"', () => {
+    render(<GovAwardsView awards={older} readStatus="complete" week={week(Array.from({ length: 7 }, (_, at) => contract(`N${at}`, `N${at}`, '2026-12-22')))} />);
+    fireEvent.click(within(card()).getByRole('button', { name: 'Show all 7 new' }));
+    fireEvent.click(card().querySelector<HTMLElement>('[data-award="new-N6"]')!);
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(card().querySelectorAll('[data-award]')).toHaveLength(7);
+    expect((document.activeElement as HTMLElement).dataset.award).toBe('new-N6');
+  });
+
   it('has no card where the week was not asked for', () => {
     render(<GovAwardsView awards={older} readStatus="complete" />);
     expect(screen.queryByRole('region', { name: 'New this week' })).toBeNull();
