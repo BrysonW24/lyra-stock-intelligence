@@ -36,6 +36,8 @@ const deletes = () => fetchMock.mock.calls.filter(([, init]) => (init as { metho
 const deleteBody = (n: number) => JSON.parse((deletes()[n][1] as { body: string }).body);
 const removeButtons = (symbol: string) => screen.getAllByLabelText(`Remove ${symbol}`);
 const tap = async (el: HTMLElement) => act(async () => void fireEvent.click(el));
+/** What the page says of a removal. The page has other statuses, such as prices that could not be read. */
+const toast = () => screen.queryAllByRole('status').map((part) => part.textContent ?? '').filter((words) => words.includes('Removed '));
 const wait = async (ms: number) => act(async () => void vi.advanceTimersByTime(ms));
 
 describe('undo a removed holding (row 617)', () => {
@@ -43,7 +45,7 @@ describe('undo a removed holding (row 617)', () => {
     const one = { ...data, portfolio: [row('NVDA', 'a')] } as unknown as DashboardData;
     render(<PortfolioView data={one} />);
     await tap(removeButtons('NVDA')[0]);
-    expect(screen.getByRole('status').textContent).toContain('Removed NVDA.');
+    expect(toast()).toEqual([expect.stringContaining('Removed NVDA.')]);
     await tap(screen.getByRole('button', { name: 'Undo' }));
     expect(screen.getAllByLabelText('Remove NVDA').length).toBeGreaterThan(0);
   });
@@ -51,7 +53,7 @@ describe('undo a removed holding (row 617)', () => {
   it('hides the holding at once, deletes nothing yet, and offers a 44px Undo', async () => {
     render(<PortfolioView data={data} />);
     await tap(removeButtons('NVDA')[0]);
-    expect(screen.getByRole('status').textContent).toContain('Removed NVDA.');
+    expect(toast()).toEqual([expect.stringContaining('Removed NVDA.')]);
     expect(screen.queryAllByLabelText('Remove NVDA').length).toBe(0);
     expect(screen.getAllByLabelText('Remove AMD').length).toBeGreaterThan(0);
     expect(deletes().length).toBe(0);
@@ -65,7 +67,8 @@ describe('undo a removed holding (row 617)', () => {
     await tap(removeButtons('NVDA')[0]);
     await tap(screen.getByRole('button', { name: 'Undo' }));
     expect(screen.getAllByLabelText('Remove NVDA').length).toBeGreaterThan(0);
-    expect(screen.queryByRole('status')).toBeNull();
+    expect(toast()).toEqual([]);
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
     await wait(UNDO_MS + 1000);
     expect(deletes().length).toBe(0);
   });
@@ -78,7 +81,8 @@ describe('undo a removed holding (row 617)', () => {
     await wait(200);
     expect(deletes().length).toBe(1);
     expect(deleteBody(0)).toEqual({ id: 'a' });
-    expect(screen.queryByRole('status')).toBeNull();
+    expect(toast()).toEqual([]);
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
     expect(screen.queryAllByLabelText('Remove NVDA').length).toBe(0);
   });
 
@@ -88,7 +92,7 @@ describe('undo a removed holding (row 617)', () => {
     await tap(removeButtons('AMD')[0]);
     expect(deletes().length).toBe(1);
     expect(deleteBody(0)).toEqual({ id: 'a' });
-    expect(screen.getByRole('status').textContent).toContain('Removed AMD.');
+    expect(toast()).toEqual([expect.stringContaining('Removed AMD.')]);
   });
 
   it('leaving the page settles a waiting removal instead of losing it', async () => {

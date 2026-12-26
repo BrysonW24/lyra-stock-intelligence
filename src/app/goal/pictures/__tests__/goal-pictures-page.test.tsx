@@ -201,7 +201,7 @@ describe('/goal/pictures, what each limit means', () => {
     render(await open({ limit: 'one-share' }));
     expect(text()).toContain('CBA is 100%');
     expect(text()).not.toContain('100% today');
-    expect(text()).toContain('Prices: ');
+    expect(text()).toContain('Share prices: ');
     expect(text()).toMatch(/Not counted: XRO\s+Each part is of the rest/);
     cleanup();
     render(await open({ card: '4' }));
@@ -215,7 +215,7 @@ describe('/goal/pictures, what each limit means', () => {
     render(await open({ limit: 'one-share' }));
     expect(text()).toContain('CBA is 100%');
     expect(text()).not.toContain('100% today');
-    expect(text()).toContain('Prices: ');
+    expect(text()).toContain('Share prices: ');
     expect(text()).toMatch(/Not counted: NVDA\s+Each part is of the rest/);
     expect(text()).not.toContain('no price');
     cleanup();

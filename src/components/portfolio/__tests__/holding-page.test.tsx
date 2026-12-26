@@ -255,7 +255,7 @@ describe('the way on from an opened holding to its ticker page', () => {
   });
 
   it('says a name the last scan read had too little data for a score, with the day, and not that it is not scanned', () => {
-    const latestRun = { finishedAt: '2026-12-23T20:05:00Z', unscored: { tooLittleData: ['NVDA'], other: [] } };
+    const latestRun = { timeframe: '1h', finishedAt: '2026-12-23T20:05:00Z', unscored: { tooLittleData: ['NVDA'], other: [] } };
     render(<PortfolioView data={outside({ latestRun })} />);
     const opened = tapRow();
     expect(within(opened).queryByRole('link', { name: 'Open NVDA' })).toBeNull();

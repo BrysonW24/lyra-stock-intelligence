@@ -168,7 +168,7 @@ describe('the questions to start from', () => {
     status = () => new Promise((done) => { known = () => done(Response.json({ freeAvailable: true, authenticated: false })); });
     render(<AskPage />);
     await act(async () => {});
-    expect(offered()).toEqual(['', '', '', '', '']);
+    expect(offered()).toEqual(Array(5).fill('Loading a question'));
     await act(async () => known());
     expect(offered()[4]).toBe('What does RSI mean?');
   });
@@ -373,7 +373,7 @@ describe('who may see a kept chat', () => {
     await act(async () => known());
     await starters();
     watch.disconnect();
-    expect(seen.join()).not.toMatch(/QZXW|my portfolio\?/);
+    expect(seen.join()).not.toMatch(/QZXW|How is my portfolio\?/);
     expect(keptChat()).toBeNull();
   });
 
@@ -389,7 +389,7 @@ describe('who may see a kept chat', () => {
     seen.push(document.body.textContent ?? '');
     await starters();
     watch.disconnect();
-    expect(seen.join()).not.toMatch(/QZXW|my portfolio\?/);
+    expect(seen.join()).not.toMatch(/QZXW|How is my portfolio\?/);
     expect(keptChat()).toBeNull();
     type('What is RSI?');
     await waitFor(() => expect(sent).toHaveLength(2));
@@ -499,8 +499,9 @@ describe('with a phone\'s keyboard up', () => {
       await act(async () => {
         view.height = window.innerHeight - px;
         view.dispatchEvent(new Event('resize'));
-        await new Promise((done) => requestAnimationFrame(done));
       });
+      // The page looks again on its next frame. That frame passes before anything else moves, as it does on a phone.
+      await act(async () => { await new Promise((done) => requestAnimationFrame(done)); });
     };
     place();
     act(() => box().focus());

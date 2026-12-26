@@ -8,14 +8,14 @@ vi.mock('@supabase/supabase-js', () => ({
       table === 'reference_stocks'
         ? {
             select: () => ({
-              in: async () => ({
+              in: async (_column: string, symbols: string[]) => ({
                 data: [
                   { symbol: 'NVDA', market_cap_m: 4_500_000, currency: 'USD', country: 'US' },
                   { symbol: 'CBA.AX', market_cap_m: 250_000, currency: 'AUD', country: 'AU' },
                   { symbol: 'NOCAP', market_cap_m: null, currency: 'USD', country: 'US' },
                   { symbol: 'BENGF', market_cap_m: 381_290_723, currency: 'USD', country: 'ID' },
                   { symbol: 'UNSAID', market_cap_m: 9_000, currency: 'USD', country: null },
-                ],
+                ].filter(({ symbol }) => symbols.includes(symbol)),
                 error: null,
               }),
             }),

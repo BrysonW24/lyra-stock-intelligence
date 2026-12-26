@@ -39,7 +39,7 @@ describe('needs a look', () => {
     expect(said(card)).toEqual(['NVDA is down 10.0% over a month | The S&P 500 fell 1.0%, to Wed 23 Dec', 'BHP.AX is down 8.0% over a month | The ASX 200 rose 1.0%, to Wed 23 Dec']);
     expect(card.rows[0]).toMatchObject({ symbol: 'NVDA', kind: 'down' });
     expect(card.quiet).toBeNull();
-    expect(card.notes).toEqual(["The month's prices: Yahoo Finance."]);
+    expect(card.notes).toEqual(["The month's prices: Yahoo Finance.", 'Size not checked: two currencies.']);
   });
 
   it('gives the day in place of an index that was not read or does not reach it', () => {

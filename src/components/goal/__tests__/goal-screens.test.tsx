@@ -165,7 +165,7 @@ describe('Set a goal', () => {
     answer.mockResolvedValue({ json: async () => ({ ok: true }) });
     fireEvent.click(screen.getByRole('button', { name: 'Clear goal' }));
     await waitFor(() => expect(push).toHaveBeenCalledWith('/?goal=1#goal'));
-    expect(answer.mock.calls[0]![1]).toEqual({ method: 'DELETE' });
+    expect(answer.mock.calls[0]![1]).toEqual({ method: 'DELETE', signal: expect.any(AbortSignal) });
   });
 });
 

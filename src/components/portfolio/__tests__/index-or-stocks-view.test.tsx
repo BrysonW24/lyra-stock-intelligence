@@ -128,7 +128,8 @@ describe('every other state', () => {
   });
 
   it('shows index funds alone, and says there is nothing to compare', () => {
-    const { container } = show(work([held('SPY')]));
+    // Its own dividends were read, as they are for every name held.
+    const { container } = show(work([held('SPY')], { actions: { ...actions, SPY: said('fund') } }));
     expect(words(container)).toContain('+US$500 on US$1,000 put in');
     expect(words(container)).toContain('Nothing to compare yet');
   });

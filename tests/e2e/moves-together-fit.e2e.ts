@@ -26,7 +26,7 @@ for (const engine of [chromium, webkit]) {
         });
         const edge = state.getBoundingClientRect().right + 1;
         const outside = boxes('[data-together] *').filter(({ node, box }) => box.right > edge && !node.closest('.sr-only')).map(({ node }) => `${name}: ${node.textContent?.slice(0, 30)} runs off the side`);
-        const small = boxes('button').filter(({ node, box }) => !node.hasAttribute('aria-hidden') && box.height < 43.5).map(({ node }) => `${name}: ${node.textContent} is ${box.height} tall`);
+        const small = boxes('button').filter(({ node, box }) => !node.hasAttribute('aria-hidden') && box.height < 43.5).map(({ node, box }) => `${name}: ${node.textContent} is ${box.height} tall`);
         // The laptop's bar has no height of its own: each part must be as tall as its row, in Safari's engine too.
         const bars = boxes('[data-money-bar="upright"]').flatMap(({ node: whole }) => {
           const rows = [...whole.children].map((row) => ({ row: row.getBoundingClientRect().height, bar: row.querySelector('[role="img"]')?.getBoundingClientRect().height ?? 0 }));
