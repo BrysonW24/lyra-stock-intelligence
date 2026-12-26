@@ -373,7 +373,7 @@ describe('who may see a kept chat', () => {
     await act(async () => known());
     await starters();
     watch.disconnect();
-    expect(seen.join()).not.toMatch(/QZXW|How is my portfolio\?/);
+    expect(seen.join()).not.toMatch(/QZXW|my portfolio\?/);
     expect(keptChat()).toBeNull();
   });
 
@@ -389,6 +389,7 @@ describe('who may see a kept chat', () => {
     seen.push(document.body.textContent ?? '');
     await starters();
     watch.disconnect();
+    // The question the first reader asked, not "How does the economy affect my portfolio?", which the page offers everyone.
     expect(seen.join()).not.toMatch(/QZXW|How is my portfolio\?/);
     expect(keptChat()).toBeNull();
     type('What is RSI?');
@@ -500,7 +501,7 @@ describe('with a phone\'s keyboard up', () => {
         view.height = window.innerHeight - px;
         view.dispatchEvent(new Event('resize'));
       });
-      // The page looks again on its next frame. That frame passes before anything else moves, as it does on a phone.
+      // The page looks once more on the next frame, so that frame is over before the answer is moved again.
       await act(async () => { await new Promise((done) => requestAnimationFrame(done)); });
     };
     place();
