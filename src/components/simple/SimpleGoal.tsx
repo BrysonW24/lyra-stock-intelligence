@@ -316,7 +316,7 @@ export function SimpleGoal({
                 aria-valuemin={0}
                 aria-valuemax={100}
                 aria-valuenow={goal.progressPct}
-                className="h-2 overflow-hidden rounded-full bg-well"
+                className="h-2 overflow-hidden rounded-full bg-track"
               >
                 <div className="h-full rounded-full bg-blue" style={{ width: `${Math.min(100, Math.max(0, goal.progressPct))}%` }} />
               </div>

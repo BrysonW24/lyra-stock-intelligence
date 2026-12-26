@@ -8,7 +8,7 @@ export function PostSteps({ steps, done }: { steps: readonly [string, string, st
     <div data-post-steps>
       <div aria-hidden className="flex items-center gap-[8px]">
         {steps.map((step, at) => (
-          <span key={step} data-on={at < done || undefined} className={`h-[4px] flex-1 rounded-full ${at < done ? 'bg-blue' : 'bg-well'}`} />
+          <span key={step} data-on={at < done || undefined} className={`h-[4px] flex-1 rounded-full ${at < done ? 'bg-blue' : 'bg-track'}`} />
         ))}
       </div>
       <ol className="mt-[8px] grid grid-cols-3 text-small text-ink-3">

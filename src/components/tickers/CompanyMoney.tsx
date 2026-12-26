@@ -60,9 +60,9 @@ function AgainstBar({ now, before }: AgainstYearEarlier) {
   if (span === 0) return null;
   const at = (value: number) => ((value - low) / span) * 100;
   return (
-    <span aria-hidden className="relative block h-[8px] rounded-full bg-well">
+    <span aria-hidden className="relative block h-[8px] rounded-full bg-track">
       <span data-bar className="absolute inset-y-0 rounded-full bg-series-1" style={{ left: `${Math.min(at(0), at(bar))}%`, width: `${(Math.abs(bar) / span) * 100}%` }} />
-      {crosses ? <span data-zero className="absolute inset-y-[-3px] w-px bg-line-strong" style={{ left: `${at(0)}%` }} /> : null}
+      {crosses ? <span data-zero className="absolute inset-y-[-3px] w-px bg-ink-3" style={{ left: `${at(0)}%` }} /> : null}
       <span data-before className="absolute inset-y-[-5px] ml-[-1px] w-[2px] bg-ink" style={{ left: `${at(line)}%` }} />
     </span>
   );
@@ -173,7 +173,7 @@ export function CompanyMoneyCard({ read, dividend }: { read: Read; dividend?: Di
               {years.map((year) => (
                 <Measure key={year.periodEnd} label={`Year to ${writtenDay(year.periodEnd)}`} text={year.sales === null ? 'Not clear from its filings' : moneyWords(year.sales)}>
                   {year.sales !== null && most > 0 ? (
-                    <span aria-hidden className="relative block h-[8px] rounded-full bg-well">
+                    <span aria-hidden className="relative block h-[8px] rounded-full bg-track">
                       <span data-year className="absolute inset-y-0 left-0 rounded-full bg-series-1" style={{ width: `${(Math.max(0, year.sales) / most) * 100}%` }} />
                     </span>
                   ) : null}
