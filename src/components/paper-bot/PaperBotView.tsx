@@ -16,6 +16,7 @@ import { LostAtStop, PracticeApprove } from './PracticeApprove';
 import { levelOf, levelWrong } from '@/components/practice/level';
 import { Insight } from '@/components/Insight';
 import { HowItWorksPanel } from './HowItWorksPanel';
+import { readinessWords } from './readiness-words';
 import { FlagsPanel } from './FlagsPanel';
 import { CliPanel } from './CliPanel';
 import type { PaperBotStart } from '@/lib/trading/paper-bot-link';
@@ -336,7 +337,7 @@ export function PaperBotView({ isTour, guest = false, start }: {
             {!tour && intent && <OrderSource from={priceFrom} />}
           </section>
           {canApprove ? <PracticeApprove run={run} symbol={symbol} tour={tour} unsaved={unsaved} onAddStop={busy || attempt ? undefined : resetProposal} /> : <ListCard label="Practice trade checks">
-            <OpeningRow name="1 · Lyra’s read" second={verdict?.readiness?.replaceAll('_', ' ') ?? 'Evidence missing'}>
+            <OpeningRow name="1 · Lyra’s read" second={readinessWords(verdict?.readiness)}>
               {verdict?.confidence != null && <p>Confidence {Math.round(verdict.confidence * 100)}%</p>}
               {[...verdict?.reasons ?? [], ...verdict?.missingEvidence ?? [], ...verdict?.citations ?? []].map((line,i) => <p key={i}>{line}</p>)}
             </OpeningRow>

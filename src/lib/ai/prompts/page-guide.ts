@@ -75,9 +75,9 @@ export function pageGuide(path: string, reader: PageReader): [label: string, fac
     case '/plan':
       return ['Plan a trade', 'A sizing example using the reader’s inputs. Choose a ticker or type one, check the entry price and currency, and open Your limits for account size, risk and maximum position. Stop and target are optional prices for loss and gain scenarios. Without a stop, no stop loss is calculated. An example account is not the reader’s balance. Copying a plan never places an order.'];
     case '/trading':
-      return ['Live trading', 'Live trading is off. The example blocked order uses a made-up ticker. Safety switches are display only. There is no activation control and no broker execution. Open the Paper Bot leads to simulated practice only. Never offer to enable trading or place an order.'];
+      return ['Live trading', 'Live trading is off. The example blocked order uses a made-up ticker. Safety switches are display only. There is no activation control and no broker execution. Open your practice account leads to simulated practice only. Never offer to enable trading or place an order.'];
     case '/paper-bot':
-      return ['Paper Bot', [
+      return ['Practice account', [
         'Simulated practice with pretend money, on a page headed Practice account. Propose a practice trade starts a draft. Review practice trade shows the evidence, code-built order and risk checks. A blocked order cannot be approved. An eligible draft still needs the reader to tap Approve practice fill. Tour fills are examples and leave the practice account unchanged. There are no real orders.',
         ...(visitor ? ['A visitor is not signed in, so a fill made now is not saved. Saving one needs an account.'] : []),
         ...(solo ? ['Solo keeps practice fills only while its server is running, so they can disappear.'] : []),
