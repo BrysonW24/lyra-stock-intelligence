@@ -34,9 +34,10 @@ const briefing = (date: string, headline = `Story of ${date}`): StoredBriefing =
 const row = (date: string): Row => ({ briefing_date: date, briefing: briefing(date) });
 
 /** The one table, shaped as supabase-js answers. `never` is a database that takes the question and does not answer. */
-function database(rows: Row[] = [], trouble: 'refuses' | 'never' | null = null) {
+function database(rows: Row[] = [], trouble: 'refuses' | 'never' | 'empty reply' | null = null) {
   const reply = (data: () => unknown): Promise<Answer> => {
     if (trouble === 'never') return new Promise(() => undefined);
+    if (trouble === 'empty reply') return Promise.resolve({ data: null, error: null });
     return Promise.resolve(trouble === 'refuses' ? { data: null, error: { code: '42P01' } } : { data: data(), error: null });
   };
   const query = (kept: () => Row[]): Query => ({
@@ -103,6 +104,12 @@ describe('a briefing in the database', () => {
     expect(await loadBriefingCopy('2026-12-29', client, 5)).toBe('unreadable');
     expect(await loadBriefingCopies(7, null, client, 5)).toBe('unreadable');
     expect(await saveBriefingCopy(briefing('2026-12-29'), client, 5)).toBe(false);
+  });
+
+  it('is unreadable, never "none", when the answer has no list in it (an empty reply from a gateway)', async () => {
+    const { client } = database([row('2026-12-29')], 'empty reply');
+    expect(await loadBriefingCopy('2026-12-29', client)).toBe('unreadable');
+    expect(await loadBriefingCopies(7, null, client)).toBe('unreadable');
   });
 
   it('is left out when its row is damaged or filed under another date, and the others are kept', async () => {

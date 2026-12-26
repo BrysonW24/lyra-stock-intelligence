@@ -39,8 +39,7 @@ const Stored = z.object({
 });
 
 /** The briefings in an answer, in its order. A damaged row, or one filed under another date, is left out and noted. */
-function wholeRows(data: unknown): StoredBriefing[] {
-  const rows = Array.isArray(data) ? (data as Array<{ briefing_date?: unknown; briefing?: unknown }>) : [];
+function wholeRows(rows: Array<{ briefing_date?: unknown; briefing?: unknown }>): StoredBriefing[] {
   return rows.flatMap((row) => {
     const briefing = Stored.safeParse(row.briefing);
     if (briefing.success && briefing.data.date === row.briefing_date) return [briefing.data];
@@ -68,7 +67,8 @@ async function ask(question: (client: SupabaseLike) => PromiseLike<unknown>, cli
   if (!client) return 'unreadable';
   try {
     const found = (await within(limitMs, question(client))) as Answer;
-    if (!found.error) return wholeRows(found.data);
+    // An answer with no list in it (an empty reply from a gateway) says nothing about the rows: only an empty list is none.
+    if (!found.error && Array.isArray(found.data)) return wholeRows(found.data);
     note('briefings_not_read', found.error);
   } catch (error) {
     note('briefings_not_read', error);
