@@ -1,0 +1,7 @@
+{
+  "title": "Ask's other names read out clearly",
+  "highlights": [
+    "When Ask lists more names to watch, a screen reader now hears the count and the names as two parts, not one run-together word."
+  ],
+  "bump": "patch"
+}
