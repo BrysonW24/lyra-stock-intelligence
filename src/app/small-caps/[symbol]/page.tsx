@@ -3,6 +3,7 @@ import { AppShell } from '@/components/AppShell';
 import { SmallCapName } from '@/components/smallcaps/SmallCapName';
 import { readNew } from '@/components/tickers/read-new';
 import { whatIsNew } from '@/components/tickers/what-is-new';
+import { readDailyScores, withDailyScores } from '@/lib/daily-scores';
 import { getDashboardData } from '@/lib/data';
 import { getFundMovesRead } from '@/lib/investor-filings';
 import { isRetired } from '@/lib/retired-symbols';
@@ -19,7 +20,8 @@ export default async function SmallCapNamePage({ params }: { params: Promise<{ s
   const { symbol } = await params;
   const data = await getDashboardData();
   const fundRead = await getFundMovesRead();
-  const detail = buildSmallCapDetail(decodeURIComponent(symbol), data.signals, data.unavailable === true, fundRead.moves, fundRead.status);
+  const daily = data.mode === 'supabase' ? await readDailyScores() : [];
+  const detail = buildSmallCapDetail(decodeURIComponent(symbol), withDailyScores(data.signals, daily), data.unavailable === true || daily === null, fundRead.moves, fundRead.status);
   if (!detail) notFound();
   // Open and the ticker only when the ticker page has a score to open: its own test, with the names retired by hand.
   const inScan = tickerPageState(detail.symbol, data);
