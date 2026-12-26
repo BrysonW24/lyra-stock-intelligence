@@ -82,7 +82,9 @@ describe('PaperAccountPanel figures', () => {
   });
 
   it('gives the worth and the change to the cent', () => {
-    const words = render(<PaperAccountPanel account={{ ...account, currency: 'USD', equity: 4998 }} {...props} />).container.textContent ?? '';
+    // Every share here has its price: with one missing, no change is shown at all (below).
+    const priced = { ...account, currency: 'USD' as const, equity: 4998, positions: account.positions.filter((p) => !p.priceMissing) };
+    const words = render(<PaperAccountPanel account={priced} {...props} />).container.textContent ?? '';
     expect(words).toContain('US$4,998.00-US$2.00 since you started');
   });
 
