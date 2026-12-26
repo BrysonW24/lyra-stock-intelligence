@@ -23,6 +23,7 @@ import type { Market } from '@/lib/portfolio-import/parse';
 import { signedPct } from '@/lib/portfolio-first-card';
 import { tradeCurrency } from '@/lib/symbols';
 import { HowItWorks, JoinLayout } from './JoinLayout';
+import { pricedFrom } from './row-price';
 import { TickerLookupInput, type TickerLookup } from './TickerLookupInput';
 import { lotsOf, useHoldingRows, useMoves } from './use-holding-rows';
 import { WhatYouGet } from './WhatYouGet';
@@ -140,8 +141,7 @@ export function JoinOwn({ state, update, held, saved, account, step, of, busy, n
       ...state,
       typedHere: [...typedHere, ticker.symbol],
       portfolio: [...portfolio, {
-        symbol: ticker.symbol, name: ticker.name ?? undefined, lastPrice: ticker.price ?? undefined,
-        currency: ticker.currency ?? undefined, priceAsOf: ticker.asOf ?? undefined,
+        symbol: ticker.symbol, name: ticker.name ?? undefined, ...pricedFrom(ticker),
       }],
     });
     setMore(false);

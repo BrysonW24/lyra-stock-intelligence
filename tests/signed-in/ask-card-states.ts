@@ -61,10 +61,10 @@ export const ASK_CARD_STATES = [
       } }));
     },
     open: async (page: Page) => {
-      const ask = page.getByRole('button', { name: /^(Open )?Ask Lyra$/ }).filter({ visible: true }).first();
+      const ask = page.locator('[data-count="ask-open"]').filter({ visible: true }).first();
       await started(ask);
       await ask.click();
-      const sheet = page.getByRole('dialog', { name: /^(Ask Lyra|Lyra copilot chat)$/ });
+      const sheet = (page.viewportSize()?.width ?? 0) < 1024 ? page.getByRole('main') : page.getByRole('dialog', { name: 'Ask Lyra' });
       await sheet.getByLabel('Message to Lyra').fill('What is new on the radar today?');
       await sheet.getByLabel('Message to Lyra').press('Enter');
       await expect(sheet.getByRole('link', { name: 'Open radar' })).toBeVisible();

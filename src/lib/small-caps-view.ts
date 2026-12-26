@@ -6,7 +6,7 @@ import { companyChainPosition, traceThemeChain } from '@/lib/value-chain';
 import { crowdingWord, getNode, getTheme, getThemes, scoreThemeCompanies, type ScoredCompany, type SupplyChainNode } from '@/lib/world-radar';
 import { dayLabel } from '@/lib/local-day';
 import type { MomentumRow } from '@/lib/daily-scores';
-import type { ScannerRun, SignalRow } from '@/types/scanner';
+import type { ScannerRun } from '@/types/scanner';
 import { noScoreFrom, noScoreReading, type NoScore } from '@/lib/no-score';
 import { knownScores } from '@/lib/score-words';
 

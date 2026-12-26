@@ -616,7 +616,9 @@
       "section": "True return (what a sale sold and its tax dates, and the return with sold shares, dividends and currency counted)",
       "paths": [
         "src/lib/true-return/",
-        "src/lib/saved-sales-client.ts"
+        "src/lib/saved-sales-client.ts",
+        "src/lib/goal-lots.ts",
+        "src/lib/logged-buys.ts"
       ],
       "chains": [
         "data-integrity"
@@ -834,7 +836,9 @@
         "src/app/test-an-idea/",
         "src/lib/goal-why.ts",
         "src/lib/goal-why-read.ts",
-        "src/lib/goal-messages/"
+        "src/lib/goal-messages/",
+        "src/lib/moving-together.ts",
+        "src/lib/together-card.ts"
       ],
       "chains": [
         "logs-to-genui"
@@ -1043,7 +1047,8 @@
         "src/lib/ticker-screen.ts",
         "src/lib/ticker-more.ts",
         "src/lib/ones-to-watch-example.ts",
-        "src/lib/hand-over.ts"
+        "src/lib/hand-over.ts",
+        "src/lib/no-score.ts"
       ],
       "chains": [
         "ux-surface"
