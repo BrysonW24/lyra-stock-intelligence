@@ -1,6 +1,7 @@
 import type { InstrumentMove, WorldSnapshot } from '@/lib/world/compute';
 import { WORLD_THEMES } from '@/lib/world/instruments';
-import { formatChange, sessionLabel } from '@/lib/world/text';
+import { dayLabel } from '@/lib/local-day';
+import { formatChange } from '@/lib/world/text';
 import { panelClass } from '@/lib/ui';
 
 /**
@@ -18,7 +19,7 @@ function Name({ move }: { move: InstrumentMove }) {
         {move.kind === 'fund' ? <span className="ml-1.5 text-xs text-ink-3">fund</span> : null}
         {move.trading ? <span className="ml-1.5 text-xs uppercase tracking-wide text-ink-3">live</span> : null}
       </span>
-      <span className="text-right text-xs text-ink-3">{sessionLabel(move.session)}</span>
+      <span className="text-right text-xs text-ink-3">{dayLabel(move.session)}</span>
       <span className={`w-14 text-right tabular-nums ${tone}`}>{formatChange(move.change1d, move.unit)}</span>
     </li>
   );
@@ -29,7 +30,7 @@ function closesTo(names: InstrumentMove[]): string {
   const days = names.filter((move) => move.kind === 'stock' && move.change5d !== null).map((move) => move.session).sort();
   const [first, last] = [days[0], days.at(-1)];
   if (!first || !last) return '';
-  return first === last ? `, to ${sessionLabel(last)}` : `, closes ${sessionLabel(first)} to ${sessionLabel(last)}`;
+  return first === last ? `, to ${dayLabel(last)}` : `, closes ${dayLabel(first)} to ${dayLabel(last)}`;
 }
 
 export function WorldThemes({ snapshot }: { snapshot: WorldSnapshot }) {

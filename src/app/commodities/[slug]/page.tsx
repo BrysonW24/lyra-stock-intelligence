@@ -18,12 +18,15 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   return { title: commodityBySlug(decodeURIComponent(slug))?.name ?? 'Commodities' };
 }
 
-/** "+2.0% today", or the day of the price alone where there is no move. A real price whose day is not known says so. */
-function moveLine(signal: SignalRow, movePct: number | null): string | undefined {
-  if (signal.sample) return movePct === null ? undefined : `${formatSignedPercent(movePct)} ${moveDayWords([signal])}`;
+/**
+ * "+2.0% today", or the day of the price alone where there is no move. A real price whose day is not known says so,
+ * and keeps no colour: green or red would still show a move the row does not print.
+ */
+function moveLine(signal: SignalRow, movePct: number | null): Pick<ExposedRow, 'move' | 'tone'> {
   const session = moveSession(signal);
-  if (!session) return DAY_NOT_KNOWN;
-  return movePct === null ? `Price from ${dayLabel(session.day)}` : `${formatSignedPercent(movePct)} ${moveDayWords([signal])}`;
+  if (!signal.sample && !session) return { move: DAY_NOT_KNOWN, tone: 'flat' };
+  if (movePct === null) return { move: signal.sample || !session ? undefined : `Price from ${dayLabel(session.day)}`, tone: 'flat' };
+  return { move: `${formatSignedPercent(movePct)} ${moveDayWords([signal])}`, tone: movePct === 0 ? 'flat' : movePct > 0 ? 'up' : 'down' };
 }
 
 /**
@@ -40,8 +43,7 @@ function exposed(material: string, signals: readonly SignalRow[]): { companies: 
     symbol: company.symbol,
     company: `${company.name} · ${company.link}${mixed && isSample(company.symbol) ? ' · sample price' : ''}`,
     price: formatListingPrice(company.close, company.symbol),
-    move: moveLine(signalOf.get(company.symbol)!, company.movePct),
-    tone: company.movePct === null || company.movePct === 0 ? 'flat' : company.movePct > 0 ? 'up' : 'down',
+    ...moveLine(signalOf.get(company.symbol)!, company.movePct),
   }));
   if (samples === listed.length) return { companies };
   return { companies, pricedBy: mixed ? 'Yahoo Finance, except where a row says sample price' : 'Yahoo Finance' };

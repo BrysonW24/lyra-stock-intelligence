@@ -115,6 +115,23 @@ describe('/commodities/[slug]', () => {
     expect(rows[1]!.textContent).not.toMatch(/%/);
   });
 
+  it('keeps a price plain when its day is not known, and still colours one whose day is', async () => {
+    const noDay = { priceDay: undefined, sessionDate: undefined, asOf: undefined, lastUpdated: undefined };
+    for (const move of [2, -2]) {
+      serve(visitor([stored(first!.symbol, { close: 120, priceChange1d: move, ...noDay }), stored(second!.symbol, { close: 50, priceChange1d: move, priceDay: '2026-12-22' })]), { status: 'none' });
+      render(await open('copper'));
+      const rows = within(screen.getByRole('region', { name: 'Scanned companies exposed' })).getAllByRole('listitem');
+      const rowOf = (symbol: string) => rows.find((each) => each.textContent?.includes(symbol))!;
+      const row = rowOf(first!.symbol);
+      expect(row.textContent).toContain('$120.00');
+      expect(row.textContent).toContain('Day not known');
+      expect(row.textContent).not.toMatch(/%/);
+      expect(row.innerHTML).not.toMatch(/text-(positive|negative)/);
+      expect(rowOf(second!.symbol).innerHTML).toMatch(move > 0 ? /text-positive/ : /text-negative/);
+      cleanup();
+    }
+  });
+
   it('names no price source for example companies, whatever else the scan holds', async () => {
     serve(visitor([stored(first!.symbol, { close: 120, priceChange1d: 2, sample: true }), stored('NOTEXPOSED', { close: 10 })]), { status: 'none' });
     render(await open('copper'));
