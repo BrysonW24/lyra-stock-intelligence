@@ -44,7 +44,7 @@ const BEHIND: ScoreTest = {
   passMark: 'not_passed', waitingOn: null, listBeatFund: false,
   bands: [{ signalStatus: 'strong_setup', setups: 232, horizons: [{ horizon: '20d', index: null, rising: null, falling: null, scan: { n: 212, setupPct: 0.5, yardstickPct: 1.6, differencePct: -1.4, spells: 8, verdict: 'behind', detectablePct: 1.2, enoughFrom: null } }] }],
 };
-const STATES: Array<[string, PicksProof | null, boolean?, ScoreTest?]> = [
+const STATES: Array<[string, PicksProof, boolean?, ScoreTest?]> = [
   ['early', EARLY],
   ['not-passed', made(212, '2027-01-22', -1, { mark: 'not_passed', firstMark: 'too_early' }), false, BEHIND],
   ['passed', made(390, '2027-08-06', 3, { mark: 'passed', firstMark: 'passed', mayClaim: true })],
@@ -52,7 +52,7 @@ const STATES: Array<[string, PicksProof | null, boolean?, ScoreTest?]> = [
   ['few', made(9, '2026-07-10', 1, NONE)],
   ['flags-not-read', made(120, '2026-11-23', 3, { raisedChecked: false, noResult: [] })],
   ['none-finished', made(0, '2026-06-15', 0, { ...NONE, running: [{ symbol: 'QBIT', day: '2026-12-14', endsOn: '2027-01-13' }] })],
-  ['failed', null],
+  ['failed', EARLY],
   ['list', EARLY, true],
 ];
 
@@ -62,7 +62,7 @@ export default async function VisualLibraryPicksProofPage() {
     <AppShell data={await getDashboardData()}>
       <div className="mx-auto grid min-w-0 max-w-3xl grid-cols-1 gap-[32px] pb-28 xl:pb-6">
         <PageHeader title="Strong ideas against the fund" sub="Made-up figures, for measuring" sample backHref="/visual-library" />
-        {STATES.map(([name, proof, list, test]) => <div key={name} data-proof-state={name} className="min-w-0"><ProofSample proof={proof} at={TODAY} list={list} test={test} /></div>)}
+        {STATES.map(([name, proof, list, test]) => <div key={name} data-proof-state={name} className="min-w-0"><ProofSample proof={proof} at={TODAY} failed={name === 'failed'} list={list} test={test} /></div>)}
       </div>
     </AppShell>
   );
