@@ -1,0 +1,10 @@
+{
+  "title": "New listings says Filed when a company has only filed",
+  "highlights": [
+    "Some companies that had only filed to list were shown as Listed, or with the day they filed as an expected listing day.",
+    "They now say Filed, with that day named as the filing day, and Listed is kept for companies the calendar says have priced.",
+    "The calendar page, Ask and the morning reads follow the same rule.",
+    "Two more blank-cheque companies are marked as such."
+  ],
+  "bump": "patch"
+}

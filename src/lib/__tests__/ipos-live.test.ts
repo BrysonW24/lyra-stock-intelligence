@@ -126,3 +126,52 @@ describe('mapIpoRow - a status Lyra does not know', () => {
     expect(mapIpoRow({ ...base, status: 'upcoming' })?.status).toBe('upcoming');
   });
 });
+
+describe('what a stored row may be called', () => {
+  /** The live table's shapes on 27 December 2026: what Lyra stored, then the calendar's own word (none on a row last read before 17 December). */
+  const STORED: [string, string, string, string | null, string, string][] = [
+    ['MDRN', '2026-11-13', 'recent', 'priced', 'recent', 'Listed 13 Nov 2026'],
+    ['KHXS', '2026-11-25', 'unconfirmed', 'filed', 'filed', 'Filed 25 Nov 2026'],
+    ['NEWF', '2026-12-07', 'upcoming', 'filed', 'filed', 'Filed 7 Dec 2026'],
+    ['SAVD', '2026-12-04', 'filed', 'filed', 'filed', 'Filed 4 Dec 2026'],
+    ['ABGC', '2026-11-10', 'recent', null, 'unconfirmed', 'Dated 10 Nov 2026, not confirmed'],
+    ['KACQU', '2026-12-01', 'upcoming', 'expected', 'unconfirmed', 'Expected 1 Dec 2026, not confirmed'],
+    ['LSTD', '2026-12-01', 'recent', 'expected', 'unconfirmed', 'Expected 1 Dec 2026, not confirmed'],
+    ['SOON', '2026-12-20', 'upcoming', 'expected', 'upcoming', 'Expected 20 Dec 2026'],
+    ['TERM', '2026-12-20', 'priced', 'priced', 'priced', 'Expected 20 Dec 2026'],
+  ];
+
+  it.each(STORED)('%s, dated %s, stored %s, called %s by the calendar, is %s', async (symbol, date, status, said, shown, words) => {
+    const { listingDayWords } = await import('@/lib/ipos');
+    result.data = [{ ...row(symbol, date, 'pending', '2026-12-06T00:00:00Z'), status, provider_status: said }];
+    const { ipos } = await getIposLive(now);
+    expect(ipos.map((ipo) => ipo.status)).toEqual([shown]);
+    expect(listingDayWords(ipos[0]!, ipos[0]!.status)).toBe(words);
+    const opened = await getIpoBySymbolLive(symbol, now);
+    expect(opened).toMatchObject({ source: 'live', ipo: { status: shown } });
+  });
+
+  it('leaves out a row the calendar calls withdrawn, whatever was stored', async () => {
+    result.data = [{ ...row('GONE', '2026-12-20', 'pending', '2026-12-06T00:00:00Z'), provider_status: 'withdrawn' }];
+    expect((await getIposLive(now)).ipos).toEqual([]);
+  });
+});
+
+describe('blank-cheque companies on the live list', () => {
+  const named = async (companyName: string, symbol = 'ZZZ') => {
+    const { isSpacUnit } = await import('@/lib/ipos');
+    const { mapIpoRow } = await import('@/lib/ipos-live');
+    return isSpacUnit(mapIpoRow({ symbol, company_name: companyName, ipo_date: '2026-12-02', category: 'pending', status: 'unconfirmed', provider_status: 'filed' })!);
+  };
+
+  it.each([
+    ['KACQU', 'Kartoon Studios Acquisition Corp'], ['EACU', 'Energia Acquisition Corp'], ['JUDYU', 'Judys Acquisition'], ['FBLLU', 'Football Manager SPAC Inc.'],
+    ['SSECU', 'Spirit SPAC Europa Acquisition Corp'], ['AICPU', 'Compute AI Acquisition Corp.'], ['RACV', 'Research Alliance Corp V'], ['FFM', 'Fairmount Biotech Opportunities Corp.'],
+  ])('marks %s, %s', async (symbol, name) => {
+    expect(await named(name, symbol)).toBe(true);
+  });
+
+  it.each(['American Barrick Gold Corp', 'Core Specialty Insurance Holdings, Inc.', 'Blue Owl Capital Corp III', 'Blue Owl Technology Opportunities Corp.'])('does not mark %s', async (name) => {
+    expect(await named(name)).toBe(false);
+  });
+});

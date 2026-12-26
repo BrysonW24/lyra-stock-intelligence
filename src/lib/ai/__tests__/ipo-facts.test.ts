@@ -30,6 +30,21 @@ describe('listings the AI may read', () => {
     expect(text).toContain('date passed and not confirmed as listed');
     expect(text).not.toContain('Zeta Gone');
   });
+  it('calls a company that has only filed filed, with its day named as the filing day, and never listed or expected', () => {
+    const text = ipoGrounding(live([row({ symbol: 'ZZFL', company_name: 'Zeta Filed Inc', ipo_date: '2026-11-25', status: 'unconfirmed', provider_status: 'filed', offer_price: 0 })]));
+    expect(text).toContain('Zeta Filed Inc (ZZFL): filed to list on 2026-11-25, the calendar gives no listing day; no offer price stored');
+    expect(text).not.toMatch(/listed 2026-11-25|expected 2026-11-25/);
+  });
+  it('does not call an old row listed, or its day expected, when the calendar never said which it was', () => {
+    const text = ipoGrounding(live([row({ symbol: 'ZZOL', company_name: 'Zeta Old Inc', ipo_date: '2026-11-10', status: 'recent' })]));
+    expect(text).toContain('Zeta Old Inc (ZZOL): dated 2026-11-10 on the calendar, not confirmed as listed');
+    expect(text).not.toMatch(/: listed|: expected/);
+  });
+  it('says a blank-cheque company is one', () => {
+    const text = ipoGrounding(live([row({ symbol: 'FFM', company_name: 'Fairmount Biotech Opportunities Corp.' }), row({})]));
+    expect(text).toContain('Fairmount Biotech Opportunities Corp. (FFM), a blank-cheque company (SPAC): expected');
+    expect(text).toContain('Zeta Live Corp (ZZLV): expected');
+  });
   it('says listings could not be read when the read failed, never that there are none', () => {
     const gone: IpoDataset = { ipos: [], source: 'unavailable', updatedAt: null };
     expect(ipoGrounding(gone)).toMatch(/could not read the stored listings/);

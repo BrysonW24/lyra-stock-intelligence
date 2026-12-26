@@ -63,7 +63,7 @@ describe('the IPO page does not dress blank shells as companies (row 637)', () =
     expect(summary.textContent).not.toMatch(/Pre-profit|Profitable|Top grower/);
     expect(container.textContent).not.toMatch(/\b1 sectors/);
     expect(container.textContent).toContain('No sector data yet');
-    expect(container.textContent).toContain('3 are SPAC units');
+    expect(container.textContent).toContain('3 are SPACs');
   });
 
   it('says once what a dash means', () => {

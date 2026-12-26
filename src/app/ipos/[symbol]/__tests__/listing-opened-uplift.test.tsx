@@ -49,7 +49,7 @@ describe('/ipos/[symbol]', () => {
     }
   });
 
-  const SPAC = 'This is a SPAC unit, a blank-cheque shell that raised money to buy a company later.';
+  const SPAC = 'This is a SPAC, a blank-cheque shell: it raises money first and looks for a company to buy later.';
 
   it('says an opened SPAC unit is a blank-cheque shell, by its name or by its unit ticker', async () => {
     await open({ companyName: 'Helix Acquisition Corp II' });
@@ -64,6 +64,12 @@ describe('/ipos/[symbol]', () => {
     await open({});
     expect(screen.queryByText(SPAC)).toBeNull();
     expect(document.body.textContent).not.toMatch(/blank-cheque/);
+  });
+
+  it('opens a company that has only filed on its filing day, never a listing day', async () => {
+    await open({ returnSinceIpoPct: undefined, status: 'filed', ipoDate: '2026-11-25' });
+    expect(screen.getByText('Filed 25 Nov 2026')).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/Listed 25 Nov|Expected 25 Nov/);
   });
 
   it('has no empty lead figure: with no return the page does not say Since listing', async () => {

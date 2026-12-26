@@ -13,6 +13,7 @@ import { headers } from 'next/headers';
 import { unstable_rethrow } from 'next/navigation';
 import { isSoloHost, readCalendarFromMain } from '@/lib/calendar-public';
 import { env } from '@/lib/env';
+import { hasListingDay, storedIpoStatus } from '@/lib/ipos';
 import { isDemoIpoRow } from '@/lib/ipos-demo-rows';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { CALENDAR_AHEAD_DAYS, getDemoCalendarEvents, type CalendarEvent, type EventImportance, type EventType } from '@/lib/calendar';
@@ -100,6 +101,8 @@ interface IpoEventRow {
   symbol?: string;
   company_name?: string;
   ipo_date?: string;
+  status?: string | null;
+  provider_status?: string | null;
   category?: string | null;
   valuation_usd_m?: number | string | null;
   source_name?: string | null;
@@ -107,9 +110,12 @@ interface IpoEventRow {
   read_at?: string | null;
 }
 
-/** IPO listings live in the `ipos` table, not company_events - synthesize their calendar entries. */
+/**
+ * IPO listings live in the `ipos` table, not company_events - synthesize their calendar entries. Only a listing day
+ * is one: a company that has filed, withdrawn, or is no longer named has no day here.
+ */
 function mapIpoEventRow(row: IpoEventRow): CalendarEvent | null {
-  if (!row.symbol || !row.company_name) return null;
+  if (!row.symbol || !row.company_name || !hasListingDay(storedIpoStatus(row))) return null;
   if (!row.ipo_date || !ISO_DATE_RE.test(row.ipo_date)) return null;
   const valuation = typeof row.valuation_usd_m === 'string' ? Number(row.valuation_usd_m) : (row.valuation_usd_m ?? 0);
   return {
@@ -176,7 +182,7 @@ export async function readCalendarRows(supabase: Pick<SupabaseClient, 'from'>, n
       // No writer fills this table yet (the worker upserts only company_events) - kept
       // because the schema ships it and a future macro provider lands here for free.
       supabase.from('market_calendar_events').select('*').gte('event_date', from).lte('event_date', to).order('event_date').limit(500),
-      supabase.from('ipos').select('symbol, company_name, ipo_date, valuation_usd_m, category, source_name, source_url, read_at').gte('ipo_date', from).lte('ipo_date', to).limit(200),
+      supabase.from('ipos').select('symbol, company_name, ipo_date, status, provider_status, valuation_usd_m, category, source_name, source_url, read_at').gte('ipo_date', from).lte('ipo_date', to).limit(200),
     ]);
     if (company.error || market.error) return unavailable;
 
