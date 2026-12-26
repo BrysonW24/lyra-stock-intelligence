@@ -24,7 +24,8 @@ export const maxDuration = 60;
  * `?session=YYYY-MM-DD` asks for an EARLIER session the app already served, so a writer that missed
  * one (a failed run, a held deployment) can catch it up. It answers from the stored facts only and
  * never computes: a past session's facts are the ones a read may quote, or none at all
- * (404 `not_served`). Stored facts are kept 14 days.
+ * (404 `not_served`). Stored facts are kept 14 days. With the shared store away the database answers
+ * instead: a session it holds nothing for is `not_served` too, so the writer looks past a holiday.
  *
  * WITH THE SHARED STORE AWAY the same answers come from the database's copy of the facts
  * (src/lib/updates/saved-facts.ts): a session computed there is saved there once, first one wins, so the
@@ -50,9 +51,11 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ ok: true, published, ...stored });
     } catch (error) {
       if (error instanceof StoreUnavailableError) return NextResponse.json({ ok: false, reason: 'not_configured' }, { status: 503 });
-      // The store is there and did not answer: the database's copy, or nothing.
-      const copy = await savedFacts(asked);
-      if (!copy) return NextResponse.json({ ok: false, reason: 'error' }, { status: 500 });
+      // The store is there and did not answer: what the database says. A database that could not say is an
+      // error, never "not served": the writer passes over a session that was not served.
+      const copy = await loadFactsCopy(asked);
+      if (copy === 'unreadable') return NextResponse.json({ ok: false, reason: 'error' }, { status: 500 });
+      if (!copy) return NextResponse.json({ ok: false, reason: 'not_served' }, { status: 404 });
       return NextResponse.json({ ok: true, published: (await loadSavedReadFor(asked)) !== null, ...copy });
     }
   }
