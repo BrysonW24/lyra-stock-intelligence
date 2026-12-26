@@ -17,6 +17,7 @@ import type { GoalSource, LoopGoal } from '@/lib/loop/goal';
 import { LIMIT_WORDS, type LoopSource, type TodaysIdea } from '@/lib/loop/idea';
 import { CHECK_MARKS, type PaidResult, type TryingRow } from '@/lib/loop/trades';
 import { moneyNamed, wholeMoneyNamed } from '@/lib/money-named';
+import { didItPayHref } from '@/lib/trading/did-it-pay';
 
 const CARD = 'terminal-panel rounded-panel';
 const PAD = 'grid gap-[12px] px-[16px] pb-[16px]';
@@ -258,7 +259,7 @@ export function LoopPaidCard({ state, result, counts, countsTo = null }: { state
   const checked = result.to && (!sold || result.to > sold.on) ? result.to : null;
   return (
     <section className={CARD} data-loop-card="paid">
-      <Head step={3} href="/track-record" tag={PRETEND} />
+      <Head step={3} href={didItPayHref(result.id)} tag={PRETEND} />
       <div className={PAD}>
         {sold ? (
           // Sold: the answer is the sale's own move. What the share did afterwards is drawn under it, and is not money made.

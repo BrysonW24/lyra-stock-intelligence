@@ -161,6 +161,14 @@ describe('did it pay', () => {
     expect(words(paid)).not.toMatch(/\d+% of (your )?trades/);
   });
 
+  it("opens that trade's own page, and the top of Track Record before there is a result", () => {
+    const first = render(<LoopPaidCard state="ready" result={{ ...LOOP_EXAMPLE_PAID.no, id: 'a/trade' }} counts={null} />);
+    expect(within(card('paid')).getByRole('link').getAttribute('href')).toBe('/track-record/trade/a%2Ftrade');
+    first.unmount();
+    render(<LoopPaidCard state="none" result={null} counts={null} />);
+    expect(within(card('paid')).getByRole('link').getAttribute('href')).toBe('/track-record');
+  });
+
   it('answers no at the same size, with every part a yes has', () => {
     const yes = render(<LoopPaidCard state="ready" result={LOOP_EXAMPLE_PAID.yes} counts="2 ahead, 1 behind" />);
     const yesShape = shape(card('paid'));

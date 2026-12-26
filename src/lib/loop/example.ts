@@ -40,6 +40,7 @@ export const LOOP_EXAMPLE_TRYING: TryingRow[] = [
 ];
 
 const paid = (symbol: string, pct: number, indexPct: number, from: number): PaidResult => ({
+  id: `sample-${symbol.toLowerCase()}`,
   symbol,
   pct,
   paid: pct > 0 ? 'yes' : 'no',

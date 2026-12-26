@@ -7,6 +7,8 @@ import { AgainstIndexChart, ChartKeys, PinKeys, type ChartKey, type ChartPin } f
 import { PageHeader } from '@/components/ScreenKitForms';
 import { SKELETON } from '@/components/phone/Figure';
 import type { PretendTradeReply } from '@/app/api/trading/pretend-trades/[id]/route';
+import { ResultLesson } from '@/components/track-record/ResultLesson';
+import type { ResultLessons } from '@/lib/loop/result-lesson';
 import type { TradePricesReply } from '@/lib/trading/did-it-pay-prices';
 import { moneyNamed, wholeMoneyNamed } from '@/lib/money-named';
 import { isSupabaseConfigured } from '@/lib/supabase/client';
@@ -220,7 +222,7 @@ function Picture({ trade, lines, fund, move, now }: { trade: PretendTrade; lines
 /** Where the price paid, the sale and the nightly checks are from, drawn or not. Said as the practice account says it (mark-price.ts). */
 const PRICES_FROM = 'Prices: Yahoo Finance';
 
-function Result({ read, prices, now }: { read: Ready; prices: PricesState; now: Date }) {
+function Result({ read, prices, lessons, now }: { read: Ready; prices: PricesState; lessons: ResultLessons; now: Date }) {
   const { trade } = read;
   const pay = didItPay(trade, read.shares);
   const money = (value: number) => moneyNamed(value, trade.currency ?? tradeCurrency(trade.symbol));
@@ -349,6 +351,8 @@ function Result({ read, prices, now }: { read: Ready; prices: PricesState; now: 
         </li>
       </ListCard>
 
+      <ResultLesson trade={trade} pay={pay} lessons={lessons} />
+
       <Action block quiet href="/radar">
         Find an idea to try
       </Action>
@@ -378,7 +382,7 @@ function firstResult(trade: PretendTrade, now: Date): { label: string; value: st
   return { label: first.late ? 'First result due since' : 'First result', value: dayOf(first.dueOn, now, true), note };
 }
 
-export function DidItPayView({ read, prices, onRetry, now = new Date() }: { read: DidItPayState; prices: PricesState; onRetry: () => void; now?: Date }) {
+export function DidItPayView({ read, prices, onRetry, lessons = {}, now = new Date() }: { read: DidItPayState; prices: PricesState; onRetry: () => void; /** The lesson each kind of result leads to (result-lesson.ts). With none, no row is drawn. */ lessons?: ResultLessons; now?: Date }) {
   const symbol = read.state === 'ready' ? read.trade.symbol : null;
   return (
     <div className="mx-auto max-w-3xl space-y-[12px] pb-28 xl:pb-6">
@@ -393,7 +397,7 @@ export function DidItPayView({ read, prices, onRetry, now = new Date() }: { read
           <span aria-hidden className={`block h-[168px] w-full ${SKELETON}`} />
         </section>
       ) : read.state === 'ready' ? (
-        <Result read={read} prices={prices} now={now} />
+        <Result read={read} prices={prices} lessons={lessons} now={now} />
       ) : read.state === 'failed' ? (
         <EmptyState
           line="This trade could not be read."
@@ -417,8 +421,8 @@ export function DidItPayView({ read, prices, onRetry, now = new Date() }: { read
 }
 
 /** The page: reads its one trade and draws it. */
-export function DidItPay({ id }: { id: string }) {
+export function DidItPay({ id, lessons }: { id: string; lessons: ResultLessons }) {
   const { read, retry } = useDidItPay(id);
   const prices = useTradePrices(id, read.state === 'ready' && didItPay(read.trade, read.shares).state === 'result');
-  return <DidItPayView read={read} prices={prices} onRetry={retry} />;
+  return <DidItPayView read={read} prices={prices} onRetry={retry} lessons={lessons} />;
 }
