@@ -23,6 +23,7 @@ import type { Market } from '@/lib/portfolio-import/parse';
 import { signedPct } from '@/lib/portfolio-first-card';
 import { tradeCurrency } from '@/lib/symbols';
 import { HowItWorks, JoinLayout } from './JoinLayout';
+import { pricedFrom } from './row-price';
 import { TickerLookupInput, type TickerLookup } from './TickerLookupInput';
 import { lotsOf, useHoldingRows, useMoves } from './use-holding-rows';
 import { WhatYouGet } from './WhatYouGet';
@@ -67,7 +68,7 @@ function CheckCard({ holdings }: { holdings: Portfolio }) {
  * none. Setup only adds to a book, unless Replace is ticked for a share a file and the book both have. Nothing from a file is saved before "These are mine", and one that cannot be read
  * leaves everything as it was.
  */
-export function JoinOwn({ state, update, held, saved, account, step, of, notice, error, saveHoldings, fileSaved, settled }: {
+export function JoinOwn({ state, update, held, saved, account, step, of, busy, notice, error, saveHoldings, fileSaved, settled }: {
   state: OnboardingState;
   update: (state: OnboardingState) => void;
   held: ReadonlySet<string> | null;
@@ -75,6 +76,8 @@ export function JoinOwn({ state, update, held, saved, account, step, of, notice,
   account: boolean;
   step: number;
   of: number;
+  /** A save is on its way, so the button that sent it says so. */
+  busy: boolean;
   notice?: ReactNode;
   error?: ReactNode;
   saveHoldings: (portfolio: Portfolio) => Promise<boolean>;
@@ -138,8 +141,7 @@ export function JoinOwn({ state, update, held, saved, account, step, of, notice,
       ...state,
       typedHere: [...typedHere, ticker.symbol],
       portfolio: [...portfolio, {
-        symbol: ticker.symbol, name: ticker.name ?? undefined, lastPrice: ticker.price ?? undefined,
-        currency: ticker.currency ?? undefined, priceAsOf: ticker.asOf ?? undefined,
+        symbol: ticker.symbol, name: ticker.name ?? undefined, ...pricedFrom(ticker),
       }],
     });
     setMore(false);
@@ -308,7 +310,7 @@ export function JoinOwn({ state, update, held, saved, account, step, of, notice,
     return (
       <JoinLayout
         {...screen} title={found(names.length)} sub={from} onBack={file.saving ? undefined : file.reset}
-        error={file.trouble ? <p role="alert" className="text-sub text-negative-soft">{troubleWords(file.trouble)}</p> : error}
+        error={file.trouble ? <Notice kind="trouble" icon={CircleAlert} headline={troubleWords(file.trouble)} /> : error}
         picture={inFile.length && !file.askMarket ? <CheckCard holdings={parsed.rows.filter(({ symbol }) => !unticked.includes(symbol))} /> : undefined}
       >
         {input}
@@ -335,7 +337,7 @@ export function JoinOwn({ state, update, held, saved, account, step, of, notice,
         <div className="grid gap-[8px]">
           {nothing ? <Action wide onClick={choose}>Try another file</Action> : (
             <>
-              <Action wide disabled={Boolean(file.wait) || file.saving} onClick={fileIsMine}>{names.length === 1 ? 'This is mine' : 'These are mine'}</Action>
+              <Action wide disabled={Boolean(file.wait) || file.saving} onClick={fileIsMine}>{file.saving ? 'Saving' : names.length === 1 ? 'This is mine' : 'These are mine'}</Action>
               <Action wide quiet disabled={file.saving || file.askMarket} onClick={() => setFixing(true)}>Fix one</Action>
             </>
           )}
@@ -364,7 +366,7 @@ export function JoinOwn({ state, update, held, saved, account, step, of, notice,
     return (
       <JoinLayout {...screen} title={found(count)} sub={account && canFix && !typedHere.size ? 'From your look around' : undefined} onBack={() => show('start')} picture={<CheckCard holdings={portfolio} />}>
         <div className="grid gap-[8px]">
-          <Action wide onClick={() => void mine()}>{count === 1 ? 'This is mine' : 'These are mine'}</Action>
+          <Action wide onClick={() => void mine()}>{busy ? 'Saving' : count === 1 ? 'This is mine' : 'These are mine'}</Action>
           {canFix ? <Action wide quiet onClick={() => show('typed')}>Fix one</Action> : null}
         </div>
       </JoinLayout>
@@ -412,7 +414,7 @@ export function JoinOwn({ state, update, held, saved, account, step, of, notice,
         ) : undefined}
       >
         {adding ? <TickerLookupInput placeholder="Ticker" onAdd={add} existing={portfolio.map(({ symbol }) => symbol)} /> : null}
-        {typed.length ? <Action wide onClick={() => void mine()}>{typed.length === 1 ? 'This is mine' : 'These are mine'}</Action> : null}
+        {typed.length ? <Action wide onClick={() => void mine()}>{busy ? 'Saving' : typed.length === 1 ? 'This is mine' : 'These are mine'}</Action> : null}
         {savedLine}
       </JoinLayout>
     );

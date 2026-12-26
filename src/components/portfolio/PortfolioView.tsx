@@ -15,7 +15,7 @@ import { bookOf, convert, currencyOf, bookTotals, costOf, isPriced, totalsByCurr
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { ArrowUpRight, Coins, ListChecks, PieChart, Trash2 } from 'lucide-react';
+import { ArrowUpRight, Coins, Layers, ListChecks, PieChart, Trash2 } from 'lucide-react';
 import { StatusBadge } from '@/components/StatusBadge';
 import { AddHoldingForm } from '@/components/portfolio/AddHoldingForm';
 import { ImportHoldings } from '@/components/portfolio/ImportHoldings';
@@ -25,9 +25,11 @@ import { holdInView } from '@/components/hold-in-view';
 import { HoldingPage, OpenHoldingButton, useOpenedHolding, usePhone, type HoldingFigure } from '@/components/portfolio/HoldingPage';
 import { companyLine, groupsBySymbol } from '@/lib/group-names';
 import { howItWorks } from '@/lib/how-it-works-links';
+import { heldPriceWords, heldSession, heldSessions, scoreDayWords } from '@/lib/mark-price';
 import { barPriceAsOf, closeDayOf, lastCloseWords, priceSources, priceStampOf, sharedCloseDay } from '@/lib/price-as-of';
 import { PortfolioFrame } from '@/components/portfolio/PortfolioFrame';
 import { AgainstIndexCard } from '@/components/portfolio/AgainstIndexCard';
+import { TogetherCards } from '@/components/portfolio/TogetherCards';
 import { FallCards, NameFallPage, fallKey, fallSymbol, type NameNow } from '@/components/portfolio/FallCards';
 import { BookFigures } from '@/components/portfolio/BookFigures';
 import { HoldingTilesCard } from '@/components/portfolio/HoldingTilesCard';
@@ -75,6 +77,7 @@ import { TableHeading, sortedTableRows, useTableSort } from '@/components/tables
 import { HoldingTrades } from '@/components/portfolio/HoldingTrades';
 import { LogTradeForm } from '@/components/trades/LogTradeForm';
 import { useTradeLogs } from '@/components/trades/useTradeLogs';
+import { noScoreFrom } from '@/lib/no-score';
 import { noTickerPageWords, tickerPageState } from '@/lib/scan-coverage';
 import { changeText, isKnown, NO_SCORE_YET } from '@/lib/score-words';
 import { currencyLabel } from '@/lib/money-named';
@@ -575,7 +578,7 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
     : tickerPageState(holding.symbol, { signals: data.signals ?? [], retiredSymbols: data.retiredSymbols, unavailable: data.unavailable }));
   const noOpenWords = (holding: PortfolioHolding) => {
     const state = openState(holding);
-    return state === 'scanned' || state === 'retired' ? null : noTickerPageWords(holding.symbol, state);
+    return state === 'scanned' || state === 'retired' ? null : noTickerPageWords(holding.symbol, state, noScoreFrom(data.latestRun, holding.symbol));
   };
   // The day's move of what the total counts, in the total's currency. A part of it is said as a part.
   const audPerUsd = data.fx?.usdPer.AUD ? 1 / data.fx.usdPer.AUD : null;
@@ -631,13 +634,17 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
   const priced = pricesPending ? [] : holdings.filter((holding) => Number.isFinite(holding.currentPrice));
   const closeDay = sharedCloseDay(priced.map(priceStampOf));
   const from = priceSources(priced);
-  const priceWords = empty ? 'Nothing is saved until you add it' : closeDay ? `${lastCloseWords(closeDay, from)}. Gain is before tax` : priced.length > 0 ? `Gain is before tax, on prices from ${from}` : 'Gain is before tax';
+  /** Each exchange's own day, for prices that do not share one close. Null when no price here came with a day. */
+  const eachDay = heldSessions(priced).some((session) => session.day) ? heldPriceWords(priced, undefined, 'Prices') : null;
+  /** The close the table's scores, RSI and MACD count to, which can be the day before the prices'. */
+  const scoredTo = scoreDayWords(data.signals.filter((signal) => holdings.some((holding) => holding.symbol === signal.symbol)));
+  const priceWords = empty ? 'Nothing is saved until you add it' : closeDay ? `${lastCloseWords(closeDay, from)}. Gain is before tax` : priced.length > 0 ? eachDay ? `${eachDay}. Gain is before tax` : `Gain is before tax, on prices from ${from}` : 'Gain is before tax';
   // Mine on Look around says where the holdings are kept, on a line of its own above the source line.
   // While its prices are read, or could not be, that is all the source line says: there is no price to date.
   // When only some of Mine's prices could be read, the ones shown still say where they are from, and their day.
   const someRead = mineUnread && priced.length > 0;
   const keptHere = onTour && !sampleBook && !empty && (!mineWaits || someRead);
-  const sourceWords = someRead ? (closeDay ? lastCloseWords(closeDay, from) : `Prices from ${from}`) : mineWaits ? 'Kept on this device, not in an account' : priceWords;
+  const sourceWords = someRead ? (closeDay ? lastCloseWords(closeDay, from) : eachDay ?? `Prices from ${from}`) : mineWaits ? 'Kept on this device, not in an account' : priceWords;
   const readingPrices = (
     <span aria-busy className="flex items-center gap-2 font-sans text-sm font-normal text-ink-3">
       <span data-skeleton className={`block h-5 w-20 ${SKELETON}`} />
@@ -930,6 +937,7 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
             nowOf={nowOf}
             onOpen={(symbol) => openHolding(fallKey(symbol))}
           />
+          <TogetherCards holdings={holdings} account={salesKept} />
         </>
       )}
       {bookRead && !empty && !adding && !opened && !mineWaits && (
@@ -967,7 +975,7 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
             span={period ?? firstSpan(holdings)}
             moveOf={sessionMove}
             whenOf={(holding) => dayOfMove(moveSource(holding))}
-            pricedOn={(holding) => moveSession(moveSource(holding))}
+            pricedOn={(holding) => heldSession(holding)}
             companyOf={(symbol) => companies.get(symbol)}
             hrefOf={(holding) => (openState(holding) === 'scanned' ? `/tickers/${holding.symbol}` : undefined)}
             onOpen={phone ? (holding) => openHolding(keyOf(holding)) : undefined}
@@ -990,7 +998,7 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
           hrefOf={(holding) => (openState(holding) === 'retired' ? undefined : stockPage(holding.symbol))}
           onOpen={phone ? (holding) => openHolding(keyOf(holding)) : undefined}
           onRest={showList}
-          source={`Prices: ${priceSources(priced)}${mapSession ? (mapSession.open ? ', session open' : `, ${dayLabel(mapSession.day).split(' ')[0]} close`) : ''}`}
+          source={eachDay ?? `Prices: ${from}`}
         />
       ))}
 
@@ -1173,6 +1181,7 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
                 </table>
                 {/* The Signal column is the score. The short view has no such column, so no line. */}
                 {!firstView && holdings.some((holding) => holding.scanned !== false) && <ScoreLabel className="px-3" />}
+                {!firstView && scoredTo && <p className="px-3 pt-1 text-xs text-ink-3" data-score-day>{scoredTo}.</p>}
               </div>
 
               <ul data-view="list" className={`px-[16px] ${simple ? '' : LIST_UNTIL}`}>
@@ -1220,9 +1229,9 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
                       below={
                         <>
                           {phone && <OpenHoldingButton symbol={holding.symbol} holdingKey={keyOf(holding)} onOpen={openHolding} />}
-                          {/* On a phone the row opens a page, so its day is not one tap in. When the prices do not share one
-                              close there is no day under the list either: each row then says its own (trace-back row 47). */}
-                          {phone && !closeDay && priced && Number.isFinite(holding.currentPrice) && (
+                          {/* When the prices do not share one close there is no single day under the list, so each row says its own,
+                              on a laptop as on a phone (trace-back row 47). */}
+                          {!closeDay && priced && Number.isFinite(holding.currentPrice) && (
                             <PriceAsOf stamp={holding.priceAsOf} symbol={holding.symbol} sessionDate={holding.priceSessionDate} priceDay={holding.priceBarDay} priceFinal={holding.priceFinal} source={holding.priceSource} className="mt-1 block" />
                           )}
                           {(tag || flagged) && (
@@ -1360,6 +1369,7 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
               {convertedTotal?.rateNote && <p data-gain-rate className="mt-2 text-xs leading-5 text-ink-2">{convertedTotal.rateNote}</p>}
             </OpeningRow>
           )}
+          {!readOnly && <PlainRow name="Index fund or stocks" second="The same money in a fund" icon={Layers} chevron href="/portfolio/index-or-stocks" />}
           {!pricesPending && !readOnly && <TradeCheckRow holdings={holdings} base={baseCurrency === 'USD' ? 'USD' : 'AUD'} limit={sizeLimit} />}
           {showDividends && (
             <OpeningRow name="Dividends" icon={Coins} group="discover" chevron="right">

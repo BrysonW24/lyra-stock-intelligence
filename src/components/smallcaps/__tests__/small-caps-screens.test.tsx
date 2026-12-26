@@ -18,6 +18,8 @@ vi.mock('@/lib/retired-symbols', () => ({ isRetired: async (symbol: string) => r
 // The stored insider purchases and contracts, by symbol: the page's one read of them.
 const stored: Record<string, NewReason[]> = {};
 vi.mock('@/components/tickers/read-new', async (original) => ({ ...(await original<typeof import('@/components/tickers/read-new')>()), readNew: async (symbol: string) => stored[symbol] ?? [] }));
+// The page asks the SEC for the company opened. These tests never reach it: company-filings.test.tsx covers the read.
+vi.mock('@/lib/sec/company-filings', () => ({ readCompanyFilings: async () => ({ status: 'unavailable' }) }));
 vi.mock('@/components/AppShell', () => ({ AppShell: ({ children }: { children: ReactNode }) => <>{children}</> }));
 
 import SmallCapsPage from '@/app/small-caps/page';
@@ -132,6 +134,15 @@ describe('the small company research, picked out for the screens', () => {
 
   it('says a failed read of the scan, rather than Not scanned yet', () => {
     expect(buildSmallCapDetail('POWL', [], true)!.parts.find((part) => part.name === 'Price momentum')).toMatchObject({ reading: 'Data unavailable', share: null });
+  });
+
+  it('says in the place of its button that the scan read it with too little data, and on which day', () => {
+    const run = { ...demoDashboardData.latestRun, finishedAt: '2026-12-23T20:05:00Z', unscored: { tooLittleData: ['POWL'], other: [] } };
+    render(<SmallCapName detail={buildSmallCapDetail('POWL', [], false, [], 'read', run)!} tickerPage="not-scanned" />);
+    const page = document.body.textContent!.replace(/\u00a0/g, ' ');
+    expect(page).toContain('Not enough data yet');
+    expect(page).toContain('Lyra scanned POWL on Thu 24 Dec, but there was not enough data for a score.');
+    expect(page).not.toMatch(/Not scanned yet|does not scan/);
   });
 
   it('reads every part of every name in words, with the figure behind it as its bar', () => {

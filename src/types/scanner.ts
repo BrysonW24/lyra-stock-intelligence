@@ -132,6 +132,11 @@ export interface ScannerRun {
   alertsSent: number;
   /** Counts from one successful public scanner run; absent for old, failed or skipped runs. */
   coverage?: { listed: number; scored: number; priceOnly: number } | null;
+  /**
+   * The names that run read and gave no score, from its own record: too little price history, or held back or not
+   * read. They have no stored row (the database keeps only scored ones). Null when the run did not record them.
+   */
+  unscored?: { tooLittleData: string[]; other: string[] } | null;
   /** A newer scan has started and not finished: every figure above is from the last finished run. */
   scanning?: boolean;
 }
@@ -251,7 +256,7 @@ export interface WatchlistRow {
   /** The day's change in percent, or null when there is no day change yet (one daily bar, or no quote). */
   dayChangePct?: number | null;
   /** The session that move is from, when it is not the price's: an account row's price is its alert scan's, its move the signal's. */
-  moveDay?: { priceDay?: string | null; priceFinal?: boolean; asOf?: string | null };
+  moveDay?: { priceDay?: string | null; priceFinal?: boolean; sessionDate?: string; asOf?: string | null };
   distanceToTarget: number;
   /** null = no score for this name (not scanned, or the engine stored none): never shown as 0. */
   signalScore: number | null;

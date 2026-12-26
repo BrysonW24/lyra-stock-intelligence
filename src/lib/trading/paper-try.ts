@@ -78,6 +78,8 @@ export interface PaperTryOffer {
   price: number;
   /** Where the price came from, in the words the rest of the app uses. It is a price of Lyra's own scan, which names no other source, so today this is always "Yahoo Finance". */
   priceFrom: string;
+  /** The exchange's day the price is from (YYYY-MM-DD). It can be today's, so it is not always a close. A price with no day is refused, so an offer always has one. */
+  priceDay: string;
   /** The share's own currency. */
   currency: 'USD' | 'AUD';
   move: { text: string; tone: 'up' | 'down' | 'flat' };
@@ -220,6 +222,7 @@ export async function offerPaperTry(input: { symbol: string; shares?: number; ca
     company: signal.companyName,
     price,
     priceFrom: priceSources([{}]),
+    priceDay,
     currency,
     move: known ? { text: `${formatSignedPercent(move)} ${moveDayWords([signal], now)}`, tone: move > 0 ? 'up' : move < 0 ? 'down' : 'flat' } : { text: 'Move not read', tone: 'flat' },
     reasons: reasonsShown(signal),
@@ -260,7 +263,7 @@ export async function fillPaperTry(input: { id: string; symbol: string; quantity
   }
 
   // No owner is passed for alerts: the reader is looking at the answer, and nothing is sent anywhere.
-  const run = await executeBotRun({ ...built.intent, reasonCode: 'paper_try', status: 'approved' }, null, input.idea);
+  const run = await executeBotRun({ ...built.intent, reasonCode: 'paper_try', status: 'approved' }, null, input.idea, built.price);
   if (run.status === 'blocked_by_risk') return { ok: false, reason: 'This order did not pass the checks.', blocking: run.report?.blocking };
   if (run.status !== 'paper_executed' || !run.fill) return { ok: false, reason: run.error ?? 'Nothing was bought.', ...(run.saved ? { saved: run.saved } : {}) };
   const { fill } = run;

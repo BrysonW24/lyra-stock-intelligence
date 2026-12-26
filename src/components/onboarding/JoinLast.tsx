@@ -33,7 +33,11 @@ function byName(rows: PortfolioHolding[]): PortfolioHolding[][] {
   for (const row of rows) names.set(row.symbol, [...(names.get(row.symbol) ?? []), row]);
   return [...names.values()];
 }
-const sharesOf = (lots: PortfolioHolding[]) => lots.reduce((sum, lot) => sum + lot.quantity, 0);
+/** "10 shares", "1 share". */
+const sharesOf = (lots: PortfolioHolding[]) => {
+  const count = lots.reduce((sum, lot) => sum + lot.quantity, 0);
+  return `${formatShares(count)} ${count === 1 ? 'share' : 'shares'}`;
+};
 
 /** What a book with no purchase day can still say: what it has made so far. Nothing where any part of it is not known. */
 function SoFar({ rows }: { rows: PortfolioHolding[] }) {
@@ -54,7 +58,7 @@ function SoFar({ rows }: { rows: PortfolioHolding[] }) {
           return (
             <TickerRow
               key={first.symbol} symbol={first.symbol}
-              company={lots.length === 1 && hasCost(first) ? `${formatShares(first.quantity)} at ${moneyNamed(first.averagePrice, currencyOf(first))}` : `${formatShares(sharesOf(lots))} shares`}
+              company={lots.length === 1 && hasCost(first) ? `${formatShares(first.quantity)} at ${moneyNamed(first.averagePrice, currencyOf(first))}` : sharesOf(lots)}
               value={Number.isFinite(worth) ? wholeMoneyNamed(worth, currencyOf(first)) : moneyNamed(first.currentPrice, currencyOf(first))}
               sub={Number.isFinite(worth) ? 'Worth now' : 'Price now'}
             />
@@ -70,11 +74,12 @@ function SoFar({ rows }: { rows: PortfolioHolding[] }) {
  * shown before there is one. A line is only called ready once it is drawn. Every way out finishes setup first, but for
  * Back, which is there only when something could not be saved: a holding the server refuses is put right or removed there.
  */
-export function JoinLast({ state, held, account, of, notice, error, onBack, finish }: {
+export function JoinLast({ state, held, account, of, busy, notice, error, onBack, finish }: {
   state: OnboardingState;
   held: ReadonlySet<string> | null;
   account: boolean;
   of: number;
+  busy: boolean;
   notice?: ReactNode;
   error?: ReactNode;
   onBack: () => void;
@@ -118,7 +123,7 @@ export function JoinLast({ state, held, account, of, notice, error, onBack, fini
             const move = pct === null ? null : moveWithDay(signedPct(pct), whenOf(row));
             return (
               <TickerRow
-                key={row.symbol} symbol={row.symbol} company={`${formatShares(sharesOf(held))} shares`}
+                key={row.symbol} symbol={row.symbol} company={sharesOf(held)}
                 value={priced ? moneyNamed(row.currentPrice, currencyOf(row)) : 'No price'}
                 sub={priced ? move?.text : !unsaved ? undefined : unsaved.includes(row.symbol) ? 'Not saved yet' : 'Saved'} subTone={priced && move?.known ? toneOf(pct!) : undefined}
               />
@@ -144,7 +149,7 @@ export function JoinLast({ state, held, account, of, notice, error, onBack, fini
         </ListCard>
       ) : null}
       <div className="grid gap-[8px]">
-        <Action wide onClick={() => finish('/')}>Open Home</Action>
+        <Action wide onClick={() => finish('/')}>{busy ? 'Saving' : 'Open Home'}</Action>
         {count === 0 && !held?.size ? <Action wide quiet onClick={() => finish(ADD_PURCHASE_DATE_HREF)}>Add a holding</Action> : null}
       </div>
       <ListCard label="Finish setting up" foot={account ? undefined : ['Alerts need an account.']}>

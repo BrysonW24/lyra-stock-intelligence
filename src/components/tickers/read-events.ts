@@ -7,6 +7,7 @@ import { keptRead } from '@/lib/reads/kept-read';
 import { SCANNED_NAMES } from '@/lib/sec/names';
 import { keptFilingIndex, type CompanyFilingIndex } from '@/lib/sec/filings-live';
 import { keptQuarters, quartersAreDue, readQuarters, type CompanyQuarters } from '@/lib/sec/read';
+import { shownContracts } from '@/lib/small-contracts';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 
 /** Most rows read of one kind. A list that reaches it says so. */
@@ -109,7 +110,7 @@ export async function eventsFor(db: Db | null, symbol: string, now = new Date(),
   const wanted = new Set([name]);
   const [buys, awards] = [insider.rows, contracts.rows];
   const old = [insider, contracts].flatMap(({ kind, oldDay }) => (oldDay ? [{ kind, day: oldDay }] : []));
-  const reasons = [...(buys ?? []).map((row) => insiderReason(row, wanted)), ...(awards ?? []).map((row) => awardReason(row, wanted))]
+  const reasons = [...(buys ?? []).map((row) => insiderReason(row, wanted)), ...shownContracts(awards ?? []).map((row) => awardReason(row, wanted))]
     .filter((reason): reason is SourcedReason => reason !== null && reason.date <= today);
   return {
     // A steady sort: two items of one day keep the order the reads gave them.
