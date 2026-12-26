@@ -57,7 +57,7 @@ function sides(signal: SignalRow, evidence: PracticeEvidence | null, solo: boole
   };
 }
 
-async function ideaOf(signal: SignalRow, solo: boolean, note: string[]): Promise<IdeaAnswer> {
+async function ideaOf(signal: SignalRow, solo: boolean): Promise<IdeaAnswer> {
   const evidence = await readPracticeEvidence(signal.symbol).catch(() => null);
   const { good, bad } = sides(signal, evidence, solo);
   const { price, move, from } = priceWords(signal);
@@ -73,7 +73,7 @@ async function ideaOf(signal: SignalRow, solo: boolean, note: string[]): Promise
       { label: 'For', lines: good },
       { label: 'How often strong setups rose', lines: count ? [{ fact: count.fact, source: `${count.from}. Past results do not predict the next one` }] : [] },
     ].filter((group) => group.lines.length > 0),
-    note: [...note, ...(from ? [`Price from ${from}.`] : []), `Not checked: ${unread.join(', ')}.`],
+    note: [...(from ? [`Price from ${from}.`] : []), `Not checked: ${unread.join(', ')}.`],
   };
 }
 
@@ -86,7 +86,7 @@ const stepsFor = (symbol: string, label: string) => ({ tryStep: { symbol, label 
 export async function buyReply(asked: BuyAsk, symbol: string, data: DashboardData): Promise<IdeaReply | null> {
   const signal = data.signals.find((row) => row.symbol === symbol);
   if (data.unavailable || !signal || signal.sample) return null;
-  const idea = await ideaOf(signal, data.mode === 'solo', []);
+  const idea = await ideaOf(signal, data.mode === 'solo');
   const first = asked === 'order' ? NO_ORDER_PLACED : 'Lyra does not say what to buy or sell.';
   const text = [first, 'Here is what is on record.'].join(' ');
   const { tryStep, goStep } = stepsFor(symbol, 'Try it with pretend money');
@@ -109,8 +109,8 @@ export async function newIdeaReply(data: DashboardData, mine: readonly string[] 
   if (!lead) return null;
   const named = rest.slice(0, WATCH_SHOWN - 1).map((row) => row.symbol);
   const others = rest.length - named.length;
-  const also = named.length > 0 ? [`Also on the list: ${named.join(', ')}${others > 0 ? ` and ${others} more` : ''}.`] : [];
-  const idea = await ideaOf(lead, data.mode === 'solo', also);
+  const also = named.length > 0 ? { others: { symbols: named, name: `${rest.length} more to watch`, names: `${named.join(', ')}${others > 0 ? ` and ${others} more` : ''}` } } : {};
+  const idea = { ...(await ideaOf(lead, data.mode === 'solo')), ...also };
   const text = [`${lead.symbol} leads today's ones to watch.`, ...(mine ? ['You do not hold or watch it.'] : [])].join('\n');
   return { text, said: ideaAsText(text, idea), idea, suggestions: [`What could go wrong with ${lead.symbol}?`], ...stepsFor(lead.symbol, `Test ${lead.symbol} with pretend money`) };
 }
