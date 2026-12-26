@@ -21,6 +21,7 @@ import { dayMove } from '@/lib/day-move';
 import { listingDay } from '@/lib/price-as-of';
 import { laterDate, readLevel, type SplitHistory } from '@/lib/level-splits';
 import { pickLatestRun } from '@/lib/latest-run';
+import { readUnscored } from '@/lib/no-score';
 import { readScanCoverage } from '@/lib/scan-coverage';
 import { SAMPLE_LOTS, SAMPLE_WATCH } from '@/lib/sample-book';
 import { withPortfolioWeights } from '@/lib/portfolio-totals';
@@ -360,6 +361,7 @@ function mapRun(record: RunRecord | null): ScannerRun {
     watchlistOverlaysCreated: record.watchlist_overlays_created ?? 0,
     alertsSent: record.alerts_sent ?? 0,
     coverage: readScanCoverage(record.status, record.payload),
+    unscored: readUnscored(record.status, record.payload),
   };
 }
 

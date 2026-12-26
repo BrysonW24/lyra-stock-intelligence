@@ -89,7 +89,7 @@ export function SmallCapName({ detail, tickerPage, news = [], coverage, latest, 
           Open {detail.symbol}
         </Action>
       ) : (
-        <p className="text-sub text-ink-2">{noTickerPageWords(detail.symbol, tickerPage)}</p>
+        <p className="text-sub text-ink-2">{noTickerPageWords(detail.symbol, tickerPage, detail.noScore)}</p>
       )}
       <SourceLine words={[`Lyra research, written ${RESEARCH_AS_OF}`, ...sourcesOf(news)].join(' · ')} />
     </div>
