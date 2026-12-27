@@ -382,7 +382,8 @@ def send_digests(
             performance = None
             if notification_type == "weekly_report":
                 performance = portfolio_performance_for_user(repo, settings, user_id, since, split_history)
-                if performance is not None:
+                # A week with no return and no reason to give stays the plain digest.
+                if performance is not None and (performance.performance_pct is not None or left_out_words(performance)):
                     title, body, payload = with_weekly_performance(title, body, payload, performance)
                     aud_line = None if performance.performance_pct is None else aud_terms_line(repo, since, performance.performance_pct)
                     if aud_line is not None:

@@ -144,6 +144,19 @@ class TestComputePortfolioPerformance:
         assert (perf.positions_measured, perf.positions_skipped, perf.positions_from_entry) == (1, 1, 0)
         assert compute_portfolio_performance([held], {"NVDA": None}, {"NVDA": 240.0}, self.WINDOW) is None
 
+    def test_a_share_bought_before_and_during_the_window_is_one_position_and_skipped_whole(self):
+        # What was bought in July has a cost to start from. What was held before it does not, and one share is one line.
+        lots = [position(purchase_date="2026-01-05"), position(purchase_date="2026-07-20")]
+        closes = {"NVDA": None, "PLTR": 100.0}, {"NVDA": 240.0, "PLTR": 110.0}
+        perf = compute_portfolio_performance([*lots, position(symbol="PLTR")], *closes, self.WINDOW)
+        assert perf is not None
+        assert perf.movers == (("PLTR", 10.0),)
+        assert (perf.positions_measured, perf.positions_skipped, perf.positions_from_entry) == (1, 1, 0)
+        # With a price at the open, both parts count.
+        whole = compute_portfolio_performance(lots, {"NVDA": 100.0}, {"NVDA": 110.0}, self.WINDOW)
+        assert whole is not None
+        assert (whole.performance_pct, whole.positions_measured, whole.positions_skipped) == (10.0, 1, 0)
+
     def test_bought_in_the_window_needs_no_price_at_its_open(self):
         perf = compute_portfolio_performance(
             [position(purchase_date="2026-07-20")], {"NVDA": None}, {"NVDA": 110.0}, self.WINDOW
@@ -350,6 +363,18 @@ class TestSendPeriodicReviews:
         assert call["payload"]["dedupe_key"] == "monthly_review:u1:2026-07"
         assert call["url"] == "/portfolio"
         assert repo.saved_alerts[0]["sent_status"] == "sent"
+
+    def test_holdings_with_no_price_are_never_told_to_add_holdings(self, monkeypatch):
+        calls = self._capture(monkeypatch)
+        repo = FakeRepo([position(purchase_date="2026-01-05"), position(symbol="PLTR", purchase_date="2026-01-05")])
+        monkeypatch.setattr(repo, "first_close_at_or_after", lambda *_: None)
+        send_periodic_reviews(repo, dispatch_settings(), now=utc(2026, 7, 31))
+        assert calls[0]["title"] == "July 2026 review: no return to show"
+        assert calls[0]["body"] == "No return to show this month.\n2 positions skipped - no stored price data.\nResearch, not advice."
+        assert calls[0]["performance_pct"] is None
+        # Someone who holds nothing is still asked for some.
+        send_periodic_reviews(FakeRepo([]), dispatch_settings(), now=utc(2026, 7, 31))
+        assert "Add your holdings in Lyra" in calls[1]["body"]
 
     def test_no_targets_means_no_dispatch(self, monkeypatch):
         calls = self._capture(monkeypatch)
