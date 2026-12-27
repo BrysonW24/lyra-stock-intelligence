@@ -300,7 +300,7 @@ violet, Practice amber, Learn teal. A tile's colour is its group, never a status
   Telegram messages' own, for the same things; a new subject takes its emoji from there first. Only a
   label carries one, hidden from screen readers. A short answer and a refusal carry none. It only
   arranges: apart from the label, no word or figure is added or changed.
-- `SwitchRow` is the renders' .srow: the name 16px medium, the muted line cut to one line. `icon`
+- `SwitchRow` is the renders' .srow: the name 16px semibold, the muted line wrapping where it must. `icon`
   puts a 36px tile first, as the alerts sheet's "Send to" rows; `action` puts a word ("Connect")
   where the switch goes.
 - `WhoCard` is the top card of the Account pages (account-hub.html): the reader's icon in a 56px
@@ -532,11 +532,11 @@ violet, Practice amber, Learn teal. A tile's colour is its group, never a status
   head, rows with their value ("On"), and Manage as the last row (16px at 600 and an arrow). `large`
   is telegram-connect.html's "Telegram is on" / "This phone is on": the icon centred, a 20px title, no
   line under the head, and Manage as a blue link at the foot. `link.row` moves Manage either way.
-- A settings list (account-notifications-b-v3.html): one line a setting, 52px, the name at the left at 16px medium, a thin
+- A settings list (account-notifications-b-v3.html): one line a setting, 52px, the name at the left at 16px semibold, a thin
   line between rows, no tile, no pill and no button in a row. On or off is `SwitchRow`; anything else is `SettingRow`
   (`src/components/notifications/SettingRow.tsx`), with what it is set to in quiet words and an arrow. A company's row has
   its own logo (`ChannelLogo`), never an emoji. `SwitchRow quiet` is on with nothing sent just now, and its second line
-  says why; `SwitchRow waiting` cannot be turned on here yet, says why, and stays in reach of the keyboard.
+  says why; `SwitchRow needs` cannot be turned on here yet, says why, and stays in reach of the keyboard.
 - `MoveScale` (`src/components/ScreenKitMoves.tsx`, account-notifications-b-v3.html): the price moves that send an alert, on
   one line from the price they start at. Hand it the signed list the alerts use: red dots for falls, green for rises,
   each in its true place, and `start` names the tick in the middle. Only the two ends are named, so the row over it says
