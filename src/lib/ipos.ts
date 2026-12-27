@@ -33,8 +33,33 @@ export type IpoCategory =
    *  rendered honestly as 'Not categorised', never defaulted to Software (2026-08-14). */
   | 'uncategorised';
 
-/** 'unconfirmed': its date has passed and the provider never said it priced or listed, so Lyra cannot call it listed. */
-export type IpoStatus = 'upcoming' | 'priced' | 'recent' | 'unconfirmed';
+/**
+ * 'unconfirmed': its date has passed and the provider never said it priced or listed, so Lyra cannot call it listed.
+ * 'filed': the company has filed to list and no more. Its day is the day it filed, never a listing day.
+ */
+export type IpoStatus = 'upcoming' | 'priced' | 'recent' | 'unconfirmed' | 'filed';
+
+const IPO_STATUSES: ReadonlySet<string> = new Set(['upcoming', 'priced', 'recent', 'unconfirmed', 'filed']);
+
+/**
+ * What a stored row may be called, by the calendar's own word for it (`provider_status`). The IPO pages, the calendar
+ * page, Ask and the morning reads all decide here, so they cannot disagree. Null is left out: withdrawn, or a word Lyra
+ * does not know. A stored "recent" with no such word was saved before 17 December 2026, when it only meant that
+ * the day had passed, so it proves no listing.
+ */
+export function storedIpoStatus(row: { status?: string | null; provider_status?: string | null }): IpoStatus | null {
+  const status = row.status || 'upcoming';
+  const said = row.provider_status?.toLowerCase();
+  if (!IPO_STATUSES.has(status) || said === 'withdrawn') return null;
+  if (said === 'filed') return 'filed';
+  if (status === 'recent' && said !== 'priced') return 'unconfirmed';
+  return status as IpoStatus;
+}
+
+/** Does this day stand for a listing, past or to come? A filing day does not, and nor does a day nobody confirmed. */
+export function hasListingDay(status: IpoStatus | null): boolean {
+  return status === 'upcoming' || status === 'priced' || status === 'recent';
+}
 
 export interface IpoKeyPerson {
   name: string;
@@ -82,6 +107,8 @@ export interface IpoCompany {
   /** Absent when no reference price exists (live rows with missing offer price) -
    *  the model cannot seed a scenario from nothing (2026-08-14 audit). */
   modelEstimate?: IpoModelEstimate;
+  /** The calendar's word for this row was never stored, so its day may be a filing day: it is not called "Expected". */
+  dayUnnamed?: true;
   /** Where the stored row was read from and when (migration 095); absent on seed and older rows. */
   source?: { name: string; url: string | null; readAt: string | null };
 }
@@ -193,7 +220,7 @@ export function effectiveIpoStatus(ipo: Pick<IpoCompany, 'status' | 'ipoDate'>, 
 
 /** The word a reader sees for a status. 'unconfirmed' is stored as such and shown as "Not confirmed". */
 export function ipoStatusLabel(status: IpoStatus): string {
-  return status === 'unconfirmed' ? 'Not confirmed' : status;
+  return status === 'unconfirmed' ? 'Not confirmed' : status === 'filed' ? 'Filed' : status;
 }
 
 /** Apply effectiveIpoStatus across a set so tiles, filters and rows all agree. */
@@ -264,12 +291,19 @@ export function getIpoBySymbol(symbol: string): IpoCompany | undefined {
 }
 
 /**
- * A blank-cheque (SPAC) unit: a shell that raised money to buy a company later. Its listing carries no
+ * Blank-cheque companies whose name and code do not say so: they sell shares alone, so there is no U on the code.
+ * Each was checked against its own pricing news on 27 December 2026. No pattern is safe here: lenders and other real
+ * businesses are also called "Opportunities Corp" or "Corp III".
+ */
+const NAMED_SPACS: ReadonlySet<string> = new Set(['Research Alliance Corp V', 'Fairmount Biotech Opportunities Corp.'].map(companyNameKey));
+
+/**
+ * A blank-cheque company (SPAC): a shell that raises money to buy a company later. Its listing carries no
  * revenue, profit or valuation, so it is marked as such and listed after the real companies (row 637).
  */
 export function isSpacUnit(ipo: Pick<IpoCompany, 'symbol' | 'companyName' | 'category' | 'valuationUsdM' | 'proceedsUsdM'>): boolean {
   // US filings spell it "blank check"; a name may use either.
-  if (/\bacquisition\b|blank (check|cheque)|\bspac\b/i.test(ipo.companyName)) return true;
+  if (/\bacquisition\b|blank (check|cheque)|\bspac\b/i.test(ipo.companyName) || NAMED_SPACS.has(companyNameKey(ipo.companyName))) return true;
   return /^[A-Z]{3,4}U$/.test(ipo.symbol) && ipo.category === 'uncategorised' && !Number.isFinite(ipo.valuationUsdM) && !Number.isFinite(ipo.proceedsUsdM);
 }
 
@@ -294,6 +328,7 @@ export function ipoStatusClass(status: IpoStatus): string {
     priced: 'border-[#9a6a1f] bg-[#2a1f0f] text-[#f3a33a]',
     recent: 'border-[#1d7f55] bg-[#0d251b] text-[#43d18b]',
     unconfirmed: 'border-line-strong bg-panel text-ink-3',
+    filed: 'border-line-strong bg-panel text-ink-3',
   };
   return classes[status];
 }
@@ -335,9 +370,10 @@ export function calendarReadWords(readAt: string | null | undefined, zone: strin
   return `Finnhub IPO calendar, read ${written}`;
 }
 
-/** The listing's day in words: "Listed 31 Jul 2026", "Expected 31 Jul 2999", "Expected 2 Jan 2020, not confirmed". */
-export function listingDayWords(ipo: Pick<IpoCompany, 'ipoDate'>, status: IpoStatus): string {
-  if (status === 'unconfirmed') return `Expected ${writtenDay(ipo.ipoDate)}, not confirmed`;
+/** The row's day in words: "Listed 31 Jul 2026", "Expected 31 Jul 2999", "Expected 2 Jan 2020, not confirmed", "Filed 25 Nov 2026". */
+export function listingDayWords(ipo: Pick<IpoCompany, 'ipoDate' | 'dayUnnamed'>, status: IpoStatus): string {
+  if (status === 'filed') return `Filed ${writtenDay(ipo.ipoDate)}`;
+  if (status === 'unconfirmed') return `${ipo.dayUnnamed ? 'Dated' : 'Expected'} ${writtenDay(ipo.ipoDate)}, not confirmed`;
   return `${status === 'recent' ? 'Listed' : 'Expected'} ${writtenDay(ipo.ipoDate)}`;
 }
 

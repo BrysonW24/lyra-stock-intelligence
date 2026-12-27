@@ -37,7 +37,7 @@ class IpoCompany:
     ipo_date: str  # ISO date string (YYYY-MM-DD)
     exchange: str
     category: str
-    status: str  # 'upcoming', 'priced', 'recent', 'unconfirmed', 'withdrawn' (what Lyra shows)
+    status: str  # 'upcoming', 'priced', 'recent', 'unconfirmed', 'filed', 'withdrawn' (what Lyra shows)
     offer_price: float
     shares_offered_m: float  # millions
     proceeds_usd_m: float  # capital raised, $M
@@ -60,9 +60,10 @@ class IpoCompany:
 
 def ipo_status(provider_status: str | None, date: str, today: str) -> str:
     """What Lyra shows for a listing. Only the provider's own "priced" proves a listing happened; a date
-    passing proves nothing, so a past listing it never called priced stays "unconfirmed", never "recent"."""
-    if provider_status == "withdrawn":
-        return "withdrawn"
+    passing proves nothing, so a past listing it never called priced stays "unconfirmed", never "recent". For a
+    company that has only filed, Finnhub's date is the day it filed, so it is "filed" whatever the date."""
+    if provider_status in ("withdrawn", "filed"):
+        return provider_status
     if date >= today:
         return "priced" if provider_status == "priced" else "upcoming"
     return "recent" if provider_status == "priced" else "unconfirmed"

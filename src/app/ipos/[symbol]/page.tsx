@@ -128,9 +128,9 @@ export default async function IpoDetailPage({ params }: { params: Promise<{ symb
           <Notice kind="caution" headline="These are example figures, not a real listing." lines={['The dates, prices and valuations are made up to show how this page works.']} />
         ) : null}
 
-        {/* The list tags a SPAC unit beside its name. Opened, the page says it too, since it has no company figures to show. */}
+        {/* The list tags a SPAC beside its name. Opened, the page says it too, since it has no company figures to show. */}
         {isSpacUnit(ipo) ? (
-          <p className="text-sub text-ink-2">This is a SPAC unit, a blank-cheque shell that raised money to buy a company later.</p>
+          <p className="text-sub text-ink-2">This is a SPAC, a blank-cheque shell: it raises money first and looks for a company to buy later.</p>
         ) : null}
 
         {figure ? (
