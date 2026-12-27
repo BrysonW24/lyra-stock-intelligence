@@ -30,7 +30,9 @@ export interface StoredItem {
   bar: { size: number; tone: 'positive' | 'negative' | 'quiet' | 'own'; of: BarOf } | null;
   /** For a fall from a high, which high: "Below 20-session high". */
   measured?: string;
-  /** A date still to come: stored, but not something that has happened. */
+  /** A day the events calendar gives, not a move that was measured. It says nothing of how fresh the table is. */
+  dated: boolean;
+  /** A date still to come: stored, but not something that has happened. The job keeps a date once it has passed. */
   coming: boolean;
 }
 
@@ -57,16 +59,41 @@ function dayOf(spec: StoredTableSpec, row: StoredRow, zone?: string | null): str
   return /^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw : Number.isNaN(Date.parse(raw)) ? raw.slice(0, 10) : localDayIso(new Date(raw), zone);
 }
 
-const NOTICE = 'ex-dividend:';
+/** The dates the events job writes for one company, by the word before its ticker (workers/market_events/scheduled.py). */
+const COMPANY_DATE: Record<string, string> = { earnings: 'Earnings', 'ex-dividend': 'Ex-dividend' };
+/** The dates it writes for a central bank, under the job's own titles. They are about no company. */
+const RATE_DATE: Record<string, string> = { 'rba-decision': 'RBA interest rate decision', 'fomc-decision': 'US Federal Reserve rate decision' };
+/** A ticker is in capitals or digits ("BHP.AX", "7203.T"). A code the job made up for something else is not. */
+const isTicker = (name: string) => /^[A-Z0-9][A-Z0-9.=-]*$/.test(name);
 
-function eventItem(spec: StoredTableSpec, row: StoredRow, indexes: IndexNames): Omit<StoredItem, 'id' | 'spec' | 'row' | 'day' | 'company' | 'industry'> {
-  const subject = typeof row.subject === 'string' ? row.subject : '';
-  const notice = subject.startsWith(NOTICE) ? subject.slice(NOTICE.length) : '';
-  const part = notice ? { name: notice, kind: '', region: '' } : subjectParts(row.subject, row.region, indexes);
-  const about = { name: part.name, ticker: part.kind ? '' : part.name, coming: row.kind === 'scheduled' };
-  if (about.coming) {
-    const words = [notice ? 'Ex-dividend' : part.kind, row.company_check === 'unread' && 'Company not checked'].filter(Boolean).join(' · ');
-    return { ...about, second: words || 'Coming date', headline: notice ? `${notice} ex-dividend` : part.name, bar: null };
+/** What a stored date is about: the name to show, the kind of date, and the ticker where it is a company's. */
+function datePart(subject: string): { name: string; kind: string; ticker: string } | null {
+  const rate = Object.hasOwn(RATE_DATE, subject) ? RATE_DATE[subject] : undefined;
+  if (rate) return { name: rate, kind: 'Interest rates', ticker: '' };
+  const [word = '', ticker = '', ...rest] = subject.split(':');
+  const kind = Object.hasOwn(COMPANY_DATE, word) ? COMPANY_DATE[word] : undefined;
+  return kind && ticker && !rest.length ? { name: ticker, kind, ticker } : null;
+}
+
+/** The market each region's events are filed under keeps its own day: an evening in New York is the next morning in Sydney. */
+const MARKET_ZONE: Record<string, string> = { us: 'America/New_York', europe: 'Europe/London', asia: 'Australia/Sydney' };
+/** True once that day is over where the event is. With no time read, nothing says it has passed. */
+function hasPassed(row: StoredRow, readAt?: string): boolean {
+  if (!readAt || Number.isNaN(Date.parse(readAt)) || typeof row.session_date !== 'string') return false;
+  const zone = MARKET_ZONE[text(row.region).toLowerCase()] ?? MARKET_ZONE.us;
+  return row.session_date.slice(0, 10) < localDayIso(new Date(readAt), zone);
+}
+
+type OwnItem = Omit<StoredItem, 'id' | 'spec' | 'row' | 'day' | 'company' | 'industry'>;
+
+function eventItem(spec: StoredTableSpec, row: StoredRow, indexes: IndexNames, readAt?: string): OwnItem {
+  const dated = row.kind === 'scheduled';
+  const date = datePart(text(row.subject));
+  const part = date ? { name: date.name, kind: '', region: '' } : subjectParts(row.subject, row.region, indexes);
+  const about = { name: part.name, ticker: date ? date.ticker : !part.kind && isTicker(part.name) ? part.name : '', dated, coming: dated && !hasPassed(row, readAt) };
+  if (dated) {
+    const words = [date?.kind ?? part.kind, row.company_check === 'unread' && 'Company not checked'].filter(Boolean).join(' · ');
+    return { ...about, second: words || (about.coming ? 'Coming date' : 'Date passed'), headline: date?.ticker ? `${date.ticker} ${date.kind.toLowerCase()}` : part.name, bar: null };
   }
   // An index names its market. A theme names its own only when it is not the United States, the one market they come from today.
   const kind = [part.kind, part.kind && (part.kind === 'Index' || part.region !== 'United States') ? part.region : ''].filter(Boolean).join(' · ');
@@ -90,9 +117,9 @@ function eventItem(spec: StoredTableSpec, row: StoredRow, indexes: IndexNames): 
   };
 }
 
-function figureItem(spec: StoredTableSpec, row: StoredRow): Omit<StoredItem, 'id' | 'spec' | 'row' | 'day' | 'company' | 'industry'> {
+function figureItem(spec: StoredTableSpec, row: StoredRow): OwnItem {
   const ticker = text(row.symbol);
-  const about = { name: ticker || '-', ticker, coming: false };
+  const about = { name: ticker || '-', ticker, dated: false, coming: false };
   if (spec.table === 'event_risks') {
     const words = row.event_risk ? `${capital(text(row.event_risk))} event risk` : 'No risk stored';
     return { ...about, second: words, headline: `${about.name} ${words.toLowerCase()}`, bar: null };
@@ -107,11 +134,11 @@ function figureItem(spec: StoredTableSpec, row: StoredRow): Omit<StoredItem, 'id
   return { ...about, second: words, headline: `${about.name} valuation`, bar: ratio > 0 ? { size: ratio, tone: 'own', of: 'ratio' } : null };
 }
 
-/** A table's rows, newest day first. Rows keep their order within a day. */
-export function storedItems({ spec, rows }: StoredTableData, zone: string | null | undefined, names: Names, indexes: IndexNames): StoredItem[] {
+/** A table's rows, newest day first. Rows keep their order within a day. `readAt` is when they were read, which says whether a date has passed. */
+export function storedItems({ spec, rows }: StoredTableData, zone: string | null | undefined, names: Names, indexes: IndexNames, readAt?: string): StoredItem[] {
   return rows
     .map((row): StoredItem => {
-      const own = spec.table === 'market_events' ? eventItem(spec, row, indexes) : figureItem(spec, row);
+      const own = spec.table === 'market_events' ? eventItem(spec, row, indexes, readAt) : figureItem(spec, row);
       const day = dayOf(spec, row, zone);
       const about = text(spec.table === 'market_events' ? row.subject : row.symbol);
       const company = own.ticker ? names[own.ticker]?.company ?? (text(row.company_name) || undefined) : undefined;
@@ -120,8 +147,8 @@ export function storedItems({ spec, rows }: StoredTableData, zone: string | null
     .sort((a, b) => b.day.localeCompare(a.day));
 }
 
-/** The newest day something was stored for. A coming date is stored under its future day, so it is never the newest. */
-export const newestDay = (items: StoredItem[]): string => items.find(({ coming, day }) => !coming && day)?.day ?? '';
+/** The newest day something was measured for. A calendar date is stored before its day, so it is never the newest, passed or not. */
+export const newestDay = (items: StoredItem[]): string => items.find(({ dated, day }) => !dated && day)?.day ?? '';
 
 const BARS: Record<BarOf, string> = { move: 'Bars show the move that day', high: 'Bars show how far below the high', size: 'Bars show market cap', ratio: 'Bars show P/E' };
 
@@ -136,19 +163,22 @@ const card = (title: string, items: StoredItem[]): StoredCard => {
 /**
  * A table's rows as cards: each day under its own title, newest first. A fall from a high is measured over weeks and a
  * move over one day, so the two never share a card, where the longer bar would read as the worse day. Dates still to
- * come are a card of their own, soonest first.
+ * come are a card of their own, soonest first. A date that has passed goes with its day, after what moved. `newest` is
+ * how many days reach the newest one with a figure of its own: a day that holds only a passed date never hides it.
  */
-export function storedCards(items: StoredItem[], title: string): { days: StoredCard[][]; coming?: StoredCard } {
+export function storedCards(items: StoredItem[], title: string): { days: StoredCard[][]; newest: number; coming?: StoredCard } {
   const happened = items.filter(({ coming }) => !coming);
   const coming = items.filter((item) => item.coming).reverse();
-  const days = [...new Set(happened.map(({ day }) => day))].map((day) => {
-    const rows = happened.filter((item) => item.day === day);
+  const order = [...new Set(happened.map(({ day }) => day))];
+  const days = order.map((day) => {
+    const rows = happened.filter((item) => item.day === day).sort((a, b) => Number(a.dated) - Number(b.dated));
     const on = day ? withWeekday(day) : 'no day stored';
     const falls = rows.filter(({ bar }) => bar?.of === 'high');
     const rest = rows.filter((item) => !falls.includes(item));
     return [...(rest.length ? [card(`${title}, ${on}`, rest)] : []), ...(falls.length ? [card(`${falls[0]!.measured ?? 'Below a recent high'}, ${on}`, falls)] : [])];
   });
-  return { days, coming: coming.length ? card(`${title}, coming dates`, coming) : undefined };
+  const measured = happened.find(({ dated }) => !dated);
+  return { days, newest: measured ? order.indexOf(measured.day) + 1 : 1, coming: coming.length ? card(`${title}, coming dates`, coming) : undefined };
 }
 
 const NUMBERS = new Set(['move_pct', 'market_cap', 'revenue_growth_yoy', 'gross_margin', 'pe_ratio', 'price_to_sales', 'rule_of_40']);
@@ -157,10 +187,11 @@ const IN_THE_HEAD = new Set(['symbol', 'company_name', 'session_date', 'risk_dat
 const DIRECTION: Record<string, string> = { up: 'Up', down: 'Down', flat: 'Flat', rise: 'Up', fall: 'Down' };
 
 /** Every stored column of a row in words: codes said, numbers to two places. The table first, then when it was written and read. */
-export function storedFacts({ spec, row, industry }: StoredItem, zone: string | null | undefined, indexes: IndexNames): { name: string; second: string }[] {
+export function storedFacts({ spec, row, industry, dated, coming }: StoredItem, zone: string | null | undefined, indexes: IndexNames): { name: string; second: string }[] {
   const said = (key: string, value: unknown, words?: Record<string, string>): string => {
+    if (key === 'kind' && dated && !coming) return 'Date passed';
     if (words?.[String(value)]) return words[String(value)]!;
-    if (key === 'subject') return subjectParts(value, row.region, indexes).name.replace(/^ex-dividend:/, '');
+    if (key === 'subject') return datePart(text(value))?.name ?? subjectParts(value, row.region, indexes).name;
     // The same region the row's own line gives: an index reads its market ("Taiwan"), never the session it is filed under.
     if (key === 'region') return subjectParts(row.subject, value, indexes).region;
     if (key === 'direction' && typeof value === 'string') return DIRECTION[value.toLowerCase()] ?? capital(value).replace(/[_-]+/g, ' ');

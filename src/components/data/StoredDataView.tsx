@@ -57,7 +57,7 @@ export function StoredDataView({ tables, readAt, zone = DEFAULT_DAY_ZONE, names 
   indexes?: IndexNames;
   after?: ReactNode;
 }) {
-  const kept = tables.map((table) => ({ ...table, items: storedItems(table, zone, names, indexes) }));
+  const kept = tables.map((table) => ({ ...table, items: storedItems(table, zone, names, indexes, readAt) }));
   const beside = useBeside();
   const [picked, setPicked] = useState<string | null>(null);
   const [older, setOlder] = useState(false);
@@ -98,10 +98,10 @@ export function StoredDataView({ tables, readAt, zone = DEFAULT_DAY_ZONE, names 
 
   if (openItem && !beside) return <StoredRowView item={openItem} zone={zone} indexes={indexes} onBack={close} view={view} className="mx-auto max-w-3xl pb-28 xl:pb-6" />;
 
-  const { days, coming } = storedCards(items, current.spec.title);
+  const { days, newest, coming } = storedCards(items, current.spec.title);
   // Opened by its address, a row from an earlier day is on the list beside it.
-  const all = older || (openItem !== undefined && !openItem.coming && openItem.spec.table === current.spec.table && openItem.day !== days[0]?.[0]?.items[0]?.day);
-  const cards = [...(all ? days : days.slice(0, 1)).flat(), ...(coming ? [coming] : [])];
+  const all = older || (openItem !== undefined && !openItem.coming && openItem.spec.table === current.spec.table && !days.slice(0, newest).flat().some(({ items: rows }) => rows.some(({ id }) => id === openItem.id)));
+  const cards = [...(all ? days : days.slice(0, newest)).flat(), ...(coming ? [coming] : [])];
   const shown = cards.flatMap((card) => card.items);
   shownIds.push(...shown.map(({ id }) => id));
   // Whose figures the rows are, named on the view and not only on a press: each row holds its own source.
@@ -136,7 +136,7 @@ export function StoredDataView({ tables, readAt, zone = DEFAULT_DAY_ZONE, names 
                 </ListCard>
               ))}
               {prices.status === 'failed' ? <p role="status" className="text-xs text-ink-3">Prices could not be read just now.</p> : null}
-              {!all && days.length > 1 ? <Action quiet wide onClick={() => setOlder(true)}>Show older</Action> : null}
+              {!all && days.length > newest ? <Action quiet wide onClick={() => setOlder(true)}>Show older</Action> : null}
             </>
           )}
         </div>
