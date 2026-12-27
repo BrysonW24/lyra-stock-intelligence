@@ -38,6 +38,9 @@ const OTHER = { bg: 'bg-ink-3', stroke: 'stroke-ink-3' } as const;
 
 const look = (slot: SeriesSlot) => (typeof slot === 'number' && Number.isInteger(slot) && slot >= 0 && slot < SERIES.length ? SERIES[slot]! : OTHER);
 
+/** A series colour as its two classes, for a kit piece in another file that draws one name in the colour it keeps on every picture. */
+export const seriesLook = look;
+
 /**
  * One colour a name, from the whole list in an order that does not change from screen to screen (the order
  * the holdings were added, say). The first `limit` names take the series colours in the kit's order and the
