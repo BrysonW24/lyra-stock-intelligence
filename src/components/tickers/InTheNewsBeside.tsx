@@ -46,7 +46,7 @@ export function CompanyOrEveryone({ beside, groupName, days, to }: { beside: Bes
     ...(middle ? [`${groupName}: the middle of ${middle.names} other names.`] : []),
   ];
   const tile = (one: NameWeek, says: string, wide = false) => (
-    <li key={one.name} className={`grid min-w-0 content-start gap-[4px] ${wide ? 'col-span-2' : ''}`}>
+    <li key={one.name} className={`grid min-w-0 content-start gap-[6px] rounded-control border border-line p-[8px] ${wide ? 'col-span-2' : ''}`}>
       <span className="text-sub font-semibold text-ink [overflow-wrap:anywhere]">{says}</span>
       <Bars name={one.name} bars={one.bars} top={top} own={wide} />
       <span className="text-sub tabular-nums text-ink-2">{week(one)}</span>
@@ -54,7 +54,7 @@ export function CompanyOrEveryone({ beside, groupName, days, to }: { beside: Bes
   );
   return (
     <NewsCard title="This company, or everyone?" answer={<><Strong>{answer}</Strong>{` ${rest}`}</>}>
-      <ul aria-label="Stories this week" className="grid grid-cols-2 gap-[12px]">
+      <ul aria-label="Stories this week" className="grid grid-cols-2 gap-[8px]">
         {tile(own, own.name, true)}
         {peers.map((peer) => tile(peer, peer.name))}
         {middle ? tile(middle, groupName) : null}

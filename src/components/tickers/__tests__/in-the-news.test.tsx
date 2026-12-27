@@ -307,6 +307,10 @@ describe('with a count saved for every day', () => {
     expect(price.textContent).toContain('Down 9.0% since the day before its first unusual day');
     expect([...price.querySelectorAll('[data-unusual-day]')].map((band) => band.getAttribute('data-unusual-day'))).toEqual(['2026-12-17', '2026-12-22']);
     expect(price.textContent).toContain('That does not show one caused the other.');
+    // The shade has a mark of its own: on the bars above, the half-strength dot is a usual day.
+    const mark = (list: string, says: string) => within(screen.getByRole('list', { name: list })).getByText(says).parentElement!.querySelector('[aria-hidden]')!.className;
+    expect(mark('What is shaded', 'Unusual day')).not.toBe(mark('What the bars mean', 'Usual day'));
+    expect(mark('What is shaded', 'Unusual day')).not.toContain('rounded-full');
   });
 
   it('sets the company beside its group, each against its own usual', async () => {
