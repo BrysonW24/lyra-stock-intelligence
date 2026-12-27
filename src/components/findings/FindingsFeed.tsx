@@ -3,7 +3,7 @@
 import { Chips } from '@/components/ScreenKitForms';
 import { Notice, SourceLine } from '@/components/ScreenKit';
 import { oneScale, percentFromStart } from '@/components/ScreenKitCharts';
-import { Beside, useBeside } from '@/components/radar/Beside';
+import { Beside, useBeside, useCursorBeside } from '@/components/radar/Beside';
 import { LineRoom, LinedList } from '@/components/radar/LinedList';
 import { lastCloseFigure } from '@/components/radar/OpenedPrice';
 import { useRowCloses, type RowPrice } from '@/components/radar/useRowCloses';
@@ -13,7 +13,7 @@ import { FlaskConical } from 'lucide-react';
 import { useBookSymbols } from '@/components/briefing/useDeviceSymbols';
 import type { BriefingBook } from '@/lib/updates/book';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { DEMO_FINDINGS, EXAMPLE_CLOSES } from '@/lib/findings/demo-findings';
 import { FEED_SECTION_LABELS, type DrawerStackItem, type FeedSection, type Finding } from '@/lib/findings/types';
@@ -153,20 +153,7 @@ export function FindingsFeed({ findings, book, statusesUnavailable = false, sign
   const priced = isLive && shown.some(({ symbol }) => symbol && priceFor(symbol));
 
   const beside = useBeside();
-  // Beside the list, closing a finding puts the cursor back on its row, wherever a filter has left it.
-  const list = useRef<HTMLDivElement>(null);
-  const lastOpened = useRef<string | null>(null);
-  const shownIds = useRef<string[]>([]);
-  shownIds.current = shown.map(({ id }) => id);
-  const openId = activeFinding?.id;
-  useEffect(() => {
-    if (openId) {
-      lastOpened.current = openId;
-      return;
-    }
-    if (beside && lastOpened.current) list.current?.querySelectorAll<HTMLButtonElement>('li > button')[shownIds.current.indexOf(lastOpened.current)]?.focus({ preventScroll: true });
-    lastOpened.current = null;
-  }, [openId, beside]);
+  const { list } = useCursorBeside(beside, activeFinding?.id, shown.map(({ id }) => id));
   const titledStack = useMemo(() => stack.map((item) => ({ ...item, title: deriveTitle(activeFinding, item) })), [stack, activeFinding]);
 
   const opened = (

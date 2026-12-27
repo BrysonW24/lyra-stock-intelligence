@@ -4,6 +4,7 @@ import { FileSearch } from 'lucide-react';
 import { Tag, TickerRow, type Reason } from '@/components/ScreenKit';
 import { DataMark } from '@/components/phone/DataLabel';
 import type { MarkedDay } from '@/components/radar/OpenedPrice';
+import { DEFAULT_DAY_ZONE, localDayIso, noYear } from '@/lib/local-day';
 import type { RowPrice } from '@/components/radar/useRowCloses';
 import { STATE_WORD, type EvidenceSourceType, type Finding, type FindingState } from '@/lib/findings/types';
 
@@ -69,6 +70,9 @@ const DAY_WORD: Record<EvidenceSourceType, string> = {
   theme_score: 'Theme score',
 };
 
+/** The day in Sydney as the chart's own days are written: "14 Jun", where `findingDay` says "14 June". */
+const chartDay = (iso: string) => noYear(Number.isNaN(Date.parse(iso)) ? iso : localDayIso(new Date(iso), DEFAULT_DAY_ZONE));
+
 /**
  * The day the opened finding's chart marks: the day its evidence happened, a record before a reading of the market. A
  * reader's own finding stores only the day Lyra wrote it, so its dot says Found. Undefined where no day is known.
@@ -77,8 +81,8 @@ export function markedDay(finding: Finding): MarkedDay | undefined {
   const dated = finding.evidence.filter((item) => item.eventDate);
   const own = dated.find((item) => !item.writtenDay && item.sourceType !== 'scanner_signal' && item.sourceType !== 'theme_score') ?? dated[0];
   if (!own) return undefined;
-  if (own.writtenDay) return { date: own.eventDate, title: findingDay(finding.createdAt || own.eventDate), detail: 'Found' };
-  return { date: own.eventDate, title: findingDay(own.eventDate), detail: DAY_WORD[own.sourceType] };
+  if (own.writtenDay) return { date: own.eventDate, title: chartDay(finding.createdAt || own.eventDate), detail: 'Found' };
+  return { date: own.eventDate, title: chartDay(own.eventDate), detail: DAY_WORD[own.sourceType] };
 }
 
 /**

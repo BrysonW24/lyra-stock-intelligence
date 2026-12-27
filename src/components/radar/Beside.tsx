@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 /** From this width what a row opens sits beside the list, as the version 3 drawings' laptop frames have it. */
 const BESIDE = '(min-width: 1280px)';
@@ -19,6 +19,33 @@ export function useBeside(): boolean {
 
 /** The opened column: under the app's bar as the list scrolls, and a long one scrolls inside itself. */
 export const OPENED_COLUMN = 'sticky top-[76px] max-h-[calc(100dvh-88px)] min-w-0 overflow-y-auto outline-none';
+
+/**
+ * Where the cursor is as rows open beside their list. What a row opens starts at its top with the cursor in it, and
+ * closing it puts the cursor back on that row, wherever a filter or a new sort has left it. `rows` names the rows on
+ * screen, in order, and `open` the one that is open. Put `list` on what holds the rows, and `column` with a tabIndex of
+ * -1 on what opened, unless it takes the cursor itself.
+ */
+export function useCursorBeside(beside: boolean, open: string | undefined, rows: string[]) {
+  const list = useRef<HTMLDivElement>(null);
+  const column = useRef<HTMLElement>(null);
+  const last = useRef<string | null>(null);
+  const shown = useRef(rows);
+  shown.current = rows;
+  useEffect(() => {
+    if (open) {
+      last.current = open;
+      if (!beside || !column.current) return;
+      column.current.scrollTop = 0;
+      column.current.focus({ preventScroll: true });
+      return;
+    }
+    const at = beside && last.current ? shown.current.indexOf(last.current) : -1;
+    last.current = null;
+    if (at >= 0) list.current?.querySelectorAll<HTMLButtonElement>('li > button')[at]?.focus({ preventScroll: true });
+  }, [beside, open]);
+  return { list, column };
+}
 
 /**
  * The list with what a row opened beside it, three parts to two. With nothing open the list has the whole width. The
