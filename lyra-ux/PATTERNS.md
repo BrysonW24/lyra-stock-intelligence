@@ -425,7 +425,10 @@ violet, Practice amber, Learn teal. A tile's colour is its group, never a status
   buys and sales. With `onPin` a mark is a 44px button named
   by its words and the open one shows them above it; the caller keeps which is open and thins marks
   that would sit closer than 44px. The open words are held to the room the plot has on that side,
-  so a long line wraps inside the card at 320 wide. `HoldingTiles`: a small chart a holding, two
+  so a long line wraps inside the card at 320 wide. `withRoom` (`src/lib/line-marks.ts`) does the thinning, first in
+  the list wins, and the card says how many have no mark. The Trade log marks its trades the same way
+  (`trades/trade-lines.ts`). In its rows a line runs from the trade's day to the latest close, for a share bought and
+  still in the log: a sold or undone trade has none, and no room is kept for one. `HoldingTiles`: a small chart a holding, two
   across, its line in the colour that holding keeps everywhere (`Spark slot`), with its return,
   price and today's move; a symbol given twice gets two tiles. `SeriesTiles` (`ScreenKitSeriesTiles.tsx`)
   is the same tile for a thing with no logo, in two shapes. A price, as explore-commodities-v3.html draws

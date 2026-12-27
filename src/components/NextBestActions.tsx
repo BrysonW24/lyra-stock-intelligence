@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { Zap, Check, Loader2, Undo2, ArrowUpRight, AlertTriangle, TrendingUp, Plus, RotateCcw } from 'lucide-react';
 import { accountSave } from '@/lib/account-save';
 import { loadOnboardingSummary } from '@/lib/onboarding-summary';
-import { addLocalWatchItem, removeLocalWatchItem } from '@/lib/local-watchlist';
+import { addLocalWatchItem, loadLocalWatchlist, removeLocalWatchItem } from '@/lib/local-watchlist';
 import { reportNextActions } from '@/lib/today';
 import { withRisk } from '@/lib/loss-mark';
 import { computeNextBestActions, type NextAction, type NbaProfile, type NbaSignal, type NbaHolding, type NbaWatch } from '@/lib/next-best-actions';
@@ -61,9 +61,11 @@ export function NextBestActions({ signals, portfolio, watchlist, report = false,
       } else if (d.demo) {
         // Solo/demo deployment - no server store exists, so save to the browser-local
         // watchlist instead of pointing at accounts that cannot be created here.
+        // Undo takes the name off with its level, so it is offered only for a name this button put there.
+        const already = loadLocalWatchlist().some((item) => item.symbol === a.symbol);
         if (addLocalWatchItem({ symbol: a.symbol })) {
           setActed((x) => ({ ...x, [a.id]: 'done' }));
-          setUndoIds((u) => ({ ...u, [a.id]: `local-${a.symbol}` }));
+          if (!already) setUndoIds((u) => ({ ...u, [a.id]: `local-${a.symbol}` }));
         } else {
           setActed((x) => ({ ...x, [a.id]: 'failed' }));
         }

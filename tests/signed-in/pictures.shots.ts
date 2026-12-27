@@ -23,6 +23,7 @@ import { RULES_STATES } from './rules-states';
 import { SPAN_STATES } from './span-states';
 import { STORY_STATES } from './story-states';
 import { TILE_STATES } from './tile-states';
+import { TRADE_LOG_STATES } from './trade-log-states';
 import { reader, signIn, type SampleUser } from './session';
 import { HOW_IT_WORKS_STATES } from './how-it-works-states';
 import { smallTargets } from './tap-sizes';
@@ -385,6 +386,8 @@ const CARD_STATES: (Screen & { user: SampleUser; before?: (page: Page) => Promis
   ...PRACTICE_TICKET_STATES,
   ...PRACTICE_ORDER_STATES,
   ...PRACTICE_ACCOUNT_STATES,
+  // The Trade log: the marked line, an opened trade, the form, the undo, and each way it can be empty or fail.
+  ...TRADE_LOG_STATES,
 ];
 
 /** A finger needs 44px. */

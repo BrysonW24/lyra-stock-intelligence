@@ -34,6 +34,8 @@ vi.mock('@/components/portfolio/AddHoldingForm', () => ({ AddHoldingForm: () => 
 vi.mock('@/components/portfolio/FallCards', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/components/portfolio/FallCards')>()), FallCards: () => null }));
 // The same for the cards under it, which read the same closes.
 vi.mock('@/components/portfolio/TogetherCards', () => ({ TogetherCards: () => null }));
+// And for the first card, which reads the index and the same closes.
+vi.mock('@/components/portfolio/AgainstIndexCard', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/components/portfolio/AgainstIndexCard')>()), AgainstIndexCard: () => null }));
 vi.mock('@/components/portfolio/PortfolioFrame', () => ({ PortfolioFrame: () => null }));
 vi.mock('@/components/portfolio/ImportHoldings', () => ({ ImportHoldings: () => null }));
 vi.mock('@/lib/request-quote', () => ({
