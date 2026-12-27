@@ -31,10 +31,19 @@ import type { EmergingWinnerQueue } from './types';
 export const DEMO_QUEUE: EmergingWinnerQueue = '''
 
 
+def plain_zero(value):
+    """The same data with no minus zero in it, as a browser gets a real run: JSON.stringify writes -0 as 0."""
+    if isinstance(value, dict):
+        return {key: plain_zero(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [plain_zero(item) for item in value]
+    return 0.0 if isinstance(value, float) and value == 0 else value
+
+
 def build_queue() -> dict:
     results = rank_universe(ILLUSTRATIVE_CANDIDATES, generated_at=GENERATED_AT)
     return {
-        "queue": [r.to_dict() for r in results],
+        "queue": [plain_zero(r.to_dict()) for r in results],
         "generated_at": GENERATED_AT,
         "engine_version": ENGINE_VERSION,
         "demo": True,

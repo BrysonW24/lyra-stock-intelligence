@@ -76,12 +76,12 @@ export const DEMO_QUEUE: EmergingWinnerQueue = {
         {
           "domain": "theme",
           "label": "Theme strength",
-          "contribution": -0.0
+          "contribution": 0.0
         },
         {
           "domain": "government",
           "label": "Government / policy",
-          "contribution": -0.0
+          "contribution": 0.0
         },
         {
           "domain": "sponsorship",
@@ -91,7 +91,7 @@ export const DEMO_QUEUE: EmergingWinnerQueue = {
         {
           "domain": "narrative",
           "label": "Narrative timing / attention",
-          "contribution": -0.0
+          "contribution": 0.0
         }
       ],
       "domains": [
@@ -882,7 +882,7 @@ export const DEMO_QUEUE: EmergingWinnerQueue = {
         {
           "domain": "theme",
           "label": "Theme strength",
-          "contribution": -0.0
+          "contribution": 0.0
         },
         {
           "domain": "narrative",
