@@ -9,6 +9,7 @@
  * pipeline with pretend money + real prices, building an auditable track record before any real money.
  */
 import { markPrice, markSessions, oldPriceDay, type MarkSession } from '@/lib/mark-price';
+import { priceDayOf } from '@/lib/price-as-of';
 import { getDashboardData } from '@/lib/data';
 import { DEFAULT_PAPER_STARTING_CASH } from '@/lib/edge/costs';
 import { maybeFlagPositionMove, DEMO_OWNER } from './notifications-store';
@@ -165,7 +166,9 @@ export interface PaperAccountSummary {
     /** What selling it all would cost in changing money, in the share's own currency. Absent when nothing. */
     saleCurrencyCost?: number;
     /** The trading day its price is from, when that is more than a session behind: a sale then says the day. */
-    oldPriceDay?: string }>;
+    oldPriceDay?: string;
+    /** The trading day its price is from, when the shares held on its exchange are not all priced on one day. */
+    priceDay?: string }>;
   totalInvested: number;
   marketValue: number;
   unrealisedPnl: number;
@@ -219,13 +222,17 @@ export interface PaperAccountSummary {
 
 /**
  * The account with the session its priced positions were marked at, so the screen can say which close, and on each
- * position whose price is old the day it is from, so a sale can say which day's price it would be at.
+ * position whose price is old the day it is from, so a sale can say which day's price it would be at. Where the prices
+ * on an exchange are not all from one day, each position carries its own.
  */
 export function withPriceSessions(summary: PaperAccountSummary, data: Parameters<typeof markSessions>[0], now?: Date): PaperAccountSummary {
   const sessions = markSessions(data, summary.positions.filter((position) => !position.priceMissing).map((position) => position.symbol), now);
   const positions = summary.positions.map((position) => {
-    const day = position.priceMissing || data.unavailable ? null : oldPriceDay(data.signals.find((signal) => signal.symbol === position.symbol), now);
-    return day ? { ...position, oldPriceDay: day } : position;
+    const signal = position.priceMissing || data.unavailable ? undefined : data.signals.find((one) => one.symbol === position.symbol);
+    const day = signal ? oldPriceDay(signal, now) : null;
+    // One old price among several: without its own day, no other share on the page could say which close it is at.
+    const own = signal && sessions.some((session) => session.oldest) ? priceDayOf(signal) : null;
+    return day || own ? { ...position, ...(day ? { oldPriceDay: day } : {}), ...(own ? { priceDay: own } : {}) } : position;
   });
   const dated = positions.some((position, at) => position !== summary.positions[at]);
   if (!sessions.length && !dated) return summary;

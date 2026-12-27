@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { PaperAccountPanel, signedMoney } from '@/components/paper-bot/PaperAccountPanel';
 import type { Account } from '@/components/paper-bot/paper-bot-types';
 
 vi.mock('@/components/paper-bot/PaperAccountCharts', () => ({ PaperAccountCharts: () => null }));
+// The account over time has its own tests (account-line-card.test.tsx).
+vi.mock('@/components/paper-bot/use-account-line', () => ({ useAccountLine: () => ({ read: 'off', again: () => {} }) }));
 
 // Start 5,000, buy 10 @ 100 with fee 1, price now 120 -> equity 5,199, market value 1,200, cash 3,999.
 const account: Account = {
@@ -36,6 +38,9 @@ const australian: Account = {
   currency: 'USD',
   rates: [{ rate: 0.65, from: 'AUD', to: 'USD', session: '2026-12-24' }],
 };
+
+/** Opens a position from its tile, as a reader does. */
+const openPosition = (container: HTMLElement, symbol: string) => fireEvent.click(within(container).getByRole('button', { name: new RegExp(`^${symbol}`) }));
 
 const props = { tourStep: 0, closing: null, onClosePosition: () => {}, onTourDismiss: () => {}, onTourReplay: () => {} };
 
@@ -83,7 +88,7 @@ describe('PaperAccountPanel figures', () => {
 
   it('gives the worth and the change to the cent', () => {
     const words = render(<PaperAccountPanel account={{ ...account, positions: account.positions.slice(0, 1), currency: 'USD', equity: 4998 }} {...props} />).container.textContent ?? '';
-    expect(words).toContain('US$4,998.00-US$2.00 since you started');
+    expect(words).toContain('US$4,998.00-US$2.00 (0.0%) since you started');
   });
 
   it('says why an account starts at US$5,000 and not at the cash saved, and only for one that did', () => {
@@ -101,6 +106,7 @@ describe('PaperAccountPanel figures', () => {
 
   it('names the currency of an Australian share and the rate it was counted at', () => {
     const { container } = render(<PaperAccountPanel account={australian} {...props} />);
+    openPosition(container, 'BHP.AX');
     const words = container.textContent ?? '';
     expect(words).toContain('10 shares');
     expect(words).toContain('Bought at A$40.00');
@@ -113,6 +119,7 @@ describe('PaperAccountPanel figures', () => {
   it('shows each part in its own currency and no total when there is no rate', () => {
     const left: Account = { ...australian, rates: undefined, notCounted: ['BHP.AX'], positions: [{ ...australian.positions[0], marketValue: 440, unrealisedPnl: 38, notCounted: true }] };
     const { container } = render(<PaperAccountPanel account={left} {...props} />);
+    openPosition(container, 'BHP.AX');
     const words = container.textContent ?? '';
     expect(words).toContain('Lyra has no exchange rate for BHP.AX right now, so nothing is added up.');
     expect(words).toContain('A$440');

@@ -398,7 +398,9 @@ export function PaperBotView({ isTour, guest = false, start }: {
   }
   if (ticket) return <div className="mx-auto max-w-xl pb-8"><PracticeTicket start={ticket === true ? undefined : ticket} onPlaced={openOrder} onClose={closeTicket} onExample={startTour} signedOut={unsaved} needsCurrency={needsCurrency} /></div>;
 
-  return <div className="mx-auto max-w-xl space-y-3 pb-8">
+  // The account takes the width of a laptop once it has something for two columns. An order stays one narrow column.
+  const wide = !form && !guest && !notTheirs && !needsCurrency && (!account || hasPaperTrades(account));
+  return <div className={`mx-auto max-w-xl space-y-3 pb-8 ${wide ? 'lg:max-w-[1160px]' : ''}`}>
     <PageHeader title={form ? 'Practice trade' : 'Practice account'} onBack={form ? exit : undefined} />
     <p className="px-1"><Tag>Pretend money</Tag></p>
     {form ? <>
@@ -442,7 +444,7 @@ export function PaperBotView({ isTour, guest = false, start }: {
               : run.costs?.currencyCost === null && <p className="text-sub text-ink-3">This practice account has no currency set, so Lyra can&apos;t tell if money is changed.</p>}
             {!tour && intent && <OrderSource from={priceFrom} />}
           </section>
-          {canApprove ? <PracticeApprove run={run} symbol={symbol} tour={tour} unsaved={unsaved} onAddStop={busy || attempt ? undefined : resetProposal} /> : intent && gate?.blocking?.length ? <PracticeStopped run={run} /> : <ListCard label="Practice trade checks">
+          {canApprove ? <PracticeApprove run={run} symbol={symbol} tour={tour} unsaved={unsaved} onAddStop={busy || attempt ? undefined : resetProposal} /> : intent && gate?.blocking?.length ? <PracticeStopped run={run} free={!tour && sameCurrency ? free : null} money={quoted} /> : <ListCard label="Practice trade checks">
             <OpeningRow name="1 · Lyra’s read" second={readinessWords(verdict?.readiness)}>
               {verdict?.confidence != null && <p>Confidence {Math.round(verdict.confidence * 100)}%</p>}
               <ReadLines verdict={verdict} />
@@ -469,7 +471,7 @@ export function PaperBotView({ isTour, guest = false, start }: {
       {soldOld && <Notice kind="good" headline={soldOld} />}
       {guest && <Notice headline={VISITOR.headline} lines={VISITOR.lines} link={VISITOR.link} />}
       {ended && <Notice kind="caution" headline={SIGNED_OUT.headline} lines={[notTheirs ? 'Sign in to see your practice account.' : 'These figures are from the last reading.']} link={SIGNED_OUT.link} />}
-      {notTheirs ? <Action wide onClick={() => setTicket(true)}>Propose a practice trade</Action> : <PaperAccountPanel account={account} loading={loading} stale={stale} onPropose={() => setTicket(true)} onOpenOrder={openOrder} opened={opened} closing={closing} onClosePosition={closePosition}>
+      {notTheirs ? <Action wide onClick={() => setTicket(true)}>Propose a practice trade</Action> : <PaperAccountPanel account={account} loading={loading} stale={stale} onPropose={() => setTicket(true)} onOpenOrder={openOrder} onReload={() => void loadAccount()} opened={opened} closing={closing} onClosePosition={closePosition}>
         <OpeningRow name="Position alerts" icon={Bell} group="practice" second={alertsOn ? 'On' : 'Off'}>
           <FlagsPanel flags={flags} channels={channels} alertsOn={alertsOn} onToggleAlerts={() => setAlertsOn(a => !a)} />
         </OpeningRow>

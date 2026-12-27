@@ -122,6 +122,8 @@ export interface AccountPosition {
   saleCurrencyCost?: number;
   /** The trading day (YYYY-MM-DD) its price is from, when that is more than a session behind. */
   oldPriceDay?: string;
+  /** The trading day its price is from, when the shares held on its exchange are not all priced on one day. */
+  priceDay?: string;
 }
 
 export interface Account {

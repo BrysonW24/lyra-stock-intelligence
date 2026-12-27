@@ -1,8 +1,9 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
-import { BarChart3, ChevronRight, History, Plus, TrendingUp } from 'lucide-react';
-import { Action, EmptyState, HeadlineFigure, ICON, KeyValueLine, ListCard, Notice, PlainRow } from '@/components/ScreenKit';
+import type { ReactNode } from 'react';
+import { BarChart3, History, Plus, TrendingUp } from 'lucide-react';
+import { Action, EmptyState, HeadlineFigure, ICON, KeyValueLine, ListCard, PlainRow } from '@/components/ScreenKit';
+import { TilesOutline } from '@/components/ScreenKitCharts';
 import { OpeningRow } from '@/components/ScreenKitForms';
 import { dayAndMonth } from '@/components/practice/OrderPictures';
 import { WhereItSits } from '@/components/practice/WhereItSits';
@@ -10,14 +11,21 @@ import { priceWords } from '@/components/tickers/candles';
 import { TickerLogo } from '@/components/TickerLogo';
 import { CurrencyNotSet } from '@/components/CurrencyNotSet';
 import { DEFAULT_PAPER_STARTING_CASH } from '@/lib/edge/costs';
-import { markSourceWords, oldPriceDayWords, rateSourceWords } from '@/lib/mark-price';
+import { markSourceWords, rateSourceWords } from '@/lib/mark-price';
 import { moneyNamed, wholeMoneyNamed } from '@/lib/money-named';
+import { signedPct } from '@/lib/portfolio-first-card';
 import { MIN_SAMPLE_FOR_CONFIDENCE } from '@/lib/track-record';
-import { beforeCurrencyCostWords, closedBeforeCurrencyCostWords } from '@/lib/trading/currency-cost-words';
+import { closedBeforeCurrencyCostWords } from '@/lib/trading/currency-cost-words';
 import { SPLITS_UNREAD_HELD, whyNoTotal } from '@/lib/trading/no-total-words';
 import { freeCash, type FinishedLine, type WaitingLine } from '@/lib/trading/waiting-orders';
+import { AccountLineCard, LineOutline } from './AccountLineCard';
 import { PaperAccountCharts } from './PaperAccountCharts';
+import { PracticePositions } from './PracticePositions';
 import type { Account } from './paper-bot-types';
+import { cashText, sharePrice, signedMoney } from './paper-money-words';
+import { useAccountLine } from './use-account-line';
+
+export { cashText, sharePrice, signedMoney };
 
 interface PaperAccountPanelProps {
   account: Account | null;
@@ -28,27 +36,15 @@ interface PaperAccountPanelProps {
   onClosePosition: (symbol: string) => void;
   onPropose?: () => void;
   onOpenOrder?: (id: string) => void;
+  /** Read the account again, for the reader who asks after a price could not be read. */
+  onReload?: () => void;
   /** Orders that are over and whose own screen the reader has opened: they have been told. */
   opened?: readonly string[];
   children?: ReactNode;
 }
 
-/** "+$1,234", "-A$12.34": the sign goes before the currency's. An account that does not name one is plain dollars. */
-export function signedMoney(value: number, digits = 0, currency?: string): string {
-  const size = Math.abs(value);
-  const rounded = Number(size.toFixed(digits));
-  const text = currency !== undefined ? (digits ? moneyNamed(size, currency) : wholeMoneyNamed(size, currency))
-    : `$${size.toLocaleString(undefined, { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
-  return `${rounded === 0 ? '' : value < 0 ? '-' : '+'}${text}`;
-}
-
-/** A share's price in the currency it trades in. An account that does not name one is all in dollars. */
-export const sharePrice = (price: number, currency: string | null | undefined) => (currency === undefined ? `$${price}` : moneyNamed(price, currency));
-
 /** "24 Dec" from a trading day. */
 const dayMonth = (session: string) => new Date(`${session}T00:00:00Z`).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', timeZone: 'UTC' });
-
-export const cashText = (amount: number, currency?: string) => currency !== undefined ? wholeMoneyNamed(amount, currency) : '$' + amount.toLocaleString('en-US', { maximumFractionDigits: 0 });
 
 /** "Limit US$180: buy 5". Cents only where there are some. */
 const waitingWords = ({ limit, currency, quantity, notChecked }: WaitingLine) =>
@@ -62,8 +58,8 @@ const FINISHED: Record<FinishedLine['end'], (day: string) => string> = {
 /** True once the account has an open position or a closed trade: until then the page is its empty state. */
 export const hasPaperTrades = (account: Account | null) => !!account && (account.openPositions > 0 || account.closedTrades > 0);
 
-export function PaperAccountPanel({ account, closing, loading, stale, onClosePosition, onPropose, onOpenOrder, opened = [], children }: PaperAccountPanelProps) {
-  const [confirm, setConfirm] = useState<string | null>(null);
+export function PaperAccountPanel({ account, closing, loading, stale, onClosePosition, onPropose, onOpenOrder, onReload, opened = [], children }: PaperAccountPanelProps) {
+  const overTime = useAccountLine(account);
   const hasTrades = hasPaperTrades(account);
   const waiting = account?.waiting ?? [];
   const finished = (account?.finished ?? []).filter(order => !opened.includes(order.id));
@@ -86,7 +82,9 @@ export function PaperAccountPanel({ account, closing, loading, stale, onClosePos
   const propose = <Action wide onClick={onPropose}><Plus aria-hidden size={ICON.small} strokeWidth={ICON.stroke} />Propose a practice trade</Action>;
   // There is no account to show yet: saved cash can't be counted without its currency, so that is asked for first.
   if (account?.needsCurrency) return <CurrencyNotSet leftOut="Lyra needs your currency before it can open your practice account." />;
-  return <>
+  // From 1024px the worth and its line lead the wider column, with what can be done and what is held beside them.
+  return <div className={`grid grid-cols-[minmax(0,1fr)] gap-3 ${hasTrades || !account ? 'lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:grid-rows-[auto_1fr] lg:items-start lg:gap-x-[16px]' : ''}`}>
+    <div className="min-w-0 space-y-3">
     {/* As drawn (practice-account-orders-v3.html), the figure sits on the page and not in a card. The tag above it says
         it is pretend money. While the account is read there is no figure yet: three dots, never a dash that could
         read as a value. */}
@@ -95,7 +93,7 @@ export function PaperAccountPanel({ account, closing, loading, stale, onClosePos
         note={!account ? loading ? 'Reading your practice account…' : 'Could not read the practice account. Retrying…'
           : left ? `Lyra ${whyNoTotal(account)} right now, so nothing is added up.` : splitsUnread ? SPLITS_UNREAD_HELD : missing ? 'A price is missing. That position is valued at entry.' : hasTrades ? undefined : 'Nothing bought yet'}
         tone={left ? 'flat' : gain < 0 ? 'down' : gain > 0 ? 'up' : 'flat'}
-        change={hasTrades && !missing && !left ? `${signed(gain, 2)} since you started` : undefined} />
+        change={hasTrades && !missing && !left ? `${signed(gain, 2)} (${signedPct((gain / account.startingEquity) * 100)}) since you started` : undefined} />
     </div>
     {prices || account?.rates?.length ? <div data-practice-source className="px-[4px] text-xs text-ink-3">
       {prices ? <p>{prices}</p> : null}
@@ -107,6 +105,10 @@ export function PaperAccountPanel({ account, closing, loading, stale, onClosePos
     ) : null}
     {account && stale && <p role="status" className="px-1 text-sub text-ink-3">Lyra could not read your practice account just now, so these figures are from the last reading and a trade you just made or closed may not show yet.</p>}
     {account?.finishedNotRead && <p role="status" className="px-1 text-sub text-ink-3">Lyra could not read which pretend orders have ended just now.</p>}
+    {account && hasTrades ? <AccountLineCard account={account} read={overTime.read} onAgain={() => { overTime.again(); onReload?.(); }} /> : null}
+    {!account && loading ? <section aria-hidden className="terminal-panel rounded-panel p-4"><LineOutline /></section> : null}
+    </div>
+    <div className={`min-w-0 space-y-3 ${hasTrades || !account ? 'lg:col-start-2 lg:row-span-2 lg:row-start-1' : ''}`}>
     {finished.length > 0 && <ListCard title="Pretend orders that ended">
       {finished.map(order => <PlainRow key={order.id} tall chevron lead={<TickerLogo symbol={order.symbol} size={20} />} name={order.symbol} second={FINISHED[order.end](dayAndMonth(order.on))} onClick={() => onOpenOrder?.(order.id)} />)}
     </ListCard>}
@@ -119,40 +121,9 @@ export function PaperAccountPanel({ account, closing, loading, stale, onClosePos
     {waiting.length > 0 && <ListCard title="Pretend orders waiting">
       {waiting.map(order => <PlainRow key={order.id} tall chevron lead={<TickerLogo symbol={order.symbol} size={20} />} name={order.symbol} value={`Ends ${dayAndMonth(order.endsOn)}`} second={waitingWords(order)} onClick={() => onOpenOrder?.(order.id)} />)}
     </ListCard>}
-    {account && account.positions.length > 0 && <ListCard title="Open positions">
-      {account.positions.map(p => {
-        // The day an old price is from, "26 Oct". Null for a price from the last session, which needs no day said.
-        const old = p.oldPriceDay && !p.priceMissing ? oldPriceDayWords(p.oldPriceDay) : null;
-        return <li key={p.symbol} className="border-b border-line last:border-0">
-        <details className="group">
-          <summary className="flex min-h-[56px] cursor-pointer list-none items-center gap-3 py-3 [&::-webkit-details-marker]:hidden">
-            <TickerLogo symbol={p.symbol} size={34} />
-            <span className="flex-1"><strong>{p.symbol}</strong><span className="block text-sub text-ink-3">{p.quantity} {p.quantity === 1 ? 'share' : 'shares'}</span></span>
-            <span className="text-right tabular-nums">{p.splitsUnread ? 'Not known' : p.priceMissing ? 'No price yet' : <><b>{p.notCounted ? wholeMoneyNamed(p.marketValue, p.currency) : cash(p.marketValue)}</b>
-              <span className={`block text-sub ${p.unrealisedPnl < 0 ? 'text-negative' : 'text-positive'}`}>{p.unrealisedPnlPct > 0 ? '+' : ''}{p.unrealisedPnlPct}%</span></>}</span>
-            <ChevronRight aria-hidden size={ICON.small} strokeWidth={ICON.stroke} className="shrink-0 text-ink-3 group-open:rotate-90" />
-          </summary>
-          <div className="space-y-2 pb-3 text-sub">
-            <p>Bought at {sharePrice(p.avgEntryPrice, p.currency)}</p>
-            {/* As drawn (sell-old-price): a sale at an old price says the day in place of the last price and the question. */}
-            {!p.priceMissing && !(old && confirm === p.symbol) && <p>Last price {sharePrice(p.currentPrice, p.currency)}{` · ${p.notCounted ? signedMoney(p.unrealisedPnl, 2, p.currency ?? 'unknown') : signed(p.unrealisedPnl, 2)} unrealised`}</p>}
-            {p.beforeCurrencyCost && <p className="text-ink-3">{beforeCurrencyCostWords(p.beforeCurrencyCost)}</p>}
-            {p.priceMissing && !p.splitsUnread ? (
-              // No price at all: the sale would be refused, so the row says so and offers no button that cannot work.
-              <Notice kind="caution" headline="Lyra has no price for this share right now." lines={["It can't be sold yet.", 'Your holding is unchanged.']} />
-            ) : confirm === p.symbol ? <>
-              {old ? <Notice kind="caution" headline={`The latest price Lyra has is from ${old}.`} lines={[`It was ${sharePrice(p.currentPrice, p.currency)}.`, 'The price now may be very different.']} />
-                : <p>Close the entire {p.symbol} practice position?</p>}
-              {p.saleCurrencyCost ? <p>Currency cost about {sharePrice(p.saleCurrencyCost, p.currency)}.</p> : p.beforeCurrencyCost && <p>This sale adds no currency cost.</p>}
-              {old ? <Action block disabled={!!closing} onClick={() => { onClosePosition(p.symbol); setConfirm(null); }}>{`Close ${p.quantity.toLocaleString('en-AU')} ${p.quantity === 1 ? 'share' : 'shares'} at the ${old} price`}</Action>
-                : <Action block quiet disabled={!!closing} onClick={() => { onClosePosition(p.symbol); setConfirm(null); }}>Confirm practice close</Action>}
-              <Action block quiet onClick={() => setConfirm(null)}>Cancel</Action>
-            </> : <Action block quiet disabled={!!closing} onClick={() => setConfirm(p.symbol)}>Close practice trade in {p.symbol}</Action>}
-          </div>
-        </details>
-      </li>;
-      })}
-    </ListCard>}
+    {account && <PracticePositions account={account} held={typeof overTime.read === 'string' ? {} : overTime.read.held} closing={closing} onClosePosition={onClosePosition} />}
+    {!account && loading ? <section aria-hidden className="terminal-panel rounded-panel p-4"><TilesOutline count={2} /></section> : null}
+    </div>
     {/* Drawn only once there are trades: before that there is nothing to chart, close or alert on. */}
     {account && hasTrades && <ListCard label="Practice details">
       <>
@@ -180,5 +151,5 @@ export function PaperAccountPanel({ account, closing, loading, stale, onClosePos
       </>
       {children}
     </ListCard>}
-  </>;
+  </div>;
 }

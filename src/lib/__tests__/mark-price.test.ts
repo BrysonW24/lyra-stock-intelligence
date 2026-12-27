@@ -179,7 +179,10 @@ describe('a price that is old', () => {
     const summary = { positions: [held('NVDA'), held('AMD'), held('KESTR', { priceMissing: true })] } as unknown as PaperAccountSummary;
     const dated = withPriceSessions(summary, { signals, unavailable: false }, now);
     expect(dated.positions.map((position) => position.oldPriceDay)).toEqual(['2026-10-26', undefined, undefined]);
-    expect(dated.positions[1]).toBe(summary.positions[1]);
+    // The prices are not all from one day, so each says its own.
+    expect(dated.positions.map((position) => position.priceDay)).toEqual(['2026-10-26', '2026-11-02', undefined]);
+    const together = withPriceSessions({ positions: [held('AMD')] } as unknown as PaperAccountSummary, { signals, unavailable: false }, now);
+    expect(together.positions[0]).toEqual(held('AMD'));
     // The scan could not be read: no day is said, and the account comes back as it was.
     expect(withPriceSessions(summary, { signals, unavailable: true }, now)).toBe(summary);
   });

@@ -1,10 +1,14 @@
 import type { Page } from '@playwright/test';
 import type { Account } from '../../src/components/paper-bot/paper-bot-types';
+import { accountLine, fillsOf, type AccountLineReply, type LineTrade } from '../../src/lib/trading/account-line';
 import { expect } from '../e2e/support';
 import { phoneFit } from './fall-states';
 import { reader } from './session';
 
-/** The practice account (practice-account-orders-v3.html, frames 1, 3 and 21) on made-up figures. Shorts are not built yet. */
+/**
+ * The practice account (practice-account-orders-v3.html, frames 1, 3 and 21) with its line and its position charts
+ * (practice-paper-bot-b-v3.html, frames 1, 5, 7 and 11), on made-up figures. Shorts are not built yet.
+ */
 const EMPTY: Account = {
   positions: [], totalInvested: 0, marketValue: 0, unrealisedPnl: 0, unrealisedPnlPct: 0, openPositions: 0, fillCount: 0, startingEquity: 5000, equity: 5000, equityCurve: [5000],
   realisedPnl: 0, closedTrades: 0, wins: 0, losses: 0, winRate: 0, avgWin: 0, avgLoss: 0, expectancy: 0, dataSource: 'persisted', currency: 'USD',
@@ -29,7 +33,7 @@ const WAITING: Account = {
 
 /** A sale when the price is old or missing (mockups/sell-old-price), on made-up figures. */
 const OLD_PRICE: Account = {
-  ...HELD, positions: [{ ...HELD.positions[0]!, oldPriceDay: '2026-10-26' }, HELD.positions[1]!],
+  ...HELD, positions: [{ ...HELD.positions[0]!, oldPriceDay: '2026-10-26', priceDay: '2026-10-26' }, { ...HELD.positions[1]!, priceDay: '2026-12-08' }],
   priceSessions: [{ market: 'US', open: false, day: '2026-12-08', oldest: '2026-10-26' }],
 };
 const SOLD: Account = {
@@ -41,20 +45,47 @@ const NO_PRICE: Account = {
   positions: [{ symbol: 'NVDA', quantity: 6, avgEntryPrice: 150, currentPrice: 150, marketValue: 900, unrealisedPnl: -1, unrealisedPnlPct: -0.11, currency: 'USD', priceMissing: true }, HELD.positions[1]!],
 };
 
-/** Opens NVDA's row, as a reader does before closing it. */
-const openRow = (page: Page) => page.locator('summary').filter({ hasText: 'NVDA' }).first().click();
+/** One pretend trade closed as well, so the line has a sale on it, and every price missing (frame 7). */
+const TRADED: Account = { ...HELD, equity: 5070, fillCount: 4, realisedPnl: 41, closedTrades: 1, wins: 1, winRate: 100, avgWin: 41 };
+const NONE_PRICED: Account = { ...HELD, marketValue: 1390, unrealisedPnl: 0, unrealisedPnlPct: 0, equity: 5000, priceSessions: [], positions: HELD.positions.map((held) => ({ ...held, currentPrice: held.avgEntryPrice, marketValue: held.avgEntryPrice * held.quantity, unrealisedPnl: 0, unrealisedPnlPct: 0, priceMissing: true })) };
+
+/** Weekday closes from a day in October to 8 December, from one price to another with a small regular wobble. */
+const DAYS = Array.from({ length: 57 }, (_, day) => new Date(Date.UTC(2026, 9, 13 + day))).filter((day) => day.getUTCDay() % 6 !== 0).map((day) => day.toISOString().slice(0, 10));
+const closes = (from: number, to: number) => ({ dates: DAYS, closes: DAYS.map((_, at) => Number((from + ((to - from) * at) / (DAYS.length - 1) + Math.sin(at * 1.3) * from * 0.02).toFixed(2))) });
+const CLOSES = { NVDA: closes(146, 157), NFLX: closes(99, 96), AMD: closes(108, 118) };
+const bought = (symbol: string, quantity: number, price: number, day: string, sold: LineTrade['sold'] = null): LineTrade => ({ symbol, currency: 'USD', quantity, price, fees: 1, boughtAt: `${day}T16:00:00Z`, became: 1, sold });
+
+/** The line the server would answer with for an account, worked out by the same sums from the made-up closes. */
+function lineOf(account: Account): AccountLineReply {
+  const trades = [
+    bought('NVDA', 6, 150, account === OLD_PRICE ? '2026-10-14' : '2026-10-20'),
+    bought('NFLX', 5, 98, '2026-11-09'),
+    ...(account.closedTrades ? [bought('AMD', 10, 109, '2026-10-29', { at: '2026-11-24T16:00:00Z', price: 113.3, made: 41, quantity: 10 })] : []),
+  ];
+  const held = Object.fromEntries(trades.filter(({ sold }) => !sold).map(({ symbol, boughtAt, quantity, price }) => {
+    const day = boughtAt.slice(0, 10);
+    const { dates, closes: own } = CLOSES[symbol as keyof typeof CLOSES];
+    return [symbol, { dates: dates.slice(dates.indexOf(day)), closes: own.slice(dates.indexOf(day)), buys: [{ day, quantity, price }] }];
+  }));
+  return { line: accountLine(trades, CLOSES, () => 1), fills: fillsOf(trades), held };
+}
+
+/** Opens NVDA from its tile, as a reader does before closing it. */
+const openTile = (page: Page) => page.locator('[data-open-holding="NVDA"]').click();
+const chartUp = (page: Page) => expect(page.getByRole('img', { name: /^Your practice account/ })).toBeVisible();
 const askToClose = async (page: Page) => {
-  await openRow(page);
+  await openTile(page);
   await page.getByRole('button', { name: 'Close practice trade in NVDA' }).click();
   await expect(page.getByRole('button', { name: 'Close 6 shares at the 26 Oct price' })).toBeVisible();
 };
 
-const state = (name: string, account: Account, ready: string, next?: (page: Page) => Promise<void>, afterSale?: Account) => ({
+const state = (name: string, account: Account, ready: string, next?: (page: Page) => Promise<void>, afterSale?: Account, unread = false) => ({
   name, path: '/paper-bot', user: reader('missed-reader@example.test'), darkToo: true,
   before: async (page: Page) => {
     // Kept for this one page: the account a pretend sale leaves is read only after that sale is sent.
     let sold = false;
     await page.route('**/api/trading/paper-account', (route) => route.fulfill({ json: sold && afterSale ? afterSale : account }));
+    await page.route('**/api/trading/paper-account/line', (route) => (unread ? route.fulfill({ status: 503, json: { ok: false } }) : route.fulfill({ json: lineOf(sold && afterSale ? afterSale : account) })));
     await page.route('**/api/trading/notifications', (route) => route.fulfill({ json: { flags: [], channels: [] } }));
     if (afterSale) {
       await page.route('**/api/trading/paper-bot/command', (route) => {
@@ -71,7 +102,24 @@ const state = (name: string, account: Account, ready: string, next?: (page: Page
 });
 
 export const PRACTICE_ACCOUNT_STATES = [
-  state('practice-account', HELD, 'Where it sits'),
+  state('practice-account', TRADED, 'Where it sits', chartUp),
+  state('practice-account-mark', TRADED, 'Where it sits', async (page) => {
+    await chartUp(page);
+    await page.getByRole('button', { name: /^Sold · 24 Nov 2026/ }).click();
+    await expect(page.locator('[data-pin-label]')).toBeVisible();
+  }),
+  state('practice-account-week', TRADED, 'Where it sits', async (page) => {
+    await chartUp(page);
+    await page.getByRole('radio', { name: '1W' }).click();
+    await expect(page.getByRole('img', { name: /^Your practice account over the week/ })).toBeVisible();
+  }),
+  state('practice-position', TRADED, 'Where it sits', async (page) => {
+    await chartUp(page);
+    await openTile(page);
+    await expect(page.getByRole('dialog', { name: 'NVDA' })).toBeVisible();
+  }),
+  state('practice-account-unread', NONE_PRICED, 'Prices could not be read just now.', undefined, undefined, true),
+  state('practice-account-line-unread', HELD, 'Prices could not be read just now.', undefined, undefined, true),
   state('practice-account-waiting', WAITING, 'Pretend orders waiting'),
   state('practice-account-new', EMPTY, 'Nothing bought yet'),
   state('practice-sell-old-price', OLD_PRICE, 'Where it sits', askToClose),
@@ -79,10 +127,10 @@ export const PRACTICE_ACCOUNT_STATES = [
     await askToClose(page);
     await page.getByRole('button', { name: 'Close 6 shares at the 26 Oct price' }).click();
     await expect(page.getByText('6 NVDA sold with pretend money, at the 26 Oct price', { exact: true })).toBeVisible();
-    await expect(page.locator('summary').filter({ hasText: 'NVDA' })).toHaveCount(0);
+    await expect(page.locator('[data-open-holding="NVDA"]')).toHaveCount(0);
   }, SOLD),
   state('practice-no-price', NO_PRICE, 'Where it sits', async (page) => {
-    await openRow(page);
+    await openTile(page);
     await expect(page.getByText('Lyra has no price for this share right now.', { exact: true })).toBeVisible();
   }),
 ];

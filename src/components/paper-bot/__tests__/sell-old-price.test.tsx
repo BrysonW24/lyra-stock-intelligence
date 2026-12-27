@@ -32,11 +32,10 @@ const account: Account = {
 const withPosition = (position: AccountPosition): Account => ({ ...account, positions: [position] });
 const old: AccountPosition = { ...nwr, oldPriceDay: '2026-10-26' };
 
-/** The one open position's row, opened as a reader opens it. */
+/** The one open position, opened from its tile (or from its row, with no price) as a reader opens it. It stays open until it is closed. */
 const row = () => {
-  const item = screen.getByText('NWR', { selector: 'strong' }).closest('li')!;
-  item.querySelector('details')!.open = true;
-  return within(item);
+  if (!screen.queryByRole('dialog')) fireEvent.click(screen.getByRole('button', { name: /^NWR/ }));
+  return within(screen.getByRole('dialog'));
 };
 
 describe('closing a practice position whose price is old', () => {

@@ -422,6 +422,12 @@ violet, Practice amber, Learn teal. A tile's colour is its group, never a status
   two or three figures side by side, each in its own card: a 12px label, the figure at 20px, at most
   one 12px line under it. Green and red only for a gain or a loss. Widths are equal while the figures
   fit; a figure never splits or shrinks, so past that the last tile takes a row of its own.
+- The practice account (27 Dec, practice-paper-bot-b-v3.html) draws its worth with `AgainstIndexChart`: the
+  money it started with is the dashed line, so the space over it is green and under it red. The line is
+  worked out from the saved trades and daily closes (`src/lib/trading/account-line.ts`) and ends on the worth
+  printed over it. One price, split or rate that was not read draws no line, and the card names the share.
+  The figures beside the line have 54px: `scaleMoney` prints the worth where that is short ("US$101k") and
+  the change where it is not ("+US$500").
 - Feedback (21 Dec, feedback.html): `FlowSteps` shows how something works as pictures. Each step is a
   44px round icon, a few words, and the reader's words in a bubble (`says`) or a `picture`. It runs down
   the card, or across it once the card itself is 35rem wide (525px), so a sheet on a laptop keeps it down.
