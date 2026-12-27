@@ -614,6 +614,19 @@ counts them, with its own shrinking list (`tests/builder-talk.json`).
 - News carries the newest 12 headlines of 110 characters or fewer. A longer one is left out, never cut.
 - Figures in a tile do not roll or flip: show them all, standing still.
 
+## The sign-in wait (`src/components/auth/SignInWaiting.tsx`)
+
+- The one screen that moves by design, as `sign-in-waiting-v3.html` draws it. The founder asked for it on
+  27 Dec 2026, for this one wait. No other screen copies it: the rest of the app holds still.
+- Whole boxes move, with `transform` alone, so a phone keeps them going while the next page loads. Only the
+  mark's arrow and the first run of the line use anything else, and both are over in 1.3 seconds.
+- Under reduced motion the mark and its line are drawn in full and hold still. The words still change.
+- It covers the form and never takes it away: the form is under it, `inert`, with everything typed, so a
+  refused PIN goes back to the same boxes. It stays up for 0.7 seconds at least, so a quick no does not
+  flash. A right PIN never waits for it.
+- Its line is a drawing and not a price: no figure, no scale, no company, and it ends as high as it began.
+  Screen readers skip it and read the words, which are a status.
+
 ## Honesty rules (design-level, non-negotiable)
 
 - Provenance banners (shadow-live, demo labelling, "Research only - never advice") are part of
