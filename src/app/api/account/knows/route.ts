@@ -7,6 +7,7 @@ import { bookSection, messageSection, noticedSection, recordsSection, setupSecti
 import { chatProofAvailable } from '@/lib/notifications/chat-proof';
 import { circleRecords, otherSubscriberIds, pairedChats, PERSON_TABLES, type Person } from '@/lib/person-data';
 import { normaliseProfile } from '@/lib/preferences/profile';
+import { readTuneWords } from '@/lib/preferences/read-tune';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 
@@ -196,6 +197,7 @@ export async function GET() {
             dailyDigest: a.digest_enabled !== false,
             weeklyDigest: a.weekly_digest_enabled !== false,
             schedule: hasSchedule ? preference!.schedule : null,
+            readTune: preference?.readTune ? readTuneWords(preference.readTune) : undefined,
           },
       'account',
     ),

@@ -30,6 +30,7 @@ import { PRACTICE_ORDER_STATES } from './practice-order-states';
 import { PRACTICE_TICKET_STATES } from './practice-ticket-states';
 import { BODY_FLOOR_PX, CONTROL_FLOOR_PX, measureMobile, TAP_FLOOR_PX, TEXT_FLOOR_PX } from '../../lyra-ux/mobile-measure.mjs';
 import { VERDICT_STATES } from './verdict-states';
+import { YOUR_READ_STATES } from './your-read-states';
 
 /**
  * Pictures of signed-in screens on made-up rows, for a person to set beside the mockups.
@@ -156,6 +157,7 @@ const toTheGoal = async (page: Page) => {
 const CARD_STATES: (Screen & { user: SampleUser; before?: (page: Page) => Promise<void> })[] = [
   // Ask, opened from Ones to watch.
   ...ASK_CARD_STATES,
+  ...YOUR_READ_STATES,
   { name: 'telegram-not-connected', path: '/telegram', user: reader('new-reader@example.test') },
   {
     name: 'telegram-link-waiting', path: '/telegram', user: reader('new-reader@example.test'), before: pairing(600_000),

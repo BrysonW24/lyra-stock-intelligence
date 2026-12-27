@@ -58,4 +58,25 @@ describe('/api/preferences', () => {
     expect(await (await GET()).json()).toMatchObject({ stored: false });
     expect((await put({})).status).toBe(400);
   });
+
+  const readTune = { themes: ['cybersecurity', 'names-of-nothing'], other: ' sales ', detail: 'paragraph', when: 'evening' };
+  const clean = { themes: ['cybersecurity'], other: 'sales', detail: 'paragraph', when: 'evening' };
+
+  it('saves what a read is built around, and adds nothing else: a schedule nobody chose would move their messages', async () => {
+    db.read = { data: { profile: { subjects: ['ipo'], marketReads: { on: false, toldAt: null } } } };
+    expect(await put({ readTune })).toMatchObject({ ok: true, profile: { readTune: clean } });
+    expect(db.written[0].profile).toEqual({ subjects: ['ipo'], marketReads: { on: false, toldAt: null }, readTune: clean });
+    db.read = {};
+    expect((await put({ readTune })).ok).toBe(true);
+    expect(db.written[1].profile).toEqual({ readTune: clean });
+  });
+
+  it('keeps that choice when something else is saved, and refuses one that is not a choice', async () => {
+    db.read = { data: { profile: { readTune: clean } } };
+    expect((await put({ capTiers: ['mega'] })).ok).toBe(true);
+    expect(db.written[0].profile).toMatchObject({ capTiers: ['mega'], readTune: clean });
+    expect((await put({ readTune: { ...clean, when: 'noon' } })).status).toBe(400);
+    expect((await put({ readTune: { ...clean, themes: ['macro', 'policy', 'semiconductors', 'cybersecurity'] } })).status).toBe(400);
+    expect((await put({ readTune: { ...clean, other: 'a'.repeat(61) } })).status).toBe(400);
+  });
 });

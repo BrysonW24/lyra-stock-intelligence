@@ -45,7 +45,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const SCREENS = ['/account/profile', '/account/notifications', '/account/schedule', '/account/ai', '/account/appearance', '/account/messages', '/account/knows', '/account/data', '/account/changes', '/account/advanced'];
+const SCREENS = ['/account/profile', '/account/notifications', '/account/schedule', '/account/ai', '/account/appearance', '/account/messages', '/account/knows', '/account/read', '/account/data', '/account/changes', '/account/advanced'];
 const listed = (container: HTMLElement) => [...container.querySelectorAll('section[aria-label] a')].map((link) => link.getAttribute('href'));
 
 describe('the Account list', () => {

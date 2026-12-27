@@ -4,6 +4,7 @@ import { recordAnswer } from '@/lib/preferences/floor';
 import { z } from 'zod';
 import { readSave, SETTINGS_SAVE_BYTES } from '@/lib/api/body';
 import { EMPTY_PROFILE, normaliseProfile } from '@/lib/preferences/profile';
+import { MAX_OTHER, MAX_READ_THEMES } from '@/lib/preferences/read-tune';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 
 export const dynamic = 'force-dynamic';
@@ -29,8 +30,16 @@ const Change = z
       .optional(),
     checkIn: z.object({ ticks: z.array(z.string().max(16)).max(8) }).optional(),
     marketReads: z.object({ on: z.boolean() }).optional(),
+    readTune: z
+      .object({
+        themes: z.array(z.string().max(32)).max(MAX_READ_THEMES),
+        other: z.string().max(MAX_OTHER),
+        detail: z.enum(['headlines', 'paragraph']),
+        when: z.enum(['morning', 'evening', 'both']),
+      })
+      .optional(),
   })
-  .refine((change) => change.capTiers !== undefined || change.schedule !== undefined || change.checkIn !== undefined || change.marketReads !== undefined);
+  .refine((change) => change.capTiers !== undefined || change.schedule !== undefined || change.checkIn !== undefined || change.marketReads !== undefined || change.readTune !== undefined);
 
 const unavailable = () => NextResponse.json({ ok: false, unavailable: true });
 /** Postgres and PostgREST's two ways of saying the table is not there. */
@@ -80,9 +89,14 @@ export async function PUT(request: NextRequest) {
       : {}),
   });
 
+  // What a read is built around is written alone. The cleaned profile carries a schedule even for a person who
+  // never chose one, and the messages Lyra sends go by a kept schedule: saving this must move none of them.
+  const alone = change.data.readTune !== undefined && Object.keys(change.data).length === 1;
+  const written = alone ? { ...(current.data?.profile as object | undefined), readTune: profile.readTune } : profile;
+
   const { error } = await supabase
     .from('preference_profiles')
-    .upsert({ user_id: userId, profile, updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
+    .upsert({ user_id: userId, profile: written, updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
   if (error) return missingTable(error.code) ? unavailable() : NextResponse.json({ ok: false }, { status: 500 });
   return NextResponse.json({ ok: true, profile });
 }
