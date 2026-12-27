@@ -1,7 +1,8 @@
 {
   "title": "One bad link no longer hides a whole list on the market story",
   "highlights": [
-    "Under Where sources agree, one match with a missing link or date used to hide all the others. Now only that one is left out."
+    "Under Where sources agree, one match with a missing link or date used to hide all the others. Now only that one is left out.",
+    "Lyra's own scan no longer counts as one of the independent sources."
   ],
   "bump": "patch"
 }

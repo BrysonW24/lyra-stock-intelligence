@@ -4,8 +4,8 @@ families are unusually active on, and rewrite `crossover_signals` (board row 526
 The engine (engine.py) is pure; this file only reads tables and writes the result. A family with too little
 history for a name is "not measured" (no reading), never zero. Families read here: awards (`gov_awards`),
 insider (`insider_buys`), market_events, news (`scout_items`) and tape (strong and watchlist setups in
-`stock_signals`). Filings and institutions have no per-name daily history yet and are not read, and nothing
-claims they are.
+`stock_signals`). Tape is Lyra's own scan, so it is measured and never counted as a source. Filings and
+institutions have no per-name daily history yet and are not read, and nothing claims they are.
 
 Run: python -m workers.crossover.main
 """
@@ -36,6 +36,12 @@ LOGGER = get_logger("crossover")
 
 WINDOW_DAYS = 14        # about ten trading days
 BASELINE_DAYS = 80      # trailing windows measured over this long before the window
+OWN_FAMILIES = {"tape"}  # the page says "independent sources", and Lyra's own scan is not independent of Lyra
+
+
+def independent(readings: list[Reading]) -> list[Reading]:
+    """The readings that may count towards a crossover: every family but Lyra's own."""
+    return [reading for reading in readings if reading.family not in OWN_FAMILIES]
 
 
 def daily_counts(days: list[date]) -> dict[date, int]:
@@ -207,7 +213,8 @@ def main() -> None:
     try:
         from workers.crossover.themes import theme_by_symbol
 
-        readings, weights = load_readings(repo.client, today, theme_by_symbol())
+        measured, weights = load_readings(repo.client, today, theme_by_symbol())
+        readings = independent(measured)
         rows = [to_row(c, today) for c in find_crossovers(readings, weights, today.isoformat())]
         written = record(repo.client, rows)
         LOGGER.info("crossover: crossovers=%s readings=%s", written, len(readings))
