@@ -244,7 +244,7 @@ describe('DatesLine', () => {
 
   it('draws a date that belongs to no holding in ink, and keeps words near the end for a screen with room', () => {
     const { container } = render(
-      <DatesLine label="Two changes this month" dots={[{ name: '8 Dec', at: 0.23, slot: 'ink' }, { name: '24 Dec', at: 0.77, slot: 'ink' }]} ticks={[{ text: '1 Dec', at: 0 }, { text: '24 Dec', at: 0.77, wide: true }, { text: '31 Dec', at: 1 }]} />,
+      <DatesLine label="Two changes this month" dots={[{ name: '8 Dec', at: 0.23, slot: 'own' }, { name: '24 Dec', at: 0.77, slot: 'own' }]} ticks={[{ text: '1 Dec', at: 0 }, { text: '24 Dec', at: 0.77, wide: true }, { text: '31 Dec', at: 1 }]} />,
     );
     expect([...container.querySelectorAll('[data-date-dot]')].map((dot) => /\bbg-ink(?!-)/.test(classOf(dot)))).toEqual([true, true]);
     expect(classOf(screen.getByText('24 Dec'))).toContain('hidden min-[375px]:block');
@@ -287,6 +287,49 @@ describe('DatesLine', () => {
   it('keeps every date on the line when none are close together', () => {
     const { container } = render(<DatesLine label="Two dividends" ticks={[]} dots={[{ name: 'CBA.AX', at: 0.2, slot: 0 }, { name: 'BHP.AX', at: 0.6, slot: 1 }]} />);
     expect([...container.querySelectorAll('[data-date-dot]')].map((dot) => dot.getAttribute('data-level'))).toEqual(['0', '0']);
+  });
+
+  it('opens a day on a press, named by its words, and leaves a day with nothing to open a mark', () => {
+    const onOpen = vi.fn();
+    const { container } = render(
+      <DatesLine
+        label="Three evenings, two with an edition"
+        ticks={[{ text: '21 Dec', at: 0 }]}
+        dots={[{ name: 'Mon 21 Dec', at: 0, slot: 'off' }, { name: 'Tue 22 Dec', at: 0.5, slot: 'ink', onOpen, openLabel: 'Tue 22 Dec, 4 items' }, { name: 'Wed 23 Dec', at: 1, slot: 'now' }]}
+      />,
+    );
+    // A picture hides what is inside it from a screen reader, so a line with a button in it is a group.
+    const line = screen.getByRole('group', { name: 'Three evenings, two with an edition' });
+    const [day, ...more] = within(line).getAllByRole('button');
+    expect(more).toEqual([]);
+    expect(day!.getAttribute('aria-label')).toBe('Tue 22 Dec, 4 items');
+    expect(classOf(day!)).toContain('h-[44px]');
+    fireEvent.click(day!);
+    expect(onOpen).toHaveBeenCalledTimes(1);
+    // A day with none is hollow, never red.
+    const none = container.querySelector('[data-date-dot="Mon 21 Dec"]')!;
+    expect(classOf(none)).toContain('bg-panel');
+    expect(classOf(none)).not.toMatch(/negative|red/);
+  });
+
+  it('draws a full dot and a hollow one at one size, whatever they stand for', () => {
+    const { container } = render(<DatesLine label="Four dates" ticks={[]} dots={[{ name: 'A', at: 0, slot: 'off' }, { name: 'B', at: 0.3, slot: 'ink' }, { name: 'C', at: 0.6, slot: 'now' }, { name: 'D', at: 1, slot: 2 }]} />);
+    for (const dot of container.querySelectorAll('[data-date-dot]')) expect(classOf(dot)).toMatch(/h-\[10px\] w-\[10px\].*ring-2 ring-panel/);
+  });
+
+  it('stops each press halfway to the next day that opens, and passes over one that does not', () => {
+    const press = { onOpen: vi.fn(), openLabel: 'Open' };
+    const { container } = render(<DatesLine label="Four evenings" ticks={[]} dots={[{ name: 'A', at: 0, slot: 'ink', ...press }, { name: 'B', at: 0.25, slot: 'off' }, { name: 'C', at: 0.5, slot: 'ink', ...press }, { name: 'D', at: 0.75, slot: 'ink', ...press }]} />);
+    const ends = [...container.querySelectorAll<HTMLElement>('button')].map((day) => ['--from', '--at', '--to'].map((end) => day.style.getPropertyValue(end)));
+    expect(ends).toEqual([['-100%', '0.00%', '25.00%'], ['25.00%', '50.00%', '62.50%'], ['62.50%', '75.00%', '200%']]);
+  });
+
+  it('keys the same three days in words', () => {
+    render(<ChartKeys label="What the dots mean" keys={[{ name: 'Tonight', slot: 'now' }, { name: 'An edition', slot: 'ink' }, { name: 'None', slot: 'off' }]} />);
+    const dots = within(screen.getByRole('list', { name: 'What the dots mean' })).getAllByRole('listitem').map((key) => [key.textContent, classOf(key.querySelector('span'))]);
+    expect(dots.map(([name]) => name)).toEqual(['Tonight', 'An edition', 'None']);
+    expect(new Set(dots.map(([, look]) => look)).size).toBe(3);
+    expect(dots[2]![1]).not.toMatch(/negative|red/);
   });
 });
 

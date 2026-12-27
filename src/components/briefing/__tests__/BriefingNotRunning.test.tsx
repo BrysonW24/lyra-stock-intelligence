@@ -15,11 +15,10 @@ describe('a briefing that has never been published', () => {
     expect(html).not.toContain('goes out at 8pm');
   });
 
-  it('says there is none yet on its own page, as explore-briefing.html draws it, with Updates instead', () => {
+  it('says there is none yet on its own page, as explore-briefing-v3.html draws it, with Updates instead', () => {
     // A line's last words are kept together with a no-break space.
     const html = renderToStaticMarkup(<BriefingView briefings={[]} source="none" book={book} />).replace(/\u00a0/g, ' ');
-    expect(html).toContain('No briefing yet.');
-    expect(html).toContain('One appears when an item passes its source check.');
+    expect(html).toContain('No briefing yet');
     expect(html).toContain('Read Updates instead');
     expect(html).not.toContain('goes out at 8pm');
   });

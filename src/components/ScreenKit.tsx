@@ -1444,9 +1444,14 @@ export function GroupLabel({ children, id }: { children: string; id?: string }) 
  * What is new; null leaves the dot's width empty, so a row with no dot lines up with the rows that have one.
  * `whole` shows every word of both lines, on as many lines as they need. `valueUnder` puts the figure on the small
  * line, so a long title has the row's full width. `onOpen` makes the row a button that opens a sheet over the page,
- * with the same arrow, as feedback-v3.html opens a post in Lyra; a row has `href` or `onOpen`, never both.
+ * with the same arrow, as feedback-v3.html opens a post in Lyra; a row has `href` or `onOpen`, never both. With
+ * `opensView` what it opens is a view of its own, not a sheet. `valueNoteTone` makes the note a move, green or red
+ * under its price, as explore-briefing-v3.html draws an item: like a `TickerRow` that row has no arrow. `symbolHref`
+ * makes the logo a link of its own, 44px to tap, to the stock's page while the rest of the row opens the item.
  */
-export function HeadlineRow({ onOpen, title, meta, metaWraps = false, href, symbol, icon, group = 'desk', external = false, tag, under, value, valueNote, number, whole = false, valueUnder = false, wholeWords = false }: { /** Opens a sheet in place of a page. The row is then one button, named by its words. */ onOpen?: () => void; /** The figure sits at the end of the small line, not beside the title. */ valueUnder?: boolean; /** With `whole`: the title wraps between words and never inside one, as a name must. A word wider than the row is cut with an ellipsis; all of it is still read aloud. */ wholeWords?: boolean; title: string; /** Show every word: nothing is cut to two lines. */ whole?: boolean; /** The number of its dot on the chart (`NumberDot`), or null for a row with no dot in a list that has some. */ number?: number | null; /** A figure before the arrow, with `valueNote` small under it, as ticker-v3.html ends a deal with its size ("US$1.0m" over "5,400 shares"). */ value?: string; valueNote?: string; meta?: ReactNode; /** The small line wraps and is never cut, for a line that ends in a date or a figure. */ metaWraps?: boolean; href?: string; symbol?: string; /** A tile before the headline, coloured by its Explore group, in place of a logo. */ icon?: LucideIcon; group?: TileGroup; /** The link leaves Lyra for the story's own site: it opens in a new tab and shows the arrow out. */ external?: boolean; /** A short kit tag before the arrow. */ tag?: { label: string; kind?: TagKind }; /** `ariaLabel` starts with the label and names this row ("Remove from this list: Add a dark mode"), since every row says the same words. */ under?: { label: string; ariaLabel: string; onClick: () => void } }) {
+export function HeadlineRow({ onOpen, opensView = false, valueNoteTone, symbolHref, title, meta, metaWraps = false, href, symbol, icon, group = 'desk', external = false, tag, under, value, valueNote, number, whole = false, valueUnder = false, wholeWords = false }: { /** Opens a sheet in place of a page. The row is then one button, named by its words. */ onOpen?: () => void; /** `onOpen` opens a view of its own in place of a sheet. */ opensView?: boolean; /** The note is a day's move: green up, red down, quiet flat. */ valueNoteTone?: keyof typeof TONE; /** Where the logo goes on its own, with `symbol` and `onOpen` or a row that opens nothing. */ symbolHref?: string; /** The figure sits at the end of the small line, not beside the title. */ valueUnder?: boolean; /** With `whole`: the title wraps between words and never inside one, as a name must. A word wider than the row is cut with an ellipsis; all of it is still read aloud. */ wholeWords?: boolean; title: string; /** Show every word: nothing is cut to two lines. */ whole?: boolean; /** The number of its dot on the chart (`NumberDot`), or null for a row with no dot in a list that has some. */ number?: number | null; /** A figure before the arrow, with `valueNote` small under it, as ticker-v3.html ends a deal with its size ("US$1.0m" over "5,400 shares"). */ value?: string; valueNote?: string; meta?: ReactNode; /** The small line wraps and is never cut, for a line that ends in a date or a figure. */ metaWraps?: boolean; href?: string; symbol?: string; /** A tile before the headline, coloured by its Explore group, in place of a logo. */ icon?: LucideIcon; group?: TileGroup; /** The link leaves Lyra for the story's own site: it opens in a new tab and shows the arrow out. */ external?: boolean; /** A short kit tag before the arrow. */ tag?: { label: string; kind?: TagKind }; /** `ariaLabel` starts with the label and names this row ("Remove from this list: Add a dark mode"), since every row says the same words. */ under?: { label: string; ariaLabel: string; onClick: () => void } }) {
+  // The logo has its own link beside the row's button: a link inside a button is neither.
+  const alone = Boolean(symbolHref && symbol && !icon && !href);
   const inside = (
     <>
       {number === undefined ? null : number === null ? (
@@ -1457,7 +1462,7 @@ export function HeadlineRow({ onOpen, title, meta, metaWraps = false, href, symb
           <NumberDot number={number} />
         </>
       )}
-      {icon ? <IconTile icon={icon} group={group} row /> : symbol ? <LogoTile symbol={symbol} /> : null}
+      {icon ? <IconTile icon={icon} group={group} row /> : symbol && !alone ? <LogoTile symbol={symbol} /> : null}
       <span className="min-w-0 flex-1">
         {/* The number takes room from the words, so on a small phone they go onto another line and none are cut. */}
         <span data-whole-words={whole && wholeWords ? '' : undefined} className={`${whole ? (wholeWords ? 'block overflow-hidden text-ellipsis [overflow-wrap:normal]' : 'block break-words') : number === undefined ? 'line-clamp-2' : 'line-clamp-3'} text-body font-semibold leading-[1.3] text-ink`}>{title}</span>
@@ -1479,16 +1484,22 @@ export function HeadlineRow({ onOpen, title, meta, metaWraps = false, href, symb
       {value && !valueUnder ? (
         <span data-headline-value className="shrink-0 text-right text-body font-semibold tabular-nums text-ink">
           {value}
-          {valueNote ? <span className="block text-xs font-normal text-ink-3">{valueNote}</span> : null}
+          {valueNote ? <span className={`block ${valueNoteTone ? `text-sub font-semibold ${TONE[valueNoteTone]}` : 'text-xs font-normal text-ink-3'}`}>{valueNote}</span> : null}
         </span>
       ) : null}
-      {href ? (external ? <ArrowUpRight aria-hidden size={ICON.small} strokeWidth={ICON.stroke} className="shrink-0 text-ink-3" /> : <ChevronRight aria-hidden size={ICON.small} strokeWidth={ICON.stroke} className="shrink-0 text-ink-3" />) : onOpen ? <ChevronRight aria-hidden size={ICON.small} strokeWidth={ICON.stroke} className="shrink-0 text-ink-3" /> : null}
+      {valueNoteTone ? null : href ? (external ? <ArrowUpRight aria-hidden size={ICON.small} strokeWidth={ICON.stroke} className="shrink-0 text-ink-3" /> : <ChevronRight aria-hidden size={ICON.small} strokeWidth={ICON.stroke} className="shrink-0 text-ink-3" />) : onOpen ? <ChevronRight aria-hidden size={ICON.small} strokeWidth={ICON.stroke} className="shrink-0 text-ink-3" /> : null}
     </>
   );
   // The render's two-line row: 8px above and below; a one-line row keeps the 52px floor.
   const look = `flex min-h-[52px] items-center gap-[12px] ${under ? 'pt-[8px]' : 'py-[8px]'}`;
   return (
-    <li className="border-b border-line last:border-b-0">
+    <li className={`border-b border-line last:border-b-0${alone ? ' flex items-center gap-[12px]' : ''}`}>
+      {/* A 44px tap round the 36px logo: the 8px over comes out of the gap, so the words line up with any other row's. */}
+      {alone ? (
+        <Link href={symbolHref!} prefetch={loadsAhead(symbolHref!)} aria-label={`${symbol} page`} className="-mr-[8px] flex min-h-11 min-w-11 shrink-0 items-center">
+          <LogoTile symbol={symbol!} />
+        </Link>
+      ) : null}
       {href && external ? (
         <a href={href} target="_blank" rel="noopener noreferrer" className={`${look} transition hover:bg-panel`}>
           {inside}
@@ -1498,11 +1509,11 @@ export function HeadlineRow({ onOpen, title, meta, metaWraps = false, href, symb
           {inside}
         </Link>
       ) : onOpen ? (
-        <button type="button" aria-haspopup="dialog" onClick={onOpen} className={`${look} w-full text-left transition hover:bg-panel`}>
+        <button type="button" aria-haspopup={opensView ? undefined : 'dialog'} onClick={onOpen} className={`${look} w-full text-left transition hover:bg-panel${alone ? ' min-w-0 flex-1' : ''}`}>
           {inside}
         </button>
       ) : (
-        <div className={look}>{inside}</div>
+        <div className={`${look}${alone ? ' min-w-0 flex-1' : ''}`}>{inside}</div>
       )}
       {under ? (
         <button type="button" aria-label={under.ariaLabel} onClick={under.onClick} className={`flex min-h-[44px] items-center text-left text-sub text-ink-2 transition hover:text-ink ${icon || symbol ? 'ml-[48px]' : ''}`}>

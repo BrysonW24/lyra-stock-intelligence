@@ -34,7 +34,7 @@ const OWN: Record<string, number> = {
   // The scanned companies a material touches. The scan list is the reader's to choose, so they can be their own names.
   'components/CommoditiesCard.tsx': 1,
   // Lists the reader's own names first, under Your book: an item's logo, and the opened item's other names.
-  'components/briefing/BriefingView.tsx': 2,
+  'components/briefing/BriefingView.tsx': 1,
   'components/GoalCockpit.tsx': 2,
   'components/HoldingsMomentumBoard.tsx': 1,
   'components/NextBestActions.tsx': 1,
@@ -208,6 +208,7 @@ describe.each([
 describe.each([
   ['PlainRow', (href: string) => createElement(PlainRow, { name: 'More about NWR', href })],
   ['HeadlineRow', (href: string) => createElement(HeadlineRow, { title: 'Northwind wins a contract', href })],
+  ['HeadlineRow whose logo is the link', (href: string) => createElement(HeadlineRow, { title: 'Northwind wins a contract', symbol: 'NWR', symbolHref: href })],
   ['Notice', (href: string) => createElement(Notice, { headline: 'Example notice.', link: { label: 'Open', href } })],
   ['EmptyState', (href: string) => createElement(EmptyState, { line: 'Nothing here yet', link: { label: 'Open', href } })],
   ['SourceLine', (href: string) => createElement(SourceLine, { source: 'Example source', href })],

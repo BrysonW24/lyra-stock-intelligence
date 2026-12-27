@@ -88,6 +88,10 @@ Fewer words first; then these pieces (`src/components/ScreenKit.tsx`), from an a
 - `HeadlineRow` (in a `ul`): a news headline, to two lines, source and age below. `value` is a figure
   before the arrow, with `valueNote` small under it. `under` adds a quiet
   action below the words, outside the row's link (feedback.html's "Remove from this list").
+  An item about a company (explore-briefing-v3.html) leads with its price: `valueNoteTone` makes the
+  note that day's move, green or red, and the row then has no arrow, as `TickerRow` has none.
+  `symbolHref` makes the logo a link of its own to the stock's page, 44px to tap, while the rest of the
+  row opens the item. `opensView` is for an `onOpen` that opens a view of its own, not a sheet.
   `GroupLabel`: a day or section name above a card.
 - `AskRow` (ask-next-steps-v3.html): the last row of a card, "Ask about this" with the question written
   out under it, the whole row one button. `onAsk` gets the question as shown and opens Ask with it
@@ -465,6 +469,12 @@ violet, Practice amber, Learn teal. A tile's colour is its group, never a status
   empty line stays, where none is the answer. A row ties itself to its dot with `slot` on a reason or a `Tag`,
   or with `slot` on `TickerRow` or `PlainRow`, which starts the second line with it ("Earnings · Adobe"). A reason or a
   `Tag` takes an `icon` there instead, for a thing known by one elsewhere: a theme's, from `themes/theme-icons.ts`.
+  For days that stand for themselves (explore-briefing-v3.html, a week of editions) the slot is a `DayMark`: `now` blue,
+  `ink` dark, `off` hollow and never red, the same three in `ChartKeys`. `own` is full ink, for a date that
+  belongs to no holding. A dot with `onOpen` is a button named by
+  its `openLabel`, 44px or halfway to the next one that opens, and the line is then a group, not a picture. Only for
+  days that each stand alone, never dates that pile up, and each day keeps a full-width row as well. A hollow dot says
+  nothing aloud, so `label` names those days. Leave the line out where a day may not have been read.
   `CheckDots`: a dot a check, filled for a pass and hollow for one that did not, never red, and
   nothing at all for a count that is not a number. The money map is `ThemeMap` with a
   block a holding and `weight` the money held. A mark can carry a `number` in place of a kind

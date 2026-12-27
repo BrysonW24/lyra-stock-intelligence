@@ -94,7 +94,7 @@ export function CalendarEventDrawer({
         {line && (
           <div className="pt-[8px]">
             <DatesLine
-              dots={[{ name: 'Today', at: 0, slot: 'ink' }, { name: title, at: line.at, slot: KIND_SLOT[event.type] }]}
+              dots={[{ name: 'Today', at: 0, slot: 'own' }, { name: title, at: line.at, slot: KIND_SLOT[event.type] }]}
               ticks={line.ticks}
               label={`${title}: ${dayLabel(event.date)}, ${label.toLowerCase()}`}
             />
