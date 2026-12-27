@@ -5,6 +5,7 @@
  */
 
 import { directionsKnown } from '@/lib/emerging-winner/explanation';
+import { runDay } from '@/lib/emerging-winner/run-time';
 import type { EmergingWinnerResult, EWDomain } from '@/lib/emerging-winner/types';
 
 /** Each area the model scores, in everyday words. An area not named here keeps the model's own label. */
@@ -49,6 +50,29 @@ export function effectWords(contribution: number): string {
   const points = Math.round(Math.abs(contribution));
   if (points === 0) return 'Barely moves the likeness';
   return contribution > 0 ? `Adds ${points} to the likeness` : `Takes ${points} off the likeness`;
+}
+
+/** Where the nightly job reads each area's figures (workers/emerging_winner/feature_source.py and main.py). */
+const AREA_SOURCE: Record<string, string> = {
+  accumulation: 'Daily volume: Yahoo Finance',
+  business_quality: 'Company accounts: SEC and Yahoo Finance',
+  capital: 'Company accounts: SEC and Yahoo Finance',
+  government: 'US federal contracts: USAspending',
+  liquidity: 'Volume and company size: Yahoo Finance',
+  narrative: "The whole market's mood, from daily closes: Yahoo Finance",
+  sponsorship: 'Insider and large fund filings: SEC',
+  technical: 'Daily closes: Yahoo Finance',
+  theme: "Industry: SEC, Yahoo Finance and Lyra's own list",
+};
+
+/**
+ * Where an area's figures are from and the day they were read, for the line under its bar. The day is the run's: the job
+ * reads them all as it scores the name, and stores no other. An area with no figures says so and names no source for them.
+ */
+export function areaSourceWords({ key, score }: Pick<EWDomain, 'key' | 'score'>, runAt: string): string | undefined {
+  const source = AREA_SOURCE[key];
+  if (score === null) return source ? 'No figures read for this name' : 'Lyra has no source for this yet';
+  return source ? `${source}, read ${runDay(runAt)}` : undefined;
 }
 
 const MEDIUM = 40;

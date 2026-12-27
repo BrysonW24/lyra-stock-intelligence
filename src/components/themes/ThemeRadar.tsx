@@ -1,7 +1,7 @@
 'use client';
 
 import { Suspense, use, useState, type ReactNode } from 'react';
-import { Atom, Banknote, Bot, BrainCircuit, CalendarClock, CircleAlert, Cpu, Gem, Network, Orbit, Rocket, RotateCw, Shield, ShieldCheck, Sun, Zap, type LucideIcon } from 'lucide-react';
+import { Banknote, CalendarClock, CircleAlert, RotateCw } from 'lucide-react';
 import { Action, HeadlineFigure, ICON, IconTile, ListCard, Notice } from '@/components/ScreenKit';
 import { ChartKeys, SplitBar, type SeriesSlot } from '@/components/ScreenKitCharts';
 import { Chips, PageHeader, Segmented } from '@/components/ScreenKitForms';
@@ -12,6 +12,7 @@ import { useSmallCapCloses } from '@/components/smallcaps/useSmallCapCloses';
 import { ThemeScores } from '@/components/themes/ThemeScores';
 import { ThemeToday, averageOf } from '@/components/themes/ThemeToday';
 import { themeSides, type ThemesDay } from '@/components/themes/day';
+import { themeIcon } from '@/components/themes/theme-icons';
 import { NoFiguresYet } from '@/components/market/NoFiguresYet';
 import { TurningCard } from '@/components/themes/TurningCard';
 import type { TurningRead } from '@/lib/market/turning-read';
@@ -19,13 +20,6 @@ import { capitalAmount, capitalEventSource, capitalEventWords, getThemeCompanies
 import { RESEARCH_AS_OF } from '@/lib/research-as-of';
 import { withWeekday, writtenDay } from '@/lib/local-day';
 import { formatMove, moveSide } from '@/lib/updates/flat-band';
-
-const ICONS: Record<string, LucideIcon> = {
-  'agi-infrastructure': BrainCircuit, 'space-economy': Rocket, 'power-grid': Zap,
-  'nuclear-uranium': Atom, semiconductors: Cpu, 'critical-minerals': Gem,
-  'defence-drones': Shield, 'robotics-automation': Bot, cybersecurity: ShieldCheck,
-  'quantum-computing': Orbit, 'fusion-energy': Sun,
-};
 
 /** The page carries the name the menu opens it by (nav-pages.ts). explore-themes.html still heads it World Radar, the name it had before. */
 const TITLE = 'Themes';
@@ -105,7 +99,7 @@ function ThemeTiles({ themes, read, label, picked, onPick }: {
     const about = `${name}, ${stage}, ${companyCount(companies)}`;
     return {
       name,
-      icon: ICONS[theme.slug] ?? Network,
+      icon: themeIcon(theme.slug),
       figure: figures ? formatMove(figures.move) : known ? 'Too few prices' : undefined,
       figureTone: figures ? moveSide(figures.move) : 'quiet',
       reading,

@@ -1,7 +1,7 @@
 /** The Rising names page is sent each row's words, never the stored companies: a run of 300 comes to over 2 MB. */
 import { describe, expect, it } from 'vitest';
 import { DEMO_QUEUE } from '@/lib/emerging-winner/demo';
-import { listOf } from '@/lib/emerging-winner/list';
+import { listOf, rankedByTheme } from '@/lib/emerging-winner/list';
 import type { EmergingWinnerQueue, EmergingWinnerResult } from '@/lib/emerging-winner/types';
 
 const passed = DEMO_QUEUE.queue.find((r) => r.surfaced)!;
@@ -15,7 +15,7 @@ describe('the list of a run', () => {
     expect(list.rows).toHaveLength(300);
     expect(JSON.stringify(whole).length).toBeGreaterThan(2_000_000);
     expect(JSON.stringify(list).length).toBeLessThan(60_000);
-    for (const row of list.rows) expect(Object.keys(row).sort()).toEqual(['driver', 'gate', 'group', 'line', 'surfaced', 'symbol']);
+    for (const row of list.rows) expect(Object.keys(row).sort()).toEqual(['driver', 'gate', 'group', 'line', 'surfaced', 'symbol', 'theme']);
   });
 
   it('keeps the engine\'s order, with the names a gate held back after every ranked one', () => {
@@ -44,5 +44,22 @@ describe('the list of a run', () => {
     expect(list.someUntyped).toBe(true);
     expect(JSON.stringify(list)).not.toMatch(/Not in this run|Banks/);
     expect(listOf(run([{ ...passed, archetype: 'Robotics Platform' }])).someUntyped).toBe(false);
+  });
+
+  it('gives each name the theme the research files it under, and the themes in the run by how many ranked names they hold', () => {
+    const themes = ['power', 'space', 'chips', 'empty'].map((slug) => ({ slug, name: slug, label: slug }));
+    const names = {
+      ONE: { theme: 'space', company: 'One Rockets' }, TWO: { theme: 'space', company: 'Two Rockets' }, THREE: { theme: 'power', company: 'Three Grid' },
+      HELD: { theme: 'chips', company: 'Held Chips' }, ELSE: { theme: 'empty', company: 'Not in this run' },
+    };
+    const queue = ['THREE', 'ONE', 'NONE', 'TWO'].map((symbol) => ({ ...passed, symbol, archetype: 'Robotics Platform' }));
+    const list = listOf(run([...queue, { ...held, symbol: 'HELD', archetype: 'Unclassified (no type)' }]), { TWO: 'Two Rockets · Software' }, {}, { themes, names });
+    expect(list.rows.map(({ symbol, theme, line }) => [symbol, theme, line])).toEqual([
+      ['THREE', 'power', 'Three Grid · Robotics Platform'], ['ONE', 'space', 'One Rockets · Robotics Platform'], ['NONE', null, 'Robotics Platform'],
+      ['TWO', 'space', 'Two Rockets · Software'], ['HELD', 'chips', 'Held Chips'],
+    ]);
+    expect(list.themes.map(({ slug }) => slug)).toEqual(['space', 'power', 'chips']);
+    expect([...rankedByTheme(list.rows)]).toEqual([['power', 1], ['space', 2]]);
+    expect(JSON.stringify(list)).not.toMatch(/Not in this run|empty/);
   });
 });

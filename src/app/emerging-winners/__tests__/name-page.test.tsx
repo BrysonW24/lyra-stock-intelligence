@@ -10,8 +10,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEMO_QUEUE } from '@/lib/emerging-winner/demo';
 import type { EmergingWinnerQueue } from '@/lib/emerging-winner/types';
 
-const q = vi.hoisted(() => ({ value: {} as unknown, push: vi.fn() }));
+const q = vi.hoisted(() => ({ value: {} as unknown, about: null as unknown, push: vi.fn() }));
 vi.mock('@/lib/emerging-winner/load', () => ({ loadEmergingWinnerName: async () => q.value }));
+vi.mock('@/lib/emerging-winner/about', () => ({ readAbout: async () => q.about }));
 vi.mock('@/lib/data', () => ({ getDashboardData: async () => ({ signals: [], tickers: [{ symbol: DEMO_QUEUE.queue[0]!.symbol, companyName: 'Example Co', category: 'Space' }] }) }));
 vi.mock('@/components/AppShell', () => ({ AppShell: ({ children }: { children: ReactNode }) => <>{children}</> }));
 vi.mock('next/navigation', () => ({
@@ -24,7 +25,10 @@ vi.mock('next/link', () => ({ default: ({ href, children, prefetch: _p, ...rest 
 
 import Page from '@/app/emerging-winners/[symbol]/page';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  q.about = null;
+});
 
 const live: EmergingWinnerQueue = { ...DEMO_QUEUE, demo: false, generated_at: '2026-12-01T20:00:00Z', engine_version: 'ew-test' };
 const first = live.queue[0]!;
@@ -92,6 +96,40 @@ describe('/emerging-winners/[symbol], a name opened', () => {
     // The closest matches are their own measure, so a low likeness never claims to be nearer the failures.
     expect(wordsOf(container)).not.toContain('closer to past failures');
     expect(wordsOf(screen.getByRole('region', { name: 'Looks like' }))).toContain('separately from the likeness score');
+  });
+
+  it('says what the company does and where it is listed, each with its source, then its theme, before what drove it', async () => {
+    q.value = { ...worked, queue: [{ ...first, symbol: 'LUNR' }] };
+    q.about = { text: 'Builds landers for the Moon.', listed: 'Listed in the US (source: SEC ticker list)', source: 'Written from its annual report, filed 12 Feb 2026', href: 'https://www.sec.gov/report' };
+    await open('lunr');
+    const card = screen.getByRole('region', { name: 'What it does' });
+    expect(wordsOf(card)).toContain('Builds landers for the Moon.Listed in the US (source: SEC ticker list)');
+    expect(within(card).getByRole('link', { name: 'Written from its annual report, filed 12 Feb 2026' }).getAttribute('href')).toBe('https://www.sec.gov/report');
+    expect(within(card).getByText('Space Economy').closest('a')!.getAttribute('href')).toBe('/themes/space-economy');
+    expect(screen.getByText(/^Intuitive Machines/)).toBeTruthy();
+    expect(card.compareDocumentPosition(screen.getByRole('region', { name: 'What drove it' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('has no such card for a name with no stored words, and says so when they could not be read', async () => {
+    q.value = live;
+    await open(first.symbol);
+    expect(screen.queryByRole('region', { name: 'What it does' })).toBeNull();
+    cleanup();
+    q.about = 'unread';
+    await open(first.symbol);
+    expect(within(screen.getByRole('region', { name: 'What it does' })).getByText('Data unavailable just now.')).toBeTruthy();
+  });
+
+  it.each(live.queue.map((r) => [r.symbol, r] as const))('gives every area of %s when asked, each with where its figures are from and the day, or that there are none', async (symbol, result) => {
+    q.value = { ...worked, queue: worked.queue.map((r) => ({ ...r, generated_at: '2026-12-01T20:00:00Z' })) };
+    await open(symbol);
+    const head = screen.getByRole('region', { name: 'What drove it' });
+    fireEvent.click(within(head).getByRole('button', { name: /^Show all \d+ reasons$/ }));
+    const areas = within(head).getAllByRole('listitem').filter((row) => row.querySelector('[data-range-bar]'));
+    expect(areas).toHaveLength(result.domains.length);
+    for (const row of areas) expect(row.querySelector('[data-reason-source]')!.textContent).toMatch(/, read 2 Dec$|^No figures read for this name$|^Lyra has no source for this yet$/);
+    fireEvent.click(within(head).getByRole('button', { name: /^Show the first \d$/ }));
+    expect(within(head).getAllByRole('listitem')).toHaveLength(Math.min(4, result.contributions.length));
   });
 
   it('says what it looks like and how far to trust it, then one gradient Open to the ticker', async () => {

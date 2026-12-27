@@ -3,14 +3,16 @@
  * about 300 of them, so the page is sent each row's words and never the company. An opened name asks for its own
  * (request-name.ts). Words only: every number and the order are the engine's.
  */
-import type { EmergingWinnerQueue, EmergingWinnerResult, EWGate } from './types';
+import { companyLine } from '@/lib/group-names';
+import type { ThemedNames } from './themes';
+import type { EmergingWinnerQueue, EmergingWinnerResult, EWGate, EWTheme } from './types';
 import { isUnclassified, nameLine, topDriver } from './words';
 
 export interface EWListRow {
   symbol: string;
   /** It passed the risk gates, so it is ranked. */
   surfaced: boolean;
-  /** "Company · group" when the scan list knows it, otherwise the model's type, when it has one. */
+  /** "Company · group" when the scan list knows it, "Company · type" when a theme's research does, otherwise the model's type, when it has one. */
   line: string | null;
   /** The group that line names, which the chips go by. */
   group: string | null;
@@ -18,6 +20,8 @@ export interface EWListRow {
   driver: string | null;
   /** The gate a held-back name failed, by its label. */
   gate: string | null;
+  /** The slug of the Lyra theme it is in. */
+  theme: string | null;
 }
 
 export interface EmergingWinnerList extends Pick<EmergingWinnerQueue, 'generated_at' | 'engine_version' | 'demo' | 'passedOver'> {
@@ -25,6 +29,8 @@ export interface EmergingWinnerList extends Pick<EmergingWinnerQueue, 'generated
   rows: EWListRow[];
   /** What the ranking took into account. */
   rankedBy: string;
+  /** The Lyra themes a name of this run is in, the one with most ranked names first. A theme can hold only names a gate held back. */
+  themes: EWTheme[];
   /** The model gave some name no type, which the page says once. */
   someUntyped: boolean;
 }
@@ -46,27 +52,40 @@ export function rankedByWords(rows: ReadonlyArray<Pick<EmergingWinnerResult, 'ra
   return `Ranked by ${parts.join(', ')} and ${last}.`;
 }
 
-/** One company as its row draws it. `name` is the scan list's own line for it, and `group` the scan's group. */
-export function rowOf(d: EmergingWinnerResult, name?: string, group?: string): EWListRow {
+/** One company as its row draws it. `name` is the scan list's own line for it, `group` the scan's group, and `themed` its theme with the company's name there. */
+export function rowOf(d: EmergingWinnerResult, name?: string, group?: string, themed?: { theme: string; company: string }): EWListRow {
   return {
     symbol: d.symbol,
     surfaced: d.surfaced,
-    line: nameLine(d.archetype, name) ?? null,
+    line: nameLine(d.archetype, name ?? (themed && companyLine(themed.company, isUnclassified(d.archetype) ? null : d.archetype))) ?? null,
     group: group ?? (isUnclassified(d.archetype) ? null : d.archetype),
     driver: d.surfaced ? topDriver(d) : null,
     gate: d.surfaced ? null : (firstFailedGate(d)?.label ?? null),
+    theme: themed?.theme ?? null,
   };
 }
 
-/** The list of a run. `names` and `groups` are the scan's, by ticker: what they hold of other companies stays here. */
-export function listOf(run: EmergingWinnerQueue, names: Record<string, string> = {}, groups: Record<string, string> = {}): EmergingWinnerList {
+/** How many ranked names each theme has, by its slug. */
+export function rankedByTheme(rows: ReadonlyArray<Pick<EWListRow, 'surfaced' | 'theme'>>): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const { surfaced, theme } of rows) if (surfaced && theme) counts.set(theme, (counts.get(theme) ?? 0) + 1);
+  return counts;
+}
+
+/** The list of a run. `names` and `groups` are the scan's and `themed` the research's, by ticker: what they hold of other companies stays here. */
+export function listOf(run: EmergingWinnerQueue, names: Record<string, string> = {}, groups: Record<string, string> = {}, themed: ThemedNames = { themes: [], names: {} }): EmergingWinnerList {
   const { queue, generated_at, engine_version, demo, passedOver } = run;
+  const rows = [...queue.filter((r) => r.surfaced), ...queue.filter((r) => !r.surfaced)].map((r) => rowOf(r, names[r.symbol], groups[r.symbol], themed.names[r.symbol]));
+  const ranked = rankedByTheme(rows);
+  const held = new Set(rows.map(({ theme }) => theme));
   return {
     generated_at,
     engine_version,
     demo,
     passedOver,
-    rows: [...queue.filter((r) => r.surfaced), ...queue.filter((r) => !r.surfaced)].map((r) => rowOf(r, names[r.symbol], groups[r.symbol])),
+    rows,
+    // Array.sort keeps the research's order between two themes with the same count.
+    themes: themed.themes.filter(({ slug }) => held.has(slug)).sort((a, b) => (ranked.get(b.slug) ?? 0) - (ranked.get(a.slug) ?? 0)),
     rankedBy: rankedByWords(queue),
     someUntyped: queue.some((r) => isUnclassified(r.archetype)),
   };

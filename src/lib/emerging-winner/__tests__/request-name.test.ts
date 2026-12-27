@@ -26,6 +26,12 @@ describe('requestEmergingName', () => {
     expect(fetched.mock.calls.map(([url]) => url)).toEqual([`/api/emerging-winners?name=${company.symbol}`]);
   });
 
+  it('hands on what the company does, as the answer has it', async () => {
+    const about = { text: 'In-space services', listed: null, source: 'Example source' };
+    answers(run({ about }));
+    expect(await ask(company.symbol, RUN_AT)).toEqual({ status: 'read', result: company, about });
+  });
+
   it.each([
     ['the run could not be read', () => answers({ ok: false, unavailable: true, queue: [] }, 503)],
     ['there is no finished run', () => answers(run({ queue: [], empty: { reason: 'no_run' }, generated_at: null }))],

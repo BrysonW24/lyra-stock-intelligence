@@ -133,6 +133,23 @@ export interface EmergingWinnerResult {
   insider_filings_not_read?: number | null;
 }
 
+/** A Lyra theme a name is in: its name as Themes writes it, and the short word a chip or a tag has room for. */
+export interface EWTheme {
+  slug: string;
+  name: string;
+  label: string;
+}
+
+/** What a company does and where it is listed, in stored words, with where they are from. */
+export interface EWAbout {
+  text: string;
+  /** Null for a market the page has no words for. */
+  listed: string | null;
+  source: string;
+  /** The page those words are from, where there is one. */
+  href?: string;
+}
+
 /** What the Model Lab counts a company by before a run starts, sent in place of the whole company. */
 export interface EWCompanyFacts {
   symbol: string;

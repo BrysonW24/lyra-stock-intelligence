@@ -435,7 +435,8 @@ violet, Practice amber, Learn teal. A tile's colour is its group, never a status
   says which, what day and how much; two dates on one spot stack, the later one a dot up. A dot can be
   `positive`, `negative` or `rest` instead, for what rose or fell since its date or has no price. With `none` the
   empty line stays, where none is the answer. A row ties itself to its dot with `slot` on a reason or a `Tag`,
-  or with `slot` on `TickerRow` or `PlainRow`, which starts the second line with it ("Earnings · Adobe").
+  or with `slot` on `TickerRow` or `PlainRow`, which starts the second line with it ("Earnings · Adobe"). A reason or a
+  `Tag` takes an `icon` there instead, for a thing known by one elsewhere: a theme's, from `themes/theme-icons.ts`.
   `CheckDots`: a dot a check, filled for a pass and hollow for one that did not, never red, and
   nothing at all for a count that is not a number. The money map is `ThemeMap` with a
   block a holding and `weight` the money held. A mark can carry a `number` in place of a kind

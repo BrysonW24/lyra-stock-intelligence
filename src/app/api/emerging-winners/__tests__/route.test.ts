@@ -2,9 +2,11 @@
 import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const read = vi.hoisted(() => ({ whole: vi.fn(), one: vi.fn() }));
+const read = vi.hoisted(() => ({ whole: vi.fn(), one: vi.fn(), about: vi.fn() }));
 vi.mock('@/lib/emerging-winner/load', () => ({ loadEmergingWinnerQueue: read.whole, loadEmergingWinnerName: read.one }));
 vi.mock('@/lib/ratelimit', () => ({ rateLimitShared: async () => ({ allowed: true, remaining: 10, retryAfterSec: 0 }) }));
+
+vi.mock('@/lib/emerging-winner/about', () => ({ readAbout: read.about }));
 
 import { GET } from '../route';
 
@@ -14,18 +16,25 @@ const run = (symbols: string[]) => ({ queue: symbols.map((symbol) => ({ symbol }
 beforeEach(() => {
   read.whole.mockReset().mockResolvedValue(run(['XQTM', 'XNWR']));
   read.one.mockReset().mockResolvedValue(run(['XNWR']));
+  read.about.mockReset().mockResolvedValue({ text: 'Example words', listed: null, source: 'Example source' });
 });
 
 describe('GET /api/emerging-winners', () => {
   it('answers with the whole run when no name is asked for', async () => {
-    expect((await (await get()).json()).queue).toHaveLength(2);
+    const body = await (await get()).json();
+    expect(body.queue).toHaveLength(2);
+    expect(body).not.toHaveProperty('about');
+    expect(read.about).not.toHaveBeenCalled();
     expect(read.one).not.toHaveBeenCalled();
   });
 
   it('answers with the one company asked for, and never reads the run for it', async () => {
     const answer = await get('?name=xnwr');
     expect(answer.status).toBe(200);
-    expect((await answer.json()).queue).toEqual([{ symbol: 'XNWR' }]);
+    const body = await answer.json();
+    expect(body.queue).toEqual([{ symbol: 'XNWR' }]);
+    expect(body.about.text).toBe('Example words');
+    expect(read.about.mock.calls).toEqual([['XNWR']]);
     expect(read.one.mock.calls).toEqual([['XNWR']]);
     expect(read.whole).not.toHaveBeenCalled();
   });

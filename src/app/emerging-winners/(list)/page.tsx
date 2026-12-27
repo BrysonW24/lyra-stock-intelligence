@@ -6,6 +6,7 @@ import { getDashboardData } from '@/lib/data';
 import { listOf } from '@/lib/emerging-winner/list';
 import { loadEmergingWinnerQueue } from '@/lib/emerging-winner/load';
 import { emergingNames } from '@/lib/emerging-winner/names';
+import { themedNames } from '@/lib/emerging-winner/themes';
 import { groupsBySymbol } from '@/lib/group-names';
 
 export const metadata = {
@@ -30,8 +31,8 @@ export default async function EmergingWinnersPage() {
           <NoRun queue={queue} />
         </div>
       ) : (
-        // "Company · industry" for the names the scan list knows; the rest show the model's own archetype.
-        <EmergingWinnerView list={listOf(queue, emergingNames(data.signals ?? [], data.tickers ?? []), groupsBySymbol(data.tickers ?? []))} />
+        // "Company · industry" for the names the scan list knows, the company for those in a Lyra theme; the rest show the model's own archetype.
+        <EmergingWinnerView list={listOf(queue, emergingNames(data.signals ?? [], data.tickers ?? []), groupsBySymbol(data.tickers ?? []), themedNames())} />
       )}
     </AppShell>
   );
