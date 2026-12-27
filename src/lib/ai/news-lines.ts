@@ -35,6 +35,7 @@ export function isPost(story: Pick<IntelligenceItem, 'sourceName' | 'sourceUrl'>
   return POST_SITE.test(host) || (POST_NAME.test(story.sourceName.trim()) && !/\beconomic forum$/i.test(story.sourceName.trim()));
 }
 
-/** Reports first, newest first, then posts. A post never takes a report's place, however new it is. */
-export const reportsFirst = (a: IntelligenceItem, b: IntelligenceItem): number =>
-  Number(isPost(a)) - Number(isPost(b)) || Date.parse(b.publishedAt) - Date.parse(a.publishedAt);
+/** True for a line Ask may give as news. A post is never one, however it is worded: anybody can write it. */
+export const isReport = (story: Pick<IntelligenceItem, 'headline' | 'sourceName' | 'sourceUrl'>): boolean => !isPost(story) && !givesOrders(story.headline);
+
+export const newestFirst = (a: Pick<IntelligenceItem, 'publishedAt'>, b: Pick<IntelligenceItem, 'publishedAt'>): number => Date.parse(b.publishedAt) - Date.parse(a.publishedAt);

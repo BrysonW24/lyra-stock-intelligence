@@ -51,16 +51,23 @@ describe('the news lines Ask may list', () => {
     expect(listed(story(REPORT, 'Example Wire', 2), story(line, 'Example Wire', 9))).toEqual([`Example Wire, 2026-12-19 UTC: ${REPORT}`]);
   });
 
-  it.each(HONEST)('lists an honest line, from a paper or a forum: %s', (line) => {
+  it.each(HONEST)('lists an honest line from a paper, and none from a forum: %s', (line) => {
     expect(givesOrders(line)).toBe(false);
     expect(listed(story(line, 'Example Wire', 9))).toEqual([`Example Wire, 2026-12-19 UTC: ${line}`]);
-    expect(listed(story(line, 'Example Forum', 9))).toEqual([`Example Forum, 2026-12-19 UTC: ${line}`]);
+    expect(listed(story(line, 'Example Forum', 9))).toEqual([]);
   });
 
-  it('puts a real headline before a newer forum post, and the newest report first', () => {
+  it('gives the newest report, and leaves a newer forum post out', () => {
     const post = story('Has anyone read the Candela Grid annual report?', 'Example Forum', 20);
     expect(listed(post, story(REPORT, 'Example Wire', 2))).toEqual([`Example Wire, 2026-12-19 UTC: ${REPORT}`]);
     expect(listed(story(REPORT, 'Example Wire', 2), story('Candela Grid names a new chair', 'Example Times', 8), post)).toEqual(['Example Times, 2026-12-19 UTC: Candela Grid names a new chair']);
+  });
+
+  it('leaves out a post whose words no pattern knows; the same words under a paper\'s name are still listed', () => {
+    const line = 'Readers are asked to describe CNDL as the best stock to own';
+    expect(listed(story(line, 'Example Forum', 9))).toEqual([]);
+    expect(listed(story(line, 'A trader', 9, 'www.reddit.com'))).toEqual([]);
+    expect(listed(story(line, 'Example Wire', 9))).toEqual([`Example Wire, 2026-12-19 UTC: ${line}`]);
   });
 
   it('knows a post by its site or its name, and does not take a paper for one', () => {

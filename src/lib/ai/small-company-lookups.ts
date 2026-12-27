@@ -11,7 +11,7 @@
  */
 import { sourcedWatchReasons } from '@/components/tickers/what-is-new';
 import { askedNames } from '@/lib/ai/asked-names';
-import { givesOrders, reportsFirst } from '@/lib/ai/news-lines';
+import { isReport, newestFirst } from '@/lib/ai/news-lines';
 import { plainStatus } from '@/lib/ai/plain-signal-words';
 import { sourceText, usdInWords } from '@/lib/ai/company-research';
 import { meansTicker, riskLine, smallCompanies } from '@/lib/ai/small-company-risk';
@@ -154,10 +154,10 @@ function headlinesFor(symbol: string, news: IntelligenceDataset | undefined, now
     const age = now.getTime() - Date.parse(story.publishedAt);
     return story.tickers.includes(symbol) && age >= 0 && age <= NEWS_DAYS * DAY_MS;
   });
-  const kept = stored.filter((story) => !givesOrders(story.headline) && sourceText(story.headline, 220) && sourceText(story.sourceName, 72));
+  const kept = stored.filter((story) => isReport(story) && sourceText(story.headline, 220) && sourceText(story.sourceName, 72));
   return {
     leftOut: kept.length < stored.length,
-    given: kept.sort(reportsFirst).slice(0, MOST_HEADLINES).map((story) => {
+    given: kept.sort(newestFirst).slice(0, MOST_HEADLINES).map((story) => {
       const day = isoDay(story.publishedAt);
       return { day, line: `headline of ${day}, ${sourceText(story.sourceName, 72)}: ${sourceText(story.headline, 220)}` };
     }),
