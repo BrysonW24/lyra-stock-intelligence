@@ -21,6 +21,8 @@ describe('"Where do I set my goal?"', () => {
     'How do I set a goal in the app?',
     'where do we update our goal',
     'Where would I find my goal?',
+    'Where do I go to set my goal?',
+    'Where can I look to change my goal?',
   ])('is heard in "%s"', (question) => {
     expect(asksWhereGoalIsSet(question)).toBe(true);
   });
