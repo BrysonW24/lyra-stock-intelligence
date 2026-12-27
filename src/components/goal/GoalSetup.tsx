@@ -158,13 +158,13 @@ export function GoalSetup({ initial, currency, today, additionDay, saved, haveNo
             value={draft.kind}
             // A figure is not a rate, so the box starts again.
             onChange={(kind) => kind !== draft.kind && change({ kind, target: '' })}
-            options={[{ value: 'amount', label: 'A dollar amount' }, { value: 'yearly_rate', label: 'A growth rate' }]}
+            options={[{ value: 'amount', label: 'An amount' }, { value: 'yearly_rate', label: 'A rate a year' }]}
           />
           <div className="grid grid-cols-2 items-start gap-[12px]">
             <TextField label={rate ? 'Growth a year' : 'Target'} placeholder={rate ? 'e.g. 8%' : 'e.g. 250,000'} inputMode="decimal" {...box('target')} />
             <TextField label="By" placeholder="e.g. Jun 2034" {...box('by')} />
             <TextField label="Have now" placeholder="e.g. 5,000" inputMode="decimal" {...box('haveNow')} />
-            <TextField label="Add each month" placeholder="e.g. 500" inputMode="decimal" {...box('addMonthly')} />
+            <TextField label="Add a month" placeholder="e.g. 500" inputMode="decimal" {...box('addMonthly')} />
           </div>
           {haveNowNote && draft.haveNow === initial.haveNow ? <p className="text-small text-ink-3">{haveNowNote}</p> : null}
           {haveNowFrom && draft.haveNow === initial.haveNow ? <p data-have-now-from className="text-small text-ink-3">{haveNowFrom}</p> : null}
