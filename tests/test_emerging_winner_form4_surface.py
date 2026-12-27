@@ -141,3 +141,14 @@ def test_the_role_reaches_the_reader_payload_and_an_older_cached_filing_has_none
     assert [filing.get("role") for filing in filings] == [{"kind": "director"}, None]
     result = run_engine("TEST", {"sponsorship": {"recent_filings": filings, "insider_net_buy_usd": 5000.0, "form4_filings_90d": 2}}, generated_at="2026-12-11T01:00:00+00:00")
     assert result.to_dict()["insider_filings"] == filings
+
+
+def test_the_company_on_file_reaches_the_payload_and_changes_no_score():
+    company = {"name": "NORTHWIND ROBOTICS CORP", "sic": 3674, "industry": "Semiconductors & Related Devices", "exchange": "Nasdaq"}
+    features = {"market_cap": 540_000_000, "liquidity": {"avg_dollar_volume": 7_380_000}}
+    at = "2026-12-11T01:00:00+00:00"
+    named = run_engine("TEST", {**features, "company": company}, generated_at=at).to_dict()
+    unnamed = run_engine("TEST", features, generated_at=at).to_dict()
+    assert named.pop("company") == company
+    assert unnamed.pop("company") is None
+    assert named == unnamed

@@ -25,13 +25,14 @@ describe('the wire rows', () => {
 
   it('open a signal change in a view with what was recorded, the same-day headlines only, and the way to the ticker', () => {
     render(<LiveWire items={[signal, sameDay, otherDay]} />);
-    fireEvent.click(screen.getByRole('button', { name: /NVDA moved to Strong/ }));
-    const view = within(screen.getByRole('dialog'));
+    fireEvent.click(screen.getByRole('button', { name: /NVDA Moved to Strong/ }));
+    // By its words: jsdom cannot work out roles inside the open view.
+    const view = within(document.querySelector<HTMLElement>('[role="dialog"]')!);
     expect(view.getByText('Improving')).toBeTruthy();
     expect(view.getByText('+6')).toBeTruthy();
     expect(view.getByText('Nvidia supplier lifts output')).toBeTruthy();
     expect(view.queryByText('An older story')).toBeNull();
-    expect(view.getByRole('link', { name: 'Open NVDA' }).getAttribute('href')).toBe('/tickers/NVDA');
-    expect(view.queryByText(/Was \d+/)).toBeNull();
+    expect(view.getByText('Open NVDA').closest('a')?.getAttribute('href')).toBe('/tickers/NVDA');
+    expect(view.queryByText(/up from \d+/)).toBeNull();
   });
 });

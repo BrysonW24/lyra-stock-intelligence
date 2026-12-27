@@ -16,8 +16,8 @@ describe('the wire ticker links (row 614)', () => {
   it('does not repeat a ticker already at the start of an event title', () => {
     const row: FeedItem = { id: 'earnings', kind: 'event', tone: 'neutral', ticker: 'BEGI', text: 'BEGI Earnings', time: '2026-12-11T00:00:00Z', source: 'Calendar' };
     const { container } = render(<LiveWire items={[row]} />);
-    expect(container.textContent).toContain('BEGI Earnings');
-    expect(container.textContent).not.toContain('BEGI BEGI Earnings');
+    expect(container.querySelector('li')!.textContent!.replace(/\s+/g, ' ')).toContain('BEGI Earnings Event');
+    expect(container.textContent!.match(/BEGI/g)).toHaveLength(1);
   });
   it('each row is one 44px tap, and the ticker page is one tap further in its view', () => {
     const rows: FeedItem[] = ['MU', 'ADI', 'DOCU'].map((ticker, i) => ({
@@ -36,9 +36,10 @@ describe('the wire ticker links (row 614)', () => {
       const row = screen.getByRole('button', { name: new RegExp(`^${ticker} `) });
       expect(row.className).toMatch(/min-h-\[52px\]/);
       fireEvent.click(row);
-      const link = within(screen.getByRole('dialog')).getByRole('link', { name: `Open ${ticker}` });
-      expect(link.getAttribute('href')).toBe(`/tickers/${ticker}`);
-      fireEvent.click(screen.getAllByRole('button', { name: 'Close' })[0]!);
+      // By their words: jsdom cannot work out roles inside the open view.
+      const view = document.querySelector<HTMLElement>('[role="dialog"]')!;
+      expect(within(view).getByText(`Open ${ticker}`).closest('a')?.getAttribute('href')).toBe(`/tickers/${ticker}`);
+      fireEvent.click(view.querySelector('button[aria-label="Back"]')!);
     }
   });
 });

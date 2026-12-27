@@ -1,0 +1,62 @@
+import { useEffect, useState } from 'react';
+import { finishedCloses } from '@/components/radar/finished-closes';
+import { rowCloses, type RowCloses } from '@/components/radar/useRowCloses';
+import type { ClosesByName } from '@/components/smallcaps/day';
+import type { IndexSeries } from '@/lib/portfolio-frame';
+import { requestHoldingCloses } from '@/lib/request-holding-closes';
+import { requestPortfolioFrame } from '@/lib/request-portfolio-frame';
+
+export type SmallCapCloses = {
+  /** `failed` is a read with no close for any name, too. */
+  status: 'reading' | 'failed' | 'read';
+  closes: ClosesByName;
+  /** What each name's row prints. */
+  rows: Record<string, RowCloses>;
+};
+
+/**
+ * A year of daily closes for every small company on the list, in one read: public prices, asked for by ticker alone
+ * (lib/request-holding-closes.ts). All of them are read, not only the rows on screen, because the first card is about
+ * all of them.
+ */
+export function useSmallCapCloses(symbols: readonly string[]): SmallCapCloses {
+  const key = [...new Set(symbols)].sort().join(',');
+  const [read, setRead] = useState<SmallCapCloses>({ status: 'reading', closes: {}, rows: {} });
+  useEffect(() => {
+    if (!key) return undefined;
+    let here = true;
+    void requestHoldingCloses(key, '1y').then((answer) => {
+      if (!here) return;
+      const now = Date.now();
+      const closes: ClosesByName = {};
+      const rows: Record<string, RowCloses> = {};
+      for (const [symbol, series] of Object.entries(answer ?? {})) {
+        const finished = series ? finishedCloses(symbol, series) : null;
+        const row = finished ? rowCloses(finished, now) : null;
+        if (!finished || !row) continue;
+        closes[symbol] = finished;
+        rows[symbol] = row;
+      }
+      setRead({ status: Object.keys(rows).length ? 'read' : 'failed', closes, rows });
+    });
+    return () => {
+      here = false;
+    };
+  }, [key]);
+  return read;
+}
+
+/** The S&P 500's daily closes, from the read Portfolio uses. Null until it is in, and when it could not be read. */
+export function useSp500(): IndexSeries | null {
+  const [index, setIndex] = useState<IndexSeries | null>(null);
+  useEffect(() => {
+    let here = true;
+    void requestPortfolioFrame().then((frame) => {
+      if (here) setIndex(frame?.indices.USD ?? null);
+    });
+    return () => {
+      here = false;
+    };
+  }, []);
+  return index;
+}

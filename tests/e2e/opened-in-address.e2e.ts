@@ -107,7 +107,9 @@ test('a shared link opens what it names on the first load, and closing it leaves
   expect(opened(page)).toBeNull();
 
   await page.goto('/findings?inv=finding%3AXVOX1-example');
-  await expect(drawer(page).getByRole('heading', { name: 'XVOX1 surfaced on AI voice-infrastructure theme fit' })).toBeVisible();
+  // It heads with the name it is about, and what was found is said over its evidence.
+  await expect(drawer(page).getByRole('heading', { name: 'XVOX1', exact: true })).toBeVisible();
+  await expect(drawer(page).getByText('Theme picking up', { exact: true })).toBeVisible();
   await drawer(page).getByRole('button', { name: 'Back' }).click();
   await expect(drawer(page)).toHaveCount(0);
   await expect(page.getByRole('main').locator('li button').first()).toBeVisible();

@@ -1,0 +1,10 @@
+{
+  "title": "Smart Money: when each event surfaced on a line, with a price and a 30-day line on each name",
+  "highlights": [
+    "A dot for each backing event shows when it surfaced, in the colour of who is behind it: government, big tech or big AI.",
+    "Each name has its last close, that day's move and a 30-day line, where Lyra is sure it has the right company.",
+    "An opened event leads with its price, with the day the news surfaced marked on the line once that day has closed.",
+    "On a laptop an event opens beside the list, and stays open after a reload."
+  ],
+  "bump": "minor"
+}

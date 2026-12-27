@@ -69,6 +69,9 @@ class EmergingWinnerResult:
     insider_filings: list[dict] | None
     # Form 4 filings in the window the bounded read left out: 0 = all were read, None = no filing details kept.
     insider_filings_not_read: int | None = None
+    # The company's name, industry and exchange as the SEC has them on file, for the page to name. Never scored.
+    # None = not a US filer, or the file could not be read.
+    company: dict | None = None
 
     def to_dict(self) -> dict:
         return {
@@ -104,6 +107,7 @@ class EmergingWinnerResult:
             "risks": self.risks,
             "insider_filings": self.insider_filings,
             "insider_filings_not_read": self.insider_filings_not_read,
+            "company": self.company,
         }
 
 
@@ -206,6 +210,7 @@ def run_engine(symbol: str, features: dict, *, generated_at: str | None = None) 
         risks=risks,
         insider_filings=insider_filings,
         insider_filings_not_read=insider_not_read,
+        company=features.get("company"),
     )
 
 

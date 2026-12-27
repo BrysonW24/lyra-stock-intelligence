@@ -10,7 +10,7 @@ vi.mock('@/lib/data', () => ({ getDashboardData: async () => ({}) }));
 vi.mock('@/components/AppShell', () => ({ AppShell: ({ children }: { children: ReactNode }) => <>{children}</> }));
 vi.mock('@/components/ipos/IpoExplorer', () => ({ IpoExplorer: () => <p>explorer</p> }));
 
-import IposPage from '@/app/ipos/page';
+import IposPage from '@/app/ipos/(list)/page';
 
 afterEach(cleanup);
 

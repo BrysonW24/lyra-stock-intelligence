@@ -112,6 +112,25 @@ export async function loadEmergingWinnerQueue(): Promise<EmergingWinnerQueue> {
   }
 }
 
+/**
+ * The same run with one company in its queue, for a name opened: the whole run comes to over 2 MB. The queue is empty
+ * when the run does not hold the name. `symbol` is a ticker in capitals, as the worker stores it.
+ */
+export async function loadEmergingWinnerName(symbol: string): Promise<EmergingWinnerQueue> {
+  const supabase = await createSupabaseServerClient();
+  if (!supabase) return { ...DEMO_QUEUE, queue: DEMO_QUEUE.queue.filter((company) => company.symbol === symbol) };
+  try {
+    const found = await newestFinishedRun(supabase);
+    if (found.status === 'unavailable') return UNAVAILABLE;
+    if (found.status === 'none') return nothingToShow(found.empty);
+    const { data, error } = await supabase.from('emerging_winner_predictions').select('payload').eq('run_id', found.run.id).eq('symbol', symbol).limit(1);
+    if (error || !data) return UNAVAILABLE;
+    return { queue: (data as { payload: EmergingWinnerResult }[]).map((row) => row.payload), ...aboutRun(found.run, found.newest) };
+  } catch {
+    return UNAVAILABLE;
+  }
+}
+
 const aboutRun = (run: RunRow, newest: RunRow) => ({
   generated_at: run.started_at,
   engine_version: run.engine_version,

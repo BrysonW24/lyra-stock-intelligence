@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import type { ReactNode } from 'react';
 import { Action, ListCard, PlainRow, SourceLine } from '@/components/ScreenKit';
 import { FactorCard, ScoreHead, type Factor } from '@/components/ScreenKitCards';
 import { OpeningRow, PageHeader } from '@/components/ScreenKitForms';
@@ -188,6 +189,7 @@ export function WhyItScored({
   solo = false,
   mode = solo ? 'solo' : 'supabase',
   example = false,
+  about,
   zone = DEFAULT_DAY_ZONE,
   onRetry = () => {},
   onBack = () => {},
@@ -202,6 +204,8 @@ export function WhyItScored({
   mode?: TickerPageMode;
   /** A built-in example row: its figures are made up. */
   example?: boolean;
+  /** What the company does, under its price. The list asks for it when the name opens. */
+  about?: ReactNode;
   /** The reader's own time zone. */
   zone?: string;
   /** Read the track record again after a failed read. */
@@ -215,6 +219,7 @@ export function WhyItScored({
       <PageHeader title={signal.symbol} sub={[signal.companyName, group].filter(Boolean).join(' · ')} onBack={onBack} />
       {example ? <DataLabel kind="example" phrase="Made-up figures, not today's scan." /> : null}
       <OpenedPrice signal={signal} mode={mode} example={example} />
+      {about}
       {scored && partsAddUp(signal) ? (
         <FactorCard label="Why it scored" head={{ value: Math.round(signal.score!), line }} factors={factorsOf(signal)} />
       ) : (

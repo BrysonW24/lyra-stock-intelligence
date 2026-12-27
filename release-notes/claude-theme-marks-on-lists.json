@@ -1,0 +1,8 @@
+{
+  "title": "Today's scan and What Lyra found mark each company's theme",
+  "highlights": [
+    "A company in a Lyra theme carries that theme's own icon and name on its row.",
+    "A name opened on Today's scan says what the company does and where it is listed, with the source."
+  ],
+  "bump": "patch"
+}
