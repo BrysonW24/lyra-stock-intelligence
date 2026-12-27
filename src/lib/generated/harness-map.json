@@ -813,6 +813,7 @@
         "src/lib/goal-now.ts",
         "src/lib/goal-saved.ts",
         "src/lib/goal-setup.ts",
+        "src/lib/first-goal.ts",
         "src/app/goal/",
         "src/lib/below-peak.ts",
         "src/lib/fall-card.ts",
