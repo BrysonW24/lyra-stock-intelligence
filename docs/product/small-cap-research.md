@@ -45,7 +45,7 @@ Shipped code:
 - `src/app/small-caps/page.tsx`
   - renders the backend queue before the existing discovery buckets
 - `supabase/migrations/025_small_cap_research_backend.sql`
-  - `small_cap_source_events`
+  - `small_cap_source_events` (since December 2026 it also holds the accounts of large companies, told apart by `event_type`: see `LOOPS.md`)
   - `small_cap_research_scores`
   - `paper_bot_research_candidates`
 

@@ -12,6 +12,7 @@ import { getPriceContext } from '@/lib/price-context-live';
 import { priceLines, type PriceContext } from '@/lib/price-context';
 import { companyHealth, healthWords, type HealthResult } from '@/lib/sec/health';
 import { readSecCompany, type FundamentalsRow } from '@/lib/sec/read';
+import { savedAccountsOn } from '@/lib/sec/saved-accounts';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { insiderLine } from '@/lib/ticker-more';
 import { sourceText, usdInWords, type ResearchLine, type CompanyResearch } from './company-research';
@@ -45,11 +46,13 @@ const ANSWER: Record<HealthResult, string> = { pass: 'yes', fail: 'no', unknown:
  * Why the health checks are missing, in the words the company page uses (`CompanyHealth`). Without this a read that was
  * late or failed looked to the model like a company with no accounts, and it said Lyra held none.
  */
-export const NO_ACCOUNTS: Record<'none' | 'pending' | 'failed' | 'unclear', string> = {
+export const NO_ACCOUNTS: Record<Exclude<FundamentalsRow['state'], 'ok'>, string> = {
   none: 'SEC has no recent US-dollar annual accounts for this company, so its health is not checked.',
   unclear: "The SEC's records do not point to one company for this ticker, so its health is not checked.",
   pending: 'Lyra was still reading them from SEC EDGAR when this was answered, so the health checks are missing, not empty.',
   failed: 'SEC EDGAR did not answer just now, so the health checks are missing, not empty.',
+  'not-saved': "Lyra has not saved this company's accounts, so its health is not checked.",
+  'not-loaded': 'The accounts Lyra saved did not load just now, so the health checks are missing, not empty.',
 };
 /** "In the last 90 days" is counted from the read, so an old read is left out. */
 const INSIDER_DAYS = 14;
@@ -143,7 +146,8 @@ export async function addStoredResearch(entries: CompanyResearch[], now: Date, q
     Promise.all(entries.map(async ({ symbol }): Promise<CompanyFacts> => {
       // A first read of a company's accounts can take longer than an answer may wait: it is kept for the next one.
       // Not back in time, or a read that broke, is said as such. A name Lyra does not scan comes back null at once and gets no line.
-      const missing = (state: 'pending' | 'failed'): FundamentalsRow => ({ symbol, name: symbol, state });
+      // From the saved accounts neither is SEC's doing: they did not load.
+      const missing = (state: 'pending' | 'failed'): FundamentalsRow => ({ symbol, name: symbol, state: savedAccountsOn() ? 'not-loaded' : state });
       const readAccounts = async () => { try { return await readSecCompany(symbol); } catch { return missing('failed'); } };
       const [accounts, price, insiders] = await Promise.all([
         bounded(readAccounts, missing('pending')), bounded(() => getPriceContext(symbol)), bounded(() => getInsiderFilingsKept(symbol)),
