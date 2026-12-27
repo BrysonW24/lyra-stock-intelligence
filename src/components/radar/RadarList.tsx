@@ -1,6 +1,8 @@
 'use client';
 
 import { MoversStrip } from '@/components/radar/MoversStrip';
+import { scanReasons } from '@/components/radar/scan-reasons';
+import { useScanLines } from '@/components/radar/useScanLines';
 import { ScanCard, ScanCardPending, type ScanGroup, type ScanView } from '@/components/radar/ScanDots';
 import { UpTheListRow } from '@/components/radar/UpTheList';
 import { WhyItScored, type StatusRecord } from '@/components/radar/WhyItScored';
@@ -9,9 +11,10 @@ import type { StockDots } from '@/lib/market/dot-plot';
 import type { UpTheList } from '@/lib/market/up-the-list';
 import type { TrackRecordGroup } from '@/lib/track-record';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { CircleAlert, FlaskConical, RotateCw, Search, SlidersHorizontal } from 'lucide-react';
-import { Action, GroupLabel, HeadlineFigure, ICON, ListCard, Notice, SourceLine, TickerRow } from '@/components/ScreenKit';
+import { Action, EmptyState, GroupLabel, HeadlineFigure, ICON, Notice, SourceLine, TickerRow } from '@/components/ScreenKit';
+import { ChartKeys, Spark, SplitBar, lineRangeWords, oneScale, percentFromStart } from '@/components/ScreenKitCharts';
 import { ChoiceList, Chips, PageHeader, Sheet, SwitchRow } from '@/components/ScreenKitForms';
 import { HourlyBarsMark } from '@/components/HourlyBarsMark';
 import { DataMark } from '@/components/phone/DataLabel';
@@ -28,6 +31,7 @@ import { loadDeviceProfile } from '@/lib/preferences/device';
 import { isPennyPrice } from '@/lib/preferences/penny';
 import type { CapTier } from '@/lib/preferences/profile';
 import { useCompanyTiers } from '@/lib/use-company-tiers';
+import type { ScanLines } from '@/lib/watch-lines';
 import type { SignalRow } from '@/types/scanner';
 import { byChangeDesc, byScoreDesc, isKnown, NO_SCORE_YET } from '@/lib/score-words';
 import { parseScoreBand, scoreBandEdge, scoreBandOf, type BandEdges, type ScoreBand } from '@/lib/score-bands';
@@ -43,6 +47,10 @@ import { ScoreLabel } from '@/components/track-record/ScoreLabel';
  * score chip (the founder, 24 Dec 2026: "every single data point is useful like the stock price or
  * something and the movement not this random score thing, we can show that if it's clicked"). The list
  * is still in score order, and the score is the first thing on the opened name.
+ *
+ * Version 3 (mockups/explore-radar-v3.html) adds three pictures and drops nothing: the scan as one bar split
+ * into strong, forming and neither; a 30-day line and the engine's reasons on every row; and, on the opened
+ * name, the price over a dated chart. On a laptop the opened name sits beside the list, which keeps its place.
  */
 
 type Show = 'all' | 'strong' | 'forming' | 'your_list' | 'portfolio';
@@ -97,8 +105,36 @@ const KEEPS: Record<Only, (signal: SignalRow) => boolean> = {
   weakening: (signal) => signal.status === 'weakening' || signal.status === 'invalidated' || signal.status === 'overextended',
 };
 
+/** The list card's title: the order the rows are in, in the drawing's words for the score ("Highest first"). */
+const ORDER: Record<Sort, string> = {
+  score: 'Highest first',
+  change: 'Biggest score change first',
+  ticker: 'A to Z',
+  size: 'Largest company first',
+  low: 'Closest to its low first',
+  volume: 'Most volume against usual first',
+  mine: 'Your sizes first',
+};
+
 /** What the first screen shows before Show all. */
 const TOP = 6;
+
+/** From this width the opened name sits beside the list, as the drawing's laptop frame has it. */
+const BESIDE = '(min-width: 1280px)';
+
+/** Whether the screen is wide enough for that. Narrow on the first paint and where the browser cannot say. */
+function useBeside(): boolean {
+  const [beside, setBeside] = useState(false);
+  useEffect(() => {
+    const query = window.matchMedia?.(BESIDE);
+    if (!query) return undefined;
+    const read = () => setBeside(query.matches);
+    read();
+    query.addEventListener('change', read);
+    return () => query.removeEventListener('change', read);
+  }, []);
+  return beside;
+}
 
 /** The opened name is in the address (/radar?name=NVDA), so a link to the list itself, the menu's included, closes it. */
 const NAME = 'name';
@@ -208,6 +244,7 @@ export function RadarList({
   signals,
   dots,
   topEight,
+  lines,
   groups,
   portfolioSymbols,
   watchlistSymbols,
@@ -225,6 +262,8 @@ export function RadarList({
   dots?: { scan: Promise<StockDots | null>; sub: string; source: string };
   /** The top eight over five closes, still being worked out when the list is drawn. Leave out where no name has a daily score. */
   topEight?: Promise<UpTheList | null>;
+  /** Each name's last 30 days of closes, still being read when the list is drawn. A name with none has no line. */
+  lines?: Promise<ScanLines>;
   /** Each scanned name's group from the scan list, by its group name. A name without one shows its company alone. */
   groups: Record<string, string>;
   portfolioSymbols: string[];
@@ -314,17 +353,29 @@ export function RadarList({
   useEffect(() => {
     if (opened) readRecord();
   }, [opened, readRecord]);
+  const beside = useBeside();
+  const besideNow = useRef(beside);
+  besideNow.current = beside;
+  const closes = useScanLines(lines);
+  // The name last open and the names on screen: the cursor goes back to that name's row, wherever a new sort put it.
+  const lastOpened = useRef<string | null>(null);
+  const shownNames = useRef<string[]>([]);
   useEffect(() => {
     if (opened) {
-      scrollPage(0);
+      // Beside the list the name stays in view as the page scrolls, so the list keeps its place.
+      if (!besideNow.current) scrollPage(0);
+      // A second name starts at its top, not where the last one was scrolled to.
+      if (view.current) view.current.scrollTop = 0;
+      lastOpened.current = opened;
       view.current?.focus({ preventScroll: true });
       return;
     }
     if (!from.current) return;
     scrollPage(from.current.top);
-    list.current?.querySelectorAll<HTMLButtonElement>('li > button')[from.current.row]?.focus({ preventScroll: true });
+    const at = shownNames.current.indexOf(lastOpened.current ?? '');
+    list.current?.querySelectorAll<HTMLButtonElement>('li > button')[at === -1 ? from.current.row : at]?.focus({ preventScroll: true });
     from.current = null;
-  }, [opened]);
+  }, [opened, beside]);
   // Back from the ticker page draws this list afresh. The entry it lands on still carries the choices the reader
   // had made and the row they opened, so the next Back returns to the list as they left it. This runs after the
   // effect above, which would otherwise spend the place before the name is drawn.
@@ -352,10 +403,11 @@ export function RadarList({
   }, [bandEdges]);
   // The list's own entry carries the choices too, so leaving for another page and pressing Back returns to the
   // list as it was, not only after a name was opened. It waits for the restore above, so a return is never
-  // overwritten by the choices the list starts with, and it leaves a name's entry as it was opened. It looks
+  // overwritten by the choices the list starts with. A name's entry keeps the choices it was opened with, but beside
+  // the list on a laptop the choices can still change, so there it is kept up to date as well. It looks
   // after every draw and writes only on a difference, because a refresh of the page drops what an entry carried.
   useEffect(() => {
-    if (!canKeep || opened || nameInAddress()) return;
+    if (!canKeep || (!beside && (opened || nameInAddress()))) return;
     const radarList: Choices = { show, only, prime, setupsFromHome, sort, band, all, view: scanView, dot };
     const kept = choicesIn(window.history.state);
     if (kept && CHOICES.every((choice) => kept[choice] === radarList[choice])) return;
@@ -367,7 +419,14 @@ export function RadarList({
     const address = new URL(window.location.href);
     address.searchParams.set(NAME, symbol);
     const choices: Choices = { show, only, prime, setupsFromHome, sort, band, all, view: scanView, dot };
-    window.history.pushState({ radarName: symbol, radarList: choices, radarFrom: place }, '', address);
+    if (!opened) {
+      window.history.pushState({ radarName: symbol, radarList: choices, radarFrom: place }, '', address);
+    } else {
+      // Another name picked beside the list takes the open name's entry, so Back still lands on the list. A name
+      // reached by its address keeps an entry this page did not push, and Back from it still puts the list there.
+      const pushed = pushedHere(window.history.state) ? { radarName: symbol } : {};
+      window.history.replaceState({ ...pushed, radarList: choices, radarFrom: place }, '', address);
+    }
     setOpened(symbol);
   };
   const backToList = () => {
@@ -442,7 +501,13 @@ export function RadarList({
     return sort === 'mine' ? bySizeChoice(sorted, (row) => row.symbol, tiers, chosenSizes, (row) => isPennyPrice(row.symbol, row.close, usdPer)) : sorted;
   }, [band, bandEdges, chosenSizes, held, inSetups, only, prime, saved, show, signals, sort, tiers, usdPer]);
 
-  const header = <PageHeader title="Today's scan" sub={dots?.sub ?? 'Every scanned name, by score'} backHref="/" />;
+  const examples = signals.length > 0 && signals.every((signal) => signal.sample);
+  const total = formatNumber(signals.length, 0);
+  // A name whose price could not be read keeps its made-up example row, marked Sample. It is on the list and in no count.
+  const real = signals.filter((signal) => !signal.sample);
+  // The count sits under the title, where the drawing moved it: with its day where the dots name one.
+  const counted = real.length > 0 ? `${formatNumber(real.length, 0)} ${real.length === 1 ? 'name' : 'names'}, by score` : 'Every scanned name, by score';
+  const header = <PageHeader title="Today's scan" sub={dots?.sub ?? counted} backHref="/" />;
 
   if (unavailable) {
     return (
@@ -457,28 +522,47 @@ export function RadarList({
     );
   }
 
-  const examples = signals.length > 0 && signals.every((signal) => signal.sample);
   const openedSignal = opened ? signals.find((signal) => signal.symbol === opened) : undefined;
-  if (openedSignal) {
-    return (
-      <div ref={view} tabIndex={-1} role="group" aria-label={`Why ${openedSignal.symbol} ${isKnown(openedSignal.score) ? `scored ${Math.round(openedSignal.score)}` : `has ${NO_SCORE_YET}`}`} className="mx-auto max-w-3xl space-y-3 pb-28 outline-none xl:pb-6">
+  const openedView = (look: string) =>
+    openedSignal ? (
+      <div ref={view} tabIndex={-1} role="group" aria-label={`Why ${openedSignal.symbol} ${isKnown(openedSignal.score) ? `scored ${Math.round(openedSignal.score)}` : `has ${NO_SCORE_YET}`}`} className={look}>
         <WhyItScored
           signal={openedSignal}
           group={groups[openedSignal.symbol]}
           record={record}
           solo={solo}
+          mode={mode}
           example={examples || openedSignal.sample === true}
           zone={zone}
           onRetry={() => readRecord(true)}
           onBack={backToList}
         />
       </div>
-    );
-  }
-  const strong = signals.filter((signal) => signal.status === 'strong_setup').length;
-  const forming = signals.filter((signal) => signal.status === 'watchlist_setup').length;
+    ) : null;
+  // On a phone the opened name is its own view. On a laptop it sits beside the list, further down.
+  if (openedSignal && !beside) return openedView('mx-auto max-w-3xl space-y-3 pb-28 outline-none xl:pb-6');
+  const page = (body: ReactNode) => (
+    <div className="mx-auto max-w-3xl space-y-3 pb-28 xl:max-w-none xl:pb-6">
+      {header}
+      {openedSignal ? (
+        <div className="grid grid-cols-[minmax(0,3fr)_minmax(0,2fr)] items-start gap-[16px]">
+          <div className="min-w-0 space-y-3">{body}</div>
+          {/* Under the app's bar as the list scrolls; a long name scrolls inside its own column. */}
+          {openedView('sticky top-[76px] max-h-[calc(100dvh-88px)] min-w-0 space-y-3 overflow-y-auto outline-none')}
+        </div>
+      ) : (
+        body
+      )}
+    </div>
+  );
+  const strong = real.filter((signal) => signal.status === 'strong_setup').length;
+  const forming = real.filter((signal) => signal.status === 'watchlist_setup').length;
+  const neither = real.length - strong - forming;
   const visible = all ? rows : rows.slice(0, TOP);
-  const total = formatNumber(signals.length, 0);
+  shownNames.current = visible.map((signal) => signal.symbol);
+  // Percent changes on one scale for the rows on screen, so a name that went twice as far is drawn twice as tall.
+  const drawn = new Map(visible.filter((signal) => !signal.sample && closes[signal.symbol]).map(({ symbol }) => [symbol, percentFromStart(closes[symbol]!.closes)] as const));
+  const range = oneScale([...drawn.values()]);
   const showEverything = () => {
     setShow('all');
     setOnly('any');
@@ -517,27 +601,42 @@ export function RadarList({
     </Suspense>
   ) : null;
   if (card && scanView === 'dots') {
-    return (
-      <div className="mx-auto max-w-3xl space-y-3 pb-28 xl:max-w-none xl:pb-6">
-        {header}
+    return page(
+      <>
         {strip}
         {card}
-      </div>
+      </>,
     );
   }
 
-  return (
-    <div className="mx-auto max-w-3xl space-y-3 pb-28 xl:max-w-none xl:pb-6">
-      {header}
+  return page(
+    <>
       {strip}
       {card}
       {examples ? (
         <Notice kind="caution" icon={FlaskConical} headline="Sample data" lines={['No live scan is connected.', 'These are built-in examples.']} />
       ) : signals.length > 0 ? (
-        <div className={`${panelClass} p-4`}>
-          <HeadlineFigure label={scoredLabel(signals, readToday)} value={total} note={`${strong} strong · ${forming} forming`} />
+        // The scan as one bar, to scale: green and amber are the score chip's own colours.
+        <section aria-label="Setting up" className={`${panelClass} grid gap-[12px] p-4`}>
+          <HeadlineFigure label={scoredLabel(real, readToday)} value={formatNumber(strong, 0)} unit="strong" note={`${formatNumber(forming, 0)} forming · ${formatNumber(neither, 0)} neither`} />
+          <SplitBar
+            label={`${strong} strong, ${forming} forming, ${neither} neither`}
+            parts={[
+              { name: 'Strong', share: strong, tone: 'positive' },
+              { name: 'Forming', share: forming, tone: 'accent' },
+              { name: 'Neither', share: neither, tone: 'rest' },
+            ]}
+          />
+          <ChartKeys
+            label="Parts of the bar"
+            keys={[
+              { name: 'Strong', slot: 'positive' },
+              { name: 'Forming', slot: 'accent' },
+              { name: 'Neither', slot: 'rest' },
+            ]}
+          />
           <ScoreLabel />
-        </div>
+        </section>
       ) : null}
 
       {signals.length === 0 ? (
@@ -562,38 +661,71 @@ export function RadarList({
             />
           ) : null}
           {rows.length === 0 ? (
-            <>
-              <Notice icon={Search} headline="No names match" lines={[noMatchLine(show, only, bandWords?.toLowerCase() ?? null, prime)]} />
-              <Action quiet wide onClick={showEverything}>
-                Show all {total}
-              </Action>
-            </>
+            // As the drawing's empty frame: one card, the two lines in the middle and the way back under them.
+            <div className={panelClass}>
+              <EmptyState
+                icon={Search}
+                line="No names match"
+                second={noMatchLine(show, only, bandWords?.toLowerCase() ?? null, prime)}
+                action={
+                  <Action quiet onClick={showEverything}>
+                    Show all {total}
+                  </Action>
+                }
+              />
+            </div>
           ) : (
             <>
               <div ref={list}>
-                <ListCard>
-                  {visible.map((signal, row) => {
-                    // Price over the day's move. The score is on the opened name, with why.
-                    const move = rowMove(signal, mode);
-                    return (
-                      <TickerRow
-                        key={signal.symbol}
-                        symbol={signal.symbol}
-                        company={groups[signal.symbol] ? `${signal.companyName} · ${groups[signal.symbol]}` : signal.companyName}
-                        value={priceText(signal, mode)}
-                        sub={move?.text}
-                        subTone={move?.tone ?? 'flat'}
-                        onOpen={() => openName(signal.symbol, row)}
-                        note={
-                          <>
-                            {!examples && signal.sample ? <DataMark kind="sample" /> : isStoredRead(signal, solo) ? <HourlyBarsMark /> : null}
-                            {chosenSizes.includes('penny') && isPennyPrice(signal.symbol, signal.close, usdPer) ? <span className="text-xs font-medium text-ink-2">Under US$5</span> : null}
-                          </>
-                        }
-                      />
-                    );
-                  })}
-                </ListCard>
+                <section aria-label={ORDER[sort]} className="terminal-panel rounded-panel px-4">
+                  <h2 className="pt-[12px] text-body font-[650] text-ink">{ORDER[sort]}</h2>
+                  {/* As on the scan list in Settings: a row of its own, kept while there is no line, so nothing moves when
+                      the lines arrive. The kit drops the small line under 360px wide, and these words go with it. */}
+                  {examples ? null : (
+                    <p data-lines-span aria-hidden={drawn.size > 0 ? undefined : true} className="text-xs text-ink-3 first-letter:uppercase max-[359px]:hidden">
+                      {drawn.size > 0 ? (
+                        <>
+                          <span className="max-[374px]:hidden">lines show </span>30 days{range ? <span data-lines-range>{`, ${lineRangeWords(range)}`}</span> : null}
+                        </>
+                      ) : (
+                        '\u00a0'
+                      )}
+                    </p>
+                  )}
+                  <ul className="[&>li:last-child]:rounded-b-panel">
+                    {visible.map((signal, row) => {
+                      // Price over the day's move, a 30-day line, then why. The score is on the opened name.
+                      const move = rowMove(signal, mode);
+                      const line = drawn.get(signal.symbol);
+                      return (
+                        <TickerRow
+                          key={signal.symbol}
+                          symbol={signal.symbol}
+                          company={groups[signal.symbol] ? `${signal.companyName} · ${groups[signal.symbol]}` : signal.companyName}
+                          value={priceText(signal, mode)}
+                          sub={move?.text}
+                          subTone={move?.tone ?? 'flat'}
+                          onOpen={() => openName(signal.symbol, row)}
+                          picked={signal.symbol === openedSignal?.symbol}
+                          reasons={scanReasons(signal, mode, solo)}
+                          spark={
+                            examples ? undefined : (
+                              <span data-line-room className="flex h-[24px] w-[44px] shrink-0 max-[359px]:hidden">
+                                {line ? <Spark values={line} range={range} /> : null}
+                              </span>
+                            )
+                          }
+                          note={
+                            <>
+                              {!examples && signal.sample ? <DataMark kind="sample" /> : isStoredRead(signal, solo) ? <HourlyBarsMark /> : null}
+                              {chosenSizes.includes('penny') && isPennyPrice(signal.symbol, signal.close, usdPer) ? <span className="text-xs font-medium text-ink-2">Under US$5</span> : null}
+                            </>
+                          }
+                        />
+                      );
+                    })}
+                  </ul>
+                </section>
               </div>
               {/* Side by side, as drawn; Filter and sort keeps the width when the whole list is out. */}
               <div className={more ? 'grid grid-cols-2 gap-2' : undefined}>
@@ -631,6 +763,6 @@ export function RadarList({
           </Action>
         </div>
       </Sheet>
-    </div>
+    </>,
   );
 }

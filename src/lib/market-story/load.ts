@@ -4,10 +4,14 @@ import type { DashboardData } from '@/types/scanner';
 import type { MarketContextSnapshot } from '@/lib/market-context';
 import type { CalendarDataset } from '@/lib/calendar-live';
 import type { NewsNote, StoryCatalyst, StoryHeadline, StoryInputs, StorySignal, StorySnapshot } from './build-facts';
+import type { StoryPictures } from './pictures';
 import { closeOn, nyParts, US_MARKET_CALENDAR_END, US_MARKET_HOLIDAYS } from '@/lib/market-calendar';
 
-/** What the server sends: StoryInputs with plain-JSON values. The reader's browser adds the zone and composes. */
-export type StoryPayload = Omit<StoryInputs, 'now' | 'timeZone'> & { now: string; mode: DashboardData['mode'] };
+/**
+ * What the server sends: StoryInputs with plain-JSON values. The reader's browser adds the zone and composes.
+ * `pictures` are the figures /story draws beside the facts (pictures.ts); a reply without them draws the facts alone.
+ */
+export type StoryPayload = Omit<StoryInputs, 'now' | 'timeZone'> & { now: string; mode: DashboardData['mode']; pictures?: StoryPictures };
 
 const upper = (s: string): string => s.toUpperCase();
 

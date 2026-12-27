@@ -30,12 +30,11 @@ describe('Explore', () => {
   const menu = (solo = false) => render(<ExploreMenu items={menuPages(true, solo)} buckets={NAV_BUCKETS} isActive={() => false} pinned={[]} onNavigate={() => {}} onFeedback={() => {}} />);
   const desk = () => [...document.querySelectorAll('section[aria-label="Your desk"] a[href]')].map((link) => link.getAttribute('href'));
 
-  it('lists Set a goal under Your desk, with a line on what it is for', () => {
+  it('lists Set a goal under Your desk', () => {
     menu();
     expect(desk()).toEqual(['/', '/portfolio', '/watchlist', '/plan', '/trades', '/twin', '/goal/set']);
     const page = document.querySelector('section[aria-label="Your desk"] a[href="/goal/set"]')!;
-    expect(page.textContent).toContain('Set a goal');
-    expect(page.textContent).toContain('Your goal, as an amount and a date');
+    expect(page.textContent).toBe('Set a goal');
   });
 
   it.each(['goal', 'Goal', 'set a goal', 'amount'])('finds it by a search for "%s"', (words) => {

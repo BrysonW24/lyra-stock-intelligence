@@ -10,9 +10,14 @@ import { fetchNewsByDay, headlinesForStory, newsSince } from './load';
 import { payloadForStory } from './payload';
 import { readCrossovers } from './crossovers';
 import { readWorldEventCandidates } from './world-event-cache';
+import { readStoryPictures } from './server-pictures';
 
-/** Shared, server-owned source read for the default story and its optional explanation. */
-export async function loadStoryPayload() {
+/**
+ * Shared, server-owned source read for the default story and its optional explanation. `pictures` adds the
+ * figures /story draws (server-pictures.ts): only the full page asks, so Home's card, Updates and the
+ * explanation read nothing more than before.
+ */
+export async function loadStoryPayload({ pictures: withPictures = false }: { pictures?: boolean } = {}) {
   const now = new Date();
   const [data, snapshot, calendar, crossoverRead, worldEventCandidates] = await Promise.all([
     getDashboardData(),
@@ -22,6 +27,8 @@ export async function loadStoryPayload() {
     readWorldEventCandidates(),
   ]);
 
+  // Read beside the news, so the pictures add no wait of their own.
+  const picturesRead = withPictures ? readStoryPictures(data, snapshot, now).catch(() => undefined) : Promise.resolve(undefined);
   let news: ReturnType<typeof headlinesForStory> = [];
   let newsNotes: NewsNote[] = [];
   try {
@@ -39,5 +46,6 @@ export async function loadStoryPayload() {
     newsNotes = [{ kind: 'all' }];
   }
 
-  return payloadForStory({ now, data, snapshot, calendar, news, newsNotes, crossoverRead, worldEventCandidates });
+  const pictures = await picturesRead;
+  return { ...payloadForStory({ now, data, snapshot, calendar, news, newsNotes, crossoverRead, worldEventCandidates }), ...(pictures ? { pictures } : {}) };
 }

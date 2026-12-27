@@ -57,7 +57,7 @@ export interface GoalIdeaRows {
   closes?: Array<DayClose & { symbol: string }> | null;
   /** Where the scan's prices come from, as stored with them. */
   priceSource: string | null;
-  companies: Company[] | null;
+  companies: (Company & { scan_enabled?: boolean | null })[] | null;
   /** Every stored filing, planned ones too: a correction can be the one that says a purchase was planned. */
   insiders: InsiderRow[] | null;
   sales: QuarterSales[] | null;
