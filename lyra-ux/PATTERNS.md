@@ -79,6 +79,10 @@ Fewer words first; then these pieces (`src/components/ScreenKit.tsx`), from an a
 - `HeadlineRow` (in a `ul`): a news headline, to two lines, source and age below. `value` is a figure
   before the arrow, with `valueNote` small under it. `under` adds a quiet
   action below the words, outside the row's link (feedback.html's "Remove from this list").
+  An item about a company (explore-briefing-v3.html) leads with its price: `valueNoteTone` makes the
+  note that day's move, green or red, and the row then has no arrow, as `TickerRow` has none.
+  `symbolHref` makes the logo a link of its own to the stock's page, 44px to tap, while the rest of the
+  row opens the item. `opensView` is for an `onOpen` that opens a view of its own, not a sheet.
   `GroupLabel`: a day or section name above a card.
 - `AskRow` (ask-next-steps-v3.html): the last row of a card, "Ask about this" with the question written
   out under it, the whole row one button. `onAsk` gets the question as shown and opens Ask with it
@@ -411,7 +415,10 @@ violet, Practice amber, Learn teal. A tile's colour is its group, never a status
   across, its line in the colour that holding keeps everywhere (`Spark slot`), with its return,
   price and today's move; a symbol given twice gets two tiles. `DatesLine`: dates along one line, a
   dot each in its holding's colour, months under it; it shows WHEN only, so `ChartKeys` under it
-  says which, what day and how much; two dates on one spot stack, the later one a dot up.
+  says which, what day and how much; two dates on one spot stack, the later one a dot up. For days that
+  stand for themselves (explore-briefing-v3.html, a week of editions) the slot is a `DayMark`: `now` blue,
+  `held` dark, `none` hollow and never red, the same three in `ChartKeys`. A dot with `onOpen` is a 44px
+  button named by its `openLabel`, and the line is then a group, not a picture.
   `CheckDots`: a dot a check, filled for a pass and hollow for one that did not, never red, and
   nothing at all for a count that is not a number. The money map is `ThemeMap` with a
   block a holding and `weight` the money held. A mark can carry a `number` in place of a kind

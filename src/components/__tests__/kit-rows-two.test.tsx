@@ -77,6 +77,41 @@ describe('HeadlineRow, a figure before the arrow', () => {
   });
 });
 
+describe('HeadlineRow about a company, with its price', () => {
+  const row = (extra: Partial<Parameters<typeof HeadlineRow>[0]> = {}) =>
+    render(<ul><HeadlineRow title="Export rules ease" meta="NWR · Chips" symbol="NWR" value="US$182.40" valueNote="+1.2%" valueNoteTone="up" {...extra} /></ul>).container;
+
+  it('draws the note as a move, green up and red down, and ends on the figure with no arrow', () => {
+    const open = row({ onOpen: () => undefined });
+    expect(screen.getByText('+1.2%').className).toContain('text-positive');
+    expect(open.querySelector('[data-headline-value]')!.nextElementSibling).toBeNull();
+    cleanup();
+    row({ valueNote: '-0.4%', valueNoteTone: 'down' });
+    expect(screen.getByText('-0.4%').className).toContain('text-negative');
+  });
+
+  it('gives the logo its own link beside the row’s button, never inside it', () => {
+    const onOpen = vi.fn();
+    row({ symbolHref: '/tickers/NWR', onOpen });
+    const logo = screen.getByRole('link', { name: 'NWR page' });
+    expect(logo.getAttribute('href')).toBe('/tickers/NWR');
+    expect([...logo.classList]).toEqual(expect.arrayContaining(['min-h-11', 'min-w-11']));
+    expect(logo.closest('button')).toBeNull();
+    const rest = screen.getByRole('button', { name: /^Export rules ease/ });
+    expect(rest.querySelector('a')).toBeNull();
+    fireEvent.click(rest);
+    expect(onOpen).toHaveBeenCalledTimes(1);
+  });
+
+  it('says a sheet is coming only when one is', () => {
+    row({ onOpen: () => undefined });
+    expect(screen.getByRole('button').getAttribute('aria-haspopup')).toBe('dialog');
+    cleanup();
+    row({ onOpen: () => undefined, opensView: true });
+    expect(screen.getByRole('button').getAttribute('aria-haspopup')).toBeNull();
+  });
+});
+
 describe('OpeningRow, a score and a second line that stays', () => {
   it('draws the score chip in the row’s head, before the chevron', () => {
     const { container } = render(<ul><OpeningRow name="Momentum" score={78}>Detail</OpeningRow></ul>);

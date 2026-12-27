@@ -215,8 +215,18 @@ export function LinesChart({
  * One name in a chart's legend. `slot="index"` is the dashed index and `slot="own"` your own ink line in
  * `AgainstIndexChart` ("You +18.4%"); `value` is its figure, sign included ("+38%"). `slot="number"` is a
  * numbered dot and what it stands for ("Its row under What is new"): pass a `number` that is on the line.
+ * A `DayMark` names the days of a `DatesLine` ("Tonight", "An edition", "None").
  */
-export type ChartKey = { name: string; value?: string } & ({ slot: SeriesSlot | 'index' | 'own' } | { slot: 'number'; number: number });
+export type ChartKey = { name: string; value?: string } & ({ slot: SeriesSlot | DayMark | 'index' | 'own' } | { slot: 'number'; number: number });
+
+/**
+ * A day that stands for itself on a `DatesLine`, not for a holding, as explore-briefing-v3.html draws a week of
+ * editions: `now` is the newest in blue, `held` a day that has one, `none` a day that has none. A day with none is
+ * hollow and never red: nothing went wrong.
+ */
+export type DayMark = 'now' | 'held' | 'none';
+const DAY_MARK: Record<DayMark, string> = { now: 'border-panel bg-blue', held: 'border-panel bg-ink-2', none: 'border-line-strong bg-panel' };
+const isDayMark = (slot: unknown): slot is DayMark => typeof slot === 'string' && Object.hasOwn(DAY_MARK, slot);
 
 /**
  * The legend under a chart, as the renders' `.keys` draw it: a dot in the line's colour (ink for your own
@@ -236,9 +246,9 @@ export function ChartKeys({ keys, label }: { keys: ChartKey[]; label: string }) 
           ) : slot === 'index' ? (
             <span aria-hidden className="w-[16px] shrink-0 border-t-2 border-dashed border-ink-3" />
           ) : (
-            <span aria-hidden className={`h-[10px] w-[10px] shrink-0 rounded-full ${key.slot === 'own' ? 'bg-ink' : look(key.slot as SeriesSlot).bg}`} />
+            <span aria-hidden className={`h-[10px] w-[10px] shrink-0 rounded-full ${key.slot === 'own' ? 'bg-ink' : isDayMark(key.slot) ? `${key.slot === 'none' ? 'border-2 ' : ''}${DAY_MARK[key.slot]}` : look(key.slot as SeriesSlot).bg}`} />
           )}
-          <span className={slot === 'index' || slot === 'number' ? undefined : 'font-semibold text-ink'}>{name}</span>
+          <span className={slot === 'index' || slot === 'number' || isDayMark(slot) ? undefined : 'font-semibold text-ink'}>{name}</span>
           {value ? <span className="tabular-nums">{value}</span> : null}
         </li>
         );
@@ -1060,8 +1070,12 @@ const DATE_DOT_APART = 0.04;
 /** How far a stepped-up date sits above the one under it, in px: most of a dot, so the two read as a pair. */
 const DATE_DOT_STEP = 10;
 
-/** One date on a `DatesLine`: `at` is how far along the line it falls, 0 at the start to 1 at the end. */
-export type DateDot = { name: string; at: number; slot: SeriesSlot };
+/**
+ * One date on a `DatesLine`: `at` is how far along the line it falls, 0 at the start to 1 at the end. `slot` is its
+ * holding's colour, or a `DayMark` for a day that stands for itself. `onOpen` opens that day, with `openLabel` the
+ * words a screen reader hears ("Tue 22 Dec, 4 items").
+ */
+export type DateDot = { name: string; at: number; slot: SeriesSlot | DayMark } & ({ onOpen?: undefined; openLabel?: undefined } | { onOpen: () => void; openLabel: string });
 
 /**
  * Dates along one line, as portfolio-v3.html draws the dividends coming: a dot for each date in its
@@ -1069,7 +1083,8 @@ export type DateDot = { name: string; at: number; slot: SeriesSlot };
  * picture of WHEN only: put `ChartKeys` under it to say which holding, what day and how much. `ticks` are
  * the words under the line and where they sit (0 to 1). `label` is what a screen reader hears, in the
  * caller's words ("Three dividends from January to April: ..."). A dot outside 0 to 1 is left out. Two
- * dates on one spot do not hide each other: the later one sits one dot up, so both can be counted.
+ * dates on one spot do not hide each other: the later one sits one dot up, so both can be counted. With a dot that
+ * opens its day the line is a group and that dot a button, 44px to tap; a dot with nothing to open stays a mark.
  */
 export function DatesLine({ dots, ticks, label }: { dots: DateDot[]; ticks: Array<{ text: string; at: number }>; label: string }) {
   const inside = (at: number) => Number.isFinite(at) && at >= 0 && at <= 1;
@@ -1085,22 +1100,26 @@ export function DatesLine({ dots, ticks, label }: { dots: DateDot[]; ticks: Arra
     levels.push(level);
   });
   const top = Math.max(...levels);
+  const opens = shown.some((dot) => dot.onOpen);
   return (
-    <div role="img" aria-label={label} className="px-[8px] pb-[28px]" style={{ paddingTop: 12 + top * DATE_DOT_STEP }}>
+    <div role={opens ? 'group' : 'img'} aria-label={label} className="px-[8px] pb-[28px]" style={{ paddingTop: 12 + top * DATE_DOT_STEP }}>
       <div className="relative h-[2px] bg-line-strong">
-        {shown.map((dot, place) => (
-          <span
-            key={`${dot.name}-${place}`}
-            data-date-dot={dot.name}
-            data-level={levels[place]}
-            className={`absolute h-[12px] w-[12px] -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-panel ${look(dot.slot).bg}`}
-            style={{ left: `${(dot.at * 100).toFixed(1)}%`, top: `calc(50% - ${levels[place]! * DATE_DOT_STEP}px)` }}
-          />
-        ))}
+        {shown.map((dot, place) => {
+          const mark = `h-[12px] w-[12px] rounded-full border-2 ${isDayMark(dot.slot) ? DAY_MARK[dot.slot] : `border-panel ${look(dot.slot).bg}`}`;
+          const spot = 'absolute -translate-x-1/2 -translate-y-1/2';
+          const style = { left: `${(dot.at * 100).toFixed(1)}%`, top: `calc(50% - ${levels[place]! * DATE_DOT_STEP}px)` };
+          return dot.onOpen ? (
+            <button key={`${dot.name}-${place}`} type="button" aria-label={dot.openLabel} data-date-dot={dot.name} data-level={levels[place]} onClick={dot.onOpen} className={`${spot} z-10 grid h-11 w-11 place-items-center rounded-full`} style={style}>
+              <span aria-hidden className={mark} />
+            </button>
+          ) : (
+            <span key={`${dot.name}-${place}`} data-date-dot={dot.name} data-level={levels[place]} className={`${spot} ${mark}`} style={style} />
+          );
+        })}
         {ticks.filter((tick) => inside(tick.at)).map((tick, place) => {
           const lean = tick.at === 0 ? '' : tick.at === 1 ? '-translate-x-full' : '-translate-x-1/2';
           return (
-            <span key={`${tick.text}-${place}`} className={`absolute top-full mt-[10px] whitespace-nowrap text-small text-ink-3 ${lean}`} style={{ left: `${(tick.at * 100).toFixed(1)}%` }}>
+            <span key={`${tick.text}-${place}`} aria-hidden={opens || undefined} className={`absolute top-full mt-[10px] whitespace-nowrap text-small text-ink-3 ${lean}`} style={{ left: `${(tick.at * 100).toFixed(1)}%` }}>
               {tick.text}
             </span>
           );
