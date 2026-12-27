@@ -168,6 +168,9 @@ describe('three Sydney reads: when', () => {
 
 });
 
+/** Holdings with nothing on file. They make the morning read long enough for a second message, which the delivery rules below are about. */
+const LONG_BOOK = Array.from({ length: 24 }, (_, i) => `Q${String.fromCharCode(65 + i)}Z`);
+
 function setup() {
   const pref = {
     user_id: 'only',
@@ -196,7 +199,7 @@ function setup() {
     user_alert_preferences: [pref, { ...pref, user_id: 'ordinary', frequency: 'hourly' }],
     stock_signals: [...scans, ...prior].map((s) => ({ ...s, timeframe: '1h' })),
     portfolio_positions: [
-      ...fixtures.holdings!.map((symbol) => ({ user_id: 'only', symbol, is_active: true })),
+      ...[...fixtures.holdings!, ...LONG_BOOK].map((symbol) => ({ user_id: 'only', symbol, is_active: true })),
       { user_id: 'ordinary', symbol: 'SECRET', is_active: true },
     ],
     watchlist_items: fixtures.watched!.map((w) => ({ user_id: 'only', is_active: true, ...w })),
@@ -565,7 +568,7 @@ describe('private delivery', () => {
     const prices = vi.fn().mockRejectedValue(new Error('not read'));
     const economy = vi.fn().mockRejectedValue(new Error('not read'));
     for (const at of [morning, noon, night]) expect(await sendEdition({ ...io, now: () => at, prices, economy })).toBe('sent');
-    expect(prices.mock.calls).toEqual(Array(3).fill([['KSTL', 'BWCL', 'HQB.AX', 'NVRB', 'TLWS']]));
+    expect(prices.mock.calls).toEqual(Array(3).fill([['KSTL', 'BWCL', 'HQB.AX', ...LONG_BOOK, 'NVRB', 'TLWS']]));
     expect(economy).toHaveBeenCalledOnce();
     // The scan's own close stands in, and a name it does not cover says that no price was read.
     expect(everyWord(io)).toContain('US$48.20 · -2.1%');
