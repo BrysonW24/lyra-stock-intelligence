@@ -24,7 +24,8 @@ import { IntelligenceTicker } from '@/components/IntelligenceTicker';
 import { SimpleSignals } from '@/components/simple/SimpleSignals';
 import { SimplePractice } from '@/components/simple/SimplePractice';
 import { SimpleAsk } from '@/components/simple/SimpleAsk';
-import { SimpleTip } from '@/components/simple/SimpleTip';
+import { SimpleLesson } from '@/components/simple/SimpleLesson';
+import { largestPastLimit } from '@/lib/today';
 import { SimpleDateWeather } from '@/components/simple/SimpleDateWeather';
 import { SimpleEvents } from '@/components/simple/SimpleEvents';
 import { SimpleScores } from '@/components/simple/SimpleScores';
@@ -329,7 +330,8 @@ export default async function OverviewPage({ searchParams }: { searchParams?: Pr
     { id: 'scores', node: <SimpleScores data={data} /> },
     { id: 'paper-bot', node: <SimplePractice account={paperAccount} /> },
     { id: 'ai-offer', node: <SimpleAsk /> },
-    { id: 'insight', node: <SimpleTip /> },
+    // The share is of the reader's own holdings only: the sample's are nobody's, and a limit that could not be read is not guessed.
+    { id: 'insight', node: <SimpleLesson largest={data.mode === 'supabase' && user && !data.lookAround && !data.unavailable && !constraints?.unread ? largestPastLimit({ holdings: data.portfolio, fx: data.fx, riskComfort: constraints?.riskComfort ?? null, maxPositionPct: constraints?.maxPositionSizePct ?? null }) : null} /> },
     { id: 'date-weather', node: <SimpleDateWeather /> },
     { id: 'daily-brief', node: <DailyBriefCard data={data} market={marketContext} events={reportDates} /> },
     { id: 'market-story', node: <MarketStoryCard /> },

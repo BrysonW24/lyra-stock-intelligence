@@ -11,6 +11,7 @@ import { ALERT_CHART_STATES } from './alert-chart-states';
 import { FALL_STATES } from './fall-states';
 import { INDEX_OR_STOCKS_STATES } from './index-or-stocks-states';
 import { LEARN_ACCOUNT_STATES } from './learn-account-states';
+import { LEARN_NUDGES_STATES } from './learn-nudges-states';
 import { LEGAL_STATES } from './legal-states';
 import { LESSON_ORDERS_STATES } from './lesson-orders-states';
 import { LESSONS_LIST_STATES } from './lessons-list-states';
@@ -366,6 +367,8 @@ const CARD_STATES: (Screen & { user: SampleUser; before?: (page: Page) => Promis
   ...TILE_STATES,
   // Learn, Account, Support and Live trading as each page opens.
   ...LEARN_ACCOUNT_STATES,
+  // The day's lesson, the two rows on a stock, and the three steps in Ask.
+  ...LEARN_NUDGES_STATES,
   ...LESSON_ORDERS_STATES,
   // Every lesson as a tile led by its picture.
   ...LESSONS_LIST_STATES,

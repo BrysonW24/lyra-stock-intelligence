@@ -15,6 +15,8 @@ import { SimpleScores } from '@/components/simple/SimpleScores';
 import { SimpleCheckNext } from '@/components/simple/SimpleCheckNext';
 import { NextForYou } from '@/components/simple/NextForYou';
 import { SimpleNearLevels } from '@/components/simple/SimpleNearLevels';
+import { SimpleLesson } from '@/components/simple/SimpleLesson';
+import { largestPastLimit } from '@/lib/today';
 import {
   loadLocalHoldings,
   PORTFOLIO_CHANGED_EVENT,
@@ -254,6 +256,14 @@ export function SoloCommandLayout({
         tickers={sourceData.tickers}
         intel={null}
         pageMode="solo"
+      />,
+    ],
+    [
+      'insight',
+      // While the prices are read a share would be of part of the holdings, so it waits.
+      <SimpleLesson
+        key="solo-lesson"
+        largest={needsReading ? null : largestPastLimit({ holdings, fx: sourceData.fx, riskComfort: summary?.riskComfort ?? null, maxPositionPct: capital?.maxPositionSizePct ?? null })}
       />,
     ],
     [

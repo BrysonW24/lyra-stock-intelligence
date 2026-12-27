@@ -1,4 +1,6 @@
+import { BookOpen } from 'lucide-react';
 import { ScanCoverageLine } from '@/components/ScanCoverageLine';
+import { PlainRow } from '@/components/ScreenKit';
 import { Suspense } from 'react';
 import { redirect } from 'next/navigation';
 import { AppShell } from '@/components/AppShell';
@@ -21,6 +23,7 @@ import { SourcedSourceLine } from '@/components/tickers/SourcedSourceLine';
 import { SourcedWatchTags } from '@/components/tickers/SourcedWatchTags';
 import { WatchTags } from '@/components/tickers/WhyOneToWatch';
 import { scanReasons } from '@/components/tickers/scan-reasons';
+import { readingNudge } from '@/lib/learn-nudges';
 import { NameFallCard } from '@/components/portfolio/FallCards';
 import { YourPositionCard } from '@/components/tickers/YourPositionCard';
 import { pricePaid } from '@/components/tickers/price-paid';
@@ -106,6 +109,7 @@ export default async function TickerPage({ params, searchParams }: TickerPagePro
 
   const watch = data.watchlist.find((row) => row.symbol.toUpperCase() === signal.symbol.toUpperCase());
   const scan = scanReasons(signal, data.mode === 'solo');
+  const reading = readingNudge(scan);
   const held = data.portfolio.filter((h) => h.symbol.toUpperCase() === signal.symbol.toUpperCase());
   // An account's holdings arrive priced, so the card can draw their figures. A browser with no database, and
   // a visitor's, keeps its lots on the device, unpriced and with their splits unread: it has the plain sentence for now.
@@ -208,6 +212,7 @@ export default async function TickerPage({ params, searchParams }: TickerPagePro
             ) : undefined
           }
           // The same read, once a page: the scan's own reasons show at once, and a contract or a purchase joins them.
+          lesson={reading ? <PlainRow icon={BookOpen} group="learn" chevron {...reading} /> : undefined}
           watchTags={
             data.mode === 'supabase' && scan.length > 0 ? (
               <Suspense fallback={<WatchTags scan={scan} />}>

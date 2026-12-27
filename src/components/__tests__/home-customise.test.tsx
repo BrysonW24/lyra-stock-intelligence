@@ -53,7 +53,7 @@ describe('Customise Home', () => {
     ]);
     expect(names('money')).toEqual(['Your goal and cash', 'Your holdings in depthTrend and spread', 'Names near your price levels', 'What to check next']);
     expect(names('setups')).toEqual([
-      'Scores at a glance', 'Recent setup changes', 'Events that could move a name', 'Tip of the day', 'Practice trading', 'Finish setting up',
+      'Scores at a glance', 'Recent setup changes', 'Events that could move a name', "Today's lesson", 'Practice trading', 'Finish setting up',
       'Prime setups', 'Ask Lyra', 'Date and weather',
     ]);
   });

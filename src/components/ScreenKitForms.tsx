@@ -1046,20 +1046,22 @@ export function LessonAnswers<T extends string>({
  * How far something has run, as learn-model-lab-v3.html draws it: a 4px strip a step, blue when it is done, with
  * "2 of 6 steps" beside it. `stopped` is a run that failed on the next step: that step is red and the words say
  * "Stopped at 3 of 6" (learn-model-lab-failed-run-v3.html), so it never rests on the colour. For a run, not for the
- * reader's own place in setup, which is `StepHeader`.
+ * reader's own place in setup, which is `StepHeader`. `bare` leaves the word out, as learn-nudges-v3.html counts
+ * lessons: "2 of 6".
  */
-export function StepStrip({ done, of, stopped = false, label }: {
+export function StepStrip({ done, of, stopped = false, bare = false, label }: {
   /** Steps finished. */
   done: number;
   of: number;
   stopped?: boolean;
+  bare?: boolean;
   /** Names the strip for a screen reader ("Steps done"). */
   label: string;
 }) {
   const total = Math.max(1, Math.round(of));
   const finished = Math.min(Math.max(Math.round(done), 0), total);
   const failed = stopped && finished < total ? finished : null;
-  const words = failed === null ? `${finished} of ${total} steps` : `Stopped at ${failed + 1} of ${total}`;
+  const words = failed === null ? `${finished} of ${total}${bare ? '' : ' steps'}` : `Stopped at ${failed + 1} of ${total}`;
   return (
     <div className="flex items-center gap-[8px]">
       <span role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={total} aria-valuenow={finished} aria-valuetext={words} className="flex min-w-0 flex-1 gap-[8px]">
