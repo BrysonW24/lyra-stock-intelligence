@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { composeStory } from '../compose';
 import { guardJoinedSentences } from '../guard';
-import { payloadForStory } from '../load';
-import { ingestWorldEvents, worldEventFacts, type WorldEventCandidate, type WorldEventOrigin } from '../world-events';
+import { payloadForStory } from '../payload';
+import { worldEventFacts, type WorldEventCandidate, type WorldEventOrigin } from '../world-events';
+import { ingestWorldEvents } from '../world-events-server';
 
 const now = new Date('2026-12-13T02:00:00Z');
 const first: WorldEventOrigin = {

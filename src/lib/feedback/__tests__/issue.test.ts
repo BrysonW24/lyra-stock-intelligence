@@ -41,9 +41,17 @@ describe('the issue a reader is shown', () => {
     ['The chart is blank\nI tapped 1M.\nThen 1Y.', 'The chart is blank', 'I tapped 1M.\nThen 1Y.'],
     ['Add dark mode.', 'Add dark mode', ''],
     ['Add U.S. banks, e.g. JPM, with a P/E under 12.5 today', 'Add U.S. banks, e.g. JPM, with a P/E under 12.5 today', ''],
+    ['Plan B. Then more', 'Plan B. Then more', ''],
+    ['Plan \u{1d49c}. Then more', 'Plan \u{1d49c}. Then more', ''],
+    ['x\u{1d49c}. Then more', 'x\u{1d49c}', 'Then more'],
+    ['Step 1. Then more', 'Step 1', 'Then more'],
     ['Add U.S. banks, e.g. JPM, at $1.50 a share', `Add U.S. banks, e.g. JPM, at ${MARK.amount} a share`, ''],
   ])('says a short first sentence once, as the title: %s', (message, title, words) => {
     expect(issueText('idea', message)).toMatchObject({ title: `💡 Idea: ${title}`, words });
+  });
+
+  it("breaks a commit's number that stands alone, and leaves one inside a longer word", () => {
+    expect(forGitHubIssue('abcdef0 (ABCDEF01) gabcdef0 abcdef0z')).toBe('abcdef\u200d0 (ABCDEF\u200d01) gabcdef0 abcdef0z');
   });
 
   it('keeps a long first sentence whole in the body', () => {

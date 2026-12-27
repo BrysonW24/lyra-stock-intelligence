@@ -56,7 +56,8 @@ export const cutWords = (words: string) =>
   words
     .replace(/https?:\/\/[^\s"'`<>]+/gi, (address) => cutAddress(bare(address)))
     // One with no https:// in front, or only the page. 'and/or' and a file's 'src/lib' are not addresses.
-    .replace(/(^|[^\w/.])((?:localhost|[\w-]+(?:\.[a-z][\w-]*)+)?(?::\d+)?)(\/[\w%[(][^\s"'`<>]*)/gi, (_all, before: string, site: string, page: string) => `${before}${site}${cutAddress(bare(page))}`);
+    // Only the page is cut, so a site may be read from its last dash on: read from every dash, a long row of them took a second.
+    .replace(/(^|[^\w/.])((?:localhost|(?:\w+-?|-)(?:\.[a-z]\w*-?)*\.[a-z][\w-]*)?(?::\d+)?)(\/[\w%[(][^\s"'`<>]*)/gi, (_all, before: string, site: string, page: string) => `${before}${site}${cutAddress(bare(page))}`);
 
 const SAFE_WORDS = new Set([
   'sentry.op', 'sentry.origin', 'sentry.source', 'sentry.transaction', 'transaction', 'http.request.method', 'http.method', 'method', 'http.route', 'type', 'next.route', 'next.span_type',

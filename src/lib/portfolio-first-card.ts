@@ -108,6 +108,8 @@ export interface YouCard {
 export interface HoldingsCard {
   /** The small lines under the card's name, one sentence each: the period, and what each line is. */
   notes: string[];
+  /** The money of the lines and of the index, where they are not the same. None for shares all in US dollars. */
+  money: string[];
   chart: { lines: Array<{ name: string; points: Array<number | null> }>; index: Array<number | null> | null; days: string[]; label: string } | null;
   /** One a line, the largest holding first, each with its change. */
   keys: Array<{ name: string; value: string }>;
@@ -234,6 +236,20 @@ const toOpen = (rows: Array<{ symbol: string; reason: string }>) => rows.filter(
 
 /** "Your holdings against the S&P 500" is "Your holdings" when the index was not read: the label claims no comparison. */
 const withoutIndex = (label: string) => label.replace(` against the ${INDEX}`, '');
+
+/**
+ * The card's name over a line for each holding, where there is no one figure: with no US share held, or no purchase day.
+ * Those lines are share prices, not your return, so it does not say you are set against the index (outside review, 27 Dec).
+ */
+export const sharePricesLabel = (span: LineSpan, labels: CardLabels = YOUR_LABELS): string =>
+  span === 'Bought' ? `Share prices ${labels.bought.charAt(0).toLowerCase()}${labels.bought.slice(1)}` : `Share prices over the past ${PERIOD[span]}`;
+
+/** Said wherever a share that is not in US dollars is drawn beside the index, which is. */
+function moneyOfLines(currencies: Set<string>): string[] {
+  if ([...currencies].every((currency) => currency === 'USD')) return [];
+  if (currencies.size === 1 && currencies.has('AUD')) return [`The shares are in Australian dollars, and the ${INDEX} is in US dollars.`];
+  return ["Each line is in its share's own currency.", `The ${INDEX} is in US dollars.`];
+}
 
 /** How many of the names the comparison counted: "3 of your 4 holdings, 80% of their value". */
 function coverOf(row: Comparison, holdings: PortfolioHolding[]): string {
@@ -386,6 +402,7 @@ export function holdingsCard(holdings: PortfolioHolding[], market: CardMarket, c
   if (!read || read.lines.length === 0) {
     return {
       notes: [period ? `The ${period}.` : `${labels.bought}.`],
+      money: [],
       chart: null,
       keys: [],
       indexKey: null,
@@ -419,6 +436,7 @@ export function holdingsCard(holdings: PortfolioHolding[], market: CardMarket, c
       ? [`The ${period} to ${dayOfWeekWords(end)}.`, `Each line is that share's price${lines.some((line) => line.late === 'bought') ? `, from ${labels.eachOnly ? labels.buyDay : `${labels.buyDay} it`} if later` : ` over the ${period}`}.`]
       : [`${labels.bought}, to ${dayOfWeekWords(end)}.`, `Each line starts on ${labels.buyDay}.`]),
       ...(index && apart ? [`The ${INDEX} is measured from ${dayWords(index.from)}, the first day drawn.`] : [])],
+    money: index ? moneyOfLines(new Set(lines.flatMap(({ symbol }) => holdings.filter((holding) => holding.symbol === symbol).map(currencyOf)))) : [],
     chart: {
       lines: lines.map((line) => ({ name: line.symbol, points: line.points })),
       index: index?.points ?? null,
