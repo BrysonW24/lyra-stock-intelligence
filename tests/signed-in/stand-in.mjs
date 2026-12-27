@@ -30,7 +30,7 @@ import { worldRows } from './world-rows.mjs';
 import { companyRows } from './company-rows.mjs';
 import { newsRows } from './news-rows.mjs';
 import { makeStore } from './store-stand-in.mjs';
-import { updatesStore } from './updates-rows.mjs';
+import { updatesStore, WEEKEND_SESSION } from './updates-rows.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 // Under 32768: Linux and macOS give the ports above it to any program that asks for a free one.
@@ -384,6 +384,8 @@ export function startStandIn({ port = STAND_IN_PORT, rowsFile = join(HERE, 'rows
   const note = (line) => logFile && appendFileSync(logFile, `${line}\n`);
   // The made-up shared store, for the one copy of the app that is given its address (store-stand-in.mjs).
   const store = makeStore(updatesStore());
+  // The same for the copy that runs on a weekend: its newest read is the Friday's.
+  const weekendStore = makeStore(updatesStore(WEEKEND_SESSION));
   const joining = makeJoining();
 
   const server = createServer(async (request, response) => {
@@ -398,6 +400,7 @@ export function startStandIn({ port = STAND_IN_PORT, rowsFile = join(HERE, 'rows
     if (request.method === 'OPTIONS') return send(204);
     if (url.pathname === '/') return send(200, { standIn: true });
     if (url.pathname === '/store' && request.method === 'POST') return send(...store.answer(body));
+    if (url.pathname === '/store-weekend' && request.method === 'POST') return send(...weekendStore.answer(body));
     if (url.pathname === '/store-away') {
       store.away(url.searchParams.get('on') === '1');
       return send(200, { away: url.searchParams.get('on') === '1' });
