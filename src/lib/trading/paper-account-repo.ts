@@ -852,10 +852,10 @@ export function orderRowOf(saved: unknown): OrderRow {
   return side === 'sell' ? { ...row, sells: order_type, limit_price: price(limit_price), stop_price: usesStop(order_type) ? price(stop_price) : null } : { ...row, sells: null, limit_price: Number(limit_price) };
 }
 
-/** The orders still waiting, oldest first: a limit buy's type is one of the three as well. Null when they could not be read, which is never "there are none". */
+/** The orders still waiting, oldest first: a limit buy's type is one of the three as well, and a market line never waits. Null when they could not be read, which is never "there are none". */
 export async function readWaiting(supabase: ServerClient, accountId: string): Promise<OrderRow[] | null> {
-  const { data, error } = await supabase.from('paper_orders').select(ORDER_COLUMNS).eq('paper_account_id', accountId).in('order_type', SELL_KINDS).eq('status', 'open').order('created_at', { ascending: true });
-  return error ? null : (data ?? []).map(orderRowOf);
+  const { data, error } = await supabase.from('paper_orders').select(ORDER_COLUMNS).eq('paper_account_id', accountId).eq('status', 'open').order('created_at', { ascending: true });
+  return error ? null : (data ?? []).filter((row) => (SELL_KINDS as readonly string[]).includes(row.order_type)).map(orderRowOf);
 }
 
 function waitingLines(rows: OrderRow[], currency: string, rates: PaperRates): Pick<PaperAccountSummary, 'waiting' | 'setAside'> {

@@ -757,6 +757,8 @@ describe('a sale that waits, once its price is reached', () => {
   it('is a stop with a limit that sells nothing on a day under both, then at the limit', async () => {
     await wait({ sells: 'stop_limit', stop: 140, limit: 135 });
     comes(GAP);
+    // Thursday evening in New York: Friday has no prices because it has not come, not because they were missed.
+    at('2026-12-11T02:00:00Z');
     const summary = await account();
     expect(sold()).toEqual([]);
     expect(summary.waiting).toMatchObject([{ id: ID, sells: 'stop_limit', stop: 140, limit: 135 }]);

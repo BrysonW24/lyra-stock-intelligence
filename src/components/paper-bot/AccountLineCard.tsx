@@ -65,7 +65,7 @@ function Line({ account, reply }: { account: Account; reply: AccountLineReply })
         />
       </div>
       <Keys account={account} kinds={pins.flatMap(({ kind }) => (kind ? [kind] : []))} moved={moved} />
-      <SmallPrint account={account} crowded={crowded} />
+      <SmallPrint account={account} crowded={crowded > 0} />
     </>
   );
 }
