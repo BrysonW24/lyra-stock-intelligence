@@ -3,6 +3,8 @@
 import type { ReactNode } from 'react';
 import { BarChart3 } from 'lucide-react';
 import { MoveBars, seriesSlots, type MoveBar } from '@/components/ScreenKitCharts';
+import { AskAbout } from '@/components/chat/AskAbout';
+import { askYourDay } from '@/components/chat/card-questions';
 import { SKELETON } from '@/components/phone/Figure';
 import { bookMoveSources } from '@/components/simple/SimpleBook';
 import { SimpleSection } from '@/components/simple/SimpleSection';
@@ -10,6 +12,7 @@ import { barsThatFit, holdingMoves, leftOutLine } from '@/components/simple/hold
 import { useHomeBook } from '@/components/simple/use-home-book';
 import { formatWholeMoney } from '@/lib/format';
 import { moveDayWords } from '@/lib/home-words';
+import type { CardAsk } from '@/lib/launcher-events';
 import { RATES_CREDIT } from '@/lib/market/aud-per-usd';
 import { bookOf, currencyOf, splitUnresolved } from '@/lib/portfolio-totals';
 import { priceSources } from '@/lib/price-as-of';
@@ -57,16 +60,18 @@ export function rateCredit(asOf: string): string[] {
 /**
  * The card: one line under the name, the rows, the lines at the foot. It is as tall as what it holds. `kept` is the
  * room it had while the prices were read, which it never drops below when they arrive, so nothing under it moves.
+ * `ask` is its last row, for an account only: that card waited for nothing, so the row is there from the start.
  */
-function MovedCard({ day, foot, kept, children }: { day: string; foot: ReactNode; kept?: Room; children: ReactNode }) {
+function MovedCard({ day, foot, kept, ask = null, children }: { day: string; foot: ReactNode; kept?: Room; ask?: CardAsk | null; children: ReactNode }) {
   return (
-    <SimpleSection title="What moved your portfolio" icon={BarChart3} sub={<span data-moved-day className="block truncate">{day}</span>}>
-      <div className="py-1">
+    <SimpleSection title="What moved your portfolio" icon={BarChart3} sub={<span data-moved-day className="block truncate">{day}</span>} rows>
+      <div className="py-3">
         <div data-moved-body className="grid content-start gap-[8px]" style={kept ? { minHeight: heightOf(kept) } : undefined}>
           <div data-moved-rows>{children}</div>
           <div data-moved-foot className="text-xs leading-[16px] text-ink-3">{foot}</div>
         </div>
       </div>
+      <AskAbout ask={ask} />
     </SimpleSection>
   );
 }
@@ -107,6 +112,9 @@ function Reading({ words, room }: { words: string; room?: Room }) {
  * this browser knows what is owned, the card is sent with the page and the early script's words show it, and as many
  * rows as there are names, before the first paint (see globals.css). So its room is there from the start, and is the
  * same when the figures arrive. When no move at all could be read it is as short as the line that says so.
+ *
+ * Its last row asks about the holding that moved it most, by name and day (ask-next-steps-v3.html, frame A1): the same
+ * question, by the same rule, as the card on Portfolio.
  */
 export function SimpleMoved({ data, now }: { data: DashboardData; /** The moment the day's words are worked out at. Left out, it is now. */ now?: Date }) {
   const { soloMode, local, localRead, visibleQuotes, holdings, deviceCurrency, reading } = useHomeBook(data);
@@ -151,10 +159,15 @@ export function SimpleMoved({ data, now }: { data: DashboardData; /** The moment
   const day = when === 'today' ? 'Today' : when.startsWith('on ') ? `On ${when.slice(3)}` : "Each holding's latest session";
   // A rate was used when a bar is for a holding priced in another currency than the total.
   const converted = own.fx && read.some((holding) => currencyOf(holding) !== book.currency);
+  // Ask is given a scanned name's move and its day, so only such a name is asked about, and never one that prints as nought.
+  const ask = serverIsTruth ? askYourDay(data, 'What moved your portfolio', moves.filter(({ money }) => Math.round(money) !== 0), (symbol) => {
+    const scanned = data.signals.find((signal) => signal.symbol === symbol && !signal.sample && Number.isFinite(signal.priceChange1d));
+    return scanned ? moveDayWords([scanned], now) : null;
+  }) : null;
 
   return (
     // An account's book comes with its prices, so nothing was waited for and no room is kept.
-    <MovedCard day={day} kept={serverIsTruth ? undefined : room} foot={footLines([`Prices: ${priceSources(read)}`, ...(converted ? rateCredit(own.fx!.asOf) : []), missing])}>
+    <MovedCard day={day} kept={serverIsTruth ? undefined : room} ask={ask} foot={footLines([`Prices: ${priceSources(read)}`, ...(converted ? rateCredit(own.fx!.asOf) : []), missing])}>
       <MoveBars rows={rows} label="What each holding added or took, in money" />
     </MovedCard>
   );
