@@ -407,6 +407,8 @@ violet, Practice amber, Learn teal. A tile's colour is its group, never a status
   or fell, and every figure keeps its sign: the tint says which way, never how far, and never buy or sell.
   `TickerRow picked` and `PlainRow picked`: the row whose view is open, tinted blue to the card's edges. One a
   list, at every width: on a phone the sheet opens at half height with the list still in view.
+  `PlainRow secondStrong`: the second line in ink and semibold, for the one row whose second line is the reader's
+  only warning ("Stop US$140: not checked"). Never red, which is a fall.
   `PayoffChart` (`src/components/ScreenKitShaded.tsx`, kit-charts-payoff-and-band-lyra-draw-7-v3.html, 25 Dec 2026):
   what a trade makes or loses at each price a share could end on. Give it the line's corners; it works out the
   break-even itself. Use it when the result depends on where a price ends, never for a price over time.

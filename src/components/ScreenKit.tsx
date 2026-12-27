@@ -188,6 +188,7 @@ export function PlainRow({
   tone = 'flat',
   progressTone = 'blue',
   second,
+  secondStrong = false,
   href,
   onClick,
   icon,
@@ -234,6 +235,8 @@ export function PlainRow({
   /** The bar's fill: blue, or amber for the one that stands out, as explore-supply-chain.html draws its tightest link. */
   progressTone?: 'blue' | 'accent';
   second?: string;
+  /** The second line in ink and semibold, as practice-account-orders-v3-c.html draws "Stop US$140: not checked": for the one line that warns. Never red, which is a fall. */
+  secondStrong?: boolean;
   /**
    * An icon tile before the name, coloured by its Explore group. The row is then the Account hub
    * render's: 52px high, a 36px tile and a 16px name.
@@ -292,13 +295,14 @@ export function PlainRow({
   const figure = `font-mono tabular-nums ${strong ? 'text-[16px] font-semibold leading-6' : 'text-sm'} ${strong && tone === 'flat' ? 'text-ink' : TONE[tone]}`;
   // With a note or a picture the value is its own column at the right, and the second line stays under the name.
   const column = Boolean(value) && (Boolean(valueNote) || Boolean(mark));
+  const under = second ? <SecondLine slot={slot} look={`mt-0.5 text-xs ${secondStrong ? 'font-semibold text-ink' : 'text-ink-3'}`}>{second}</SecondLine> : null;
   const text = (
     <>
       {column ? (
         <span data-value-column className={`flex justify-between gap-3 ${mark ? 'items-center' : 'items-baseline'}`}>
           <span className="min-w-0">
             <span className={`block break-words font-semibold text-ink ${big ? 'text-[16px] leading-6' : 'text-sm'}`}>{name}</span>
-            {second ? <SecondLine slot={slot} look="mt-0.5 text-xs text-ink-3">{second}</SecondLine> : null}
+            {under}
           </span>
           <span className="flex shrink-0 items-center gap-[10px]">
             {mark}
@@ -315,7 +319,7 @@ export function PlainRow({
             <span className={`min-w-0 break-words font-semibold text-ink ${big ? 'text-[16px] leading-6' : 'text-sm'}`}>{name}</span>
             {value ? <span className={`shrink-0 ${figure}`}>{value}</span> : null}
           </span>
-          {second ? <SecondLine slot={slot} look="mt-0.5 text-xs text-ink-3">{second}</SecondLine> : null}
+          {under}
         </>
       )}
       {progress !== undefined ? (

@@ -1,0 +1,12 @@
+{
+  "title": "Sell what your practice account holds",
+  "highlights": [
+    "The practice ticket has a switch: Buying or Selling.",
+    "Close the pretend shares you hold at the latest price, or wait for a price of your own.",
+    "A limit waits for a higher price, and a stop sells after a fall.",
+    "A stop-limit never sells below your limit, so it may not sell at all.",
+    "When a price jumps past your stop overnight, the order's own screen shows the gap and what it cost.",
+    "A stop that has ended says so, for as long as you still hold the shares."
+  ],
+  "bump": "minor"
+}

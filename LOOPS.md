@@ -911,16 +911,18 @@ next proposals
 What closes it: the human approval IS the loop's hinge - the bot never trades unapproved, and
 the flag feed is per-user. (Active development lane - see CHANGELOG for current state.)
 
-A limit buy waits first, and nothing watches it:
+A limit buy, or a sale of shares held (a limit, a stop or a stop-limit), waits first, and nothing watches it:
 
 ```text
-reader places a limit buy -> one `open` row in paper_orders, its most cost set aside
+reader places one -> one `open` row in paper_orders. A buy's most cost is set aside; a sale keeps nothing back
   |
   v
 reader opens the practice account -> settle: finished days' open, high and low, splits
   |
-  +--> price reached: one pretend buy under the order's id, dated the day it was reached -> `filled`
-  +--> 90 days over: `ended`, the cash is free again
+  +--> a buy's price reached: one pretend buy under the order's id, dated the day it was reached -> `filled`
+  +--> a sale's price reached: the shares held when it was placed are closed that day, with the order's id as the reason -> `filled`
+  +--> its shares were sold by hand: `cancelled`
+  +--> 90 days over: `ended`, a buy's cash is free again, and a stop stays in the list while its shares are held
   +--> a day or the splits could not be read: it waits as it was, and the page says "not checked"
 ```
 
@@ -928,7 +930,7 @@ The account's line is not kept anywhere. Each time the page opens, and after a t
 works it out again from the reader's own `paper_trades` and the shares' daily closes.
 
 What closes it: the reader opening the account. No job runs, so a fill is found on the next visit
-and is the same whenever it is found. Code: `src/lib/trading/practice-orders.ts`.
+and is the same whenever it is found. Code: `src/lib/trading/practice-orders.ts`, and `practice-sales.ts` for a sale.
 
 ## 10. The data-economics loop - the database watches its own weight
 
@@ -1273,7 +1275,7 @@ means no code reads it back. A pull request opened before this check is covered 
 | `interaction_events` | 8, 5 | read by the twin reflection; recently opened and searched tickers via `recentTickers` (no screen or answer calls it yet), pruned to 100 and 90 days by migration 111 |
 | `paper_accounts` | 9 |  |
 | `paper_equity_snapshots` | 9 |  |
-| `paper_orders` | 9 | a limit buy waits here and is read each time the practice account opens; a market line is a record beside its trade |
+| `paper_orders` | 9 | a limit buy or a sale waits here and is read each time the practice account opens; a market line is a record beside its trade |
 | `paper_positions` | 9 |  |
 | `paper_trades` | 9 |  |
 | `emerging_winner_outcomes` | 13 |  |
