@@ -6,6 +6,8 @@ import { DataMark } from '@/components/phone/DataLabel';
 import type { MarkedDay } from '@/components/radar/OpenedPrice';
 import { DEFAULT_DAY_ZONE, localDayIso, noYear } from '@/lib/local-day';
 import type { RowPrice } from '@/components/radar/useRowCloses';
+import { themeMark } from '@/components/themes/theme-icons';
+import type { EWTheme } from '@/lib/emerging-winner/types';
 import { STATE_WORD, type EvidenceSourceType, type Finding, type FindingState } from '@/lib/findings/types';
 
 export { STATE_WORD };
@@ -88,11 +90,11 @@ export function markedDay(finding: Finding): MarkedDay | undefined {
 
 /**
  * One finding in the feed, as explore-findings-v3.html draws it: a stock row with its price, the day's move and a
- * 30-day line, and what was found under it as tags, the status first. The whole row opens the finding, where the
- * chart, the evidence, the score and what could be wrong sit. A finding about no one company has no price, so it leads
+ * 30-day line, and what was found under it as tags, the status first and then the company's theme. The whole row
+ * opens the finding, where the chart, the evidence, the score and what could be wrong sit. A finding about no one company has no price, so it leads
  * with what was found. `spark` is its line, in room the feed keeps for it.
  */
-export function FindingCard({ finding, onOpen, sample = false, company, price, spark, picked = false }: { finding: Finding; onOpen: (id: string) => void; sample?: boolean; /** The company's name from today's scan. */ company?: string; price?: RowPrice; spark?: React.ReactNode; /** Open beside the list. */ picked?: boolean }) {
+export function FindingCard({ finding, onOpen, sample = false, company, theme, price, spark, picked = false }: { finding: Finding; onOpen: (id: string) => void; sample?: boolean; /** The company's name from today's scan. */ company?: string; /** The Lyra theme the company is in, marked after the status by that theme's icon. */ theme?: EWTheme; price?: RowPrice; spark?: React.ReactNode; /** Open beside the list. */ picked?: boolean }) {
   // Not in the drawing, whose findings are examples: a reader's own finding keeps its day, so an earlier one never reads as current.
   const day = sample || !finding.createdAt ? null : finding.replacedOn ? earlierWords(finding.createdAt, finding.replacedOn) : `Found ${findingDay(finding.createdAt)}`;
   const note =
@@ -104,7 +106,7 @@ export function FindingCard({ finding, onOpen, sample = false, company, price, s
     ) : null;
   if (finding.symbol) {
     const status = STATE_WORD[finding.state];
-    const reasons: Reason[] = [{ short: status, long: status, kind: stateKind(finding.state) }, foundWords(finding)];
+    const reasons: Reason[] = [{ short: status, long: status, kind: stateKind(finding.state) }, ...(theme ? [themeMark(theme)] : []), foundWords(finding)];
     return (
       <TickerRow
         symbol={finding.symbol}

@@ -15,7 +15,7 @@ import { Beside, OPENED_COLUMN, useBeside, useCursorBeside } from '@/components/
 import { LineRoom, LinedList } from '@/components/radar/LinedList';
 import { ClosesPrice } from '@/components/radar/OpenedPrice';
 import { useRowCloses, type RowCloses } from '@/components/radar/useRowCloses';
-import { themeIcon } from '@/components/themes/theme-icons';
+import { themeIcon, themeMark } from '@/components/themes/theme-icons';
 import { Info, FlaskConical, ArrowRight } from 'lucide-react';
 import type { EmergingWinnerResult, EWAbout, EWDomain, EWGate, EWTheme } from '@/lib/emerging-winner/types';
 import { championBacktest, championCautionLine } from '@/lib/models/champion';
@@ -465,7 +465,7 @@ function NameRow({ row: r, theme, demo, closes, values, range, picked, onOpen }:
     sub: priced ? (closes?.price.sub ?? HELD_OPEN) : undefined,
     subTone: priced ? (closes?.price.tone ?? ('flat' as const)) : undefined,
     spark: priced ? <LineRoom values={values} range={range} /> : undefined,
-    reasons: [...(theme ? [{ short: theme.label, long: `Theme: ${theme.name}`, icon: themeIcon(theme.slug) }] : []), ...(r.driver ? [r.driver] : [])],
+    reasons: [...(theme ? [themeMark(theme)] : []), ...(r.driver ? [r.driver] : [])],
     picked,
     note:
       !r.surfaced || demo ? (

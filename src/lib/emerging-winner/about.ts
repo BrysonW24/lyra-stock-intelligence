@@ -9,28 +9,35 @@ import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { getNode, getThemeCompanies } from '@/lib/world-radar';
 import type { EWAbout } from './types';
 
+/** The list a name is on: a run of the model takes its names from the exchanges' own lists, Today's scan from Lyra's. */
+export type NameList = 'run' | 'scan';
+const LISTED_BY: Record<NameList, { us: string; asx: string }> = {
+  run: { us: 'SEC ticker list', asx: 'FinanceDatabase' },
+  scan: { us: "Lyra's scan list", asx: "Lyra's scan list" },
+};
+
 /**
- * Where a name in a run is listed, with the list the nightly job took it from. A ticker with an ending is listed
- * outside the US; one from a market this page has no words for says nothing.
+ * Where a name is listed, with the list that says so. A ticker with an ending is listed outside the US; one from a
+ * market this page has no words for says nothing.
  */
-export function listedWords(symbol: string): string | null {
-  if (symbol.endsWith('.AX')) return 'Listed on the ASX (source: FinanceDatabase)';
-  return /\.[A-Z]+$/.test(symbol) ? null : 'Listed in the US (source: SEC ticker list)';
+export function listedWords(symbol: string, list: NameList = 'run'): string | null {
+  if (symbol.endsWith('.AX')) return `Listed on the ASX (source: ${LISTED_BY[list].asx})`;
+  return /\.[A-Z]+$/.test(symbol) ? null : `Listed in the US (source: ${LISTED_BY[list].us})`;
 }
 
 /** A few words from the theme research, or the link of the supply chain it sits on, as a theme's own list has it. */
-export function researchAbout(symbol: string): EWAbout | null {
+export function researchAbout(symbol: string, list: NameList = 'run'): EWAbout | null {
   const company = getThemeCompanies().find((each) => each.symbol === symbol);
   const text = company && (company.whatItDoes ?? (company.nodes[0] ? getNode(company.nodes[0])?.name : undefined));
-  return text ? { text, listed: listedWords(symbol), source: `From Lyra's research, ${RESEARCH_AS_OF}` } : null;
+  return text ? { text, listed: listedWords(symbol, list), source: `From Lyra's research, ${RESEARCH_AS_OF}` } : null;
 }
 
 /** 'unread' is a stored sentence that could not be read just now, with no words of Lyra's own to show for it. */
-export async function readAbout(symbol: string): Promise<EWAbout | 'unread' | null> {
-  const research = researchAbout(symbol);
+export async function readAbout(symbol: string, list: NameList = 'run'): Promise<EWAbout | 'unread' | null> {
+  const research = researchAbout(symbol, list);
   const db = await createSupabaseServerClient();
   if (!db) return research;
   const { facts, unread } = await readCompanyFacts(db, symbol);
-  if (facts.does) return { text: facts.does.text, listed: listedWords(symbol), source: doesSourceWords(facts.does), href: facts.does.sourceUrl };
+  if (facts.does) return { text: facts.does.text, listed: listedWords(symbol, list), source: doesSourceWords(facts.does), href: facts.does.sourceUrl };
   return research ?? (unread ? 'unread' : null);
 }

@@ -213,6 +213,61 @@ describe('a 30-day line on every row', () => {
   });
 });
 
+describe('the theme and the company', () => {
+  const themes = { NWRX: { slug: 'robotics-automation', name: 'Robotics and Automation', label: 'Robotics' } };
+  const about = { text: 'Makes robots that move goods.', listed: "Listed in the US (source: Lyra's scan list)", source: 'Written from its annual report for the year to 31 Dec 2025', href: 'https://www.sec.gov/report' };
+  const answers = (body: unknown, status = 200) => {
+    const asked = vi.fn(async (_url: string) => new Response(JSON.stringify(body), { status }));
+    vi.stubGlobal('fetch', asked);
+    return () => asked.mock.calls.map(([url]) => url).filter((url) => url.startsWith('/api/company-about'));
+  };
+
+  it("marks a name's theme before its reasons, by that theme's icon, and leaves a name in none as it was", () => {
+    draw({ themes });
+    expect(reasonsOf('NWRX')).toEqual(['Robotics', 'Selling has eased, RSI 44', 'Volume 1.6x usual']);
+    expect(rowOf('NWRX').querySelector('[data-reasons] svg.lucide-bot')).not.toBeNull();
+    expect(within(rowOf('NWRX')).getByText('Theme: Robotics and Automation')).toBeTruthy();
+    expect(reasonsOf('KSLX')).toEqual(['Momentum turning up']);
+  });
+
+  it('says what an opened name does, where it is listed and its theme, under the price, and asks for that name alone', async () => {
+    const asked = answers({ about });
+    draw({ themes });
+    expect(asked()).toEqual([]);
+    fireEvent.click(rowOf('NWRX').querySelector('button')!);
+    const card = screen.getByRole('region', { name: 'What it does' });
+    expect(within(card).getByText('Reading what it does')).toBeTruthy();
+    expect(await within(card.parentElement!).findByText('Makes robots that move goods.')).toBeTruthy();
+    expect(screen.getByRole('link', { name: about.source }).getAttribute('href')).toBe(about.href);
+    expect(screen.getByText('Robotics and Automation').closest('a')!.getAttribute('href')).toBe('/themes/robotics-automation');
+    expect(asked()).toEqual(['/api/company-about?name=NWRX']);
+    const place = screen.getByRole('region', { name: 'What it does' });
+    expect(screen.getByRole('region', { name: 'Price' }).compareDocumentPosition(place) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(place.compareDocumentPosition(screen.getByRole('region', { name: 'Why it scored' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('has no card for a name with no stored words, and says so when they could not be read', async () => {
+    answers({ about: null });
+    draw();
+    fireEvent.click(rowOf('NWRX').querySelector('button')!);
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'What it does' })).toBeNull());
+    cleanup();
+    window.history.replaceState(null, '', '/radar');
+    answers({}, 503);
+    draw();
+    fireEvent.click(rowOf('NWRX').querySelector('button')!);
+    expect(await screen.findByText('Data unavailable just now.')).toBeTruthy();
+  });
+
+  it('asks for no words for a made-up example', () => {
+    const asked = answers({ about });
+    draw({ signals: [...SIGNALS, daily('XMPL', 95, 'strong_setup', { sample: true })], solo: true });
+    fireEvent.click(rowOf('XMPL').querySelector('button')!);
+    expect(asked()).toEqual([]);
+    expect(screen.queryByRole('region', { name: 'What it does' })).toBeNull();
+  });
+});
+
 describe('the price on an opened name', () => {
   it('leads with the price and the move with its day, over a month of daily closes with three days along the foot', async () => {
     draw();

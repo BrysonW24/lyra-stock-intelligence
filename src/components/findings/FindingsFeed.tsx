@@ -20,6 +20,7 @@ import { FEED_SECTION_LABELS, type DrawerStackItem, type FeedSection, type Findi
 import { openInAddress, parseStack } from '@/lib/findings/stack';
 import { priceText, type TickerPageMode } from '@/lib/ticker-screen';
 import type { ScanLines } from '@/lib/watch-lines';
+import type { EWTheme } from '@/lib/emerging-winner/types';
 import type { SignalRow } from '@/types/scanner';
 import { FindingCard } from './FindingCard';
 import { InvestigationDrawerStack } from './InvestigationDrawerStack';
@@ -75,13 +76,15 @@ function examplePrice(symbol: string): RowPrice | undefined {
   return { value: figure.value, sub: move?.figure, tone: move?.tone === 'up' || move?.tone === 'down' ? move.tone : 'flat' };
 }
 
-export function FindingsFeed({ findings, book, statusesUnavailable = false, signals = NO_SIGNALS, mode = 'supabase', lines }: {
+export function FindingsFeed({ findings, book, statusesUnavailable = false, signals = NO_SIGNALS, themes = {}, mode = 'supabase', lines }: {
   findings?: Finding[];
   book?: BriefingBook;
   /** Saved statuses could not be read, so dismissed findings may be back. */
   statusesUnavailable?: boolean;
   /** Today's scan rows for the names in the findings: where a row's price and move come from. A name with none shows its last close. */
   signals?: SignalRow[];
+  /** The Lyra theme of each name that is in one. */
+  themes?: Record<string, EWTheme>;
   mode?: TickerPageMode;
   /** Each name's last 30 days of closes, still being read when the page is drawn. */
   lines?: Promise<ScanLines>;
@@ -211,6 +214,7 @@ export function FindingsFeed({ findings, book, statusesUnavailable = false, sign
                     onOpen={openFinding}
                     sample={!isLive}
                     company={f.symbol ? bySymbol.get(f.symbol)?.companyName : undefined}
+                    theme={f.symbol ? themes[f.symbol] : undefined}
                     price={priceFor(f.symbol)}
                     picked={beside && f.id === activeFinding?.id}
                     spark={f.symbol ? <LineRoom values={drawn.get(f.symbol)} range={range} /> : undefined}

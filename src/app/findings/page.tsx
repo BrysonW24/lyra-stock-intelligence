@@ -5,6 +5,7 @@ import { AppShell } from '@/components/AppShell';
 import { DataUnavailable } from '@/components/DataUnavailable';
 import { FindingsFeed } from '@/components/findings/FindingsFeed';
 import { getDashboardData } from '@/lib/data';
+import { themesOf } from '@/lib/emerging-winner/themes';
 import { getLiveFindings } from '@/lib/findings/server';
 import { readScanLines } from '@/lib/watch-lines';
 
@@ -32,6 +33,7 @@ export default async function FindingsPage() {
               findings={live.findings}
               statusesUnavailable={live.statusesUnavailable}
               signals={signals}
+              themes={themesOf([...named])}
               mode={data.mode}
               lines={signals.length ? readScanLines({ ...data, signals }) : undefined}
             />

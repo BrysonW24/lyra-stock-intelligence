@@ -6,7 +6,7 @@ vi.mock('@/lib/supabase/server', () => ({ createSupabaseServerClient: db.client 
 vi.mock('@/lib/ingestion/company-facts', async (original) => ({ ...(await original<object>()), readCompanyFacts: db.facts }));
 
 import { listedWords, readAbout, researchAbout } from '@/lib/emerging-winner/about';
-import { themedNames, themeOfName } from '@/lib/emerging-winner/themes';
+import { themedNames, themeOfName, themesOf } from '@/lib/emerging-winner/themes';
 
 const does = { text: 'Makes robots that move goods.', yearEnded: '2025-12-31', filed: '2026-02-12', sourceUrl: 'https://www.sec.gov/Archives/edgar/data/1/report.htm', readAt: '2026-12-21T04:00:00Z' };
 
@@ -50,7 +50,17 @@ it('says where a name is listed by its ticker, and nothing for a market it has n
   ]);
 });
 
+it('names Lyra\'s own scan list as the source for a name on Today\'s scan', async () => {
+  expect(['NVDA', 'XRO.AX', '5801.T'].map((symbol) => listedWords(symbol, 'scan'))).toEqual(["Listed in the US (source: Lyra's scan list)", "Listed on the ASX (source: Lyra's scan list)", null]);
+  expect(await readAbout('LUNR', 'scan')).toMatchObject({ text: 'In-space services', listed: "Listed in the US (source: Lyra's scan list)" });
+});
+
 describe('the theme a name is in', () => {
+  it('is given for each name a list asks about, and for no other', () => {
+    expect(themesOf(['OKLO', 'ZZZZ', undefined])).toEqual({ OKLO: themeOfName('OKLO')!.theme });
+    expect(themesOf([])).toEqual({});
+  });
+
   it('is the one the research files it under, named as Themes names it', () => {
     expect(themeOfName('OKLO')).toEqual({ company: 'Oklo', theme: { slug: 'nuclear-uranium', name: 'Nuclear and Uranium', label: 'Nuclear' } });
     expect(themeOfName('ZZZZ')).toBeUndefined();

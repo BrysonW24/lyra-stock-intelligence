@@ -22,6 +22,18 @@ export function themedNames(): ThemedNames {
   };
 }
 
+/** The theme of each name asked for that is in one, for a list that marks its rows. The rest have no entry. */
+export function themesOf(symbols: ReadonlyArray<string | undefined>): Record<string, EWTheme> {
+  const wanted = new Set(symbols);
+  const themes = new Map(getThemes().map((theme) => [theme.slug, themeOf(theme)]));
+  return Object.fromEntries(
+    getThemeCompanies().flatMap(({ symbol, theme }) => {
+      const its = themes.get(theme);
+      return wanted.has(symbol) && its ? [[symbol, its]] : [];
+    }),
+  );
+}
+
 /** The theme one name is in, for a name opened on its own page. */
 export function themeOfName(symbol: string): { theme: EWTheme; company: string } | undefined {
   const company = getThemeCompanies().find((each) => each.symbol === symbol);
