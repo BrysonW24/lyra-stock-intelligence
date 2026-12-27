@@ -71,8 +71,6 @@ function serve(row: (typeof STORED)[number]) {
   return patches;
 }
 
-const CHOICES = ['On', 'Quiet hours', 'Muted'] as const;
-const pressedChoice = () => CHOICES.filter((label) => screen.queryByRole('button', { name: label })?.getAttribute('aria-pressed') === 'true');
 /** Notifications has one switch: on for On and Quiet hours, off for Muted and for a reader who never chose, each in its own words. */
 const OFF_SAYS = { Muted: 'Muted until you turn them on', never: 'Levels you set still arrive' } as const;
 
