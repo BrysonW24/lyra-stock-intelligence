@@ -557,6 +557,11 @@ violet, Practice amber, Learn teal. A tile's colour is its group, never a status
   are the same lightness, so colour alone would not mark it as a link (WCAG 1.4.1).
 - A class passed to `Action` that fights the kit's own (`px-3` against its `px-[16px]`) has no
   dependable winner in the stylesheet. Leave padding and size to the kit.
+- A name on the connections map (`findings/NameMap.tsx`) is a tag drawn in the map: the tag's round shape at 12px
+  semibold, in its kind's colour (`nodeTag` in `findings/graph.ts`): company blue, theme violet, bottleneck teal, and
+  plain with a ring for the rest. Amber stays a caution and green stays good, so no kind takes either. The chosen name has
+  a 2px blue ring, and a tag never lets a line show through. `KindDot` is the same colour as a dot, for the key under the
+  map and the start of a link's row. The tap area is the name's whole cell, 44px or more.
 - Not built yet: the bottom bar, option card, step progress and Lyra's answer bubble are drawn in
   the mockup `kit.html` and have no component.
 
