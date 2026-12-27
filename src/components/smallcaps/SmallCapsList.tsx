@@ -16,7 +16,7 @@ import { useSmallCapCloses, useSp500 } from '@/components/smallcaps/useSmallCapC
 import { withWeekday } from '@/lib/local-day';
 import type { IndexSeries } from '@/lib/portfolio-frame';
 import { PRICE_RANGES, type PriceRange } from '@/lib/price-range';
-import { RESEARCH_AS_OF } from '@/lib/research-as-of';
+import { RESEARCH_AS_OF, RESEARCH_MONTH } from '@/lib/research-as-of';
 import type { SmallCapRow, SmallCapTheme } from '@/lib/small-caps-view';
 import { formatMove, moveSide } from '@/lib/updates/flat-band';
 
@@ -140,6 +140,13 @@ function ThemeCard({ label, symbols, closes, day, index }: { label: string; symb
                   ...(theirs === null ? [] : [{ name: 'S&P 500', value: formatMove(theirs), slot: 'index' as const }]),
                 ]}
               />
+              {/* A line from before the names were chosen is not a record of the choice. */}
+              {line.dates[0]!.slice(0, 7) < RESEARCH_MONTH ? (
+                <div data-known-already className="text-xs text-ink-3">
+                  <p>This research was written in {RESEARCH_AS_OF}.</p>
+                  <p>The line before then was already known.</p>
+                </div>
+              ) : null}
             </>
           ) : (
             <p className="flex h-[136px] items-center text-sub text-ink-2">Too few of these names have closes this far back.</p>

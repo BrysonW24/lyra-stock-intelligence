@@ -7,6 +7,7 @@ import { getDashboardData } from '@/lib/data';
 import { demoDashboardData } from '@/lib/demo-data';
 
 vi.mock('@/lib/data', () => ({ getDashboardData: vi.fn() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ back: () => {}, push: () => {} }), notFound: () => undefined }));
 vi.mock('@/lib/retired-symbols', () => ({ isRetired: async () => false }));
 vi.mock('@/lib/investor-filings', async (original) => ({ ...(await original<object>()), getFundMovesRead: async () => ({ moves: [], status: 'read' }) }));
 vi.mock('@/components/tickers/read-new', async (original) => ({ ...(await original<object>()), readNew: async () => [] }));

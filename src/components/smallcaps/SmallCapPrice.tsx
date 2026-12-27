@@ -29,12 +29,14 @@ export function SmallCapPrice({ symbol, stored }: { symbol: string; stored?: Sto
     const percent = before ? (last.value / before.value - 1) * 100 : null;
     const month = pointsWithin(points, 30).map((point) => point.value);
     const money = (value: number) => formatSharePrice(value, closes.series.currency);
+    // A change that prints as nought has no sign, as its percent has none.
+    const sign = change === null || money(Math.abs(change)) === money(0) ? '' : change < 0 ? '-' : '+';
     return (
       <PriceBox source="Daily closes: Yahoo Finance">
         <HeadlineFigure
           label="Last close"
           value={money(last.value)}
-          lines={change === null || percent === null ? [] : [{ figure: `${change < 0 ? '-' : '+'}${money(Math.abs(change))} (${formatMove(percent)})`, tone: moveSide(percent) }]}
+          lines={change === null || percent === null ? [] : [{ figure: `${sign}${money(Math.abs(change))} (${formatMove(percent)})`, tone: moveSide(percent) }]}
           note={`${withWeekday(last.date)}${month.length > 1 ? ' · 30-day line' : ''}`}
         />
         <Spark card values={month} />

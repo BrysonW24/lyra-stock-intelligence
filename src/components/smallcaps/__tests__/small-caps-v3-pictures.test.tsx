@@ -231,6 +231,12 @@ describe('one theme', () => {
     expect(document.querySelector('[data-wash]')).toBeNull();
     fireEvent.click(card.getByRole('radio', { name: '1Y' }));
     expect(card.getByRole('img', { name: /over a year: \+3\.0%/ })).toBeTruthy();
+    // A year reaches back before the names were chosen, and the card says so. A month does not.
+    expect(card.getByText('This research was written in June 2026.')).toBeTruthy();
+    expect(card.getByText('The line before then was already known.')).toBeTruthy();
+    fireEvent.click(card.getByRole('radio', { name: '1M' }));
+    expect(card.queryByText('The line before then was already known.')).toBeNull();
+    fireEvent.click(card.getByRole('radio', { name: '1Y' }));
     expect(card.queryByRole('radio', { name: '3M' })).toBeNull();
   });
 
@@ -274,6 +280,11 @@ describe('the price of an opened name', () => {
     expect(document.querySelector('[data-line="up"]')).toBeTruthy();
     expect(page).toContain('Daily closes: Yahoo Finance');
     expect(page).toContain('can be hard to sell');
+  });
+
+  it('gives a day with no change no sign', async () => {
+    read.closes = { AAA: moved(0) };
+    expect(await open()).toContain('Last closeUS$100.00US$0.00 (0.0%)Thu 24 Dec');
   });
 
   it('is the stored close, with no move and no line, when the closes are not read or are older', async () => {
