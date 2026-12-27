@@ -136,7 +136,9 @@ function PriceCard({ name, price, line, named = false }: { name: string; price: 
   const [before, last] = (line?.closes ?? []).slice(-2);
   const moved = before !== undefined && last === price.price ? last - before : null;
   const pct = price.dayPct === null ? null : formatSignedPercent(price.dayPct);
-  const change = pct === null ? undefined : `${moved === null ? pct : `${moved > 0 ? '+' : ''}${formatSharePrice(moved, 'USD')} (${pct})`} since the close before`;
+  // Under a cent the money prints as nought beside a percent that is not, so the percent stands alone.
+  const money = moved === null ? '' : formatSharePrice(moved, 'USD');
+  const change = pct === null ? undefined : `${/[1-9]/.test(money) ? `${moved! > 0 ? '+' : ''}${money} (${pct})` : pct} since the close before`;
   return (
     <section aria-label={`${name} price`} className="terminal-panel rounded-panel p-[16px]">
       <HeadlineFigure

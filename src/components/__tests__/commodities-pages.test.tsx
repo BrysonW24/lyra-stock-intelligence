@@ -21,7 +21,7 @@ vi.mock('@/lib/world/commodity-lines', () => ({ readCommodityLines: vi.fn() }));
 vi.mock('@/lib/world/monthly-prices', () => ({ readMonthlyPrices: vi.fn() }));
 vi.mock('@/components/AppShell', () => ({ AppShell: ({ children }: { children: ReactNode }) => <>{children}</> }));
 
-import CommoditiesPage from '@/app/commodities/page';
+import CommoditiesPage from '@/app/commodities/(list)/page';
 import CommodityPage from '@/app/commodities/[slug]/page';
 import { getDashboardData } from '@/lib/data';
 import { demoDashboardData } from '@/lib/demo-data';
@@ -202,6 +202,18 @@ describe('/commodities/[slug]', () => {
     expect(periods.map((radio) => [radio.textContent, radio.getAttribute('aria-checked')])).toEqual([['1M', 'false'], ['Max', 'true']]);
     expect(screen.getByRole('img', { name: 'Gold, from US$4,424 on Sat 14 Nov to US$4,545 on Wed 23 Dec' })).toBeTruthy();
   });
+
+  it.each([[3.125, 3.129, 0.128, '+0.1% since the close before'], [3.125, 3.121, -0.128, '-0.1% since the close before']])(
+    'gives the percent alone when the money moved from %d to %d is under a cent',
+    async (before, last, dayPct, words) => {
+      const price = { ...GOLD, price: last, dayPct };
+      const line = { ...GOLD_LINE, closes: [...GOLD_LINE.closes.slice(0, -2), before, last] };
+      serve(visitor([]), { status: 'ok', prices: { Gold: price } }, { status: 'none' }, { Gold: line });
+      render(await open('gold'));
+      expect(screen.getByText(words)).toBeTruthy();
+      expect(document.body.textContent).not.toContain('US$0.00');
+    },
+  );
 
   it('says so when the scan could not be read, and when the price read failed', async () => {
     serve(visitor([], { unavailable: true }), { status: 'ok', prices: {} });

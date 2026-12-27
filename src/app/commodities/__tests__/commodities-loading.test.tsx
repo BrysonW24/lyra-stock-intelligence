@@ -5,11 +5,17 @@
  */
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import CommoditiesLoading from '@/app/commodities/loading';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import CommoditiesLoading from '@/app/commodities/(list)/loading';
 
 afterEach(cleanup);
 
 describe('Commodities while it loads', () => {
+  it('is the list\'s alone: a loading frame beside [slug] would open copper under the list\'s name', () => {
+    expect(existsSync(join(process.cwd(), 'src/app/commodities/loading.tsx'))).toBe(false);
+  });
+
   it('names the page and says it is loading, once', () => {
     render(<CommoditiesLoading />);
     expect(screen.getByRole('heading', { name: 'Commodities' })).toBeTruthy();
