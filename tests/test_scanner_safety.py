@@ -384,3 +384,24 @@ def test_a_setup_alert_carries_its_days_move_and_whether_the_day_had_closed(monk
     assert {key: decision.payload[key] for key in figures} == figures
     assert decision.payload["close"] == signal.raw_payload["close"]
     assert not figures.keys() & signal.raw_payload.keys()
+    assert decision.payload["price_source"] == "test"  # the feed on its candles
+
+
+def test_an_account_alert_carries_the_feed_its_prices_came_from(monkeypatch) -> None:
+    """The message credits a feed by name, so the name must be the one that served this reading."""
+    sent: list[dict] = []
+
+    def dispatch(_settings, **event) -> DispatchResult:
+        sent.append(event)
+        return DispatchResult(attempted=True, ok=True, delivered=True)
+
+    class Other(_Provider):
+        def fetch_ohlcv(self, *args):
+            return [replace(candle, source="another-feed") for candle in super().fetch_ohlcv(*args)]
+
+    for provider in (_Provider(), Other()):
+        _run(monkeypatch, _repo(user_ids=[FRIEND], positions=[_losing_position(FRIEND)]), provider, _dispatching_settings(), dispatch)
+
+    assert {event["user_id"] for event in sent} == {FRIEND}
+    feeds = [event["payload"]["price_source"] for event in sent]
+    assert set(feeds) == {"test", "another-feed"} and feeds == sorted(feeds, reverse=True)

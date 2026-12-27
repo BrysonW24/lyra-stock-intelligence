@@ -6,7 +6,7 @@
  * A copy with no database (Solo, or no keys) has a null client: it gets the board, the news and the
  * filings, and nothing else.
  */
-import { storedIpoStatus } from '@/lib/ipos';
+import { hasListingDay, storedIpoStatus, type IpoStatus } from '@/lib/ipos';
 import { SYDNEY } from '@/lib/notifications/briefing-mode';
 import { MESSAGE_NEWS_NAMES, storedForMessages } from '@/lib/news/message-news';
 import type { LiveFiling } from '@/lib/sec/filings-live';
@@ -92,9 +92,48 @@ export async function recentScan(client: SupabaseLike, ms: number): Promise<{ sc
   return { scans, prior };
 }
 
+/** Where the scan's prices come from, as stored with them. */
+export async function priceSourceOf(client: SupabaseLike): Promise<string | null> {
+  const [bar] = await rows<{ source: string | null }>(client.from('stock_candles').select('source').eq('timeframe', '1h').order('candle_time', { ascending: false }).limit(1));
+  return bar?.source ?? null;
+}
+
 export const scanInputs = (client: SupabaseLike, ms: number) => recentScan(client, ms).catch(() => ({ scans: [] as Scan[], prior: [] as Scan[] }));
 
 type Reporting = { symbol: string | null; ticker: string | null; event_date: string | null; source_name: string | null };
+
+/** One row of the listings calendar, as the morning read tells it. */
+export interface Listing {
+  symbol: string | null;
+  name: string;
+  date: string;
+  offerPrice: number;
+  offerPriceHigh?: number;
+}
+export interface Listings {
+  /** Those with a day ahead, soonest first, however far off. Null when the calendar could not be read. */
+  due: Listing[] | null;
+  /** The newest that the calendar says listed. */
+  last: Listing | null;
+}
+
+/** The calendar read for the message that says when nothing is due, so it asks for every day ahead and not only the next two weeks. */
+export async function listingInputs(client: SupabaseLike | null, ms: number): Promise<Listings> {
+  type Row = { symbol: string | null; company_name: string | null; ipo_date: string | null; status: string | null; provider_status: string | null; offer_price: number | string | null; offer_price_high: number | string | null };
+  const columns = 'symbol,company_name,ipo_date,status,provider_status,offer_price,offer_price_high';
+  const today = sydneyDate(ms);
+  const [ahead, past] = await Promise.all([
+    listed<Row>(client, (db) => db.from('ipos').select(columns).gte('ipo_date', today).order('ipo_date', { ascending: true }).limit(200)),
+    listed<Row>(client, (db) => db.from('ipos').select(columns).eq('status', 'recent').lt('ipo_date', today).order('ipo_date', { ascending: false }).limit(50)),
+  ]);
+  const told = (found: Row[], wanted: (status: IpoStatus | null) => boolean) =>
+    found.flatMap((r): Listing[] => {
+      if (!r.company_name || !r.ipo_date || !wanted(storedIpoStatus(r))) return [];
+      const high = Number(r.offer_price_high);
+      return [{ symbol: r.symbol, name: r.company_name, date: r.ipo_date.slice(0, 10), offerPrice: Number(r.offer_price) || 0, ...(high > 0 ? { offerPriceHigh: high } : {}) }];
+    });
+  return { due: ahead.unread ? null : told(ahead.list, hasListingDay), last: told(past.list, (status) => status === 'recent')[0] ?? null };
+}
 
 /** The companies' names and when they report: every one of them, or none and said to be unread. */
 export async function companyInputs(client: SupabaseLike | null, ms: number): Promise<Required<Pick<Inputs, 'companies' | 'earnings' | 'earningsUnread'>>> {

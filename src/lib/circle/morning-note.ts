@@ -16,6 +16,8 @@ import { escapeHtml as esc, visibleText } from '@/lib/notifications/telegram-tem
 import { SYDNEY } from '@/lib/notifications/briefing-mode';
 import { SCORE_FROM_HOURLY } from '@/lib/score-words';
 import { tradeCurrency } from '@/lib/symbols';
+import { offerPriceLabel } from '@/lib/ipos';
+import { feedName } from '@/lib/market/feed-name';
 import { shortName } from '@/lib/market/cap-movers';
 import { dayChangeSince, type InstrumentMove, type MoveFlag, type TechPulse, type WorldSnapshot } from '@/lib/world/compute';
 import type { WorldRegion } from '@/lib/world/instruments';
@@ -23,8 +25,10 @@ import { fiveSessionsTo, pulseDays, pulseMoves } from '@/lib/world/pulse-days';
 import { formatChange as signedChange, formatLevel, byTime, flagWords, regionParts, sessionLabel as withComma, unfinishedWords } from '@/lib/world/text';
 import { addDays, articles, companyReports, day, dollars, finite, https, inPast, link, nameDays, stamp, valid, type CalendarItem, type Inputs, type NameDay } from './briefing-edition';
 import { bellRung, forReader } from './daily-read';
+import { setupKey, type LastThree } from './last-three';
 import { pulse, pulseSentence } from './pulse';
 import { usSession, type CapMove } from './pulse-inputs';
+import type { Listing, Listings } from './read-sources';
 
 /** The most a reader sees in one message. Telegram refuses one over 4,096, and the heading needs room for "2 of 2". */
 export const NOTE_CHARS = 3_800;
@@ -34,6 +38,16 @@ export interface MorningInputs extends Inputs {
   prices?: ReadonlyMap<string, InstrumentMove>;
   /** The Australian figures. */
   economy?: readonly EconomyIndicator[];
+  /** The US listings with a day ahead, and the newest that listed. Missing counts as not read. */
+  listings?: Listings;
+  /** How the setups an earlier read named have done. Null when there is nothing to measure yet. */
+  lastThree?: LastThree | null;
+}
+
+/** One button under a message, and the page it opens. */
+export interface Button {
+  text: string;
+  url: string;
 }
 
 export interface MorningNote {
@@ -42,6 +56,8 @@ export interface MorningNote {
   messages: string[];
   /** What each message shows, so that a later read does not show it again. */
   keys: string[][];
+  /** The rows of buttons each message carries. */
+  buttons: Button[][][];
 }
 
 export interface Section {
@@ -51,17 +67,25 @@ export interface Section {
   keys?: string[];
   /** Said once at the end of the message the section is in. Already HTML. */
   foot?: string;
+  /** Rows of buttons for the message the section is in. */
+  buttons?: Button[][];
 }
 
 const TITLE = 'Lyra morning read';
-const FOOTER = '<i>Research, not financial advice.</i>';
+/** "Market prices", because an IPO's offer price is from the listings calendar. */
+const footer = (feed: string | null) => `<i>${feed ? `Market prices: ${feed}. ` : ''}Research, not financial advice.</i>`;
+/**
+ * Whose prices a read prints. The board's and the reader's own are read from Yahoo Finance (market/chart-address.ts), and
+ * the scan's from the feed stored with them. Null when the read has no price, or the scan's feed is not one Lyra can name.
+ */
+export const pricesFrom = (input: Inputs, prices: MorningInputs['prices']): string | null =>
+  input.scans.length ? feedName(input.priceSource) : input.world || prices?.size ? feedName('yfinance') : null;
 /** "+0.6%". A move that rounds to nothing has no sign. */
 export const formatChange = (...move: Parameters<typeof signedChange>) => signedChange(...move).replace(/^[+-](?=0\.0+(%| pts)$)/, '');
 /** 'Fri 18 Dec', as the drawing writes a day. */
 export const dayLabel = (session: string | null) => withComma(session).replace(',', '');
-export const arrow = (n: number | null) => (n === null || Math.abs(n) < 0.05 ? '➖' : n > 0 ? '🔺' : '🔻');
-/** The same three in this read: a dot in the colour of the move, which a red triangle on a rise is not. */
-const mark = (n: number | null) => (n === null || Math.abs(n) < 0.05 ? '➖' : n > 0 ? '🟢' : '🔴');
+/** A dot in the colour of the move: a red triangle on a rise is not. */
+export const mark = (n: number | null) => (n === null || Math.abs(n) < 0.05 ? '➖' : n > 0 ? '🟢' : '🔴');
 /** "Arista, Nebius, Broadcom and 2 others". */
 const some = (names: string[], most: number) => {
   const left = names.length - most;
@@ -198,7 +222,14 @@ function worthKnowing(world: WorldSnapshot, allowed: (symbol: string) => boolean
     if (!flag) continue;
     // A coin with no bar for the day before moved over more than one day, and says which.
     const since = dayChangeSince(move);
-    const words = flag === 'week_selloff' || flag === 'week_rally' ? `over five sessions to ${dayLabel(move.session)}` : flag === 'sharp_drop' || flag === 'sharp_rise' ? (since ? `from ${span(since, move.session)}` : `on ${dayLabel(move.session)}`) : flagWords(move, flag);
+    // A coin's day ends at midnight UTC, after this read goes out, so its move is the one so far.
+    const going = Boolean(move.movingAt);
+    const words =
+      flag === 'week_selloff' || flag === 'week_rally'
+        ? `over five sessions to ${dayLabel(move.session)}${going ? ', so far' : ''}`
+        : flag === 'sharp_drop' || flag === 'sharp_rise'
+          ? `${going ? 'so far ' : ''}${since ? `from ${span(since, move.session)}` : `on ${dayLabel(move.session)}`}`
+          : flagWords(move, flag);
     const key = `${flag}/${words}`;
     facts.set(key, { flag, moves: [...(facts.get(key)?.moves ?? []), move] });
   }
@@ -212,7 +243,8 @@ function worthKnowing(world: WorldSnapshot, allowed: (symbol: string) => boolean
       const fact = words.charAt(0).toUpperCase() + words.slice(1);
       if (flag === 'stress') return `${esc(fact)}: ${some(moves.map((m) => `${called(m)} ${level(m)}, ${esc(dayLabel(m.session))}`), 4)}.`;
       if (flag === 'bear_market' || flag === 'correction') {
-        const days = moves.slice(0, 4).map((m) => m.session).sort();
+        // Every name it counts, those behind "and 1 other" too.
+        const days = moves.map((m) => m.session).sort();
         return `${esc(moves.length > 1 ? fact.replace(/\bits\b(.*)high$/, 'their$1highs') : fact)}, ${esc(span(days[0]!, days.at(-1)!))}: ${some(moves.map(called), 4)}.`;
       }
       const rose = flag === 'week_rally' || flag === 'sharp_rise';
@@ -240,19 +272,17 @@ function macro(world: WorldSnapshot, ms: number): Section | null {
 
 export const TECH: Record<Exclude<TechPulse['level'], 'unknown'>, [string, string]> = {
   selloff: ['⚠️', 'selling off'],
-  weak: ['🔻', 'weak'],
+  weak: ['🔴', 'weak'],
   steady: ['➖', 'steady'],
-  firm: ['🔺', 'firm'],
-  rally: ['🔺', 'rallying'],
+  firm: ['🟢', 'firm'],
+  rally: ['🟢', 'rallying'],
 };
-
-const PULSE_MARK: Record<keyof typeof TECH, string> = { selloff: '⚠️', weak: '🔴', steady: '➖', firm: '🟢', rally: '🟢' };
 
 /** The Tech pulse part of the morning note. Exported so its words can be checked on their own. */
 export function tech(world: WorldSnapshot, allowed: (symbol: string) => boolean): Section | null {
   const read = world.techPulse;
   if (!read?.level || read.level === 'unknown') return null;
-  const [, word] = TECH[read.level];
+  const [emoji, word] = TECH[read.level];
   // The day, or days, the five sessions end on, from the names the pulse counts. Where those days differ, each
   // fall and gain says its own; on one day they take the sentence's.
   const counted = pulseMoves(world);
@@ -262,7 +292,7 @@ export function tech(world: WorldSnapshot, allowed: (symbol: string) => boolean)
   const falls = week(read.worst, false);
   const gains = week(read.best, true);
   return {
-    head: `${PULSE_MARK[read.level]} ${bold(`Tech pulse: ${word}`)}`,
+    head: `${emoji} ${bold(`Tech pulse: ${word}`)}`,
     lines: [
       `${read.down5d} of ${read.count} tech names and gauges are down over ${over} (average ${formatChange(read.avg5d)}).`,
       falls && `🔴 Biggest falls: ${falls}`,
@@ -445,10 +475,10 @@ function economy(indicators: readonly EconomyIndicator[] | undefined): Section |
 }
 
 /** The sections in messages. A break falls between two sections, and inside one only when it is longer than a message by itself. */
-function pack(parts: Section[][], intro: string): Array<Section[]> {
+function pack(parts: Section[][], intro: string, foot: string): Array<Section[]> {
   const size = (sections: Section[]) => visibleText([...sections.map(render), ...feet(sections)].join('\n\n')).length;
   // The heading, the opening words, the line about the scores and the footer, whichever message they land in.
-  const room = NOTE_CHARS - visibleText(intro).length - FOOTER.length - SCORE_FROM_HOURLY.length - 62;
+  const room = NOTE_CHARS - visibleText(intro).length - foot.length - SCORE_FROM_HOURLY.length - 62;
   const all = parts.flat();
   if (size(all) <= room) return [all];
   return parts.flatMap((sections) => {
@@ -473,10 +503,10 @@ function split(section: Section, room: number): Section[] {
 /** " · score 71", as scored() and standing() print it, and a setup's own line, "Score 38 to 70". Every one is the hourly scan's. */
 const SCORED = /(?: · s|\n +S)core \d/;
 
-export function inMessages(name: string, emoji: string, date: string, intro: string, parts: Section[][], app: string): MorningNote {
-  const messages = pack(parts, intro);
+export function inMessages(name: string, emoji: string, date: string, intro: string, parts: Section[][], app: string, feed: string | null): MorningNote {
+  const messages = pack(parts, intro, footer(feed));
   const title = `${emoji} ${bold(name)} · ${esc(dayLabel(date))}`;
-  const open = `🔗 ${link(`${app}/updates/read`, 'Open the full read')}\n${FOOTER}`;
+  const open = `🔗 ${link(`${app}/updates/read`, 'Open the full read')}\n${footer(feed)}`;
   return {
     label: name,
     messages: messages.map((sections, i) =>
@@ -489,10 +519,49 @@ export function inMessages(name: string, emoji: string, date: string, intro: str
       ].join('\n\n'),
     ),
     keys: messages.map((sections) => sections.flatMap((s) => s.keys ?? [])),
+    buttons: messages.map((sections) => sections.flatMap((s) => s.buttons ?? [])),
   };
 }
 const render = (s: Section) => [s.head, ...s.lines].join('\n');
 const feet = (sections: Section[]) => sections.flatMap((s) => s.foot ?? []);
+
+const LONGEST_ON_A_BUTTON = 12;
+const openLyra = (app: string): Button => ({ text: 'Open Lyra', url: `${app}/` });
+
+/** How the last setups named did. The day they were shown is in the heading, or on each row when it is not the same for all. */
+function howTheyDid({ shares, market, key }: LastThree, page: (symbol: string) => string, called: (symbol: string) => string): Section {
+  const together = shares.every((s) => s.shown === shares[0]!.shown);
+  const shown = (s: LastThree['shares'][number]) => `shown ${esc(dayLabel(s.shown))}`;
+  return {
+    head: `🔁 ${bold(`How the last ${['one', 'two', 'three'][shares.length - 1]} did`)}${together ? ` · ${shown(shares[0]!)}` : ''}`,
+    lines: [
+      ...shares.map((s) => `${mark(s.change)} <b>${link(page(s.symbol), called(s.symbol))}</b>${s.change === null ? ', no price read' : ` ${formatChange(s.change)}`}${together ? '' : `, ${shown(s)}`}`),
+      `From the first close after you saw ${shares.length > 1 ? 'them' : 'it'}.`,
+      ...(market === null ? [] : [`S&amp;P 500 ${formatChange(market)}.`]),
+    ],
+    keys: [key],
+  };
+}
+
+/** Always there, so that an empty calendar is told and never looks like a part that went missing. */
+function ipos(listings: Listings | undefined, app: string): Section {
+  const named = (r: Listing) => link(r.symbol ? `${app}/ipos/${encodeURIComponent(r.symbol)}` : `${app}/ipos`, shortName(r.name).slice(0, 50));
+  const day = (r: Listing) => esc(dayLabel(r.date));
+  const dollarsOf = (n: number) => price('US', n);
+  const due = listings?.due;
+  const last = listings?.last;
+  return {
+    head: `🆕 ${bold('IPOs')}`,
+    lines: [
+      ...(!due
+        ? ["Lyra's IPO calendar could not be read."]
+        : due.length
+          ? due.slice(0, 3).map((r) => `• ${[named(r), day(r), r.offerPrice > 0 && offerPriceLabel(r, dollarsOf)].filter(Boolean).join(', ')}`)
+          : ["No US listing on Lyra's calendar has a date yet.\nSome appear only the day before.", ...(last ? [`Last one: ${named(last)}, ${day(last)}`] : [])]),
+      link(`${app}/ipos`, 'See all IPOs'),
+    ],
+  };
+}
 
 export function composeMorning(date: string, ms: number, raw: MorningInputs, app: string): MorningNote | null {
   const { input, world, allowed } = forReader(raw, ms);
@@ -543,9 +612,11 @@ export function composeMorning(date: string, ms: number, raw: MorningInputs, app
   // A setup whose score fell by five points or more, or by enough that it is no longer one.
   const losing = once(setups.filter((d) => is(d.priorStatus) && (gained(d) <= -5 || (gained(d) < 0 && !is(d.status)))).sort((a, b) => gained(a) - gained(b)));
   const compared = setups.some((d) => d.priorStatus !== undefined);
+  const page = (symbol: string) => `${app}/tickers/${encodeURIComponent(symbol)}`;
+  const first = turning[0];
   // A setup is told at the scan's own close, which its score was worked from.
   const row = (d: NameDay) =>
-    `${mark(d.change)} ${[bold(called(d)), d.close !== null && price(d.symbol, d.close), d.change !== null && formatChange(d.change)].filter(Boolean).join(' ')}\n   Score ${Math.round(d.priorScore!)} to ${Math.round(d.score!)}`;
+    `${mark(d.change)} ${[`<b>${link(page(d.symbol), called(d))}</b>`, d.close !== null && price(d.symbol, d.close), d.change !== null && formatChange(d.change)].filter(Boolean).join(' ')}\n   Score ${Math.round(d.priorScore!)} to ${Math.round(d.score!)}`;
 
   const told = new Set(markets.flatMap((s) => (s && s.keys) || []));
   const stories = articles(input, ms).filter((a) => a.symbols.every(allowed) && !told.has(a.key));
@@ -553,10 +624,6 @@ export function composeMorning(date: string, ms: number, raw: MorningInputs, app
   const filed = companyReports(input, ms)
     .sort((a, b) => Number(mine.has(b.symbols[0]!)) - Number(mine.has(a.symbols[0]!)) || b.at.localeCompare(a.at))
     .slice(0, 5);
-  const listed = (input.ipos ?? [])
-    .filter((r) => r.company_name && r.ipo_date && r.ipo_date >= addDays(date, -7) && r.ipo_date <= addDays(date, 14) && (r.ipo_date >= date || /priced|recent/i.test(r.status ?? '')) && !input.previous.has(`ipo/${r.symbol ?? r.company_name}`))
-    .sort((a, b) => a.ipo_date!.localeCompare(b.ipo_date!))
-    .slice(0, 6);
   const contracts = (input.govContracts?.items ?? []).filter((g) => https(g.url) && g.amountUsd > 0 && g.date <= date && !input.previous.has(`gov/${g.id}`));
 
   const yours: Array<Section | null> = [
@@ -568,27 +635,30 @@ export function composeMorning(date: string, ms: number, raw: MorningInputs, app
           lines: [
             ...turning.map(row),
             ...(turning.length ? [] : [compared ? 'No setup rose by 5 points or more.' : 'No earlier scan to compare with.']),
-            ...(losing.length ? [`Losing strength: ${some(losing.map((d) => esc(called(d))), 3)}`] : []),
+            ...(losing.length ? [`Losing strength: ${some(losing.map((d) => link(page(d.symbol), called(d))), 3)}`] : []),
             // No number: the Radar page also lists what this reader muted, and may be on a later scan.
             link(`${app}/radar`, 'See every name'),
           ],
+          keys: turning.map((d) => setupKey(d.symbol)),
           foot: 'A setup is a beaten-down share starting to turn up.\nIt is not a forecast.',
+          buttons: [
+            ...(first
+              ? [[
+                  // Two buttons share a row, so a long name gives way to its ticker.
+                  { text: `See ${called(first).length > LONGEST_ON_A_BUTTON ? first.symbol : called(first)}'s evidence`, url: page(first.symbol) },
+                  { text: 'Try with pretend money', url: `${app}/test-an-idea?symbol=${encodeURIComponent(first.symbol)}` },
+                ]]
+              : []),
+            [{ text: 'See every name', url: `${app}/radar` }, openLyra(app)],
+          ],
         }
       : null,
+    raw.lastThree ? howTheyDid(raw.lastThree, page, (symbol) => everyday(companies.get(symbol)?.company_name ?? '') || symbol) : null,
     near.length ? { head: `✋ ${bold('Needs you')}`, lines: near.map((n) => `• ${esc(n.symbol)} is ${Math.abs(levelGap(n)!).toFixed(1)}% from the level you set.`) } : null,
     comingUp(input, date, ms, mine, (s) => companies.get(s)?.company_name ?? s),
     economy(raw.economy),
     filed.length ? { head: `📄 ${bold('Filings')}`, lines: filed.map((r) => `• ${esc(companies.get(r.symbols[0]!)?.company_name ?? r.symbols[0]!)} ${esc(r.said)}, ${esc(stamp(r.at))} · ${link(r.key, 'SEC filing')}`), keys: filed.map((r) => r.key) } : null,
-    listed.length
-      ? {
-          head: `🆕 ${bold('IPOs')}`,
-          lines: listed.map((r) => {
-            const paid = finite(r.offer_price);
-            return `• ${dots([`${esc(r.company_name.slice(0, 50))}${r.symbol && valid(r.symbol) ? ` (${esc(r.symbol)})` : ''}`, `${r.ipo_date! >= date ? 'due' : 'listed'} ${esc(dayLabel(r.ipo_date))}`, r.exchange && esc(r.exchange.slice(0, 20)), paid ? `US$${paid.toFixed(2)}` : null, r.ipo_date! >= date && /unconfirmed|expected|filed/i.test(r.status ?? '') && 'date not confirmed'])}`;
-          }),
-          keys: listed.filter((r) => r.ipo_date! < date).map((r) => `ipo/${r.symbol ?? r.company_name}`),
-        }
-      : null,
+    ipos(raw.listings, app),
     contracts.length
       ? { head: `🏛️ ${bold('Government contracts')}`, lines: [...contracts.map((g) => `• ${esc(g.recipient.slice(0, 40))}: ${link(https(g.url)!.href, dollars(g.amountUsd))}, ${esc(g.agency.slice(0, 40))}, ${esc(dayLabel(g.date))}${g.purpose ? ` · ${esc(g.purpose)}` : ''}`), `<i>${esc(input.govContracts!.covers)}</i>`], keys: contracts.map((g) => `gov/${g.id}`) }
       : null,
@@ -608,5 +678,7 @@ export function composeMorning(date: string, ms: number, raw: MorningInputs, app
     read ? `Your holdings: ${rose} up and ${fell} down${read < held.length ? `, from ${read} of ${held.length}` : ''}.` : '',
   ].filter(Boolean).join(' ');
 
-  return inMessages(TITLE, '☀️', date, intro, parts, app);
+  const note = inMessages(TITLE, '☀️', date, intro, parts, app, pricesFrom(raw, raw.prices));
+  // A reader may open only one of the messages, so each has a way into the app.
+  return { ...note, buttons: note.buttons.map((rows) => (rows.length ? rows : [[openLyra(app)]])) };
 }

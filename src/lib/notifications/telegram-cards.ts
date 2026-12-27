@@ -8,6 +8,7 @@
  * figures are not all there, returns null and keeps the longer look in telegram-templates.ts.
  */
 import { exchangeOf } from '@/lib/market-calendar';
+import { feedName } from '@/lib/market/feed-name';
 import { moneyNamed } from '@/lib/money-named';
 import { SCORE_FROM_HOURLY, STRONG_LIST_UNTESTED } from '@/lib/score-words';
 import { tradeCurrency } from '@/lib/symbols';
@@ -97,6 +98,12 @@ const UNTESTED = escape(STRONG_LIST_UNTESTED);
 /** A closing line that says where or when first: "Source: RBA · Research, not advice." */
 const closing = (lead: string): string => `<i>${escape(lead)} · ${RESEARCH_SUFFIX}</i>`;
 
+/** The closing line of a price alert: whose prices it read, when the scan said and Lyra has a name for them. */
+const pricesFrom = (figures: Figures): string => {
+  const feed = feedName(figures.price_source);
+  return feed ? closing(`Prices: ${feed}`) : RESEARCH;
+};
+
 function card(head: string, company: string | null, lines: string[], footer: string, button: TelegramCard['button']): TelegramCard {
   const top = company ? `<b>${escape(head)}</b>\n${company}` : `<b>${escape(head)}</b>`;
   return { body: lines.length ? `${top}\n\n${lines.join('\n')}` : `${top}\n`, footer, button };
@@ -125,7 +132,7 @@ function levelCard(event: NotificationEvent, symbol: string, figures: Figures): 
       `You set ${escape(money(level, symbol))}${setOn ? ` on ${setOn}` : ''}.`,
       ...(note ? [escape(note)] : []),
     ],
-    RESEARCH,
+    pricesFrom(figures),
     { label: `Open ${symbol}`, path: `/tickers/${encodeURIComponent(symbol)}` },
   );
 }
@@ -145,7 +152,7 @@ function holdingCard(event: NotificationEvent, symbol: string, figures: Figures)
       price === null ? `At the hourly close, ${read}.` : `Price ${escape(money(price, symbol))} at the hourly close, ${read}.`,
       ...(figures.uncosted_lots === true ? ['Lots with no cost saved are not in this figure.'] : []),
     ],
-    RESEARCH,
+    pricesFrom(figures),
     { label: 'Open your holding', path: '/portfolio' },
   );
 }
@@ -160,7 +167,7 @@ function watchedCard(event: NotificationEvent, symbol: string, figures: Figures)
     `${up ? 'Up' : 'Down'} ${Math.round(Math.abs(move))}% since you added it`,
     companyLine(symbol, figures),
     [`${arrow(up)} <b>${signed(move)}</b> since you started watching`, `At the hourly close, ${read}.`],
-    RESEARCH,
+    pricesFrom(figures),
     { label: `Open ${symbol}`, path: '/watchlist' },
   );
 }
@@ -216,6 +223,8 @@ function setupCard(event: NotificationEvent, symbol: string, figures: Figures): 
   const read = marketDay(figures.candle_time, event, symbol);
   const pct = number(figures.day_change_pct);
   const move = pct === null ? null : Number(pct.toFixed(1));
+  const feed = feedName(figures.price_source);
+  const reading = figures.session_closed === true ? `${read} close` : `${feed ? 'reading' : 'Reading'} of ${read}`;
   return card(
     'Turning up after a fall',
     // Lyra's own name for the company first; the name the alert carries only where Lyra has none.
@@ -226,7 +235,7 @@ function setupCard(event: NotificationEvent, symbol: string, figures: Figures): 
       escape(SCORE_FROM_HOURLY),
       UNTESTED,
     ],
-    read ? closing(figures.session_closed === true ? `${read} close` : `Reading of ${read}`) : RESEARCH,
+    read ? closing(feed ? `${feed}, ${reading}` : reading) : RESEARCH,
     { label: 'What Lyra read', path: `/tickers/${encodeURIComponent(symbol)}` },
   );
 }

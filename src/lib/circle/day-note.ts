@@ -14,7 +14,7 @@ import { WORLD_INSTRUMENTS } from '@/lib/world/instruments';
 import { notableHtml } from '@/lib/world/text';
 import { articles, companyReports, day, hour, inPast, link, stamp, type Edition } from './briefing-edition';
 import { forReader, reachedSince, usOpen } from './daily-read';
-import { againstLevel, arrow, bold, chip, clock, comingUp, DATA_CENTRES, dayLabel, dots, formatChange, gauge, gaugeAt, GAUGES, industryWords, inMessages, instant, label, level, levelGap, mostSession, price, readerNames, REGIONS, SETUP, TECH, TECH_NAMES, titled, type MorningInputs, type MorningNote, type Name, type Place, type Section, type Watched } from './morning-note';
+import { againstLevel, bold, chip, clock, comingUp, DATA_CENTRES, dayLabel, dots, formatChange, gauge, gaugeAt, GAUGES, industryWords, inMessages, instant, label, level, levelGap, mark, mostSession, price, pricesFrom, readerNames, REGIONS, SETUP, TECH, TECH_NAMES, titled, type MorningInputs, type MorningNote, type Name, type Place, type Section, type Watched } from './morning-note';
 import { pulse, pulseSentence } from './pulse';
 import { usSession } from './pulse-inputs';
 import contract from '../../../contracts/world/instruments.json';
@@ -148,10 +148,10 @@ function asiaTech(world: WorldSnapshot, date: string): Section | null {
   const [emoji, word] = TECH[average <= DAY_WORDS.selloff ? 'selloff' : average <= DAY_WORDS.weak ? 'weak' : average >= DAY_WORDS.rally ? 'rally' : average >= DAY_WORDS.firm ? 'firm' : 'steady'];
   const falls = read.filter((m) => m.change1d! < 0);
   const gains = read.filter((m) => m.change1d! > 0).reverse();
-  const most = (mark: string, one: string, list: InstrumentMove[]) => (list.length ? `${mark} Biggest ${one}${list.length > 1 ? 's' : ''}: ${dots(list.slice(0, 3).map((m) => chip(m, date)))}` : '');
+  const most = (dot: string, one: string, list: InstrumentMove[]) => (list.length ? `${dot} Biggest ${one}${list.length > 1 ? 's' : ''}: ${dots(list.slice(0, 3).map((m) => chip(m, date)))}` : '');
   return {
     head: `${emoji} ${bold(`Tech pulse, Asia: ${word}`)}`,
-    lines: [`${falls.length} of ${read.length} tech names are down today (average ${formatChange(average)}).`, most('🔻', 'fall', falls), most('🔺', 'gain', gains)].filter(Boolean),
+    lines: [`${falls.length} of ${read.length} tech names are down today (average ${formatChange(average)}).`, most('🔴', 'fall', falls), most('🟢', 'gain', gains)].filter(Boolean),
   };
 }
 
@@ -209,7 +209,7 @@ export function composeDay(slot: Slot, date: string, ms: number, raw: Omit<Morni
     const due = slot === 'evening' ? soon.get(n.symbol) : undefined;
     // The five sessions were in the morning read, and only a name that has traded since has new ones.
     const week = n.week !== null && n.session === date && `5 sessions ${formatChange(n.week)}`;
-    return `${arrow(n.change)} ${dots([titled(n), industryWords(n.industry)])}\n${dots([pricedToday(n, date), week, state, due && `results ${due === date ? 'today' : dayLabel(due)}`, inNews.has(n.symbol) && 'new headline below'])}`;
+    return `${mark(n.change)} ${dots([titled(n), industryWords(n.industry)])}\n${dots([pricedToday(n, date), week, state, due && `results ${due === date ? 'today' : dayLabel(due)}`, inNews.has(n.symbol) && 'new headline below'])}`;
   };
   const again = slot === 'noon' && usOpen(ms) && [...held, ...watched].some((n) => n.scan) ? ['US scores change again after Wall Street opens.'] : [];
   const watching = (n: Watched) => line(n, levelGap(n) === null ? standing(n) : againstLevel(n));
@@ -268,5 +268,6 @@ export function composeDay(slot: Slot, date: string, ms: number, raw: Omit<Morni
     slot === 'noon' || !stories.length ? fresh : '',
   ].filter(Boolean).join(' ');
 
-  return slot === 'noon' ? inMessages('Lyra midday', '🔎', date, intro, parts, app) : inMessages('Lyra evening read', '🌆', date, intro, parts, app);
+  const feed = pricesFrom(raw, raw.prices);
+  return slot === 'noon' ? inMessages('Lyra midday', '🔎', date, intro, parts, app, feed) : inMessages('Lyra evening read', '🌆', date, intro, parts, app, feed);
 }
