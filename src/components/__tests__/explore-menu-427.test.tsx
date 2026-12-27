@@ -59,17 +59,16 @@ const DESK = ['/', '/portfolio', '/watchlist', '/plan', '/trades', '/twin'];
 const GROUPS = ['Discover', 'Research', 'Practice', 'Learn'];
 
 describe('Your desk comes first', () => {
-  it.each(['simple', 'full'] as const)('shows the six desk pages first in %s view, each with a line on what it is for and a 44px row', (view) => {
+  it.each(['simple', 'full'] as const)('shows the six desk pages first in %s view, each a tile with its icon and its name alone', (view) => {
     const { menu, hrefs } = openMenu(view);
     expect(hrefs().slice(0, 6)).toEqual(DESK);
     for (const page of menu.querySelectorAll<HTMLElement>('section[aria-label="Your desk"] a')) {
-      const [name, gloss] = [...page.querySelectorAll('span > span')];
-      expect(name.textContent!.length).toBeGreaterThan(3);
-      expect(gloss.textContent!.length).toBeGreaterThan(20);
-      expect(gloss.className).toContain('text-xs');
-      expect(page.className).toMatch(/min-h-\[60px\]/);
+      expect(page.textContent!.length).toBeGreaterThan(3);
+      expect(page.querySelector('span[aria-hidden] svg')).not.toBeNull();
+      expect(page.querySelectorAll('span:not([aria-hidden])')).toHaveLength(1);
     }
-    expect(within(menu).getByText('What you own and how it is doing')).toBeTruthy();
+    // explore-v3.html: no page carries a sentence. Each page says what it is in its own heading.
+    expect(within(menu).queryByText('What you own and how it is doing')).toBeNull();
   });
 
   it('calls the first page Home, as its own heading and the desktop header do', () => {
@@ -88,7 +87,7 @@ describe('on a phone the other pages are one tap away, in four folded groups', (
     for (const name of GROUPS) {
       const fold = within(menu).getByRole('button', { name: new RegExp(`^${name}`) });
       expect(fold.getAttribute('aria-expanded')).toBe('false');
-      expect(fold.className).toContain('min-h-[56px]');
+      expect(fold.className).toContain('min-h-[52px]');
       expect(fold.textContent).toMatch(/\d+$/);
     }
   });
@@ -124,6 +123,20 @@ describe('on a phone the other pages are one tap away, in four folded groups', (
     fireEvent.click(fold);
     expect(fold.getAttribute('aria-expanded')).toBe('true');
     expect(group(menu, 'Discover')).toContain('/radar');
+  });
+
+  it('keeps the keyboard on a group that is opened, though it moves to a card of its own', () => {
+    phone = true;
+    const { menu } = openMenu('simple');
+    const fold = within(menu).getByRole('button', { name: /^Practice/ });
+    fold.focus();
+    fireEvent.click(fold);
+    expect(document.activeElement).toBe(within(menu).getByRole('button', { name: /^Practice/ }));
+    // Its corners are its own, and so are those of the groups on either side.
+    const corners = (name: string) => menu.querySelector(`section[aria-label="${name}"]`)!.className;
+    expect(corners('Practice')).toMatch(/rounded-t-panel.*rounded-b-panel/);
+    expect(corners('Research')).toContain('rounded-b-panel');
+    expect(corners('Learn')).toContain('rounded-t-panel');
   });
 
   it('gives Close a 44px target and group names 12px type', () => {
@@ -179,9 +192,9 @@ describe('a wider screen keeps the whole map open, the same in Simple and Full',
     expect(pages()[0].textContent).toContain('Home');
   });
 
-  it('draws an icon on every row', () => {
-    const { pages } = openMenu('full');
-    for (const page of pages()) expect(page.querySelector('svg'), page.getAttribute('href')!).not.toBeNull();
+  it('draws an icon on every tile', () => {
+    const { menu } = openMenu('full');
+    for (const page of menu.querySelectorAll('section a[href]')) expect(page.querySelector('svg'), page.getAttribute('href')!).not.toBeNull();
   });
 });
 
@@ -204,6 +217,15 @@ describe('pins', () => {
 
     const { menu } = openMenu('simple');
     expect(menu.querySelectorAll('a svg.lucide-pin').length).toBe(0);
+  });
+});
+
+describe('a tap on a page closes the menu', () => {
+  it.each(['a tile', 'a link at the foot', 'a search result'])('on %s', (from) => {
+    const { menu } = openMenu('simple');
+    if (from === 'a search result') fireEvent.change(within(menu).getByLabelText('Search pages'), { target: { value: 'radar' } });
+    fireEvent.click(menu.querySelector(`a[href="${from === 'a link at the foot' ? '/whats-new' : '/radar'}"]`)!);
+    expect(screen.queryByLabelText('Search pages')).toBeNull();
   });
 });
 
