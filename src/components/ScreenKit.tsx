@@ -720,7 +720,8 @@ export function KeyValueRow({ label, value, second }: { label: string; value: st
         <span className="block break-words text-ink-2">{label}</span>
         {second ? <span className="mt-0.5 block text-xs text-ink-3">{second}</span> : null}
       </span>
-      <b className="min-w-0 max-w-[60%] break-words text-right font-semibold tabular-nums text-ink">{value}</b>
+      {/* No `min-w-0`: a long label never squeezes a figure in two ("US$100." then "00"). Only a word wider than the 60% breaks. */}
+      <b className="max-w-[60%] break-words text-right font-semibold tabular-nums text-ink">{value}</b>
     </li>
   );
 }
