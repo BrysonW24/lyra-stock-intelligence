@@ -7,7 +7,7 @@ import { ACCOUNT_BARS_NOTE } from '@/lib/format';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { AskTab } from '@/components/AskTab';
-import { isOnPage, PhoneBar } from '@/components/PhoneBar';
+import { exploreIsLit, isOnPage, PhoneBar } from '@/components/PhoneBar';
 import { barIsUp, leaveBar, type PhoneBarContents } from '@/components/between-pages';
 import { ASK_PATH, rememberPage } from '@/components/chat/ask-from';
 import { DualLauncher } from '@/components/DualLauncher';
@@ -401,7 +401,7 @@ export function AppShellClient({ data, children, viewMode = DEFAULT_VIEW_MODE, s
                   </Link>
                 ))}
                 <AskTab place="menu" pathname={pathname} pageFigures={pageFigures} />
-                <button type="button" aria-haspopup="dialog" aria-expanded={exploreOpen} data-tour="explore" data-count="explore-open" onClick={() => setExploreOpen(true)} className={desktopTab(phoneExploreActive)}>
+                <button type="button" aria-haspopup="dialog" aria-expanded={exploreOpen} data-tour="explore" data-count="explore-open" onClick={() => setExploreOpen(true)} className={desktopTab(exploreIsLit(bar, pathname))}>
                   Explore
                 </button>
               </nav>

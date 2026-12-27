@@ -17,6 +17,10 @@ const BAR_LABEL = "whitespace-nowrap leading-[17px] tracking-tight max-[365px]:f
 /** Boundary-aware: /paper-bot must not also light up /paper (startsWith without the '/' boundary). */
 export const isOnPage = (pathname: string, href: string) => (href === '/' ? pathname === '/' : pathname === href || pathname.startsWith(href + '/'));
 
+/** Explore is lit on a page its menu lists, unless one of the bar's own tabs already is. */
+export const exploreIsLit = (bar: PhoneBarContents, pathname: string) =>
+  bar.explorePages.some((href) => isOnPage(pathname, href)) && !bar.items.some((item) => isOnPage(pathname, item.href));
+
 /**
  * The phone's bottom bar. A page's shell draws it, and FrameBar draws the same one while the next page is on its way.
  * With no `onExplore` there is no page yet to open Explore over, so that one item waits; every tab still works.
@@ -29,7 +33,7 @@ export function PhoneBar({ bar, pathname, pageFigures = false, scrollRef, onExpl
   onExplore?: () => void;
   exploreOpen?: boolean;
 }) {
-  const exploreLit = bar.explorePages.some((href) => isOnPage(pathname, href)) && !bar.items.some((item) => isOnPage(pathname, item.href));
+  const exploreLit = exploreIsLit(bar, pathname);
   return (
     <nav
       className={`glass-chrome fixed bottom-0 left-0 right-0 z-30 border-t border-line ${bar.daily ? 'lg:hidden' : 'xl:hidden'}`}
