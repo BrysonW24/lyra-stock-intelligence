@@ -59,7 +59,7 @@ const FLAG_WORDS: Record<Exclude<MoveFlag, 'correction' | 'bear_market'>, string
  * A drawdown flag says the band that set it, and the bands differ by kind (THRESHOLDS in compute.ts):
  * 10% and 20% for an index, 20% and 35% for a share or a coin.
  */
-function flagWords(move: InstrumentMove, flag: MoveFlag): string {
+export function flagWords(move: InstrumentMove, flag: MoveFlag): string {
   const since = dayChangeSince(move);
   if (since && (flag === 'sharp_drop' || flag === 'sharp_rise')) return `a sharp ${flag === 'sharp_drop' ? 'fall' : 'rise'} ${sinceWords(since)}`;
   if (flag !== 'correction' && flag !== 'bear_market') return FLAG_WORDS[flag];
