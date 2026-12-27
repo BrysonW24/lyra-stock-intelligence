@@ -55,16 +55,7 @@ export function holdingMoves(data: DashboardData, holdings: PortfolioHolding[], 
   };
 }
 
-/**
- * The bars a card of `room` rows draws: every name when they fit, else the largest moves and one bar for the rest, so
- * the bars still add up. `rest.symbols` are the names in that one bar, so it can be drawn as carefully as theirs would be.
- */
-export function barsThatFit(moves: HoldingMoves['moves'], room: number): { own: HoldingMoves['moves']; rest: { count: number; money: number; symbols: string[] } | null } {
-  if (moves.length <= room) return { own: moves, rest: null };
-  const largest = [...moves].sort((a, b) => Math.abs(b.money) - Math.abs(a.money) || a.symbol.localeCompare(b.symbol)).slice(0, room - 1);
-  const others = moves.filter((move) => !largest.includes(move));
-  return { own: moves.filter((move) => largest.includes(move)), rest: { count: others.length, money: others.reduce((sum, move) => sum + move.money, 0), symbols: others.map((move) => move.symbol) } };
-}
+export { barsThatFit } from '@/lib/steps';
 
 const WHY: Record<NoMove, string> = { move: 'no move read', price: 'no price', rate: 'no exchange rate', currency: 'in another currency', split: 'split unclear' };
 /** The same reasons, short enough to sit two to a line at 320 beside their counts. */
