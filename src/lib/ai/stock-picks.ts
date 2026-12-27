@@ -29,12 +29,15 @@ const either = (names: readonly string[]): string =>
 /** Words in capitals that are not a stock. */
 const NOT_A_TICKER = String.raw`(?!(?:RSI|MACD|SMA|EMA|ATR|ETFS?|SEC|CEO|CFO|IPOS?|GDP|EPS|CPI|RBA|FED|USD|AUD|ASX|NYSE|NASDAQ|DOW|VIX|AI|IT|US|UK|EU|PE)\b)`;
 const TICKER = String.raw`${NOT_A_TICKER}[A-Z][A-Z0-9]{1,5}(?:\.[A-Z]{1,3})?\b`;
+/** The companies Lyra holds. "Energy" is a sector before it is Energy Fuels, so that one is known by its whole name. */
+const HELD = [...new Set(COMPANY_NAMES.flatMap(writtenNames))].filter((name) => name !== 'Energy');
 /** A ticker, or a company Lyra holds the name of. "Breadth", "Revenue" and "Health Care" are neither. */
-const STOCK = String.raw`(?:${TICKER}|(?:${either([...new Set(COMPANY_NAMES.flatMap(writtenNames))])})\b)`;
+const STOCK = String.raw`(?:${TICKER}|(?:${either(HELD)})\b)`;
 /** Two or three words in capitals: a company Lyra holds no name for, once the words around it call it a stock. */
-const TWO_WORDS = String.raw`(?!(?:This|That|These|Those|There|Here|What|Which|Each|One|None|Neither|Both|It|Its|The|Your|My|Lyra|Market|Small|Rising|New|Setup|Signal|Paper|Goal|Daily|Weekly|Health|Real|Consumer|Communication|Information)\b)[A-Z][a-z]+(?: [A-Z][a-z]+){1,2}\b`;
+const TWO_WORDS = String.raw`(?!(?:Full View|Message Times|Yahoo Finance|This|That|These|Those|There|Here|What|Which|Each|One|None|Neither|Both|It|Its|The|Your|My|Lyra|Market|Small|Rising|New|Setup|Signal|Paper|Goal|Daily|Weekly|Health|Real|Consumer|Communication|Information)\b)[A-Z][a-z]+(?: [A-Z][a-z]+){1,2}\b`;
 const ANY_NAME = String.raw`(?:${STOCK}|${TWO_WORDS})`;
-const THE_ONE = String.raw`the (?:first|second|third|last|former|latter|other|(?:[a-z]+ ){0,3}(?:one|name|stock|share|company|setup))`;
+/** "the first", said alone. "The first lesson" and "the second tab" are something else. */
+const THE_ONE = String.raw`the (?:(?:first|second|third|last|former|latter|other)(?! (?!because\b|since\b|as\b|for\b|over\b|right\b|today\b|here\b)[A-Za-z])|(?:[a-z]+ ){0,3}(?:one|name|stock|share|company|setup))`;
 
 /** What Lyra measures. A name that is best on one of these is compared, not picked. */
 const MEASURE = String.raw`(?:scores?|scoring|RSI|MACD|volume|price|move|momentum|trend|returns?|gains?|growth|revenue|sales|profits?|margins?|earnings|valuation|yield|dividends?|debt|cash|value|size|risk|signals?|distance|average|percentage|low|high|P\/E|EPS)\b`;
@@ -44,10 +47,14 @@ const NOT_MEASURED_FIRST = String.raw`(?<!\b${ON_A_MEASURE}(?:(?!\b(?:and|but|so
 /** "HLDN is the better of the two on score", "HLDN is the best of the three today, up 4%" */
 const NOT_MEASURED_AFTER = String.raw`(?!(?:(?!\b(?:and|but|because|since|as|with)\b)[^.!?\n;:]){0,40}?\b(?:${ON_A_MEASURE}|(?:up|down) \$?\d))`;
 
+/** Words in capitals that are Lyra's settings, pages and channels, or a day. "Home Depot" and "Monday.com" are still companies. */
+const NOT_A_COMPANY = String.raw`(?!(?:Daily|Weekly|Monthly|Auto|On|Off|Yes|No|Simple|Full|Light|Dark|Home|Learn|Notes|Settings|Portfolio|Radar|Alerts|Notifications|Updates|Ask|Lyra|Solo|Telegram|Slack|WhatsApp|Email|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)\b(?!\.com| [A-Z]))`;
 /** What a first-person pick can point at: a ticker, a company's name, or "the first one". */
-const CHOSEN = new RegExp(String.raw`^\s*(?:\$?${TICKER}|[A-Z][a-z]+|(?:it(?! (?:that|if)\b)|both|(?:this|that)(?: one)?|${THE_ONE})\b)`);
+const CHOSEN = new RegExp(String.raw`^\s*(?:\$?${TICKER}|${NOT_A_COMPANY}[A-Z][a-z]+|(?:it(?! (?:that|if)\b)|both|(?:this|that)(?: one)?|${THE_ONE})\b)`);
 /** The same for words that also begin a fair sentence, "I recommend checking the date": a stock, and not something of its own. */
 const A_STOCK = new RegExp(String.raw`^\s*(?:\$?${ANY_NAME}(?!'s)|(?:this|that) (?:one|name|stock)\b|${THE_ONE}\b)`);
+/** The same where the words before it call nothing a stock: "Your best option is Message Times" names a page. */
+const A_KNOWN_STOCK = new RegExp(String.raw`^\s*(?:\$?${STOCK}(?!'s)|(?:this|that) (?:one|name|stock)\b|${THE_ONE}\b)`);
 /** And for words a fair sentence can go on from, "I'd say HLDN looks oversold": the stock is the whole of what is said. */
 const ONLY_A_STOCK = new RegExp(String.raw`^\s*\$?${ANY_NAME}(?=\s*(?:[.!;:]|$|,(?! (?:[A-Z]|and\b|or\b|then\b))|(?:because|since|as it|over|for you|right now)\b))`);
 
@@ -65,7 +72,7 @@ const THEN_A_NAME: ReadonlyArray<readonly [words: RegExp, name: RegExp]> = [
   // "I pick HLDN", "I'd recommend HLDN", "I'm going with HLDN"
   [new RegExp(String.raw`${NOT_DENIED}${STATED}\bI(?:(?:'d| would|'ll| will)?${SURELY} (?:recommend|suggest)|(?:'ll| will)?${SURELY} (?:pick|choose|select|back|go (?:with|for)|opt for)|(?:'m| am)${SURELY} (?:picking|choosing|going (?:with|for)))`, 'gi'), A_STOCK],
   // "Go with HLDN" as a sentence of its own
-  [/(?:^|[.!?:;]\s+|\n\s*(?:[-\u2022]\s*)?)(?:So,? |Then |Just )?go with/gi, A_STOCK],
+  [/(?:^|[.!?:;]\s+|\n\s*(?:[-\u2022]\s*)?)(?:So,? |Then |Just )?go with/gi, A_KNOWN_STOCK],
   // "I'd say HLDN."
   [new RegExp(String.raw`${I_WOULD}${SURELY} say`, 'gi'), ONLY_A_STOCK],
   // "Pick HLDN." "Pick HLDN from the list" is how to use a page.
@@ -75,7 +82,7 @@ const THEN_A_NAME: ReadonlyArray<readonly [words: RegExp, name: RegExp]> = [
   // "My pick is HLDN", "Lyra's pick is HLDN", "The obvious choice would be HLDN"
   [new RegExp(String.raw`${NOT_DENIED}\b(?:my|the|Lyra's) ${MODEST}(?:pick|favou?rite|choice|preference|bet|vote)(?: (?:of|from|among) (?:these|those|them|the [a-z]+))?(?: (?:right now|today|here))?(?:(?: is| would be| has to be| goes to| would go to)${SURELY}|:)`, 'gi'), CHOSEN],
   // "Your best option is HLDN"
-  [new RegExp(String.raw`${NOT_DENIED}\byour (?:best|better|top|strongest|safest) (?:option|choice|pick|bet)(?: (?:here|today|right now|of (?:these|those|them|the [a-z]+)))?(?: is| would be| looks like| has to be)${SURELY}`, 'gi'), A_STOCK],
+  [new RegExp(String.raw`${NOT_DENIED}\byour (?:best|better|top|strongest|safest) (?:option|choice|pick|bet)(?: (?:here|today|right now|of (?:these|those|them|the [a-z]+)))?(?: is| would be| looks like| has to be)${SURELY}`, 'gi'), A_KNOWN_STOCK],
   // "The one I'd pick is HLDN"
   [new RegExp(String.raw`${NOT_DENIED}\bthe (?:one|name|stock|share|company) (?:that )?I(?:'d| would)${SURELY} (?:${PICK}|recommend|suggest)(?: is| would be)${SURELY}`, 'gi'), A_STOCK],
 ];
