@@ -8,7 +8,7 @@ import { forgetOwner } from '@/lib/device-owner';
 import { CircleAlert, Mail } from 'lucide-react';
 import { JoinLayout } from '@/components/onboarding/JoinLayout';
 import { WhatYouGet } from '@/components/onboarding/WhatYouGet';
-import { emailProblem } from '@/components/forms/checks';
+import { emailProblem, madeUpPassword } from '@/components/forms/checks';
 import { BrandLogo } from '@/components/BrandLogo';
 import { PIN_SCREEN } from '@/components/auth/frame';
 import { SignInSample } from '@/components/auth/SignInSample';
@@ -207,8 +207,10 @@ export function AuthForm({ mode, linkProblem }: { mode: 'login' | 'signup'; /** 
   }
 
   function changePin(typed: string) {
-    const digits = typed.replace(/\D/g, '').slice(0, 6);
-    pinNote.current = digits !== typed && /\D/.test(typed) ? 'Numbers only - 6 digits.' : '';
+    const madeUp = madeUpPassword(typed);
+    const digits = madeUp ? '' : typed.replace(/\D/g, '').slice(0, 6);
+    if (madeUp) pinNote.current = mode === 'signup' ? 'Choose 6 digits of your own, not the suggested password.' : 'Your PIN is 6 digits, numbers only.';
+    else pinNote.current = digits !== typed && /\D/.test(typed) ? 'Numbers only - 6 digits.' : '';
     setPin(digits);
     if (pinNote.current) setProblems((prev) => ({ ...prev, pin: pinNote.current }));
     else setProblems((prev) => ({ ...prev, pin: digits.length === 6 ? undefined : prev.pin }));
@@ -238,11 +240,13 @@ export function AuthForm({ mode, linkProblem }: { mode: 'login' | 'signup'; /** 
     <TextField
       label="Email"
       type="email"
+      inputMode="email"
       placeholder="name@example.com"
       value={email}
       onChange={setEmail}
       error={problems.email ?? (error?.box === 'email' ? error.text : undefined)}
-      input={{ name: 'email', autoComplete: 'email' }}
+      // "username" is what ties the email to the PIN in the phone's own saved passwords, on joining and on signing in.
+      input={{ name: 'email', autoComplete: 'username', autoCapitalize: 'none' }}
     />
   );
   /* Support answers how accounts work, a forgotten PIN included, and links to the privacy policy.
@@ -286,8 +290,8 @@ export function AuthForm({ mode, linkProblem }: { mode: 'login' | 'signup'; /** 
             <form ref={form} onSubmit={handleSubmit} noValidate className="grid gap-[12px]">
               <div className="terminal-panel grid gap-[12px] rounded-panel p-4">
                 <div className="grid grid-cols-2 items-start gap-2">
-                  <TextField label="First name" value={firstName} onChange={setFirstName} error={problems.firstName} input={{ name: 'firstName', autoComplete: 'given-name' }} />
-                  <TextField label="Last name" value={lastName} onChange={setLastName} error={problems.lastName} input={{ name: 'lastName', autoComplete: 'family-name' }} />
+                  <TextField label="First name" value={firstName} onChange={setFirstName} error={problems.firstName} input={{ name: 'firstName', autoComplete: 'given-name', autoCapitalize: 'words' }} />
+                  <TextField label="Last name" value={lastName} onChange={setLastName} error={problems.lastName} input={{ name: 'lastName', autoComplete: 'family-name', autoCapitalize: 'words' }} />
                 </div>
                 {typeEmail}
                 {typePin}

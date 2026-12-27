@@ -20,7 +20,7 @@ const TEXT_LINK = 'inline-flex min-h-11 items-center justify-center px-3 text-sm
  * server's word that the emailed link was opened here and signed the reader in. The PIN is typed twice, each time in six drawn boxes over one real field. Signing
  * out other devices is offered once the PIN is saved, never done for the reader.
  */
-export function NewPinForm({ ready }: { ready: boolean }) {
+export function NewPinForm({ ready, email }: { ready: boolean; /** Whose PIN it is, so the phone changes the one it saved. */ email?: string }) {
   const supabase = createSupabaseBrowserClient();
   const [open, setOpen] = useState(ready && Boolean(supabase));
   const [pin, setPin] = useState('');
@@ -122,6 +122,8 @@ export function NewPinForm({ ready }: { ready: boolean }) {
       <PageHeader large title="Choose a new PIN" mark={<BrandLogo size={32} />} />
       <StepHeader step={3} of={3} label="Forgot your PIN" />
       <form ref={box} onSubmit={save} noValidate className="flex flex-col gap-3">
+        {/* Not for the reader: with no email in the form, a phone cannot tell which saved sign-in the new PIN belongs to. */}
+        {email ? <input type="email" name="email" autoComplete="username" value={email} readOnly tabIndex={-1} aria-hidden className="sr-only" /> : null}
         <PinBoxes
           label="New PIN"
           name="pin"

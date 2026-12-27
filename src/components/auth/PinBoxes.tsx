@@ -1,6 +1,7 @@
 'use client';
 
 import { useId, useState } from 'react';
+import { madeUpPassword } from '@/components/forms/checks';
 
 const SIX = [0, 1, 2, 3, 4, 5];
 
@@ -49,7 +50,7 @@ export function PinBoxes({
           pattern="[0-9]*"
           autoComplete="new-password"
           value={value}
-          onChange={(event) => onChange(event.target.value.replace(/\D/g, '').slice(0, 6))}
+          onChange={(event) => onChange(madeUpPassword(event.target.value) ? '' : event.target.value.replace(/\D/g, '').slice(0, 6))}
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
           aria-invalid={error ? true : undefined}
