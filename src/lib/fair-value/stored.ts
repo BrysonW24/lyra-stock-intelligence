@@ -36,6 +36,11 @@ export interface FairValueView {
   accountsRead: boolean;
   /** False when its line of business has not been read, which is not the same as the SEC naming none. */
   industryRead: boolean;
+  /**
+   * Built-in companies that may be similar and have not been read: their line of business, their accounts or their share
+   * count is not kept. While there are any, a missing range is not proof that there are too few similar companies.
+   */
+  peersUnread: number;
   /** The share count is the newest quarter's average, not the year's. */
   quarterShares: boolean;
   /** The price is a finished session's close, not one from a session still open. */
@@ -104,6 +109,11 @@ export function viewOf(symbol: string, name: string, { kept, industries, values 
   const others = SCANNED_NAMES.filter(([ticker]) => ticker !== symbol).map(([ticker, called]) => inputOf(ticker, called, kept.all[ticker] ?? null));
   const value = fairValue(company, others, today);
   const beside = value.peers.found === 0 ? [] : others.filter((other) => other.industry !== null && other.industry === company.industry && other.accounts?.years[0]?.dilutedShares && other.prices.dates.length > 0);
+  const unread = others.filter((other) => {
+    if (!fresh.has(other.symbol)) return true;
+    if (other.industry === null || other.industry !== company.industry || other.cik === company.cik) return false;
+    return !kept.all[other.symbol] || !values[other.symbol];
+  });
   const days = beside.map((other) => other.prices.dates[0]!).sort();
   return {
     name,
@@ -113,6 +123,7 @@ export function viewOf(symbol: string, name: string, { kept, industries, values 
     pastKept: (company.accounts?.years.length ?? 0) > ASSUMPTIONS.growthYears,
     accountsRead: kept.own !== null,
     industryRead: fresh.has(symbol),
+    peersUnread: unread.length,
     quarterShares: true,
     closed: priced.get(symbol)?.priceFinal === true,
     peerPrices: days.length ? { from: days[0]!, to: days.at(-1)!, closed: beside.every((other) => priced.get(other.symbol)?.priceFinal === true) } : null,

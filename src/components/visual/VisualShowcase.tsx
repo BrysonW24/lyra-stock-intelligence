@@ -43,7 +43,7 @@ import { HomeTape } from '@/components/HomeTape';
 import { IntelligenceTicker } from '@/components/IntelligenceTicker';
 import { FairValueCard, FairValueLoading, FairValueUnread } from '@/components/tickers/FairValueCard';
 import { FairValueWorkings } from '@/components/tickers/FairValueWorkings';
-import { EXAMPLE_LOSS, EXAMPLE_MIXED, EXAMPLE_STORED, EXAMPLE_VIEW } from '@/components/tickers/fair-value-example';
+import { EXAMPLE_LOSS, EXAMPLE_MANY, EXAMPLE_MIXED, EXAMPLE_STORED, EXAMPLE_VIEW } from '@/components/tickers/fair-value-example';
 import { demoIntelligenceFeed } from '@/lib/intelligence';
 import {
   ChangeList, DateRow, EvidenceDrawer, FigureTile, LevelBar, PartOfWholeBar,
@@ -504,13 +504,15 @@ export function VisualShowcase() {
         <FairValueCard view={EXAMPLE_VIEW} />
         <FairValueCard view={EXAMPLE_MIXED} />
       </div>)}
-      {frame('Fair-value estimate: from what Lyra keeps today, a loss, loading, and a failed read', <div className="grid gap-3">
+      {frame('Fair-value estimate: from what Lyra keeps today, beside many companies, a loss, loading, and a failed read', <div className="grid gap-3">
         <FairValueCard view={EXAMPLE_STORED} />
+        <FairValueCard view={EXAMPLE_MANY} />
         <FairValueCard view={EXAMPLE_LOSS} />
         <FairValueLoading />
         <FairValueUnread />
       </div>)}
-      <div className="md:col-span-2">{frame('How a fair-value estimate was worked out', <FairValueWorkings view={EXAMPLE_VIEW} />)}</div>
+      <div className="md:col-span-2">{frame('How a fair-value estimate was worked out, from what Lyra keeps today', <FairValueWorkings view={EXAMPLE_STORED} />)}</div>
+      <div className="md:col-span-2">{frame('How a fair-value estimate was worked out, once five years are kept', <FairValueWorkings view={EXAMPLE_VIEW} />)}</div>
       <div className="md:col-span-2">{frame('Moving tapes: one speed, still when they fit', <div className="grid gap-3">
         <HomeTape name="Two" entries={[{ kind: 'figure', figure: { key: 'a', name: 'Example rate', value: '4.35%', href: '/visual-library' } }, { kind: 'figure', figure: { key: 'b', name: 'Example pair', value: '0.668', move: 0.2, href: '/visual-library' } }]} />
         <IntelligenceTicker feed={demoIntelligenceFeed} source="sample" pageMode="demo" />

@@ -30,14 +30,21 @@ export default async function FairValuePage(props: FairValuePageProps) {
   const data = await getDashboardData();
   const signal = data.signals.find((row) => row.symbol.toUpperCase() === symbol);
   const company = signal?.companyName ?? data.tickers.find((row) => row.symbol.toUpperCase() === symbol)?.companyName ?? symbol;
-  // A sample row is not a real company's price, and a copy with no database keeps no accounts.
-  const view = data.mode === 'supabase' && signal?.sample !== true ? await readFairValueOnce(symbol, company, data.signals) : null;
+  // Without a price there is nothing to set beside a range, so a name not on the scan is answered before any read. A
+  // failed read has no rows either, and is not the same thing.
+  const none =
+    data.unavailable ? null
+    : data.mode === 'demo' || signal?.sample ? 'It is worked out from company accounts, and sample data has none.'
+    : data.mode !== 'supabase' ? 'It is worked out from stored company accounts, and this copy of Lyra keeps none.'
+    : !signal ? `Lyra does not scan ${symbol}, so it has no price to set beside a range.`
+    : null;
+  const view = data.unavailable ? 'unread' : none === null ? await readFairValueOnce(symbol, company, data.signals) : null;
   return (
     <AppShell data={data}>
       <div className="grid gap-[12px] pb-28 xl:pb-6" data-testid="fair-value-screen">
         {/* Back is not loaded ahead of a tap: the name may be the reader's own. */}
         <PageHeader title="How this was worked out" sub={view && view !== 'unread' ? `${company}, ${writtenDay(view.today)}` : company} backHref={`/tickers/${encodeURIComponent(symbol)}`} backPrefetch={false} />
-        {view === 'unread' ? <FairValueUnread /> : view ? <FairValueWorkings view={view} /> : <Notice headline="There is no estimate here." lines={['It is worked out from company accounts, and sample data has none.']} />}
+        {view === 'unread' ? <FairValueUnread /> : view ? <FairValueWorkings view={view} /> : <Notice headline="There is no estimate here." lines={none ? [none] : []} />}
       </div>
     </AppShell>
   );

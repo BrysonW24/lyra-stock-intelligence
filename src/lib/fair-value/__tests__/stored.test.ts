@@ -88,6 +88,33 @@ describe('from one year of accounts', () => {
     }
   });
 
+  describe('the companies it has not read', () => {
+    /** Every built-in company's line of business is read, and only the first six are in the same one. */
+    const industries = SCANNED_NAMES.map(([symbol], at) => industry(symbol, at + 1, at < NAMES.length ? '7372' : '1311'));
+
+    it('are none once every one that may be similar has been read', () => {
+      expect(view({ industries })).toMatchObject({ peersUnread: 0, value: { peers: { found: 5 } } });
+    });
+
+    it('are all of its line of business when the list of accounts is empty, so there is no telling there are too few', () => {
+      const empty = view({ industries, kept: { own: all[OWN]!, all: {} } });
+      expect(empty).toMatchObject({ peersUnread: 5, value: { state: 'shown', peers: { found: 0 }, similar: { sales: { state: 'none', reason: 'few_peers' } } } });
+    });
+
+    it('count one with no accounts or no share count kept, and one whose line of business is not read or is too old', () => {
+      const { [OTHERS[0]!]: _accounts, ...fewer } = all;
+      const { [OTHERS[1]!]: _count, ...values } = stored.values;
+      expect(view({ industries, kept: { own: all[OWN]!, all: fewer }, values })).toMatchObject({ peersUnread: 2, value: { peers: { found: 3 } } });
+      const old = industries.map((row, at) => (at === 10 ? { ...row, read_at: '2026-11-01T00:00:00Z' } : row)).filter((_row, at) => at !== 11);
+      expect(view({ industries: old }).peersUnread).toBe(2);
+    });
+
+    it('leave out one that was read and cannot be compared', () => {
+      const split = { ...stored.values, [OTHERS[0]!]: counted(OTHERS[0]!, { no_value_reason: 'share_counts_differ' }) };
+      expect(view({ industries, values: split })).toMatchObject({ peersUnread: 0, value: { peers: { found: 4 } } });
+    });
+  });
+
   it('leaves out a company with no share count it can trust, no price, or only a sample price', () => {
     const split = { ...stored.values, [OTHERS[0]!]: counted(OTHERS[0]!, { no_value_reason: 'share_counts_differ' }) };
     expect(view({ values: split }).value.peers.found).toBe(4);

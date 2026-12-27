@@ -17,12 +17,15 @@ function OpensRow({ name, second, href }: { name: string; second?: string; href:
   );
 }
 
-/** What the card's place shows while the figures are read: the height of the whole card. */
+/**
+ * What the card's place shows while the figures are read: the height of the card as Lyra can fill it today. Its picture is
+ * 192px with ranges from similar companies alone, and 258px once its own past has ranges too.
+ */
 export function FairValueLoading() {
   return (
     <CompanyCard title={TITLE} busy>
       <span role="status" className="sr-only">Working out the ranges</span>
-      {['h-[20px] w-[90%]', 'h-[272px]', 'h-[30px]', 'h-[36px]', 'h-[44px]'].map((size) => <span key={size} aria-hidden data-skeleton className={`block ${SKELETON} ${size}`} />)}
+      {['h-[20px] w-[90%]', 'h-[192px]', 'h-[30px]', 'h-[36px]', 'h-[44px]'].map((size) => <span key={size} aria-hidden data-skeleton className={`block ${SKELETON} ${size}`} />)}
     </CompanyCard>
   );
 }

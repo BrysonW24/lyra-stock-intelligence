@@ -9,7 +9,7 @@ import { noYear, writtenDay } from '@/lib/local-day';
 import { CompanyCard } from './CompanyCard';
 import { scaleOf } from './FairValueRanges';
 import {
-  ADVICE, CASES, companiesFoot, countWords, groupsOf, growthWords, isShown, missingFrom, noEstimateWords, NOT_ENOUGH, rangeWords, sharePrice, sharesWords, SHRINKING, TITLE,
+  ADVICE, CASES, companiesFoot, comparedOn, countWords, groupsOf, growthWords, hasRange, isShown, MEASURE, missingFrom, noEstimateWords, NOT_ENOUGH, rangeWords, sharePrice, sharesWords, SHRINKING, TITLE,
   type RangeGroup, type ShownView,
 } from './fair-value-words';
 import { moneyWords } from './money-words';
@@ -32,9 +32,11 @@ function GroupCard({ view, group, at }: { view: ShownView; group: RangeGroup; at
   return (
     <CompanyCard title={group.title}>
       <p className={SAYS}>{MEANS[group.key]}</p>
-      <div className="grid gap-[12px]">
-        {group.rows.map(({ name, line }) => {
-          if (line.state === 'none') return <p key={name} data-no-range className={`flex justify-between gap-[8px] ${SAYS}`}><span>{name || 'Range'}</span> <span>No range</span></p>;
+      {/* A card with no range at all says so once. */}
+      {hasRange(group) ? null : <p data-no-range className="text-sub font-semibold text-ink">No range</p>}
+      <div className="grid gap-[12px] empty:hidden">
+        {(hasRange(group) ? group.rows : []).map(({ name, line }) => {
+          if (line.state === 'none') return <p key={name} data-no-range className={`flex justify-between gap-[8px] ${SAYS}`}><span>{name}</span> <span>No range</span></p>;
           const place = name ? `${name}, ${line.place}` : `${line.place[0]!.toUpperCase()}${line.place.slice(1)}`;
           return <BandBar key={name} from={at(line.low)} to={at(line.high)} marks={[at(price)]} head={{ name: place, figure: rangeWords(line, price) }} label={`${place} ${rangeWords(line, price)}, with today's price ${sharePrice(price, price)}`} />;
         })}
@@ -109,20 +111,24 @@ const ratio = (value: number | null) => (value === null ? '-' : value.toFixed(1)
 function CompaniesCard({ view }: { view: FairValueView }) {
   const { own, named } = view.value.peers;
   const foot = companiesFoot(view);
+  const compared = comparedOn(view);
+  const each = compared.map((one) => MEASURE[one].toLowerCase());
+  const what = `for each dollar of ${each.slice(0, -1).join(', of ')} and of ${each.at(-1)}`;
+  // Three columns leave a name 94px on a 320px phone, where it folds.
+  const cell = `text-right tabular-nums ${compared.length > 2 ? 'w-[54px]' : 'w-[64px]'}`;
   const row = (peer: PeerRow, name: string, mine = false) => (
     <tr key={peer.symbol} className={`border-t border-line ${mine ? 'font-semibold' : ''}`}>
       <th scope="row" className={`break-words py-[6px] pr-[8px] text-left ${mine ? 'font-semibold' : 'font-normal'}`}>{name}</th>
-      <td className="w-[64px] text-right tabular-nums">{ratio(peer.priceTo.sales)}</td>
-      <td className="w-[64px] text-right tabular-nums">{ratio(peer.priceTo.profit)}</td>
+      {compared.map((one) => <td key={one} className={cell}>{ratio(peer.priceTo[one])}</td>)}
     </tr>
   );
   return (
     <CompanyCard title="The similar companies">
-      <p className={SAYS}>{"Today's price for each dollar of sales and of profit."}</p>
+      <p className={SAYS}>{`Today's price ${what}.`}</p>
       <table className="w-full border-collapse text-body text-ink">
-        <caption className="sr-only">Price for each dollar of sales and of profit</caption>
+        <caption className="sr-only">{`Price ${what}`}</caption>
         <thead>
-          <tr className="text-small text-ink-3"><td /><th scope="col" className="pb-[4px] text-right font-normal">Sales</th><th scope="col" className="pb-[4px] text-right font-normal">Profit</th></tr>
+          <tr className="align-bottom text-small text-ink-3"><td />{compared.map((one) => <th key={one} scope="col" className={`pb-[4px] font-normal ${cell}`}>{MEASURE[one]}</th>)}</tr>
         </thead>
         <tbody>
           {own ? row(own, view.name, true) : null}

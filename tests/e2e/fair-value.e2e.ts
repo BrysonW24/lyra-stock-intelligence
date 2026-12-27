@@ -8,7 +8,12 @@ for (const width of [320, 375, 1280]) {
     await page.goto('/visual-library');
     const pictures = page.getByTestId('fair-value-ranges');
     await expect(pictures.first()).toBeVisible();
-    await expect(pictures).toHaveCount(3);
+    await expect(pictures).toHaveCount(4);
+    await expect(pictures.filter({ hasText: '24 similar companies' })).toHaveCount(1);
+    // While it loads, the card holds the room its picture takes from what Lyra keeps today, so the page does not jump.
+    const held = page.getByRole('status').filter({ hasText: 'Working out the ranges' }).locator('xpath=..').locator('[data-skeleton]').nth(1);
+    const today = pictures.filter({ hasText: 'Today US$183' }).filter({ hasText: '8 similar companies' }).last();
+    expect(Math.abs((await held.boundingBox())!.height - (await today.boundingBox())!.height), 'the room held while it loads').toBeLessThanOrEqual(2);
     for (const picture of await pictures.all()) {
       const found = await picture.evaluate((node) => {
         const box = (part: Element) => { const { left, right, top, bottom } = part.getBoundingClientRect(); return { left, right, top, bottom }; };

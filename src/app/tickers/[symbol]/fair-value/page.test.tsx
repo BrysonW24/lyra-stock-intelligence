@@ -64,6 +64,22 @@ describe('how a fair-value estimate was worked out, as a page', () => {
     expect(screen.getByText(AMD)).toBeTruthy();
   });
 
+  it('offers another try when Lyra\'s own prices could not be read, and does not say it has none', async () => {
+    mocks.data = { mode: 'supabase', unavailable: true, signals: [], tickers: [] };
+    await open();
+    expect(screen.getByText('The estimate did not load.')).toBeTruthy();
+    expect(screen.queryByText(/no price/)).toBeNull();
+    expect(mocks.read).not.toHaveBeenCalled();
+  });
+
+  it('answers for a name that is not on the scan before any read', async () => {
+    await open('zzzz');
+    expect(screen.getByText('There is no estimate here.')).toBeTruthy();
+    expect(screen.getByText('Lyra does not scan ZZZZ, so it has no price to set beside a range.')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Back' }).getAttribute('href')).toBe('/tickers/ZZZZ');
+    expect(mocks.read).not.toHaveBeenCalled();
+  });
+
   it('works nothing out for sample data', async () => {
     mocks.data = { mode: 'demo' };
     await open();

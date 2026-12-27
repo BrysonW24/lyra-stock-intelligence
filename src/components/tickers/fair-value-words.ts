@@ -67,19 +67,19 @@ interface Why {
 const NOT_KEPT = 'Lyra has not kept those figures yet';
 
 const PAST_FEW: Record<Ratio, string> = { sales: 'too few years to compare', profit: 'too few years with a profit', freeCash: 'too few years with cash left over' };
-const PEERS_FEW: Record<Ratio, string> = {
-  sales: 'Too few similar companies have sales to compare',
-  profit: 'Too few similar companies made a profit',
-  freeCash: 'Too few similar companies have cash left over',
-};
+const PEERS_FEW: Record<Ratio, string> = { sales: 'have sales to compare', profit: 'made a profit', freeCash: 'have cash left over' };
 
-function whyLine(ratio: Ratio, reason: NoRange, group: 'past' | 'similar'): Why {
-  if (reason === 'few_peers') return { about: null, words: PEERS_FEW[ratio] };
+function whyLine(ratio: Ratio, reason: NoRange, group: 'past' | 'similar', peersUnread: number): Why {
+  // While some are not read yet, it speaks only for those that are.
+  if (reason === 'few_peers') return { about: null, words: `${peersUnread > 0 ? 'Too few of the similar companies read so far' : 'Too few similar companies'} ${PEERS_FEW[ratio]}` };
   if (reason === 'few_usable_years') return { about: MEASURE[ratio], words: PAST_FEW[ratio] };
   if (reason === 'not_positive') return { about: MEASURE[ratio], words: ratio === 'freeCash' ? 'it had none left over last year' : 'it had none last year' };
   if (reason === 'not_believable') return { about: `${MEASURE[ratio]}, ${group === 'past' ? 'its past five years' : 'similar companies'}`, words: 'the range came out too far off to trust' };
   return { about: MEASURE[ratio], words: 'not in its yearly report' };
 }
+
+/** Companies not read yet could still make up the three a range needs. */
+const mayHaveEnough = ({ value, peersUnread }: FairValueView) => value.peers.found + peersUnread >= ASSUMPTIONS.minPeers;
 
 function whysOf(view: ShownView, key: RangeGroup['key']): Why[] {
   const { value, pastKept, industryRead } = view;
@@ -100,9 +100,9 @@ function whysOf(view: ShownView, key: RangeGroup['key']): Why[] {
   });
   const shared = none.length === RATIOS.length && none.every(({ reason }) => reason === none[0]!.reason) ? none[0]!.reason : null;
   if (shared === 'little_history') return [{ about: PAST, whole: true, words: pastKept ? 'too few yearly reports' : NOT_KEPT }];
-  if (shared === 'few_peers') return [{ about: SIMILAR, whole: true, words: 'fewer than three to compare' }];
+  if (shared === 'few_peers' && value.peers.found < ASSUMPTIONS.minPeers) return [{ about: SIMILAR, whole: true, words: mayHaveEnough(view) ? 'Lyra has not read enough of them yet' : 'fewer than three to compare' }];
   if (shared === 'no_industry') return [{ about: SIMILAR, whole: true, words: industryRead ? 'the SEC names no line of business for it' : 'Lyra has not read its line of business yet' }];
-  return none.map(({ ratio, reason }) => whyLine(ratio, reason, key));
+  return none.map(({ ratio, reason }) => whyLine(ratio, reason, key, view.peersUnread));
 }
 
 const sentence = (words: string) => `${words[0]!.toUpperCase()}${words.slice(1)}.`;
@@ -125,7 +125,7 @@ export function noEstimateWords(view: FairValueView): string[] | null {
     const { count } = view.value;
     if (count.below + count.inside + count.above > 0) return null;
     const all = (lines: Record<Ratio, Line>, why: NoRange) => Object.values(lines).every((line) => line.state === 'none' && line.reason === why);
-    if (view.pastKept && all(view.value.ownPast, 'little_history') && all(view.value.similar, 'few_peers')) return ['It has too few years of accounts, and too few similar companies to compare.'];
+    if (view.pastKept && !mayHaveEnough(view) && all(view.value.ownPast, 'little_history') && all(view.value.similar, 'few_peers')) return ['It has too few years of accounts, and too few similar companies to compare.'];
     return missingWords(view);
   }
   switch (view.value.state === 'none' ? view.value.reason : null) {
@@ -188,19 +188,23 @@ export function growthWords(growth: number): string {
 
 const SMALL = ['no', 'one', 'two', 'three', 'four', 'five'];
 
+/** What the table of similar companies compares: sales and profit, and free cash when that has a range. */
+export const comparedOn = ({ value }: FairValueView): readonly Ratio[] => RATIOS.filter((ratio) => ratio !== 'freeCash' || (value.state === 'shown' && value.similar.freeCash.state === 'range'));
+
 /** Under the similar companies: who is named, how many the ranges use, and the days of the prices. */
 export function companiesFoot(view: FairValueView): string[] {
   const { peers, state } = view.value;
   const named = peers.named.length;
-  const used = (['sales', 'profit'] as const).flatMap((ratio) => {
+  const used = RATIOS.flatMap((ratio) => {
     const middle = peers.middle[ratio];
-    return middle ? [`${middle.peers} on ${ratio}`] : [];
+    return middle ? [`${middle.peers} on ${MEASURE[ratio].toLowerCase()}`] : [];
   });
+  const compared = comparedOn(view);
   const days = view.peerPrices;
   return [
     peers.found > named ? `The ${SMALL[named] ?? named} nearest in size.` : `All ${SMALL[named] ?? named} Lyra can compare.`,
     ...(state === 'shown' && used.length ? [`Ranges use ${used.join(', ')}.`] : []),
-    ...(peers.named.some((peer) => peer.priceTo.profit === null) ? ['A dash is a year with no profit to compare.'] : []),
+    ...([peers.own, ...peers.named].some((peer) => peer && compared.some((ratio) => peer.priceTo[ratio] === null)) ? ['A dash means there was none to compare.'] : []),
     ...(days ? [`${days.closed ? 'Closes' : 'Prices'}, ${days.from === days.to ? writtenDay(days.to) : `${noYear(days.from)} to ${writtenDay(days.to)}`}.`] : []),
   ];
 }

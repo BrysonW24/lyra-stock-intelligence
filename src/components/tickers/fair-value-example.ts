@@ -41,6 +41,7 @@ export const EXAMPLE_VIEW: FairValueView = {
   pastKept: true,
   accountsRead: true,
   industryRead: true,
+  peersUnread: 0,
   quarterShares: false,
   closed: true,
   peerPrices: { from: '2026-12-23', to: '2026-12-23', closed: true },
@@ -58,18 +59,41 @@ export const EXAMPLE_MIXED: FairValueView = {
   } as FairValueView['value'],
 };
 
-/** The same company from the one year Lyra keeps today: only the similar companies give a range. */
+const CASH: Record<string, number | null> = { EXMPL: 18.8, EXA: 24.1, EXB: 19.6, EXC: 15.2, EXD: null, EXE: 16.9 };
+const withCash = (row: PeerRow): PeerRow => ({ ...row, priceTo: { ...row.priceTo, freeCash: CASH[row.symbol] ?? null } });
+
+/** The same company from the one year Lyra keeps today: only the similar companies give a range, all three of them here. */
 export const EXAMPLE_STORED: FairValueView = {
   ...EXAMPLE_VIEW,
   pastKept: false,
   quarterShares: true,
   value: {
     ...EXAMPLE_VIEW.value,
+    peers: {
+      ...EXAMPLE_VIEW.value.peers,
+      own: withCash(EXAMPLE_VIEW.value.peers.own!),
+      named: EXAMPLE_VIEW.value.peers.named.map(withCash),
+      middle: { ...EXAMPLE_VIEW.value.peers.middle, freeCash: { value: 19.6, peers: 6 } },
+    },
     ownPast: { sales: { state: 'none', reason: 'little_history' }, profit: { state: 'none', reason: 'little_history' }, freeCash: { state: 'none', reason: 'little_history' } },
     pastRatios: [year('2026-09-30', 179)],
+    similar: { sales: between(140, 230), profit: between(155, 240), freeCash: between(145, 235) },
     cashFlow: { state: 'none', reason: 'little_history' },
     cashFlowInputs: null,
-    count: { below: 0, inside: 2, above: 0 },
+    count: { below: 0, inside: 3, above: 0 },
+  } as FairValueView['value'],
+};
+
+const under = (low: number, high: number): Line => ({ state: 'range', low, high, place: 'below' });
+/** The same again beside 24 companies at US$100, the lowest thing on its scale: today's line then stands right beside the names. */
+export const EXAMPLE_MANY: FairValueView = {
+  ...EXAMPLE_STORED,
+  value: {
+    ...EXAMPLE_STORED.value,
+    price: 100,
+    peers: { ...EXAMPLE_STORED.value.peers, found: 24 },
+    similar: { sales: under(140, 230), profit: under(155, 240), freeCash: under(145, 235) },
+    count: { below: 3, inside: 0, above: 0 },
   } as FairValueView['value'],
 };
 

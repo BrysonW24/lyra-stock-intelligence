@@ -4,7 +4,7 @@ import { cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Line, NoEstimate, NoRange } from '@/lib/fair-value/estimate';
 import type { FairValueView } from '@/lib/fair-value/stored';
-import { EXAMPLE_LOSS, EXAMPLE_MIXED, EXAMPLE_STORED, EXAMPLE_VIEW } from '../fair-value-example';
+import { EXAMPLE_LOSS, EXAMPLE_MANY, EXAMPLE_MIXED, EXAMPLE_STORED, EXAMPLE_VIEW } from '../fair-value-example';
 import { countWords, growthWords, isShown, missingWords, sharePrice, sharesWords, workedOutWords, type ShownView } from '../fair-value-words';
 import { FairValueCard, FairValueLoading, FairValueUnread } from '../FairValueCard';
 import { scaleOf } from '../FairValueRanges';
@@ -22,6 +22,8 @@ const shown = (view: FairValueView): ShownView => {
 };
 const none = (reason: NoRange): Line => ({ state: 'none', reason });
 const all = (reason: NoRange) => ({ sales: none(reason), profit: none(reason), freeCash: none(reason) });
+/** Too few similar companies for any range: two were found. */
+const few = { similar: all('few_peers'), peers: { ...EXAMPLE_VIEW.value.peers, found: 2 } };
 /** The example with some of its answer changed. */
 const changed = (value: object, view: Partial<FairValueView> = {}): FairValueView => ({ ...EXAMPLE_VIEW, ...view, value: { ...EXAMPLE_VIEW.value, ...value } as FairValueView['value'] });
 const without = (reason: NoEstimate, view: Partial<FairValueView> = {}): FairValueView => ({ ...EXAMPLE_LOSS, ...view, value: { ...EXAMPLE_LOSS.value, state: 'none', reason } as FairValueView['value'] });
@@ -71,6 +73,12 @@ describe('the scale', () => {
     }
     expect(marks.length).toBeGreaterThan(0);
   });
+
+  it.each([[[410, 2380], 905], [[1040, 2310], 1500], [[3100, 9800], 4000], [[4.1, 19.6], 12], [[0.8, 2.1], 1.2], [[14.2, 15.1], 14.6]] as const)('prints two prices or three along its foot, however long they are: %j beside %d', ([low, high], price) => {
+    const { marks } = scaleOf([range(low, high)], price);
+    expect([2, 3]).toContain(marks.length);
+    expect([...marks].sort((a, b) => a - b)).toEqual(marks);
+  });
 });
 
 describe('the card', () => {
@@ -109,16 +117,17 @@ describe('the card', () => {
 
   it('draws a group with no range as one row, and says the figures are not kept, not that the company lacks them', () => {
     const page = card(EXAMPLE_STORED);
-    expect(page.querySelectorAll('[data-range]')).toHaveLength(2);
+    expect(page.querySelectorAll('[data-range]')).toHaveLength(3);
     expect([...page.querySelectorAll('[data-range-group]')].map((group) => group.querySelectorAll('p').length)).toEqual([1, 4, 1]);
-    expect(words(page)).toContain('Its past five years and its cash flow: Lyra has not kept those figures yet. Too few similar companies have cash left over.');
+    expect(words(page)).toContain('Its past five years and its cash flow: Lyra has not kept those figures yet.');
     expect(words(page)).not.toContain('too few yearly reports');
   });
 
   it.each([
     [{ ownPast: all('little_history') }, 'Its past five years: too few yearly reports.'],
     [{ ownPast: { ...shown(EXAMPLE_VIEW).value.ownPast, freeCash: none('few_usable_years') } }, 'Free cash: too few years with cash left over.'],
-    [{ similar: all('few_peers') }, 'Similar companies: fewer than three to compare.'],
+    [few, 'Similar companies: fewer than three to compare.'],
+    [{ similar: all('few_peers') }, 'Too few similar companies made a profit.'],
     [{ similar: all('no_industry') }, 'Similar companies: the SEC names no line of business for it.'],
     [{ cashFlow: none('not_positive') }, 'Its cash flow: no cash left over, on average, after pay given in shares.'],
     [{ similar: { ...shown(EXAMPLE_VIEW).value.similar, sales: none('not_in_filing') } }, 'Sales: not in its yearly report.'],
@@ -127,18 +136,28 @@ describe('the card', () => {
     expect(missingWords(shown(changed(value)))).toContain(line);
   });
 
+  it('never says there are too few similar companies while some have not been read', () => {
+    expect(missingWords(shown(changed(few, { peersUnread: 5 })))).toContain('Similar companies: Lyra has not read enough of them yet.');
+    // One more could still make three. With none found, one more could not.
+    expect(missingWords(shown(changed(few, { peersUnread: 1 })))).toContain('Similar companies: Lyra has not read enough of them yet.');
+    expect(missingWords(shown(changed({ ...few, peers: { ...few.peers, found: 0 } }, { peersUnread: 1 })))).toContain('Similar companies: fewer than three to compare.');
+    expect(missingWords(shown({ ...EXAMPLE_VIEW, peersUnread: 5 }))).toContain('Too few of the similar companies read so far have cash left over.');
+  });
+
   it('says a line of business has not been read, when it has not', () => {
     expect(missingWords(shown(changed({ similar: all('no_industry') }, { industryRead: false })))).toContain('Similar companies: Lyra has not read its line of business yet.');
   });
 
   it('has not enough to say with no range at all, and draws no picture', () => {
     const count = { below: 0, inside: 0, above: 0 };
-    const empty = { ownPast: all('little_history'), similar: all('few_peers'), cashFlow: none('little_history'), cashFlowInputs: null, count };
+    const empty = { ownPast: all('little_history'), ...few, cashFlow: none('little_history'), cashFlowInputs: null, count };
     expect(words(card(changed(empty)).querySelector('p')!)).toBe('Not enough to say. It has too few years of accounts, and too few similar companies to compare.');
     cleanup();
     expect(words(card(changed(empty, { pastKept: false })).querySelector('p')!)).toBe('Not enough to say. Its past five years and its cash flow: Lyra has not kept those figures yet. Similar companies: fewer than three to compare.');
     expect(screen.queryByRole('img')).toBeNull();
     expect(screen.queryByRole('link')).toBeNull();
+    cleanup();
+    expect(words(card(changed(empty, { peersUnread: 5 })).querySelector('p')!)).toBe('Not enough to say. Its past five years: too few yearly reports. Similar companies: Lyra has not read enough of them yet. Its cash flow: too few yearly reports.');
   });
 
   it.each<[NoEstimate, Partial<FairValueView>, string]>([
@@ -186,7 +205,7 @@ describe('how it was worked out', () => {
       expect.stringMatching(/^Sales.*US\$6\.4bn/), expect.stringMatching(/^Profit.*US\$900m/), expect.stringMatching(/^Free cash.*US\$973m/), expect.stringMatching(/^Free cash, three-year average.*US\$841m/),
       expect.stringMatching(/^Cash.*US\$700m/), expect.stringMatching(/^Debt.*US\$1\.1bn/), expect.stringMatching(/^Shares.*100m/),
     ]);
-    expect(region('The prices used').getAllByRole('listitem').map(words)).toEqual(['2026 US$179', '2025 US$189', '2024 US$155', '2023 US$97', '2022 US$92'].map((row) => expect.stringMatching(row.replace(' ', '\\s*').replace('$', '\\$'))));
+    expect(region('The prices used').getAllByRole('listitem').map(words)).toEqual(['2026US$179', '2025US$189', '2024US$155', '2023US$97', '2022US$92']);
   });
 
   it('prints the assumptions the sums use', () => {
@@ -206,6 +225,29 @@ describe('how it was worked out', () => {
     expect(screen.queryByRole('region', { name: 'The figures used' })).toBeNull();
   });
 
+  it('has a free cash column, and counts it, only when free cash gave a range', () => {
+    workings(EXAMPLE_STORED);
+    const table = () => screen.getAllByRole('row').map((row) => [...row.children].map((cell) => cell.textContent));
+    expect(table().slice(0, 2)).toEqual([['', 'Sales', 'Profit', 'Free cash'], ['Example Co', '2.9', '20.3', '18.8']]);
+    expect(table()[5]).toEqual(['Company D', '3.7', '27.1', '-']);
+    const said = words(screen.getByRole('region', { name: 'The similar companies' }));
+    expect(said).toContain("Today's price for each dollar of sales, of profit and of free cash.");
+    expect(said).toContain('Ranges use 8 on sales, 7 on profit, 6 on free cash. A dash means there was none to compare.');
+    cleanup();
+    workings(EXAMPLE_VIEW);
+    expect(table()[0]).toEqual(['', 'Sales', 'Profit']);
+    expect(words(screen.getByRole('region', { name: 'The similar companies' }))).toContain('Ranges use 8 on sales, 7 on profit.');
+  });
+
+  it('says No range once in a card that has none at all', () => {
+    workings(EXAMPLE_STORED);
+    for (const name of ['Its past five years', 'Its cash flow']) {
+      const part = screen.getByRole('region', { name });
+      expect(part.querySelectorAll('[data-no-range]')).toHaveLength(1);
+      expect(words(part)).toContain('Lyra has not kept those figures yet.');
+    }
+  });
+
   it('leaves out the assumptions and prices no range was worked out from', () => {
     const said = words(workings(EXAMPLE_STORED));
     expect(screen.getAllByRole('region').map((part) => part.getAttribute('aria-label'))).toEqual(['Its past five years', '8 similar companies', 'Its cash flow', 'The figures used', 'The similar companies']);
@@ -222,7 +264,7 @@ describe('how it was worked out', () => {
 });
 
 describe('what it never says', () => {
-  const views = [EXAMPLE_VIEW, EXAMPLE_MIXED, EXAMPLE_STORED, EXAMPLE_LOSS, without('australian'), without('no_free_cash')];
+  const views = [EXAMPLE_VIEW, EXAMPLE_MIXED, EXAMPLE_STORED, EXAMPLE_MANY, EXAMPLE_LOSS, without('australian'), without('no_free_cash')];
   it.each(views.map((view, at) => [at, view] as const))('no verdict, no aim and no colour of one: view %d', (_at, view) => {
     for (const draw of [card, workings]) {
       const page = draw(view);

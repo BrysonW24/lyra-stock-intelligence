@@ -138,6 +138,8 @@ It reads only what Lyra already keeps and never asks the SEC (`src/lib/fair-valu
 
 So a company has at most three ranges until more years are kept, and none while fewer than three others share its industry code. The card says "Lyra has not kept those figures yet" for the first two rows. It does not say the company has too few years.
 
+The third row has a limit of its own. The other companies' accounts are in the list the Company figures page fills (`sec:fundamentals:v1`). Only a visit to that page fills it, and it is kept for a week. While companies that may be similar have not been read, the card says "Lyra has not read enough of them yet", never that there are fewer than three.
+
 Two things differ from the method above while this is so. The share count is the newest quarter's average, already in today's shares, and not the yearly report's. The free-cash test looks at one year and not three.
 
 Similar companies come from Lyra's built-in list only. A company a reader added is never one of them.
