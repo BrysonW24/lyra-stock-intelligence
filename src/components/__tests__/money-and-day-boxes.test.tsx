@@ -16,9 +16,9 @@ function Amount({ start = '' }: { start?: string }) {
 const amount = () => screen.getByLabelText('Amount') as HTMLInputElement;
 /** One key: the box as the browser leaves it, with "|" where the caret is. */
 const key = (marked: string, inputType = 'insertText') => {
-  const text = marked.replace('|', '');
-  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(amount(), text);
-  amount().setSelectionRange(marked.indexOf('|'), marked.indexOf('|'));
+  const [left = '', right = ''] = marked.split('|');
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(amount(), left + right);
+  amount().setSelectionRange(left.length, left.length);
   fireEvent(amount(), new InputEvent('input', { bubbles: true, inputType }));
 };
 const shown = () => `${amount().value.slice(0, amount().selectionStart!)}|${amount().value.slice(amount().selectionStart!)}`;

@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { groupTyped, hasStrayComma } from '../format';
 
 /** A box with "|" where the caret is, before and after one change. */
-const box = (marked: string) => ({ text: marked.replace('|', ''), caret: marked.indexOf('|') });
+const box = (marked: string) => {
+  const [left = '', right = ''] = marked.split('|');
+  return { text: left + right, caret: left.length };
+};
 const after = (before: string, changed: string, forward = false) => {
   const now = box(changed);
   const { text, caret } = groupTyped(before, now.text, now.caret, forward);
