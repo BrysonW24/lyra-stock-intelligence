@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 /**
  * From a tap to the next page: the bottom bar never leaves the screen, the tapped tab is lit at once, and a thin line
- * starts with the press. There is never a second bar, and none on the way to a page that has none.
+ * shows when the page is not there in a tenth of a second. There is never a second bar, and none on the way to a page
+ * that has none.
  */
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { House, Star } from 'lucide-react';
@@ -16,6 +17,7 @@ import { LoadingWatchdog } from '@/components/LoadingWatchdog';
 import { PhoneBar } from '@/components/PhoneBar';
 import { pageFrom, TapLine } from '@/components/TapLine';
 import { barIsUp, leaveBar, type PhoneBarContents } from '@/components/between-pages';
+import { PULSE_TWICE } from '@/components/phone/Figure';
 
 const BAR: PhoneBarContents = {
   items: [{ href: '/', short: 'Home', icon: House }, { href: '/watchlist', short: 'Watchlist', icon: Star }],
@@ -105,7 +107,7 @@ describe('the bottom bar between two pages', () => {
   });
 });
 
-describe('the line that starts with a press', () => {
+describe('the line that follows a press', () => {
   const press = (href: string, more: Record<string, unknown> = {}, attributes: Record<string, string> = {}) => {
     const link = document.createElement('a');
     link.setAttribute('href', href);
@@ -119,37 +121,89 @@ describe('the line that starts with a press', () => {
   };
   const line = () => screen.queryByTestId('tap-line');
 
-  it('is up as soon as the link is pressed, and gone once the address is the new page\'s', () => {
+  const pass = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
+
+  it('is up a tenth of a second after the press, and gone once the address is the new page\'s', () => {
     vi.useFakeTimers();
     render(<TapLine />);
-    expect(line()).toBeNull();
     press('/tickers/NVDA');
+    expect(line()).toBeNull();
+    pass(99);
+    expect(line()).toBeNull();
+    pass(1);
     expect(line()).not.toBeNull();
-    act(() => void vi.advanceTimersByTime(1_000));
+    pass(1_000);
     expect(line()).not.toBeNull();
     window.history.pushState(null, '', '/tickers/NVDA');
-    act(() => void vi.advanceTimersByTime(60));
+    pass(60);
     expect(line()).toBeNull();
+  });
+
+  it('is never drawn when the next page shows inside that tenth of a second', () => {
+    vi.useFakeTimers();
+    render(<TapLine />);
+    press('/watchlist');
+    pass(60);
+    window.history.pushState(null, '', '/watchlist');
+    // One timer at a time: the wait and the look at the address come due at the same moment, and neither may show it.
+    for (let timer = 0; timer < 3; timer += 1) {
+      act(() => void vi.advanceTimersToNextTimer());
+      expect(line()).toBeNull();
+    }
+    pass(1_000);
+    expect(line()).toBeNull();
+  });
+
+  it('waits again from a second press', () => {
+    vi.useFakeTimers();
+    render(<TapLine />);
+    press('/tickers/NVDA');
+    pass(60);
+    press('/tickers/AMD');
+    pass(99);
+    expect(line()).toBeNull();
+    pass(1);
+    expect(line()).not.toBeNull();
+  });
+
+  it('is whole and pulses as the grey outlines do, and only where motion is welcome', () => {
+    vi.useFakeTimers();
+    render(<TapLine />);
+    press('/tickers/NVDA');
+    pass(100);
+    const drawn = line()!.firstElementChild!.classList;
+    expect(drawn.contains('w-full')).toBe(true);
+    expect([...drawn].filter((name) => name.includes('animate'))).toEqual([PULSE_TWICE]);
+    expect(PULSE_TWICE).toMatch(/^motion-safe:/);
   });
 
   it('does not stay for a page that never comes', () => {
     vi.useFakeTimers();
     render(<TapLine />);
     press('/tickers/NVDA');
-    act(() => void vi.advanceTimersByTime(10_100));
+    pass(9_900);
+    expect(line()).not.toBeNull();
+    pass(200);
     expect(line()).toBeNull();
   });
 
   it('is not drawn for a press that leaves this page where it is', () => {
+    vi.useFakeTimers();
     render(<TapLine />);
-    press('/');
-    press('/#main');
-    press('https://example.com/news');
-    press('/portfolio', { metaKey: true });
-    press('/portfolio', { button: 1 });
-    press('/portfolio', {}, { target: '_blank' });
-    press('/export.csv', {}, { download: '' });
-    expect(line()).toBeNull();
+    const presses: Parameters<typeof press>[] = [
+      ['/'],
+      ['/#main'],
+      ['https://example.com/news'],
+      ['/portfolio', { metaKey: true }],
+      ['/portfolio', { button: 1 }],
+      ['/portfolio', {}, { target: '_blank' }],
+      ['/export.csv', {}, { download: '' }],
+    ];
+    for (const pressed of presses) {
+      press(...pressed);
+      pass(200);
+      expect(line(), pressed[0]).toBeNull();
+    }
   });
 
   it('knows a tab kept in the address as another page', () => {

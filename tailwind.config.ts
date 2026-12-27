@@ -122,14 +122,11 @@ const config: Config = {
         // Both are `motion-safe:` only, so reduced motion shows the still frame.
         'journey-pulse': { '0%, 100%': { transform: 'scale(1)', opacity: '1' }, '50%': { transform: 'scale(1.5)', opacity: '0.5' } },
         'journey-draw': { '0%': { strokeDashoffset: '700' }, '55%, 100%': { strokeDashoffset: '0' } },
-        // The line along the top after a press: quick at first, then slower, and never full, as nothing is done yet.
-        'tap-line': { '0%': { transform: 'scaleX(0.08)' }, '100%': { transform: 'scaleX(0.9)' } },
       },
       animation: {
         pop: 'pop 0.6s ease-out',
         'journey-pulse': 'journey-pulse 1.8s ease-in-out infinite',
         'journey-draw': 'journey-draw 3.6s ease-out 1 forwards',
-        'tap-line': 'tap-line 4s cubic-bezier(0.1, 0.7, 0.2, 1) 1 forwards',
       },
       borderRadius: {
         // The kit's two radii in pixels, as every render draws them: cards 14, controls 10. `card` and
