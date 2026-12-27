@@ -19,7 +19,7 @@ export function emailProblem(value: string): string | null {
  * A box is cut to 6 digits at every key, so only a paste or a fill is this long. Six digits on their own in it are a PIN
  * someone pasted with its words.
  */
-export const madeUpPassword = (typed: string): boolean => typed.length > 7 && /[a-z]/i.test(typed) && !/(^|\D)\d{6}(\D|$)/.test(typed);
+export const madeUpPassword = (typed: string): boolean => typed.length > 12 && /[a-z]/i.test(typed) && !/(^|\D)\d{6}(\D|$)/.test(typed);
 
 export function nameProblem(value: string): string | null {
   return value.trim().length > NAME_MAX ? `Keep the name to ${NAME_MAX} characters or fewer.` : null;
