@@ -6,7 +6,7 @@ import type { SavedGoal } from '@/lib/goal-input';
 const goal: SavedGoal = { kind: 'amount', targetValue: 101_100, targetDate: '2027-12-25', startAmount: 77_100, startDate: '2025-12-25', monthlyAddition: 1_000, additionDay: 25, currency: 'AUD' };
 const now = { amount: 91_400, currency: 'AUD', note: null, whole: true, empty: false, uncounted: false };
 const asked: Parameters<typeof goalSize>[0] = {
-  symbol: 'VRT', goal, now, value: 0, cash: 5_000, maxPositionPct: 15, fallLimit: { state: 'set', pct: 20 }, fall: { pct: 21, as: 'as the worst of 212 setups like it did in 20 trading days' }, today: '2026-12-25',
+  symbol: 'VRT', goal, now, value: 0, cash: 5_000, maxPositionPct: 15, fallLimit: { state: 'set', pct: 20 }, fall: { pct: 21, source: 'The worst of 212 setups like it, over 20 trading days.' }, today: '2026-12-25',
 };
 const made = (over: Partial<typeof asked> = {}): GoalSize => {
   const size = goalSize({ ...asked, ...over });
@@ -19,7 +19,7 @@ describe('what one share would mean for a goal', () => {
     const size = made();
     const { share, drop } = sizeWords(size);
     expect(share).toMatchObject({ name: 'Your A$5,000 cash in this share', figure: '5.5%' });
-    expect(drop).toMatchObject({ name: 'If it fell 21%, as the worst of 212 setups like it did in 20 trading days', figure: '1.1%' });
+    expect(drop).toMatchObject({ name: 'If it fell 21%', figure: '1.1%' });
     expect(size.fall?.path).toBe('That fall leaves you A$1,250 ahead of your path.');
   });
 

@@ -207,7 +207,7 @@ describe('the idea the shared rule chose, the one Home shows', () => {
 describe("the same answer against the reader's own goal", () => {
   const size = {
     symbol: 'NVDA', cash: 5_000, currency: 'AUD', sharePct: 5.47, holds: false, limit: { pct: 15, own: true },
-    fall: { pct: 21, as: 'as the worst of 212 setups like it did in 20 trading days', dropPct: 1.1, limitPct: 20, limitUnread: false, path: 'That fall leaves you A$1,250 ahead of your path.' },
+    fall: { pct: 21, source: 'The worst of 212 setups like it, over 20 trading days.', dropPct: 1.1, limitPct: 20, limitUnread: false, path: 'That fall leaves you A$1,250 ahead of your path.' },
   };
 
   it('carries the sums to the card, and to what a follow-up question sends', async () => {
@@ -216,7 +216,12 @@ describe("the same answer against the reader's own goal", () => {
     expect(reply.idea.goal).toEqual(size);
     expect(reply.said).toContain('For your goal:');
     expect(reply.said).toContain('- Your A$5,000 cash in this share: 5.5% of everything you have, against your limit of 15%.');
+    expect(reply.said).toContain('- If it fell 21%: 1.1% off everything you have.');
+    expect(reply.said).toContain('- The worst of 212 setups like it, over 20 trading days.');
     expect(reply.said).toContain('- That fall leaves you A$1,250 ahead of your path.');
+    // "Only you see it": their limit on a fall is on the card and never in what the model is sent.
+    expect(reply.said).not.toContain('20%');
+    expect(withGoal(plain, { ...size, fall: null }).said).toContain('- Lyra has no past fall to show for this share.');
     // The evidence and the steps are as they were.
     expect(reply).toMatchObject({ text: plain.text, tryStep: plain.tryStep, goStep: plain.goStep, idea: { groups: plain.idea.groups } });
   });

@@ -33,6 +33,7 @@ import { asksForIdeas, buyAsk, buyName, notScannedName } from '@/lib/ai/idea-que
 import { buildDailyBrief } from '@/lib/daily-brief';
 import { getDashboardData } from '@/lib/data';
 import { readGoalFor } from '@/lib/goal-size-read';
+import type { DashboardData } from '@/types/scanner';
 import { buildScoreHistory, type ScoreDay } from '@/lib/live-signals';
 import { getMarketContextLive } from '@/lib/market-context-live';
 import { researchFor, researchText } from '@/lib/ai/company-research';

@@ -33,6 +33,7 @@ import { HomeDate } from '@/components/HomeDate';
 import { SimpleGoal } from '@/components/simple/SimpleGoal';
 import { computeGoalProgress } from '@/lib/goal';
 import { goalCardPlan, leftOutNote, noneCounted } from '@/lib/goal-now';
+import { watchSize } from '@/lib/goal-size';
 import { figureNotRead, goalState } from '@/lib/first-goal';
 import { readSavedGoal } from '@/lib/goal-saved';
 import { readGoalMonths } from '@/lib/goal-months-read';

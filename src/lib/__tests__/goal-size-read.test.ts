@@ -28,8 +28,8 @@ beforeEach(() => {
 
 describe('the fall that is tried', () => {
   it('is the worst of past setups like it, else its own biggest in the year, with its days', () => {
-    expect(pastFall({ ...counted, worst: -21.4 }, prices)).toEqual({ pct: 21, as: 'as the worst of 212 setups like it did in 20 trading days' });
-    expect(pastFall({ state: 'unread' }, prices)).toEqual({ pct: 30, as: 'as it did from 4 May to 10 Aug' });
+    expect(pastFall({ ...counted, worst: -21.4 }, prices)).toEqual({ pct: 21, source: 'The worst of 212 setups like it, over 20 trading days.' });
+    expect(pastFall({ state: 'unread' }, prices)).toEqual({ pct: 30, source: 'Its own fall from 4 May to 10 Aug.' });
     // A count kept before the worst was kept with it.
     expect(pastFall(counted, prices)?.pct).toBe(30);
   });

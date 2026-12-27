@@ -11,7 +11,7 @@ afterEach(cleanup);
 
 const size: GoalSize = {
   symbol: 'VRT', cash: 5_000, currency: 'AUD', sharePct: 5.47, holds: false, limit: { pct: 15, own: true },
-  fall: { pct: 21, as: 'as the worst of 212 setups like it did in 20 trading days', dropPct: 1.1, limitPct: 20, limitUnread: false, path: 'That fall leaves you A$1,250 ahead of your path.' },
+  fall: { pct: 21, source: 'The worst of 212 setups like it, over 20 trading days.', dropPct: 1.1, limitPct: 20, limitUnread: false, path: 'That fall leaves you A$1,250 ahead of your path.' },
 };
 const text = () => document.body.textContent ?? '';
 const marks = () => [...document.querySelectorAll<HTMLElement>('[data-range-mark]')].map((mark) => mark.style.left);
@@ -21,8 +21,11 @@ describe('For your goal on the stock page', () => {
     render(<ForYourGoal size={size} />);
     expect(screen.getByRole('heading', { name: 'For your goal' })).toBeTruthy();
     expect(screen.getByRole('img', { name: 'Your A$5,000 cash in this share: 5.5% of everything you have, against your limit of 15%.' })).toBeTruthy();
-    expect(screen.getByRole('img', { name: 'If it fell 21%, as the worst of 212 setups like it did in 20 trading days: 1.1% off everything you have, against your limit of 20%.' })).toBeTruthy();
+    expect(screen.getByRole('img', { name: 'If it fell 21%: 1.1% off everything you have, against your limit of 20%.' })).toBeTruthy();
     expect(marks()).toEqual(['50%', '50%']);
+    expect(screen.getByText('The worst of 212 setups like it, over 20 trading days.')).toBeTruthy();
+    expect(screen.getByText('This counts from today.')).toBeTruthy();
+    expect(screen.getByText('Your limit counts from your high.')).toBeTruthy();
     expect(text()).toContain('That fall leaves you A$1,250 ahead of your path.');
     expect(text()).toContain('Past results do not predict the next one.');
     expect(screen.getByRole('link', { name: /Your limits/ }).getAttribute('href')).toBe('/goal/limits');
@@ -32,6 +35,15 @@ describe('For your goal on the stock page', () => {
     render(<ForYourGoal size={{ ...size, limit: { pct: 20, own: false }, fall: { ...size.fall!, limitPct: null } }} />);
     expect(marks()).toEqual(['50%']);
     expect(text()).toContain("Lyra's 20%, until you set yours");
+    // With no limit of theirs on a fall there is nothing to tell apart.
+    expect(text()).not.toContain('counts from');
+  });
+
+  it('says so where no past fall was read, and nothing of past results', () => {
+    render(<ForYourGoal size={{ ...size, fall: null }} />);
+    expect(text()).toContain('Lyra has no past fall to show for this share.');
+    expect(text()).not.toContain('Past results');
+    expect(marks()).toEqual(['50%']);
   });
 
   it('says a limit that was not read is not read', () => {
@@ -63,6 +75,8 @@ describe('For your goal on the stock page', () => {
   it('says what it is reading, and with no goal is one quiet row', () => {
     render(<ForYourGoalLoading />);
     expect(screen.getByRole('status').textContent).toBe('Reading your goal and limits');
+    // The way to the limits waits for nothing.
+    expect(screen.getByRole('link', { name: /Your limits/ }).getAttribute('href')).toBe('/goal/limits');
     cleanup();
     render(<SetAGoalRow />);
     expect(screen.getByRole('link', { name: /Set a goal/ }).getAttribute('href')).toBe('/goal/set');

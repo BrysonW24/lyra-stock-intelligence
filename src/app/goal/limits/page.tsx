@@ -29,7 +29,7 @@ export default async function YourLimitsPage() {
   return (
     <AppShell data={data}>
       <div className="mx-auto max-w-3xl space-y-[16px] pb-28 text-ink lg:max-w-[1160px] xl:pb-6">
-        <PageHeader title="Your limits" sub="Lyra flags these and never trades" backHref="/goal" />
+        <PageHeader title="Your limits" sub="Lyra flags these and never trades" backFallback="/goal" />
         {!own ? (
           <section className="terminal-panel rounded-panel">
             {data.mode === 'solo' ? (

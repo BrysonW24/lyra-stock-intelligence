@@ -38,19 +38,30 @@ export function ForYourGoal({ size }: { size: GoalSize | NoGoalSize | 'unread' }
   );
 }
 
-/** While it is read: the two bars as grey outlines, and what is being read (frame 7). */
+const Outline = ({ look }: { look: string }) => <span aria-hidden className={`block ${look} ${SKELETON}`} />;
+
+/**
+ * While it is read (frame 7): each part as a grey outline in the room it will take, what is being read, and the way to
+ * the limits, which waits for nothing.
+ */
 export function ForYourGoalLoading() {
   return (
     <Card busy>
-      <div className="grid gap-[12px] pb-[12px]">
-        {[0, 1].map((bar) => (
-          <div key={bar} aria-hidden className="grid gap-[8px]">
-            <span className={`block h-[16px] w-4/5 rounded-[6px] ${SKELETON}`} />
-            <span className={`block h-[8px] rounded-full ${SKELETON}`} />
-          </div>
-        ))}
+      <div className="grid gap-[12px]">
+        <div className="grid gap-[8px]">
+          <Outline look="h-[20px] w-4/5 rounded-[6px]" />
+          <Outline look="h-[8px] rounded-full" />
+        </div>
+        <div className="grid gap-[8px]">
+          <Outline look="h-[20px] w-2/5 rounded-[6px]" />
+          <Outline look="h-[8px] rounded-full" />
+          <Outline look="h-[54px] w-4/5 rounded-[6px]" />
+        </div>
+        <Outline look="h-[18px] w-1/3 rounded-[6px]" />
         <p role="status" className="text-sub text-ink-2">Reading your goal and limits</p>
+        <Outline look="h-[18px] w-3/5 rounded-[6px]" />
       </div>
+      <ul className="mt-[8px] border-t border-line"><LimitsRow /></ul>
     </Card>
   );
 }

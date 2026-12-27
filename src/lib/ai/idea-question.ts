@@ -7,7 +7,7 @@
  */
 import { asksForAdvice } from '@/lib/ai/advice-question';
 import { askedNames } from '@/lib/ai/asked-names';
-import { sizeWords, type GoalSize } from '@/lib/goal-size';
+import { NO_PAST_FALL, sizeWords, type GoalSize } from '@/lib/goal-size';
 import type { SignalRow } from '@/types/scanner';
 
 export interface IdeaLine {
@@ -96,9 +96,14 @@ export function asksForIdeas(message: string): boolean {
   return ASKS_FOR_IDEAS.some((pattern) => pattern.test(asked));
 }
 
+/**
+ * What the bars say, as text for a follow-up question. The reader's limit on a fall is left out: this goes to the AI
+ * model, and where they choose that limit Lyra says that only they see it.
+ */
 function forTheGoal(size: GoalSize): string[] {
   const { share, drop } = sizeWords(size);
-  return ['For your goal:', ...[share.said, drop?.said, size.fall?.path].flatMap((line) => (line ? [`- ${line}`] : []))];
+  const fall = drop && size.fall ? [`${drop.name}: ${drop.figure} off everything you have.`, size.fall.source, size.fall.path] : [NO_PAST_FALL];
+  return ['For your goal:', ...[share.said, ...fall].flatMap((line) => (line ? [`- ${line}`] : []))];
 }
 
 /** The same answer as plain text: what a follow-up question sends, so the model knows what the reader was shown. */

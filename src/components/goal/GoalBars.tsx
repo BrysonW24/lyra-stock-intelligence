@@ -1,6 +1,7 @@
 import { PlainRow } from '@/components/ScreenKit';
+import { Sentences } from '@/components/Sentences';
 import { RangeBar, RangeKey } from '@/components/ScreenKitPlan';
-import { alongBar, LIMIT_AT, sizePct, sizeWords, type GoalSize } from '@/lib/goal-size';
+import { alongBar, LIMIT_AT, NO_PAST_FALL, sizePct, sizeWords, type GoalSize } from '@/lib/goal-size';
 
 /** Past a limit the bar is amber, as a passed limit is on Portfolio. Inside it, it is plain. */
 const toneOf = (past: boolean) => (past ? 'accent' : 'quiet') as 'accent' | 'quiet';
@@ -27,18 +28,25 @@ export function GoalBars({ size }: { size: GoalSize }) {
         {holds ? <p className="mt-[8px] text-small text-ink-2">This counts what you hold of it now.</p> : null}
       </div>
       {fall && drop ? (
-        <RangeBar
-          bare
-          head={{ name: drop.name, figure: drop.figure }}
-          fills={[{ name: 'Off everything you have', share: alongBar(fall.dropPct, fall.limitPct ?? limit.pct), tone: toneOf(fall.limitPct !== null && fall.dropPct > fall.limitPct) }]}
-          mark={fall.limitPct === null ? null : { at: LIMIT_AT }}
-          label={drop.said}
-        />
-      ) : null}
+        <div>
+          <RangeBar
+            bare
+            head={{ name: drop.name, figure: drop.figure }}
+            fills={[{ name: 'Off everything you have', share: alongBar(fall.dropPct, fall.limitPct ?? limit.pct), tone: toneOf(fall.limitPct !== null && fall.dropPct > fall.limitPct) }]}
+            mark={fall.limitPct === null ? null : { at: LIMIT_AT }}
+            label={drop.said}
+          />
+          <div className="mt-[8px] text-small text-ink-2">
+            <p>{fall.source}</p>
+            {/* The two are not the same measure, so a bar inside its limit is not "safe". */}
+            {fall.limitPct === null ? null : <Sentences plain headline="This counts from today." lines={['Your limit counts from your high.']} />}
+          </div>
+        </div>
+      ) : <p className="text-sub text-ink-2">{NO_PAST_FALL}</p>}
       <RangeKey mark={limit.own ? 'Your limit' : both ? `Lyra's ${sizePct(limit.pct)} for one share, your own for a fall` : `Lyra's ${sizePct(limit.pct)}, until you set yours`} />
       {fall?.limitUnread ? <p className="text-small text-ink-2">Your limit on a fall could not be read just now.</p> : null}
       {fall?.path ? <p className="text-sub text-ink">{fall.path}</p> : null}
-      <p className="text-small text-ink-3">Past results do not predict the next one.</p>
+      {fall ? <p className="text-small text-ink-3">Past results do not predict the next one.</p> : null}
     </div>
   );
 }

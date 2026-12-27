@@ -22,10 +22,10 @@ import type { DashboardData } from '@/types/scanner';
  */
 export function pastFall(history: SignalHistory | undefined, prices: DailyPriceSeries | null): PastFall | null {
   if (history?.state === 'counted' && history.measured > 1 && typeof history.worst === 'number' && history.worst <= -1) {
-    return { pct: Math.round(-history.worst), as: `as the worst of ${formatNumber(history.measured, 0)} setups like it did in 20 trading days` };
+    return { pct: Math.round(-history.worst), source: `The worst of ${formatNumber(history.measured, 0)} setups like it, over 20 trading days.` };
   }
   const own = biggestFall(prices?.points ?? []);
-  return own && own.pct >= 1 ? { pct: Math.round(own.pct), as: `as it did from ${dayAndMonth(own.top.date, own.bottom.date)} to ${dayAndMonth(own.bottom.date)}` } : null;
+  return own && own.pct >= 1 ? { pct: Math.round(own.pct), source: `Its own fall from ${dayAndMonth(own.top.date, own.bottom.date)} to ${dayAndMonth(own.bottom.date)}.` } : null;
 }
 
 /**

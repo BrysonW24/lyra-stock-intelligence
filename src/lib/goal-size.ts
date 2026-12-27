@@ -13,12 +13,16 @@ import { oneNameLimit, type OneNameLimit } from '@/lib/size-limit';
 /** Where a limit sits on its bar: half way, so a figure up to twice the limit still shows how far past it is. */
 export const LIMIT_AT = 0.5;
 
-/** A fall that has happened, whose it was and over how long: "as the worst of 212 setups like it did in 20 trading days". */
+/** A fall that has happened. */
 export interface PastFall {
   /** Percent, above zero. */
   pct: number;
-  as: string;
+  /** Whose it was and over how long, a sentence: "The worst of 212 setups like it, over 20 trading days." */
+  source: string;
 }
+
+/** Said in the fall's place where no past fall was read. */
+export const NO_PAST_FALL = 'Lyra has no past fall to show for this share.';
 
 export interface GoalSize {
   symbol: string;
@@ -31,7 +35,7 @@ export interface GoalSize {
   limit: OneNameLimit;
   fall: {
     pct: number;
-    as: string;
+    source: string;
     /** What that fall takes off everything they have, in percent. */
     dropPct: number;
     /** The deepest fall they said they would sit through. Null when they have not said. */
@@ -98,10 +102,10 @@ export function goalSize({ symbol, goal, now, value, cash, maxPositionPct, fallL
   };
 }
 
-/** Each bar's name and figure, and the whole of it as a sentence. The card, a screen reader and Ask's follow-ups all use these. */
+/** Each bar's name and figure, and the whole of it as a sentence for a screen reader. Ask's follow-ups use the share's. */
 export function sizeWords({ cash, currency, sharePct, holds, limit, fall }: GoalSize) {
   const share = { name: `Your ${formatWholeMoney(cash, currency)} cash in this share`, figure: sizePct(sharePct) };
-  const drop = fall && { name: `If it fell ${sizePct(fall.pct)}, ${fall.as}`, figure: sizePct(fall.dropPct) };
+  const drop = fall && { name: `If it fell ${sizePct(fall.pct)}`, figure: sizePct(fall.dropPct) };
   return {
     share: { ...share, said: `${share.name}${holds ? ', with what you hold of it now' : ''}: ${share.figure} of everything you have, against ${limit.own ? 'your' : "Lyra's"} limit of ${sizePct(limit.pct)}.` },
     drop: drop && fall ? { ...drop, said: `${drop.name}: ${drop.figure} off everything you have${fall.limitPct === null ? '' : `, against your limit of ${sizePct(fall.limitPct)}`}.` } : null,
