@@ -147,7 +147,7 @@ export function ResearchQueueView({ current, watchlist, mode, unavailable = fals
   // The scores shown come from one scan; the source line names its close when every shown name shares it.
   const closeDay = sharedCloseDay(rows.filter(({ cur }) => cur?.closeAt).map(({ item, cur }) => ({ stamp: cur?.closeAt, symbol: item.symbol, priceDay: cur?.priceDay, priceFinal: cur?.priceFinal })));
   // Never advertise a partial count when a saved score or the corresponding scan is missing.
-  const improved = rows.every(({ scoreSince }) => scoreSince !== null)
+  const higher = rows.every(({ scoreSince }) => scoreSince !== null)
     ? rows.filter(({ scoreSince }) => scoreSince !== null && scoreSince > 0).length
     : null;
 
@@ -157,7 +157,7 @@ export function ResearchQueueView({ current, watchlist, mode, unavailable = fals
     <>
       <ul aria-label="Saved in numbers" data-saved-counts className="flex flex-wrap gap-[8px]">
         <li className={`${COUNT} ${kitChipOnClass}`}>{`${items.length} saved`}</li>
-        {improved === null ? null : <li className={`${COUNT} ${kitChipClass}`}>{`${improved} improved`}</li>}
+        {higher === null ? null : <li className={`${COUNT} ${kitChipClass}`}>{`${higher} scoring higher`}</li>}
       </ul>
       {unavailable ? <Notice kind="caution" headline="Prices could not be read just now." lines={['Your saved names are still here.']} /> : null}
       <ListCard title="Your saved names">

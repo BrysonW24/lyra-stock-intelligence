@@ -127,7 +127,7 @@ describe('a 30-day line in every saved row (picture 1)', () => {
     expect(row('AAA').textContent).toContain('US$160.00');
     expect(row('AAA').textContent).toContain('+1.8% ');
     expect(row('BBB').textContent).toContain('-0.4% ');
-    // The counts are two pills. With a name that has no score now, nothing says how many improved.
+    // The counts are two pills. With a name that has no score now, nothing says how many score higher.
     expect([...document.querySelectorAll('[data-saved-counts] li')].map((count) => count.textContent)).toEqual(['3 saved']);
   });
 
@@ -136,7 +136,7 @@ describe('a 30-day line in every saved row (picture 1)', () => {
     removeSaved('CCC');
     show();
     // AAA went from 61 to 55, BBB from 50 to 72.
-    expect([...document.querySelectorAll('[data-saved-counts] li')].map((count) => count.textContent)).toEqual(['2 saved', '1 improved']);
+    expect([...document.querySelectorAll('[data-saved-counts] li')].map((count) => count.textContent)).toEqual(['2 saved', '1 scoring higher']);
   });
 
   it('writes a long note as a line of words under the tags, never as a tag', () => {

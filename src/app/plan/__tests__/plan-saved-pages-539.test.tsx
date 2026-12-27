@@ -208,14 +208,14 @@ describe('/saved', () => {
     expect(now.closest('[hidden]')).not.toBeNull();
     fireEvent.click(within(liveRow).getByRole('button', { name: 'LIVE1 details' }));
     expect(now.closest('[hidden]')).toBeNull();
-    // The score when saved is beside it; the change itself is the count of names that improved, which needs every name's score.
+    // The score when saved is beside it; the change itself is the count of names scoring higher, which needs every name's score.
     expect(within(liveRow).getByText('score 50')).toBeTruthy();
     // A sample close is not the current price: no price, no move and no score for that name.
     expect(sampleRow.textContent).not.toContain('Score 48');
     expect(sampleRow.textContent).not.toContain('score 48');
     expect(sampleRow.textContent).not.toContain('$25.00');
     expect(sampleRow.textContent).toContain('Saved 1 Dec');
-    expect(screen.queryByText(/improved/)).toBeNull();
+    expect(screen.queryByText(/scoring higher/)).toBeNull();
   });
 
   it('for a visitor on Look around, a stored scan row with no day change says the move was not read', async () => {
