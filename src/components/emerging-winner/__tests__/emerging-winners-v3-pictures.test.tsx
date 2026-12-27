@@ -69,6 +69,11 @@ afterEach(() => {
 });
 
 describe('the run as one bar', () => {
+  it('is under a head with a way back to Explore', () => {
+    render(<EmergingWinnerView queue={RUN} />);
+    expect(screen.getByRole('link', { name: 'Back' }).getAttribute('href')).toBe('/');
+  });
+
   it('counts the ranked names out of every company scored, to scale, with a key for each part', () => {
     render(<EmergingWinnerView queue={RUN} />);
     const card = screen.getByRole('region', { name: 'This run' });
