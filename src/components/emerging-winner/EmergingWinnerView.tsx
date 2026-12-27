@@ -538,7 +538,7 @@ export function EmergingWinnerView({ queue, names = {}, groups = {} }: { queue: 
 
   return (
     <div className="mx-auto max-w-3xl space-y-3 pb-28 xl:max-w-none xl:pb-6">
-      <PageHeader title="Rising names" sub="Small companies that resemble past winners" />
+      <PageHeader title="Rising names" sub="Small companies that resemble past winners" backHref="/" />
       <Beside
         opened={
           opened ? (
