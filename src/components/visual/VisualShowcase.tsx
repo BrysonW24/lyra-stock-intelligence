@@ -27,6 +27,7 @@ import { formatMove } from '@/lib/updates/flat-band';
 import { ColumnKeys, ColumnsChart } from '@/components/ScreenKitColumns';
 import { StepBars } from '@/components/charts/StepBars';
 import { PlanLine, RangeBar, RangeKey, SpanDashes } from '@/components/ScreenKitPlan';
+import { ClockBar, ClockHours, QuietDot } from '@/components/ScreenKitDay';
 import { ProgressTrack, TrackKey, TradeBar } from '@/components/ScreenKitTracks';
 import { PixelChart } from '@/components/ScreenKitPixels';
 import { MarkedChart } from '@/components/ScreenKitMarked';
@@ -316,6 +317,13 @@ export function VisualShowcase() {
           <ProgressTrack label="Example: day 2 of 60, with results at day 5 and day 20" share={2 / 60} ticks={[5 / 60, 20 / 60]} />
           <ProgressTrack label="Example: day 36 of 60 in a Practice card" share={36 / 60} ticks={[5 / 60, 20 / 60]} tone="accent" />
           <TrackKey>Days 5, 20</TrackKey>
+        </div>
+      ))}
+      {frame('One day: when messages are sent, and the quiet hours', (
+        <div className="grid gap-[6px]">
+          <ClockBar quiet={{ from: '22:00', to: '07:00' }} sent={['09:00', '21:00']} />
+          <ClockHours />
+          <p className="flex min-h-[24px] items-center gap-[6px] text-small text-ink-2"><QuietDot />Quiet, alerts wait</p>
         </div>
       ))}
       {frame('Opening row with a tile, add-row box', <div className="grid gap-3"><ul><OpeningRow name="Dividends" icon={Briefcase} group="discover" chevron="right">Example dividends line</OpeningRow><OpeningRow name="Example: a value" icon={Briefcase} group="discover" value="$0.80 a year">Example dividends line</OpeningRow></ul><TextField label="Ticker" hideLabel compact placeholder="Ticker" value={tickerTyped} onChange={setTickerTyped} /></div>)}
