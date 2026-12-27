@@ -46,7 +46,7 @@ export const DEMO_FINDINGS: Finding[] = [
   {
     id: 'XORB1-example',
     type: 'small_cap_discovery',
-    title: 'XORB1 entered the space-intelligence research queue',
+    title: 'XORB1 new federal contract',
     summary:
       'Small-cap space-intelligence company with government-linked demand, improving scanner momentum, and direct exposure to the defence / geospatial theme.',
     symbol: 'XORB1',
@@ -156,7 +156,7 @@ export const DEMO_FINDINGS: Finding[] = [
   {
     id: 'XVOX1-example',
     type: 'theme_breakout',
-    title: 'XVOX1 surfaced on AI voice-infrastructure theme fit',
+    title: 'XVOX1 theme picking up',
     summary:
       'Volume surge plus defence/enterprise AI-voice theme fit and an improving technical setup pushed XVOX1 into the watchlist queue.',
     symbol: 'XVOX1',

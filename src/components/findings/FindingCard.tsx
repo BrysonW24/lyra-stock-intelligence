@@ -28,10 +28,11 @@ function earlierWords(found: string, replaced: string): string {
   return `Earlier finding, from ${findingDay(found)}; replaced ${findingDay(replaced)}`;
 }
 
-const stateKind = (state: FindingState) => (state === 'Review risk' ? ('caution' as const) : ('info' as const));
+/** Not reviewed is new, so blue; a risk to review is amber; one a reader has already put somewhere is plain grey. */
+const stateKind = (state: FindingState) => (state === 'Review risk' ? ('caution' as const) : state === 'Monitor' ? ('info' as const) : undefined);
 
 export function StateTag({ state }: { state: FindingState }) {
-  return <Tag kind={stateKind(state)}>{STATE_WORD[state]}</Tag>;
+  return <Tag kind={stateKind(state) ?? 'plain'}>{STATE_WORD[state]}</Tag>;
 }
 
 /**
