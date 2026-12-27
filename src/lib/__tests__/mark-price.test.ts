@@ -127,6 +127,29 @@ describe('where the prices under a total of holdings are from', () => {
     // New York shut at 1pm on Christmas Eve.
     expect(at('NVDA', '2026-12-24T17:30:00Z', '2026-12-24T18:30:00Z')).toBe("Share prices: Yahoo Finance, Thursday's close");
   });
+  it('distinguishes a quote, an unfinished daily read and an hourly bar stamped at the same time', () => {
+    const stamp = { priceAsOf: '2026-12-23T20:30:00Z' };
+    const point = held('NVDA', { ...stamp, scanned: false });
+    const hourly = held('AMD', { ...stamp, scanned: true });
+    const daily = held('TSM', { ...stamp, priceBarDay: '2026-12-23', priceFinal: false });
+    const early = "Share prices: Yahoo Finance, some from before Wednesday's close";
+    expect(words(point)).toBe(early);
+    expect(words(daily)).toBe(early);
+    expect(words(hourly)).toBe("Share prices: Yahoo Finance, Wednesday's close");
+    expect(words(hourly, point)).toBe(early);
+    expect(words(point, hourly)).toBe(early);
+    expect(heldPriceWords([point], new Date('2026-12-23T20:45:00Z'))).toBe('Share prices: Yahoo Finance, session open');
+    expect(words(held('NVDA', { ...point, priceSessionDate: '2026-12-23' }))).toBe("Share prices: Yahoo Finance, Wednesday's close");
+  });
+  it('uses the actual minute of an early close for raw quotes on both exchanges', () => {
+    const on = (symbol: string, time: string) => words(held(symbol, { scanned: false, priceAsOf: `2026-12-24T${time}:00Z` }));
+    const early = "Share prices: Yahoo Finance, some from before Thursday's close";
+    const close = "Share prices: Yahoo Finance, Thursday's close";
+    expect(on('NVDA', '17:59')).toBe(early);
+    expect(on('NVDA', '18:00')).toBe(close);
+    expect(on('BHP.AX', '03:09')).toBe(early);
+    expect(on('BHP.AX', '03:10')).toBe(close);
+  });
   it('never calls a price from the middle of a session its close', () => {
     // Noon in New York on Wednesday, read after the close and again on Friday.
     const noon = held('NVDA', { priceAsOf: '2026-12-23T17:00:00Z' });
