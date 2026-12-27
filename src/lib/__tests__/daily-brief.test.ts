@@ -397,3 +397,51 @@ describe('buildDailyBrief and sample rows', () => {
     expect(brief.lines.find((line) => line.label === 'Lead setup')?.text).toContain('LIVE leads at 61/100');
   });
 });
+
+/** Every figure the brief says has its day and whose it is, or says that the day is not known. */
+describe('buildDailyBrief and where its figures are from', () => {
+  const live = async (over: Partial<DashboardData> = {}) => {
+    const { demoDashboardData } = await import('../demo-data');
+    const { demoMarketContext } = await import('../market-context');
+    const held = { ...demoDashboardData.portfolio[0]!, symbol: 'NVDA', scoreDelta: 6, priceBarDay: '2026-12-18', priceFinal: true };
+    const watched = { ...demoDashboardData.watchlist[0]!, symbol: 'BHP.AX', triggerState: 'not_ready' as const, distanceToTarget: 3.2, priceBarDay: undefined, priceAsOf: undefined, priceSessionDate: '2026-12-17', priceSource: 'EODHD' };
+    const scored = { ...demoDashboardData.signals[0]!, symbol: 'NVDA', score: 82, sample: undefined, scoredDay: '2026-12-18' };
+    return buildDailyBrief({ ...demoDashboardData, mode: 'supabase', portfolio: [held], watchlist: [watched], signals: [scored], ...over }, { ...demoMarketContext, source: 'live' as const });
+  };
+  const line = (brief: Awaited<ReturnType<typeof live>>, label: string) => brief.lines.find((each) => each.label === label)?.text;
+
+  it("names the headline's scores and prices, each with its source", async () => {
+    const { sources } = await live();
+    expect(sources).toHaveLength(2);
+    expect(sources![0]).toMatch(/^Scores: Lyra, .*close/);
+    expect(sources![1]).toMatch(/^Share prices: Yahoo Finance, .*close/);
+  });
+
+  it("dates the book's mover by its own scan row, and the watched name by its own price", async () => {
+    const brief = await live();
+    expect(line(brief, 'Your book')).toMatch(/^NVDA is strengthening \(\+6\) - .*, on the Fri 18 Dec close\.$/);
+    expect(line(brief, 'Watchlist')).toBe('BHP.AX is closest to the level you set - ~3.2% away on the Thu 17 Dec price, from EODHD.');
+  });
+
+  it('says a day is not known, and never guesses one', async () => {
+    const { demoDashboardData } = await import('../demo-data');
+    const undated = await live({
+      signals: [{ ...demoDashboardData.signals[0]!, symbol: 'NVDA', score: 82, sample: undefined, scoredDay: null }],
+      watchlist: [{ ...demoDashboardData.watchlist[0]!, symbol: 'AMD', triggerState: 'not_ready', distanceToTarget: 3.2, priceBarDay: undefined, priceAsOf: undefined, priceSessionDate: undefined, priceSource: undefined }],
+    });
+    expect(undated.sources![0]).toMatch(/^Scores: Lyra, .*not/);
+    expect(line(undated, 'Your book')).toContain(', on a close whose day is not known.');
+    expect(line(undated, 'Watchlist')).toBe('AMD is closest to the level you set - ~3.2% away on a price whose day is not known, from Yahoo Finance.');
+  });
+
+  it("gives the demo's made-up figures no source and no day", async () => {
+    const demo = await live({ mode: 'demo' });
+    expect(demo.sources).toEqual([]);
+    expect(line(demo, 'Your book')).not.toContain('close');
+    expect(line(demo, 'Watchlist')).toBe('BHP.AX is closest to the level you set - ~3.2% away.');
+  });
+
+  it('names no share prices when the brief has no book in it', async () => {
+    expect((await live({ portfolio: [] })).sources).toEqual([expect.stringMatching(/^Scores: Lyra/)]);
+  });
+});
