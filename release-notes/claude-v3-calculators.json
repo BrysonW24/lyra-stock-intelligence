@@ -1,0 +1,10 @@
+{
+  "title": "Each calculator draws its answer",
+  "highlights": [
+    "Compound interest draws your balance against what you put in, with the interest shaded between them.",
+    "Position size draws your account as one bar, with the position and what is lost at the stop marked on it.",
+    "Dividends, growth rate, dollar-cost averaging and profit target each draw their answer as a line.",
+    "On a laptop the list of six stays on the left with the open calculator beside it."
+  ],
+  "bump": "minor"
+}
