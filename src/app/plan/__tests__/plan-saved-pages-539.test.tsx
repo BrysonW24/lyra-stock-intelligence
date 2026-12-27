@@ -208,12 +208,13 @@ describe('/saved', () => {
     expect(now.closest('[hidden]')).not.toBeNull();
     fireEvent.click(within(liveRow).getByRole('button', { name: 'LIVE1 details' }));
     expect(now.closest('[hidden]')).toBeNull();
-    expect(liveRow.textContent).toContain('score +11');
+    // The score when saved is beside it; the change itself is the count of names that improved, which needs every name's score.
+    expect(within(liveRow).getByText('score 50')).toBeTruthy();
     // A sample close is not the current price: no price, no move and no score for that name.
     expect(sampleRow.textContent).not.toContain('Score 48');
     expect(sampleRow.textContent).not.toContain('score 48');
     expect(sampleRow.textContent).not.toContain('$25.00');
-    expect(sampleRow.textContent).toContain('score n/a');
+    expect(sampleRow.textContent).toContain('Saved 1 Dec');
     expect(screen.queryByText(/improved/)).toBeNull();
   });
 

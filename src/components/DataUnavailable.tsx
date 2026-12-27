@@ -54,10 +54,13 @@ export function NothingSyncedYet({
   );
 }
 
-/** Home and Radar handle failed reads inline. Small Caps keeps its written research when prices are unavailable. */
+/**
+ * Home and Radar handle failed reads inline. Small Caps keeps its written research when prices are unavailable, and
+ * Saved keeps its names, which live on the device, with a notice and no figures (saved-v3.html).
+ */
 const DATA_ROUTES = [
   '/portfolio', '/watchlist', '/wire', '/plan', '/trades', '/tickers', '/twin', '/charts',
-  '/comparison', '/simulation', '/strategy-lab', '/paper-bot', '/saved',
+  '/comparison', '/simulation', '/strategy-lab', '/paper-bot',
 ];
 
 export function needsLiveData(pathname: string): boolean {
