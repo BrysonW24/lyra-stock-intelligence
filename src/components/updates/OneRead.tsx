@@ -127,7 +127,7 @@ export function WorthALook({ view, quote, closes, label }: WorthALookProps) {
           )}
         </li>
       ) : null}
-      <PlainRow tall chevron name="Open radar" second={`All ${view.strong.length} strong ${view.strong.length === 1 ? 'setup' : 'setups'}`} href="/radar" />
+      <PlainRow tall chevron name="Open radar" second={view.strong.length === 1 ? '1 strong setup' : `All ${view.strong.length} strong setups`} href="/radar" />
     </ListCard>
   );
 }

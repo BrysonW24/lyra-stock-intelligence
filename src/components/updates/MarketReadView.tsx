@@ -77,6 +77,8 @@ export function MarketReadView({ read, available, failed, solo, view, computedAt
         <Notice headline="Working out the last session from public prices…" />
       ) : !read ? (
         <Notice kind="trouble" headline="Today's read is unavailable right now." lines={unavailable} />
+      ) : failed?.saved && read.session === last ? (
+        <Notice headline={`Saved read for ${dayLabel(read.session)}, the latest completed US session.`} lines={['Lyra could not check for revisions.']} />
       ) : failed?.saved ? (
         // The store did not answer and this server had loaded no read: the database's copy, said plainly.
         <Notice kind="trouble" headline="Lyra could not check for a newer read." lines={[`This is the last saved read, from ${dayLabel(read.session)}.`]} />

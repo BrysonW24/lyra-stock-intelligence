@@ -91,6 +91,14 @@ describe('the last saved read, from the database', () => {
     expect(await latestReadForPage(TUESDAY, async () => { throw new Error('database away'); })).toEqual(none);
   });
 
+  it('keeps the last completed session readable on Sunday and discloses the failed refresh quietly', () => {
+    render(<MarketReadView read={friday} failed={{ lastGoodAt: null, saved: true }} available now={SUNDAY} />);
+    expect(screen.queryByRole('alert')).toBeNull();
+    const note = screen.getAllByRole('status').find((item) => words(item)?.includes('Saved read for Fri 11 Dec, the latest completed US session.'));
+    expect(note).toBeDefined();
+    expect(words(note!)).toContain('Lyra could not check for revisions.');
+  });
+
   it('is drawn with its date and one line saying it is the last saved read', () => {
     render(<MarketReadView read={friday} failed={{ lastGoodAt: null, saved: true }} available now={TUESDAY} />);
     expect(words(screen.getByRole('alert'))).toBe('Lyra could not check for a newer read. This is the last saved read, from Fri 11 Dec.');

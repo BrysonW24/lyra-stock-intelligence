@@ -364,6 +364,7 @@ function yoursFacts(input: StoryInputs): Fact[] {
 /** "uranium-mining" -> "Uranium mining": a theme is shown by name, never by its slug. */
 function themeName(slug: string): string {
   const words = slug.replace(/[-_]+/g, ' ').trim();
+  if (/^agi\b/i.test(words)) return 'AGI' + words.slice(3);
   return words ? words.charAt(0).toUpperCase() + words.slice(1) : slug;
 }
 
