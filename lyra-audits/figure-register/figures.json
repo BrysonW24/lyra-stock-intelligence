@@ -2248,18 +2248,56 @@
   {
    "id": "D14",
    "screen": "/filings",
-   "component": "src/components/filings/FilingsView.tsx:24-53 (filedAt, form, passages)",
-   "loader_or_api": "listFilings (src/lib/filings.ts:94) - static",
-   "writer": "none (hand-written FILINGS array)",
-   "outside_source": "none (EDGAR search link only)",
-   "unit_currency": "date, form type",
-   "max_age_and_labelled": "Fixed June 2026 dates; labelled \"Sample - not a real filing\" per card and in a SampleNote.",
-   "missing_stale_failed_behaviour": "Always the same five sample cards.",
+   "component": "src/components/filings/LiveFilingsSection.tsx (Filed in the last 30 days, and its split into results, quarterly, annual and other)",
+   "loader_or_api": "readSecFilings (src/lib/sec/filings-live.ts): rows, older and total; filingKind (src/lib/sec/filing-kind.ts) gives each filing one kind",
+   "writer": "none (read from SEC as the page is asked for, then cached)",
+   "outside_source": "SEC EDGAR company submissions",
+   "unit_currency": "count of filings",
+   "max_age_and_labelled": "Each company is read again after twelve hours. The source line gives the time of the oldest read.",
+   "missing_stale_failed_behaviour": "Nothing read: \"This page did not load.\" with no count. A board that counts more filings than it carries says \"Newest N shown\" and draws no split.",
    "status": "READ-ONLY-CHECKED",
-   "evidence": "Labelled sample. Content error: id fil-tsm-6k shows form \"10-Q\" for TSMC (filings.ts:84), a foreign private issuer that files 6-K, not 10-Q.",
+   "evidence": "The four kinds are counted from the same list the headline counts, and the bar is drawn only when they add up to it. Unit-tested in filings-as-drawn.test.tsx and filings-live.test.tsx.",
    "files": [
-    "src/components/filings/FilingsView.tsx",
-    "src/lib/filings.ts"
+    "src/components/filings/LiveFilingsSection.tsx",
+    "src/components/filings/filing-kinds.ts",
+    "src/lib/sec/filing-kind.ts",
+    "src/lib/sec/filings-live.ts"
+   ]
+  },
+  {
+   "id": "D45",
+   "screen": "/filings",
+   "component": "src/components/filings/FilingRow.tsx (a company's price and the day's move)",
+   "loader_or_api": "scanPrices (src/components/filings/scan-prices.ts) from getDashboardData signals; a company with no scan row: useRowCloses (src/components/radar/useRowCloses.ts), its last daily close",
+   "writer": "scanner stock_signals",
+   "outside_source": "Yahoo Finance",
+   "unit_currency": "the listing's own currency (US$); percent move",
+   "max_age_and_labelled": "The move carries its day: \"today\" while the session is open, or \"Fri\".",
+   "missing_stale_failed_behaviour": "No price read: the row shows none, and the source line names no price source. A move that was not read says \"Move not read\". A sample price is never shown beside a real filing.",
+   "status": "READ-ONLY-CHECKED",
+   "evidence": "The price and move are worded by priceText and rowMove, the same two Today's scan uses. Unit-tested in filings-as-drawn.test.tsx.",
+   "files": [
+    "src/components/filings/FilingRow.tsx",
+    "src/components/filings/scan-prices.ts",
+    "src/components/radar/useRowCloses.ts"
+   ]
+  },
+  {
+   "id": "D46",
+   "screen": "/filings and /filings/[accession]",
+   "component": "src/components/filings/OpenedFiling.tsx (Since it was filed)",
+   "loader_or_api": "filedFigure (src/components/filings/filed-figure.ts) over a year of daily closes from POST /api/holdings/closes",
+   "writer": "none (read when a filing is opened)",
+   "outside_source": "Yahoo Finance daily closes",
+   "unit_currency": "percent, from the close on the day of the filing, or the next close, to the newest close; the newest close in the listing's own currency",
+   "max_age_and_labelled": "The newest close is printed with its day. The page says which close the move is counted from.",
+   "missing_stale_failed_behaviour": "Closes still being read, not readable, starting after the filing, or none since it: the day it was filed is the figure and no move is shown.",
+   "status": "READ-ONLY-CHECKED",
+   "evidence": "The two ends of the move are the chart's mark and the end of its line. A day still trading is not a close. The time of day a filing was accepted is not used, so one filed after the close still counts from that day's close. Unit-tested in filings-as-drawn.test.tsx.",
+   "files": [
+    "src/components/filings/OpenedFiling.tsx",
+    "src/components/filings/filed-figure.ts",
+    "src/components/radar/OpenedPrice.tsx"
    ]
   },
   {
