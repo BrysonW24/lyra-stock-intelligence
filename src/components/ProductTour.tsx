@@ -55,7 +55,7 @@ function boxOf(...selectors: string[]): Box | null {
   return null;
 }
 
-type Places = { spot: Box | null; /** The phone's tab bar, which the card sits on. A laptop has none. */ bar: Box | null; screen: { width: number; height: number } };
+type Places = { watch: 'quiet' | 'unavailable' | null; spot: Box | null; /** The phone's tab bar, which the card sits on. A laptop has none. */ bar: Box | null; screen: { width: number; height: number } };
 
 /** Brings the picture a card points at into view, and says where it, the tab bar and the screen's edges are. */
 function usePlaces(open: boolean, { spot: on, button = false }: Step, card: RefObject<HTMLElement | null>): Places | null {
@@ -80,7 +80,9 @@ function usePlaces(open: boolean, { spot: on, button = false }: Step, card: RefO
           spot = boxOf(...on);
         }
       }
-      setPlaces({ spot, bar, screen: { width: window.innerWidth, height: window.innerHeight } });
+      const setups = document.querySelector('[data-widget="setups"]');
+      const watch = setups?.querySelector('[data-tour-quiet]') ? 'quiet' : setups?.querySelector('[role="alert"]') ? 'unavailable' : null;
+      setPlaces({ watch, spot, bar, screen: { width: window.innerWidth, height: window.innerHeight } });
     };
     measure();
     // Home's lower cards arrive after the first drawing, and move the ones under them.
@@ -208,7 +210,10 @@ export function ProductTour({ feedback = false, loaded = true }: {
   const stands = sheet
     ? 'inset-x-0 mx-auto w-full max-w-[480px] rounded-t-panel'
     : `max-h-[90dvh] w-[min(440px,calc(100vw-32px))] rounded-panel ${place ? '' : 'left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2'}`;
-  const lines = index === 0 ? homeLine : step.body;
+  const lines = index === 0 ? homeLine
+    : index === 1 && places?.watch === 'quiet' ? ['When a name appears here, tap it to see why.', 'Open radar to see the full scan.']
+    : index === 1 && places?.watch === 'unavailable' ? ['The list is unavailable.', 'Try again in a minute.']
+    : step.body;
 
   return (
     <div className="fixed inset-0 z-[90] overflow-hidden">

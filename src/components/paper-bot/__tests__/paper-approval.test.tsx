@@ -282,3 +282,21 @@ it("keeps the read's reasons, gaps and sources apart", async () => {
   await openDraft({ ...proposal, verdict: { reasons: ['Volume is up.'], citations: [] } });
   expect(checks().textContent).toContain('Reasons, no source given');
 });
+
+it('gives a recovery step if approval cannot be confirmed and never executes', async () => {
+  const requests = await openDraft(proposal, Promise.resolve(Response.error()));
+  fireEvent.click(button(approve));
+  await screen.findByText('Check your connection and try again.');
+  expect(requests.map((request) => request.action)).toEqual(['propose', 'approve']);
+  expect(screen.queryByText('network')).toBeNull();
+});
+
+it('warns the reader to check their account before repeating an unconfirmed fill', async () => {
+  const requests = await openDraft(proposal, {
+    ok: true, status: 'approved', intent: { ...pending, status: 'approved' }, token: 'approved',
+  }, Promise.resolve(Response.error()));
+  fireEvent.click(button(approve));
+  await screen.findByText('Check the practice account before trying again.');
+  expect(requests.map((request) => request.action)).toEqual(['propose', 'approve', 'execute']);
+  expect(screen.queryByRole('heading', { name: 'Practice trade filled' })).toBeNull();
+});
