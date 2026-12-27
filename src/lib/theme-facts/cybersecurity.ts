@@ -330,7 +330,7 @@ export const cybersecurity = themeFacts({
       ],
       all: {
         label: `${FUNDS.length} funds with data`, blocks: [{ kind: 'funds', funds: FUNDS }],
-        note: ['Cost: a year, for each $1,000.', 'BUG, WCBR and PSWD also trade. Lyra could not read their fund pages.'],
+        note: ['Cost: a year, for each $1,000.', 'BUG, WCBR and PSWD also trade, but Lyra could not read their fund pages.'],
       },
     },
     'money-going-in': {
