@@ -23,9 +23,9 @@ describe('the message centre', () => {
     vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ ok: true, messages: [message] })));
     render(<MessageCentre />);
     expect((await screen.findByText('Why:')).parentElement?.textContent).toBe('Why: schedule - your daily summary.');
-    // The row says the time and the channel, as drawn; how it went sits in the opened row.
+    // The row says the time, why it came and, for a screen reader, the channel its mark stands for.
     const row = screen.getByText('Daily summary').closest('summary') as HTMLElement;
-    expect(row.querySelector('time')?.parentElement?.textContent).toMatch(/^\d{1,2}:\d{2}\s?[ap]m, Telegram$/i);
+    expect(row.querySelector('time')?.parentElement?.textContent).toMatch(/^\d{1,2}:\d{2}\s?[ap]m \u00b7 Scheduled, Telegram$/i);
     expect(screen.getByText('Sent by Telegram.')).toBeTruthy();
   });
 
@@ -35,6 +35,15 @@ describe('the message centre', () => {
     render(<MessageCentre />);
     expect(await screen.findByText('Messages: data unavailable')).toBeTruthy();
     expect(screen.getByRole('alert').textContent?.replaceAll('\u00a0', ' ')).toContain('Messages already sent are not lost.');
+    expect(screen.queryByText('No messages yet')).toBeNull();
+  });
+
+  it('signed out, asks the reader to sign in and never says there are no messages, as it has not looked', async () => {
+    accounts();
+    vi.stubGlobal('fetch', async () => new Response('{"ok":false}', { status: 401 }));
+    render(<MessageCentre />);
+    expect(await screen.findByText('Sign in to see your messages.')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Sign in' }).getAttribute('href')).toBe('/auth/login');
     expect(screen.queryByText('No messages yet')).toBeNull();
   });
 
@@ -59,10 +68,15 @@ describe('the message centre', () => {
     render(<MessageCentre />);
     const line = (title: string) => screen.getByText(title).closest('summary')?.querySelector('time')?.parentElement?.textContent ?? '';
     await screen.findByText('Held one');
-    expect(line('Held one')).toMatch(/m, held$/);
-    expect(line('Failed one')).toMatch(/m \u00b7 Could not be delivered by Telegram$/);
-    expect(line('Unsure one')).toMatch(/m \u00b7 May not have arrived on Telegram$/);
-    expect(line('Opened one')).toMatch(/m, Telegram, Slack$/);
+    expect(line('Held one')).toMatch(/m, held \u00b7 Your alerts$/);
+    expect(line('Failed one')).toMatch(/^Not delivered \u00b7 .+m \u00b7 Your alerts, Telegram$/);
+    expect(line('Unsure one')).toMatch(/^May not have arrived \u00b7 .+m \u00b7 Your alerts, Telegram$/);
+    expect(line('Opened one')).toMatch(/m \u00b7 Your alerts, Telegram, Slack$/);
+    expect(screen.getByText('Could not be delivered by Telegram.')).toBeTruthy();
+    // One that is still waiting went nowhere, so it has no channel's mark. One sent two ways has both.
+    const logos = (title: string) => [...screen.getByText(title).closest('summary')!.querySelectorAll('img')].map((img) => img.getAttribute('src'));
+    expect(logos('Held one')).toEqual([]);
+    expect(logos('Opened one')).toEqual(['/logos/telegram.svg', '/logos/slack.svg']);
     expect(screen.getByText('Not sent yet - waiting for quiet hours or your hourly limit.')).toBeTruthy();
     expect(screen.getByText('Sent by Telegram, Slack - opened.')).toBeTruthy();
     // Only the row Telegram refused offers the way to connect again.
@@ -82,17 +96,17 @@ describe('the message centre', () => {
     vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ ok: true, messages: [message] })));
     render(<MessageCentre />);
     const row = (await screen.findByText('AMD above $150')).closest('details') as HTMLElement;
-    expect(row.querySelector('time')?.parentElement?.textContent).toMatch(/^11:40pm, held to 7:00am$/i);
+    expect(row.querySelector('time')?.parentElement?.textContent).toMatch(/^11:40pm, held to 7:00am \u00b7 Your alerts, Telegram$/i);
     expect(row.textContent).toContain('Sent by Telegram.');
   });
 
-  it('tags a level the reader set as theirs', async () => {
+  it('says a level the reader set is theirs', async () => {
     accounts();
     const message = { id: 'l', at: '2026-12-07T09:00:00Z', title: 'AMD crossed $150', body: 'b', why: 'rule - a price crossed a level you set', detail: null, outcome: 'sent', channels: ['telegram'], opened: false };
     vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ ok: true, messages: [message] })));
     render(<MessageCentre />);
     const row = (await screen.findByText('AMD crossed $150')).closest('summary') as HTMLElement;
-    expect(row.textContent).toMatch(/Your level$/);
+    expect(row.textContent).toMatch(/\u00b7 Your level, Telegram$/);
   });
 
   it('opens a send in doubt to what the doubt is, that it was not sent again, and the way to reconnect', async () => {
@@ -109,7 +123,7 @@ describe('the message centre', () => {
     expect(row('Unsure one').textContent).toContain('May not have arrived: Telegram did not answer in time.');
     expect(row('Unsure one').textContent).toContain('It was not sent again.');
     expect(row('Unsure one').querySelector('a[href="/telegram"]')?.textContent).toBe('Reconnect Telegram');
-    expect(row('Old one').querySelector('time')?.parentElement?.textContent).toMatch(/m \u00b7 No record that it arrived$/);
+    expect(row('Old one').querySelector('time')?.parentElement?.textContent).toMatch(/^No record that it arrived \u00b7 .+m \u00b7 Scheduled, Telegram$/);
     // Nothing is claimed about another try unless the record settles it.
     expect(row('Old one').textContent).not.toContain('It was not sent again.');
   });

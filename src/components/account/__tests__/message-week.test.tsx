@@ -42,7 +42,6 @@ describe('the card', () => {
 
   it('counts what it draws, by kind, and says the same aloud', () => {
     const card = show([sent('a', on(24, 8)), sent('b', on(23, 9)), sent('c', on(22, 7), { why: read }), sent('d', on(21, 7), { why: read }), sent('e', on(20, 7), { why: read }), sent('f', on(19, 7), { why: 'you asked for a test message' })]);
-    expect(card.textContent).toContain('6 messages, each on the hour it was sent');
     expect(within(card).getByRole('img').getAttribute('aria-label')).toBe('6 messages from 18 Dec to today: 2 alerts, 3 scheduled, 1 test');
     expect(within(card).getAllByRole('listitem').map((key) => key.textContent)).toEqual(['Alert2', 'Scheduled3', 'Test1']);
     expect(card.querySelectorAll('[data-date-dot]')).toHaveLength(6);
@@ -54,7 +53,7 @@ describe('the card', () => {
   });
 
   it('says it is the newest ones when the list stopped inside the week, and not when it goes further back', () => {
-    expect(show([sent('a', on(24, 8)), sent('b', on(23, 8))], on(22, 6)).textContent).toContain('The newest 2 messages, each on the hour it was sent');
+    expect(show([sent('a', on(24, 8)), sent('b', on(23, 8))], on(22, 6)).textContent).toContain('The newest 2 messages, as there are more than Lyra lists here');
     cleanup();
     expect(show([sent('a', on(24, 8)), sent('b', on(23, 8))], on(10)).textContent).not.toContain('newest');
   });

@@ -2,7 +2,7 @@ import { ChartKeys, DatesLine } from '@/components/ScreenKitCharts';
 import type { SentMessage } from '@/lib/messaging/centre';
 
 /**
- * The week as one line, as account-messages-v3.html draws it: a mark for each message at the hour it went, a filled dot
+ * The week as one line, as account-messages-b-v3.html draws it: a mark for each message at the hour it went, a filled dot
  * for an alert and a ring for a scheduled one. It is drawn from the list under it, so it asks for nothing more.
  */
 const KINDS = {
@@ -49,7 +49,8 @@ export function MessageWeek({ week }: { week: Week }) {
   return (
     <section aria-labelledby="message-week" className="terminal-panel rounded-panel px-[16px] py-[12px]">
       <h2 id="message-week" className="text-body font-[650] text-ink">This week</h2>
-      <p className="mt-[4px] text-sub text-ink-2">{cut ? `The newest ${many}` : many}, {marks.length === 1 ? 'on' : 'each on'} the hour it was sent</p>
+      {/* The key counts them. Only a list that stopped inside the week needs a word more. */}
+      {cut && <p className="mt-[4px] text-sub text-ink-2">The newest {many}, as there are more than Lyra lists here</p>}
       <DatesLine
         label={`${many} from ${named(days[0])} to today: ${counts.map(({ kind, count }) => `${count} ${count === 1 ? KINDS[kind].one : KINDS[kind].many}`).join(', ')}`}
         dots={marks.map(({ kind, at }) => ({ name: kind, at, slot: KINDS[kind].slot }))}

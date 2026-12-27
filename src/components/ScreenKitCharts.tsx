@@ -40,9 +40,11 @@ const look = (slot: SeriesSlot) => (typeof slot === 'number' && Number.isInteger
 
 /**
  * A mark on its own line, where two kinds of thing are told apart by shape and not by colour (account-messages-v3.html):
- * `own` is a filled ink dot and `ring` an ink ring.
+ * `own` is a filled ink dot and `ring` an ink ring. Both are 12px of ink with their card-coloured edge outside it, so the
+ * two read as one size and two in a pile stay apart.
  */
-const markLook = (slot: SeriesSlot | 'own' | 'ring') => (slot === 'ring' ? 'border-[3px] border-ink bg-panel' : `border-2 border-panel ${slot === 'own' ? 'bg-ink' : look(slot).bg}`);
+const markLook = (slot: SeriesSlot | 'own' | 'ring') =>
+  slot === 'ring' ? 'border-[3px] border-ink bg-panel ring-2 ring-panel' : slot === 'own' ? 'bg-ink ring-2 ring-panel' : `border-2 border-panel ${look(slot).bg}`;
 
 /**
  * One colour a name, from the whole list in an order that does not change from screen to screen (the order
