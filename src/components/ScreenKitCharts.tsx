@@ -218,8 +218,10 @@ export function LinesChart({
  * One name in a chart's legend. `slot="index"` is the dashed index and `slot="own"` your own ink line in
  * `AgainstIndexChart` ("You +18.4%"); `value` is its figure, sign included ("+38%"). `slot="number"` is a
  * numbered dot and what it stands for ("Its row under What is new"): pass a `number` that is on the line.
+ * `slot="positive"`, `"accent"` and `"rest"` name the parts of a `SplitBar` split by status: the dot is the part's
+ * colour and the name is plain, as explore-radar-v3.html draws "Strong", "Forming" and "Neither".
  */
-export type ChartKey = { name: string; value?: string } & ({ slot: SeriesSlot | 'index' | 'own' } | { slot: 'number'; number: number });
+export type ChartKey = { name: string; value?: string } & ({ slot: SeriesSlot | StatusTone | 'index' | 'own' } | { slot: 'number'; number: number });
 
 /**
  * The legend under a chart, as the renders' `.keys` draw it: a dot in the line's colour (ink for your own
@@ -239,9 +241,9 @@ export function ChartKeys({ keys, label }: { keys: ChartKey[]; label: string }) 
           ) : slot === 'index' ? (
             <span aria-hidden className="w-[16px] shrink-0 border-t-2 border-dashed border-ink-3" />
           ) : (
-            <span aria-hidden className={`h-[10px] w-[10px] shrink-0 rounded-full ${key.slot === 'own' ? 'bg-ink' : look(key.slot as SeriesSlot).bg}`} />
+            <span aria-hidden className={`h-[10px] w-[10px] shrink-0 rounded-full ${key.slot === 'own' ? 'bg-ink' : isStatus(key.slot) ? STATUS[key.slot] : look(key.slot as SeriesSlot).bg}`} />
           )}
-          <span className={slot === 'index' || slot === 'number' ? undefined : 'font-semibold text-ink'}>{name}</span>
+          <span className={slot === 'index' || slot === 'number' || isStatus(slot) ? undefined : 'font-semibold text-ink'}>{name}</span>
           {value ? <span className="tabular-nums">{value}</span> : null}
         </li>
         );
@@ -265,9 +267,10 @@ export type MoveBar = { name: string; value: number; text: string; slot?: Series
  * name's own colour dot before it. The caller orders the rows and formats each figure. `label` names the
  * list for a screen reader. The name has 84px, enough for a symbol: pass the symbol, not the company. A
  * longer name is cut with its full words kept for a pointer and a screen reader. `words` gives it 96px, for
- * short names made of words ("China debt").
+ * short names made of words ("China debt"). `whole` wraps a longer name and never cuts it, for a name that holds a
+ * figure ("Bear -12.5%").
  */
-export function MoveBars({ rows, label, words = false }: { rows: MoveBar[]; label: string; words?: boolean }) {
+export function MoveBars({ rows, label, words = false, whole = false }: { rows: MoveBar[]; label: string; words?: boolean; whole?: boolean }) {
   const shown = rows.filter((row) => Number.isFinite(row.value));
   if (shown.length === 0) return null;
   const rise = Math.max(0, ...shown.map((row) => row.value));
@@ -283,7 +286,7 @@ export function MoveBars({ rows, label, words = false }: { rows: MoveBar[]; labe
           <li key={name} className="col-span-full grid min-h-[28px] grid-cols-subgrid items-center">
             <span className="inline-flex min-w-0 items-center gap-[6px] font-semibold text-ink">
               {slot === undefined ? null : <span aria-hidden className={`h-[10px] w-[10px] shrink-0 rounded-full ${look(slot).bg}`} />}
-              <span className="truncate" title={name}>{name}</span>
+              {whole ? <span className="min-w-0 break-words">{name}</span> : <span className="truncate" title={name}>{name}</span>}
             </span>
             <span aria-hidden className="relative block h-[12px]">
               <span className="absolute bottom-[-6px] top-[-6px] w-px bg-line-strong" style={{ left: `${nought}%` }} />
@@ -298,8 +301,17 @@ export function MoveBars({ rows, label, words = false }: { rows: MoveBar[]; labe
   );
 }
 
-/** One part of a `SplitBar`. `tone` is its series colour, `'positive'` for a part that passed, `'ink'` for a plain dark one, or `'off'` for a hollow one. */
-export type SplitPart = { name: string; share: number; tone: SeriesSlot | 'positive' | 'ink' | 'off' };
+/**
+ * One part of a `SplitBar`. `tone` is its series colour, `'positive'` for a part that passed, `'ink'` for a plain dark one, or `'off'` for a hollow one.
+ * `'accent'` and `'rest'` are for a bar split by status, as explore-radar-v3.html splits a scan: the score chip's
+ * own green and amber, then the quiet grey of everything else.
+ */
+export type SplitPart = { name: string; share: number; tone: SeriesSlot | StatusTone | 'ink' | 'off' };
+
+/** A status colour, not a series: the score chip's green and amber, and the quiet grey of the rest. */
+export type StatusTone = 'positive' | 'accent' | 'rest';
+const STATUS: Record<StatusTone, string> = { positive: 'bg-positive', accent: 'bg-accent', rest: 'bg-line-strong' };
+const isStatus = (tone: unknown): tone is StatusTone => tone === 'positive' || tone === 'accent' || tone === 'rest';
 
 const SPLIT = {
   thin: 'flex h-[8px] gap-[2px] overflow-hidden rounded-full',
@@ -323,7 +335,7 @@ export function SplitBar({ parts, label, size = 'thin' }: { parts: SplitPart[]; 
   return (
     <div role="img" aria-label={label} className={SPLIT[size]}>
       {shown.map(({ name, share, tone }) => {
-        const fill = tone === 'off' ? 'border-2 border-line-strong' : tone === 'positive' ? 'bg-positive' : tone === 'ink' ? 'bg-ink-2' : look(tone).bg;
+        const fill = tone === 'off' ? 'border-2 border-line-strong' : isStatus(tone) ? STATUS[tone] : tone === 'ink' ? 'bg-ink-2' : look(tone).bg;
         return <span key={name} data-part={name} className={`block ${size === 'upright' ? 'min-h-[2px]' : 'min-w-[2px]'} basis-0 ${fill}`} style={{ flexGrow: share }} />;
       })}
     </div>
@@ -512,15 +524,15 @@ export function MarketTiles({ tiles, label }: { tiles: MarketTile[]; label: stri
 }
 
 /**
- * The grey shape a chart leaves while its figures load: as tall as the plot (`112` for `AgainstIndexChart`,
- * `176` for `LinesChart`) with the same room under it, so the card does not jump when the chart arrives. It
+ * The grey shape a chart leaves while its figures load: as tall as the plot (`96` for `PriceAroundLevel`,
+ * `112` for `AgainstIndexChart`, `176` for `LinesChart`) with the same room under it, so the card does not jump when the chart arrives. It
  * pulses twice and then holds still. It says nothing aloud: the caller's card carries `aria-busy` and one
  * line that says what is loading.
  */
-export function ChartOutline({ tall = 112 }: { tall?: 112 | 176 }) {
+export function ChartOutline({ tall = 112 }: { tall?: 96 | 112 | 176 }) {
   return (
     <div aria-hidden className="pb-[24px]">
-      <span data-skeleton className={`block ${tall === 176 ? 'h-[176px]' : 'h-[112px]'} ${SKELETON}`} />
+      <span data-skeleton className={`block ${tall === 176 ? 'h-[176px]' : tall === 96 ? 'h-[96px]' : 'h-[112px]'} ${SKELETON}`} />
     </div>
   );
 }
@@ -1066,7 +1078,7 @@ const DATE_DOT_APART = 0.04;
 const DATE_DOT_STEP = 10;
 
 /** One date on a `DatesLine`: `at` is how far along the line it falls, 0 at the start to 1 at the end. */
-export type DateDot = { name: string; at: number; slot: SeriesSlot };
+export type DateDot = { name: string; at: number; /** `ink` is a date that belongs to no holding, as ai-changes-v3.html marks the days Lyra changed something. */ slot: SeriesSlot | 'ink' };
 
 /**
  * Dates along one line, as portfolio-v3.html draws the dividends coming: a dot for each date in its
@@ -1076,7 +1088,7 @@ export type DateDot = { name: string; at: number; slot: SeriesSlot };
  * caller's words ("Three dividends from January to April: ..."). A dot outside 0 to 1 is left out. Two
  * dates on one spot do not hide each other: the later one sits one dot up, so both can be counted.
  */
-export function DatesLine({ dots, ticks, label }: { dots: DateDot[]; ticks: Array<{ text: string; at: number }>; label: string }) {
+export function DatesLine({ dots, ticks, label }: { dots: DateDot[]; ticks: Array<{ text: string; at: number; /** Drawn only from 375px across, where words near the end of the line have room. */ wide?: boolean }>; label: string }) {
   const inside = (at: number) => Number.isFinite(at) && at >= 0 && at <= 1;
   const shown = dots.filter((dot) => inside(dot.at));
   if (shown.length === 0) return null;
@@ -1098,14 +1110,14 @@ export function DatesLine({ dots, ticks, label }: { dots: DateDot[]; ticks: Arra
             key={`${dot.name}-${place}`}
             data-date-dot={dot.name}
             data-level={levels[place]}
-            className={`absolute h-[12px] w-[12px] -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-panel ${look(dot.slot).bg}`}
+            className={`absolute h-[12px] w-[12px] -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-panel ${dot.slot === 'ink' ? 'bg-ink' : look(dot.slot).bg}`}
             style={{ left: `${(dot.at * 100).toFixed(1)}%`, top: `calc(50% - ${levels[place]! * DATE_DOT_STEP}px)` }}
           />
         ))}
         {ticks.filter((tick) => inside(tick.at)).map((tick, place) => {
           const lean = tick.at === 0 ? '' : tick.at === 1 ? '-translate-x-full' : '-translate-x-1/2';
           return (
-            <span key={`${tick.text}-${place}`} className={`absolute top-full mt-[10px] whitespace-nowrap text-small text-ink-3 ${lean}`} style={{ left: `${(tick.at * 100).toFixed(1)}%` }}>
+            <span key={`${tick.text}-${place}`} className={`absolute top-full mt-[10px] whitespace-nowrap text-small text-ink-3 ${lean}${tick.wide ? ' hidden min-[375px]:block' : ''}`} style={{ left: `${(tick.at * 100).toFixed(1)}%` }}>
               {tick.text}
             </span>
           );

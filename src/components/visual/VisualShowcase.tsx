@@ -27,11 +27,12 @@ import { formatMove } from '@/lib/updates/flat-band';
 import { ColumnKeys, ColumnsChart } from '@/components/ScreenKitColumns';
 import { StepBars } from '@/components/charts/StepBars';
 import { PlanLine, RangeBar, RangeKey, SpanDashes } from '@/components/ScreenKitPlan';
+import { ClockBar, ClockHours, QuietDot } from '@/components/ScreenKitDay';
 import { LevelGap, ProgressTrack, TrackKey, TradeBar } from '@/components/ScreenKitTracks';
 import { PixelChart } from '@/components/ScreenKitPixels';
 import { MarkedChart } from '@/components/ScreenKitMarked';
 import { PriceChart } from '@/components/ScreenKitPrice';
-import { RsiReading } from '@/components/ScreenKitLevel';
+import { PriceAroundLevel, RsiReading } from '@/components/ScreenKitLevel';
 import { GitHubMark } from '@/components/GitHubMark';
 import { LogoTile } from '@/components/LogoTile';
 import { TelegramLogo } from '@/components/TelegramLogo';
@@ -318,6 +319,13 @@ export function VisualShowcase() {
           <TrackKey>Days 5, 20</TrackKey>
         </div>
       ))}
+      {frame('One day: when messages are sent, and the quiet hours', (
+        <div className="grid gap-[6px]">
+          <ClockBar quiet={{ from: '22:00', to: '07:00' }} sent={['09:00', '21:00']} />
+          <ClockHours />
+          <p className="flex min-h-[24px] items-center gap-[6px] text-small text-ink-2"><QuietDot />Quiet, alerts wait</p>
+        </div>
+      ))}
       {frame('Opening row with a tile, add-row box', <div className="grid gap-3"><ul><OpeningRow name="Dividends" icon={Briefcase} group="discover" chevron="right">Example dividends line</OpeningRow><OpeningRow name="Example: a value" icon={Briefcase} group="discover" value="$0.80 a year">Example dividends line</OpeningRow></ul><TextField label="Ticker" hideLabel compact placeholder="Ticker" value={tickerTyped} onChange={setTickerTyped} /></div>)}
       {frame('The two ends of a scale', <EndsLine left="Below 30 oversold" right="Above 70 overbought" />)}
       {frame('One amount of money put two ways', <div className="grid gap-3">
@@ -356,6 +364,8 @@ export function VisualShowcase() {
             <PinKeys label="Example marks on the lines" kinds={['buy']} />
             <SplitBar label="Example: EXA 50%, EXB 30%, EXC 20%" parts={[{ name: 'EXA', share: 50, tone: slot.get('EXA')! }, { name: 'EXB', share: 30, tone: slot.get('EXB')! }, { name: 'EXC', share: 20, tone: slot.get('EXC')! }]} />
             <SplitBar label="Example: passes 4 of 5 checks" parts={[...[1, 2, 3, 4].map((check) => ({ name: `Check ${check}`, share: 1, tone: 'positive' as const })), { name: 'Check 5', share: 1, tone: 'off' as const }]} />
+            <SplitBar label="Example: 6 strong, 18 forming, 137 neither" parts={[{ name: 'Strong', share: 6, tone: 'positive' }, { name: 'Forming', share: 18, tone: 'accent' }, { name: 'Neither', share: 137, tone: 'rest' }]} />
+            <ChartKeys label="Example parts of the bar" keys={[{ name: 'Strong', slot: 'positive' }, { name: 'Forming', slot: 'accent' }, { name: 'Neither', slot: 'rest' }]} />
             <SplitBar size="tall" label="Example, tall: EXA 70%, EXB 30%" parts={[{ name: 'EXA', share: 70, tone: slot.get('EXA')! }, { name: 'EXB', share: 30, tone: slot.get('EXB')! }]} />
             <div className="h-[160px]"><SplitBar size="upright" label="Example, upright: EXA 70%, EXB 30%" parts={[{ name: 'EXA', share: 70, tone: slot.get('EXA')! }, { name: 'EXB', share: 30, tone: slot.get('EXB')! }]} /></div>
             <MoveBars label="Example: what moved today" rows={[{ name: 'EXA', value: 1410.5, text: '+US$1,410.50', slot: slot.get('EXA')! }, { name: 'EXB', value: 705.25, text: '+US$705', slot: slot.get('EXB')! }, { name: 'EXC', value: -115, text: '-US$115', slot: slot.get('EXC')! }]} />
@@ -363,7 +373,7 @@ export function VisualShowcase() {
           </div>
         );
       })())}
-      {frame('Rows that open, alert bells, short level bar', <div className="grid gap-3"><AlertsLine line="Example: alerts on for 1 of 2" action={{ label: 'Alert me on all', onClick: () => undefined }} /><ul><TickerRow symbol="MSFT" company="Example Software" href="/visual-library" score={68} word="inside" facts={[{ text: '$439.91', strong: true }, { text: '+0.6% today', tone: 'up' }]} factsJoin="space" below={<LevelBar short current={439.91} level={430} currency="USD" asOf={now} />} bell={<AlertBell on label="Alerts on for MSFT" onClick={() => undefined} />} opened={<><KeyValueLine label="RSI" value="48" /><p>Example reason line.</p><RowActions><TextAction label="Edit level" onClick={() => undefined} /><TextAction label="Remove" danger onClick={() => undefined} /></RowActions></>} /><TickerRow symbol="NVDA" company="Example Semiconductors" href="/visual-library" value="$2,551" sub="+1.6% today" subTone="up" below={<p className="mt-[8px] text-sub text-ink-3">Example: 25% of book</p>} bell={<AlertBell on={false} label="Alerts off for NVDA" onClick={() => undefined} />} opened={<><KeyValueLine label="You hold" value={`${exampleHeld} at $120.20`} /><RowActions><TextAction label="Edit" onClick={() => setExampleHeld((held) => (held === 20 ? 21 : 20))} /></RowActions></>} /><TickerRow symbol="CBA.AX" company="Example Commonwealth Corporation" value="A$4,833" sub="+0.4% on Thursday" subTone="up" facts={[{ text: '43% of AUD', tone: 'muted' }, { text: '+7.3% since bought', tone: 'muted' }]} bell={<AlertBell on={exampleBell} label={`Alerts ${exampleBell ? 'on' : 'off'} for CBA.AX`} onClick={() => setExampleBell((ringing) => !ringing)} />} onOpen={() => pressRow('CBA.AX')} picked={exampleRow === 'CBA.AX'} /></ul><AlertsLine line="Example: alerts need an account." /></div>)}
+      {frame('Rows that open, alert bells, short level bar', <div className="grid gap-3"><AlertsLine line="Example: alerts on for 1 of 2" action={{ label: 'Alert me on all', onClick: () => undefined }} /><ul><TickerRow symbol="MSFT" company="Example Software" href="/visual-library" score={68} word="inside" facts={[{ text: '$439.91', strong: true }, { text: '+0.6% today', tone: 'up' }]} factsJoin="space" below={<LevelBar short near current={439.91} level={430} currency="USD" asOf={now} />} bell={<AlertBell on label="Alerts on for MSFT" onClick={() => undefined} />} opened={<><KeyValueLine label="RSI" value="48" /><p>Example reason line.</p><RowActions><TextAction label="Edit level" onClick={() => undefined} /><TextAction label="Remove" danger onClick={() => undefined} /></RowActions></>} /><TickerRow symbol="NVDA" company="Example Semiconductors" href="/visual-library" value="$2,551" sub="+1.6% today" subTone="up" below={<p className="mt-[8px] text-sub text-ink-3">Example: 25% of book</p>} bell={<AlertBell on={false} label="Alerts off for NVDA" onClick={() => undefined} />} opened={<><KeyValueLine label="You hold" value={`${exampleHeld} at $120.20`} /><RowActions><TextAction label="Edit" onClick={() => setExampleHeld((held) => (held === 20 ? 21 : 20))} /></RowActions></>} /><TickerRow symbol="CBA.AX" company="Example Commonwealth Corporation" value="A$4,833" sub="+0.4% on Thursday" subTone="up" facts={[{ text: '43% of AUD', tone: 'muted' }, { text: '+7.3% since bought', tone: 'muted' }]} bell={<AlertBell on={exampleBell} label={`Alerts ${exampleBell ? 'on' : 'off'} for CBA.AX`} onClick={() => setExampleBell((ringing) => !ringing)} />} onOpen={() => pressRow('CBA.AX')} picked={exampleRow === 'CBA.AX'} /><TickerRow symbol="EXL" company="Example Line and Level" value="$182.40" sub="-1.2% on Wednesday" subTone="down" spark={<Spark values={[0, -1, 1, 2, 0.5, -2, -3]} />} below={<LevelBar short current={182.4} level={210} currency="USD" asOf={now} />} bell={<AlertBell on label="Alerts on for EXL" onClick={() => undefined} />} opened={<KeyValueLine label="RSI" value="44" />} /></ul><AlertsLine line="Example: alerts need an account." /></div>)}
       {frame('Send to rows', <ul><SwitchRow name="This phone" icon={Smartphone} checked={on} onChange={setOn} /><SwitchRow name="Telegram" mark={<ChannelLogo channel="telegram" />} action={{ label: 'Connect', onClick: () => undefined }} /></ul>)}
       {frame('A file to hand over, names to tick, and what was done', <div className="grid gap-3"><FileDrop title="Choose a file or drop it here" hint="Example: CSV, one or several" accept=".csv" multiple onFiles={() => undefined} /><ul><TickRow name="Example name" second="Example: 20 shares at $120.20" checked={on} onChange={setOn} /><TickRow name="Example: not ticked" checked={false} onChange={() => undefined} /></ul><DoneLine undo={{ onClick: () => undefined }}>Example: alert set</DoneLine><DoneLine quiet>Example: removed</DoneLine></div>)}
       {frame('Who card', <div className="grid gap-3"><WhoCard avatar="🦎" name="Example name" status="Signed in" /><WhoCard avatar="🦎" action={{ label: 'Change icon', onClick: () => undefined }} /></div>)}
@@ -477,6 +487,9 @@ export function VisualShowcase() {
         <RiskCard risks={[{ fact: 'Example: EXA reports in 5 days', from: 'You hold it · Results calendar', href: '/visual-library' }, { fact: 'Example: EXB is 26% of your money', from: 'Your own limit is 20%.' }]} />
         <div className="terminal-panel rounded-panel p-4">
           <PriceChart points={[172, 176, 174, 181, 186, 190, 189]} marks={[210, 200, 190, 180, 170, 160]} markWords={(mark) => `$${mark}`} levels={[{ price: 189, name: '+5%' }, { price: 180, name: 'Added' }, { price: 171, name: '-5%' }]} alerts={[{ side: 'above', price: 189 }, { side: 'below', price: 171 }]} days={['24 Nov', '23 Dec']} label="Example price from $172 to $189, with alerts from $189 up and from $171 down" />
+        </div>
+        <div className="terminal-panel rounded-panel p-4">
+          <PriceAroundLevel points={[172, 176, 174, 169, 164, 162, 171, 178]} level={170} marks={[180, 170, 160]} markWords={(mark) => `$${mark}`} days={['24 Nov', '9 Dec', '23 Dec']} label="Example price from $172 to $178, with your level at $170" />
         </div>
         <div className="terminal-panel rounded-panel p-4"><RsiReading reading={38} name="Example RSI reading" /></div>
         <div className="terminal-panel grid gap-3 rounded-panel p-4">
