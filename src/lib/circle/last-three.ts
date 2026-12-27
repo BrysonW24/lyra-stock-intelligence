@@ -17,8 +17,8 @@ const dayIn = (at: string, timeZone: string) => new Date(at).toLocaleDateString(
 const MOST = 3;
 
 export interface LastThree {
-  /** The newest three that can be measured, newest message first, in the order each named them. The falls too. */
-  shares: Array<{ symbol: string; change: number; /** The day in Sydney of the message that named it. */ shown: string }>;
+  /** The last three named, newest message first, in the order each named them. Null for one with no price to measure by: it keeps its place, or a share that stopped trading would go missing. */
+  shares: Array<{ symbol: string; change: number | null; /** The day in Sydney of the message that named it. */ shown: string }>;
   /** The S&P 500 over the same days, in percent. Null when the shares do not all cover the same ones. */
   market: number | null;
   /** Recorded with the message, so that the same result is told once. */
@@ -30,7 +30,7 @@ interface Told {
   payload?: { editionKeys?: string[] } | null;
 }
 
-/** `reads` newest first. Null when no share named has a close to measure to yet, or none could be priced. */
+/** `reads` newest first. Null when no share named has a close to measure to yet, or the market's own closes could not be read. */
 export async function lastThree(reads: readonly Told[], ms: number, closes: (symbol: string) => Promise<DailyBars | null>, allowed: (symbol: string) => boolean = () => true): Promise<LastThree | null> {
   const named = reads.flatMap(({ created_at: at, payload }) =>
     at
@@ -42,7 +42,7 @@ export async function lastThree(reads: readonly Told[], ms: number, closes: (sym
   );
   if (!named.length) return null;
   const byDay = async (symbol: string) => {
-    const bars = await closes(symbol);
+    const bars = await closes(symbol).catch(() => null);
     const read = bars && cleanBars(bars);
     return new Map<string, number>(read ? read.days.map((day, i) => [day, read.closes[i]!]) : []);
   };
@@ -53,26 +53,21 @@ export async function lastThree(reads: readonly Told[], ms: number, closes: (sym
   const to = sessions.at(-1);
   if (!to || reads.some((read) => read.payload?.editionKeys?.includes(toldKey(to)))) return null;
   // A share named on two mornings is told once, from the later message that has something to measure.
-  const waiting = named
+  const last = named
     .flatMap((one) => {
       const from = sessions.find((session) => session > one.after);
       return from && from < to ? [{ ...one, from }] : [];
     })
-    .filter((one, i, all) => all.findIndex((other) => other.symbol === one.symbol) === i);
+    .filter((one, i, all) => all.findIndex((other) => other.symbol === one.symbol) === i)
+    .slice(0, MOST);
+  if (!last.length) return null;
 
   const change = (prices: Map<string, number>, from: string) => {
     const [first, latest] = [prices.get(from), prices.get(to)];
     return first && latest ? 100 * (latest / first - 1) : null;
   };
-  const shares: LastThree['shares'] = [];
-  const starts = new Set<string>();
-  for (const { symbol, shown, from } of waiting) {
-    if (shares.length === MOST) break;
-    const moved = change(await byDay(symbol), from);
-    if (moved === null) continue;
-    shares.push({ symbol, shown, change: moved });
-    starts.add(from);
-  }
-  const [from] = starts;
-  return from ? { shares, market: starts.size === 1 ? change(market, from) : null, key: toldKey(to) } : null;
+  const shares = await Promise.all(last.map(async ({ symbol, shown, from }) => ({ symbol, shown, change: change(await byDay(symbol), from) })));
+  const sameDays = new Set(last.map((one) => one.from)).size === 1;
+  const measured = shares.some((share) => share.change !== null);
+  return { shares, market: sameDays && measured ? change(market, last[0]!.from) : null, key: toldKey(to) };
 }

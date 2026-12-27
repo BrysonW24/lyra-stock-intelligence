@@ -527,7 +527,7 @@ function howTheyDid({ shares, market, key }: LastThree, page: (symbol: string) =
   return {
     head: `🔁 ${bold(`How the last ${['one', 'two', 'three'][shares.length - 1]} did`)}${together ? ` · ${shown(shares[0]!)}` : ''}`,
     lines: [
-      ...shares.map((s) => `${mark(s.change)} <b>${link(page(s.symbol), called(s.symbol))}</b> ${formatChange(s.change)}${together ? '' : `, ${shown(s)}`}`),
+      ...shares.map((s) => `${mark(s.change)} <b>${link(page(s.symbol), called(s.symbol))}</b>${s.change === null ? ', no price read' : ` ${formatChange(s.change)}`}${together ? '' : `, ${shown(s)}`}`),
       `From the first close after you saw ${shares.length > 1 ? 'them' : 'it'}.`,
       ...(market === null ? [] : [`S&amp;P 500 ${formatChange(market)}.`]),
     ],

@@ -585,7 +585,8 @@ The morning also closes its own loop (`last-three.ts`): the setups it names are 
 later morning reads them back and says how the last three did, with the day they were shown: from the first US close
 after that message to the latest, beside the S&P 500 when all of them cover the same days. The morning after has one
 close and nothing to measure, so it is told from the second morning on, once for each new close. A share with no price
-is left out, and the next one named takes its place.
+keeps its row and says so, because one that stopped trading would otherwise go missing. A muted one, or one in a muted
+theme, gives its place to the next one named.
 
 What closes it: the event's `editionKeys` are read back for seven days, so a later read does not repeat an
 article, filing or event. The message history shows the read. A read that fails keeps its claim, so

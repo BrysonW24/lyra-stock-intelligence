@@ -21,7 +21,7 @@ const PRICES: Record<string, DailyBars> = {
   CCC: bars({ '2026-12-15': 50, '2026-12-16': 100, '2026-12-17': 100 }),
 };
 const closes = (prices = PRICES) => async (symbol: string) => prices[symbol] ?? null;
-const row = (s: { symbol: string; change: number; shown: string }) => [s.symbol, +s.change.toFixed(1), s.shown];
+const row = (s: { symbol: string; change: number | null; shown: string }) => [s.symbol, s.change === null ? null : +s.change.toFixed(1), s.shown];
 const told = async (reads: Parameters<typeof lastThree>[0], now = eightAm('2026-12-18'), prices = PRICES, muted: string[] = []) => {
   const found = await lastThree(reads, now, closes(prices), (symbol) => !muted.includes(symbol));
   return found && { ...found, market: found.market === null ? null : +found.market.toFixed(1), shares: found.shares.map(row) };
@@ -66,13 +66,29 @@ describe('how the last three did', () => {
     expect(await told([read('2026-12-16', ['AAA'])], before + 30 * 60_000)).not.toBeNull();
   });
 
-  it('shows only those it can measure, takes the next one named in place of one it cannot, and says nothing when there is none', async () => {
-    const { AAA, CCC, '^GSPC': market } = PRICES;
-    const some = { AAA: AAA!, CCC: CCC!, '^GSPC': market! };
-    expect((await told([read('2026-12-16', ['AAA', 'BBB'])], undefined, some))?.shares).toEqual([['AAA', 10, '2026-12-16']]);
-    expect((await told([read('2026-12-16', ['BBB', 'AAA']), read('2026-12-15', ['CCC'])], undefined, some))?.shares).toEqual([['AAA', 10, '2026-12-16'], ['CCC', 100, '2026-12-15']]);
-    expect(await told([read('2026-12-16', ['BBB'])], undefined, some)).toBeNull();
-    expect(await told([read('2026-12-16', ['AAA'])], undefined, { AAA: AAA! })).toBeNull();
+  it('keeps the place of a share with no price, and never puts the next one named there instead', async () => {
+    const { AAA, CCC, DDD, '^GSPC': market } = PRICES;
+    const some = { AAA: AAA!, CCC: CCC!, DDD: DDD!, '^GSPC': market! };
+    const reads = [read('2026-12-16', ['AAA', 'BBB', 'CCC', 'DDD'])];
+    expect(await told(reads, undefined, some)).toMatchObject({ market: 0.5, shares: [['AAA', 10, '2026-12-16'], ['BBB', null, '2026-12-16'], ['CCC', 0, '2026-12-16']] });
+    // It traded at the first close and not at the latest, as one that stopped trading.
+    const stopped = { ...some, BBB: bars({ '2026-12-16': 100 }) };
+    expect((await told(reads, undefined, stopped))?.shares[1]).toEqual(['BBB', null, '2026-12-16']);
+  });
+
+  it('still names all three when none has a price, with nothing for the market', async () => {
+    const market = { '^GSPC': PRICES['^GSPC']! };
+    expect(await told([read('2026-12-16', ['AAA', 'BBB', 'CCC'])], undefined, market)).toEqual({
+      shares: [['AAA', null, '2026-12-16'], ['BBB', null, '2026-12-16'], ['CCC', null, '2026-12-16']],
+      market: null,
+      key: 'did/2026-12-17',
+    });
+    const failed = await lastThree([read('2026-12-16', ['AAA'])], eightAm('2026-12-18'), async (symbol) => { if (symbol === 'AAA') throw new Error('source down'); return closes(PRICES)(symbol); });
+    expect(failed?.shares).toEqual([{ symbol: 'AAA', shown: '2026-12-16', change: null }]);
+  });
+
+  it('waits for the next morning when the market’s own closes could not be read', async () => {
+    expect(await told([read('2026-12-16', ['AAA'])], undefined, { AAA: PRICES.AAA! })).toBeNull();
   });
 
   it('leaves out a share the reader has since muted', async () => {

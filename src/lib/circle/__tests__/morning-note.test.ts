@@ -236,6 +236,11 @@ describe('the morning read in full', () => {
     const two = [lastThree.shares[0], { ...lastThree.shares[1], shown: '2026-12-16' }];
     expect(did({ shares: two, market: null })).toBe('🔁 How the last two did\n🟢 Kestrel Micro +2.1%, shown Thu 17 Dec\n🔴 Norvale Robotics -1.4%, shown Wed 16 Dec\nFrom the first close after you saw them.');
     expect(did({ shares: lastThree.shares.slice(0, 1) })).toBe('🔁 How the last one did · shown Thu 17 Dec\n🟢 Kestrel Micro +2.1%\nFrom the first close after you saw it.\nS&P 500 +0.6%.');
+    // One that cannot be measured keeps its row. With none measured, the three are still named and the market is not.
+    const unread = lastThree.shares.map((s, i) => (i === 2 ? { ...s, change: null } : s));
+    expect(did({ shares: unread })).toBe('🔁 How the last three did · shown Thu 17 Dec\n🟢 Kestrel Micro +2.1%\n🔴 Norvale Robotics -1.4%\n➖ Orrin Devices, no price read\nFrom the first close after you saw them.\nS&P 500 +0.6%.');
+    expect(did({ shares: lastThree.shares.map((s) => ({ ...s, change: null })), market: null })).toBe('🔁 How the last three did · shown Thu 17 Dec\n➖ Kestrel Micro, no price read\n➖ Norvale Robotics, no price read\n➖ Orrin Devices, no price read\nFrom the first close after you saw them.');
+    expect(did({ shares: [{ ...two[0]!, change: null }, two[1]!], market: null })).toContain('➖ Kestrel Micro, no price read, shown Thu 17 Dec');
     const told = note({ ...monday(), lastThree });
     const order = markers(visibleText(told.messages.join('\n\n')));
     expect(order.indexOf('🔁')).toBe(order.indexOf('🎯') + 1);
