@@ -122,12 +122,13 @@ export function ModelLab({ data, ew: sent, readAt }: { data: DashboardData; ew: 
       toTop();
     }
   };
-  // The page comes with the run's day and counts. Its companies are asked for by the first run that needs them, then kept.
+  // The page comes with the run's day and what it counts companies by. The rest is asked for by the first run that needs it, then kept.
   const [fetched, setFetched] = useState<EmergingWinnerQueue | null>(null);
   const ew = fetched ?? sent;
   const [asking, setAsking] = useState<'no' | 'yes' | 'failed'>('no');
   const request = useRef<AbortController | null>(null);
-  // A run opens a page of its own, so one still on its way must not open it over wherever the reader has gone since.
+  // A run opens a page of its own, so one still on its way must not open it over wherever the reader has gone since,
+  // nor for a question that has been changed since.
   const dropRequest = () => {
     request.current?.abort();
     request.current = null;
@@ -184,6 +185,7 @@ export function ModelLab({ data, ew: sent, readAt }: { data: DashboardData; ew: 
   const outcome = model.outcomes.find((o) => o.key === config.outcomeKey);
 
   function onChange(patch: Partial<LabConfig>) {
+    dropRequest();
     setConfig((prev) => {
       const next = { ...prev, ...patch };
       if (patch.modelKey && patch.modelKey !== prev.modelKey) {
@@ -278,6 +280,7 @@ export function ModelLab({ data, ew: sent, readAt }: { data: DashboardData; ew: 
   }
 
   function onReplay(cfg: LabConfig) {
+    dropRequest();
     setConfig(cfg);
     // The settings brought back are what the reader came to see.
     setChanging(true);

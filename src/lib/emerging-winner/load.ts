@@ -11,7 +11,7 @@
 import { cacheGet, cacheSet } from '@/lib/cache';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { DEMO_QUEUE } from './demo';
-import type { EmergingWinnerQueue, EmergingWinnerResult } from './types';
+import type { EmergingWinnerQueue, EmergingWinnerResult, EWCompanyFacts } from './types';
 
 const SHADOW_NOTE =
   'Beta: predictions are computed and logged to an immutable ledger. The classifier now carries real ' +
@@ -120,9 +120,11 @@ const aboutRun = (run: RunRow, newest: RunRow) => ({
   ...(run.id !== newest.id ? { passedOver: { runAt: newest.started_at } } : {}),
 });
 
+const FACTS = 'symbol:payload->>symbol,archetype:payload->>archetype,market_cap:payload->market_cap,blocked:payload->risk->blocked';
+
 /**
- * The same run for the Model Lab's page, without its companies. They come to over 2 MB, and the page shows none of
- * them until a run starts, so they stay here till then (`waiting`). With no finished run, the illustrative set.
+ * The same run for the Model Lab's page. Its companies come to over 2 MB, and until a run starts the page only counts
+ * them, so it is sent what it counts by (`waiting`) and the rest stays here. With no finished run, the illustrative set.
  */
 export async function loadLabQueue(): Promise<EmergingWinnerQueue> {
   const supabase = await createSupabaseServerClient();
@@ -132,11 +134,10 @@ export async function loadLabQueue(): Promise<EmergingWinnerQueue> {
     if (found.status === 'unavailable') return UNAVAILABLE;
     if (found.status === 'none') return queueForLab(nothingToShow(found.empty));
     const { run, count, newest } = found;
-    const rows = await readRun<{ archetype: string | null }>(supabase, run.id, 'archetype:payload->>archetype');
+    const rows = await readRun<{ [Fact in keyof EWCompanyFacts]: EWCompanyFacts[Fact] | null }>(supabase, run.id, FACTS);
     if (!rows || rows.length !== count) return UNAVAILABLE;
-    const archetypes: Record<string, number> = {};
-    for (const { archetype } of rows) archetypes[archetype ?? ''] = (archetypes[archetype ?? ''] ?? 0) + 1;
-    return { queue: [], ...aboutRun(run, newest), waiting: { archetypes } };
+    const companies = rows.map(({ symbol, archetype, market_cap, blocked }) => ({ symbol: symbol ?? '', archetype: archetype ?? '', market_cap, blocked }));
+    return { queue: [], ...aboutRun(run, newest), waiting: { companies } };
   } catch {
     return UNAVAILABLE;
   }

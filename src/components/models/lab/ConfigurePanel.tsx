@@ -10,7 +10,7 @@ import { Funnel, funnelCounts } from '@/components/models/lab/RunTimeline';
 import { LogoTile } from '@/components/LogoTile';
 import type { AiCompany } from '@/lib/ai/companies';
 import {
-  buildRun,
+  countQuestion,
   LAB_MODELS,
   UNIVERSES,
   MARKETS,
@@ -156,14 +156,14 @@ function SheetLabel({ children, clear }: { children: string; clear?: () => void 
 }
 
 /**
- * What is left at each point for this question, counted by the run itself over data already loaded, so it always
- * matches what Run then shows. A market no run covers yet, a question none of them fits, or one that cannot
- * be counted says which it is and draws no bars.
+ * What is left at each point for this question, counted by the run's own rules, so it matches what Run then shows.
+ * A market no run covers yet, a question none of them fits, or one that cannot be counted says which it is and
+ * draws no bars.
  */
 function QuestionFunnel({ config, data, model }: { config: LabConfig; data: RunData; model: LabModel }) {
   const summary = useMemo(() => {
     try {
-      return buildRun(config, data).summary;
+      return countQuestion(config, data);
     } catch {
       // Run says at which step it stops; here there is only nothing to draw.
       return null;

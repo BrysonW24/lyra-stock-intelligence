@@ -133,6 +133,15 @@ export interface EmergingWinnerResult {
   insider_filings_not_read?: number | null;
 }
 
+/** What the Model Lab counts a company by before a run starts, sent in place of the whole company. */
+export interface EWCompanyFacts {
+  symbol: string;
+  archetype: string;
+  market_cap: number | null;
+  /** Whether a risk gate stopped it, or null where the stored company does not say. */
+  blocked: boolean | null;
+}
+
 export interface EmergingWinnerQueue {
   queue: EmergingWinnerResult[];
   generated_at: string | null;
@@ -151,9 +160,9 @@ export interface EmergingWinnerQueue {
   /** Live mode only: a newer run (started `runAt`) had no complete result, so this queue is the finished run before it. */
   passedOver?: { runAt: string };
   /**
-   * The Model Lab's page only: this run's companies are still on the server, so `queue` is empty, and these are how
-   * many of them there are of each archetype. They are asked for when a run starts. Never read as a run of nobody.
+   * The Model Lab's page only: this run's companies are still on the server, so `queue` is empty, and these are the
+   * few facts the page counts them by. The rest is asked for when a run starts. Never read as a run of nobody.
    */
-  waiting?: { archetypes: Record<string, number> };
+  waiting?: { companies: EWCompanyFacts[] };
   note: string;
 }
