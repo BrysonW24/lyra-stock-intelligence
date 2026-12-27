@@ -20,7 +20,7 @@ const state = vi.hoisted(() => ({
   computed: null as unknown,
   storeFacts: new Map<string, unknown>(),
   storeReads: new Map<string, unknown>(),
-  db: 'ok' as 'ok' | 'unreadable' | 'refuses',
+  db: 'ok' as 'ok' | 'unreadable' | 'refuses' | 'none',
   /** The database can be read but keeps nothing new. */
   readOnly: false,
   saveCalls: 0,
@@ -55,6 +55,7 @@ vi.mock('@/lib/updates/store', async () => {
 vi.mock('@/lib/updates/saved-facts', () => {
   const load = async (session: string) => (state.db === 'ok' ? (state.dbFacts.get(session) ?? null) : 'unreadable');
   return {
+    databaseSet: () => state.db !== 'none',
     loadFactsCopy: load,
     savedFacts: async (session: string) => {
       const kept = await load(session);
@@ -180,6 +181,29 @@ describe('the facts once the store answers again', () => {
     state.dbReads.set(SESSION, read('lost'));
     expect(await (await get()).json()).toMatchObject({ published: false, hash: 'in the store' });
     expect(state.storeReads.has(SESSION)).toBe(false);
+  });
+
+  it('serves an earlier session only the database holds, and says not served when neither holds it', async () => {
+    state.dbFacts.set('2026-12-22', facts('served while away', '2026-12-22'));
+    expect(await (await get('?session=2026-12-22')).json()).toMatchObject({ ok: true, published: false, session: '2026-12-22', hash: 'served while away' });
+    const none = await get('?session=2026-12-21');
+    expect([none.status, await none.json()]).toEqual([404, { ok: false, reason: 'not_served' }]);
+  });
+
+  it('never says an earlier session was not served when the store holds none and the database cannot say', async () => {
+    state.dbFacts.set('2026-12-22', facts('served while away', '2026-12-22'));
+    state.db = 'unreadable';
+    const response = await get('?session=2026-12-22');
+    expect([response.status, await response.json()]).toEqual([500, { ok: false, reason: 'error' }]);
+    // What the store itself holds needs no database.
+    state.storeFacts.set('2026-12-22', facts('in the store', '2026-12-22'));
+    expect(await (await get('?session=2026-12-22')).json()).toMatchObject({ ok: true, hash: 'in the store' });
+  });
+
+  it('says not served when the store holds none and there is no database to ask', async () => {
+    state.db = 'none';
+    const response = await get('?session=2026-12-22');
+    expect([response.status, await response.json()]).toEqual([404, { ok: false, reason: 'not_served' }]);
   });
 
   it('keeps a copy in the database when it first computes a session', async () => {
