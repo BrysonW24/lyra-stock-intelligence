@@ -258,6 +258,17 @@ describe('the stand-in for Supabase', () => {
     expect(stories).toHaveLength(60);
   });
 
+  it('gives the reader of both news pages one count a company, AMD with its stories, and one holding never counted', async () => {
+    const CHARTS = '00000000-0000-4000-8000-00000000c4a7';
+    const { data: counts } = await as(CHARTS).from('hype_scores').select('ticker, recent_count');
+    const named = (counts ?? []).map((row) => row.ticker as string);
+    expect(new Set(named).size).toBe(named.length);
+    expect(named).toEqual(expect.arrayContaining(['NVDA', 'AMD']));
+    expect(named).not.toContain('XOM');
+    const { data: tags } = await as(CHARTS).from('ticker_news_map').select('headline').eq('ticker', 'AMD').limit(1000);
+    expect(tags).toHaveLength(counts!.find((row) => row.ticker === 'AMD')!.recent_count as number);
+  });
+
   it("reads the nightly job's own question: the pretend buys still short of a result", () => {
     // Asked of the job's code itself, so a new question there is a new question here.
     const open = execFileSync('python3', ['-c', 'from workers.stock_scanner.paper_idea_outcomes import STILL_OPEN; print(STILL_OPEN)'], { encoding: 'utf8' }).trim();

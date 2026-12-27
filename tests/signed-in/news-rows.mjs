@@ -2,7 +2,8 @@
  * Made-up counts for "News this week" on the stock page, for the stand-in database: every counted feed read on each
  * of the last 13 weeks' days, with one company named 9 times this week against a usual week of 3. The headlines and
  * their addresses are made up; no real story is shown. The feeds' names are the real ones the count is made from.
- * News that matters has its own stories, for the one reader with a whole made-up scan, so no other picture changes.
+ * News that matters has its own stories, for the one reader with a whole made-up scan, who also holds the company in the
+ * news: NVDA, AAPL, MSFT and TSLA are counted for that reader alone.
  */
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -34,7 +35,8 @@ function feedRows(now) {
     id: `sample-feed-${n + 1}`, headline, summary: `${headline}.`, source: 'Example Newswire', source_domain: 'example.org', url: `https://example.org/sample-story-${n + 1}`,
     category: 'Macro', sentiment: 'neutral', relevance: 'high', published_at: at(hours), updated_at: at(1), tickers,
   }));
-  const counts = { NVDA: 740, AAPL: 512, MSFT: 398, TSLA: 260, AMD: 121 };
+  // AMD is counted from its own stories (`pressRows`), so the reader of both pages has one count for it.
+  const counts = { NVDA: 740, AAPL: 512, MSFT: 398, TSLA: 260 };
   return {
     news_tag_snapshot: [{ only_for: SCAN_READER, articles }],
     hype_scores: Object.entries(counts).map(([ticker, recent_count]) => ({ only_for: SCAN_READER, ticker, recent_count, computed_at: at(1) })),
@@ -76,8 +78,7 @@ export function newsRows(now) {
     symbols: [], matched_themes: [], unmapped: false, created_at: `${day(1)}T10:00:00+00:00`,
   }));
   const feed = feedRows(now);
-  // The scan reader's news is its own, so the other company's stories stay out of it.
-  const press = Object.fromEntries(Object.entries(pressRows(now)).map(([table, rows]) => [table, rows.map((row) => ({ ...row, not_for: SCAN_READER }))]));
+  const press = pressRows(now);
   return {
     ...press,
     scout_company_days,
@@ -85,7 +86,7 @@ export function newsRows(now) {
     scout_story_companies: stories.map((story) => ({ story_id: story.id, symbols: [NEWS_NAME], lists: LISTS })),
     scout_story_feeds: [],
     ...feed,
-    // Both give counts, each to its own readers.
+    // Both give counts, and never two for one company.
     hype_scores: [...press.hype_scores, ...feed.hype_scores],
   };
 }

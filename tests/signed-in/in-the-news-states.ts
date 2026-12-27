@@ -29,5 +29,5 @@ export const IN_THE_NEWS_STATES = [
       await expect(page.getByText('The day you picked')).toBeVisible();
     },
   },
-  { ...at, name: 'in-the-news-never-read', path: '/tickers/NVDA/news', open: async (page: Page) => { await expect(page.getByText('Lyra has not read any news about NVDA yet')).toBeVisible({ timeout: 20_000 }); } },
+  { ...at, name: 'in-the-news-never-read', path: '/tickers/XOM/news', open: async (page: Page) => { await expect(page.getByText('Lyra has not read any news about XOM yet')).toBeVisible({ timeout: 20_000 }); } },
 ];
