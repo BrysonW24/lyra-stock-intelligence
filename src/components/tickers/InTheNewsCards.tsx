@@ -212,7 +212,7 @@ export function HowItSpread({ symbol, days, soFar, first, peak, second, numbers 
   );
 }
 
-/** Three quarters of a circle: the loudest day is the whole of it, the latest full weekday the part that is filled. */
+/** Three quarters of a circle: the loudest day is the whole of it, the latest full trading day the part that is filled. */
 function PeakRing({ share }: { share: number }) {
   const round = 2 * Math.PI * 42;
   const track = round * 0.75;
@@ -237,12 +237,12 @@ function PeakRing({ share }: { share: number }) {
 
 const FADE_WORDS = { faded: 'Yes', fading: 'A little', steady: 'Not yet' } as const;
 
-/** 8. Is it fading? The latest full weekday beside the loudest day. */
+/** 8. Is it fading? The latest full trading day beside the loudest day. */
 export function IsItFading({ peak, fade }: { peak: StoryDay; fade: Fade }) {
   if (fade.state === 'too-soon') {
     return (
       <NewsCard title="Is it fading?" answer={<Strong>Too soon to say</Strong>}>
-        <p className="text-sub text-ink-2">{`No full weekday has passed since ${dayWords(peak.day)}, its loudest day.`}</p>
+        <p className="text-sub text-ink-2">{`No full trading day has passed since ${dayWords(peak.day)}, its loudest day.`}</p>
       </NewsCard>
     );
   }
@@ -259,7 +259,7 @@ export function IsItFading({ peak, fade }: { peak: StoryDay; fade: Fade }) {
           ))}
         </dl>
       </div>
-      <Small><span className="block">The latest full weekday.</span><span className="block">Weekends are quiet for every company, so they are not used.</span></Small>
+      <Small><span className="block">The latest full trading day.</span><span className="block">Weekends and market holidays are quiet for every company, so they are not used.</span></Small>
     </NewsCard>
   );
 }

@@ -8,9 +8,12 @@
  */
 import type { Closes } from '@/components/tickers/how-it-is-doing';
 import { finished, placeAt } from '@/components/tickers/how-it-is-doing';
+import { isTradingDayOn } from '@/lib/market-calendar';
 
 /** How far back one read reaches: `fetch_company_news(..., days=7)` in workers/intelligence_worker/main.py. */
 export const DAYS_BACK = 7;
+/** A story is deleted at this many days (scripts/prune-old-rows.sql), so an older day cannot be counted. */
+export const DAYS_KEPT = 10;
 /** Under this many stories on its loudest day, a company has no rise to follow, so those pictures are not drawn. */
 export const LOUD_FROM = 5;
 /** At or under this share of the loudest day, the stories have faded; at or under the second, they are fading. */
@@ -44,24 +47,27 @@ export function newYorkDay(stamp: string): string | null {
 
 const DAY_MS = 86_400_000;
 const nextDay = (day: string, by = 1) => new Date(Date.parse(`${day}T00:00:00Z`) + by * DAY_MS).toISOString().slice(0, 10);
-/** Saturday or Sunday. */
-export const isWeekend = (day: string) => [0, 6].includes(new Date(`${day}T00:00:00Z`).getUTCDay());
+/** A weekend or a US market holiday: quiet for every company, so never a sign that one's stories fell. */
+const isQuiet = (day: string) => !isTradingDayOn(day, 'US');
 
 /**
- * The days one read covers, oldest first. Finnhub is asked from a day in UTC, which starts the evening before in New
- * York, so that day is covered whole. The read's own day is the last one.
+ * The days one read covers and Lyra still holds, oldest first. Finnhub is asked from a day in UTC, which starts the
+ * evening before in New York, so that day is covered whole. The read's own day is the last one. A day that may have
+ * lost stories to the nightly clear-out is left out, so after a long gap there can be none.
  */
-export function daysRead(readAt: string): string[] {
+export function daysRead(readAt: string, now: Date): string[] {
   const last = newYorkDay(readAt);
   if (!last) return [];
+  const asked = nextDay(new Date(readAt).toISOString().slice(0, 10), -DAYS_BACK);
+  const held = nextDay(NEW_YORK_DAY.format(now.getTime() - DAYS_KEPT * DAY_MS));
   const days: string[] = [];
-  for (let day = nextDay(new Date(readAt).toISOString().slice(0, 10), -DAYS_BACK); day <= last; day = nextDay(day)) days.push(day);
+  for (let day = asked > held ? asked : held; day <= last; day = nextDay(day)) days.push(day);
   return days;
 }
 
 /** The stories of the days read, newest first, each headline once an outlet. A story after the last read is left out: that day was not read whole. */
-export function storiesRead(tags: readonly StoryTag[], readAt: string): Array<StoryTag & { day: string }> {
-  const days = new Set(daysRead(readAt));
+export function storiesRead(tags: readonly StoryTag[], read: readonly string[]): Array<StoryTag & { day: string }> {
+  const days = new Set(read);
   const once = new Map<string, StoryTag & { day: string }>();
   for (const tag of tags) {
     const day = newYorkDay(tag.published_at);
@@ -71,9 +77,8 @@ export function storiesRead(tags: readonly StoryTag[], readAt: string): Array<St
 }
 
 /** A figure for every day read, nought included: the read was asked about each of them. */
-export function storyDays(tags: readonly StoryTag[], readAt: string): StoryDay[] {
-  const stories = storiesRead(tags, readAt);
-  const days = daysRead(readAt);
+export function storyDays(tags: readonly StoryTag[], days: readonly string[]): StoryDay[] {
+  const stories = storiesRead(tags, days);
   return days.map((day, at) => {
     const own = stories.filter((story) => story.day === day);
     return { day, stories: own.length, outlets: new Set(own.map((story) => story.source)).size, soFar: at === days.length - 1 };
@@ -88,14 +93,14 @@ export function loudestDay(days: readonly StoryDay[]): StoryDay | null {
 
 /**
  * A second rise: after the loudest day the stories fell to half of it or less, then doubled from their lowest to at
- * least `LOUD_FROM` in a day. The highest such day, or null. A weekend's quiet is no fall, so weekend days are not the low.
+ * least `LOUD_FROM` in a day. The highest such day, or null. A day the market was shut is no fall, so it is never the low.
  */
 export function secondRise(days: readonly StoryDay[], peak: StoryDay): StoryDay | null {
   let low: number | null = null;
   let found: StoryDay | null = null;
   for (const day of days.filter((one) => one.day > peak.day)) {
     if (low !== null && low <= peak.stories * FADED && day.stories >= Math.max(LOUD_FROM, low * 2) && day.stories > (found?.stories ?? 0)) found = day;
-    if (!isWeekend(day.day) && !day.soFar && !found) low = Math.min(low ?? Infinity, day.stories);
+    if (!isQuiet(day.day) && !day.soFar && !found) low = Math.min(low ?? Infinity, day.stories);
   }
   return found;
 }
@@ -113,23 +118,23 @@ export function outletsOf(stories: ReadonlyArray<Pick<StoryTag, 'source'>>): Out
 }
 
 /** How many different outlets had run one by the end of each day. */
-export function outletsSoFar(tags: readonly StoryTag[], readAt: string): number[] {
-  const stories = storiesRead(tags, readAt);
-  return daysRead(readAt).map((day) => new Set(stories.filter((story) => story.day <= day).map((story) => story.source)).size);
+export function outletsSoFar(tags: readonly StoryTag[], days: readonly string[]): number[] {
+  const stories = storiesRead(tags, days);
+  return days.map((day) => new Set(stories.filter((story) => story.day <= day).map((story) => story.source)).size);
 }
 
 export type Fade =
-  /** `share` is the latest full weekday's stories over the loudest day's. */
+  /** `share` is the latest full trading day's stories over the loudest day's. */
   | { state: 'faded' | 'fading' | 'steady'; share: number; latest: StoryDay }
-  /** No full weekday has passed since the loudest day. */
+  /** No full trading day has passed since the loudest day. */
   | { state: 'too-soon' };
 
 /**
- * Whether the stories are fading: the latest full weekday beside the loudest day. The day of the last read is not over
- * and a weekend is quiet for every company, so neither is taken for a fall.
+ * Whether the stories are fading: the latest full trading day beside the loudest day. The day of the last read is not
+ * over, and a weekend or a market holiday is quiet for every company, so none of them is taken for a fall.
  */
 export function fadeOf(days: readonly StoryDay[], peak: StoryDay): Fade {
-  const latest = days.filter((day) => day.day > peak.day && !day.soFar && !isWeekend(day.day)).at(-1);
+  const latest = days.filter((day) => day.day > peak.day && !day.soFar && !isQuiet(day.day)).at(-1);
   if (!latest) return { state: 'too-soon' };
   const share = latest.stories / peak.stories;
   return { state: share <= FADED ? 'faded' : share <= FADING ? 'fading' : 'steady', share, latest };

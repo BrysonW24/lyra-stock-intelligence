@@ -117,7 +117,7 @@ describe('one company in the news', () => {
     expect(dots).toEqual(['1', '2', '3']);
   });
 
-  it('measures fading on the last full weekday', async () => {
+  it('measures fading on the last full trading day', async () => {
     await page();
     const fading = card('Is it fading?');
     expect(fading.textContent).toContain('A little. 11 stories on Tue 22 Dec, from 20');
@@ -226,6 +226,20 @@ describe('when the stories are not there to count', () => {
   it('gives the last day read when the read is old', async () => {
     await page({ now: new Date('2026-12-27T00:00:00Z') });
     expect(screen.getByRole('status').textContent).toContain('Stories were last read on Wed 23 Dec');
+  });
+
+  it('draws no bar for a day whose stories have been cleared, and no picture once too few are left', async () => {
+    await page({ now: new Date('2026-12-28T16:00:00Z') });
+    expect(within(card('How loud is it?')).getByRole('img').getAttribute('aria-label')).toBe(
+      'Stories about NVDA a day: Sat 19 Dec 0, Sun 20 Dec 0, Mon 21 Dec 3, Tue 22 Dec 11, Wed 23 Dec 2 so far.',
+    );
+    cleanup();
+    await page({ now: new Date('2027-01-03T16:00:00Z') });
+    const loud = card('How loud is it?');
+    expect(loud.textContent).toContain('Stories were last read on Wed 23 Dec');
+    expect(loud.textContent).toContain('too few are left to count');
+    expect(within(loud).queryByRole('img')).toBeNull();
+    expect(card('What does it mean for me?')).toBeTruthy();
   });
 
   it('keeps the stories when the prices or the links did not come back, and says which is missing', async () => {

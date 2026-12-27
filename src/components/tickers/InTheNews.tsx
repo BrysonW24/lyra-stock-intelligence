@@ -16,7 +16,7 @@ import { formatPercent } from '@/lib/format';
 import type { CardAsk } from '@/lib/launcher-events';
 import { dayWords, NEWS_IS_A_COUNT, storiesWords } from '@/lib/news/against-usual';
 import { readStories, readStoryTags } from '@/lib/news/read-story-days';
-import { changeOn, changeOver, fadeOf, LOUD_FROM, loudestDay, newYorkDay, outletsOf, outletsSoFar, secondRise, storiesRead, storyDays, type StoryTag } from '@/lib/news/story-days';
+import { changeOn, changeOver, DAYS_KEPT, daysRead, fadeOf, LOUD_FROM, loudestDay, newYorkDay, outletsOf, outletsSoFar, secondRise, storiesRead, storyDays, type StoryTag } from '@/lib/news/story-days';
 import type { ListedWeight } from '@/lib/portfolio-totals';
 
 export { InTheNewsLoading };
@@ -79,9 +79,24 @@ export async function InTheNews({ symbol, pick, mine, risks, ask, now = new Date
   }
 
   const { tags, readAt } = read;
-  const stories = storiesRead(tags, readAt);
-  const days = storyDays(tags, readAt);
-  const names = days.map((day) => day.day);
+  const readDay = newYorkDay(readAt)!;
+  const names = daysRead(readAt, now);
+  // Only the read's own day is left, which was not over, or nothing is.
+  if (names.length < 2) {
+    return (
+      <div className={TWO}>
+        <div className="lg:col-span-7">
+          <NewsCard title="How loud is it?">
+            <Notice kind="caution" headline={`Stories were last read on ${dayWords(readDay)}`} lines={[`Lyra keeps a story for ${DAYS_KEPT} days, so too few are left to count.`]} />
+          </NewsCard>
+        </div>
+        <div className="lg:col-span-5">{forMe}</div>
+        <div className="lg:col-span-12"><SourceLine /></div>
+      </div>
+    );
+  }
+  const stories = storiesRead(tags, names);
+  const days = storyDays(tags, names);
   const peak = loudestDay(days);
   const loud = peak !== null && peak.stories >= LOUD_FROM ? peak : null;
   const second = loud ? secondRise(days, loud) : null;
@@ -108,7 +123,6 @@ export async function InTheNews({ symbol, pick, mine, risks, ask, now = new Date
         onPicked: pickedDay ? { own: changeOn(pickedDay, doing.own), index: changeOn(pickedDay, doing.market) } : null,
       };
   const lastClose = doing ? finished(doing.own).dates.at(-1) : undefined;
-  const readDay = newYorkDay(readAt)!;
   const old = now.getTime() - Date.parse(readAt) > OLD_AFTER_DAYS * DAY_MS;
 
   return (
@@ -126,7 +140,7 @@ export async function InTheNews({ symbol, pick, mine, risks, ask, now = new Date
           <>
             <div className="min-w-0 lg:col-span-7 lg:col-start-6 lg:row-start-3">
               <HowItSpread
-                symbol={symbol} days={days} soFar={outletsSoFar(tags, readAt)} peak={loud} second={second} numbers={numbers}
+                symbol={symbol} days={days} soFar={outletsSoFar(tags, names)} peak={loud} second={second} numbers={numbers}
                 first={first && { outlet: first.source, day: first.day, when: newYorkTime(first.published_at) ?? dayWords(first.day) }}
               />
             </div>
