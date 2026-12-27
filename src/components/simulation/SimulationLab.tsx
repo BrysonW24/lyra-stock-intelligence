@@ -1,6 +1,6 @@
 'use client';
 
-import { sharedCloseDay } from '@/lib/price-as-of';
+import { priceDaysWords, priceSources, priceStampOf, sharedCloseDay, type PriceStamp } from '@/lib/price-as-of';
 import { useEffect, useId, useState, useMemo, type ReactNode } from 'react';
 import { Clock, PieChart, Trophy } from 'lucide-react';
 import { changesMoney, tradeCurrency } from '@/lib/symbols';
@@ -14,7 +14,6 @@ import {
 } from '@/lib/simulation';
 import { currencySign, formatNumber, formatPercent, formatSharePrice, formatWholeMoney, toneClass } from '@/lib/format';
 import { dayInWords, localDayIso } from '@/lib/local-day';
-import { heldPriceWords } from '@/lib/mark-price';
 import { buildLocalPortfolioHoldings } from '@/lib/local-dashboard';
 import { EmptyState, ListCard, Notice, PlainRow, SourceLine, Tag, TextAction } from '@/components/ScreenKit';
 import { CurrencyNotSet } from '@/components/CurrencyNotSet';
@@ -289,13 +288,17 @@ export function SimulationLab({ portfolio, signals, soloMode = false, baseCurren
   const symbol = ticker.trim();
   // The price Lyra put in the box is not something the reader typed: said while it is still there.
   const scan = signals.find((signal) => signal.symbol === symbol);
-  const scanDay = scan && sharedCloseDay([{ symbol, stamp: scan.lastUpdated, priceDay: scan.priceDay, priceFinal: scan.priceFinal }]);
-  const filled = scan && !scan.sample && entryPrice > 0 && entryPrice === scan.close ? ` and Yahoo Finance's ${symbol} price${scanDay ? `, ${scanDay} close` : ''}` : '';
   const heldHere = activePortfolio.find((h) => h.symbol === symbol);
-  // A name the scan does not price is filled from the reader's own holding: its price as Portfolio credits it, or what they paid.
-  const fromHeld = !filled && heldHere && entryPrice > 0
-    ? entryPrice === heldHere.currentPrice ? heldPriceWords([heldHere], undefined, `${symbol}'s price`) : entryPrice === heldHere.averagePrice ? `${symbol}'s price is what you paid` : null
-    : null;
+  const dayOf = (stamp: PriceStamp) => {
+    const close = sharedCloseDay([stamp]);
+    return close ? `, ${close} close` : ` ${priceDaysWords([stamp])}`;
+  };
+  // Whose price was filled in and its day: the scan's, else the reader's own holding's, else what they paid. A sample is nobody's.
+  const filled = !(entryPrice > 0) || signals.some((signal) => signal.sample) ? ''
+    : entryPrice === scan?.close ? ` and Yahoo Finance's ${symbol} price${dayOf({ symbol, stamp: scan.lastUpdated, priceDay: scan.priceDay, priceFinal: scan.priceFinal })}`
+    : entryPrice === heldHere?.currentPrice ? ` and the ${symbol} price from ${priceSources([heldHere])}${dayOf(priceStampOf(heldHere))}`
+    : entryPrice === heldHere?.averagePrice ? ` and what you paid for ${symbol}`
+    : '';
   const pricedIn = tradeCurrency(symbol, heldHere?.currency);
   const known = symbol === EXAMPLE_TICKER || heldHere !== undefined || signals.some((signal) => signal.symbol === symbol);
   const otherCurrency = !(entryPrice > 0) && known && pricedIn !== 'unknown' && pricedIn !== activeCurrency
@@ -604,7 +607,7 @@ export function SimulationLab({ portfolio, signals, soloMode = false, baseCurren
           {scenarioReady && tradeAmount > availableCash && (
             <Notice kind="caution" headline="Larger than your cash" lines={['This trade needs money you have not entered.']} />
           )}
-          <SourceLine words={`Worked out from what you typed${filled}.${fromHeld ? ` ${fromHeld}.` : ''} Not a forecast.`} />
+          <SourceLine words={`Worked out from what you typed${filled}. Not a forecast.`} />
         </div>
       </section>
     </div>

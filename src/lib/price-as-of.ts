@@ -151,12 +151,13 @@ export function sharedCloseDay(prices: readonly PriceStamp[], now: Date = new Da
 
 /**
  * The days behind prices that do not share one close: "between Thu 10 Dec and Fri 11 Dec", "from Fri 11 Dec" when they
- * are one day's but not all at its close, or that some have no day. Null when there is no price.
+ * are one day's but not all at its close, or that none or some have a day. Null when there is no price.
  */
 export function priceDaysWords(prices: readonly PriceStamp[]): string | null {
   if (prices.length === 0) return null;
   const days = prices.map((price) => price.priceDay ?? price.sessionDate ?? listingDay(price.symbol, price.stamp) ?? '').sort();
   const [first, last] = [days[0]!, days[days.length - 1]!];
+  if (!last) return 'with no day recorded';
   if (!first) return 'with no day on some of them';
   return first === last ? `from ${dayInWords(last)}` : `between ${dayInWords(first)} and ${dayInWords(last)}`;
 }

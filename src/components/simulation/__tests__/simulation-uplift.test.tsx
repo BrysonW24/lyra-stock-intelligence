@@ -98,14 +98,23 @@ describe('Simulation Lab uplift', () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-12-12T02:00:00Z'));
     try {
-      render(<SimulationLab portfolio={[held]} signals={[]} />);
-      type('Ticker', 'ZZZZ');
-      type('Trade amount', '1000');
-      type('Entry price', '50');
       const line = () => document.body.textContent?.replace(/\u00a0/g, ' ');
-      expect(line()).toContain("Worked out from what you typed. ZZZZ's price: Yahoo Finance, Friday's close. Not a forecast.");
+      const open = (row: typeof held, signals = demoDashboardData.signals.slice(0, 0)) => {
+        cleanup();
+        render(<SimulationLab portfolio={[row]} signals={signals} />);
+        type('Ticker', 'ZZZZ');
+        type('Trade amount', '1000');
+        type('Entry price', '50');
+      };
+      // A sample book's price is nobody's.
+      open(held, demoDashboardData.signals.map((signal) => ({ ...signal, sample: true })));
+      expect(line()).toContain('Worked out from what you typed. Not a forecast.');
+      open({ ...held, priceBarDay: undefined, priceAsOf: undefined, priceSessionDate: undefined });
+      expect(line()).toContain('Worked out from what you typed and the ZZZZ price from Yahoo Finance with no day recorded. Not a forecast.');
+      open(held);
+      expect(line()).toContain('Worked out from what you typed and the ZZZZ price from Yahoo Finance, Fri 11 Dec close. Not a forecast.');
       type('Entry price', '40');
-      expect(line()).toContain("Worked out from what you typed. ZZZZ's price is what you paid. Not a forecast.");
+      expect(line()).toContain('Worked out from what you typed and what you paid for ZZZZ. Not a forecast.');
       type('Entry price', '41');
       expect(line()).toContain('Worked out from what you typed. Not a forecast.');
     } finally {
