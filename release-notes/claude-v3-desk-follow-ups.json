@@ -1,0 +1,10 @@
+{
+  "title": "Small corrections to the desk and practice screens",
+  "highlights": [
+    "Test a rule says on a phone when a name's figures are from the last scan.",
+    "What-if tests take up to 600 months, so a very large number no longer stops the page.",
+    "The dollar-cost averaging chart gives each line its own price for shares under ten cents, and its first box says it is the price at the start.",
+    "Plan a trade draws one share against your limit only when the share is over it."
+  ],
+  "bump": "patch"
+}

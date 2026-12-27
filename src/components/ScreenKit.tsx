@@ -1210,8 +1210,11 @@ export function ListCard({
   children: ReactNode;
   label?: string;
   title?: string;
-  /** A few quiet words under the title, as goal-limit-home-card-v3.html counts its rows ("2 holdings"). Drawn only with a title. */
-  sub?: string;
+  /**
+   * A few quiet words under the title, as goal-limit-home-card-v3.html counts its rows ("2 holdings"). Drawn only with a
+   * title. A node is for words that leave a narrow screen, as "Lines show 30 days" does with its lines.
+   */
+  sub?: ReactNode;
   titleLook?: 'title' | 'label';
   /** The note's sentences, one to a line. */
   foot?: string[];

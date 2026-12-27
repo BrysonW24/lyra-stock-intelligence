@@ -4,7 +4,7 @@
  * /onboarding address (board row 494; the middleware test holds that rule), so a link shown to such a
  * reader has to carry ?replay=1 or ?beat=, or it does nothing.
  */
-import { cleanup, render } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DashboardData } from '@/types/scanner';
 
@@ -12,8 +12,7 @@ vi.mock('next/navigation', () => ({ usePathname: () => '/', useRouter: () => ({ 
 vi.mock('@/components/DualLauncher', () => ({ DualLauncher: () => null }));
 vi.mock('@/components/RatingPrompt', () => ({ RatingPrompt: () => null }));
 vi.mock('@/components/DemoConversionCta', () => ({ DemoConversionCta: () => null }));
-vi.mock('@/components/AlertStatusBadge', () => ({ AlertStatusBadge: () => null }));
-vi.mock('@/components/AccountMenu', () => ({ AccountMenu: () => null }));
+vi.mock('@/components/AlertsBell', () => ({ AlertsBell: () => null }));
 vi.mock('@/components/TickerQuickSearch', () => ({ TickerQuickSearch: () => null }));
 vi.mock('@/components/simple/ViewModeToggle', () => ({ ViewModeToggle: () => null }));
 vi.mock('@/lib/onboarding-summary', async (orig) => ({ ...(await orig<object>()), loadOnboardingSummary: () => null }));
@@ -40,15 +39,15 @@ const setupLinks = () => Array.from(document.querySelectorAll('a[href^="/onboard
 const opensForAFinishedAccount = (href: string) => /[?&](replay=1|beat=)/.test(href);
 
 describe('links into setup that a finished account can reach', () => {
-  it('the top bar\'s "Change my setup" button (the label #351 gave it)', () => {
+  it('the account menu\'s "Change my setup" row (the label #351 gave it)', () => {
     const data = { generatedFrom: 'supabase', latestRun: { finishedAt: null, status: 'success', timeframe: '1h' } } as unknown as DashboardData;
     render(
       <AppShellClient data={data} viewMode="full" shortNav={false}>
         <p>page</p>
       </AppShellClient>,
     );
-    const wand = document.querySelector('a[aria-label="Change my setup"]');
-    expect(wand?.getAttribute('href')).toBe('/onboarding?replay=1');
+    fireEvent.click(screen.getByRole('button', { name: 'Account menu' }));
+    expect(screen.getByRole('link', { name: 'Change my setup' }).getAttribute('href')).toBe('/onboarding?replay=1');
     expect(setupLinks().every(opensForAFinishedAccount)).toBe(true);
   });
 

@@ -14,7 +14,7 @@ vi.mock('@/lib/supabase/client', () => ({ isSupabaseConfigured: () => true, crea
 vi.mock('@/components/DualLauncher', () => ({ DualLauncher: () => null }));
 vi.mock('@/components/RatingPrompt', () => ({ RatingPrompt: () => null }));
 vi.mock('@/components/DemoConversionCta', () => ({ DemoConversionCta: () => null }));
-vi.mock('@/components/AlertStatusBadge', () => ({ AlertStatusBadge: () => null, OPEN_ACCOUNT_MENU_EVENT: 'lyra:account-menu-open' }));
+vi.mock('@/components/AlertsBell', () => ({ AlertsBell: () => null }));
 vi.mock('@/components/TickerQuickSearch', () => ({ TickerQuickSearch: () => null }));
 vi.mock('@/components/simple/ViewModeToggle', () => ({ ViewModeToggle: () => null }));
 

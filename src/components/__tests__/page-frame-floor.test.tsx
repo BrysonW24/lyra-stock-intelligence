@@ -1,9 +1,8 @@
 // @vitest-environment jsdom
 /**
- * The frame around every page keeps the floor, signed in and in Solo: the rail, the header's status
- * pill, the error strip, both footers and the account menu draw nothing under 12px, and every row
- * and chip in the menu is 44px on a phone and with touch and at least 28px with a mouse. Sizes
- * only: the alert choices, snoozes and sign-out work as before.
+ * The frame around every page keeps the floor, signed in and in Solo: the rail, the line about how
+ * fresh the data is, the error strip, both footers, the account menu and the bell's panel draw nothing under
+ * 12px, and every row and chip in the two panels is 44px. Sizes only.
  */
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -17,12 +16,12 @@ vi.mock('@/lib/supabase/client', () => ({ isSupabaseConfigured: () => configured
 vi.mock('@/components/DualLauncher', () => ({ DualLauncher: () => null }));
 vi.mock('@/components/RatingPrompt', () => ({ RatingPrompt: () => null }));
 vi.mock('@/components/DemoConversionCta', () => ({ DemoConversionCta: () => null }));
-vi.mock('@/components/AlertStatusBadge', () => ({ AlertStatusBadge: () => null, OPEN_ACCOUNT_MENU_EVENT: 'lyra:account-menu-open' }));
 vi.mock('@/components/TickerQuickSearch', () => ({ TickerQuickSearch: () => null }));
 vi.mock('@/components/simple/ViewModeToggle', () => ({ ViewModeToggle: () => null }));
 
 import { AppShellClient } from '@/components/AppShellClient';
 import { AccountMenu } from '@/components/AccountMenu';
+import { AlertsBell } from '@/components/AlertsBell';
 
 beforeEach(() => {
   configured = true;
@@ -63,7 +62,9 @@ const live = (extra: Partial<DashboardData> = {}) =>
 const demo = { generatedFrom: 'demo', latestRun: { finishedAt: null, status: 'success', timeframe: '1h' } } as unknown as DashboardData;
 
 describe('the page frame', () => {
-  it('signed in: the rail, the scan pill and the footer are 12px or more', () => {
+  const scanWords = () => document.querySelector<HTMLElement>('header [data-scan-words]');
+
+  it('signed in: the rail, the scan line and the footer are 12px or more', () => {
     render(
       <AppShellClient data={live()} viewMode="full">
         <p>page</p>
@@ -73,40 +74,42 @@ describe('the page frame', () => {
     const labels = Array.from(document.querySelectorAll('[data-rail-label]'));
     expect(labels.map((l) => l.textContent)).toEqual(expect.arrayContaining(['Home', 'Explore']));
     for (const label of labels) expect(label.className.split(' ')).toContain('text-xs');
-    const pill = document.querySelector<HTMLElement>('header [title^="Alert scan finished"]')!;
-    expect(pill.className.split(' ')).toContain('text-xs');
+    expect(scanWords()!.getAttribute('title')).toMatch(/^Alert scan finished/);
+    expect(scanWords()!.className.split(' ')).toContain('text-sub');
   });
 
-  it('signed in with live data down: the Unavailable pill and the strip below the bar are 12px or more', () => {
+  it('signed in with live data down: the words and the strip below the bar are 12px or more', () => {
     render(
       <AppShellClient data={live({ unavailable: true } as Partial<DashboardData>)} viewMode="full">
         <p>page</p>
       </AppShellClient>,
     );
     expect(frame()).toEqual([]);
-    expect(screen.getByText('Unavailable').className.split(' ')).toContain('text-xs');
+    expect(scanWords()!.textContent).toBe('Data unavailable');
+    expect(scanWords()!.className.split(' ')).toContain('text-sub');
     const strip = screen.getByText(/Live data is unavailable right now/).closest('div.border-b')!;
     expect(strip.className.split(' ')).toContain('text-xs');
   });
 
-  it('a failed or stale scan pill is 12px or more', () => {
+  it('the words for a failed scan are 12px or more', () => {
     render(
       <AppShellClient data={live({ latestRun: { finishedAt: minutesAgo(600), status: 'failed', timeframe: '1h' } } as Partial<DashboardData>)} viewMode="full">
         <p>page</p>
       </AppShellClient>,
     );
     expect(frame()).toEqual([]);
-    expect(document.querySelector('header [title^="Last scan failed"]')!.className.split(' ')).toContain('text-xs');
+    expect(scanWords()!.textContent).toBe('Last scan failed');
+    expect(scanWords()!.className.split(' ')).toContain('text-sub');
   });
 
-  it('in Solo on sample data: no scan pill, and the rail and footer are 12px or more', () => {
+  it('in Solo on sample data: no scan line, and the rail and footer are 12px or more', () => {
     configured = false;
     render(
       <AppShellClient data={demo} viewMode="full">
         <p>page</p>
       </AppShellClient>,
     );
-    expect(document.querySelector('header [title^="Demo data"]')).toBeNull();
+    expect(scanWords()).toBeNull();
     expect(document.querySelectorAll('[data-rail-label]').length).toBeGreaterThan(0);
     expect(frame()).toEqual([]);
   });
@@ -123,32 +126,46 @@ describe('the page frame', () => {
 });
 
 describe('the account menu', () => {
-  it('signed in: 12px or more, and every row, alert choice and snooze chip 44px on touch and 28px with a mouse', async () => {
+  it('signed in: 12px or more, and every row 44px', async () => {
     client = { auth: { getSession: async () => ({ data: { session: { user: { id: 'u1' } } } }) } };
     render(<AccountMenu />);
     fireEvent.click(screen.getByRole('button', { name: 'Account menu' }));
-    expect(await screen.findByText('Signed in')).toBeTruthy();
-    const menu = screen.getByRole('menu');
-    expect(screen.getByText('Alerts').className.split(' ')).toContain('text-xs');
-    fireEvent.click(screen.getByRole('button', { name: 'Mute 15m' }));
-    expect(screen.getByRole('button', { name: 'Unmute' })).toBeTruthy();
+    expect((await screen.findByText('Signed in · Account settings')).className.split(' ')).toContain('text-xs');
+    const menu = screen.getByRole('dialog', { name: 'Account menu' });
+    expect(menu.querySelectorAll('a[href], button').length).toBe(7);
     expect(under(menu)).toEqual([]);
-    expect(shortControls(menu)).toEqual([]);
-    for (const name of ['Mute 1h', 'Unmute']) {
-      expect(screen.getByRole('button', { name }).className.split(' ')).toEqual(
-        expect.arrayContaining(['min-h-11', 'md:min-h-7', 'md:[@media(pointer:coarse)]:min-h-11', 'text-xs']),
-      );
-    }
+    expect(shortControls(menu).filter((name) => !name?.startsWith('🦎'))).toEqual([]);
+    // The first row holds the picture and two lines, so it is taller than the rest.
+    expect(screen.getByRole('link', { name: /Your account/ }).className.split(' ')).toContain('min-h-[60px]');
   });
 
-  it('in Solo: 12px or more, and every row 44px on touch and 28px with a mouse', () => {
+  it('in Solo: 12px or more, and every row 44px', () => {
     configured = false;
     render(<AccountMenu />);
     fireEvent.click(screen.getByRole('button', { name: 'Account menu' }));
-    expect(screen.getByText('Solo · this device').className.split(' ')).toContain('text-xs');
-    const menu = screen.getByRole('menu');
+    expect(screen.getByText('Solo · Settings').className.split(' ')).toContain('text-xs');
+    const menu = screen.getByRole('dialog', { name: 'Account menu' });
+    // The bell says Solo has none.
     expect(screen.queryByText('Alerts')).toBeNull();
+    expect(screen.queryByText('Sign out')).toBeNull();
     expect(under(menu)).toEqual([]);
-    expect(shortControls(menu)).toEqual([]);
+    expect(shortControls(menu).filter((name) => !name?.startsWith('🦎'))).toEqual([]);
+  });
+});
+
+describe("the bell's panel", () => {
+  it('12px or more, and every row, switch, mute and button 44px', async () => {
+    client = { auth: { getSession: async () => ({ data: { session: { user: { id: 'u1' } } } }) } };
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ ok: true, snoozedUntil: null })));
+    render(<AlertsBell />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Alerts on' }));
+    const panel = screen.getByRole('dialog', { name: 'Alerts' });
+    fireEvent.click(screen.getByText('Mute'));
+    expect(under(panel)).toEqual([]);
+    expect(shortControls(panel)).toEqual([]);
+    fireEvent.click(screen.getByRole('button', { name: '15 minutes' }));
+    expect(screen.getByRole('button', { name: 'Unmute' })).toBeTruthy();
+    expect(under(panel)).toEqual([]);
+    expect(shortControls(panel)).toEqual([]);
   });
 });

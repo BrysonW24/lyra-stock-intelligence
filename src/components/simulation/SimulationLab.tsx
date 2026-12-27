@@ -17,7 +17,7 @@ import { dayInWords, localDayIso } from '@/lib/local-day';
 import { buildLocalPortfolioHoldings } from '@/lib/local-dashboard';
 import { addMonths } from '@/lib/goal';
 import { monthWords } from '@/lib/goal-chart';
-import { EmptyState, HeadlineFigure, ICON, Notice, SourceLine, TextAction } from '@/components/ScreenKit';
+import { EmptyState, HeadlineFigure, ICON, Notice, SourceLine, Tag, TextAction } from '@/components/ScreenKit';
 import { CurrencyNotSet } from '@/components/CurrencyNotSet';
 import { MoveBars } from '@/components/ScreenKitCharts';
 import { OpeningRow, PageHeader, SpanSwitch } from '@/components/ScreenKitForms';
@@ -26,6 +26,7 @@ import { PriceChart } from '@/components/ScreenKitPrice';
 import { priceMarks } from '@/components/tickers/candles';
 import { useSoloQuotes } from '@/lib/use-solo-quotes';
 import { readMeasuredWinRate, type MeasuredWinRate } from '@/lib/measured-win-rate';
+import type { WhatIfStart } from '@/lib/trading/paper-bot-link';
 import {
   loadLocalHoldings,
   PORTFOLIO_CHANGED_EVENT,
@@ -41,6 +42,8 @@ interface SimulationLabProps {
   soloMode?: boolean;
   /** The currency the signed-in reader saved; null when none is saved, left out when nobody is signed in. Never assumed to be US dollars. */
   baseCurrency?: string | null;
+  /** The company the page's address named. It opens on that one, with its price where that is in the reader's currency. */
+  start?: WhatIfStart;
 }
 
 /** An amount in its currency, or a plain number when the reader has saved none. */
@@ -104,6 +107,9 @@ export function outcomeEnd(name: string, move: number, stopPct: number, targetPc
 }
 /** A move as drawn: "+25%", "0%", "-12%", with no trailing zeros. */
 const signedMove = (move: number) => `${move > 0 ? '+' : ''}${Number(move.toFixed(2))}%`;
+
+/** Fifty years. Every month is worked out and drawn, and far past this the page could not hold them. */
+const MOST_MONTHS = 600;
 
 function ScenarioNumber({ value, onAccept, labelId, min, max, whole = false, emptyAtZero = false }: {
   labelId: string;
@@ -170,7 +176,7 @@ function ScenarioNumber({ value, onAccept, labelId, min, max, whole = false, emp
   );
 }
 
-export function SimulationLab({ portfolio, signals, soloMode = false, baseCurrency }: SimulationLabProps) {
+export function SimulationLab({ portfolio, signals, soloMode = false, baseCurrency, start }: SimulationLabProps) {
   const [activePortfolio, setActivePortfolio] = useState(portfolio);
   // Empty means the reader has saved none: amounts are plain numbers and the page says so. Nobody signed in
   // (the example tour, built on US-listed names) shows its examples in US dollars.
@@ -178,11 +184,12 @@ export function SimulationLab({ portfolio, signals, soloMode = false, baseCurren
   const [activeCurrency, setActiveCurrency] = useState(opensIn);
   // A signed-in reader opens on a name they hold in their own currency. With none it is AMD, whose price is
   // filled in only for a US dollar reader: 512.84 read as A$ was a wrong figure (Lyra-comms, 21 Dec).
-  const opensOn = (baseCurrency === undefined ? undefined : portfolio.find((h) => !h.retired && priceIn(opensIn, h.symbol, signals, portfolio) > 0)?.symbol) ?? EXAMPLE_TICKER;
+  const named = start?.symbol;
+  const opensOn = named ?? (baseCurrency === undefined ? undefined : portfolio.find((h) => !h.retired && priceIn(opensIn, h.symbol, signals, portfolio) > 0)?.symbol) ?? EXAMPLE_TICKER;
   // Input state
   const [availableCash, setAvailableCash] = useState(5000);
   // Solo's book and currency are read in the browser, so it starts empty rather than on a name it may not keep.
-  const [ticker, setTicker] = useState(soloMode ? '' : opensOn);
+  const [ticker, setTicker] = useState(soloMode ? (named ?? '') : opensOn);
   const [tradeAmount, setTradeAmount] = useState(2000);
   const [entryPrice, setEntryPrice] = useState(() => (soloMode ? 0 : priceIn(opensIn, opensOn, signals, portfolio)));
   const [stopPercent, setStopPercent] = useState(6);
@@ -258,7 +265,11 @@ export function SimulationLab({ portfolio, signals, soloMode = false, baseCurren
     const firstSignal = first
       ? signals.find((signal) => signal.symbol === first.symbol)
       : undefined;
-    if (first) {
+    if (named) {
+      setTicker(named);
+      // Solo's scan is a sample until it has read one: a sample price is never put in the box.
+      setEntryPrice(priceIn(accountCurrency, named, signals.filter((signal) => !signal.sample), []));
+    } else if (first) {
       setTicker(first.symbol);
       const quoteCurrency = tradeCurrency(first.symbol);
       setEntryPrice(
@@ -283,7 +294,7 @@ export function SimulationLab({ portfolio, signals, soloMode = false, baseCurren
         refreshCash,
       );
     };
-  }, [signals, soloMode]);
+  }, [signals, soloMode, named]);
   const unit = activeCurrency ? ` (${activeCurrency})` : '';
   const cur = (value: number) =>
     Number.isFinite(value) ? money(value, activeCurrency) : '-';
@@ -419,6 +430,7 @@ export function SimulationLab({ portfolio, signals, soloMode = false, baseCurren
   return (
     <div className="space-y-3 pb-20 md:pb-0">
       <PageHeader title="What-if tests" sub="Pretend money. Sums from what you type." tag={touched ? undefined : 'Example'} />
+      {start?.fromAsk && ticker === start.symbol ? <p className="px-1"><Tag kind="plain">From Ask</Tag></p> : null}
       {/* One column on a phone: the boxes, the pictures, then the rest. On a wide screen the pictures are on the right. */}
       <div className="grid items-start gap-3 xl:grid-cols-[360px_minmax(0,1fr)] xl:grid-rows-[auto_1fr]">
         <section aria-label="Your numbers" className="min-w-0">
@@ -454,7 +466,7 @@ export function SimulationLab({ portfolio, signals, soloMode = false, baseCurren
             {field('simulation-bull-move', 'Bull move %', <ScenarioNumber labelId="simulation-bull-move" value={bullMovePercent} onAccept={accept(setBullMovePercent)} />)}
             {field('simulation-bear-move', 'Bear move %', <ScenarioNumber labelId="simulation-bear-move" value={bearMovePercent} onAccept={accept(setBearMovePercent)} />)}
             {field('simulation-monthly-target', 'Monthly target %', <ScenarioNumber labelId="simulation-monthly-target" value={monthlyTargetPercent} onAccept={accept(setMonthlyTargetPercent)} min={0} />)}
-            {field('simulation-number-of-months', 'Months', <ScenarioNumber labelId="simulation-number-of-months" value={numberOfTrades} onAccept={accept(setNumberOfTrades)} whole min={1} />)}
+            {field('simulation-number-of-months', 'Months', <ScenarioNumber labelId="simulation-number-of-months" value={numberOfTrades} onAccept={accept(setNumberOfTrades)} whole min={1} max={MOST_MONTHS} />)}
           </div>
           {rateNote && (
             <p role="note" className={more ? 'mt-2 text-xs leading-snug text-accent' : 'hidden'}>

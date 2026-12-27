@@ -97,6 +97,10 @@ interface Reply {
   goStep?: { label: string; href: string };
   research?: Array<{ symbol: string; lines: Array<{ title: string; detail: string; url?: string }> }>;
   made?: { read: string[]; chose: string; filled: string; notChecked: string[] };
+  pulse?: string;
+  book?: object;
+  accounts?: object;
+  sources?: Array<{ kind: string; name: string; said?: string }>;
 }
 
 const ask = async (question: string, extra: Record<string, unknown> = {}): Promise<Reply> => {
@@ -891,6 +895,20 @@ describe("POST /api/ai/chat and the reader's card", () => {
     expect(reply.text).not.toContain('987,654');
   });
 
+  it("draws what moved an account's portfolio, and draws nothing when the read of share splits did not come back", async () => {
+    const signal = { ...live, symbol: 'AMD', sample: false, priceChange1d: 2 } as SignalRow;
+    const holding = { ...demoDashboardData.portfolio[0]!, symbol: 'AMD', quantity: 10, currentPrice: 102, marketValue: 1020 };
+    mocks.data = { ...demoDashboardData, mode: 'supabase', baseCurrency: 'USD', portfolio: [holding], signals: [signal] } as DashboardData;
+    const reply = await ask('How is my portfolio doing?');
+    expect(reply.pulse).toMatch(/^Pulse: up 2\.0% /);
+    expect(reply.book).toMatchObject({ bars: [{ name: 'AMD', text: '+US$20' }], names: ['AMD'] });
+    expect(reply.sources?.[0]).toMatchObject({ kind: 'holdings', name: 'Your holdings' });
+    expect(reply.goStep).toEqual({ label: 'Open my Portfolio', href: '/portfolio' });
+    expect((await ask('What is the biggest risk in my portfolio?')).book).toBeUndefined();
+    mocks.loadReaderCard.mockResolvedValue({ ...madeUpCard, holdings: null });
+    expect((await ask('How is my portfolio doing?')).book).toBeUndefined();
+  });
+
   it('reads no card for a reader who is signed out or sends a device book', async () => {
     await ask('How is my book?', { soloContext: { holdings: [], watchlist: [] } });
     mocks.authenticated = false;
@@ -962,6 +980,16 @@ describe('Ask on Solo is given what the company page shows', () => {
     const lines = reply.research?.find((entry) => entry.symbol === 'NVDA')?.lines ?? [];
     expect(lines).toContainEqual(expect.objectContaining({ title: 'SEC annual accounts, year to 2026-01-25', url: 'https://www.sec.gov/edgar/browse/?CIK=1045810' }));
     expect(lines.map((line) => line.title)).toContainEqual(expect.stringMatching(/^SEC insider filings, read /));
+  });
+
+  it("draws the company's checks round the words, with SEC named as where they came from, and tells the model none of it", async () => {
+    const reply = await ask(QUESTION);
+    const health = companyHealth(figures);
+    expect(reply.pulse).toBe(`Pulse: ${health.passed} of ${health.known} checks pass, 1 fails, 1 not in the filing`);
+    expect(reply.accounts).toMatchObject({ symbol: 'NVDA', fails: [{ name: 'Grew its sales', why: 'Sales fell 3.0% on the year before' }], missing: ['Can cover its long-term debt'] });
+    expect(reply.sources).toContainEqual(expect.objectContaining({ kind: 'accounts', said: 'SEC annual accounts, year to Jan 2026' }));
+    expect(reply.goStep).toEqual({ label: 'Open NVDA', href: '/tickers/NVDA' });
+    expect(shown()).not.toContain('Pulse:');
   });
 
   it('still answers when SEC does not: the reader loses the accounts, not the answer, and is told they are missing', async () => {

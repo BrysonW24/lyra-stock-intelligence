@@ -1,6 +1,6 @@
 # Privacy Policy
 
-_Last updated 26 December 2026_
+_Last updated 27 December 2026_
 
 Lyra (Stock Momentum Radar) is research software for tracking US technology-stock momentum.
 It is **not a broker**, does not hold funds, and never places trades. This policy explains
@@ -36,6 +36,7 @@ page at `/privacy`.
   who run Lyra can, to run the service. They are in your data export.
 - **Delivery destination, only if you set up alerts:** a Telegram chat ID, a WhatsApp number or a Slack webhook address. This is where alerts are sent. If you add Slack, Lyra sends your alerts to the Slack channel you chose. An alert can name a share you hold or watch, a price level you set, your gain or loss in percent, and when you will have held a share for 12 months. It can greet you by your first name. Slack and the people in that channel can read it. Taking Slack off, or changing the address, stops messages to the old one. Each address you saved stays in your account until you delete the account. Other users of Lyra cannot see your destination; the people who run Lyra can, to run the service.
 - **The morning and evening read on Telegram:** If you connect Telegram and the morning and evening read is being sent, Lyra sends it at your message times: the markets, then the names you hold and watch with their moves. The note at the top may be written for you: the tickers you hold, with their moves, are then sent to the same free AI service that answers chat (Groq or Cloudflare), never your name. A copy is kept in your message history, and Lyra records whether the read is on and when you were told about it. Turn it off with the button under any read, or under Settings > Notifications.
+- **What you ask a read to be built around** (optional, under Account > Your read): the themes you pick, any words you type, how much you want and when. It is kept in your account until you change it or delete your account, and it is in your data export. No message is built from it yet, and Lyra does not send it to an AI model. Other users cannot see it; the people who run Lyra can, to run the service.
 - **Lyra's invite-only Telegram circle, if someone invites you:** your Telegram first name,
   the topics and company sizes you follow, the tickers you add and the ones you mute, which reads you chose and, until you finish signing up,
   which step you are on, what you tick at the one-time check-in, which take-a-look notes you were sent (14 days, once those are switched on), only if noticing is switched on, which tickers you ask about (14 days; one asked about often can show in

@@ -64,12 +64,16 @@ describe('the start of the Tab order', () => {
     expect(main.getAttribute('tabindex')).toBe('-1');
   });
 
-  it.each(['simple', 'full'] as const)('names every %s home link, and keeps the Full rail logo out of the Tab order', (mode) => {
+  it.each(['simple', 'full'] as const)('names every %s home link, one in the bar and one on the Full rail, each reached by Tab', (mode) => {
     shell(mode);
     const home = [...document.querySelectorAll<HTMLAnchorElement>('aside a[href="/"], header a[href="/"]')].filter((a) => !a.closest('nav'));
-    expect(home.length).toBe(mode === 'simple' ? 2 : 3);
-    for (const link of home) expect(link.getAttribute('aria-label')).toBe('Lyra home');
-    if (mode === 'full') expect(document.querySelector<HTMLElement>('aside > a[href="/"]')!.tabIndex).toBe(-1);
+    expect(home.length).toBe(mode === 'simple' ? 1 : 2);
+    // The bar's own logo goes at 1280, where the rail opens, so there is one to see and one to Tab to at every width.
+    for (const link of home) {
+      expect(link.getAttribute('aria-label')).toBe('Lyra home');
+      expect(link.tabIndex).toBe(0);
+    }
+    if (mode === 'full') expect(document.querySelector<HTMLElement>('header a[href="/"]')!.className.split(' ')).toContain('xl:hidden');
   });
 });
 

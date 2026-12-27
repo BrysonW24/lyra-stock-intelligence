@@ -55,7 +55,7 @@ function boot(
     if (url === '/api/ai/status') return Response.json({ freeAvailable: true, authenticated });
     if (url === '/api/watchlist') {
       saves.push(init?.method ?? 'GET');
-      if (init?.method !== 'DELETE' && holdSave) await holdSave;
+      if (holdSave) await holdSave;
       return Response.json(init?.method === 'DELETE' ? { ok: true } : saveReply);
     }
     // The card's own read of the last 30 days: public closes, by ticker alone.
@@ -147,6 +147,15 @@ describe('the confirm card names what it would change', () => {
     expect(await screen.findByText('ADBE is on your watchlist.')).toBeTruthy();
     expect(screen.queryByText('Saving')).toBeNull();
     expect(saves).toEqual(['POST']);
+
+    // Taking it back waits in the same shape, and says what it is doing.
+    holdSave = new Promise<void>((done) => { finish = done; });
+    fireEvent.click(screen.getByRole('button', { name: /Undo/ }));
+    expect((await screen.findByText('Undoing')).closest('[data-card-saving]')).toBeTruthy();
+    expect(screen.queryByText('Saving')).toBeNull();
+    finish();
+    await vi.waitFor(() => expect(screen.queryByText('Undoing')).toBeNull());
+    expect(saves).toEqual(['POST', 'DELETE']);
   });
 
   it('says to sign in, in a notice with one quiet button, when nothing could be saved', async () => {
