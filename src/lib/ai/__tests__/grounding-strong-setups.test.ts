@@ -63,6 +63,12 @@ describe('on Solo, the chat answers from the close Updates shows (row 560, 13 De
     expect(buildGrounding(solo, NOW, undefined, { soloMode: true })).toContain('STRONG SETUPS (1, every name the engine calls a strong setup - the same count Updates shows): ADBE score 72');
   });
 
+  it('gives the count of watchlist setups at that close, and none when the kept read has no count', () => {
+    const count = (closed: Record<string, unknown>) => buildGrounding(solo, NOW, undefined, { soloMode: true, closeSetups: { ...closeSetups, ...closed } }).match(/^WATCHLIST SETUPS: [^.]*\./m)?.[0];
+    expect(count({ watchlist: 41 })).toBe('WATCHLIST SETUPS: 41 on the scan at the close of the US session of Friday 11 December 2026.');
+    expect(count({})).toBeUndefined();
+  });
+
   it('repairs "ADBE is the only one" to the two names Updates lists', () => {
     const dashboard = buildGrounding(solo, NOW, undefined, { soloMode: true, closeSetups });
     const input: ChatInput = {
