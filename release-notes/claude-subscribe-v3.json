@@ -1,0 +1,10 @@
+{
+  "title": "The briefing sign-up shows what you get",
+  "highlights": [
+    "The sign-up page opens on a sample of the evening read, marked as a sample.",
+    "Each ticker you type shows its price, the day's move and a month as a small line.",
+    "After you join, your first week is drawn as five evenings.",
+    "After you open Telegram, the page says it is waiting and keeps the link."
+  ],
+  "bump": "patch"
+}
