@@ -46,7 +46,7 @@ const openRow = (page: Page) => page.locator('summary').filter({ hasText: 'NVDA'
 const askToClose = async (page: Page) => {
   await openRow(page);
   await page.getByRole('button', { name: 'Close practice trade in NVDA' }).click();
-  await expect(page.getByRole('button', { name: 'Sell 6 at the 26 Oct price' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Close 6 shares at the 26 Oct price' })).toBeVisible();
 };
 
 const state = (name: string, account: Account, ready: string, next?: (page: Page) => Promise<void>, afterSale?: Account) => ({
@@ -77,7 +77,7 @@ export const PRACTICE_ACCOUNT_STATES = [
   state('practice-sell-old-price', OLD_PRICE, 'Where it sits', askToClose),
   state('practice-sold-old-price', OLD_PRICE, 'Where it sits', async (page) => {
     await askToClose(page);
-    await page.getByRole('button', { name: 'Sell 6 at the 26 Oct price' }).click();
+    await page.getByRole('button', { name: 'Close 6 shares at the 26 Oct price' }).click();
     await expect(page.getByText('6 NVDA sold with pretend money, at the 26 Oct price', { exact: true })).toBeVisible();
     await expect(page.locator('summary').filter({ hasText: 'NVDA' })).toHaveCount(0);
   }, SOLD),

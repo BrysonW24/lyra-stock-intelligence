@@ -60,7 +60,7 @@ describe('closing a practice position whose price is old', () => {
     render(<PaperAccountPanel account={withPosition(old)} closing={null} onClosePosition={onClose} />);
     fireEvent.click(row().getByRole('button', { name: 'Close practice trade in NWR' }));
     expect(row().queryByRole('button', { name: 'Confirm practice close' })).toBeNull();
-    fireEvent.click(row().getByRole('button', { name: 'Sell 7 at the 26 Oct price' }));
+    fireEvent.click(row().getByRole('button', { name: 'Close 7 shares at the 26 Oct price' }));
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(onClose).toHaveBeenCalledWith('NWR');
     // The question is put away once it is answered.
@@ -139,7 +139,7 @@ describe('after a sale at an old price', () => {
     const sent = page({ ok: true, kind: 'closed', lines: ['Closed 7 NWR'], sold: { symbol: 'NWR', quantity: 7, oldPriceDay: '2026-10-26' } });
     await screen.findByText('US$10,040.30');
     fireEvent.click(row().getByRole('button', { name: 'Close practice trade in NWR' }));
-    fireEvent.click(row().getByRole('button', { name: 'Sell 7 at the 26 Oct price' }));
+    fireEvent.click(row().getByRole('button', { name: 'Close 7 shares at the 26 Oct price' }));
     const line = await screen.findByText('7 NWR sold with pretend money, at the 26 Oct price');
     expect(line.closest('[role="status"]')).toBeTruthy();
     expect(sent).toHaveLength(1);
@@ -150,7 +150,7 @@ describe('after a sale at an old price', () => {
     const sent = page({ ok: true, kind: 'closed', lines: ['Closed 7 NWR'] });
     await screen.findByText('US$10,040.30');
     fireEvent.click(row().getByRole('button', { name: 'Close practice trade in NWR' }));
-    fireEvent.click(row().getByRole('button', { name: 'Sell 7 at the 26 Oct price' }));
+    fireEvent.click(row().getByRole('button', { name: 'Close 7 shares at the 26 Oct price' }));
     // The button is held while the sale is sent, and let go once the answer is in.
     await waitFor(() => expect((row().getByRole('button', { name: 'Close practice trade in NWR' }) as HTMLButtonElement).disabled).toBe(false));
     expect(sent).toHaveLength(1);

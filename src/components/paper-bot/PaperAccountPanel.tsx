@@ -144,7 +144,7 @@ export function PaperAccountPanel({ account, closing, loading, stale, onClosePos
               {old ? <Notice kind="caution" headline={`The latest price Lyra has is from ${old}.`} lines={[`It was ${sharePrice(p.currentPrice, p.currency)}.`, 'The price now may be very different.']} />
                 : <p>Close the entire {p.symbol} practice position?</p>}
               {p.saleCurrencyCost ? <p>Currency cost about {sharePrice(p.saleCurrencyCost, p.currency)}.</p> : p.beforeCurrencyCost && <p>This sale adds no currency cost.</p>}
-              {old ? <Action block disabled={!!closing} onClick={() => { onClosePosition(p.symbol); setConfirm(null); }}>{`Sell ${p.quantity.toLocaleString('en-AU')} at the ${old} price`}</Action>
+              {old ? <Action block disabled={!!closing} onClick={() => { onClosePosition(p.symbol); setConfirm(null); }}>{`Close ${p.quantity.toLocaleString('en-AU')} ${p.quantity === 1 ? 'share' : 'shares'} at the ${old} price`}</Action>
                 : <Action block quiet disabled={!!closing} onClick={() => { onClosePosition(p.symbol); setConfirm(null); }}>Confirm practice close</Action>}
               <Action block quiet onClick={() => setConfirm(null)}>Cancel</Action>
             </> : <Action block quiet disabled={!!closing} onClick={() => setConfirm(p.symbol)}>Close practice trade in {p.symbol}</Action>}
