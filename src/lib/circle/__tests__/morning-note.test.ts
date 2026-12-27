@@ -392,10 +392,10 @@ describe('the morning read in full', () => {
 
   it('says whose prices it prints, once, and only when every one is from a feed Lyra can name', () => {
     const last = (input: MorningInputs) => words(input).split('\n').at(-1);
-    const named = 'Prices: Yahoo Finance. Research, not financial advice.';
+    const named = 'Market prices: Yahoo Finance. Research, not financial advice.';
     const plain = 'Research, not financial advice.';
     expect(last({ ...monday(), priceSource: 'yfinance' })).toBe(named);
-    expect(words({ ...monday(), priceSource: 'yfinance' }).split('Prices: ')).toHaveLength(2);
+    expect(words({ ...monday(), priceSource: 'yfinance' }).split('Market prices: ')).toHaveLength(2);
     // The world board is Yahoo's either way. The scan's own prices sit beside it, and their feed can change or be unread.
     for (const priceSource of ['stooq', null, undefined]) expect(last({ ...monday(), priceSource })).toBe(plain);
     expect(last({ ...monday(), scans: [], prior: [] })).toBe(named);

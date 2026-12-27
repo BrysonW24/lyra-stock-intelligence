@@ -72,7 +72,8 @@ export interface Section {
 }
 
 const TITLE = 'Lyra morning read';
-const footer = (feed: string | null) => `<i>${feed ? `Prices: ${feed}. ` : ''}Research, not financial advice.</i>`;
+/** "Market prices", because an IPO's offer price is from the listings calendar. */
+const footer = (feed: string | null) => `<i>${feed ? `Market prices: ${feed}. ` : ''}Research, not financial advice.</i>`;
 /**
  * Whose prices a read prints. The board's and the reader's own are read from Yahoo Finance (market/chart-address.ts), and
  * the scan's from the feed stored with them. Null when the read has no price, or the scan's feed is not one Lyra can name.

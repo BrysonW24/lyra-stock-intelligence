@@ -264,7 +264,7 @@ describe('whose prices the read prints', () => {
       return everyWord(io).split('\n').at(-1);
     };
     const bar = (source: string, candle_time: string) => ({ symbol: 'KSTL', timeframe: '1h', source, candle_time });
-    expect(await foot([bar('stooq', '2026-12-10T20:30:00Z'), bar('yfinance', '2026-12-18T20:30:00Z')])).toBe('<i>Prices: Yahoo Finance. Research, not financial advice.</i>');
+    expect(await foot([bar('stooq', '2026-12-10T20:30:00Z'), bar('yfinance', '2026-12-18T20:30:00Z')])).toBe('<i>Market prices: Yahoo Finance. Research, not financial advice.</i>');
     expect(await foot([bar('stooq', '2026-12-18T20:30:00Z')])).toBe('<i>Research, not financial advice.</i>');
     expect(await foot(null)).toBe('<i>Research, not financial advice.</i>');
   });
