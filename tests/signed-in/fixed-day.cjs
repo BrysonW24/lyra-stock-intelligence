@@ -92,10 +92,19 @@ function chartFor(symbol) {
   };
 }
 
+/**
+ * The share of the finished pretend trade (loop-rows.json). It has no made-up price, and no walk needs one. But what a
+ * sale paid is only said once the share's splits are read, so that one question is answered: it has had none.
+ */
+const FINISHED = 'NVDA';
+const NO_SPLITS = { chart: { error: null, result: [{ meta: { symbol: FINISHED, currency: 'USD', exchangeTimezoneName: 'America/New_York' }, events: {} }] } };
+const asksForSplits = (symbol, { searchParams }) => symbol === FINISHED && searchParams.get('interval') === '1mo' && Boolean(searchParams.get('events')?.includes('splits'));
+
 /** What an outside address answers on this day. */
 function outsideAnswer(url, now) {
   const chart = /^query[12]\.finance\.yahoo\.com$/.test(url.hostname) && /^\/v8\/finance\/chart\/([^/]+)$/.exec(url.pathname);
-  const body = chart ? chartFor(decodeURIComponent(chart[1])) : null;
+  const symbol = chart ? decodeURIComponent(chart[1]) : null;
+  const body = symbol && (asksForSplits(symbol, url) ? NO_SPLITS : chartFor(symbol));
   const headers = { 'content-type': 'application/json', date: new Date(now).toUTCString() };
   return new Response(JSON.stringify(body ?? { error: 'Nothing outside this machine is read in this test.' }), { status: body ? 200 : 503, headers });
 }
