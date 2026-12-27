@@ -30,20 +30,38 @@ const answers = (level: number | null) => async (page: Page) => {
     route.fulfill({ json: { ok: true, account: true, owner: 'sample', plans: level === null ? [] : [{ symbol: 'NVDA', reason: 'Chips for data centres', level, reviewDate: iso(Date.now() + 40 * DAY) }] } }));
 };
 
-/** Opens NVDA, waits for its line and `says`, and leaves the opened holding at the top of the picture. */
-const opened = (says: string) => async (page: Page) => {
+/** Open NVDA and check the chart and the plan on the same holding before taking the picture. */
+const opened = (state: 'paid' | 'no-cost' | 'level') => async (page: Page) => {
   const phone = page.viewportSize()!.width < 640;
   await page.getByRole('button', { name: 'NVDA details', exact: true }).filter({ visible: true }).first().click();
   const holding = phone ? page.locator('[data-holding-page]') : page.locator('[data-holding-columns]').filter({ visible: true });
-  await expect(holding.locator('[data-room-state] [data-price-chart]')).toBeVisible({ timeout: 45_000 });
-  await expect(holding.getByText(says).first()).toBeVisible();
+  // KeptRoom lays out a hidden copy of the price key first. Only the answer counts.
+  const line = holding.locator('[data-holding-line="NVDA"] [data-room-state]');
+  await expect(line.locator('[data-price-chart]')).toBeVisible({ timeout: 45_000 });
+  if (state === 'no-cost') {
+    await expect(line.getByText('No price paid is saved for this holding.', { exact: true })).toBeVisible();
+    await expect(line.locator('[data-level]')).toHaveCount(0);
+  } else {
+    await expect(line.getByText('Price you paid, US$120.30 with fees', { exact: true })).toBeVisible();
+    await expect(line.locator('line[data-level="120.3"]')).toHaveAttribute('stroke-dasharray', /[1-9]/);
+  }
+  if (state === 'level') {
+    const record = holding.locator('[data-holding-trades="NVDA"]');
+    // Report the actual plan words if the plan or its split check did not load.
+    await expect(record).toContainText('Now, above your level by');
+    const gap = record.locator('[data-level-gap]');
+    await expect(gap.getByText('Now, above your level by')).toBeVisible();
+    await expect(gap.getByText('US$38.00', { exact: true })).toBeVisible();
+    await expect(gap.getByRole('img', { name: 'NVDA at US$188.00 is US$38.00 above your level of US$150', exact: true })).toBeVisible();
+  }
   await phoneFit(page, holding);
   await holding.evaluate((el) => el.scrollIntoView({ block: 'start' }));
 };
 
-const paid = { path: '/portfolio', user: reader('alerts-reader@example.test'), darkToo: true };
+// The plan compares the server's row price, not the /holdings/closes answer supplied above.
+const paid = { path: '/portfolio', user: reader('alerts-reader@example.test'), darkToo: true, fixedPrices: true };
 export const HOLDING_STATES = [
-  { ...paid, name: 'holding-line-paid', before: answers(null), open: opened('Price you paid, US$120.30') },
-  { ...paid, name: 'holding-line-no-price-paid', user: reader('no-cost-reader@example.test'), before: answers(null), open: opened('No price paid is saved for this holding.') },
-  { ...paid, name: 'holding-line-level', before: answers(150), open: opened('Now, above your level by') },
+  { ...paid, name: 'holding-line-paid', before: answers(null), open: opened('paid') },
+  { ...paid, name: 'holding-line-no-price-paid', user: reader('no-cost-reader@example.test'), before: answers(null), open: opened('no-cost') },
+  { ...paid, name: 'holding-line-level', before: answers(150), open: opened('level') },
 ];

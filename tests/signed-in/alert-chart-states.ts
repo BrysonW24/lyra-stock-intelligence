@@ -35,12 +35,15 @@ const account = (change: (answer: { preferences: object }) => object) => async (
   });
 };
 
-const openSheet = (says: string, symbol = 'NVDA') => async (page: Page) => {
+const openSheet = (says: string, symbol = 'NVDA', scope: 'sheet' | 'chart' = 'sheet') => async (page: Page) => {
   await page.getByRole('button', { name: `Alerts for ${symbol}` }).filter({ visible: true }).first().click({ timeout: 45_000 });
   const sheet = page.getByRole('dialog', { name: /Alert me about/ });
-  await expect(sheet.getByText(says)).toBeVisible({ timeout: 45_000 });
-  await sheet.getByText(says).scrollIntoViewIfNeeded();
-  await phoneFit(page, sheet.locator('[data-alert-chart]'));
+  const chart = sheet.locator('[data-alert-chart]');
+  // The loading card also shows the held-back moves. Its copy is replaced when the chart mounts.
+  const message = (scope === 'chart' ? chart : sheet).getByText(says);
+  await expect(message).toBeVisible({ timeout: 45_000 });
+  await message.scrollIntoViewIfNeeded();
+  await phoneFit(page, chart);
 };
 
 const at = { path: '/portfolio', user: reader('alerts-reader@example.test') };
@@ -51,7 +54,7 @@ export const ALERT_CHART_STATES = [
     // Up 10% came up this month and so did down 15%: each is used, and holds the smaller ones the same way back.
     ...at, name: 'alerts-sheet-chart-used', darkToo: true,
     before: account(() => ({ movesUsed: { NVDA: [{ step: 10, recent: true }, { step: -15, recent: true }] } })),
-    open: openSheet('Held back for now: -10%, -5%, +5%.'),
+    open: openSheet('Held back for now: -10%, -5%, +5%.', 'NVDA', 'chart'),
   },
   {
     ...at, name: 'alerts-sheet-chart-important-only', darkToo: true,
