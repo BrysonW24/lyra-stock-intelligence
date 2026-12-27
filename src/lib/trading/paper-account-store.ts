@@ -211,6 +211,8 @@ export interface PaperAccountSummary {
   setAside?: number;
   /** Limit buys that were bought or ended in the last month, newest first. Only the practice account's own page asks for them. */
   finished?: FinishedLine[];
+  /** Which orders are over could not be read, so none are listed. That is not the same as none. */
+  finishedNotRead?: true;
 }
 
 /** The account with the session its priced positions were marked at, so the screen can say which close. */

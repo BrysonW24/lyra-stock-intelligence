@@ -166,6 +166,8 @@ export interface Account {
   setAside?: number;
   /** Limit buys that were bought or ended in the last month, newest first. */
   finished?: FinishedLine[];
+  /** Which orders are over could not be read, so none are listed. */
+  finishedNotRead?: boolean;
 }
 
 export interface Flag {

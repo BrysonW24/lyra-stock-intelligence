@@ -163,7 +163,8 @@ const settle = (writer: PaperWriter, row: LimitRow, now: Date) => settleOne(writ
 interface Settled {
   /** The orders still waiting that Lyra could not check. */
   notChecked: string[];
-  finished: FinishedLine[];
+  /** Null: which orders are over could not be read. */
+  finished: FinishedLine[] | null;
 }
 
 /** Finished orders are shown for this long, or until they are opened. */
@@ -193,9 +194,9 @@ export async function settlePracticeOrders(now: Date = new Date()): Promise<Sett
     await Promise.all(rows.filter((row) => !tooSoon(row, now)).map((row) => readDayBars(row.symbol, '1y').catch(() => null)));
     const notChecked: string[] = [];
     for (const row of rows) if (!(await settle(writer, row, now))) notChecked.push(row.id);
-    const { data: over } = await writer.supabase.from('paper_orders').select(LIMIT_COLUMNS).eq('paper_account_id', (account as PaperAccount).id).eq('order_type', 'limit')
+    const { data: over, error: overUnread } = await writer.supabase.from('paper_orders').select(LIMIT_COLUMNS).eq('paper_account_id', (account as PaperAccount).id).eq('order_type', 'limit')
       .in('status', ['filled', 'ended']).gte('updated_at', new Date(now.getTime() - FINISHED_DAYS * 86_400_000).toISOString()).order('updated_at', { ascending: false }).limit(MOST_WAITING);
-    return { notChecked, finished: ((over ?? []) as LimitRow[]).map(endOf) };
+    return { notChecked, finished: overUnread ? null : ((over ?? []) as LimitRow[]).map(endOf) };
   } catch {
     return null;
   }
@@ -216,9 +217,9 @@ export function readPracticeAccount(goOn: (work: Promise<unknown>) => void): Pro
     if (settled === 'late') goOn(work);
     const summary = await getPaperAccountSummaryAuthAware();
     if (!summary) return null;
-    const { notChecked, finished } = settled === 'late' ? { notChecked: null, finished: [] } : settled;
+    const { notChecked, finished } = settled === 'late' ? { notChecked: null, finished: null } : settled;
     const waiting = summary.waiting?.map((order) => (!notChecked || notChecked.includes(order.id) ? { ...order, notChecked: true as const } : order));
-    return { ...summary, ...(waiting ? { waiting } : {}), ...(finished.length ? { finished } : {}) };
+    return { ...summary, ...(waiting ? { waiting } : {}), ...(finished === null ? { finishedNotRead: true as const } : finished.length ? { finished } : {}) };
   };
   return inTime(read(), null);
 }

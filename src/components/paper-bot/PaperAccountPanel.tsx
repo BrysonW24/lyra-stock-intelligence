@@ -106,6 +106,7 @@ export function PaperAccountPanel({ account, closing, loading, stale, onClosePos
       <p data-opening-cash className="px-1 text-small text-ink-3">{`A practice account starts at ${cash(DEFAULT_PAPER_STARTING_CASH)} when you have no cash saved, or less than the smallest pretend trade.`}</p>
     ) : null}
     {account && stale && <p role="status" className="px-1 text-sub text-ink-3">Lyra could not read your practice account just now, so these figures are from the last reading and a trade you just made or closed may not show yet.</p>}
+    {account?.finishedNotRead && <p role="status" className="px-1 text-sub text-ink-3">Lyra could not read which pretend orders have ended just now.</p>}
     {finished.length > 0 && <ListCard title="Pretend orders that ended">
       {finished.map(order => <PlainRow key={order.id} tall chevron lead={<TickerLogo symbol={order.symbol} size={20} />} name={order.symbol} second={FINISHED[order.end](dayAndMonth(order.on))} onClick={() => onOpenOrder?.(order.id)} />)}
     </ListCard>}

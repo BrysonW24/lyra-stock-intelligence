@@ -202,6 +202,19 @@ describe('the practice account with an order waiting', () => {
     render(<PaperBotView />);
     expect(await screen.findByText(words)).toBeTruthy();
   });
+
+  it('still lists one that ended after it was opened, since what was read then was that it waits', async () => {
+    await opened(ORDER);
+    account = { ...ACCOUNT, finished: [{ id: 'order-1', symbol: 'NWR', end: 'filled', on: '2026-12-11' }] };
+    fireEvent.click(button('Back')!);
+    expect(await screen.findByText('Limit bought 11 Dec')).toBeTruthy();
+  });
+
+  it('says so when Lyra could not read which orders have ended', async () => {
+    account = { ...ACCOUNT, finishedNotRead: true };
+    render(<PaperBotView />);
+    expect(await screen.findByText('Lyra could not read which pretend orders have ended just now.')).toBeTruthy();
+  });
 });
 
 describe("an order's own screen", () => {

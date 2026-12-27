@@ -12,8 +12,8 @@ const db = vi.hoisted(() => ({
   user: null as string | null,
   signInError: null as { name: string } | null,
   tables: {} as Record<string, Array<Record<string, unknown>>>,
-  /** Refusals by "table.action", used once each. `lost`: the write lands and only its answer is lost. */
-  fail: {} as Record<string, { code: string; lost?: boolean }>,
+  /** Refusals by "table.action", used once each. `lost`: the write lands and only its answer is lost. `after`: this many are answered first. */
+  fail: {} as Record<string, { code: string; lost?: boolean; after?: number }>,
   /** Runs once, just before a row of this table is changed. */
   before: null as null | { table: string; run: () => void },
   /** The save step answers with this error in place of saving. */
@@ -24,7 +24,7 @@ const db = vi.hoisted(() => ({
 }));
 const market = vi.hoisted(() => ({
   price: 190, scanned: '', days: {} as Record<string, Array<{ date: string; close: number; range: { open: number; high: number; low: number } | null; sharesTraded: number | null }>>,
-  status: 'read' as 'read' | 'none' | 'unread', lastDayFinished: true, splits: [] as Array<{ date: string; factor: number; label: string }> | null, asked: 0, never: false,
+  status: 'read' as 'read' | 'none' | 'unread', lastDayFinished: true, splits: [] as Array<{ date: string; factor: number; label: string }> | null, /** What an earlier read kept: the answer unless the splits are asked for as they are this moment. */ kept: null as Array<{ date: string; factor: number; label: string }> | null, asked: 0, never: false,
 }));
 
 const rowsOf = (name: string) => (db.tables[name] ??= []);
@@ -42,8 +42,10 @@ function table(name: string) {
   let sort: { column: string; up: boolean } | null = null;
   let most = Infinity;
   const run = async () => {
-    const failure = db.fail[`${name}.${action}`];
-    delete db.fail[`${name}.${action}`];
+    const due = db.fail[`${name}.${action}`];
+    const failure = due?.after ? undefined : due;
+    if (due?.after) due.after -= 1;
+    else delete db.fail[`${name}.${action}`];
     if (failure && !failure.lost) return { data: null, error: { code: failure.code } };
     if (action === 'update' && db.before?.table === name) {
       const { run: first } = db.before;
@@ -127,7 +129,10 @@ vi.mock('@/lib/market/day-bars', async (original) => ({
     return Promise.resolve(market.status === 'read' ? { status: 'read', days: market.days[symbol] ?? [], lastDayFinished: market.lastDayFinished, currency: 'USD', firstTraded: null, from: '', daysWithoutRange: 0 } : { status: market.status });
   },
 }));
-vi.mock('@/lib/market/corporate-actions', async (original) => ({ ...(await original<object>()), readActions: async () => market.splits && { splits: market.splits, dividends: [], closes: {} } }));
+vi.mock('@/lib/market/corporate-actions', async (original) => ({ ...(await original<object>()), readActions: async (_symbol: string, now: number, _fetch: unknown, from: number) => {
+    const splits = market.kept && from < now ? market.kept : market.splits;
+    return splits && { splits, dividends: [], closes: {} };
+  } }));
 vi.mock('@/lib/fx', async (original) => ({ ...(await original<typeof import('@/lib/fx')>()), fxRate: async (from: string, to: string) => ({ rate: from === 'USD' ? 1.5 : 0.65, from, to, session: '2026-12-08' }) }));
 vi.mock('@/lib/cache', async (original) => ({ ...(await original<typeof import('@/lib/cache')>()), cached: (_key: string, _seconds: number, read: () => unknown) => read() }));
 vi.mock('@/lib/world/fetch', async (original) => ({ ...(await original<object>()), fetchDailyBars: async () => ({ closes: [], times: [], timezone: 'America/New_York', period: null }) }));
@@ -174,7 +179,7 @@ beforeEach(() => {
   visit += 1;
   reader = `reader-${visit}`;
   Object.assign(db, { user: reader, signInError: null, tables: { profiles: [{ id: reader, base_currency: 'USD' }], paper_accounts: [{ id: 'acct', user_id: reader, name: 'Lyra Paper', starting_cash: 5000, currency: 'USD', created_at: '2026-12-01T00:00:00Z' }] }, fail: {}, before: null, saveFails: null, saveLost: false, nextId: 1 });
-  Object.assign(market, { price: 190, scanned: '2026-12-08T21:30:00Z', days: { AAPL: [TUESDAY] }, status: 'read', lastDayFinished: true, splits: [] as Split[], asked: 0, never: false });
+  Object.assign(market, { price: 190, scanned: '2026-12-08T21:30:00Z', days: { AAPL: [TUESDAY] }, status: 'read', lastDayFinished: true, splits: [] as Split[], kept: null, asked: 0, never: false });
   vi.useFakeTimers({ toFake: ['Date'], now: new Date(PLACED) });
   vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://accounts.example');
   vi.stubGlobal('fetch', () => Promise.reject(new Error('the network was used')));
@@ -420,6 +425,13 @@ describe('while it waits', () => {
     expect(await view()).toMatchObject({ outcome: { state: 'waiting' }, limit: 180, quantity: 5, split: false, firstDay: '2026-12-09', endsOn: '2027-03-08', today: '2026-12-10', setAside: { amount: KEPT, currency: 'USD' }, bars: [{ day: '2026-12-08' }, { day: '2026-12-09' }, { day: '2026-12-10', close: 185.5 }] });
   });
 
+  it('draws no bar for a day that is still trading', async () => {
+    market.days.AAPL = [TUESDAY, WEDNESDAY, day('2026-12-10', 184, 185, 183)];
+    market.lastDayFinished = false;
+    at('2026-12-10T18:00:00Z');
+    expect((await view()).bars.map((bar) => bar.day)).toEqual(['2026-12-08', '2026-12-09']);
+  });
+
   it('gives the cash back when it is cancelled, once and for good', async () => {
     const answer = await ask<{ order: PracticeOrderView }>({ action: 'cancel', id: ID });
     expect(answer).toMatchObject({ ok: true, order: { outcome: { state: 'cancelled' } } });
@@ -469,6 +481,12 @@ describe('while it waits', () => {
     db.fail['paper_orders.select'] = { code: '57014' };
     expect((await account()).status).toBe(503);
     expect((await account()).status).toBe(200);
+  });
+
+  it('says so when only the orders that are over cannot be read, and still shows the account', async () => {
+    db.fail['paper_orders.select'] = { code: '57014', after: 1 };
+    expect(await account()).toMatchObject({ status: 200, finishedNotRead: true, waiting: [{ id: ID }] });
+    expect(await account()).not.toHaveProperty('finishedNotRead');
   });
 });
 
@@ -544,6 +562,18 @@ describe('a share that split while it waited', () => {
     expect(trades()[0]).toMatchObject({ quantity: 5, entry_price: 180, entry_time: '2026-12-11T21:00:00.000Z' });
     expect((await account()).positions).toMatchObject([{ quantity: 50 }]);
     expect((await view()).outcome).toMatchObject({ state: 'filled', price: 18 });
+  });
+
+  it('asks for the splits again before it saves a buy, and saves none on a list kept from before', async () => {
+    // No split in the kept list, and the prices as they were: on that list alone it would buy.
+    market.days.AAPL = [TUESDAY, WEDNESDAY, THURSDAY, FRIDAY];
+    market.kept = [];
+    market.splits = null;
+    expect((await account()).waiting).toMatchObject([{ notChecked: true }]);
+    expect(trades()).toEqual([]);
+    market.splits = [];
+    await account();
+    expect(trades()).toHaveLength(1);
   });
 
   it('buys nothing when the prices were restated and the split is not listed yet', async () => {
