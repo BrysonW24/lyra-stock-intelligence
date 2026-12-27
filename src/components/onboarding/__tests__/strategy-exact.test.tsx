@@ -135,13 +135,13 @@ describe('the match', () => {
   });
 
   it('that did not save says so in place of the shape, and Use this becomes Try again', () => {
-    const failed = { headline: 'That did not save', lines: ['Nothing changed.', 'Your answers are still here.'], again: true };
+    const failed = { headline: 'That did not save', lines: ['Your answers are still here.'], again: true };
     const onNext = vi.fn();
     render(<Page onNext={onNext} failed={failed} />);
     // It is about the match, so no question carries it.
     expect(screen.queryByRole('alert')).toBeNull();
     answerAll();
-    expect(screen.getByRole('alert').textContent).toMatch(/That did not save.*Nothing changed\..*Your answers are still here\./);
+    expect(screen.getByRole('alert').textContent).toMatch(/^That did not save\s*Your answers are still here\.$/);
     expect(screen.queryByRole('img')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Use this' })).toBeNull();
     tap('Try again');

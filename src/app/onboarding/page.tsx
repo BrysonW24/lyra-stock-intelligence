@@ -291,8 +291,8 @@ export default function OnboardingPage() {
   const goToNotifications = useRef(() => router.replace('/account/notifications'));
   const [hydrated, setHydrated] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
-  /** Your money or the strategy, opened on its own, did not save: the lines under "That did not save". */
-  const [didNotSave, setDidNotSave] = useState<string[] | null>(null);
+  /** Your money or the strategy, opened on its own, did not save. */
+  const [didNotSave, setDidNotSave] = useState(false);
   /** One of those two is opening and its saved answers are being read, so its outline is drawn. */
   const [reading, setReading] = useState<'capital' | 'strategy' | null>(null);
   /** Names the watchlist turned down that the reader has been told about, so the next press goes on without them. */
@@ -731,14 +731,18 @@ export default function OnboardingPage() {
         return;
       }
       if ((beat === 'capital' || beat === 'strategy') && onlyThisBeat.current) {
-        // A figure cleared before the rest failed is a change, so "Nothing changed" is not said of it.
-        setDidNotSave([...(cleared.length > 0 ? [] : ['Nothing changed.']), 'Your answers are still here.']);
+        // The drawings also say "Nothing changed". The amounts are saved before the currency, and a reply can be lost
+        // after a save, so that is not known here and is not said.
+        setDidNotSave(true);
         return;
       }
       setSaveError(`We could not save ${failed.join(', ')}. Your entries are kept - check your connection and tap Continue to retry.`);
       return;
     }
-    if (!(await markOnboarded(demoTour))) return;
+    // The button that tries again, by the name it has on these two screens.
+    const buttons: Partial<Record<Beat, string>> = { capital: 'Done', strategy: 'Use this' };
+    const again = onlyThisBeat.current ? buttons[beat] : undefined;
+    if (!(await markOnboarded(demoTour, again))) return;
     if (localMode) stampDeviceOnboarded();
     clearOnboardingProgress();
     openedAnswers.current = null;
@@ -895,7 +899,7 @@ export default function OnboardingPage() {
     if (isSaving) return;
     setIsSaving(true);
     setSaveError(null);
-    setDidNotSave(null);
+    setDidNotSave(false);
 
     // Demo tour on a CONFIGURED deploy: the visitor has the lyra_demo cookie but NO session, so
     // every cloud save would 401 - which used to block Finish forever with a retry error. The
@@ -1219,7 +1223,7 @@ export default function OnboardingPage() {
   };
 
   /** Your money and the strategy say a failed save themselves, where the button to try again is. */
-  const failedSave = didNotSave ? { headline: 'That did not save', lines: didNotSave, again: true } : saveError ? { headline: saveError } : undefined;
+  const failedSave = didNotSave ? { headline: 'That did not save', lines: ['Your answers are still here.'], again: true } : saveError ? { headline: saveError } : undefined;
 
   const renderStep = () => {
     switch (currentStep) {
@@ -1259,7 +1263,7 @@ export default function OnboardingPage() {
             value={state.strategy! as StrategyValue}
             onChange={(strategy) => {
               // A failed save was of the answer before this one.
-              setDidNotSave(null);
+              setDidNotSave(false);
               setSaveError(null);
               setState({ ...state, strategy });
             }}
