@@ -1,8 +1,0 @@
-{
-  "title": "An opened holding has one main button",
-  "highlights": [
-    "Open is the one main button on an opened holding. Log a trade, Edit and Remove are one tap down, under More",
-    "Remove no longer sits beside the first thing you press"
-  ],
-  "bump": "patch"
-}

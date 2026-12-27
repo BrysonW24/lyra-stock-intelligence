@@ -50,6 +50,9 @@ const NAMES = new Map<string, string>([
   ...SCANNED_NAMES,
 ]);
 
+/** Every company name that ships with the app. */
+export const COMPANY_NAMES: readonly string[] = [...new Set(NAMES.values())];
+
 /** Without a database: the names and words that ship with the app. */
 export function tickerWords(symbol: string): TickerWords {
   const key = symbol.trim().toUpperCase();

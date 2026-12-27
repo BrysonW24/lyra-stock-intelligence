@@ -158,9 +158,12 @@ describe("Today's scan, drawn to its render", () => {
   it('opens on the six best scores, each row opening its name, and Show all lists the rest', () => {
     const { container } = draw();
     expect(screen.getByRole('heading', { level: 1, name: "Today's scan" })).toBeTruthy();
-    expect(screen.getByText('Every scanned name, by score')).toBeTruthy();
+    // explore-radar-v3.html: the count sits under the title, and the figure is how many are strong.
+    expect(screen.getByText('8 names, by score')).toBeTruthy();
     expect(screen.getByText('Scanned today')).toBeTruthy();
-    expect(screen.getByText('2 strong · 1 forming')).toBeTruthy();
+    const figure = screen.getByRole('region', { name: 'Setting up' });
+    expect(figure.textContent).toContain('2strong');
+    expect(within(figure).getByText('1 forming · 5 neither')).toBeTruthy();
     expect(tickers(container)).toEqual(['/tickers/HHH', '/tickers/GGG', '/tickers/FFF', '/tickers/EEE', '/tickers/DDD', '/tickers/CCC']);
     // Company and group share the second line; a name with no group shows its company alone.
     expect(screen.getByText('HHH Inc · Semiconductors')).toBeTruthy();

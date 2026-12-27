@@ -44,7 +44,8 @@ function priceRisk(prices: DailyPriceSeries | null): Risk {
  * limit the reader never set is not said as one, and a loss line says whether it is theirs or Lyra's. There is always
  * a line on the price: where the closes were not read it says so, so no answer is never taken for no risk.
  *
- * The next results date is not here yet: the only stored dates come from Finnhub, and new parts use none of its figures.
+ * The next results date is not here yet. "How it makes money" on the same page has it, from Yahoo Finance; the calendar's
+ * dates come from Finnhub, and new parts use none of its figures.
  */
 export function stockRisks({ symbol, holdings, limits, fx, baseCurrency, unavailable, prices, now }: StockRiskInput): Risk[] {
   const name = symbol.toUpperCase();

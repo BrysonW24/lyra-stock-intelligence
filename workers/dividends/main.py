@@ -4,6 +4,8 @@ Reads each active ticker's dividend history (yfinance, no key) and upserts one r
 date into `dividends`, with source name, URL and the time it was read (row 525). Safe to re-run: the
 primary key is (symbol, ex_date), so a repeat rewrites the same row.
 
+Then, in the same step, the day each US company next reports (next_results.py).
+
 Run: python -m workers.dividends.main
 """
 
@@ -12,6 +14,7 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Callable
 
+from workers.dividends import next_results
 from workers.stock_scanner.config import load_settings
 from workers.stock_scanner.log_safety import describe_error
 from workers.stock_scanner.logger import get_logger
@@ -131,5 +134,20 @@ def main() -> None:
         raise SystemExit(1)
 
 
+def both(jobs: tuple[Callable[[], None], ...] = (main, next_results.main)) -> None:
+    """Every job runs, whatever became of the one before it, and any that failed fails the step."""
+    broken = False
+    for job in jobs:
+        try:
+            job()
+        except SystemExit as stopped:
+            broken = broken or bool(stopped.code)
+        except Exception as exc:  # noqa: BLE001 - told apart by its own line, and the next job still runs
+            LOGGER.error("%s stopped: %s", job.__module__, describe_error(exc))
+            broken = True
+    if broken:
+        raise SystemExit(1)
+
+
 if __name__ == "__main__":
-    main()
+    both()
