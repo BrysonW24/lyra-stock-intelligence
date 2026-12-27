@@ -113,7 +113,7 @@ export const MODEL_GROUPS: ModelGroup[] = [
         stage: 'not-on',
         provenance:
           'Real deterministic logic, coverage-honest: a domain with no data pipeline yet reads "not yet assessed" and is never counted as a weak trait.',
-        surface: { href: '/emerging-winners', label: 'Emerging Winners' },
+        surface: { href: '/emerging-winners', label: 'Rising names' },
         code: 'workers/emerging_winner/domains.py · scorecard.py',
       },
       {
@@ -125,7 +125,7 @@ export const MODEL_GROUPS: ModelGroup[] = [
         stage: 'not-on',
         provenance:
           'Champion emerging-winner-classifier-real-v1: a calibrated logistic trained on a point-in-time backtest corpus of real historical outcomes - 991 US symbols, 27,420 quarterly rows (2016-2025), matured 12-month first-touch labels, EDGAR facts as-of entry dates. Current exam (generation 3, 3 Aug 2026), one-shot untouched holdout: 1.69x lift at top-5% (90% range 1.39 to 2.10), calibration error 0.084. Read it with three things: picking by volatility alone scores 1.40x; the sample is survivor-biased (it leaves out delisted companies), so precision is an optimistic bound; and a challenger that scored 2.13x was refused because its lead was not clear of chance - built, not switched on, research only.',
-        surface: { href: '/emerging-winners', label: 'Emerging Winners' },
+        surface: { href: '/emerging-winners', label: 'Rising names' },
         code: 'workers/emerging_winner/classifier.py',
       },
       {
@@ -137,7 +137,7 @@ export const MODEL_GROUPS: ModelGroup[] = [
         stage: 'not-on',
         provenance:
           'Matches against an illustrative analogue library until the real point-in-time snapshot store lands (Phase 1). Every match is labelled with that caveat.',
-        surface: { href: '/emerging-winners', label: 'Emerging Winners' },
+        surface: { href: '/emerging-winners', label: 'Rising names' },
         code: 'workers/emerging_winner/analogue.py · reference_data.py',
       },
       {
@@ -149,7 +149,7 @@ export const MODEL_GROUPS: ModelGroup[] = [
         stage: 'not-on',
         provenance:
           'Reference v1 ranking weights; actions are research actions only (deep research, watchlist, paper-bot candidate). A learned ranker replaces the weights in Phase 3.',
-        surface: { href: '/emerging-winners', label: 'Emerging Winners' },
+        surface: { href: '/emerging-winners', label: 'Rising names' },
         code: 'workers/emerging_winner/ranker.py',
       },
       {
@@ -161,7 +161,7 @@ export const MODEL_GROUPS: ModelGroup[] = [
         stage: 'not-on',
         provenance:
           'Gate logic shown on the illustrative set: a speculative pump with a tiny float and thin liquidity is caught and excluded. Missing data reads INSUFFICIENT - never a silent pass.',
-        surface: { href: '/emerging-winners', label: 'Emerging Winners' },
+        surface: { href: '/emerging-winners', label: 'Rising names' },
         code: 'workers/emerging_winner/risk_gates.py',
       },
       {
@@ -173,7 +173,7 @@ export const MODEL_GROUPS: ModelGroup[] = [
         stage: 'not-on',
         provenance:
           'A strict challenger: it annotates every finding but contributes nothing to ranking or risk until it earns promotion. When attention runs ahead of evidence it says the crowd likely arrived first.',
-        surface: { href: '/emerging-winners', label: 'Emerging Winners' },
+        surface: { href: '/emerging-winners', label: 'Rising names' },
         code: 'workers/emerging_winner/timing.py',
       },
     ],

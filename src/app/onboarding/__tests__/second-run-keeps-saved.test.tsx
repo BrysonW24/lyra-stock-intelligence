@@ -205,6 +205,15 @@ describe('a second run of setup on a device (Solo)', () => {
     expect(loadLocalWatchlist().map((item) => item.symbol)).toEqual(['AMD', 'MSFT']);
   });
 
+  it('a watched name typed again keeps its saved level, score and note, from either step that takes one', async () => {
+    const rule = { targetBuyPrice: 130, targetSignalScore: 70, notes: 'chips', levelSetAt: '2026-11-02T00:00:00.000Z' };
+    saveLocalWatchlist([{ symbol: 'AMD', ...rule }, { symbol: 'NVDA', ...rule }]);
+    const { marketUniverse } = createInitialOnboardingState('full_setup');
+    await finishRun({ watchlist: [{ symbol: 'AMD' }], marketUniverse: { ...marketUniverse!, customTickers: ['nvda', 'MSFT'] } });
+    await finishedOnDevice();
+    expect(loadLocalWatchlist()).toEqual([{ symbol: 'AMD', ...rule }, { symbol: 'NVDA', ...rule }, { symbol: 'MSFT' }]);
+  });
+
   it('finished with nothing answered: the saved answers, money figures and alert mode are unchanged', async () => {
     await finishRun();
     await finishedOnDevice();

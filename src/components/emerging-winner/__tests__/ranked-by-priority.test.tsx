@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-/** The list is in priority order, so the row's one number is the priority, named; likeness is the opened name's headline; an unassigned type is said once. */
+/** The list is in the model's priority order and says what that is one tap down; a row's figures are its price and move, never a score; an unassigned type is said once. */
 import { cleanup, render, screen, within } from '@testing-library/react';
 import type { AnchorHTMLAttributes } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -8,7 +8,8 @@ vi.mock('next/link', () => ({
   default: ({ href, children, prefetch: _prefetch, ...rest }: AnchorHTMLAttributes<HTMLAnchorElement> & { href: string; prefetch?: boolean }) => <a href={href} {...rest}>{children}</a>,
 }));
 
-import { EmergingWinnerView, rankedByWords } from '@/components/emerging-winner/EmergingWinnerView';
+import { EmergingWinnerView } from '@/components/emerging-winner/EmergingWinnerView';
+import { listOf, rankedByWords } from '@/lib/emerging-winner/list';
 import { championCautionLine } from '@/lib/models/champion';
 import { DEMO_QUEUE } from '@/lib/emerging-winner/demo';
 import type { EmergingWinnerQueue } from '@/lib/emerging-winner/types';
@@ -24,19 +25,19 @@ const queue: EmergingWinnerQueue = {
 };
 
 describe('Rising names ranking', () => {
-  it('shows the priority it is ranked by as the one number, named, in the order given, with likeness left to the opened name', () => {
-    const { container } = render(<EmergingWinnerView queue={queue} />);
+  it('keeps the priority order it is given, says how the list is ranked, and leaves every score to the opened name', () => {
+    const { container } = render(<EmergingWinnerView list={listOf(queue)} />);
     const text = container.textContent ?? '';
     expect(text.indexOf('PNFP')).toBeLessThan(text.indexOf('QNT'));
-    expect(text).toMatch(/PNFP[\s\S]*?48[\s\S]*?priority/);
-    expect(text).toMatch(/MAIR[\s\S]*?36[\s\S]*?priority/);
-    expect(text).not.toMatch(/likeness/);
+    expect(text.indexOf('QNT')).toBeLessThan(text.indexOf('MAIR'));
+    expect(screen.getByRole('heading', { level: 2, name: 'Highest ranked first' })).toBeTruthy();
+    expect(text).not.toMatch(/likeness|priority/);
     expect(screen.getByText('Ranked by how close the name is to past winners, how sure the model is and its risk checks.')).toBeTruthy();
   });
   it('says an unassigned type once, not on every row', () => {
-    const { container } = render(<EmergingWinnerView queue={queue} />);
+    const { container } = render(<EmergingWinnerView list={listOf(queue)} />);
     expect(container.textContent).not.toContain('Unclassified');
-    expect(screen.getAllByText("Where no type is shown, Lyra's rules didn't find one.")).toHaveLength(1);
+    expect(screen.getAllByText("Where a name has nothing under it, Lyra's rules found no type for it.")).toHaveLength(1);
   });
   it('names only the signals the run had', () => {
     const withBoth = [{ ...base, ranking_signals: { catalyst_freshness: 60, portfolio_relevance: 40 } }] as never;
@@ -45,7 +46,7 @@ describe('Rising names ranking', () => {
     expect(rankedByWords(none)).toBe('Ranked by how close the name is to past winners, how sure the model is and its risk checks.');
   });
   it('puts the model caution above the ranking, in sight', () => {
-    const { container } = render(<EmergingWinnerView queue={queue} />);
+    const { container } = render(<EmergingWinnerView list={listOf(queue)} />);
     const text = container.textContent ?? '';
     // The notice may add its own punctuation, so match the line's opening words, which come from the model's file.
     const opening = championCautionLine().slice(0, 40);
@@ -58,7 +59,7 @@ describe('Rising names ranking', () => {
 describe('a held-back name', () => {
   it('says it is held back, never the 0 the engine stores for it', () => {
     const held = { ...row('HELD', 0, 52), surfaced: false };
-    render(<EmergingWinnerView queue={{ ...queue, queue: [...queue.queue, held] }} />);
+    render(<EmergingWinnerView list={listOf({ ...queue, queue: [...queue.queue, held] })} />);
     const item = within(screen.getByRole('list', { name: 'Held back by the risk gates' })).getByText('HELD').closest('li')!;
     expect(item.textContent).toContain('Held back');
     expect(item.textContent).not.toMatch(/priority|not ranked|\b0\b/i);

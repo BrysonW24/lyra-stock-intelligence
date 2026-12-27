@@ -18,7 +18,7 @@ import { loadAi } from '@/lib/account';
 import { EXAMPLE_CLOSES } from '@/lib/findings/demo-findings';
 import type { TickerPageMode } from '@/lib/ticker-screen';
 import type { SignalRow } from '@/types/scanner';
-import { buildAllowedMetrics, buildDefaultGenUIView, type GenUIView } from '@/lib/findings/genui';
+import { buildAllowedMetrics, buildDefaultGenUIView, type GenUIView } from '@/lib/findings/default-view';
 
 /**
  * The nested investigation drawer. Renders the TOP item of the stack as a right-side panel

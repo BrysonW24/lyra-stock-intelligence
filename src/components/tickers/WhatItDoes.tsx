@@ -1,7 +1,6 @@
 import { ArrowUpRight } from 'lucide-react';
 import { ICON, NOTICE_LINK } from '@/components/ScreenKit';
-import type { CompanyFacts } from '@/lib/ingestion/company-facts';
-import { writtenDay } from '@/lib/local-day';
+import { doesSourceWords, type CompanyFacts } from '@/lib/ingestion/company-facts';
 import { CompanyCard, CompanyUnread } from './CompanyCard';
 import { readCompany } from './read-company';
 
@@ -19,9 +18,6 @@ export function WhatItDoesLoading() {
 
 type Does = NonNullable<CompanyFacts['does']>;
 
-const sourceWords = ({ filed, yearEnded }: Does) =>
-  !filed ? 'From Wikipedia' : yearEnded ? `Written from its annual report for the year to ${writtenDay(yearEnded)}` : `Written from its annual report, filed ${writtenDay(filed)}`;
-
 /** One sentence on what the company does, and where it came from: its annual report at SEC (an AI model wrote it and a second one checked it), or Wikipedia. */
 export function WhatItDoesCard({ does }: { does: Does }) {
   return (
@@ -29,7 +25,7 @@ export function WhatItDoesCard({ does }: { does: Does }) {
       <p className="break-words text-body text-ink">{does.text}</p>
       <p className="text-small text-ink-3">
         <a href={does.sourceUrl} target="_blank" rel="noopener noreferrer" className={NOTICE_LINK}>
-          {sourceWords(does)}
+          {doesSourceWords(does)}
           <ArrowUpRight aria-hidden size={12} strokeWidth={ICON.stroke} className="ml-[2px] inline align-[-1px]" />
         </a>
       </p>

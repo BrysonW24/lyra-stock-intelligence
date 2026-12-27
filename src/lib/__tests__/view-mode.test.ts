@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { appRoutes } from '../../../tests/e2e/routes';
 import { parseViewMode, DEFAULT_VIEW_MODE, VIEW_MODE_COOKIE, SHORT_NAV_HREFS, SIMPLE_NAV_HREFS } from '@/lib/view-mode';
 
 describe('view mode', () => {
@@ -35,8 +34,8 @@ describe('view mode', () => {
  */
 describe('simple nav destinations', () => {
   it.each([...SIMPLE_NAV_HREFS, ...SHORT_NAV_HREFS])('%s resolves to a real page', (href) => {
-    const segment = href === '/' ? '' : href;
-    expect(existsSync(join(process.cwd(), 'src/app', segment, 'page.tsx'))).toBe(true);
+    // The app's own page list: it knows a page kept in a folder of its own, such as themes/(list)/page.tsx.
+    expect(appRoutes()).toContain(href);
   });
 
   it('stays small - Simple view is defined by how little it offers', () => {

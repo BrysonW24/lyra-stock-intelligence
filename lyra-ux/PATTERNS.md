@@ -374,9 +374,12 @@ violet, Practice amber, Learn teal. A tile's colour is its group, never a status
   `lineRangeWords`, in a row that is there before the lines are read. A line on its own keeps its own height. `MarketTiles` still draws each line to its own height.
   `ThemeMap`: one block a theme, its area by how many names Lyra scans in it, pale under 1% and
   solid from 1%. `tall` is 288px high, for blocks that open a page: at 120 the smallest cannot be
-  pressed on a 320 phone. A tall map of up to six themes keeps every block wide enough for its name and
+  pressed on a 320 phone. A tall map of up to twelve themes keeps every block wide enough for its name and
   high enough to press, and a bigger one always holds more: where the true sizes do not allow both, they
-  are brought closer together just far enough. Here green and red do mean a rise and a fall, and every piece prints the figure.
+  are brought closer together just far enough. From seven themes the blocks are in rows. A name of two words takes
+  two lines where its block is high enough, and a long word that is wider than its block breaks with a hyphen
+  ("Semicon-ductors"): add a new theme's long word to `LONG_WORD`. `href` opens a page;
+  `onPress` makes the block a button, for a map that chooses what the same page shows. Here green and red do mean a rise and a fall, and every piece prints the figure.
 - The parts of the chart sheet (kit-charts-lyra-draw-1-v3.html, the founder's yes, 25 Dec 2026). The seven charts
   on it are not kit pieces yet: each comes with the screen that uses it.
   `PixelChart` (`src/components/ScreenKitPixels.tsx`): the frame for a chart with words or dots among its marks. It
@@ -414,8 +417,11 @@ violet, Practice amber, Learn teal. A tile's colour is its group, never a status
   `PinKeys` under the chart names the shapes it shows. With `onPin` a mark is a 44px button named
   by its words and the open one shows them above it; the caller keeps which is open and thins marks
   that would sit closer than 44px. The open words are held to the room the plot has on that side,
-  so a long line wraps inside the card at 320 wide. `HoldingTiles`: a small chart a holding, two
-  across, its line in the colour that holding keeps everywhere (`Spark slot`), with its return,
+  so a long line wraps inside the card at 320 wide. `withRoom` (`src/lib/line-marks.ts`) does the thinning, first in
+  the list wins, and the card says how many have no mark. The Trade log marks its trades the same way
+  (`trades/trade-lines.ts`). In its rows a line runs from the trade's day to the latest close, for a share bought and
+  still in the log: a sold or undone trade has none, and no room is kept for one. `HoldingTiles`: a small chart a holding, two
+  across, its line in the colour that holding keeps everywhere (`Spark slot`; without one, green or red by its own direction), with its return,
   price and today's move; a symbol given twice gets two tiles. `SeriesTiles` (`ScreenKitSeriesTiles.tsx`)
   is the same tile for a thing with no logo, in two shapes. A price, as explore-commodities-v3.html draws
   gold and crude oil: the name with the change over the line beside it, the line, then the price with the
@@ -424,10 +430,17 @@ violet, Practice amber, Learn teal. A tile's colour is its group, never a status
   `Spark`) on its own scale, then a few quiet words; one that was not read has no line and is not a link.
   `picked` marks the tile whose chart shows beside the list, as a link or as a button: blue from 1280, and
   `aria-current` for a screen reader, so the page passes it only where the chart really is beside the list.
-  `onOpen` makes the tile a button that opens its chart in place. Build no second tile.
+  `onOpen` makes the tile a button that opens its chart in place. A theme, as explore-themes-v3.html draws one, is a
+  figure tile with an `icon`, a `figureTone` where the figure is itself a move, and a `noteSlot`: a dot before the
+  last words in a colour a `ChartKeys` over the tiles names. `reading` holds the room of a figure and a line that are
+  still being read. Build no second tile.
   `DatesLine`: dates along one line, a
   dot each in its holding's colour, months under it; it shows WHEN only, so `ChartKeys` under it
-  says which, what day and how much; two dates on one spot stack, the later one a dot up.
+  says which, what day and how much; two dates on one spot stack, the later one a dot up. A dot can be
+  `positive`, `negative` or `rest` instead, for what rose or fell since its date or has no price. With `none` the
+  empty line stays, where none is the answer. A row ties itself to its dot with `slot` on a reason or a `Tag`,
+  or with `slot` on `TickerRow` or `PlainRow`, which starts the second line with it ("Earnings · Adobe"). A reason or a
+  `Tag` takes an `icon` there instead, for a thing known by one elsewhere: a theme's, from `themes/theme-icons.ts`.
   `CheckDots`: a dot a check, filled for a pass and hollow for one that did not, never red, and
   nothing at all for a count that is not a number. The money map is `ThemeMap` with a
   block a holding and `weight` the money held. A mark can carry a `number` in place of a kind

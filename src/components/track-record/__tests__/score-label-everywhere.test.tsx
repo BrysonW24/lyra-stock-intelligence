@@ -190,7 +190,7 @@ const LABELLED: Record<string, (() => ReactElement) | Shown> = {
   'src/components/comparison/ComparisonLab.tsx': {
     before: () => holds('AAA', 'BBB'),
     draw: () => <ComparisonLab data={{ ...demoDashboardData, signals: SIGNALS }} />,
-    open: () => void screen.getAllByText('Higher score'),
+    open: () => void fireEvent.click(screen.getByRole('button', { name: 'Scores and signals' })),
   },
   'src/components/market-story/MarketStoryCard.tsx': {
     draw: () => <MarketStoryCard full />,
@@ -215,7 +215,7 @@ const LABELLED: Record<string, (() => ReactElement) | Shown> = {
     draw: () => (
       <LiveWire items={[{ id: 's-AAA', kind: 'signal', tone: 'pos', ticker: 'AAA', text: 'AAA moved to Strong', time: '2026-12-13T10:00:00Z', source: 'Signal engine', change: 27, status: 'improving', read: { score: 91, was: 64, basis: 'daily', status: 'strong_setup', wasStatus: 'watchlist_setup' } }]} />
     ),
-    open: () => fireEvent.click(screen.getByRole('button', { name: /AAA moved to Strong/ })),
+    open: () => fireEvent.click(screen.getByRole('button', { name: /AAA Moved to Strong/ })),
   },
   'src/components/education/PracticeView.tsx': {
     draw: () => <PracticeView solo={false} read={{ state: 'ready', charts: [], setups: [{ symbol: 'AAA', company: 'AAA Inc', signalTime: '2026-07-14T15:00:00.000Z', score: 81, before: { closes: Array.from({ length: 60 }, (_, i) => 160 - i), from: '2026-07-12T04:00:00.000Z', to: '2026-07-14T15:00:00.000Z' }, returns: { d1: 0.4, d5: -1.2, d20: 6.2 }, after: null }] }} />,
@@ -234,7 +234,7 @@ const LABELLED: Record<string, (() => ReactElement) | Shown> = {
   'src/components/trades/TradeJournal.tsx': {
     draw: () => <TradeJournal trades={[{ id: 'trade-1', symbol: 'AAA', created_at: '2026-12-13T01:00:00Z' }]} />,
     answers: { '/api/trades/reasons': { ok: true, account: true, owner: 'reader-1', reasons: [{ tradeLogId: 'trade-1', reason: 'It set up again.', engineScore: 64, engineStatus: 'watchlist_setup', createdAt: '2026-12-13T01:05:00Z' }] } },
-    open: async () => void (await screen.findByText('It set up again.')),
+    open: async () => void (await screen.findByDisplayValue('It set up again.')),
   },
 };
 
@@ -502,7 +502,7 @@ describe('one line for a page, never one for each row', () => {
     const reason = (tradeLogId: string) => ({ tradeLogId, reason: `Why ${tradeLogId}.`, engineScore: 64, engineStatus: 'watchlist_setup', createdAt: '2026-12-13T01:05:00Z' });
     verdict('too_early', { '/api/trades/reasons': { ok: true, account: true, owner: 'reader-1', reasons: [reason('t1'), reason('t2')] } });
     render(<TradeJournal trades={[{ id: 't1', symbol: 'AAA', created_at: '2026-12-13T01:00:00Z' }, { id: 't2', symbol: 'BBB', created_at: '2026-12-13T01:00:00Z' }]} />);
-    await screen.findByText('Why t2.');
+    await screen.findByDisplayValue('Why t2.');
     expect(labels(document.body).length).toBe(1);
   });
 });

@@ -42,7 +42,7 @@ Shipped code:
   - paper-bot readiness tagging
 - `src/app/api/small-caps/research/route.ts`
   - returns the backend research contract for the mobile app
-- `src/app/small-caps/page.tsx`
+- `src/app/small-caps/(list)/page.tsx`
   - renders the backend queue before the existing discovery buckets
 - `supabase/migrations/025_small_cap_research_backend.sql`
   - `small_cap_source_events`

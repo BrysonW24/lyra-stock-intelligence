@@ -489,6 +489,7 @@
         "src/lib/solo-prices-reading.ts",
         "src/lib/bar-basis.ts",
         "src/lib/portfolio-lines.ts",
+        "src/lib/comparison-lines.ts",
         "src/lib/steps.ts",
         "src/lib/day-steps.ts"
       ],
@@ -581,6 +582,7 @@
       "section": "Data API routes",
       "paths": [
         "src/lib/latest-day-anywhere.ts",
+        "src/app/api/company-about/",
         "src/app/api/portfolio/",
         "src/app/api/trades/",
         "src/app/api/trading/",

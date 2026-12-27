@@ -3,6 +3,9 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+// No daily close can be read here, so a listing is a row. With closes: new-listings-v3-pictures.test.tsx.
+vi.mock('@/components/ipos/useListingRuns', () => ({ useListingRuns: () => ({ status: 'failed', runs: {} }) }));
+
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }), usePathname: () => '/ipos' }));
 
 import { IpoExplorer } from '@/components/ipos/IpoExplorer';
@@ -61,7 +64,7 @@ describe('/ipos as explore-ipos.html draws it', () => {
   it('says in the Sort sheet that returns are not tracked when none is held', () => {
     render(<IpoExplorer ipos={ipos.map((ipo) => ({ ...ipo, returnSinceIpoPct: undefined }))} source="live" updatedAt="2026-12-09T00:00:00Z" />);
     fireEvent.click(screen.getByRole('button', { name: 'Sort' }));
-    expect(screen.getByRole('dialog').textContent).toContain('Returns since listing are not tracked yet, so there is no return to sort by.');
+    expect(screen.getByRole('dialog').textContent).toContain('The daily closes could not be read just now, so there is no return to sort by.');
   });
 
   it('keeps listings the calendar never confirmed behind one row that opens', () => {

@@ -57,8 +57,11 @@ interface Input {
 
 const day = (value: string) => value.slice(0, 10);
 
+/** The days a line covers, oldest first, and its figure on each. */
+export type MarkedLine = Input['line'];
+
 /** The line's last day on or before this one, as the line itself starts a purchase made on a day nothing traded. */
-function placeOf(when: string, { dates, own }: Input['line']): number | null {
+export function placeOf(when: string, { dates, own }: MarkedLine): number | null {
   if (when > dates[dates.length - 1]!) return null;
   let place = 0;
   while (place + 1 < dates.length && dates[place + 1]! <= when) place++;
@@ -69,11 +72,20 @@ function placeOf(when: string, { dates, own }: Input['line']): number | null {
  * A purchase's place. A first purchase dated on a day nothing traded is before the line's first figure, which it is the
  * reason for, so it sits on that figure.
  */
-function placeOfBuy(when: string, line: Input['line']): number | null {
+export function placeOfBuy(when: string, line: MarkedLine): number | null {
   const place = placeOf(when, line);
   if (place !== null) return place;
   const next = line.dates.findIndex((date, at) => date >= when && Number.isFinite(line.own[at] ?? Number.NaN));
   return next >= 0 && (Date.parse(line.dates[next]!) - Date.parse(when)) / 86_400_000 <= WEEKEND_DAYS ? next : null;
+}
+
+/** The marks a finger can tell apart, of those given: the first in the list wins where two are too close. */
+export function withRoom<T extends { at: number }>(marks: T[], days: number): T[] {
+  const drawn: T[] = [];
+  for (const mark of marks) {
+    if (drawn.every((other) => Math.abs(mark.at - other.at) / (days - 1) >= TOO_CLOSE)) drawn.push(mark);
+  }
+  return drawn;
 }
 
 /** One mark for a stock on a day, however many purchases of it are saved for that day. */
@@ -174,14 +186,10 @@ export function onYourLine({ holdings, sales, actions, line }: Input): OnYourLin
     .filter((event) => event.day >= line.dates[0]!)
     .sort((a, b) => b.day.localeCompare(a.day) || ORDER[a.kind] - ORDER[b.kind] || a.symbol.localeCompare(b.symbol));
 
-  const drawn: LineEvent[] = [];
-  const away = (a: LineEvent, b: LineEvent) => Math.abs(a.at! - b.at!) / (line.dates.length - 1);
-  const placed = events.filter((event) => event.at !== null);
-  for (const event of [...placed.filter(({ kind }) => kind !== 'dividend'), ...placed.filter(({ kind }) => kind === 'dividend')]) {
-    if (drawn.every((other) => away(event, other) >= TOO_CLOSE)) drawn.push(event);
-  }
+  const placed = events.filter((event): event is LineEvent & { at: number } => event.at !== null);
+  const drawn = withRoom([...placed.filter(({ kind }) => kind !== 'dividend'), ...placed.filter(({ kind }) => kind === 'dividend')], line.dates.length);
   // In date order, so the keyboard walks the line from left to right.
-  const pins = drawn.sort((a, b) => a.at! - b.at!).map(({ kind, at, pin }): ChartPin => ({ kind, at: at!, ...pin }));
+  const pins = drawn.sort((a, b) => a.at - b.at).map(({ kind, at, pin }): ChartPin => ({ kind, at, ...pin }));
 
   const dated = new Set(holdings.filter((holding) => holding.purchaseDate).map((holding) => holding.symbol));
   const undated = [...new Set(holdings.filter((holding) => !holding.purchaseDate).map(({ symbol }) => (dated.has(symbol) ? `part of ${symbol}` : symbol)))];

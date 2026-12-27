@@ -1,0 +1,10 @@
+{
+  "title": "Well-known investors: each quarter as a bar, and what the names do today",
+  "highlights": [
+    "Each manager has a small bar: green for names bought or added, red for names trimmed or sold.",
+    "An opened manager shows its moves as bars, then each name with its last close, that day's move and a 30-day line.",
+    "A name several managers hold has a dot for each manager, beside its price.",
+    "On a laptop a manager opens beside the list."
+  ],
+  "bump": "minor"
+}

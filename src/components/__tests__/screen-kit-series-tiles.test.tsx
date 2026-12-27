@@ -5,6 +5,7 @@
  * tile (explore-economy-v3.html): the name, the figure, a grey line on its own scale, then a few quiet words.
  */
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { Zap } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SeriesTiles, type SeriesTile } from '@/components/ScreenKitSeriesTiles';
@@ -157,5 +158,26 @@ describe('SeriesTiles', () => {
   it('draws nothing for no tiles', () => {
     const { container } = render(<SeriesTiles label="Example materials" tiles={[]} />);
     expect(container.innerHTML).toBe('');
+  });
+
+  it('draws a theme: its icon before the name, its move toned as the figure, and a dot before its last words', () => {
+    render(<SeriesTiles label="Example materials" tiles={[{ name: 'Example theme', icon: Zap, figure: '-1.4%', figureTone: 'down', values: [0, -2, -1], note: '14 companies', noteSlot: 6 }, { name: 'Example rate', figure: '4.85%', note: 'Held, 9 Dec' }]} />);
+    const [theme, rate] = items();
+    // The icon says nothing to a screen reader, and makes way for the name on the narrowest phone.
+    const icon = theme!.querySelector('svg')!;
+    expect(icon.getAttribute('aria-hidden')).toBe('true');
+    expect(icon.getAttribute('class')).toContain('max-[359px]:hidden');
+    expect(theme!.querySelector('[data-tile-figure]')!.className).toContain('text-negative-soft');
+    expect(theme!.querySelector('[data-series-dot]')!.className).toContain('bg-series-7');
+    expect(theme!.textContent).toBe('Example theme-1.4%14 companies');
+    // A figure with no direction stays in ink, and words with no key have no dot.
+    expect(rate!.querySelector('[data-tile-figure]')!.className).toContain('text-ink');
+    expect(rate!.querySelector('[data-series-dot]')).toBeNull();
+  });
+
+  it('holds the room of a figure and a line still being read, while the tile can be read and pressed', () => {
+    render(<SeriesTiles label="Example materials" tiles={[{ name: 'Example theme', reading: true, note: '14 companies', href: '/visual-library' }]} />);
+    expect(items()[0]!.querySelectorAll('[data-skeleton]')).toHaveLength(2);
+    expect(within(items()[0]!).getByRole('link').textContent).toBe('Example theme14 companies');
   });
 });
