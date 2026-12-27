@@ -314,6 +314,7 @@ function TileDetail({ indicator: i, indicators, question, ask, today, open }: {
   const pair = pairOf(i, indicators);
   const companion = pair ? undefined : companionOf(i, indicators);
   const gone = pair ? undefined : companionMissing(i, indicators);
+  const missingSource = i.id === 'realWages' && !next ? ` · ${i.agency} data` : null;
   return (
     <>
       {kept.length ? <Notice headline={kept[0]} lines={kept.slice(1)} /> : null}
@@ -328,7 +329,7 @@ function TileDetail({ indicator: i, indicators, question, ask, today, open }: {
           <span className="text-body font-semibold text-ink">Not read</span>
           <span className="text-xs text-ink-3">
             {unavailableReason(i, today)}
-            {i.id === 'realWages' && !next ? ` · ${i.agency} data` : null}
+            {missingSource}
           </span>
         </div>
       )}
