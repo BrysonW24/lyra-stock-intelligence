@@ -111,7 +111,7 @@ export function StoredCharts({ series, more, after }: { series: ChartedSeries[];
         </>
       )}
       {after}
-      <SourceLine words="Closes: Lyra's own record of each session" />
+      <SourceLine words="Closes: Yahoo Finance, recorded by Lyra" />
     </div>
   );
 }

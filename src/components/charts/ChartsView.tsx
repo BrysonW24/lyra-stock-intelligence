@@ -27,6 +27,7 @@ import {
 import { useSoloQuotes } from '@/lib/use-solo-quotes';
 import { useSplitHistory } from '@/lib/use-split-history';
 import { howItWorks } from '@/lib/how-it-works-links';
+import { heldPriceWords, heldSessions, scoreDayWords } from '@/lib/mark-price';
 import { lastCloseWords, priceSources, sharedCloseDay } from '@/lib/price-as-of';
 import { bookOf, uniqueNames } from '@/lib/portfolio-totals';
 import { readBasis, sinceRead } from '@/components/tickers/ScanDeltaPanel';
@@ -176,11 +177,19 @@ export function ChartsView({ data, economy, stored }: { data: DashboardData; eco
     </div>
   );
   // One close behind every price is named, as Portfolio's source line names it.
-  const from = priceSources(activeData.portfolio.filter((h) => Number.isFinite(h.currentPrice)));
-  const closeDay = sharedCloseDay(activeData.portfolio.filter((h) => Number.isFinite(h.currentPrice)).map((h) => ({ stamp: h.priceAsOf, symbol: h.symbol, sessionDate: h.priceSessionDate, priceDay: h.priceBarDay, priceFinal: h.priceFinal })));
+  const pricedHere = activeData.portfolio.filter((h) => Number.isFinite(h.currentPrice));
+  const from = priceSources(pricedHere);
+  // Prices from different closes name each exchange's own, as Portfolio does. Null when none came with a day.
+  const eachDay = heldSessions(pricedHere).some((session) => session.day) ? heldPriceWords(pricedHere, undefined, 'Prices') : null;
+  const closeDay = sharedCloseDay(pricedHere.map((h) => ({ stamp: h.priceAsOf, symbol: h.symbol, sessionDate: h.priceSessionDate, priceDay: h.priceBarDay, priceFinal: h.priceFinal })));
 
   // With no holdings the page draws watched names' scores, so the close those count to is the day to name.
   const scoredDay = sharedCloseDay(watchSignals.map((s) => ({ symbol: s.symbol, stamp: s.lastUpdated, priceDay: s.scoredDay ?? s.priceDay, priceFinal: s.scoredDay ? true : s.priceFinal })));
+
+  // The scores drawn under the book can count to an earlier close than its prices, so they name their own.
+  const scoresHere = [...holdingSignals, ...watchSignals].filter((s) => !s.sample && isKnown(s.score));
+  const scoredTo = scoresHere.length > 0 ? ` ${scoreDayWords(scoresHere) ?? 'Scores: Lyra, not every close was recorded'}.` : '';
+  const priceWords = closeDay ? `${lastCloseWords(closeDay, from)}. Gain is before tax.` : eachDay ? `${eachDay}. Gain is before tax.` : from ? `Gain is before tax, on prices from ${from}.` : 'Gain is before tax.';
 
   const portfolio = (
     <div className="space-y-[12px]">
@@ -238,7 +247,7 @@ export function ChartsView({ data, economy, stored }: { data: DashboardData; eco
       {/* The demo tour's book is marked as an example at its top. */}
       {data.mode !== 'demo' && (noBook
         ? watchSignals.length > 0 ? <SourceLine source={watchSignals.some((s) => s.sample) ? undefined : `Scores: Lyra, on Yahoo Finance prices${scoredDay ? ` to the ${scoredDay} close` : ''}`} /> : <SourceLine words="Nothing is drawn here until it is real data" />
-        : <SourceLine words={closeDay ? `${lastCloseWords(closeDay, from)}. Gain is before tax.` : from ? `Gain is before tax, on prices from ${from}.` : 'Gain is before tax.'} href={howItWorks('watchlistPortfolio')} />)}
+        : <SourceLine words={`${priceWords}${scoredTo}`} href={howItWorks('watchlistPortfolio')} />)}
     </div>
   );
 
