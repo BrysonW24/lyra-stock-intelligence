@@ -581,8 +581,15 @@ filings and 13F positions, new listings, coming up). It reads the same stored in
 `read-sources.ts`. The market part is the same for everyone and is kept for ten minutes; the reader's own
 names, the day's setups and the names under US$5 are read for each signed-in visit and never cached.
 
+The morning also closes its own loop (`last-three.ts`): the setups it names are kept in the same `editionKeys`, and a
+later morning reads them back and says how the last three did, with the day they were shown: from the first US close
+after that message to the latest, beside the S&P 500 when all of them cover the same days. The morning after has one
+close and nothing to measure, so it is told from the second morning on, once for each new close. A share with no price
+keeps its row and says so, because one that stopped trading would otherwise go missing. A muted one, or one in a muted
+theme, gives its place to the next one named.
+
 What closes it: the event's `editionKeys` are read back for seven days, so a later read does not repeat an
-article, filing, listing or event. The message history shows the read. A read that fails keeps its claim, so
+article, filing or event. The message history shows the read. A read that fails keeps its claim, so
 nothing is sent twice, and the delivery row's `error_message` says why. Open: the company moves in small and
 large caps, new government contracts and last week's theme places have a place in the message
 (`src/lib/circle/pulse-inputs.ts`) and no source wired to it yet, so those lines are left out.
