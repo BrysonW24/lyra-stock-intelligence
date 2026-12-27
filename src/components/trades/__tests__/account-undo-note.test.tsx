@@ -29,8 +29,9 @@ function account(note: string | null) {
 
 async function undo() {
   render(<TradeLogView />);
-  fireEvent.click(await screen.findByRole('button', { name: 'Undo' }));
+  fireEvent.click(await screen.findByRole('button', { name: /^BUY AMD/ }));
   fireEvent.click(screen.getByRole('button', { name: 'Undo trade' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
   return screen.findByText(/Trade undone for AMD/);
 }
 

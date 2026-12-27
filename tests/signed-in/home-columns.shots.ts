@@ -39,6 +39,9 @@ test('Home at 1280 ends its two columns near each other, each in the phone order
   await expect(right).toBeVisible();
   // New this week arrives after the page: measured once it has its words.
   await expect(right.locator('[data-widget="new-this-week"]')).toContainText('New this week');
+  // Markets keeps room for its tiles while it reads, and is shorter when there is nothing to show, as on this made-up site.
+  // So this measures no reader with market figures yet: theirs is taller.
+  await expect(page.locator('[data-widget="world"] [aria-busy="true"]')).toHaveCount(0);
 
   await allSent(page);
   const read = () =>
@@ -57,7 +60,8 @@ test('Home at 1280 ends its two columns near each other, each in the phone order
     expect(side.ids).toEqual(PHONE.filter((id) => side.ids.includes(id)));
   }
   expect(first.left.ids).toContain('telegram');
-  // About 305px tall whatever it says, and what brings the left column down to the right one for a reader who owns something.
+  // As tall as the names it holds, 177px with one and 305px with five. It brings the left column down to the right one for a
+  // reader who owns something.
   expect(first.left.ids).toContain('moved');
   // Near each other: the blank beside the longer column is less than the smallest move could close, a short card's
   // height. It was about 650px.

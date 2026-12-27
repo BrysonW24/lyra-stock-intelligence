@@ -59,14 +59,30 @@ function normaliseWatchItem(input: unknown): LocalWatchItem | null {
   };
 }
 
-/** Add or replace a single item by symbol (used by the watch-rule form, chat, and quick actions). */
+/** A level given now is dated now, even when the number matches the old one. */
+const datedNow = (item: LocalWatchItem): LocalWatchItem =>
+  item.targetBuyPrice === undefined ? item : { ...item, levelSetAt: new Date().toISOString() };
+
+const put = (item: LocalWatchItem): boolean =>
+  saveLocalWatchlist([...loadLocalWatchlist().filter((w) => w.symbol !== item.symbol), item]);
+
+/**
+ * Add a name (used by the watch-rule form, chat, and quick actions). One already on the list keeps whatever this
+ * add leaves out, so adding it again never loses its level, score or note. To clear one, use editLocalWatchItem.
+ */
 export function addLocalWatchItem(item: LocalWatchItem): boolean {
   const cleaned = normaliseWatchItem(item);
   if (!cleaned) return false;
-  const rest = loadLocalWatchlist().filter((w) => w.symbol !== cleaned.symbol);
-  // Adding a rule is setting its level, even when the number matches the old one.
-  const stamped = cleaned.targetBuyPrice === undefined ? cleaned : { ...cleaned, levelSetAt: new Date().toISOString() };
-  return saveLocalWatchlist([...rest, stamped]);
+  const saved = loadLocalWatchlist().find((w) => w.symbol === cleaned.symbol);
+  // The name alone, already watched: nothing changes, its place in the list included.
+  if (saved && Object.keys(cleaned).length === 1) return true;
+  return put({ ...saved, ...datedNow(cleaned) });
+}
+
+/** Save an edited item as it is given: a level, score or note left out is cleared, as an emptied box means. */
+export function editLocalWatchItem(item: LocalWatchItem): boolean {
+  const cleaned = normaliseWatchItem(item);
+  return cleaned !== null && put(datedNow(cleaned));
 }
 
 /** Remove a single item by symbol (local undo path). */

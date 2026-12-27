@@ -242,7 +242,8 @@ describe('a picture-first lesson', () => {
     const theme = href.match(/^\/themes\/([^/]+)$/)?.[1];
     if (theme) expect(getTheme(theme)?.slug, href).toBe(theme);
     const path = href.replace(/^\/tickers\/[^/]+/, '/tickers/[symbol]').replace(/^\/themes\/[^/]+/, '/themes/[slug]');
-    expect(existsSync(join(process.cwd(), 'src/app', path, 'page.tsx')), href).toBe(true);
+    // A list with a loading frame of its own keeps its page in (list), a folder that is not part of the address.
+    expect(['page.tsx', '(list)/page.tsx'].some((page) => existsSync(join(process.cwd(), 'src/app', path, page))), href).toBe(true);
   });
 });
 

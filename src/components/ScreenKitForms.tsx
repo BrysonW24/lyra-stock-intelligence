@@ -2,13 +2,15 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Check, ChevronDown, ChevronLeft, ChevronRight, Upload, X, type LucideIcon } from 'lucide-react';
+import { Calendar, Check, ChevronDown, ChevronLeft, ChevronRight, Upload, X, type LucideIcon } from 'lucide-react';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type InputHTMLAttributes, type ReactNode, type Ref, type TextareaHTMLAttributes } from 'react';
 import { Action, ICON, IconTile, Notice, SampleTag, ScoreChip, Tag, TextAction, kitChipClass, kitChipOnClass, kitLabelClass, type TileGroup } from '@/components/ScreenKit';
 import { loadsAhead } from '@/components/kitLink';
 import { LogoTile } from '@/components/LogoTile';
 import { useModalDialog } from '@/components/useModalDialog';
 import type { AiCompany } from '@/lib/ai/companies';
+import { groupTyped } from '@/lib/format';
+import { writtenDay } from '@/lib/local-day';
 import type { LogoBroker } from '@/lib/ticker-logos';
 import { Toggle } from '@/components/Toggle';
 
@@ -22,7 +24,8 @@ import { Toggle } from '@/components/Toggle';
  * other placeholders stay small). 48px tall (sign in, setup), or 44px compact (Watchlist, alerts). Focus is a
  * 1.5px blue border in a 4px blue-tint ring; an error keeps a 1.5px red border.
  */
-const FIELD = 'min-w-0 w-full rounded-control bg-panel px-[12px] text-body text-ink outline-none transition placeholder:text-body focus:ring-4 focus:ring-blue-tint';
+const FIELD_BOX = 'min-w-0 w-full rounded-control bg-panel px-[12px] text-body outline-none transition placeholder:text-body focus:ring-4 focus:ring-blue-tint';
+const FIELD = `${FIELD_BOX} text-ink`;
 const FIELD_TALL = 'h-[48px]';
 /** The Watchlist and alerts renders' .field: a 44px box, what is typed in semibold, the example not. */
 const FIELD_COMPACT = 'max-[375px]:px-2 h-11 font-semibold placeholder:font-normal';
@@ -265,6 +268,16 @@ function useKeepsTyped<Box extends HTMLInputElement | HTMLTextAreaElement>(value
   return box;
 }
 
+/** Groups a money box's thousands. The box is written to here, so React finds nothing to change and the caret stays put. */
+function groupInBox(box: HTMLInputElement, before: string, forward: boolean): string {
+  const { text, caret } = groupTyped(before, box.value, box.selectionStart ?? box.value.length, forward);
+  if (text !== box.value) {
+    box.value = text;
+    box.setSelectionRange(caret, caret);
+  }
+  return text;
+}
+
 /** One line of typed input, with its label above and at most one hint or one error below. For more than a line, `TextArea`. */
 export function TextField({
   label,
@@ -274,6 +287,7 @@ export function TextField({
   error,
   type = 'text',
   inputMode,
+  money = false,
   placeholder,
   input,
   suffix,
@@ -290,6 +304,8 @@ export function TextField({
   error?: ReactNode;
   type?: 'text' | 'email' | 'number' | 'search' | 'password';
   inputMode?: 'text' | 'decimal' | 'numeric' | 'email';
+  /** An amount of money: its thousands are grouped as it is typed, so what `onChange` hears has commas in it. */
+  money?: boolean;
   placeholder?: string;
   /** Anything else the box needs: name, autoComplete, pattern, and what a suggestion list needs. */
   input?: Pick<
@@ -322,7 +338,7 @@ export function TextField({
   below?: ReactNode;
 }) {
   const id = useId();
-  const box = useKeepsTyped<HTMLInputElement>(value, onChange);
+  const box = useKeepsTyped<HTMLInputElement>(value, money ? (typed) => onChange(groupTyped('', typed, typed.length).text) : onChange);
   return (
     <div className="min-w-0">
       <label htmlFor={id} className={hideLabel ? 'sr-only' : LABEL}>
@@ -339,11 +355,72 @@ export function TextField({
           placeholder={placeholder}
           aria-invalid={error ? true : undefined}
           aria-describedby={noteId(id, error, hint)}
-          onChange={(event) => onChange(event.target.value)}
+          onChange={(event) => onChange(money ? groupInBox(event.target, value, (event.nativeEvent as InputEvent).inputType === 'deleteContentForward') : event.target.value)}
           className={`${FIELD} ${error ? FIELD_ERROR : FIELD_CALM} ${compact ? FIELD_COMPACT : FIELD_TALL} ${suffix ? 'pr-16' : ''}`}
         />
         {suffix ? <span className="absolute right-1 top-0 flex h-full items-center">{suffix}</span> : null}
         {below}
+      </span>
+      <FieldNote id={id} error={error} hint={hint} />
+    </div>
+  );
+}
+
+/** A half-typed day reads as empty, so it would be saved as no day at all. Only the browser can say. */
+const halfTyped = (box: HTMLInputElement) => box.validity.badInput;
+/** Whether a form holds a day that was started and not finished, for its save to stop on. */
+export const hasHalfDay = (form: HTMLFormElement): boolean => [...form.querySelectorAll<HTMLInputElement>('input[type="date"]')].some(halfTyped);
+export const HALF_DAY = 'Choose a whole day, or clear it.';
+
+/** A finger opens the phone's own picker by itself. With a mouse a browser may open its calendar from a small mark only, so a press anywhere on the box does. */
+function openCalendar(box: HTMLInputElement) {
+  if (!window.matchMedia?.('(pointer: fine)').matches) return;
+  try {
+    box.showPicker();
+  } catch {
+    // An older browser: its own mark still opens the calendar, and the day can be typed.
+  }
+}
+
+/**
+ * A day, chosen from the phone's or the laptop's own calendar. It is kept as YYYY-MM-DD and written out ("30 Jun 2034");
+ * the browser's own date words show only while the box is in use. `onLeave` says whether a day was left half typed.
+ */
+export function DayField({ label, value, onChange, onLeave, min, max, error, hint }: {
+  label: ReactNode;
+  value: string;
+  onChange: (value: string) => void;
+  onLeave?: (half: boolean) => void;
+  min?: string;
+  max?: string;
+  hint?: ReactNode;
+  /** What is wrong with this day. It takes the hint's place. */
+  error?: ReactNode;
+}) {
+  const id = useId();
+  const box = useKeepsTyped<HTMLInputElement>(value, onChange);
+  return (
+    <div className="min-w-0">
+      <label htmlFor={id} className={LABEL}>{label}</label>
+      <span className="relative block">
+        <input
+          ref={box}
+          id={id}
+          type="date"
+          value={value}
+          min={min}
+          max={max}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={noteId(id, error, hint)}
+          onChange={(event) => onChange(event.target.value)}
+          onClick={(event) => openCalendar(event.currentTarget)}
+          onBlur={(event) => onLeave?.(halfTyped(event.currentTarget))}
+          className={`peer block appearance-none text-left text-transparent focus:text-ink [&::-webkit-calendar-picker-indicator]:opacity-0 ${FIELD_BOX} ${error ? FIELD_ERROR : FIELD_CALM} ${FIELD_COMPACT}`}
+        />
+        <span aria-hidden className={`pointer-events-none absolute inset-y-0 left-[13px] flex items-center whitespace-nowrap text-body peer-focus:hidden max-[375px]:left-[9px] ${value ? 'font-semibold text-ink' : 'text-ink-3'}`}>
+          {value ? writtenDay(value) : 'Choose a day'}
+        </span>
+        <Calendar aria-hidden size={ICON.small} strokeWidth={ICON.stroke} className="pointer-events-none absolute right-[12px] top-1/2 -translate-y-1/2 text-ink-3 max-[359px]:hidden" />
       </span>
       <FieldNote id={id} error={error} hint={hint} />
     </div>
