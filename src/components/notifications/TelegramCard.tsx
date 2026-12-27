@@ -106,13 +106,16 @@ export function TelegramSignedOutCard({ quiet = false }: { quiet?: boolean }) {
   );
 }
 
-/** Solo (frame 22), where a page offers alerts: they need an account, and Solo has none. The account is made on Lyra itself. */
+/**
+ * Solo (frame 22), where a page offers alerts: they need an account, and Solo has none. The account is made on Lyra
+ * itself. The drawing says Solo keeps everything on the device and sends nothing, which PRIVACY.md says is not so.
+ */
 export function TelegramSoloCard() {
   return (
     <OfferCard
       icon={<TelegramLogo size={36} />}
-      title="Telegram needs an account"
-      line="Solo keeps everything on this device and sends nothing"
+      title="Telegram alerts need an account"
+      line="Solo sends no alerts"
       action={{ label: 'Create a free account', href: `${PROD_ORIGIN}/auth/signup` }}
     />
   );

@@ -98,14 +98,14 @@ export function TelegramSetup({ bot, solo, signedIn = false, framed = false, pre
                 : signedIn ? 'Get your Lyra messages in a private chat.' : 'Get market updates in a private chat without a Lyra account.'}
           </p>
           {!invite && !solo && (signedIn ? <TelegramStatusCard /> : <div className="mt-4"><TelegramSignedOutCard quiet /></div>)}
-          {/* Only on Alerts: the Start path needs no account, so the card would be untrue over it. */}
-          {solo && alerts && <div className="mt-4"><TelegramSoloCard /></div>}
           {!invite && <nav aria-label="Setup type" className="mt-4 flex rounded-control border border-line bg-well p-1">
             {([['basic', 'Start'], ['alerts', 'Alerts'], ['commands', 'Commands']] as const).map(([mode, name]) => (
               <a key={mode} href={`#${mode}`} aria-current={mode === setup.mode ? 'page' : undefined}
                 className={`${tap} min-w-0 flex-1 !px-1 text-center ${mode === setup.mode ? 'bg-panel text-blue-info shadow-sm' : 'text-ink-2'}`}>{name}</a>
             ))}
           </nav>}
+          {/* Only on Alerts, as the Start path needs no account, and under the tabs so a tap on Alerts moves none of them. */}
+          {solo && alerts && <div className="mt-4"><TelegramSoloCard /></div>}
           {commands ? <TelegramCommands bot={bot} /> : <ol className="relative mt-6 before:absolute before:bottom-6 before:left-[13px] before:top-2 before:border-l before:border-line-strong">
             <Step number={1} title="Get Telegram">
               <p>If you already use Telegram, skip to step 2.</p><p>Otherwise, install it, sign in and come back here.</p>

@@ -308,7 +308,7 @@ describe('signed out, Solo and a failed read', () => {
     expect(screen.getByText('Solo shows changes while Lyra is open.')).toBeTruthy();
     expect(screen.queryByText(/come from a Lyra account/)).toBeNull();
     expect(screen.getByRole('link', { name: 'Continue on Lyra' }).getAttribute('href')).toBe('https://lyra.vivacityai.com.au/telegram');
-    expect(screen.queryByRole('region', { name: 'Telegram needs an account' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Telegram alerts need an account' })).toBeNull();
     expect(screen.queryByRole('region', { name: 'Get Lyra on Telegram' })).toBeNull();
     expect(requests).toEqual([]);
   });
@@ -316,8 +316,10 @@ describe('signed out, Solo and a failed read', () => {
   it('says alerts need an account on the Alerts tab in Solo, with the way to make one (frame 22)', () => {
     serve({});
     open({ signedIn: false, solo: true, bot: null, hash: '#alerts' });
-    const card = screen.getByRole('region', { name: 'Telegram needs an account' });
-    expect(within(card).getByText('Solo keeps everything on this device and sends nothing')).toBeTruthy();
+    const card = screen.getByRole('region', { name: 'Telegram alerts need an account' });
+    expect(within(card).getByText('Solo sends no alerts')).toBeTruthy();
+    // Under the tabs, so tapping Alerts does not push them down.
+    expect(screen.getByRole('navigation', { name: 'Setup type' }).compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(within(card).getByRole('link', { name: 'Create a free account' }).getAttribute('href')).toBe('https://lyra.vivacityai.com.au/auth/signup');
     expect(requests).toEqual([]);
   });
