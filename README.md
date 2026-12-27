@@ -325,7 +325,7 @@ BUILD    DATE        FEATURE THEME
 0.1159.1  2026-12-27  Compare names shows each company whole on a small phone
 0.1159.0  2026-12-27  How loud the news on a company is: built, not switched on yet
 0.1158.0  2026-12-27  Ask's answers open with one line and end with their sources
-0.1157.1  2026-12-27  The briefing sign-up shows what you get
+0.1157.1  2026-12-27  The briefing sign-up shows the price of each share you type
 0.1157.0  2026-12-27  A calmer top bar, and a bell for your alerts
 0.1156.0  2026-12-27  How you trade leads with the gap as a picture
 0.1155.0  2026-12-27  Plan a trade leads each name with its price and its last 30 days

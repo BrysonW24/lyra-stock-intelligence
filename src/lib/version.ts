@@ -54,11 +54,9 @@ export const RELEASES: Release[] = [
   {
     version: '0.1157.1',
     date: '2026-12-27',
-    title: 'The briefing sign-up shows what you get',
+    title: 'The briefing sign-up shows the price of each share you type',
     highlights: [
-      'The sign-up page opens on a sample of the evening read, marked as a sample.',
       'Each ticker you type shows its price, the day\'s move and a month as a small line.',
-      'After you join, your first week is drawn as five evenings.',
       'After you open Telegram, the page says it is waiting and keeps the link.',
     ],
   },
@@ -497,6 +495,7 @@ export const RELEASES: Release[] = [
     highlights: [
       'How it makes money now has a Next results row for US companies, with the day in New York and the quarter it covers when that is known.',
       'A day that is only Yahoo Finance\'s estimate says About and says whose estimate it is.',
+      'Lyra first reads these days on Tuesday 29 December, so the row shows from then.',
     ],
   },
   {
