@@ -48,7 +48,7 @@ export function scoreSource(signals: DashboardData['signals']): string | null {
 function pricedAt(row: PricedRow): string {
   const session = heldSession(row);
   const day = session ? formatSessionDay(session.day) : '';
-  const when = !session || !day ? 'on a price whose day is not known' : session.open ? 'with its session open' : `on the ${day} price`;
+  const when = !session || !day ? 'on a price whose day is not known' : `on the ${day} price${session.open ? ' so far' : ''}`;
   return `${when}, from ${priceSources([row])}`;
 }
 

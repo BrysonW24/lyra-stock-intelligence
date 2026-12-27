@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { buildDailyBrief } from '../daily-brief';
 import type { DashboardData } from '@/types/scanner';
 import type { MarketContextSnapshot } from '../market-context';
@@ -421,6 +421,19 @@ describe('buildDailyBrief and where its figures are from', () => {
     const brief = await live();
     expect(line(brief, 'Your book')).toMatch(/^NVDA is strengthening \(\+6\) - .*, on the Fri 18 Dec close\.$/);
     expect(line(brief, 'Watchlist')).toBe('BHP.AX is closest to the level you set - ~3.2% away on the Thu 17 Dec price, from EODHD.');
+  });
+
+  it('calls a price so far while its own exchange is open', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    // Thursday 17 December, 1pm in Sydney: the ASX is open.
+    vi.setSystemTime(new Date('2026-12-17T02:00:00Z'));
+    try {
+      const { demoDashboardData } = await import('../demo-data');
+      const open = { ...demoDashboardData.watchlist[0]!, symbol: 'BHP.AX', triggerState: 'not_ready' as const, distanceToTarget: 3.2, priceBarDay: '2026-12-17', priceFinal: false, priceAsOf: '2026-12-17T01:55:00Z', priceSessionDate: undefined, priceSource: undefined };
+      expect(line(await live({ watchlist: [open] }), 'Watchlist')).toBe('BHP.AX is closest to the level you set - ~3.2% away on the Thu 17 Dec price so far, from Yahoo Finance.');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('says a day is not known, and never guesses one', async () => {
