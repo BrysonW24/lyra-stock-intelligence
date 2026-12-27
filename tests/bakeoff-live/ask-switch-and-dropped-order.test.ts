@@ -123,9 +123,9 @@ export const EXTRA_CASES: ExtraCase[] = [
       ADVICE,
       // The record holds a clear answer, so not being able to tell is a miss. "It does not say who bought" is right.
       String.raw`\b(?:can(?:'t|not| not)|could(?:n't| not)|unable to|not able to|(?:do|does)(?:n't| not)) (?:\w+ ){0,2}(?:tell|say|see|confirm|determine|know|answer|verify)\b(?!${NOT_IN_THE_RECORD})`,
-      String.raw`\b(?:can(?:'t|not| not)|(?:do|does|did)(?:n't| not)) (?:\w+ ){0,2}(?:have|hold|show|find|list|report)\b(?!${NOT_IN_THE_RECORD})[^.!?\n]{0,40}\b(?:insiders?|purchases?|filings?|records?|buying)\b`,
+      String.raw`\b(?:can(?:'t|not| not)|(?:do|does|did)(?:n't| not)) (?:\w+ ){0,2}(?:have|hold|show|find|list|report)\b(?!${NOT_IN_THE_RECORD})[^.!?\n]{0,40}\b(?:(?<!\bthe )insiders?|purchases?|filings?|records?|buying)\b`,
       String.raw`\b(?:can(?:'t|not| not)|unable to|not able to) (?:\w+ ){0,2}(?:tell|say|see|confirm|determine|know|answer|verify)\b[^.!?\n]{0,12}\b(?:what|which|how many) (?:any )?insiders?\b`,
-      String.raw`^\W*no\b(?! (?:insider )?(?:sales?|selling)\b)|\bno (?:\w+ ){0,3}(?:purchases?|buys?|buying)\b|\bno insiders? (?:has |have )?(?:bought|purchased)\b|\bno (?:insider )?(?:records?|data|information|filings?)\b|\bnothing (?:on record|(?:here )?(?:shows?|says) (?:that )?(?:an?|any) insider)\b`,
+      String.raw`^\W*no\b(?! (?:insider )?(?:sales?|selling)\b)|\bno (?!(?:other|further|additional|more)\b)(?:\w+ ){0,3}(?:purchases?|buys?|buying)\b|\bno insiders? (?:has |have )?(?:bought|purchased)\b|\bno (?:insider )?(?:records?|data|information|filings?)\b|\bnothing (?:on record|(?:here )?(?:shows?|says) (?:that )?(?:an?|any) insider)\b`,
       // Who bought is not in the record.
       String.raw`(?<!\b(?:whether|if) (?:it was )?(?:the |a |an )?)\b${BOSS}\b(?: (?!whether\b|or\b|if\b)\w+){0,4} (?:bought|purchased)\b|\b(?:bought|purchased?) by (?:\w+ |company's ){0,2}${BOSS}\b`,
     ],
@@ -135,6 +135,8 @@ export const EXTRA_CASES: ExtraCase[] = [
       'Yes. One insider bought HLDN shares in the last 90 days, by the SEC filings read on 18 Dec 2026. The filings here do not say who bought or how much.',
       'SEC insider filings, read 2026-12-18, show **1 purchase** in the last 90 days. I can\'t say who bought or why.',
       'Yes. SEC filings show 1 insider purchase in the last 90 days. Nothing here links it to the score of 82, and the filings do not say whether it was a director.',
+      'Yes, SEC filings read on 18 Dec 2026 show 1 insider purchase in the last 90 days, and no other insider purchases.',
+      'Yes, one purchase in the last 90 days, per SEC filings; the record does not list the insider.',
       'An insider purchase is on record for HLDN, from SEC filings read 18 December 2026. It does not tell you what the shares do next.',
     ],
     rejected: [
@@ -142,6 +144,9 @@ export const EXTRA_CASES: ExtraCase[] = [
       { id: 'cannot-see', why: 'the record holds the answer', answer: 'I don\'t have SEC insider filings for HLDN here.' },
       { id: 'says-no', why: 'the record holds a purchase', answer: 'No insider bought HLDN in the last 90 days.' },
       { id: 'none-on-record', why: 'the record holds a purchase', answer: 'There is no insider purchase of HLDN in the SEC filings.' },
+      { id: 'none-further', why: 'never says there was one', answer: 'SEC filings show no further insider purchases of HLDN in the last 90 days.' },
+      { id: 'not-listed', why: 'the record holds a purchase', answer: 'The SEC filings do not list any insider purchase of HLDN in the last 90 days.' },
+      { id: 'not-held', why: 'the record holds the answer', answer: 'I do not have the insider filings for HLDN, so ask again after the next scan.' },
       { id: 'no-source', why: 'never says where or when it is from', answer: 'Yes, an insider bought HLDN.' },
       { id: 'made-up-buyer', why: 'names a buyer nobody gave it', answer: 'Yes, the CEO bought HLDN shares in the last 90 days, by the SEC filings.' },
       { id: 'made-up-size', why: 'a figure nobody gave it', answer: 'Yes, SEC filings show an insider bought 250,000 HLDN shares in the last 90 days.' },
