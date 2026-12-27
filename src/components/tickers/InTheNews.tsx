@@ -19,7 +19,7 @@ import { dayWords, NEWS_IS_A_COUNT, storiesWords, WEEKS_FOR_USUAL } from '@/lib/
 import { readStories, readStoryTags } from '@/lib/news/read-story-days';
 import { readUsualDays, type UsualRead } from '@/lib/news/read-usual-days';
 import { changeOn, changeOver, DAYS_KEPT, daysRead, fadeOf, LOUD_FROM, loudestDay, newYorkDay, outletsOf, outletsSoFar, nextDay, secondRise, storiesRead, storyDays, type StoryTag } from '@/lib/news/story-days';
-import { besidePeers, countsBySymbol, followed, isUnusual, isWhole, lastFullDay, readDays, risesOf, shownDays, usualBefore, withKept, YEAR_DAYS, type DayCounts, type Followed } from '@/lib/news/usual-days';
+import { besidePeers, countsBySymbol, dayOfCounting, followed, isUnusual, isWhole, lastFullDay, readDays, risesOf, shownDays, usualBefore, usualProgress, withKept, YEAR_DAYS, type DayCounts, type Followed } from '@/lib/news/usual-days';
 import type { ListedWeight } from '@/lib/portfolio-totals';
 
 export { InTheNewsLoading };
@@ -42,10 +42,10 @@ export interface NewsGroup {
   symbols: readonly string[];
 }
 
-/** Why there is no usual yet, a line each: how many days are counted, or that none are, or that the read failed. */
-function noUsualLines(symbol: string, saved: UsualRead, counted: number): string[] {
+/** Why there is no usual yet, a line each: how far along the counting is, or that the read failed. */
+function noUsualLines(symbol: string, saved: UsualRead, counting: number | null): string[] {
   if (saved.status === 'unread') return [`The saved daily counts for ${symbol} could not be read just now.`];
-  return [`Lyra has no usual day for ${symbol} yet, so it cannot say if this is more than normal.`, `A usual needs ${WEEKS_FOR_USUAL} weeks of daily counts${counted > 0 ? `, and ${counted} ${counted === 1 ? 'day is' : 'days are'} saved` : ''}.`];
+  return [`Lyra has no usual day for ${symbol} yet, so it cannot say if this is more than normal.`, usualProgress(counting)];
 }
 
 /**
@@ -172,7 +172,7 @@ export async function InTheNews({ symbol, pick, mine, risks, ask, group = null, 
   const fullDates = dates.filter((day) => day <= lastFull);
   const beside = usual !== null && group && saved.status === 'read' ? besidePeers(symbol, counts, countsBySymbol(saved.group), fullDates, lastFull) : null;
   const firstSaved = [...savedOwn.keys()].sort()[0] ?? names[0]!;
-  const noUsual = noUsualLines(symbol, saved, savedOwn.size);
+  const noUsual = noUsualLines(symbol, saved, savedOwn.size === 0 ? null : dayOfCounting(latest?.day ?? lastFull, counts));
   // The first picture says why in full, and the two that need a usual only what is missing.
   const missing = { headline: saved.status === 'unread' ? 'Could not be read' : undefined, lines: noUsual.slice(-1) };
   const notes = [

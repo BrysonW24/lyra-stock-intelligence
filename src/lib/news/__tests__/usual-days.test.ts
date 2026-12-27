@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { isQuiet, nextDay, type StoryDay } from '../story-days';
 import {
-  besidePeers, besideWords, countsBySymbol, DAYS_FOR_USUAL, followed, isUnusual, isWhole, lastFullDay, moveOf, risesOf, shownDays, timesUsual, usualBefore, usualFigure, withKept,
+  besidePeers, besideWords, countsBySymbol, dayOfCounting, followed, isUnusual, isWhole, lastFullDay, moveOf, risesOf, shownDays, timesUsual, USUAL_FROM_DAY, usualBefore, usualFigure, usualProgress, withKept,
   type Beside, type DayCounts, type NameWeek, type SavedDay,
 } from '../usual-days';
 
@@ -28,12 +28,17 @@ describe('a usual day', () => {
     expect(usualBefore(LAST, new Map([...saved(90), ...[...saved(200, {}, 80)].slice(95)]))).toBe(3);
   });
 
-  it('is not known until about 12 weeks are counted, and a day not read is never taken for a quiet one', () => {
-    expect(usualBefore(LAST, saved(70))).toBeNull();
-    const trading = [...saved(90)].filter(([day]) => !isQuiet(day) && day < LAST);
-    expect(usualBefore(LAST, new Map(trading.slice(0, DAYS_FOR_USUAL)))).toBe(3);
-    expect(usualBefore(LAST, new Map(trading.slice(0, DAYS_FOR_USUAL - 1)))).toBeNull();
-    expect(usualBefore(LAST, new Map())).toBeNull();
+  it('shows from day 84 of counting, 12 weeks, and says how far along a company is until then', () => {
+    expect(USUAL_FROM_DAY).toBe(84);
+    expect([usualBefore(LAST, saved(83)), usualBefore(LAST, saved(84)), usualBefore(LAST, new Map())]).toEqual([null, 3, null]);
+    expect([dayOfCounting(LAST, saved(20)), dayOfCounting(LAST, saved(84))]).toEqual([20, 84]);
+    expect([usualProgress(null), usualProgress(20)]).toEqual(['A usual shows from day 84 of counting, which has not started.', 'A usual shows from day 84 of counting, and this is day 20.']);
+  });
+
+  it('never takes a day that was missed for a quiet one: a week of them is allowed for, and no more', () => {
+    const without = (missed: number) => new Map([...saved(120)].filter((_, at) => at === 0 || at > missed));
+    expect([dayOfCounting(LAST, without(7)), usualBefore(LAST, without(7))]).toEqual([84, 3]);
+    expect([dayOfCounting(LAST, without(8)), usualBefore(LAST, without(8))]).toEqual([83, null]);
   });
 
   it('makes a day unusual at 3 times it and 5 stories, never on either alone', () => {

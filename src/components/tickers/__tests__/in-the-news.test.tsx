@@ -380,16 +380,30 @@ describe('with a count saved for every day', () => {
     expect(screen.queryByRole('region', { name: 'What are they saying?' })).toBeNull();
   });
 
-  it('grows the chart as days are saved, and says how many there are and how many a usual needs', async () => {
+  it('grows the chart as days are saved, and says how far along the counting is', async () => {
     keep(saved('NVDA', 20, 3));
     await page({ group: GROUP });
     const loud = card('How loud is it?');
     expect(loud.textContent).toContain('20 stories on Thu 17 Dec, the most of these 21 days');
-    expect(loud.textContent).toContain('A usual needs 12 weeks of daily counts, and 20 days are saved.');
+    expect(loud.textContent).toContain('A usual shows from day 84 of counting, and this is day 20.');
     for (const name of ['This company, or everyone?', 'Has this happened before?']) {
-      expect(card(name).textContent).toContain('Not enough history yet');
+      expect(card(name).textContent).toContain('Not enough history yetA usual shows from day 84 of counting, and this is day 20.');
       expect(within(card(name)).queryByRole('img')).toBeNull();
     }
+  });
+
+  it('says counting has not started while nothing is saved, and has a usual on day 84 and not the day before', async () => {
+    await page();
+    expect(card('How loud is it?').textContent).toContain('A usual shows from day 84 of counting, which has not started.');
+    cleanup();
+    keep(saved('NVDA', 83, 3));
+    await page();
+    expect(card('How loud is it?').textContent).toContain('and this is day 83.');
+    cleanup();
+    keep(saved('NVDA', 84, 3));
+    await page();
+    expect(card('How loud is it?').textContent).toContain('11 stories on Tue 22 Dec, over 3 times its usual');
+    expect(card('How loud is it?').textContent).not.toContain('of counting');
   });
 
   it('says a failed read of the counts is that, and keeps the pictures the stories alone can draw', async () => {

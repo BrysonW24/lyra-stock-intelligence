@@ -14,9 +14,10 @@ import { isQuiet, LOUD_FROM, nextDay, type StoryDay } from './story-days';
 
 /** The days drawn once enough are saved. */
 export const DAYS_SHOWN = 30;
-/** How far back a usual day looks, and how many counted trading days it needs: 12 weeks of them, less holidays. */
+/** How far back a usual day looks. */
 export const USUAL_OVER_DAYS = 90;
-export const DAYS_FOR_USUAL = 55;
+/** The day of counting a usual shows from, 12 weeks: the one number for every page that says what is usual for a company. */
+export const USUAL_FROM_DAY = WEEKS_FOR_USUAL * 7;
 /** An unusual day has at least this many times the usual, and at least `LOUD_FROM` stories. */
 export const UNUSUAL_TIMES = 3;
 /** How many trading days a rise is followed for. Unusual days closer together than this are one rise. */
@@ -87,11 +88,21 @@ export const readDays = (days: readonly ShownDay[]): StoryDay[] =>
 /** The last full trading day that was read. */
 export const lastFullDay = (days: readonly ShownDay[]): StoryDay | null => readDays(days).filter((day) => !day.soFar && !isQuiet(day.day)).at(-1) ?? null;
 
-/** A company's usual day before `day`: the middle of the trading days counted in the 90 days before it. Null with too few. */
+/** Which day of counting `day` is for a company: itself, and the days counted in the 90 before it. A day that was missed is not one. */
+export function dayOfCounting(day: string, saved: DayCounts): number {
+  const from = nextDay(day, -USUAL_OVER_DAYS);
+  return [...saved.keys()].filter((one) => one >= from && one < day).length + 1;
+}
+
+/** How far along a company with no usual is, in the one sentence every page says. Null when nothing is saved for it. */
+export const usualProgress = (now: number | null) => `A usual shows from day ${USUAL_FROM_DAY} of counting, ${now === null ? 'which has not started' : `and this is day ${now}`}.`;
+
+/** A company's usual day before `day`: the middle of the trading days counted in the 90 days before it. Null until day 84 of counting. */
 export function usualBefore(day: string, saved: DayCounts): number | null {
+  if (dayOfCounting(day, saved) < USUAL_FROM_DAY) return null;
   const from = nextDay(day, -USUAL_OVER_DAYS);
   const counted = [...saved].filter(([one]) => one >= from && one < day && !isQuiet(one)).map(([, { stories }]) => stories);
-  return counted.length >= DAYS_FOR_USUAL ? median(counted) : null;
+  return median(counted);
 }
 
 export const isUnusual = (stories: number | null, usual: number | null) => stories !== null && usual !== null && stories >= LOUD_FROM && stories >= UNUSUAL_TIMES * usual;
