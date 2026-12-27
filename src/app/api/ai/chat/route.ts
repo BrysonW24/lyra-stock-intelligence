@@ -278,6 +278,8 @@ async function answerPictures(input: {
   /** Companies the question named. */
   asked: readonly string[];
   rows: { symbol: string; price?: { from?: string } }[];
+  /** Small companies are drawn too. They have no move to count, so the line that counts "the names below" is left out. */
+  others: boolean;
   /** A score is drawn on some row, these or a small company's. */
   scored: boolean;
   zone: string;
@@ -287,7 +289,7 @@ async function answerPictures(input: {
   const book = input.ownBook && asksHowBookWent(question) ? bookPicture(data, market) : null;
   const accounts = book ? null : await accountsAsked(question, input.asked);
   const drawn = rows.flatMap(({ symbol }) => data.signals.filter((signal) => signal.symbol === symbol && !signal.sample).slice(0, 1));
-  const pulse = pulseLine(book?.pulse ?? accounts?.pulse ?? (drawn.length === rows.length ? rowsPulse(drawn) : null));
+  const pulse = pulseLine(book?.pulse ?? accounts?.pulse ?? (drawn.length === rows.length && !input.others ? rowsPulse(drawn) : null));
   const sources = answerSources({
     question, scanned: data.signals.filter((signal) => !signal.sample).length, scanAt: data.latestRun?.finishedAt, zone: input.zone,
     priced: rows.flatMap(({ price }) => (price?.from ? [price.from] : [])), scored: input.scored && drawn.length > 0,
@@ -519,7 +521,7 @@ export async function POST(request: NextRequest) {
         ...codeSteps(named.rows, watching, Boolean(agentActions)),
         ...(await answerPictures({
           question, data: withoutSplitDoubt(data, own), market, ownBook: Boolean(own?.holdings), asked: askedNames(data.signals, question, null),
-          rows: named.rows ?? [], scored: Boolean(named.rows?.length), zone: readerZone,
+          rows: named.rows ?? [], others: false, scored: Boolean(named.rows?.length), zone: readerZone,
         })),
         figuresOnly: true,
       });
@@ -851,7 +853,7 @@ export async function POST(request: NextRequest) {
       ...(action ? {} : await answerPictures({
         question: last?.role === 'user' ? last.content : '',
         data: withoutSplitDoubt(data, card), market, ownBook: Boolean(card?.holdings), asked: current,
-        rows: rows ?? [], scored: Boolean(rows?.length || scoredCompanies.length), zone: readerZone,
+        rows: rows ?? [], others: companies.length > 0, scored: Boolean(rows?.length || scoredCompanies.length), zone: readerZone,
         read: {
           guides: knowledgeBlock.length > 0,
           calendar: !calendarRead.unavailable && calendarRead.source !== 'sample',
