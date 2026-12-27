@@ -46,7 +46,7 @@ interface IpoFace {
 function IpoFaceBlock({ face }: { face: IpoFace }) {
   return (
     <div>
-      <p className="md:truncate text-xs uppercase tracking-[0.08em] text-ink-3">{face.label}</p>
+      <p className="text-xs uppercase tracking-[0.08em] text-ink-3">{face.label}</p>
       <p className={`mt-0.5 md:truncate font-mono text-sm font-semibold md:text-base ${face.tone}`}>{face.value}</p>
       <p className="mt-0.5 md:truncate text-xs text-ink-3">{face.detail}</p>
     </div>
@@ -140,6 +140,15 @@ const TILES_TITLE: Record<SortKey, string> = {
   revenueGrowthPct: 'Fastest growing first',
 };
 
+/** A change since listing in the colour of its own direction: the best of a bad month is still a fall. */
+const RETURN_TONE = { up: 'text-positive', down: 'text-negative-soft', flat: 'text-ink-2' } as const;
+
+/** Companies with a change since they listed, best first. Null under two: one company is not the best of anything. A blank-cheque shell is not one. */
+function byReturn(ipos: IpoCompany[]): IpoCompany[] | null {
+  const held = ipos.filter((ipo) => Number.isFinite(ipo.returnSinceIpoPct ?? Number.NaN) && !isSpacUnit(ipo));
+  return held.length > 1 ? held.sort((a, b) => (b.returnSinceIpoPct ?? 0) - (a.returnSinceIpoPct ?? 0)) : null;
+}
+
 /** The listings in the order of one figure or of the calendar. */
 function inOrder(listings: IpoCompany[], sortKey: SortKey, zone: string): IpoCompany[] {
   const now = new Date();
@@ -189,11 +198,14 @@ function OpenedListing({ ipo, runs, column, onClose }: { ipo: IpoCompany; runs: 
 }
 
 export function IpoExplorer({ ipos: given, source, updatedAt }: IpoExplorerProps) {
-  // Closes are read for the companies that have listed within the year a read covers. A sample has none: its figures are made up.
+  const [phoneAll, setPhoneAll] = useState(false);
+  // Closes are read for the listings on show: the recent ones, then the rest of the year a read covers once Show all is pressed.
+  // Each name is a question to the price source and to the shared store. A sample has none: its figures are made up.
   const listed = useMemo(() => {
-    const yearAgo = new Date(Date.now() - 365 * DAY_MS).toISOString().slice(0, 10);
-    return source === 'sample' ? [] : given.filter((i) => i.status === 'recent' && i.ipoDate >= yearAgo);
-  }, [given, source]);
+    // Two days more than the window, whose start is counted in the reader's own zone.
+    const from = new Date(Date.now() - (phoneAll ? 365 : RECENT_DAYS + 2) * DAY_MS).toISOString().slice(0, 10);
+    return source === 'sample' ? [] : given.filter((i) => i.status === 'recent' && i.ipoDate >= from);
+  }, [given, source, phoneAll]);
   const { status: closesRead, runs } = useListingRuns(listed);
   // The calendar holds no return, so the change since the first close stands in its place everywhere on the page.
   const all = useMemo(() => given.map((ipo) => ({ ...ipo, returnSinceIpoPct: runs[ipo.symbol]?.move ?? ipo.returnSinceIpoPct })), [given, runs]);
@@ -213,7 +225,6 @@ export function IpoExplorer({ ipos: given, source, updatedAt }: IpoExplorerProps
   const chosen = chosenSort ? sortable(chosenSort) : undefined;
   const sortKey = chosen ?? 'ipoDate';
   const { sort: headingSort, toggle: toggleHeadingSort, clear: clearHeadingSort } = useTableSort<SortKey>();
-  const [phoneAll, setPhoneAll] = useState(false);
   // Phone only: the Recent or Upcoming tab, and the Sort sheet. The desktop table and its filters are as they were.
   const [tab, setTab] = useState<'recent' | 'upcoming'>('recent');
   // Recent opens on the best first, once there is a change since the first close to order by.
@@ -277,7 +288,7 @@ export function IpoExplorer({ ipos: given, source, updatedAt }: IpoExplorerProps
   }, [phoneSorted, tab, windowStart]);
   const phoneHead = tab === 'recent' ? phoneRows.filter((i) => i.ipoDate >= windowStart) : phoneRows;
   // A listing with closes of its own is a small chart. The rest are rows, and so is every listing where none has any.
-  const reading = tab === 'recent' && closesRead === 'reading' && phoneHead.length > 0 && listed.length > 0;
+  const reading = tab === 'recent' && closesRead === 'reading' && Object.keys(runs).length === 0 && phoneHead.length > 0 && listed.length > 0;
   const charted = tab === 'recent' ? phoneHead.filter((i) => runs[i.symbol]) : [];
   const tiles = phoneAll ? charted : charted.slice(0, TILES);
   const phoneShown = reading
@@ -296,7 +307,7 @@ export function IpoExplorer({ ipos: given, source, updatedAt }: IpoExplorerProps
     return {
       symbol: ipo.symbol,
       company: ipo.companyName,
-      since: run.move === null ? 'First day' : formatMove(run.move),
+      since: run.move === null ? 'First close' : formatMove(run.move),
       sinceTone: run.move === null ? 'flat' : moveSide(run.move),
       price: now.value,
       day: now.sub,
@@ -317,7 +328,7 @@ export function IpoExplorer({ ipos: given, source, updatedAt }: IpoExplorerProps
   // On a wide screen the pictures are about what has listed: the table under them has the rest, and a sample has no closes to draw.
   const pictured = tab === 'recent' && source !== 'sample' && phoneHead.length > 0;
   const sortWords = categoryFilter === 'all' ? 'Sort' : `Sort, ${ipoCategoryLabel(categoryFilter)} only`;
-  const noReturnWords = closesRead === 'failed' ? 'The daily closes could not be read just now' : 'No listing here has daily closes of its own yet';
+  const noReturnWords = closesRead === 'failed' ? 'The daily closes could not be read just now' : 'No listing here can be measured from its listing day yet';
   // "read 13 Dec", as the render writes it; the year only when it is not this year.
   const thisYear = localDayIso(new Date(), zone).slice(0, 4);
   const readDay = updatedAt ? localDayIso(new Date(updatedAt), zone) : null;
@@ -351,8 +362,11 @@ export function IpoExplorer({ ipos: given, source, updatedAt }: IpoExplorerProps
   const nextUp = [...upcomingIpos].sort((a, b) => a.ipoDate.localeCompare(b.ipoDate))[0];
   const biggestUpcoming = [...upcomingIpos].filter((i) => Number.isFinite(i.valuationUsdM)).sort((a, b) => b.valuationUsdM - a.valuationUsdM)[0];
   const withReturns = all.filter((i) => i.returnSinceIpoPct !== undefined);
-  const bestReturn = [...withReturns].sort((a, b) => (b.returnSinceIpoPct ?? 0) - (a.returnSinceIpoPct ?? 0))[0];
-  const worstReturn = [...withReturns].sort((a, b) => (a.returnSinceIpoPct ?? 0) - (b.returnSinceIpoPct ?? 0))[0];
+  // The example figures are measured from the listing, as they say. Everything real starts at the first close.
+  const sinceWhat = source === 'sample' ? 'listing' : 'first close';
+  // The same listings the card at the top is about, so the page names one best.
+  const ranked = byReturn(source === 'sample' ? all : recentIpos.filter((i) => i.ipoDate >= windowStart));
+  const [bestReturn, worstReturn] = ranked ? [ranked[0]!, ranked.at(-1)!] : [];
   // No raise figure held means no largest raise: never crown the first name in the list.
   const largestRaise = [...all].filter((i) => Number.isFinite(i.proceedsUsdM)).sort((a, b) => b.proceedsUsdM - a.proceedsUsdM)[0];
   const totalRaisedM = sumKnown(all.map((i) => i.proceedsUsdM));
@@ -391,10 +405,10 @@ export function IpoExplorer({ ipos: given, source, updatedAt }: IpoExplorerProps
       faces: [
         { label: 'Recent', value: recentIpos.length.toString(), detail: 'Traded their debut', tone: 'text-positive' },
         bestReturn
-          ? { label: 'Best return', value: bestReturn.symbol, detail: formatSignedPercent(bestReturn.returnSinceIpoPct ?? 0), tone: 'text-positive' }
+          ? { label: `Best since ${sinceWhat}`, value: bestReturn.symbol, detail: formatMove(bestReturn.returnSinceIpoPct ?? 0), tone: RETURN_TONE[moveSide(bestReturn.returnSinceIpoPct ?? 0)] }
           : null,
         worstReturn
-          ? { label: 'Worst return', value: worstReturn.symbol, detail: formatSignedPercent(worstReturn.returnSinceIpoPct ?? 0), tone: 'text-negative-soft' }
+          ? { label: `Worst since ${sinceWhat}`, value: worstReturn.symbol, detail: formatMove(worstReturn.returnSinceIpoPct ?? 0), tone: RETURN_TONE[moveSide(worstReturn.returnSinceIpoPct ?? 0)] }
           : null,
       ],
     },
@@ -439,15 +453,17 @@ export function IpoExplorer({ ipos: given, source, updatedAt }: IpoExplorerProps
 
   return (
     <div className="space-y-3">
-      <div>
-        <div className="flex flex-wrap items-center gap-2">
-          <h1 className="text-title font-bold leading-tight tracking-[-0.01em] text-ink">New listings</h1>
-          {source === 'sample' && all.length > 0 ? <ExampleChip /> : null}
-          {source === 'stale' ? <DataMark kind="stale" /> : null}
-        </div>
-        {/* The render's sub, as the kit's PageHeader sets it; the marks stay beside the title. */}
-        <p className="text-sm text-ink-3">Recent and coming listings</p>
-      </div>
+      <PageHeader
+        title="New listings"
+        backHref="/"
+        sub={
+          <span className="inline-flex flex-wrap items-center gap-x-2">
+            Recent and coming listings
+            {source === 'sample' && all.length > 0 ? <ExampleChip /> : null}
+            {source === 'stale' ? <DataMark kind="stale" /> : null}
+          </span>
+        }
+      />
       {source === 'sample' && (
         <div role="note" className="rounded-panel border border-accent-border/60 bg-accent-tint px-3 py-2.5 text-sm leading-snug text-ink-title">
           <p className="font-semibold">These are example figures, not real listings.</p>
@@ -474,8 +490,9 @@ export function IpoExplorer({ ipos: given, source, updatedAt }: IpoExplorerProps
                 label={tab === 'upcoming' ? 'On the calendar' : `Listed in the last ${RECENT_DAYS} days`}
                 value={String(phoneHead.length)}
                 note={(() => {
-                  // Only a return Lyra holds counts, a blank-cheque shell is never the best, and a sample set says its figures are examples.
-                  const best = tab === 'recent' ? phoneHead.filter((i) => Number.isFinite(i.returnSinceIpoPct ?? Number.NaN) && !isSpacUnit(i)).sort((a, b) => (b.returnSinceIpoPct ?? 0) - (a.returnSinceIpoPct ?? 0))[0] : undefined;
+                  // A sample set says its figures are examples. While the closes are read the line keeps its room.
+                  const best = tab === 'recent' ? byReturn(phoneHead)?.[0] : undefined;
+                  if (!best && reading && phoneHead.filter((i) => !isSpacUnit(i)).length > 1) return '\u00a0';
                   return best ? `Best since ${runs[best.symbol] ? 'its first close' : 'listing'}: ${best.symbol}, ${formatMove(best.returnSinceIpoPct ?? 0)}${source === 'sample' ? ' (example figures)' : ''}` : undefined;
                 })()}
               />
@@ -492,12 +509,12 @@ export function IpoExplorer({ ipos: given, source, updatedAt }: IpoExplorerProps
                     keys={[
                       { name: 'Up since its first close', slot: 'positive' as const, side: 'up' },
                       { name: 'Down', slot: 'negative' as const, side: 'down' },
-                      { name: 'No change yet', slot: 'rest' as const, side: 'flat' },
-                    ].filter((key) => dots.some((dot) => dot.side === key.side)).map(({ name, slot }) => ({ name, slot }))}
+                      { name: 'No change', slot: 'rest' as const, side: 'flat' },
+                    ].map(({ name, slot, side }) => ({ name, slot, count: dots.filter((dot) => dot.side === side).length })).filter(({ count }) => count > 0).map(({ name, slot, count }) => ({ name, slot, value: String(count) }))}
                   />
                 </div>
               ) : null}
-              {dots.length > 0 && uncharted > 0 ? <p className="text-xs text-ink-3">{`${uncharted} ${uncharted === 1 ? 'has' : 'have'} no daily closes yet, so no dot.`}</p> : null}
+              {dots.length > 0 && uncharted > 0 ? <p className="text-xs text-ink-3">{`${uncharted} cannot be measured from ${uncharted === 1 ? 'its' : 'their'} listing day, so no dot.`}</p> : null}
             </section>
           ) : categoryFilter !== 'all' && phoneRows.length === 0 ? (
             <div className="space-y-3">
@@ -512,11 +529,17 @@ export function IpoExplorer({ ipos: given, source, updatedAt }: IpoExplorerProps
             />
           )}
           {reading ? (
-            <section aria-label="Since each first close" aria-busy className="terminal-panel rounded-panel p-4">
+            <section aria-label="Since each first close" aria-busy className="terminal-panel rounded-panel px-4 pb-4 pt-[12px]">
               <span className="sr-only">Reading the daily closes</span>
-              <span aria-hidden className="grid grid-cols-2 gap-[8px]">
-                {Array.from({ length: Math.min(TILES, phoneHead.length) }, (_, at) => <span key={at} data-skeleton className={`block h-[138px] ${SKELETON}`} />)}
-              </span>
+              {/* The lines over and under the charts keep their room, so nothing below moves when the closes arrive. */}
+              <div aria-hidden data-tiles-outline>
+                <p className="text-body">{'\u00a0'}</p>
+                <p className="pb-[12px] text-xs">{'\u00a0'}</p>
+                <span className="grid grid-cols-2 gap-[8px]">
+                  {Array.from({ length: Math.min(TILES, phoneHead.length) }, (_, at) => <span key={at} data-skeleton className={`block h-[138px] ${SKELETON}`} />)}
+                </span>
+                <p className="mt-[8px] text-xs">{'\u00a0'}</p>
+              </div>
             </section>
           ) : null}
           {tiles.length > 0 ? (
@@ -530,6 +553,12 @@ export function IpoExplorer({ ipos: given, source, updatedAt }: IpoExplorerProps
                 <PlainRow name={sortWords} onClick={() => setSortOpen(true)} chevron />
                 {more ? <PlainRow name={`Show all ${phoneRows.length}`} onClick={() => setPhoneAll(true)} chevron /> : null}
               </ul>
+              {/* Wide, the table under this holds every listing, so only the charts have more to show. */}
+              {charted.length > tiles.length ? (
+                <ul className="border-t border-line max-md:hidden">
+                  <PlainRow name={`Show all ${charted.length} charts`} onClick={() => setPhoneAll(true)} chevron />
+                </ul>
+              ) : null}
             </section>
           ) : null}
         </Beside>
@@ -597,7 +626,7 @@ export function IpoExplorer({ ipos: given, source, updatedAt }: IpoExplorerProps
                 <TableHeading label="Offer" help="Offer price when known; not a current market price." className="px-2 py-2 xl:px-2" />
                 <TableHeading label="Raised" help="Known proceeds in US dollars; missing figures sort last." className="px-2 py-2 xl:px-2" sortKey={sortable('proceedsUsdM')} sort={headingSort} onSort={(key) => { setSortKey(key); toggleHeadingSort(key); }} />
                 <TableHeading label="Valuation" help="Known valuation in US dollars; missing figures sort last." className="px-2 py-2 xl:px-2" sortKey={sortable('valuationUsdM')} sort={headingSort} onSort={(key) => { setSortKey(key); toggleHeadingSort(key); }} />
-                <TableHeading label="Return" help={source === 'sample' ? 'Since-IPO return when tracked; missing figures sort last.' : 'Change since the first day\'s close, from daily closes; missing figures sort last.'} className="px-2 py-2 xl:px-2" sortKey={sortable('returnSinceIpoPct')} sort={headingSort} onSort={(key) => { setSortKey(key); toggleHeadingSort(key); }} />
+                <TableHeading label="Return" help={source === 'sample' ? 'Since-IPO return when tracked; missing figures sort last.' : 'Change since the first day\'s close, for listings of the last 90 days; missing figures sort last.'} className="px-2 py-2 xl:px-2" sortKey={sortable('returnSinceIpoPct')} sort={headingSort} onSort={(key) => { setSortKey(key); toggleHeadingSort(key); }} />
                 <TableHeading label="Revenue" help="Reported revenue, when available." className="hidden px-2 py-2 xl:px-2 xl:table-cell" />
                 <TableHeading label="Growth" help="Reported revenue growth, when available; missing values sort last." className="hidden px-2 py-2 xl:px-2 xl:table-cell" sortKey={sortable('revenueGrowthPct')} sort={headingSort} onSort={(key) => { setSortKey(key); toggleHeadingSort(key); }} />
                 <TableHeading label="Profit" help="Reported profitability, when known." className="hidden px-2 py-2 xl:px-2 xl:table-cell" />
@@ -743,7 +772,7 @@ export function IpoExplorer({ ipos: given, source, updatedAt }: IpoExplorerProps
       </details>
 
       {/* The render's foot line: the calendar and the day Lyra read it, in the reader's zone. A sample set has none: its notice says what it is. */}
-      {source !== 'sample' ? <SourceLine words={readWords} /> : null}
+      {source !== 'sample' ? <SourceLine words={Object.keys(runs).length > 0 ? `${readWords} · Daily closes: Yahoo Finance` : readWords} /> : null}
 
     </div>
   );

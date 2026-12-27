@@ -20,7 +20,7 @@ export function useListingRuns(listings: ReadonlyArray<{ symbol: string; ipoDate
     void requestHoldingCloses([...new Set(asked.map(([symbol]) => symbol))].sort().join(','), '1y').then((answer) => {
       if (!here) return;
       if (!answer) {
-        setRead({ status: 'failed', runs: {} });
+        setRead((before) => ({ status: 'failed', runs: before.runs }));
         return;
       }
       const runs: Record<string, ListingRun> = {};

@@ -30,7 +30,7 @@ export function ListingPriceCard({ symbol, listed, run, status }: { symbol: stri
     return (
       <div className="text-sub text-ink-2">
         <p>{listed}</p>
-        <p>{status === 'failed' ? 'Its daily closes could not be read just now.' : 'No daily closes have been found for it yet.'}</p>
+        <p>{status === 'failed' ? 'Its daily closes could not be read just now.' : 'Lyra cannot measure it from its listing day.'}</p>
       </div>
     );
   }

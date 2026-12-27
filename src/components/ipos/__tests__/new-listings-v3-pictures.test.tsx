@@ -111,7 +111,7 @@ describe('the charts', () => {
     expect(tile('NEW').querySelector('svg')).toBeNull();
     expect(tile('NEW').textContent).toContain('3 closes so far');
     // One read for all of them, and none for a company that has not listed.
-    expect(asked).toEqual(['DWN,NEW,NIL,OLD,SHL,TOP,UPP']);
+    expect(asked).toEqual(['DWN,NEW,NIL,SHL,TOP,UPP']);
   });
 
   it('keeps a listing with no closes as a row, and shows the rest on Show all, the older ones under Earlier', async () => {
@@ -134,6 +134,13 @@ describe('the charts', () => {
     expect(tileNames()).toEqual(['NEW', 'TOP', 'UPP', 'DWN']);
   });
 
+  it('gives a wide screen the rest of the charts', async () => {
+    await draw();
+    fireEvent.click(screen.getByRole('button', { name: 'Show all 5 charts' }));
+    expect(tileNames()).toEqual(['TOP', 'UPP', 'NEW', 'DWN', 'SHL']);
+    expect(screen.queryByRole('button', { name: /charts$/ })).toBeNull();
+  });
+
   it('holds their room while the closes are read, with no name in an order that would change', async () => {
     read.wait = true;
     await draw();
@@ -141,6 +148,9 @@ describe('the charts', () => {
     expect(charts()).toBeNull();
     expect(rowNames()).toEqual([]);
     expect(said()).not.toContain('Return column is empty');
+    // The line for the best, the two over the charts and the one under them are there before their words are.
+    expect(screen.getByRole('region', { name: 'Recent listings' }).textContent).toMatch(/\u00a0$/);
+    expect(document.querySelectorAll('[data-tiles-outline] p')).toHaveLength(3);
   });
 
   it('is the plain list when nothing could be read, and says why there is no return', async () => {
@@ -177,9 +187,9 @@ describe('when they listed', () => {
     // 28 Sep to 27 Dec: 1 Oct is three days along ninety.
     expect(document.querySelector<HTMLElement>('[data-date-dot="DWN"]')!.style.left).toBe('3.3%');
     expect(card.getByRole('img').getAttribute('aria-label')).toMatch(/^First closes from 28 Sep to 27 Dec: .*DWN 1 Oct, down since/);
-    expect(within(card.getByRole('list', { name: 'What the dots mean' })).getAllByRole('listitem').map((key) => key.textContent)).toEqual(['Up since its first close', 'Down', 'No change yet']);
+    expect(within(card.getByRole('list', { name: 'What the dots mean' })).getAllByRole('listitem').map((key) => key.textContent)).toEqual(['Up since its first close3', 'Down1', 'No change1']);
     expect(document.querySelector('[data-date-dot="NIL"]')).toBeNull();
-    expect(card.getByText('1 has no daily closes yet, so no dot.')).toBeTruthy();
+    expect(card.getByText('1 cannot be measured from its listing day, so no dot.')).toBeTruthy();
   });
 
   it('is not on Upcoming, which keeps its rows', async () => {
@@ -191,6 +201,69 @@ describe('when they listed', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Sort' }));
     expect(screen.getByRole('radio', { name: 'Soonest first' })).toBeTruthy();
     expect(screen.queryByRole('radio', { name: 'Newest first' })).toBeNull();
+  });
+});
+
+describe('what a reader is told about these figures', () => {
+  it('gives one best on the page: a shell is not named best in the summary either', async () => {
+    await draw();
+    expect(said()).toContain('Best since its first close: TOP, +41.0%');
+    const summary = [...document.querySelectorAll('details')].find((el) => el.textContent!.includes('Listing summary'))!;
+    expect(summary.textContent).toContain('Best since first closeTOP');
+    expect(summary.textContent).not.toContain('SHL');
+    // An older listing read on Show all does not become a second best.
+    read.closes = { ...CLOSES, OLD: since('2026-06-03', 90) };
+    fireEvent.click(screen.getByRole('button', { name: 'Show all 7' }));
+    await act(async () => {});
+    expect(said()).toContain('+90.0%');
+    expect(summary.textContent).toContain('Best since first closeTOP');
+  });
+
+  it('does not say a company that traded before it listed has no closes', async () => {
+    read.closes = { ...CLOSES, NIL: since('2026-01-05', 10) };
+    await draw();
+    expect(said()).toContain('1 cannot be measured from its listing day, so no dot.');
+    cleanup();
+    render(<ListingPrice symbol="NIL" listedOn="2026-12-10" listed="Listed 10 Dec 2026" />);
+    await act(async () => {});
+    expect(said()).toContain('Lyra cannot measure it from its listing day.');
+  });
+
+  it('does not call the second day the first: one finished close, the next day still trading', async () => {
+    read.closes = { NEW: { dates: ['2026-12-23', '2026-12-24'], closes: [20, 26], lastDayFinished: false } };
+    await draw([listing('NEW', '2026-12-23')]);
+    expect(tile('NEW').textContent).toContain('First close');
+    expect(tile('NEW').textContent).not.toContain('First day');
+  });
+
+  it('asks for the listings it shows first, and for the older ones only on Show all', async () => {
+    await draw();
+    expect(asked[0]!.split(',')).not.toContain('OLD');
+    fireEvent.click(screen.getByRole('button', { name: 'Show all 7' }));
+    await act(async () => {});
+    expect(asked.at(-1)!.split(',')).toContain('OLD');
+    expect(tileNames()).toEqual(['TOP', 'UPP', 'NEW', 'DWN', 'SHL']);
+    expect(document.querySelector('[aria-busy]')).toBeNull();
+  });
+});
+
+describe('the best and the worst', () => {
+  const faces = () => [...document.querySelectorAll('details section.grid > div > div')].filter((face) => /since first close/.test(face.textContent!));
+
+  it('are companies, each in the colour of its own direction, and measured from the first close', async () => {
+    read.closes = { ...CLOSES, UPP: since('2026-10-15', -3), TOP: since('2026-11-19', -1), NEW: null, OLD: null };
+    await draw();
+    // The shell rose 55% and is not a company. The best of these still fell.
+    expect(faces().map((face) => face.textContent)).toEqual(['Best since first closeTOP-1.0%', 'Worst since first closeDWN-12.0%']);
+    for (const face of faces()) expect(face.innerHTML).not.toContain('text-positive');
+    expect(said()).toContain('Best since its first close: TOP, -1.0%');
+    expect(screen.getByRole('link', { name: 'How it works' }).closest('p')!.textContent).toBe('Finnhub IPO calendar, read 26 Dec · Daily closes: Yahoo Finance · How it works');
+  });
+
+  it('are not said of one company', async () => {
+    await draw([listing('TOP', '2026-11-19'), listing('SHL', '2026-11-02', { companyName: 'Shell Acquisition Corp' })]);
+    expect(tileNames()).toEqual(['TOP', 'SHL']);
+    expect(said()).not.toMatch(/(Best|Worst) since/);
   });
 });
 
@@ -240,7 +313,7 @@ describe('a listing opened on its own page', () => {
   });
 
   it('keeps the day it listed when there is no close, and says which kind of nothing it is', async () => {
-    expect(await open('NIL', '2026-12-10')).toBe('Listed 2026-12-10No daily closes have been found for it yet.');
+    expect(await open('NIL', '2026-12-10')).toBe('Listed 2026-12-10Lyra cannot measure it from its listing day.');
     cleanup();
     read.closes = null;
     expect(await open('TOP', '2026-11-19')).toBe('Listed 2026-11-19Its daily closes could not be read just now.');
