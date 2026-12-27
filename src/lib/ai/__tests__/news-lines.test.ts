@@ -71,10 +71,11 @@ describe('the news lines Ask may list', () => {
   });
 
   it('knows a post by its site or its name, and does not take a paper for one', () => {
-    for (const [name, host] of [['A trader', 'www.reddit.com'], ['Example', 'forum.example.com'], ['Example', 'board.example'], ['Reddit', 'news.example'], ['Example Forum', 'news.example']] as const) {
+    for (const [name, host] of [['A trader', 'www.reddit.com'], ['Example', 'forum.example.com'], ['Example', 'board.example'], ['Reddit', 'news.example'], ['Example Forum', 'news.example'], ['A trader', 'www.linkedin.com'],
+      ['YouTube', 'news.example'], ['Facebook', 'news.example'], ['X', 'news.example'], ['LinkedIn', 'news.example'], ['Quora', 'news.example']] as const) {
       expect(isPost(story('Any line', name, 1, host)), `${name} ${host}`).toBe(true);
     }
-    for (const [name, host] of [['World Economic Forum', 'www.weforum.org'], ['Example Wire', 'news.example'], ['The Conference Board', 'www.conference-board.org'], ['Example', 'www.netflix.com'], ['Example', 'spacex.com']] as const) {
+    for (const [name, host] of [['World Economic Forum', 'www.weforum.org'], ['Example Wire', 'news.example'], ['The Conference Board', 'www.conference-board.org'], ['Example', 'www.netflix.com'], ['Example', 'spacex.com'], ['X-energy newsroom', 'news.example'], ['Loose Threads Daily', 'news.example']] as const) {
       expect(isPost(story('Any line', name, 1, host)), `${name} ${host}`).toBe(false);
     }
   });

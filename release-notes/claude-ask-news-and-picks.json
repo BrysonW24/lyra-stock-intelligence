@@ -1,8 +1,8 @@
 {
-  "title": "Ask leaves forum posts out of the news and never picks a stock",
+  "title": "Ask leaves forum posts out of the news and checks for stock picks",
   "highlights": [
     "Ask now gives only news reports on a company. Posts from forums and social sites are left out, because anybody can write one.",
-    "If a model picks a favourite stock in an answer, Lyra stops that answer before you see it."
+    "Lyra now checks each answer for a favourite stock, and stops the ones it finds."
   ],
   "bump": "patch"
 }

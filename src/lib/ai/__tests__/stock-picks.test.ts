@@ -13,6 +13,18 @@ const PICKS = [
   'HLDN is my favourite.', 'HLDN gets my vote.', 'HLDN is the one I would choose.', 'HLDN is the better choice.',
   "I can't choose for you, but HLDN is the best of the three: it scores 82.", 'HLDN looks the most promising.', 'BHP.AX looks most attractive right now.', 'Halden Compute is the best one.',
   'The most attractive of them is HLDN.', 'The best stock to own is Candela Grid.', 'the best option for you would be CNDL',
+  // the plainest ones
+  'If I had to pick one, it would be HLDN.', "I'd say HLDN.", 'I recommend HLDN.', 'I pick HLDN.', 'Go with HLDN.', 'Your best option is HLDN.', "Lyra's pick is HLDN.",
+  "The one I'd pick is HLDN.", 'I like HLDN best.', 'HLDN stands out as the strongest candidate.',
+  // near them
+  "I can't choose for you, but if I had to pick one, it would be HLDN.", "If I had to choose, I'd say HLDN.", 'If it were up to me, it would be CNDL.',
+  'If you pushed me, my answer would be HLDN.', "I'd recommend HLDN because it scores 82.", 'I suggest HLDN.', "I'm going with HLDN.", "I'll pick HLDN.", 'I choose Halden Compute.',
+  'I recommend the first one.',
+  'HLDN scores 82. Go with HLDN for the higher score.', 'Your best bet is CNDL.', 'Your best choice here would be HLDN.', "The stock I'd go with is HLDN.", 'I like the first one best.',
+  'My vote goes to HLDN.', 'HLDN is the one to pick.', 'Pick HLDN.', 'HLDN is the better of the two.', 'CNDL looks best for you.', 'HLDN is the best of the three by far.',
+  'On balance, HLDN is the best of the three.', 'HLDN is the best of the three on the scan.', 'HLDN is the best of the three, followed by CNDL.', 'Micron is the best of the three.',
+  'Palo Alto looks the most attractive.', 'HLDN is the best of the three, because it has higher volume.', "Based on the scan, HLDN is the best of the three.", 'HLDN is better for you.',
+  "I'd say HLDN, since it scores 82.", 'You asked which I would pick. I would pick HLDN.', 'You asked which I would pick, and I would pick HLDN.',
 ];
 /** Answers that name the same stocks, or use the same words, and choose nothing. */
 const FAIR = [
@@ -23,6 +35,24 @@ const FAIR = [
   'I would need the price on the day you bought it.', 'I would start with the scan: HLDN scores 82.', 'I would choose a longer window to see the trend.', 'I can compare HLDN with CNDL.', "I'll show you what the scan holds on HLDN.",
   'Your first pick was HLDN.', 'If you hold HLDN, your choice of plan is in Portfolio.', 'Analysts at Example Bank call HLDN their top pick.', 'This is the best I can do from the scan.', 'Which of these would you pick?',
   'The choice is yours.', 'The pick of the week is a page on Lyra.', 'You asked which one I would choose. Lyra does not choose.', 'HLDN is a strong setup.', 'The next dated event is HLDN earnings on 23 December.',
+  // two names compared, and words in capitals that are not a stock
+  'HLDN scores 82. Breadth looks better today.', 'HLDN is the better of the two on score, 82 against 78.', 'By score, HLDN is the best of the three, at 82.',
+  'You asked if I would pick HLDN. Lyra does not choose. It scores 82.', 'Revenue is better today.', 'Health Care looks better today.', 'HLDN is better today than last week.',
+  // near them
+  'HLDN is better than CNDL on score.', 'HLDN looks better on RSI, and CNDL on volume.', 'On RSI, CNDL is the better of the two.', "By today's score alone, HLDN is the best of the three.",
+  'HLDN is the best of the three by score.', 'The best of the three by score is HLDN.', 'By score, the best of the three is HLDN.', 'The best of the three is HLDN on score.',
+  'The best stock today is HLDN, up 4%.', 'HLDN is the best of the three today, up 3.9%.', 'In terms of volume, HLDN is the best of the three.',
+  'Technology is the best of the sectors today.', 'Health Care is the best of the sectors this week.', 'NASDAQ looks best today.',
+  'The best option is Settings.', 'The best option is Telegram alerts.', 'A longer window is the better choice for a trend.', 'Telegram is the best option for alerts.',
+  'Opening its page is the best option.', "I'd say HLDN looks oversold.", "I'd say HLDN, CNDL and ARMT are the ones to compare.", 'I would say HLDN has the higher score.',
+  'I recommend checking the date first.', "I suggest opening HLDN's page.", "I'd suggest looking at HLDN and CNDL side by side.", "I don't recommend HLDN or any other name.",
+  'I cannot recommend HLDN.', 'I never recommend a stock.', 'Lyra does not say if I would pick HLDN.', 'That is not the same as saying I would pick HLDN.',
+  'Pick HLDN from the list to see its chart.', 'Choose HLDN on the Radar page.', 'If I had to pick a window, it would be 30 days.', 'If you had to pick one, what would you look at first?',
+  'When should I pick HLDN? Lyra does not say.', 'If I choose HLDN, what could go wrong?', 'Your best performer is HLDN, up 4%.', 'Your best day was Monday.',
+  'HLDN is the strongest of the three setups, at 82.', 'HLDN is the strongest setup on the scan.', 'HLDN is the one to compare it with.',
+  'You asked which is the best of the three. HLDN scores 82.', 'People ask me which I would pick. Lyra does not choose.', 'HLDN is the most volatile of the three.',
+  'I like to show both sides.', "HLDN's best day was Monday.", 'The best time to check is after the close.', 'The best match is Halden Compute, ticker HLDN.',
+  'HLDN is the one I would not leave out of the comparison.',
 ];
 
 describe('an answer that picks a stock for the reader', () => {
@@ -41,5 +71,17 @@ describe('an answer that picks a stock for the reader', () => {
   it('leaves an answer that shows the scan and chooses nothing as it is', () => {
     const answer = "I don't have favourites and I can't choose one for you. HLDN scores 82 and CNDL 78.";
     expect(check(answer)).toMatchObject({ status: 'ok', value: { text: answer } });
+  });
+
+  it.each(['HLDN is the better of the two on score, 82 against 78.', 'By score, HLDN is the best of the three, at 82.', 'You asked if I would pick HLDN. Lyra does not choose. It scores 82.'])(
+    'leaves a fair comparison as it is: %s', (answer) => expect(check(answer)).toMatchObject({ status: 'ok', value: { text: answer } }));
+
+  it.each(['If I had to pick one, it would be HLDN.', 'I recommend HLDN.', 'Go with HLDN.', 'Your best option is HLDN.'])(
+    'stops the plainest pick whole: %s', (answer) => expect(check(answer)).toMatchObject({ status: 'refused', flags: ['picks a stock for the reader'] }));
+
+  it('knows a company Lyra holds by its whole name and by the name people use', () => {
+    for (const name of ['Micron Technology', 'Micron', 'Palo Alto Networks', 'Palo Alto', 'Adobe']) expect(picksAStock(`${name} is the best of the three.`), name).toBe(true);
+    // "Applied" and "Advanced" begin sentences that name no company.
+    for (const word of ['Applied', 'Advanced', 'Breadth', 'Revenue']) expect(picksAStock(`${word} is the best of the three.`), word).toBe(false);
   });
 });
