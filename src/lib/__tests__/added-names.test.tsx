@@ -59,11 +59,8 @@ vi.mock('@/lib/live-signals', () => ({ applyLiveSignals: async (signals: unknown
 vi.mock('@/lib/market/corporate-actions', () => ({ readHoldingActions: async () => ({}), readActions: async () => ({ splits: [] }) }));
 const quoted = vi.fn(async (_symbol: string): Promise<Row> => ({ valid: false, price: null, currency: null }));
 vi.mock('@/lib/market/quote', () => ({ lookupMarketQuote: (symbol: string) => quoted(symbol) }));
-// The frame's own drawing is not what is tested here.
-vi.mock('@/components/AppShellClient', () => ({ AppShellClient: () => null }));
 
 import { GET as namesScored } from '@/app/api/names-scored/route';
-import { AppShell } from '@/components/AppShell';
 import { ScanSettings } from '@/components/settings/ScanSettings';
 import { resetCacheForTests } from '@/lib/cache';
 import { readMadeChanges } from '@/lib/changes/server';
@@ -137,10 +134,10 @@ describe.each([['all', false], ['some', true]])('the stock list, from %s rows', 
     expect(data.tickers.map(({ symbol }) => symbol)).toEqual(names);
     expect(data.signals.map(({ symbol }) => symbol)).toEqual(['AAAX']);
     expect(data.retiredSymbols).toEqual(['OFFX', ...ownRetired]);
-    const source = JSON.stringify(await AppShell({ data, children: null, publicPage: true }));
-    expect(source).toContain('Alder Works');
-    expect(source).not.toMatch(/EMPX|Empty Switch|NOCX|No Category/);
-    for (const [owner, words] of Object.entries(OWN)) if (owner !== user) expect(source).not.toMatch(words);
+    const whole = JSON.stringify(data);
+    expect(whole).toContain('Alder Works');
+    expect(whole).not.toMatch(/EMPX|Empty Switch|NOCX|No Category/);
+    for (const [owner, words] of Object.entries(OWN)) if (owner !== user) expect(whole).not.toMatch(words);
   });
 
   it('a company they added has its name beside it, and one switched off is never priced', async () => {
