@@ -37,7 +37,11 @@ export function LossColumns({ sale, price, perUnit, account, currency }: { sale:
   return (
     <>
       <ColumnsChart
-        label={`What this pretend short gains or loses at each share price, with both fees. At nought it gains ${whole(first.made)}, the most it can. At ${dear} a share it has lost ${whole(-last.made)}, and the loss keeps growing with no limit.`}
+        label={[
+          'What this pretend short gains or loses at each share price, with both fees.',
+          `At nought it gains ${whole(first.made)}, the most it can.`,
+          `At ${dear} a share it has lost ${whole(-last.made)}, and the loss keeps growing with no limit.`,
+        ].join(' ')}
         columns={columns.map(({ price: at, made }, place) => ({ name: footPrice(at), value: made, tone: made < 0 ? 'negative' : 'positive', ...(place === columns.length - 1 ? { tip: 'No limit to the loss \u2193' } : {}) }))}
         format={(value) => axisMoney(value, account)}
       />
@@ -85,7 +89,7 @@ export function LossPast({ name, had, lost, currency }: { /** "Set aside", "You 
   return (
     <div className="space-y-3" data-loss-past>
       <RangeBar bare head={{ name, figure: money(had) }} fills={[{ name, share: at, tone: 'own' }]} label={`${name} ${money(had)}.`} />
-      <RangeBar bare head={{ name: 'Lost', figure: money(lost) }} fills={[{ name: 'Lost', share: 1, tone: 'negative' }]} mark={{ at }} label={`Lost ${money(lost)}. The loss is ${money(lost - had)} more.`} />
+      <RangeBar bare head={{ name: 'Lost', figure: money(lost) }} fills={[{ name: 'Lost', share: 1, tone: 'negative' }]} mark={{ at }} label={[`Lost ${money(lost)}.`, `The loss is ${money(lost - had)} more.`].join(' ')} />
     </div>
   );
 }
@@ -99,7 +103,7 @@ export function BelowNought({ cash, started, currency }: { cash: number; started
       head={{ name: `Now ${moneyNamed(cash, currency)}`, figure: `Started ${wholeMoneyNamed(started, currency)}` }}
       fills={[{ name: 'Below nought', share: at, tone: 'negative' }]}
       mark={{ at, name: 'Nought' }}
-      label={`Started with ${moneyNamed(started, currency)}. Now ${moneyNamed(under, currency)} below nought.`}
+      label={[`Started with ${moneyNamed(started, currency)}.`, `Now ${moneyNamed(under, currency)} below nought.`].join(' ')}
     />
   );
 }

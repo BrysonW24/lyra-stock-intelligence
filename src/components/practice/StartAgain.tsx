@@ -73,7 +73,7 @@ export function StartAgain({ onClose, onStarted }: { onClose: () => void; onStar
             <ListCard label="What starting again does">
               <PlainRow tall name="You start with" second="Pretend money" value={moneyNamed(step.offer.starts.cash, step.offer.starts.currency)} />
               <PlainRow tall name="Still open" second={step.offer.open.length ? step.offer.open.join(', ') : 'Closed first, at the last close'} value={step.offer.count ? String(step.offer.count) : 'Nothing'} valueNote={step.offer.count ? 'Closed first' : undefined} />
-              <PlainRow tall name="Last account" second={step.offer.last.lost ? `Kept. ${lostWords(step.offer.last.lost, (amount) => moneyNamed(amount, step.offer.last.currency))}` : 'Kept to look back on'} value={moneyNamed(step.offer.last.worth, step.offer.last.currency)} tone={step.offer.last.worth < 0 ? 'down' : 'flat'} valueNote="Not carried over" />
+              <PlainRow tall name="Last account" second={step.offer.last.lost ? lostWords(step.offer.last.lost, (amount) => moneyNamed(amount, step.offer.last.currency)) : 'Kept to look back on'} value={moneyNamed(step.offer.last.worth, step.offer.last.currency)} tone={step.offer.last.worth < 0 ? 'down' : 'flat'} valueNote={step.offer.last.lost ? 'Kept' : undefined} />
             </ListCard>
             <Action block disabled={starting} onClick={() => void start(step.offer.account)}>{starting ? 'Starting again...' : 'Start again with pretend money'}</Action>
             <Action block quiet disabled={starting} onClick={onClose}>Not now</Action>

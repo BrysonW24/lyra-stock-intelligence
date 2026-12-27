@@ -204,12 +204,12 @@ export const PRACTICE_ORDER_STATES = [
   { ...at, name: 'practice-short-past-all', before: shorts(BELOW, SHORT_PAST_ALL), open: shortOpened(/Short, 14 Dec/, 'You lost more than you had.') },
   { ...at, name: 'practice-short-unread', before: shorts(SHORTED, SHORT_UNREAD), open: shortOpened(/^NWR short/, 'Lyra cannot tell if this short closed.') },
   { ...at, name: 'practice-below-nought', before: shorts(BELOW), open: seen('No new practice trades') },
-  { ...at, name: 'practice-start-again', before: shorts(BELOW), open: startAgain('Not carried over') },
+  { ...at, name: 'practice-start-again', before: shorts(BELOW), open: startAgain('You start with') },
   { ...at, name: 'practice-start-again-unread', before: shorts(BELOW, SHORT, { ok: false, reason: 'Lyra could not start again just now.', lines: ['Nothing was changed.'] }), open: startAgain('Nothing was changed.') },
   {
     ...at, name: 'practice-started-again', before: shorts(BELOW, SHORT, AGAIN, { ...PLAIN, last: LAST }),
     open: async (page: Page) => {
-      await startAgain('Not carried over')(page);
+      await startAgain('You start with')(page);
       await startAgain('Last account')(page);
     },
   },

@@ -224,7 +224,7 @@ describe('practice cash below nought', () => {
     render(<PaperBotView />);
     fireEvent.click(await screen.findByRole('button', { name: 'Start again with pretend money' }));
     expect(await screen.findByRole('heading', { level: 1, name: 'Start again?' })).toBeTruthy();
-    await says('US$5,000.00', 'Nothing', 'Kept. Lost US$1,211.40 on NWR', '-US$111.40', 'Not carried over');
+    await says('US$5,000.00', 'Nothing', 'Lost US$1,211.40 on NWR', '-US$111.40', 'Kept');
     account = { ...EMPTY, last: LAST };
     fireEvent.click(button('Start again with pretend money')!);
     await says('No pretend trades yet', 'Last account', 'Lost US$1,211.40 on NWR', 'Ended 14 Dec');
