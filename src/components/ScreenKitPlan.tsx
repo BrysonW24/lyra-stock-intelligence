@@ -153,7 +153,8 @@ export function PlanLine({
 /**
  * One fill of a `RangeBar`: its share of the track (0 to 1) and its look. `quiet` is what is already there, `accent` what
  * is being added, `blue` how far along, and `own` the first series colour (what happened, against a mark for what was
- * expected). `positive` and `negative` are a gain and a loss, whose words beside the bar say which.
+ * expected). `positive` and `negative` are a gain and a loss, whose words beside the bar say which. `ink` is a plain reading
+ * with no side to it, as explore-emerging-winners-v3.html draws how strong each area scored.
  */
 export type RangeFill = {
   name: string;
@@ -163,7 +164,7 @@ export type RangeFill = {
   figure?: string;
 };
 
-const FILL = { quiet: 'bg-ink-3', accent: 'bg-accent', blue: 'bg-blue', own: 'bg-series-1', positive: 'bg-positive', negative: 'bg-negative' } as const;
+const FILL = { quiet: 'bg-ink-3', accent: 'bg-accent', blue: 'bg-blue', own: 'bg-series-1', positive: 'bg-positive', negative: 'bg-negative', ink: 'bg-ink-2' } as const;
 const RANGE_KEYS = 'flex flex-wrap gap-x-[12px] gap-y-[4px] text-small text-ink-2';
 
 /** One entry of a bar's key: the fill's colour, or the mark's line when there is no `tone`. */

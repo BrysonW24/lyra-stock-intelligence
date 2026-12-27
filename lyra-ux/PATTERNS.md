@@ -71,8 +71,9 @@ Fewer words first; then these pieces (`src/components/ScreenKit.tsx`), from an a
   plain tags, three at most, each a fact the caller holds with its number where there is one; a reason
   with no true fact is left out, never filled. Give a reason as `{ short, long }` and the chip shows the
   short words while a screen reader hears the long ones, which name the span and the number
-  (`watchReasons` in `src/lib/watch-reasons.ts` writes both). Blue stays for what can be tapped, so a reason is never
-  blue. Under a row use `TickerRow reasons`: the tags sit inside the row's own link or button, so the
+  (`watchReasons` in `src/lib/watch-reasons.ts` writes both). Blue stays for what can be tapped, so evidence is never
+  blue. One status may lead the reasons in its own colour (`kind: 'info'` for New, `'caution'` for Risk,
+  explore-findings-v3.html): it counts as one of the three, and the kit draws every later one grey. Under a row use `TickerRow reasons`: the tags sit inside the row's own link or button, so the
   whole row is one tap. On a card use `ReasonTags`.
 - `IconTile`: an icon in a soft tile, coloured by group.
 - `AppHeader`: the Lyra mark, search ticker, profile. Nothing else; settings live in Account.
@@ -343,7 +344,9 @@ violet, Practice amber, Learn teal. A tile's colour is its group, never a status
   what each colour means. `label` carries the figures. A figure that is not known leaves its place empty.
 - `SplitBar`: one 8px bar in named parts. A book by holding takes each holding's colour; health
   checks take `positive` for a pass and `off`, a hollow part, for one that did not pass. A part
-  that did not pass differs by shape, never by red (the founder, 24 Dec 2026).
+  that did not pass differs by shape, never by red (the founder, 24 Dec 2026). A list cut by a plain fact with no side
+  to it takes `ink` for the part it is about and `rest` for the others ("Ranked", "Not ranked"), and `ChartKeys` takes
+  the same two words as its slots (explore-emerging-winners-v3.html).
   `size` is for a card whose picture is the bar itself: `tall` is 32px high, `upright` is 72px wide with its first
   part at the top and fills its parent, so the screen gives it a height (portfolio-move-together-v3.html).
 - Home's pictures (home-v3.html), same file. `AgainstIndexChart`: your line in ink against the
@@ -382,7 +385,8 @@ violet, Practice amber, Learn teal. A tile's colour is its group, never a status
   (`priceMarks`). Draw only the levels that are switched on. A level given a `name` ("+5%", "Added", 8 letters at
   most) has it in the margin at its line; without one, the rows under the chart name it. `alerts` shades the prices
   an alert covers, so the reader sees the line enter it: say "You hear when the line enters a shaded part" above the
-  chart. `LineChart` stays the small line with one level.
+  chart. `event` marks the one day a page is about, a dot on the first close on or after it with the true day beside it
+  (explore-findings-v3.html): leave it out for a day outside the span shown, and say the day in `label`. `LineChart` stays the small line with one level.
   `CompareTable tight`: columns no wider than their figures, so four time spans show at once at 320.
   `CompareTable tinted`: a green or red cell with the figure in ink, for New or lasting. Only for a price that rose
   or fell, and every figure keeps its sign: the tint says which way, never how far, and never buy or sell.
@@ -454,7 +458,8 @@ violet, Practice amber, Learn teal. A tile's colour is its group, never a status
   the card. `MarkedChart` (`src/components/ScreenKitMarked.tsx`) draws a made-up shape with its parts named on it: at most
   three labels, one shaded part, no scale down the side. Words about a point take its real value, with `side` to go over
   or under it. Real figures need a scale, so they never use it. `RangeBar`
-  takes `positive` and `negative` fills, and `bare` when several bars share one key. An idea no chart can show is a
+  takes `positive` and `negative` fills, and `bare` when several bars share one key. Its `ink` fill is a plain reading
+  with no side to it, with the reading in words over its right end through `head` (explore-emerging-winners-v3.html). An idea no chart can show is a
   `sketch` in the lesson's entry, drawn by `LessonSketch`: lessons only. A short list under the reading is the entry's
   `rows`: one under another when each has a small picture (`art`), two across when it is words alone.
 - Check yourself answered with pictures (25 Dec, learn-lessons-new-instruments-b-v3.html): `LessonPictureAnswers`
