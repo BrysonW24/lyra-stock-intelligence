@@ -364,7 +364,7 @@ function ModelRead({ result: d, demo, about, theme }: { result: EmergingWinnerRe
               const under = directed && contribution !== undefined ? effectWords(contribution) : undefined;
               // How much data is in moves the likeness too, but it is not one of the areas, so it has no strength to draw.
               if (!domain) return <li key={key} className="py-[8px] text-sub text-ink-2">{name}{under ? <span className="block text-small text-ink-3">{under}</span> : null}</li>;
-              return <Reading key={key} name={name} words={strengthWord(domain.score)} share={domain.score === null ? null : domain.score / 100} under={under} from={demo ? undefined : areaSourceWords(domain, d.generated_at)} />;
+              return <Reading key={key} name={name} words={strengthWord(domain.score)} share={domain.score === null ? null : domain.score / 100} under={under} from={demo ? undefined : areaSourceWords(domain, d.generated_at, d.symbol)} />;
             })}
           </ul>
         ) : null}

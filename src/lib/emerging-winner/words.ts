@@ -65,12 +65,22 @@ const AREA_SOURCE: Record<string, string> = {
   theme: "Industry: SEC, Yahoo Finance and Lyra's own list",
 };
 
+/** A ticker with an ending ("XRO.AX") is of a name listed outside the US. */
+export const listedOutsideUs = (symbol: string): boolean => /\.[A-Z]+$/.test(symbol);
+
+/** The same for a name listed outside the US, where it differs: it files nothing with the SEC, so the job asks the SEC nothing for it. */
+const AREA_SOURCE_OUTSIDE_US: Record<string, string> = {
+  business_quality: 'Company accounts: Yahoo Finance',
+  capital: 'Company accounts: Yahoo Finance',
+  theme: "Industry: Yahoo Finance and Lyra's own list",
+};
+
 /**
  * Where an area's figures are from and the day they were read, for the line under its bar. The day is the run's: the job
  * reads them all as it scores the name, and stores no other. An area with no figures says so and names no source for them.
  */
-export function areaSourceWords({ key, score }: Pick<EWDomain, 'key' | 'score'>, runAt: string): string | undefined {
-  const source = AREA_SOURCE[key];
+export function areaSourceWords({ key, score }: Pick<EWDomain, 'key' | 'score'>, runAt: string, symbol: string): string | undefined {
+  const source = (listedOutsideUs(symbol) ? AREA_SOURCE_OUTSIDE_US[key] : undefined) ?? AREA_SOURCE[key];
   if (score === null) return source ? 'No figures read for this name' : 'Lyra has no source for this yet';
   return source ? `${source}, read ${runDay(runAt)}` : undefined;
 }

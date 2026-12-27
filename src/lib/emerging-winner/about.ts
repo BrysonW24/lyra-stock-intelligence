@@ -8,14 +8,16 @@ import { RESEARCH_AS_OF } from '@/lib/research-as-of';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { getNode, getThemeCompanies } from '@/lib/world-radar';
 import type { EWAbout } from './types';
+import { listedOutsideUs } from './words';
 
 /**
  * Where a name in a run is listed, with the list the nightly job took it from. A ticker with an ending is listed
  * outside the US; one from a market this page has no words for says nothing.
+ * The SEC's list also holds names traded over the counter, so a US name is "traded" there, not "listed".
  */
 export function listedWords(symbol: string): string | null {
   if (symbol.endsWith('.AX')) return 'Listed on the ASX (source: FinanceDatabase)';
-  return /\.[A-Z]+$/.test(symbol) ? null : 'Listed in the US (source: SEC ticker list)';
+  return listedOutsideUs(symbol) ? null : 'Traded in the US (source: SEC ticker list)';
 }
 
 /** A few words from the theme research, or the link of the supply chain it sits on, as a theme's own list has it. */

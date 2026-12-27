@@ -32,12 +32,19 @@ describe('the Emerging Winner model in plain words', () => {
     const keys = [...new Set(DEMO_QUEUE.queue.flatMap((r) => r.domains.map((d) => d.key)))];
     expect(keys).toHaveLength(10);
     // 8pm UTC on 24 Dec is the 25th in Sydney, the day the page gives the run.
-    for (const key of keys.filter((each) => each !== 'adoption')) expect(areaSourceWords({ key, score: 50 }, '2026-12-24T20:00:00Z')).toMatch(/^.+: .*(Yahoo Finance|SEC|USAspending).*, read 25 Dec$/);
-    expect(areaSourceWords({ key: 'government', score: 0 }, '2026-12-24T20:00:00Z')).toBe('US federal contracts: USAspending, read 25 Dec');
-    expect(areaSourceWords({ key: 'government', score: null }, '2026-12-24T20:00:00Z')).toBe('No figures read for this name');
-    expect(areaSourceWords({ key: 'adoption', score: null }, '2026-12-24T20:00:00Z')).toBe('Lyra has no source for this yet');
+    for (const key of keys.filter((each) => each !== 'adoption')) expect(areaSourceWords({ key, score: 50 }, '2026-12-24T20:00:00Z', 'NWR')).toMatch(/^.+: .*(Yahoo Finance|SEC|USAspending).*, read 25 Dec$/);
+    expect(areaSourceWords({ key: 'government', score: 0 }, '2026-12-24T20:00:00Z', 'NWR')).toBe('US federal contracts: USAspending, read 25 Dec');
+    expect(areaSourceWords({ key: 'government', score: null }, '2026-12-24T20:00:00Z', 'NWR')).toBe('No figures read for this name');
+    expect(areaSourceWords({ key: 'adoption', score: null }, '2026-12-24T20:00:00Z', 'NWR')).toBe('Lyra has no source for this yet');
     // An area added later has a source only once it is written down.
-    expect(areaSourceWords({ key: 'new_area', score: 50 }, '2026-12-24T20:00:00Z')).toBeUndefined();
+    expect(areaSourceWords({ key: 'new_area', score: 50 }, '2026-12-24T20:00:00Z', 'NWR')).toBeUndefined();
+  });
+
+  it('never names the SEC for a name listed outside the US, which files nothing there', () => {
+    const from = (key: string) => areaSourceWords({ key, score: 50 }, '2026-12-24T20:00:00Z', 'XRO.AX');
+    expect(['business_quality', 'capital', 'theme', 'technical'].map(from)).toEqual([
+      'Company accounts: Yahoo Finance, read 25 Dec', 'Company accounts: Yahoo Finance, read 25 Dec', "Industry: Yahoo Finance and Lyra's own list, read 25 Dec", 'Daily closes: Yahoo Finance, read 25 Dec',
+    ]);
   });
 
   it('words strength as Strong from 70, Medium from 40, Weak below, and says when an area is not assessed', () => {
