@@ -186,6 +186,19 @@ it.each([
   expect(screen.queryByText(new RegExp(`^${label} [+-]?\\d`))).toBeNull();
 });
 
+it('names the source without opening a row when a release date is unknown', () => {
+  const { container, unmount } = render(<EconomyFigure read={readEconomy(JUNE_2026)} id="cpi" />);
+  expect(container.querySelector('figcaption')?.textContent).toContain('from ABS data');
+  expect(rowsOf().some((row) => row?.startsWith('Next'))).toBe(false);
+  unmount();
+
+  const noMatch = readEconomy(JUNE_2026.map((i) => i.id === 'realWages' ? indicator('realWages', { provenance: 'unavailable' }) : i));
+  render(<EconomyFigure read={noMatch} id="realWages" />);
+  const missing = screen.getAllByText('Not read')[0]!.parentElement!;
+  expect(missing.textContent).toContain('No matching wages and prices · ABS data');
+  expect(missing.closest('details')).toBeNull();
+});
+
 it('names a figure that could not be read, and says so when nothing could be', () => {
   const read = readEconomy(JUNE_2026.map((i) => i.id === 'cashRate' ? indicator('cashRate', { provenance: 'unavailable' }) : i));
   const one = render(<EconomyFigure read={read} id="cashRate" today="2027-02-11" />);

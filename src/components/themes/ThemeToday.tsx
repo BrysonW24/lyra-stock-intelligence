@@ -69,7 +69,10 @@ export function ThemeToday({ name, companies, read: { status, closes: all } }: {
           </div>
         </>
       ) : (
-        <p className="flex h-[136px] items-center text-sub text-ink-2">Too few of these companies have closes this far back.</p>
+        <>
+          <p className="flex h-[136px] items-center text-sub text-ink-2">Too few of these companies have closes this far back.</p>
+          <p className="text-xs text-ink-3">Daily closes: Yahoo Finance</p>
+        </>
       )}
     </section>
   );

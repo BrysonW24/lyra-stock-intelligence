@@ -38,7 +38,7 @@ export function FilingRow({ filing, price, href, external = false, onOpen, picke
         {price ? (
           <span data-price className="shrink-0 text-right font-mono tabular-nums">
             <span className="block text-body font-semibold text-ink">{price.value}</span>
-            {price.sub ? <span className={`block text-sub font-semibold ${MOVE[price.tone]}`}>{price.sub}</span> : null}
+            {price.sub ? <span className={`block whitespace-pre-line text-sub font-semibold ${MOVE[price.tone]}`}>{price.sub}</span> : null}
           </span>
         ) : null}
       </span>

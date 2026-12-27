@@ -3,9 +3,8 @@
  * on the server from the scan's own rows, so nothing is asked for here and a story's bar never disagrees with the rows
  * it opens on.
  */
-import { rowMove } from '@/components/radar/words';
+import { moveReadingDay, rowMove } from '@/components/radar/words';
 import { dayMove } from '@/lib/day-move';
-import { moveDayWords } from '@/lib/home-words';
 import { figuresShown, priceText, type TickerPageMode } from '@/lib/ticker-screen';
 import { moveSide } from '@/lib/updates/flat-band';
 import type { SignalRow } from '@/types/scanner';
@@ -28,7 +27,8 @@ export function namePrices(signals: readonly SignalRow[], mode: TickerPageMode, 
   for (const signal of signals) {
     if (!wanted.has(signal.symbol) || !figuresShown(signal, mode) || !Number.isFinite(signal.close) || signal.close <= 0) continue;
     const pct = movePct(signal);
-    prices[signal.symbol] = { value: priceText(signal, mode), sub: rowMove(signal, mode)?.text, tone: pct === null ? 'flat' : moveSide(pct) };
+    const move = rowMove(signal, mode);
+    prices[signal.symbol] = { value: priceText(signal, mode), sub: move?.text, tone: pct === null || move?.tone === 'flat' ? 'flat' : moveSide(pct) };
   }
   return prices;
 }
@@ -36,18 +36,24 @@ export function namePrices(signals: readonly SignalRow[], mode: TickerPageMode, 
 /** Null when no name's move was read: there is nothing to draw, and a missing move is never a flat one. */
 export function storyMoves(tickers: readonly string[], bySymbol: ReadonlyMap<string, SignalRow>, mode: TickerPageMode, now?: Date): StoryMoves | null {
   const counts = { up: 0, down: 0, flat: 0 };
-  const real: SignalRow[] = [];
+  const real: Array<{ day: string; when: string }> = [];
   for (const symbol of tickers) {
     const signal = bySymbol.get(symbol);
-    if (!signal || !figuresShown(signal, mode)) continue;
+    if (!signal || !figuresShown(signal, mode) || !Number.isFinite(signal.close) || signal.close <= 0) continue;
     const pct = movePct(signal);
     if (pct === null) continue;
+    if (!signal.sample) {
+      const reading = moveReadingDay(signal, now);
+      if (!reading) continue;
+      real.push(reading);
+    }
     counts[moveSide(pct)] += 1;
-    if (!signal.sample) real.push(signal);
   }
   const read = counts.up + counts.down + counts.flat;
   if (read === 0) return null;
-  return { ...counts, unread: tickers.length - read, day: real.length > 0 ? moveDayWords(real, now) : '' };
+  const first = real[0];
+  const day = !first ? '' : real.every((r) => r.day === first.day && r.when === first.when) ? first.when : 'last session';
+  return { ...counts, unread: tickers.length - read, day };
 }
 
 /** "11 of 15 down": where most of them are, out of the names whose move was read. "3 up, 3 down" when those two are even. */

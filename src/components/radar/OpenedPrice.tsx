@@ -8,7 +8,9 @@ import { SKELETON } from '@/components/phone/Figure';
 import { finishedCloses } from '@/components/radar/finished-closes';
 import { MOVE_NOT_READ, rowMove } from '@/components/radar/words';
 import { markWords, priceMarks } from '@/components/tickers/candles';
+import { isStoredRead } from '@/lib/bar-basis';
 import { formatSharePrice } from '@/lib/format';
+import { DAY_NOT_KNOWN } from '@/lib/home-words';
 import type { DailyPriceSeries } from '@/lib/live-signals';
 import { noYear, withWeekday, writtenDay } from '@/lib/local-day';
 import { PRICE_RANGES, rangeRead, type PriceRange } from '@/lib/price-range';
@@ -28,7 +30,7 @@ export type Closes = { kind: 'reading' } | { kind: 'failed' } | { kind: 'read'; 
 export type MarkedDay = { date: string; title: string; detail?: string };
 
 /** The figure over the line. The caller formats it. `tone` is for a figure that is itself a rise or a fall. */
-export type PriceFigure = { label: string; value: string; tone?: FigureLine['tone']; lines: FigureLine[]; note?: string };
+export type PriceFigure = { label: string; value: string; tone?: FigureLine['tone']; lines: FigureLine[]; note?: string; source?: string };
 
 /**
  * A year of one name's daily closes, read when the name is opened and never before. Public prices, asked for by
@@ -70,19 +72,39 @@ function opensOn(closes: Closes, day: MarkedDay | undefined): PriceRange {
   return holds?.value ?? OPENS_ON;
 }
 
-function Chart({ symbol, closes, range, day, source }: { symbol: string; closes: Closes; range: PriceRange; day?: MarkedDay; source?: string }) {
+function Chart({ symbol, closes, range, day, source, priceFrom }: { symbol: string; closes: Closes; range: PriceRange; day?: MarkedDay; source?: string; priceFrom?: string }) {
+  // The price above the chart can be present even when there is no line to carry the credit.
+  const credit = priceFrom ? <p data-price-source className="text-small text-ink-3">Price: {priceFrom}</p> : null;
   if (closes.kind === 'reading') {
     return (
-      <div aria-busy data-price-reading>
-        <span className="sr-only">Reading the daily closes</span>
-        <span aria-hidden data-skeleton className={`block h-[200px] ${SKELETON}`} />
-      </div>
+      <>
+        <div aria-busy data-price-reading>
+          <span className="sr-only">Reading the daily closes</span>
+          <span aria-hidden data-skeleton className={`block h-[200px] ${SKELETON}`} />
+        </div>
+        {credit}
+      </>
     );
   }
-  if (closes.kind === 'failed') return <Notice kind="trouble" headline="Data unavailable" lines={['The daily closes could not be read just now.']} />;
+  if (closes.kind === 'failed') {
+    return (
+      <>
+        <Notice kind="trouble" headline="Data unavailable" lines={['The daily closes could not be read just now.']} />
+        {credit}
+      </>
+    );
+  }
   const chosen = RANGES.find((option) => option.value === range) ?? RANGES[0]!;
   const read = rangeRead(closes.series, chosen.days);
-  if (read.kind !== 'line') return <p className="flex h-[120px] items-center text-sub text-ink-2">Too few closes to draw this range.</p>;
+  if (read.kind !== 'line') {
+    const last = closes.series.points.at(-1);
+    return (
+      <>
+        <p className="flex h-[120px] items-center text-sub text-ink-2">Too few closes to draw this range.</p>
+        {credit ?? (last ? <p data-price-source className="text-small text-ink-3">{source ?? `Last close: Yahoo Finance, ${withWeekday(last.date)}`}</p> : null)}
+      </>
+    );
+  }
   const values = read.points.map((point) => point.value);
   const marks = priceMarks(Math.min(...values), Math.max(...values));
   const newest = read.points.at(-1)!.date;
@@ -102,7 +124,8 @@ function Chart({ symbol, closes, range, day, source }: { symbol: string; closes:
         event={event}
         label={`${symbol} daily closes ${read.since ? `since ${read.since}` : `over ${chosen.words}`}, from ${money(values[0]!)} to ${money(values.at(-1)!)}${event ? `, with ${[event.title, event.detail].filter(Boolean).join(', ')} marked at ${money(values[at]!)}` : ''}`}
       />
-      {/* The chart's own source and last day, on the card with it. */}
+      {/* A stored price is a different read. A daily price shares the chart's source. */}
+      {priceFrom !== 'Yahoo Finance' ? credit : null}
       <p data-price-source className="text-small text-ink-3">
         {source ?? `Daily closes${read.since ? ` since ${read.since}` : ''}: Yahoo Finance, to ${withWeekday(newest)}`}
       </p>
@@ -137,7 +160,7 @@ export function PriceCard({ symbol, figure, closes, day, source }: { symbol: str
       {closes ? (
         <>
           {source ? null : <Segmented label="Price range" value={picked ?? opensOn(closes, day)} onChange={setPicked} options={RANGES.map(({ value, label }) => ({ value, label }))} />}
-          <Chart symbol={symbol} closes={closes} range={picked ?? opensOn(closes, day)} day={day} source={source} />
+          <Chart symbol={symbol} closes={closes} range={picked ?? opensOn(closes, day)} day={day} source={source} priceFrom={figure?.source} />
         </>
       ) : null}
     </section>
@@ -154,13 +177,20 @@ export function OpenedPrice({ signal, mode, example, day }: { signal: SignalRow;
   const closes = useCloses(signal.symbol, !example);
   if (!figuresShown(signal, mode)) return null;
   const move = rowMove(signal, mode);
-  const read = move && move.text !== MOVE_NOT_READ ? move : null;
+  const read = move && !move.text.startsWith(MOVE_NOT_READ) && move.text !== DAY_NOT_KNOWN ? move : null;
+  const stored = isStoredRead(signal, mode === 'solo');
   // "+1.8% today": the figure takes the move's colour and its day follows in grey, as every headline line does.
   const [figure = '', ...when] = read ? read.text.split(' ') : [];
   return (
     <PriceCard
       symbol={signal.symbol}
-      figure={{ label: 'Price', value: priceText(signal, mode), lines: read ? [{ figure, words: when.join(' ') || undefined, tone: read.tone }] : [], note: move && !read ? MOVE_NOT_READ : undefined }}
+      figure={{
+        label: 'Price',
+        value: priceText(signal, mode),
+        lines: read ? [{ figure, words: when.join(' ') || undefined, tone: read.tone }] : [],
+        note: move && !read ? move.text.replace(/\r?\n/g, ' · ') : undefined,
+        source: signal.sample || example ? undefined : stored ? "Lyra's hourly scan" : 'Yahoo Finance',
+      }}
       closes={example ? undefined : closes}
       day={day}
     />

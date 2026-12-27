@@ -103,9 +103,17 @@ describe('the small company research, picked out for the screens', () => {
       expect(detail.score).toBe(unscanned.score);
       expect(buildSmallCapsView([scan('POWL', 97, true)]).rows.find((row) => row.symbol === 'POWL')?.score).toBe(unscanned.score);
     } else {
-      expect(momentum).toMatchObject({ reading: 'High', share: 0.97 });
+      expect(momentum).toMatchObject({ reading: 'High, scan date unavailable', share: 0.97 });
       expect(detail.score).not.toBe(unscanned.score);
     }
+  });
+
+  it('identifies an undated once-a-day read beside the measured part of an opened score', () => {
+    const detail = buildSmallCapDetail('POWL', [{ ...scan('POWL', 97, false), onceADay: true }])!;
+    render(<SmallCapName detail={detail} tickerPage="scanned" />);
+    const part = screen.getByText('Price momentum').closest('li')!;
+    expect(part.textContent).toContain('High, once-a-day read date unavailable');
+    expect(part.textContent).toContain('97 of 100');
   });
 
   it('gives price momentum the day of its own scan, since the rest of the score is June research', () => {

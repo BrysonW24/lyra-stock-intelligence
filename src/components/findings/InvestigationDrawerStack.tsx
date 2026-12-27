@@ -174,7 +174,7 @@ export function InvestigationDrawerStack({ finding, stack, onPush, onBack, onClo
           <EntityBody finding={finding} entityId={top.id} onPush={onPush} />
         )}
         {top.type === 'risk' && <RiskBody finding={finding} riskId={top.id} />}
-        {top.type === 'genui' && <GenUIBody finding={finding} onPush={onPush} />}
+        {top.type === 'genui' && <GenUIBody finding={finding} example={example} onPush={onPush} />}
       </div>
     </aside>
   );
@@ -194,6 +194,9 @@ const DATE_NOT_KNOWN = 'Date not known';
 
 /** "11 Dec" from an ISO date, or the text as given when it is not one. */
 const shortDay = (iso: string): string => (iso ? findingDay(iso) : DATE_NOT_KNOWN);
+
+/** The same credit follows the saved score into the generated view, even when opened by a direct link. */
+const scoreCredit = (finding: Finding) => `${finding.type === 'scanner_signal' ? "Lyra's scan" : 'Lyra'}, ${finding.createdAt ? shortDay(finding.createdAt) : 'day not known'}`;
 
 /** Each kind of evidence as a tile, as explore-findings.html draws them: a record in Research's colour, a reading of the market in Discover's. */
 const EVIDENCE_TILE: Record<EvidenceSourceType, { icon: LucideIcon; group: TileGroup }> = {
@@ -271,7 +274,7 @@ function FindingBody({
           {s.total !== 0 ? (
             <PlainRow
               name="Score"
-              second={example ? undefined : `${finding.type === 'scanner_signal' ? "Lyra's scan" : 'Lyra'}, ${finding.createdAt ? shortDay(finding.createdAt) : 'day not known'}`}
+              second={example ? undefined : scoreCredit(finding)}
               value={String(s.total)}
             />
           ) : null}
@@ -624,7 +627,7 @@ function LifecycleControls({ finding, onChange }: { finding: Finding; onChange?:
 
 // ---- GenUI (AI-composed view, deterministic numbers) ----------------------------------------
 
-function GenUIBody({ finding, onPush }: { finding: Finding; onPush: (i: DrawerStackItem) => void }) {
+function GenUIBody({ finding, example, onPush }: { finding: Finding; example: boolean; onPush: (i: DrawerStackItem) => void }) {
   const [view, setView] = useState<GenUIView | null>(null);
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
 
@@ -673,6 +676,7 @@ function GenUIBody({ finding, onPush }: { finding: Finding; onPush: (i: DrawerSt
           if (!cells.length) return null;
           return (
             <Section key={i} title={b.title || 'Metrics'}>
+              {!example ? <p className="mb-1 text-xs text-ink-3">{scoreCredit(finding)}</p> : null}
               <div className="grid grid-cols-3 gap-1.5">
                 {cells.map((m) => (
                   <div key={m.key} className="rounded-cell bg-well p-1.5">
