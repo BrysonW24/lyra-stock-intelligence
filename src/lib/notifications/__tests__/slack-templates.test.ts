@@ -31,7 +31,8 @@ describe('buildSlackTextForEvent - per-type structure', () => {
     expect(text).toContain('*NVDA oversold-recovery signal*');
     expect(text).toContain('> *Why:* score crossed 80 with volume 2.4x average');
     expect(text).toContain('> *Symbol:* `NVDA`');
-    expect(text).toContain('> *Relevance:* 85/100');
+    // How relevant an alert is decides whether it is sent. Printed, it reads as the stock's score.
+    expect(text).not.toMatch(/relevance|85/i);
     expect(text).toContain('> *Evidence:* 2 linked items');
     expect(text).toContain('<https://lyra.example/tickers/NVDA|Open in Lyra>');
     expect(text).toContain(`_${RESEARCH_SUFFIX}_`);

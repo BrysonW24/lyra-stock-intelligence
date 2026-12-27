@@ -162,7 +162,7 @@ function actionLine(event: NotificationEvent): string {
  *   *title*
  *   body
  *   > Why: trigger reason              (provenance, always present)
- *   > Symbol / Relevance / Evidence    (whichever grains the event carries)
+ *   > Symbol / Evidence                (whichever grains the event carries; never the relevance, which reads as a score)
  *   :point_right: action line          (approval/risk/paper types)
  *   <url|Open in Lyra>
  *   _Research, not advice._            (research types only)
@@ -189,9 +189,6 @@ export function buildSlackTextForEvent(
   grains.push(`> *Why:* ${event.triggerReason}`);
   if (event.relatedEntityType === 'symbol' && event.relatedEntityId) {
     grains.push(`> *Symbol:* \`${event.relatedEntityId.toUpperCase()}\``);
-  }
-  if (Number.isFinite(event.relevanceScore)) {
-    grains.push(`> *Relevance:* ${event.relevanceScore}/100`);
   }
   if (event.evidenceRefs.length > 0) {
     grains.push(`> *Evidence:* ${event.evidenceRefs.length} linked item${event.evidenceRefs.length === 1 ? '' : 's'}`);
