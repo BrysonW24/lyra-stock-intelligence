@@ -133,15 +133,45 @@ describe('the name’s share of the shares held, now and after', () => {
       key: 'Your limit',
       nowLabel: 'CBA.AX is 38% of the shares you hold now, against a limit of 25%',
       afterLabel: 'CBA.AX would be 33% of the shares you hold after the sale, against a limit of 25%',
-      lines: ['Each is a share of the shares you hold, with cash left out.'],
+      lines: ['BHP.AX would be your largest holding at 67%.', 'These percentages exclude cash, including the sale proceeds.'],
     });
+  });
+
+  it('keeps the selected weight and names the new largest using only the shares left', () => {
+    const msft = lot({ symbol: 'MSFT', quantity: 10, currentPrice: 466.63, marketValue: 4666.30, currency: 'USD' });
+    const amd = lot({ symbol: 'AMD', quantity: 5, currentPrice: 481.10, marketValue: 2405.50, currency: 'USD' });
+    const sum = sumOf(msft, 50);
+    const book = { holdings: [msft, amd], base: 'USD' as const, audPerUsd: null };
+    const share = oneShareAfter(msft, sum, book, { pct: 20, own: false }, '2026-12-27')!;
+    expect(sum.freed).toBeCloseTo(2333.15);
+    expect(share.now).toBeCloseTo(4666.30 / 7071.80 * 100);
+    expect(share.after).toBeCloseTo(2333.15 / 4738.65 * 100);
+    expect(share.largestAfter?.symbol).toBe('AMD');
+    expect(share.largestAfter?.pct).toBeCloseTo(2405.50 / 4738.65 * 100);
+    expect(4738.65 + sum.freed).toBeCloseTo(msft.marketValue + amd.marketValue);
+    expect(msft.quantity).toBe(10);
+  });
+
+  it('combines lots by name in one currency and does not pick a winner on a tie', () => {
+    const shareIn = (holdings: PortfolioHolding[]) => oneShareAfter(nvda, sumOf(nvda, 50),
+      { holdings: [nvda, ...holdings], base: 'USD', audPerUsd: 1.5 }, { pct: 25, own: true }, '2026-12-27');
+    const first = lot({ id: 'first', quantity: 5, currentPrice: 150, marketValue: 750 });
+    const second = lot({ id: 'second', quantity: 4, currentPrice: 150, marketValue: 600 });
+    const third = lot({ symbol: 'AMD', currency: 'USD', quantity: 4, currentPrice: 200, marketValue: 800 });
+    // US$750 NVDA, A$1,350 = US$900 CBA.AX, US$800 AMD.
+    const result = shareIn([first, second, third])!;
+    expect(result.largestAfter?.symbol).toBe('CBA.AX');
+    expect(result.largestAfter?.pct).toBeCloseTo(900 / 2450 * 100);
+    expect(shareIn([first])?.largestAfter?.symbol).toBe('NVDA');
+    expect(shareIn([first, { ...second, quantity: 2.5, marketValue: 375 }])?.largestAfter).toEqual({ symbol: null, pct: 50 });
+    expect(shareIn([{ ...first, splitUnclear: true }])).toBeNull();
   });
 
   it('says whose limit is drawn when the reader set none', () => {
     const share = oneShareAfter(cba, sumOf(cba), book, { pct: 20, own: false }, '2026-12-23')!;
     const words = oneShareWords('CBA.AX', share);
     expect(words.key).toBe('Lyra’s usual limit');
-    expect(words.lines).toEqual(['Each is a share of the shares you hold, with cash left out.', 'Lyra has no limit of yours here, so its usual 20% is drawn.']);
+    expect(words.lines).toEqual(['BHP.AX would be your largest holding at 67%.', 'These percentages exclude cash, including the sale proceeds.', 'Lyra has no limit of yours here, so its usual 20% is drawn.']);
   });
 
   it('widens the bars to hold a name past twice the limit', () => {

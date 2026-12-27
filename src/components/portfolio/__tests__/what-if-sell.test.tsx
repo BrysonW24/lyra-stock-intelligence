@@ -120,7 +120,7 @@ describe('what a sale of some of a holding would come to', () => {
     const wbc = lot('WBC.AX');
     open(wbc, { book: [wbc, rest('RIO.AX')] });
     const sum = card('What if you sold some?');
-    const share = card('Most in one share');
+    const share = card('How much is in WBC.AX?');
     expect(await within(share).findByText('33% · limit 25%')).toBeTruthy();
 
     fireEvent.click(within(sum).getByRole('radio', { name: '50%' }));
@@ -222,10 +222,37 @@ describe('a holding with no cost saved', () => {
 });
 
 describe('the name’s share of the shares held', () => {
+  it('shows which name the bars measure when another holding overtakes it', async () => {
+    const msft = lot('MSFT', { quantity: 10, averagePrice: 300, currentPrice: 466.63, marketValue: 4666.30, currency: 'USD' });
+    const amd = lot('AMD', { quantity: 5, currentPrice: 481.10, marketValue: 2405.50, currency: 'USD' });
+    open(msft, { company: 'Microsoft', book: [msft, amd], base: 'USD', limit: { pct: 20, own: false } });
+    const sum = card('What if you sold some?');
+    const share = card('How much is in MSFT?');
+    expect(await within(share).findByText('66% · limit 20%')).toBeTruthy();
+    expect(within(share).queryByText(/AMD/)).toBeNull();
+    fireEvent.click(within(sum).getByRole('radio', { name: '50%' }));
+    expect(within(sum).getByText('Freed').nextElementSibling!.textContent).toBe('US$2,333');
+    expect(within(share).getByRole('heading', { name: 'How much is in MSFT?' })).toBeTruthy();
+    expect(within(share).getByText('49% · limit 20%')).toBeTruthy();
+    expect(within(share).getByText('AMD would be your largest holding at 51%.')).toBeTruthy();
+    fireEvent.click(within(sum).getByRole('radio', { name: '10%' }));
+    expect(within(share).queryByText(/AMD/)).toBeNull();
+    await levelsDrawn();
+  });
+
+  it('draws no percentage after the only whole share is sold', async () => {
+    open(lot('ONE.AX', { quantity: 1, marketValue: 158.2 }));
+    const share = card('How much is in ONE.AX?');
+    expect(await within(share).findByText('No shares would remain after the sale.')).toBeTruthy();
+    expect(within(share).getAllByRole('img')).toHaveLength(1);
+    expect(within(share).queryByText('0% · limit 25%')).toBeNull();
+    await levelsDrawn();
+  });
+
   it('draws now over after on one scale, each against the reader’s limit', async () => {
     const cba = lot('COL.AX');
     open(cba, { book: [cba, rest('FMG.AX')] });
-    const share = card('Most in one share');
+    const share = card('How much is in COL.AX?');
     expect(await within(share).findByText('38% · limit 25%')).toBeTruthy();
     expect(within(share).getByText('33% · limit 25%')).toBeTruthy();
     const tracks = within(share).getAllByRole('img');
@@ -237,7 +264,7 @@ describe('the name’s share of the shares held', () => {
     expect(tracks.map((track) => (track.querySelector('[data-progress-fill]') as HTMLElement).style.width)).toEqual(['76.2%', '65.9%']);
     expect(tracks.map((track) => (track.querySelector('[data-progress-tick]') as HTMLElement).style.left)).toEqual(['50%', '50%']);
     expect(within(share).getByText('Your limit')).toBeTruthy();
-    expect(within(share).getByText('Each is a share of the shares you hold, with cash left out.')).toBeTruthy();
+    expect(within(share).getByText('These percentages exclude cash, including the sale proceeds.')).toBeTruthy();
     expect(share.querySelector('[data-rate-from]')).toBeNull();
     await levelsDrawn();
   });
@@ -245,20 +272,20 @@ describe('the name’s share of the shares held', () => {
   it('draws Now in amber only while the name is past the limit', async () => {
     const stock = lot('TCL.AX');
     open(stock, { book: [stock, rest('AMC.AX')], limit: { pct: 60, own: true } });
-    const share = card('Most in one share');
+    const share = card('How much is in TCL.AX?');
     expect(await within(share).findByText('38% · limit 60%')).toBeTruthy();
     expect(share.querySelectorAll('[data-progress-fill].bg-accent')).toHaveLength(0);
     cleanup();
     open(stock, { book: [stock, rest('AMC.AX')] });
-    await within(card('Most in one share')).findByText('38% · limit 25%');
-    expect(card('Most in one share').querySelectorAll('[data-progress-fill].bg-accent')).toHaveLength(1);
+    await within(card('How much is in TCL.AX?')).findByText('38% · limit 25%');
+    expect(card('How much is in TCL.AX?').querySelectorAll('[data-progress-fill].bg-accent')).toHaveLength(1);
     await levelsDrawn();
   });
 
   it('says whose limit is drawn when the reader set none', async () => {
     const stock = lot('QBE.AX');
     open(stock, { book: [stock, rest('ORG.AX')], limit: { pct: 20, own: false } });
-    const share = card('Most in one share');
+    const share = card('How much is in QBE.AX?');
     expect(await within(share).findByText('Lyra’s usual limit')).toBeTruthy();
     expect(within(share).getByText('Lyra has no limit of yours here, so its usual 20% is drawn.')).toBeTruthy();
     await levelsDrawn();
@@ -267,7 +294,7 @@ describe('the name’s share of the shares held', () => {
   it('says the exchange rate and where it is from when a holding in another currency is counted', async () => {
     const stock = lot('SUN.AX');
     open(stock, { book: [stock, usd('NVDA')] });
-    const share = card('Most in one share');
+    const share = card('How much is in SUN.AX?');
     expect(await within(share).findByText('Converted at 1.5 AUD per USD (European Central Bank, Tue 22 Dec)')).toBeTruthy();
     expect(within(share).getByText('Worked out by Lyra from euro rates')).toBeTruthy();
     await levelsDrawn();
@@ -277,7 +304,7 @@ describe('the name’s share of the shares held', () => {
     frame = { audPerUsd: null, rateSession: null };
     const stock = lot('IAG.AX');
     open(stock, { book: [stock, usd('AMD')] });
-    const share = card('Most in one share');
+    const share = card('How much is in IAG.AX?');
     expect(await within(share).findByText('One of your holdings has no checked price or exchange rate, so its share cannot be worked out.')).toBeTruthy();
     expect(within(share).queryAllByRole('img')).toEqual([]);
     await levelsDrawn();
@@ -347,7 +374,7 @@ describe('a holding with nothing to work out', () => {
     expect(notice.textContent).toContain('So no what-if is worked out.');
     expect(notice.textContent).toContain('Last price read Tue 22 Dec.');
     expect(screen.queryByRole('radiogroup')).toBeNull();
-    expect(screen.queryByRole('region', { name: 'Most in one share' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'How much is in JBH.AX?' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(onAgain).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(asked.length).toBeGreaterThan(0));
