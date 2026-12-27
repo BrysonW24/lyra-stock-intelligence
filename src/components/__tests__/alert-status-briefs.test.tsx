@@ -108,7 +108,7 @@ describe.each(CASES)('briefs only with $name', (c) => {
     } else {
       expect(pressed).toHaveLength(1);
       expect(text).toContain('Your scheduled briefs arrive, with no alerts about a single stock.');
-      expect(text).toContain('On and Quiet hours apply to your briefs, and neither starts stock alerts.');
+      expect(text).toContain('On keeps your briefs coming, and does not start stock alerts.');
     }
     expect(text).not.toContain(c.word === 'Briefs only' ? 'stopped too' : 'Your scheduled briefs arrive');
   });

@@ -72,6 +72,8 @@ export interface PulseInputs {
   themesTo?: string | null;
   /** The newest recorded US close the ranks were worked from, YYYY-MM-DD. Says how old their US figures are, not which day to print. */
   themesAsOf?: string | null;
+  /** The newest close among the ranks in any market: Asia's day can be ahead of the US one. */
+  themesNewest?: string | null;
 }
 
 /** The newest session of the US shares on the board, which the themes' figures run to. */

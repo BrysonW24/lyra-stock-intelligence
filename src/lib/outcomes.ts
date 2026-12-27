@@ -8,6 +8,7 @@
  * Pure, so the browser and the server say the same thing. The read is src/lib/signal-history.ts.
  */
 import { formatNumber } from './format';
+import { dayInWords } from './local-day';
 
 export type SignalHistory =
   /** Past setups of the same status with a 20-day result, each stock once in a four-week stretch, and how many rose by more than the cost of trading. */
@@ -32,6 +33,12 @@ export function historyWords(history: SignalHistory): string {
   const { measured, rose } = history;
   if (measured === 1) return `The one past setup like this ${rose ? 'rose' : 'did not rise'} above costs after 20 trading days`;
   return `${count(rose)} of ${count(measured)} separate setups like this rose above costs after 20 trading days`;
+}
+
+/** Under that count: whose prices it was made on, and the day of its newest setup or that it is not known. Null when there is no count. */
+export function historyFrom(history: SignalHistory | undefined): string | null {
+  if (history?.state !== 'counted' || history.measured < 1) return null;
+  return `Counted on Yahoo Finance prices, ${history.newest ? `newest setup ${dayInWords(history.newest.slice(0, 10))}` : 'newest day not known'}`;
 }
 
 /** The same in a row's few words: "4 of 6 rose". A name Lyra has not scored has no past setups to count. */

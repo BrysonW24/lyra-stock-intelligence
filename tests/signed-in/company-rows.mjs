@@ -39,8 +39,9 @@ export function companyRows(scan, now) {
     latest: [['o', 's', day(30), 330_000, 1_900, '0000001000-26-000050', 1], ['d', 'b', day(125), 120_000, 800, '0000001000-26-000040', 0]],
   });
   const quarter = filedQuarter(now);
-  const award = (agency, summary, amount_usd, days, id) => ({
-    id, kind: 'new_contract', agency, recipient: 'PALANTIR TECHNOLOGIES INC.', tickers: [WHOLE], amount_usd, award_date: day(days), summary,
+  // Every column the database will not take a contract without is here (migration 095).
+  const award = (agency, summary, amount_usd, amount_text, days, id) => ({
+    id, region: 'US', kind: 'new_contract', source_name: 'USAspending', agency, recipient: 'PALANTIR TECHNOLOGIES INC.', tickers: [WHOLE], amount_usd, amount_text, award_date: day(days), summary,
     source_url: `https://www.usaspending.gov/award/${id}`, read_at: ago(1).toISOString(),
   });
   return {
@@ -51,8 +52,8 @@ export function companyRows(scan, now) {
       positions: [{ cusip: '69608A108', symbol: WHOLE, name: 'Palantir Technologies', action: 'reduce', shares: 2_607_717, prev_shares: 3_212_286, weight_pct: 2.808 }],
     }],
     gov_awards: [
-      award('Department of Homeland Security', "Support the U.S. Citizenship and Immigration Services' Office of Information Technology", 28_755_983.45, 3, 'CONT_AWD_70SBUR27F00000016_7003_70RTAC26A00000001_7001'),
-      award('Department of Transportation', 'Procurement of proprietary commercial software configuration, data integration and analytical tools', 14_599_876.4, 700, 'CONT_AWD_693JJ427F00002N_6953_47QTCA24D004L_4732'),
+      award('Department of Homeland Security', "Support the U.S. Citizenship and Immigration Services' Office of Information Technology", 28_755_983.45, '$29M', 3, 'CONT_AWD_70SBUR27F00000016_7003_70RTAC26A00000001_7001'),
+      award('Department of Transportation', 'Procurement of proprietary commercial software configuration, data integration and analytical tools', 14_599_876.4, '$15M', 700, 'CONT_AWD_693JJ427F00002N_6953_47QTCA24D004L_4732'),
     ],
   };
 }

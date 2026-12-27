@@ -206,7 +206,11 @@ function FindingBody({
           second={example ? undefined : finding.createdAt ? `Found ${shortDay(finding.createdAt)}` : DATE_NOT_KNOWN}
           tag={{ label: STATE_WORD[finding.state], kind: finding.state === 'Review risk' ? 'caution' : 'info' }}
         />
-        <PlainRow name="Score" value={s.total === 0 ? 'NR' : String(s.total)} />
+        <PlainRow
+          name="Score"
+          second={example || s.total === 0 ? undefined : `${finding.type === 'scanner_signal' ? "Lyra's scan" : 'Lyra'}, ${finding.createdAt ? shortDay(finding.createdAt) : 'day not known'}`}
+          value={s.total === 0 ? 'NR' : String(s.total)}
+        />
       </ListCard>
       {/* A reader's own finding carries the scan's score; an example's is made up, of no name. */}
       {!example && s.total !== 0 && <ScoreLabel />}
@@ -258,7 +262,7 @@ function FindingBody({
       <div className="space-y-2">
         {mapLink && (
           <Action quiet wide href="/graph">
-            See it on the connections map
+            Open the connections map
           </Action>
         )}
         {/* An example's ticker is made up, so there is no page to open. */}
@@ -316,7 +320,7 @@ function FindingBody({
           <div className="space-y-3">
             {enableLifecycle && <LifecycleControls finding={finding} onChange={onLifecycleChange} />}
             <div>
-              <p className="mb-1 text-xs text-ink-3">Research shortcuts</p>
+              {finding.actions.some((a) => a.href) ? <p className="mb-1 text-xs text-ink-3">Research shortcuts</p> : null}
               <div className="flex flex-wrap gap-1.5">
                 {/* Ask is asked about the finding's name. A made-up example, or a finding about no one name, has nothing to ask. */}
                 {finding.actions.filter((a) => a.kind !== 'ask_lyra' || (!example && finding.symbol)).map((a) =>

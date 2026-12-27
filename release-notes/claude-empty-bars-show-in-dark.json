@@ -1,0 +1,8 @@
+{
+  "title": "The empty part of a bar shows in dark mode",
+  "highlights": [
+    "In dark mode, a bar's empty part had almost the same colour as the card, so the bar looked as if it ended at its fill. It now shows on How you trade, Usage, Account, Themes, stock pages, Track Record, Your feedback, Learn, your goal, setup and the practice strategy page.",
+    "On If this, then what, the grey bar for a result no better than usual is darker in light mode, and shows in dark mode."
+  ],
+  "bump": "patch"
+}

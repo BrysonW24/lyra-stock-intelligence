@@ -82,8 +82,8 @@ function Count({ step, count }: { step: Step; count: Counted }) {
   const rate = Math.round((100 * count.right) / count.n);
   return (
     <>
-      <span role="img" aria-label={`${rate}% of the time, against a usual ${count.usual}%`} className="relative my-[8px] block h-[6px] max-w-[320px] rounded-full bg-well">
-        <span className={`absolute inset-y-0 left-0 rounded-full ${count.verdict === 'no_better' ? 'bg-line-strong' : 'bg-blue-info'}`} style={{ width: `${rate}%` }} />
+      <span role="img" aria-label={`${rate}% of the time, against a usual ${count.usual}%`} className="relative my-[8px] block h-[6px] max-w-[320px] rounded-full bg-track">
+        <span className={`absolute inset-y-0 left-0 rounded-full ${count.verdict === 'no_better' ? 'bg-ink-3' : 'bg-blue-info'}`} style={{ width: `${rate}%` }} />
         <span className="absolute bottom-[-3px] top-[-3px] w-[2px] bg-ink" style={{ left: `${count.usual}%` }} />
       </span>
       <span className="block text-small text-ink-3">{line}</span>

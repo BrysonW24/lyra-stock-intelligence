@@ -19,10 +19,11 @@ import { holdingsFall, type FallSpan } from '@/lib/below-peak';
 import { fallCard, fallTiles, nameFall, type LimitRead } from '@/lib/fall-card';
 import { FallLimitInput, MAX_FALL_LIMIT_PCT, MIN_FALL_LIMIT_PCT } from '@/lib/fall-limit';
 import { howItWorks } from '@/lib/how-it-works-links';
-import { dayInWords } from '@/lib/local-day';
+import { markSourceWords, sessionsBehind } from '@/lib/mark-price';
 import { whyWords } from '@/lib/portfolio-first-card';
 import { namesBySize, type ClosesBySymbol } from '@/lib/portfolio-lines';
 import { ADD_PURCHASE_DATE_HREF } from '@/lib/portfolio-totals';
+import { heldPriceWords } from '@/lib/mark-price';
 import { holdingsKey } from '@/lib/request-holding-actions';
 import { requestHoldingCloses } from '@/lib/request-holding-closes';
 import { requestPortfolioFrame } from '@/lib/request-portfolio-frame';
@@ -48,6 +49,8 @@ export interface NameNow {
   company?: string;
   price: string | null;
   move: { text: string; tone: 'up' | 'down' | 'flat' } | null;
+  /** The holding `price` is of, to say where it is from and its close. Left out for a made-up price, which has neither. */
+  held?: PortfolioHolding | null;
 }
 const MOVE = { up: 'text-positive', down: 'text-negative-soft', flat: 'text-ink-2' } as const;
 
@@ -76,14 +79,13 @@ function useCloses(key: string): { closes: ClosesBySymbol | null | undefined; ag
   };
 }
 
-/** The last day any of these closes is from, for the source line. */
+/** The day these closes run to, each exchange's own: a US line can end the day before an Australian one. */
 function sourceOf(closes: ClosesBySymbol | null | undefined): string {
-  let last: { day: string; open: boolean } | null = null;
-  for (const series of Object.values(closes ?? {})) {
-    const day = series?.dates[series.dates.length - 1];
-    if (series && day && (!last || day > last.day)) last = { day, open: series.lastDayFinished === false };
-  }
-  return last ? `Prices: Yahoo Finance, ${dayInWords(last.day)}${last.open ? ' so far' : ' close'}` : 'Prices: Yahoo Finance';
+  const last = Object.entries(closes ?? {}).flatMap(([symbol, series]) => {
+    const priceDay = series?.dates.at(-1);
+    return series && priceDay ? [{ symbol, priceDay, priceFinal: series.lastDayFinished !== false }] : [];
+  });
+  return markSourceWords(sessionsBehind(last)) ?? 'Prices: Yahoo Finance';
 }
 
 const Facts = ({ facts }: { facts: string[] }) =>
@@ -277,7 +279,7 @@ export const fallKey = (symbol: string) => `${FALL}${symbol}`;
 export const fallSymbol = (key: string | null) => (key?.startsWith(FALL) ? key.slice(FALL.length) : null);
 
 /** One name below its own peak: the card and its rows, for Portfolio's opened name and the stock page of a name you hold. */
-export function NameFallCard({ symbol, currency, account, reason }: { symbol: string; currency: string; account: boolean; reason?: string }) {
+export function NameFallCard({ symbol, currency, account, reason, priceFrom }: { symbol: string; currency: string; account: boolean; reason?: string; /** Where the price in the heading is from, said while the past closes are read and when they could not be. */ priceFrom?: string | null }) {
   const { closes, again } = useCloses(symbol);
   const { limit } = useFallLimit(account);
   const [span, setSpan] = useState<FallSpan>('1Y');
@@ -303,7 +305,7 @@ export function NameFallCard({ symbol, currency, account, reason }: { symbol: st
           {reason ? <OpeningRow name="Why you own it" second="Your note" chevron="right"><p className="whitespace-pre-line break-words text-sub text-ink">{reason}</p></OpeningRow> : null}
         </ul>
       ) : null}
-      {name ? <SourceLine source={sourceOf(closes)} href={howItWorks('watchlistPortfolio')} /> : null}
+      {name ? <SourceLine source={sourceOf(closes)} href={howItWorks('watchlistPortfolio')} /> : priceFrom ? <SourceLine source={priceFrom} href={howItWorks('watchlistPortfolio')} /> : null}
     </div>
   );
 }
@@ -330,7 +332,7 @@ export function NameFallPage({ symbol, now, currency, account, reason, onBack }:
           </p>
         </div>
       </div>
-      <NameFallCard symbol={symbol} currency={currency} account={account} reason={reason} />
+      <NameFallCard symbol={symbol} currency={currency} account={account} reason={reason} priceFrom={now.price && now.held ? heldPriceWords([now.held]) : null} />
     </div>
   );
 }

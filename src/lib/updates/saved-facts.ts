@@ -119,24 +119,36 @@ export async function loadFactsCopy(session: string, client: SupabaseLike | null
   }
 }
 
+/** Whether there is a database to ask at all. Without one, what the store holds is the whole answer. */
+export const databaseSet = (): boolean => createSupabaseServiceClient() !== null;
+
 /** The facts saved for a session, when there are some and they could be read. */
 export async function savedFacts(session: string): Promise<SessionFacts | null> {
   const facts = await loadFactsCopy(session);
   return facts === 'unreadable' ? null : facts;
 }
 
-/** The saved copy of one session's read (migration 147), or null when there is none or it could not be read. */
-export async function loadSavedReadFor(session: string, client: SupabaseLike | null = createSupabaseServiceClient(), limitMs: number = COPY_LIMIT_MS): Promise<PublishedRead | null> {
-  if (!client) return null;
+/**
+ * The saved copy of one session's read (migration 147). Null when there is none, or the row is damaged and can be
+ * written again; 'unreadable' when the database could not say, which a caller must not take for "not published".
+ */
+export async function loadReadCopy(session: string, client: SupabaseLike | null = createSupabaseServiceClient(), limitMs: number = COPY_LIMIT_MS): Promise<PublishedRead | null | 'unreadable'> {
+  if (!client) return 'unreadable';
   try {
     const found = (await within(limitMs, client.from(READS_TABLE).select('session_day, read').eq('session_day', session).limit(1))) as Answer;
-    if (found.error) return null;
-    const [row] = Array.isArray(found.data) ? (found.data as Array<{ session_day?: unknown; read?: unknown }>) : [];
+    if (found.error || !Array.isArray(found.data)) return 'unreadable';
+    const [row] = found.data as Array<{ session_day?: unknown; read?: unknown }>;
     const read = row ? Saved.safeParse(row.read) : null;
     return read?.success && read.data.session === row?.session_day && read.data.session === session ? read.data : null;
   } catch {
-    return null;
+    return 'unreadable';
   }
+}
+
+/** The saved copy of one session's read, when there is one and it could be read. */
+export async function loadSavedReadFor(session: string, client: SupabaseLike | null = createSupabaseServiceClient(), limitMs: number = COPY_LIMIT_MS): Promise<PublishedRead | null> {
+  const read = await loadReadCopy(session, client, limitMs);
+  return read === 'unreadable' ? null : read;
 }
 
 /**

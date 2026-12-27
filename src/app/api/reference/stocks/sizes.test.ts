@@ -8,12 +8,14 @@ vi.mock('@supabase/supabase-js', () => ({
       table === 'reference_stocks'
         ? {
             select: () => ({
-              in: async () => ({
+              in: async (_column: string, symbols: string[]) => ({
                 data: [
-                  { symbol: 'NVDA', market_cap_m: 4_500_000, currency: 'USD' },
-                  { symbol: 'CBA.AX', market_cap_m: 250_000, currency: 'AUD' },
-                  { symbol: 'NOCAP', market_cap_m: null, currency: 'USD' },
-                ],
+                  { symbol: 'NVDA', market_cap_m: 4_500_000, currency: 'USD', country: 'US' },
+                  { symbol: 'CBA.AX', market_cap_m: 250_000, currency: 'AUD', country: 'AU' },
+                  { symbol: 'NOCAP', market_cap_m: null, currency: 'USD', country: 'US' },
+                  { symbol: 'BENGF', market_cap_m: 381_290_723, currency: 'USD', country: 'ID' },
+                  { symbol: 'UNSAID', market_cap_m: 9_000, currency: 'USD', country: null },
+                ].filter(({ symbol }) => symbols.includes(symbol)),
                 error: null,
               }),
             }),
@@ -40,6 +42,12 @@ describe('?symbols= keeps its caps and adds size bands (row 330)', () => {
     expect(body.tiers.NVDA?.tier).toBe('mega');
     expect(body.tiers.NOCAP).toBeUndefined();
     expect(body.tiers.ZZZZ).toBeUndefined();
+  });
+
+  it('gives no band to a figure marked USD when the company is outside the US, or its country is not given', async () => {
+    const body = await ask('BENGF,UNSAID');
+    expect(body.sizes.BENGF).toBe(381_290_723);
+    expect(body.tiers).toEqual({});
   });
 
   it('turns an AUD cap into US dollars with the stored rate (CBA is large, not mega) and gives no band without a rate', async () => {

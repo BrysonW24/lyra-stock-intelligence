@@ -83,6 +83,9 @@ describe('an answer that never comes', () => {
     vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(false);
     type('Which names are strongest?');
     expect(await screen.findByText('This device is offline.')).toBeTruthy();
+    expect(screen.queryByText('Lyra could not answer just now.')).toBeNull();
+    // No page would open either.
+    expect(screen.queryByText('Still open')).toBeNull();
     expect(screen.getByText('Your question is kept.')).toBeTruthy();
   });
 
@@ -102,7 +105,7 @@ describe('a conversation too big to send', () => {
     for (const [i, question] of ['First question', 'Second question', 'Third question', 'Fourth question'].entries()) {
       type(question);
       await waitFor(() => expect(sent).toHaveLength(i + 1));
-      await waitFor(() => expect(screen.queryByText("Reading today's scan")).toBeNull());
+      await waitFor(() => expect(screen.queryByText("Reading Lyra's last scan")).toBeNull());
     }
     expect(screen.getByText('Still here.')).toBeTruthy();
     expect(screen.getByText('First question')).toBeTruthy();

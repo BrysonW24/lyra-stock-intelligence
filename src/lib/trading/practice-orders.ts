@@ -1,0 +1,452 @@
+/**
+ * Limit buys that wait in the practice account (practice-account-orders-v3.html): offered, placed, filled, looked at
+ * and cancelled. All of it is pretend money, and nothing here can reach a broker or asks a model.
+ *
+ * An order is one line of paper_orders, `open` while it waits. Nobody watches it: each time the practice account is
+ * opened it is worked out from finished days' prices (order-rules.ts), so a fill is the same whenever it is found.
+ * What it bought is saved as a normal pretend buy under the order's own id, which the database keeps once.
+ *
+ * `filled_at` is written before that buy is saved, so an order whose price was reached can no longer be cancelled. On
+ * one that `ended` it says the price was reached and the practice cash did not cover it.
+ */
+import { amountsIn, commissionFor } from '@/lib/edge/costs';
+import { tradingCurrency } from '@/lib/fx';
+import { closeOn, exchangeOf } from '@/lib/market-calendar';
+import { orderPriceFrom, type OrderPriceFrom } from '@/lib/mark-price';
+import { readDayBars, type DayBar } from '@/lib/market/day-bars';
+import { changesMoney } from '@/lib/symbols';
+import { buildPaperOrderIntent } from './order-intent-builder';
+import { orderDays, workOutOrder, type OrderAnswer, type OrderFill } from './order-rules';
+import {
+  getOrCreateAccount, getPaperAccountSummaryAuthAware, inTime, LIMIT_COLUMNS, readAccount, readWaiting, resolveWriter, saveFill,
+  type LimitRow, type PaperAccount, type PaperWriter,
+} from './paper-account-repo';
+import type { PaperAccountSummary } from './paper-account-store';
+import { checkPracticeBuy, NO_CURRENCY, NO_RATE, type PaperFill } from './paper-fills';
+import { currencyCostOn, paperRates, practiceRoom, type PracticeRoom } from './paper-money';
+import { buildOrder, moveOf, type PaperTryNoOffer, type PaperTryOffer } from './paper-try';
+import { siteHasAccounts } from './site-accounts';
+import { countedFrom, exchangeDay, plusDays, sharesBecame, type SplitsOf } from './trade-splits';
+import { readTradeSplits } from './trade-splits-read';
+import { limitWrong, MOST_WAITING, setAsideFor, type FinishedLine, type LimitMoney } from './waiting-orders';
+
+const round2 = (amount: number) => Math.round(amount * 100) / 100;
+
+/** The day the ticket's price was from, kept with the order: a split since that day changes what its price means. */
+const TICKET = 'practice_limit:';
+const ticketDay = (row: LimitRow) =>
+  countedFrom(row.reason_code?.startsWith(TICKET) ? row.reason_code.slice(TICKET.length) : null, orderDays(row.symbol, row.created_at).placedOn);
+
+/** The moment trading ended there that day, so a saved time reads back as the same day. */
+function closingOf(day: string, symbol: string): string {
+  if (exchangeOf(symbol) === 'US') return closeOn(day).toISOString();
+  // 4pm in Sydney is 5am UTC in summer and 6am in winter.
+  const [summer, winter] = ['05', '06'].map((hour) => new Date(`${day}T${hour}:00:00Z`)) as [Date, Date];
+  const hour = new Intl.DateTimeFormat('en-AU', { timeZone: 'Australia/Sydney', hour: '2-digit', hourCycle: 'h23' }).format(summer);
+  return (Number(hour) === 16 ? summer : winter).toISOString();
+}
+
+// ---- Working one out -------------------------------------------------------
+
+interface Worked {
+  /** Null: the source did not answer, so nothing is known. */
+  answer: OrderAnswer | null;
+  /** Finished days only, oldest first, in today's shares. */
+  days: DayBar[];
+  /** How many shares one share of the ticket is today. Null when the splits could not be read. */
+  became: number | null;
+  splitsOf: SplitsOf;
+}
+
+/**
+ * A limit is always under the price of the day it was typed. Well over that day's highest price, the split record and
+ * the prices do not agree: one has a split the other has not. A fill would then be made up, so the splits count as unread.
+ */
+const agrees = (limitToday: number, day: DayBar | undefined) => !day?.range || limitToday <= day.range.high * 1.02;
+
+/** `asked`: the splits are read again whatever is kept, since what a fill saves is kept for good. */
+async function workOut(row: LimitRow, now: Date, asked = false): Promise<Worked> {
+  const from = ticketDay(row);
+  const today = exchangeDay(now, exchangeOf(row.symbol));
+  const [bars, splitsOf] = await Promise.all([
+    readDayBars(row.symbol, '1y'),
+    readTradeSplits(from < today ? [row.symbol] : [], asked ? row.symbol : undefined),
+  ]);
+  const read = bars.status === 'read' ? { days: bars.days, lastDayFinished: bars.lastDayFinished } : { days: [], lastDayFinished: true };
+  const known = sharesBecame(row.symbol, from, today, splitsOf);
+  const became = known !== null && agrees(row.limit_price / known, read.days.find((day) => day.date === from)) ? known : null;
+  return {
+    answer: bars.status === 'unread' ? null : workOutOrder({ type: 'limit', side: 'buy', limit: row.limit_price, symbol: row.symbol, placedAt: row.created_at }, read, became, now),
+    days: read.lastDayFinished ? read.days : read.days.slice(0, -1),
+    became,
+    splitsOf,
+  };
+}
+
+/** The buy as it was on its own day: the shares and the price of that day, which later splits are then counted from. */
+function boughtThatDay(row: LimitRow, fill: OrderFill, splitsOf: SplitsOf, now: Date): { quantity: number; price: number } | null {
+  const before = sharesBecame(row.symbol, ticketDay(row), fill.on, splitsOf);
+  const since = sharesBecame(row.symbol, fill.on, exchangeDay(now, exchangeOf(row.symbol)), splitsOf);
+  return before === null || since === null ? null : { quantity: row.quantity * before, price: since === 1 ? fill.price : Number((fill.price * since).toFixed(4)) };
+}
+
+// ---- Settling --------------------------------------------------------------
+
+/** What the practice account may write on a waiting order. `waiting`: only while it still is. False: it was not, or the write was refused. */
+async function mark({ supabase, userId }: PaperWriter, id: string, values: { status?: string; filled_at?: string | null }, waiting = false): Promise<boolean> {
+  const change = supabase.from('paper_orders').update({ ...values, updated_at: new Date().toISOString() }).eq('id', id).eq('user_id', userId).eq('status', 'open');
+  const { data, error } = await (waiting ? change.is('filled_at', null) : change).select('id');
+  return !error && Boolean(data?.length);
+}
+
+interface SavedTrade {
+  entry_price: number;
+  quantity: number;
+  fees: number | null;
+}
+
+/** The buy saved for an order. Null: there is none. */
+async function tradeOf({ supabase, userId }: PaperWriter, id: string): Promise<SavedTrade | null | 'unread'> {
+  const { data, error } = await supabase.from('paper_trades').select('entry_price, quantity, fees').eq('user_id', userId).eq('source_order_id', id).maybeSingle();
+  return error ? 'unread' : (data as SavedTrade | null);
+}
+
+/** Save what the order bought. True: it is kept, now or from before. False: not yet, and the next visit tries again. */
+async function buy(writer: PaperWriter, row: LimitRow, fill: OrderFill, splitsOf: SplitsOf, now: Date): Promise<boolean | 'over_cash'> {
+  const bought = boughtThatDay(row, fill, splitsOf, now);
+  if (!bought) return false;
+  const filledAt = closingOf(fill.on, row.symbol);
+  const notional = round2(bought.price * bought.quantity);
+  const simulated: PaperFill = {
+    symbol: row.symbol, side: 'buy', quantity: bought.quantity, fillPrice: bought.price, notional,
+    simulatedFee: commissionFor(notional), currencyCost: null, simulatedSlippage: round2(Math.max(0, fill.price - fill.dayPrice) * bought.quantity),
+    fillTimestamp: filledAt, sourceOrderIntentId: row.id, currency: tradingCurrency(row.symbol),
+  };
+  const intent = {
+    ...buildPaperOrderIntent({ userId: 'local', symbol: row.symbol, side: 'buy', quantity: bought.quantity, referencePrice: bought.price, signalSnapshot: { symbol: row.symbol, priceDay: fill.on }, evidenceRefs: [], now }),
+    id: row.id, orderType: 'limit' as const, limitPrice: row.limit_price, quantity: bought.quantity, reasonCode: `order:${row.id}`,
+  };
+  const outcome = await saveFill(writer, simulated, intent, { cameFrom: 'own_idea' }, filledAt);
+  if (outcome === 'over_cash') return outcome;
+  return typeof outcome === 'object' || outcome === 'already_filled';
+}
+
+/** No day that could buy it has come yet, so there is no price to read. */
+const tooSoon = (row: LimitRow, now: Date) => exchangeDay(now, exchangeOf(row.symbol)) < orderDays(row.symbol, row.created_at).firstDay;
+
+/** Bring one waiting order up to date. False: Lyra could not check it, so it waits as it was. */
+async function settleOne(writer: PaperWriter, row: LimitRow, now: Date): Promise<boolean> {
+  if (row.filled_at) {
+    // It was bought before, and an earlier visit stopped with only this line left to write.
+    const trade = await tradeOf(writer, row.id);
+    if (trade === 'unread') return false;
+    if (trade) return mark(writer, row.id, { status: 'filled' });
+  }
+  if (!row.filled_at && tooSoon(row, now)) return true;
+  let worked = await workOut(row, now);
+  if (worked.answer?.state === 'filled') worked = await workOut(row, now, true);
+  const { answer, splitsOf } = worked;
+  if (!answer || answer.state === 'unread') return false;
+  if (answer.state === 'ended') return mark(writer, row.id, { status: 'ended', filled_at: null });
+  if (answer.state === 'waiting') return row.filled_at ? mark(writer, row.id, { filled_at: null }) : true;
+  const reachedAt = closingOf(answer.fill.on, row.symbol);
+  // Cancelled a moment ago, or another visit is saving it.
+  if (!row.filled_at && !(await mark(writer, row.id, { filled_at: reachedAt }, true))) return true;
+  const kept = await buy(writer, row, answer.fill, splitsOf, now);
+  if (kept === 'over_cash') return mark(writer, row.id, { status: 'ended', filled_at: reachedAt });
+  return kept && mark(writer, row.id, { status: 'filled', filled_at: reachedAt });
+}
+
+/** An order no ticket can place, or a read that broke, is that order's own trouble and stops no other. */
+const settle = (writer: PaperWriter, row: LimitRow, now: Date) => settleOne(writer, row, now).catch(() => false);
+
+interface Settled {
+  /** The orders still waiting that Lyra could not check. */
+  notChecked: string[];
+  /** Null: which orders are over could not be read. */
+  finished: FinishedLine[] | null;
+}
+
+/** Finished orders are shown for this long, or until they are opened. */
+const FINISHED_DAYS = 30;
+
+const endOf = (row: LimitRow): FinishedLine => {
+  const reached = row.filled_at ? exchangeDay(new Date(row.filled_at), exchangeOf(row.symbol)) : null;
+  return { id: row.id, symbol: row.symbol, end: row.status === 'filled' ? 'filled' : reached ? 'short' : 'ended', on: reached ?? orderDays(row.symbol, row.created_at).endsOn };
+};
+
+/**
+ * Work out every waiting order of the signed-in reader and save what became of each. The saves go one after another,
+ * so two buys of one share average in turn. Null: which orders are waiting could not be read. Never throws.
+ */
+export async function settlePracticeOrders(now: Date = new Date()): Promise<Settled | null> {
+  const none = { notChecked: [], finished: [] };
+  try {
+    const writer = await resolveWriter();
+    if (!writer) return none;
+    if (writer === 'not_saved') return null;
+    const { data: account, error } = await readAccount(writer.supabase, writer.userId);
+    if (error) return null;
+    if (!account) return none;
+    const rows = await readWaiting(writer.supabase, (account as PaperAccount).id);
+    if (!rows) return null;
+    // Every share's prices are read at once and kept a while, so the turns below do not each wait for their own.
+    await Promise.all(rows.filter((row) => !tooSoon(row, now)).map((row) => readDayBars(row.symbol, '1y').catch(() => null)));
+    const notChecked: string[] = [];
+    for (const row of rows) if (!(await settle(writer, row, now))) notChecked.push(row.id);
+    const { data: over, error: overUnread } = await writer.supabase.from('paper_orders').select(LIMIT_COLUMNS).eq('paper_account_id', (account as PaperAccount).id).eq('order_type', 'limit')
+      .in('status', ['filled', 'ended']).gte('updated_at', new Date(now.getTime() - FINISHED_DAYS * 86_400_000).toISOString()).order('updated_at', { ascending: false }).limit(MOST_WAITING);
+    return { notChecked, finished: overUnread ? null : ((over ?? []) as LimitRow[]).map(endOf) };
+  } catch {
+    return null;
+  }
+}
+
+/** Settling is given this much of the account's own time. A slower one goes on behind the answer and shows next time. */
+export const SETTLE_LIMIT_MS = 4_000;
+
+/**
+ * The practice account with its waiting orders brought up to date first, so a fill is in the figures. Null when the
+ * account or its orders could not be read. Orders that were too slow to check are shown as not checked.
+ */
+export function readPracticeAccount(goOn: (work: Promise<unknown>) => void): Promise<PaperAccountSummary | null> {
+  const read = async () => {
+    const work = settlePracticeOrders();
+    const settled = await inTime<Settled | null | 'late'>(work, 'late', SETTLE_LIMIT_MS);
+    if (!settled) return null;
+    if (settled === 'late') goOn(work);
+    const summary = await getPaperAccountSummaryAuthAware();
+    if (!summary) return null;
+    const { notChecked, finished } = settled === 'late' ? { notChecked: null, finished: null } : settled;
+    const waiting = summary.waiting?.map((order) => (!notChecked || notChecked.includes(order.id) ? { ...order, notChecked: true as const } : order));
+    return { ...summary, ...(waiting ? { waiting } : {}), ...(finished === null ? { finishedNotRead: true as const } : finished.length ? { finished } : {}) };
+  };
+  return inTime(read(), null);
+}
+
+// ---- The ticket ------------------------------------------------------------
+
+/** What the limit ticket needs to work out an order as its price is typed. Money is in the account's currency unless it says otherwise. */
+export interface PracticeLimitOffer extends Pick<PaperTryOffer, 'symbol' | 'company' | 'price' | 'currency' | 'move' | 'account' | 'cash' | 'rate' | 'smallest'> {
+  ok: true;
+  from: OrderPriceFrom;
+  money: LimitMoney;
+  /** The amounts the practice cash can cover. Empty when it covers none. */
+  amounts: number[];
+  /** The first and last days an order placed now could buy on. */
+  firstDay: string;
+  endsOn: string;
+  /** Three months of finished daily closes, oldest first, in the share's own currency. Empty when they could not be read. */
+  line: Array<{ day: string; close: number }>;
+}
+
+const NO_ACCOUNTS = 'A waiting order is kept in an account, and this copy of Lyra has none.';
+const TOO_MANY = `You have ${MOST_WAITING} orders waiting, which is the most there can be.`;
+const UNREAD = 'Lyra could not read your practice account, so try again.';
+
+interface Checked {
+  offer: PracticeLimitOffer;
+  built: Extract<Awaited<ReturnType<typeof buildOrder>>, { intent: unknown }>;
+  room: PracticeRoom;
+}
+
+/** The offer, with what placing the order checks again. */
+async function check(symbol: string, now: Date): Promise<Checked | PaperTryNoOffer> {
+  if (!siteHasAccounts()) return { ok: false, reason: NO_ACCOUNTS, wait: true };
+  const built = await buildOrder(symbol, 1, now, now);
+  if ('reason' in built) return { ok: false, ...built };
+  const { intent: { symbol: name }, signal, price, currency, priceDay, prices } = built;
+  const summary = await getPaperAccountSummaryAuthAware();
+  if (!summary) return { ok: false, reason: UNREAD };
+  if (summary.needsCurrency) return { ok: false, reason: NO_CURRENCY, needsCurrency: true };
+  if ((summary.waiting?.length ?? 0) >= MOST_WAITING) return { ok: false, reason: TOO_MANY };
+  const room = await practiceRoom(summary, name);
+  if (!room) return { ok: false, reason: NO_RATE };
+  const used = (await paperRates([name], room.currency)).used[0];
+  const { firstDay, endsOn } = orderDays(name, now.toISOString());
+  const line = prices && prices.currency === currency ? prices.points.filter((point) => point.date > plusDays(priceDay, -91)) : [];
+  return {
+    built, room,
+    offer: {
+      ok: true, symbol: name, company: signal.companyName, price, currency, move: moveOf(signal, now), from: orderPriceFrom({ signals: [signal] }, name),
+      account: room.currency, cash: round2(room.cash), money: { perUnit: room.perUnit, changes: changesMoney(currency, room.accountCurrency) === true },
+      rate: used ? { rate: used.rate, day: used.session } : null,
+      smallest: amountsIn(room.currency)[0]!, amounts: amountsIn(room.currency).filter((amount) => amount <= room.cash),
+      firstDay, endsOn, line: line.map(({ date, value }) => ({ day: date, close: value })),
+    },
+  };
+}
+
+export async function offerPracticeLimit(symbol: string, now: Date = new Date()): Promise<PracticeLimitOffer | PaperTryNoOffer> {
+  const checked = await check(symbol, now);
+  return 'offer' in checked ? checked.offer : checked;
+}
+
+/** `lines`: more of why, a sentence each. `checkAgain`: the price or the cash has moved since the ticket was read. `unsure`: it may have been placed, and the same order sent again finds out. */
+export type Placed = { ok: true; id: string } | { ok: false; reason: string; lines?: string[]; checkAgain?: true; unsure?: true };
+
+const NOT_PLACED = 'No order was placed';
+
+/**
+ * Place a limit buy. The browser picks the id, so the same order sent again after a lost answer is found and never
+ * placed twice. Everything else is checked again here: the price now, the cash, and that the limit is under the price.
+ */
+export async function placePracticeLimit(input: { id: string; symbol: string; shares: number; limit: number; now?: Date }): Promise<Placed> {
+  const now = input.now ?? new Date();
+  const writer = await resolveWriter();
+  if (!writer || writer === 'not_saved') return { ok: false, reason: `${NOT_PLACED} because Lyra could not check your sign-in, so try again.` };
+  const { supabase, userId } = writer;
+  const mine = () => supabase.from('paper_orders').select('id').eq('id', input.id).eq('user_id', userId).maybeSingle();
+  const before = await mine();
+  if (before.error) return { ok: false, reason: `${NOT_PLACED} because Lyra could not read your practice account, so try again.` };
+  if (before.data) return { ok: true, id: input.id };
+
+  const checked = await check(input.symbol, now);
+  if (!('offer' in checked)) return { ok: false, reason: checked.reason };
+  const { offer: { symbol, money, price }, built, room } = checked;
+  const wrong = limitWrong(input.limit, price);
+  if (wrong) return { ok: false, reason: input.limit >= price ? `${NOT_PLACED} because the share is now at your price or under it.` : wrong, ...(input.limit >= price ? { checkAgain: true as const } : {}) };
+  const notional = round2(input.shares * input.limit);
+  const costs = { notional, simulatedFee: commissionFor(notional), currencyCost: currencyCostOn(notional, symbol, room.accountCurrency) };
+  const report = checkPracticeBuy({ ...built.intent, quantity: input.shares, notionalValue: notional }, costs, room);
+  const stopped = report.blocking[0];
+  if (stopped || setAsideFor(input.shares, input.limit, money) - room.cash >= 0.005) {
+    return { ok: false, checkAgain: true, reason: `${NOT_PLACED}.`, lines: [`${stopped?.label ?? 'It is more than your practice cash'}.`, ...(stopped?.detail ? [stopped.detail] : [])] };
+  }
+
+  const account = await getOrCreateAccount(supabase, userId);
+  if (!account || account === 'no_currency') return { ok: false, reason: `${NOT_PLACED} because Lyra could not open your practice account, so try again.` };
+  const { error } = await supabase.from('paper_orders').insert([{
+    id: input.id, user_id: userId, paper_account_id: account.id, symbol, side: 'buy', order_type: 'limit', quantity: input.shares, limit_price: input.limit,
+    status: 'open', reason_code: `${TICKET}${built.priceDay}`, created_at: now.toISOString(), updated_at: now.toISOString(),
+  }]);
+  if (!error) return { ok: true, id: input.id };
+  // It is there all the same when only the answer was lost, or when the same order was sent twice at once.
+  const after = await mine();
+  if (after.data) return { ok: true, id: input.id };
+  return after.error ? { ok: false, unsure: true, reason: 'Lyra could not tell if it was placed, so press it again: the order is never placed twice.' } : { ok: false, reason: `${NOT_PLACED} because Lyra could not save it, so try again.` };
+}
+
+// ---- One order's own view --------------------------------------------------
+
+export interface OrderBar {
+  day: string;
+  /** Null when the day came without its open, high and low. */
+  range: DayBar['range'];
+  close: number;
+}
+
+/** One order, for its own screen. Shares and prices are in today's shares and the share's own currency unless it says otherwise. */
+export interface PracticeOrderView {
+  id: string;
+  symbol: string;
+  currency: 'USD' | 'AUD' | null;
+  quantity: number;
+  limit: number;
+  /** The share has split since the ticket, so the two above are not the figures that were typed. */
+  split: boolean;
+  placedOn: string;
+  firstDay: string;
+  endsOn: string;
+  today: string;
+  /** The practice cash kept back, or that was, in the account's currency. Null when Lyra has no rate for it. */
+  setAside: { amount: number; currency: string } | null;
+  /** The last finished days up to five: to now while it waits, to the day it bought once it has. */
+  bars: OrderBar[];
+  outcome:
+    | { state: 'waiting' }
+    /** Not checked, and why. A day: its prices could not be read, and later days wait for it. */
+    | { state: 'not_checked'; what: 'prices' | 'splits' | { day: string } }
+    /** Its price was reached and the buy is not saved yet. */
+    | { state: 'saving'; on: string }
+    /** `paid` is all it cost, with the fee and any currency cost. `open`: the day opened under the limit. */
+    | { state: 'filled'; on: string; price: number; paid: number; open: boolean; low: number | null }
+    /** The practice cash did not cover it on the day its price was reached. */
+    | { state: 'short'; on: string }
+    /** `lows` is each day's lowest price. Empty when a day could not be read: `unreadDay` is then that day, where it is known. */
+    | { state: 'ended'; lows: Array<{ day: string; low: number }>; unreadDay: string | null }
+    | { state: 'cancelled' };
+}
+
+const BARS = 5;
+
+async function readOrder({ supabase, userId }: PaperWriter, id: string): Promise<LimitRow | null | 'unread'> {
+  const { data, error } = await supabase.from('paper_orders').select(LIMIT_COLUMNS).eq('id', id).eq('user_id', userId).eq('order_type', 'limit').maybeSingle();
+  if (error) return 'unread';
+  const row = data as LimitRow | null;
+  return row && { ...row, quantity: Number(row.quantity), limit_price: Number(row.limit_price) };
+}
+
+async function viewOf(writer: PaperWriter, row: LimitRow, now: Date): Promise<PracticeOrderView | 'unread'> {
+  const [{ answer, days, became, splitsOf }, { data: account }] = await Promise.all([workOut(row, now), readAccount(writer.supabase, writer.userId)]);
+  const { placedOn, firstDay, endsOn } = orderDays(row.symbol, row.created_at);
+  const exchange = exchangeOf(row.symbol);
+  const today = exchangeDay(now, exchange);
+  const currency = tradingCurrency(row.symbol);
+  const factor = became ?? 1;
+  const into = (account as PaperAccount | null)?.currency.toUpperCase();
+  const perUnit = into ? (await paperRates([row.symbol], into)).perUnit(row.symbol) : null;
+  const reachedOn = row.filled_at ? exchangeDay(new Date(row.filled_at), exchange) : null;
+
+  let outcome: PracticeOrderView['outcome'];
+  let upTo = today;
+  if (row.status === 'filled' && reachedOn) {
+    const trade = await tradeOf(writer, row.id);
+    if (trade === 'unread') return trade;
+    const since = sharesBecame(row.symbol, reachedOn, today, splitsOf) ?? 1;
+    const day = days.find((one) => one.date === reachedOn)?.range ?? null;
+    const price = trade ? Number(trade.entry_price) / since : row.limit_price / factor;
+    outcome = { state: 'filled', on: reachedOn, price, paid: round2(trade ? Number(trade.entry_price) * Number(trade.quantity) + Number(trade.fees ?? 0) : row.quantity * row.limit_price), open: Boolean(day && day.open <= row.limit_price / factor), low: day?.low ?? null };
+    upTo = reachedOn;
+  } else if (row.status === 'cancelled') outcome = { state: 'cancelled' };
+  else if (row.status === 'ended' && reachedOn) {
+    outcome = { state: 'short', on: reachedOn };
+    upTo = reachedOn;
+  } else if (row.status === 'ended') {
+    // What was saved stands. Where the days now read otherwise, one of them could not be read at the time.
+    const whole = answer?.state === 'ended' && answer.unreadDay === null;
+    outcome = {
+      state: 'ended', unreadDay: answer?.state === 'ended' ? answer.unreadDay : null,
+      lows: whole ? days.flatMap((day) => (day.range && day.date >= firstDay && day.date <= endsOn ? [{ day: day.date, low: day.range.low }] : [])) : [],
+    };
+  } else if (reachedOn) {
+    outcome = { state: 'saving', on: reachedOn };
+    upTo = reachedOn;
+  } else if (!answer) outcome = { state: 'not_checked', what: 'prices' };
+  else if (answer.state === 'unread') {
+    outcome = { state: 'not_checked', what: answer.what };
+    if (answer.what !== 'splits') upTo = plusDays(answer.what.day, -1);
+  } else outcome = { state: 'waiting' };
+
+  return {
+    id: row.id, symbol: row.symbol, currency, quantity: row.quantity * factor, limit: row.limit_price / factor, split: factor !== 1, placedOn, firstDay, endsOn, today,
+    setAside: into && perUnit !== null ? { amount: setAsideFor(row.quantity, row.limit_price, { perUnit, changes: changesMoney(currency, into) === true }), currency: into } : null,
+    bars: days.filter((day) => day.date <= upTo).slice(-BARS).map(({ date, range, close }) => ({ day: date, range, close })),
+    outcome,
+  };
+}
+
+export type OrderRead = { ok: true; order: PracticeOrderView } | { ok: false; reason: string; gone?: true };
+
+const ORDER_UNREAD: OrderRead = { ok: false, reason: 'Lyra could not read this order just now, so try again.' };
+
+/** One order, brought up to date first. `cancel` ends it when it is still waiting after that: one already bought stays bought. */
+async function openOrder(id: string, cancel: boolean, now: Date): Promise<OrderRead> {
+  const writer = await resolveWriter();
+  if (!writer || writer === 'not_saved') return ORDER_UNREAD;
+  let row = await readOrder(writer, id);
+  if (row && row !== 'unread' && row.status === 'open') {
+    await settle(writer, row, now);
+    // Cancelling needs no price, so an order Lyra cannot check can still be cancelled.
+    if (cancel) await mark(writer, id, { status: 'cancelled' }, true);
+    row = await readOrder(writer, id);
+  }
+  if (row === 'unread') return ORDER_UNREAD;
+  if (!row) return { ok: false, gone: true, reason: 'There is no such order in your practice account.' };
+  if (cancel && row.status === 'open' && !row.filled_at) return { ok: false, reason: 'Lyra could not cancel it just now, so try again.' };
+  const order = await viewOf(writer, row, now);
+  return order === 'unread' ? ORDER_UNREAD : { ok: true, order };
+}
+
+export const viewPracticeOrder = (id: string, now: Date = new Date()): Promise<OrderRead> => openOrder(id, false, now);
+export const cancelPracticeOrder = (id: string, now: Date = new Date()): Promise<OrderRead> => openOrder(id, true, now);

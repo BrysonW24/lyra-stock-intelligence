@@ -365,7 +365,7 @@ async function planCash(cashDelta: number, tradeIn: string | undefined, tradedOn
 /** What logging a trade would do to the saved cash, worked out before the reader confirms. */
 export type CashPreview =
   /** The cash moves: `amount` (always positive) off a buy or onto a sale, in the cash's currency. */
-  | { kind: 'moves'; amount: number; cashIn: string; tradeIn: string; rate?: number; session?: string }
+  | { kind: 'moves'; amount: number; cashIn: string; tradeIn: string; rate?: number; session?: string; /** Where the rate is from. Absent when its reply named none. */ rateFrom?: string }
   /** The cash is left alone, and why, as a phrase. */
   | { kind: 'left'; why: string }
   /** A buy bigger than the saved cash: the store will not log it. */
@@ -394,7 +394,7 @@ export async function previewTradeCash(input: { side: 'buy' | 'sell'; symbol: st
     amount: Math.abs(plan.fields.cash_moved),
     cashIn,
     tradeIn,
-    ...(plan.fields.fx_rate ? { rate: plan.fields.fx_rate, session: plan.fields.fx_session } : {}),
+    ...(plan.fields.fx_rate ? { rate: plan.fields.fx_rate, session: plan.fields.fx_session, ...(plan.fields.fx_source ? { rateFrom: plan.fields.fx_source } : {}) } : {}),
   };
 }
 

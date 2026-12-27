@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetCacheForTests } from '@/lib/cache';
 import { fakeSupabase, type Row } from '@/lib/notifications/__tests__/fake-supabase';
 import type { FilingRow } from '@/lib/investor-filings';
-import { marketSections, ownSections, type FullSection, type MarketInputs } from '../full-read';
+import { marketSections, ownSections, type FullSection, type MarketInputs, type OwnInputs } from '../full-read';
 import { dataCentreQuotes, readMarketPart, readOwnPart } from '../full-read-data';
 import type { MarketQuote } from '@/lib/market/quote';
 import type { LiveSources } from '../read-sources';
@@ -42,9 +42,10 @@ describe('the market part of the Full read', () => {
   it('shows the week’s largest contracts, and the awards Lyra looks up by name only without them', () => {
     const withContracts = byId(market({ awards: [award] }), 'government')!;
     expect(said(withContracts)[0]).toBe('US$148M to Harrow Grid Services: Grid control software | Department of Energy · Thu 17 Dec');
-    expect(withContracts.foot).toEqual(['Defense is left out: its contracts appear about 90 days late.']);
+    expect(withContracts.foot).toEqual(['From USAspending.', 'Defense is left out: its contracts appear about 90 days late.']);
     const without = byId(market({ awards: [award], govContracts: null }), 'government')!;
     expect(said(without)).toEqual(['US$42M to Harrow Space | NASA · Thu 10 Dec']);
+    expect(without.foot![0]).toBe('From USAspending.');
   });
 
   it('places the ASX 200 among the other markets, and leaves it out when too few were read', () => {
@@ -52,8 +53,30 @@ describe('the market part of the Full read', () => {
     world.moves.filter((m) => m.kind === 'index').forEach((m, i) => (m.change20d = i));
     const section = byId(market({ world }), 'australia')!;
     expect(section.rows).toHaveLength(10);
-    expect(section.foot).toEqual(['The ASX 200 is 10th of 10.']);
+    expect(section.foot).toEqual(['The ASX 200 is 10th of 10.', expect.stringMatching(/^The 20 sessions run to Fri,? 18 Dec\.$/)]);
     expect(byId(market(), 'australia')).toBeUndefined();
+  });
+
+  it('gives a market its own day when its 20 sessions run to another one, or it is still trading', () => {
+    const world = board('2026-12-18', { '^AXJO': { trading: true, session: '2026-12-21' }, '^N225': { session: '2026-12-17' } });
+    world.moves.filter((m) => m.kind === 'index').forEach((m, i) => (m.change20d = i));
+    const section = byId(market({ world }), 'australia')!;
+    expect(section.foot![1]).toMatch(/^The 20 sessions run to Fri,? 18 Dec, unless a row says otherwise\.$/);
+    const rows = said(section);
+    expect(rows.find((row) => row.includes('ASX 200'))).toContain('| Trading now');
+    expect(rows.find((row) => row.includes('Nikkei 225'))).toContain('| To Thu 17 Dec');
+    expect(rows.filter((row) => row.endsWith('| '))).toHaveLength(8);
+  });
+
+  it('says whose calendar the listings are from and when it was read, or that it was not recorded', () => {
+    const listing = (company_name: string, more: object = {}) => ({ symbol: null, company_name, ipo_date: '2026-12-23', exchange: 'NASDAQ', status: 'expected', offer_price: 14, source_name: 'Finnhub IPO calendar', read_at: '2026-12-20T20:00:00Z', ...more });
+    const foot = (...ipos: ReturnType<typeof listing>[]) => byId(market({ ipos }), 'listings')!.foot;
+    // 8pm UTC on Sunday is Monday morning in Sydney.
+    expect(foot(listing('One'), listing('Two'))).toEqual([expect.stringMatching(/^Source: Finnhub IPO calendar, read Mon,? 21 Dec\.$/)]);
+    expect(foot(listing('One'), listing('Two', { read_at: '2026-12-17T20:00:00Z' }))).toEqual([expect.stringMatching(/read Fri,? 18 Dec to Mon,? 21 Dec\.$/)]);
+    expect(foot(listing('One'), listing('Two', { read_at: null }))).toEqual(['Source: Finnhub IPO calendar, the day it was read is not known for every row.']);
+    expect(foot(listing('One'), listing('Two', { source_name: null, read_at: null }))![1]).toBe('Where 1 of these came from was not recorded.');
+    expect(foot(listing('One', { source_name: null }))).toEqual(['Where these came from was not recorded.']);
   });
 
   it('says a fund position is as it stood when the quarter ended', () => {
@@ -69,6 +92,15 @@ describe('the market part of the Full read', () => {
     expect(themes({ themesTo: '2026-12-17' }).foot).toEqual([expect.stringMatching(/^US figures are from Thu,? 17 Dec\.$/)]);
     // With no ranks the board has the figures, so the day is the board's.
     expect(themes({ themeRanks: null }).foot).toEqual([expect.stringMatching(/^US figures are from Fri,? 18 Dec\.$/)]);
+  });
+
+  it('says how late the figures of other markets run: by the ranks when they are used, else by the board', () => {
+    const foot = (more: Partial<MarketInputs>) => byId(market(more), 'themes')!.foot![1];
+    expect(foot({ themesNewest: '2026-12-21' })).toMatch(/^The newest close in any market is Mon,? 21 Dec\.$/);
+    const world = board('2026-12-18');
+    const share = (symbol: string, session: string) => ({ ...world.moves[0]!, symbol, kind: 'stock' as const, region: 'asia' as const, session, change5d: 2, themes: ['robotics'] });
+    world.moves.push(share('6954.T', '2026-12-17'), share('000660.KS', '2026-12-18'));
+    expect(foot({ world, themeRanks: null, themesNewest: '2026-12-21' })).toMatch(/^Figures from other markets are from Thu,? 17 Dec to Fri,? 18 Dec\.$/);
   });
 
   it("names where a day's results dates came from, and nothing when no source was stored", () => {
@@ -87,23 +119,42 @@ describe('the market part of the Full read', () => {
 
 describe('the reader’s part of the Full read', () => {
   const scan = (symbol: string, at: string, close: number, status: string, score: number, low?: number) => ({ symbol, candle_time: at, signal_status: status, signal_score: score, raw_payload: { close, distance_from_60_period_low: low, volume_ratio: 2 } });
-  const last = '2026-12-18T20:30:00Z';
   const before = '2026-12-17T20:30:00Z';
-  const own = () =>
+  const own = (more: Partial<OwnInputs> = {}, ms = MS, last = '2026-12-18T20:30:00Z') =>
     ownSections(
       {
         ...monday(),
         scans: [scan('KSTL', last, 52, 'strong_setup', 81, 2.5), scan('BWCL', last, 118, 'no_setup', 41), scan('NVRB', last, 42, 'watchlist_setup', 60, 4), scan('PNNY', last, 3.1, 'no_setup', 20), scan('ORDV', last, 30, 'watchlist_setup', 62, 9)],
         prior: [scan('KSTL', before, 50, 'watchlist_setup', 70), scan('BWCL', before, 119, 'no_setup', 41), scan('NVRB', before, 43, 'strong_setup', 76), scan('PNNY', before, 3, 'no_setup', 20), scan('ORDV', before, 29, 'watchlist_setup', 55)],
+        ...more,
       },
       DATE,
+      ms,
     );
 
   it('names each holding with its move, score and next results', () => {
     expect(said(byId(own(), 'your-names'))).toEqual(['KSTL +4.0% | Score 70 to 81 · Strong setup', 'BWCL -0.8% | Score 41 · No setup · Results Wed 23 Dec']);
     // These scores are the hourly scan's, unlike most screens.
     for (const id of ['your-names', 'watched', 'setups']) expect(byId(own(), id)!.foot).toEqual(expect.arrayContaining(['Scores here use hourly prices.', 'Most other screens use daily prices, so they can differ.']));
-    expect(byId(own(), 'near-lows')!.foot ?? []).toEqual([]);
+    expect(byId(own(), 'near-lows')!.foot).not.toContain('Scores here use hourly prices.');
+  });
+
+  it('says which close the scan is from, and gives a name outside the scan the day of its own move', () => {
+    for (const id of ['your-names', 'watched', 'setups', 'near-lows']) expect(byId(own(), id)!.foot!.join(' ')).toMatch(/From Lyra's scan at the Fri,? 18 Dec close\./);
+    const world = board('2026-12-18');
+    world.moves.push({ ...world.moves[0]!, symbol: 'ZZZZ', kind: 'stock', session: '2026-12-17', change1d: 1.5 });
+    const section = byId(own({ world, holdings: ['KSTL', 'ZZZZ'] }), 'your-names')!;
+    expect(said(section)[1]).toBe('ZZZZ +1.5% | Not in the scan · Thu 17 Dec');
+    expect(section.foot![0]).toMatch(/^From Lyra's scan at the Fri,? 18 Dec close, unless a row says otherwise\.$/);
+  });
+
+  it('never calls a session a close while it is open, or when the scan stopped before its end', () => {
+    // 11:30am in New York on the Friday: the newest bar is that morning's.
+    const open = own({}, Date.parse('2026-12-18T16:30:00Z'), '2026-12-18T15:30:00Z');
+    expect(byId(open, 'setups')!.title).toBe('Setups in the scan');
+    expect(byId(open, 'your-names')!.foot![0]).toMatch(/^From Lyra's scan so far on Fri,? 18 Dec, with the US market open\.$/);
+    const early = own({}, MS, '2026-12-18T15:30:00Z');
+    expect(byId(early, 'your-names')!.foot![0]).toMatch(/^From Lyra's scan on Fri,? 18 Dec, before the close\.$/);
   });
 
   it('says how far a watched name is from the level its reader set', () => {
@@ -220,7 +271,7 @@ describe('reading the Full read', () => {
   });
 
   it('leaves the new-contract rows of the awards table to their own reader', async () => {
-    const tables: Record<string, Row[]> = { gov_awards: [{ ...award, kind: 'contract' }, { ...award, kind: 'new_contract', recipient: 'Not This One', source_url: 'https://www.usaspending.gov/award/FOUR' }] };
+    const tables: Record<string, Row[]> = { gov_awards: [{ ...award, kind: 'contract' }, { ...award, kind: 'new_contract', recipient: 'Not This One', source_url: 'https://www.usaspending.gov/award/FOUR' }, { ...award, kind: 'small_contract', recipient: 'Nor This One', source_url: 'https://www.usaspending.gov/award/FIVE' }] };
     const live = io(fakeSupabase(tables));
     expect(said(byId((await readMarketPart(live.client, MS, live)).sections, 'government'))).toEqual(['US$42M to Harrow Space | NASA · Thu 10 Dec']);
   });

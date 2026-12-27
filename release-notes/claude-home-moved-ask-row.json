@@ -1,0 +1,8 @@
+{
+  "title": "Ask why a holding moved, from Home",
+  "highlights": [
+    "Home's What moved your portfolio card ends with a row that asks about the holding that moved it most, such as Why did NVDA move on Wednesday? One tap opens Ask with the question already asked.",
+    "The row is for a signed-in account, and only when Lyra has read that share's own move."
+  ],
+  "bump": "patch"
+}

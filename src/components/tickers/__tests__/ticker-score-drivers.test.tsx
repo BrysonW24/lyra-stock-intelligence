@@ -133,7 +133,10 @@ describe('What moves the score', () => {
     const start = html.indexOf('[&amp;&gt;.text-right]:justify-end');
     expect(start).toBeGreaterThan(-1);
     const grid = new DOMParser().parseFromString(html, 'text/html').querySelector('[class*="text-right]:justify-end"]')!;
-    const cells = [...grid.children];
+    // The day of the price and move is a line of its own across both columns, and the only one: every other cell is a label or its value.
+    const wide = [...grid.children].filter((cell) => cell.classList.contains('col-span-2'));
+    expect(wide.every((cell) => cell.hasAttribute('data-metrics-price-day'))).toBe(true);
+    const cells = [...grid.children].filter((cell) => !wide.includes(cell));
     expect(cells.length % 2).toBe(0);
     cells.forEach((cell, index) => expect(cell.classList.contains('text-right')).toBe(index % 2 === 1));
   });

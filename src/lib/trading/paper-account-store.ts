@@ -12,6 +12,7 @@ import { markPrice, markSessions, type MarkSession } from '@/lib/mark-price';
 import { getDashboardData } from '@/lib/data';
 import { DEFAULT_PAPER_STARTING_CASH } from '@/lib/edge/costs';
 import { maybeFlagPositionMove, DEMO_OWNER } from './notifications-store';
+import type { FinishedLine, WaitingLine } from './waiting-orders';
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -172,6 +173,8 @@ export interface PaperAccountSummary {
   startingEquity: number;
   equity: number;
   equityCurve: number[];
+  /** When the last point of that line was saved. A point is saved only on a trade, so it can be weeks old. Absent when not known. */
+  equityTo?: string;
   // Realised performance from closed round-trip trades.
   realisedPnl: number;
   closedTrades: number;
@@ -203,6 +206,13 @@ export interface PaperAccountSummary {
   needsCurrency?: true;
   /** The session the positions' prices are from, one for each exchange. Absent when none is priced. */
   priceSessions?: MarkSession[];
+  /** Limit buys still waiting, oldest first, and the practice cash they keep back. Absent when there are none. */
+  waiting?: WaitingLine[];
+  setAside?: number;
+  /** Limit buys that were bought or ended in the last month, newest first. Only the practice account's own page asks for them. */
+  finished?: FinishedLine[];
+  /** Which orders are over could not be read, so none are listed. That is not the same as none. */
+  finishedNotRead?: true;
 }
 
 /** The account with the session its priced positions were marked at, so the screen can say which close. */

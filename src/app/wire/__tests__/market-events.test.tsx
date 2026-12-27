@@ -63,6 +63,8 @@ describe('Live Wire market events', () => {
     expect(database.limit).toHaveBeenCalledWith(8);
     expect(marketEvents.getByText('US Federal Reserve rate decision')).toBeTruthy();
     expect(marketEvents.getByText('The S&P 500 -2.3%')).toBeTruthy();
+    // The number is of those shown, never of all that were recorded, and the newest can still be to come.
+    expect(marketEvents.getByText('The latest 2, dated to 11 Dec 2026')).toBeTruthy();
     const source = marketEvents.getByRole('link', { name: /Yahoo Finance daily closes/ });
     expect(source.getAttribute('href')).toBe(event.source_url);
     expect(source.querySelector('time')?.dateTime).toBe(event.read_at);
@@ -75,6 +77,7 @@ describe('Live Wire market events', () => {
     database.returns.mockResolvedValue({ data: [{ ...event, source_name: null, source_url: null, read_at: null }], error: null });
     const marketEvents = await renderMarketEvents();
     expect(marketEvents.getByText('The S&P 500 -2.3%')).toBeTruthy();
+    expect(marketEvents.getByText('The latest one, dated 10 Dec 2026')).toBeTruthy();
     expect(marketEvents.getByText('Source not recorded.')).toBeTruthy();
     expect(marketEvents.getByText('Source read time not recorded.')).toBeTruthy();
     expect(marketEvents.queryByRole('link')).toBeNull();
@@ -106,7 +109,7 @@ describe('Live Wire market events', () => {
   it('shows zero records only after a successful read', async () => {
     database.returns.mockResolvedValue({ data: [], error: null });
     const marketEvents = await renderMarketEvents();
-    expect(marketEvents.getByText('No market events have been recorded.')).toBeTruthy();
+    expect(marketEvents.getByText('No market events to show.')).toBeTruthy();
   });
 
   it.each([
@@ -116,7 +119,7 @@ describe('Live Wire market events', () => {
     database.returns.mockResolvedValue(response);
     const marketEvents = await renderMarketEvents();
     expect(marketEvents.getByText(/Market events could not be loaded/)).toBeTruthy();
-    expect(marketEvents.queryByText(/No market events have been recorded/)).toBeNull();
+    expect(marketEvents.queryByText(/No market events to show/)).toBeNull();
   });
 
   it('explains when the source is unconfigured', async () => {

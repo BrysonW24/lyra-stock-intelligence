@@ -39,10 +39,9 @@ async function openDraft(...responses: (BotRun | Promise<Response>)[]) {
     if (!next) throw new Error('Unexpected paper request');
     return next instanceof Promise ? next : Response.json(next);
   });
-  render(<PaperBotView />);
-  await screen.findByText('No practice trades yet.');
+  // The draft opens from a link that names a company. The button opens the ticket (practice-ticket.test.tsx).
+  render(<PaperBotView start={{ symbol: 'NVDA', quantity: 10 }} />);
   expect(screen.queryByText(/Check the practice account before trying again/)).toBeNull();
-  fireEvent.click(button('Propose a practice trade'));
   fireEvent.change(screen.getByRole('textbox', { name: 'Ticker' }), { target: { value: 'msft' } });
   fireEvent.change(screen.getByRole('textbox', { name: 'Shares' }), { target: { value: '3' } });
   expect(requests).toEqual([]);
@@ -82,7 +81,10 @@ it('uses the replacement review for approval and waits for the approved intent a
   );
   expect(button(approve)).toBeTruthy();
   fireEvent.click(button('Cancel'));
-  fireEvent.click(button('Propose a practice trade'));
+  await screen.findByText('No pretend trades yet');
+  expect(screen.queryByText(/Check the practice account before trying again/)).toBeNull();
+  cleanup();
+  render(<PaperBotView start={{ symbol: 'MSFT', quantity: 10 }} />);
   fireEvent.change(screen.getByRole('textbox', { name: 'Shares' }), { target: { value: '4' } });
   fireEvent.click(button('Review practice trade'));
   const consent = await screen.findByRole('button', { name: approve });
@@ -177,8 +179,8 @@ it('says whether its daily prices were not read, or were and show nothing', asyn
   expect(checks().textContent).toContain('Its daily prices were not read');
   expect(checks().textContent).not.toContain('Nothing unusual');
   cleanup();
-  await openDraft({ ...proposal, evidence: { ...evidence, reasons: [] } });
-  expect(checks().textContent).toContain('Nothing unusual in its volume, 60-day low or 50-day average');
+  await openDraft({ ...proposal, evidence: { ...evidence, reasons: [], scan: "Lyra's scan, Wed 23 Dec" } });
+  expect(checks().textContent).toContain("Nothing unusual in its volume, 60-day low or 50-day averageLyra's scan, Wed 23 Dec");
   expect(checks().textContent).not.toContain('were not read');
 });
 
@@ -197,15 +199,17 @@ it('goes back for a stop with the order kept', async () => {
   await openDraft(proposal);
   fireEvent.click(button('Add a stop'));
   expect((screen.getByRole('textbox', { name: 'Ticker' }) as HTMLInputElement).value.toUpperCase()).toBe('MSFT');
-  expect((screen.getByRole('textbox', { name: 'Stop' }) as HTMLInputElement).value).toBe('');
+  expect((screen.getByRole('textbox', { name: /^Stop/ }) as HTMLInputElement).value).toBe('');
   expect(button('Review practice trade').matches(':disabled')).toBe(false);
 });
 
 it('still shows the loss on an order the risk check stopped, with nothing to approve', async () => {
   await openDraft({ ...proposal, status: 'blocked_by_risk', token: undefined, intent: { ...pending, status: 'blocked' }, report: { passed: false, requiresApproval: false, blocking: [{ id: 'cash', label: 'Not enough cash', passed: false, severity: 'error' }], warnings: [] },
     ifWrong: { stopPrice: 18, perShare: 2, loss: 6, currency: 'USD' } });
-  expect(document.body.textContent).toContain('Lost if sold at your stop');
-  expect(document.body.textContent).toContain('US$6.00');
+  expect(screen.getByRole('alert').textContent).toMatch(/Risk check stopped it\.\s*Not enough cash\./);
+  expect(checks().textContent).toContain('If it goes wrong');
+  expect(checks().textContent).toContain('Lost if sold at your stop');
+  expect(checks().textContent).toContain('US$6.00');
   expect(screen.queryByRole('button', { name: approve })).toBeNull();
 });
 
@@ -219,9 +223,9 @@ it('still says a check that warned', async () => {
 it('sends the stop typed, refuses one at the price, and forgets it with a new ticker', async () => {
   const requests = await openDraft(proposal, proposal);
   expect(requests[0]).not.toHaveProperty('stopPrice');
-  fireEvent.click(button('Cancel'));
-  fireEvent.click(button('Propose a practice trade'));
-  const box = () => screen.getByRole('textbox', { name: 'Stop' }) as HTMLInputElement;
+  cleanup();
+  render(<PaperBotView start={{ symbol: 'MSFT', quantity: 3 }} />);
+  const box = () => screen.getByRole('textbox', { name: /^Stop/ }) as HTMLInputElement;
   fireEvent.change(box(), { target: { value: '0' } });
   expect(button('Review practice trade').matches(':disabled')).toBe(true);
   fireEvent.change(box(), { target: { value: '18' } });
@@ -231,4 +235,28 @@ it('sends the stop typed, refuses one at the price, and forgets it with a new ti
   fireEvent.click(button('Review practice trade'));
   await screen.findByRole('button', { name: approve });
   expect(requests[1]).toMatchObject({ action: 'propose', stopPrice: 18 });
+});
+
+it('says what is bought and what one share costs', async () => {
+  await openDraft({ ...proposal, each: { price: 20, currency: 'USD' } });
+  expect(screen.getByText('Buy 3 MSFT')).toBeTruthy();
+  expect(screen.getByText('US$20.00 each')).toBeTruthy();
+});
+
+it('names the price a stop has to be under, in its currency', async () => {
+  await openDraft(proposal);
+  fireEvent.click(button('Add a stop'));
+  const box = await screen.findByRole('textbox', { name: /^Stop \(US\$\), optional/ });
+  fireEvent.change(box, { target: { value: '25' } });
+  expect(document.body.textContent).toContain('That stop is not below the price.');
+  expect(document.body.textContent).toContain('A stop has to be under US$20.00.');
+  expect(button('Review practice trade').matches(':disabled')).toBe(true);
+});
+
+it("keeps the read's reasons, gaps and sources apart", async () => {
+  await openDraft({ ...proposal, verdict: { reasons: ['Volume is up.'], missingEvidence: ['News'], citations: ['Yahoo Finance daily prices'] } });
+  expect(checks().textContent).toMatch(/ReasonsVolume is up\.Not readNewsSources for the readYahoo Finance daily prices/);
+  cleanup();
+  await openDraft({ ...proposal, verdict: { reasons: ['Volume is up.'], citations: [] } });
+  expect(checks().textContent).toContain('Reasons, no source given');
 });
