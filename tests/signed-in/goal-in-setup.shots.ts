@@ -77,6 +77,6 @@ for (const width of [320, 375, 430, 1280]) {
     await shot(page, 'goal-saved', project.name, width);
     // Change it opens the boxes on the saved answers.
     await page.getByRole('button', { name: 'Change it' }).click();
-    await expect(page.getByLabel('By', { exact: true })).toHaveValue('Dec 2034');
+    await expect(page.getByLabel('By', { exact: true })).toHaveValue('2034-12-31');
   });
 }

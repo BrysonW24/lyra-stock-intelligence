@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Flag } from 'lucide-react';
 import { Action, EmptyState, HeadlineFigure, ListCard, Notice, PlainRow, RowActions, SourceLine, TextAction } from '@/components/ScreenKit';
 import { ChartKeys } from '@/components/ScreenKitCharts';
-import { Chips, Segmented, TextField } from '@/components/ScreenKitForms';
+import { Chips, DayField, HALF_DAY, Segmented, TextField, hasHalfDay } from '@/components/ScreenKitForms';
 import { GoalPath } from '@/components/goal/GoalPath';
 import { PICTURES_ROW_LINE, PICTURES_ROW_NAME, PICTURES_START_HREF } from '@/lib/goal-pictures-row';
 import { CURRENCIES } from '@/lib/account';
@@ -13,7 +13,7 @@ import { placeGoalCard } from '@/lib/command-layout';
 import { formatWholeMoney } from '@/lib/format';
 import { formatRate, type GoalKind, type GoalPlan, type GoalRead } from '@/lib/goal';
 import { monthWords, roundly } from '@/lib/goal-chart';
-import { pathPoints, readDraft, tidyBox, waysToLower, type GoalDraft, type GoalStart, type LowerWay } from '@/lib/goal-setup';
+import { goalDays, pathPoints, readDraft, tidyBox, waysToLower, type GoalDraft, type GoalStart, type LowerWay } from '@/lib/goal-setup';
 
 /** Where saving and clearing both land: the goal's card on Home, open. */
 const HOME_CARD = '/?goal=1#goal';
@@ -120,6 +120,7 @@ export function GoalSetup({ initial, currency, starts, today, additionDay, saved
   const start: GoalStart = (currency === null && inUse && starts?.[inUse]) || { initial, haveNowNote, haveNowFrom };
   // A box says what is wrong once the reader leaves it, never halfway through a word.
   const [left, setLeft] = useState<Box[]>([]);
+  const [halfDay, setHalfDay] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<{ headline: string; lines: string[]; signIn?: boolean } | null>(null);
   const now = inUse ? readDraft(draft, today, inUse) : null;
@@ -155,6 +156,8 @@ export function GoalSetup({ initial, currency, starts, today, additionDay, saved
     onChange: (value: string) => change({ [name]: value }),
     error: wrong(name) ?? (name === 'target' && left.length === BOXES.length && !draft.target.trim() ? (rate ? 'Enter a yearly rate, like 8.' : 'Enter an amount, like 250,000.') : undefined),
     input: { autoComplete: 'off', onBlur: () => leave(name) },
+    // A yearly rate is the one box that is not money.
+    money: name !== 'target' || !rate,
     compact: true,
   });
 
@@ -224,7 +227,7 @@ export function GoalSetup({ initial, currency, starts, today, additionDay, saved
         ) : plan ? (
           <GoalAnswer plan={plan.plan} read={plan.read} />
         ) : (
-          <section className={CARD}><EmptyState icon={Flag} group="research" line={!inUse ? 'Choose your currency to start' : rate ? 'Type a yearly rate and a date to see what it comes to' : 'Type a target and a date to see what it needs'} /></section>
+          <section className={CARD}><EmptyState icon={Flag} group="research" line={!inUse ? 'Choose your currency to start' : rate ? 'Enter a yearly rate and a date to see what it comes to' : 'Enter a target and a date to see what it needs'} /></section>
         )}
         {plan?.read.highLines.length && !failed ? <Notice kind="caution" headline={plan.read.highLines[0]!} lines={plan.read.highLines.slice(1)} /> : null}
         {plan && !failed ? <LowerIt ways={waysToLower(plan.plan)} onPick={(way) => change(way.fill)} /> : null}
@@ -240,7 +243,8 @@ export function GoalSetup({ initial, currency, starts, today, additionDay, saved
         noValidate
         onSubmit={(event) => {
           event.preventDefault();
-          void save();
+          if (hasHalfDay(event.currentTarget)) setHalfDay(true);
+          else void save();
         }}
       >
         <div className={`${CARD} grid gap-[16px] p-[16px]`}>
@@ -264,9 +268,22 @@ export function GoalSetup({ initial, currency, starts, today, additionDay, saved
             />
             <div className="grid grid-cols-2 items-start gap-[12px]">
               <TextField label={rate ? 'Growth a year' : 'Target'} placeholder={rate ? 'e.g. 8%' : 'e.g. 250,000'} inputMode="decimal" {...box('target')} />
-              <TextField label="By" placeholder="e.g. Jun 2034" {...box('by')} />
+              <DayField
+                label="By"
+                value={draft.by}
+                {...goalDays(today)}
+                onChange={(by) => {
+                  setHalfDay(false);
+                  change({ by });
+                }}
+                onLeave={(half) => {
+                  setHalfDay(half);
+                  leave('by');
+                }}
+                error={halfDay ? HALF_DAY : wrong('by')}
+              />
               <TextField label="Have now" placeholder="e.g. 5,000" inputMode="decimal" {...box('haveNow')} />
-              <TextField label="Add each month" placeholder="e.g. 500" inputMode="decimal" {...box('addMonthly')} />
+              <TextField label={<>Monthly <span className="text-small font-normal text-ink-3">(optional)</span></>} placeholder="e.g. 500" inputMode="decimal" {...box('addMonthly')} />
             </div>
           </fieldset>
           {start.haveNowNote && draft.haveNow === start.initial.haveNow ? <p className="text-small text-ink-3">{start.haveNowNote}</p> : null}

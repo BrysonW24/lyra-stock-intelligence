@@ -126,7 +126,8 @@ Controls and page furniture (`src/components/ScreenKitForms.tsx`):
   Close, on the page's ground with 12px between blocks (an event on the calendar, a backing event). A
   sheet of choices (Sort, Show) and an explainer keep a title and Close.
 - `SwitchRow` (in a `ul`): a setting that is on or off.
-- `TextField`, `SelectField`: label above, one control, at most one hint.
+- `TextField`, `SelectField`: label above, one control, at most one hint. `TextField money` groups an
+  amount's thousands as it is typed. `DayField`: a day from the phone's or laptop's own calendar.
 - `SpanSwitch`: the time a chart covers (1W, 1M, 1Y), a quiet row over the chart with the chosen
   one on a well. Only spans the data can fill.
 - `Segmented`: two or three choices, one always chosen. `Chips`: filters and days, one row.

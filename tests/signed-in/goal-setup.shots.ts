@@ -21,14 +21,15 @@ for (const width of [320, 375, 430, 1280]) {
     expect(await page.evaluate(() => fetch('/api/account/goal', { method: 'DELETE' }).then((res) => res.status))).toBe(200);
     await page.goto('/?goal=1');
     await card.getByRole('link', { name: 'Set a goal' }).click();
-    await expect(page.getByText('Type a target and a date to see what it needs')).toBeVisible();
+    await expect(page.getByText('Enter a target and a date to see what it needs')).toBeVisible();
     await expect(page.getByLabel('Have now')).toHaveValue('A$82,000');
     await shot('empty');
 
     const year = new Date().getFullYear() + 8;
     await page.getByLabel('Target', { exact: true }).fill('250000');
-    await page.getByLabel('By', { exact: true }).fill(`Jun ${year}`);
-    await page.getByLabel('Add each month').fill('500');
+    await expect(page.getByLabel('Target', { exact: true })).toHaveValue('250,000');
+    await page.getByLabel('By', { exact: true }).fill(`${year}-06-30`);
+    await page.getByLabel('Monthly (optional)').fill('500');
     await expect(page.getByText(/^\d+(\.\d)?% a year$/).first()).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 'the page scrolls sideways').toBeLessThanOrEqual(0);
     await shot('typed');
@@ -38,7 +39,7 @@ for (const width of [320, 375, 430, 1280]) {
 
     await card.getByRole('link', { name: 'Change goal' }).click();
     await expect(page.getByLabel('Target', { exact: true })).toHaveValue('A$250,000');
-    await expect(page.getByLabel('By', { exact: true })).toHaveValue(`Jun ${year}`);
+    await expect(page.getByLabel('By', { exact: true })).toHaveValue(`${year}-06-30`);
     await page.getByLabel('Target', { exact: true }).fill('300000');
     await page.getByRole('button', { name: 'Save goal' }).click();
     await expect(card.getByText('Towards A$300,000')).toBeVisible();
