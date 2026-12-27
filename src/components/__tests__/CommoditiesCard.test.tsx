@@ -204,6 +204,7 @@ describe('the chart beside the list, from 1280 wide', () => {
   const beside = () => document.querySelector('[data-beside]')!;
 
   it('starts on the first material with a line, named, with a button to its page', () => {
+    screenIs(true);
     render(<CommoditiesCard prices={PRICES} lines={LINES} />);
     expect(beside().getAttribute('data-beside')).toBe('Gold');
     // Hidden under 1280: there a tile opens the page, which draws the same chart.
@@ -213,7 +214,20 @@ describe('the chart beside the list, from 1280 wide', () => {
     expect(within(beside() as HTMLElement).getByRole('img', { name: 'Gold, from US$4,318 on Tue 22 Sep to US$4,545 on Wed 23 Dec' })).toBeTruthy();
     expect(within(beside() as HTMLElement).getByRole('link', { name: 'Open gold' }).getAttribute('href')).toBe('/commodities/gold');
     expect(tileOf('Gold').querySelector('a')!.getAttribute('data-picked')).toBe('true');
+    expect(tileOf('Gold').querySelector('a')!.getAttribute('aria-current')).toBe('true');
     expect(tileOf('Crude oil').querySelector('a')!.hasAttribute('data-picked')).toBe(false);
+  });
+
+  it('marks no tile as the one showing on a phone, where no chart is beside the list', () => {
+    screenIs(false);
+    const { unmount } = render(<CommoditiesCard prices={PRICES} lines={LINES} />);
+    expect(document.querySelector('[data-picked]')).toBeNull();
+    expect(document.querySelector('[aria-current]')).toBeNull();
+    unmount();
+    // An old webview with no way to ask its width reads as a phone.
+    vi.stubGlobal('matchMedia', undefined);
+    render(<CommoditiesCard prices={PRICES} lines={LINES} />);
+    expect(document.querySelector('[aria-current]')).toBeNull();
   });
 
   it('on a laptop a tile puts its chart beside the list and stays on the page', () => {

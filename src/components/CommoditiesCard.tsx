@@ -14,7 +14,7 @@ import { COMMODITIES, commodityBySlug, commoditySlug, IMF_PRICES_URL, MONTHLY_SE
 import { formatSessionDay, formatSharePrice, formatSignedPercent, formatWholeMoney, roundsToNothing } from '@/lib/format';
 import { periodLabel } from '@/lib/economy/period';
 import { lineSpanWords, noYear } from '@/lib/local-day';
-import { opensBeside } from '@/lib/open-beside';
+import { opensBeside, useBeside } from '@/lib/open-beside';
 import type { CommodityPrice } from '@/lib/world/commodity-prices';
 import { changeOverLine, footDaysOf, inPeriod, periodsOf, type ClosesLine, type Period } from '@/lib/world/line-span';
 import type { MonthlyPrice, MonthlyPrices } from '@/lib/world/monthly-prices';
@@ -208,6 +208,8 @@ export function CommoditiesCard({
   // On a laptop the list has one chart beside it: the tile last picked, or the first with a line.
   const charted = daily.filter(({ name }) => endsOf(lines[name]));
   const beside = charted.find(({ name }) => name === opened) ?? charted[0];
+  // A tile is marked as the one showing only where the chart is on the screen: a phone draws none beside the list.
+  const onScreen = useBeside();
   const openBeside = (event: MouseEvent) => {
     const href = (event.target as Element).closest('a')?.getAttribute('href') ?? '';
     const material = href.startsWith('/commodities/') ? commodityBySlug(href.slice('/commodities/'.length)) : undefined;
@@ -241,7 +243,7 @@ export function CommoditiesCard({
                   label="Materials with a daily price"
                   tiles={daily.map(({ name }) => {
                     const ends = endsOf(months[name]);
-                    return { ...tileOf(name, prices[name]!, months[name], session), days: together || !ends ? undefined : ends, picked: name === beside?.name };
+                    return { ...tileOf(name, prices[name]!, months[name], session), days: together || !ends ? undefined : ends, picked: onScreen && name === beside?.name };
                   })}
                 />
               </div>
