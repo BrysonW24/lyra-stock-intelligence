@@ -512,6 +512,9 @@ violet, Practice amber, Learn teal. A tile's colour is its group, never a status
 - `ProgressTrack` (same file): how far along something is, blue on an 8px track with a 2px tick at each day that
   matters. It has no words, so print "Day 2 of 60" beside it, and one `TrackKey` ("Days 5, 20") under the last bar.
   `tone="accent"` in a Practice card. A score takes `ScoreMeter`.
+- `TapLine` (`src/components/TapLine.tsx`): the line between pages. 3px, `blue-info`, whole width along the top. It waits
+  a tenth of a second, pulses twice as the grey outlines do, and is still under reduced motion. Never a bar that fills: a
+  blue bar that fills is `ProgressTrack`, and nothing is measured here.
 - `OfferCard` draws home.html's offer in pixels (the 15px root makes rem sizes miss): 16px inside,
   12px between, a 16px title at 650 and a 14px line beside the icon at the top. `large` is
   telegram-connect.html's head (20px bold, icon centred, line 2px lower, X in ink-3). `preview` sits

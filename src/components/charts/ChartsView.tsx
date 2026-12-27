@@ -188,7 +188,7 @@ export function ChartsView({ data, economy, stored }: { data: DashboardData; eco
 
   // The scores drawn under the book can count to an earlier close than its prices, so they name their own.
   const scoresHere = [...holdingSignals, ...watchSignals].filter((s) => !s.sample && isKnown(s.score));
-  const scoredTo = scoresHere.length > 0 ? ` ${scoreDayWords(scoresHere) ?? 'Scores: Lyra, not every close was recorded'}.` : '';
+  const scoredTo = scoresHere.length > 0 ? scoreDayWords(scoresHere) ?? 'Scores: Lyra, not every close was recorded' : null;
   const priceWords = closeDay ? `${lastCloseWords(closeDay, from)}. Gain is before tax.` : eachDay ? `${eachDay}. Gain is before tax.` : from ? `Gain is before tax, on prices from ${from}.` : 'Gain is before tax.';
 
   const portfolio = (
@@ -241,13 +241,15 @@ export function ChartsView({ data, economy, stored }: { data: DashboardData; eco
         </section>
       ))}
 
+      {data.mode !== 'demo' && !noBook && scoredTo && <p className="text-xs text-ink-3" data-score-day>{scoredTo}.</p>}
+
       {/* Each card is a name's score. Said once for the tab, under the last of them. */}
       {[...holdingSignals, ...watchSignals].some((s) => isKnown(s.score)) && <ScoreLabel />}
 
       {/* The demo tour's book is marked as an example at its top. */}
       {data.mode !== 'demo' && (noBook
         ? watchSignals.length > 0 ? <SourceLine source={watchSignals.some((s) => s.sample) ? undefined : `Scores: Lyra, on Yahoo Finance prices${scoredDay ? ` to the ${scoredDay} close` : ''}`} /> : <SourceLine words="Nothing is drawn here until it is real data" />
-        : <SourceLine words={`${priceWords}${scoredTo}`} href={howItWorks('watchlistPortfolio')} />)}
+        : <SourceLine words={priceWords} href={howItWorks('watchlistPortfolio')} />)}
     </div>
   );
 

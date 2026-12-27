@@ -177,6 +177,20 @@ function homePairs(cards: string[]): string[][] {
   return rows.filter((row) => row.length > 0);
 }
 
+const GOAL_CARD = 'goal-cockpit';
+
+/**
+ * The first row the goal card runs under on a wide screen. On a phone it is right under Your portfolio. On a laptop it is
+ * full width, so it goes under Your portfolio and the card beside it, and neither is left with a row to itself. Empty
+ * where the goal card is not right after Your portfolio, or Your portfolio is not in the first row.
+ */
+export function rowOverGoal(shown: string[]): string[] {
+  const at = shown.indexOf(GOAL_CARD);
+  if (at < 1 || shown[at - 1] !== 'book') return [];
+  const { lead } = homeStacks(shown.filter((id) => id !== GOAL_CARD));
+  return lead.includes('book') ? lead : [];
+}
+
 export interface WideHome {
   stacks: HomeStacks;
   /** Rows drawn where the two stacks would be. Both stacks are then empty. */
@@ -192,6 +206,11 @@ export interface WideHome {
  * the reader's own order. Null when a moved card leaves no stacks to keep: all of Home is then in the reader's order.
  */
 export function stacksThenRest(shown: string[], known: string[]): WideHome | null {
+  if (rowOverGoal(shown).length) {
+    // Everything else stands as it would without the goal card, which then runs across under the first row.
+    const others = stacksThenRest(shown.filter((id) => id !== GOAL_CARD), known);
+    return others?.stacks.lead.includes('book') ? { ...others, stacks: { ...others.stacks, top: [GOAL_CARD, ...others.stacks.top] } } : null;
+  }
   const outOfOrder = shown.findIndex((id, at) => !HOME_WIDGETS[id]?.on || (at > 0 && known.indexOf(id) < known.indexOf(shown[at - 1])));
   const end = outOfOrder === -1 ? shown.length : outOfOrder;
   const lyras = shown.slice(0, end);
@@ -342,14 +361,20 @@ function readSaved(): SavedLayout | null {
   return { order, hidden: expandLegacy(old.hidden), seen: order };
 }
 
+/** What this device holds, with the old boards read as the cards that replaced them. */
+function readMerged(): SavedLayout | null {
+  const read = readSaved();
+  if (!read) return null;
+  const scored = mergeOldParts(mergeOldHoldings(read), OLD_SCORES_PARTS, SCORES_WIDGET);
+  return mergeOldParts(scored, OLD_GOVERNMENT_PARTS, GOVERNMENT_WIDGET);
+}
+
 /** `alsoOn` changes the default only: a layout the reader saved is their choice and is read as it was saved. */
 export function loadCommandLayout(known: string[], australia = false, alsoOn: readonly string[] = []): CommandLayoutState {
   const base = defaultLayout(known, australia, alsoOn);
   try {
-    const read = readSaved();
-    if (!read) return base;
-    const scored = mergeOldParts(mergeOldHoldings(read), OLD_SCORES_PARTS, SCORES_WIDGET);
-    const saved = mergeOldParts(scored, OLD_GOVERNMENT_PARTS, GOVERNMENT_WIDGET);
+    const saved = readMerged();
+    if (!saved) return base;
     if (isOldDefault(saved, known)) {
       // The Australia tape stays as it was saved: its switch may be the one choice the reader made.
       const had = saved.seen ?? saved.order ?? [];
@@ -403,6 +428,38 @@ export function moveShown(state: CommandLayoutState, id: string, dir: -1 | 1): C
 /** Turn a widget on, at the foot of Home. */
 export function addWidget(state: CommandLayoutState, id: string): CommandLayoutState {
   return { order: [...state.order.filter((x) => x !== id), id], hidden: state.hidden.filter((x) => x !== id) };
+}
+
+/** Turn a widget on right under Your portfolio, or first where that is off Home. Every other card keeps its place. */
+export function addUnderBook(state: CommandLayoutState, id: string): CommandLayoutState {
+  const hidden = state.hidden.filter((x) => x !== id);
+  const order = state.order.filter((x) => x !== id);
+  const under = hidden.includes('book') ? 0 : order.indexOf('book') + 1;
+  return { order: [...order.slice(0, under), id, ...order.slice(under)], hidden };
+}
+
+/**
+ * For a reader who arranged their own Home and has just saved a first goal: the goal card goes on, right under Your
+ * portfolio, where the way to set one was. Without this their goal would be saved and then seen nowhere on Home.
+ * A reader on Lyra's order has nothing saved here and needs nothing: a goal turns the card on for them. Once it is
+ * placed it is theirs to move or take off, and it is never placed again.
+ */
+export function placeGoalCard(): void {
+  try {
+    const saved = readMerged();
+    const order = saved?.order ?? [];
+    if (!saved || isOldDefault(saved, order)) return;
+    const seen = saved.seen ?? order;
+    const hidden = saved.hidden ?? [];
+    const shown = order.filter((id) => seen.includes(id) && !hidden.includes(id));
+    const at = shown.indexOf(GOAL_CARD);
+    // Already on, and no lower than right under Your portfolio: the reader put it there.
+    if (at >= 0 && at <= shown.indexOf('book') + 1) return;
+    const next: SavedLayout = { ...addUnderBook({ order, hidden }, GOAL_CARD), seen: [...new Set([...seen, GOAL_CARD])], bookFirst: true };
+    window.localStorage.setItem(COMMAND_LAYOUT_KEY, JSON.stringify(next));
+  } catch {
+    /* A device that keeps nothing has Lyra's order, which shows the card. */
+  }
 }
 
 /** Turn a widget off. It stays in the add list. */

@@ -16,6 +16,15 @@ describe('telegram webhook parsing', () => {
     expect(parseMessage('Stop?')).toEqual({ kind: 'command', command: 'unknown', args: '' }); // a question, not an opt-out
   });
 
+  it('reads a very long run of marks once, and still knows a STOP in front of one', () => {
+    const marks = '.! '.repeat(40_000);
+    const started = performance.now();
+    expect(parseMessage(`a${marks}a`)).toEqual({ kind: 'command', command: 'unknown', args: '' });
+    expect(parseMessage(`STOP${marks}`)).toEqual({ kind: 'command', command: 'stop', args: '' });
+    expect(parseMessage(`STOP${marks}now`)).toEqual({ kind: 'command', command: 'unknown', args: '' });
+    expect(performance.now() - started).toBeLessThan(1_000);
+  });
+
   it('keeps the closed command enum', () => {
     expect(parseMessage('/Help@viva_lyra_trading_bot')).toEqual({ kind: 'command', command: 'help', args: '' });
     expect(parseMessage('/buy NVDA')).toEqual({ kind: 'command', command: 'unknown', args: 'NVDA' });

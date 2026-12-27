@@ -80,12 +80,13 @@ function useCloses(key: string): { closes: ClosesBySymbol | null | undefined; ag
 }
 
 /** The day these closes run to, each exchange's own: a US line can end the day before an Australian one. */
-function sourceOf(closes: ClosesBySymbol | null | undefined): string {
+function sourceOf(closes: ClosesBySymbol | null | undefined, label = 'Prices'): string {
   const last = Object.entries(closes ?? {}).flatMap(([symbol, series]) => {
     const priceDay = series?.dates.at(-1);
     return series && priceDay ? [{ symbol, priceDay, priceFinal: series.lastDayFinished !== false }] : [];
   });
-  return markSourceWords(sessionsBehind(last)) ?? 'Prices: Yahoo Finance';
+  const from = `${label}: Yahoo Finance`;
+  return markSourceWords(sessionsBehind(last), undefined, from) ?? from;
 }
 
 const Facts = ({ facts }: { facts: string[] }) =>
@@ -279,12 +280,13 @@ export const fallKey = (symbol: string) => `${FALL}${symbol}`;
 export const fallSymbol = (key: string | null) => (key?.startsWith(FALL) ? key.slice(FALL.length) : null);
 
 /** One name below its own peak: the card and its rows, for Portfolio's opened name and the stock page of a name you hold. */
-export function NameFallCard({ symbol, currency, account, reason, priceFrom }: { symbol: string; currency: string; account: boolean; reason?: string; /** Where the price in the heading is from, said while the past closes are read and when they could not be. */ priceFrom?: string | null }) {
+export function NameFallCard({ symbol, currency, account, reason, priceFrom }: { symbol: string; currency: string; account: boolean; reason?: string; /** Where the price in the heading is from: said until the past closes are in, and beside them when they are from another source or day. */ priceFrom?: string | null }) {
   const { closes, again } = useCloses(symbol);
   const { limit } = useFallLimit(account);
   const [span, setSpan] = useState<FallSpan>('1Y');
   const loading = closes === undefined || limit === null;
   const name = loading || !closes ? null : nameFall(symbol, closes[symbol], currency, span, limit.state === 'set' ? limit.pct : null);
+  const apart = name && priceFrom && priceFrom !== sourceOf(closes, 'Share prices');
   return (
     <div className="grid min-w-0 gap-[12px]" data-name-fall={symbol}>
       <section className={CARD} aria-label={`${symbol} below its own peak`} aria-busy={loading || undefined}>
@@ -305,7 +307,8 @@ export function NameFallCard({ symbol, currency, account, reason, priceFrom }: {
           {reason ? <OpeningRow name="Why you own it" second="Your note" chevron="right"><p className="whitespace-pre-line break-words text-sub text-ink">{reason}</p></OpeningRow> : null}
         </ul>
       ) : null}
-      {name ? <SourceLine source={sourceOf(closes)} href={howItWorks('watchlistPortfolio')} /> : priceFrom ? <SourceLine source={priceFrom} href={howItWorks('watchlistPortfolio')} /> : null}
+      {apart ? <SourceLine lines={[{ text: priceFrom }, { text: sourceOf(closes, 'The fall') }]} href={howItWorks('watchlistPortfolio')} />
+        : name ? <SourceLine source={sourceOf(closes)} href={howItWorks('watchlistPortfolio')} /> : priceFrom ? <SourceLine source={priceFrom} href={howItWorks('watchlistPortfolio')} /> : null}
     </div>
   );
 }

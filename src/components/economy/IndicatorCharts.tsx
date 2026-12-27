@@ -75,13 +75,20 @@ export function IndicatorChart({ indicator: i, tiny = false, opened = false }: {
   const chosen = ranges.some((r) => r.value === range) ? range : 'all';
   const shown = tiny ? history.slice(-8) : chosen === 'all' ? history
     : history.filter((item) => monthlyIndex(last.period) - monthlyIndex(item.period) <= Number(chosen) * 12);
-  if (shown.length < 2) return <NoTrend words="Not enough readings for this range." credit={credit} />;
+  const chips = ranges.length > 1 ? <Chips label={`Range for ${labelOf(i)}`} options={ranges} value={chosen} onChange={setRange} /> : null;
+  // The ranges stay, so a reader can go back to one that can be drawn.
+  if (shown.length < 2) return (
+    <div className="min-w-0 space-y-2">
+      {opened ? null : chips}
+      <NoTrend words="Not enough readings for this range." credit={credit} />
+      {opened ? chips : null}
+    </div>
+  );
   const first = shown[0];
   const values = shown.map((point) => point.value);
   const basis = i.unit === 'yearChange' ? 'Change over the year' : i.unit === 'percentChange' ? 'Quarterly change' : i.unit === 'points' ? 'Contribution in percentage points' : i.id === 'cashRate' ? 'Monthly average' : labelOf(i);
   const label = `${basis} from ${observation(i, first.value)} in ${periodLabel(first.period)} to ${observation(i, last.value)} in ${periodLabel(last.period)}`;
   if (tiny) return <span aria-hidden className="block w-full [&>svg]:h-[22px] [&_polyline]:stroke-[1.6px]"><LineChart values={values} label={label} /></span>;
-  const chips = ranges.length > 1 ? <Chips label={`Range for ${labelOf(i)}`} options={ranges} value={chosen} onChange={setRange} /> : null;
   const spanSaid = chips !== null && chosen !== 'all';
   return (
     <figure className="min-w-0 space-y-2">

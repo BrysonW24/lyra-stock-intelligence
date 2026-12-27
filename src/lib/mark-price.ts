@@ -86,8 +86,12 @@ function heldPrice(holding: PricedRow, now: Date = new Date()): DatedPrice {
  * once, as `markSourceWords` says it. "Share prices", since a goal's page names consumer prices too. Null when none of them has a price.
  */
 export function heldPriceWords(holdings: readonly PortfolioHolding[], now?: Date, label = 'Share prices'): string | null {
-  const priced = holdings.filter(isPriced);
-  return markSourceWords(heldSessions(priced, now), now, `${label}: ${priceSources(priced)}`);
+  return pricedRowWords(holdings.filter(isPriced), now, label);
+}
+
+/** The same for rows that each show a price, whether or not what they are worth can be counted. The caller leaves out a row with no price. */
+export function pricedRowWords(rows: readonly PricedRow[], now?: Date, label = 'Share prices'): string | null {
+  return markSourceWords(sessionsBehind(rows.map((row) => heldPrice(row, now)), now), now, `${label}: ${priceSources(rows)}`);
 }
 
 /** The sessions behind these holdings' prices, one for each exchange. */

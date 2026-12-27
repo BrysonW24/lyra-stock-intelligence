@@ -79,7 +79,7 @@ describe('opened on one share', () => {
   it('shows its price, its evidence with sources, what could go wrong and the button, before the other cards', async () => {
     await open('NVDA');
     const share = words(card());
-    for (const said of ['NVIDIA', 'US$118.40', '+1.8% on 18 Dec', 'Price: Yahoo Finance, 18 Dec close', EVIDENCE.reasons![0].fact, EVIDENCE.reasons![0].from, EVIDENCE.count!.fact, EVIDENCE.count!.from, 'What could go wrong', EVIDENCE.risk.fact, 'Score not proven']) expect(share).toContain(said);
+    for (const said of ['NVIDIA', 'US$118.40', '+1.8% 18 Dec', 'Price: Yahoo Finance, 18 Dec close', EVIDENCE.reasons![0].fact, EVIDENCE.reasons![0].from, EVIDENCE.count!.fact, EVIDENCE.count!.from, 'What could go wrong', EVIDENCE.risk.fact, 'Score not proven']) expect(share).toContain(said);
     expect(tryIt()).not.toBeNull();
     expect([...document.querySelectorAll('[data-loop-card]')].map((each) => each.getAttribute('data-loop-card'))).toEqual(['opened', 'goal', 'trying', 'paid']);
     expect(share).not.toMatch(/\b(buy|sell) (it|now|this)\b/i);

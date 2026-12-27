@@ -77,7 +77,7 @@ function sideOf(move: string | undefined, way: string | undefined): AlertRequest
 }
 
 export function alertRequest(message: string): AlertRequest | null {
-  const asked = message.replace(/[\u2018\u2019]/g, "'").replace(/\s+/g, ' ').trim().replace(/[\s.!?]+$/, '');
+  const asked = message.replace(/[\u2018\u2019]/g, "'").replace(/\s+/g, ' ').trim().replace(/(?<![\s.!?])[\s.!?]+$/, ''); // the look-behind reads a very long run of marks once
   const told = TELL_ME.exec(asked);
   // "for when NVDA drops" is tried before "for NVDA", or the name would be read as "when NVDA".
   const timed = told ? null : SET_WHEN.exec(asked);

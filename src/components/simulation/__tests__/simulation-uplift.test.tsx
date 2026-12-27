@@ -113,6 +113,8 @@ describe('Simulation Lab uplift', () => {
       expect(line()).toContain('Worked out from what you typed and the ZZZZ price from Yahoo Finance with no day recorded. Not a forecast.');
       open(held);
       expect(line()).toContain('Worked out from what you typed and the ZZZZ price from Yahoo Finance, Fri 11 Dec close. Not a forecast.');
+      open({ ...held, priceFinal: false, priceSource: 'EODHD · ASX' });
+      expect(line()).toContain('Worked out from what you typed and the ZZZZ price from EODHD · ASX dated Fri 11 Dec. Not a forecast.');
       type('Entry price', '40');
       expect(line()).toContain('Worked out from what you typed and what you paid for ZZZZ. Not a forecast.');
       type('Entry price', '41');

@@ -78,7 +78,8 @@ describe('Show it on Home, after a goal is saved', () => {
     home();
     await saveGoal();
     fireEvent.click(offer()!);
-    expect(saved()?.order).toEqual(['watching', 'book', 'markets-tape', 'goal-cockpit']);
+    // Near the top, not at the foot (first-goal-v3.html): Your portfolio is off this Home, so the goal card is first. The others keep their order.
+    expect(saved()?.order).toEqual(['goal-cockpit', 'watching', 'book', 'markets-tape']);
     expect(saved()?.hidden).toEqual(['book']);
   });
 

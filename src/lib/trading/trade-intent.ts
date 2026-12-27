@@ -99,6 +99,8 @@ function feeOf(clause: string): number | null {
  */
 function feeAndDay(clause: string, now: Date, zone: string | null | undefined): { fee: number; tradedOn: string } | null {
   const words = clause.split(/\s+/);
+  // A fee and a day never take this many words.
+  if (words.length > 20) return null;
   for (let i = 1; i < words.length; i += 1) {
     const head = words.slice(0, i).join(' ');
     const tail = words.slice(i).join(' ');
@@ -134,6 +136,12 @@ function parseTail(rawTail: string, now: Date, zone: string | null | undefined):
   }
   return { ok: true, fee, tradedOn };
 }
+
+/**
+ * The text with each gap cut to two characters, so a very long one is not walked again and again. Two and not one:
+ * "bought $500  NVDA" is read only with two. A gap with a line break keeps one: the words after a price never cross it.
+ */
+const shortGaps = (text: string): string => text.replace(/\s{3,}/g, (gap) => (/[\n\r\u2028\u2029]/.test(gap) ? '\n\n' : '  ')).trim();
 
 // Said before a trade without changing what it says: a greeting, a filler, or when it happened.
 const DAY = String.raw`(?:mon|tues|wednes|thurs|fri|satur|sun)day`;
@@ -246,7 +254,7 @@ const SOLD_COUNT_TICKER_AT_PRICE = new RegExp(String.raw`^(?:(?:i|we)\s+)?(?:jus
  */
 export function parseSellLogIntent(text: string, options: TradeIntentOptions = {}): ParsedTradeIntent | null {
   const { now = new Date(), readerZone: zone, held = [] } = options;
-  const input = withoutSubjectFiller(withoutFiller(text.trim()));
+  const input = withoutSubjectFiller(withoutFiller(shortGaps(text)));
   if (!input || isNotATrade(input) || /\b(short|shorted|option|options|call|put|margin)\b/i.test(input)) return null;
   const sold = input.match(SOLD_SHARES_AT_PRICE) ?? input.match(SOLD_COUNT_TICKER_AT_PRICE);
   const symbol = sold?.[2];
@@ -267,7 +275,7 @@ const PRICE_ONLY = new RegExp(String.raw`^(?:(?:i|we)\s+)?(?:just\s+)?(?:bought|
 
 /** The ticker, when the reader typed a buy with a price and no amount ("I bought NVDA at $180"). */
 export function detectPriceWithoutAmount(text: string): string | null {
-  const input = withoutFiller(text.trim());
+  const input = withoutFiller(shortGaps(text));
   if (isNotATrade(input)) return null;
   const symbol = input.match(PRICE_ONLY)?.[1];
   return symbol && isTicker(symbol) ? symbol : null;
@@ -292,7 +300,7 @@ const SELL_LOG_PATTERNS: RegExp[] = [
  * sell?") so those still reach the AI as normal questions.
  */
 export function detectSellLogIntent(text: string): boolean {
-  const input = withoutFiller(text.trim());
+  const input = withoutFiller(shortGaps(text));
   if (!input || isNotATrade(input)) return false;
   return SELL_LOG_PATTERNS.some((pattern) => startsWithTrade(input, pattern));
 }
@@ -322,7 +330,7 @@ export interface TradeIntentOptions {
 
 export function parseTradeLogIntent(text: string, options: TradeIntentOptions = {}): ParsedTradeIntent | null {
   const { now = new Date(), readerZone: zone, held = [] } = options;
-  const input = withoutSubjectFiller(withoutFiller(text.trim()));
+  const input = withoutSubjectFiller(withoutFiller(shortGaps(text)));
   if (!input || isNotATrade(input) || /\b(sell|sold|short|option|call|put option|live|margin)\b/i.test(input)) return null;
 
   const strict = parseStrictBuy(input, now, zone);
