@@ -173,11 +173,17 @@ describe('what the lookups say', () => {
       expect(text).not.toContain('Buy RDW now');
     });
 
-    it('puts a report before a newer forum post', () => {
+    it.each(['What is the news on Redwire?', 'What small caps stand out today and why?'])('gives the report and leaves a newer forum post out: %s', (question) => {
       const post = { headline: 'Redwire chat for the week', sourceName: 'Reddit', publishedAt: '2026-12-25T03:00:00Z' };
-      const { text } = look('What is the news on Redwire?', { reads: withNews(post, {}) });
-      expect(text.indexOf('Redwire opens a plant')).toBeGreaterThan(-1);
-      expect(text.indexOf('Redwire opens a plant')).toBeLessThan(text.indexOf('Redwire chat for the week'));
+      const { text } = look(question, { reads: withNews(post, {}) });
+      expect(text).toContain('Redwire opens a plant');
+      expect(text).not.toContain('Redwire chat for the week');
+    });
+
+    it('says it has no report to give, not that there is none, when a forum post is all it holds', () => {
+      const { text } = look('What is the news on Redwire?', { reads: withNews({ headline: 'Redwire chat for the week', sourceName: 'Reddit' }) });
+      expect(text).toContain('no news report on it that it can give');
+      expect(text).not.toContain('Redwire chat for the week');
     });
 
     it('does not say Lyra holds nothing when a line was left out', () => {

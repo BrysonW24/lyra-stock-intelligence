@@ -4,7 +4,7 @@ import { env } from '@/lib/env';
 import { asksForGuide } from '@/lib/notifications/telegram-menu';
 import { type AiProvider } from '@/lib/ai/gateway';
 import { ageWords, cleanScreen, removeRealTimeClaims, scanBasisSentence } from '@/lib/ai/scan-basis';
-import { detectInjectionAttempt } from '@/lib/ai/guardrails/injection';
+import { detectInjectionAttempt, injectionInTyped } from '@/lib/ai/guardrails/injection';
 import { askModel } from '@/lib/ai/model';
 import { answerMade, bookGiven, historyGiven } from '@/lib/ai/answer-made';
 import { economyPage, holdsEconomyFigures } from '@/lib/ai/prompts/economy-facts';
@@ -27,6 +27,7 @@ import { alertReply, alertRequest } from '@/lib/ai/alert-request';
 import { LEVEL_HELD } from '@/lib/alert-status';
 import { getLevelHold } from '@/lib/home-account';
 import { adviceRefusal, asksForAdvice } from '@/lib/ai/advice-question';
+import { asksAboutOwnBook, ownBookReply } from '@/lib/ai/own-book-question';
 import { buyReply, newIdeaReply, nothingNewReply, notScannedReply } from '@/lib/ai/idea-answer';
 import { readAskIdeas } from '@/lib/ai/idea-live';
 import { asksForIdeas, buyAsk, buyName, notScannedName } from '@/lib/ai/idea-question';
@@ -266,14 +267,16 @@ export async function POST(request: NextRequest) {
     const last = messages[messages.length - 1];
     const inputHash = hashInput({ messages, profile, soloContext });
     // Without an account and without their own key, a model sees the reader's trades only when they
-    // sent their device book ("Include my book"). Decided here as well as in the browser.
+    // sent their device book ("Include my portfolio"). Decided here as well as in the browser.
     const tradesShared = authenticated || creds.source === 'user' || Boolean(soloContext && !soloContext.withheld);
     // Screen EVERY turn that will enter the prompt, not just the final message - an attacker
     // can otherwise bury injected instructions in an earlier or forged 'assistant' turn (only
     // the user's own text is trusted; assistant turns are model output being replayed).
     const screenedTurns = (tradesShared ? messages : withoutTradeTurns(messages, body.timezone, (soloContext?.holdings ?? []).map((holding) => holding.symbol))).slice(-HISTORY_TURNS);
-    const injectionInHistory = screenedTurns.some((m) => detectInjectionAttempt(m.content));
-    if (injectionInHistory || (last?.role === 'user' && detectInjectionAttempt(last.content))) {
+    // Only a turn the reader typed gets the step-aside for fair questions.
+    const ordersIn = (m: ChatMessage) => (m.role === 'user' ? injectionInTyped(m.content) : detectInjectionAttempt(m.content));
+    const injectionInHistory = screenedTurns.some(ordersIn);
+    if (injectionInHistory || (last?.role === 'user' && ordersIn(last))) {
       await recordAiRun({
         userId: guard.identity,
         agentName: 'portfolio_assistant',
@@ -334,6 +337,11 @@ export async function POST(request: NextRequest) {
     // Advice is refused in code, before any model: one plain answer, the same on every deploy.
     if (last?.role === 'user' && asksForAdvice(last.content) && !parseTradeLogIntent(last.content, { readerZone: body.timezone, held: (soloContext?.holdings ?? []).map((holding) => holding.symbol) }) && !parseSellLogIntent(last.content, { readerZone: body.timezone, held: (soloContext?.holdings ?? []).map((holding) => holding.symbol) })) {
       return NextResponse.json({ ok: true, ...adviceRefusal(last.content, Boolean(soloContext?.withheld)) });
+    }
+
+    // "How is my portfolio doing?", with the book kept on the device: only the switch can answer it, so no model is asked.
+    if (soloContext?.withheld && last?.role === 'user' && asksAboutOwnBook(last.content)) {
+      return NextResponse.json({ ok: true, ...ownBookReply() });
     }
 
     const soloMode = !(env.NEXT_PUBLIC_SUPABASE_URL && env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
@@ -641,7 +649,7 @@ export async function POST(request: NextRequest) {
     let recalled: ChatMessage[] = [];
     if (authenticated && messages.length <= 2) {
       const prior = await loadRecentChatTurns(HISTORY_TURNS).catch(() => [] as ChatMessage[]);
-      recalled = prior.filter((m) => !(m.role === 'user' && detectInjectionAttempt(m.content)));
+      recalled = prior.filter((m) => !(m.role === 'user' && injectionInTyped(m.content)));
     }
     // "What did you alert me to?" is only answerable from their own rows.
     const history = authenticated && last?.role === 'user' && asksAboutHistory(last.content) ? await loadReaderHistory(readerZone) : '';

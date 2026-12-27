@@ -226,7 +226,7 @@ export interface SoloDeviceContext {
 
 /**
  * Browser-local Solo state, forwarded for this one request and never stored: always with the
- * reader's own key, and with Lyra's free model only when they have switched on "include my book"
+ * reader's own key, and with Lyra's free model only when they have switched on "include my portfolio"
  * (otherwise the request says `withheld` and carries none of it). The hosted demo dataset is still
  * useful for signal maths, catalysts and macro, but it must not impersonate the user's own book.
  * This block is appended after scan grounding so its precedence is explicit to the model.
@@ -235,7 +235,7 @@ export function buildSoloDeviceGrounding(context: SoloDeviceContext, data: Dashb
   if (context.withheld) {
     return [
       "SOLO DEVICE DATA: this reader keeps their holdings, watchlist and cash on their own device and has NOT shared them with you. You cannot see their book. Any HOLDINGS, WATCHLIST or cash figures above are not theirs - ignore them.",
-      'If they ask about their own holdings, positions, profit or cash, say plainly that you cannot see their book in this chat, and that they can switch on "Include my book" under the message box, or add their own key in AI settings. Then answer from the scan what you can. If they describe a trade they made, send them to the trade log (Trades page), which takes a fee and a date - never leave them at "I cannot see the details".',
+      'If they ask about their own holdings, positions, profit or cash, say plainly that you cannot see their book in this chat, and that they can switch on "Include my portfolio" under the message box, or add their own key in AI settings. Then answer from the scan what you can. If they describe a trade they made, send them to the trade log (Trades page), which takes a fee and a date - never leave them at "I cannot see the details".',
     ].join('\n');
   }
   const sigBy = new Map(data.signals.map((signal) => [signal.symbol, signal]));
@@ -535,6 +535,12 @@ export function buildGrounding(
         ? `STRONG SETUPS (${strong.length}, every name the engine calls a strong setup - the same count Updates shows): ${strong.map((s) => `${s.symbol} ${isKnown(s.score) ? `score ${scoreText(s.score)}` : 'no score yet'}`).join(', ')}`
         : 'STRONG SETUPS: none on the scan right now.',
     );
+  }
+
+  // The count alone: a model that counted them itself, from the eight names above, got it wrong (27 December 2026).
+  const watchlistSetups = closeSetups ? closeSetups.watchlist : data.signals.filter((s) => s.status === 'watchlist_setup').length;
+  if (watchlistSetups !== undefined) {
+    lines.push(`WATCHLIST SETUPS: ${watchlistSetups} on the scan${closeSetups ? ` at the close of the US session of ${sessionLabel(closeSetups.session)}` : ''}. This is the engine's name for a setup short of strong, not the reader's own watchlist. Never count them yourself.`);
   }
 
   // Whether a name is covered is answered from this, never from what fell outside the top eight.

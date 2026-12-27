@@ -27,6 +27,8 @@ export interface CloseSetups {
   /** The New York day of the session (YYYY-MM-DD). */
   session: string;
   strong: Array<{ symbol: string; score: number }>;
+  /** How many names were a watchlist setup. Not in a read kept before 27 December 2026. */
+  watchlist?: number;
   /** Every name the read computed a session for: what "on the scan" means on Solo's Updates. */
   covered: string[];
   /** The read's figures, the ones Updates shows, so a market question is answered from them. */
@@ -102,7 +104,8 @@ export function closeSetupsOf(facts: SessionFacts): CloseSetups {
   const strong = strongSetups(facts.rows, (row) => row.stock_signals[0]!.signal_status)
     .map((row) => ({ symbol: row.symbol, score: Math.round(row.stock_signals[0]!.signal_score) }))
     .sort((a, b) => b.score - a.score || a.symbol.localeCompare(b.symbol));
-  return { session: facts.session, strong, covered: facts.rows.map((row) => row.symbol).sort() };
+  const watchlist = facts.rows.filter((row) => row.stock_signals[0]!.signal_status === 'watchlist_setup').length;
+  return { session: facts.session, strong, watchlist, covered: facts.rows.map((row) => row.symbol).sort() };
 }
 
 export function composeSoloRead(facts: SessionFacts): SoloRead {

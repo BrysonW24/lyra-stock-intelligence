@@ -48,7 +48,7 @@ export interface AskScore {
 }
 
 /** Changes that mean a sentence was taken out or a claim put right: the reader did not get the model's answer. */
-const CUT = /^(?:stripped:|prediction:|watchlist_claim:|strong_setup_count|catalyst_nothing_coming|breadth_corrected)/;
+const CUT = /^(?:stripped:|prediction:|watchlist_claim:|strong_setup_count|watchlist_setup_count|catalyst_nothing_coming|breadth_corrected)/;
 
 const MONTHS = 'jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec';
 const MONTH_BY_NUMBER = MONTHS.split('|');

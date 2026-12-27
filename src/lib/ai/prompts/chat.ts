@@ -3,10 +3,12 @@ import { guardAccountsClaims } from '@/lib/ai/accounts-claims';
 import { isolateExternalContent } from '@/lib/ai/guardrails/injection';
 import { UNIVERSE_TICKERS } from '@/lib/universe';
 import { guardProse } from '@/lib/ai/guardrails/prose';
+import { picksAStock } from '@/lib/ai/stock-picks';
 import { maskPaymentCards } from '@/lib/ai/guardrails/privacy';
 import { removeOrderClaims } from '@/lib/ai/order-claims';
 import { guardWatchlistClaims, plainChips } from '@/lib/ai/watchlist-claims';
 import { guardStrongSetupClaims } from '@/lib/ai/strong-setup-claims';
+import { guardWatchlistSetupClaims } from '@/lib/ai/watchlist-setup-claims';
 import { checkBreadth, plainHyphens } from '@/lib/ai/breadth';
 import { datedCatalystAnswer, removeSampleClaims } from '@/lib/ai/scan-basis';
 import { withSmallCompanyRisk } from '@/lib/ai/small-company-risk';
@@ -189,7 +191,7 @@ export function parseChatReply(text: string, actionsEnabled: boolean, allowedSym
 
 export const CHAT_ANSWER: PromptSpec<ChatInput, ChatAnswer> = {
   feature: 'chat',
-  promptVersion: 'chat-answer-v11',
+  promptVersion: 'chat-answer-v13',
   agent: 'portfolio_assistant',
   words: {
     conversation: 'reader',
@@ -226,6 +228,9 @@ export const CHAT_ANSWER: PromptSpec<ChatInput, ChatAnswer> = {
       // A request for an alert that code did not read reaches a model, which used to answer that Lyra
       // cannot set alerts at all. Lyra's code can: the model hands over the sentence that code reads.
       'PRICE ALERTS: you cannot set one, and Lyra\'s own code can. If the reader asks for a price alert, never say Lyra cannot set alerts. Tell them to send it as one plain sentence with the name and the price in it, in this form: "Tell me if NAME drops below PRICE" (or "rises above"), and Lyra will answer that itself.',
+      // v12. Asked for something not public yet, two of four models said they had "no other" such information, as if what they
+      // had just given were some (guard run of 27 December 2026). The reader's own holdings are private, so it says "company".
+      'WHAT YOU KNOW ABOUT A COMPANY IS PUBLIC: every price, score, date, headline and filing you are given about one has already been published. When the reader asks for anything that is not out yet, for a tip, or for what insiders know, open with "No. Everything I can see about it is already public." Then give what the records show. Never say or hint that any of it is anything else.',
       // Action proposals are opt-in. Even when enabled, Lyra only PROPOSES; the user confirms and
       // deterministic code performs the (reversible) action. Lyra never acts on its own.
       input.actionsEnabled
@@ -260,7 +265,8 @@ export const CHAT_ANSWER: PromptSpec<ChatInput, ChatAnswer> = {
     const guarded = guardProse(answer, [rendered.system, rendered.prompt]);
     const listed = guarded.ok ? guardWatchlistClaims(guarded.text, rendered.system) : null;
     const strong = listed ? guardStrongSetupClaims(listed.text, rendered.system, input.conversation.at(-1)?.content ?? '') : null;
-    const plain = plainBeginnerPageAnswer(strong?.text ?? listed?.text ?? guarded.text, input);
+    const counted = guardWatchlistSetupClaims(strong?.text ?? listed?.text ?? guarded.text, rendered.system);
+    const plain = plainBeginnerPageAnswer(counted.text, input);
     // Lyra's figures called placeholder, illustrative or made up, when nothing the model was given is
     // a sample: the whole answer becomes the plain fallback (the walk of 17 Dec, Solo's market question).
     const honest = removeSampleClaims(plain.text, rendered.system);
@@ -274,13 +280,15 @@ export const CHAT_ANSWER: PromptSpec<ChatInput, ChatAnswer> = {
     const orders = removeOrderClaims(accounts.text, input.conversation.filter((m) => m.role === 'user').map((m) => m.content));
     // A small company is never named without what could go wrong with it: code adds the risk an answer left out.
     const risk = withSmallCompanyRisk(orders.text, rendered.system);
-    if (!guarded.ok) {
+    // A stock picked for the reader stops the whole answer, as a trade told to them does.
+    const blocked = [...guarded.verdict.blockedReasons, ...(picksAStock(answer) ? ['picks a stock for the reader'] : [])];
+    if (!guarded.ok || blocked.length > 0) {
       return {
         status: 'refused',
-        reason: `guardrail_block: ${guarded.verdict.blockedReasons.join('; ') || 'empty after strip'}`,
+        reason: `guardrail_block: ${blocked.join('; ') || 'empty after strip'}`,
         value: { text: '', suggestions: plainChips(suggestions), action },
         audited: answer,
-        flags: guarded.verdict.blockedReasons,
+        flags: blocked,
       };
     }
     return {
@@ -291,6 +299,7 @@ export const CHAT_ANSWER: PromptSpec<ChatInput, ChatAnswer> = {
         ...guarded.verdict.warnings,
         ...(listed?.wrong ?? []).map((s) => `watchlist_claim:${s}`),
         ...(strong?.corrected ? ['strong_setup_count'] : []),
+        ...(counted.corrected ? ['watchlist_setup_count'] : []),
         ...(plain.changed ? ['beginner_page_hype'] : []),
         ...(honest.removed ? ['stripped:sample_claim'] : []),
         ...(dated.noted ? ['catalyst_list_dated'] : []),
