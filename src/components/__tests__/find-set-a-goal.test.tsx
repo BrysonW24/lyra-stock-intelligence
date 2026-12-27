@@ -77,6 +77,15 @@ describe('the box at the top of every page', () => {
     expect(push).toHaveBeenCalledTimes(1);
   });
 
+  it('says what the page is in whole words under its name, never cut to fit beside it', () => {
+    type('goal');
+    const words = offer()!.querySelector<HTMLElement>('[data-goal-page-words]')!;
+    expect(words.textContent).toBe('An amount to reach, and by when');
+    expect(words.className).not.toContain('truncate');
+    // Its own line: the name and the words are stacked, not side by side.
+    expect(words.parentElement!.className).toContain('grid');
+  });
+
   it('opens it on a press of the row', () => {
     type('goal');
     fireEvent.mouseDown(offer()!);

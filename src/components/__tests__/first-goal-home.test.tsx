@@ -117,6 +117,8 @@ describe('Home, for a reader with no goal', () => {
     const button = screen.getByRole('link', { name: 'Set a goal' });
     expect(button.getAttribute('href')).toBe('/goal/set');
     expect(screen.getAllByRole('link')).toHaveLength(1);
+    // As drawn, the button runs the width of the card.
+    expect(button.className).toContain('w-full');
   });
 
   it('holds the one bright button, with Connect Telegram quiet beside it', async () => {

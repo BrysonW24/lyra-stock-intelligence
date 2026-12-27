@@ -9,7 +9,7 @@ import { NoGoalYet } from '@/components/goal/NoGoal';
 export function FirstGoalCard({ quiet = false }: { /** Another button on Home already holds the gradient. */ quiet?: boolean }) {
   return (
     <section data-first-goal aria-label="Your first goal" className="terminal-panel rounded-panel">
-      <NoGoalYet icon={Flag} line="Set a goal and Lyra measures each day against it" quiet={quiet} />
+      <NoGoalYet icon={Flag} line="Set a goal and Lyra measures each day against it" quiet={quiet} wide />
     </section>
   );
 }

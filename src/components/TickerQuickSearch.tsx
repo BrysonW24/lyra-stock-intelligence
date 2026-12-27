@@ -147,9 +147,10 @@ export function TickerQuickSearch({ daily = false }: { daily?: boolean } = {}) {
               className="flex min-h-[44px] w-full items-center gap-2 px-2.5 py-1.5 text-left transition-colors hover:bg-panel"
             >
               <Flag aria-hidden size={16} strokeWidth={1.75} className="shrink-0 text-ink-3" />
-              <span className="flex min-w-0 flex-1 items-baseline gap-1.5">
+              {/* The words under the name, whole: beside it they were cut on every phone. */}
+              <span className="grid min-w-0 flex-1 gap-[2px]">
                 <span className="text-[12px] font-bold text-ink">Set a goal</span>
-                <span className="truncate text-xs text-ink-3">An amount to reach, and by when</span>
+                <span data-goal-page-words className="text-xs text-ink-3">An amount to reach, and by when</span>
               </span>
             </button>
           ) : null}
