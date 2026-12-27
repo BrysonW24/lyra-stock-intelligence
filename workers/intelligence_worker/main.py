@@ -15,7 +15,7 @@ from typing import Any
 from workers.finnhub_http import skip_without_key
 from workers.intelligence_worker.company_names import MESSAGE_NAMES, SAME_COMPANY, Names, companies_from
 from workers.intelligence_worker.hype_engine import build_hype_map, compute_hype_per_ticker
-from workers.intelligence_worker.news_provider import create_news_provider
+from workers.intelligence_worker.news_provider import NewsCutShort, create_news_provider
 from workers.intelligence_worker.relevance_engine import map_news_to_tickers
 from workers.intelligence_worker.sentiment_engine import score_sentiment
 from workers.stock_scanner.config import Settings
@@ -63,6 +63,11 @@ def run_intelligence_worker(settings: Settings, repo: SupabaseRepository) -> dic
                 all_news.extend(news_items)
                 answered.append(ticker.symbol)
                 logger.info(f"Fetched {len(news_items)} news items for {ticker.symbol}")
+            except NewsCutShort as part:
+                # What came is kept. The days before it were not read, so this company is not one that answered.
+                all_news.extend(part.items)
+                logger.error(f"Only part of the news for {ticker.symbol}: {part}")
+                fetch_errors += 1
             except Exception as e:
                 logger.error(f"Failed to fetch news for {ticker.symbol}: {e}")
                 fetch_errors += 1
@@ -345,13 +350,13 @@ def _persist_news_to_supabase(
 def _compute_and_persist_hype(
     repo: SupabaseRepository,
     news_items: list,
-    companies: dict[str, Names] | None = None,
-    answered: list[str] | None = None,
+    companies: dict[str, Names] | None,
+    answered: list[str],
 ) -> int:
     """
     Count each ticker's relevant stories from this read and persist to Supabase (no score, trend or sentiment).
-    A company in `answered` with no story is written as nought, so an old count never stands for this read, and its
-    page can say which days were read.
+    Only a company in `answered` is written: its row is the proof that its own days were read, and one that only another
+    company's story named was not. One with no story is written as nought, so an old count never stands for this read.
 
     Returns count of hype scores computed.
     """
@@ -359,8 +364,8 @@ def _compute_and_persist_hype(
         return 0
 
     try:
-        # Group news by ticker
-        ticker_to_items = {}
+        # Group news by ticker, for the companies read. A second share class is read as its company.
+        ticker_to_items = {SAME_COMPANY.get(symbol, symbol): [] for symbol in answered}
         # A story Finnhub gave for several companies is one story, so it is counted once for each it names.
         for item in {(item.headline, item.source): item for item in news_items}.values():
             # Map to all relevant tickers
@@ -372,15 +377,8 @@ def _compute_and_persist_hype(
                 companies=companies,
             )
             for ticker, relevance, score in matches:
-                if ticker in SAME_COMPANY:
-                    continue  # one company is counted once
-                if ticker not in ticker_to_items:
-                    ticker_to_items[ticker] = []
-                ticker_to_items[ticker].append((ticker, relevance, score))
-
-        for symbol in answered or []:
-            if symbol not in SAME_COMPANY:
-                ticker_to_items.setdefault(symbol, [])
+                if ticker in ticker_to_items:
+                    ticker_to_items[ticker].append((ticker, relevance, score))
 
         # Compute hype per ticker
         hype_map = build_hype_map(ticker_to_items)
