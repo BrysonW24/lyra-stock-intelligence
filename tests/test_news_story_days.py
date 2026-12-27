@@ -2,14 +2,14 @@
 the count cannot be made. The counting itself is SQL, checked against a real database by scripts/count-story-days.sql."""
 
 import re
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
 from workers.intelligence_worker import main as intelligence_main
-from workers.intelligence_worker import story_days
+from workers.intelligence_worker import news_provider, story_days
 from workers.intelligence_worker.news_provider import NewsItem
 from workers.stock_scanner.models import Ticker
 
@@ -71,6 +71,7 @@ class _Refused(Exception):
 def read(monkeypatch):
     """Reads the news once for NVDA, which answers, and AMD, which `amd_answers` or not."""
     monkeypatch.delenv("ENABLE_NEWS_TAG_SNAPSHOT", raising=False)
+    monkeypatch.setenv("ENABLE_COMPANY_STORY_DAYS", "true")
 
     def run(database, *, amd_answers=True, live=True):
         def fetch(symbol, days):
@@ -102,6 +103,45 @@ def test_a_company_the_source_refused_is_not_counted_as_quiet(read) -> None:
     assert database.asked[0][1]["names"] == ["NVDA"]
 
 
+@pytest.mark.parametrize("value", [None, "", "false", "1"])
+def test_nothing_is_counted_until_the_switch_is_on(read, monkeypatch, value) -> None:
+    if value is None:
+        monkeypatch.delenv("ENABLE_COMPANY_STORY_DAYS")
+    else:
+        monkeypatch.setenv("ENABLE_COMPANY_STORY_DAYS", value)
+    database = _Database()
+    summary = read(database)
+    assert summary["status"] == "success" and summary["news_items_persisted"] == 1
+    assert database.asked == [] and "story_days_counted" not in summary
+
+
+def _stories(symbol: str, count: int, oldest: str) -> list[NewsItem]:
+    """`count` stories, the last of them published at `oldest` and the rest a day later."""
+    later = at(oldest) + timedelta(days=1)
+    return [NewsItem(symbol, f"{symbol} story {place}", "", "Reuters", "reuters.com", "News", at(oldest) if place == count - 1 else later) for place in range(count)]
+
+
+def test_a_full_reply_is_counted_only_from_the_day_after_its_oldest_story() -> None:
+    database = _Database(answer=3)
+    stories = _stories("NVDA", 250, "2026-12-19T15:00:00") + _stories("AMD", 12, "2026-12-19T15:00:00")
+    written = story_days.count_story_days(database, ["NVDA", "AMD", "MSFT"], at("2026-12-23T22:05:00"), at("2026-12-23T22:07:00"), stories)
+    # A few stories, or none, is a whole answer: only the reply the source cut short starts later.
+    assert [(args["names"], args["first_day"], args["last_day"]) for _, args in database.asked] == [
+        (["AMD", "MSFT"], "2026-12-16", "2026-12-22"),
+        (["NVDA"], "2026-12-20", "2026-12-22"),
+    ]
+    assert written == 6
+
+
+def test_a_full_reply_with_no_whole_day_is_not_counted_and_a_story_with_no_time_does_not_stretch_it(caplog) -> None:
+    database = _Database()
+    undated = NewsItem("NVDA", "NVDA story", "", "Reuters", "reuters.com", "News", datetime.fromtimestamp(0, tz=timezone.utc))
+    # 2am UTC on 23 Dec is still 22 Dec in New York, so the first whole day would be today.
+    stories = [undated, *_stories("NVDA", 249, "2026-12-23T02:00:00")]
+    assert story_days.count_story_days(database, ["NVDA"], at("2026-12-23T22:05:00"), at("2026-12-23T22:07:00"), stories) == 0
+    assert database.asked == [] and "NVDA" in caplog.text
+
+
 def test_before_the_migration_is_applied_the_news_is_still_a_success(read, caplog) -> None:
     summary = read(_Database(refuses=_Refused("PGRST202")))
     assert (summary["status"], summary["story_days_counted"]) == ("success", "waiting for migration 162")
@@ -131,6 +171,7 @@ def test_the_page_and_the_worker_go_back_the_same_days_and_the_call_names_what_t
     page = ROOT / "src/lib/news/story-days.ts"
     if page.exists():  # the page is built in its own pull request
         assert int(re.search(r"DAYS_BACK = (\d+)", page.read_text())[1]) == story_days.DAYS_BACK
+    assert getattr(news_provider, "FULL_REPLY", story_days.FULL_REPLY) == story_days.FULL_REPLY
     sql = (ROOT / "supabase/migrations/162_company_story_days.sql").read_text()
     takes = re.search(r"function public\.count_company_story_days\(([^)]*)\)", sql)[1]
     database = _Database()

@@ -18,7 +18,8 @@ from workers.intelligence_worker.hype_engine import build_hype_map, compute_hype
 from workers.intelligence_worker.news_provider import create_news_provider
 from workers.intelligence_worker.relevance_engine import map_news_to_tickers
 from workers.intelligence_worker.sentiment_engine import score_sentiment
-from workers.intelligence_worker.story_days import DAYS_BACK, count_story_days
+from workers.intelligence_worker import story_days
+from workers.intelligence_worker.story_days import DAYS_BACK
 from workers.stock_scanner.config import Settings
 from workers.stock_scanner.supabase_repo import SupabaseRepository
 
@@ -138,9 +139,9 @@ def run_intelligence_worker(settings: Settings, repo: SupabaseRepository) -> dic
             return summary
 
         # Only once every story is saved: a count of part of them would pass for a quiet day. The snapshot path adds no tags to count.
-        if provider.is_live and repo.enabled and repo.client and not snapshot_enabled:
+        if story_days.switched_on() and provider.is_live and repo.enabled and repo.client and not snapshot_enabled:
             try:
-                summary["story_days_counted"] = count_story_days(repo.client, answered, started, finished)
+                summary["story_days_counted"] = story_days.count_story_days(repo.client, answered, started, finished, all_news)
             except Exception as error:  # noqa: BLE001 - the stories are saved; the next read counts these days again
                 summary["status"] = "failed"
                 summary["error"] = f"{persisted_count} news items were stored, but the stories by day were not counted: {error}"
