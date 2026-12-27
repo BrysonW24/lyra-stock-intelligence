@@ -264,9 +264,10 @@ export type MoveBar = { name: string; value: number; text: string; slot?: Series
  * name's own colour dot before it. The caller orders the rows and formats each figure. `label` names the
  * list for a screen reader. The name has 84px, enough for a symbol: pass the symbol, not the company. A
  * longer name is cut with its full words kept for a pointer and a screen reader. `words` gives it 96px, for
- * short names made of words ("China debt").
+ * short names made of words ("China debt"). `whole` wraps a longer name and never cuts it, for a name that holds a
+ * figure ("Bear -12.5%").
  */
-export function MoveBars({ rows, label, words = false }: { rows: MoveBar[]; label: string; words?: boolean }) {
+export function MoveBars({ rows, label, words = false, whole = false }: { rows: MoveBar[]; label: string; words?: boolean; whole?: boolean }) {
   const shown = rows.filter((row) => Number.isFinite(row.value));
   if (shown.length === 0) return null;
   const rise = Math.max(0, ...shown.map((row) => row.value));
@@ -282,7 +283,7 @@ export function MoveBars({ rows, label, words = false }: { rows: MoveBar[]; labe
           <li key={name} className="col-span-full grid min-h-[28px] grid-cols-subgrid items-center">
             <span className="inline-flex min-w-0 items-center gap-[6px] font-semibold text-ink">
               {slot === undefined ? null : <span aria-hidden className={`h-[10px] w-[10px] shrink-0 rounded-full ${look(slot).bg}`} />}
-              <span className="truncate" title={name}>{name}</span>
+              {whole ? <span className="min-w-0 break-words">{name}</span> : <span className="truncate" title={name}>{name}</span>}
             </span>
             <span aria-hidden className="relative block h-[12px]">
               <span className="absolute bottom-[-6px] top-[-6px] w-px bg-line-strong" style={{ left: `${nought}%` }} />

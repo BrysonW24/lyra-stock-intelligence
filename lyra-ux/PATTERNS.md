@@ -90,7 +90,8 @@ Fewer words first; then these pieces (`src/components/ScreenKit.tsx`), from an a
   what Lyra holds; the button names a place or a set-up task, never what to do with a holding.
 - `SampleTag` and `PageHeader sample` (ask-next-steps-v3.html, look-around-v3.html): amber "Sample" beside a
   page's title, on every page that shows the sample and not the reader's own. One a page. A single figure
-  or card that is a sample keeps `DataMark`.
+  or card that is a sample keeps `DataMark`. `PageHeader tag` puts one other caution word there: "Example" on
+  a form that opens on example figures, until one is changed (practice-simulation-b-v3.html).
 - `ActionCard` (`ScreenKitCards.tsx`, same render): a card in Ask that offers one thing: what it is, one line
   saying what will happen, the main button, "Not now" under it. `name`, `children` and `foot` hold a ticker
   row, typed figures and "You confirm", so a trade, a holding and a price alert are one card, not three.
@@ -334,7 +335,7 @@ violet, Practice amber, Learn teal. A tile's colour is its group, never a status
   against the right edge. `LineChart` stays the bare single line.
 - `MoveBars`: up and down bars from one line ("What moved your portfolio today", "Biggest moves"),
   green right and red left, the figure at the row's end. The name has 84px: pass the symbol. The caller orders the rows and formats
-  each figure.
+  each figure. `whole` wraps a name and never cuts it, for one that holds a figure ("Bear -12.5%").
 - `ColumnsChart` (`src/components/ScreenKitColumns.tsx`, goal-teach-b-v3.html, the founder's yes, 25 Dec 2026): upright
   columns on one scale, for something that builds year by year, a spread of years, or a few names against a limit. A
   gain stands on nought and a fall hangs from it; `over` stands a second part on the first. A figure over a column for
