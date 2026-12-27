@@ -21,6 +21,9 @@ export function emailProblem(value: string): string | null {
  */
 export const madeUpPassword = (typed: string): boolean => typed.length > 12 && /[a-z]/i.test(typed) && !/(^|\D)\d{6}(\D|$)/.test(typed);
 
+/** What a PIN box says when it was given one, on joining and on choosing a new PIN. */
+export const OWN_PIN = 'Choose 6 digits of your own, not the suggested password.';
+
 export function nameProblem(value: string): string | null {
   return value.trim().length > NAME_MAX ? `Keep the name to ${NAME_MAX} characters or fewer.` : null;
 }

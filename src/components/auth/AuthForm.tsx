@@ -8,7 +8,7 @@ import { forgetOwner } from '@/lib/device-owner';
 import { CircleAlert, Mail } from 'lucide-react';
 import { JoinLayout } from '@/components/onboarding/JoinLayout';
 import { WhatYouGet } from '@/components/onboarding/WhatYouGet';
-import { emailProblem, madeUpPassword } from '@/components/forms/checks';
+import { emailProblem, madeUpPassword, OWN_PIN } from '@/components/forms/checks';
 import { BrandLogo } from '@/components/BrandLogo';
 import { PIN_SCREEN } from '@/components/auth/frame';
 import { SignInSample } from '@/components/auth/SignInSample';
@@ -211,7 +211,7 @@ export function AuthForm({ mode, linkProblem }: { mode: 'login' | 'signup'; /** 
     // saved is that password, so signing in cuts it the same way.
     const madeUp = mode === 'signup' && madeUpPassword(typed);
     const digits = madeUp ? '' : typed.replace(/\D/g, '').slice(0, 6);
-    if (madeUp) pinNote.current = 'Choose 6 digits of your own, not the suggested password.';
+    if (madeUp) pinNote.current = OWN_PIN;
     else pinNote.current = digits !== typed && /\D/.test(typed) ? 'Numbers only - 6 digits.' : '';
     setPin(digits);
     if (pinNote.current) setProblems((prev) => ({ ...prev, pin: pinNote.current }));

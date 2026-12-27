@@ -22,7 +22,8 @@ export function PinBoxes({
   label: string;
   name: string;
   value: string;
-  onChange: (digits: string) => void;
+  /** `madeUp` is true when what arrived was a password a phone made up: it is refused whole, so `digits` is empty. */
+  onChange: (digits: string, madeUp: boolean) => void;
   /** Draw the digits, not dots. */
   show?: boolean;
   hint?: string;
@@ -50,7 +51,10 @@ export function PinBoxes({
           pattern="[0-9]*"
           autoComplete="new-password"
           value={value}
-          onChange={(event) => onChange(madeUpPassword(event.target.value) ? '' : event.target.value.replace(/\D/g, '').slice(0, 6))}
+          onChange={(event) => {
+            const madeUp = madeUpPassword(event.target.value);
+            onChange(madeUp ? '' : event.target.value.replace(/\D/g, '').slice(0, 6), madeUp);
+          }}
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
           aria-invalid={error ? true : undefined}

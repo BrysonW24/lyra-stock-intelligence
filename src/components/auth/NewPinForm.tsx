@@ -11,6 +11,7 @@ import { Action, EmptyState, ICON, Notice } from '@/components/ScreenKit';
 import { PageHeader, StepHeader } from '@/components/ScreenKitForms';
 import { PIN_SCREEN } from '@/components/auth/frame';
 import { PinBoxes } from '@/components/auth/PinBoxes';
+import { OWN_PIN } from '@/components/forms/checks';
 import { closeNewPin, linkIsSpent, plainPinError } from '@/lib/auth/pin-link';
 
 const TEXT_LINK = 'inline-flex min-h-11 items-center justify-center px-3 text-sm font-semibold text-blue-info hover:underline';
@@ -35,8 +36,9 @@ export function NewPinForm({ ready, email }: { ready: boolean; /** Whose PIN it 
   async function save(event: React.FormEvent) {
     event.preventDefault();
     const found: typeof problems = {};
-    if (pin.length < 6) found.pin = 'Your PIN is 6 digits, numbers only.';
-    if (!found.pin && again !== pin) found.again = again ? 'The two PINs are not the same.' : 'Type the PIN again.';
+    // A box that refused a suggested password keeps saying so until something is typed in it.
+    if (pin.length < 6) found.pin = problems.pin === OWN_PIN ? OWN_PIN : 'Your PIN is 6 digits, numbers only.';
+    if (!found.pin && again !== pin) found.again = again ? 'The two PINs are not the same.' : problems.again === OWN_PIN ? OWN_PIN : 'Type the PIN again.';
     setProblems(found);
     const first = found.pin ? 'pin' : found.again ? 'again' : null;
     if (first) {
@@ -130,7 +132,7 @@ export function NewPinForm({ ready, email }: { ready: boolean; /** Whose PIN it 
           show={show}
           hint="6 digits, numbers only"
           value={pin}
-          onChange={(typed) => { setPin(typed); if (problems.pin) setProblems((was) => ({ ...was, pin: undefined })); }}
+          onChange={(typed, madeUp) => { setPin(typed); setProblems((was) => ({ ...was, pin: madeUp ? OWN_PIN : undefined })); }}
           error={problems.pin}
         />
         <PinBoxes
@@ -138,7 +140,11 @@ export function NewPinForm({ ready, email }: { ready: boolean; /** Whose PIN it 
           name="again"
           show={show}
           value={again}
-          onChange={(typed) => { setAgain(typed); if (problems.again) setProblems((was) => ({ ...was, again: undefined })); }}
+          onChange={(typed, madeUp) => {
+            setAgain(typed);
+            // A phone fills both boxes at once, so it is said once, under New PIN, unless a PIN is already there.
+            setProblems((was) => ({ pin: madeUp && !pin ? OWN_PIN : was.pin, again: madeUp && pin ? OWN_PIN : undefined }));
+          }}
           error={problems.again}
         />
         <div className="grid gap-2 pt-2">

@@ -107,13 +107,30 @@ describe('a long password the phone made up', () => {
     await waitFor(() => expect(signInWithPassword).toHaveBeenCalledWith(expect.objectContaining({ email: EMAIL, password: '123456' })));
   });
 
-  it('is not saved as a new PIN', () => {
+  it('is not saved as a new PIN, and is refused in words at once, under New PIN alone', () => {
     render(<NewPinForm ready email={EMAIL} />);
     type(/^New PIN/, MADE_UP);
     type('Type it again', MADE_UP);
     expect(box(/^New PIN/).value).toBe('');
+    const said = () => screen.getAllByRole('alert').map((note) => note.textContent);
+    expect(said()).toEqual(['Choose 6 digits of your own, not the suggested password.']);
+    expect(box(/^New PIN/).getAttribute('aria-describedby')).toBe(screen.getByRole('alert').id);
+    // Save says the same, not only that a PIN is 6 digits.
     fireEvent.submit(document.querySelector('form')!);
+    expect(said()).toEqual(['Choose 6 digits of your own, not the suggested password.']);
     expect(updateUser).not.toHaveBeenCalled();
+    // Typing a PIN takes the note away.
+    type(/^New PIN/, '24');
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('is refused under the second box when only that one was given it', () => {
+    render(<NewPinForm ready email={EMAIL} />);
+    type(/^New PIN/, '246810');
+    type('Type it again', MADE_UP);
+    expect(box(/^New PIN/).value).toBe('246810');
+    expect(box('Type it again').getAttribute('aria-describedby')).toBe(screen.getByText('Choose 6 digits of your own, not the suggested password.').id);
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
   });
 });
 
