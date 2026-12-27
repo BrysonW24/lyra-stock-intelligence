@@ -214,7 +214,14 @@ function worthKnowing(world: WorldSnapshot, allowed: (symbol: string) => boolean
     if (!flag) continue;
     // A coin with no bar for the day before moved over more than one day, and says which.
     const since = dayChangeSince(move);
-    const words = flag === 'week_selloff' || flag === 'week_rally' ? `over five sessions to ${dayLabel(move.session)}` : flag === 'sharp_drop' || flag === 'sharp_rise' ? (since ? `from ${span(since, move.session)}` : `on ${dayLabel(move.session)}`) : flagWords(move, flag);
+    // A coin's day ends at midnight UTC, after this read goes out, so its move is the one so far.
+    const going = Boolean(move.movingAt);
+    const words =
+      flag === 'week_selloff' || flag === 'week_rally'
+        ? `over five sessions to ${dayLabel(move.session)}${going ? ', so far' : ''}`
+        : flag === 'sharp_drop' || flag === 'sharp_rise'
+          ? `${going ? 'so far ' : ''}${since ? `from ${span(since, move.session)}` : `on ${dayLabel(move.session)}`}`
+          : flagWords(move, flag);
     const key = `${flag}/${words}`;
     facts.set(key, { flag, moves: [...(facts.get(key)?.moves ?? []), move] });
   }
@@ -228,7 +235,8 @@ function worthKnowing(world: WorldSnapshot, allowed: (symbol: string) => boolean
       const fact = words.charAt(0).toUpperCase() + words.slice(1);
       if (flag === 'stress') return `${esc(fact)}: ${some(moves.map((m) => `${called(m)} ${level(m)}, ${esc(dayLabel(m.session))}`), 4)}.`;
       if (flag === 'bear_market' || flag === 'correction') {
-        const days = moves.slice(0, 4).map((m) => m.session).sort();
+        // Every name it counts, those behind "and 1 other" too.
+        const days = moves.map((m) => m.session).sort();
         return `${esc(moves.length > 1 ? fact.replace(/\bits\b(.*)high$/, 'their$1highs') : fact)}, ${esc(span(days[0]!, days.at(-1)!))}: ${some(moves.map(called), 4)}.`;
       }
       const rose = flag === 'week_rally' || flag === 'sharp_rise';

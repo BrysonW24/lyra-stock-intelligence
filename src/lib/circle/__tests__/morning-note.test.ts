@@ -94,11 +94,22 @@ describe('the morning read in full', () => {
       expect(known(one('Alder', ['bear_market']))).toContain('More than 35% below its three-month high, Fri 18 Dec: Alder.');
     });
 
-    it('gives the first and last day of the names on a list, and only of those it names', () => {
+    it('gives the first and last day of every name a list counts, the others too', () => {
       const low = (label: string, session: string) => one(label, ['bear_market'], { session });
       expect(known(low('Alder', FRI), low('Coin', '2026-12-20'), low('Birch', '2026-12-17'))).toContain('three-month highs, Thu 17 to Sun 20 Dec: Alder, Coin, Birch.');
       expect(known(low('Alder', '2026-11-30'), low('Birch', '2026-12-01'))).toContain('three-month highs, Mon 30 Nov to Tue 1 Dec: Alder, Birch.');
-      expect(known(...['Alder', 'Birch', 'Cedar', 'Doum'].map((l) => low(l, FRI)), low('Elm', '2026-12-16'))).toContain('three-month highs, Fri 18 Dec: Alder, Birch, Cedar, Doum and 1 other.');
+      expect(known(...['Alder', 'Birch', 'Cedar', 'Doum'].map((l) => low(l, FRI)), low('Elm', '2026-12-16'))).toContain('three-month highs, Wed 16 to Fri 18 Dec: Alder, Birch, Cedar, Doum and 1 other.');
+    });
+
+    it('says a move is the one so far while the day it is from has not finished', () => {
+      const going = { kind: 'crypto' as const, session: '2026-12-20', movingAt: '2026-12-20T20:58:00Z' };
+      const coin = (flag: 'sharp_drop' | 'week_selloff', more: Partial<InstrumentMove> = {}) => one('Coin', [flag], { ...going, ...more });
+      expect(known(coin('sharp_drop'))).toBe('💡 Worth knowing\n🔴 Coin fell 6.1% so far on Sun 20 Dec.');
+      expect(known(coin('week_selloff'))).toBe('💡 Worth knowing\n🔴 Coin fell 12.3% over five sessions to Sun 20 Dec, so far.');
+      expect(known(coin('sharp_drop', { priorSession: '2026-12-18' }))).toBe('💡 Worth knowing\n🔴 Coin fell 6.1% so far from Fri 18 to Sun 20 Dec.');
+      expect(known(coin('sharp_drop', { movingAt: undefined }))).toBe('💡 Worth knowing\n🔴 Coin fell 6.1% on Sun 20 Dec.');
+      // A day still going and the same day done are not one fact.
+      expect(known(coin('sharp_drop'), one('Alder', ['sharp_drop'], { session: '2026-12-20' }))).toBe('💡 Worth knowing\n🔴 Coin fell 6.1% so far on Sun 20 Dec.\n🔴 Alder fell 6.1% on Sun 20 Dec.');
     });
 
     it('never puts two names on one line when their moves are from different days', () => {
