@@ -9,6 +9,8 @@ import { newsCountsOn, type Pick } from '@/components/tickers/news-page-href';
 import { stockRisks } from '@/components/tickers/stock-risks';
 import { yourShare } from '@/components/tickers/your-share';
 import { getDashboardData } from '@/lib/data';
+import { tradingCurrency } from '@/lib/fx';
+import { knownGroupName } from '@/lib/group-names';
 import type { DailyPriceSeries } from '@/lib/live-signals';
 import { getAccountLimits } from '@/lib/next-reader';
 
@@ -47,6 +49,10 @@ export default async function TickerNewsPage(props: NewsPageProps) {
   const signal = data.signals.find((row) => row.symbol.toUpperCase() === symbol);
   const company = signal?.companyName ?? data.tickers.find((row) => row.symbol.toUpperCase() === symbol)?.companyName;
   const real = data.mode === 'supabase' && signal?.sample !== true;
+  // The others it is set beside: the US companies Lyra scans in the same group.
+  const category = data.tickers.find((row) => row.symbol.toUpperCase() === symbol)?.category;
+  const groupName = knownGroupName(category);
+  const group = groupName ? { name: groupName, symbols: data.tickers.filter((row) => row.category === category && tradingCurrency(row.symbol) === 'USD').map((row) => row.symbol.toUpperCase()) } : null;
   // A list kept on the device is not here, so only an account is told what it holds.
   const account = data.mode === 'supabase' && data.lookAround !== true;
   const share = account && !data.unavailable ? yourShare(data.portfolio, symbol, data.fx ?? null) : null;
@@ -64,7 +70,7 @@ export default async function TickerNewsPage(props: NewsPageProps) {
         <PageHeader title={company ?? symbol} sub={`${symbol} · in the news`} mark={<LogoTile symbol={symbol} />} backHref={`/tickers/${encodeURIComponent(symbol)}`} backPrefetch={false} />
         {real ? (
           <Suspense fallback={<InTheNewsLoading />}>
-            <InTheNews symbol={symbol} pick={pick} mine={mine} risks={risks} ask={askHappening(data, symbol)} />
+            <InTheNews symbol={symbol} pick={pick} mine={mine} risks={risks} ask={askHappening(data, symbol)} group={group} />
           </Suspense>
         ) : <NoStoriesKept />}
       </div>

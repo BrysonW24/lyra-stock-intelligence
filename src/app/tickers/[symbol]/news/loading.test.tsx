@@ -4,7 +4,7 @@ import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import NewsLoading from './loading';
 
-vi.mock('next/navigation', () => ({ useParams: () => ({ symbol: 'brk.b' }), useRouter: () => ({ refresh: () => {}, push: () => {} }) }));
+vi.mock('next/navigation', () => ({ useParams: () => ({ symbol: 'brk.b' }), usePathname: () => '/tickers/BRK.B/news', useRouter: () => ({ refresh: () => {}, push: () => {} }) }));
 vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => undefined }) }));
 vi.mock('@/lib/supabase/server', () => ({ getSessionUser: async () => null }));
 afterEach(cleanup);

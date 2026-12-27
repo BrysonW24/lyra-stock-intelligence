@@ -4,13 +4,17 @@
  */
 import { scaleFor } from '@/components/ScreenKitCharts';
 
-/** `plain` is the kit's first blue, `positive` and `negative` a gain and a loss, `past` a figure over a limit, in amber. */
-export type ColumnTone = 'plain' | 'ink' | 'quiet' | 'positive' | 'negative' | 'past';
+/**
+ * `plain` is the kit's first blue and `soft` the same blue at half strength, for the ordinary columns beside a few that are
+ * not. `positive` and `negative` are a gain and a loss, `past` a figure over a limit, in amber. `unread` is a day that was
+ * not read: a grey band the plot's height, on a column with no value.
+ */
+export type ColumnTone = 'plain' | 'soft' | 'ink' | 'quiet' | 'positive' | 'negative' | 'past' | 'unread';
 
 export type Column = {
   /** What the column is: "CBA", "2008", "Year 1". */
   name: string;
-  /** Null when it is not known: the place is kept and nothing is drawn, so it never reads as nought. */
+  /** Null when it is not known: the place is kept and nothing is drawn, or a grey band with the `unread` tone, so it never reads as nought. */
   value: number | null;
   /** Left out, it is `past` over the chart's level and `plain` otherwise. */
   tone?: ColumnTone;
@@ -25,7 +29,7 @@ export type Column = {
 /** Words along the foot that sit between columns: `edge` 0 is the left end, 1 is after the first column. */
 export type FootWord = { says: string; edge: number };
 
-const FILL: Record<ColumnTone, string> = { plain: 'bg-series-1', ink: 'bg-ink', quiet: 'bg-ink-3', positive: 'bg-positive', negative: 'bg-negative', past: 'bg-accent' };
+const FILL: Record<ColumnTone, string> = { plain: 'bg-series-1', soft: 'bg-series-1/50', unread: 'bg-track', ink: 'bg-ink', quiet: 'bg-ink-3', positive: 'bg-positive', negative: 'bg-negative', past: 'bg-accent' };
 
 /** The plot's height, and the narrowest it is ever drawn: in a card on a 320 phone. Pixels. */
 const PLOT = 176;
@@ -51,7 +55,8 @@ export function columnScale(low: number, high: number): { marks: number[]; top: 
  * silent. `foot` is each column's name (`each`, for up to five), only the first and the last (`ends`), or words of its
  * own between columns. `marks` sets the gridlines where the round ones do not suit ([100, 50, 0] as All, Half, None).
  * `level` is a dashed line across with its name on it; where the columns leave the name no room, it goes under the
- * chart. `unit` says what the scale counts ("Years"). It brings its own room and no padding, up to 20 columns fit a 320
+ * chart. With `inKey` the chart leaves the name to the caller's `ColumnKeys` (the `level` key), for a chart of many
+ * columns. `unit` says what the scale counts ("Years"). It brings its own room and no padding, up to 20 columns fit a 320
  * phone, and with no figure known it draws nothing. While it loads: `ChartOutline` at 176.
  */
 export function ColumnsChart({ columns, label, format = String, foot = 'each', marks: given, level = null, unit }: {
@@ -60,7 +65,7 @@ export function ColumnsChart({ columns, label, format = String, foot = 'each', m
   format?: (value: number) => string;
   foot?: 'each' | 'ends' | FootWord[];
   marks?: number[];
-  level?: { value: number; name: string } | null;
+  level?: { value: number; name: string; inKey?: boolean } | null;
   unit?: string;
 }) {
   const ends = columns.map(({ value, over }) => (finite(value) ? value + (over && value >= 0 ? Math.max(0, over.value) : 0) : null));
@@ -101,7 +106,7 @@ export function ColumnsChart({ columns, label, format = String, foot = 'each', m
     count = column && column.from < line - 1 ? 0 : count + 1;
     if (count > stretch.count) stretch = { from: at - count + 1, count };
   });
-  const named = level !== null && (stretch.count / columns.length) * NARROW >= roomFor(level.name);
+  const named = level !== null && !level.inKey && (stretch.count / columns.length) * NARROW >= roomFor(level.name);
 
   const above = Math.max(0, ...drawn.map((column) => -(column?.from ?? 0)), ...tips.map((tip) => -tip.top), named ? GAP + TIP - line : 0);
   const below = Math.max(0, ...tips.map((tip) => tip.top + TIP - PLOT));
@@ -121,6 +126,7 @@ export function ColumnsChart({ columns, label, format = String, foot = 'each', m
           ))}
           {columns.map(({ name, value, tone, over, text }, at) => {
             const column = drawn[at];
+            if (tone === 'unread' && !finite(value)) return <span key={`${name}-${at}`} data-column={name} data-tone="unread" className={`absolute inset-y-0 ${FILL.unread}`} style={{ left: `${at * slot}%`, width: `${slot}%` }} />;
             if (!column || !finite(value)) return null;
             const own = tone ?? (level && value > level.value ? 'past' : 'plain');
             const first = value === 0 ? 0 : Math.max(2, Math.abs(y(value) - nought));
@@ -153,7 +159,7 @@ export function ColumnsChart({ columns, label, format = String, foot = 'each', m
               ))}
         </div>
       </div>
-      {level && !named ? (
+      {level && !named && !level.inKey ? (
         <p aria-hidden data-column-level-name className="flex min-h-[24px] items-center gap-[6px] text-small text-ink-2">
           <span className="w-[16px] shrink-0 border-t-2 border-dashed border-ink" />
           {level.name}
@@ -163,14 +169,17 @@ export function ColumnsChart({ columns, label, format = String, foot = 'each', m
   );
 }
 
-/** What each colour in a `ColumnsChart` means, under it: a dot, a figure in bold where there is one, then the words ("26 years fell"). */
-export function ColumnKeys({ keys, label }: { keys: Array<{ tone: ColumnTone; says: string; figure?: string }>; label: string }) {
+/**
+ * What each colour in a `ColumnsChart` means, under it: a dot, a figure in bold where there is one, then the words ("26
+ * years fell"). `level` is the chart's dashed line ("Its usual, 3").
+ */
+export function ColumnKeys({ keys, label }: { keys: Array<{ tone: ColumnTone | 'level'; says: string; figure?: string }>; label: string }) {
   if (keys.length === 0) return null;
   return (
     <ul aria-label={label} className="flex flex-wrap gap-x-[12px] gap-y-[4px] text-small text-ink-2">
       {keys.map(({ tone, says, figure }) => (
         <li key={says} className="inline-flex min-h-[24px] items-center gap-[6px]">
-          <span aria-hidden className={`h-[10px] w-[10px] shrink-0 rounded-full ${FILL[tone]}`} />
+          {tone === 'level' ? <span aria-hidden className="w-[16px] shrink-0 border-t-2 border-dashed border-ink" /> : <span aria-hidden className={`h-[10px] w-[10px] shrink-0 ${tone === 'unread' ? 'rounded-[2px]' : 'rounded-full'} ${FILL[tone]}`} />}
           <span>{figure ? <b className="font-semibold tabular-nums text-ink">{figure}</b> : null}{figure ? ' ' : null}{says}</span>
         </li>
       ))}

@@ -9,11 +9,12 @@ import type { ComponentProps } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { InTheNews } from '@/components/tickers/InTheNews';
 import { OPEN_LAUNCHER_EVENT } from '@/lib/launcher-events';
+import { isQuiet, nextDay } from '@/lib/news/story-days';
 import { fakeSupabase } from '@/lib/notifications/__tests__/fake-supabase';
 
-const held = vi.hoisted(() => ({ client: null as unknown, doing: vi.fn(), results: vi.fn() }));
+const held = vi.hoisted(() => ({ client: null as unknown, saved: null as unknown, doing: vi.fn(), results: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => {}, push: () => {} }) }));
-vi.mock('@/lib/supabase/server', () => ({ createSupabaseServerClient: async () => held.client }));
+vi.mock('@/lib/supabase/server', () => ({ createSupabaseServerClient: async () => held.client, createSupabaseServiceClient: () => held.saved }));
 vi.mock('@/components/tickers/read-doing', () => ({ readDoing: held.doing }));
 vi.mock('@/components/tickers/next-results', async (own) => ({ ...(await own<typeof import('@/components/tickers/next-results')>()), readNextResults: held.results }));
 
@@ -44,6 +45,7 @@ const card = (name: string) => screen.getByRole('region', { name });
 
 beforeEach(() => {
   held.client = fakeSupabase(rowsOf(WEEK));
+  held.saved = null;
   held.doing.mockResolvedValue({ own: doing([100, 100, 90, 92, 93, 94]), indexName: 'S&P 500', market: doing([50, 50, 50.5, 50, 50, 50.5]), views: [] });
   held.results.mockResolvedValue(undefined);
 });
@@ -256,5 +258,167 @@ describe('when the stories are not there to count', () => {
     const stories = card('What are they saying?');
     expect(stories.textContent).toContain('Ward 2026-12-23 item 1');
     expect(stories.textContent).toContain('The links did not load');
+  });
+});
+
+describe('with a count saved for every day', () => {
+  /** `days` saved days to Tue 22 Dec: `usual` stories on a trading day and none on another, but for those named. */
+  const saved = (symbol: string, days: number, usual: number, named: Record<string, number> = {}) =>
+    Array.from({ length: days }, (_, at) => nextDay('2026-12-22', -at)).map((day) => ({ symbol, day, stories: named[day] ?? (isQuiet(day) ? 0 : usual), outlets: 1, rule: 1 }));
+  const keep = (...rows: ReturnType<typeof saved>[]) => { held.saved = fakeSupabase({ company_story_days: rows.flat() }); };
+  const EARLIER = { '2026-05-06': 30, '2026-08-04': 20, '2026-08-05': 14 };
+  const CALM: typeof WEEK = [['2026-12-16', { Ward: 3 }], ['2026-12-17', { Ward: 4 }], ['2026-12-18', { Lantern: 2 }], ['2026-12-21', { Beacon: 3 }], ['2026-12-22', { Lantern: 4 }], ['2026-12-23', { Ward: 1 }]];
+  const long = Array.from({ length: 420 }, (_, at) => nextDay('2026-12-22', at - 419)).filter((day) => !isQuiet(day));
+  const closes = (at: (day: string) => number) => ({ dates: long, closes: long.map(at), lastDayFinished: true });
+  const GROUP = { name: 'Semiconductors', symbols: ['NVDA', 'AMD', 'MU'] };
+  const shares = { pct: 6.2, of: null };
+
+  beforeEach(() => {
+    held.doing.mockResolvedValue({ own: closes((day) => (day >= '2026-12-17' ? 91 : day >= '2026-08-04' && day < '2026-10-01' ? 90 : 100)), indexName: 'S&P 500', market: closes(() => 50), views: [] });
+  });
+
+  it('answers with the last full day against its usual, and shows an unusual day, a usual one and the usual itself apart', async () => {
+    keep(saved('NVDA', 440, 3));
+    await page();
+    const loud = card('How loud is it?');
+    expect(loud.textContent).toContain('11 stories on Tue 22 Dec, over 3 times its usual');
+    expect(within(loud).getByRole('img').getAttribute('aria-label')).toMatch(/^Stories about NVDA a day, usually 3: Tue 24 Nov 3, .*Thu 17 Dec 20, .*Wed 23 Dec 2 so far\.$/);
+    expect([...within(loud).getByRole('list', { name: 'What the bars mean' }).children].map((key) => key.textContent)).toEqual(['Unusual day', 'Usual day', 'So far that day', 'Its usual, 3']);
+    expect(loud.textContent).not.toContain('no usual day');
+    // Thirty bars are too narrow to press: the days whose stories are kept have a row of their own.
+    const picks = within(within(loud).getByRole('list', { name: 'Pick a day' })).getAllByRole('link');
+    expect(picks.map((pick) => pick.getAttribute('aria-label'))).toEqual(['Wed 16 Dec: 1 story', 'Thu 17 Dec: 20 stories', 'Fri 18 Dec: 4 stories', 'Mon 21 Dec: 3 stories', 'Tue 22 Dec: 11 stories', 'Wed 23 Dec: 2 stories so far']);
+    expect(loud.textContent).toContain('Stories are kept for 10 days, so an older day does not open.');
+  });
+
+  it('draws a day that was not read as a band, says so, and never as a quiet day', async () => {
+    keep(saved('NVDA', 440, 3).filter(({ day }) => day !== '2026-12-02'));
+    await page();
+    const loud = card('How loud is it?');
+    expect(within(loud).getByRole('img').getAttribute('aria-label')).toContain('Wed 2 Dec not read');
+    expect(within(loud).getByRole('list', { name: 'What the bars mean' }).textContent).toContain('Not read');
+    expect(loud.querySelectorAll('[data-tone="unread"]')).toHaveLength(1);
+  });
+
+  it('measures the price from the day before the rise began, and shades its unusual days', async () => {
+    keep(saved('NVDA', 440, 3));
+    await page();
+    const price = card('Did the price care?');
+    expect(price.textContent).toContain('Down 9.0% since the day before its first unusual day');
+    expect([...price.querySelectorAll('[data-unusual-day]')].map((band) => band.getAttribute('data-unusual-day'))).toEqual(['2026-12-17', '2026-12-22']);
+    expect(price.textContent).toContain('That does not show one caused the other.');
+  });
+
+  it('sets the company beside its group, each against its own usual', async () => {
+    keep(saved('NVDA', 440, 3), saved('AMD', 100, 4), saved('MU', 100, 2));
+    await page({ group: GROUP });
+    const beside = card('This company, or everyone?');
+    expect(beside.textContent).toContain('This company. Its peers are near their usual');
+    expect(within(beside).getAllByRole('listitem').map((tile) => tile.textContent)).toEqual(['NVDA39, usually 15', 'AMD20, as usual', 'MU10, as usual']);
+    expect(beside.textContent).toContain('The 2 peers are those in Semiconductors with the most stories in a usual week.');
+    cleanup();
+    await page();
+    expect(card('This company, or everyone?').textContent).toContain('Lyra has no group for NVDA.');
+  });
+
+  it('shows every earlier rise, up or down, and what each would be on the share held, as sums and not a forecast', async () => {
+    keep(saved('NVDA', 440, 3, EARLIER));
+    await page({ mine: shares });
+    const before = card('Has this happened before?');
+    expect(before.textContent).toContain('Twice in the past year: one fell, one did not move');
+    expect(within(before).getByRole('img').getAttribute('aria-label')).toBe('NVDA over the 20 trading days after each rise in its stories, from the close before: May +0.0%, Aug -10.0%, now -9.0% at day 4.');
+    expect(before.textContent).toContain('Two are too few to say what comes next.');
+    const me = card('What does it mean for me?');
+    expect(me.textContent).toContain('Your portfolio, if it repeats');
+    expect(me.textContent).toContain('Aug, -10.0%-0.6%');
+    expect(me.textContent).toContain('It is not a forecast.');
+    cleanup();
+    // Not held: there is no share to work it out on.
+    await page({ mine: 'none' });
+    expect(card('What does it mean for me?').textContent).not.toContain('if it repeats');
+  });
+
+  it('says none when no earlier day was unusual, and how far back it looked when counting began later', async () => {
+    keep(saved('NVDA', 440, 3));
+    await page({ mine: shares });
+    expect(card('Has this happened before?').textContent).toContain('No earlier day had 3 times its usual in the past year.');
+    expect(card('What does it mean for me?').textContent).not.toContain('if it repeats');
+    cleanup();
+    keep(saved('NVDA', 120, 3));
+    await page();
+    expect(card('Has this happened before?').textContent).toContain('No earlier day had 3 times its usual since 25 Aug 2026, when counting began.');
+  });
+
+  it('says how long since the peak and that it is not over while the last full day is still unusual', async () => {
+    keep(saved('NVDA', 440, 3, { '2026-12-10': 52 }));
+    await page();
+    const fading = card('Is it fading?');
+    expect(fading.textContent).toContain('Yes, but not over. 12 days since the peak');
+    expect(fading.textContent).toContain('Usual (mark)3');
+    expect(fading.querySelector('[data-usual-mark]')).not.toBeNull();
+    // The peak's stories are gone, so it has no row to open; the days still kept have.
+    const spread = card('How did it spread?');
+    expect(spread.textContent).not.toContain('Peak: 52');
+    expect(spread.textContent).toContain('6 outlets by Wed 23 Dec, from 1 on Wed 16 Dec');
+    expect(within(spread).getAllByRole('link').every((link) => /day=2026-12-(1[6-9]|2[0-3])#/.test(link.getAttribute('href')!))).toBe(true);
+  });
+
+  it('has one picture in an ordinary month, and lists a day only when it is opened', async () => {
+    held.client = fakeSupabase(rowsOf(CALM));
+    keep(saved('NVDA', 440, 3));
+    await page({ mine: shares, group: GROUP });
+    expect(screen.getAllByRole('region').map((region) => region.getAttribute('aria-label') ?? region.querySelector('h2')?.textContent)).toEqual(['How loud is it?']);
+    expect(card('How loud is it?').textContent).toContain('4 stories on Tue 22 Dec, near its usual');
+    expect(card('How loud is it?').textContent).toContain('The other pictures appear when a day has 3 times its usual, and at least 5 stories.');
+    cleanup();
+    await page({ pick: { day: '2026-12-17' } });
+    expect(card('What are they saying?').textContent).toContain('Thu 17 Dec: 4 stories, newest first');
+    expect(screen.getByRole('link', { name: 'Close these stories' }).getAttribute('href')).toBe('/tickers/NVDA/news');
+    cleanup();
+    // An old address asks for a day that is gone: that is no pick.
+    await page({ pick: { day: '2026-11-02' } });
+    expect(screen.queryByRole('region', { name: 'What are they saying?' })).toBeNull();
+  });
+
+  it('grows the chart as days are saved, and says how far along the counting is', async () => {
+    keep(saved('NVDA', 20, 3));
+    await page({ group: GROUP });
+    const loud = card('How loud is it?');
+    expect(loud.textContent).toContain('20 stories on Thu 17 Dec, the most of these 21 days');
+    expect(loud.textContent).toContain('A usual shows from day 84 of counting, and this is day 20.');
+    for (const name of ['This company, or everyone?', 'Has this happened before?']) {
+      expect(card(name).textContent).toContain('Not enough history yetA usual shows from day 84 of counting, and this is day 20.');
+      expect(within(card(name)).queryByRole('img')).toBeNull();
+    }
+  });
+
+  it('says counting has not started while nothing is saved, and has a usual on day 84 and not the day before', async () => {
+    await page();
+    expect(card('How loud is it?').textContent).toContain('A usual shows from day 84 of counting, which has not started.');
+    cleanup();
+    keep(saved('NVDA', 83, 3));
+    await page();
+    expect(card('How loud is it?').textContent).toContain('and this is day 83.');
+    cleanup();
+    keep(saved('NVDA', 84, 3));
+    await page();
+    expect(card('How loud is it?').textContent).toContain('11 stories on Tue 22 Dec, over 3 times its usual');
+    expect(card('How loud is it?').textContent).not.toContain('of counting');
+  });
+
+  it('says a failed read of the counts is that, and keeps the pictures the stories alone can draw', async () => {
+    held.saved = { from: () => { throw new Error('down'); } };
+    await page();
+    expect(card('How loud is it?').textContent).toContain('The saved daily counts for NVDA could not be read just now.');
+    expect(card('Has this happened before?').textContent).toContain('Could not be read');
+    expect(document.body.textContent).not.toContain('Not enough history yet');
+    expect(card('Did the price care?').textContent).toContain('NVDA -9.0% to Tue 22 Dec');
+    expect(card('Is it fading?').textContent).toContain('A little. 11 stories on Tue 22 Dec, from 20');
+  });
+
+  it('never says good, bad, positive or negative with a year of counts either, or that the stories moved the price', async () => {
+    keep(saved('NVDA', 440, 3, EARLIER), saved('AMD', 100, 4));
+    const { container } = await page({ mine: shares, group: GROUP });
+    expect(container.textContent).not.toMatch(/\b(positive|negative|bad press|sentiment|because of|led to|drove)\b/i);
   });
 });
