@@ -1,5 +1,5 @@
 import { NextRequest } from 'next/server';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({ kept: vi.fn(), refresh: vi.fn(), later: [] as Array<() => unknown> }));
 vi.mock('next/server', async (original) => ({ ...(await original<typeof import('next/server')>()), after: (task: () => unknown) => void mocks.later.push(task) }));
@@ -15,6 +15,8 @@ beforeEach(() => {
   mocks.refresh.mockReset().mockResolvedValue(undefined);
 });
 
+afterEach(() => vi.unstubAllEnvs());
+
 describe('health checks by ticker', () => {
   it('answers from what is kept, and reads the missing ones only afterwards', async () => {
     const response = await ask(['MSFT', 'CBA.AX']);
@@ -29,5 +31,20 @@ describe('health checks by ticker', () => {
     // ANSS is retired by hand, so this holds with no database.
     expect(await (await ask(['ANSS', 'MSFT'])).json()).toEqual({ health: { MSFT: { words: 'Accounts not read yet' } } });
     expect(mocks.kept).toHaveBeenCalledWith(['MSFT']);
+  });
+
+  it('from the saved accounts, asks for nothing afterwards and says which are not saved', async () => {
+    vi.stubEnv('ENABLE_SAVED_ACCOUNTS', 'true');
+    expect(await (await ask(['MSFT', 'CBA.AX'])).json()).toEqual({ health: { MSFT: { words: 'Lyra has not saved its accounts' }, 'CBA.AX': { words: 'No checks for ASX shares yet' } } });
+    expect(mocks.later).toEqual([]);
+    expect(mocks.refresh).not.toHaveBeenCalled();
+  });
+
+  it('says the accounts did not load when they did not, rather than that none are saved', async () => {
+    vi.stubEnv('ENABLE_SAVED_ACCOUNTS', 'true');
+    mocks.kept.mockRejectedValue(new Error('the saved accounts were not read'));
+    const response = await ask(['MSFT']);
+    expect(response.status).toBe(503);
+    expect(await response.json()).not.toHaveProperty('health');
   });
 });

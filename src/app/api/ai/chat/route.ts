@@ -784,7 +784,7 @@ export async function POST(request: NextRequest) {
           accountRead: data.mode === 'supabase' && !data.unavailable,
         }),
         research: research.map((entry) => entry.symbol),
-        researchFailed: research.filter((entry) => entry.lines.some((line) => line.detail === NO_ACCOUNTS.failed || line.detail === NO_ACCOUNTS.pending)).map((entry) => entry.symbol),
+        researchFailed: research.filter((entry) => entry.lines.some((line) => [NO_ACCOUNTS.failed, NO_ACCOUNTS.pending, NO_ACCOUNTS['not-loaded']].includes(line.detail))).map((entry) => entry.symbol),
         ...historyGiven(history),
         ...(lookups ? { lookups: { read: lookups.read, failed: lookups.failed } } : {}),
         recalled: recalled.length > 0,

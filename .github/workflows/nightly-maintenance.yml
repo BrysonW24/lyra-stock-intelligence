@@ -304,12 +304,21 @@ jobs:
       # Last, so nothing a reader waits for waits on it. Its reads are about 100 of SEC's company files, one a second at
       # most, and it stops itself at seven and a half minutes; the step's own limit is for a hang. It says what
       # happened in a plain line and never turns this run red: the last good figures stay, under their own dates.
+      # While the repository variable ENABLE_SAVED_ACCOUNTS is 'true' it also saves each company's accounts for the
+      # pages, from the same read (-> small_cap_source_events), so no page asks SEC. The sums are the app's own, in
+      # TypeScript, so that needs Node. Off, neither happens. The app has a switch of the same name, turned on second.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: ${{ !cancelled() && vars.ENABLE_SAVED_ACCOUNTS == 'true' }}
+        continue-on-error: true
+        with:
+          node-version: '24'
       - name: Company values (SEC company facts -> company_values)
         if: ${{ !cancelled() }}
         continue-on-error: true
         timeout-minutes: 8
         env:
           SEC_USER_AGENT: ${{ vars.SEC_USER_AGENT }}
+          ENABLE_SAVED_ACCOUNTS: ${{ vars.ENABLE_SAVED_ACCOUNTS }}
         run: python -m workers.company_value.main || echo "::warning::SEC company values did not finish. The last good figures are kept."
 
       # Best-effort must not mean invisible. Every step above has run by now (including the digest),

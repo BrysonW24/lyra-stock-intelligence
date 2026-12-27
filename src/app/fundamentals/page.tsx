@@ -14,7 +14,7 @@ export const maxDuration = 60;
 export default async function FundamentalsPage() {
   const [data, board] = await Promise.all([getDashboardData(), readSecFundamentals()]);
   if (board.pending) after(() => readSecFundamentals({ budgetMs: 40_000 }));
-  const nothing = board.rows.every((row) => row.state === 'failed');
+  const nothing = board.rows.every((row) => row.state === 'failed' || row.state === 'not-loaded');
 
   // The industry is the scan list's; a name with none stored shows none.
   const industries = Object.fromEntries(
@@ -30,7 +30,7 @@ export default async function FundamentalsPage() {
           <PageHeader title="Company figures" sub="Could not load" />
           <Notice kind="trouble" headline="This page did not load." lines={['Nothing is shown rather than something out of date.']} />
           <TryAgain />
-          <SourceLine words="Figures: SEC EDGAR, no earlier read kept" />
+          <SourceLine words={board.rows.some((row) => row.state === 'not-loaded') ? 'Figures: SEC EDGAR, as Lyra saved them' : 'Figures: SEC EDGAR, no earlier read kept'} />
         </div>
       ) : (
         <SecFundamentalsView rows={board.rows} industries={industries} />
