@@ -35,11 +35,14 @@ interface Asked {
 }
 let asked: Asked[] = [];
 let closesReply: (symbols: string[]) => Response = closesFor;
+/** The ex-dates every name paid on. Null is a dividend history that could not be read. */
+let paid: string[] | null = ['2026-12-01'];
 const closesAsked = () => asked.filter(({ url }) => url === '/api/holdings/closes');
 
 beforeEach(() => {
   asked = [];
   closesReply = closesFor;
+  paid = ['2026-12-01'];
   forgetPortfolioFrame();
   vi.stubGlobal('fetch', async (url: string, init?: { body?: string }) => {
     const body = (init?.body ? JSON.parse(init.body) : {}) as { symbols?: string[]; range?: string };
@@ -47,7 +50,8 @@ beforeEach(() => {
     asked.push({ url: String(url), symbols, range: body.range ?? null });
     if (String(url) === '/api/holdings/closes') return closesReply(symbols);
     if (String(url) === '/api/holdings/actions') {
-      return json({ actions: Object.fromEntries(symbols.map((symbol) => [symbol, { currency: 'USD', splits: [], closes: {}, dividends: [{ exDate: '2026-12-01', amount: 0.5 }] }])) });
+      if (paid === null) return new Response('', { status: 500 });
+      return json({ actions: Object.fromEntries(symbols.map((symbol) => [symbol, { currency: 'USD', splits: [], closes: {}, dividends: (paid ?? []).map((exDate) => ({ exDate, amount: 0.5 })) }])) });
     }
     return json({ audPerUsd: 1.5, rateSession: null, indices: { USD: null, AUD: null } });
   });
@@ -134,6 +138,35 @@ describe("an opened holding's line", () => {
     expect(closesAsked().map(({ range }) => range)).toEqual(['5y', '1y']);
     // The purchase was before the month began, so the month has no buy mark.
     expect(attrs(document.querySelector('[data-room-state]') as HTMLElement, 'data-pin')).toEqual(['dividend']);
+  });
+});
+
+describe('what the line leaves out', () => {
+  it('says how many dividends have no mark, because the newest crowd them out', async () => {
+    paid = ['2026-11-10', '2026-11-17', '2026-11-24', '2026-12-01', '2026-12-08', '2026-12-15'];
+    const crm = lot('CRM');
+    render(<HoldingLine holding={crm} book={[crm]} account={false} />);
+    const state = await drawn();
+    const drawnPins = attrs(state, 'data-pin').filter((kind) => kind === 'dividend').length;
+    expect(drawnPins).toBeGreaterThan(0);
+    expect(drawnPins).toBeLessThan(6);
+    expect(within(state).getByText(`${6 - drawnPins} of 6 dividends have no mark, because another mark is too close.`)).toBeTruthy();
+  });
+
+  it('says the dividends could not be read, in place of drawing none and saying nothing', async () => {
+    paid = null;
+    const ibm = lot('IBM');
+    render(<HoldingLine holding={ibm} book={[ibm]} account={false} />);
+    const state = await drawn();
+    expect(attrs(state, 'data-pin')).toEqual(['buy']);
+    expect(within(state).getByText('The dividends could not be read, so none is marked.')).toBeTruthy();
+  });
+
+  it('says a company is no longer covered, not that a price is on its way', async () => {
+    const gone = lot('GONE', { retired: true, currentPrice: Number.NaN, marketValue: Number.NaN });
+    render(<HoldingLine holding={gone} book={[gone]} account={false} />);
+    expect(await screen.findByText('This company is no longer covered.')).toBeTruthy();
+    expect(document.body.textContent).not.toContain('no price yet');
   });
 });
 

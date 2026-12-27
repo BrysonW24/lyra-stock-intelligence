@@ -24,6 +24,7 @@ import {
   holdingLineMarks,
   holdingLineWords,
   holdingPriceLine,
+  NO_LONGER_COVERED,
   noHoldingLineWords,
   paidAgainst,
   paidAShare,
@@ -138,15 +139,15 @@ function OpenedLine({ holding, book, account, canEdit = false, sample = false }:
     if (!line) {
       answer = (
         <div data-no-holding-line className="grid gap-[2px] text-sub text-ink-2">
-          {noHoldingLineWords(why ?? 'closes', span, sample).map((words) => <p key={words}>{words}</p>)}
+          {(holding.retired ? NO_LONGER_COVERED : noHoldingLineWords(why ?? 'closes', span, sample)).map((words) => <p key={words}>{words}</p>)}
         </div>
       );
     } else {
       const where = paid ? paidAgainst(line.prices, paid.price) : null;
       const drawn = paid && paidText && where === 'on' ? { price: paid.price, text: paidText, name: paidKeyWords(paidText, sample) } : null;
       const every = drawn ? [...line.prices, drawn.price] : line.prices;
-      const pins = holdingLineMarks([holding], ready.actions, line, span);
-      const words = holdingLineWords(line, span, paidText && where ? { text: paidText, where } : null, sample);
+      const { marks: pins, words: unmarked } = holdingLineMarks([holding], ready.actions, line, span);
+      const words = [...holdingLineWords(line, span, paidText && where ? { text: paidText, where } : null, sample), ...unmarked];
       if (noCost) words.push('No price paid is saved for this holding.');
       answer = (
         <Picture
@@ -195,10 +196,14 @@ function OpenedLine({ holding, book, account, canEdit = false, sample = false }:
   );
 }
 
-export function HoldingLine(props: Props) {
-  // Under a row of a list nothing is asked for until that row is first opened. Once read, it is kept.
+/** True once the row this sits in has been opened, and from the start outside one: what is under a row asks for nothing before that, and is kept after. */
+export function useOnceOpen(): boolean {
   const open = useRowOpen();
   const [seen, setSeen] = useState(open);
   if (open && !seen) setSeen(true);
-  return seen ? <OpenedLine {...props} /> : null;
+  return seen || open;
+}
+
+export function HoldingLine(props: Props) {
+  return useOnceOpen() ? <OpenedLine {...props} /> : null;
 }

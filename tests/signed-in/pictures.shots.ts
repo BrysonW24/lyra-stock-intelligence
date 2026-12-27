@@ -9,6 +9,7 @@ import { AFTER_TAX_STATES } from './after-tax-states';
 import { AI_LOGO_STATES } from './ai-logo-states';
 import { ALERT_CHART_STATES } from './alert-chart-states';
 import { FALL_STATES } from './fall-states';
+import { HOLDING_STATES } from './holding-states';
 import { INDEX_OR_STOCKS_STATES } from './index-or-stocks-states';
 import { LEARN_ACCOUNT_STATES } from './learn-account-states';
 import { LEGAL_STATES } from './legal-states';
@@ -353,6 +354,8 @@ const CARD_STATES: (Screen & { user: SampleUser; before?: (page: Page) => Promis
   ...LEGAL_STATES,
   // The marks on your line and the list under it.
   ...LINE_STATES,
+  // One holding opened: the price paid, none saved, and a level in the reader's plan.
+  ...HOLDING_STATES,
   // The one return on Portfolio, held and sold shares together.
   ...RETURN_STATES, ...AFTER_TAX_STATES,
   // Index fund or stocks, every state, from a visitor's own made-up book.

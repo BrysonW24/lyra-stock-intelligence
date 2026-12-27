@@ -130,8 +130,14 @@ export function planTag(
 /**
  * A saved plan in one line on its opened holding ("Review 15 Jan · Below your level of $110.00"): the
  * review date while it is still ahead, then `status` (planStatus) for the level or a review that is due.
+ * Where the bar to the level is drawn (`gap`) the bar says the level, so this gives the review alone, and
+ * a level changed for a share split is still said once. Null when there is nothing left to say.
  */
-export function planRowWords(plan: HoldingPlan, status: { text: string; due: boolean }): string {
+export function planRowWords(plan: HoldingPlan, status: { text: string; due: boolean }, gap: PlanLevelGap | null = null): string | null {
+  if (gap) {
+    const due = status.due ? 'Review due' : plan.reviewDate ? `Review ${shortDay(plan.reviewDate)}` : null;
+    return [due, gap.adjusted ? 'Level adjusted for a share split' : null].filter(Boolean).join(' · ') || null;
+  }
   const review = plan.reviewDate && !status.due ? `Review ${shortDay(plan.reviewDate)}` : null;
   const stands = plan.level !== null || status.due ? status.text : null;
   return [review, stands].filter(Boolean).join(' · ') || 'Plan saved';
@@ -141,6 +147,8 @@ export interface PlanLevelGap {
   /** The level in today's shares, and the price it is set against. */
   level: number;
   price: number;
+  /** The level was read across a share split since it was set. */
+  adjusted: boolean;
   /** Over the bar: "Now, above your level by" and "US$72.40". At the level there is no figure. */
   head: string;
   figure: string;
@@ -158,7 +166,7 @@ export interface PlanLevelGap {
  */
 export function planLevelGap(plan: HoldingPlan | undefined, price: number, currency: string, todayIso: string, history?: SplitHistory): PlanLevelGap | null {
   if (!plan || plan.level === null || plan.levelTo || !Number.isFinite(price) || !(price > 0)) return null;
-  const { level } = readLevel(plan.symbol, plan.level, plan.levelSetAt, history, todayIso || undefined);
+  const { level, state } = readLevel(plan.symbol, plan.level, plan.levelSetAt, history, todayIso || undefined);
   if (level === null || !(level > 0)) return null;
   const side = price > level ? 'above' : price < level ? 'below' : null;
   const gap = formatSharePrice(Math.abs(price - level), currency);
@@ -166,6 +174,7 @@ export function planLevelGap(plan: HoldingPlan | undefined, price: number, curre
   return {
     level,
     price,
+    adjusted: state === 'converted',
     head: side ? `Now, ${side} your level by` : 'Now, at your level',
     figure: side ? gap : '',
     levelText: `${tagMoney(level, currency)} level`,

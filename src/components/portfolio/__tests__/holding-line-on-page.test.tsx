@@ -52,13 +52,14 @@ afterEach(() => {
 const row = () => screen.getByRole('button', { name: 'NVDA details' });
 
 describe("a holding's line on a phone", () => {
-  it('sits under the worth and over the figures, with its own period switch', async () => {
+  it('sits under the worth in the same card, and over the figures, with its own period switch', async () => {
     phone = true;
     render(<PortfolioView data={book} />);
     fireEvent.click(row());
     const page = document.querySelector('[data-holding-page="NVDA"]') as HTMLElement;
     const line = page.querySelector('[data-holding-line="NVDA"]') as HTMLElement;
     expect(line).toBeTruthy();
+    expect(line.closest('[data-holding-worth]')!.textContent).toMatch(/^Worth/);
     expect(within(line).getByRole('radiogroup', { name: 'Period for NVDA' })).toBeTruthy();
     const words = page.textContent!;
     const places = ['Worth', 'Since bought', 'You hold'].map((part) => words.indexOf(part));
@@ -102,15 +103,15 @@ describe("a holding's line on a laptop", () => {
     expect(await within(line).findByText('The daily prices could not be read just now.')).toBeTruthy();
   });
 
-  it('draws the bar to the plan level in the opened row, after the plan in words', async () => {
+  it('draws the bar to the plan level in the opened row, and says the level once', async () => {
     window.localStorage.setItem('lyra.holding.plans', JSON.stringify([{ symbol: 'NVDA', reason: 'chips', level: 90, reviewDate: null }]));
     render(<PortfolioView data={book} />);
-    await waitFor(() => expect(screen.getAllByText(/Above your level of/).length).toBeGreaterThan(0));
+    await waitFor(() => expect(document.querySelector('[data-level-gap]')).toBeTruthy());
     fireEvent.click(row());
     const opened = document.getElementById(row().getAttribute('aria-controls')!)!;
     const words = opened.textContent!;
-    expect(words.indexOf('Above your level of US$90.00')).toBeGreaterThan(-1);
-    expect(words.indexOf('Now, above your level by')).toBeGreaterThan(words.indexOf('Above your level of US$90.00'));
+    expect(words.indexOf('Now, above your level by')).toBeGreaterThan(words.indexOf('Your plan'));
+    expect(words).not.toContain('Above your level of');
     expect(opened.querySelector('[data-level-gap]')!.textContent).toContain('US$30.00');
   });
 });

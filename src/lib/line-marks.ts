@@ -44,6 +44,9 @@ export interface OnYourLine {
   pins: ChartPin[];
   /** What the list leaves out or cannot say, one sentence each. */
   notes: string[];
+  /** Names whose dividends could not be read, and names whose dividends wait on a share split: neither has a dividend in `events`. */
+  unread: string[];
+  doubted: string[];
 }
 
 interface Input {
@@ -205,5 +208,5 @@ export function onYourLine({ holdings, sales, actions, line }: Input): OnYourLin
     doubted.length ? `Dividends are not counted until the split is checked: ${nameList(doubted)}.` : null,
     unread.length ? `Dividends could not be read for ${nameList(unread)}.` : null,
   ];
-  return { events, pins, notes: notes.filter((note): note is string => note !== null) };
+  return { events, pins, notes: notes.filter((note): note is string => note !== null), unread, doubted };
 }
