@@ -31,7 +31,6 @@ from workers.filing_summaries.filing_summary import FORMS, scanned_symbols
 from workers.stock_scanner.log_safety import describe_error
 
 TABLE = "small_cap_source_events"
-EVENT_TYPE = "scanned_filing_list"
 COLUMNS = ("accessionNumber", "filingDate", "reportDate", "acceptanceDateTime", "form", "primaryDocument", "items")
 #: A little more than the app's own windows (30 days in filings-live.ts, 1,150 in filing-index.ts), which it applies itself.
 #: Cut any shorter than those, the app would say a report was never filed when it had been.
@@ -39,8 +38,6 @@ RECENT_DAYS = 31
 REPORT_DAYS = 1_160
 REPORTS = ("10-K", "10-Q", "20-F")
 RESULTS = "2.02"
-#: A list comes to about 5 KB. Three times that is not what the pages show, and the database has little room.
-MOST_BYTES = 15_000
 
 
 class TooLarge(ValueError):
@@ -91,24 +88,17 @@ def cut(submissions: dict[str, Any], today: date) -> dict[str, Any]:
     }
 
 
-def row(symbol: str, state: str, read_at: str, cik: int | None = None, filings: dict[str, Any] | None = None) -> dict[str, Any]:
-    key = f"sec-scanned-filings:{symbol}"
-    return {
-        # The same id every time, so a company's row is replaced and never added to.
-        "id": str(uuid5(NAMESPACE_URL, key)),
-        "checksum": key,
-        "source_type": "regulator",
-        "source_name": "SEC EDGAR",
-        "source_url": SEC_TICKERS_URL if cik is None else SUBMISSIONS_URL.format(cik=cik),
-        "symbol": symbol,
-        "event_type": EVENT_TYPE,
-        "title": "Filed with the SEC, as the filing pages and messages show it",
-        "payload": {"state": state, "readAt": read_at, **({} if cik is None else {"cik": cik}), **(filings or {})},
-    }
-
-
 class SavedLists:
-    """Takes each company's list as its job reads it, then writes them in one request. Never raises: the job's own work comes first."""
+    """Takes each company's list as its job reads it, then writes them in one request. Never raises: the job's own work comes first.
+
+    workers/insider_buys/saved_trades.py saves the insider trades the same way, with its own `held` and names."""
+
+    KEY = "sec-scanned-filings"
+    EVENT_TYPE = "scanned_filing_list"
+    TITLE = "Filed with the SEC, as the filing pages and messages show it"
+    WHAT = "Filing lists for the pages"
+    #: A list comes to about 5 KB. Three times that is not what the pages show, and the database has little room.
+    MOST_BYTES = 15_000
 
     def __init__(self, client: Any) -> None:
         self.client = client
@@ -135,18 +125,40 @@ class SavedLists:
         except Exception:  # noqa: BLE001 - an answer with no list in it is a list not read: the last good one stays
             self.unread.add(symbol)
 
+    def key(self, symbol: str) -> str:
+        return f"{self.KEY}:{symbol}"
+
+    def row(self, symbol: str, state: str, read_at: str, cik: int | None = None, held: dict[str, Any] | None = None) -> dict[str, Any]:
+        key = self.key(symbol)
+        return {
+            # The same id every time, so a company's row is replaced and never added to.
+            "id": str(uuid5(NAMESPACE_URL, key)),
+            "checksum": key,
+            "source_type": "regulator",
+            "source_name": "SEC EDGAR",
+            "source_url": SEC_TICKERS_URL if cik is None else SUBMISSIONS_URL.format(cik=cik),
+            "symbol": symbol,
+            "event_type": self.EVENT_TYPE,
+            "title": self.TITLE,
+            "payload": {"state": state, "readAt": read_at, **({} if cik is None else {"cik": cik}), **(held or {})},
+        }
+
+    def held(self, symbol: str, submissions: dict[str, Any], cik: int, now: datetime) -> dict[str, Any]:
+        """What the app needs of SEC's answer about the one company it is about. Raises when the answer does not hold it."""
+        return {"tickers": [str(ticker) for ticker in submissions.get("tickers") or []], **cut(submissions, now.date())}
+
     def row_for(self, symbol: str, submissions: Any, now: datetime) -> dict[str, Any]:
         read_at = now.isoformat(timespec="seconds")
         ciks = self.claims.get(sec_ticker(symbol), set())
         if len(ciks) != 1:
-            return row(symbol, "unclear" if ciks else "not-listed", read_at)
+            return self.row(symbol, "unclear" if ciks else "not-listed", read_at)
         cik = next(iter(ciks))
         # An answer about another company, or one that does not list this ticker, is never saved as this company's.
         if int(submissions["cik"]) != cik or own_ticker_state(symbol, submissions) == "other tickers only":
-            return row(symbol, "unclear", read_at)
-        tickers = [str(ticker) for ticker in submissions.get("tickers") or []]
-        saved = row(symbol, "listed", read_at, cik, {"tickers": tickers, **cut(submissions, now.date())})
-        if len(json.dumps(saved["payload"], separators=(",", ":"))) > MOST_BYTES:
+            return self.row(symbol, "unclear", read_at)
+        saved = self.row(symbol, "listed", read_at, cik, self.held(symbol, submissions, cik, now))
+        # A figure that is not a number would have the database refuse every company's row, so it fails this one alone.
+        if len(json.dumps(saved["payload"], separators=(",", ":"), allow_nan=False)) > self.MOST_BYTES:
             raise TooLarge(symbol)
         return saved
 
@@ -166,17 +178,17 @@ class SavedLists:
             if newest:
                 self.client.table(TABLE).upsert(newest, on_conflict="id").execute()
         except Exception as error:  # noqa: BLE001 - the last good lists stay, under their own day
-            return f"::warning::Filing lists for the pages: not saved ({describe_error(error)}). The last good ones are kept."
+            return f"::warning::{self.WHAT}: not saved ({describe_error(error)}). The last good ones are kept."
         states = Counter(saved["payload"]["state"] for saved in rows)
         size = sum(len(json.dumps(saved["payload"], separators=(",", ":"))) for saved in rows)
         said = (
-            f"Filing lists for the pages: {len(rows)} of {len(self.wanted)} saved ({states['listed']} with a list, {states['not-listed']} SEC does not list, "
+            f"{self.WHAT}: {len(rows)} of {len(self.wanted)} saved ({states['listed']} with a list, {states['not-listed']} SEC does not list, "
             f"{states['unclear']} not clearly one company), {size / 1000:.0f} KB in all"
         )
         if older:
             said += f"; {len(older)} of them left as they were, read more lately by the other job"
         if self.too_large:
-            said += f"; FAILED, over {MOST_BYTES // 1000} KB, last good list kept: {', '.join(sorted(self.too_large))}"
+            said += f"; FAILED, over {self.MOST_BYTES // 1000} KB, last good list kept: {', '.join(sorted(self.too_large))}"
         if self.unread:
             said += f"; not read, last good list kept: {', '.join(sorted(self.unread))}"
         # This never turns the run red, so a night when most were not saved has to be said out loud.

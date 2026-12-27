@@ -12,7 +12,8 @@ days back and a few minutes a night until they are done (missed_after_a_stop). T
 buyers from one buying twice.
 
 While ENABLE_SAVED_FILING_LISTS is 'true' it also saves each company's filing list for the pages, from the same reads
-(workers/filing_summaries/saved_lists.py).
+(workers/filing_summaries/saved_lists.py). While ENABLE_SAVED_INSIDER_TRADES is 'true' it saves the purchases and sales the
+stock page shows, from the same documents (./saved_trades.py).
 
 Run: python -m workers.insider_buys.main
 First fill: INSIDER_BUYS_LOOKBACK_DAYS=365
@@ -32,6 +33,7 @@ from workers.emerging_winner.form4_source import FORM4_DOC_URL
 from workers.emerging_winner.submissions_source import compact_submissions, fetch_submissions
 from workers.emerging_winner.universe_source import DEFAULT_UA, cik_by_symbol
 from workers.filing_summaries import saved_lists
+from workers.insider_buys import saved_trades
 from workers.stock_scanner.config import load_settings
 from workers.stock_scanner.log_safety import describe_error
 from workers.stock_scanner.logger import get_logger
@@ -235,13 +237,18 @@ def main() -> None:
     today = now.date()
     since = (today - timedelta(days=lookback_days())).isoformat()
     lists = saved_lists.SavedLists(repo.client) if saved_lists.switched_on() else None
+    trades = saved_trades.SavedTrades(repo.client) if saved_trades.switched_on() else None
+    savers = [saver for saver in (lists, trades) if saver]
     run_id = repo.create_run("insider_buys", "1d")
     try:
         last = last_good_run(repo.client)
-        ciks = cik_by_symbol(heard=lists.companies) if lists else cik_by_symbol()
-        names = [ticker.symbol for ticker in repo.load_active_tickers() if ciks.get(ticker.symbol)]
+        ciks = cik_by_symbol(heard=lambda listing: [saver.companies(listing) for saver in savers]) if savers else cik_by_symbol()
+        symbols = [ticker.symbol for ticker in repo.load_active_tickers()]
+        names = [symbol for symbol in symbols if ciks.get(symbol)]
         if not names:
             raise RuntimeError("SEC gave no company numbers")
+        if trades:
+            trades.begin(symbols, now)
         rows: list[dict[str, Any]] = []
         failed = 0
 
@@ -256,19 +263,25 @@ def main() -> None:
             answer = fetch_submissions(cik)
             return answer
 
+        def fetch(url: str) -> str | None:
+            text = fetch_text(url)
+            if trades:
+                trades.document(url, text)
+            return text
+
         for symbol in names:
-            found, unread = purchases_for(symbol, ciks[symbol], since, ask, fetch_text, pause)
+            found, unread = purchases_for(symbol, ciks[symbol], since, ask, fetch, pause)
             rows += found
             failed += unread
-            if lists:
-                lists.heard(symbol, answer, now)
+            for saver in savers:
+                saver.heard(symbol, answer, now)
         # One filing can reach two of our names only by mistake; the filing's own number keeps it to one row.
         unique = {row["accession"]: row for row in rows}
         if unique:
             repo.client.table("insider_buys").upsert(list(unique.values()), on_conflict="accession").execute()
         LOGGER.info("insider_buys: names=%s purchases=%s reads_failed=%s", len(names), len(unique), failed)
-        if lists:
-            print(lists.write())
+        for saver in savers:
+            print(saver.write())
         # A night when SEC refused most reads must not look like a night when nobody bought.
         status = "failed" if failed > len(names) / 2 else "success"
         payload: dict[str, Any] = {"names": len(names), "purchases": len(unique), "reads_failed": failed}

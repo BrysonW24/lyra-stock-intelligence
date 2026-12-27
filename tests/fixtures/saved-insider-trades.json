@@ -1,0 +1,156 @@
+{
+  "about": "A made-up company's Form 4s, as the SEC sends its list and the documents (four.xml never answers), and the row saved from them.",
+  "sec": {
+    "cik": "0000000011",
+    "tickers": [
+      "ACME"
+    ],
+    "filings": {
+      "recent": {
+        "form": [
+          "4",
+          "4/A",
+          "8-K",
+          "4",
+          "4",
+          "4",
+          "4",
+          "4",
+          "4",
+          "4"
+        ],
+        "filingDate": [
+          "2026-12-24",
+          "2026-12-23",
+          "2026-12-23",
+          "2026-12-22",
+          "2026-12-15",
+          "2026-12-15",
+          "2026-11-20",
+          "2026-11-02",
+          "2026-10-05",
+          "2026-09-27"
+        ],
+        "accessionNumber": [
+          "0000000011-26-000009",
+          "0000000011-26-000008",
+          "0000000011-26-000007",
+          "0000000011-26-000006",
+          "0000000011-26-000005",
+          "0000000011-26-000004",
+          "0000000011-26-000003",
+          "0000000011-26-000002",
+          "0000000011-26-000001",
+          "0000000011-26-000000"
+        ],
+        "primaryDocument": [
+          "xslF345X05/nine.xml",
+          "xslF345X05/eight.xml",
+          "news.htm",
+          "xslF345X05/six.xml",
+          "xslF345X05/five.xml",
+          "xslF345X05/four.xml",
+          "three.xml",
+          "two.xml",
+          "one.xml",
+          "old.xml"
+        ]
+      },
+      "files": []
+    }
+  },
+  "documents": {
+    "nine.xml": "<?xml version=\"1.0\"?><ownershipDocument><reportingOwner><reportingOwnerId><rptOwnerCik>0001234567</rptOwnerCik></reportingOwnerId>\n      <reportingOwnerRelationship><isDirector>1</isDirector></reportingOwnerRelationship></reportingOwner><nonDerivativeTable><nonDerivativeTransaction><transactionDate><value>2026-12-22</value></transactionDate>\n      <transactionCoding><transactionCode>S</transactionCode></transactionCoding>\n      <transactionAmounts><transactionShares><value>1,000</value></transactionShares>\n      <transactionPricePerShare><value>120.50</value></transactionPricePerShare>\n      <transactionAcquiredDisposedCode><value>D</value></transactionAcquiredDisposedCode></transactionAmounts></nonDerivativeTransaction><nonDerivativeTransaction><transactionDate><value>2026-12-23</value></transactionDate>\n      <transactionCoding><transactionCode>S</transactionCode></transactionCoding>\n      <transactionAmounts><transactionShares><value>250.5</value></transactionShares>\n      <transactionPricePerShare><value>121</value></transactionPricePerShare>\n      <transactionAcquiredDisposedCode><value>D</value></transactionAcquiredDisposedCode></transactionAmounts></nonDerivativeTransaction></nonDerivativeTable></ownershipDocument>",
+    "eight.xml": "<?xml version=\"1.0\"?><ownershipDocument><reportingOwner><reportingOwnerId><rptOwnerCik>0001234567</rptOwnerCik></reportingOwnerId>\n      <reportingOwnerRelationship><isDirector>1</isDirector></reportingOwnerRelationship></reportingOwner><nonDerivativeTable><nonDerivativeTransaction><transactionDate><value>2026-12-10</value></transactionDate>\n      <transactionCoding><transactionCode>P</transactionCode></transactionCoding>\n      <transactionAmounts><transactionShares><value>100</value></transactionShares>\n      <transactionPricePerShare><value>20.5</value></transactionPricePerShare>\n      <transactionAcquiredDisposedCode><value>A</value></transactionAcquiredDisposedCode></transactionAmounts></nonDerivativeTransaction></nonDerivativeTable></ownershipDocument>",
+    "six.xml": "<?xml version=\"1.0\"?><ownershipDocument><reportingOwner><reportingOwnerId><rptOwnerCik>0001234567</rptOwnerCik></reportingOwnerId>\n      <reportingOwnerRelationship><isDirector>1</isDirector></reportingOwnerRelationship></reportingOwner><nonDerivativeTable><nonDerivativeTransaction><transactionDate><value>2026-12-10</value></transactionDate>\n      <transactionCoding><transactionCode>M</transactionCode></transactionCoding>\n      <transactionAmounts><transactionShares><value>5000</value></transactionShares>\n      <transactionPricePerShare><value>10</value></transactionPricePerShare>\n      <transactionAcquiredDisposedCode><value>A</value></transactionAcquiredDisposedCode></transactionAmounts></nonDerivativeTransaction><nonDerivativeTransaction><transactionDate><value>2026-12-10</value></transactionDate>\n      <transactionCoding><transactionCode>F</transactionCode></transactionCoding>\n      <transactionAmounts><transactionShares><value>300</value></transactionShares>\n      <transactionPricePerShare><value>120</value></transactionPricePerShare>\n      <transactionAcquiredDisposedCode><value>D</value></transactionAcquiredDisposedCode></transactionAmounts></nonDerivativeTransaction></nonDerivativeTable></ownershipDocument>",
+    "five.xml": "<?xml version=\"1.0\"?><ownershipDocument><reportingOwner><reportingOwnerId><rptOwnerCik>0001234567</rptOwnerCik></reportingOwnerId>\n      <reportingOwnerRelationship><isDirector>1</isDirector></reportingOwnerRelationship></reportingOwner><nonDerivativeTable><nonDerivativeTransaction><transactionDate><value>2026-12-14</value></transactionDate>\n      <transactionCoding><transactionCode>P</transactionCode></transactionCoding>\n      <transactionAmounts><transactionShares><value>200</value></transactionShares>\n      <transactionPricePerShare><value>118</value></transactionPricePerShare>\n      <transactionAcquiredDisposedCode><value>A</value></transactionAcquiredDisposedCode></transactionAmounts></nonDerivativeTransaction></nonDerivativeTable></ownershipDocument>",
+    "three.xml": "<?xml version=\"1.0\"?><ownershipDocument><reportingOwner><reportingOwnerId><rptOwnerCik>0001234567</rptOwnerCik></reportingOwnerId>\n      <reportingOwnerRelationship><isDirector>1</isDirector></reportingOwnerRelationship></reportingOwner><nonDerivativeTable><nonDerivativeTransaction><transactionDate><value>2026-11-19</value></transactionDate>\n      <transactionCoding><transactionCode>S</transactionCode></transactionCoding>\n      <transactionAmounts><transactionShares><value>40</value></transactionShares>\n      <transactionPricePerShare><value>99.99</value></transactionPricePerShare>\n      <transactionAcquiredDisposedCode><value>D</value></transactionAcquiredDisposedCode></transactionAmounts></nonDerivativeTransaction><nonDerivativeTransaction><transactionDate><value>2026-12-10</value></transactionDate>\n      <transactionCoding><transactionCode>S</transactionCode></transactionCoding>\n      <transactionAmounts><transactionShares><value></value></transactionShares>\n      <transactionPricePerShare><value>99</value></transactionPricePerShare>\n      <transactionAcquiredDisposedCode><value>D</value></transactionAcquiredDisposedCode></transactionAmounts></nonDerivativeTransaction></nonDerivativeTable></ownershipDocument>",
+    "two.xml": "<?xml version=\"1.0\"?><ownershipDocument><reportingOwner><reportingOwnerId><rptOwnerCik>0001234567</rptOwnerCik></reportingOwnerId>\n      <reportingOwnerRelationship><isDirector>1</isDirector></reportingOwnerRelationship></reportingOwner><nonDerivativeTable></nonDerivativeTable></ownershipDocument>",
+    "one.xml": "<?xml version=\"1.0\"?><ownershipDocument><reportingOwner><reportingOwnerId><rptOwnerCik>0001234567</rptOwnerCik></reportingOwnerId>\n      <reportingOwnerRelationship><isDirector>1</isDirector></reportingOwnerRelationship></reportingOwner><nonDerivativeTable><nonDerivativeTransaction><transactionDate><value>2026-10-02</value></transactionDate>\n      <transactionCoding><transactionCode>P</transactionCode></transactionCoding>\n      <transactionAmounts><transactionShares><value>100</value></transactionShares>\n      <transactionPricePerShare><value>20.5</value></transactionPricePerShare>\n      <transactionAcquiredDisposedCode><value>A</value></transactionAcquiredDisposedCode></transactionAmounts></nonDerivativeTransaction></nonDerivativeTable></ownershipDocument>",
+    "old.xml": "<?xml version=\"1.0\"?><ownershipDocument><reportingOwner><reportingOwnerId><rptOwnerCik>0001234567</rptOwnerCik></reportingOwnerId>\n      <reportingOwnerRelationship><isDirector>1</isDirector></reportingOwnerRelationship></reportingOwner><nonDerivativeTable><nonDerivativeTransaction><transactionDate><value>2026-09-24</value></transactionDate>\n      <transactionCoding><transactionCode>P</transactionCode></transactionCoding>\n      <transactionAmounts><transactionShares><value>100</value></transactionShares>\n      <transactionPricePerShare><value>20.5</value></transactionPricePerShare>\n      <transactionAcquiredDisposedCode><value>A</value></transactionAcquiredDisposedCode></transactionAmounts></nonDerivativeTransaction></nonDerivativeTable></ownershipDocument>"
+  },
+  "row": {
+    "id": "08f585b1-f73f-516d-afca-b82ee984f32d",
+    "checksum": "sec-insider-trades:ACME",
+    "source_type": "regulator",
+    "source_name": "SEC EDGAR",
+    "source_url": "https://data.sec.gov/submissions/CIK0000000011.json",
+    "symbol": "ACME",
+    "event_type": "insider_trades",
+    "title": "Market purchases and sales by insiders, as the stock page shows them",
+    "payload": {
+      "state": "listed",
+      "readAt": "2026-12-26T22:20:00+00:00",
+      "cik": 11,
+      "window": 7,
+      "filings": [
+        {
+          "accession": "0000000011-26-000009",
+          "filed": "2026-12-24",
+          "url": "https://www.sec.gov/Archives/edgar/data/11/000000001126000009/nine.xml",
+          "read_at": "2026-12-26T22:20:00+00:00",
+          "transactions": [
+            {
+              "date": "2026-12-22",
+              "side": "sell",
+              "shares": 1000.0,
+              "price_usd": 120.5,
+              "value_usd": 120500.0
+            },
+            {
+              "date": "2026-12-23",
+              "side": "sell",
+              "shares": 250.5,
+              "price_usd": 121.0,
+              "value_usd": 30310.5
+            }
+          ]
+        },
+        {
+          "accession": "0000000011-26-000006",
+          "filed": "2026-12-22",
+          "url": "https://www.sec.gov/Archives/edgar/data/11/000000001126000006/six.xml",
+          "read_at": "2026-12-26T22:20:00+00:00",
+          "transactions": []
+        },
+        {
+          "accession": "0000000011-26-000005",
+          "filed": "2026-12-15",
+          "url": "https://www.sec.gov/Archives/edgar/data/11/000000001126000005/five.xml",
+          "read_at": "2026-12-26T22:20:00+00:00",
+          "transactions": [
+            {
+              "date": "2026-12-14",
+              "side": "buy",
+              "shares": 200.0,
+              "price_usd": 118.0,
+              "value_usd": 23600.0
+            }
+          ]
+        },
+        {
+          "accession": "0000000011-26-000003",
+          "filed": "2026-11-20",
+          "url": "https://www.sec.gov/Archives/edgar/data/11/000000001126000003/three.xml",
+          "read_at": "2026-12-26T22:20:00+00:00",
+          "transactions": [
+            {
+              "date": "2026-11-19",
+              "side": "sell",
+              "shares": 40.0,
+              "price_usd": 99.99,
+              "value_usd": 3999.6
+            }
+          ]
+        },
+        {
+          "accession": "0000000011-26-000002",
+          "filed": "2026-11-02",
+          "url": "https://www.sec.gov/Archives/edgar/data/11/000000001126000002/two.xml",
+          "read_at": "2026-12-26T22:20:00+00:00",
+          "transactions": []
+        }
+      ]
+    }
+  }
+}

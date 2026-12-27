@@ -213,10 +213,12 @@ jobs:
       - name: Scout worker (broad signal -> ideas board)
         run: python -m workers.scout.main || echo "scout" >> "$RUNNER_TEMP/worker-failures"
       # While the repository variable ENABLE_SAVED_FILING_LISTS is 'true' it also saves the filing list of each company the
-      # filing pages cover, from the lists this step reads anyway (-> small_cap_source_events), so no page asks SEC.
+      # filing pages cover, from the lists this step reads anyway (-> small_cap_source_events), so no page asks SEC. While
+      # ENABLE_SAVED_INSIDER_TRADES is 'true' it saves the insider trades the stock page shows, the same way.
       - name: Insider purchases (SEC Form 4 -> insider_buys)
         env:
           ENABLE_SAVED_FILING_LISTS: ${{ vars.ENABLE_SAVED_FILING_LISTS }}
+          ENABLE_SAVED_INSIDER_TRADES: ${{ vars.ENABLE_SAVED_INSIDER_TRADES }}
         run: python -m workers.insider_buys.main || echo "insider_buys" >> "$RUNNER_TEMP/worker-failures"
       # OFF until the repository variable ENABLE_SMALL_CONTRACTS is 'true', which is the founder's.
       - name: Contracts small companies won (USAspending -> gov_awards)

@@ -8,10 +8,14 @@
  * six hours (shared cache). SEC asks for a declared User-Agent and at most ten requests a second:
  * requests start at least 150ms apart and a refusal (403 or 429) ends the read. Nothing is guessed: a
  * document that cannot be read is left out and the read says so.
+ *
+ * That is while ENABLE_SAVED_INSIDER_TRADES is not 'true'. While it is, both reads here answer from what the morning
+ * job saved (./saved-trades.ts) and SEC is not asked.
  */
 import { cacheGet, cacheSet } from '@/lib/cache';
 import { archiveUrl, secCikMap, secGetter, SecRefused, submissionsUrl, SPACING_MS, type Submissions } from './client';
 import { companyNumber, sameCompany, secTicker } from './identity';
+import { savedTradesOf, savedTradesOn } from './saved-trades';
 
 const READ_KEY = (symbol: string) => `sec:form4:v1:${symbol}`;
 const READ_KEEP_SECONDS = 6 * 3_600;
@@ -42,10 +46,14 @@ export type Form4Read =
       filingsInWindow: number;
       /** Filings in the window that were not read (beyond the six most recent, or not answered). */
       notRead: number;
+      /** True when the morning job read them and saved them: none of what was not read is on its way. */
+      saved?: true;
     }
   | { status: 'not-us' }
   /** SEC's records do not point to one company for the ticker, so no trades are shown. */
   | { status: 'unclear' }
+  /** The morning job has saved none of the company's filings. That is not "no trades". */
+  | { status: 'not-saved' }
   | { status: 'unavailable' };
 
 export interface Form4Options {
@@ -119,6 +127,7 @@ export function form4InWindow(submissions: Submissions, nowMs: number, windowDay
 export async function keptForm4Read(symbol: string): Promise<Form4Read | null> {
   const ticker = secTicker(symbol);
   if (!ticker) return { status: 'not-us' };
+  if (savedTradesOn()) return savedTradesOf(ticker).catch(() => null);
   const kept = await cacheGet<Form4Read>(READ_KEY(ticker));
   return kept && kept.status !== 'unavailable' ? kept : null;
 }
@@ -126,6 +135,7 @@ export async function keptForm4Read(symbol: string): Promise<Form4Read | null> {
 export async function readForm4FromSec(symbol: string, options: Form4Options = {}): Promise<Form4Read> {
   const ticker = secTicker(symbol);
   if (!ticker) return { status: 'not-us' };
+  if (savedTradesOn()) return savedTradesOf(ticker, options.nowMs).catch(() => ({ status: 'unavailable' as const }));
   const kept = await cacheGet<Form4Read>(READ_KEY(ticker));
   if (kept && kept.status !== 'unavailable') return kept;
 
