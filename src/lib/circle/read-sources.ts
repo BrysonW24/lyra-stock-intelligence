@@ -198,7 +198,7 @@ export async function marketInputs(io: LiveSources, ms: number): Promise<Omit<In
     optional<NonNullable<Inputs['ipos']>[number] & { provider_status?: string | null }>(client, (db) =>
       db
         .from('ipos')
-        .select('symbol,company_name,ipo_date,exchange,status,provider_status,offer_price')
+        .select('symbol,company_name,ipo_date,exchange,status,provider_status,offer_price,source_name,read_at')
         .gte('ipo_date', plusDays(ms, -7))
         .lte('ipo_date', plusDays(ms, 14))
         .limit(40),
