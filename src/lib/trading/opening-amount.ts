@@ -1,6 +1,6 @@
 /**
  * The pretend money a practice account starts with, and when a person may change it: until its first pretend trade or
- * waiting order. After that every result is counted from it, so a new amount would rewrite them. Drawn in
+ * order, even an order that ended with nothing bought. Results are counted from it, so a new amount would rewrite them. Drawn in
  * mockups/pretend-trade, "What do you want to start with?". It opens from Practice, never in front of a first buy: that
  * stays two taps (ruled 27 Dec 2026). Pure, so the sheet and the server hold a person to the same amounts.
  */
@@ -41,11 +41,15 @@ export const OPENING = {
   button: (amount: number | null, currency: string) => (amount === null ? 'Start with this amount' : `Start with ${wholeMoneyNamed(amount, currency)}`),
   foot: 'No real money and no real orders.',
   done: (amount: number, currency: string) => `You start with ${wholeMoneyNamed(amount, currency)}`,
+  /** On Practice, in place of the row that changes it. */
+  started: (amount: number, currency: string) => `You started with ${wholeMoneyNamed(amount, currency)}, and that can't be changed now.`,
+  /** For an account at the usual amount, which is not the reader's own cash. True as well for someone who picked it. */
+  usual: (amount: number, currency: string) => `A practice account starts at ${wholeMoneyNamed(amount, currency)} unless you have enough cash saved or pick an amount before your first pretend trade or order.`,
 } as const;
 
 /** Why the amount was not changed, as the sheet shows it. */
 export const OPENING_REFUSED: Record<Exclude<OpeningChange, 'changed'>, string> = {
-  started: 'Your practice account has a pretend trade or order, so what you start with stays as it is.',
+  started: 'Your practice account has had a pretend trade or order, so what you start with stays as it is.',
   not_allowed: 'Nothing was changed because a practice account cannot start with that amount.',
   no_currency: 'Nothing was changed because Lyra needs your currency before it can open your practice account.',
   unread: 'Nothing was changed because Lyra could not read your practice account, so try again.',
