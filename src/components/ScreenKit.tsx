@@ -865,7 +865,11 @@ type TickerRowBase = {
   note?: ReactNode;
   /**
    * A small line before the value, as home-v3.html draws a setup's month beside its price: pass
-   * `<Spark values={...} />` from ScreenKitCharts. Drawn with a value, not with a score chip.
+   * `<Spark values={...} />` from ScreenKitCharts. Drawn with a value, not with a score chip. In a row
+   * with a bell or one that opens, it sits at the end of the company's line, as in a row with reasons:
+   * across the row under the head on a phone, where a price, a move with its day and a bell leave it no
+   * room, and beside the figure from 640px. Give every row of the list one, a line or its empty room,
+   * so the rows are one height.
    */
   spark?: ReactNode;
   /**
@@ -989,7 +993,9 @@ export function TickerRow({
     // The company is under the symbol, with the rest centred on both. In a row with a bell a phone gives it the full width
     // under the head, as in the row with reasons: beside the figure and the bell it had 55px and its words broke in the middle.
     const named = Boolean(company || note);
-    const beside = bell === undefined;
+    // A small line goes at the end of the company's line, which then runs the row's width on a phone as it does with a bell.
+    const lined = score === undefined && Boolean(spark);
+    const beside = bell === undefined && !lined;
     const both = !named ? '' : beside ? 'row-span-2' : 'sm:row-span-2';
     const corner = `col-start-3 row-start-1 min-w-0 justify-self-end text-right ${both}`;
     // The symbol keeps its whole width: where both do not fit, the day of the move goes to a second line.
@@ -1015,22 +1021,21 @@ export function TickerRow({
             <span className="block truncate text-body font-semibold text-ink">{symbol}</span>
           )}
         </span>
-        {named ? (
+        {lined ? (
+          <span data-company className={`${across} row-start-2 mt-[4px] flex min-h-[24px] items-center gap-[12px] sm:col-span-1 sm:col-start-2 sm:mt-0 sm:w-auto sm:min-w-0 sm:self-start`}>
+            <span className="min-w-0 flex-1">
+              {company ? <span className="block break-words text-xs text-ink-3">{company}</span> : null}
+              {note}
+            </span>
+            {spark}
+          </span>
+        ) : named ? (
           <span data-company className={beside ? 'col-start-2 row-start-2 min-w-0 self-start' : `${across} row-start-2 mt-[4px] sm:col-span-1 sm:col-start-2 sm:mt-0 sm:w-auto sm:min-w-0 sm:self-start`}>
             {company ? <span className="block break-words text-xs text-ink-3">{company}</span> : null}
             {note}
           </span>
         ) : null}
-        {score === undefined ? (
-          spark ? (
-            <span className={`${corner} flex items-center gap-[10px]`}>
-              {spark}
-              {figure}
-            </span>
-          ) : (
-            <span className={corner}>{figure}</span>
-          )
-        ) : null}
+        {score === undefined ? <span className={corner}>{figure}</span> : null}
         {facts?.length || factsTag ? (
           <div className={`${across} row-start-3 mt-[8px]`}>
             <FactLine facts={facts ?? []} join={factsJoin} end={factsTag} />
