@@ -389,6 +389,16 @@ describe('CalculatorsView, each answer as a picture (practice-calculators-b-v3.h
     expect(screen.queryByRole('list', { name: 'Marks on the chart' })).toBeNull();
   });
 
+  it('dollar-cost averaging gives each line its own price for a share under ten cents', () => {
+    render(<CalculatorsView />);
+    open('Dollar-cost averaging');
+    set('Price at the start', '0.02');
+    set('Price now', '0.03');
+    const plot = picture(/^The price over 12 months/).parentElement!;
+    const marks = (plot.textContent!.match(/\$[\d.]+/g) ?? []);
+    expect(marks).toEqual(['$0.03', '$0.0275', '$0.025', '$0.0225', '$0.02']);
+  });
+
   it('profit target puts the stop, the entry and the target on one price line', () => {
     render(<CalculatorsView />);
     open('Profit target');

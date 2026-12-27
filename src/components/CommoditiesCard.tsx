@@ -360,7 +360,7 @@ export function CommodityOpened({
           <GroupLabel>Scanned companies exposed</GroupLabel>
           <ListCard label="Scanned companies exposed">
             {shown.map((row) => (
-              <TickerRow key={row.symbol} symbol={row.symbol} company={row.company} value={row.price} sub={row.move} tone={row.tone} href={`/tickers/${row.symbol}`} prefetch={false} />
+              <TickerRow key={row.symbol} symbol={row.symbol} company={row.company} value={row.price} sub={row.move} subTone={row.tone} href={`/tickers/${row.symbol}`} prefetch={false} />
             ))}
           </ListCard>
           {companies.length > FIRST && !all ? (

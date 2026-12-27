@@ -1,0 +1,10 @@
+{
+  "title": "A calmer top bar, and a bell for your alerts",
+  "highlights": [
+    "The top bar holds the logo, a bigger search, how fresh the data is, a bell and your picture.",
+    "The bell says what reaches you, with one switch for quiet hours and one row for mutes.",
+    "Simple or Full, Change my setup and What's new are behind your picture, in three short groups.",
+    "On a phone, your picture opens the same menu from the foot of the screen, with Alerts and Latest news in it."
+  ],
+  "bump": "minor"
+}

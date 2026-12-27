@@ -41,7 +41,8 @@ const plan = (reader: Reader = {}) =>
 const pick = (symbol: string) => fireEvent.click(screen.getByRole('button', { name: new RegExp('^' + symbol) }));
 const box = (label: string | RegExp) => (screen.getByLabelText(label) as HTMLInputElement).value;
 /** The plan's limits, as its button says them: the account and the risk are behind it. */
-const limits = () => screen.getByLabelText(/^Your limits/).textContent ?? '';
+// The account is heard with the limits. The row shows the two limits alone.
+const limits = () => (screen.getByLabelText(/^Your limits/).getAttribute('aria-label') ?? '').replaceAll(', ', ' · ');
 const type = (label: string | RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 
 /** Work out a size on the calculator, then go where its button goes. */
