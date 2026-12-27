@@ -549,6 +549,7 @@ function mapPortfolio(
         currency: tradeCurrency(position.symbol, quote?.currency),
         // The quote's own time for a name the scan does not cover, as Solo keeps it: without it the day is not known.
         priceAsOf: overlay && scanPrice !== null ? overlay.candle_time : signal?.lastUpdated ?? quote?.asOf ?? null,
+        ...(scanPrice === null && !signal && quote?.price != null && !quote.sessionDate ? { pointQuote: true } : {}),
         ...(scanPrice === null && signal?.priceDay ? { priceBarDay: signal.priceDay, priceFinal: signal.priceFinal } : {}),
         ...(scanPrice === null && !signal && quote?.sessionDate ? { priceSessionDate: quote.sessionDate, priceSource: quote.source } : {}),
         // The quote that priced an unscanned name also carries its day's change. Without it here the book's move on
@@ -644,6 +645,7 @@ function mapWatchlist(
         targetSignalScore: item.target_signal_score ?? DEFAULT_TARGET_SIGNAL_SCORE,
         scanned,
         priceAsOf: overlay && scanPrice !== null ? overlay.candle_time : signal?.lastUpdated ?? quote?.asOf ?? null,
+        ...(scanPrice === null && !signal && quoted != null && !quote?.sessionDate ? { pointQuote: true } : {}),
         ...(scanPrice === null && signal?.priceDay ? { priceBarDay: signal.priceDay, priceFinal: signal.priceFinal } : {}),
         ...((!scanned || repriced) && !signal && quote?.sessionDate ? { priceSessionDate: quote.sessionDate, priceSource: quote.source } : {}),
         rsi: signal?.rsi ?? readings?.rsi ?? Number.NaN,

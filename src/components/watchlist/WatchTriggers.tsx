@@ -35,7 +35,7 @@ import { WatchlistSource } from '@/components/watchlist/WatchlistIntro';
 import { companyLine } from '@/lib/group-names';
 import { dayLabel } from '@/lib/local-day';
 import type { RowNewsMark } from '@/lib/news/against-usual';
-import { scanTimeWords, priceSources, sharedCloseDay, sourceTimeWords } from '@/lib/price-as-of';
+import { scanTimeWords, priceSources, priceStampOf, sharedCloseDay, sourceTimeWords } from '@/lib/price-as-of';
 import { changeText, isKnown, NO_SCORE_YET } from '@/lib/score-words';
 
 interface Props {
@@ -379,10 +379,10 @@ export function WatchTriggers(props: Props) {
   // When every price is from one close, the line under the list says which, and each row's own date
   // waits in its opened row; otherwise each row keeps its date on its face.
   const priced = watchlist.filter((item) => Number.isFinite(item.currentPrice));
-  const closeDay = sharedCloseDay(priced.map((item) => ({ stamp: item.priceAsOf, symbol: item.symbol, sessionDate: item.priceSessionDate, priceDay: item.priceBarDay, priceFinal: item.priceFinal })));
+  const closeDay = sharedCloseDay(priced.map(priceStampOf));
   const asOf = (item: Row, className?: string) =>
     Number.isFinite(item.currentPrice) ? (
-      <PriceAsOf stamp={item.priceAsOf} symbol={item.symbol} sessionDate={item.priceSessionDate} priceDay={item.priceBarDay} priceFinal={item.priceFinal} source={item.priceSource} readerZone={readerZone} className={className} />
+      <PriceAsOf {...priceStampOf(item)} source={item.priceSource} readerZone={readerZone} className={className} />
     ) : null;
 
   const { lines, range, words: lineWords } = rowLines(watchCloses.closes, watchlist.map((item) => item.symbol));
@@ -443,7 +443,7 @@ export function WatchTriggers(props: Props) {
                     </td>
                     <td className={cell}>
                       {formatSharePrice(item.currentPrice, tradeCurrency(item.symbol))}
-                      {Number.isFinite(item.currentPrice) && <PriceAsOf stamp={item.priceAsOf} symbol={item.symbol} sessionDate={item.priceSessionDate} priceDay={item.priceBarDay} priceFinal={item.priceFinal} source={item.priceSource} readerZone={readerZone} className="block" />}
+                      {Number.isFinite(item.currentPrice) && <PriceAsOf {...priceStampOf(item)} source={item.priceSource} readerZone={readerZone} className="block" />}
                     </td>
                     <td className={cell}>{item.dayChangePct == null ? <span className="font-sans text-ink-3">{NO_DAY_CHANGE}</span> : <span className={toneClass(item.dayChangePct)}>{formatSignedPercent(item.dayChangePct)}</span>}</td>
                     <td className={`${cell} whitespace-normal`} data-level-gap>{levelGapText(item)}</td>
@@ -532,7 +532,7 @@ export function WatchTriggers(props: Props) {
                         level={item.targetBuyZone}
                         distance={item.distanceToTarget}
                         currency={currency}
-                        asOf={sourceTimeWords({ stamp: item.priceAsOf, symbol: item.symbol, priceDay: item.priceBarDay ?? item.priceSessionDate, priceFinal: item.priceFinal }) ?? 'latest price'}
+                        asOf={sourceTimeWords({ ...priceStampOf(item), priceDay: item.priceBarDay ?? item.priceSessionDate }) ?? 'latest price'}
                         near={near}
                       />
                     </div>

@@ -79,7 +79,7 @@ export function sessionsBehind(signals: readonly DatedPrice[], now?: Date): Mark
 }
 
 /** What a held or a watched row carries of its own price: whose it is and when it is from. */
-export type PricedRow = Pick<PortfolioHolding, 'symbol' | 'scanned' | 'priceAsOf' | 'priceBarDay' | 'priceFinal' | 'priceSessionDate' | 'priceSource'>;
+export type PricedRow = Pick<PortfolioHolding, 'symbol' | 'pointQuote' | 'scanned' | 'priceAsOf' | 'priceBarDay' | 'priceFinal' | 'priceSessionDate' | 'priceSource'>;
 
 /**
  * A holding's price with the day it is from. Its session is open only until the exchange shuts, by its own hours. Once
@@ -97,7 +97,7 @@ function heldPrice(holding: PricedRow, now: Date = new Date()): DatedPrice {
   if (!day) return { symbol };
   // A raw quote is a point in time. Only the worker's hourly bar can reach the close an hour after its stamp.
   // A daily read marked unfinished stays unfinished even if its session has since ended.
-  if (holding.priceFinal === false || (holding.scanned === false && holding.priceFinal === undefined)) {
+  if (holding.priceFinal === false || ((holding.pointQuote ?? (holding.scanned === false)) && holding.priceFinal === undefined)) {
     if (!barDay && Number.isFinite(at) && localDayIso(new Date(at), zone) !== day) return { symbol };
     if (lastFinishedSession(symbol, now) < day) return { symbol, sessionDate: day, priceFinal: false };
     const early = holding.priceFinal === false || !Number.isFinite(at) || lastFinishedSession(symbol, new Date(at)) < day;

@@ -120,13 +120,13 @@ export interface PriceStamp {
   sessionDate?: string;
   priceDay?: string | null;
   priceFinal?: boolean;
-  /** False for a point quote outside the hourly scan. */
-  scanned?: boolean;
+  /** True when the timestamp is an instant, not the start of an hourly scan bar. */
+  pointQuote?: boolean;
 }
 
 /** What a holding knows about when its price is from, as PriceAsOf reads it. */
-export const priceStampOf = (holding: PortfolioHolding): PriceStamp =>
-  ({ stamp: holding.priceAsOf, symbol: holding.symbol, sessionDate: holding.priceSessionDate, priceDay: holding.priceBarDay, priceFinal: holding.priceFinal, scanned: holding.scanned });
+export const priceStampOf = (holding: Pick<PortfolioHolding, 'symbol' | 'priceAsOf' | 'priceSessionDate' | 'priceBarDay' | 'priceFinal' | 'scanned' | 'pointQuote'>): PriceStamp =>
+  ({ stamp: holding.priceAsOf, symbol: holding.symbol, sessionDate: holding.priceSessionDate, priceDay: holding.priceBarDay, priceFinal: holding.priceFinal, pointQuote: holding.pointQuote ?? (holding.scanned === false) });
 
 /**
  * The close a price is from, in words ("Fri 11 Dec"), for the one line under a list. Null for a price
@@ -177,7 +177,7 @@ export function barPriceAsOf(price: PriceStamp, now: Date = new Date()): PriceAs
     if (!read || !price.stamp || !read.label.startsWith('close, ')) return read;
     const { sessions, zone } = listingOf(price.symbol);
     const at = new Date(price.stamp);
-    const raw = price.scanned === false && !price.sessionDate && price.priceFinal === undefined;
+    const raw = price.pointQuote && !price.sessionDate && price.priceFinal === undefined;
     if (price.priceFinal === false || (raw && sessions && (!isTradingDayOn(dayIn(at, zone), sessions) || !afterBell(at, zone, sessions)))) {
       const label = scanTimeWords(price.stamp, price.symbol);
       return label ? { ...read, label } : null;
