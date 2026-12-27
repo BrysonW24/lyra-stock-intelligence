@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { buildGrounding } from '../chat-context';
 import { demoDashboardData } from '@/lib/demo-data';
 import { strongSetups } from '@/lib/strong-setups';
+import { guardStrongSetupClaims } from '../strong-setup-claims';
 import type { SignalRow } from '@/types/scanner';
 import { CHAT_ANSWER, type ChatInput } from '../prompts/chat';
 
@@ -45,6 +46,20 @@ describe('the chat names every strong setup', () => {
     expect(personal.value?.text).toBe('Only MSFT is a strong setup in your portfolio.');
     const prime = CHAT_ANSWER.check('Only MSFT is a prime strong setup.', input, rendered);
     expect(prime.value?.text).toBe('Only MSFT is a prime strong setup.');
+  });
+
+  it('keeps every line of a list, and puts a wrong count right without losing the names under it', () => {
+    const scan = 'STRONG SETUPS (2, every name with that status): MSFT score 80, SWKS score 58\nDONE.';
+    const question = 'Which names are strong setups right now?';
+    // Rows of a list carry no full stop. All but the last were dropped.
+    for (const right of [
+      'The strong setups on the scan are:\n- MSFT with a score of 80\n- SWKS with a score of 58',
+      'Two names are strong setups.\n\nMSFT scores 80\nSWKS scores 58\n\nBoth are on the scan.',
+      '- MSFT 80\n- SWKS 58\n',
+    ]) expect(guardStrongSetupClaims(right, scan, question)).toEqual({ text: right, corrected: false });
+    expect(guardStrongSetupClaims('There is one strong setup:\n- MSFT with a score of 80\n- SWKS with a score of 58', scan, question)).toEqual({
+      text: 'The scan has 2 strong setups: MSFT, SWKS.\n- MSFT with a score of 80\n- SWKS with a score of 58', corrected: true,
+    });
   });
 });
 
