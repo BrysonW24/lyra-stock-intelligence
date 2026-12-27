@@ -41,6 +41,18 @@ describe('the score of a name outside the top eight', () => {
     expect(about(Number.NaN)).not.toContain('60-bar low');
   });
 
+  it('calls the low by one name, days on a daily row and bars on a stored hourly one', () => {
+    const about = (row: Partial<SignalRow>) => buildGrounding({ ...data, signals: [...higher, { ...nvda, distanceFromLow: 5.84, ...row }] }, NOW, undefined, { asked: ['NVDA'] }).split('\n').find((line) => line.startsWith('- NVDA: score'))!;
+    const daily = about({ scoredOn: 'daily', status: 'strong_setup' });
+    expect(daily).toContain('5.8% above its 60-day low');
+    expect(daily).toContain('One to watch because: ');
+    expect(daily).toContain('6% above its 60-day low');
+    expect(daily).not.toContain('60-bar');
+    const hourly = about({ scoredOn: undefined, sample: false, status: 'strong_setup' });
+    expect(hourly).toContain('5.8% above its 60-bar low');
+    expect(hourly).not.toContain('60-day');
+  });
+
   it('reaches Ask for a name the scan covers and the built-in list does not', () => {
     expect(UNIVERSE_TICKERS.some((t) => t.symbol === 'DELL')).toBe(false);
     expect(given('Why does DELL score 44?')).toMatch(/- DELL: score 44/);

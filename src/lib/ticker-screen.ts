@@ -216,7 +216,7 @@ type ScoreInputs = Pick<SignalRow, 'status' | 'macdState' | 'distanceFromLow' | 
 };
 
 /** "60-day" on daily bars; a stored hourly scan counts bars, so it says so (as the figures behind the score do). */
-function lowSpan(signal: ScoreInputs, solo: boolean): string {
+export function lowSpan(signal: Pick<SignalRow, 'scoredOn' | 'sample'>, solo: boolean): string {
   return isStoredRead(signal, solo) ? '60-bar' : '60-day';
 }
 

@@ -21,6 +21,7 @@ import { dataSourceWords } from '@/lib/data-source-words';
 import { isStrongSetup, strongSetups } from '@/lib/strong-setups';
 import { moveDayWords } from '@/lib/home-words';
 import { watchReasons } from '@/lib/watch-reasons';
+import { lowSpan } from '@/lib/ticker-screen';
 import type { CloseSetups } from '@/lib/updates/solo-read';
 import { sessionLabel } from '@/lib/updates/view';
 import { derivePrimeSetups } from '@/lib/prime-setups';
@@ -381,7 +382,7 @@ function askedNameLines(signals: SignalRow[], asked: string[], solo: boolean, he
     ...rows.map((s) => {
       const parts = buildScoreBreakdown(s.scoreBreakdown).filter((part) => part.value !== null);
       const holding = mine.get(s.symbol);
-      const low = Number.isFinite(s.distanceFromLow) ? `. ${s.distanceFromLow.toFixed(1)}% above its 60-bar low (${locationBandWord(s.distanceFromLow).text})` : '';
+      const low = Number.isFinite(s.distanceFromLow) ? `. ${s.distanceFromLow.toFixed(1)}% above its ${lowSpan(s, solo)} low (${locationBandWord(s.distanceFromLow).text})` : '';
       return `${signalLine(s, holding ? `the reader holds it, ${holdingFigures(holding, cardOwnsBook)}, ` : '')}${isKnown(s.score) && parts.length ? `. Points: ${parts.map((part) => `${part.label} ${part.value} of ${part.max}`).join(', ')}` : ''}${low}. ${moveAndReasons(s, solo)}`;
     }),
     "A name with reasons is one to watch: Home's Ones to watch list and its own page show those reasons, so give them when asked why it is there. Lyra does not know why a price moved: give the move, say so, and never say a dated item caused it or did not.",
