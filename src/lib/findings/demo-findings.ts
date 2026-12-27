@@ -232,6 +232,7 @@ const madeUp = (closes: number[]): DailyPriceSeries => ({ currency: 'USD', point
 /** A month of made-up closes for each example, so its row and its chart show the shape a real finding has. Shown only beside the Example mark. */
 export const EXAMPLE_CLOSES: Record<string, DailyPriceSeries> = {
   XORB1: madeUp([18.2, 18.05, 17.8, 17.95, 17.6, 17.42, 17.7, 17.55, 17.9, 18.1, 17.85, 18.02, 18.3, 18.12, 18.44, 18.6, 18.35, 18.72, 18.9, 18.8, 19.6, 19.7, 20.51]),
+  XIMG1: madeUp([6.4, 6.48, 6.55, 6.42, 6.5, 6.61, 6.7, 6.58, 6.66, 6.74, 6.8, 6.71, 6.62, 6.75, 6.83, 6.9, 6.78, 6.86, 6.94, 6.88, 6.97, 6.91, 6.85]),
   XVOX1: madeUp([7.1, 7.02, 6.88, 6.95, 6.7, 6.61, 6.48, 6.52, 6.4, 6.44, 6.35, 6.5, 6.58, 6.49, 6.62, 6.7, 6.66, 6.81, 6.77, 6.9, 7.05, 7.22, 7.13]),
 };
 

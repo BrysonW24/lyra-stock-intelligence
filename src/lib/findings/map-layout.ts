@@ -1,9 +1,9 @@
 /**
- * Where each name sits on the connections map, as explore-graph.html draws it: the most linked name near the
- * middle, the names it links to around it, each with its label underneath. One unit is one pixel, so a label
+ * Where each name sits on the connections map, as explore-graph-v3.html draws it: the most linked name near the
+ * middle, the names it links to around it, each a tag with its name inside. One unit is one pixel, so a name
  * is drawn at the size it is read at.
  *
- * The names sit on a staggered grid as wide as the screen allows (three across at 375). Each label stays inside
+ * The names sit on a staggered grid as wide as the screen allows (three across at 375). Each tag stays inside
  * its own cell, so no two can cover each other however many there are. Where the names do not all fit, the map
  * is one name and the names it links to. The same data always gives the same map.
  */
@@ -11,17 +11,27 @@ import type { GraphEdge, GraphNode } from './graph';
 
 /** The smallest a label is drawn, and the space between its lines. */
 export const LABEL_PX = 12;
-const LINE_PX = 14;
-/** Room for "Earth observation" on one line. */
+export const LINE_PX = 16;
+/** Three names across on a 375 phone. A longer word than this has room for takes a wider cell. */
 const CELL_MIN = 100;
 const MOST_ROWS = 5;
-const GAP = 12;
+/** Between one row of tags and the next, and between two side by side. */
+const GAP = 14;
+const APART = 2;
+/** The drawing's height. A map with few rows opens up towards it, and no row takes more than ROW_MOST. */
+const DRAWN_HIGH = 220;
+const ROW_MOST = 120;
+/** A tag's own space: at each end of its words, and above and below them together. */
+const TAG_END = 8;
+const TAG_LIDS = 6;
 
 export interface PlacedName {
   node: GraphNode;
+  /** The middle of its tag, and the tag's size. */
   x: number;
   y: number;
-  r: number;
+  width: number;
+  height: number;
   /** The whole name, on as many lines as it needs. */
   lines: string[];
 }
@@ -37,12 +47,25 @@ export interface NameMap {
   whole: boolean;
 }
 
-/** A whole name on as many short lines as it needs; a name is never cut. */
-export function wrapLabel(name: string, max = 18): string[] {
+/** What a name's tag says: a company by its ticker, as every list has it, and anything else by its name. */
+export const nameOnMap = (node: GraphNode): string => (node.type === 'company' && node.ref ? node.ref : node.name);
+
+/**
+ * About how wide words are at 12px semibold, erring wide: the map is laid out before a browser can measure them, and
+ * each phone has its own font.
+ */
+function wordsWidth(words: string): number {
+  let width = 0;
+  for (const letter of words) width += /[ijl.,'\s]/.test(letter) ? 3.4 : /[frtI/()-]/.test(letter) ? 4.8 : /[mwMW&]/.test(letter) ? 10.8 : /[A-Z0-9]/.test(letter) ? 8.6 : 7.3;
+  return width;
+}
+
+/** A whole name on as many short lines as it needs; a name is never cut. `size` measures a line: its letters, unless told otherwise. */
+export function wrapLabel(name: string, max = 18, size: (line: string) => number = (line) => line.length): string[] {
   const lines: string[] = [];
   for (const word of name.split(/\s+/).filter(Boolean)) {
     const last = lines[lines.length - 1];
-    if (last !== undefined && `${last} ${word}`.length <= max) lines[lines.length - 1] = `${last} ${word}`;
+    if (last !== undefined && size(`${last} ${word}`) <= max) lines[lines.length - 1] = `${last} ${word}`;
     else lines.push(word);
   }
   return lines.length ? lines : [name];
@@ -58,11 +81,11 @@ export function linkedTo(id: string, nodes: GraphNode[], edges: GraphEdge[]): Gr
   return nodes.filter((node) => ids.has(node.id)).sort(byLinks);
 }
 
-const radiusOf = (node: GraphNode) => Math.min(18, 11 + node.degree * 2);
-
 /** `chosen` leads the map only where the names do not all fit: a map that fits never moves when a name is tapped. */
 export function layoutMap(nodes: GraphNode[], edges: GraphEdge[], chosen: string | null, width: number): NameMap {
-  const most = Math.max(1, Math.floor(width / CELL_MIN));
+  // No word is broken, so the longest one sets how narrow a cell can be.
+  const longest = Math.max(0, ...nodes.flatMap((node) => nameOnMap(node).split(/\s+/).map(wordsWidth)));
+  const most = Math.max(1, Math.floor(width / Math.max(CELL_MIN, longest + TAG_END * 2 + APART)));
   const ranked = [...nodes].sort(byLinks);
   const whole = nodes.length <= most * MOST_ROWS;
   const lead = nodes.find((node) => node.id === chosen) ?? ranked[0];
@@ -89,17 +112,25 @@ export function layoutMap(nodes: GraphNode[], edges: GraphEdge[], chosen: string
 
   const across = Math.min(most, shown.length, Math.ceil(Math.sqrt(shown.length * 1.4)));
   const cellWidth = width / across;
-  const labels = new Map(shown.map((node) => [node.id, wrapLabel(node.name, Math.floor(cellWidth / 6.2))]));
-  const reach = Math.max(...shown.map(radiusOf));
-  const cellHeight = reach * 2 + Math.max(...shown.map((node) => labels.get(node.id)!.length)) * LINE_PX + GAP;
+  const tags = new Map(
+    shown.map((node) => {
+      const lines = wrapLabel(nameOnMap(node), cellWidth - APART - TAG_END * 2, wordsWidth);
+      return [node.id, { lines, width: Math.max(...lines.map(wordsWidth)) + TAG_END * 2, height: lines.length * LINE_PX + TAG_LIDS }];
+    }),
+  );
+  const tallest = Math.max(...[...tags.values()].map((tag) => tag.height));
+  // Rows below the first, with the half a cell its lower columns take.
+  const below = Math.ceil(shown.length / across) - 1 + (across > 1 ? 0.5 : 0);
+  // At least 44px, since a name's cell is what a finger has to hit.
+  const cellHeight = Math.max(44, tallest + GAP, below ? Math.min(ROW_MOST, (DRAWN_HIGH - tallest - 4) / below) : 0);
 
   // Every other column sits half a cell lower, as the drawing's middle one does.
   const free = Array.from({ length: Math.ceil(shown.length / across) * across }, (_, index) => {
     const column = index % across;
-    return { x: (column + 0.5) * cellWidth, y: Math.floor(index / across) * cellHeight + (column % 2 ? cellHeight / 2 : 0) + reach + 2 };
+    return { x: (column + 0.5) * cellWidth, y: Math.floor(index / across) * cellHeight + (column % 2 ? cellHeight / 2 : 0) };
   });
   const middle = { x: width / 2, y: free.reduce((sum, cell) => sum + cell.y, 0) / free.length };
-  // Up and down counts for more, so links run beside a label where they can and not through it.
+  // Up and down counts for more, so links run beside a tag where they can and not behind it.
   const apart = (a: { x: number; y: number }, b: { x: number; y: number }) => (a.x - b.x) ** 2 + ((a.y - b.y) * 1.6) ** 2;
 
   const names: PlacedName[] = [];
@@ -110,12 +141,12 @@ export function layoutMap(nodes: GraphNode[], edges: GraphEdge[], chosen: string
       !names.length ? apart(cell, middle) : near.length ? near.reduce((sum, name) => sum + apart(cell, name), 0) : -Math.min(...names.map((name) => apart(cell, name)));
     const best = free.reduce((least, cell, index) => (cost(cell) < cost(free[least]) - 0.001 ? index : least), 0);
     const [cell] = free.splice(best, 1);
-    names.push({ node, x: cell.x, y: cell.y, r: radiusOf(node), lines: labels.get(node.id)! });
+    names.push({ node, x: cell.x, y: cell.y, ...tags.get(node.id)! });
   }
 
-  // The drawing starts at the first name and ends under the last label.
-  const top = Math.min(...names.map((name) => name.y)) - reach - 2;
+  // The drawing starts at the first tag and ends at the last, with room for the ring round a chosen one.
+  const top = Math.min(...names.map((name) => name.y - name.height / 2)) - 2;
   for (const name of names) name.y -= top;
-  const height = Math.max(...names.map((name) => name.y + name.r + name.lines.length * LINE_PX + 6));
+  const height = Math.max(...names.map((name) => name.y + name.height / 2)) + 2;
   return { names, edges: drawn, width, height, cell: { width: cellWidth, height: cellHeight }, whole };
 }

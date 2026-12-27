@@ -5,7 +5,6 @@ import { Notice, SourceLine } from '@/components/ScreenKit';
 import { oneScale, percentFromStart } from '@/components/ScreenKitCharts';
 import { Beside, useBeside, useCursorBeside } from '@/components/radar/Beside';
 import { LineRoom, LinedList } from '@/components/radar/LinedList';
-import { lastCloseFigure } from '@/components/radar/OpenedPrice';
 import { useRowCloses, type RowPrice } from '@/components/radar/useRowCloses';
 import { useScanLines } from '@/components/radar/useScanLines';
 import { rowMove } from '@/components/radar/words';
@@ -22,6 +21,7 @@ import { priceText, type TickerPageMode } from '@/lib/ticker-screen';
 import type { ScanLines } from '@/lib/watch-lines';
 import type { EWTheme } from '@/lib/emerging-winner/types';
 import type { SignalRow } from '@/types/scanner';
+import { examplePrice } from './example-price';
 import { FindingCard } from './FindingCard';
 import { InvestigationDrawerStack } from './InvestigationDrawerStack';
 import { NewestFinding } from './NewestFinding';
@@ -67,14 +67,6 @@ function deriveTitle(finding: Finding | null, item: DrawerStackItem): string {
 }
 
 const NO_SIGNALS: SignalRow[] = [];
-
-/** An example's price is its newest made-up close, with no day: it belongs to none. */
-function examplePrice(symbol: string): RowPrice | undefined {
-  const figure = EXAMPLE_CLOSES[symbol] ? lastCloseFigure(EXAMPLE_CLOSES[symbol]!) : null;
-  if (!figure) return undefined;
-  const move = figure.lines[0];
-  return { value: figure.value, sub: move?.figure, tone: move?.tone === 'up' || move?.tone === 'down' ? move.tone : 'flat' };
-}
 
 export function FindingsFeed({ findings, book, statusesUnavailable = false, signals = NO_SIGNALS, themes = {}, mode = 'supabase', lines }: {
   findings?: Finding[];
