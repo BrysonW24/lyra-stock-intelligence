@@ -23,7 +23,7 @@ import {
   type StoredBriefing,
 } from '@/lib/updates/store';
 import type { SessionFacts } from '@/lib/updates/facts';
-import { loadFactsCopy, loadSavedReadFor, saveFactsCopy, savedFacts } from '@/lib/updates/saved-facts';
+import { loadFactsCopy, loadReadCopy, loadSavedReadFor, saveFactsCopy, savedFacts } from '@/lib/updates/saved-facts';
 import { saveReadCopy } from '@/lib/updates/saved-read';
 
 export const dynamic = 'force-dynamic';
@@ -153,14 +153,29 @@ async function heldInStore(session: string, factsHash: string): Promise<Held> {
   const facts = (await loadFacts(session)) ?? (await savedFacts(session));
   const final = await loadFinalFacts(session);
   const rewrite = final && final.hash === factsHash && !(await loadRefreshed(session)) ? final : null;
-  return { facts, rewrite, existing: await loadRead(session), away: false };
+  return { facts, rewrite, existing: (await loadRead(session)) ?? (await publishedWhileAway(session, facts)), away: false };
+}
+
+/**
+ * A read published while the store was away is only in the database until the facts route puts it back. It counts as
+ * long as the facts it quotes are still held: without them it cannot be put back, and the session is still owed its read.
+ * A database that cannot say does not hold up a publish the store can vouch for.
+ */
+async function publishedWhileAway(session: string, facts: SessionFacts | null): Promise<PublishedRead | null> {
+  const read = await loadSavedReadFor(session);
+  if (!read) return null;
+  const quoted = facts?.hash === read.factsHash ? facts : await savedFacts(session);
+  return quoted?.hash === read.factsHash ? read : null;
 }
 
 /** Null when the database cannot vouch for the session's facts either. */
 async function heldInDatabase(session: string): Promise<Held | null> {
   const facts = await loadFactsCopy(session);
   if (!facts || facts === 'unreadable') return null;
-  return { facts, rewrite: null, existing: await loadSavedReadFor(session), away: true };
+  const existing = await loadReadCopy(session);
+  // Not known is not "none": this publish could write over a read that readers already have.
+  if (existing === 'unreadable') return null;
+  return { facts, rewrite: null, existing, away: true };
 }
 
 async function publishRead(parsed: z.infer<typeof MarketRead>) {
