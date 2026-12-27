@@ -164,11 +164,23 @@ describe('the names', () => {
     expect(within(list).getAllByRole('button')).toHaveLength(8);
   });
 
-  it('one name with no prices says so by name, as its tile does', async () => {
+  it('one name without a quote still identifies the chart that did not load', async () => {
     closes.mockResolvedValue({ GONE: null });
     render(<NameFallPage symbol="GONE" now={{ price: null, move: null }} currency="USD" account onBack={vi.fn()} />);
-    expect(await screen.findByText('No past prices were read for GONE.')).toBeTruthy();
+    expect(await screen.findByText("Lyra could not load the chart of GONE's fall from its peak.")).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+  });
+
+  it('limits a failed read to the peak chart, keeps the quote and retries the chart', async () => {
+    closes.mockResolvedValueOnce({ NWR: null });
+    render(<NameFallPage symbol="NWR" now={{ price: 'US$100.00', move: null }} currency="USD" account onBack={vi.fn()} />);
+    const card = within(screen.getByRole('region', { name: 'NWR below its own peak' }));
+    expect(await card.findByText("Lyra could not load the chart of NWR's fall from its peak.")).toBeTruthy();
+    expect(screen.getByText('US$100.00')).toBeTruthy();
+    expect(card.queryByRole('img')).toBeNull();
+    fireEvent.click(card.getByRole('button', { name: 'Try again' }));
+    expect(await card.findByRole('img')).toBeTruthy();
+    expect(card.queryByRole('alert')).toBeNull();
   });
 
   it("one name opened: the heading's price keeps its own source and day beside the fall's, and is not said twice when they match", async () => {
@@ -198,7 +210,7 @@ describe('the names', () => {
     const { rerender } = render(page());
     expect(screen.getByText(/^Share prices: EODHD, Mon 16 Nov's close/)).toBeTruthy();
     answer(null);
-    expect(await screen.findByText('No past prices were read for NWR.')).toBeTruthy();
+    expect(await screen.findByText("Lyra could not load the chart of NWR's fall from its peak.")).toBeTruthy();
     expect(screen.getByText(/^Share prices: EODHD, Mon 16 Nov's close/)).toBeTruthy();
     // No price in the heading, or a made-up one: there is nothing to credit.
     rerender(page({ price: null }));

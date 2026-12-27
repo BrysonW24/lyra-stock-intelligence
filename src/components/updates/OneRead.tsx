@@ -106,6 +106,7 @@ export function WorthALook({ view, quote, closes, label }: WorthALookProps) {
       {label ? <li className="pb-[6px]">{label}</li> : null}
       {pick ? (
         <TickerRow
+          companyBelow={Boolean(quote)}
           symbol={pick.symbol}
           company={[pick.company, pick.group].filter(Boolean).join(' · ')}
           value={quote?.price}
