@@ -15,7 +15,7 @@ export async function generateMetadata({ params }: { params: Promise<{ link: str
   return { title: linkPage(link)?.link.node.name ?? 'Supply chain link' };
 }
 
-/** explore-supply-chain.html, second frame: one link of a chain, opened from its row. */
+/** explore-supply-chain-v3.html, third frame: one link of a chain, opened from its bar. */
 export default async function SupplyChainLinkPage({ params }: { params: Promise<{ link: string }> }) {
   const { link } = await params;
   if (!linkPage(link)) notFound();
