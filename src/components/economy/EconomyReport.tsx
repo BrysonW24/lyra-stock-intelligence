@@ -8,6 +8,7 @@ import { DetailDrawer } from '@/components/DetailDrawer';
 import { Action, GroupLabel, HeadlineFigure, IconTile, ListCard, Notice, PlainRow, SourceLine, kitLabelClass } from '@/components/ScreenKit';
 import { OpeningRow, PageHeader } from '@/components/ScreenKitForms';
 import { Sentences } from '@/components/Sentences';
+import { openedHere } from '@/components/TapLine';
 import { economySeriesById } from '@/lib/economy/series';
 import { CHART_PACK_EDITION, CHART_PACK_PDF } from '@/lib/economy/chart-pack-map';
 import { openLauncher, type CardAsk } from '@/lib/launcher-events';
@@ -524,6 +525,7 @@ export function EconomyReport({ read, today }: { read: EconomyRead; today?: stri
   const open = useCallback<OpenFigure>((id, event) => {
     if (!inPanel() || !plainClick(event)) return;
     event.preventDefault();
+    openedHere();
     setOpened(id);
     // A related figure takes this panel over: start at its top, on Close, as a panel that has just opened does.
     const panel = event.currentTarget.closest('[role="dialog"]');

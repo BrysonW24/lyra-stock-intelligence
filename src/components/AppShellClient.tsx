@@ -7,6 +7,8 @@ import { ACCOUNT_BARS_NOTE } from '@/lib/format';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { AskTab } from '@/components/AskTab';
+import { exploreIsLit, isOnPage, PhoneBar } from '@/components/PhoneBar';
+import { barIsUp, leaveBar, type PhoneBarContents } from '@/components/between-pages';
 import { ASK_PATH, rememberPage } from '@/components/chat/ask-from';
 import { DualLauncher } from '@/components/DualLauncher';
 import { RatingPrompt } from '@/components/RatingPrompt';
@@ -22,7 +24,7 @@ import {
   X,
   TrendingUp,
 } from 'lucide-react';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { DashboardData } from '@/types/scanner';
 import { LegalLinks } from '@/components/LegalLinks';
 import { useRelativeTime } from '@/lib/use-relative-time';
@@ -68,14 +70,6 @@ const NAV_BY_HREF = new Map(NAV_ITEMS.map((item) => [item.href, item]));
  */
 const MAIN_TOP_ROOM = 'scroll-mt-[calc(65px+env(safe-area-inset-top))]';
 
-/**
- * One item of the phone's bottom bar. Six share the bar evenly, which at 320 leaves each 52px: less than "Portfolio"
- * in bold, so it touched "Watchlist". Below 366 each takes the room its own label needs and they share what is left.
- * The room kept is the label's in bold (the `after` copy, which draws nothing), so no item moves when another is chosen.
- */
-const BAR_ITEM = 'flex min-h-11 min-w-11 flex-1 max-[365px]:flex-auto flex-col items-center justify-center gap-[2px] py-[7px] text-[12px]';
-const BAR_LABEL = "whitespace-nowrap leading-[17px] tracking-tight max-[365px]:flex max-[365px]:flex-col max-[365px]:items-center max-[365px]:after:invisible max-[365px]:after:block max-[365px]:after:h-0 max-[365px]:after:overflow-hidden max-[365px]:after:font-semibold max-[365px]:after:content-[attr(data-bar-label)]";
-
 // The bottom bar / rail defaults, and how far the user may customise it. Home stays optional now -
 // the user owns the bar - but we keep at least one primary so the bar is never empty, and cap the
 // count so it stays scannable next to the permanent Explore control.
@@ -104,11 +98,14 @@ function rampColor(index: number): string {
   return LYRA_RAMP[pos < LYRA_RAMP.length ? pos : period - pos];
 }
 
+/** All the frame says about the page's data. It is sent to the browser with every page, so the scan's rows are not in it. */
+export type ShellData = Pick<DashboardData, 'generatedFrom' | 'latestRun' | 'unavailable'>;
+
 export interface AppShellProps {
   showBriefingInExplore?: boolean;
   /** Feedback becomes a GitHub issue here, so Explore has "Your feedback" beside Send feedback. */
   showYourFeedback?: boolean;
-  data: DashboardData;
+  data: ShellData;
   children: ReactNode;
   /**
    * Which shell to draw. Pages do not pass this - the server `AppShell` wrapper reads the
@@ -145,8 +142,7 @@ export function AppShellClient({ data, children, viewMode = DEFAULT_VIEW_MODE, s
   }, []);
   const isSimple = viewMode === 'simple';
   const soloMode = !isSupabaseConfigured();
-  // Boundary-aware: /paper-bot must not also light up /paper (startsWith without the '/' boundary).
-  const isActive = (href: string) => (href === '/' ? pathname === '/' : pathname === href || pathname.startsWith(href + '/'));
+  const isActive = (href: string) => isOnPage(pathname, href);
   const navScrollRef = useRef<HTMLDivElement>(null);
 
   // Explore drawer: the ~30 non-daily surfaces live here, grouped by job. Close on navigation and on
@@ -224,7 +220,12 @@ export function AppShellClient({ data, children, viewMode = DEFAULT_VIEW_MODE, s
   // (walk 20 Dec: Explore was lit on every /account page).
   const onMenuPage = menuItems.some((item) => isActive(item.href));
   const exploreActive = onMenuPage && !primaryItems.some((item) => isActive(item.href));
-  const phoneExploreActive = onMenuPage && !phoneItems.some((item) => isActive(item.href));
+  const bar: PhoneBarContents = { items: phoneItems.map(({ href, short: name, icon }) => ({ href, short: name, icon })), exploreName, explorePages: menuItems.map((item) => item.href), daily };
+  // Before paint, so there is never a frame with two bars or with none.
+  useLayoutEffect(() => (signedOut ? undefined : barIsUp()), [signedOut]);
+  useEffect(() => {
+    if (!signedOut) leaveBar(bar);
+  });
   useEffect(() => {
     closeExplore();
   }, [pathname]);
@@ -403,7 +404,7 @@ export function AppShellClient({ data, children, viewMode = DEFAULT_VIEW_MODE, s
                   </Link>
                 ))}
                 <AskTab place="menu" pathname={pathname} pageFigures={pageFigures} />
-                <button type="button" aria-haspopup="dialog" aria-expanded={exploreOpen} data-tour="explore" data-count="explore-open" onClick={() => setExploreOpen(true)} className={desktopTab(phoneExploreActive)}>
+                <button type="button" aria-haspopup="dialog" aria-expanded={exploreOpen} data-tour="explore" data-count="explore-open" onClick={() => setExploreOpen(true)} className={desktopTab(exploreIsLit(bar, pathname))}>
                   Explore
                 </button>
               </nav>
@@ -583,46 +584,7 @@ export function AppShellClient({ data, children, viewMode = DEFAULT_VIEW_MODE, s
         </footer>
       </div>
 
-      <nav
-        className={`glass-chrome fixed bottom-0 left-0 right-0 z-30 border-t border-line ${daily ? 'lg:hidden' : 'xl:hidden'}`}
-        style={{
-          paddingBottom: 'max(env(safe-area-inset-bottom), 14px)',
-          paddingLeft: 'env(safe-area-inset-left)',
-          paddingRight: 'env(safe-area-inset-right)',
-        }}
-        aria-label="Primary"
-      >
-        <div ref={navScrollRef} className="flex items-stretch px-[2px] pt-[6px]">
-          {phoneItems.map((item) => (
-            <Link
-              href={item.href}
-              key={item.href}
-              aria-current={isActive(item.href) ? 'page' : undefined}
-              className={`${BAR_ITEM} transition ${
-                isActive(item.href) ? 'font-semibold text-blue-info' : 'text-ink-3 active:bg-panel'
-              }`}
-            >
-              <item.icon size={18} strokeWidth={1.75} />
-              <span data-bar-label={item.short} className={BAR_LABEL}>{item.short}</span>
-            </Link>
-          ))}
-          <AskTab place="bar" pathname={pathname} pageFigures={pageFigures} look={`${BAR_ITEM} transition active:bg-panel`} word={BAR_LABEL} />
-          <button
-            type="button"
-            data-tour="explore"
-            data-count="explore-open"
-            onClick={() => setExploreOpen(true)}
-            aria-haspopup="dialog"
-            aria-expanded={exploreOpen}
-            className={`${BAR_ITEM} transition ${
-              phoneExploreActive ? 'font-semibold text-blue-info' : 'text-ink-3 active:bg-panel'
-            }`}
-          >
-            <LayoutGrid size={18} strokeWidth={1.75} />
-            <span data-bar-label={exploreName} className={BAR_LABEL}>{exploreName}</span>
-          </button>
-        </div>
-      </nav>
+      <PhoneBar bar={bar} pathname={pathname} pageFigures={pageFigures} scrollRef={navScrollRef} exploreOpen={exploreOpen} onExplore={() => setExploreOpen(true)} />
 
       {/* Explore drawer - every surface behind the daily-drivers, grouped by the job it does. Opens
           from the rail/bottom-bar Explore control; closes on backdrop, X, Escape, or navigation. */}
