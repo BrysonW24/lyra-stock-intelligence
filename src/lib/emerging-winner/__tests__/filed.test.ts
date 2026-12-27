@@ -39,15 +39,17 @@ describe('what an opened name does, with what is on file', () => {
 describe('the industry a code falls in', () => {
   it('is the narrow group before the wide one that also holds the code', () => {
     const cases: [number, string][] = [
-      [3674, 'Semiconductors'], [3672, 'Electronics'], [7372, 'Software'], [7389, 'Business services'], [2836, 'Medicines'], [2844, 'Chemicals'], [3845, 'Medical devices'],
+      [3674, 'Semiconductors'], [3672, 'Electronics'], [7372, 'Software'], [7389, 'Business services'], [2836, 'Medicines'], [2821, 'Chemicals'], [3845, 'Medical devices'],
       [3826, 'Instruments'], [3812, 'Aerospace and defence'], [3728, 'Aerospace and defence'], [3711, 'Vehicles'], [3569, 'Machinery'], [1311, 'Oil and gas'], [1221, 'Mining'],
-      [4911, 'Power and water'], [6022, 'Banks'], [6798, 'Property'],
+      [4911, 'Utilities'], [4923, 'Utilities'], [4953, 'Utilities'], [6022, 'Banks'], [6798, 'Property'], [8731, 'Research'], [8742, 'Business services'],
+      [4833, 'Media'], [4899, 'Telecoms'], [2911, 'Oil and gas'], [2950, 'Materials'], [3312, 'Materials'],
     ];
     expect(cases.map(([code]) => [code, kindBySlug(kindOfCode(code))?.label])).toEqual(cases);
   });
 
-  it('is none for a shell, for a code in no group, and for no code', () => {
-    expect([6770, 9995, 0, null, undefined].map(kindOfCode)).toEqual([null, null, null, null, null]);
+  it('is none for a shell, for no code, and for a code no group is true of', () => {
+    // Rubber shoes, mobile homes, cosmetics, hand tools, watches and fishing: each sits inside a stretch whose word is wrong for it.
+    expect([6770, 9995, 0, null, undefined, 3021, 2451, 2844, 3420, 3873, 900].map((code) => kindOfCode(code))).toEqual(Array(11).fill(null));
   });
 
   it('has its own icon and says which it is to a screen reader', () => {
@@ -55,7 +57,7 @@ describe('the industry a code falls in', () => {
     expect(kindMark(null)).toBeUndefined();
     const all = Array.from({ length: 10_000 }, (_, code) => kindOfCode(code)).filter((slug) => slug !== null);
     const icons = new Map(all.map((slug) => [slug, kindMark(slug)!.icon]));
-    expect(icons.size).toBe(29);
-    expect(new Set(icons.values()).size).toBe(29);
+    expect(icons.size).toBe(30);
+    expect(new Set(icons.values()).size).toBe(30);
   });
 });

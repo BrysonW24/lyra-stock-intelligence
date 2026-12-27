@@ -19,7 +19,7 @@ export interface EWListRow {
    * otherwise the model's type, when it has one.
    */
   line: string | null;
-  /** What the chips go by: the scan's group, then the industry the SEC has it filed under, then the model's type. */
+  /** What the chips go by: the industry the SEC has it filed under, as its mark says, then the scan's group, then the model's type. */
   group: string | null;
   /** The area that did most for a ranked name: "Cash to last: medium". */
   driver: string | null;
@@ -75,7 +75,7 @@ export function rowOf(d: EmergingWinnerResult, name?: string, group?: string, th
     symbol: d.symbol,
     surfaced: d.surfaced,
     line: nameLine(d.archetype, name ?? (company && companyLine(company, type))) ?? null,
-    group: group ?? kindBySlug(kind)?.label ?? type,
+    group: kindBySlug(kind)?.label ?? group ?? type,
     driver: d.surfaced ? topDriver(d) : null,
     gate: d.surfaced ? null : (firstFailedGate(d)?.label ?? null),
     theme: themed?.theme ?? null,

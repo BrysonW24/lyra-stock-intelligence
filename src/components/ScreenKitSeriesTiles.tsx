@@ -75,7 +75,7 @@ export function SeriesTiles({ tiles, label }: { tiles: SeriesTile[]; label: stri
           const inside: ReactNode = (
             <>
               <span className={`flex min-w-0 gap-x-[8px] text-small ${Icon ? 'min-h-[40px] items-start' : 'flex-wrap items-baseline'}`}>
-                {Icon ? <Icon aria-hidden size={ICON.small} strokeWidth={ICON.stroke} className="mt-[2px] shrink-0 text-ink-2 max-[359px]:hidden" /> : null}
+                {Icon ? <Icon aria-hidden size={ICON.small} strokeWidth={ICON.stroke} className="mt-[2px] shrink-0 text-ink-3 max-[359px]:hidden" /> : null}
                 <span className="min-w-0 break-words text-sub font-semibold text-ink">{name}</span>
                 {since ? <span data-tile-since className={`tabular-nums ${TONE[sinceTone]}`}>{since}</span> : null}
               </span>

@@ -60,8 +60,8 @@ describe('the list of a run', () => {
     expect(list.rows.map(({ line, group, kind }) => [line, group, kind])).toEqual([
       ['Northwind Robotics Corp', 'Semiconductors', 'semiconductors'],
       ['AlphaTide Holdings, Inc. · Robotics Platform', 'Software', 'software'],
-      ['Known Co · AI infrastructure', 'AI infrastructure', 'medicines'],
-      ['Themed Grid', 'Power and water', 'utilities'],
+      ['Known Co · AI infrastructure', 'Medicines', 'medicines'],
+      ['Themed Grid', 'Utilities', 'utilities'],
       ['D-Odd Ltd', null, null], [null, null, null], ['Robotics Platform', 'Robotics Platform', null],
     ]);
   });
