@@ -52,13 +52,12 @@ const APPEARANCE: State[] = [
   {
     name: '71-appearance-short-menu', path: '/account/appearance', user: ALERTS,
     open: async (page) => {
-      const box = page.getByRole('checkbox', { name: /^Short menu/ });
-      await started(box);
-      // The box itself is drawn by the row, so the row's words take the tap, as a finger would.
-      await page.getByText('Short menu', { exact: true }).click();
-      await expect(box).toBeChecked();
+      const menu = page.getByRole('switch', { name: 'Short menu', exact: true });
+      await started(menu);
+      await menu.click();
+      await expect(menu).toBeChecked();
       // It cannot be pressed again until the page has come back with the shorter bar.
-      await expect(box).toBeEnabled();
+      await expect(menu).toBeEnabled();
     },
   },
   {
