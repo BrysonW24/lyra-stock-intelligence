@@ -91,7 +91,8 @@ Fewer words first; then these pieces (`src/components/ScreenKit.tsx`), from an a
   what Lyra holds; the button names a place or a set-up task, never what to do with a holding.
 - `SampleTag` and `PageHeader sample` (ask-next-steps-v3.html, look-around-v3.html): amber "Sample" beside a
   page's title, on every page that shows the sample and not the reader's own. One a page. A single figure
-  or card that is a sample keeps `DataMark`.
+  or card that is a sample keeps `DataMark`. `PageHeader tag` puts one other caution word there: "Example" on
+  a form that opens on example figures, until one is changed (practice-simulation-b-v3.html).
 - `ActionCard` (`ScreenKitCards.tsx`, same render): a card in Ask that offers one thing: what it is, one line
   saying what will happen, the main button, "Not now" under it. `name`, `children` and `foot` hold a ticker
   row, typed figures and "You confirm", so a trade, a holding and a price alert are one card, not three.
@@ -335,7 +336,7 @@ violet, Practice amber, Learn teal. A tile's colour is its group, never a status
   against the right edge. `LineChart` stays the bare single line.
 - `MoveBars`: up and down bars from one line ("What moved your portfolio today", "Biggest moves"),
   green right and red left, the figure at the row's end. The name has 84px: pass the symbol. The caller orders the rows and formats
-  each figure.
+  each figure. `whole` wraps a name and never cuts it, for one that holds a figure ("Bear -12.5%").
 - `ColumnsChart` (`src/components/ScreenKitColumns.tsx`, goal-teach-b-v3.html, the founder's yes, 25 Dec 2026): upright
   columns on one scale, for something that builds year by year, a spread of years, or a few names against a limit. A
   gain stands on nought and a fall hangs from it; `over` stands a second part on the first. A figure over a column for
@@ -388,7 +389,9 @@ violet, Practice amber, Learn teal. A tile's colour is its group, never a status
   most) has it in the margin at its line; without one, the rows under the chart name it. `alerts` shades the prices
   an alert covers, so the reader sees the line enter it: say "You hear when the line enters a shaded part" above the
   chart. `event` marks the one day a page is about, a dot on the first close on or after it with the true day beside it
-  (explore-findings-v3.html): leave it out for a day outside the span shown, and say the day in `label`. `LineChart` stays the small line with one level.
+  (explore-findings-v3.html): leave it out for a day outside the span shown, and say the day in `label`.
+  `buys` marks each purchase on the line with the kit's buy shape (practice-calculators-b-v3.html,
+  dollar-cost averaging): name the shape in a key under the chart. `LineChart` stays the small line with one level.
   `CompareTable tight`: columns no wider than their figures, so four time spans show at once at 320.
   `CompareTable tinted`: a green or red cell with the figure in ink, for New or lasting. Only for a price that rose
   or fell, and every figure keeps its sign: the tint says which way, never how far, and never buy or sell.
@@ -415,7 +418,16 @@ violet, Practice amber, Learn teal. A tile's colour is its group, never a status
   that would sit closer than 44px. The open words are held to the room the plot has on that side,
   so a long line wraps inside the card at 320 wide. `HoldingTiles`: a small chart a holding, two
   across, its line in the colour that holding keeps everywhere (`Spark slot`; without one, green or red by its own direction), with its return,
-  price and today's move; a symbol given twice gets two tiles. `DatesLine`: dates along one line, a
+  price and today's move; a symbol given twice gets two tiles. `SeriesTiles` (`ScreenKitSeriesTiles.tsx`)
+  is the same tile for a thing with no logo, in two shapes. A price, as explore-commodities-v3.html draws
+  gold and crude oil: the name with the change over the line beside it, the line, then the price with the
+  newest move; the price lines share one scale, named once. A figure that is not a price, as
+  explore-economy-v3.html draws the cash rate: the name, the `figure`, a grey line (`plain`, also on
+  `Spark`) on its own scale, then a few quiet words; one that was not read has no line and is not a link.
+  `picked` marks the tile whose chart shows beside the list, as a link or as a button: blue from 1280, and
+  `aria-current` for a screen reader, so the page passes it only where the chart really is beside the list.
+  `onOpen` makes the tile a button that opens its chart in place. Build no second tile.
+  `DatesLine`: dates along one line, a
   dot each in its holding's colour, months under it; it shows WHEN only, so `ChartKeys` under it
   says which, what day and how much; two dates on one spot stack, the later one a dot up. A dot can be
   `positive`, `negative` or `rest` instead, for what rose or fell since its date or has no price. With `none` the
@@ -518,9 +530,19 @@ violet, Practice amber, Learn teal. A tile's colour is its group, never a status
 - `TradeBar` (`src/components/ScreenKitTracks.tsx`, practice-track-record-did-it-pay-v3.html, the founder's yes, 25 Dec
   2026): one finished or running trade on an 8px track, red from the stop to the price paid, green on to the target, an
   ink line at the price now or the sale. It stands with only a stop or only a target. Before the buy, use `PlanLine`.
+- A rule as a band (27 Dec, practice-strategy-lab-b-v3.html): `BandBar` (`src/components/ScreenKitPlan.tsx`) draws
+  what a rule allows as a band on its scale, with an ink mark where each name sits and what sits in it over the
+  right end ("ADBE 41", "6 names", "No names"). One `RangeKey` under several says what a mark is. The scale is
+  wide enough for every name, so no mark is moved to fit (`src/components/strategy/rule-bands.ts`). A rule that
+  is only a direction keeps its words and gains a small line; a count for each of several things is a bar as
+  long as its share of the largest, and the row it sits in opens that thing.
 - `ProgressTrack` (same file): how far along something is, blue on an 8px track with a 2px tick at each day that
   matters. It has no words, so print "Day 2 of 60" beside it, and one `TrackKey` ("Days 5, 20") under the last bar.
   `tone="accent"` in a Practice card. A score takes `ScoreMeter`.
+- `ClockBar` (`src/components/ScreenKitDay.tsx`, account-schedule-v3.html): one day from midnight to midnight on an 8px
+  track, the quiet hours in grey and a 2px ink mark at each time something is sent. `ClockHours` is the line of hours under
+  it and `QuietDot` starts the words that name the grey part. The bar is silent, so the page says the times. Account,
+  Message times and Notifications.
 - `TapLine` (`src/components/TapLine.tsx`): the line between pages. 3px, `blue-info`, whole width along the top. It waits
   a tenth of a second, pulses twice as the grey outlines do, and is still under reduced motion. Never a bar that fills: a
   blue bar that fills is `ProgressTrack`, and nothing is measured here.

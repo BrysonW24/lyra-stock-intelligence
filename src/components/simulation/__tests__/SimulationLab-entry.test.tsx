@@ -45,7 +45,7 @@ describe('a new ticker', () => {
     typeTicker('ZZZZ');
     expect(entry()).toBe('');
     expect(screen.getByRole('button', { name: 'Change Entry price' })).toBeTruthy();
-    expect(screen.queryByText('If it hits the target')).toBeNull();
+    expect(screen.queryByText('Reward to risk')).toBeNull();
   });
 
   it('takes a close only in the currency of the amounts here', () => {
@@ -85,20 +85,20 @@ describe('what a signed-in reader opens on', () => {
     expect(box('Entry price')).toBe('');
     expect(screen.getByText('AMD is priced in US dollars.').nextElementSibling?.textContent).toBe(`Enter its price in ${sign}.`);
     expect(screen.queryByText('Then the results show.')).toBeNull();
-    for (const result of ['If it hits the target', 'If it hits the stop', 'Three outcomes', 'Position size', 'Win rate needed']) {
+    for (const result of ['Reward to risk', 'Three outcomes', 'Position size', 'Win rate needed to break even']) {
       expect(screen.queryByText(result), result).toBeNull();
     }
     expect(page.textContent).not.toContain('512.84');
     // Their own price, and it works out in their currency.
     fireEvent.change(screen.getByLabelText('Entry price'), { target: { value: '780' } });
     expect(screen.queryByText(/is priced in/)).toBeNull();
-    expect(screen.getByText('If it hits the target').parentElement?.textContent).toContain(`+${sign}244`); // $280 less $16.40 to buy and sell and $20 of currency cost
+    expect(document.querySelector('[data-plan-side="gain"]')?.textContent).toBe(`+${sign}244`); // $280 less $16.40 to buy and sell and $20 of currency cost
   });
 
   it('USD: AMD at its close, as before', () => {
     open('USD');
     expect(box('Entry price')).toBe('512.84');
-    expect(screen.getByText('If it hits the target')).toBeTruthy();
+    expect(screen.getByText('Reward to risk')).toBeTruthy();
     expect(screen.queryByText(/is priced in/)).toBeNull();
   });
 
@@ -118,7 +118,7 @@ describe('what a signed-in reader opens on', () => {
     // Scanned, so its close; then one Lyra only has a quote for.
     open('AUD', [nvda, holding('BHP.AX', 'AUD', 44)]);
     expect([box('Ticker'), box('Entry price')]).toEqual(['BHP.AX', '45.1']);
-    expect(screen.getByText('If it hits the target')).toBeTruthy();
+    expect(screen.getByText('Reward to risk')).toBeTruthy();
     open('NZD', [nvda, holding('AIR.NZ', 'NZD', 0.61)]);
     expect([box('Ticker'), box('Entry price')]).toEqual(['AIR.NZ', '0.61']);
     open('USD', [holding('BHP.AX', 'AUD', 44), nvda]);
@@ -149,20 +149,24 @@ describe('what a signed-in reader opens on', () => {
 });
 
 describe('SimulationLab position weight', () => {
-  it('names the weight as a share of cash and warns when the trade is bigger than the cash', () => {
+  it('names the weight as a share of cash, and holds the size back when the trade is bigger than the cash', () => {
     render(<SimulationLab portfolio={[]} signals={[{ symbol: 'AMD', close: 100 }] as never} />);
-    expect(screen.getByText('Position weight (share of your cash)')).toBeTruthy();
-    expect(screen.queryByRole('alert')).toBeNull();
     // default cash 5,000 and trade 2,000: 40.0%
-    fireEvent.change(screen.getByLabelText('Trade amount'), { target: { value: '6000' } });
-    fireEvent.blur(screen.getByLabelText('Trade amount'));
-    // A caution, as drawn, not an alert.
-    expect(screen.getByText('Larger than your cash').closest('[role]')?.getAttribute('role')).toBe('status');
-    expect(screen.getByText('60 shares · 120.0% of cash')).toBeTruthy();
-    // Just over the cash still reads as over it: "100% of cash" is never said beside the notice.
-    fireEvent.change(screen.getByLabelText('Trade amount'), { target: { value: '5020' } });
-    fireEvent.blur(screen.getByLabelText('Trade amount'));
-    expect(screen.getByText('Larger than your cash')).toBeTruthy();
-    expect(screen.getByText('50.2 shares · 100.4% of cash')).toBeTruthy();
+    expect(screen.getByText('Position weight (share of your cash)').nextElementSibling?.textContent).toBe('40.0%');
+    expect(screen.getByText('20 shares · 40% of cash')).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+    const amount = (value: string) => {
+      fireEvent.change(screen.getByLabelText('Trade amount'), { target: { value } });
+      fireEvent.blur(screen.getByLabelText('Trade amount'));
+    };
+    // A caution, as drawn, not an alert. Just over the cash is over it too, and no "100% of cash" is said beside it.
+    for (const over of ['6000', '5020']) {
+      amount(over);
+      expect(screen.getByText('Larger than your cash').closest('[role]')?.getAttribute('role')).toBe('status');
+      expect(screen.queryByText(/of cash/)).toBeNull();
+    }
+    amount('5000');
+    expect(screen.queryByText('Larger than your cash')).toBeNull();
+    expect(screen.getByText('50 shares · 100% of cash')).toBeTruthy();
   });
 });

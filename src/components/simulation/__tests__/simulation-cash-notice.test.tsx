@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 /**
- * "Larger than your cash", as drawn: a caution with one line. Cash is one of the four boxes on top, so the
- * reader is never sent behind More to fix it. When the plan cannot be worked out because the price or the
- * amount (both behind More) is missing, the empty card opens More at that box.
+ * "Larger than your cash", as practice-simulation-b-v3.html draws it (frame 4): a caution, a line under the Cash box,
+ * and no picture until the trade fits. Cash is one of the four boxes on top, so the reader is never sent behind
+ * More boxes to fix it. When the plan cannot be worked out because the price or the amount (both behind More boxes)
+ * is missing, the empty card opens them at that box.
  */
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -21,7 +22,7 @@ const type = (label: string, next: string) => {
 };
 
 describe('the "Larger than your cash" notice', () => {
-  it('is a one-line caution, with Cash in view rather than behind More', () => {
+  it('is a caution that holds the pictures back, with Cash in view rather than behind More boxes', () => {
     render(<SimulationLab portfolio={[]} signals={[]} />);
     type('Cash', '500');
     type('Trade amount', '1000');
@@ -31,8 +32,11 @@ describe('the "Larger than your cash" notice', () => {
     expect(notice?.className).toContain('bg-accent-tint');
     // The kit keeps a sentence's last word off a line of its own with a no-break space: read spaces as spaces.
     expect(notice?.textContent?.replace(/\s+/g, ' ')).toContain('This trade needs money you have not entered.');
-    // One line: the weight over 100% is in the Position size row.
-    expect(notice?.textContent).not.toContain('100%');
+    expect(notice?.textContent?.replace(/\s+/g, ' ')).toContain('No picture is drawn until it fits.');
+    expect(screen.getByText('Less than one trade needs').parentElement?.contains(screen.getByLabelText('Cash'))).toBe(true);
+    // Nothing is worked out for a trade the cash cannot pay for.
+    for (const name of ['Reward to risk', 'Three outcomes', 'Win rate, size and compounding']) expect(screen.queryByRole('region', { name })).toBeNull();
+    expect(screen.queryByText('Position size')).toBeNull();
     expect(document.getElementById('simulation-more')?.contains(screen.getByLabelText('Cash'))).toBe(false);
   });
 
@@ -42,6 +46,8 @@ describe('the "Larger than your cash" notice', () => {
     type('Trade amount', '1000');
     type('Entry price', '50');
     expect(screen.queryByText('Larger than your cash')).toBeNull();
+    expect(screen.queryByText('Less than one trade needs')).toBeNull();
+    expect(screen.getByRole('region', { name: 'Reward to risk' })).toBeTruthy();
   });
 });
 
@@ -51,7 +57,7 @@ describe('the plan before it can be worked out', () => {
     expect(screen.getByText(/Enter a ticker and a positive USD entry price/)).toBeTruthy();
     expect(document.getElementById('simulation-more')?.className).toBe('hidden');
     fireEvent.click(screen.getByRole('button', { name: 'Change Entry price' }));
-    expect(screen.getByRole('button', { name: 'Less' }).getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Fewer boxes' }).getAttribute('aria-expanded')).toBe('true');
     await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('Entry price')));
   });
 

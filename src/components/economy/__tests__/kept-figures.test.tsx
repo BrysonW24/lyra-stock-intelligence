@@ -80,7 +80,7 @@ describe('when the ABS does not answer', () => {
     expect(words(tile(/^GDP growth/))).toContain('Year to Sep qtr 2026');
     expect(words(tile(/^What pay buys/))).toContain('Last read 24 Dec.');
     expect(screen.getByText("Each shows the last one Lyra read, with its date.")).toBeTruthy();
-    expect(words(container)).not.toMatch(/Latest official|\b(Up|Down) (from|\d)|rose to|picked up|What changed since|Bigger, /);
+    expect(words(container)).not.toMatch(/Latest official|\b(Up|Down) (from|\d)|rose to|picked up|What changed since|Output (grew|fell|was flat)/);
     // A figure never read still says so.
     expect(words(tile(/^House prices|^Home prices/))).toContain('Not available');
   });
