@@ -30,7 +30,7 @@ import { ProgressTrack, TrackKey, TradeBar } from '@/components/ScreenKitTracks'
 import { PixelChart } from '@/components/ScreenKitPixels';
 import { MarkedChart } from '@/components/ScreenKitMarked';
 import { PriceChart } from '@/components/ScreenKitPrice';
-import { RsiReading } from '@/components/ScreenKitLevel';
+import { PriceAroundLevel, RsiReading } from '@/components/ScreenKitLevel';
 import { GitHubMark } from '@/components/GitHubMark';
 import { LogoTile } from '@/components/LogoTile';
 import { TelegramLogo } from '@/components/TelegramLogo';
@@ -459,6 +459,9 @@ export function VisualShowcase() {
         <RiskCard risks={[{ fact: 'Example: EXA reports in 5 days', from: 'You hold it · Results calendar', href: '/visual-library' }, { fact: 'Example: EXB is 26% of your money', from: 'Your own limit is 20%.' }]} />
         <div className="terminal-panel rounded-panel p-4">
           <PriceChart points={[172, 176, 174, 181, 186, 190, 189]} marks={[210, 200, 190, 180, 170, 160]} markWords={(mark) => `$${mark}`} levels={[{ price: 189, name: '+5%' }, { price: 180, name: 'Added' }, { price: 171, name: '-5%' }]} alerts={[{ side: 'above', price: 189 }, { side: 'below', price: 171 }]} days={['24 Nov', '23 Dec']} label="Example price from $172 to $189, with alerts from $189 up and from $171 down" />
+        </div>
+        <div className="terminal-panel rounded-panel p-4">
+          <PriceAroundLevel points={[172, 176, 174, 169, 164, 162, 171, 178]} level={170} marks={[180, 170, 160]} markWords={(mark) => `$${mark}`} days={['24 Nov', '9 Dec', '23 Dec']} label="Example price from $172 to $178, with your level at $170" />
         </div>
         <div className="terminal-panel rounded-panel p-4"><RsiReading reading={38} name="Example RSI reading" /></div>
         <div className="terminal-panel grid gap-3 rounded-panel p-4">

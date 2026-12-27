@@ -9,7 +9,7 @@
  */
 import { useEffect, useState } from 'react';
 import { TickerRow, type Reason } from '@/components/ScreenKit';
-import { Spark } from '@/components/ScreenKitCharts';
+import { Spark, lineRangeWords, oneScale, percentFromStart } from '@/components/ScreenKitCharts';
 import type { PriceWords } from '@/lib/ai/price-words';
 import { pointsWithin } from '@/lib/price-range';
 import { requestHoldingCloses } from '@/lib/request-holding-closes';
@@ -30,8 +30,11 @@ export interface PricedRow {
   reasons?: { short: string; long: string }[];
 }
 
-/** Each name's closes for the last 30 days, by ticker. 'none': no line could be read, so none is drawn. */
-type Lines = Record<string, number[]> | 'reading' | 'none';
+/**
+ * Each name's last 30 days as percent changes from the first of them, by ticker, so the lines of one answer can share
+ * a scale. 'none': no line could be read, so none is drawn.
+ */
+type Lines = Record<string, Array<number | null>> | 'reading' | 'none';
 
 /** One request for the names of one answer that have a price to stand beside. */
 function useRowLines(symbols: string[]): Lines {
@@ -42,13 +45,13 @@ function useRowLines(symbols: string[]): Lines {
     let here = true;
     void requestHoldingCloses(key, '1y').then((closes) => {
       if (!here) return;
-      const read: Record<string, number[]> = {};
+      const read: Record<string, Array<number | null>> = {};
       for (const symbol of key.split(',')) {
         const series = closes?.[symbol];
         const points = pointsWithin((series?.dates ?? [])
           .map((date, place) => ({ date, value: series!.closes[place]! }))
           .filter(({ value }) => Number.isFinite(value)), DAYS);
-        if (points.length >= 2) read[symbol] = points.map(({ value }) => value);
+        if (points.length >= 2) read[symbol] = percentFromStart(points.map(({ value }) => value));
       }
       setLines(Object.keys(read).length ? read : 'none');
     });
@@ -63,12 +66,17 @@ function useRowLines(symbols: string[]): Lines {
  */
 export function AnswerRows({ rows, dayOf }: { rows: readonly PricedRow[]; dayOf?: (day: string | null | undefined) => string }) {
   const lines = useRowLines(rows.flatMap(({ symbol, price }) => (price ? [symbol] : [])));
+  // One scale for the lines of one answer, so a name that went ten times as far is drawn ten times as tall. The two
+  // ends are said once, over the rows.
+  const range = typeof lines === 'string' ? null : oneScale(rows.map(({ symbol }) => lines[symbol]));
   return (
     <>
-      {/* For the eye only: the lines it names are pictures, and a screen reader is given neither. Its room is kept
-          when no line could be read, so nothing under the rows moves, a confirm card least of all. */}
-      <li aria-hidden data-lines-caption className="min-h-[28px] pb-[8px] text-sub text-ink-2">
+      {/* For the eye only: the lines it names are pictures, and a screen reader is given neither. Under 360px wide the
+          lines are dropped (`Spark`), so these words go with them. Its room is kept when no line could be read, so
+          nothing under the rows moves, a confirm card least of all. */}
+      <li aria-hidden data-lines-caption className="min-h-[28px] pb-[8px] text-sub text-ink-2 max-[359px]:hidden">
         {lines === 'none' ? null : 'Lines show 30 days'}
+        {range ? <span data-lines-range>{`, ${lineRangeWords(range)}`}</span> : null}
       </li>
       {rows.map(({ symbol, company, score, scoredDay, price, reasons }) => {
         const day = dayOf?.(scoredDay);
@@ -79,7 +87,7 @@ export function AnswerRows({ rows, dayOf }: { rows: readonly PricedRow[]; dayOf?
           ? undefined
           : lines === 'reading'
             ? <span aria-hidden data-outline className="block h-[24px] w-[44px] shrink-0 rounded-[4px] bg-line max-[359px]:hidden" />
-            : closes && <Spark values={closes} />;
+            : closes && <Spark values={closes} range={range} />;
         return (
           <TickerRow
             key={symbol}

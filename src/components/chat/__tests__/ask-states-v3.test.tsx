@@ -107,6 +107,46 @@ describe('the names under an answer', () => {
     await waitFor(() => expect(first.querySelector('[data-line]')?.getAttribute('data-line')).toBe('up'));
     expect(second.querySelector('[data-line]')?.getAttribute('data-line')).toBe('down');
     expect(asked).toEqual(['{"symbols":["NWRA","SWLA"],"range":"1y"}']);
+    // Both on one scale, with its two ends said once: 160 to 179 is up 11.9%, and 179 to 160 is down 10.6%.
+    expect(answer.querySelector('[data-lines-caption]')?.textContent).toBe('Lines show 30 days, -20% to +20%');
+  });
+
+  it('draws a name that moved ten times as far ten times as tall', async () => {
+    closes = { NWRE: tenDays([100, 101, 102, 104, 106, 108, 112, 115, 118, 120]), SWLE: tenDays([100, 100, 100.5, 100.5, 101, 101, 101.5, 101.5, 102, 102]) };
+    boot([{
+      ok: true,
+      text: 'One went much further:',
+      rows: [
+        { symbol: 'NWRE', company: 'Northwind · Software', score: 81, scoredDay: '2026-12-23', price: { price: 'US$120.00', move: { text: '+1.7% today', tone: 'up' } } },
+        { symbol: 'SWLE', company: 'Southwell · Chips', score: 72, scoredDay: '2026-12-23', price: { price: 'US$102.00', move: { text: '0.0% today', tone: 'flat' } } },
+      ],
+    }]);
+    await ask('Which names stand out?');
+    const { answer, rows } = await rowsUnder('One went much further:');
+    await waitFor(() => expect(answer.querySelectorAll('[data-line]')).toHaveLength(2));
+    // How far a line rises over its own start, from its drawn path.
+    const rise = (row: HTMLElement) => {
+      const ends = row.querySelector('[data-line]')!.getAttribute('d')!.split(' ').map(Number);
+      return Number(row.querySelector('[data-start]')!.getAttribute('y1')) - ends.at(-1)!;
+    };
+    expect(rise(rows[0]!) / rise(rows[1]!)).toBeCloseTo(10, 0);
+    expect(answer.querySelector('[data-lines-range]')?.textContent).toBe(', 0% to +20%');
+  });
+
+  it('drops the words about the lines where the lines are dropped', async () => {
+    closes = { NWRF: tenDays(RISING) };
+    boot([{
+      ok: true,
+      text: 'On a small phone:',
+      rows: [{ symbol: 'NWRF', company: 'Northwind · Software', score: 81, scoredDay: '2026-12-23', price: { price: 'US$182.40', move: { text: '+1.8% today', tone: 'up' } } }],
+    }]);
+    await ask('Which names stand out?');
+    const { answer } = await rowsUnder('On a small phone:');
+    await waitFor(() => expect(answer.querySelector('[data-line]')).toBeTruthy());
+    const under360 = 'max-[359px]:hidden';
+    expect(answer.querySelector('[data-line]')!.closest('svg')!.classList.contains(under360)).toBe(true);
+    expect(answer.querySelector('[data-lines-caption]')!.classList.contains(under360)).toBe(true);
+    // One line has nothing to be compared with, so no scale is named.
     expect(answer.querySelector('[data-lines-caption]')?.textContent).toBe('Lines show 30 days');
   });
 

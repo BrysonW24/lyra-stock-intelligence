@@ -70,7 +70,10 @@ for (const theme of ['light', 'dark'] as const) {
       await expect(log.getByText('+1.8% today')).toBeVisible();
       await expect(log.getByText('Score 81')).toBeVisible();
       await expect(log.getByText('Volume 2x usual')).toBeVisible();
-      await expect(log.getByText('Lines show 30 days')).toBeVisible();
+      // The words about the lines go where the lines go: neither is drawn under 360px wide.
+      const caption = log.locator('[data-lines-caption]');
+      if (width < 360) await expect(caption).toBeHidden();
+      else await expect(caption).toHaveText(/^Lines show 30 days, -\d+% to \+\d+%$/);
       await expect(log.locator('[data-answer] svg [data-line]')).toHaveCount(3);
       await expect(log.locator('[data-answer-outline]')).toHaveCount(0);
       expect(await log.evaluate((element) => element.scrollWidth - element.clientWidth), 'nothing runs off the side').toBe(0);

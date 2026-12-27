@@ -1419,10 +1419,15 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
     // keeps its own drawing's way: both buttons dimmed, the words as they were.
     if (running && !level) {
       return (
-        <div data-card-saving aria-busy="true" className={`${panelClass} grid gap-2.5 !border-line-strong p-3.5`}>
-          <span aria-hidden className="block h-[20px] w-[20px] rounded-cell bg-well" />
-          <span aria-hidden className="block h-[16px] w-[70%] rounded-cell bg-well" />
-          <span aria-hidden className="block h-[16px] w-[40px] rounded-cell bg-well" />
+        <div data-card-saving aria-busy="true" className="space-y-[8px]">
+          {/* One row, in the shape of the done line it becomes: the mark, the words, Undo (ai-confirm-card-v3.html, frame 4). */}
+          <div aria-hidden data-saving-row className={`${panelClass} flex min-h-[52px] items-center gap-[12px] px-[16px]`}>
+            <span className="h-[20px] w-[20px] shrink-0 rounded-cell bg-well" />
+            <span className="min-w-0 flex-1">
+              <span className="block h-[16px] w-[70%] rounded-cell bg-well" />
+            </span>
+            <span className="h-[16px] w-[40px] shrink-0 rounded-cell bg-well" />
+          </div>
           {/* The conversation is read aloud as it changes, so this word needs no role of its own. */}
           <p className="text-xs text-ink-3">Saving</p>
         </div>
