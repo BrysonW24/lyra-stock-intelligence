@@ -9,6 +9,7 @@ import { fillFromAccount } from '@/lib/own-from-account';
 import { BrandLogo } from '@/components/BrandLogo';
 import { Action, EmptyState, ICON, Notice } from '@/components/ScreenKit';
 import { PageHeader, StepHeader } from '@/components/ScreenKitForms';
+import { PIN_SCREEN } from '@/components/auth/frame';
 import { PinBoxes } from '@/components/auth/PinBoxes';
 import { closeNewPin, linkIsSpent, plainPinError } from '@/lib/auth/pin-link';
 
@@ -77,12 +78,10 @@ export function NewPinForm({ ready }: { ready: boolean }) {
     }
   }
 
-  const frame = 'mx-auto flex w-full max-w-sm flex-1 flex-col gap-4 py-3 sm:flex-none sm:rounded-panel sm:border sm:border-line sm:bg-panel sm:p-6';
-
   if (done) {
     const otherWords = { in: 'Still signed in', working: 'Signing them out', out: 'Signed out', failed: 'Not signed out, so try again' }[others];
     return (
-      <div className={frame}>
+      <div className={PIN_SCREEN}>
         <div role="status">
           <EmptyState icon={Check} line="Your PIN is changed" second="You are signed in" group="discover" />
         </div>
@@ -93,7 +92,7 @@ export function NewPinForm({ ready }: { ready: boolean }) {
             <span role="status" className="block text-sm text-ink-2">{otherWords}</span>
           </p>
         </div>
-        <div className="mt-auto grid gap-2 pt-2">
+        <div className="grid gap-2 pt-2">
           <Action block href="/">Go to Home</Action>
           {others !== 'out' && (
             <Action quiet block disabled={others === 'working'} onClick={() => void signOutOthers()}>
@@ -107,10 +106,10 @@ export function NewPinForm({ ready }: { ready: boolean }) {
 
   if (!open) {
     return (
-      <div className={frame}>
+      <div className={PIN_SCREEN}>
         <PageHeader large title="Choose a new PIN" backHref="/auth/login" mark={<BrandLogo size={32} />} />
         <Notice kind="caution" headline="That link did not work" lines={['It may have expired or been used.', 'Open it in the browser you asked for it in.']} />
-        <div className="mt-auto grid gap-2 pt-2">
+        <div className="grid gap-2 pt-2">
           <Action block href="/auth/forgot-pin">Send a new link</Action>
           <Action quiet block href="/auth/login">Back to sign in</Action>
         </div>
@@ -119,10 +118,10 @@ export function NewPinForm({ ready }: { ready: boolean }) {
   }
 
   return (
-    <div className={frame}>
+    <div className={PIN_SCREEN}>
       <PageHeader large title="Choose a new PIN" mark={<BrandLogo size={32} />} />
       <StepHeader step={3} of={3} label="Forgot your PIN" />
-      <form ref={box} onSubmit={save} noValidate className="flex flex-1 flex-col gap-3">
+      <form ref={box} onSubmit={save} noValidate className="flex flex-col gap-3">
         <PinBoxes
           label="New PIN"
           name="pin"
@@ -140,7 +139,7 @@ export function NewPinForm({ ready }: { ready: boolean }) {
           onChange={(typed) => { setAgain(typed); if (problems.again) setProblems((was) => ({ ...was, again: undefined })); }}
           error={problems.again}
         />
-        <div className="mt-auto grid gap-2 pt-2">
+        <div className="grid gap-2 pt-2">
           <Action type="submit" block disabled={saving}>
             {saving ? 'Saving' : 'Save PIN'}
           </Action>
