@@ -39,7 +39,7 @@ export function takeSignInReturn(): string {
 }
 
 /**
- * Opens the page a sign-in leads to, once, with a full load, as Sign out does. The router's push and refresh together
+ * Opens the page a sign-in leads to, once, with a full load. The router's push and refresh together
  * asked the server for that page twice, one after the other, and drew only the second answer (Next 16.5.3). A full load
  * also leaves behind whatever this tab fetched as a visitor.
  */
