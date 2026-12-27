@@ -189,7 +189,7 @@ describe('2 of 2: The most in one holding?', () => {
     press('15%');
     expect(fill().className).toContain('bg-accent');
     expect((document.querySelector('[data-range-mark]') as HTMLElement).style.left).toBe('15%');
-    expect(document.querySelector('[data-range-bar]')!.textContent).toBe('CBA.AX is 38% todayThe mark is your 15%');
+    expect(document.querySelector('[data-range-bar]')!.textContent).toBe('CBA.AX is 38%The mark is your 15%');
   });
 
   it('has the drawn rows with their icons, one more that readers have saved, and the simulations switch', () => {

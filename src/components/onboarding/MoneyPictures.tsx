@@ -43,7 +43,7 @@ export function LargestAgainstLimit({ largest, limit, prices }: { largest: HeldB
     <div className="grid gap-[8px]">
       <RangeBar
         label={`${largest.symbol} is ${said}% of what you hold${limit === undefined ? '' : `, ${past ? 'past' : 'not past'} your ${limit}%`}`}
-        fills={[{ name: `${largest.symbol} is`, share: largest.share / 100, tone: past ? 'accent' : 'quiet', figure: `${said}% today` }]}
+        fills={[{ name: `${largest.symbol} is`, share: largest.share / 100, tone: past ? 'accent' : 'quiet', figure: `${said}%` }]}
         mark={limit === undefined ? null : { at: limit / 100, name: 'The mark is your', figure: `${limit}%` }}
       />
       <PricesFrom words={prices} />

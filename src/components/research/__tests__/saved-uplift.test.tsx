@@ -57,11 +57,11 @@ describe('Saved uplift', () => {
     expect(closeDay.calls.at(-1)).toEqual([{ stamp: '2026-12-11T21:00:00Z', symbol: 'AAA' }]);
   });
 
-  it('says the latest scan and the day of its prices when the names share no close', () => {
+  it('says the days of the prices and of the scores when the names share no close', () => {
     closeDay.value = null;
     keep('AAA');
-    render(<ResearchQueueView current={now} watchlist={[]} mode="solo" />);
-    expect(screen.getByText(/Saved on this device\. Scores from the latest available scan of Yahoo Finance prices, Fri 11 Dec's close\./)).toBeTruthy();
+    render(<ResearchQueueView current={{ AAA: { ...now.AAA!, scoreDay: '2026-12-11' } }} watchlist={[]} mode="solo" />);
+    expect(screen.getByText(/Saved on this device\. Prices: Yahoo Finance, Fri 11 Dec's close\. Scores: Lyra, Fri 11 Dec's close\./)).toBeTruthy();
     closeDay.value = 'Fri 11 Dec';
   });
 
@@ -126,7 +126,7 @@ describe('Saved uplift', () => {
     closeDay.shared = false;
     render(<ResearchQueueView current={two} watchlist={[]} mode="solo" />);
     expect(screen.getAllByText('Now, Fri 11 Dec')).toHaveLength(2);
-    expect(screen.getByText(/Scores from the latest available scan of Yahoo Finance prices, closes from Thu 10 Dec to Fri 11 Dec\./)).toBeTruthy();
+    expect(screen.getByText(/Prices: Yahoo Finance, closes from Thu 10 Dec to Fri 11 Dec\./)).toBeTruthy();
   });
 
   it('mentions a share split only when one happened after the save', async () => {

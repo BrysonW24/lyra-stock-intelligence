@@ -5,7 +5,7 @@ import { SimpleSection } from '@/components/simple/SimpleSection';
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { CircleAlert, Newspaper, RotateCw, Sparkles } from 'lucide-react';
-import { AgreeCard, FactsCard, MovedCard, NextCard, StoryOutline, YoursCard, sourceWords } from '@/components/market-story/StoryCards';
+import { AgreeCard, FactsCard, MovedCard, NextCard, StoryOutline, YoursCard, sourceNames, sourceWords } from '@/components/market-story/StoryCards';
 import { ScoreLabel } from '@/components/track-record/ScoreLabel';
 import { localDayIso } from '@/lib/local-day';
 import { composeStory, noteText } from '@/lib/market-story/compose';
@@ -194,8 +194,8 @@ export function MarketStoryCard({ full = false }: { full?: boolean }) {
     setAttempt((value) => value + 1);
   };
   const lines = story && story.enough ? story.beats.flatMap((beat) => beat.facts).slice(0, STORY_LINES_ON_HOME) : [];
-  // Whose figures the lines are, each once. The link and the read time of each stay on /story.
-  const from = [...new Set(lines.map((fact) => fact.source.name).filter(Boolean))];
+  // Whose figures the lines are, each once, and every source of a line that several reported. The link and the read time of each stay on /story.
+  const from = [...new Set(lines.flatMap(sourceNames))];
   const gaps = loaded.state === 'ready' ? (loaded.payload.newsNotes ?? []).filter((note) => note.kind !== 'cut').map((note) => noteText(note, loaded.timeZone)) : [];
   const sub =
     loaded.state === 'loading'

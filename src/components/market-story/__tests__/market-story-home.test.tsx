@@ -89,6 +89,18 @@ describe("Today's market story on Home", () => {
     expect(screen.getByRole('link', { name: 'Open the full story' }).getAttribute('href')).toBe('/story');
   });
 
+  it('names every source of a line that several reported', async () => {
+    const told = { headline: 'Country signs new trade pact', publishedAt: '2026-12-10T21:00:00Z', readAt: '2026-12-10T22:00:00Z' };
+    const origins = [
+      { ...told, publisherId: 'reuters', publisherGroup: 'thomson-reuters', publisherName: 'Reuters', originalUrl: 'https://www.reuters.com/world/sample-event' },
+      { ...told, publisherId: 'ap', publisherGroup: 'associated-press', publisherName: 'Associated Press', originalUrl: 'https://apnews.com/article/sample-event' },
+    ];
+    serve({ ...enough, snapshot: null, headlines: [], worldEvents: [{ headline: told.headline, origins }] });
+    const { container } = render(<MarketStoryCard />);
+    await screen.findByText(/^2 independent sources reported/);
+    expect(container.querySelector('[data-story-from]')?.textContent).toBe('Sources: Lyra scan, Reuters, Associated Press');
+  });
+
   it('keeps a gap in what was read in sight', async () => {
     // The day's news could not be read: the lines shown are not the whole day, and the card says so.
     serve({ ...enough, newsNotes: [{ kind: 'all' }] });

@@ -12,7 +12,7 @@ import { priceSinceSaved, sessionDay, splitSinceSaved } from '@/lib/saved-price-
 import { dayLabel } from '@/lib/local-day';
 import { sharedCloseDay, sourceTimeWords } from '@/lib/price-as-of';
 import { moveDayWords } from '@/lib/home-words';
-import { markSourceWords, sessionsBehind } from '@/lib/mark-price';
+import { markSourceWords, scoreDayWords, sessionsBehind } from '@/lib/mark-price';
 import type { Split } from '@/lib/holding-splits';
 import type { DashboardData } from '@/types/scanner';
 import { formatSharePrice, formatSignedPercent, toneClass } from '@/lib/format';
@@ -147,12 +147,12 @@ export function ResearchQueueView({ current, watchlist, mode, unavailable = fals
   });
   // The scores shown come from one scan; the source line names its close when every shown name shares it.
   const closeDay = sharedCloseDay(rows.filter(({ cur }) => cur?.closeAt).map(({ item, cur }) => ({ stamp: cur?.closeAt, symbol: item.symbol, priceDay: cur?.priceDay, priceFinal: cur?.priceFinal })));
-  // With no one close to name, the days the shown prices are from: a row whose move was not read has no day of its own.
-  const closesFrom = markSourceWords(
-    sessionsBehind(rows.flatMap(({ item, cur }) => (cur && cur.close > 0 ? [{ symbol: item.symbol, priceDay: cur.priceDay, priceFinal: cur.priceFinal, lastUpdated: cur.closeAt }] : []))),
-    undefined,
-    LATEST_SCAN,
-  ) ?? LATEST_SCAN;
+  // With no one close to name, the prices and the scores each say their own days: while a session is open the prices
+  // are from it and the scores count to the close before it. A row whose move was not read has no day of its own.
+  const pricesFrom = markSourceWords(sessionsBehind(rows.flatMap(({ item, cur }) => (cur && cur.close > 0 ? [{ symbol: item.symbol, priceDay: cur.priceDay, priceFinal: cur.priceFinal, lastUpdated: cur.closeAt }] : []))));
+  const scored = rows.flatMap(({ item, cur }) => (cur && isKnown(cur.score) ? [{ symbol: item.symbol, score: cur.score, scoredDay: cur.scoreDay }] : []));
+  const scoresFrom = scored.length > 0 ? scoreDayWords(scored) ?? 'Scores: Lyra, not every close was recorded' : null;
+  const figuresFrom = closeDay ? `Scores at the last close, ${closeDay}, from Yahoo Finance prices.` : [pricesFrom, scoresFrom].flatMap((words) => (words ? [`${words}.`] : [])).join(' ');
   // Never advertise a partial count when a saved score or the corresponding scan is missing.
   const higher = rows.every(({ scoreSince }) => scoreSince !== null)
     ? rows.filter(({ scoreSince }) => scoreSince !== null && scoreSince > 0).length
@@ -233,7 +233,7 @@ export function ResearchQueueView({ current, watchlist, mode, unavailable = fals
       {/* An opened row shows the score when saved and now. Said once for the list, never on each row. */}
       {items.some((item) => Number.isFinite(item.savedScore) || Number.isFinite(current[item.symbol]?.score)) && <ScoreLabel />}
       <SourceLine
-        words={unavailable ? ON_THIS_DEVICE : `${ON_THIS_DEVICE} ${closeDay ? `Scores at the last close, ${closeDay}, from Yahoo Finance prices.` : `${closesFrom}.`}`}
+        words={unavailable || !figuresFrom ? ON_THIS_DEVICE : `${ON_THIS_DEVICE} ${figuresFrom}`}
         href={howItWorks('watchlistPortfolio')}
       />
     </>
@@ -258,8 +258,6 @@ function rowHead(symbol: string, cur: CurrentSnapshot): { price: string | undefi
 
 /** Saved is kept on the device whether or not the reader is signed in. */
 const ON_THIS_DEVICE = 'Saved on this device.';
-/** What the scores are from when the names share no close. The days of their prices follow it. */
-const LATEST_SCAN = 'Scores from the latest available scan of Yahoo Finance prices';
 
 /**
  * "Now". Its close is named under the list when every name shares it, and here when they do not.

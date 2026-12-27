@@ -201,7 +201,7 @@ export function FactsCard({ title, facts, timeZone, empty }: { title: string; fa
 }
 
 /** Every source behind a fact, once each. */
-const sourceNames = (fact: Fact): string[] => [...new Set([fact.source, ...(fact.moreSources ?? [])].map((source) => source.name).filter(Boolean))];
+export const sourceNames = (fact: Fact): string[] => [...new Set([fact.source, ...(fact.moreSources ?? [])].map((source) => source.name).filter(Boolean))];
 
 /**
  * How many sources a fact counts: the figure its own sentence prints, kept with it. A fact's links can be
