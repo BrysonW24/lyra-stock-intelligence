@@ -79,7 +79,7 @@ export async function noteIndexAtSale(input: { tradeIds: string[]; userId: strin
  * Write Lyra's part beside the reader's. The trade and the idea are already kept, so a failure here never
  * undoes them and is not told as one: the columns stay empty, which reads as "not known".
  */
-export async function noteLyrasReading(input: { tradeId: string; userId: string; fill: PaperFill; signal: Record<string, unknown> | null | undefined }): Promise<void> {
+export async function noteLyrasReading(input: { tradeId: string; userId: string; fill: PaperFill; signal: Record<string, unknown> | null | undefined; /** When it was bought, for a waiting order that is saved on a later day. */ boughtAt?: string }): Promise<void> {
   try {
     const service = createSupabaseServiceClient();
     if (!service) return;
@@ -97,6 +97,7 @@ export async function noteLyrasReading(input: { tradeId: string; userId: string;
         status_at_entry: typeof status === 'string' ? status : null,
         index_symbol: index,
         index_entry_price: at,
+        ...(input.boughtAt ? { bought_at: input.boughtAt } : {}),
       })
       .eq('paper_trade_id', input.tradeId)
       .eq('user_id', input.userId);

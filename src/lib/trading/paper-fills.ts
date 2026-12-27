@@ -208,7 +208,7 @@ function sayOverLimit(check: PreTradeCheck, intent: OrderIntent): PreTradeCheck 
  * reader's real holdings. Two things differ from an order with real money behind it: a large position is a
  * warning, and a buy the account has no cash for is refused.
  */
-export function checkPracticeBuy(intent: OrderIntent, fill: PaperFill, room: PracticeRoom): PreTradeReport {
+export function checkPracticeBuy(intent: OrderIntent, fill: Pick<PaperFill, 'notional' | 'simulatedFee' | 'currencyCost'>, room: PracticeRoom): PreTradeReport {
   const report = runPreTradeChecks(intent, buildPaperContext(PAPER_SETTINGS, room.equity / room.perUnit, room.held / room.perUnit));
   const share = room.equity > 0 ? ((room.held + intent.notionalValue * room.perUnit) / room.equity) * 100 : 100;
   const checks = report.checks.map((check): PreTradeCheck =>

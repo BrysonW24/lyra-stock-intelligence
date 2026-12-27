@@ -6,7 +6,7 @@ const LESSONS = [
   'dividends-and-tax/tax-on-a-sale',
 ];
 /** The lessons Lyra has a screen for. The rest say so in a plain line that opens nothing. */
-const OPENS = ['stops-and-stop-limits', 'options-selling-a-call', 'futures', 'cfds', 'dividends-and-franking', 'tax-on-a-sale'];
+const OPENS = ['order-types', 'stops-and-stop-limits', 'options-selling-a-call', 'futures', 'cfds', 'dividends-and-franking', 'tax-on-a-sale'];
 
 /** Orders and instruments, and Dividends and tax (learn-lessons-new-instruments-v3.html and -2-v3.html) on the narrowest phone: every word on the picture read, none over another, and a Try it row of a fair height. */
 const PAYOFF = ['short-selling', 'options-a-call', 'options-a-put'];

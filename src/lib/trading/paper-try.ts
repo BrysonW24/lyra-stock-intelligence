@@ -148,7 +148,7 @@ const reasonsShown = (signal: SignalRow): WatchReason[] => onesToWatch([signal],
  * order's id is made from. `now` is this tap: the price must be from
  * the exchange's current session or its last finished one, so a weekend or a holiday never refuses a good close.
  */
-async function buildOrder(symbol: string, quantity: number, orderedAt: Date, now: Date): Promise<BuiltOrder | NoOrder> {
+export async function buildOrder(symbol: string, quantity: number, orderedAt: Date, now: Date): Promise<BuiltOrder | NoOrder> {
   const name = symbol.trim().toUpperCase();
   const history: { prices: DailyPriceSeries | null } = { prices: null };
   const data = await getDashboardData({ symbol: name, receive: (series) => { history.prices = series; } });
@@ -161,6 +161,13 @@ async function buildOrder(symbol: string, quantity: number, orderedAt: Date, now
   if (!signal || !currency || !priceDay) return { reason: `Lyra has no price for ${name} right now.` };
   const intent = buildPaperOrderIntent({ userId: 'local', symbol: name, side: 'buy', quantity, referencePrice: price, signalSnapshot: { ...snapshotOf(signal), priceDay, reasons: reasonsShown(signal) }, evidenceRefs: [], now: orderedAt });
   return { intent, price, currency, signal, priceDay, prices: history.prices };
+}
+
+/** The share's move on the day its price is from: "+0.8% on Tue". */
+export function moveOf(signal: SignalRow, now: Date): PaperTryOffer['move'] {
+  const move = signal.priceChange1d;
+  if (!Number.isFinite(move)) return { text: 'Move not read', tone: 'flat' };
+  return { text: `${formatSignedPercent(move)} ${moveDayWords([signal], now)}`, tone: move > 0 ? 'up' : move < 0 ? 'down' : 'flat' };
 }
 
 /** The days Lyra looks at a pretend trade again, counted from the day its price is from, as Track Record counts them. */
@@ -216,8 +223,6 @@ export async function offerPaperTry(input: { symbol: string; shares?: number; ca
   ]);
   if (typeof room === 'string') return { ok: false, reason: room, ...(room === NO_CURRENCY ? { needsCurrency: true as const } : {}) };
   const used = (await paperRates([intent.symbol], room.currency)).used[0];
-  const move = signal.priceChange1d;
-  const known = Number.isFinite(move);
   const one = simulatePaperFill({ ...intent, quantity: 1 }, price, room.accountCurrency);
   return {
     ok: true,
@@ -229,7 +234,7 @@ export async function offerPaperTry(input: { symbol: string; shares?: number; ca
     priceDay,
     from: orderPriceFrom({ signals: [signal] }, intent.symbol),
     currency,
-    move: known ? { text: `${formatSignedPercent(move)} ${moveDayWords([signal], now)}`, tone: move > 0 ? 'up' : move < 0 ? 'down' : 'flat' } : { text: 'Move not read', tone: 'flat' },
+    move: moveOf(signal, now),
     reasons: reasonsShown(signal),
     risk,
     account: room.currency,

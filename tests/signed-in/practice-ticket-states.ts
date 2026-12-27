@@ -44,6 +44,7 @@ const fits = (page: Page) => phoneFit(page, page.locator('main').first());
 const show = (says: string) => async (page: Page) => {
   await search(page);
   await page.getByRole('button', { name: /Northwind Robotics/ }).click();
+  await page.getByRole('button', { name: /^Market/ }).click();
   await expect(page.getByText(says).first()).toBeVisible();
   await fits(page);
 };

@@ -5,6 +5,8 @@ import { CURRENCY_SETUP_HREF, CurrencyNotSet } from '@/components/CurrencyNotSet
 import { LoadingBar } from '@/components/LoadingBars';
 import { ANSWER_LIMIT_MS, Bought, breakBeforeDay, NAME_WHOLE, percentWords, post, rateWords, sharesWords, TooDear, saysHowItEnded, whatBecameOf, WhatCouldGoWrong, type Refused } from '@/components/practice/PretendTradeSheet';
 import { forgetBuy, keepBuy, unansweredBuy, untilSettled } from '@/components/practice/unanswered-buy';
+import { LimitTicket, useLimitOffer } from '@/components/practice/LimitTicket';
+import { KindRow, type OrderKind } from '@/components/practice/OrderPictures';
 import { Action, KeyValueRow, ListCard, Notice, PlainRow, Tag, TextAction, TickerRow } from '@/components/ScreenKit';
 import { PageHeader, Segmented, TextField } from '@/components/ScreenKitForms';
 import { TickerLogo } from '@/components/TickerLogo';
@@ -18,9 +20,10 @@ import { useUniverseSearch } from '@/lib/use-universe-search';
 
 /**
  * "Practice trade", opened by "Propose a practice trade" on the practice account (practice-account-orders-v3.html,
- * frames 4, 17 and 18): pick a company, pick an amount, buy at the latest price with pretend money. It buys through
- * the same address as "Try it with pretend money", so no model is asked and no real order can be placed, and the
- * trade is kept as the reader's own idea. Selling, shorting and the other order types are not here until they work.
+ * frames 2, 4, 17 and 18): pick a company, pick how it should buy, pick an amount. Market buys at the latest price,
+ * through the same address as "Try it with pretend money"; Limit waits for the reader's own price (LimitTicket). No
+ * model is asked and no real order can be placed, and the trade is kept as the reader's own idea. Selling, shorting
+ * and the other order types are not here until they work.
  *
  * Every figure is the server's. The browser sends back the order it was given and the most it may cost, so a price
  * that has gone up since is asked about again and never spent.
@@ -43,23 +46,28 @@ type Step =
 
 const NoRealMoney = () => <p className="text-center text-xs text-ink-3">No real money and no real order.</p>;
 
-export function PracticeTicket({ onClose, onExample, signedOut = false, needsCurrency = false }: {
+export function PracticeTicket({ onClose, onExample, onPlaced, start, signedOut = false, needsCurrency = false }: {
   /** Back to the practice account, which reads itself again: a trade may have been bought. */
   onClose: () => void;
   /** The tour's example trade, for someone with no account to keep one in. */
   onExample: () => void;
+  /** An order was placed and waits: its own screen is next. */
+  onPlaced: (id: string) => void;
+  /** A limit order placed again: its company and price are typed in, and nothing is placed until it is pressed. */
+  start?: { symbol: string; limit: number };
   /** A pretend trade is kept in an account, so without one there is nothing to buy into. */
   signedOut?: boolean;
   /** The practice account is kept in the reader's own currency, and they have not saved one. */
   needsCurrency?: boolean;
 }) {
-  const [company, setCompany] = useState<string | null>(null);
+  const [company, setCompany] = useState<{ symbol: string; name?: string } | null>(start ? { symbol: start.symbol } : null);
   const [buying, setBuying] = useState(false);
   const body = useRef<HTMLDivElement>(null);
   // What was pressed has gone from the screen, so a keyboard and a screen reader go to what took its place.
-  const go = (to: string | null) => {
+  const focus = () => body.current?.focus();
+  const go = (to: { symbol: string; name?: string } | null) => {
     setCompany(to);
-    body.current?.focus();
+    focus();
   };
 
   return (
@@ -77,7 +85,7 @@ export function PracticeTicket({ onClose, onExample, signedOut = false, needsCur
         ) : needsCurrency ? (
           <CurrencyNotSet leftOut="Your practice account is kept in your own currency, so set it first." />
         ) : company ? (
-          <Order key={company} symbol={company} buying={buying} setBuying={setBuying} onChange={() => go(null)} onClose={onClose} />
+          <Chosen key={company.symbol} {...company} start={start?.symbol === company.symbol ? start.limit : undefined} buying={buying} setBuying={setBuying} onChange={() => go(null)} onKindPicked={focus} onPlaced={onPlaced} onClose={onClose} />
         ) : (
           <PickCompany onPick={go} />
         )}
@@ -90,13 +98,13 @@ export function PracticeTicket({ onClose, onExample, signedOut = false, needsCur
 /** "Northwind Robotics", and whether Lyra scores it: only a scored company can be bought here. */
 const companyWords = (stock: UniverseTicker) => (stock.scored === false ? `${stock.name}, not scored yet` : stock.name);
 
-function PickCompany({ onPick }: { onPick: (symbol: string) => void }) {
+function PickCompany({ onPick }: { onPick: (company: { symbol: string; name: string }) => void }) {
   const [typed, setTyped] = useState('');
   const found = useUniverseSearch(typed, 6);
   const asked = typed.trim();
   const pickFirst = () => {
     const pick = found.find((stock) => stock.symbol === asked.toUpperCase()) ?? found[0];
-    if (asked && pick) onPick(pick.symbol);
+    if (asked && pick) onPick(pick);
   };
   return (
     <>
@@ -118,7 +126,7 @@ function PickCompany({ onPick }: { onPick: (symbol: string) => void }) {
       {!asked ? null : found.length ? (
         <ListCard label="Companies found">
           {found.map((stock) => (
-            <PlainRow key={stock.symbol} tall chevron lead={<TickerLogo symbol={stock.symbol} companyName={stock.name} size={20} />} name={stock.symbol} second={companyWords(stock)} onClick={() => onPick(stock.symbol)} />
+            <PlainRow key={stock.symbol} tall chevron lead={<TickerLogo symbol={stock.symbol} companyName={stock.name} size={20} />} name={stock.symbol} second={companyWords(stock)} onClick={() => onPick(stock)} />
           ))}
         </ListCard>
       ) : (
@@ -128,7 +136,39 @@ function PickCompany({ onPick }: { onPick: (symbol: string) => void }) {
   );
 }
 
-function Order({ symbol, buying, setBuying, onChange, onClose }: { symbol: string; buying: boolean; setBuying: (on: boolean) => void; onChange: () => void; onClose: () => void }) {
+/** One company, from how it should buy to the ticket for that. The price is read while the reader picks, so the limit ticket has it. */
+function Chosen({ symbol, name, start, buying, setBuying, onChange, onKindPicked, onPlaced, onClose }: {
+  symbol: string; name?: string; start?: number; buying: boolean; setBuying: (on: boolean) => void; onChange: () => void; onKindPicked: () => void; onPlaced: (id: string) => void; onClose: () => void;
+}) {
+  const [kind, setKind] = useState<OrderKind | null>(start === undefined ? null : 'limit');
+  const { read, again } = useLimitOffer(symbol);
+  const pick = (to: OrderKind | null) => {
+    setKind(to);
+    onKindPicked();
+  };
+  if (kind === 'market') return <Order symbol={symbol} buying={buying} setBuying={setBuying} onChange={onChange} onKind={() => pick(null)} onClose={onClose} />;
+  if (kind === 'limit') return <LimitTicket read={read} again={again} start={start} placing={buying} setPlacing={setBuying} onKind={() => pick(null)} onCompany={onChange} onPlaced={onPlaced} onClose={onClose} />;
+  const offer = read.at === 'ready' ? read.offer : null;
+  return (
+    <>
+      <div className={NAME_WHOLE}>
+        <ListCard label="The company">
+          {/* The kinds can be picked before the price has come, and without one: each ticket says what it could not read. */}
+          {offer ? <TickerRow symbol={offer.symbol} company={offer.company} value={moneyNamed(offer.price, offer.currency)} sub={breakBeforeDay(offer.move.text)} subTone={offer.move.tone} />
+            : <TickerRow symbol={symbol} company={name ?? symbol} value={read.at === 'reading' ? 'Reading...' : 'No price read'} />}
+        </ListCard>
+      </div>
+      <TextAction label="Change company" onClick={onChange} />
+      <ListCard title="How should it buy?">
+        <KindRow kind="market" onClick={() => pick('market')} />
+        <KindRow kind="limit" onClick={() => pick('limit')} />
+      </ListCard>
+      {offer ? <p className="text-xs text-ink-3">{orderPriceWords(offer.from)}</p> : null}
+    </>
+  );
+}
+
+function Order({ symbol, buying, setBuying, onChange, onKind, onClose }: { symbol: string; buying: boolean; setBuying: (on: boolean) => void; onChange: () => void; /** Back to how it should buy. */ onKind: () => void; onClose: () => void }) {
   const [step, setStep] = useState<Step>({ at: 'reading' });
   const [picked, setPicked] = useState<number | null>(null);
   /** What the last press of buy came to, when it bought nothing. `look`: it may have, so buying again is not offered. */
@@ -272,7 +312,7 @@ function Order({ symbol, buying, setBuying, onChange, onClose }: { symbol: strin
       </div>
       {trouble?.look ? null : <TextAction label="Change company" onClick={onChange} disabled={buying} />}
       <WhatCouldGoWrong risk={offer.risk} />
-      <Market />
+      <ListCard label="The kind of order"><KindRow kind="market" picked disabled={buying || trouble?.look} onClick={onKind} /></ListCard>
       {size ? (
         <div>
           <p className="mb-1 text-sub font-medium text-ink">How much pretend money</p>
@@ -303,25 +343,6 @@ function Order({ symbol, buying, setBuying, onChange, onClose }: { symbol: strin
         </Action>
       )}
     </>
-  );
-}
-
-/** The one kind of order there is so far, with its picture: the order fills at the last price on the line. */
-function Market() {
-  return (
-    <ListCard label="The kind of order">
-      <li className="flex min-h-[88px] items-center gap-3 py-2">
-        <svg aria-hidden width="108" height="72" viewBox="0 0 108 72" className="shrink-0">
-          <path d="M4 50 24 42 44 52 66 36 86 38" fill="none" className="stroke-series-1" strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" />
-          <circle cx="86" cy="38" r="6" className="fill-ink stroke-panel" strokeWidth={2} />
-          <text x="86" y="22" textAnchor="middle" className="fill-ink-2 text-small">Now</text>
-        </svg>
-        <span className="min-w-0 flex-1">
-          <span className="block text-[16px] font-semibold leading-6 text-ink">Market</span>
-          <span className="block text-sub text-ink-2">Buys now, at the latest price.</span>
-        </span>
-      </li>
-    </ListCard>
   );
 }
 

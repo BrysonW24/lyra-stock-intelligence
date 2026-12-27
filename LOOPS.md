@@ -911,6 +911,22 @@ next proposals
 What closes it: the human approval IS the loop's hinge - the bot never trades unapproved, and
 the flag feed is per-user. (Active development lane - see CHANGELOG for current state.)
 
+A limit buy waits first, and nothing watches it:
+
+```text
+reader places a limit buy -> one `open` row in paper_orders, its most cost set aside
+  |
+  v
+reader opens the practice account -> settle: finished days' open, high and low, splits
+  |
+  +--> price reached: one pretend buy under the order's id, dated the day it was reached -> `filled`
+  +--> 90 days over: `ended`, the cash is free again
+  +--> a day or the splits could not be read: it waits as it was, and the page says "not checked"
+```
+
+What closes it: the reader opening the account. No job runs, so a fill is found on the next visit
+and is the same whenever it is found. Code: `src/lib/trading/practice-orders.ts`.
+
 ## 10. The data-economics loop - the database watches its own weight
 
 ```text
@@ -1253,7 +1269,7 @@ means no code reads it back. A pull request opened before this check is covered 
 | `interaction_events` | 8, 5 | read by the twin reflection; recently opened and searched tickers via `recentTickers` (no screen or answer calls it yet), pruned to 100 and 90 days by migration 111 |
 | `paper_accounts` | 9 |  |
 | `paper_equity_snapshots` | 9 |  |
-| `paper_orders` | 9 | written, never read |
+| `paper_orders` | 9 | a limit buy waits here and is read each time the practice account opens; a market line is a record beside its trade |
 | `paper_positions` | 9 |  |
 | `paper_trades` | 9 |  |
 | `emerging_winner_outcomes` | 13 |  |
