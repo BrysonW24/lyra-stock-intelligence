@@ -19,7 +19,7 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(nav.inv ? { inv: nav.inv } : {}),
 }));
 
-import { companyWords, FindingCard, foundWords, STATE_WORD } from '@/components/findings/FindingCard';
+import { companyWords, FindingCard, foundWords, STATE_WORD, StateTag } from '@/components/findings/FindingCard';
 import { FindingsFeed } from '@/components/findings/FindingsFeed';
 import { InvestigationDrawerStack } from '@/components/findings/InvestigationDrawerStack';
 import { DEMO_FINDINGS } from '@/lib/findings/demo-findings';
@@ -81,10 +81,20 @@ describe('Findings, as drawn', () => {
     expect(screen.getByText('Total').parentElement?.textContent).toBe(`Total${finding.scores.total}`);
   });
 
-  it('words every lifecycle status, and draws Review risk as Risk in caution', () => {
-    expect(Object.keys(STATE_WORD).sort()).toEqual(['Deep research candidate', 'Monitor', 'Paper-bot research queue', 'Review risk', 'Watchlist candidate']);
-    render(<FindingCard finding={{ ...finding, state: 'Review risk' }} onOpen={() => {}} />);
-    expect(screen.getByText('Risk').className).toContain('text-accent');
+  it('words every lifecycle status, and colours it the same on the row and in the opened finding: new blue, a risk amber, the rest grey', () => {
+    const COLOUR = { Monitor: 'text-blue-info', 'Review risk': 'text-accent', 'Watchlist candidate': 'text-ink-2', 'Deep research candidate': 'text-ink-2', 'Paper-bot research queue': 'text-ink-2' } as const;
+    expect(Object.keys(STATE_WORD).sort()).toEqual(Object.keys(COLOUR).sort());
+    for (const state of Object.keys(COLOUR) as (keyof typeof COLOUR)[]) {
+      for (const draw of [() => render(<FindingCard finding={{ ...finding, state }} onOpen={() => {}} />), () => render(<StateTag state={state} />)]) {
+        draw();
+        expect(screen.getByText(STATE_WORD[state]).className.split(' '), state).toContain(COLOUR[state]);
+        cleanup();
+      }
+    }
+  });
+
+  it('says what each example found in a few words, so its tag stays on one line of a 320 phone', () => {
+    expect(DEMO_FINDINGS.map(foundWords).filter((words) => words.length > 33)).toEqual([]);
   });
 
   it('opens a finding top to bottom: status, price, evidence with the score, what could be wrong, the map and Open', () => {

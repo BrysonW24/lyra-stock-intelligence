@@ -1046,20 +1046,22 @@ export function LessonAnswers<T extends string>({
  * How far something has run, as learn-model-lab-v3.html draws it: a 4px strip a step, blue when it is done, with
  * "2 of 6 steps" beside it. `stopped` is a run that failed on the next step: that step is red and the words say
  * "Stopped at 3 of 6" (learn-model-lab-failed-run-v3.html), so it never rests on the colour. For a run, not for the
- * reader's own place in setup, which is `StepHeader`.
+ * reader's own place in setup, which is `StepHeader`. `says` takes the place of both the printed and the spoken words
+ * where the strip shows a place and not a run: "Step 2 of 5" (explore-small-caps-v3.html).
  */
-export function StepStrip({ done, of, stopped = false, label }: {
+export function StepStrip({ done, of, stopped = false, label, says }: {
   /** Steps finished. */
   done: number;
   of: number;
   stopped?: boolean;
   /** Names the strip for a screen reader ("Steps done"). */
   label: string;
+  says?: string;
 }) {
   const total = Math.max(1, Math.round(of));
   const finished = Math.min(Math.max(Math.round(done), 0), total);
   const failed = stopped && finished < total ? finished : null;
-  const words = failed === null ? `${finished} of ${total} steps` : `Stopped at ${failed + 1} of ${total}`;
+  const words = says ?? (failed === null ? `${finished} of ${total} steps` : `Stopped at ${failed + 1} of ${total}`);
   return (
     <div className="flex items-center gap-[8px]">
       <span role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={total} aria-valuenow={finished} aria-valuetext={words} className="flex min-w-0 flex-1 gap-[8px]">

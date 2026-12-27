@@ -179,11 +179,14 @@ function GateRow({ gate }: { gate: EWGate }) {
 const closest = (matches: EmergingWinnerResult['analogues']['nearest_winners']) =>
   matches.slice(0, 3).map((m) => m.name).join(', ');
 
-/** How alike the closest of them is, out of 100. */
-const alike = (matches: EmergingWinnerResult['analogues']['nearest_winners']) => Math.round(matches[0]?.similarity ?? 0);
-
 /** From here out of 100 a profile counts as one the name looks like. The card says so under its dots. */
 const LOOKS_ALIKE = 50;
+
+/** How alike the closest of them is, out of 100. Just under the mark stays under it: a 49.9 never prints as the 50 that fills a dot. */
+const alike = (matches: EmergingWinnerResult['analogues']['nearest_winners']) => {
+  const closestOne = matches[0]?.similarity ?? 0;
+  return closestOne < LOOKS_ALIKE ? Math.min(Math.round(closestOne), LOOKS_ALIKE - 1) : Math.round(closestOne);
+};
 
 /**
  * "Closest winners": a dot for each of the three, filled for one the name looks like, then the closest one's figure
@@ -217,14 +220,17 @@ function Reading({ name, words, share, under }: { name: string; words: string; s
   );
 }
 
+/** What the test counts as a win (label_from_outcome in workers/emerging_winner/dataset.py): doubling alone is not enough. */
+const COUNTED = 'doubled and still traded as much';
+
 /** What the model's own test found, as bars to scale: its top names beside every name tested. Nothing when the file has no counts. */
 function BacktestRows() {
   const test = championBacktest();
   if (!test) return null;
   return (
     <>
-      <Reading name="Its top names, within 12 months" words={`${test.top} of 100 doubled`} share={test.top / 100} under={`The ${test.highest} in 100 it scored highest`} />
-      <Reading name="Every name in the test" words={`${test.every} of 100 doubled`} share={test.every / 100} />
+      <Reading name="Its top names, within 12 months" words={`${test.top} of 100 ${COUNTED}`} share={test.top / 100} under={`The ${test.highest} in 100 it scored highest`} />
+      <Reading name="Every name in the test" words={`${test.every} of 100 ${COUNTED}`} share={test.every / 100} under="A name counts only if it doubled, was still listed after 12 months, and traded at least as much as before." />
       <PlainRow name="Backtest" value={test.from === test.to ? test.from : `${test.from} to ${test.to}`} />
     </>
   );

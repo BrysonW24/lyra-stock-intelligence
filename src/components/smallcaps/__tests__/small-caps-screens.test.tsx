@@ -311,7 +311,7 @@ describe('/small-caps/<symbol>', () => {
     expect(evidence.getByText('Stage')).toBeTruthy();
     const sits = within(screen.getByRole('region', { name: 'Where it sits' }));
     expect(sits.getByText(`AGI infrastructure · ${detail.place!.step}`)).toBeTruthy();
-    expect(sits.getByRole('progressbar').getAttribute('aria-valuetext')).toBe(`${detail.place!.at} of ${detail.place!.of} steps`);
+    expect(sits.getByRole('progressbar').getAttribute('aria-valuetext')).toBe(`Step ${detail.place!.at} of ${detail.place!.of}`);
     expect(screen.queryByRole('region', { name: /^Backing/ })).toBeNull();
 
     expect(screen.getByRole('link', { name: 'Its value chain' }).getAttribute('href')).toBe('/supply-chain?theme=agi-infrastructure');
