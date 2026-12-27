@@ -19,7 +19,8 @@ async function drawn(page: Page) {
   await phoneFit(page, page.getByTestId('in-the-news'));
   // A day is never narrower than the smallest thing a finger or a mouse may be asked to hit.
   const days = await page.getByRole('list', { name: 'Pick a day' }).getByRole('link').evaluateAll((all) => all.map((day) => day.getBoundingClientRect().width));
-  for (const width of days) expect.soft(width, 'a day is too narrow to press').toBeGreaterThanOrEqual(24);
+  expect(days.length).toBeGreaterThan(0);
+  for (const width of days) expect.soft(width, 'a day is too narrow to press').toBeGreaterThanOrEqual(44);
 }
 
 export const IN_THE_NEWS_STATES = [

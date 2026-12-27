@@ -18,6 +18,7 @@ import { formatPercent, formatSignedPercent } from '@/lib/format';
 import { dayWords, shortDayWords, storiesWords } from '@/lib/news/against-usual';
 import { LOUD_FROM, type Fade, type Outlet, type StoryDay } from '@/lib/news/story-days';
 import { isUnusual, timesUsual, usualFigure, UNUSUAL_TIMES, type ShownDay } from '@/lib/news/usual-days';
+import picker from './NewsDayPicker.module.css';
 
 const CARD = 'terminal-panel grid min-w-0 content-start gap-[8px] rounded-panel p-[16px]';
 /** The kit's plots: `ColumnsChart` and `LinesChart` are 176px high with 48px at the right for their figures. */
@@ -43,7 +44,7 @@ export function numberedDays(days: ReadonlyArray<{ day: string }>, ...marked: Ar
   return new Map(kept.map((day, at) => [day.day, at + 1]));
 }
 
-/** The most days whose own bar is wide enough to press on a phone. */
+/** Ten 44px columns and the 48px axis fit when the chart has at least 488px. */
 const PRESSED_ON_BARS = 10;
 const weekday = (day: string) => dayWords(day).split(' ')[0]!;
 
@@ -75,8 +76,9 @@ export function HowLoud({ symbol, days, peak, numbers, picked, usual, latest, no
   const heard = days.map((day) => `${dayWords(day.day)} ${day.stories === null ? 'not read' : day.stories}${day.soFar ? ' so far' : ''}`).join(', ');
   const soFar = days.at(-1)!.soFar;
   const loudDays = days.filter((day) => isUnusual(day.stories, usual));
-  const onBars = days.length <= PRESSED_ON_BARS;
   const kept = days.filter((day) => day.kept);
+  // Move the same links onto the bars only if every column has a matching day and enough room.
+  const overBars = days.length <= PRESSED_ON_BARS && kept.length === days.length;
   const press = (day: ShownDay) => ({
     href: newsPageHref(symbol, { day: day.day }),
     prefetch: false,
@@ -101,47 +103,42 @@ export function HowLoud({ symbol, days, peak, numbers, picked, usual, latest, no
           ? <><Strong>{storiesWords(peak.stories)}</Strong> on {dayWords(peak.day)}{peak.soFar ? ' so far' : ''}, the most of {span}</>
           : <><Strong>{storiesWords(total)}</Strong> in {span}</>}
     >
-      <div className="relative pt-[24px]">
-        <ColumnsChart
-          columns={days.map((day) => ({ name: shortDayWords(day.day), value: day.stories, tone: tone(day) }))}
-          label={`Stories about ${symbol} a day${usual === null ? '' : `, usually ${usualFigure(usual)}`}: ${heard}.`}
-          level={usual ? { value: usual, name: `Its usual, ${usualFigure(usual)}`, inKey: true } : null}
-          foot="ends"
-        />
-        {/* A day's whole column is its press area, from the numbers down to the foot: 26px wide or more on a 320 phone. */}
-        <ul aria-label={onBars ? 'Pick a day' : undefined} aria-hidden={onBars ? undefined : true} className="absolute bottom-[24px] left-0 right-[48px] top-0 flex">
-          {days.map((day) => (
-            <li key={day.day} className="relative min-w-0 flex-1">
-              {numbers.has(day.day) ? (
-                <span className="pointer-events-none absolute left-1/2 -translate-x-1/2" style={{ top: share(day.stories ?? 0) + 2 }}>
-                  <NumberDot number={numbers.get(day.day)!} />
-                </span>
-              ) : null}
-              {onBars && day.kept && day.stories ? <Link {...press(day)} className={`absolute inset-0 rounded-control ${FOCUS}`} /> : null}
-            </li>
-          ))}
+      <div className={`relative grid min-w-0 gap-[8px] ${overBars ? picker.compact : ''}`}>
+        <div className="relative pt-[24px]">
+          <ColumnsChart
+            columns={days.map((day) => ({ name: shortDayWords(day.day), value: day.stories, tone: tone(day) }))}
+            label={`Stories about ${symbol} a day${usual === null ? '' : `, usually ${usualFigure(usual)}`}: ${heard}.`}
+            level={usual ? { value: usual, name: `Its usual, ${usualFigure(usual)}`, inKey: true } : null}
+            foot="ends"
+          />
+          <ul aria-hidden="true" className="absolute bottom-[24px] left-0 right-[48px] top-0 flex">
+            {days.map((day) => (
+              <li key={day.day} className="relative min-w-0 flex-1">
+                {numbers.has(day.day) ? (
+                  <span className="pointer-events-none absolute left-1/2 -translate-x-1/2" style={{ top: share(day.stories ?? 0) + 2 }}>
+                    <NumberDot number={numbers.get(day.day)!} />
+                  </span>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </div>
+        {keys.length > 1 ? <ColumnKeys label="What the bars mean" keys={keys} /> : null}
+        <p className={`${LABEL} ${picker.tileOnly}`}>Open a day</p>
+        <ul aria-label="Pick a day" className={`grid grid-cols-[repeat(auto-fit,minmax(44px,1fr))] gap-[4px] ${picker.days}`}>
+          {kept.map((day) => {
+            const inside = <span className={picker.tileOnly}><span className="block text-ink-3">{weekday(day.day)}</span><span className="block font-semibold tabular-nums">{Number(day.day.slice(8))}</span></span>;
+            const look = 'grid h-full min-h-[44px] place-items-center rounded-control text-center text-small leading-[1.3]';
+            return (
+              <li key={day.day}>
+                {day.stories
+                  ? <Link {...press(day)} className={`${look} border text-ink hover:bg-well ${day.day === picked ? 'border-ink bg-well' : 'border-line-strong'} ${picker.press} ${FOCUS}`}>{inside}</Link>
+                  : <span className={`${look} text-ink-3 ${picker.tileOnly}`}>{inside}<span className="sr-only">: no stories</span></span>}
+              </li>
+            );
+          })}
         </ul>
       </div>
-      {keys.length > 1 ? <ColumnKeys label="What the bars mean" keys={keys} /> : null}
-      {onBars ? null : (
-        <>
-          <p className={LABEL}>Open a day</p>
-          {/* Five a row on a phone, where ten would each be about 22px wide: too narrow for "Wed", and for a finger. One row from 640px. */}
-          <ul aria-label="Pick a day" className="grid grid-cols-5 gap-[4px] sm:auto-cols-fr sm:grid-flow-col sm:grid-cols-none">
-            {kept.map((day) => {
-              const inside = <><span className="block text-ink-3">{weekday(day.day)}</span><span className="block font-semibold tabular-nums">{Number(day.day.slice(8))}</span></>;
-              const look = 'grid min-h-[44px] min-w-0 content-center justify-items-center rounded-control text-small leading-[1.3]';
-              return (
-                <li key={day.day}>
-                  {day.stories
-                    ? <Link {...press(day)} className={`${look} border text-ink hover:bg-well ${day.day === picked ? 'border-ink bg-well' : 'border-line-strong'} ${FOCUS}`}>{inside}</Link>
-                    : <span className={`${look} text-ink-3`}>{inside}<span className="sr-only">: no stories</span></span>}
-                </li>
-              );
-            })}
-          </ul>
-        </>
-      )}
       {notes.length > 0 ? said : null}
     </NewsCard>
   );
