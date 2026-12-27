@@ -3,15 +3,19 @@ import type { Line } from '@/lib/fair-value/estimate';
 import { groupsOf, hasRange, pictureLabel, sharePrice, type RangeRow, type ShownView } from './fair-value-words';
 
 const percent = (share: number) => `${Number((Math.min(1, Math.max(0, share)) * 100).toFixed(1))}%`;
-/** 134px holds "24 similar companies" clear of today's line when the price is the lowest thing on the scale. */
-const ROW = 'grid h-[22px] grid-cols-[134px_minmax(0,1fr)] items-center';
+/** Keep a real gutter before the 134px origin. The two-pixel line can straddle that edge. */
+const ROW = 'grid min-h-[22px] grid-cols-[130px_minmax(0,1fr)] items-center gap-x-[4px]';
 const WORDS = 'absolute top-1/2 -translate-y-1/2 whitespace-nowrap leading-[18px]';
-/** Half the width of some 12px words. A digit is as wide as any letter of a price, so this is never too little. */
-const half = (words: string) => `${words.length / 2}ch`;
-/** Words centred on a place on the scale, held back at either end so they never leave it. */
-const over = (words: string, at: number) => ({ left: `clamp(${half(words)}, ${percent(at)}, calc(100% - ${half(words)}))` });
+/**
+ * Centre a price on its mark. The first label may extend into the empty space under the names
+ * instead of moving into the next price. Reserve one digit of space between labels at the right edge.
+ */
+function over(words: string, at: number, following: string[] = []) {
+  const room = following.reduce((total, label) => total + label.length + 1, words.length / 2 + 1);
+  return { left: `min(${percent(at)}, calc(100% - ${room}ch))` };
+}
 
-/** A share of the scale one character of 12px words takes on a 320px phone, where the scale is at its narrowest: 122px. */
+/** Budget for selecting tick values. The gallery's extra padding leaves less room than the stock page. */
 const A_CHARACTER = 0.053;
 /** The prices that fit along the foot, from the left, leaving out one that would run into the last. */
 function fitting(prices: number[], at: (value: number) => number, today: number): number[] {
@@ -59,11 +63,20 @@ export function FairValueRanges({ view }: { view: ShownView }) {
   const { marks, at } = scaleOf(groups.flatMap((group) => group.rows.map((row) => row.line)), price);
   const today = at(price);
   const now = `Today ${sharePrice(price, price)}`;
-  // Words where a bar would be stay on the side of today's line that has the more room.
-  const none = <small data-no-range className={`${WORDS} text-small text-ink-3 ${today < 0.5 ? 'right-0' : 'left-0'}`}>No range</small>;
-  const bar = ({ line }: RangeRow) =>
-    line.state === 'range' ? <span data-range className="absolute inset-y-0 min-w-[2px] rounded-full bg-series-1" style={{ left: percent(at(line.low)), width: percent(at(line.high) - at(line.low)) }} /> : none;
+  const labels = marks.map((mark) => sharePrice(mark, price));
   const track = (inside: ReactNode) => <span className="relative block h-[10px]">{inside}</span>;
+  // Use the wider side of the line and let the words wrap if necessary.
+  const none = (
+    <small
+      data-no-range
+      className={`relative block w-fit text-small leading-[14px] text-ink-3 ${today < 0.5 ? 'right-0 ml-auto text-right' : 'left-0'}`}
+      style={{ maxWidth: `calc(${percent(Math.max(today, 1 - today))} - 3px)` }}
+    >
+      No range
+    </small>
+  );
+  const bar = ({ line }: RangeRow) =>
+    line.state === 'range' ? track(<span data-range className="absolute inset-y-0 min-w-[2px] rounded-full bg-series-1" style={{ left: percent(at(line.low)), width: percent(at(line.high) - at(line.low)) }} />) : none;
   return (
     <div role="img" aria-label={pictureLabel(view)} data-testid="fair-value-ranges" className="relative text-small text-ink-2">
       <p className={ROW}>
@@ -75,16 +88,20 @@ export function FairValueRanges({ view }: { view: ShownView }) {
         return (
           <div key={group.key} data-range-group={group.key} className={order > 0 ? 'mt-[8px]' : ''}>
             <p className={ROW}>
-              <b className="whitespace-nowrap font-semibold text-ink">{group.title}</b>
-              {alone ? track(bar(group.rows[0]!)) : null}
+              <b className="justify-self-start font-semibold leading-[14px] tracking-[-0.03em] text-ink">{group.title}</b>
+              {alone ? bar(group.rows[0]!) : null}
             </p>
-            {alone ? null : group.rows.map((row) => <p key={row.name} className={ROW}><span>{row.name}</span>{track(bar(row))}</p>)}
+            {alone ? null : group.rows.map((row) => <p key={row.name} className={ROW}><span>{row.name}</span>{bar(row)}</p>)}
           </div>
         );
       })}
       <p className={ROW}>
         <span />
-        {track(marks.map((mark) => <small key={mark} data-foot-price className={`${WORDS} -translate-x-1/2 text-small text-ink-3`} style={over(sharePrice(mark, price), at(mark))}>{sharePrice(mark, price)}</small>))}
+        {track(marks.map((mark, index) => (
+          <small key={mark} data-foot-price className={`${WORDS} -translate-x-1/2 text-small text-ink-3`} style={over(labels[index]!, at(mark), labels.slice(index + 1))}>
+            {labels[index]}
+          </small>
+        )))}
       </p>
       <span className="absolute bottom-[22px] left-[134px] right-0 top-[22px]">
         <span data-today className="absolute inset-y-0 ml-[-1px] w-[2px] bg-ink" style={{ left: percent(today) }} />

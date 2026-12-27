@@ -115,12 +115,12 @@ function CompaniesCard({ view }: { view: FairValueView }) {
   const each = compared.map((one) => MEASURE[one].toLowerCase());
   const what = `for each dollar of ${each.slice(0, -1).join(', of ')} and of ${each.at(-1)}`;
   // A third column leaves a long name little room on a 320px phone: the table is a size smaller, and every figure keeps
-  // 8px clear of the one before it, so two of them never read as one number.
+  // 8px clear of the one before it. On a phone size columns to the figures and wrap a long company name first.
   const three = compared.length > 2;
-  const cell = `text-right tabular-nums ${three ? 'w-[54px] pl-[8px] sm:w-[72px]' : 'w-[64px]'}`;
+  const cell = `text-right tabular-nums ${three ? 'w-[1%] pl-[8px] sm:w-[72px]' : 'w-[64px]'}`;
   const row = (peer: PeerRow, name: string, mine = false) => (
     <tr key={peer.symbol} className={`border-t border-line ${mine ? 'font-semibold' : ''}`}>
-      <th scope="row" className={`break-words py-[6px] text-left ${three ? '' : 'pr-[8px]'} ${mine ? 'font-semibold' : 'font-normal'}`}>{name}</th>
+      <th scope="row" className={`py-[6px] text-left ${three ? 'hyphens-auto [overflow-wrap:anywhere]' : 'break-words pr-[8px]'} ${mine ? 'font-semibold' : 'font-normal'}`}>{name}</th>
       {compared.map((one) => <td key={one} className={cell}>{ratio(peer.priceTo[one])}</td>)}
     </tr>
   );
