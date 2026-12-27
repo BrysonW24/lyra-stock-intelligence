@@ -1,0 +1,12 @@
+{
+  "title": "Notifications as one plain list",
+  "highlights": [
+    "Notifications is now one plain list of settings, a line for each, with a switch or what it is set to at the right",
+    "Alerts is one switch: off mutes them, and grey means nothing is sent just now, with the reason under it",
+    "Telegram, WhatsApp and Slack each show their own logo, and open their settings with one tap",
+    "The moves that send an alert on a holding are drawn on one line in How alerts work",
+    "If your settings cannot be read or saved, the page says that nothing was changed and offers Try again",
+    "On a laptop the page uses two columns"
+  ],
+  "bump": "patch"
+}

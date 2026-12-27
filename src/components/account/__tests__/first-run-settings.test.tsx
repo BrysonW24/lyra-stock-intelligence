@@ -30,7 +30,7 @@ describe('V4-072: what the score levels mean', () => {
   it('explains 60 and 75 beside the choice of how many alerts', async () => {
     vi.stubGlobal('fetch', async () => Response.json({ ok: true, preferences: DEFAULT_NOTIFICATION_PREFERENCES }));
     render(<PushNotificationSetup />);
-    await screen.findByRole('button', { name: 'On' });
+    await screen.findByRole('switch', { name: 'Alerts' });
     fireEvent.click(screen.getByRole('button', { name: /^How many/ }));
     const help = document.getElementById('score-floor-help');
     expect(help?.textContent).toMatch(/60 and above is a setup that is forming/);

@@ -60,7 +60,7 @@ describe('SwitchRow', () => {
   });
 });
 describe('SwitchRow in the alerts sheet (K13)', () => {
-  it('puts a 36px tile first and a word where the switch goes, with the name 16px medium', () => {
+  it('puts a 36px tile first and a word where the switch goes, with the name 16px semibold as drawn', () => {
     const connect = vi.fn();
     const { container } = render(
       <ul>
@@ -78,7 +78,8 @@ describe('SwitchRow in the alerts sheet (K13)', () => {
     expect(screen.queryByRole('switch', { name: 'Telegram' })).toBeNull();
     fireEvent.click(word);
     expect(connect).toHaveBeenCalledOnce();
-    expect(screen.getByText('Telegram').className).toContain('text-body font-medium');
+    expect(screen.getByText('Telegram').className).toContain('text-body font-semibold');
+    expect(screen.getByText('This phone').className).toContain('text-body font-semibold');
   });
 });
 
