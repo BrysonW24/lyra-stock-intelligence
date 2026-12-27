@@ -429,6 +429,10 @@ export function SelectField<T extends string>({
   );
 }
 
+/** The box and the choices of `Segmented`, for a pair that can have none chosen and so is made of buttons (On and Muted on Notifications). */
+export const segmentedClass = 'grid !auto-cols-[minmax(min-content,1fr)] grid-flow-col gap-[4px] rounded-control bg-well p-[4px]';
+export const segmentClass = (on: boolean) => `min-h-11 rounded-[7px] px-[6px] py-[4px] text-sub ${on ? 'bg-panel font-semibold text-ink shadow-[0_1px_2px_rgba(0,0,0,0.15)]' : 'text-ink-2'}`;
+
 /**
  * Two or three choices where one is always chosen, side by side. Equal widths until a word needs more: then its choice
  * takes what the word needs and the others share the rest. A longer label folds between its words, so every label keeps
@@ -446,7 +450,7 @@ export function Segmented<T extends string>({
   options: Option<T>[];
 }) {
   return (
-    <div role="radiogroup" aria-label={label} className="grid !auto-cols-[minmax(min-content,1fr)] grid-flow-col gap-[4px] rounded-control bg-well p-[4px]">
+    <div role="radiogroup" aria-label={label} className={segmentedClass}>
       {options.map((option) => {
         const on = option.value === value;
         return (
@@ -456,7 +460,7 @@ export function Segmented<T extends string>({
             role="radio"
             aria-checked={on}
             onClick={() => onChange(option.value)}
-            className={`min-h-11 rounded-[7px] px-[6px] py-[4px] text-sub ${on ? 'bg-panel font-semibold text-ink shadow-[0_1px_2px_rgba(0,0,0,0.15)]' : 'text-ink-2'}`}
+            className={segmentClass(on)}
           >
             {option.label}
           </button>

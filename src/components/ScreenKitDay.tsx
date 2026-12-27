@@ -23,7 +23,7 @@ export function quietParts(quiet: QuietSpan | null): Array<{ from: number; to: n
 }
 
 /** The bar. `sent` is each time something is sent ("09:00"); leave it out where the page is about quiet hours alone. */
-export function DayBar({ quiet, sent = [] }: { quiet: QuietSpan | null; sent?: string[] }) {
+export function ClockBar({ quiet, sent = [] }: { quiet: QuietSpan | null; sent?: string[] }) {
   return (
     <span aria-hidden data-day-strip className="relative block h-[8px] rounded-full bg-track">
       <span className="absolute inset-0 overflow-hidden rounded-full">
@@ -41,7 +41,7 @@ export function DayBar({ quiet, sent = [] }: { quiet: QuietSpan | null; sent?: s
 const HOURS = ['12am', '6am', '12pm', '6pm', '12am'];
 
 /** The hours under the bar. Each stands under its own place on it; the two ends keep to the card's sides. */
-export function DayHours() {
+export function ClockHours() {
   return (
     <span aria-hidden data-day-hours-line className="relative block h-[18px] text-small text-ink-3">
       {HOURS.map((hour, place) => (

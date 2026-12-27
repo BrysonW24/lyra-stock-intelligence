@@ -26,7 +26,8 @@ import { formatMove } from '@/lib/updates/flat-band';
 import { ColumnKeys, ColumnsChart } from '@/components/ScreenKitColumns';
 import { StepBars } from '@/components/charts/StepBars';
 import { PlanLine, RangeBar, RangeKey, SpanDashes } from '@/components/ScreenKitPlan';
-import { DayBar, DayHours, QuietDot } from '@/components/ScreenKitDay';
+import { ClockBar, ClockHours, QuietDot } from '@/components/ScreenKitDay';
+import { MoveScale } from '@/components/ScreenKitMoves';
 import { ProgressTrack, TrackKey, TradeBar } from '@/components/ScreenKitTracks';
 import { PixelChart } from '@/components/ScreenKitPixels';
 import { MarkedChart } from '@/components/ScreenKitMarked';
@@ -318,11 +319,12 @@ export function VisualShowcase() {
       ))}
       {frame('One day: when messages are sent, and the quiet hours', (
         <div className="grid gap-[6px]">
-          <DayBar quiet={{ from: '22:00', to: '07:00' }} sent={['09:00', '21:00']} />
-          <DayHours />
+          <ClockBar quiet={{ from: '22:00', to: '07:00' }} sent={['09:00', '21:00']} />
+          <ClockHours />
           <p className="flex min-h-[24px] items-center gap-[6px] text-small text-ink-2"><QuietDot />Quiet, alerts wait</p>
         </div>
       ))}
+      {frame('The moves that send an alert, from one price', <MoveScale moves={[-20, -15, -10, -5, 5, 10, 15, 20]} start="Example start" />)}
       {frame('Opening row with a tile, add-row box', <div className="grid gap-3"><ul><OpeningRow name="Dividends" icon={Briefcase} group="discover" chevron="right">Example dividends line</OpeningRow><OpeningRow name="Example: a value" icon={Briefcase} group="discover" value="$0.80 a year">Example dividends line</OpeningRow></ul><TextField label="Ticker" hideLabel compact placeholder="Ticker" value={tickerTyped} onChange={setTickerTyped} /></div>)}
       {frame('The two ends of a scale', <EndsLine left="Below 30 oversold" right="Above 70 overbought" />)}
       {frame('One amount of money put two ways', <div className="grid gap-3">

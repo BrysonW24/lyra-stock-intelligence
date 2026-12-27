@@ -512,10 +512,14 @@ violet, Practice amber, Learn teal. A tile's colour is its group, never a status
 - `ProgressTrack` (same file): how far along something is, blue on an 8px track with a 2px tick at each day that
   matters. It has no words, so print "Day 2 of 60" beside it, and one `TrackKey` ("Days 5, 20") under the last bar.
   `tone="accent"` in a Practice card. A score takes `ScoreMeter`.
-- `DayBar` (`src/components/ScreenKitDay.tsx`, account-schedule-v3.html): one day from midnight to midnight on an 8px
-  track, the quiet hours in grey and a 2px ink mark at each time something is sent. `DayHours` is the line of hours under
+- `ClockBar` (`src/components/ScreenKitDay.tsx`, account-schedule-v3.html): one day from midnight to midnight on an 8px
+  track, the quiet hours in grey and a 2px ink mark at each time something is sent. `ClockHours` is the line of hours under
   it and `QuietDot` starts the words that name the grey part. The bar is silent, so the page says the times. Account,
   Message times and Notifications.
+- `MoveScale` (`src/components/ScreenKitMoves.tsx`, account-notifications-v3.html): the price moves that send an alert, on
+  one line from the price they start at. Hand it the signed list the alerts use: red dots for falls, green for rises,
+  each in its true place, and `start` names the tick in the middle. Only the two ends are named, so the row over it says
+  the sizes with `moveSizes`. Days in order take `DatesLine`.
 - `TapLine` (`src/components/TapLine.tsx`): the line between pages. 3px, `blue-info`, whole width along the top. It waits
   a tenth of a second, pulses twice as the grey outlines do, and is still under reduced motion. Never a bar that fills: a
   blue bar that fills is `ProgressTrack`, and nothing is measured here.
