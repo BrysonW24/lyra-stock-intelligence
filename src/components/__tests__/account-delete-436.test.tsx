@@ -36,7 +36,8 @@ describe('account delete and export', () => {
     const { AccountSettings } = await import('@/components/AccountSettings');
     render(<AccountSettings section="data" />);
     const opener = await screen.findByRole('button', { name: 'Delete my account' });
-    expect(opener.className).toContain('min-h-11');
+    // Drawn as a row of a list, so 52px: over the 44px a finger needs.
+    expect(opener.className).toContain('min-h-[52px]');
     expect(screen.getByRole('link', { name: 'Download a copy' }).className).toContain('min-h-11');
     expect(screen.queryByRole('dialog')).toBeNull();
     fireEvent.click(opener);
