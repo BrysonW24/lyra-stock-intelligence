@@ -495,8 +495,10 @@ export function RadarList({
 
   const examples = signals.length > 0 && signals.every((signal) => signal.sample);
   const total = formatNumber(signals.length, 0);
+  // A name whose price could not be read keeps its made-up example row, marked Sample. It is on the list and in no count.
+  const real = signals.filter((signal) => !signal.sample);
   // The count sits under the title, where the drawing moved it: with its day where the dots name one.
-  const counted = signals.length > 0 && !examples ? `${total} ${signals.length === 1 ? 'name' : 'names'}, by score` : 'Every scanned name, by score';
+  const counted = real.length > 0 ? `${formatNumber(real.length, 0)} ${real.length === 1 ? 'name' : 'names'}, by score` : 'Every scanned name, by score';
   const header = <PageHeader title="Today's scan" sub={dots?.sub ?? counted} backHref="/" />;
 
   if (unavailable) {
@@ -545,9 +547,9 @@ export function RadarList({
       )}
     </div>
   );
-  const strong = signals.filter((signal) => signal.status === 'strong_setup').length;
-  const forming = signals.filter((signal) => signal.status === 'watchlist_setup').length;
-  const neither = signals.length - strong - forming;
+  const strong = real.filter((signal) => signal.status === 'strong_setup').length;
+  const forming = real.filter((signal) => signal.status === 'watchlist_setup').length;
+  const neither = real.length - strong - forming;
   const visible = all ? rows : rows.slice(0, TOP);
   // Percent changes on one scale for the rows on screen, so a name that went twice as far is drawn twice as tall.
   const drawn = new Map(visible.filter((signal) => !signal.sample && closes[signal.symbol]).map(({ symbol }) => [symbol, percentFromStart(closes[symbol]!.closes)] as const));
@@ -607,7 +609,7 @@ export function RadarList({
       ) : signals.length > 0 ? (
         // The scan as one bar, to scale: green and amber are the score chip's own colours.
         <section aria-label="Setting up" className={`${panelClass} grid gap-[12px] p-4`}>
-          <HeadlineFigure label={scoredLabel(signals, readToday)} value={formatNumber(strong, 0)} unit="strong" note={`${formatNumber(forming, 0)} forming · ${formatNumber(neither, 0)} neither`} />
+          <HeadlineFigure label={scoredLabel(real, readToday)} value={formatNumber(strong, 0)} unit="strong" note={`${formatNumber(forming, 0)} forming · ${formatNumber(neither, 0)} neither`} />
           <SplitBar
             label={`${strong} strong, ${forming} forming, ${neither} neither`}
             parts={[

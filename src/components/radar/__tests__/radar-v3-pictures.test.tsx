@@ -104,6 +104,14 @@ describe('the scan as one bar', () => {
     expect(screen.getByText('0 forming · 2 neither')).toBeTruthy();
   });
 
+  it("counts real names only: an unread name's made-up example row is on the list and in no count", () => {
+    draw({ signals: [...SIGNALS, daily('XMPL', 95, 'strong_setup', { sample: true })], solo: true });
+    expect(rowOf('XMPL')).toBeTruthy();
+    expect(screen.getByRole('img', { name: '1 strong, 1 forming, 2 neither' })).toBeTruthy();
+    expect(screen.getByText('1 forming · 2 neither')).toBeTruthy();
+    expect(screen.getByText('4 names, by score')).toBeTruthy();
+  });
+
   it('draws the three status colours, and the keys name them in plain words', () => {
     render(
       <>
