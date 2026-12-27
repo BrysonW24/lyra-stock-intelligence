@@ -21,9 +21,25 @@ const skips = `<style>.skip{box-sizing:border-box;position:absolute;width:1px;he
   <a class="skip shows" href="#still">Skip to where the keyboard cannot go</a>
   <p id="content" tabindex="-1">Content</p><p id="unseen" tabindex="-1">Unseen</p><p id="still">Still</p>`;
 
+// As a tape moves. A belt stops under a finger or a mouse, as Lyra's do. `touched` and `letGo` are what the belt itself does then.
+const belt = (inside: string, more = '', touched = '', letGo = '') => `<div class="belt" ${more} onpointerdown="if (event.pointerType === 'touch') { this.dataset.held = 'yes'; ${touched} } else if (this.dataset.held) { delete this.dataset.held; ${letGo} }"
+  onpointerup="if (this.dataset.held) { delete this.dataset.held; ${letGo} }">${inside}</div>`;
+const slides = (name: string, to: string) => `<a class="slides" href="${HOME}/${to}">${name}</a>`;
+const moves = `<style>@keyframes slide{to{transform:translateX(90px)}} .slides{display:inline-block;animation:slide 2s linear infinite}
+  [data-held] .slides,[data-waits] .slides{animation-play-state:paused} @media (hover:hover){.belt:hover .slides{animation-play-state:paused}}</style>
+  ${belt(slides('A moving link that stops for the reader', 'passing'))}
+  ${belt('<button class="slides">A dead button that moves</button>')}
+  ${belt('<button class="slides">A dead button on a belt that saves</button>', '', "localStorage.touched = Date.now(); localStorage.held = 'yes'; fetch('/api/walk-touch', { method: 'POST' });", 'delete localStorage.held;')}
+  <div>${slides('A moving link that never stops', 'running')}</div>
+  ${belt(`${slides('A moving link under a cover', 'under')}<div style="position:absolute;inset:0"></div>`, 'style="position:relative"')}
+  ${belt(`<span style="display:inline-block;width:600px">The rest of the row</span>${slides('A moving link that never comes into view', 'unseen')}`, 'style="overflow:hidden;width:200px;white-space:nowrap"')}`;
+// Far down the page, and still until it is on the screen, as Lyra's tapes are.
+const low = `<div style="height:3000px"></div>${belt(slides('A moving link below the first screen', 'low'), 'id="low" data-waits')}`;
+const lowWaits = `const low = document.querySelector('#low'); new IntersectionObserver((seen) => low.toggleAttribute('data-waits', !seen.at(-1).isIntersecting)).observe(low)`;
+
 const PAGES: Record<string, string> = {
   [HOME]: page(
-    `${skips}<h1>Start</h1>
+    `${skips}<h1>Start</h1>${moves}
      <button onclick="document.querySelector('#out').textContent='Pressed'">Works</button><p id="out"></p>
      <button>Dead button</button>
      <button>Sample button</button>
@@ -53,11 +69,12 @@ const PAGES: Record<string, string> = {
      <div role="dialog" aria-label="Whole screen" id="full" hidden style="position:fixed;inset:0">
        <button aria-label="Close from outside" style="position:absolute;inset:0;width:100%;height:100%" onclick="this.parentElement.hidden=true"></button>
        <div style="position:absolute;inset:0;background:#fff"><p>Hello</p><button onclick="document.querySelector('#full').hidden=true">Close</button>
-         <div style="position:relative;width:200px;height:40px"><button>Dismiss</button><div style="position:absolute;inset:0"></div></div></div></div>`,
+         <div style="position:relative;width:200px;height:40px"><button>Dismiss</button><div style="position:absolute;inset:0"></div></div></div></div>${low}`, lowWaits,
   ),
   '/visual-library': page(`<h1>Sample parts</h1>${back}`),
   [`${HOME}/app`]: page(`<h1>App</h1>${back}`),
   [`${HOME}/sound`]: page(`<h1>Sound</h1>${back}`),
+  ...Object.fromEntries(['passing', 'running', 'under', 'unseen', 'low'].map((name) => [`${HOME}/${name}`, page(`<h1>From ${name}</h1>${back}`)])),
   [`${HOME}/alone`]: page('<h1>Alone</h1>'),
   [`${HOME}/reads`]: page(`<h1>Reads</h1><p id="who"></p>${back}`, `document.querySelector('#who').textContent = new URLSearchParams(location.search).get('name') ?? 'Everyone'`),
   [`${HOME}/deaf`]: page(`<h1>Deaf</h1>${back}`),
@@ -78,7 +95,7 @@ test('the walk names every kind of fault on a made-up page, and nothing that is 
   const writes: string[] = [];
   await stopWrites(tab, writes);
   const walk: Walk = {
-    as: 'made up', width: info.project.name, origin: baseURL!, routes: [], problems, writes, browser,
+    as: 'made up', width: info.project.name, origin: baseURL!, routes: [], problems, writes, browser, finger: info.project.use.hasTouch,
     freshPage: async () => {
       const context = await browser.newContext({ baseURL });
       const fresh = await context.newPage();
@@ -94,9 +111,14 @@ test('the walk names every kind of fault on a made-up page, and nothing that is 
   const found = report.faults.map((one) => `${one.what}: ${one.path.slice(1).join(' > ')}`).sort();
   expect(found).toEqual([
     'cannot be pressed: Covered button',
+    'cannot be pressed: A moving link that never stops',
+    'cannot be pressed: A moving link under a cover',
+    'cannot be pressed: A moving link that never comes into view',
     'cannot be pressed: Skip to it with a link that never shows',
     'does nothing: Skip to where the keyboard cannot go',
     'does nothing: Dead button',
+    'does nothing: A dead button that moves',
+    'does nothing: A dead button on a belt that saves',
     'does nothing: Dead list',
     'does nothing: Dead tick',
     'does nothing: Open a good sheet > Done',
@@ -115,7 +137,11 @@ test('the walk names every kind of fault on a made-up page, and nothing that is 
   expect(report.faults.find((one) => one.path.at(-1) === 'Covered button')?.waiting).toContain('intercepts pointer events');
   expect(report.followed).toContain(`${HOME}#content`);
   expect(report.samples).toEqual(['Sample button']);
-  expect(writes).toEqual(['POST /api/walk-check']);
+  const phone = info.project.use.hasTouch === true;
+  expect(writes.filter((one) => one !== 'POST /api/walk-touch')).toEqual(['POST /api/walk-check']);
+  expect(writes.includes('POST /api/walk-touch'), 'a finger lands on a moving belt, and a mouse only goes over it').toBe(phone);
+  // On a phone nothing but the finger stops a belt, so both were pressed that way. A mouse can be over one already.
+  if (phone) expect(report.moving).toEqual(expect.arrayContaining(['passing', 'low'].map((to) => expect.stringContaining(`(${HOME}/${to})`))));
   expect(report.skipped).toEqual(expect.arrayContaining([
     { control: 'button "Delete everything"', why: 'deletes or removes' },
     { control: 'link "Somewhere else" (https://example.com/)', why: 'leaves Lyra' },

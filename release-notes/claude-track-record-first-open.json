@@ -1,7 +1,0 @@
-{
-  "title": "Track Record opens with its last results",
-  "highlights": [
-    "Track Record opens with the last results it measured, and measures again in the background when they are more than a few minutes old. The page still says the day they are from."
-  ],
-  "bump": "patch"
-}

@@ -181,8 +181,9 @@ describe('the short level bar (K5)', () => {
     const { container } = render(<LevelBar short current={439.91} level={430} currency="USD" asOf="11 Dec" distance={2.3} />);
     const line = container.querySelector('p');
     expect(line?.textContent).toBe('2% above your US$430 level');
-    expect(line?.querySelector('b')?.textContent).toBe('2% above');
     expect(line?.className).toContain('text-ink-2');
+    // No word is bold here: only Near is, and this row was not said to be near.
+    expect(line?.querySelector('b')).toBeNull();
     expect((container.firstElementChild as HTMLElement).className).toContain('mt-[10px]');
     expect(container.firstElementChild?.getAttribute('aria-label')).toBe('US$439.91 is 2.3 percent above your US$430.00 level, as of 11 Dec');
   });
@@ -193,6 +194,34 @@ describe('the short level bar (K5)', () => {
     cleanup();
     const at = render(<LevelBar short current={150} level={150} currency="USD" asOf="11 Dec" distance={0} />);
     expect(at.container.querySelector('p')?.textContent).toBe('At your US$150 level');
+    expect(at.container.querySelector('[data-level-fill]')).toBeNull();
+    expect(at.container.querySelector('[data-level-mark]')).toBeTruthy();
+  });
+
+  it('keeps the level in the middle and draws the gap to one scale, so two rows compare, up to the end of the track', () => {
+    const fill = (distance: number, near = false) => {
+      const { container } = render(<LevelBar short current={100 + distance} level={100} currency="USD" asOf="11 Dec" distance={distance} near={near} />);
+      expect(container.querySelector('[data-level-mark]')!.className).toContain('left-1/2');
+      const { left, width } = container.querySelector<HTMLElement>('[data-level-fill]')!.style;
+      cleanup();
+      return [Number.parseFloat(left), Number.parseFloat(width)];
+    };
+    // 1.25% of the track for each 1% away, on the price's own side of the mark.
+    expect(fill(2)).toEqual([50, 2.5]);
+    expect(fill(-14)).toEqual([32.5, 17.5]);
+    expect(fill(40)).toEqual([50, 50]);
+    expect(fill(-75)).toEqual([0, 50]);
+  });
+
+  it('says Near and turns amber from one prop', () => {
+    const near = render(<LevelBar short near current={439.91} level={430} currency="USD" asOf="11 Dec" distance={2.3} />).container;
+    expect(near.querySelector('p')!.textContent).toBe('2% above your US$430 level Near');
+    expect(near.querySelector('b')!.textContent).toBe('Near');
+    expect(near.querySelector('[data-level-fill]')!.className).toContain('bg-accent');
+    cleanup();
+    const far = render(<LevelBar short current={439.91} level={430} currency="USD" asOf="11 Dec" distance={2.3} />).container;
+    expect(far.textContent).not.toContain('Near');
+    expect(far.querySelector('[data-level-fill]')!.className).toContain('bg-ink-2');
   });
 });
 

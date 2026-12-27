@@ -1,0 +1,9 @@
+{
+  "title": "Not found, error, offline and loading screens, redrawn",
+  "highlights": [
+    "Each one sits at the top of the page under the app's own bar, so you can search a ticker or open your account from an error screen",
+    "Offline is a notice in the page with a Try again button under it",
+    "The loading outlines hold still, and after eight seconds Reload takes their line's place"
+  ],
+  "bump": "patch"
+}

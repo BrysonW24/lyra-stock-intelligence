@@ -67,25 +67,32 @@ describe('the schedule, signed out (V4-073)', () => {
   it('says to sign in first, with a way to do it', async () => {
     render(<SchedulePicker />);
     const notice = await screen.findByTestId('schedule-signed-out');
-    expect(notice.textContent!.replace(/\s+/g, ' ')).toContain('Sign in to choose when Lyra writes to you.');
+    expect(notice.textContent!.replace(/\s+/g, ' ')).toContain('Sign in to choose your times');
+    expect(notice.textContent).toContain('These are the times Lyra starts with.');
     expect(within(notice).getByRole('link', { name: 'Sign in' }).getAttribute('href')).toBe('/auth/login');
     const morning = screen.getByLabelText('Morning');
     expect(notice.compareDocumentPosition(morning) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    // The notice says it once; the line above Save does not say it again.
-    expect(screen.getAllByText(/Nothing (on this page )?is saved while you are signed out/)).toHaveLength(1);
-    // Nor does it say where a save goes: nothing is saved.
+    // Nothing can be saved, so nothing says where a save goes.
     expect(screen.queryByText(/Saved on this device only|Kept with your account/)).toBeNull();
     // A guest is sent nothing, so the page does not say summaries still arrive.
     expect(screen.queryByText(/Scheduled summaries still arrive/)).toBeNull();
   });
 
-  it('switches every control off, the save button included', async () => {
+  it('switches every control off, and offers no Save', async () => {
     const { container } = render(<SchedulePicker />);
     await screen.findByTestId('schedule-signed-out');
     const controls = [...container.querySelectorAll('button, input, select')] as HTMLElement[];
     expect(controls.length).toBeGreaterThan(15);
     expect(controls.filter((control) => !control.matches(':disabled')).map((control) => control.textContent || control.getAttribute('aria-label'))).toEqual([]);
-    expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).matches(':disabled')).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+  });
+
+  it('shows the times Lyra starts with, not the ones an earlier reader left on this device', async () => {
+    window.localStorage.setItem('lyra.preferences.v1', JSON.stringify({ schedule: { morning: '06:30', evening: '17:00' } }));
+    render(<SchedulePicker />);
+    await screen.findByTestId('schedule-signed-out');
+    expect((screen.getByLabelText('Morning') as HTMLSelectElement).value).toBe('09:00');
+    expect((screen.getByLabelText('Evening') as HTMLSelectElement).value).toBe('21:00');
   });
 
   it('offers a short list of hours, not 49 options', async () => {

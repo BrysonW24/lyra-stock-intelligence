@@ -1,7 +1,0 @@
-{
-  "title": "Ask picks a news report over a forum post",
-  "highlights": [
-    "When Ask gives a company's latest news, it takes the newest report. It uses a forum post only when there is no report."
-  ],
-  "bump": "patch"
-}

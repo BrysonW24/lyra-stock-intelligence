@@ -36,7 +36,7 @@ export function phoneLines() {
       test('What Lyra found keeps its words whole', async ({ page, browserName }) => {
         await asReturningVisitor(page);
         await page.goto('/findings');
-        const row = page.getByRole('button', { name: /research queue/ }).first();
+        const row = page.getByRole('button', { name: /New federal contract/ }).first();
         await row.scrollIntoViewIfNeeded();
         expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(44);
         const rows = 'main section.terminal-panel ul > li';
