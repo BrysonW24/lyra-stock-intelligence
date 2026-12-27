@@ -409,7 +409,16 @@ violet, Practice amber, Learn teal. A tile's colour is its group, never a status
   that would sit closer than 44px. The open words are held to the room the plot has on that side,
   so a long line wraps inside the card at 320 wide. `HoldingTiles`: a small chart a holding, two
   across, its line in the colour that holding keeps everywhere (`Spark slot`), with its return,
-  price and today's move; a symbol given twice gets two tiles. `DatesLine`: dates along one line, a
+  price and today's move; a symbol given twice gets two tiles. `SeriesTiles` (`ScreenKitSeriesTiles.tsx`)
+  is the same tile for a thing with no logo, in two shapes. A price, as explore-commodities-v3.html draws
+  gold and crude oil: the name with the change over the line beside it, the line, then the price with the
+  newest move; the price lines share one scale, named once. A figure that is not a price, as
+  explore-economy-v3.html draws the cash rate: the name, the `figure`, a grey line (`plain`, also on
+  `Spark`) on its own scale, then a few quiet words; one that was not read has no line and is not a link.
+  `picked` marks the tile whose chart shows beside the list, as a link or as a button: blue from 1280, and
+  `aria-current` for a screen reader, so the page passes it only where the chart really is beside the list.
+  `onOpen` makes the tile a button that opens its chart in place. Build no second tile.
+  `DatesLine`: dates along one line, a
   dot each in its holding's colour, months under it; it shows WHEN only, so `ChartKeys` under it
   says which, what day and how much; two dates on one spot stack, the later one a dot up.
   `CheckDots`: a dot a check, filled for a pass and hollow for one that did not, never red, and
