@@ -93,6 +93,26 @@ describe('Simulation Lab uplift', () => {
     }
   });
 
+  it("credits a price filled in from the reader's own holding, or says it is what they paid", () => {
+    const held = { ...demoDashboardData.portfolio[0]!, symbol: 'ZZZZ', currency: 'USD', currentPrice: 50, averagePrice: 40, marketValue: 500, priceBarDay: '2026-12-11', priceFinal: true };
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-12T02:00:00Z'));
+    try {
+      render(<SimulationLab portfolio={[held]} signals={[]} />);
+      type('Ticker', 'ZZZZ');
+      type('Trade amount', '1000');
+      type('Entry price', '50');
+      const line = () => document.body.textContent?.replace(/\u00a0/g, ' ');
+      expect(line()).toContain("Worked out from what you typed. ZZZZ's price: Yahoo Finance, Friday's close. Not a forecast.");
+      type('Entry price', '40');
+      expect(line()).toContain("Worked out from what you typed. ZZZZ's price is what you paid. Not a forecast.");
+      type('Entry price', '41');
+      expect(line()).toContain('Worked out from what you typed. Not a forecast.');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('says Example numbers only until a starting value is changed', () => {
     render(<SimulationLab portfolio={[]} signals={[]} />);
     expect(screen.getByText('Example numbers')).toBeTruthy();

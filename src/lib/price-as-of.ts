@@ -150,6 +150,18 @@ export function sharedCloseDay(prices: readonly PriceStamp[], now: Date = new Da
 }
 
 /**
+ * The days behind prices that do not share one close: "between Thu 10 Dec and Fri 11 Dec", "from Fri 11 Dec" when they
+ * are one day's but not all at its close, or that some have no day. Null when there is no price.
+ */
+export function priceDaysWords(prices: readonly PriceStamp[]): string | null {
+  if (prices.length === 0) return null;
+  const days = prices.map((price) => price.priceDay ?? price.sessionDate ?? listingDay(price.symbol, price.stamp) ?? '').sort();
+  const [first, last] = [days[0]!, days[days.length - 1]!];
+  if (!first) return 'with no day on some of them';
+  return first === last ? `from ${dayInWords(last)}` : `between ${dayInWords(first)} and ${dayInWords(last)}`;
+}
+
+/**
  * As priceAsOf, but a finished session's price is dated by its bar's own exchange day where the read
  * knows it. The stamp can be when Lyra read the prices, which can fall on a weekend or before the
  * open; the bar's day cannot, so a price is never called a Sunday's close. A session still open keeps

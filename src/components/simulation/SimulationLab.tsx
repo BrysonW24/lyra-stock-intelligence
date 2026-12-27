@@ -13,6 +13,8 @@ import {
   type TradeInputs,
 } from '@/lib/simulation';
 import { currencySign, formatNumber, formatPercent, formatSharePrice, formatWholeMoney, toneClass } from '@/lib/format';
+import { dayInWords, localDayIso } from '@/lib/local-day';
+import { heldPriceWords } from '@/lib/mark-price';
 import { buildLocalPortfolioHoldings } from '@/lib/local-dashboard';
 import { EmptyState, ListCard, Notice, PlainRow, SourceLine, Tag, TextAction } from '@/components/ScreenKit';
 import { CurrencyNotSet } from '@/components/CurrencyNotSet';
@@ -70,6 +72,7 @@ export function winRateNote(assumed: number, measured: MeasuredWinRate | null | 
   return [
     yours,
     `Track Record: ${measured.ratePct}% of ${measured.count.toLocaleString('en-US')} strong setups were above costs after 20 days.`,
+    Number.isFinite(Date.parse(measured.measuredAt ?? '')) ? `Measured ${dayInWords(localDayIso(new Date(measured.measuredAt!)))}.` : 'The day it was measured is not known.',
     'A higher figure makes the projection look better than anything measured.',
   ];
 }
@@ -289,6 +292,10 @@ export function SimulationLab({ portfolio, signals, soloMode = false, baseCurren
   const scanDay = scan && sharedCloseDay([{ symbol, stamp: scan.lastUpdated, priceDay: scan.priceDay, priceFinal: scan.priceFinal }]);
   const filled = scan && !scan.sample && entryPrice > 0 && entryPrice === scan.close ? ` and Yahoo Finance's ${symbol} price${scanDay ? `, ${scanDay} close` : ''}` : '';
   const heldHere = activePortfolio.find((h) => h.symbol === symbol);
+  // A name the scan does not price is filled from the reader's own holding: its price as Portfolio credits it, or what they paid.
+  const fromHeld = !filled && heldHere && entryPrice > 0
+    ? entryPrice === heldHere.currentPrice ? heldPriceWords([heldHere], undefined, `${symbol}'s price`) : entryPrice === heldHere.averagePrice ? `${symbol}'s price is what you paid` : null
+    : null;
   const pricedIn = tradeCurrency(symbol, heldHere?.currency);
   const known = symbol === EXAMPLE_TICKER || heldHere !== undefined || signals.some((signal) => signal.symbol === symbol);
   const otherCurrency = !(entryPrice > 0) && known && pricedIn !== 'unknown' && pricedIn !== activeCurrency
@@ -597,7 +604,7 @@ export function SimulationLab({ portfolio, signals, soloMode = false, baseCurren
           {scenarioReady && tradeAmount > availableCash && (
             <Notice kind="caution" headline="Larger than your cash" lines={['This trade needs money you have not entered.']} />
           )}
-          <SourceLine words={`Worked out from what you typed${filled}. Not a forecast.`} />
+          <SourceLine words={`Worked out from what you typed${filled}.${fromHeld ? ` ${fromHeld}.` : ''} Not a forecast.`} />
         </div>
       </section>
     </div>
