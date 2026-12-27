@@ -17,3 +17,5 @@ Founder-facing operating domain in Lyra's `lyra-<domain>` structure - see
 - Dated working docs + domain registries as they are produced. Latest: [`2026-12-22-rival-comparison.md`](2026-12-22-rival-comparison.md), the ranked features and scorecard.
 
 This is a home, not a mandate: fill it as the work appears, delete it if Lyra never needs it.
+
+One line to try the checks on a change to notes. Never merged.
