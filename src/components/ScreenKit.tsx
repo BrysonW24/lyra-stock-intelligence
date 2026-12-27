@@ -662,7 +662,9 @@ function shownReasons(reasons: Reason[] | undefined): ShownReason[] {
 }
 
 /** One reason's chip. Where it has a longer form, a screen reader is given that and not the short words too. */
-function ReasonTag({ short, long, kind = 'plain' }: ShownReason) {
+function ReasonTag({ short, long, kind: lead }: ShownReason) {
+  // A reason with no status of its own is plain grey.
+  const kind: TagKind = lead ?? 'plain';
   if (short === long) return <Tag kind={kind}>{short}</Tag>;
   return (
     <span className="relative inline-flex">
