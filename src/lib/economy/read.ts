@@ -63,6 +63,9 @@ function moved(v: number, dp = 1, up = 'grew', down = 'fell'): string {
   return r > 0 ? `${up} ${fmt(v, dp)}%` : `${down} ${fmt(v, dp)}%`;
 }
 
+/** Whether a sentence may say it grew: judged as `moved` words it, so the two never disagree. */
+const grew = (v: number) => Number(v.toFixed(1)) > 0;
+
 /** Compare at the displayed precision: 0.3 - 0.2 must equal 0.1, not 0.0999... */
 const tenths = (v: number) => Math.round(v * 10);
 
@@ -122,7 +125,9 @@ function readGrowth(all: EconomyIndicator[]): EconomyQuestion {
   let answer = `Total output ${moved(gdpA)} over the year to the ${periodLabel(gdp.period)}`;
   const gap = gdpA - pcA;
   if (pcA < 0) {
-    answer += `, but output per person fell ${fmt(pcA)}% - the economy is bigger and the average share is smaller.`;
+    answer += grew(gdpA)
+      ? `, but output per person fell ${fmt(pcA)}% - the economy is bigger and the average share is smaller.`
+      : `, and output per person fell ${fmt(pcA)}%.`;
   } else if (gap >= 0.5) {
     answer += `, but output per person ${tenths(pcA) === 0 ? 'was flat' : `grew only ${fmt(pcA)}%`}.`;
     if (live(pop)) {
@@ -130,7 +135,7 @@ function readGrowth(all: EconomyIndicator[]): EconomyQuestion {
       because.push('population');
     }
   } else {
-    answer += `, and output per person ${moved(pcA)} - growth is keeping pace with population.`;
+    answer += `, and output per person ${moved(pcA)}${grew(gdpA) ? ' - growth is keeping pace with population' : ''}.`;
   }
 
   // The latest quarter's drivers. The largest contributor first - naming every one that ties
@@ -259,7 +264,7 @@ function readLiving(all: EconomyIndicator[]): EconomyQuestion {
   // published hours figure, never inferred.
   const hoursA = hours?.annual ?? Number.NaN;
   if (live(productivity) && isNum(prodA)) {
-    if (prodA < 0 && live(hours) && isNum(hoursA) && hoursA > 0 && live(gdp) && isNum(gdp.annual)) {
+    if (prodA < 0 && live(hours) && isNum(hoursA) && hoursA > 0 && live(gdp) && isNum(gdp.annual) && grew(gdp.annual)) {
       answer += ` Output per hour worked fell ${fmt(prodA)}% while hours worked rose ${fmt(hoursA)}% - the economy grew because more hours were worked, not because each hour produced more.`;
     } else {
       answer += ` Output per hour worked ${moved(prodA)} over the year${prodA >= THRESHOLDS.productivitySolid ? ' - the kind of gain that lifts living standards over time' : ''}.`;
@@ -436,7 +441,7 @@ function buildHeadline(all: EconomyIndicator[], growth: EconomyQuestion, living:
   const pcA = pc!.annual;
 
   let s = `The economy ${moved(gdpA)} over the year to the ${periodLabel(gdp!.period)}`;
-  s += pcA < 0 ? `, but output per person fell ${fmt(pcA)}%` : gdpA - pcA >= 0.5 ? `, but output per person grew only ${fmt(pcA)}%` : ` and output per person ${moved(pcA)}`;
+  s += pcA < 0 ? `, ${grew(gdpA) ? 'but' : 'and'} output per person fell ${fmt(pcA)}%` : gdpA - pcA >= 0.5 ? `, but output per person grew only ${fmt(pcA)}%` : ` and output per person ${moved(pcA)}`;
 
   if (live(realWages) && realWages.value < -THRESHOLDS.realWageFlatBand) {
     // Wages come out about three weeks before the national accounts, so for a while they are a quarter ahead.
@@ -446,12 +451,15 @@ function buildHeadline(all: EconomyIndicator[], growth: EconomyQuestion, living:
     s += ` and real income per person fell ${fmt(income.annual)}%`;
   }
 
+  // Each closing says the economy grew, and the last two that each person's part did. When the figures before it say
+  // otherwise, they stand alone.
+  const shared = grew(gdpA) && grew(pcA);
   s +=
-    living.verdict === 'under-pressure'
+    living.verdict === 'under-pressure' && grew(gdpA)
       ? ' - it is getting bigger, not better off per person.'
-      : living.verdict === 'improving'
+      : living.verdict === 'improving' && shared
         ? ' - and people are sharing in it.'
-        : living.verdict === 'mixed'
+        : living.verdict === 'mixed' && shared
           ? ' - the gains per person are thin.'
           : '.';
   return s;

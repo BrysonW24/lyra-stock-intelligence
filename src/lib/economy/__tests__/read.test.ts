@@ -110,6 +110,42 @@ describe('the read follows the data - no stored opinion survives a change', () =
     expect(q(read, 'growth').verdict).toBe('under-pressure');
     expect(q(read, 'growth').answer).toContain('output per person fell 0.3%');
     expect(read.headline).toContain('output per person fell 0.3%');
+    // Total output still grew 2.1%, so bigger is true.
+    expect(q(read, 'growth').answer).toContain('the economy is bigger and the average share is smaller');
+    expect(read.headline).toContain('it is getting bigger, not better off per person');
+  });
+
+  describe('when total output did not grow', () => {
+    const GREW = /bigger|economy grew|growth is|gains per person|sharing in/;
+    const said = (read: ReturnType<typeof readEconomy>) => [read.headline, q(read, 'growth').answer, q(read, 'living').answer].join('\n');
+
+    it('never says it is bigger when output and each person\'s part both fell', () => {
+      const read = readEconomy(withChanges(JUNE_2026, { gdp: { annual: -0.3 }, gdpPerCapita: { annual: -1.7 } }));
+      expect(read.livingStandards).toBe('under-pressure');
+      expect(said(read)).not.toMatch(GREW);
+      expect(read.headline).toBe('The economy fell 0.3% over the year to the June quarter 2026, and output per person fell 1.7% and pay bought 0.6% less after inflation.');
+      expect(q(read, 'growth').answer).toContain('Total output fell 0.3% over the year to the June quarter 2026, and output per person fell 1.7%.');
+      // Hours rose and each made less: the figures stay, without the growth they did not bring.
+      expect(q(read, 'living').answer).toContain('Output per hour worked fell 0.2% over the year.');
+    });
+
+    it('says no growth at a flat total, or at a fall that rounds to nought', () => {
+      for (const annual of [0, -0.04, 0.04]) {
+        const read = readEconomy(withChanges(JUNE_2026, { gdp: { annual }, gdpPerCapita: { annual: -1.4 } }));
+        expect(said(read)).not.toMatch(GREW);
+        expect(read.headline).toContain('The economy was flat over the year');
+      }
+    });
+
+    it('keeps the same rule when living standards are rising or mixed', () => {
+      const falling = { gdp: { annual: -0.2 }, gdpPerCapita: { annual: 0.1 } };
+      const rising = readEconomy(withChanges(JUNE_2026, { ...falling, incomePerCapita: { annual: 1.2 }, realWages: { value: 1.1 }, productivity: { annual: 1.4 } }));
+      expect(rising.livingStandards).toBe('improving');
+      expect(said(rising)).not.toMatch(GREW);
+      const mixed = readEconomy(withChanges(JUNE_2026, { ...falling, incomePerCapita: { annual: 1.2 }, realWages: { value: 0 } }));
+      expect(mixed.livingStandards).toBe('mixed');
+      expect(said(mixed)).not.toMatch(GREW);
+    });
   });
 
   it('flags a jobs warning when unemployment climbs half a point off its recent low', () => {
