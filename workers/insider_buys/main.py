@@ -11,6 +11,9 @@ so reading one twice writes the same row. After a stop longer than that, the fil
 days back and a few minutes a night until they are done (missed_after_a_stop). The person is kept as SEC's number, not by name: it is only needed to tell two
 buyers from one buying twice.
 
+While ENABLE_SAVED_FILING_LISTS is 'true' it also saves each company's filing list for the pages, from the same reads
+(workers/filing_summaries/saved_lists.py).
+
 Run: python -m workers.insider_buys.main
 First fill: INSIDER_BUYS_LOOKBACK_DAYS=365
 """
@@ -28,6 +31,7 @@ from typing import Any, Callable
 from workers.emerging_winner.form4_source import FORM4_DOC_URL
 from workers.emerging_winner.submissions_source import compact_submissions, fetch_submissions
 from workers.emerging_winner.universe_source import DEFAULT_UA, cik_by_symbol
+from workers.filing_summaries import saved_lists
 from workers.stock_scanner.config import load_settings
 from workers.stock_scanner.log_safety import describe_error
 from workers.stock_scanner.logger import get_logger
@@ -227,12 +231,14 @@ def main() -> None:
             print("::notice::insider_buys does not exist yet (migration 125 not applied), so nothing was recorded.")
             return
         raise
-    today = datetime.now(timezone.utc).date()
+    now = datetime.now(timezone.utc)
+    today = now.date()
     since = (today - timedelta(days=lookback_days())).isoformat()
+    lists = saved_lists.SavedLists(repo.client) if saved_lists.switched_on() else None
     run_id = repo.create_run("insider_buys", "1d")
     try:
         last = last_good_run(repo.client)
-        ciks = cik_by_symbol()
+        ciks = cik_by_symbol(heard=lists.companies) if lists else cik_by_symbol()
         names = [ticker.symbol for ticker in repo.load_active_tickers() if ciks.get(ticker.symbol)]
         if not names:
             raise RuntimeError("SEC gave no company numbers")
@@ -242,15 +248,27 @@ def main() -> None:
         def pause() -> None:
             time.sleep(SPACING_SECONDS)
 
+        # SEC's last answer about a company, one at a time: each is about a megabyte.
+        answer: Any = None
+
+        def ask(cik: int) -> dict[str, Any] | None:
+            nonlocal answer
+            answer = fetch_submissions(cik)
+            return answer
+
         for symbol in names:
-            found, unread = purchases_for(symbol, ciks[symbol], since, fetch_submissions, fetch_text, pause)
+            found, unread = purchases_for(symbol, ciks[symbol], since, ask, fetch_text, pause)
             rows += found
             failed += unread
+            if lists:
+                lists.heard(symbol, answer, now)
         # One filing can reach two of our names only by mistake; the filing's own number keeps it to one row.
         unique = {row["accession"]: row for row in rows}
         if unique:
             repo.client.table("insider_buys").upsert(list(unique.values()), on_conflict="accession").execute()
         LOGGER.info("insider_buys: names=%s purchases=%s reads_failed=%s", len(names), len(unique), failed)
+        if lists:
+            print(lists.write())
         # A night when SEC refused most reads must not look like a night when nobody bought.
         status = "failed" if failed > len(names) / 2 else "success"
         payload: dict[str, Any] = {"names": len(names), "purchases": len(unique), "reads_failed": failed}

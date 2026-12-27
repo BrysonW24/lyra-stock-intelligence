@@ -35,6 +35,7 @@ import time
 import urllib.request
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
+from typing import Callable
 
 from ..stock_scanner.universe import NASDAQ_TECH_UNIVERSE
 
@@ -420,12 +421,13 @@ def coverage_note(pools: dict[str, list[str]], *, limit: int | None, today: date
 # US identity + theme maps (unchanged)
 # --------------------------------------------------------------------------------------------------
 
-def cik_by_symbol(*, timeout: int = 30) -> dict[str, int]:
+def cik_by_symbol(*, timeout: int = 30, heard: Callable[[object], None] | None = None) -> dict[str, int]:
     """Authoritative ticker -> CIK map straight from the SEC listing (no fuzzy matching). This is the key
     that lets the EDGAR fundamentals fetch attach filings to the RIGHT company. US names only by nature -
     suffixed non-US symbols simply have no CIK, so EDGAR stays honestly unavailable for them. Best-effort:
     returns {} on an offline/failed fetch so the caller degrades to no-EDGAR (domains stay unavailable)
-    rather than guessing an identity."""
+    rather than guessing an identity. `heard` is given the listing as the SEC sent it, for a caller that must
+    see a ticker listed for two companies, which this map cannot show."""
     try:
         req = urllib.request.Request(
             SEC_TICKERS_URL,
@@ -435,6 +437,8 @@ def cik_by_symbol(*, timeout: int = 30) -> dict[str, int]:
             data = json.load(resp)
     except Exception:  # noqa: BLE001 - offline/rate-limited: no CIK map, EDGAR stays unavailable
         return {}
+    if heard:
+        heard(data)
     out: dict[str, int] = {}
     for row in data.values():
         tkr = str(row.get("ticker", "")).upper().strip()
