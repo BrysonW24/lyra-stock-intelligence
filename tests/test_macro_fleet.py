@@ -143,10 +143,13 @@ class TestDecisionComposer:
             ParsedDecision(action="held", rate_pct=3.85), audusd=(0.6520, 0.6534)
         )
         assert title == "RBA holds at 3.85%"
-        assert "held at 3.85%" in body
-        assert "0.6520 to 0.6534" in body
-        assert "less in AUD terms than just before the announcement." in body
-        assert body.endswith("Sources: RBA for the rate, Yahoo Finance for the dollar.")
+        # Word for word: macro-cgt-types.test.ts checks that a push message has room for this body.
+        assert body == (
+            "Decision at 2:30pm Sydney: the cash rate target was held at 3.85%.\n"
+            "AUD/USD moved 0.6520 to 0.6534 since just before the announcement (+0.21%), "
+            "so USD holdings are worth about 0.21% less in AUD terms.\n"
+            "Full statement: rba.gov.au/media-releases. Sources: RBA for the rate, Yahoo Finance for the dollar."
+        )
 
     def test_without_a_dollar_move_only_the_reserve_bank_is_credited(self):
         _, body = compose_decision_alert(ParsedDecision(action="held", rate_pct=3.85), None)
@@ -158,6 +161,11 @@ class TestDecisionComposer:
         assert title == "RBA decision is out"
         assert "%" not in title
         assert "no number is quoted" in body
+
+    def test_a_statement_that_could_not_be_read_is_credited_for_the_decision_not_a_rate(self):
+        _, body = compose_decision_alert(None, audusd=(0.6520, 0.6534))
+        assert body.endswith("Sources: RBA for the decision, Yahoo Finance for the dollar.")
+        assert "for the rate" not in body
 
     def test_cut_title(self):
         title, _ = compose_decision_alert(ParsedDecision(action="cut", rate_pct=3.60), None)

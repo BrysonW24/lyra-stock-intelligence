@@ -199,9 +199,11 @@ def compose_decision_alert(
             lines.append(
                 f"AUD/USD moved {pre:.4f} to {post:.4f} since just before the announcement "
                 f"({move_pct:+.2f}%), so USD holdings are worth about {abs(move_pct):.2f}% "
-                f"{direction} in AUD terms than just before the announcement."
+                f"{direction} in AUD terms."
             )
-    source = f"Sources: RBA for the rate, {AUDUSD_SOURCE} for the dollar." if len(lines) > 1 else "Source: RBA."
+    # A statement that could not be read gave no rate, so none is credited.
+    part = "rate" if decision is not None else "decision"
+    source = f"Sources: RBA for the {part}, {AUDUSD_SOURCE} for the dollar." if len(lines) > 1 else "Source: RBA."
     lines.append(f"Full statement: rba.gov.au/media-releases. {source}")
     return title, "\n".join(lines)
 
