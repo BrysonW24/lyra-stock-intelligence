@@ -67,6 +67,7 @@ const SAVED_HERE = [
 
 /** What the page says when Save did not go through. It keeps every choice on screen, and the button becomes Try again. */
 const NOT_SAVED = 'Not saved';
+const CHECK_CONNECTION = 'Check your connection and try again.';
 
 /** One column on a phone. On a laptop where it goes is on the left, and what it is about on the right. */
 const COLUMNS = 'grid grid-cols-[minmax(0,1fr)] gap-[12px] xl:grid-cols-2 xl:items-start xl:gap-x-[16px]';
@@ -132,6 +133,8 @@ export function PushNotificationSetup() {
   const [snoozedUntil, setSnoozedUntil] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // The Alerts switch writes at once, so what went wrong is said under it, not down beside Save.
+  const [switchFailed, setSwitchFailed] = useState<string | null>(null);
   const [testResult, setTestResult] = useState<NotificationTestResult | null>(null);
   // Counts each Try again, so the settings are read once more.
   const [tries, setTries] = useState(0);
@@ -173,12 +176,14 @@ export function PushNotificationSetup() {
       setDestination(savedChannel(account, next)?.destination ?? '');
     }
     setError(null);
+    setSwitchFailed(null);
     setNotice(null);
     setPanel(next);
   }
 
   function close() {
     setPanel(null);
+    setSwitchFailed(null);
     setDestination('');
   }
 
@@ -226,6 +231,8 @@ export function PushNotificationSetup() {
   async function writeAlerts(patch: AccountAlertsPatch) {
     setBusy('prefs');
     setError(null);
+    setNotice(null);
+    setSwitchFailed(null);
     try {
       const response = await fetch('/api/notifications', {
         method: 'PATCH',
@@ -233,7 +240,11 @@ export function PushNotificationSetup() {
         body: JSON.stringify({ preferences: { ...patch, timezone: account.briefingsOnly ? 'Australia/Sydney' : deviceTimezone() } }),
       });
       const data = await response.json().catch(() => ({}));
-      if (!response.ok || !data.ok) throw new Error(data.error || 'Could not save your alerts.');
+      if (!response.ok || !data.ok) {
+        // The server's own words help a reader who was signed out. A fault of its own is not theirs to read.
+        setSwitchFailed(response.status < 500 && data.error ? data.error : CHECK_CONNECTION);
+        return;
+      }
       // Read again, as a snooze may have started since this screen loaded.
       const refreshed = await fetch('/api/notifications', { cache: 'no-store' })
         .then((res) => res.json() as Promise<NotificationApiState>)
@@ -250,8 +261,8 @@ export function PushNotificationSetup() {
       // The device follows the account's snooze; with no answer it keeps its own.
       const device: Partial<AlertPrefs> = { mode: patch.alertMode, quietHoursEnabled: prefs.quietHoursEnabled };
       saveAlertPrefsOnDevice(answered ? { ...device, mutedUntil: until ? Date.parse(until) : null } : device);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not save your alerts.');
+    } catch {
+      setSwitchFailed(CHECK_CONNECTION);
     } finally {
       setBusy(null);
     }
@@ -331,7 +342,8 @@ export function PushNotificationSetup() {
 
   if (status === 'solo') return <SoloNotificationLimits />;
   const notSaved = error === NOT_SAVED;
-  const feedback = error ? <Notice kind="trouble" headline={error} lines={notSaved ? ['Check your connection and try again.'] : undefined} /> : notice ? <Notice kind="good" headline={notice} /> : null;
+  const feedback = error ? <Notice kind="trouble" headline={error} lines={notSaved ? [CHECK_CONNECTION] : undefined} /> : notice ? <Notice kind="good" headline={notice} /> : null;
+  const switchNotice = switchFailed ? <Notice kind="trouble" headline="Alerts not saved" lines={['The switch is back where it was.', switchFailed]} /> : null;
   // Not said to a visitor: "Off" would read as a setting of theirs.
   const channelState = (kind: Channel) => !ready ? undefined : verifiedDestination(account, kind) ? 'On' : savedChannel(account, kind) ? 'Unverified' : 'Off';
   const telegramRow = <ChannelRow channel="telegram" name="Telegram" state="On" onOpen={() => open('telegram')} />;
@@ -412,6 +424,7 @@ export function PushNotificationSetup() {
         {channel && savedChannel(account, channel) && (
           <Action quiet wide disabled={waiting} onClick={() => changeChannel(channel, true)}>Disconnect {channels[channel]}</Action>
         )}
+        {switchNotice}
         {feedback}
         {!channel && <Action wide quiet disabled={waiting} onClick={close}>Done</Action>}
       </div>
@@ -437,6 +450,7 @@ export function PushNotificationSetup() {
       <div className="space-y-3">
         {!connected && <TelegramConnect account={account} onPaired={paired} disabled={waiting} />}
         {alertsCard}
+        {switchNotice}
         <TelegramTimes alertsSaid />
         <fieldset disabled={waiting} aria-label="Notification settings" className="min-w-0 space-y-3">
           {connected && <ListCard title="Send to">{telegramRow}</ListCard>}
@@ -481,6 +495,7 @@ export function PushNotificationSetup() {
           <div className="grid min-w-0 gap-[12px]">
             {ready && !connected && <TelegramConnect account={account} onPaired={paired} disabled={waiting} />}
             {alertsCard}
+            {!panel && switchNotice}
             <ListCard title="Send to">
               {connected && telegramRow}
               {/* Signed out, the switch is drawn as it is for an account, off with the rest of the form. */}

@@ -185,7 +185,9 @@ violet, Practice amber, Learn teal. A tile's colour is its group, never a status
   one is blue text, with no ring or fill. On a phone every page keeps the bar, inner pages too, with
   the tab it belongs to lit; Account lights none. It is hidden only during first setup and behind an
   open sheet. From 1024 wide the six move into the header.
-- Switch: blue when on, the border grey when off. Never green.
+- Switch: blue when on, the border grey when off. Never green. A darker grey (`quiet`) is on with nothing
+  sent just now, and the line under its name says why. A switch that saves at once and fails says so in a
+  red notice right under its card, and stays where it was.
 - Sheet: card corners, a grab handle on a phone, a dim backdrop, full-width buttons (`Action wide`).
 - Two or three choices are `Segmented`. The time a chart covers is `SpanSwitch`, over the chart.
   `Chips` are for filters and days.

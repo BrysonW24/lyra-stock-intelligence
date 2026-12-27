@@ -21,7 +21,7 @@ const isOn = () => alerts().getAttribute('aria-checked') === 'true';
 /** The words the switch is read out with, under its name. */
 const says = () => document.getElementById(alerts().getAttribute('aria-describedby') ?? '')?.textContent ?? null;
 /** Grey is on with nothing sent just now; blue is on and sending. */
-const isGrey = () => Boolean(alerts().querySelector('.bg-ink-3'));
+const isGrey = () => Boolean(alerts().querySelector('[class*="bg-ink-3"]'));
 
 const important = () => screen.getByRole('switch', { name: 'Only the important ones' });
 

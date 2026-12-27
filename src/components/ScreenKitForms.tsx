@@ -227,7 +227,7 @@ export function SwitchRow(props: { name: string; second?: string; icon?: LucideI
       {'action' in props ? (
         <TextAction label={props.action.label} href={props.action.href} onClick={props.action.onClick} />
       ) : (
-        <Toggle checked={props.checked} onChange={props.onChange} label={name} disabled={props.disabled} describedBy={second ? secondId : undefined} waiting={waiting !== undefined} largeTarget onClassName={props.quiet ? 'bg-ink-3' : 'bg-blue'} offClassName="bg-line-strong" />
+        <Toggle checked={props.checked} onChange={props.onChange} label={name} disabled={props.disabled} describedBy={second ? secondId : undefined} waiting={waiting !== undefined} largeTarget onClassName={props.quiet ? 'bg-ink-3/75' : 'bg-blue'} offClassName="bg-line-strong" />
       )}
     </li>
   );

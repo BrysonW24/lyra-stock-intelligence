@@ -56,6 +56,31 @@ const chooseOn = async () => {
   await waitFor(() => expect(on().getAttribute('aria-checked')).toBe('true'));
 };
 
+describe('an Alerts switch that did not save', () => {
+  it.each([
+    ['the connection is lost', () => { throw new TypeError('Failed to fetch'); }, 'Check your connection and try again.'],
+    ['the server fails', () => new Response('{"ok":false,"error":"relation does not exist"}', { status: 500 }), 'Check your connection and try again.'],
+    ['the reader was signed out', () => new Response('{"ok":false,"error":"Sign in to set up notifications."}', { status: 401 }), 'Sign in to set up notifications.'],
+  ])('when %s: says so under the switch, which is back where it was', async (_when, answer, line) => {
+    vi.stubGlobal('fetch', async (_url: string, init?: RequestInit) =>
+      init?.method === 'PATCH' ? answer() : new Response(JSON.stringify({ ok: true, preferences: { ...DEFAULT_NOTIFICATION_PREFERENCES, perStockPings: true }, snoozedUntil: null })));
+    render(<PushNotificationSetup />);
+    const alerts = await screen.findByRole('switch', { name: 'Alerts' });
+    const before = alerts.getAttribute('aria-checked');
+    fireEvent.click(alerts);
+    const notice = await screen.findByRole('alert');
+    const words = notice.textContent!.replace(/\s+/g, ' ');
+    for (const said of ['Alerts not saved', 'The switch is back where it was.', line]) expect(words).toContain(said);
+    // A browser's or a database's own error is not for a reader.
+    expect(words).not.toMatch(/fetch|relation/);
+    expect(alerts.getAttribute('aria-checked')).toBe(before);
+    // Between the switch and the places alerts go, and Save keeps its own word: there is nothing of its to try again.
+    expect(screen.getByRole('region', { name: 'Alerts' }).compareDocumentPosition(notice) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'Send to' }).compareDocumentPosition(notice) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+    expect(screen.getByRole('button', { name: /save preferences/i })).toBeTruthy();
+  });
+});
+
 describe('choosing in the Alerts control on the notification screen', () => {
   it('leaves a snooze running and still says when it ends', async () => {
     const until = inAnHour();
