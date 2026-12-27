@@ -58,6 +58,13 @@ const kept = (trades: LocalTradeLog[], unread = false) => async (page: Page) => 
     const { symbol } = route.request().postDataJSON() as { symbol: string };
     return route.fulfill({ json: { valid: true, symbol, name: symbol, price: series(symbol).closes.at(-1), currency: 'USD', exchange: 'TEST', changePercent: 0.4, asOf: `${ago(1)}T20:00:00Z`, sessionDate: ago(1), source: 'Yahoo Finance' } });
   });
+  // None has split. Answered here because the route takes 20 asks a minute from one address and these pictures open the
+  // page faster than that: once it refused, every share was left off the line and the line never came.
+  await page.route('**/api/holdings/actions', (route) => {
+    const { symbols } = route.request().postDataJSON() as { symbols: string[] };
+    const none = { currency: 'USD', dividends: [], splits: [], closes: {}, readAt: new Date().toISOString() };
+    return route.fulfill({ json: { actions: Object.fromEntries(symbols.map((symbol) => [symbol, none])) } });
+  });
   await page.route('**/api/holdings/closes', (route) => {
     const { symbols } = route.request().postDataJSON() as { symbols: string[] };
     return unread ? route.fulfill({ status: 503, json: {} }) : route.fulfill({ json: { closes: Object.fromEntries(symbols.map((symbol) => [symbol, series(symbol)])) } });
@@ -129,7 +136,7 @@ export const TRADE_LOG_STATES = [
   { ...at, name: 'trade-log-empty', before: kept([]), open: async (page: Page) => expect(page.getByText('No trades logged yet.')).toBeVisible() },
   {
     // The log is read from an account, so a read that never ends is pictured on a reader's own page.
-    ...at, name: 'trade-log-waiting', user: reader('alerts-reader@example.test'),
+    ...at, name: 'trade-log-waiting', user: reader('alerts-reader@example.test'), stillLoading: 'Loading your trade log',
     before: async (page: Page) => {
       await page.route('**/api/trades', () => new Promise<void>(() => {}));
     },
