@@ -2,24 +2,24 @@ import { tierWord } from '@/lib/chain-tier';
 import { getNode, getNodesForTheme, getTheme, getThemeCompanies, type SupplyChainNode, type Theme, type ThemeCompany } from '@/lib/world-radar';
 
 /**
- * A theme's supply chain as explore-supply-chain.html draws it: every link from demand down to the
- * bottleneck, each with its tier's words, and the tightest marked. Pure: the server page (titles, the
+ * A theme's supply chain as explore-supply-chain-v3.html draws it: every link from demand down to the
+ * bottleneck, each with its place, its tier's words, and the tightest marked. Pure: the server page (titles, the
  * unknown link) and the screen both read it. The tightness is the written research's own number.
  */
 
-/** One link of a chain, with the words its row and its page show. `tied`: another link shares its top score. */
-export type ChainLink = { node: SupplyChainNode; tier: string; tightest: boolean; tied: boolean };
+/** One link of a chain. `place` counts from demand down, 1 first. `tied`: another link shares its top score. */
+export type ChainLink = { node: SupplyChainNode; place: number; tier: string; tightest: boolean; tied: boolean };
 
-/** Every link of a theme's chain, Tier 1 first. A tier can hold several links, and each is listed. */
+/** Every link of a theme's chain, from demand down. A tier can hold several links, and each is listed. */
 export function chainOf(slug: string): ChainLink[] {
   const nodes = getNodesForTheme(slug);
   const layers = [...new Set(nodes.map((node) => node.layer))].sort((a, b) => a - b);
   // Every link at the top score is the tightest: a tie marks each of them (Defence has two at 85).
   const top = Math.max(...nodes.map((node) => node.bottleneck));
   const tied = nodes.filter((node) => node.bottleneck === top).length > 1;
-  return nodes.map((node) => {
+  return nodes.map((node, index) => {
     const tightest = node.bottleneck === top;
-    return { node, tier: tierWord(layers.indexOf(node.layer)), tightest, tied: tightest && tied };
+    return { node, place: index + 1, tier: tierWord(layers.indexOf(node.layer)), tightest, tied: tightest && tied };
   });
 }
 
@@ -40,13 +40,25 @@ export function companiesAt(id: string, themeSlug: string, every: ThemeCompany[]
   });
 }
 
-/** An opened link: the link, its theme and the companies at it. Undefined for an id no chain has. */
-export function linkPage(id: string): { link: ChainLink; theme: Theme; companies: ThemeCompany[] } | undefined {
+/** The companies at a chain's tightest link, or at each of them where they tie, once each. */
+export function companiesAtTightest(chain: ChainLink[], themeSlug: string): ThemeCompany[] {
+  const at = chain.filter((link) => link.tightest).flatMap((link) => companiesAt(link.node.id, themeSlug));
+  return at.filter((company, index) => at.findIndex((other) => other.symbol === company.symbol) === index);
+}
+
+/** How tight the chain's links are on average, out of 100, to a whole number as each link is scored. */
+export function averageOf(chain: ChainLink[]): number {
+  return Math.round(chain.reduce((sum, link) => sum + link.node.bottleneck, 0) / chain.length);
+}
+
+/** An opened link: the link, its chain, its theme and the companies at it. Undefined for an id no chain has. */
+export function linkPage(id: string): { link: ChainLink; chain: ChainLink[]; theme: Theme; companies: ThemeCompany[] } | undefined {
   const node = getNode(id);
   const theme = node ? getTheme(node.theme) : undefined;
-  const link = theme ? chainOf(theme.slug).find((each) => each.node.id === id) : undefined;
+  const chain = theme ? chainOf(theme.slug) : [];
+  const link = chain.find((each) => each.node.id === id);
   if (!theme || !link) return undefined;
-  return { link, theme, companies: companiesAt(id, theme.slug) };
+  return { link, chain, theme, companies: companiesAt(id, theme.slug) };
 }
 
 /** A theme's chain. A link opened from outside Lyra goes back here. */

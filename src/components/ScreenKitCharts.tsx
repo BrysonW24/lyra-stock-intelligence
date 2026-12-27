@@ -1008,7 +1008,8 @@ export type HoldingTile = {
   days?: { from: string; to: string };
   /** A few quiet words under the line, such as "Bought 12 Jun". They wrap and are never cut. */
   note?: string;
-  slot: SeriesSlot;
+  /** The holding's own colour. Left out, the line is green above its dashed line and red below it, as `Spark` draws it. */
+  slot?: SeriesSlot;
   href?: string;
   /**
    * Opens the holding in place (a sheet), in place of a page: the tile is then a button named by its
