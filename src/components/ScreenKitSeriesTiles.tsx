@@ -1,0 +1,99 @@
+/**
+ * Small charts side by side for things with no logo: the holding tile's frame, with a name in place of a logo.
+ * Two shapes, both drawn in the version 3 screens. A price tile, as explore-commodities-v3.html draws gold and crude
+ * oil and explore-charts-v3.html a market: the name with the change over the line, the line, then the price with the
+ * newest move. A figure tile, as explore-economy-v3.html draws the cash rate: the name, the figure, a grey line, then a
+ * few quiet words. `HoldingTiles` (ScreenKitCharts.tsx) is for shares, which have a logo, and `MarketTiles` for the four
+ * regions on Home, whose move is the figure.
+ */
+import Link from 'next/link';
+import type { ReactNode } from 'react';
+import { lineRangeWords, LineDays, oneScale, Spark } from '@/components/ScreenKitCharts';
+import { loadsAhead } from '@/components/kitLink';
+
+const TONE = { up: 'text-positive', down: 'text-negative-soft', flat: 'text-ink-2', quiet: 'text-ink-3' } as const;
+
+/**
+ * One tile. `since` is the change over the line as printed ("+2.0%"), beside the name. `figure` is a figure that is
+ * not a price ("4.85%", or "Not read"), over the line. `values` is the line: leave it out where there is no real
+ * series, and no line is drawn. For a price it is percent from the line's own start (`percentFromStart`), so every
+ * price tile in the card is on one scale. `plain` is for a figure that is not a price: the line is grey and keeps its
+ * own scale, as a rate and a count cannot share one. `price` is the last figure and `day` the words beside it, under
+ * the line: the newest move ("+1.0%", toned), or what the figure is for ("Sep qtr", `dayTone="quiet"`).
+ */
+export type SeriesTile = {
+  name: string;
+  since?: string;
+  sinceTone?: keyof typeof TONE;
+  figure?: string;
+  values?: Array<number | null>;
+  plain?: boolean;
+  /** The days of the line's first and last figure (YYYY-MM-DD), under it. Only where the card's lines do not share them. */
+  days?: { from: string; to: string };
+  price?: string;
+  day?: string;
+  dayTone?: keyof typeof TONE;
+  /** A few quiet words at the foot, such as "Held, 9 Dec" or "Close Tue 22 Dec". They wrap and are never cut. */
+  note?: string;
+  /** The whole tile in one sentence, for a screen reader: what the figure is, its day, and what each move is against. */
+  said?: string;
+  /** The page the tile opens. Without one, and without `onOpen`, the tile opens nothing, as for a figure that was not read. */
+  href?: string;
+  /** Opens the tile's chart in place, as Charts puts the one pressed in the lead: the tile is then a button. Wins over `href`. */
+  onOpen?: () => void;
+  /** What the tile opens is showing beside the list, which is only on a laptop. */
+  picked?: boolean;
+};
+
+/** Two across. `label` names the list ("Materials with a daily price"). Price lines share one scale, named once under the tiles. */
+export function SeriesTiles({ tiles, label }: { tiles: SeriesTile[]; label: string }) {
+  if (tiles.length === 0) return null;
+  const range = oneScale(tiles.map(({ values, plain }) => (plain ? undefined : values)));
+  return (
+    <>
+      <ul aria-label={label} className="grid grid-cols-2 gap-[8px]">
+        {tiles.map(({ name, since, sinceTone = 'flat', figure, values, plain = false, days, price, day, dayTone = 'flat', note, said, href, onOpen, picked = false }) => {
+          const look = `grid w-full min-w-0 content-start gap-[6px] rounded-control border border-line p-[8px] text-left${picked ? ' xl:border-blue xl:bg-blue-tint' : ''}`;
+          const inside: ReactNode = (
+            <>
+              <span className="flex min-w-0 flex-wrap items-baseline gap-x-[8px] text-small">
+                <span className="min-w-0 break-words text-sub font-semibold text-ink">{name}</span>
+                {since ? <span data-tile-since className={`tabular-nums ${TONE[sinceTone]}`}>{since}</span> : null}
+              </span>
+              {figure ? <span data-tile-figure className="block break-words text-body font-semibold tabular-nums text-ink">{figure}</span> : null}
+              {values ? <Spark values={values} wide plain={plain} range={plain ? undefined : range} /> : null}
+              {days && values ? <LineDays from={days.from} to={days.to} /> : null}
+              {price || day ? (
+                <span className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-[8px] text-small tabular-nums">
+                  {price ? <span className="text-sub font-semibold text-ink">{price}</span> : null}
+                  {day ? <span data-tile-day className={TONE[dayTone]}>{day}</span> : null}
+                </span>
+              ) : null}
+              {note ? <span className="block break-words text-small text-ink-3">{note}</span> : null}
+            </>
+          );
+          return (
+            <li key={name} className="flex min-w-0">
+              {onOpen ? (
+                <button type="button" onClick={onOpen} aria-label={said} className={`${look} transition hover:bg-well`}>
+                  {inside}
+                </button>
+              ) : href ? (
+                <Link href={href} prefetch={loadsAhead(href)} aria-label={said} data-picked={picked || undefined} className={`${look} transition hover:bg-well`}>
+                  {inside}
+                </Link>
+              ) : (
+                <div className={look}>
+                  {inside}
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {range ? (
+        <p data-line-range className="mt-[8px] text-xs text-ink-3">Every chart runs from {lineRangeWords(range)}.</p>
+      ) : null}
+    </>
+  );
+}
