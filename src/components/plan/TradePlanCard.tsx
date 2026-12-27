@@ -24,7 +24,7 @@ import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { buildTradePlan, MAX_PORTFOLIO_HEAT_PCT, renderTradePlanText, type TradePlan, type TradePlanFlag } from '@/lib/edge/trade-plan';
 import type { ExpectancyInput } from '@/lib/edge/expectancy';
-import { historyShort, historyWords, type SignalHistory } from '@/lib/outcomes';
+import { historyFrom, historyShort, historyWords, type SignalHistory } from '@/lib/outcomes';
 import { planProblems } from '@/components/forms/checks';
 import { CURRENCY_SETUP_HREF } from '@/components/CurrencyNotSet';
 import { formatNumber, formatSharePrice, formatWholeMoney } from '@/lib/format';
@@ -724,6 +724,7 @@ export function TradePlanCard({ symbols, emptyWhy, onlySamples, defaultAccountSi
                       <span className="min-w-0 flex-1">
                         <b className="block font-semibold text-ink">{ctx?.history ? 'Separate past setups' : 'Average result per trade'}</b>
                         <span className="block text-xs text-ink-3">{ctx?.history ? 'After costs, 20 days on' : 'Measured from past signals'}</span>
+                        {!measured && historyFrom(ctx?.history) ? <span className="block text-xs text-ink-3">{historyFrom(ctx?.history)}</span> : null}
                       </span>
                       <span className="min-w-0 break-words text-right tabular-nums text-ink-2">{measured ?? historyShort(ctx?.history)}</span>
                       <ChevronRight aria-hidden size={16} className="shrink-0 text-ink-3" />

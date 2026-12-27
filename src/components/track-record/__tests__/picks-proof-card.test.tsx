@@ -171,7 +171,7 @@ describe('What it may claim', () => {
 });
 
 describe('Every idea', () => {
-  const list = (proof: PicksProof) => render(<ProofIdeas proof={proof} now={NOW} onBack={() => {}} />);
+  const list = (proof: PicksProof) => render(<ProofIdeas proof={proof} now={NOW} measured={null} onBack={() => {}} />);
 
   it('puts the waiting ones first, with the day each ends or that its result is due', () => {
     list({ ...PROOF, running: [{ symbol: 'NODAY', day: '2026-12-23', endsOn: null }, { symbol: 'RUNS', day: '2026-12-14', endsOn: '2027-01-13' }, { symbol: 'LAST', day: '2026-11-25', endsOn: '2026-12-24' }, { symbol: 'DUES', day: '2026-11-24', endsOn: '2026-12-25' }] });
@@ -181,6 +181,11 @@ describe('Every idea', () => {
     expect(first[2]).toContain('Result dueEnded 24 Dec');
     // It is still 25 Dec in New York, so that idea's last day is not over.
     expect(first[3]).toContain('RunningEnds 25 Dec');
+  });
+
+  it('says the day it was measured is not known when the reply gave none', () => {
+    list(PROOF);
+    expect(document.querySelector('[data-source-line]')?.textContent).toBe('The day this was measured is not known');
   });
 
   it('shows only one side when asked, and its heading counts that side', () => {
@@ -277,6 +282,10 @@ describe('On the page', () => {
     expect(proofCard()).not.toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /All 28 ideas/ }));
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('All 28 ideas');
+    // Each idea against the fund says whose prices, and when it was measured.
+    const said = [...document.querySelectorAll('[data-source-line]')].map((line) => line.textContent);
+    expect(said[0]).toMatch(/^Measured \d+ [A-Z][a-z]{2}/);
+    expect(said).toContain('Yahoo Finance prices, after costs');
     act(() => { window.dispatchEvent(new PopStateEvent('popstate', { state: null })); });
     expect(proofCard()).not.toBeNull();
   });
