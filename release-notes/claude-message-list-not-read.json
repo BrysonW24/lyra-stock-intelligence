@@ -1,0 +1,7 @@
+{
+  "title": "Messages no longer say no news was found when Lyra had not looked",
+  "highlights": [
+    "Once saved filing lists are switched on, a message leaves off \"no news found\" for a company whose SEC filings were last read before the trading day it moved on had ended. It shows the move and stops there. Off until then."
+  ],
+  "bump": "patch"
+}

@@ -23,7 +23,7 @@ import { sendWeeklyLoopReport } from '@/lib/messaging/loop-report';
 import { sendTelegramMessage } from '@/lib/notifications/telegram';
 import { sendTelegramPhoto } from '@/lib/notifications/telegram-photo';
 import { GOAL_RULE_STANDS } from '@/lib/preferences/goal-message';
-import { readSecFilings } from '@/lib/sec/filings-live';
+import { filingListsReadAt, readSecFilings } from '@/lib/sec/filings-live';
 import { createSupabaseServiceClient } from '@/lib/supabase/server';
 import { paperBotHref, readPaperBotStart } from '@/lib/trading/paper-bot-link';
 import { SIGNATURE_HEADER, publishSecret, verifySignature } from '@/lib/updates/publish-auth';
@@ -70,7 +70,7 @@ const updatesUrl = (request: NextRequest): string => `${appUrl(request)}/updates
 
 /** The short reads for this firing, or nothing while SHORT_READS_ENABLED is off (src/lib/circle/short-reads.ts). `preview` is an owners' rehearsal that asked for them. */
 const shortReads = (request: NextRequest, client: ReturnType<typeof createSupabaseServiceClient>, preview: boolean) =>
-  shortReadsIo({ client, app: appUrl(request), filings: async (ms) => (await readSecFilings({ nowMs: ms, budgetMs: 8_000 })).rows }, preview);
+  shortReadsIo({ client, app: appUrl(request), filings: async (ms) => (await readSecFilings({ nowMs: ms, budgetMs: 8_000 })).rows, listsReadAt: filingListsReadAt }, preview);
 
 /** The scanner's own latest prices. Never the sample book: without a live read there is nothing to screen. */
 async function scannedPrices() {

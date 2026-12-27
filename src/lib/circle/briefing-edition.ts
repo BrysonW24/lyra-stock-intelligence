@@ -78,6 +78,8 @@ export interface Inputs extends PulseInputs {
   scans: Scan[];
   prior?: Scan[];
   reports: LiveFiling[];
+  /** From saved filing lists: when SEC was last read for each company they cover, or null when it was not. */
+  listsReadAt?: ReadonlyMap<string, string | null>;
   /** The reader's own active holdings and watchlist: symbols only, plus the level they set. */
   holdings?: string[];
   watched?: Array<{ symbol: string; target_price: number | string | null }>;
