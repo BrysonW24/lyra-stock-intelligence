@@ -1,7 +1,6 @@
 {
   "title": "Small mends from an outside review",
   "highlights": [
-    "Messages asks you to sign in when you are signed out, where it used to say you had none.",
     "Home leaves the S&P 500's day out when you hold no US shares, as your portfolio is not set against it.",
     "Portfolio's first card is named for the share prices it draws when there is no return to set against the S&P 500, and says which currency each side is in.",
     "That card has a Try again button when the index or the prices could not be read.",

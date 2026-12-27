@@ -37,18 +37,6 @@ describe('the message centre', () => {
     expect(screen.queryByText('No messages yet')).toBeNull();
   });
 
-  it('asks someone signed out to sign in, and never says they have no messages: Lyra has not looked', async () => {
-    accounts();
-    for (const answer of [new Response('{"ok":false}', { status: 401 }), new Response('{"ok":true,"demo":true,"messages":[]}')]) {
-      vi.stubGlobal('fetch', async () => answer);
-      render(<MessageCentre />);
-      expect(await screen.findByText('Sign in to see your messages')).toBeTruthy();
-      expect(screen.queryByText('No messages yet')).toBeNull();
-      expect(screen.getByRole('link', { name: 'Sign in' }).getAttribute('href')).toBe('/auth/login');
-      cleanup();
-    }
-  });
-
   it('is honest in Solo', async () => {
     vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', '');
     vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', '');

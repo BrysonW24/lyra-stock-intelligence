@@ -123,7 +123,6 @@ export function MessageCentre() {
   }, [load]);
 
   const why = howItWorks('sent');
-  const asksForSignIn = accounts && loaded?.status === 'ready' && !loaded.signedIn;
 
   return (
     <div className="mx-auto max-w-xl space-y-3">
@@ -143,11 +142,12 @@ export function MessageCentre() {
       {loaded?.status === 'ready' && loaded.messages.length === 0 && (
         <>
           <section className="terminal-panel rounded-panel">
-            {/* Signed out, nothing was looked for, so nothing is said about how many there are. Solo keeps none. */}
-            <EmptyState line={asksForSignIn ? 'Sign in to see your messages' : 'No messages yet'} />
+            <EmptyState line="No messages yet" />
           </section>
-          {/* The one button: the way in for someone signed out, and where alerts start for everyone else. */}
-          {asksForSignIn ? <Action wide href="/auth/login">Sign in</Action> : <Action wide href="/account/notifications">Turn on alerts</Action>}
+          {/* The one button, for everyone: Notifications is where alerts start, signed in or not. */}
+          <Action wide href="/account/notifications">
+            Turn on alerts
+          </Action>
           <p className="text-center text-xs leading-relaxed text-ink-3">
             <Link href={why} className="inline-flex min-h-11 items-center text-blue-info underline underline-offset-2 hover:text-ink">
               Why you get a message
