@@ -6,6 +6,7 @@
 import { macroEventMeta, namesItsCompany, type CalendarEvent, type EventType } from '@/lib/calendar';
 import { companyLine } from '@/lib/group-names';
 import { dayLabel, localDayIso } from '@/lib/local-day';
+import { splitAfterMarks } from '@/lib/sentences';
 
 /** The kinds by their chip and Show sheet names. */
 export const TYPES: Record<EventType, string> = {
@@ -66,8 +67,7 @@ export function openedTitle(event: Named, names: CalendarNames): string {
 
 /** A stored description without its web addresses and its "Source:" sentence: the source line under it already links there. */
 export function plainDescription(text: string): string {
-  return text
-    .split(/(?<=[.!?])\s+/)
+  return splitAfterMarks(text)
     .map((sentence) => sentence.replace(/:?\s*(?:https?:\/\/)?(?:[a-z0-9-]+\.)+(?:com|gov|org|net|au)(?:\/[^\s]*?)?(?=[.,;)]?(?:\s|$))/gi, ''))
     .filter((sentence) => !/^Source:/i.test(sentence) && !/^(?:Statement)?[.:\s]*$/i.test(sentence))
     .join(' ');
