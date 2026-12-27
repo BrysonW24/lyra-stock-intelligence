@@ -21,12 +21,12 @@ it('renders mixed saved currencies and keeps malformed currency amounts visible'
   await screen.findByText('BAD');
 
   for (const [symbol, currency] of [['US', 'USD'], ['AU', 'AUD'], ['LEGACY', 'USD']]) {
-    const row = within(screen.getByText(symbol).closest('tr')!);
-    expect(row.getByText('Bought')).toBeTruthy();
+    const row = within(screen.getByText(symbol).closest('li')!);
+    expect(row.getByText(/^Bought 2 at/)).toBeTruthy();
     expect(row.getByText(formatSharePrice(12.5, currency))).toBeTruthy();
     expect(row.getByText(formatWholeMoney(25, currency))).toBeTruthy();
   }
-  const malformed = within(screen.getByText('BAD').closest('tr')!);
+  const malformed = within(screen.getByText('BAD').closest('li')!);
   expect(malformed.getByText('12.50 (currency unknown)')).toBeTruthy();
   expect(malformed.getByText('25.00 (currency unknown)')).toBeTruthy();
 });
