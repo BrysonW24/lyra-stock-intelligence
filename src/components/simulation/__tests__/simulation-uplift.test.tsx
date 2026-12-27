@@ -99,7 +99,7 @@ describe('Simulation Lab uplift', () => {
     vi.setSystemTime(new Date('2026-12-12T02:00:00Z'));
     try {
       const line = () => document.body.textContent?.replace(/\u00a0/g, ' ');
-      const open = (row: typeof held, signals = demoDashboardData.signals.slice(0, 0)) => {
+      const open = (row: (typeof demoDashboardData.portfolio)[number], signals = demoDashboardData.signals.slice(0, 0)) => {
         cleanup();
         render(<SimulationLab portfolio={[row]} signals={signals} />);
         type('Ticker', 'ZZZZ');
