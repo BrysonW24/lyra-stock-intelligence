@@ -24,7 +24,7 @@ import { dayOfMove, moveSession } from '@/lib/home-words';
 import { dayInWords, DEFAULT_DAY_ZONE, localDayIso } from '@/lib/local-day';
 import { convert, currencyOf, isPriced, onePerName, shareRateDay, sharesOfAll, uniqueNames } from '@/lib/portfolio-totals';
 import { priceAsOf } from '@/lib/price-as-of';
-import { oneNameLimit } from '@/lib/size-limit';
+import { oneNameLimit, shareBeside } from '@/lib/size-limit';
 import { buildNeedsYou, everyReached, priceDay, type ReachedFact, type TodayInput } from '@/lib/today';
 import { clockIn } from '@/lib/timezone';
 import type { TestResult } from '@/lib/trading/test-results';
@@ -115,12 +115,6 @@ export const rateDay = ({ holdings, fx }: Pick<NextInput, 'holdings' | 'fx'>) =>
   const day = shareRateDay(holdings, fx);
   return day ? ` · rate ${day}` : '';
 };
-
-/** A share beside the limit it is past, with as many decimals as show that it is: 38 beside 20, and 25.3 beside 25. */
-function shareBeside(value: number, limit: number): string {
-  const digits = [0, 1].find((n) => Number(value.toFixed(n)) > limit) ?? 2;
-  return value.toFixed(digits);
-}
 
 /** One holding past the limit the reader set for one name: what Home's "Past your limit" card draws (goal-limit-home-card-v3.html). */
 export interface PastLimit {

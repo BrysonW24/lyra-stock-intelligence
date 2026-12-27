@@ -21,7 +21,7 @@ function apart(places: number[], gap: number): number[] {
   return out;
 }
 
-export function PriceChart({ points, marks, markWords, levels = [], alerts = [], pins = [], days = [], label, short = false }: {
+export function PriceChart({ points, marks, markWords, levels = [], alerts = [], buys = [], pins = [], days = [], label, short = false }: {
   /** Closes, oldest first. */
   points: number[];
   /**
@@ -39,8 +39,14 @@ export function PriceChart({ points, marks, markWords, levels = [], alerts = [],
   /** Where an alert fires, shaded blue, so a reader sees the line enter it. Say so in words above the chart. */
   alerts?: AlertArea[];
   /**
-   * Places along the line to mark with a diamond, as holding-confidence-v3.html marks each check-in: 0 is the first
-   * close. Say what a mark is in a key under the chart: it is silent.
+   * Where the reader bought, each a place in the closes, drawn on the line as the kit's buy mark
+   * (practice-calculators-b-v3.html, dollar-cost averaging). Marks closer than 4% of the width would sit on each
+   * other, so the first stands for them. They are silent: `label` says them, and a key under the chart names the shape.
+   */
+  buys?: number[];
+  /**
+   * Places in the closes to mark with a diamond, as holding-confidence-v3.html marks each check-in. As with `buys`, the
+   * first stands for those too close to it, and a key under the chart says what a mark is.
    */
   pins?: number[];
   days?: string[];
@@ -69,6 +75,13 @@ export function PriceChart({ points, marks, markWords, levels = [], alerts = [],
     })
     .filter(({ high }) => high > 0);
   const line = drawn.map((price, place) => `${x(place)} ${y(price)}`).join(' L');
+  /** Marks in order along the line, the first standing for any that would sit on it. */
+  const spaced = (places: number[]) => places
+    .filter((place) => Number.isInteger(place) && place >= 0 && place < drawn.length)
+    .sort((a, b) => a - b)
+    .reduce<number[]>((kept, place) => (kept.length === 0 || (place - kept[kept.length - 1]!) / (drawn.length - 1) >= 0.04 ? [...kept, place] : kept), []);
+  const bought = spaced(buys);
+  const pinned = spaced(pins);
   return (
     <div className="pb-[24px] pr-[60px]">
       <div className={`relative ${short ? 'h-[72px]' : 'h-[200px]'}`} data-price-chart>
@@ -87,7 +100,12 @@ export function PriceChart({ points, marks, markWords, levels = [], alerts = [],
           <path data-line d={`M${line}`} fill="none" className={up ? 'stroke-positive' : 'stroke-negative'} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
         </svg>
         <span aria-hidden className={`absolute left-full h-[12px] w-[12px] -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-panel ${up ? 'bg-positive' : 'bg-negative'}`} style={{ top: `${y(last)}%` }} />
-        {pins.filter((place) => drawn[place] !== undefined).map((place) => (
+        {bought.map((place) => (
+          <span key={place} aria-hidden data-buy={place} className="absolute -translate-x-1/2 -translate-y-1/2" style={{ left: `${x(place)}%`, top: `${y(drawn[place]!)}%` }}>
+            <PinShape kind="buy" />
+          </span>
+        ))}
+        {pinned.map((place) => (
           <span key={`pin-${place}`} data-pin={place} aria-hidden className="absolute -translate-x-1/2 -translate-y-1/2" style={{ left: `${x(place)}%`, top: `${y(drawn[place]!)}%` }}>
             <PinShape kind="results" />
           </span>

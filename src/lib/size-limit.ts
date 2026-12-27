@@ -14,3 +14,9 @@ export interface OneNameLimit {
 export function oneNameLimit(saved?: unknown): OneNameLimit {
   return typeof saved === 'number' && Number.isFinite(saved) && saved > 0 ? { pct: saved, own: true } : { pct: ONE_NAME_PCT, own: false };
 }
+
+/** A share beside the limit it is past, with as many decimals as show that it is: 38 beside 20, and 25.3 beside 25. */
+export function shareBeside(value: number, limit: number): string {
+  const digits = [0, 1].find((n) => Number(value.toFixed(n)) > limit) ?? 2;
+  return value.toFixed(digits);
+}
