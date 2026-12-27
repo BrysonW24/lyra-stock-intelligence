@@ -1,7 +1,7 @@
-import { TickerRow, kitLabelClass } from '@/components/ScreenKit';
+import { SampleTag, TickerRow, kitLabelClass } from '@/components/ScreenKit';
 import { MoveBars, Spark, type MoveBar } from '@/components/ScreenKitCharts';
 
-/** Made up, and the card says so in its first line. */
+/** Made up, on a page whose first promise is source-checked figures, so the card carries the kit's Sample tag. */
 const GROUPS: MoveBar[] = [
   { name: 'Chips', value: 3.4, text: '+3.4%' },
   { name: 'Payments', value: 1.1, text: '+1.1%' },
@@ -18,9 +18,10 @@ export function SampleRead() {
   return (
     <section aria-labelledby="subscribe-sample" className="terminal-panel rounded-card">
       <div className="px-[16px] pb-[8px] pt-[16px]">
-        <h2 id="subscribe-sample" className={kitLabelClass}>
-          {"Tonight's read, a sample"}
-        </h2>
+        <div id="subscribe-sample" className="flex flex-wrap items-center justify-between gap-x-[8px] gap-y-[4px]">
+          <h2 className={kitLabelClass}>{"Tonight's read"}</h2>
+          <SampleTag />
+        </div>
         <p className="mt-[4px] text-body font-semibold text-ink">Pulse: chips led, cloud fell</p>
       </div>
       <div className="px-[16px] pb-[12px]">

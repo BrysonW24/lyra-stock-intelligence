@@ -57,7 +57,9 @@ function toHoldings() {
 describe('the opening', () => {
   it('shows a sample of the read, called a sample, with the three promises', () => {
     render(<SubscribeForm telegram email live />);
-    const sample = screen.getByRole('region', { name: "Tonight's read, a sample" });
+    const sample = screen.getByRole('region', { name: /^Tonight's read/ });
+    // A real company at a made-up price, so the card carries the tag and not a small grey word.
+    expect(within(sample).getByText('Sample')).toBeTruthy();
     expect([...within(sample).getByRole('list', { name: 'Moves by group, a sample' }).children].map((row) => row.textContent)).toEqual(['Chips+3.4%', 'Payments+1.1%', 'Software-0.9%', 'Cloud-4.3%']);
     expect(within(sample).getByText('Yours, so it comes first')).toBeTruthy();
     expect([...screen.getByRole('list', { name: 'What to expect' }).children].map((tag) => tag.textContent)).toEqual(['Source-checked', 'Your holdings first', 'Easy to leave']);
@@ -65,7 +67,8 @@ describe('the opening', () => {
 
   it('before the briefing starts asks for an email alone, and still offers the topics and Telegram', () => {
     render(<SubscribeForm telegram email live={false} />);
-    expect(screen.queryByText("Tonight's read, a sample")).toBeNull();
+    expect(screen.queryByText("Tonight's read")).toBeNull();
+    expect(document.getElementById('subscribe-note')!.textContent).toContain('Research, not advice - Lyra never recommends.');
     expect(screen.getByRole('textbox', { name: 'Email' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Privacy' }).getAttribute('href')).toBe('/privacy');
     press('Choose topics and delivery');
@@ -130,6 +133,7 @@ describe('names typed on the first question', () => {
     await later(50);
     press('Continue');
     press('Continue');
+    expect(document.getElementById('subscribe-note')!.textContent).toContain('Research, not advice - Lyra never recommends.');
     press('Continue to Telegram');
     await later(50);
     expect(asked.find(({ url }) => url === '/api/subscribe')?.body.holdings).toEqual(['CBA', 'ZZZZ']);

@@ -263,9 +263,10 @@ export function SubscribeForm({ telegram, email, live = false }: SubscribeFormPr
   }
 
   const errorNote = error ? <Notice kind="trouble" headline={error} /> : null;
-  /** How to leave, and what is kept, under the button that sends the form. */
+  /** What the reader agrees to, how to leave, and what is kept, under the button that sends the form. The first line is a legal one and stays. */
   const note = (
     <p id="subscribe-note" className={SMALL}>
+      <span className="block">Research, not advice - Lyra never recommends.</span>
       {delivery === 'telegram' ? 'Reply STOP to leave' : 'Every email has an unsubscribe link'} ·{' '}
       <Link href="/privacy" className={NOTICE_LINK}>
         Privacy
