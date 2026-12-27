@@ -118,4 +118,11 @@ describe('ColumnKeys', () => {
     render(<ColumnKeys label="What the colours mean" keys={[{ tone: 'negative', figure: '26', says: 'years fell' }, { tone: 'positive', figure: '72', says: 'years rose' }]} />);
     expect(within(screen.getByRole('list', { name: 'What the colours mean' })).getAllByRole('listitem').map((row) => row.textContent)).toEqual(['26 years fell', '72 years rose']);
   });
+
+  it('marks a shaded day with a soft square, never the dot of a half-strength column', () => {
+    render(<ColumnKeys label="Keys" keys={[{ tone: 'soft', says: 'Usual day' }, { tone: 'shade', says: 'Unusual day' }]} />);
+    const [dot, square] = within(screen.getByRole('list', { name: 'Keys' })).getAllByRole('listitem').map((item) => item.querySelector('[aria-hidden]')!.className);
+    expect([dot!.includes('rounded-full'), square!.includes('rounded-full')]).toEqual([true, false]);
+    expect(square).toContain('bg-series-1/20');
+  });
 });

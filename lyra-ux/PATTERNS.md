@@ -347,6 +347,7 @@ violet, Practice amber, Learn teal. A tile's colour is its group, never a status
   For days beside their usual (holding-bad-press-v4-pictures.html, 27 Dec 2026): `soft` is the first blue at half
   strength, for the ordinary days; `unread` on a day with no value is a grey band the plot's height, never a short bar; a
   `level` with `inKey` has its name in `ColumnKeys` (tone `level`), where 30 columns leave no room for it on the chart.
+  `shade` in `ColumnKeys` is a soft square, for days shaded behind a line.
 - `SplitBar`: one 8px bar in named parts. A book by holding takes each holding's colour; health
   checks take `positive` for a pass and `off`, a hollow part, for one that did not pass. A part
   that did not pass differs by shape, never by red (the founder, 24 Dec 2026).

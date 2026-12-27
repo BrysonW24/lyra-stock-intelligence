@@ -126,7 +126,8 @@ export function HowLoud({ symbol, days, peak, numbers, picked, usual, latest, no
       {onBars ? null : (
         <>
           <p className={LABEL}>Open a day</p>
-          <ul aria-label="Pick a day" className="grid gap-[4px]" style={{ gridTemplateColumns: `repeat(${kept.length}, minmax(0, 1fr))` }}>
+          {/* Five a row on a phone, where ten would each be about 22px wide: too narrow for "Wed", and for a finger. One row from 640px. */}
+          <ul aria-label="Pick a day" className="grid grid-cols-5 gap-[4px] sm:auto-cols-fr sm:grid-flow-col sm:grid-cols-none">
             {kept.map((day) => {
               const inside = <><span className="block text-ink-3">{weekday(day.day)}</span><span className="block font-semibold tabular-nums">{Number(day.day.slice(8))}</span></>;
               const look = 'grid min-h-[44px] min-w-0 content-center justify-items-center rounded-control text-small leading-[1.3]';
@@ -212,7 +213,7 @@ export function DidThePriceCare({ symbol, days, price, numbers, picked, unusual 
         </div>
       </div>
       <ChartKeys label="Lines in the chart" keys={[{ name: symbol, slot: 0, value: percent(own) }, ...(index === null ? [] : [{ name: price.indexName, slot: 'index' as const, value: percent(index) }])]} />
-      {unusual.size > 0 ? <ColumnKeys label="What is shaded" keys={[{ tone: 'soft', says: 'Unusual day' }]} /> : null}
+      {unusual.size > 0 ? <ColumnKeys label="What is shaded" keys={[{ tone: 'shade', says: 'Unusual day' }]} /> : null}
       {picked && price.onPicked ? (
         <p className="text-sub text-ink-2">
           {price.onPicked.own === null
