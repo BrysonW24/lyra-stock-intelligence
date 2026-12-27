@@ -10,6 +10,7 @@ import { SimpleBook, indexMove } from '@/components/simple/SimpleBook';
 import { demoDashboardData } from '@/lib/demo-data';
 import { demoMarketContext, type MarketContextSnapshot } from '@/lib/market-context';
 import type { LocalQuotes } from '@/lib/local-dashboard';
+import { fxFromAudUsd } from '@/lib/portfolio-totals';
 import type { DashboardData } from '@/types/scanner';
 
 // A closed session goes by its weekday for a week and by its date after that, so these days are read soon after.
@@ -101,6 +102,24 @@ describe('the index figure', () => {
       await waitFor(() => expect(container.textContent).toContain('US$10,000'));
       expect(container.textContent).toContain('0.0%US$0');
       expect(container.textContent).not.toMatch(/not known|[+-]0\.0%|[+-](US)?\$0/);
+    });
+
+    // The card says such a book is not set against the S&P 500, so the index's day is not beside it (outside review, 27 Dec).
+    it("leaves the S&P 500's day out when no holding is a US share, for the whole book and for a part of it", async () => {
+      const asx = (symbol: string, value: number, move: number | null) => ({ ...holding(symbol, value, move), currency: 'AUD' });
+      const book = (portfolio: ReturnType<typeof holding>[]) => ({ ...account(portfolio), baseCurrency: 'AUD' }) as DashboardData;
+      const whole = render(<SimpleBook data={book([asx('BHP.AX', 5100, 2), asx('CBA.AX', 4900, 0)])} market={live} />);
+      await waitFor(() => expect(whole.container.textContent).toContain('+1.0%+A$100'));
+      expect(whole.container.textContent).toContain('Not set against the S&P 500 yet');
+      expect(whole.container.textContent).not.toMatch(/S&P 500 ([+-]?\d|not read)/);
+      cleanup();
+      const part = render(<SimpleBook data={book([asx('BHP.AX', 5100, 2), asx('CBA.AX', 4900, null)])} market={live} />);
+      await waitFor(() => expect(part.container.textContent).toContain('1 of 2 holdings, latest session+A$100 1 not counted'));
+      expect(part.container.textContent).not.toMatch(/S&P 500 ([+-]?\d|not read)/);
+      cleanup();
+      // One US share is enough for the chart, so the index's day stays.
+      const mixed = render(<SimpleBook data={{ ...book([asx('BHP.AX', 5100, 2), holding('VOO', 4900, 0)]), fx: fxFromAudUsd(0.5, '24 Dec') }} market={live} />);
+      await waitFor(() => expect(mixed.container.textContent).toMatch(/S&P 500 -0\.3%/));
     });
 
     // Every figure names its age: a book whose moves are from different days claims no single day.

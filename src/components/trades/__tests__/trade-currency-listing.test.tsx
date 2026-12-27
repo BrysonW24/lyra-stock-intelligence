@@ -31,7 +31,8 @@ it('shows no dollar sign, on the row or its undo, where the saved currency may h
   await screen.findByText('BHP.AX');
   expect(container.textContent).toContain('100.00 (currency unknown)');
   expect(container.textContent).not.toContain('$');
-  fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+  fireEvent.click(screen.getByRole('button', { name: /^BUY BHP\.AX/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Undo trade' }));
   const sheet = await screen.findByRole('dialog');
-  expect(sheet.textContent).toContain('BHP.AX at 100.00 (currency unknown)');
+  expect(sheet.textContent).toContain('BHP.AXBought 10 at 100.00 (currency unknown)');
 });

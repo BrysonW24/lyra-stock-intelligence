@@ -32,34 +32,43 @@ const NUMBER = String.raw`\d+(?:,\d+)*(?:\.\d+)?`;
 const SCALE = String.raw`(?:k|m|mn|bn|b|thousand|million|billion|grand)`;
 const CODES = 'AUD|USD|NZD|CAD|GBP|EUR|JPY|HKD|SGD|CHF|CNY|INR';
 
+/**
+ * Part of a pattern that can't start straight after one of `marks`. `before` is the character in front, or nothing at
+ * the start. A look-behind would say it in the pattern itself, but an iPhone before iOS 16.4 can't read one, and it
+ * stops the whole script file, not only its line. So the words are read one place at a time, below.
+ */
+const unlessAfter = (marks: RegExp, before: string, part: string): string => (marks.test(before) ? '(?!)' : part);
+
 /** A mark already in the words is left as it is, so nothing is ever read inside one. */
 const KEPT = String.raw`\[(?:link|email|amount|ticker) removed\]`;
 /** It starts only where a word does: starting again at every letter made a long line without spaces slow to type. */
-const EMAIL = String.raw`(?<![\w.+-])[\w.+-]+@[\w-]+(?:\.[\w-]+)+`;
+const email = (before: string): string => unlessAfter(/[\w.+-]/, before, String.raw`[\w.+-]+@[\w-]+(?:\.[\w-]+)+`);
 /**
  * A web address typed with nothing in front ("mysite.com.au/me"). The ending decides: one that is only ever
  * an address, or one that is also a word or a name ("C3.ai", "tell.me") when a page follows it. An exchange
  * ("AIR.NZ"), a file ("page.tsx") and "e.g. this" are not addresses.
  */
 const BARE_LINK = [
-  String.raw`(?<![\w.-])(?:[a-z0-9][a-z0-9-]{0,62}\.){1,5}(?:`,
+  String.raw`(?:[a-z0-9][a-z0-9-]{0,62}\.){1,5}(?:`,
   String.raw`(?:(?:com|net|org|edu|gov|co|ac)\.[a-z]{2}|(?:id|asn)\.au|com|net|org|edu|gov|io|dev|xyz|ly|gg)(?!\w)`,
   String.raw`|(?:me|be|co|ai|app|info|tv|site|page|link|blog|shop|online)(?=\/\w)`,
   String.raw`)(?::\d+)?(?:[/?#][^\s<>"]*)?`,
 ].join('');
 /** Anything with a scheme ("https://", "tg://"), or "www.", or a bare address. */
-const LINK = String.raw`(?:[a-z][a-z0-9+.-]{0,15}:\/\/|(?<![\w.])www\.)[^\s<>"]+|${BARE_LINK}`;
+const link = (before: string): string =>
+  String.raw`(?:[a-z][a-z0-9+.-]{0,15}:\/\/|${unlessAfter(/[\w.]/, before, String.raw`www\.`)})[^\s<>"]+|${unlessAfter(/[\w.-]/, before, BARE_LINK)}`;
 /**
  * Money, and how much of something is held: "$5,000", "A$27.50", "US$1.2m", "AUD 500", "500 AUD",
  * "40 dollars", "5k", "200 shares". A bare number is left alone: a score, a date, a time or "1M" on a
  * chart is not an amount.
  */
-const AMOUNT = [
-  String.raw`(?:(?<![A-Za-z])(?:US|AU|NZ|CA|HK|A|C|S))?[$€£¥]\s?${NUMBER}(?:\s?${SCALE}\b)?`,
-  String.raw`(?<![A-Za-z])(?:${CODES})\s?${NUMBER}(?:\s?${SCALE}\b)?`,
-  String.raw`(?<![\w.,])${NUMBER}(?:\s?${SCALE})?\s?(?:${CODES}|dollars?|bucks|cents?|shares?|units?)\b`,
-  String.raw`(?<![\w.,])${NUMBER}\s?(?:k|grand)\b`,
-].join('|');
+const amount = (before: string): string =>
+  [
+    String.raw`(?:${unlessAfter(/[a-z]/i, before, '(?:US|AU|NZ|CA|HK|A|C|S)')})?[$€£¥]\s?${NUMBER}(?:\s?${SCALE}\b)?`,
+    unlessAfter(/[a-z]/i, before, String.raw`(?:${CODES})\s?${NUMBER}(?:\s?${SCALE}\b)?`),
+    unlessAfter(/[\w.,]/, before, String.raw`${NUMBER}(?:\s?${SCALE})?\s?(?:${CODES}|dollars?|bucks|cents?|shares?|units?)\b`),
+    unlessAfter(/[\w.,]/, before, String.raw`${NUMBER}\s?(?:k|grand)\b`),
+  ].join('|');
 
 const escaped = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -128,7 +137,19 @@ function isTicker(typed: string): boolean {
 }
 
 /** Closing punctuation that ends the sentence, not the link: it stays in the words. */
-const AFTER_LINK = /(?<![.,;:!?'")\]}])[.,;:!?'")\]}]+$/;
+function afterLink(found: string): string {
+  let end = found.length;
+  while (end > 0 && `.,;:!?'")]}`.includes(found[end - 1]!)) end -= 1;
+  return found.slice(end);
+}
+
+/** Everything that is taken out, as it may start after this character. `forms` are the reader's tickers. */
+function personalAfter(before: string, forms: string | null): RegExp {
+  // The count in "200 NVDA shares" is how much is held, as it is in "200 shares".
+  const held = forms ? `|${unlessAfter(/[\w.,]/, before, String.raw`${NUMBER}(?=\s+\$?(?:${forms})\s+(?:shares?|units?)\b)`)}` : '';
+  const own = forms ? `|(${unlessAfter(/[\w$.]/, before, String.raw`\$?(?:${forms})(?!\w|\.\d)`)})` : '';
+  return new RegExp(`(${KEPT})|(${email(before)})|(${link(before)})|(${amount(before)}${held})${own}`, 'iy');
+}
 
 /**
  * The words with what is personal taken out and marked, and how many of each there were. `tickers` is the
@@ -137,22 +158,20 @@ const AFTER_LINK = /(?<![.,;:!?'")\]}])[.,;:!?'")\]}]+$/;
 export function withoutPersonal(words: string, tickers: readonly string[] = []): { words: string; takenOut: TakenOut } {
   const takenOut: TakenOut = { link: 0, email: 0, amount: 0, ticker: 0 };
   const forms = formsOf(tickers);
-  // The count in "200 NVDA shares" is how much is held, as it is in "200 shares".
-  const amount = forms ? String.raw`${AMOUNT}|(?<![\w.,])${NUMBER}(?=\s+\$?(?:${forms})\s+(?:shares?|units?)\b)` : AMOUNT;
-  const own = forms ? String.raw`|((?<![\w$.])\$?(?:${forms})(?!\w|\.\d))` : '';
-  const all = new RegExp(`(${KEPT})|(${EMAIL})|(${LINK})|(${amount})${own}`, 'gi');
-  const mark = (kind: Removed, after = ''): string => {
-    takenOut[kind] += 1;
-    return `${MARK[kind]}${after}`;
-  };
-  const cleaned = words.replace(all, (found: string, kept?: string, email?: string, link?: string, money?: string, ticker?: string) => {
-    if (kept) return found;
-    if (email) return mark('email');
-    if (link) return mark('link', AFTER_LINK.exec(link)?.[0] ?? '');
-    if (money) return mark('amount');
-    if (ticker && isTicker(ticker)) return mark('ticker');
-    return found;
-  });
+  const patterns = new Map<string, RegExp>();
+  let cleaned = '';
+  for (let at = 0; at < words.length; ) {
+    // Letters all count as one, and so do digits, so there are at most eight patterns to make.
+    const before = words.charAt(at - 1).replace(/[a-z]/i, 'a').replace(/[0-9_]/, '0').replace(/[^a0.+,$-]/, '');
+    const pattern = patterns.get(before) ?? personalAfter(before, forms);
+    patterns.set(before, pattern);
+    pattern.lastIndex = at;
+    const [found = words[at]!, kept, mail, address, money, ticker] = pattern.exec(words) ?? [];
+    const kind: Removed | null = kept ? null : mail ? 'email' : address ? 'link' : money ? 'amount' : ticker && isTicker(ticker) ? 'ticker' : null;
+    if (kind) takenOut[kind] += 1;
+    cleaned += kind ? `${MARK[kind]}${address ? afterLink(address) : ''}` : found;
+    at += found.length;
+  }
   return { words: cleaned, takenOut };
 }
 

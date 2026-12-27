@@ -105,6 +105,14 @@ describe('tradeOfferText: a buy the model proposed logging, with no words of its
     expect(tradeOfferText('Log my HLDN buy of 2k', { ...BUY, notional: 2000 }, NO_WORDS)).toContain('2,000 in all');
   });
 
+  it('reads each of two numbers side by side, and no part of a longer one', () => {
+    expect(tradeOfferText('Log my HLDN buy, 20 500 dollars', BUY, NO_WORDS)).toContain('500 in all');
+    expect(tradeOfferText('Log my HLDN buy, 2 k 500 dollars', BUY, NO_WORDS)).toContain('500 in all');
+    expect(tradeOfferText('Log my HLDN buy, 1.500 dollars', BUY, NO_WORDS)).toBeNull();
+    expect(tradeOfferText('Log my HLDN buy, 4500 dollars', BUY, NO_WORDS)).toBeNull();
+    for (const longer of ['XHLDN', '1HLDN', '.HLDN', 'HLDNX']) expect(tradeOfferText(`Log my ${longer} buy of 500`, BUY, NO_WORDS), longer).toBeNull();
+  });
+
   it('is never offered with an amount the reader did not give', () => {
     const question = 'Could you note down my HLDN trade from this morning? It came to 500 dollars.';
     expect(tradeOfferText(question, { ...BUY, notional: 5000 }, NO_WORDS)).toBeNull();
