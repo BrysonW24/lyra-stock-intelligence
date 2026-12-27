@@ -110,9 +110,11 @@ describe('Simulation Lab uplift', () => {
       open(held, demoDashboardData.signals.map((signal) => ({ ...signal, sample: true })));
       expect(line()).toContain('Worked out from what you typed. Not a forecast.');
       open({ ...held, priceBarDay: undefined, priceAsOf: undefined, priceSessionDate: undefined });
-      expect(line()).toContain('Worked out from what you typed and the ZZZZ price from Yahoo Finance with no day recorded. Not a forecast.');
+      expect(line()).toContain("Worked out from what you typed and Yahoo Finance's ZZZZ price with no day recorded. Not a forecast.");
       open(held);
-      expect(line()).toContain('Worked out from what you typed and the ZZZZ price from Yahoo Finance, Fri 11 Dec close. Not a forecast.');
+      expect(line()).toContain("Worked out from what you typed and Yahoo Finance's ZZZZ price, Fri 11 Dec close. Not a forecast.");
+      open({ ...held, priceFinal: false, priceSource: 'EODHD' });
+      expect(line()).toContain("Worked out from what you typed and EODHD's ZZZZ price from Fri 11 Dec. Not a forecast.");
       type('Entry price', '40');
       expect(line()).toContain('Worked out from what you typed and what you paid for ZZZZ. Not a forecast.');
       type('Entry price', '41');

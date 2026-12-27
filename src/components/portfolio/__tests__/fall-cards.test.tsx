@@ -171,6 +171,25 @@ describe('the names', () => {
     expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
   });
 
+  it("one name opened: the heading's price keeps its own source and day beside the fall's, and is not said twice when they match", async () => {
+    closes.mockResolvedValue({ NWR: line(98, 89) });
+    const page = (over: Partial<PortfolioHolding>) => {
+      cleanup();
+      const mine = held('NWR', { currentPrice: 80, marketValue: 800, priceFinal: true, ...over });
+      render(<NameFallPage symbol="NWR" now={{ price: 'US$80.00', move: null, held: mine }} currency="USD" account onBack={vi.fn()} />);
+    };
+    const said = () => [...document.querySelectorAll('[data-source-line]')].map((one) => one.textContent);
+    page({ priceSource: 'EODHD', priceBarDay: '2026-11-13' });
+    await screen.findByRole('list', { name: 'NWR and its peak' });
+    expect(said()[0]).toMatch(/^Share prices: EODHD, Fri 13 Nov's close/);
+    expect(said()[1]).toMatch(/^The fall: Yahoo Finance, .+ close/);
+    const day = line(98, 89).dates.at(-1)!;
+    page({ priceBarDay: day });
+    await screen.findByRole('list', { name: 'NWR and its peak' });
+    expect(document.body.textContent).toContain('Prices: Yahoo Finance');
+    expect(document.body.textContent).not.toMatch(/Share prices|The fall:/);
+  });
+
   it('one name opened: says where the price in the heading is from while its past prices are read, and when they could not be', async () => {
     let answer: (read: null) => void = () => undefined;
     closes.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
