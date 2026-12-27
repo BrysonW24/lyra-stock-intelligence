@@ -254,6 +254,9 @@ describe('DatesLine', () => {
     expect(screen.getByRole('img', { name: 'No events from 24 Nov to 23 Dec' })).toBeTruthy();
     expect(container.querySelector('[data-date-dot]')).toBeNull();
     expect(screen.getByText('23 Dec')).toBeTruthy();
+    cleanup();
+    // Dates it was given and could not place are not none.
+    expect(render(<DatesLine none label="Dates" dots={[{ name: 'A', at: 1.4, slot: 0 }]} ticks={[]} />).container.firstChild).toBeNull();
   });
 
   it('steps a second date on the same day up, so the two do not sit on one spot', () => {

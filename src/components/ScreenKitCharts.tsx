@@ -40,7 +40,7 @@ const look = (slot: SeriesSlot) => (typeof slot === 'number' && Number.isInteger
 
 /** The dot that ties a row or a tag to its colour in a picture above it. The words beside it say what it means. */
 export function SeriesDot({ slot }: { slot: SeriesSlot }) {
-  return <span aria-hidden data-series-dot className={`h-[10px] w-[10px] shrink-0 rounded-full ${look(slot).bg}`} />;
+  return <span aria-hidden data-series-dot className={`inline-block h-[10px] w-[10px] shrink-0 rounded-full ${look(slot).bg}`} />;
 }
 
 /**
@@ -1144,13 +1144,14 @@ export type DateDot = { name: string; at: number; slot: SeriesSlot | StatusTone 
  * the words under the line and where they sit (0 to 1). `label` is what a screen reader hears, in the
  * caller's words ("Three dividends from January to April: ..."). A dot outside 0 to 1 is left out. Two
  * dates on one spot do not hide each other: the later one sits one dot up, so both can be counted. With no
- * date it draws nothing, unless `none` is set: then the empty line is the answer, as explore-smart-money-v3.html
- * draws a read that found no event.
+ * date on the line it draws nothing. With `none` and no dates given at all, the empty line is the answer, as
+ * explore-smart-money-v3.html draws a read that found no event.
  */
 export function DatesLine({ dots, ticks, label, none = false }: { dots: DateDot[]; ticks: Array<{ text: string; at: number }>; label: string; none?: boolean }) {
   const inside = (at: number) => Number.isFinite(at) && at >= 0 && at <= 1;
   const shown = dots.filter((dot) => inside(dot.at));
-  if (shown.length === 0 && !none) return null;
+  // Dates that all fall off the line are not none: an empty line would say nothing was found.
+  if (shown.length === 0 && !(none && dots.length === 0)) return null;
   // Two dates on one day, or days apart by less than a dot, would sit on one spot and read as one. Each
   // takes the lowest level no nearby earlier date holds: the first on the line, the next one dot up.
   const levels: number[] = [];

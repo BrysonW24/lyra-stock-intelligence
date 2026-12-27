@@ -576,8 +576,11 @@ export function Tag({ children, kind = 'info', slot }: { children: string; kind?
   const look = `rounded-full px-[10px] py-[2px] text-xs font-semibold ${TAG[kind]}`;
   if (slot === undefined) return <span className={`inline-block ${look}`}>{children}</span>;
   return (
-    <span className={`inline-flex items-center gap-[6px] ${look}`}>
-      <SeriesDot slot={slot} />
+    // Level with the first line where the words take two.
+    <span className={`inline-flex items-start gap-[6px] ${look}`}>
+      <span className="flex h-[1lh] shrink-0 items-center">
+        <SeriesDot slot={slot} />
+      </span>
       {children}
     </span>
   );
