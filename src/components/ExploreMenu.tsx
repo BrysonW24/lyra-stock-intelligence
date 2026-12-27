@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useState, type MouseEvent, type ReactNode } from 'react';
 import { GitHubMark } from '@/components/GitHubMark';
-import { GroupLabel, ICON, IconTile, ListCard, Notice, PlainRow, TextAction } from '@/components/ScreenKit';
+import { EmptyState, GroupLabel, ICON, IconTile, ListCard, PlainRow, TextAction } from '@/components/ScreenKit';
 import { panelClass } from '@/lib/ui';
 import { ChevronDown, Megaphone, Pin, Search, SlidersHorizontal, Sparkles, type LucideIcon } from 'lucide-react';
 
@@ -102,7 +102,8 @@ export function ExploreMenu({ items, buckets, isActive, pinned, onNavigate, onFe
   };
 
   const tiles = (pages: ExploreItem[]) => (
-    <div className="grid grid-cols-2 gap-[8px] px-[16px] pb-[12px] pt-[12px]">
+    // From 375 to 389 wide the sides are 12px, so the longest name ("Commodities") keeps to one line beside its icon.
+    <div className="grid grid-cols-2 gap-[8px] px-[16px] pb-[12px] pt-[12px] min-[375px]:max-[389px]:px-[12px]">
       {pages.map((item) => {
         const active = isActive(item.href);
         return (
@@ -111,14 +112,21 @@ export function ExploreMenu({ items, buckets, isActive, pinned, onNavigate, onFe
             href={item.href}
             onClick={onNavigate}
             aria-current={active ? 'page' : undefined}
-            // On the narrowest phones the icon stands over the name, so a long word has the tile's full width.
-            className={`relative flex min-w-0 items-center gap-[8px] rounded-control border p-[8px] transition max-[359px]:flex-col max-[359px]:items-start ${
+            // Under 375 wide the icon stands over the name, so a long word has the tile's full width.
+            className={`relative flex min-w-0 items-center gap-[8px] rounded-control border p-[8px] transition max-[374px]:flex-col max-[374px]:items-start ${
               active ? 'border-blue ring-[3px] ring-blue-tint' : 'border-line hover:border-line-strong'
             }`}
           >
-            <IconTile icon={item.icon} group={item.bucket} row />
+            {/* The pin sits on the icon's corner at every width, where it takes no room from the name. */}
+            <span className="relative flex shrink-0">
+              <IconTile icon={item.icon} group={item.bucket} row />
+              {pinned.includes(item.href) && !active && (
+                <span data-pin className="absolute -right-[5px] -top-[5px] grid h-[16px] w-[16px] place-items-center rounded-full bg-panel text-accent">
+                  <Pin size={11} aria-label="On your bar" />
+                </span>
+              )}
+            </span>
             <span className="min-w-0 max-w-full break-words text-sub font-semibold leading-[1.25] text-ink">{item.label}</span>
-            {pinned.includes(item.href) && !active && <Pin size={11} aria-label="On your bar" className="ml-auto shrink-0 text-accent max-[359px]:absolute max-[359px]:right-[8px] max-[359px]:top-[8px]" />}
           </Link>
         );
       })}
@@ -160,7 +168,9 @@ export function ExploreMenu({ items, buckets, isActive, pinned, onNavigate, onFe
       {searching ? (
         <div className="mt-3" role="region" aria-label="Search results" aria-live="polite">
           {total === 0 ? (
-            <Notice headline={`No page matches "${query.trim()}"`} lines={["Try a shorter word, or the page's old name."]} />
+            <div className={panelClass}>
+              <EmptyState icon={Search} line={`No page matches "${query.trim()}"`} second="Try a shorter word, or the page's old name." />
+            </div>
           ) : (
             <>
               <GroupLabel>{countLine(total, footHits.every((entry) => entry.href))}</GroupLabel>

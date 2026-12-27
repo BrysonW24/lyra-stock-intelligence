@@ -65,7 +65,9 @@ describe('Your desk comes first', () => {
     for (const page of menu.querySelectorAll<HTMLElement>('section[aria-label="Your desk"] a')) {
       expect(page.textContent!.length).toBeGreaterThan(3);
       expect(page.querySelector('span[aria-hidden] svg')).not.toBeNull();
-      expect(page.querySelectorAll('span:not([aria-hidden])')).toHaveLength(1);
+      // Two things in a tile: the icon's box (a pin may sit on it) and the name, which is every word the tile says.
+      expect(page.children).toHaveLength(2);
+      expect(page.children[1]!.textContent).toBe(page.textContent);
     }
     // explore-v3.html: no page carries a sentence. Each page says what it is in its own heading.
     expect(within(menu).queryByText('What you own and how it is doing')).toBeNull();
@@ -218,6 +220,19 @@ describe('pins', () => {
     const { menu } = openMenu('simple');
     expect(menu.querySelectorAll('a svg.lucide-pin').length).toBe(0);
   });
+
+  it('puts a pin on its icon, so it takes no room from the name beside it', () => {
+    const { menu } = openMenu('full');
+    const pins = [...menu.querySelectorAll('section a[href] svg.lucide-pin')];
+    expect(pins.length).toBeGreaterThan(0);
+    for (const pin of pins) {
+      const tile = pin.closest('a')!;
+      // A tile holds two things: the icon, with the pin on it, and the name.
+      expect(tile.children.length, tile.getAttribute('href')!).toBe(2);
+      expect(tile.children[0]!.contains(pin)).toBe(true);
+      expect(tile.children[1]!.textContent).toBe(tile.textContent);
+    }
+  });
 });
 
 describe('a tap on a page closes the menu', () => {
@@ -275,6 +290,7 @@ describe('Search pages', () => {
   it('says so when nothing matches, and brings the menu back when the box is cleared', () => {
     const { menu, hrefs } = search('zzzz');
     expect(within(menu).getByText('No page matches "zzzz"')).toBeTruthy();
+    expect(within(menu).getByText("Try a shorter word, or the page's old name.")).toBeTruthy();
     fireEvent.change(within(menu).getByLabelText('Search pages'), { target: { value: '' } });
     expect(hrefs().slice(0, 6)).toEqual(DESK);
   });
