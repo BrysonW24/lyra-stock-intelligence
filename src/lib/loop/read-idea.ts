@@ -9,6 +9,7 @@
  * The list of companies with a reason and a risk is the same for everyone, so it is kept for a few minutes, by the
  * day, and only when every part of it was read. What is the reader's own (holdings, watchlist, mutes) is read each time.
  */
+import { readOwnNames } from '@/lib/added-names';
 import { cacheGet, cacheSet } from '@/lib/cache';
 import { SYDNEY } from '@/lib/notifications/briefing-mode';
 import type { SupabaseLike } from '@/lib/subscribe-store';
@@ -30,10 +31,12 @@ export const SHARED_IDEAS_SECONDS = 600;
 
 /** The day's companies, the same for every reader. Null when any part could not be read, and then nothing is kept. */
 async function sharedIdeas(client: SupabaseLike, nowMs: number, date: string): Promise<Shared | null> {
-  const key = `loop:ideas:${date}`;
+  const key = `loop:ideas:v2:${date}`;
   const kept = await cacheGet<Shared>(key).catch(() => null);
   if (kept && Array.isArray(kept.ideas) && Array.isArray(kept.companies) && kept.looked) return kept;
-  const read = await orNull(readGoalIdeaRows(client, nowMs, date));
+  const all = await orNull(readGoalIdeaRows(client, nowMs, date));
+  // Kept for everyone, so only the companies Lyra scans are in it.
+  const read = all && { ...all, companies: all.companies?.filter((company) => company.scan_enabled === true) ?? null };
   const ideas = read ? goalIdeas(read) : null;
   const looked = read ? companiesLookedAt(read) : null;
   if (!read || !ideas || !looked || !read.companies) return null;
@@ -47,6 +50,8 @@ export interface ReaderNames {
   held: string[];
   watched: string[];
   muted: (symbol: string) => boolean;
+  /** The names of the companies they hold or watch, read for them alone and never kept with the shared list. Only for someone signed in. */
+  added?: NonNullable<GoalIdeaRows['companies']>;
 }
 
 export type ChosenIdeas =
@@ -65,7 +70,7 @@ export async function chooseIdeas(client: SupabaseLike, nowMs: number, names: Re
   const [shared, own] = await Promise.all([sharedIdeas(client, nowMs, date).catch(() => null), asked]);
   if (!shared || !own) return { state: 'failed' };
   const allowed = shared.ideas.filter((idea) => !own.muted(idea.symbol));
-  const picks = pickIdeas(date, { own: ownCompanies(own.held, own.watched, shared.companies), ideas: allowed, past: [], shown: [] }, (symbol) => (readPaperBotStart({ symbol }) ? paperBotHref(symbol) : null));
+  const picks = pickIdeas(date, { own: ownCompanies(own.held, own.watched, [...shared.companies, ...(own.added ?? [])]), ideas: allowed, past: [], shown: [] }, (symbol) => (readPaperBotStart({ symbol }) ? paperBotHref(symbol) : null));
   if (!picks.length && shared.looked.lookedAt === 0) return { state: 'failed' };
   return { state: 'ready', picks, ...shared.looked };
 }
@@ -82,7 +87,7 @@ async function readNames(client: SupabaseLike, userId: string): Promise<ReaderNa
   if (!held || !watched || !prefs) return null;
   const symbols = new Set(list(prefs[0]?.muted_symbols));
   const themes = new Set(list(prefs[0]?.muted_themes));
-  return { held, watched, muted: (symbol) => symbols.has(symbol) || themeOf(symbol).some((theme) => themes.has(theme)) };
+  return { held, watched, added: await readOwnNames([...held, ...watched]), muted: (symbol) => symbols.has(symbol) || themeOf(symbol).some((theme) => themes.has(theme)) };
 }
 
 /** The rule for one signed-in reader. Nothing of theirs is read at a weekend. */

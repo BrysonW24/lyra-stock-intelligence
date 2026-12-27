@@ -43,7 +43,7 @@ const signal = (symbol: string, candle_time: string, timeframe = '1h') => ({
   rsi_summary: null, macd_summary: null, volume_summary: null, trend_summary: null, price_summary: null, raw_payload: null,
 });
 const ticker = (symbol: string, signals: unknown[], scan_timeframe: string | null = '1h') => ({
-  symbol, company_name: symbol, sector: null, industry: null, category: null, exchange: 'NASDAQ', is_active: true,
+  symbol, company_name: symbol, sector: null, industry: null, category: null, exchange: 'NASDAQ', is_active: true, scan_enabled: true,
   scan_timeframe, stock_signals: signals,
 });
 
