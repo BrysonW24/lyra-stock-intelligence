@@ -51,8 +51,9 @@ it('names a US trade logged against Australian cash, in its row and in Undo', as
   render(<TradeLogView solo />);
   await waitFor(() => expect(document.body.textContent).toContain('US$2,404'));
   expect(document.body.textContent).toContain('at US$120.20');
+  fireEvent.click(screen.getByRole('button', { name: /^BUY NVDA/ }));
   expect(document.body.textContent).toContain('A$3,711.78 of your cash');
-  fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Undo trade' }));
   expect(screen.getByRole('dialog', { name: 'Undo this trade?' }).textContent).toContain('US$120.20');
   expect(bareDollars(document.body)).toEqual([]);
 });

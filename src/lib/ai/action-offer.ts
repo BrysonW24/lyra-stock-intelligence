@@ -32,6 +32,8 @@ export interface OfferedAction {
 
 /** Tickers are letters, digits, dots and hyphens; only the dot means something to a regex. */
 const literal = (symbol: string) => symbol.toUpperCase().replaceAll('.', '\\.');
+/** Whether the words name this ticker, and not a longer one it sits inside. */
+const names = (asked: string, symbol: string) => new RegExp(`(?:^|[^A-Z0-9.])${literal(symbol)}(?![A-Z0-9])`).test(asked);
 
 /** What the reader must have said, in their own words, for each action to count as asked for. */
 const ASKED_FOR: Record<OfferedAction['type'], RegExp> = {
@@ -62,8 +64,7 @@ export function explicitlyAsked(question: string, action: OfferedAction): boolea
   if (!/^[A-Za-z0-9.-]{1,12}$/.test(action.symbol)) return false;
   const asked = question.toUpperCase().replaceAll('’', "'");
   if (NOT_A_REQUEST.test(asked)) return false;
-  const named = new RegExp(`(?<![A-Z0-9.])${literal(action.symbol)}(?![A-Z0-9])`).test(asked);
-  return named && ASKED_FOR[action.type].test(asked);
+  return names(asked, action.symbol) && ASKED_FOR[action.type].test(asked);
 }
 
 /** First person, about the app, never about the stock - so it reads as an offer and passes the guard. */
@@ -107,16 +108,18 @@ const A_COUNT = /\d\s+(?:[A-Z]+\s+){0,2}(?:SHARES?|UNITS?|STOCKS?|SHS)\b/;
 function totalsIn(asked: string, symbol: string): number[] {
   const ofTheName = new RegExp(String.raw`^\s+(?:OF\s+)?${literal(symbol)}(?![A-Z0-9])`);
   const totals: number[] = [];
-  for (const found of asked.matchAll(/(?<![\d.])(\d[\d,]*(?:\.\d+)?)\s*(K|THOUSAND)?\b/g)) {
-    const at = found.index ?? 0;
+  // The unit is only looked at, not taken, so the space after one number can still be the one before the next.
+  for (const found of asked.matchAll(/(^|[^\d.])(\d[\d,]*(?:\.\d+)?)(?=(\s*(K|THOUSAND)?)\b)/g)) {
+    const [, start, digits, unit, thousands] = found;
+    const at = found.index + start!.length;
     const before = asked.slice(0, at);
-    const after = asked.slice(at + found[0].trimEnd().length);
+    const after = asked.slice(at + `${digits}${unit}`.trimEnd().length);
     if (NOT_TOTAL_BEFORE.test(before) || NOT_TOTAL_AFTER.test(after)) continue;
     const saidTotal = TOTAL_BEFORE.test(before) || TOTAL_AFTER.test(after);
     const money = MONEY_BEFORE.test(before) || MONEY_AFTER.test(after);
     // Beside a share count, bare money could be the price of one ("20 shares, $41.50"): only a said total counts.
     if (money ? !saidTotal && A_COUNT.test(asked) : !saidTotal || COUNTED_AFTER.test(after) || ofTheName.test(after)) continue;
-    totals.push(Number(found[1]!.replaceAll(',', '')) * (found[2] ? 1000 : 1));
+    totals.push(Number(digits!.replaceAll(',', '')) * (thousands ? 1000 : 1));
   }
   return totals;
 }
@@ -133,7 +136,6 @@ export function tradeOfferText(question: string, action: { type: string; symbol:
   if (typeof amount !== 'number' || !Number.isFinite(amount) || amount <= 0 || !/^[A-Za-z0-9.-]{1,12}$/.test(action.symbol)) return null;
   const asked = question.toUpperCase().replaceAll('\u2019', "'");
   if (NOT_A_REQUEST.test(asked) || A_SALE.test(asked) || !WRITE_IT_DOWN.test(asked) || !A_TRADE.test(asked)) return null;
-  const named = new RegExp(`(?<![A-Z0-9.])${literal(action.symbol)}(?![A-Z0-9])`).test(asked);
-  if (!named || !totalsIn(asked, action.symbol.toUpperCase()).includes(amount)) return null;
+  if (!names(asked, action.symbol) || !totalsIn(asked, action.symbol.toUpperCase()).includes(amount)) return null;
   return `I can log your ${action.symbol.toUpperCase()} trade as a buy, ${amount.toLocaleString('en-US')} in all.\nEnter the shares and the price you paid on the card, then confirm.`;
 }
