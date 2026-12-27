@@ -28,6 +28,15 @@ describe('ReasonTags', () => {
     expect(within(list).getAllByRole('listitem').map((item) => item.textContent)).toEqual(['Volume 2x usual', 'Above its 50-day average']);
   });
 
+  it('puts a chart\'s own mark before a reason that has one, whether or not it has longer words, and nothing before the rest', () => {
+    render(<ReasonTags label="What was filed" reasons={[{ short: 'Bought US$1.2M', long: 'Bought US$1.2M', pin: 'insider' }, { short: 'Sold US$3.4M', long: 'Sold US$3.4M, filed 18 Dec', pin: 'sell' }, 'Volume 2x usual']} />);
+    const items = within(screen.getByRole('list', { name: 'What was filed' })).getAllByRole('listitem');
+    expect(items.map((item) => item.querySelector('[data-shape]')?.getAttribute('data-shape') ?? null)).toEqual(['insider', 'sell', null]);
+    // The mark is silent: the words say what it says.
+    expect(items[0]!.textContent).toBe('Bought US$1.2M');
+    expect(items[0]!.querySelector('svg')!.getAttribute('aria-hidden')).toBe('true');
+  });
+
   it('shows three at most, and offers nothing to tap', () => {
     render(<ReasonTags reasons={['One', 'Two', 'Three', 'Four']} />);
     expect(REASONS_SHOWN).toBe(3);

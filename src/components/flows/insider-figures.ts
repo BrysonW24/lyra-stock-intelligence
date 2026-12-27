@@ -71,12 +71,12 @@ export function rowsOf(trades: InsiderTrade[]): InsiderRow[] {
   return rows;
 }
 
-const UNITS = [[1e9, 'B'], [1e6, 'M'], [1e3, 'K']] as const;
+const UNITS = [{ from: 999_950_000, size: 1e9, word: 'B' }, { from: 999_950, size: 1e6, word: 'M' }, { from: 999.5, size: 1e3, word: 'K' }];
 
 /** "US$1.2M", "US$1.4B", "US$250". A unit starts where the one below it would print as 1,000. */
 export function usd(amount: number): string {
-  const unit = UNITS.find(([scale]) => amount >= scale * 0.99995);
-  if (unit) return `US$${(amount / unit[0]).toFixed(1)}${unit[1]}`;
+  const unit = UNITS.find(({ from }) => amount >= from);
+  if (unit) return `US$${(amount / unit.size).toFixed(1)}${unit.word}`;
   return amount < 1 ? `US${formatCurrency(amount)}` : `US$${Math.round(amount)}`;
 }
 
