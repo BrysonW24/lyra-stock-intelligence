@@ -63,6 +63,10 @@ export function reportOf(pages, walked = '') {
   out.push('', `## Sample parts, wired to nothing on purpose: ${samples.length}`, '', 'Only these, by name, on these pages (SAMPLE_BUTTONS in tests/walk/rules.ts). Any other button that does nothing is a fault.', '');
   for (const sample of samples) out.push(`- ${sample}`);
 
+  const moving = [...new Set(pages.flatMap((page) => (page.moving ?? []).map((name) => `${cell(name)} on ${page.page} (${page.as}, ${page.width})`)))].sort();
+  out.push('', `## Pressed while it moved: ${moving.length}`, '', 'Touched first, where a person could see it, which stops it. Then pressed in the same place.', '');
+  for (const one of moving) out.push(`- ${one}`);
+
   const stopped = new Map();
   for (const page of pages) for (const write of page.stopped) stopped.set(write, (stopped.get(write) ?? new Set()).add(page.page));
   out.push('', `## Asked to save, and stopped in the browser: ${stopped.size}`, '');

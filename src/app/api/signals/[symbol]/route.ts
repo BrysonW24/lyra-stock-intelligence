@@ -1,9 +1,9 @@
 import { type NextRequest, NextResponse } from 'next/server';
 import { buildLiveSignal } from '@/lib/live-signals';
 import { formatMeasuredOutcome, historyWords, type SignalHistory } from '@/lib/outcomes';
-import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { rateLimitShared } from '@/lib/ratelimit';
 import { isTickerSymbol } from '@/lib/recent-tickers';
+import { isRetired } from '@/lib/retired-symbols';
 import { readSignalHistory } from '@/lib/signal-history';
 import { MIN_SAMPLE_FOR_CONFIDENCE, dateWithAge } from '@/lib/track-record';
 import { clientIp } from '@/lib/api/ai-guard';
@@ -63,11 +63,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   }
 
   // A switched-off symbol still returns prices, for whatever now trades under those letters.
-  const supabase = await createSupabaseServerClient();
-  if (supabase) {
-    const { data: row } = await supabase.from('stock_tickers').select('is_active').eq('symbol', symbol).maybeSingle();
-    if (row?.is_active === false) return NextResponse.json({ ok: false, reason: 'retired' });
-  }
+  if (await isRetired(symbol)) return NextResponse.json({ ok: false, reason: 'retired' });
 
   const signal = await buildLiveSignal(symbol);
   if (!signal) {
