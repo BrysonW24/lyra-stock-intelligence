@@ -383,7 +383,8 @@ violet, Practice amber, Learn teal. A tile's colour is its group, never a status
   (`priceMarks`). Draw only the levels that are switched on. A level given a `name` ("+5%", "Added", 8 letters at
   most) has it in the margin at its line; without one, the rows under the chart name it. `alerts` shades the prices
   an alert covers, so the reader sees the line enter it: say "You hear when the line enters a shaded part" above the
-  chart. `LineChart` stays the small line with one level.
+  chart. `buys` marks each purchase on the line with the kit's buy shape (practice-calculators-b-v3.html,
+  dollar-cost averaging): name the shape in a key under the chart. `LineChart` stays the small line with one level.
   `CompareTable tight`: columns no wider than their figures, so four time spans show at once at 320.
   `CompareTable tinted`: a green or red cell with the figure in ink, for New or lasting. Only for a price that rose
   or fell, and every figure keeps its sign: the tint says which way, never how far, and never buy or sell.
