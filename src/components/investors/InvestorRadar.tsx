@@ -1,12 +1,17 @@
 'use client';
 
-import { Building2, Clock } from 'lucide-react';
-import { useState } from 'react';
-import { Chips, OpeningRow, Segmented, Sheet } from '@/components/ScreenKitForms';
-import { Action, IconTile, ListCard, Notice, PlainRow, SourceLine, Tag, TickerRow } from '@/components/ScreenKit';
+import { Clock } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { OpeningRow, PageHeader, Segmented, Sheet } from '@/components/ScreenKitForms';
+import { Action, ListCard, Notice, PlainRow, SourceLine, Tag, TickerRow } from '@/components/ScreenKit';
+import { ChartKeys, CheckDots, MoveBars, SplitBar, oneScale, percentFromStart, type LineRange } from '@/components/ScreenKitCharts';
 import { SampleNote } from '@/components/SampleNote';
 import { MostHeld } from '@/components/investors/MostHeld';
+import { Beside, OPENED_COLUMN, useBeside, useCursorBeside } from '@/components/radar/Beside';
+import { LineRoom, LinedList } from '@/components/radar/LinedList';
+import { useRowCloses, type RowCloses } from '@/components/radar/useRowCloses';
 import { companyLine } from '@/lib/group-names';
+import { withWeekday } from '@/lib/local-day';
 import { FILING_CAVEAT, type Investor, type InvestorAction, type InvestorMove } from '@/lib/world-radar';
 
 interface InvestorRadarProps {
@@ -71,14 +76,19 @@ function weightWords(pct: number): string {
 type Names = { companies: Record<string, string>; groups: Record<string, string>; opens: readonly string[] };
 const stockPage = (symbol: string, opens: readonly string[]) => (opens.includes(symbol) ? `/tickers/${encodeURIComponent(symbol)}` : undefined);
 
-/** One listed position: what the manager did with it (Moves), or how much of the book it is (Top holdings). */
-function PositionRow({ move, view, smallCap, names }: { move: InvestorMove; view: 'moves' | 'holdings'; smallCap: boolean; names: Names }) {
-  const { word, tone } = ACTION[move.action];
+/** "18%": how far a holding was added to or trimmed. Absent where the filing cannot say (shareChangePct in lib/investor-filings.ts). */
+const sizeOf = (move: InvestorMove) => (move.changePct ? `${Math.abs(move.changePct)}%` : null);
+/** What was done, in the drawing's words: "Added 18%", "New, 2.1% of book", "Sold". */
+function didWords(move: InvestorMove): string {
+  const { word } = ACTION[move.action];
+  if (sizeOf(move)) return `${word} ${sizeOf(move)}`;
+  return move.weightPct !== undefined && stillHolds(move) ? `${word}, ${weightWords(move.weightPct)} of book` : word;
+}
+
+/** One listed position: what the manager did with it beside what the stock does today (Moves), or how much of the book it is (Top holdings). */
+function PositionRow({ move, view, smallCap, names, closes, values, range }: { move: InvestorMove; view: 'moves' | 'holdings'; smallCap: boolean; names: Names; closes?: RowCloses; values?: number[]; range: LineRange | null }) {
   const weight = move.weightPct !== undefined && stillHolds(move) ? weightWords(move.weightPct) : null;
-  const figure =
-    view === 'holdings'
-      ? { value: weight ?? 'Not given', sub: weight ? 'of book' : undefined }
-      : { value: word, tone, sub: move.changePct !== undefined ? `${move.changePct > 0 ? '+' : ''}${move.changePct}%` : weight ? `${weight} of book` : undefined };
+  const holding = { value: weight ?? 'Not given', sub: weight ? 'of book' : undefined };
   const extras = [
     move.action === 'sold_options' ? `Shares sold; ${move.optionsHeld ?? 'options'} still held.` : null,
     move.note ?? null,
@@ -86,12 +96,19 @@ function PositionRow({ move, view, smallCap, names }: { move: InvestorMove; view
   const shareClass = move.shareClass
     ? `${move.symbol ? `${move.symbol} is the issuer's ticker: ` : ''}this line is not common shares (OpenFIGI lists this CUSIP as ${move.shareClass}).`
     : null;
-  if (!move.symbol) return <PlainRow tall name={move.name} value={figure.value} tone={figure.tone} second={[figure.sub, shareClass, ...extras].filter(Boolean).join(' · ') || undefined} />;
+  if (!move.symbol) {
+    const said = view === 'holdings' ? [holding.sub, shareClass, ...extras] : [didWords(move), shareClass, ...extras];
+    return <PlainRow tall name={move.name} value={view === 'holdings' ? holding.value : undefined} second={said.filter(Boolean).join(' · ') || undefined} />;
+  }
+  const company = names.companies[move.symbol] ?? move.name;
+  const figures =
+    view === 'holdings'
+      ? { company: companyLine(company, names.groups[move.symbol]), ...holding }
+      : { company: `${didWords(move)} · ${company}`, value: closes?.price.value, sub: closes?.price.sub, subTone: closes?.price.tone, spark: closes ? <LineRoom values={values} range={range} /> : undefined };
   return (
     <TickerRow
       symbol={move.symbol}
-      company={companyLine(names.companies[move.symbol] ?? move.name, names.groups[move.symbol])}
-      {...figure}
+      {...figures}
       href={stockPage(move.symbol, names.opens)}
       prefetch={false}
       note={smallCap ? <Tag>Small cap</Tag> : undefined}
@@ -107,8 +124,59 @@ function PositionRow({ move, view, smallCap, names }: { move: InvestorMove; view
   );
 }
 
-/** An opened manager, in a sheet: what it did, what it holds, then what the filing leaves out. */
-function ManagerOpened({ inv, year, themesBySlug, smallCapSet, names }: { inv: Investor; year: string; themesBySlug: InvestorRadarProps['themesBySlug']; smallCapSet: Set<string>; names: Names }) {
+/** How long a move's bar is: a new holding and a full sale are whole bars, the rest their size. Null where the filing gives none. */
+function barOf(move: InvestorMove): { value: number; text: string } | null {
+  if (move.action === 'new') return { value: 100, text: 'New' };
+  if (!stillHolds(move)) return { value: -100, text: 'Sold' };
+  return move.changePct ? { value: move.changePct, text: `${move.changePct > 0 ? '+' : ''}${move.changePct}%` } : null;
+}
+
+/** The moves of one filing as bars, then the same names with what each does today (explore-investors-v3.html, frame 2). */
+function ManagerMoves({ inv, moves, year, smallCapSet, names }: { inv: Investor; moves: InvestorMove[]; year: string; smallCapSet: Set<string>; names: Names }) {
+  // A bond or a preferred share has its issuer's ticker and not its price.
+  const priced = moves.filter((move) => move.symbol && !move.shareClass).map((move) => move.symbol);
+  const closes = useRowCloses(priced);
+  const drawn = new Map(priced.flatMap((symbol) => (closes.rows[symbol] ? [[symbol, percentFromStart(closes.rows[symbol].line)] as const] : [])));
+  const range = oneScale([...drawn.values()]);
+  const named = new Set<string>();
+  const bars = moves.flatMap((move) => {
+    const bar = barOf(move);
+    if (!bar) return [];
+    // Two lines of one issuer each keep a name of their own.
+    const name = move.symbol && !named.has(move.symbol) && !move.shareClass ? move.symbol : move.name;
+    named.add(name);
+    return [{ name, ...bar }];
+  });
+  const unsized = moves.length - bars.length;
+  const since = inv.comparedWithPeriod ? `since ${dayShort(inv.comparedWithPeriod, year)}` : `quarter to ${dayShort(inv.periodEnd, year)}`;
+  const newest = priced.map((symbol) => closes.rows[symbol]?.to ?? '').sort().at(-1);
+  return (
+    <>
+      {bars.length > 0 ? (
+        <section aria-label="Moves" className="terminal-panel rounded-panel p-4">
+          <h2 className="text-body font-[650] text-ink">Moves</h2>
+          <p className="pb-[8px] text-xs text-ink-3">{`Change in shares held, ${since}`}</p>
+          <MoveBars words rows={bars} label="Change in shares held" />
+          <div className="pt-[8px] text-xs text-ink-3">
+            <p>A whole bar is a new holding or a full sale.</p>
+            {unsized > 0 ? <p>{`${unsized} more ${unsized === 1 ? 'has' : 'have'} no bar: the filing does not give a size Lyra can trust.`}</p> : null}
+          </div>
+        </section>
+      ) : null}
+      <LinedList title="The names today" lines={priced.length > 0 && closes.status !== 'failed'} drawn={drawn.size > 0} range={range}>
+        {moves.map((move, i) => (
+          <PositionRow key={`${move.symbol}-${move.action}-${i}`} move={move} view="moves" smallCap={smallCapSet.has(move.symbol)} names={names} closes={move.shareClass ? undefined : closes.rows[move.symbol]} values={drawn.get(move.symbol)} range={range} />
+        ))}
+      </LinedList>
+      {newest || closes.status === 'failed' ? (
+        <p data-price-source className="text-small text-ink-3">{newest ? `Daily closes: Yahoo Finance, to ${withWeekday(newest)}` : 'The prices could not be read just now.'}</p>
+      ) : null}
+    </>
+  );
+}
+
+/** An opened manager: what it did, what it holds, then what the filing leaves out. */
+function ManagerOpened({ inv, year, themesBySlug, smallCapSet, names, beside }: { inv: Investor; year: string; beside: boolean; themesBySlug: InvestorRadarProps['themesBySlug']; smallCapSet: Set<string>; names: Names }) {
   const moves = inv.moves.filter(isMove);
   const holdings = inv.moves.filter(stillHolds);
   const [view, setView] = useState<'moves' | 'holdings'>(moves.length || !holdings.length ? 'moves' : 'holdings');
@@ -117,7 +185,7 @@ function ManagerOpened({ inv, year, themesBySlug, smallCapSet, names }: { inv: I
   const filed = sec ? `filed ${dayShort(inv.filingDate, year)} for ${dayShort(inv.periodEnd, year)}` : `typed by hand for ${dayShort(inv.periodEnd, year)}`;
   return (
     <div className="space-y-3">
-      <p className="-mt-2 text-sub text-ink-2">{[personOf(inv), inv.style, filed].filter(Boolean).join(' · ')}</p>
+      <p className={`${beside ? '' : '-mt-2 '}text-sub text-ink-2`}>{[personOf(inv), inv.style, filed].filter(Boolean).join(' · ')}</p>
       {inv.comparedWithPeriod && (
         <p className="text-xs text-ink-3">
           A quarter is missing from our records: the changes shown are against the filing for the period ended {dayWritten(inv.comparedWithPeriod)}, not the quarter before.
@@ -127,9 +195,11 @@ function ManagerOpened({ inv, year, themesBySlug, smallCapSet, names }: { inv: I
         <p className="text-xs text-accent">Last filed {dayWritten(inv.filingDate)}. This is the newest 13F we have, not a current picture.</p>
       )}
       <Segmented label="Show" value={view} onChange={setView} options={[{ value: 'moves', label: 'Moves' }, { value: 'holdings', label: 'Top holdings' }]} />
-      {rows.length > 0 ? (
-        <ListCard label={view === 'moves' ? 'Moves' : 'Top holdings'} foot={sec ? ['Of book means of the US shares in this filing.'] : undefined}>
-          {rows.map((move, i) => <PositionRow key={`${move.symbol}-${move.action}-${i}`} move={move} view={view} smallCap={smallCapSet.has(move.symbol)} names={names} />)}
+      {rows.length > 0 && view === 'moves' ? (
+        <ManagerMoves inv={inv} moves={moves} year={year} smallCapSet={smallCapSet} names={names} />
+      ) : rows.length > 0 ? (
+        <ListCard label="Top holdings" foot={sec ? ['Of book means of the US shares in this filing.'] : undefined}>
+          {rows.map((move, i) => <PositionRow key={`${move.symbol}-${move.action}-${i}`} move={move} view={view} smallCap={smallCapSet.has(move.symbol)} names={names} range={null} />)}
         </ListCard>
       ) : inv.moves.length === 0 ? (
         <Notice headline="No positions listed" lines={['This filing listed no positions to show.']} />
@@ -140,7 +210,13 @@ function ManagerOpened({ inv, year, themesBySlug, smallCapSet, names }: { inv: I
       ) : (
         <Notice headline="No moves this quarter" lines={['Its largest holdings barely changed.']} />
       )}
-      <ListCard title="What a 13F does not show" foot={['A 13F lists US shares held at quarter end.', 'It leaves out short positions, cash, most bonds and most non-US shares.', 'Options are listed apart and not counted in any weight here.']}>
+      <ListCard label="About this filing">
+        <OpeningRow name="What a 13F does not show">
+          <p>A 13F lists US shares held at quarter end.</p>
+          <p>It leaves out short positions, cash, most bonds and most non-US shares.</p>
+          <p>Options are listed apart and not counted in any weight here.</p>
+          {sec ? <p>Of book means of the US shares in this filing.</p> : null}
+        </OpeningRow>
         {inv.options && inv.options.length > 0 ? (
           <OpeningRow name="Option lines - not counted in any weight">
             {inv.options
@@ -165,11 +241,33 @@ function ManagerOpened({ inv, year, themesBySlug, smallCapSet, names }: { inv: I
   );
 }
 
-/** "3 moves", or "15 listed" when there was no earlier filing to compare with. */
-function movesWords(inv: Investor): string {
-  if (!inv.moves.length) return 'None listed';
-  if (inv.moves.every((move) => move.action === 'listed')) return `${inv.moves.length} listed`;
-  return plural(inv.moves.filter(isMove).length, 'move');
+/** "3" over "moves", or "15" over "listed" when there was no earlier filing to compare with. */
+function movesCount(inv: Investor): [count: string, of: string] {
+  if (!inv.moves.length) return ['None', 'listed'];
+  if (inv.moves.every((move) => move.action === 'listed')) return [String(inv.moves.length), 'listed'];
+  const moved = inv.moves.filter(isMove).length;
+  return [String(moved), moved === 1 ? 'move' : 'moves'];
+}
+
+/** A manager's quarter as one small bar: how many names it bought or added to, against how many it trimmed or sold. */
+function QuarterBar({ inv }: { inv: Investor }) {
+  const moved = inv.moves.filter(isMove);
+  const up = moved.filter((move) => ACTION[move.action].tone === 'up').length;
+  const down = moved.length - up;
+  return (
+    <span data-quarter-bar className="block w-[64px] shrink-0">
+      <SplitBar label={`${up} bought or added, ${down} trimmed or sold`} parts={[{ name: 'up', share: up, tone: 'positive' }, { name: 'down', share: down, tone: 'negative' }]} />
+    </span>
+  );
+}
+
+/** The manager open is kept in the address, so a reload keeps it. Nothing is added to the history: the list never left the screen. */
+function keepInAddress(manager: string | null) {
+  const query = new URLSearchParams(window.location.search);
+  if (manager) query.set('manager', manager);
+  else query.delete('manager');
+  const words = query.toString();
+  window.history.replaceState(null, '', `/investors${words ? `?${words}` : ''}`);
 }
 
 /**
@@ -200,7 +298,17 @@ export function InvestorRadar({ investors, themesBySlug, smallCapSymbols, filing
   const [view, setView] = useState<'manager' | 'shared'>('manager');
   const [allManagers, setAllManagers] = useState(false);
   const [opened, setOpened] = useState<string | null>(null);
+  useEffect(() => setOpened(new URLSearchParams(window.location.search).get('manager')), []);
+  const open = (id: string | null) => {
+    setOpened(id);
+    keepInAddress(id);
+  };
   const openInv = investors.find((inv) => inv.id === opened) ?? null;
+  // On a laptop a manager opens beside the list. On a phone it is a sheet over it.
+  const beside = useBeside();
+  const managers = allManagers ? investors : investors.slice(0, MANAGERS_TOP);
+  const column = beside && view === 'manager' ? openInv : null;
+  const cursor = useCursorBeside(beside, column?.id, managers.map((inv) => inv.id));
   const smallCapSet = new Set(smallCapSymbols);
   // Hand-typed managers keep the "entered by hand" warning; a manager read from the SEC filing does not need it.
   const handTyped = investors.some((inv) => inv.source !== 'sec');
@@ -244,9 +352,24 @@ export function InvestorRadar({ investors, themesBySlug, smallCapSymbols, filing
     .filter(([, holders]) => holders.size >= 2)
     .map(([symbol, holders]) => ({ symbol, count: holders.size, name: companies[symbol] ?? sameQuarter.flatMap((inv) => inv.moves).find((m) => m.symbol === symbol)?.name ?? '', did: whatTheyDid(symbol, sameQuarter) }))
     .sort((a, b) => b.count - a.count || a.symbol.localeCompare(b.symbol));
+  // Asked for when the list is on screen, and never for the managers' own.
+  const closes = useRowCloses(view === 'shared' ? convergence.map(({ symbol }) => symbol) : []);
+  const drawn = new Map(convergence.flatMap(({ symbol }) => (closes.rows[symbol] ? [[symbol, percentFromStart(closes.rows[symbol].line)] as const] : [])));
+  const range = oneScale([...drawn.values()]);
+  const newest = convergence.map(({ symbol }) => closes.rows[symbol]?.to ?? '').sort().at(-1);
+  const openedView = openInv ? <ManagerOpened key={openInv.id} inv={openInv} year={year} themesBySlug={themesBySlug} smallCapSet={smallCapSet} names={names} beside={beside} /> : null;
 
   return (
-    <div className="space-y-3">
+    <Beside
+      opened={
+        column ? (
+          <section ref={cursor.column} tabIndex={-1} aria-label={`${column.firm} opened`} className={`${OPENED_COLUMN} space-y-3`}>
+            <PageHeader title={column.firm} onBack={() => open(null)} />
+            {openedView}
+          </section>
+        ) : null
+      }
+    >
       {/* The finding leads; the notices that qualify it and the two views follow. Nothing is drawn with no shared name. */}
       <MostHeld shared={convergence} managers={withPositions} holdingsRead={HOLDINGS_READ} quarter={quarter ? dayWritten(quarter) : null} />
       {handTyped && (
@@ -263,41 +386,57 @@ export function InvestorRadar({ investors, themesBySlug, smallCapSymbols, filing
         <Notice kind="caution" headline="Solo does not read filings" lines={['The managers below are typed by hand, so there are no filing counts to show.']} />
       ) : null}
 
-      <Chips oneRow label="View filings" value={view} onChange={setView}
+      <Segmented label="View filings" value={view} onChange={setView}
         options={[{ value: 'manager', label: 'Managers' }, { value: 'shared', label: 'Held by several' }]} />
-      <div hidden={view !== 'manager'} className="space-y-3">
-        <ListCard label="Managers" foot={['Moves are changes in a manager\'s largest holdings since its filing before.']}>
-          {(allManagers ? investors : investors.slice(0, MANAGERS_TOP)).map((inv) => (
-            <li className="border-b border-line last:border-b-0" key={inv.id}>
-              <button type="button" onClick={() => setOpened(inv.id)} className="flex min-h-[52px] w-full items-center gap-3 py-2 text-left transition hover:bg-panel">
-                <IconTile icon={Building2} group="discover" row />
-                <span className="min-w-0 flex-1">
-                  <span className="block text-body font-semibold text-ink">{inv.firm}</span>
-                  <span className="block text-xs text-ink-3">
-                    {inv.style ? <span>{inv.style}</span> : null}
-                    {inv.style && personOf(inv) ? ' · ' : null}
-                    {personOf(inv) ? <span>{personOf(inv)}</span> : null}
+      <div ref={cursor.list} hidden={view !== 'manager'} className="space-y-3">
+        <section aria-label="Managers" className="terminal-panel rounded-panel px-4">
+          <h2 className="pt-[12px] text-body font-[650] text-ink">Managers</h2>
+          {quarter ? <p className="text-xs text-ink-3">{`What changed in the quarter to ${dayWritten(quarter)}`}</p> : null}
+          {investors.some((inv) => inv.moves.some(isMove)) ? (
+            <div className="pb-[4px] pt-[8px]">
+              <ChartKeys label="What the bars mean" keys={[{ name: 'Bought or added', slot: 'positive' }, { name: 'Trimmed or sold', slot: 'negative' }]} />
+            </div>
+          ) : null}
+          <ul>
+            {managers.map((inv) => (
+              <li className="border-b border-line last:border-b-0" key={inv.id}>
+                <button
+                  type="button"
+                  aria-current={column?.id === inv.id ? 'true' : undefined}
+                  onClick={() => open(inv.id)}
+                  className={`-mx-4 flex min-h-[52px] w-[calc(100%+32px)] items-center gap-3 px-4 py-2 text-left transition ${column?.id === inv.id ? 'bg-blue-tint' : 'hover:bg-well'}`}
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-body font-semibold text-ink">{inv.firm}</span>
+                    <span className="block text-xs text-ink-3">
+                      {inv.style ? <span>{inv.style}</span> : null}
+                      {inv.style && personOf(inv) ? ' · ' : null}
+                      {personOf(inv) ? <span>{personOf(inv)}</span> : null}
+                    </span>
+                    {inv.source !== 'sec' ? <span className="block text-xs text-ink-3">Entered by hand, {monthYear(inv.periodEnd)}</span> : null}
+                    {inv.source === 'sec' && quarter && inv.periodEnd < quarter ? (
+                      <span data-testid="old-filing" className="block text-xs font-semibold text-accent">Old filing: the others are for {dayWritten(quarter)}, this one is for {dayWritten(inv.periodEnd)}</span>
+                    ) : null}
                   </span>
-                  {inv.source !== 'sec' ? <span className="block text-xs text-ink-3">Entered by hand, {monthYear(inv.periodEnd)}</span> : null}
-                  {inv.source === 'sec' && quarter && inv.periodEnd < quarter ? (
-                    <span data-testid="old-filing" className="block text-xs font-semibold text-accent">Old filing: the others are for {dayWritten(quarter)}, this one is for {dayWritten(inv.periodEnd)}</span>
-                  ) : null}
-                </span>
-                <span className="shrink-0 text-right font-mono text-body font-semibold tabular-nums text-ink-2">
-                  {movesWords(inv)}
-                  <span className="block text-xs font-normal text-ink-3">to {dayShort(inv.periodEnd, year)}</span>
-                </span>
-              </button>
-            </li>
-          ))}
-        </ListCard>
+                  <QuarterBar inv={inv} />
+                  <span className="min-w-[44px] shrink-0 text-right text-body font-semibold tabular-nums text-ink">
+                    {movesCount(inv)[0]} <span className="block text-xs font-normal text-ink-3">{movesCount(inv)[1]}</span>
+                    {/* The card names the quarter once. A filing for another one says so itself. */}
+                    {quarter && inv.periodEnd !== quarter ? <span className="block text-xs font-normal text-ink-3">to {dayShort(inv.periodEnd, year)}</span> : null}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          <p className="border-t border-line pb-[12px] pt-[6px] text-small leading-[1.4] text-ink-3">Moves are changes in a manager&apos;s largest holdings since its filing before.</p>
+        </section>
         {!allManagers && investors.length > MANAGERS_TOP && (
           <Action quiet wide onClick={() => setAllManagers(true)}>
             Show all {investors.length}
           </Action>
         )}
-        <Sheet open={Boolean(openInv)} title={openInv?.firm ?? ''} onClose={() => setOpened(null)}>
-          {openInv ? <ManagerOpened inv={openInv} year={year} themesBySlug={themesBySlug} smallCapSet={smallCapSet} names={names} /> : null}
+        <Sheet open={Boolean(openInv) && !beside} title={openInv?.firm ?? ''} onClose={() => open(null)}>
+          {openedView}
         </Sheet>
       </div>
 
@@ -307,11 +446,42 @@ export function InvestorRadar({ investors, themesBySlug, smallCapSymbols, filing
         ) : sameQuarter.length < 2 ? (
           <Notice headline="Not enough filings to compare" lines={[`Only ${sameQuarter.length} filing for the quarter to ${dayWritten(quarter as string)} has been read.`]} />
         ) : convergence.length > 0 ? (
-          <ListCard label="Held by several managers" foot={[`Counts each manager's ${HOLDINGS_READ} largest holdings only${quarter ? `, for the quarter to ${dayWritten(quarter)}` : ''}.`]}>
-            {convergence.map(({ symbol, count, name, did }) => (
-              <TickerRow key={symbol} symbol={symbol} company={companyLine(name, groups[symbol])} value={`${count} of ${withPositions}`} sub={did} href={stockPage(symbol, opens)} prefetch={false} />
-            ))}
-          </ListCard>
+          <>
+            <LinedList
+              title="Held by several"
+              lines={closes.status !== 'failed'}
+              drawn={drawn.size > 0}
+              range={range}
+              head={<p className="text-xs text-ink-3">{`Counts each manager's ${HOLDINGS_READ} largest holdings only${quarter ? `, for the quarter to ${dayWritten(quarter)}` : ''}.`}</p>}
+            >
+              {convergence.map(({ symbol, count, name, did }) => {
+                const row = closes.rows[symbol];
+                return (
+                  <TickerRow
+                    key={symbol}
+                    symbol={symbol}
+                    company={companyLine(name, groups[symbol])}
+                    value={row?.price.value}
+                    sub={row?.price.sub}
+                    subTone={row?.price.tone}
+                    spark={row ? <LineRoom values={drawn.get(symbol)} range={range} /> : undefined}
+                    href={stockPage(symbol, opens)}
+                    prefetch={false}
+                    below={
+                      <p className="flex flex-wrap items-center gap-x-[8px] gap-y-[4px] text-xs text-ink-2">
+                        <CheckDots quiet passed={count} total={withPositions} />
+                        <span>{`${count} of ${withPositions}`}</span>
+                        {did ? <span>{did}</span> : null}
+                      </p>
+                    }
+                  />
+                );
+              })}
+            </LinedList>
+            {newest || closes.status === 'failed' ? (
+              <p data-price-source className="text-small text-ink-3">{newest ? `Daily closes: Yahoo Finance, to ${withWeekday(newest)}` : 'The prices could not be read just now.'}</p>
+            ) : null}
+          </>
         ) : withPositions < 2 ? (
           <Notice headline="Not enough positions read" lines={['Fewer than two of these filings listed any positions.']} />
         ) : (
@@ -348,6 +518,6 @@ export function InvestorRadar({ investors, themesBySlug, smallCapSymbols, filing
 
       {/* The screen's own words, as explore-investors.html ends: the source, then How it works. */}
       <SourceLine words={official.length > 0 ? `SEC 13F filings, newest filed ${dayShort(official.map((inv) => inv.filingDate).sort().at(-1)!, year)}` : 'Typed by hand from 13F filings'} />
-    </div>
+    </Beside>
   );
 }
