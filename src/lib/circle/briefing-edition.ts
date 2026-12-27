@@ -65,6 +65,9 @@ export type Ipo = {
   exchange: string | null;
   status: string | null;
   offer_price: number | string | null;
+  /** Whose calendar the row is from and when it was read. Null on a row stored before Lyra kept them. */
+  source_name?: string | null;
+  read_at?: string | null;
 };
 
 /** A headline, with the companies the news worker found named in it, and when Lyra first stored it (a feed read live has no such time). */
