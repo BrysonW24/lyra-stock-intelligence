@@ -21,6 +21,9 @@ const accounts = () => {
   vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', 'test-anon-key');
 };
 
+/** What an account's list leaves out. */
+const LEFT_OUT = 'Price levels set on names you already watch are not listed yet.';
+
 const words = (element: Element) => (element.textContent ?? '').replace(/\s+/g, ' ').trim();
 
 const change = (over: Partial<MadeChange> = {}): MadeChange => ({
@@ -44,6 +47,8 @@ describe('Changes Lyra made on Solo', () => {
     expect(within(month).getByText('All confirmed by you first')).toBeTruthy();
     expect(words(screen.getByText(/Every change was confirmed by you first\./))).toBe('Every change was confirmed by you first. How it works');
     expect(screen.getByRole('link', { name: 'How it works' }).getAttribute('href')).toBe('/account/how-it-works');
+    // Ask sets no price level on this device, so nothing is left out of the list.
+    expect(screen.queryByText(LEFT_OUT)).toBeNull();
   });
 
   it('opens with the month as a line, a dot for each change on the day it was made', async () => {
@@ -128,6 +133,7 @@ describe('Changes Lyra made on Solo', () => {
     expect(await screen.findByText('Lyra has changed nothing')).toBeTruthy();
     expect(screen.getByText('It only acts when you confirm.')).toBeTruthy();
     expect(screen.getByText(/Changes you confirm in Ask are listed here\./)).toBeTruthy();
+    expect(screen.queryByText(LEFT_OUT)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Ask Lyra' }));
     expect(opened).toEqual(['chat']);
     window.removeEventListener(OPEN_LAUNCHER_EVENT, listen);
@@ -185,13 +191,36 @@ describe('Changes Lyra made with an account', () => {
     expect(screen.queryByText('Lyra has changed nothing')).toBeNull();
   });
 
-  it('says Lyra has changed nothing once the account lists adds too', async () => {
+  // A price level set on a name already watched is recorded nowhere, so an account's list is never every change.
+  it('says no changes are listed, never that Lyra changed nothing, once the account lists adds too', async () => {
     accounts();
     vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ ok: true, changes: [], addsListed: true })));
     render(<ChangesView />);
 
-    expect(await screen.findByText('Lyra has changed nothing')).toBeTruthy();
+    expect(await screen.findByText('No changes listed yet')).toBeTruthy();
+    expect(screen.queryByText('Lyra has changed nothing')).toBeNull();
     expect(screen.getByText(/Changes you confirm in Ask are listed here\./)).toBeTruthy();
+    expect(screen.getByText(LEFT_OUT)).toBeTruthy();
+  });
+
+  it('says at the foot of the list which changes are not in it', async () => {
+    accounts();
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ ok: true, changes: [change()], addsListed: true })));
+    render(<ChangesView />);
+
+    expect(await screen.findByText('Added ADBE to your watchlist')).toBeTruthy();
+    const left = screen.getByText(LEFT_OUT);
+    // Said once, right over the source line.
+    expect(words(left.nextElementSibling!)).toBe('Every change was confirmed by you first. How it works');
+  });
+
+  it("keeps this device's own words where the server says it holds no accounts", async () => {
+    accounts();
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ ok: true, demo: true })));
+    render(<ChangesView />);
+
+    expect(await screen.findByText('Lyra has changed nothing')).toBeTruthy();
+    expect(screen.queryByText(LEFT_OUT)).toBeNull();
   });
 
   it('asks a signed-out visitor to sign in', async () => {

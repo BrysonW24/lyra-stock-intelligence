@@ -15,26 +15,33 @@ import { undoLines as tradeUndoLines } from '@/components/trades/TradeLogView';
  * An account lists Ask's watchlist and portfolio adds only once migration 118 is applied; until then
  * it lists the Ask trades alone, and "Lyra has changed nothing" would be untrue for a reader who added
  * a name through Ask. So the empty page says only what this list can hold. Solo lists both.
+ *
+ * A price level set through Ask on a name already watched is not recorded for an account (the watchlist route's
+ * `levelOnly`), so an account's list is never every change, and its empty page never says nothing was changed.
+ * Ask sets no level on Solo, so there the drawing's own words are true.
  */
 const EMPTY = {
-  all: { line: 'Lyra has changed nothing', listed: 'Changes you confirm in Ask are listed here.' },
+  device: { line: 'Lyra has changed nothing', listed: 'Changes you confirm in Ask are listed here.' },
+  account: { line: 'No changes listed yet', listed: 'Changes you confirm in Ask are listed here.' },
   trades: { line: 'Lyra has logged no trades for you', listed: 'Trades you confirm in Ask are listed here.' },
 } as const;
+const LEVELS_NOT_LISTED = 'Price levels set on names you already watch are not listed yet.';
 
+/** `onDevice`: the list is this browser's own, as on Solo, and not an account's. */
 type Loaded =
-  | { status: 'ready'; signedIn: boolean; changes: MadeChange[]; addsListed: boolean }
+  | { status: 'ready'; signedIn: boolean; changes: MadeChange[]; addsListed: boolean; onDevice: boolean }
   | { status: 'unavailable' }
   | null;
 
 async function read(accounts: boolean): Promise<Loaded> {
-  if (!accounts) return { status: 'ready', signedIn: true, changes: soloMadeChanges(), addsListed: true };
+  if (!accounts) return { status: 'ready', signedIn: true, changes: soloMadeChanges(), addsListed: true, onDevice: true };
   try {
     const response = await fetch('/api/account/changes', { cache: 'no-store' });
     const body = (await response.json()) as { ok?: boolean; demo?: boolean; changes?: MadeChange[]; addsListed?: boolean };
-    if (response.status === 401) return { status: 'ready', signedIn: false, changes: [], addsListed: false };
-    if (body.demo) return { status: 'ready', signedIn: true, changes: soloMadeChanges(), addsListed: true };
+    if (response.status === 401) return { status: 'ready', signedIn: false, changes: [], addsListed: false, onDevice: false };
+    if (body.demo) return { status: 'ready', signedIn: true, changes: soloMadeChanges(), addsListed: true, onDevice: true };
     if (!response.ok || !body.ok || !body.changes) return { status: 'unavailable' };
-    return { status: 'ready', signedIn: true, changes: body.changes, addsListed: body.addsListed === true };
+    return { status: 'ready', signedIn: true, changes: body.changes, addsListed: body.addsListed === true, onDevice: false };
   } catch {
     return { status: 'unavailable' };
   }
@@ -188,7 +195,10 @@ export function ChangesView({ names = {} }: { names?: Record<string, string> }) 
 
   const changes = loaded?.status === 'ready' ? loaded.changes : [];
   const month = monthOfChanges(changes);
-  const empty = EMPTY[loaded?.status === 'ready' && loaded.addsListed ? 'all' : 'trades'];
+  const onDevice = loaded?.status === 'ready' && loaded.onDevice;
+  const empty = EMPTY[onDevice ? 'device' : loaded?.status === 'ready' && loaded.addsListed ? 'account' : 'trades'];
+  // What an account's list leaves out, on a line of its own over the source line.
+  const leftOut = onDevice ? null : <p data-left-out className="text-xs leading-relaxed text-ink-3">{LEVELS_NOT_LISTED}</p>;
   const companyFor = (change: MadeChange) => companyOf(change.company ?? names[change.symbol]);
   // An undo that went through is shown by the row's own mark. Words are for a refusal, or for what undo left alone.
   const said = result && (!result.done || result.lines.length > 1) ? result : null;
@@ -233,6 +243,7 @@ export function ChangesView({ names = {} }: { names?: Record<string, string> }) 
             />
           </section>
           <div className="px-1">
+            {leftOut}
             <SourceLine words={empty.listed} />
           </div>
         </>
@@ -269,6 +280,7 @@ export function ChangesView({ names = {} }: { names?: Record<string, string> }) 
             ))}
           </section>
           <div className={`px-1 xl:col-start-1 ${month.count > 0 ? 'xl:row-start-2' : 'xl:row-start-1'}`}>
+            {leftOut}
             <SourceLine words="Every change was confirmed by you first." />
           </div>
         </div>
