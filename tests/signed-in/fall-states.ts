@@ -97,7 +97,15 @@ export const FALL_STATES = [
     open: async (page: Page) => {
       await page.getByRole('list', { name: 'Your names' }).getByRole('button').first().click({ timeout: 45_000 });
       await expect(page.getByRole('button', { name: 'Back to Portfolio' })).toBeVisible();
-      await phoneFit(page, page.locator('main').first());
+      // Back is already visible while NameFallCard reads the closes. Its temporary price source can
+      // be replaced under WebKit's size check. Require the finished chart and its own link first.
+      const main = page.locator('main').first();
+      const detail = main.locator('[data-name-fall]');
+      await expect(detail.locator('[data-fall-chart]').getByRole('img')).toBeVisible({ timeout: 45_000 });
+      const how = detail.getByRole('link', { name: 'How it works', exact: true });
+      await expect(how).toBeVisible();
+      await expect(how).toHaveAttribute('href', '/account/how-it-works#watchlist-portfolio');
+      await phoneFit(page, main);
     },
   },
   {

@@ -295,7 +295,10 @@ export function PaperBotView({ isTour, guest = false, start }: {
       });
       return (await res.json()) as BotRun;
     } catch {
-      return { ok: false, reason: 'network' } as BotRun;
+      // Use the state at approval. A later account refresh cannot tell us if the fill went through.
+      if (action !== 'execute') return { ok: false, reason: 'network' } as BotRun;
+      const reason = tour ? 'example_unconfirmed' : guest || signedOut ? 'guest_unconfirmed' : 'fill_unconfirmed';
+      return { ok: false, reason } as BotRun;
     } finally {
       setBusy(null);
     }
@@ -426,7 +429,13 @@ export function PaperBotView({ isTour, guest = false, start }: {
         <Action block disabled={!!busy || !quantity || !symbol.trim() || !!stopWrong} onClick={propose}>{busy ? 'Checking…' : 'Review practice trade'}</Action>
       </section>}
       <div role="status" aria-live="polite" className="space-y-3">
-        {error && <Notice kind="trouble" headline="Could not run." lines={[runErrorText(run.reason)]} />}
+        {error && (run.reason === 'fill_unconfirmed'
+          ? <Notice kind="trouble" headline="Practice fill unconfirmed." lines={['Check the practice account before trying again.']} />
+          : run.reason === 'example_unconfirmed' || run.reason === 'guest_unconfirmed'
+            ? <Notice kind="trouble" headline={run.reason === 'example_unconfirmed' ? 'Could not show the example fill.' : 'Could not show the practice fill.'} lines={['Nothing was saved.', 'Check your connection and try again.']} />
+            : run.reason === 'network'
+              ? <Notice kind="trouble" headline={attempt ? 'Could not confirm approval.' : 'Could not review this practice trade.'} lines={['Check your connection and try again.']} />
+              : <Notice kind="trouble" headline="Could not run." lines={[runErrorText(run.reason)]} />)}
         {filled && run?.fill && <section className="terminal-panel space-y-1 rounded-panel p-4">
           <h2 className="text-title font-bold">{tour ? 'Example fill' : 'Practice trade filled'}</h2>
           <p>{run.fill.side} {run.fill.quantity} {run.fill.symbol} at {sharePrice(run.fill.fillPrice, run.fill.currency)}</p>

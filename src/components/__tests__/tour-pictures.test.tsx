@@ -57,6 +57,23 @@ describe('what each card says', () => {
     expect(screen.getByRole('button', { name: 'Done' })).toBeTruthy();
   });
 
+  it('points to the available action on a quiet day and offers recovery on a failed read', () => {
+    const widget = (failed: boolean) => (
+      <>
+        <div data-widget="setups">
+          {failed ? <div role="alert">Prices unavailable</div> : <section data-tour-quiet><a href="/radar">Open radar</a></section>}
+        </div>
+        <ProductTour />
+      </>
+    );
+    const { rerender } = render(widget(false));
+    next();
+    expect(said()).toEqual(['When a name appears here, tap it to see why.', 'Open radar to see the full scan.']);
+    rerender(widget(true));
+    fireEvent(window, new Event('resize'));
+    expect(said()).toEqual(['The list is unavailable.', 'Try again in a minute.']);
+  });
+
   it('says a sample is one, over the sample', () => {
     render(<><Home sample /><ProductTour /></>);
     expect(said()).toEqual(['A sample for now.', 'Yours appears once you add a holding.']);
