@@ -42,8 +42,9 @@ afterEach(() => {
 
 it('names the dollars of a US row, its cost, its value and its trades beside an A$ total', async () => {
   const { container } = render(<PortfolioView data={data} />);
-  const area = container.querySelector('[data-holding-trades="NVDA"]')!.parentElement as HTMLElement;
-  if (area.hidden) fireEvent.click(screen.getByRole('button', { name: 'NVDA details' }));
+  const row = screen.getByRole('button', { name: 'NVDA details' });
+  const area = document.getElementById(row.getAttribute('aria-controls')!)!;
+  if (area.hidden) fireEvent.click(row);
   await waitFor(() => expect(area.textContent).toContain('Bought 1,000 at US$1,234.56'));
 
   // One row, one currency: what it cost, what was paid, what it is worth and the gain.

@@ -1,15 +1,17 @@
 'use client';
 
 /**
- * One holding, opened, on a phone (portfolio-holding.html): "‹ Portfolio", the name and its bell, what
- * it is worth, its state, the figures behind it, then its plan, dividends and trades. It is a view of
- * /portfolio with no address of its own. On a wider screen a holding still opens in place under its row.
+ * One holding, opened, on a phone (portfolio-holding-v3.html): "‹ Portfolio", the name and its bell, what
+ * it is worth, its own line against the price paid, its state, the figures behind it, then its plan, dividends and trades. It is a view of
+ * /portfolio with no address of its own. On a wider screen a holding still opens in place under its row, from the
+ * same pieces in two columns (`HoldingWorth` to `HoldingRecord`).
  */
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { holdInView } from '@/components/hold-in-view';
 import { Clock, SlidersHorizontal } from 'lucide-react';
 import { HandsOver } from '@/components/HandsOver';
 import { HoldingDividends } from '@/components/portfolio/DividendsPanel';
+import { useOnceOpen } from '@/components/portfolio/HoldingLine';
 import { HoldingTradesRow } from '@/components/portfolio/HoldingTrades';
 import { Action, HeadlineFigure, IconTile, Notice, RowActions, SampleTag, TextAction, type FigureLine } from '@/components/ScreenKit';
 import { BackRow, OpeningRow } from '@/components/ScreenKitForms';
@@ -150,12 +152,99 @@ export interface HoldingFigure {
   second?: string | null;
 }
 
+/** `sub` says in words why there is no figure. `reading` stands in while the price is read. */
+export interface HoldingWorthWords {
+  value: string;
+  lines: FigureLine[];
+  sub?: string;
+  reading?: ReactNode;
+}
+
+/** The holding's state, or what a share split did to it: one amber notice. */
+export type HoldingState = { headline: string; lines: string[]; split?: boolean; source?: { name: string; url: string } } | null;
+
+/** `onOpen` is left out while the plans are read, when they could not be, and where the button is under More. `under` is the bar from the price to the plan's level. */
+export interface HoldingPlanRow {
+  label: string;
+  second?: string | null;
+  due: boolean;
+  onOpen?: () => void;
+  under?: ReactNode;
+}
+
+/** What it is worth over the share's own line, in one card, as the drawing has them. */
+export function HoldingWorth({ worth, line }: { worth: HoldingWorthWords; line?: ReactNode }) {
+  return (
+    <div data-holding-worth className={`${CARD} grid min-w-0 gap-[12px] py-[16px]`}>
+      {worth.reading ?? <HeadlineFigure label="Worth" value={worth.value} sub={worth.sub} lines={worth.lines} />}
+      {line}
+    </div>
+  );
+}
+
+export function HoldingNotice({ notice }: { notice: HoldingState }) {
+  if (!notice) return null;
+  return (
+    <div data-testid={notice.split ? 'split-note' : 'state-notice'}>
+      <Notice kind="caution" headline={notice.headline} lines={notice.lines} />
+      {notice.source ? <SourceLink name={notice.source.name} href={notice.source.url} /> : null}
+    </div>
+  );
+}
+
+export function HoldingFigures({ figures, sample = false }: { figures: HoldingFigure[]; sample?: boolean }) {
+  return (
+    <ul className={CARD} aria-label={sample ? 'The sample holding' : 'What you hold'}>
+      {figures.map(({ label, value, second }) => (
+        <li key={label} className={ROW}>
+          <span className="min-w-0 flex-1 text-body font-medium text-ink">
+            {label}
+            {second ? <span className="block text-xs font-normal text-ink-3" data-lot-words>{second}</span> : null}
+          </span>
+          <b className="shrink-0 text-right text-body font-bold tabular-nums text-ink">{value}</b>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** The plan with its bar, the dividends and the trades. The sample has no plan and no trades: those are the reader's own. */
+export function HoldingRecord({ holding, account, plan, trades, tradesNote, sample = false }: {
+  holding: PortfolioHolding;
+  account: boolean;
+  plan: HoldingPlanRow;
+  trades: TradeLogRead;
+  /** The capital gains tax date, inside Trades. */
+  tradesNote?: string | null;
+  sample?: boolean;
+}) {
+  const { symbol } = holding;
+  // In a list of thirty rows the dividends are asked for when a row is first opened, as its line is.
+  const seen = useOnceOpen();
+  return (
+    <ul className={CARD} data-holding-trades={sample ? undefined : symbol} aria-label={sample ? `Dividends for ${symbol}` : `Plan, dividends and trades for ${symbol}`}>
+      {sample ? null : <li className={`${ROW} ${plan.under ? 'flex-wrap' : ''}`}>
+        <IconTile icon={SlidersHorizontal} />
+        <span className="min-w-0 flex-1 py-[8px] text-body font-semibold text-ink">
+          Your plan
+          {plan.second ? <span className={`block text-xs font-normal ${plan.due ? 'text-accent' : 'text-ink-3'}`}>{plan.second}</span> : null}
+        </span>
+        {plan.onOpen ? <TextAction label={plan.label} ariaLabel={`${plan.label} for ${symbol}`} onClick={plan.onOpen} /> : null}
+        {plan.under ? <div className="basis-full pb-[14px]">{plan.under}</div> : null}
+      </li>}
+      {seen ? <HoldingDividends holding={holding} account={account} sample={sample} /> : null}
+      {sample ? null : <HoldingTradesRow symbol={symbol} read={trades} icon={Clock} note={tradesNote} />}
+    </ul>
+  );
+}
+
 export function HoldingPage({
   holding,
   company,
   group,
   bell,
   worth,
+  line,
   notice,
   figures,
   plan,
@@ -176,13 +265,12 @@ export function HoldingPage({
   company?: string;
   group?: string;
   bell?: ReactNode;
-  /** `sub` says in words why there is no figure. `reading` stands in while the price is read. */
-  worth: { value: string; lines: FigureLine[]; sub?: string; reading?: ReactNode };
-  /** The holding's state, or what a share split did to it: one amber notice. */
-  notice: { headline: string; lines: string[]; split?: boolean; source?: { name: string; url: string } } | null;
+  worth: HoldingWorthWords;
+  /** The share's own line against the price paid (`HoldingLine`), in the worth's own card. */
+  line?: ReactNode;
+  notice: HoldingState;
   figures: HoldingFigure[];
-  /** `onOpen` is left out while the plans are read, or when they could not be. */
-  plan: { label: string; second?: string | null; due: boolean; onOpen?: () => void };
+  plan: HoldingPlanRow;
   trades: TradeLogRead;
   /** The capital gains tax date, inside Trades. */
   tradesNote?: string | null;
@@ -224,39 +312,10 @@ export function HoldingPage({
         {bell ? <span className="-my-[4px] -ml-[4px] -mr-[12px] flex">{bell}</span> : null}
       </div>
 
-      {worth.reading ?? <HeadlineFigure label="Worth" value={worth.value} sub={worth.sub} lines={worth.lines} />}
-
-      {notice ? (
-        <div data-testid={notice.split ? 'split-note' : 'state-notice'}>
-          <Notice kind="caution" headline={notice.headline} lines={notice.lines} />
-          {notice.source ? <SourceLink name={notice.source.name} href={notice.source.url} /> : null}
-        </div>
-      ) : null}
-
-      <ul className={CARD} aria-label={sample ? 'The sample holding' : 'What you hold'}>
-        {figures.map(({ label, value, second }) => (
-          <li key={label} className={ROW}>
-            <span className="min-w-0 flex-1 text-body font-medium text-ink">
-              {label}
-              {second ? <span className="block text-xs font-normal text-ink-3" data-lot-words>{second}</span> : null}
-            </span>
-            <b className="shrink-0 text-right text-body font-bold tabular-nums text-ink">{value}</b>
-          </li>
-        ))}
-      </ul>
-
-      <ul className={CARD} aria-label={sample ? `Dividends for ${symbol}` : `Plan, dividends and trades for ${symbol}`}>
-        {sample ? null : <li className={ROW}>
-          <IconTile icon={SlidersHorizontal} />
-          <span className="min-w-0 flex-1 py-[8px] text-body font-semibold text-ink">
-            Your plan
-            {plan.second ? <span className={`block text-xs font-normal ${plan.due ? 'text-accent' : 'text-ink-3'}`}>{plan.second}</span> : null}
-          </span>
-          {plan.onOpen ? <TextAction label={plan.label} ariaLabel={`${plan.label} for ${symbol}`} onClick={plan.onOpen} /> : null}
-        </li>}
-        <HoldingDividends holding={holding} account={account} sample={sample} />
-        {sample ? null : <HoldingTradesRow symbol={symbol} read={trades} icon={Clock} note={tradesNote} />}
-      </ul>
+      <HoldingWorth worth={worth} line={line} />
+      <HoldingNotice notice={notice} />
+      <HoldingFigures figures={figures} sample={sample} />
+      <HoldingRecord holding={holding} account={account} plan={plan} trades={trades} tradesNote={tradesNote} sample={sample} />
 
       {/* A button must lead somewhere: the ticker page only for a name the scan carries. */}
       {canOpen ? <Action wide quiet={quiet} href={`/tickers/${symbol}`}>Open {symbol}</Action>

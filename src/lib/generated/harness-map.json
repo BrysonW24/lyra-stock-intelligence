@@ -561,7 +561,8 @@
         "src/lib/portfolio-figures.ts",
         "src/lib/portfolio-tiles.ts",
         "src/lib/portfolio-dividends.ts",
-        "src/lib/fair-value/"
+        "src/lib/fair-value/",
+        "src/lib/holding-line.ts"
       ],
       "chains": [
         "data-integrity"

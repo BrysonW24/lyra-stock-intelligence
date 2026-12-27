@@ -402,6 +402,12 @@ violet, Practice amber, Learn teal. A tile's colour is its group, never a status
   (explore-findings-v3.html): leave it out for a day outside the span shown, and say the day in `label`.
   `buys` marks each purchase on the line with the kit's buy shape (practice-calculators-b-v3.html,
   dollar-cost averaging): name the shape in a key under the chart. `LineChart` stays the small line with one level.
+  For one holding (portfolio-holding-v3.html, 27 Dec 2026) `PriceChart` also takes: `slot`, the colour that name has
+  elsewhere on the page, or `own` for ink where the line is one company's own and no other is drawn; `against`, the one
+  price it is measured from, dashed as a level is, with the space between washed green above and red below, never with
+  `alerts`; `pins`, a mark on a day, each kind named in the key under the chart. Say how many have no room, as a pin
+  too close to another is left out. `tall` is 112 or 176, and with none it is the 200px it was. The line is green or
+  red only when it has no `slot`.
   `CompareTable tight`: columns no wider than their figures, so four time spans show at once at 320.
   `CompareTable tinted`: a green or red cell with the figure in ink, for New or lasting. Only for a price that rose
   or fell, and every figure keeps its sign: the tint says which way, never how far, and never buy or sell.
@@ -565,6 +571,11 @@ violet, Practice amber, Learn teal. A tile's colour is its group, never a status
 - `ProgressTrack` (same file): how far along something is, blue on an 8px track with a 2px tick at each day that
   matters. It has no words, so print "Day 2 of 60" beside it, and one `TrackKey` ("Days 5, 20") under the last bar.
   `tone="accent"` in a Practice card. A score takes `ScoreMeter`.
+- `LevelGap` (same file, portfolio-holding-v3.html, 27 Dec 2026): how far a price is from the reader's own level, with
+  both prices under their own ends. Never green or red: above a level is not good and below it is not bad. The bar
+  says where the price stands, so the row over it does not say it again. A range has two ends, so it stays in words.
+- `useRowOpen()` (`src/components/ScreenKitOpen.tsx`): whether the row a piece sits in is open, true outside a row. A
+  chart under a row in a long list asks for its prices when its own row is opened, and keeps them when it is closed.
 - `ClockBar` (`src/components/ScreenKitDay.tsx`, account-schedule-v3.html): one day from midnight to midnight on an 8px
   track, the quiet hours in grey and a 2px ink mark at each time something is sent. `ClockHours` is the line of hours under
   it and `QuietDot` starts the words that name the grey part. The bar is silent, so the page says the times. Account,
