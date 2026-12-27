@@ -7,6 +7,7 @@ import { RowButton, RowOpener } from '@/components/ScreenKitOpen';
 import { Sentences } from '@/components/Sentences';
 import { loadsAhead } from '@/components/kitLink';
 import { LogoTile } from '@/components/LogoTile';
+import { safeSourceUrl } from '@/components/SourceLink';
 import { NumberDot } from '@/components/ScreenKitCharts';
 import type { AiCompany } from '@/lib/ai/companies';
 
@@ -197,6 +198,8 @@ export function PlainRow({
   number,
   tag,
   progress,
+  below,
+  external = false,
   tall = false,
   valueNote,
   valueNoteTone,
@@ -261,6 +264,13 @@ export function PlainRow({
    * /transparency and More about draw it. Without it a row with no tile is the denser 44px list row.
    */
   tall?: boolean;
+  /** Anything under the row across its whole width, as in `TickerRow`: a `RowBar`, so its bars match a company's in the same list. */
+  below?: ReactNode;
+  /**
+   * `href` is another site, as explore-data-v3.html ends an opened row on its source: a new tab, with the arrow out. An
+   * address that is not a web address is never linked, so the row then opens nothing and has no arrow.
+   */
+  external?: boolean;
 } & (
   | { href?: string; onClick?: never }
   | {
@@ -275,6 +285,7 @@ export function PlainRow({
 )) {
   const tiled = Boolean(icon) || Boolean(company) || number !== undefined;
   const big = tiled || tall;
+  const out = external ? safeSourceUrl(href) : null;
   const figure = `font-mono tabular-nums ${strong ? 'text-[16px] font-semibold leading-6' : 'text-sm'} ${strong && tone === 'flat' ? 'text-ink' : TONE[tone]}`;
   // With a note or a picture the value is its own column at the right, and the second line stays under the name.
   const column = Boolean(value) && (Boolean(valueNote) || Boolean(mark));
@@ -311,7 +322,7 @@ export function PlainRow({
       ) : null}
     </>
   );
-  const rowish = tiled || Boolean(lead) || chevron || Boolean(tag);
+  const rowish = tiled || Boolean(lead) || chevron || Boolean(out) || Boolean(tag);
   const inside = rowish ? (
     <>
       {company ? <LogoTile company={company} /> : icon ? <IconTile icon={icon} group={group} row /> : number !== undefined ? <NumberTile n={number} /> : lead ? <span className="grid w-[20px] shrink-0 place-items-center">{lead}</span> : null}
@@ -320,7 +331,9 @@ export function PlainRow({
         <span className="shrink-0 whitespace-nowrap">
           <Tag kind={tag.kind}>{tag.label}</Tag>
         </span>
-      ) : chevron ? (
+      ) : out ? (
+        <ArrowUpRight aria-hidden size={ICON.small} strokeWidth={ICON.stroke} className="shrink-0 text-ink-3" />
+      ) : chevron && !external ? (
         <ChevronRight aria-hidden size={ICON.small} strokeWidth={ICON.stroke} className="shrink-0 text-ink-3" />
       ) : null}
     </>
@@ -329,8 +342,13 @@ export function PlainRow({
   );
   const look = `flex ${big ? 'min-h-[52px]' : 'min-h-11'} py-1.5 ${rowish ? 'items-center gap-3' : 'flex-col justify-center'}`;
   return (
-    <li data-picked={picked || undefined} className={`border-b border-line last:border-b-0${picked ? PICKED : ''}`}>
-      {href ? (
+    <li data-picked={picked || undefined} className={`border-b border-line last:border-b-0${below ? ' pb-2' : ''}${picked ? PICKED : ''}`}>
+      {out ? (
+        <a href={out} target="_blank" rel="noopener noreferrer" className={`${look} transition hover:bg-panel`}>
+          {inside}
+          <span className="sr-only">, opens in a new tab</span>
+        </a>
+      ) : href && !external ? (
         <Link href={href} prefetch={loadsAhead(href)} aria-current={picked || undefined} className={`${look} transition${picked ? '' : ' hover:bg-panel'}`}>
           {inside}
         </Link>
@@ -341,6 +359,7 @@ export function PlainRow({
       ) : (
         <div className={look}>{inside}</div>
       )}
+      {below}
     </li>
   );
 }
@@ -622,27 +641,35 @@ export function SampleTag() {
 /** The most reasons a row or a card shows, as home-v3.html and ticker-v3.html draw them. */
 export const REASONS_SHOWN = 3;
 
-/** A reason as its chip, or as its chip with the longer words a screen reader is given in its place. */
-export type Reason = string | { short: string; long: string };
+/**
+ * A reason as its chip, or as its chip with the longer words a screen reader is given in its place. `kind` is for a
+ * status that leads the reasons, as explore-findings-v3.html leads a finding with New in blue or Risk in amber. It
+ * colours the first chip only: every one after it is evidence, and evidence is grey.
+ */
+export type Reason = string | { short: string; long: string; kind?: 'info' | 'caution' };
+type ShownReason = { short: string; long: string; kind?: 'info' | 'caution' };
 
 /** The reasons a piece draws: no empty one, none twice, three at most, in the caller's order. */
-function shownReasons(reasons: Reason[] | undefined): { short: string; long: string }[] {
-  const seen = new Map<string, { short: string; long: string }>();
+function shownReasons(reasons: Reason[] | undefined): ShownReason[] {
+  const seen = new Map<string, ShownReason>();
   for (const reason of reasons ?? []) {
     const short = (typeof reason === 'string' ? reason : reason.short).trim();
     const long = typeof reason === 'string' ? short : reason.long.trim() || short;
-    if (short && !seen.has(short)) seen.set(short, { short, long });
+    const kind = seen.size === 0 && typeof reason !== 'string' ? reason.kind : undefined;
+    if (short && !seen.has(short)) seen.set(short, { short, long, kind });
   }
   return [...seen.values()].slice(0, REASONS_SHOWN);
 }
 
 /** One reason's chip. Where it has a longer form, a screen reader is given that and not the short words too. */
-function ReasonTag({ short, long }: { short: string; long: string }) {
-  if (short === long) return <Tag kind="plain">{short}</Tag>;
+function ReasonTag({ short, long, kind: lead }: ShownReason) {
+  // A reason with no status of its own is plain grey.
+  const kind: TagKind = lead ?? 'plain';
+  if (short === long) return <Tag kind={kind}>{short}</Tag>;
   return (
     <span className="relative inline-flex">
       <span aria-hidden className="inline-flex">
-        <Tag kind="plain">{short}</Tag>
+        <Tag kind={kind}>{short}</Tag>
       </span>
       <span className="sr-only">{long}</span>
     </span>

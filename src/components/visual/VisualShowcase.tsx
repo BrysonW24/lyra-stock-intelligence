@@ -25,7 +25,7 @@ import { treeMap } from '@/lib/tree-map';
 import { formatMove } from '@/lib/updates/flat-band';
 import { ColumnKeys, ColumnsChart } from '@/components/ScreenKitColumns';
 import { StepBars } from '@/components/charts/StepBars';
-import { PlanLine, RangeBar, RangeKey, SpanDashes } from '@/components/ScreenKitPlan';
+import { PlanLine, RangeBar, RangeKey, RowBar, SpanDashes } from '@/components/ScreenKitPlan';
 import { ProgressTrack, TrackKey, TradeBar } from '@/components/ScreenKitTracks';
 import { PixelChart } from '@/components/ScreenKitPixels';
 import { MarkedChart } from '@/components/ScreenKitMarked';
@@ -178,7 +178,7 @@ export function VisualShowcase() {
       {frame('Ticker rows', <ul><TickerRow symbol="NVDA" company="NVIDIA Corporation" value="$182.40" sub="+1.2%" tone="up" href="/welcome" /><TickerRow symbol="ADBE" company="Adobe Inc." score={78} /></ul>)}
       {frame('Notices', <div className="grid gap-2"><Notice headline="Example: you are looking around." lines={['A free account keeps your setup.']} /><Notice kind="trouble" headline="Example: live data is unavailable right now." facts={['Last good read 9:41pm, 13 Dec']} /><Notice headline="Example: add your cash to size against it." lines={['Lyra is using an example $10,000.']} link={{ label: 'Your money, in setup', href: '/visual-library' }} /><Notice headline="Example: removed from this list." lines={['Example #12 is still on GitHub.']} link={{ label: 'Example: open #12', href: 'https://github.com', external: true }} /></div>)}
       {frame('Score chips and tags', <div className="flex flex-wrap items-center gap-2"><ScoreChip score={78} /><ScoreChip score={61} /><ScoreChip score={34} /><Tag>AI chips</Tag><Tag kind="good">Held</Tag><Tag kind="caution">Example</Tag><Tag kind="muted">Example: not met</Tag><Tag kind="plain">Example: a reason</Tag></div>)}
-      {frame('Reasons, alone and under a row', <div className="grid gap-3"><ReasonTags label="Example reasons" reasons={['Example: volume 2x usual', 'Example: above its 50-day average']} /><ul><TickerRow symbol="EXA" company="Example Robotics" value="US$48.10" sub="+4.1% today" subTone="up" href="/radar" prefetch={false} reasons={['Example: volume 2x usual', 'Example: near its 60-day low']} /></ul></div>)}
+      {frame('Reasons, alone and under a row', <div className="grid gap-3"><ReasonTags label="Example reasons" reasons={['Example: volume 2x usual', 'Example: above its 50-day average']} /><ul><TickerRow symbol="EXA" company="Example Robotics" value="US$48.10" sub="+4.1% today" subTone="up" href="/radar" prefetch={false} reasons={['Example: volume 2x usual', 'Example: near its 60-day low']} /><TickerRow symbol="EXB" company="Example Software" value="US$21.60" sub="-0.8% today" subTone="down" href="/radar" prefetch={false} reasons={[{ short: 'New', long: 'New', kind: 'info' }, 'Example: big contract']} /></ul></div>)}
       {frame('Icon tiles, by Explore group', <div className="flex gap-2"><IconTile icon={TrendingUp} /><IconTile icon={Briefcase} group="discover" /><IconTile icon={Compass} group="research" /><IconTile icon={TrendingUp} group="practice" /><IconTile icon={BookOpen} group="learn" /></div>)}
       {frame('Logo box: a company or a broker, four sizes, the letters where Lyra holds no mark', <div className="grid gap-2">{(['small', 'tile', 'row', 'head'] as const).map((size) => <div key={size} className="flex items-center gap-2"><LogoTile symbol="NVDA" size={size} /><LogoTile symbol="MSFT" size={size} /><LogoTile symbol="NWR" size={size} /><LogoTile symbol="CBA.AX" size={size} /><LogoTile broker="commsec" size={size} /></div>)}</div>)}
       {frame('Rows with more at the end: a note under a value, a picture before it, a figure on a headline, a score on an opening row', <div className="grid gap-3"><ListCard label="Example rows"><PlainRow name="Example rate decision" second="United States" value="12:30am" valueNote="Sydney" /><PlainRow name="Example health checks" value="4 of 5" mark={<CheckDots passed={4} total={5} />} /><HeadlineRow title="Example: an officer bought" meta="10 Dec" value="US$1.0m" valueNote="5,400 shares" href="/visual-library" /><TickerRow symbol="EXA" company="Example Software" score={73} strongAt={72} watchAt={58} /></ListCard><ul><OpeningRow name="Momentum" second="Example: turning up" secondStays score={78}>Example detail line</OpeningRow></ul></div>)}
@@ -304,6 +304,17 @@ export function VisualShowcase() {
         <div className="grid gap-3">
           <RangeBar label="Example: 40 done, where the plan has 60" head={{ name: 'Example: since 1 Jan', figure: '40 of 60' }} fills={[{ name: 'What happened', share: 0.4, tone: 'own' }]} mark={{ at: 0.6 }} />
           <RangeKey fill={{ name: 'Example: what happened', tone: 'own' }} mark="Example: what was expected" />
+          <RangeBar label="Example: price trend, 82 of 100" head={{ name: 'Example: price trend', figure: 'Strong' }} fills={[{ name: 'Price trend', share: 0.82, tone: 'ink' }]} />
+        </div>
+      ))}
+      {frame('A list that is its own bar chart, and a row on another site', (
+        <div className="grid gap-3">
+          <ListCard title="Example moves, Tue 22 Dec" sub="Example: bars show the move that day">
+            <TickerRow symbol="EXA" note={<span className="block text-xs text-ink-3">Example: rose 7.2%</span>} value="US$103.40" sub="+7.2%" subTone="up" below={<RowBar share={1} tone="positive" />} href="/visual-library" />
+            <TickerRow symbol="EXB" note={<span className="block text-xs text-ink-3">Example: fell 5.4%</span>} value="US$41.80" sub="-5.4%" subTone="down" below={<RowBar share={0.75} tone="negative" />} href="/visual-library" />
+            <PlainRow tall chevron name="Example theme" second="Theme · rose 4.2%" below={<RowBar share={0.58} tone="positive" />} href="/visual-library" />
+          </ListCard>
+          <ListCard label="Example facts"><PlainRow tall external name="Source" second="Example prices" href="https://github.com" /></ListCard>
         </div>
       ))}
       {frame('A trade between its stop and its target, and a day count', (
@@ -355,6 +366,8 @@ export function VisualShowcase() {
             <SplitBar label="Example: passes 4 of 5 checks" parts={[...[1, 2, 3, 4].map((check) => ({ name: `Check ${check}`, share: 1, tone: 'positive' as const })), { name: 'Check 5', share: 1, tone: 'off' as const }]} />
             <SplitBar label="Example: 6 strong, 18 forming, 137 neither" parts={[{ name: 'Strong', share: 6, tone: 'positive' }, { name: 'Forming', share: 18, tone: 'accent' }, { name: 'Neither', share: 137, tone: 'rest' }]} />
             <ChartKeys label="Example parts of the bar" keys={[{ name: 'Strong', slot: 'positive' }, { name: 'Forming', slot: 'accent' }, { name: 'Neither', slot: 'rest' }]} />
+            <SplitBar label="Example: 48 ranked, 113 not ranked" parts={[{ name: 'Ranked', share: 48, tone: 'ink' }, { name: 'Not ranked', share: 113, tone: 'rest' }]} />
+            <ChartKeys label="Example parts, ranked or not" keys={[{ name: 'Ranked', slot: 'ink' }, { name: 'Not ranked', slot: 'rest' }]} />
             <SplitBar size="tall" label="Example, tall: EXA 70%, EXB 30%" parts={[{ name: 'EXA', share: 70, tone: slot.get('EXA')! }, { name: 'EXB', share: 30, tone: slot.get('EXB')! }]} />
             <div className="h-[160px]"><SplitBar size="upright" label="Example, upright: EXA 70%, EXB 30%" parts={[{ name: 'EXA', share: 70, tone: slot.get('EXA')! }, { name: 'EXB', share: 30, tone: slot.get('EXB')! }]} /></div>
             <MoveBars label="Example: what moved today" rows={[{ name: 'EXA', value: 1410.5, text: '+US$1,410.50', slot: slot.get('EXA')! }, { name: 'EXB', value: 705.25, text: '+US$705', slot: slot.get('EXB')! }, { name: 'EXC', value: -115, text: '-US$115', slot: slot.get('EXC')! }]} />
@@ -442,6 +455,9 @@ export function VisualShowcase() {
         </div>
         <div className="terminal-panel rounded-panel p-4">
           <PriceChart points={[21, 22.4, 21.8, 23, 22.6, 24.1]} marks={[26, 24, 22, 20]} markWords={(mark) => `$${mark}`} levels={[25, 21]} days={['24 Nov', '23 Dec']} label="Example price from $21.00 to $24.10, with your levels at $25 and $21" />
+        </div>
+        <div className="terminal-panel rounded-panel p-4">
+          <PriceChart points={[21, 22.4, 21.8, 23, 22.6, 24.1]} marks={[26, 24, 22, 20]} markWords={(mark) => `$${mark}`} event={{ at: 2, title: '11 Dec', detail: 'Contract' }} days={['24 Nov', '23 Dec']} label="Example price from $21.00 to $24.10, with a contract on 11 Dec" />
         </div>
         <div className="terminal-panel rounded-panel p-4">
           <PixelChart height={64} label="Example: three names rose and two fell">

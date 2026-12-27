@@ -1,0 +1,37 @@
+import type { ReactNode } from 'react';
+import { Spark, lineRangeWords, type LineRange } from '@/components/ScreenKitCharts';
+
+/**
+ * A card of companies whose rows carry a 30-day line, as the version 3 drawings of Explore draw one: its name, then
+ * what the lines show, said once ("Lines show 30 days, -10% to +30%"). The words keep a row of their own while there is
+ * no line, so nothing moves when the lines arrive. The kit drops the small line under 360px wide, and these words go
+ * with it. `lines` is false for a list that will never have any.
+ */
+export function LinedList({ title, lines, drawn, range, children }: { title: string; lines: boolean; /** At least one line has arrived. */ drawn: boolean; range: LineRange | null; children: ReactNode }) {
+  return (
+    <section aria-label={title} className="terminal-panel rounded-panel px-4">
+      <h2 className="pt-[12px] text-body font-[650] text-ink">{title}</h2>
+      {lines ? (
+        <p data-lines-span aria-hidden={drawn ? undefined : true} className="text-xs text-ink-3 first-letter:uppercase max-[359px]:hidden">
+          {drawn ? (
+            <>
+              <span className="max-[374px]:hidden">lines show </span>30 days{range ? <span data-lines-range>{`, ${lineRangeWords(range)}`}</span> : null}
+            </>
+          ) : (
+            '\u00a0'
+          )}
+        </p>
+      ) : null}
+      <ul className="[&>li:last-child]:rounded-b-panel">{children}</ul>
+    </section>
+  );
+}
+
+/** A row's 30-day line in room of its own, kept while the line is read and where a name has none. */
+export function LineRoom({ values, range }: { values: Array<number | null> | undefined; range: LineRange | null }) {
+  return (
+    <span data-line-room className="flex h-[24px] w-[44px] shrink-0 max-[359px]:hidden">
+      {values ? <Spark values={values} range={range} /> : null}
+    </span>
+  );
+}
