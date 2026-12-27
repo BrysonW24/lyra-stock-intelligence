@@ -145,7 +145,13 @@ class TestDecisionComposer:
         assert title == "RBA holds at 3.85%"
         assert "held at 3.85%" in body
         assert "0.6520 to 0.6534" in body
-        assert "Source: RBA" in body
+        assert "less in AUD terms than just before the announcement." in body
+        assert body.endswith("Sources: RBA for the rate, Yahoo Finance for the dollar.")
+
+    def test_without_a_dollar_move_only_the_reserve_bank_is_credited(self):
+        _, body = compose_decision_alert(ParsedDecision(action="held", rate_pct=3.85), None)
+        assert body.endswith("Source: RBA.")
+        assert "Yahoo" not in body
 
     def test_unparsed_alert_claims_no_number(self):
         title, body = compose_decision_alert(None, audusd=None)

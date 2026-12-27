@@ -139,6 +139,10 @@ def fetch_decision_text(now_sydney: datetime) -> Optional[str]:
         return None
 
 
+# Whose prices fetch_audusd_move_since reads. Change the two together: the message credits this name.
+AUDUSD_SOURCE = "Yahoo Finance"
+
+
 def fetch_audusd_move_since(cutoff_utc: datetime) -> Optional[tuple[float, float]]:
     """(price at/just before cutoff, latest price) from Yahoo intraday 5m bars. None on
     any failure or when no bar precedes the cutoff."""
@@ -195,9 +199,10 @@ def compose_decision_alert(
             lines.append(
                 f"AUD/USD moved {pre:.4f} to {post:.4f} since just before the announcement "
                 f"({move_pct:+.2f}%), so USD holdings are worth about {abs(move_pct):.2f}% "
-                f"{direction} in AUD terms than this morning."
+                f"{direction} in AUD terms than just before the announcement."
             )
-    lines.append("Full statement: rba.gov.au/media-releases. Source: RBA.")
+    source = f"Sources: RBA for the rate, {AUDUSD_SOURCE} for the dollar." if len(lines) > 1 else "Source: RBA."
+    lines.append(f"Full statement: rba.gov.au/media-releases. {source}")
     return title, "\n".join(lines)
 
 
@@ -296,6 +301,8 @@ def execute(now: datetime | None = None, sleep=None) -> tuple[int, bool, Optiona
                 # The dollar just before the announcement and now, so the short message can say the move.
                 "aud_before": audusd[0] if audusd else None,
                 "aud_after": audusd[1] if audusd else None,
+                # The card shows the move only with the name of whose prices it is from.
+                "aud_source": AUDUSD_SOURCE if audusd else None,
                 "dedupe_key": f"macro_event:rba_decision:{user_id}:{today_iso}",
             },
             relevance_score=100,
