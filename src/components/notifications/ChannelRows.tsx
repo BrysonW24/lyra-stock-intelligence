@@ -23,7 +23,7 @@ export function PhoneRow({ phone }: { phone?: ReturnType<typeof usePhonePush> })
         checked={phone?.enabled ?? false}
         onChange={(on) => void phone?.change(on)}
         disabled={phone?.busy}
-        waiting={phone?.why ?? undefined}
+        needs={phone?.why ?? undefined}
       />
       {phone?.error ? <li role="alert" className="border-b border-line pb-[8px] text-sub text-negative-soft">{phone.error}</li> : null}
     </>

@@ -22,7 +22,7 @@ export function SettingRow({ name, second, value, mark, href, onClick }: {
   const inside = (
     <>
       {mark}
-      <span className="min-w-0 flex-1 font-medium">
+      <span className="min-w-0 flex-1 font-semibold">
         {name}
         {second ? <span className="block break-words text-xs font-normal text-ink-3">{second}</span> : null}
       </span>

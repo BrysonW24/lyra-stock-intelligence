@@ -14,7 +14,7 @@ interface ToggleProps {
   /** The id of the words beside it that say how it stands, read out with it. */
   describedBy?: string;
   /** It cannot be used here yet, and `describedBy` says why: it stays in reach of the keyboard, and a tap does nothing. */
-  waiting?: boolean;
+  blocked?: boolean;
 }
 
 /**
@@ -33,7 +33,7 @@ export function Toggle({
   onClassName = 'bg-positive',
   offClassName = 'bg-[var(--lyra-switch-off)]',
   describedBy,
-  waiting = false,
+  blocked = false,
 }: ToggleProps) {
   return (
     <button
@@ -42,10 +42,10 @@ export function Toggle({
       aria-checked={checked}
       aria-label={label}
       aria-describedby={describedBy}
-      aria-disabled={waiting || undefined}
+      aria-disabled={blocked || undefined}
       disabled={disabled}
-      onClick={() => { if (!waiting) onChange(!checked); }}
-      className={`relative inline-flex w-[46px] shrink-0 items-center transition-colors duration-200 disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-focus ${waiting ? 'opacity-50 ' : ''}${largeTarget ? 'h-11' : 'h-[28px] [@media(pointer:coarse)]:h-11'}`}
+      onClick={() => { if (!blocked) onChange(!checked); }}
+      className={`relative inline-flex w-[46px] shrink-0 items-center transition-colors duration-200 disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-focus ${blocked ? 'opacity-50 ' : ''}${largeTarget ? 'h-11' : 'h-[28px] [@media(pointer:coarse)]:h-11'}`}
     >
       <span
         aria-hidden="true"
