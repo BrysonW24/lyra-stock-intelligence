@@ -1,5 +1,9 @@
 // @vitest-environment jsdom
-/** "Since saved" must be worked out from the saved snapshot, and say n/a when there is nothing to compare. */
+/**
+ * "Since saved" must be worked out from the saved snapshot, and say no figure when there is nothing to compare.
+ * As saved-v3.html draws it: the row's tag says the price change with the day of the save, and the score change is
+ * the count of names scoring higher.
+ */
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -26,7 +30,11 @@ const now: Record<string, CurrentSnapshot> = {
 };
 const save = (symbol: string) =>
   toggleSave({ symbol, kind: 'ticker', savedScore: 60, savedPrice: 100, savedAt: new Date().toISOString() });
-const since = () => screen.getByText(/Since you saved it:/).textContent;
+/** The row's tags, as a sighted reader has them: each tag's words, without the longer ones a screen reader is given. */
+const tags = () => [...document.querySelectorAll('[data-reasons] > span')].map((tag) => (tag.querySelector('[aria-hidden]') ?? tag).textContent);
+// The day is the save's own, in short words: "27 Dec", and "Sept" in September.
+const SINCE = /^\+10\.0% since saved, \d{1,2} [A-Z][a-z]{2,3}$/;
+const SAVED = /^Saved \d{1,2} [A-Z][a-z]{2,3}$/;
 
 describe('ResearchQueueView', () => {
   it('says the queue is empty before anything is saved', () => {
@@ -37,15 +45,19 @@ describe('ResearchQueueView', () => {
   it('shows the score and price move since the name was saved', async () => {
     save('AAA');
     render(<ResearchQueueView current={now} watchlist={[]} mode="solo" />);
-    await waitFor(() => expect(since()).toContain('price'));
-    expect(since()).toBe('Since you saved it: score +12 · price +10.0%');
+    await waitFor(() => expect(tags()[0]).toMatch(SINCE));
+    expect(tags()).toHaveLength(1);
+    // The score went from 60 to 72: it is the one name scoring higher.
+    expect(screen.getByText('1 scoring higher')).toBeTruthy();
   });
 
   it('shows no price words while the split history is still being read', () => {
     vi.stubGlobal('fetch', () => new Promise<Response>(() => {}));
     save('AAA');
     render(<ResearchQueueView current={now} watchlist={[]} mode="solo" />);
-    expect(since()).toBe('Since you saved it: score +12');
+    expect(tags()).toHaveLength(1);
+    expect(tags()[0]).toMatch(SAVED);
+    expect(screen.getByText('1 scoring higher')).toBeTruthy();
   });
 
   it.each([
@@ -57,24 +69,30 @@ describe('ResearchQueueView', () => {
     vi.stubGlobal('fetch', answer);
     save('AAA');
     render(<ResearchQueueView current={now} watchlist={[]} mode="solo" />);
-    await waitFor(() => expect(since()).toContain('not checked'));
+    await waitFor(() => expect(tags()).toContain('Price change not checked'));
     // Said in words, with no figure that might be a split.
-    expect(since()).toBe('Since you saved it: score +12 · price not checked');
-    expect(since()).not.toMatch(/%/);
-    expect(screen.getByText('price not checked').getAttribute('title')).toMatch(/share-split history/);
+    expect(tags()).toHaveLength(2);
+    expect(tags()[0]).toMatch(SAVED);
+    expect(document.querySelector('[data-reasons]')?.textContent).not.toMatch(/%/);
+    // A screen reader is told why.
+    expect(document.querySelector('[data-reasons] .sr-only')?.textContent).toMatch(/share-split history/);
   });
 
   it('says n/a for a saved name that is not in the current scan', () => {
     save('ZZZ');
     render(<ResearchQueueView current={now} watchlist={[]} mode="solo" />);
-    expect(since()).toBe('Since you saved it: score n/a');
+    expect(tags()).toHaveLength(1);
+    expect(tags()[0]).toMatch(SAVED);
+    // No score now to set against the saved one, so no count of names scoring higher.
+    expect(screen.queryByText(/scoring higher/)).toBeNull();
+    expect(screen.getByText('1 saved')).toBeTruthy();
   });
 
   it('keeps a note and removes a name on request', () => {
     save('AAA');
     render(<ResearchQueueView current={now} watchlist={[]} mode="solo" />);
     expect(screen.queryByRole('button', { name: 'Remove AAA' })).toBeNull();
-    expect(screen.getByText('1 improved')).toBeTruthy();
+    expect(screen.getByText('1 scoring higher')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'AAA details' }));
     expect(screen.getByText('score 60 · US$100.00')).toBeTruthy();
     expect(screen.getByText('score 72 · US$110.00')).toBeTruthy();

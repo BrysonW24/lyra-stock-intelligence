@@ -1,4 +1,4 @@
-import { formatWholeMoney } from '@/lib/format';
+import { formatWholeMoney, hasStrayComma } from '@/lib/format';
 import { addDays, formatRate, readGoal } from '@/lib/goal';
 import { DEPOSIT_ANSWERS, NOT_ANSWERED, depositQuestion, depositToAsk, doubledMonth, dueDay, nextDeposit, ordinal, type DepositAnswer, type DepositDue, type DepositMonth } from '@/lib/goal-deposits';
 import { GoalPlanInput, type SavedGoal } from '@/lib/goal-input';
@@ -131,7 +131,7 @@ export function answeredNote(answer: DepositAnswer, ask: Pick<DepositDue, 'amoun
 /** What is typed for a different amount, as an amount above zero in whole cents, or null. Commas and a currency sign are let through. */
 export function typedAmount(typed: string): number | null {
   // A comma groups thousands, so three digits follow it. "350,50" is not A$35,050.
-  if (/,(?!\d{3}(?:\D|$))/.test(typed)) return null;
+  if (hasStrayComma(typed)) return null;
   const text = typed.replace(/[\s,]/g, '').replace(/^[A-Za-z]{0,3}\$?/, '');
   if (!/^\d+(\.\d{1,2})?$/.test(text)) return null;
   const amount = Number(text);

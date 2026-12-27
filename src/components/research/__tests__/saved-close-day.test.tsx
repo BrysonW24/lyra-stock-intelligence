@@ -91,23 +91,23 @@ describe('the day a saved price was from', () => {
     expect(show({})).toMatch(/When saved(?!,)/);
   });
 
+  // The score change is the count of names scoring higher (saved-v3.html): no count is the same as no change known.
   it('on an account, gives no score change when only one of the two scores is on daily prices', () => {
     const day = '2026-12-15';
     const daily = { AAA: { ...read.AAA!, scoreDay: day } };
-    expect(show({ savedScoreDay: '2026-12-11' }, daily, 'supabase')).toContain('score +12');
+    expect(show({ savedScoreDay: '2026-12-11' }, daily, 'supabase')).toContain('1 scoring higher');
     for (const [item, now] of [[{ savedScoreDay: '2026-12-11' }, read], [{}, daily]] as const) {
       cleanup();
       window.localStorage.clear();
       const text = show(item, now, 'supabase');
-      expect(text).toContain('score n/a');
-      expect(text).not.toContain('score +12');
+      expect(text).toContain('1 saved');
+      expect(text).not.toContain('scoring higher');
     }
   });
 
   it('on Solo, where every score is daily, keeps the change of a save from before the day was kept', () => {
     const text = show({}, { AAA: { ...read.AAA!, scoreDay: '2026-12-15' } }, 'solo');
-    expect(text).toContain('score +12');
-    expect(text).not.toContain('score n/a');
+    expect(text).toContain('1 scoring higher');
   });
 
   it('says which close the score counts to beside a price from an open session', () => {

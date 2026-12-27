@@ -2,10 +2,11 @@
 
 import { Action, KeyValueRow, ListCard, Notice, PlainRow, Tag } from '@/components/ScreenKit';
 import { OpeningRow } from '@/components/ScreenKitForms';
+import { RangeBar } from '@/components/ScreenKitPlan';
 import { readinessWords } from '@/components/paper-bot/readiness-words';
 import { ScoreLabel } from '@/components/track-record/ScoreLabel';
-import { sharePrice } from './PaperAccountPanel';
 import type { BotRun, Check, Verdict } from './paper-bot-types';
+import { sharePrice } from './paper-money-words';
 
 const Dot = ({ risk = false }: { risk?: boolean }) => <span aria-hidden className={`h-[10px] w-[10px] rounded-full ${risk ? 'bg-accent' : 'bg-positive'}`} />;
 
@@ -45,11 +46,28 @@ function checkLines({ label, detail }: Check): string[] {
   return [`${label.replace(/\.$/, '')}.`, ...(detail ? [detail] : [])];
 }
 
-/** An order the risk check stopped: why, then what was lost at the reader's stop. There is nothing to approve. */
-export function PracticeStopped({ run }: { run: BotRun }) {
+/**
+ * An order the risk check stopped: why, then what was lost at the reader's stop. There is nothing to approve. One larger
+ * than the practice cash shows by how much (practice-paper-bot-b-v3.html, frame 4). `free` is that cash, or null where
+ * the order cannot be set against it.
+ */
+export function PracticeStopped({ run, free, money }: { run: BotRun; free: number | null; money: (amount: number) => string }) {
+  const order = run.intent?.notionalValue ?? 0;
+  const over = free !== null && free > 0 && order > free ? { share: `${Math.round((order / free) * 100)}%`, at: free / order } : null;
   return (
     <section aria-label="Practice trade checks" className="space-y-3">
       <Notice kind="trouble" headline="Risk check stopped it." lines={run.report?.blocking?.flatMap(checkLines)} />
+      {over && free !== null ? (
+        <div className="terminal-panel rounded-panel p-4">
+          <RangeBar
+            head={{ name: 'This order against your free cash', figure: over.share }}
+            fills={[{ name: 'This order', share: 1, tone: 'accent', figure: money(order) }]}
+            mark={{ at: over.at, name: 'Free cash', figure: money(free) }}
+            label={`This order is ${money(order)}, and your free cash is ${money(free)}`}
+          />
+        </div>
+      ) : null}
+      {over ? <Notice kind="caution" headline="Blocked." lines={['Nothing was filled.', 'Lower the shares to try again.']} /> : null}
       {run.report?.warnings?.map((check) => <Notice key={check.id} kind="caution" headline={`${check.label} ${check.detail ?? ''}`.trim()} />)}
       {run.ifWrong ? <ListCard title="If it goes wrong" titleLook="label"><LostAtStop run={run} /></ListCard> : null}
     </section>

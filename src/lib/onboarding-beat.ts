@@ -196,12 +196,18 @@ function saveToDevice(beat: Beat, state: OnboardingState, demoTour: boolean): st
   }
   if (beat === 'markets') {
     if (state.capTiers) saveDeviceProfile({ capTiers: state.capTiers });
-    const typed = typedMarketTickers(state).map((symbol) => ({ symbol }));
-    if (typed.length > 0 && !saveLocalWatchlist(merged(loadLocalWatchlist(), typed))) return ['your watchlist on this device'];
+    // A ticker already watched here is left alone: a bare name would replace its level, score and note.
+    const kept = loadLocalWatchlist();
+    const watched = new Set(kept.map((w) => w.symbol));
+    const typed = typedMarketTickers(state).filter((symbol) => !watched.has(symbol)).map((symbol) => ({ symbol }));
+    if (typed.length > 0 && !saveLocalWatchlist(merged(kept, typed))) return ['your watchlist on this device'];
   }
   if (beat === 'watchlist' && state.watchlist.length > 0) {
-    const entered = state.watchlist.map((w) => ({ symbol: w.symbol, targetBuyPrice: w.targetBuyPrice, notes: w.notes }));
-    if (!saveLocalWatchlist(merged(loadLocalWatchlist(), entered))) return ['your watchlist on this device'];
+    // This step shows the saved level, so an emptied box clears it. It never shows the score, so that is kept.
+    const kept = loadLocalWatchlist();
+    const score = new Map(kept.map((w) => [w.symbol, w.targetSignalScore]));
+    const entered = state.watchlist.map((w) => ({ symbol: w.symbol, targetBuyPrice: w.targetBuyPrice, targetSignalScore: score.get(upper(w.symbol)), notes: w.notes }));
+    if (!saveLocalWatchlist(merged(kept, entered))) return ['your watchlist on this device'];
   }
 
   const summary = loadOnboardingSummary() ?? { onboarded: true, tradedBefore: 'yes', portfolioCount: 0, watchlistCount: 0 };
