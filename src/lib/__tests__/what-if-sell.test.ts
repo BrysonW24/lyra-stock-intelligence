@@ -141,7 +141,7 @@ describe('the name’s share of the shares held, now and after', () => {
     const share = oneShareAfter(cba, sumOf(cba), book, { pct: 20, own: false }, '2026-12-23')!;
     const words = oneShareWords('CBA.AX', share);
     expect(words.key).toBe('Lyra’s usual limit');
-    expect(words.lines).toEqual(['Each is a share of the shares you hold, with cash left out.', 'You set no limit, so Lyra’s usual 20% is drawn.']);
+    expect(words.lines).toEqual(['Each is a share of the shares you hold, with cash left out.', 'Lyra has no limit of yours here, so its usual 20% is drawn.']);
   });
 
   it('widens the bars to hold a name past twice the limit', () => {
@@ -169,35 +169,54 @@ describe('where the price has been over the year', () => {
   });
 
   it('names each level in a row, the price the reader paid among them', () => {
-    expect(levelRows(cba, levels)).toEqual([
-      { name: 'A$166.00: its high this year', second: 'Reached once, on 11 Nov' },
+    expect(levelRows(cba, levels, '2026-12-23')).toEqual([
+      { name: 'A$166.00: its highest close in 12 months', second: 'Reached once, on 11 Nov' },
       { name: 'A$162.92: its 50-day line', second: 'Price has closed below it for 18 days' },
       { name: 'A$129.67: the price you paid', second: '9 Feb 2026' },
     ]);
-    expect(drawnLevels(cba, levels)).toEqual({ prices: [166, levels.line50!.price, 129.67], paidOff: false });
+    expect(drawnLevels(cba, levels)).toEqual({
+      lines: [{ price: 166, name: 'High' }, { price: levels.line50!.price, name: '50-day' }, { price: 129.67, name: 'Paid' }],
+      paidOff: false,
+    });
+  });
+
+  it('gives the high its year once that is not this year', () => {
+    expect(levelRows(cba, levels, '2027-01-27')[0]).toEqual({ name: 'A$166.00: its highest close in 12 months', second: 'Reached once, on 11 Nov 2026' });
+  });
+
+  it('leaves out a day still trading: it has no close yet', () => {
+    const { dates, closes } = year();
+    // Today's price so far is over the 50-day line and over every close of the year.
+    const open = priceLevels({ dates: [...dates, '2026-12-24'], closes: [...closes, 170], lastDayFinished: false })!;
+    expect(open).toEqual(levels);
+    const shut = priceLevels({ dates: [...dates, '2026-12-24'], closes: [...closes, 170], lastDayFinished: true })!;
+    expect(shut.high).toEqual({ price: 170, day: '2026-12-24', times: 1 });
+    expect(shut.line50).toMatchObject({ side: 'above', days: 1 });
+    // One finished close and one still going is not enough to draw.
+    expect(priceLevels({ dates: ['2026-12-22', '2026-12-23'], closes: [1, 2], lastDayFinished: false })).toBeNull();
   });
 
   it('says what the chart shows for a screen reader', () => {
     expect(levelsLabel('CBA.AX', 'AUD', levels)).toBe(
-      'CBA.AX daily closes over the last year, from A$120.00 on 24 Dec 2025 to A$158.50 on 23 Dec 2026; its high A$166.00 on 11 Nov 2026; its 50-day line A$162.92',
+      'CBA.AX daily closes over the last year, from A$120.00 on 24 Dec 2025 to A$158.50 on 23 Dec 2026; its highest close A$166.00 on 11 Nov 2026; its 50-day line A$162.92',
     );
   });
 
   it('leaves a price paid far from the year’s prices off the chart, and its row says so', () => {
     const cheap = lot({ averagePrice: 20, purchaseDate: null });
-    expect(drawnLevels(cheap, levels)).toEqual({ prices: [166, levels.line50!.price], paidOff: true });
-    expect(levelRows(cheap, levels)[2]).toEqual({ name: 'A$20.00: the price you paid', second: 'No purchase day saved · off this chart' });
+    expect(drawnLevels(cheap, levels)).toEqual({ lines: [{ price: 166, name: 'High' }, { price: levels.line50!.price, name: '50-day' }], paidOff: true });
+    expect(levelRows(cheap, levels, '2026-12-23')[2]).toEqual({ name: 'A$20.00: the price you paid', second: 'No purchase day saved · off this chart' });
   });
 
   it('has no row for a price paid that was never saved', () => {
-    expect(levelRows(lot({ averagePrice: 0 }), levels).map(({ name }) => name)).toEqual(['A$166.00: its high this year', 'A$162.92: its 50-day line']);
+    expect(levelRows(lot({ averagePrice: 0 }), levels, '2026-12-23').map(({ name }) => name)).toEqual(['A$166.00: its highest close in 12 months', 'A$162.92: its 50-day line']);
   });
 
   it('gives no 50-day line from fewer than 50 closes, and no levels from fewer than two', () => {
     const { dates, closes } = year();
     const short = priceLevels({ dates: dates.slice(-30), closes: closes.slice(-30) })!;
     expect(short.line50).toBeNull();
-    expect(levelRows(cba, short).map(({ name }) => name)).toEqual(['A$165.75: its high this year', 'A$129.67: the price you paid']);
+    expect(levelRows(cba, short, '2026-12-23').map(({ name }) => name)).toEqual(['A$165.75: its highest close in 12 months', 'A$129.67: the price you paid']);
     expect(priceLevels({ dates: ['2026-12-23'], closes: [1] })).toBeNull();
     expect(priceLevels(null)).toBeNull();
     expect(priceLevels({ dates: ['2026-12-22', '2026-12-23'], closes: [1] })).toBeNull();
@@ -208,8 +227,8 @@ describe('where the price has been over the year', () => {
     const flat = priceLevels({ dates: dates.slice(-60), closes: dates.slice(-60).map(() => 100) })!;
     expect(flat.high).toEqual({ price: 100, day: '2026-12-23', times: 60 });
     expect(flat.line50).toEqual({ price: 100, side: 'on', days: 11, more: true });
-    expect(levelRows(cba, flat).slice(0, 2)).toEqual([
-      { name: 'A$100.00: its high this year', second: 'Reached on 60 days, the last 23 Dec' },
+    expect(levelRows(cba, flat, '2026-12-23').slice(0, 2)).toEqual([
+      { name: 'A$100.00: its highest close in 12 months', second: 'Reached on 60 days, the last 23 Dec' },
       { name: 'A$100.00: its 50-day line', second: 'The last close was on it' },
     ]);
   });

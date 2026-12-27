@@ -177,12 +177,12 @@ export function oneShareWords(symbol: string, share: OneShare): OneShareWords {
     afterLabel: `${symbol} would be ${after} of the shares you hold after the sale, against a limit of ${share.limit.pct}%`,
     lines: [
       'Each is a share of the shares you hold, with cash left out.',
-      ...(share.limit.own ? [] : [`You set no limit, so Lyra’s usual ${share.limit.pct}% is drawn.`]),
+      ...(share.limit.own ? [] : [`Lyra has no limit of yours here, so its usual ${share.limit.pct}% is drawn.`]),
     ],
   };
 }
 
-type Series = { dates: string[]; closes: number[] };
+type Series = { dates: string[]; closes: number[]; lastDayFinished?: boolean };
 
 export interface PriceLevels {
   /** The year drawn: its days, oldest first, and the close on each. */
@@ -199,10 +199,14 @@ const LINE_DAYS = 50;
 
 /**
  * Where the price has been over the last year: its highest close and its 50-day line, read by code from the daily
- * closes. Null with fewer than two closes. These are places the price has been, and say nothing of where it will go.
+ * closes. A day still trading has no close yet, so it is left out. Null with fewer than two closes. These are places
+ * the price has been, and say nothing of where it will go.
  */
-export function priceLevels(series: Series | null | undefined): PriceLevels | null {
-  if (!series || series.closes.length < 2 || series.dates.length !== series.closes.length) return null;
+export function priceLevels(read: Series | null | undefined): PriceLevels | null {
+  if (!read || read.dates.length !== read.closes.length) return null;
+  const open = read.lastDayFinished === false;
+  const series = open ? { dates: read.dates.slice(0, -1), closes: read.closes.slice(0, -1) } : read;
+  if (series.closes.length < 2) return null;
   const last = series.dates[series.dates.length - 1]!;
   const start = new Date(Date.parse(`${last}T00:00:00Z`) - YEAR_DAYS * 86_400_000).toISOString().slice(0, 10);
   const first = series.dates.findIndex((day) => day >= start);
@@ -227,36 +231,42 @@ export function priceLevels(series: Series | null | undefined): PriceLevels | nu
 }
 
 /**
- * The prices drawn as dashed lines: the high, the 50-day line, and the price paid where it is near the year's prices.
+ * The dashed lines and the name each has in the chart's margin: the high, the 50-day line, and the price paid where it
+ * is near the year's prices.
  * Further off it would flatten the line, as on the name's own page, so it is not drawn and its row says so.
  */
-export function drawnLevels(holding: PortfolioHolding, levels: PriceLevels): { prices: number[]; paidOff: boolean } {
+export function drawnLevels(holding: PortfolioHolding, levels: PriceLevels): { lines: { price: number; name: string }[]; paidOff: boolean } {
   const low = Math.min(...levels.closes);
   const high = Math.max(...levels.closes);
   const reach = (high - low || high * 0.02) * 1.1;
   const paid = paidEach(holding);
   const near = paid !== null && paid.price >= low - reach && paid.price <= high + reach;
   return {
-    prices: [levels.high.price, ...(levels.line50 ? [levels.line50.price] : []), ...(paid && near ? [paid.price] : [])],
+    lines: [
+      { price: levels.high.price, name: 'High' },
+      ...(levels.line50 ? [{ price: levels.line50.price, name: '50-day' }] : []),
+      ...(paid && near ? [{ price: paid.price, name: 'Paid' }] : []),
+    ],
     paidOff: paid !== null && !near,
   };
 }
 
 export interface LevelRow {
-  /** "A$171.20: its high this year" */
+  /** "A$171.20: its highest close in 12 months" */
   name: string;
   second: string;
 }
 
-const shortDay = (day: string) => dayWords(day).replace(/ \d{4}$/, '');
+/** "11 Nov", and "11 Nov 2026" once that is not this year. */
+const shortDay = (day: string, todayIso: string) => (day.slice(0, 4) === todayIso.slice(0, 4) ? dayWords(day).replace(/ \d{4}$/, '') : dayWords(day));
 
 /** The rows under the chart, one a level: what it is, then one plain fact about it. The price paid is the reader's own. */
-export function levelRows(holding: PortfolioHolding, levels: PriceLevels): LevelRow[] {
+export function levelRows(holding: PortfolioHolding, levels: PriceLevels, todayIso: string): LevelRow[] {
   const currency = currencyOf(holding);
   const price = (value: number) => formatSharePrice(value, currency);
   const rows: LevelRow[] = [{
-    name: `${price(levels.high.price)}: its high this year`,
-    second: levels.high.times === 1 ? `Reached once, on ${shortDay(levels.high.day)}` : `Reached on ${levels.high.times} days, the last ${shortDay(levels.high.day)}`,
+    name: `${price(levels.high.price)}: its highest close in 12 months`,
+    second: levels.high.times === 1 ? `Reached once, on ${shortDay(levels.high.day, todayIso)}` : `Reached on ${levels.high.times} days, the last ${shortDay(levels.high.day, todayIso)}`,
   }];
   if (levels.line50) {
     const { side, days, more } = levels.line50;
@@ -280,7 +290,7 @@ export function levelsLabel(symbol: string, currency: string, levels: PriceLevel
   const end = levels.closes.length - 1;
   return [
     `${symbol} daily closes over the last year, from ${price(levels.closes[0]!)} on ${dayWords(levels.days[0]!)} to ${price(levels.closes[end]!)} on ${dayWords(levels.days[end]!)}`,
-    `its high ${price(levels.high.price)} on ${dayWords(levels.high.day)}`,
+    `its highest close ${price(levels.high.price)} on ${dayWords(levels.high.day)}`,
     levels.line50 ? `its 50-day line ${price(levels.line50.price)}` : null,
   ].filter(Boolean).join('; ');
 }

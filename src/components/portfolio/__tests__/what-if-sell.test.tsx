@@ -112,6 +112,7 @@ describe('what a sale of some of a holding would come to', () => {
     expect(within(sum).getByText('42 of your shares, at A$158.20')).toBeTruthy();
     expect(within(sum).getByText('Freed').nextElementSibling!.textContent).toBe('A$6,644');
     expect(within(sum).getByText('Gain, before tax').nextElementSibling!.textContent).toBe('A$1,198');
+    expect(within(sum).getByText('Before any fee to sell.')).toBeTruthy();
     await levelsDrawn();
   });
 
@@ -170,6 +171,7 @@ describe('the tax date', () => {
     expect(within(tax).getByText('Bought 9 Feb 2026')).toBeTruthy();
     expect(within(tax).getByText('12 months 9 Feb 2027')).toBeTruthy();
     for (const line of [
+      'Counted from your first buy.',
       'After 12 months, the 50% capital gains tax discount can apply to gain made before 1 July 2027.',
       'Gain made from 1 July 2027 gets no discount: the cost is adjusted for inflation instead.',
       'For Australian residents.',
@@ -240,12 +242,25 @@ describe('the name’s share of the shares held', () => {
     await levelsDrawn();
   });
 
+  it('draws Now in amber only while the name is past the limit', async () => {
+    const stock = lot('TCL.AX');
+    open(stock, { book: [stock, rest('AMC.AX')], limit: { pct: 60, own: true } });
+    const share = card('Most in one share');
+    expect(await within(share).findByText('38% · limit 60%')).toBeTruthy();
+    expect(share.querySelectorAll('[data-progress-fill].bg-accent')).toHaveLength(0);
+    cleanup();
+    open(stock, { book: [stock, rest('AMC.AX')] });
+    await within(card('Most in one share')).findByText('38% · limit 25%');
+    expect(card('Most in one share').querySelectorAll('[data-progress-fill].bg-accent')).toHaveLength(1);
+    await levelsDrawn();
+  });
+
   it('says whose limit is drawn when the reader set none', async () => {
     const stock = lot('QBE.AX');
     open(stock, { book: [stock, rest('ORG.AX')], limit: { pct: 20, own: false } });
     const share = card('Most in one share');
     expect(await within(share).findByText('Lyra’s usual limit')).toBeTruthy();
-    expect(within(share).getByText('You set no limit, so Lyra’s usual 20% is drawn.')).toBeTruthy();
+    expect(within(share).getByText('Lyra has no limit of yours here, so its usual 20% is drawn.')).toBeTruthy();
     await levelsDrawn();
   });
 
@@ -277,8 +292,10 @@ describe('where the price has been', () => {
     const levels = await levelsDrawn();
     const state = levels.querySelector('[data-room-state]') as HTMLElement;
     expect([...state.querySelectorAll('[data-level]')].map((line) => line.getAttribute('data-level'))).toEqual(['166', '162.915', '129.67']);
+    // Each line has its name in the margin, highest first.
+    expect([...state.querySelectorAll('[data-level-name]')].map((name) => name.textContent)).toEqual(['High', '50-day', 'Paid']);
     expect(within(state).getByRole('img').getAttribute('aria-label')).toBe(
-      'ALL.AX daily closes over the last year, from A$120.00 on 24 Dec 2025 to A$158.50 on 23 Dec 2026; its high A$166.00 on 11 Nov 2026; its 50-day line A$162.92',
+      'ALL.AX daily closes over the last year, from A$120.00 on 24 Dec 2025 to A$158.50 on 23 Dec 2026; its highest close A$166.00 on 11 Nov 2026; its 50-day line A$162.92',
     );
     expect(within(state).getByText('Daily closes over the last year, to Wed 23 Dec: Yahoo Finance')).toBeTruthy();
     expect(within(levels).getByText('Where the price has been.')).toBeTruthy();
@@ -286,7 +303,7 @@ describe('where the price has been', () => {
 
     const rows = within(levels).getByRole('region', { name: 'Price levels for ALL.AX' });
     expect([...rows.querySelectorAll('li')].map((row) => row.textContent)).toEqual([
-      'A$166.00: its high this yearReached once, on 11 Nov',
+      'A$166.00: its highest close in 12 monthsReached once, on 11 Nov',
       'A$162.92: its 50-day linePrice has closed below it for 18 days',
       'A$129.67: the price you paid9 Feb 2026',
     ]);
@@ -297,9 +314,11 @@ describe('where the price has been', () => {
   it('leads to the alert form with the name ready', async () => {
     open(lot('REA.AX'));
     const levels = await levelsDrawn();
-    expect(within(levels).getByText('Set an alert at A$166.00')).toBeTruthy();
-    expect(within(levels).getByText('Lyra tells you if the price crosses its high')).toBeTruthy();
-    expect(within(levels).getByRole('link', { name: 'Set an alert' }).getAttribute('href')).toBe('/watchlist#watch-rule');
+    // One row, and it does not promise to carry the price across.
+    const link = within(levels).getByRole('link', { name: /^Set an alert/ });
+    expect(link.textContent).toBe('Set an alertYou type the price, such as its high of A$166.00');
+    expect(link.getAttribute('href')).toBe('/watchlist#watch-rule');
+    expect(within(levels).getAllByText(/Set an alert/)).toHaveLength(1);
   });
 
   it('says so when the daily prices cannot be read, and reads them again on Try again', async () => {
@@ -309,7 +328,7 @@ describe('where the price has been', () => {
     expect(failed.textContent).toContain('The daily prices could not be read');
     expect(failed.textContent).toContain('So no levels are drawn.');
     expect(document.querySelector('[data-room-state] [data-price-chart]')).toBeNull();
-    expect(screen.queryByRole('link', { name: 'Set an alert' })).toBeNull();
+    expect(screen.queryByRole('link', { name: /^Set an alert/ })).toBeNull();
     // The sum above does not wait on the levels.
     expect(screen.getByText('42 of your shares, at A$158.20')).toBeTruthy();
 

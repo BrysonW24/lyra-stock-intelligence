@@ -72,7 +72,7 @@ export function WhatIfRow({ symbol, holdingKey, card = false, onOpen }: { symbol
 }
 
 /** The year's prices with the levels on them, the rows that say what each level is, and the way to an alert. */
-function Levels({ holding, held }: { holding: PortfolioHolding; held: string }) {
+function Levels({ holding, held, todayIso }: { holding: PortfolioHolding; held: string; todayIso: string }) {
   const { symbol } = holding;
   const currency = currencyOf(holding);
   const [read, setRead] = useState<{ held: string; closes: ClosesBySymbol | null } | null>(null);
@@ -90,10 +90,11 @@ function Levels({ holding, held }: { holding: PortfolioHolding; held: string }) 
 
   const ready = read?.held === held ? read : null;
   const levels = ready ? priceLevels(ready.closes?.[symbol]) : null;
-  const rows = levels ? levelRows(holding, levels) : [];
-  const lines = levels ? drawnLevels(holding, levels).prices : [];
+  const rows = levels ? levelRows(holding, levels, todayIso) : [];
+  const lines = levels ? drawnLevels(holding, levels).lines : [];
+  const drawn = levels ? [...levels.closes, ...lines.map(({ price }) => price)] : [];
   // The scale holds the year's closes and every line drawn on them.
-  const marks = levels ? priceMarks(Math.min(...levels.closes, ...lines), Math.max(...levels.closes, ...lines)) : [];
+  const marks = levels ? priceMarks(Math.min(...drawn), Math.max(...drawn)) : [];
 
   return (
     <div className="grid min-w-0 content-start gap-[12px]" data-what-if-levels={symbol}>
@@ -110,13 +111,12 @@ function Levels({ holding, held }: { holding: PortfolioHolding; held: string }) 
               <>
                 <PriceChart points={[1, 2]} marks={[2, 1]} markWords={() => ''} label="" />
                 <p className={SMALL}>&nbsp;</p>
-                <p className={SMALL}>&nbsp;</p>
               </>
             }
           >
             {levels ? (
               <>
-                {/* Bare lines: the rows under the chart name each one with its price, so nothing is squeezed into the margin at 320. */}
+                {/* Each line has its short name in the margin; the rows under the chart say what it is and its price. */}
                 <PriceChart
                   points={levels.closes}
                   marks={marks}
@@ -126,7 +126,6 @@ function Levels({ holding, held }: { holding: PortfolioHolding; held: string }) 
                   label={levelsLabel(symbol, currency, levels)}
                 />
                 <p className={SMALL}>Daily closes over the last year, to {dayOfWeekWords(levels.days[levels.days.length - 1]!)}: Yahoo Finance</p>
-                <p className={SMALL}>Each dashed line is a level named below.</p>
               </>
             ) : ready ? (
               <div data-no-levels className="grid gap-[12px]">
@@ -142,12 +141,11 @@ function Levels({ holding, held }: { holding: PortfolioHolding; held: string }) 
           <ListCard label={`Price levels for ${symbol}`}>
             {rows.map(({ name, second }) => <PlainRow key={name} name={name} second={second} tall />)}
           </ListCard>
-          <ListCard label={`An alert for ${symbol}`}>
-            <PlainRow name={`Set an alert at ${formatSharePrice(levels.high.price, currency)}`} second="Lyra tells you if the price crosses its high" tall />
-          </ListCard>
           {/* The alert form opens on this name. A hand-over carries the name only, so the price is typed there. */}
           <HandsOver to="price-level" symbol={symbol} className="grid">
-            <Action quiet wide href="/watchlist#watch-rule">Set an alert</Action>
+            <ListCard label={`An alert for ${symbol}`}>
+              <PlainRow name="Set an alert" second={`You type the price, such as its high of ${formatSharePrice(levels.high.price, currency)}`} href="/watchlist#watch-rule" chevron tall />
+            </ListCard>
           </HandsOver>
         </>
       ) : null}
@@ -262,6 +260,7 @@ export function WhatIfSellPage({ holding, book, base, company, group, limit, tod
               </div>
               <p className="mt-[8px] text-sub text-ink-2" data-what-if-shares>{words.shares}</p>
               <div className="mt-[8px]"><StatTiles tiles={words.tiles} /></div>
+              <p className={`mt-[8px] ${SMALL}`}>Before any fee to sell.</p>
             </section>
 
             {tax ? (
@@ -274,7 +273,7 @@ export function WhatIfSellPage({ holding, book, base, company, group, limit, tod
                   <span className="ml-auto whitespace-nowrap">12 months {tax.to}</span>
                 </p>
                 <div className="mt-[8px] grid gap-[2px]">
-                  {[...tax.rule, ...CGT_SOURCE_LINES].map((line) => <p key={line} className={SMALL}>{line}</p>)}
+                  {['Counted from your first buy.', ...tax.rule, ...CGT_SOURCE_LINES].map((line) => <p key={line} className={SMALL}>{line}</p>)}
                 </div>
               </section>
             ) : null}
@@ -288,7 +287,7 @@ export function WhatIfSellPage({ holding, book, base, company, group, limit, tod
                       <p className="flex flex-wrap items-baseline justify-between gap-x-[8px] text-sub text-ink-2">
                         Now <b className="whitespace-nowrap font-semibold tabular-nums text-ink">{shareWords.now}</b>
                       </p>
-                      <div className="mt-[8px]"><ProgressTrack tone="accent" share={share.now / share.scale} ticks={[share.limit.pct / share.scale]} label={shareWords.nowLabel} /></div>
+                      <div className="mt-[8px]"><ProgressTrack tone={share.now > share.limit.pct ? 'accent' : 'blue'} share={share.now / share.scale} ticks={[share.limit.pct / share.scale]} label={shareWords.nowLabel} /></div>
                     </div>
                     <div>
                       <p className="flex flex-wrap items-baseline justify-between gap-x-[8px] text-sub text-ink-2">
@@ -324,7 +323,7 @@ export function WhatIfSellPage({ holding, book, base, company, group, limit, tod
               </HandsOver>
             ) : null}
           </div>
-          <Levels holding={holding} held={holdingsKey(book.length > 0 ? book : [holding])} />
+          <Levels holding={holding} held={holdingsKey(book.length > 0 ? book : [holding])} todayIso={todayIso} />
         </div>
       )}
       <SourceLine lines={foot} href={howItWorks('watchlistPortfolio')} />
