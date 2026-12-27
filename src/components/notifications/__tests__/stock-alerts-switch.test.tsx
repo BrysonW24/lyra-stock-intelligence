@@ -8,6 +8,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { loadAlertPrefs } from '@/lib/alert-prefs';
 import { DEFAULT_NOTIFICATION_PREFERENCES } from '@/lib/notifications/types';
 import { NOTHING_SENT, stockAlertsLine } from '../AlertModeChoice';
+import { ALWAYS_COME } from '../how-many';
 import { PushNotificationSetup } from '../PushNotificationSetup';
 
 beforeEach(() => {
@@ -142,6 +143,29 @@ describe('Stock alerts off', () => {
     expect(screen.queryByText(NOTHING_SENT)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /^More alerts/ }));
     expect(within(screen.getByRole('dialog', { name: 'More alerts' })).queryByText(NOTHING_SENT)).toBeNull();
+  });
+
+  it.each(['How many', 'How alerts work'] as const)('promises no alert in %s while it is off, and says so again once it is on', async (name) => {
+    await page({ briefingsOnly: true, stockAlertsChoice: true });
+    const sheet = () => {
+      fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${name}`) }));
+      const words = screen.getByRole('dialog', { name }).textContent!;
+      fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+      return words;
+    };
+    const off = sheet();
+    expect(off).toContain(NOTHING_SENT);
+    expect(off).not.toContain(ALWAYS_COME);
+    fireEvent.click(toggle('Stock alerts'));
+    const on = sheet();
+    expect(on).not.toContain(NOTHING_SENT);
+    expect(on.includes(ALWAYS_COME)).toBe(name === 'How many');
+  });
+
+  it('offers Telegram for the briefs, not for alerts, where none is connected', async () => {
+    await page({ briefingsOnly: true, channels: [] });
+    expect(screen.getByText('Up to three briefs a day')).toBeTruthy();
+    expect(screen.queryByText('Alerts on your names')).toBeNull();
   });
 
   it('never says every day over a brief that comes on weekdays only', async () => {

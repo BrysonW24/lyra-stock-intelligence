@@ -377,21 +377,20 @@ export function PushNotificationSetup() {
   const sheet = (
     <Sheet open={!!panel} title={channel ? channels[channel] : panel ?? ''} onClose={close}>
       <div className="space-y-3">
+        {/* First in every sheet about alerts on single stocks: with Stock alerts off, none of what it lists comes. */}
+        {!stockOn && (panel === 'More alerts' || panel === 'How many' || panel === 'How alerts work') && <p className="text-sub text-ink-2">{NOTHING_SENT}</p>}
         {panel === 'More alerts' && (
-          <>
-            {!stockOn && <p className="text-sub text-ink-2">{NOTHING_SENT}</p>}
-            <ul>
-              <ImportantAlerts important={prefs.alertMode === 'quiet'} muted={choice === 'muted'} quiet={!stockOn} busy={waiting}
-                onImportant={(on) => void writeAlerts(onlyImportantPatch(on))} />
-              {moreAlerts.map(([key, title, second]) => <SwitchRow key={key} name={title} second={second} quiet={!stockOn} disabled={waiting} checked={prefs[key]} onChange={(on) => updatePrefs({ [key]: on })} />)}
-            </ul>
-          </>
+          <ul>
+            <ImportantAlerts important={prefs.alertMode === 'quiet'} muted={choice === 'muted'} quiet={!stockOn} busy={waiting}
+              onImportant={(on) => void writeAlerts(onlyImportantPatch(on))} />
+            {moreAlerts.map(([key, title, second]) => <SwitchRow key={key} name={title} second={second} quiet={!stockOn} disabled={waiting} checked={prefs[key]} onChange={(on) => updatePrefs({ [key]: on })} />)}
+          </ul>
         )}
         {panel === 'How many' && (
           <>
             <HowManyAlerts floor={prefs.minRelevanceScore} savedFloor={savedPrefs.current.minRelevanceScore}
               onChange={(minRelevanceScore) => updatePrefs({ minRelevanceScore })} />
-            <p className="text-sub text-ink-2">{ALWAYS_COME}</p>
+            {stockOn && <p className="text-sub text-ink-2">{ALWAYS_COME}</p>}
             {scoreHelp}
             <p className="text-xs text-ink-3">Nothing changes until you press Save.</p>
           </>
