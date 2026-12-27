@@ -190,7 +190,7 @@ const LABELLED: Record<string, (() => ReactElement) | Shown> = {
   'src/components/comparison/ComparisonLab.tsx': {
     before: () => holds('AAA', 'BBB'),
     draw: () => <ComparisonLab data={{ ...demoDashboardData, signals: SIGNALS }} />,
-    open: () => void screen.getAllByText('Higher score'),
+    open: () => void fireEvent.click(screen.getByRole('button', { name: 'Scores and signals' })),
   },
   'src/components/market-story/MarketStoryCard.tsx': {
     draw: () => <MarketStoryCard full />,
