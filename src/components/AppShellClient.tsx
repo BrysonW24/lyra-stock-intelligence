@@ -98,11 +98,14 @@ function rampColor(index: number): string {
   return LYRA_RAMP[pos < LYRA_RAMP.length ? pos : period - pos];
 }
 
+/** All the frame says about the page's data. It is sent to the browser with every page, so the scan's rows are not in it. */
+export type ShellData = Pick<DashboardData, 'generatedFrom' | 'latestRun' | 'unavailable'>;
+
 export interface AppShellProps {
   showBriefingInExplore?: boolean;
   /** Feedback becomes a GitHub issue here, so Explore has "Your feedback" beside Send feedback. */
   showYourFeedback?: boolean;
-  data: DashboardData;
+  data: ShellData;
   children: ReactNode;
   /**
    * Which shell to draw. Pages do not pass this - the server `AppShell` wrapper reads the

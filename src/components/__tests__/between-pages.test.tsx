@@ -36,6 +36,10 @@ const App = ({ loading, broken = false }: { loading: boolean; broken?: boolean }
   </>
 );
 
+// By selector: a role query works out styles, which this jsdom cannot do for a bar that leaves room for the phone's edge.
+const bars = () => document.querySelectorAll('nav[aria-label="Primary"]');
+const tab = <T extends HTMLElement = HTMLElement>(name: string) => document.querySelector(`[data-bar-label="${name}"]`)!.closest<T>('a, button')!;
+
 beforeEach(() => {
   route.path = '/';
   window.history.replaceState(null, '', '/');
@@ -48,17 +52,17 @@ afterEach(() => {
 describe('the bottom bar between two pages', () => {
   it('stays while the next page loads, with the tapped tab lit and every tab still a link', () => {
     const { rerender } = render(<App loading={false} />);
-    expect(screen.getAllByRole('navigation', { name: 'Primary' })).toHaveLength(1);
+    expect(bars()).toHaveLength(1);
     route.path = '/watchlist';
     rerender(<App loading />);
-    expect(screen.getAllByRole('navigation', { name: 'Primary' })).toHaveLength(1);
-    expect(screen.getByRole('link', { name: 'Watchlist' }).getAttribute('aria-current')).toBe('page');
-    expect(screen.getByRole('link', { name: 'Home' }).getAttribute('href')).toBe('/');
+    expect(bars()).toHaveLength(1);
+    expect(tab('Watchlist').getAttribute('aria-current')).toBe('page');
+    expect(tab('Home').getAttribute('href')).toBe('/');
     // There is no page yet to open Explore over.
-    expect((screen.getByRole('button', { name: 'Explore' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(tab<HTMLButtonElement>('Explore').disabled).toBe(true);
     rerender(<App loading={false} />);
-    expect(screen.getAllByRole('navigation', { name: 'Primary' })).toHaveLength(1);
-    expect((screen.getByRole('button', { name: 'Explore' }) as HTMLButtonElement).disabled).toBe(false);
+    expect(bars()).toHaveLength(1);
+    expect(tab<HTMLButtonElement>('Explore').disabled).toBe(false);
   });
 
   it('is the same bar in the same place, item for item', () => {
@@ -72,7 +76,7 @@ describe('the bottom bar between two pages', () => {
     const { rerender } = render(<App loading={false} />);
     route.path = '/themes/power-grid';
     rerender(<App loading />);
-    expect(screen.getByRole('button', { name: 'Explore' }).className).toContain('text-blue-info');
+    expect(tab('Explore').className).toContain('text-blue-info');
   });
 
   it('stays when a slow page offers a reload', () => {
@@ -80,15 +84,15 @@ describe('the bottom bar between two pages', () => {
     const { rerender } = render(<App loading={false} />);
     rerender(<App loading />);
     act(() => void vi.advanceTimersByTime(8_100));
-    expect(screen.getByRole('button', { name: 'Reload' })).not.toBeNull();
-    expect(screen.getAllByRole('navigation', { name: 'Primary' })).toHaveLength(1);
+    expect(screen.getByText('Reload').tagName).toBe('BUTTON');
+    expect(bars()).toHaveLength(1);
   });
 
   it('goes when the wait ends in a page with no bar of its own, where Explore could never open', () => {
     const { rerender } = render(<App loading={false} />);
     rerender(<App loading />);
     rerender(<App loading={false} broken />);
-    expect(screen.queryByRole('navigation', { name: 'Primary' })).toBeNull();
+    expect(bars()).toHaveLength(0);
   });
 
   it('is not drawn on the way to a page that has none', () => {
@@ -96,7 +100,7 @@ describe('the bottom bar between two pages', () => {
     for (const path of ['/auth/login', '/privacy', '/welcome', '/transparency/rules']) {
       route.path = path;
       rerender(<App loading />);
-      expect(screen.queryByRole('navigation', { name: 'Primary' })).toBeNull();
+      expect(bars()).toHaveLength(0);
     }
   });
 });
