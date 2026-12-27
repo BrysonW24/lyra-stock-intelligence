@@ -1323,7 +1323,7 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
                               <PriceAsOf stamp={holding.priceAsOf} symbol={holding.symbol} sessionDate={holding.priceSessionDate} priceDay={holding.priceBarDay} priceFinal={holding.priceFinal} source={holding.priceSource} className="block" />
                             )}
                             {!readOnly && !holding.retired && (
-                              <div className="md:max-w-[320px]"><CheckInRow symbol={holding.symbol} holdingKey={keyOf(holding)} onOpen={openHolding} /></div>
+                              <CheckInRow card symbol={holding.symbol} holdingKey={keyOf(holding)} onOpen={openHolding} />
                             )}
                             {!holding.retired && holding.scanned === false && <p className="text-ink-3">priced, not scored</p>}
                           </div>

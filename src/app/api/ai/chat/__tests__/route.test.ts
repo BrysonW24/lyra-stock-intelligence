@@ -1036,6 +1036,18 @@ describe('Ask on Solo is given what the company page shows', () => {
     expect(shown()).not.toContain('Pulse:');
   });
 
+  it('leads to the company when the answer draws its checks, and to the lesson when the same words draw none', async () => {
+    mocks.data = { ...solo(), signals: [{ ...nvda, rsi: 44 } as SignalRow] };
+    mocks.answerWith.mockResolvedValue({ ok: true, text: 'NVDA has an RSI of 44.', provider: 'groq', model: 'openai/gpt-oss-120b', usage: null, costUsd: 0, via: 'free_pool' });
+    const checks = await ask(QUESTION);
+    expect(checks.accounts).toBeDefined();
+    expect(checks.goStep).toEqual({ label: 'Open NVDA', href: '/tickers/NVDA' });
+    expect(checks).not.toHaveProperty('lessonStep');
+    const plain = await ask('Tell me about NVDA.');
+    expect(plain.accounts).toBeUndefined();
+    expect(plain.lessonStep).toEqual({ label: 'Lesson: RSI in plain words', href: '/education/lesson/lyra-itself/rsi-in-plain-words' });
+  });
+
   it('still answers when SEC does not: the reader loses the accounts, not the answer, and is told they are missing', async () => {
     mocks.accounts.mockRejectedValue(new Error('SEC EDGAR did not answer'));
     mocks.insiders.mockRejectedValue(new Error('cache down'));

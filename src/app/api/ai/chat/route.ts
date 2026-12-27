@@ -866,6 +866,19 @@ export async function POST(request: NextRequest) {
     // again as an answer row above it.
     const rows = action ? named.rows?.filter((row) => row.symbol !== action.symbol) : named.rows;
     const scoredCompanies = companies.flatMap(({ symbol, score }) => (typeof score === 'number' ? [{ symbol, score }] : []));
+    // Beside a confirm card the answer is about that one change, so nothing else is drawn.
+    const pictures = action ? null : await answerPictures({
+      question: last?.role === 'user' ? last.content : '',
+      data: withoutSplitDoubt(data, card), market, ownBook: Boolean(card?.holdings), asked: current,
+      rows: rows ?? [], others: companies.length > 0, scored: Boolean(rows?.length || scoredCompanies.length), zone: readerZone,
+      read: {
+        guides: knowledgeBlock.length > 0,
+        calendar: !calendarRead.unavailable && calendarRead.source !== 'sample',
+        economy: Boolean(economyPage(screen)) && holdsEconomyFigures(screen, economyRead),
+        record: [...(historyGiven(history).trades === 'read' ? ['Your trade log'] : []), ...(historyGiven(history).alerts === 'read' ? ['Alerts sent to you'] : [])],
+        notes: lookups?.read ?? [],
+      },
+    });
     return NextResponse.json({
       ok: true,
       // Beside a confirm card the words stay whole: its name has no row to carry what a list said.
@@ -879,7 +892,8 @@ export async function POST(request: NextRequest) {
       ...next,
       // No Do step beside a card already on screen: one change offered at a time.
       ...codeSteps(named.rows ?? scoredCompanies, watching, Boolean(agentActions) && !action),
-      ...(action || last?.role !== 'user' ? {} : lessonSteps({
+      // An answer that draws the portfolio's bars or a company's five checks leads to that page (ask-v3.html), so no lesson.
+      ...(action || pictures?.goStep || last?.role !== 'user' ? {} : lessonSteps({
         rows: [...(named.rows ?? []), ...companies],
         data,
         mine: [...data.portfolio.map((row) => row.symbol), ...(soloContext?.holdings ?? []).map((row) => row.symbol), ...watching],
@@ -887,19 +901,7 @@ export async function POST(request: NextRequest) {
         answer: finalText,
         asks: next.suggestions,
       })),
-      // Beside a confirm card the answer is about that one change, so nothing else is drawn.
-      ...(action ? {} : await answerPictures({
-        question: last?.role === 'user' ? last.content : '',
-        data: withoutSplitDoubt(data, card), market, ownBook: Boolean(card?.holdings), asked: current,
-        rows: rows ?? [], others: companies.length > 0, scored: Boolean(rows?.length || scoredCompanies.length), zone: readerZone,
-        read: {
-          guides: knowledgeBlock.length > 0,
-          calendar: !calendarRead.unavailable && calendarRead.source !== 'sample',
-          economy: Boolean(economyPage(screen)) && holdsEconomyFigures(screen, economyRead),
-          record: [...(historyGiven(history).trades === 'read' ? ['Your trade log'] : []), ...(historyGiven(history).alerts === 'read' ? ['Alerts sent to you'] : [])],
-          notes: lookups?.read ?? [],
-        },
-      })),
+      ...pictures,
       action: action ? { ...action, ...(await cardName(action.symbol, data)) } : action,
       answeredBy: completion.via,
       // How it was made, for the fold under the answer: code's own account of what this request read.
