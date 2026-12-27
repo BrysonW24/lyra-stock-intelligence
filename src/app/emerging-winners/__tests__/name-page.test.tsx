@@ -100,10 +100,10 @@ describe('/emerging-winners/[symbol], a name opened', () => {
 
   it('says what the company does and where it is listed, each with its source, then its theme, before what drove it', async () => {
     q.value = { ...worked, queue: [{ ...first, symbol: 'LUNR' }] };
-    q.about = { text: 'Builds landers for the Moon.', listed: 'Listed in the US (source: SEC ticker list)', source: 'Written from its annual report, filed 12 Feb 2026', href: 'https://www.sec.gov/report' };
+    q.about = { text: 'Builds landers for the Moon.', listed: 'Traded in the US (source: SEC ticker list)', source: 'Written from its annual report, filed 12 Feb 2026', href: 'https://www.sec.gov/report' };
     await open('lunr');
     const card = screen.getByRole('region', { name: 'What it does' });
-    expect(wordsOf(card)).toContain('Builds landers for the Moon.Listed in the US (source: SEC ticker list)');
+    expect(wordsOf(card)).toContain('Builds landers for the Moon.Traded in the US (source: SEC ticker list)');
     expect(within(card).getByRole('link', { name: 'Written from its annual report, filed 12 Feb 2026' }).getAttribute('href')).toBe('https://www.sec.gov/report');
     expect(within(card).getByText('Space Economy').closest('a')!.getAttribute('href')).toBe('/themes/space-economy');
     expect(screen.getByText(/^Intuitive Machines/)).toBeTruthy();
