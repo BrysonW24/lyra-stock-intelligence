@@ -22,6 +22,7 @@ export type WhatsAppTemplateName =
   | 'lyra_signal_alert'
   | 'lyra_summary_ready'
   | 'lyra_price_note'
+  | 'lyra_calendar_notice'
   | 'lyra_portfolio_risk'
   | 'lyra_order_approval_required';
 
@@ -64,6 +65,8 @@ export const WHATSAPP_TEMPLATE_BODIES: Record<WhatsAppTemplateName, string> = {
     'Lyra: your {{1}} for {{2}} is ready. Read it here: {{3}} . Research, not advice.',
   lyra_price_note:
     'Lyra price note on a name you watch. {{1}} Detail: {{2}} . Research, not advice.',
+  lyra_calendar_notice:
+    'Lyra calendar notice. {{1}}. {{2}} Detail: {{3}} . Research, not advice.',
   lyra_portfolio_risk:
     'Lyra portfolio risk: {{1}} is {{2}}. {{3}}. Review in the web app: {{4}}. Research, not advice.',
   lyra_order_approval_required:
@@ -155,6 +158,20 @@ export interface PriceNoteTemplateInput {
 
 export function buildPriceNoteTemplate(input: PriceNoteTemplateInput): WhatsAppTemplateMessage {
   return buildTemplate('lyra_price_note', [input.sentence, input.url]);
+}
+
+// --- an IPO or an earnings day -----------------------------------------------------
+
+export interface CalendarNoticeTemplateInput {
+  /** What is happening and when, e.g. "NVDA reports earnings tomorrow". */
+  title: string;
+  /** The sentence the engine wrote about it, with its date. */
+  sentence: string;
+  url: string;
+}
+
+export function buildCalendarNoticeTemplate(input: CalendarNoticeTemplateInput): WhatsAppTemplateMessage {
+  return buildTemplate('lyra_calendar_notice', [input.title, input.sentence, input.url]);
 }
 
 // --- portfolio_risk -------------------------------------------------------------
@@ -325,6 +342,11 @@ export function buildWhatsAppMessageForEvent(event: NotificationEvent, timeZone?
     // A price move or a crossed level has no score: the signal template would invent one.
     if (event.type === 'watchlist_price_move') {
       return buildPriceNoteTemplate({ sentence: event.body || event.triggerReason, url: eventEvidenceUrl(event) });
+    }
+
+    // An IPO or an earnings day has no score either: its relevance is a fixed 100 (event_radar.py).
+    if (event.type === 'capital_event') {
+      return buildCalendarNoticeTemplate({ title: event.title, sentence: event.body || event.triggerReason, url: eventEvidenceUrl(event) });
     }
 
     if (PORTFOLIO_RISK_EVENT_TYPES.has(event.type)) {

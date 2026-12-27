@@ -64,6 +64,17 @@ describe('buildWhatsAppMessageForEvent', () => {
     expect(message.previewText).not.toMatch(/score|last scan/i);
   });
 
+  it.each([
+    ['XORB reports earnings tomorrow', 'XORB earnings lands on 28 Dec (US reporting time).', 'earnings_t1 on 2026-12-28 (events worker data)'],
+    ['IPO in 2 days: Example Orbital (XORB)', 'Example Orbital lists on NYSE on 29 Dec.', 'ipo_listing on 2026-12-29 (events worker data)'],
+  ])('says what is happening and when, never how relevant it is as a score: %s', (title, body, triggerReason) => {
+    const message = buildWhatsAppMessageForEvent(baseEvent({ type: 'capital_event', relatedEntityId: 'XORB', title, body, triggerReason, url: '/calendar', relevanceScore: 100 }));
+    expect(message.kind === 'template' && message.name).toBe('lyra_calendar_notice');
+    if (message.kind !== 'template') return;
+    expect(message.previewText).toBe(`Lyra calendar notice. ${title}. ${body} Detail: /calendar . Research, not advice.`);
+    expect(message.previewText).not.toMatch(/score|100|last scan|events worker/i);
+  });
+
   it('falls back to freeform text for order-approval events (no fabricated order numbers)', () => {
     const message = buildWhatsAppMessageForEvent(
       baseEvent({ type: 'order_approval_required', title: 'Approval required', body: 'Approve or reject.' }),

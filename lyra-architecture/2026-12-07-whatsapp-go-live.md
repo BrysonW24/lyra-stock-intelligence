@@ -32,6 +32,7 @@ Meta states review can take up to 24 hours. The category is Meta's call.
 | Daily digest, weekly report | `lyra_summary_ready` | Wired |
 | AI briefing, reviews, daily read, morning guide, circle reads | `lyra_summary_ready` | Template ready, not wired (items 5 and 6) |
 | Price move, reader's own level | `lyra_price_note` | Wired |
+| An IPO or an earnings day | `lyra_calendar_notice` | Wired |
 | Signal alert | `lyra_signal_alert` | Wired |
 | Portfolio risk | `lyra_portfolio_risk` | Wired |
 | Paper order approval | `lyra_order_approval_required` | Defined, not wired |
