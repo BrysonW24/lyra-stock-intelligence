@@ -28,6 +28,8 @@ interface IntelligenceFeedProps {
   names?: Record<string, string>;
   /** The price and the day's move of each name the page prints one for, where the scan holds it. */
   prices?: Record<string, NamePrice>;
+  /** Whose those prices are ("Prices: Yahoo Finance"), or null when there are none to credit. */
+  priceFrom?: string | null;
   /** How each story's names moved, by story id; null where no move was read. */
   moves?: Record<string, StoryMoves | null>;
 }
@@ -45,7 +47,7 @@ type Scope = 'all' | 'mine' | 'talked' | 'name';
  * the names. A story opens on its own page; a name (?name=, from a row) shows only its stories, with its own chip, and
  * a story opened from there keeps the name for its back arrow.
  */
-export function IntelligenceFeed({ book, feed, hypeMap, source = 'sample', updatedAt = null, zone, names = {}, prices = NO_PRICES, moves = NO_MOVES }: IntelligenceFeedProps) {
+export function IntelligenceFeed({ book, feed, hypeMap, source = 'sample', updatedAt = null, zone, names = {}, prices = NO_PRICES, priceFrom = null, moves = NO_MOVES }: IntelligenceFeedProps) {
   const name = oneName(useSearchParams()?.get('name'));
   const ago = useRelativeTime();
   const symbols = useBookSymbols(book);
@@ -86,7 +88,10 @@ export function IntelligenceFeed({ book, feed, hypeMap, source = 'sample', updat
   }
   const read = source === 'live' && updatedAt ? readWords(updatedAt, tz) : '';
   const talkedShown = scope !== 'mine' && hypeNames.length > 0;
-  const from = source !== 'live' ? 'Sample headlines' : `News: Finnhub${read && !talkedShown ? `, read ${read}` : ''}`;
+  // Credited only while one is on the screen: beside a name talked about, or as the move of a story about one name.
+  const priceShown = (talkedShown && hypeNames.some(({ ticker }) => prices[ticker]))
+    || (scope !== 'talked' && stories.slice(0, shown).some(({ id, tickers }) => tickers.length === 1 && moves[id] && prices[tickers[0]!]));
+  const from = source !== 'live' ? 'Sample headlines' : [`News: Finnhub${read && !talkedShown ? `, read ${read}` : ''}`, priceShown ? priceFrom : null].filter(Boolean).join(' · ');
   // With both lists on the page a laptop has them side by side. One alone keeps the first column, so the chips never move.
   const columns = scope === 'mine' || scope === 'talked' ? 'space-y-[12px] xl:w-[calc(50%-8px)]' : 'space-y-[12px] xl:grid xl:grid-cols-2 xl:items-start xl:gap-[16px] xl:space-y-0';
 

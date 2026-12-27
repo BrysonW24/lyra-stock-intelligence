@@ -3,19 +3,21 @@
 import { cleanup, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { demoDashboardData } from '@/lib/demo-data';
 import type { IntelligenceItem } from '@/lib/intelligence';
 import type { IntelligenceDataset } from '@/lib/intelligence-live';
 import StoryPage, { metadata } from './page';
 import FeedPage from '../page';
 
-const mocks = vi.hoisted(() => ({ news: vi.fn() }));
+const mocks = vi.hoisted(() => ({ news: vi.fn(), live: { current: null as null | Record<string, unknown> } }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }), useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/intelligence-live', () => ({ getIntelligenceLive: mocks.news }));
 vi.mock('@/lib/local-day-server', () => ({ savedZone: async () => 'Australia/Sydney' }));
 vi.mock('@/lib/data', async () => {
   const { demoDashboardData } = await import('@/lib/demo-data');
-  return { getDashboardData: async () => ({ ...demoDashboardData, tickers: [...demoDashboardData.tickers, { symbol: 'ZZZ', companyName: 'Zed Systems', category: 'software', sector: 'Technology', industry: 'Software', exchange: 'NASDAQ', isActive: true }] }) };
+  return { getDashboardData: async () => ({ ...demoDashboardData, ...mocks.live.current, tickers: [...demoDashboardData.tickers, { symbol: 'ZZZ', companyName: 'Zed Systems', category: 'software', sector: 'Technology', industry: 'Software', exchange: 'NASDAQ', isActive: true }] }) };
 });
+vi.mock('@/lib/watch-lines', () => ({ readScanLines: async () => ({}) }));
 vi.mock('@/components/AppShell', () => ({ AppShell: ({ children }: { children: ReactNode }) => <main>{children}</main> }));
 
 const story = (over: Partial<IntelligenceItem> = {}): IntelligenceItem => ({
@@ -29,7 +31,10 @@ const open = async (id: string, names?: string, name?: string, from?: string) =>
 const fields = (form: HTMLFormElement | null) => [...new FormData(form ?? undefined).entries()];
 
 beforeEach(() => mocks.news.mockResolvedValue(live([story()])));
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  mocks.live.current = null;
+});
 
 describe('/intelligence/<story>', () => {
   it('is the Story page: one heading the tab shares, its source, day and time, and a way back', async () => {
@@ -161,5 +166,28 @@ describe('/intelligence', () => {
     expect(container.textContent).toContain('On the names Lyra scans');
     expect(screen.getByRole('link', { name: /ZZZ.*Zed Systems/ }).getAttribute('href')).toBe('/intelligence?name=ZZZ');
     expect(screen.getByText('12 stories in 7 days')).toBeTruthy();
+  });
+});
+
+describe('whose the prices are', () => {
+  /** One real scan row in place of the examples. */
+  const scanned = () => ({ mode: 'supabase', signals: [{ ...demoDashboardData.signals[0], symbol: 'ZZZ', close: 84.1, priceChange1d: 1.8, priceDay: '2026-12-10', priceFinal: true, sample: false, lastUpdated: '2026-12-10T21:05:00Z' }] });
+  const talked = { hypeMap: { ZZZ: { ticker: 'ZZZ', recentCount: 12, computedAt: '2026-12-11T22:00:00Z' } } };
+
+  it('credits them on the feed and on an opened story when the scan holds one', async () => {
+    mocks.live.current = scanned();
+    mocks.news.mockResolvedValue({ ...live([story()]), ...talked });
+    const { container } = render(<>{await FeedPage({})}</>);
+    expect(screen.getByText('US$84.10')).toBeTruthy();
+    expect(container.textContent).toContain('News: Finnhub · Prices: Yahoo Finance · Most talked about counts news, not quality');
+    cleanup();
+    const opened = await open('live-reuters-chip-maker-beats');
+    expect(opened.container.textContent).toContain('Read Sat 12 Dec, 9:22am · Prices: Yahoo Finance · Research');
+  });
+
+  it('credits nobody for made-up prices', async () => {
+    mocks.news.mockResolvedValue({ ...live([story()]), ...talked });
+    const { container } = render(<>{await FeedPage({})}</>);
+    expect(container.textContent).not.toContain('Yahoo');
   });
 });

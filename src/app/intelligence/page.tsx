@@ -3,6 +3,7 @@ import { AppShell } from '@/components/AppShell';
 import { PageHeader } from '@/components/ScreenKitForms';
 import { IntelligenceFeed } from '@/components/intelligence/IntelligenceFeed';
 import { NewsNotRead } from '@/components/intelligence/NewsNotRead';
+import { priceCredit } from '@/components/intelligence/price-credit';
 import { namePrices, storyMoves } from '@/components/intelligence/story-moves';
 import { companyNames, mostTalked, oneName } from '@/components/intelligence/story-words';
 import { NothingSyncedYet } from '@/components/DataUnavailable';
@@ -43,6 +44,7 @@ export default async function IntelligencePage({ searchParams }: { searchParams?
         ) : (
           <IntelligenceFeed book={bookFor(data)} feed={intel.feed} hypeMap={intel.hypeMap} source={intel.source} updatedAt={intel.updatedAt}
             zone={zone} names={companyNames(demoDashboardData.tickers, data.tickers)} prices={namePrices(signals, data.mode, printed)}
+            priceFrom={priceCredit(signals, data.mode, printed)}
             moves={Object.fromEntries(intel.feed.map((item) => [item.id, storyMoves(item.tickers, bySymbol, data.mode)]))} />
         )}
       </div>

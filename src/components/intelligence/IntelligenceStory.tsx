@@ -20,6 +20,7 @@ export function IntelligenceStory({
   source,
   names,
   prices = {},
+  priceFrom = null,
   moves = null,
   lines,
   allNames = false,
@@ -34,6 +35,8 @@ export function IntelligenceStory({
   names: Record<string, string>;
   /** The price and move of each name the scan holds. */
   prices?: Record<string, NamePrice>;
+  /** Whose the listed names' prices are ("Prices: Yahoo Finance"), or null when none of them has one. */
+  priceFrom?: string | null;
   /** How the story's names moved, or null when no move was read. */
   moves?: StoryMoves | null;
   /** The listed names' last 30 days, still being read when the page is drawn. */
@@ -55,7 +58,7 @@ export function IntelligenceStory({
   const link = source === 'live' ? safeSourceUrl(item.sourceUrl) : null;
   const readAt = item.sourceReadAt ?? updatedAt;
   const read = readAt ? readWords(readAt, zone) : '';
-  const from = [read ? `Read ${read}` : 'News: Finnhub', link ? '' : 'No link stored for this story'].filter(Boolean).join(' · ');
+  const from = [read ? `Read ${read}` : 'News: Finnhub', link ? '' : 'No link stored for this story', priceFrom].filter(Boolean).join(' · ');
 
   return (
     <div className="space-y-[12px]">

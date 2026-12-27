@@ -3,6 +3,7 @@ import { Notice } from '@/components/ScreenKit';
 import { PageHeader } from '@/components/ScreenKitForms';
 import { IntelligenceStory, NAMES_AT_FIRST } from '@/components/intelligence/IntelligenceStory';
 import { NewsNotRead } from '@/components/intelligence/NewsNotRead';
+import { priceCredit } from '@/components/intelligence/price-credit';
 import { namePrices, storyMoves } from '@/components/intelligence/story-moves';
 import { FROM_TICKER, companyNames, dayName, nameHref, oneName, storyHref, timeOf } from '@/components/intelligence/story-words';
 import { getDashboardData } from '@/lib/data';
@@ -69,7 +70,7 @@ export default async function IntelligenceStoryPage({
           <NewsNotRead action={storyHref(story)} fields={{ name, from: fromTicker ? FROM_TICKER : null, names: allNames ? 'all' : null }} />
         ) : item ? (
           <IntelligenceStory item={item} source={intel.source} names={companyNames(demoDashboardData.tickers, data.tickers)}
-            prices={namePrices(signals, data.mode, listed)}
+            prices={namePrices(signals, data.mode, listed)} priceFrom={priceCredit(signals, data.mode, listed)}
             moves={storyMoves(item.tickers, new Map(signals.map((signal) => [signal.symbol, signal])), data.mode)}
             lines={data.unavailable || scanned.length === 0 ? undefined : readScanLines({ ...data, signals: scanned })}
             allNames={allNames} name={name} fromTicker={fromTicker} updatedAt={intel.updatedAt} zone={zone} />

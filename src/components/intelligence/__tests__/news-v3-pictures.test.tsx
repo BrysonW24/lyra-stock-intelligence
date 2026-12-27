@@ -4,13 +4,14 @@
  * its names moved, and an opened story leads with that count and lists each name with its last 30 days. The companies
  * and figures here are made up. 10 Dec 2026 is a Thursday.
  */
-import { act, cleanup, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }), usePathname: () => '/intelligence', useSearchParams: () => new URLSearchParams() }));
 
 import { IntelligenceFeed } from '@/components/intelligence/IntelligenceFeed';
 import { IntelligenceStory } from '@/components/intelligence/IntelligenceStory';
+import { priceCredit } from '@/components/intelligence/price-credit';
 import { mostMoved, moveCounts, namePrices, storyMoves, type StoryMoves } from '@/components/intelligence/story-moves';
 import { demoDashboardData } from '@/lib/demo-data';
 import type { IntelligenceItem } from '@/lib/intelligence';
@@ -74,6 +75,42 @@ describe('how the names of a story moved', () => {
   });
 });
 
+describe('whose the prices are', () => {
+  const credit = (...symbols: string[]) => priceCredit(ROWS, 'supabase', new Set(symbols), NOW);
+
+  it('needs no day while every price says its own in its row', () => {
+    expect(credit('NWRX', 'KSLX', 'NOTX')).toBe('Prices: Yahoo Finance');
+  });
+
+  it('names the close when a price stands beside a move that was not read', () => {
+    expect(credit('NWRX', 'QTMX')).toBe("Prices: Yahoo Finance, Thursday's close");
+    const undated = [row('NWRX', 1.84), row('OLDX', 1, { priceDay: null, lastUpdated: '' })];
+    expect(priceCredit(undated, 'supabase', new Set(['NWRX', 'OLDX']), NOW)).toBe('Prices: Yahoo Finance, the day was not read for every price');
+  });
+
+  it('credits nobody for a name with no price, or for an example', () => {
+    expect(credit('NOTX')).toBeNull();
+    expect(priceCredit(ROWS, 'demo', new Set(['NWRX']), NOW)).toBeNull();
+    expect(priceCredit([row('SMPX', 1, { sample: true })], 'supabase', new Set(['SMPX']), NOW)).toBeNull();
+  });
+
+  it('is on the feed only while a price is', () => {
+    const feed = [item({ tickers: ['KSLX', 'BLDX'] })];
+    const props = { feed, zone: 'UTC', prices: priced('NWRX'), priceFrom: credit('NWRX'), hypeMap: { NWRX: { ticker: 'NWRX', recentCount: 4 } }, book: { mode: 'account' as const, symbols: ['KSLX'] } };
+    const { container, rerender } = render(<IntelligenceFeed source="live" {...props} />);
+    expect(container.textContent).toContain('News: Finnhub · Prices: Yahoo Finance · Most talked about counts news, not quality');
+    fireEvent.click(screen.getByRole('button', { name: 'Yours' }));
+    expect(container.textContent).toContain('News: Finnhub · Most talked about counts news, not quality');
+    rerender(<IntelligenceFeed source="sample" {...props} />);
+    expect(container.textContent).not.toContain('Yahoo');
+  });
+
+  it('is on the feed for the move of a story about one name', () => {
+    const { container } = render(<IntelligenceFeed source="live" zone="UTC" feed={[item({})]} hypeMap={{}} moves={{ a: moved(['NWRX']) }} prices={priced('NWRX')} priceFrom={credit('NWRX')} />);
+    expect(container.textContent).toContain('News: Finnhub · Prices: Yahoo Finance · Most');
+  });
+});
+
 describe('the feed', () => {
   it('gives each name talked about its price and a bar against the most talked about', () => {
     const hypeMap = { NWRX: { ticker: 'NWRX', recentCount: 40 }, KSLX: { ticker: 'KSLX', recentCount: 10 }, NOTX: { ticker: 'NOTX', recentCount: 5 } };
@@ -129,6 +166,14 @@ describe('an opened story', () => {
     expect(parts(card)).toEqual(['Up 20%', 'Down 40%', 'Flat 20%']);
     expect(card.textContent).toMatch(/Up 1\s*Down 2\s*Flat 1/);
     expect(card.textContent).not.toContain('Tagged to');
+  });
+
+  it('says whose the prices are on its last line, and nothing when it has none', () => {
+    const { container, unmount } = open({ priceFrom: 'Prices: Yahoo Finance', updatedAt: '2026-12-10T01:00:00Z' });
+    expect(container.textContent).toContain('Read Thu 10 Dec, 1am · No link stored for this story · Prices: Yahoo Finance · Research');
+    unmount();
+    open({ prices: {}, priceFrom: null });
+    expect(document.body.textContent).not.toContain('Yahoo');
   });
 
   it('says how many names it is about when no move was read, and draws nothing', () => {
