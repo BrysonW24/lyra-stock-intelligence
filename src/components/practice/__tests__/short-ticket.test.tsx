@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 /** A pretend short on the screen: the ticket, its own screen as it goes and as it ends, and starting again, against the answers the server gives (practice-orders.test.ts checks those). */
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/lib/use-universe-search', () => ({ useUniverseSearch: (query: string) => (query.trim() ? [{ symbol: 'NWR', name: 'Northwind Robotics', scored: true }] : []) }));
@@ -9,8 +10,8 @@ vi.mock('@/components/paper-bot/PaperAccountCharts', () => ({ PaperAccountCharts
 
 import { PaperBotView } from '@/components/paper-bot/PaperBotView';
 import type { PracticeShortOffer, PracticeShortView, StartAgainOffer } from '@/lib/trading/practice-shorts';
-import type { LastAccount, ShortEnd, ShortLine } from '@/lib/trading/short-rules';
-import { priceStep } from '../ShortPictures';
+import { shortAt, type LastAccount, type ShortEnd, type ShortLine } from '@/lib/trading/short-rules';
+import { LossColumns, priceStep, ShortTrack } from '../ShortPictures';
 
 // Made-up, with the figures practice-account-orders-v3-b.html prints: ten shares shorted at a price of US$100.
 const FROM = { sessions: [{ market: 'US' as const, open: false, day: '2026-12-08' }] };
@@ -142,9 +143,20 @@ describe('the short ticket', () => {
   it('steps the prices in round figures, about half the price at a time', () => {
     expect([100, 190, 8, 42.5, 1234].map(priceStep)).toEqual([50, 100, 4, 20, 600]);
   });
+
+  it('leaves the comma out of a price of four figures, so seven of them fit along the foot', () => {
+    const { container } = render(<LossColumns sale={shortAt(2, 1234, false)} price={1234} perUnit={1} account="USD" currency="USD" />);
+    expect([...container.querySelectorAll('[data-foot-word]')].map((word) => word.textContent)).toEqual(['0', '600', '1200', '1800', '2400', '3000', '3600']);
+  });
 });
 
 describe('a short that is open', () => {
+  it('keeps the price clear of "No limit" once it is past the one it closes at', () => {
+    const now = (price: number) => /<span[^>]*style="([^"]*)"[^>]*>Now /.exec(renderToStaticMarkup(<ShortTrack soldAt={99.9} now={price} closesAt={149.1} currency="USD" />))![1];
+    expect(now(160)).toMatch(/^right:max\(64px, /);
+    expect(now(101)).toMatch(/^left:/);
+  });
+
   it('is in the account as shares owed, with no limit, and its money has its own part of the bar', async () => {
     account = WITH_SHORT;
     render(<PaperBotView />);
@@ -217,6 +229,15 @@ describe('practice cash below nought', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'NWR short' })).toBeTruthy();
   });
 
+  it('stays stopped once shares were sold and the cash is back over nought, and says nothing is owed', async () => {
+    account = { ...BELOW, equity: 228.28, belowNought: 228.28 };
+    render(<PaperBotView />);
+    await says('US$228.28', 'You lost more than the cash you had.', 'No new practice trades', 'Start again first.');
+    expect(said()).not.toContain('With real money you would owe this.');
+    expect(screen.getByRole('img', { name: 'Started with US$1,100.00. Now US$228.28.' })).toBeTruthy();
+    expect(button('Propose a practice trade')).toBeNull();
+  });
+
   it('says what the next account starts with and that this one is kept, then opens it', async () => {
     account = BELOW;
     replies.start_again_offer = [{ body: AGAIN }];
@@ -239,6 +260,23 @@ describe('practice cash below nought', () => {
     render(<PaperBotView />);
     fireEvent.click(await screen.findByRole('button', { name: 'Start again with pretend money' }));
     await says('Still open', '6 HLG, 1 waiting order', 'Closed first');
+  });
+
+  it('keeps what it said under the notice when nothing was changed, and leaves it out when something may have been', async () => {
+    account = BELOW;
+    const reason = 'Lyra could not start again just now.';
+    replies.start_again_offer = [{ body: AGAIN }];
+    replies.start_again = [{ body: { ok: false, reason, lines: ['Nothing was changed.'] } }, { body: { ok: false, reason, lines: ['Some of what was open may be closed.'], changed: true } }];
+    render(<PaperBotView />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Start again with pretend money' }));
+    await screen.findByText('You start with');
+    fireEvent.click(button('Start again with pretend money')!);
+    await says(reason, 'Nothing was changed.', 'You start with', 'Lost US$1,211.40 on NWR');
+    fireEvent.click(button('Try again')!);
+    fireEvent.click(await screen.findByRole('button', { name: 'Start again with pretend money' }));
+    await says('Some of what was open may be closed.');
+    expect(said()).not.toContain('You start with');
+    expect(sent.filter((one) => one.action === 'start_again_offer')).toHaveLength(2);
   });
 
   it('says nothing was changed when it could not start again', async () => {

@@ -80,6 +80,12 @@ export function shortFigures(rows: readonly ShortRow[], account: { currency: str
 /** One saved trade, for working out the practice cash as it stood. */
 export type CashRow = Pick<ShortRow, 'id' | 'symbol' | 'quantity' | 'entry_price' | 'entry_time' | 'exit_time' | 'fees' | 'realised_pnl' | 'side'>;
 
+/** That figure as it was kept with a short when it closed. Null when it was not. */
+export function keptCash(row: Pick<ShortRow, 'risk_snapshot'>): number | null {
+  const kept = (row.risk_snapshot as { cash_after?: unknown } | null | undefined)?.cash_after;
+  return typeof kept === 'number' ? kept : null;
+}
+
 /**
  * The practice cash once this trade had closed: what the account started with, what every trade over by then made, less
  * what the shares held then had cost. Two that closed at one moment are taken in the order of their ids. Null with no

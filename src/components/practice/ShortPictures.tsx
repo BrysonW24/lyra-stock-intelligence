@@ -8,6 +8,7 @@ import { RangeBar } from '@/components/ScreenKitPlan';
 import { priceWords } from '@/components/tickers/candles';
 import { moneyNamed, wholeMoneyNamed } from '@/lib/money-named';
 import { buyBackAt, lostAt, type ShortSale } from '@/lib/trading/short-rules';
+import { belowPictureWords } from '@/lib/trading/start-again-words';
 
 const STEPS = [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10];
 /** The round step nearest half the price, so six of them reach about three times it: 100 goes up in 50s. */
@@ -26,7 +27,8 @@ export function lossColumns(sale: ShortSale, price: number, perUnit: number): Ar
   });
 }
 
-const footPrice = (price: number) => (price >= 10_000 ? `${Number((price / 1000).toFixed(1))}k` : price.toLocaleString('en-AU'));
+/** No comma: seven of these share the foot, and "2,100" is too wide for its own column at 320px. */
+const footPrice = (price: number) => (price >= 10_000 ? `${Number((price / 1000).toFixed(1))}k` : price.toLocaleString('en-AU', { useGrouping: false }));
 
 /** Gains stand on nought and losses hang from it. The last one is not the end of it, and the words there say so. */
 export function LossColumns({ sale, price, perUnit, account, currency }: { sale: ShortSale; price: number; perUnit: number; account: string; currency: string }) {
@@ -53,6 +55,9 @@ export function LossColumns({ sale, price, perUnit, account, currency }: { sale:
 /** Room kept before the sale and past the price it closes at, as shares of the stretch between them. The right end stays open. */
 const [BEFORE, PAST] = [0.17, 0.46];
 
+/** Kept for "No limit" at the right end, so a price past the one it closes at is never printed over it. */
+const NO_LIMIT_ROOM = 64;
+
 /** The price now, on a line from the sale to the price it closes at. Past that the line is dashed and has no end. */
 export function ShortTrack({ soldAt, now, closesAt, currency }: { soldAt: number; now: number; closesAt: number; currency: string }) {
   const share = (price: number) => priceWords(price, currency);
@@ -62,12 +67,12 @@ export function ShortTrack({ soldAt, now, closesAt, currency }: { soldAt: number
   const [sold, here, closes] = [at(soldAt), at(now), at(closesAt)];
   const percent = (place: number) => `${place.toFixed(2)}%`;
   /** Words start over their mark on the left of the line and end at it further along, so they stay clear of the words at the right. */
-  const beside = (place: number) => (place <= 35 ? { left: `max(0px, calc(${percent(place)} - 14px))` } : { right: `calc(${percent(100 - place)} - ${place === sold ? 2 : 14}px)` });
+  const beside = (place: number, clear = 0) => (place <= 35 ? { left: `max(0px, calc(${percent(place)} - 14px))` } : { right: `max(${clear}px, calc(${percent(100 - place)} - ${place === sold ? 2 : 14}px))` });
   const words = 'absolute whitespace-nowrap text-small';
   return (
     <div role="img" data-short-track aria-label={`Sold at ${share(soldAt)}, now ${share(now)}. It closes itself at ${share(closesAt)}, when the money set aside is used up. A jump can take the loss past that, with no limit.`}
       className="relative h-[82px]">
-      <span className={`${words} top-[8px] font-semibold text-ink`} style={beside(here)}>Now {share(now)}</span>
+      <span className={`${words} top-[8px] font-semibold text-ink`} style={beside(here, NO_LIMIT_ROOM)}>Now {share(now)}</span>
       <span className={`${words} right-0 top-[8px] font-semibold text-negative-soft`}>No limit</span>
       <span className="absolute left-0 top-[41px] h-[10px] rounded-l-full bg-track" style={{ width: percent(closes) }} />
       <span data-short-fill={now > soldAt ? 'loss' : 'gain'} className={`absolute top-[41px] h-[10px] rounded-full ${now > soldAt ? 'bg-negative' : 'bg-positive'}`} style={{ left: percent(Math.min(sold, here)), width: percent(Math.abs(here - sold)) }} />
@@ -94,16 +99,19 @@ export function LossPast({ name, had, lost, currency }: { /** "Set aside", "You 
   );
 }
 
-/** Practice cash that has gone below nought, against what the account started with. */
+/** Practice cash that has gone below nought, against what the account started with. Shares sold since can have brought it back over. */
 export function BelowNought({ cash, started, currency }: { cash: number; started: number; currency: string }) {
   const under = -cash;
   const at = under / (under + started);
+  const head = { name: `Now ${moneyNamed(cash, currency)}`, figure: `Started ${wholeMoneyNamed(started, currency)}` };
+  const label = belowPictureWords(started, cash, currency);
+  if (cash >= 0) return <RangeBar head={head} fills={[{ name: 'Practice cash', share: cash / Math.max(started, cash, 1), tone: 'own' }]} label={label} />;
   return (
     <RangeBar
-      head={{ name: `Now ${moneyNamed(cash, currency)}`, figure: `Started ${wholeMoneyNamed(started, currency)}` }}
+      head={head}
       fills={[{ name: 'Below nought', share: at, tone: 'negative' }]}
       mark={{ at, name: 'Nought' }}
-      label={[`Started with ${moneyNamed(started, currency)}.`, `Now ${moneyNamed(under, currency)} below nought.`].join(' ')}
+      label={label}
     />
   );
 }

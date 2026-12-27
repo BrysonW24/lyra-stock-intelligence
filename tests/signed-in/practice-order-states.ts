@@ -76,6 +76,7 @@ const SHORT: PracticeShortView = {
   id: 'short-1', symbol: 'NWR', currency: 'USD', quantity: 10, soldAt: 99.9, broughtIn: 996, setAside: 499.5, closesAt: 149.1, split: false, firstDay: '2026-12-08', bars: SHORT_BARS,
   outcome: { state: 'open', price: 104, from: OFFER.from, oldDay: null, lost: 44, unread: null },
 };
+const SHORT_OVER: PracticeShortView = { ...SHORT, outcome: { state: 'open', price: 160, from: OFFER.from, oldDay: null, lost: 604, unread: null } };
 const SHORT_CLOSED: PracticeShortView = { ...SHORT, bars: [...SHORT_BARS, REACHED], outcome: { state: 'closed', on: '2026-12-14', price: 149.25, lost: 499.5, day: REACHED.range, more: 0, below: null } };
 const SHORT_JUMPED: PracticeShortView = { ...SHORT, bars: [...SHORT_BARS, LEAPT], outcome: { state: 'closed', on: '2026-12-14', price: 160.16, lost: 608.6, day: LEAPT.range, more: 109.1, below: null } };
 const SHORT_PAST_ALL: PracticeShortView = {
@@ -89,8 +90,8 @@ const PLAIN = { ...ACCOUNT, setAside: undefined, waiting: undefined, shortsKept:
 const SHORTED = { ...PLAIN, equity: 4956, unrealisedPnl: -44, openPositions: 1, fillCount: 1, shorts: [{ id: 'short-1', symbol: 'NWR', quantity: 10, soldAt: 99.9, closesAt: 149.1, currentPrice: 104, currency: 'USD', setAside: 499.5, made: -44 }], behindShorts: 455.5 };
 const BELOW = { ...PLAIN, startingEquity: 1100, equity: -111.4, realisedPnl: -1211.4, closedTrades: 1, fillCount: 1, closedShorts: [{ id: 'short-1', symbol: 'NWR', on: '2026-12-14', made: -1211.4, itself: true, jumped: true }], belowNought: -111.4 };
 
-/** `again` is the answer to "Start again?", and `after` the account once that is pressed. */
-const shorts = (account: object, short: PracticeShortView = SHORT, again: object = AGAIN, after: object = account) => async (page: Page) => {
+/** `again` is the answer to "Start again?", `after` the account once that is pressed and `pressed` the answer to it. */
+const shorts = (account: object, short: PracticeShortView = SHORT, again: object = AGAIN, after: object = account, pressed: object = { ok: true }) => async (page: Page) => {
   let now = account;
   await page.route('**/api/reference/stocks*', (route) => route.fulfill({ json: { stocks: [{ symbol: 'NWR', name: 'Northwind Robotics' }] } }));
   await page.route('**/api/names-scored', (route) => route.fulfill({ json: { symbols: ['NWR'] } }));
@@ -99,7 +100,10 @@ const shorts = (account: object, short: PracticeShortView = SHORT, again: object
     const { action } = route.request().postDataJSON() as { action: string };
     if (action === 'short_offer') return route.fulfill({ json: SHORT_OFFER });
     if (action === 'start_again_offer') return route.fulfill({ json: again });
-    if (action === 'start_again') now = after;
+    if (action === 'start_again') {
+      now = after;
+      return route.fulfill({ json: pressed });
+    }
     return route.fulfill({ json: { ok: true, id: short.id, short } });
   });
 };
@@ -199,13 +203,22 @@ export const PRACTICE_ORDER_STATES = [
   { ...at, name: 'practice-short-ticket', before: shorts(PLAIN), open: shortTicket },
   { ...at, name: 'practice-short-listed', before: shorts(SHORTED), open: seen('10 shares owed') },
   { ...at, name: 'practice-short-open', before: shorts(SHORTED), open: shortOpened(/^NWR short/, 'It closes itself at US$149.10.') },
+  { ...at, name: 'practice-short-past-its-price', before: shorts(SHORTED, SHORT_OVER), open: shortOpened(/^NWR short/, 'The price is past US$149.10.') },
   { ...at, name: 'practice-short-closed', before: shorts(SHORTED, SHORT_CLOSED), open: shortOpened(/^NWR short/, 'The money set aside is used up.') },
   { ...at, name: 'practice-short-jumped', before: shorts(SHORTED, SHORT_JUMPED), open: shortOpened(/^NWR short/, 'You lost more than you set aside.') },
   { ...at, name: 'practice-short-past-all', before: shorts(BELOW, SHORT_PAST_ALL), open: shortOpened(/Short, 14 Dec/, 'You lost more than you had.') },
   { ...at, name: 'practice-short-unread', before: shorts(SHORTED, SHORT_UNREAD), open: shortOpened(/^NWR short/, 'Lyra cannot tell if this short closed.') },
   { ...at, name: 'practice-below-nought', before: shorts(BELOW), open: seen('No new practice trades') },
+  { ...at, name: 'practice-below-nought-sold', before: shorts({ ...BELOW, equity: 228.28, belowNought: 228.28 }), open: seen('You lost more than the cash you had.') },
   { ...at, name: 'practice-start-again', before: shorts(BELOW), open: startAgain('You start with') },
   { ...at, name: 'practice-start-again-unread', before: shorts(BELOW, SHORT, { ok: false, reason: 'Lyra could not start again just now.', lines: ['Nothing was changed.'] }), open: startAgain('Nothing was changed.') },
+  {
+    ...at, name: 'practice-start-again-failed', before: shorts(BELOW, SHORT, AGAIN, BELOW, { ok: false, reason: 'Lyra could not start again just now.', lines: ['Nothing was changed.'] }),
+    open: async (page: Page) => {
+      await startAgain('You start with')(page);
+      await startAgain('Nothing was changed.')(page);
+    },
+  },
   {
     ...at, name: 'practice-started-again', before: shorts(BELOW, SHORT, AGAIN, { ...PLAIN, last: LAST }),
     open: async (page: Page) => {

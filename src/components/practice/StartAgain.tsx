@@ -10,7 +10,18 @@ import { moneyNamed } from '@/lib/money-named';
 import type { StartAgainOffer } from '@/lib/trading/practice-shorts';
 import { lostWords } from '@/lib/trading/short-rules';
 
-type Step = { at: 'reading' } | { at: 'stopped'; headline: string; lines?: string[]; signIn?: boolean } | { at: 'ready'; offer: StartAgainOffer };
+type Step = { at: 'reading' } | { at: 'stopped'; headline: string; lines?: string[]; signIn?: boolean; /** Kept under the notice, as drawn, when nothing was changed: it is all still so. */ offer?: StartAgainOffer } | { at: 'ready'; offer: StartAgainOffer };
+
+/** What the next account starts with, what is closed first, and the last account as it will be kept. */
+function WhatItDoes({ offer: { starts, open, count, last } }: { offer: StartAgainOffer }) {
+  return (
+    <ListCard label="What starting again does">
+      <PlainRow tall name="You start with" second="Pretend money" value={moneyNamed(starts.cash, starts.currency)} />
+      <PlainRow tall name="Still open" second={open.length ? open.join(', ') : 'Closed first, at the last close'} value={count ? String(count) : 'Nothing'} valueNote={count ? 'Closed first' : undefined} />
+      <PlainRow tall name="Last account" second={last.lost ? lostWords(last.lost, (amount) => moneyNamed(amount, last.currency)) : 'Kept to look back on'} value={moneyNamed(last.worth, last.currency)} tone={last.worth < 0 ? 'down' : 'flat'} valueNote={last.lost ? 'Kept' : undefined} />
+    </ListCard>
+  );
+}
 
 /**
  * "Start again?" (practice-account-orders-v3-b.html, S7 and S11): what the next practice account starts with, what is
@@ -38,17 +49,17 @@ export function StartAgain({ onClose, onStarted }: { onClose: () => void; onStar
     setStep({ at: 'reading' });
     void read();
   };
-  const start = async (account: string) => {
+  const start = async (offer: StartAgainOffer) => {
     if (starting) return;
     const mine = ++turn.current;
     setStarting(true);
-    const reply = await post<{ ok: true }>({ action: 'start_again', account }, ORDERS_ADDRESS);
+    const reply = await post<{ ok: true }>({ action: 'start_again', account: offer.account }, ORDERS_ADDRESS);
     if (mine !== turn.current) return;
     setStarting(false);
     if (reply?.answer.ok) return onStarted();
-    const refused = reply?.answer as Refused | undefined;
+    const refused = reply?.answer as (Refused & { changed?: true }) | undefined;
     // With no answer it may have been done. Asking again finds out, and never opens two.
-    setStep({ at: 'stopped', headline: refused?.reason ?? 'Lyra did not get an answer.', lines: refused?.reason ? refused.lines : ['Your practice account shows whether it started again.'], signIn: refused?.signIn });
+    setStep({ at: 'stopped', headline: refused?.reason ?? 'Lyra did not get an answer.', lines: refused?.reason ? refused.lines : ['Your practice account shows whether it started again.'], signIn: refused?.signIn, ...(reply?.status === 200 && refused?.reason && !refused.changed ? { offer } : {}) });
     body.current?.focus();
   };
 
@@ -65,17 +76,14 @@ export function StartAgain({ onClose, onStarted }: { onClose: () => void; onStar
         ) : step.at === 'stopped' ? (
           <>
             <Notice kind={step.signIn ? 'caution' : 'trouble'} headline={step.headline} lines={step.lines} />
+            {step.offer ? <WhatItDoes offer={step.offer} /> : null}
             {step.signIn ? <Action block href="/auth/login">Sign in</Action> : <Action block onClick={again}>Try again</Action>}
             <Action block quiet onClick={onClose}>See your practice account</Action>
           </>
         ) : (
           <>
-            <ListCard label="What starting again does">
-              <PlainRow tall name="You start with" second="Pretend money" value={moneyNamed(step.offer.starts.cash, step.offer.starts.currency)} />
-              <PlainRow tall name="Still open" second={step.offer.open.length ? step.offer.open.join(', ') : 'Closed first, at the last close'} value={step.offer.count ? String(step.offer.count) : 'Nothing'} valueNote={step.offer.count ? 'Closed first' : undefined} />
-              <PlainRow tall name="Last account" second={step.offer.last.lost ? lostWords(step.offer.last.lost, (amount) => moneyNamed(amount, step.offer.last.currency)) : 'Kept to look back on'} value={moneyNamed(step.offer.last.worth, step.offer.last.currency)} tone={step.offer.last.worth < 0 ? 'down' : 'flat'} valueNote={step.offer.last.lost ? 'Kept' : undefined} />
-            </ListCard>
-            <Action block disabled={starting} onClick={() => void start(step.offer.account)}>{starting ? 'Starting again...' : 'Start again with pretend money'}</Action>
+            <WhatItDoes offer={step.offer} />
+            <Action block disabled={starting} onClick={() => void start(step.offer)}>{starting ? 'Starting again...' : 'Start again with pretend money'}</Action>
             <Action block quiet disabled={starting} onClick={onClose}>Not now</Action>
           </>
         )}

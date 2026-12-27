@@ -27,7 +27,7 @@ const db = vi.hoisted(() => ({
 }));
 const market = vi.hoisted(() => ({
   price: 190, scanned: '', days: {} as Record<string, Array<{ date: string; close: number; range: { open: number; high: number; low: number } | null; sharesTraded: number | null }>>,
-  status: 'read' as 'read' | 'none' | 'unread', lastDayFinished: true, splits: [] as Array<{ date: string; factor: number; label: string }> | null, /** What an earlier read kept: the answer unless the splits are asked for as they are this moment. */ kept: null as Array<{ date: string; factor: number; label: string }> | null, asked: 0, never: false,
+  status: 'read' as 'read' | 'none' | 'unread', lastDayFinished: true, splits: [] as Array<{ date: string; factor: number; label: string }> | null, /** What an earlier read kept: the answer unless the splits are asked for as they are this moment. */ kept: null as Array<{ date: string; factor: number; label: string }> | null, asked: 0, never: false, /** Australian dollars for one US dollar. */ usd: 1.5,
 }));
 
 const rowsOf = (name: string) => (db.tables[name] ??= []);
@@ -139,7 +139,7 @@ vi.mock('@/lib/market/corporate-actions', async (original) => ({ ...(await origi
     const splits = market.kept && from < now ? market.kept : market.splits;
     return splits && { splits, dividends: [], closes: {} };
   } }));
-vi.mock('@/lib/fx', async (original) => ({ ...(await original<typeof import('@/lib/fx')>()), fxRate: async (from: string, to: string) => ({ rate: from === 'USD' ? 1.5 : 0.65, from, to, session: '2026-12-08' }) }));
+vi.mock('@/lib/fx', async (original) => ({ ...(await original<typeof import('@/lib/fx')>()), fxRate: async (from: string, to: string) => ({ rate: from === 'USD' ? market.usd : 0.65, from, to, session: '2026-12-08' }) }));
 vi.mock('@/lib/cache', async (original) => ({ ...(await original<typeof import('@/lib/cache')>()), cached: (_key: string, _seconds: number, read: () => unknown) => read() }));
 vi.mock('@/lib/world/fetch', async (original) => ({ ...(await original<object>()), fetchDailyBars: async () => ({ closes: [], times: [], timezone: 'America/New_York', period: null }) }));
 
@@ -188,7 +188,7 @@ beforeEach(() => {
   visit += 1;
   reader = `reader-${visit}`;
   Object.assign(db, { user: reader, signInError: null, tables: { profiles: [{ id: reader, base_currency: 'USD' }], paper_accounts: [{ id: 'acct', user_id: reader, name: 'Lyra Paper', starting_cash: 5000, currency: 'USD', created_at: '2026-12-01T00:00:00Z' }] }, fail: {}, before: null, saveFails: null, saveLost: false, noSide: false, nextId: 1 });
-  Object.assign(market, { price: 190, scanned: '2026-12-08T21:30:00Z', days: { AAPL: [TUESDAY] }, status: 'read', lastDayFinished: true, splits: [] as Split[], kept: null, asked: 0, never: false });
+  Object.assign(market, { price: 190, scanned: '2026-12-08T21:30:00Z', days: { AAPL: [TUESDAY] }, status: 'read', lastDayFinished: true, splits: [] as Split[], kept: null, asked: 0, never: false, usd: 1.5 });
   vi.useFakeTimers({ toFake: ['Date'], now: new Date(PLACED) });
   vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://accounts.example');
   vi.stubGlobal('fetch', () => Promise.reject(new Error('the network was used')));
@@ -960,11 +960,14 @@ describe('opening a pretend short', () => {
     expect(summary.shorts).toMatchObject([{ id: ID, symbol: 'AAPL', quantity: 10, soldAt: 99.9, closesAt: 149.1, setAside: 499.5, made: -4 }]);
     expect(summary).toMatchObject({ equity: 4996, marketValue: 0, behindShorts: 495.5, positions: [], shortsKept: true });
     expect((await offer('MSFT')).cash).toBe(4500.5);
+    const typed = await runPaperBotCommand('positions', { source: 'none' } as unknown as AiCreds, reader, reader);
+    expect(typed.lines[0]).toMatch(/^AAPL short {2}10 @ US\$99\.90 {2}-> US\$100\.00 {2}-4$/);
   });
 
   it.each([
     ['one of a share already shorted', async () => { await short(); }, 'You already have a pretend short of AAPL.'],
     ['a share that is held', async () => { buyRow(6, 100, '2026-12-08T21:45:00Z', '2026-12-08'); }, 'Your practice account holds AAPL shares.'],
+    ['a share a waiting buy is for', async () => { expect((await place({ limit: 90 })).ok).toBe(true); }, 'You have a pretend order waiting to buy AAPL.'],
     ['a share of a few dollars', async () => { market.price = 4.9; }, 'AAPL is under US$5 a share.'],
   ] as Array<[string, () => Promise<void>, string]>)('refuses %s, and says why', async (_what, first, reason) => {
     await first();
@@ -1084,6 +1087,43 @@ describe('a loss past everything they had', () => {
     expect((await shortView()).outcome).toMatchObject({ state: 'closed', lost: 1211.4, below: { had: 1117, lost: 1211.4, now: -94.4, currency: 'USD' } });
     expect(await shortOffer()).toMatchObject({ ok: false, reason: 'No new practice trades', belowNought: true });
     expect(await offer()).toMatchObject({ ok: false, reason: 'No new practice trades' });
+  });
+
+  it('stays stopped once a share is sold and the practice cash is back over nought', async () => {
+    await account();
+    expect(trades().find((row) => row.id === ID)!.risk_snapshot).toMatchObject({ cash_after: -94.4 });
+    expect((await sellNow({ symbol: 'MSFT', shares: 2, price: 163 })).ok).toBe(true);
+    const summary = await account();
+    expect(summary.positions).toEqual([]);
+    expect(summary.belowNought).toBeCloseTo(228.28, 2);
+    expect(await offer()).toMatchObject({ ok: false, reason: 'No new practice trades', lines: ['You lost more than the cash you had.', 'Start again first.'] });
+    expect(await again()).toMatchObject({ ok: true });
+    expect((await account()).belowNought).toBeUndefined();
+  });
+
+  it('is not lifted or brought on by a later exchange rate', async () => {
+    Object.assign(db.tables.paper_accounts![0]!, { currency: 'AUD', starting_cash: 1950 });
+    const stopped = await account();
+    expect(stopped.belowNought).toBeLessThan(0);
+    const { below } = (await shortView()).outcome as Extract<PracticeShortView['outcome'], { state: 'closed' }>;
+    market.usd = 1;
+    const later = await account();
+    // Counted at that rate the cash would be well over nought.
+    expect(later.belowNought).toBeGreaterThan(0);
+    expect(await offer()).toMatchObject({ ok: false, reason: 'No new practice trades' });
+    expect(((await shortView()).outcome as Extract<PracticeShortView['outcome'], { state: 'closed' }>).below!.now).toBe(below!.now);
+  });
+
+  it('opens nothing when what the account ended at, or the next one, was not saved, and the same press then works', async () => {
+    for (const write of ['paper_accounts.update', 'paper_accounts.insert']) {
+      db.fail[write] = { code: '57014' };
+      expect(await again()).toMatchObject({ ok: false, changed: true, reason: 'Lyra could not start again just now.' });
+      expect(rowsOf('paper_accounts')).toHaveLength(1);
+      expect(rowsOf('paper_positions')).toEqual([]);
+    }
+    expect(await again()).toMatchObject({ ok: true });
+    expect(rowsOf('paper_accounts')).toHaveLength(2);
+    expect((await account()).last!.worth).toBeCloseTo(228.28, 2);
   });
 
   it('says what starting again closes and how the account ends, and changes nothing yet', async () => {

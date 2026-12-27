@@ -175,6 +175,16 @@ describe('Practice trading', () => {
     expect(container.textContent).not.toContain('since you started');
   });
 
+  it('counts a pretend short as it does a share: where its price is from, and no change when it has none', () => {
+    const short = { id: 'short-1', symbol: 'NWRC', quantity: 10, soldAt: 99.9, closesAt: 149.1, currentPrice: 104, currency: 'USD' as const, setAside: 499.5, made: -44 };
+    const priceSessions = [{ market: 'US', open: true, early: true, day: '2026-12-24' }] as PaperAccountSummary['priceSessions'];
+    expect(render(<SimplePractice account={{ ...traded(), positions: [], shorts: [short], priceSessions }} />).container.textContent).toContain('Prices: Yahoo Finance, session open');
+    cleanup();
+    const { container } = render(<SimplePractice account={{ ...traded(), positions: [], shorts: [{ ...short, priceMissing: true }] }} />);
+    expect(container.textContent).toContain('A price is missing, so that position is valued at entry');
+    expect(container.textContent).not.toContain('since you started');
+  });
+
   it('names a loss with a minus and no invented figure for an empty account', () => {
     expect(practiceChange({ equity: 99_000, startingEquity: 100_000 })?.text).toBe('-US$1,000.00 (-1.0%) since you started');
     expect(practiceChange({ equity: 0, startingEquity: 0 })).toBeNull();

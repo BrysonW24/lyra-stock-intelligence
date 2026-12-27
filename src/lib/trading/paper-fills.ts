@@ -23,6 +23,7 @@ import { persistFillIfAuthed, persistCloseIfAuthed, getPaperAccountSummaryAuthAw
 import { costIn, currencyCostOn, isOverCash, practiceRoom, type BeforeCurrencyCost, type PracticeRoom } from './paper-money';
 import { siteHasAccounts } from './site-accounts';
 import { realisedWords } from './no-total-words';
+import { onlyTheCash, sheetStoppedWords } from './start-again-words';
 
 export type BotRunStatus =
   | 'research_only'
@@ -132,7 +133,7 @@ const FILL_NOT_KEPT: Record<Exclude<SaveOutcome, 'saved'> | 'already_filled' | F
   over_cash: 'Nothing was bought because it costs more than your practice cash, with the fee and any currency cost.',
   no_rate: 'Nothing was bought because Lyra has no exchange rate for it right now, so try again.',
   already_filled: 'This order was filled before, so nothing more was bought.',
-  below_nought: 'Nothing was bought because you lost more than you had, so start again first.',
+  below_nought: 'Nothing was bought because you lost more than the cash you had, so start again first.',
   shorted: 'Nothing was bought because you have a pretend short of this share, so buy that back first.',
   not_saved: 'Nothing was bought because Lyra could not save it, so try again.',
   unsure: 'Check your practice account before you try again, because Lyra cannot tell if this trade was saved.',
@@ -182,9 +183,7 @@ export const NO_RATE = 'Lyra has no exchange rate it can use right now, so try a
 /** Their practice account waits for a currency. The sheet knows these words, and links to where it is set. */
 export const NO_CURRENCY = "Your currency isn't set, so set it in Your money first.";
 
-/** Said as a headline with the rest under it, wherever a new practice trade would start. */
-export const NO_NEW_TRADES = 'No new practice trades';
-export const START_AGAIN_FIRST = ['You lost more than you had.', 'Start again first.'];
+const ACCOUNT_UNREAD = 'Lyra could not read your practice account, so try again.';
 
 /** Why the practice account cannot take a trade. `wait`: trying again now cannot help. `needsCurrency`: they have to choose theirs first. `belowNought`: they have to start again first. */
 export interface NoRoom {
@@ -196,15 +195,19 @@ export interface NoRoom {
 }
 
 /** Why nothing new can be bought of a share, whatever it costs. Null when it can. */
-export function whyNoBuy(account: Pick<PaperAccountSummary, 'belowNought' | 'shorts'>, symbol: string): NoRoom | null {
-  if (account.belowNought !== undefined) return { reason: NO_NEW_TRADES, lines: START_AGAIN_FIRST, wait: true, belowNought: true };
+export function whyNoBuy(account: Pick<PaperAccountSummary, 'belowNought' | 'standingUnread' | 'positions' | 'shorts'>, symbol: string): NoRoom | null {
+  if (account.belowNought !== undefined) {
+    const { title, lines } = sheetStoppedWords(onlyTheCash(account));
+    return { reason: title, lines, wait: true, belowNought: true };
+  }
+  if (account.standingUnread) return { reason: ACCOUNT_UNREAD };
   return account.shorts?.some((short) => short.symbol === symbol) ? { reason: `You have a pretend short of ${symbol}.`, lines: ['Buy it back before you buy any to hold.'], wait: true } : null;
 }
 
 /** What the reader's practice account has for this share, or why it cannot be told. */
 export async function readRoom(symbol: string): Promise<PracticeRoom | NoRoom> {
   const account = await getPaperAccountSummaryAuthAware();
-  if (!account) return { reason: 'Lyra could not read your practice account, so try again.' };
+  if (!account) return { reason: ACCOUNT_UNREAD };
   if (account.needsCurrency) return { reason: NO_CURRENCY, needsCurrency: true };
   return whyNoBuy(account, symbol) ?? (await practiceRoom(account, symbol)) ?? { reason: NO_RATE };
 }

@@ -225,8 +225,13 @@ export interface PaperAccountSummary {
   behindShorts?: number;
   /** Shorts that are over, newest first. */
   closedShorts?: ShortEnd[];
-  /** The practice cash, set only when a short whose price jumped took it below nought. Nothing new can be bought or shorted until they start again. */
+  /**
+   * The practice cash now, set only once a short whose price jumped has taken it below nought. Nothing new can be bought
+   * or shorted from then until they start again, even when selling a share has brought it back over.
+   */
   belowNought?: number;
+  /** Whether one did could not be told, so nothing new can be bought or shorted until it can. */
+  standingUnread?: true;
   /** The database can keep a short (migration 163). Without it none is offered. */
   shortsKept?: true;
   /** They have started again, so there is an account before this one. */

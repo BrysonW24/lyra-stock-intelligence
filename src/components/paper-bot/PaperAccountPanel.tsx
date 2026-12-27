@@ -20,6 +20,7 @@ import { MIN_SAMPLE_FOR_CONFIDENCE } from '@/lib/track-record';
 import { closedBeforeCurrencyCostWords } from '@/lib/trading/currency-cost-words';
 import { SPLITS_UNREAD_HELD, whyNoTotal } from '@/lib/trading/no-total-words';
 import { lostWords, type ShortLine } from '@/lib/trading/short-rules';
+import { belowWords, onlyTheCash } from '@/lib/trading/start-again-words';
 import { freeCash, type FinishedLine, type WaitingLine } from '@/lib/trading/waiting-orders';
 import { AccountLineCard, LineOutline } from './AccountLineCard';
 import { PaperAccountCharts } from './PaperAccountCharts';
@@ -88,6 +89,7 @@ export function PaperAccountPanel({ account, closing, loading, stale, onClosePos
   const splitsUnread = account?.positions.some(p => p.splitsUnread) || shorts.some(short => short.splitsUnread);
   // Below nought the cash is what the page is about, and nothing new can be opened until they start again.
   const below = account?.belowNought;
+  const stopWords = account && below !== undefined ? belowWords(onlyTheCash(account)) : null;
   const jumped = account?.closedShorts?.filter(short => short.jumped) ?? [];
   // Where the prices and the rate are from, and their day: on the page with the figures, not behind a press.
   const prices = account?.positions.some(p => !p.priceMissing) || shorts.some(short => !short.priceMissing) ? markSourceWords(account?.priceSessions ?? []) : null;
@@ -111,16 +113,17 @@ export function PaperAccountPanel({ account, closing, loading, stale, onClosePos
         it is pretend money. While the account is read there is no figure yet: three dots, never a dash that could
         read as a value. */}
     <div className="px-1">
-      <HeadlineFigure label={below === undefined ? 'Worth' : 'Practice cash'} value={left ? 'No total' : below === undefined ? worth : moneyNamed(below, account?.currency)} valueTone={below === undefined ? undefined : 'down'}
+      <HeadlineFigure label={below === undefined ? 'Worth' : 'Practice cash'} value={left ? 'No total' : below === undefined ? worth : moneyNamed(below, account?.currency)} valueTone={below === undefined || left || below >= 0 ? undefined : 'down'}
         note={!account ? loading ? 'Reading your practice account…' : 'Could not read the practice account. Retrying…'
           : left ? `Lyra ${whyNoTotal(account)} right now, so nothing is added up.` : splitsUnread ? SPLITS_UNREAD_HELD : missing ? 'A price is missing. That position is valued at entry.' : hasTrades ? undefined : 'Nothing bought yet'}
         tone={left ? 'flat' : gain < 0 ? 'down' : gain > 0 ? 'up' : 'flat'}
         change={account && hasTrades && !missing && !left ? `${signed(gain, 2)} (${signedPct((gain / account.startingEquity) * 100)}) since you started` : undefined} />
     </div>
-    {account && below !== undefined ? (
+    {account && below !== undefined && stopWords && !left ? (
       <section aria-label="Below nought" className="terminal-panel space-y-3 rounded-panel p-4">
         <BelowNought cash={below} started={account.startingEquity} currency={account.currency ?? 'USD'} />
-        <Says bold={account.positions.length || shorts.length ? 'You lost more than the cash you had.' : 'You lost more than you had.'} lines={['With real money you would owe this.']} />
+        {/* Nothing is owed any more once shares sold since have paid it. */}
+        <Says bold={stopWords.lost[0]} lines={below < 0 ? stopWords.lost.slice(1) : []} />
       </section>
     ) : null}
     {prices || account?.rates?.length ? <div data-practice-source className="px-[4px] text-xs text-ink-3">
@@ -141,8 +144,8 @@ export function PaperAccountPanel({ account, closing, loading, stale, onClosePos
       {finished.map(order => <PlainRow key={order.id} tall chevron lead={<TickerLogo symbol={order.symbol} size={20} />} name={order.symbol} second={finishedWords(order)} secondStrong={order.stays} onClick={() => onOpenOrder?.(order.id)} />)}
     </ListCard>}
     {account && (hasTrades || waiting.length > 0) && !left && barKnown && <WhereItSits free={freeCash(account)} shares={account.marketValue} waiting={account.setAside} behind={account.behindShorts} shorts={shorts.length} money={cash} />}
-    {below !== undefined ? <>
-      <Notice kind="caution" headline="No new practice trades" lines={['Start again first.', 'This loss stays on the page.']} />
+    {stopWords ? <>
+      <Notice kind="caution" headline={stopWords.stopped.title} lines={stopWords.stopped.lines} />
       <Action wide onClick={onStartAgain}>Start again with pretend money</Action>
       <ListCard title="What happened">
         {jumped.map(short => <PlainRow key={short.id} tall chevron lead={<TickerLogo symbol={short.symbol} size={20} />} name={short.symbol} second={`Short, ${dayAndMonth(short.on)}`} value={short.made === null ? 'Not known' : signedMoney(short.made, 2, account?.currency)} tone={(short.made ?? 0) < 0 ? 'down' : 'flat'} onClick={() => onOpenShort?.(short.id)} />)}

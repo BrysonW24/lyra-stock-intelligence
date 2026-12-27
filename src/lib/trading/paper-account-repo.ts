@@ -29,7 +29,8 @@ import { getPaperAccountSummary as getInMemorySummary, emptyPaperAccountSummary,
 import { buyBecame, exchangeDay, heldInLaterShares, soldBuyBecame, type SavedBuy, type SplitsOf } from './trade-splits';
 import { readTradeSplits } from './trade-splits-read';
 import { orderDays } from './order-rules';
-import { shortFigures, type ShortFigures, type ShortRow } from './short-figures';
+import { cashAfter, keptCash, shortFigures, type ShortFigures, type ShortRow } from './short-figures';
+import { standingOf, type Standing } from './start-again';
 import { isShort, readTrades } from './trade-sides';
 import { SELL_KINDS, setAsideFor, usesStop, type SellKind, type WaitingLine } from './waiting-orders';
 import type { OrderIntent } from './types';
@@ -211,6 +212,8 @@ export function rollupPersisted(input: {
   closedSplitsUnread?: string[];
   /** Its pretend shorts. What the ones that are over made is in `closedRealisedPnls`. */
   shorts?: ShortFigures;
+  /** Whether one of them took the practice cash below nought. */
+  standing?: Standing;
 }): PaperAccountSummary {
   const rates = input.rates ?? ratesFrom([], input.currency);
   const { shorts } = input;
@@ -260,10 +263,6 @@ export function rollupPersisted(input: {
   const analytics = computeTradeAnalytics(input.closedRealisedPnls ?? []);
   const equity = round2(input.startingCash + analytics.realisedPnl + unrealisedPnl);
   const staked = totalInvested + (shorts?.sold ?? 0);
-  // Only a short whose price jumped can take the cash below nought. A move in the exchange rate can look like it on an
-  // account that is all in shares, so without such a short it is never called that.
-  const cash = round2(equity - marketValue - (shorts?.made ?? 0));
-  const below = cash < 0 && notCounted.size === 0 && shorts?.ends.some((end) => end.jumped);
   return {
     positions: positions.sort((a, b) => b.marketValue - a.marketValue),
     totalInvested: round2(totalInvested),
@@ -292,7 +291,8 @@ export function rollupPersisted(input: {
     ...(input.closedSplitsUnread?.length ? { splitsUnread: [...input.closedSplitsUnread].sort() } : {}),
     ...(shorts?.lines.length ? { shorts: shorts.lines, behindShorts: shorts.behind } : {}),
     ...(shorts?.ends.length ? { closedShorts: shorts.ends } : {}),
-    ...(below ? { belowNought: cash } : {}),
+    ...(input.standing?.state === 'below' ? { belowNought: round2(equity - marketValue - (shorts?.made ?? 0)) } : {}),
+    ...(input.standing?.state === 'unread' ? { standingUnread: true as const } : {}),
   };
 }
 
@@ -508,7 +508,7 @@ async function refusedForCash(supabase: ServerClient, userId: string, account: P
   if (!summary) return 'not_saved';
   const room = await practiceRoom(summary, fill.symbol, orderId);
   if (!room) return 'no_rate';
-  const why = summary.belowNought !== undefined ? 'below_nought' : summary.shorts?.some((short) => short.symbol === fill.symbol) ? 'shorted' : isOverCash(room, fill) ? 'over_cash' : null;
+  const why = summary.belowNought !== undefined ? 'below_nought' : summary.standingUnread ? 'not_saved' : summary.shorts?.some((short) => short.symbol === fill.symbol) ? 'shorted' : isOverCash(room, fill) ? 'over_cash' : null;
   if (!why) return null;
   // Until migration 134 there is no order id to look for: that read fails, and the buy is refused.
   const { data: before } = await supabase.from('paper_trades').select('id').eq('user_id', userId).eq('source_order_id', orderId).limit(1);
@@ -897,7 +897,7 @@ export async function readPersistedSummary(
   if (posRes.error || !tradeRes || !waitingRows) return null;
   const posRows = posRes.data;
   const shortRows = tradeRes.rows.filter(isShort);
-  const tradeRows: ClosedRow[] = tradeRes.rows.filter((row) => !isShort(row));
+  const tradeRows = tradeRes.rows.filter((row) => !isShort(row));
   // Read newest first, drawn oldest first.
   const snapRows = [...((snapRes.data ?? []) as Array<{ equity: number; captured_at: string }>)].reverse();
 
@@ -940,6 +940,15 @@ export async function readPersistedSummary(
     return rate === null ? [] : [{ ...t, realised_pnl: Number(t.realised_pnl ?? 0) * rate }];
   });
 
+  const startingCash = Number(account.starting_cash) || DEFAULT_PAPER_STARTING_CASH;
+  const shorts = shortFigures(shortRows, { currency, rates, priceOf: (symbol) => markPrice(signalOf(symbol)), became: (row) => became(row, splitsOf) });
+  // Only a short whose price jumped can take the cash below nought. It goes by the cash as that one closed, so selling a
+  // share afterwards does not lift it.
+  const results = new Map(closed.map((row) => [row.id, row]));
+  const withResult = tradeRes.rows.map((row) => results.get(row.id) ?? row);
+  const jumped = new Set(shorts.ends.filter((end) => end.jumped).map((end) => end.id));
+  const standing = standingOf(shortRows.filter((row) => jumped.has(row.id)).map((row) => ({ symbol: row.symbol, closedAt: row.exit_time!, cashAfter: keptCash(row) ?? cashAfter(row, withResult, startingCash, rates.perUnit) })));
+
   const summary = withPriceSessions(rollupPersisted({
     positions,
     feesBySymbol,
@@ -947,11 +956,12 @@ export async function readPersistedSummary(
     priceOf: (symbol) => (heldSplitsUnread.has(symbol) ? 0 : markPrice(signalOf(symbol))),
     heldSplitsUnread,
     closedSplitsUnread,
-    startingCash: Number(account.starting_cash) || DEFAULT_PAPER_STARTING_CASH,
+    startingCash,
     equityCurve: snapRows.map((s) => Number(s.equity)),
     equityTo: snapRows.at(-1)?.captured_at,
     fillCount: tradeRows.length + shortRows.length,
-    shorts: shortFigures(shortRows, { currency, rates, priceOf: (symbol) => markPrice(signalOf(symbol)), became: (row) => became(row, splitsOf) }),
+    shorts,
+    standing,
     closedRealisedPnls: closedRoundTrips(inOwnCurrency),
     openRows: openRows.map((row) => ({ ...row, quantity: Number(row.quantity) * (became(row, splitsOf) ?? 1) })),
     closedBeforeCurrencyCost: new Set(inOwnCurrency.filter((t) => !isShort(t) && beforeCurrencyCost(t.symbol, [t], currency)).map((t) => `${t.symbol}|${t.exit_time}`)).size,

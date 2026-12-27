@@ -16,11 +16,10 @@ import { checkPracticeShort, NO_CURRENCY, NO_RATE, runClose, simulatePaperFill, 
 import { currencyCostOn, paperRates, practiceRoom, type PracticeRoom } from './paper-money';
 import { buildOrder, moveOf, type PaperTryNoOffer, type PaperTryOffer } from './paper-try';
 import { barsTo, NO_ACCOUNTS, NOT_PLACED, settlePracticeOrders, UNREAD, type OrderBar, type Placed } from './practice-orders';
-import { cashAfter, CLOSED_ITSELF, type CashRow } from './short-figures';
-import { closeShort, lossOf, readShort, workOut, type SavedShort } from './short-repo';
+import { CLOSED_ITSELF } from './short-figures';
+import { cashOnceClosed, closeShort, lossOf, readShort, workOut, type SavedShort } from './short-repo';
 import { broughtIn, buyBackAt, closesAt, LEAST_SHORT_PRICE, lostOnShorts, setAsideForShort, shortAt, type LastAccount } from './short-rules';
 import { siteHasAccounts } from './site-accounts';
-import { readTrades } from './trade-sides';
 import { exchangeDay, plusDays, sharesBecame } from './trade-splits';
 
 const round2 = (amount: number) => Math.round(amount * 100) / 100;
@@ -69,6 +68,8 @@ async function check(symbol: string, now: Date): Promise<Checked | PaperTryNoOff
   if (stopped) return { ok: false, ...stopped };
   // One share is held or shorted, never both: each would hide what the other made.
   if (summary.positions.some((position) => position.symbol === name)) return { ok: false, reason: `Your practice account holds ${name} shares.`, lines: ['Close those before you short it.'], wait: true };
+  // A buy that waits would be refused on the day its price came, with its cash still kept back.
+  if (summary.waiting?.some((order) => order.symbol === name && !order.sells)) return { ok: false, reason: `You have a pretend order waiting to buy ${name}.`, lines: ['Cancel that order before you short the share.'], wait: true };
   if (price < LEAST_SHORT_PRICE) return { ok: false, reason: `${name} is under ${currency === 'AUD' ? 'A' : 'US'}$${LEAST_SHORT_PRICE} a share.`, lines: ['Lyra has no pretend shorts of a share that low.'], wait: true };
   const room = await practiceRoom(summary, name);
   if (!room) return { ok: false, reason: NO_RATE };
@@ -161,19 +162,15 @@ export interface PracticeShortView {
 export type ShortRead = { ok: true; short: PracticeShortView } | { ok: false; reason: string; lines?: string[]; gone?: true; checkAgain?: true };
 
 const SHORT_UNREAD: ShortRead = { ok: false, reason: 'Lyra could not read this short just now, so try again.' };
-const CASH_COLUMNS = 'id, symbol, quantity, entry_price, entry_time, exit_time, fees, realised_pnl';
 
 /** The practice cash this short took below nought. Null when it did not, or when that is not known. */
-async function belowNought({ supabase, userId }: PaperWriter, row: SavedShort, lost: number) {
-  const { data } = await supabase.from('paper_accounts').select('starting_cash, currency').eq('id', row.paper_account_id).eq('user_id', userId).maybeSingle();
-  const account = data as Pick<PaperAccount, 'starting_cash' | 'currency'> | null;
-  const trades = account && await readTrades<CashRow>((columns) => supabase.from('paper_trades').select(columns).eq('paper_account_id', row.paper_account_id), CASH_COLUMNS);
-  if (!account || !trades) return null;
+async function belowNought(writer: PaperWriter, row: SavedShort, lost: number) {
+  const account = await accountOf(writer, row.paper_account_id);
+  const now = account && await cashOnceClosed(writer, account, row);
+  if (!account || now === null || now >= 0) return null;
   const currency = account.currency.toUpperCase();
-  const { perUnit } = await paperRates(trades.rows.map((one) => one.symbol), currency);
-  const [now, rate] = [cashAfter(row, trades.rows, Number(account.starting_cash), perUnit), perUnit(row.symbol)];
-  if (now === null || rate === null || now >= 0) return null;
-  return { had: round2(now + lost * rate), lost: round2(lost * rate), now, currency };
+  const rate = (await paperRates([row.symbol], currency)).perUnit(row.symbol);
+  return rate === null ? null : { had: round2(now + lost * rate), lost: round2(lost * rate), now, currency };
 }
 
 async function viewOf(writer: PaperWriter, row: SavedShort, account: Pick<PaperAccount, 'currency'>, now: Date): Promise<PracticeShortView> {
@@ -272,7 +269,8 @@ export interface StartAgainOffer {
   last: Omit<LastAccount, 'endedOn' | 'shortId'>;
 }
 
-export type StartedAgain = { ok: true } | { ok: false; reason: string; lines?: string[] };
+/** `changed`: something may have been closed before it stopped, so what the page listed as open may not be. */
+export type StartedAgain = { ok: true } | { ok: false; reason: string; lines?: string[]; changed?: true };
 
 const NOT_STARTED = 'Lyra could not start again just now.';
 const NOTHING_CHANGED = ['Nothing was changed.'];
@@ -292,7 +290,7 @@ async function ending(now: Date): Promise<Ending | null | 'open'> {
   const writer = await resolveWriter();
   if (!writer || writer === 'not_saved' || !(await settlePracticeOrders(now))) return null;
   const [{ data: account }, summary] = [await readAccount(writer.supabase, writer.userId), await getPaperAccountSummaryAuthAware()];
-  if (!account || !summary) return null;
+  if (!account || !summary || summary.standingUnread) return null;
   if (summary.belowNought === undefined) return 'open';
   const { positions, shorts = [], currency = '' } = summary;
   if (summary.notCounted || [...positions, ...shorts].some((one) => one.priceMissing)) return null;
@@ -348,7 +346,7 @@ export async function startAgain(input: { account: string; owner: string | null;
   const starts = end && await startingMoney(current.supabase, current.userId);
   if (!end || !starts || starts === 'no_currency') return { ok: false, reason: NOT_STARTED, lines: NOTHING_CHANGED };
   const { writer: { supabase, userId }, account, summary, shorts } = end;
-  const stopped = { ok: false as const, reason: NOT_STARTED, lines: ['Some of what was open may be closed.', 'Your practice account shows what is left.'] };
+  const stopped = { ok: false as const, changed: true as const, reason: NOT_STARTED, lines: ['Some of what was open may be closed.', 'Your practice account shows what is left.'] };
 
   if (summary.waiting?.length) {
     const { error: kept } = await supabase.from('paper_orders').update({ status: 'cancelled', updated_at: now.toISOString() }).eq('paper_account_id', account.id).eq('status', 'open').is('filled_at', null);
@@ -369,6 +367,7 @@ export async function startAgain(input: { account: string; owner: string | null;
   const after = await getPaperAccountSummaryAuthAware();
   if (!after || after.positions.length || after.shorts?.length) return stopped;
   // What it ended at is kept with it: a later exchange rate would tell it differently.
-  await supabase.from('paper_accounts').update({ current_cash: after.equity, updated_at: now.toISOString() }).eq('id', account.id).eq('user_id', userId);
+  const { error: worthNotKept } = await supabase.from('paper_accounts').update({ current_cash: after.equity, updated_at: now.toISOString() }).eq('id', account.id).eq('user_id', userId);
+  if (worthNotKept) return stopped;
   return (await openNextAccount(supabase, userId, account, starts)) ? { ok: true } : stopped;
 }

@@ -6,7 +6,8 @@ import { exchangeOf } from '@/lib/market-calendar';
 import { readDayBars, type DayBar } from '@/lib/market/day-bars';
 import { closingOf } from './order-rules';
 import { BUY_COLUMNS, snapshotEquity, type PaperAccount, type PaperWriter } from './paper-account-repo';
-import { BOUGHT_BACK, CLOSED_ITSELF, saleOf, type ShortRow } from './short-figures';
+import { paperRates } from './paper-money';
+import { BOUGHT_BACK, cashAfter, CLOSED_ITSELF, keptCash, saleOf, type CashRow, type ShortRow } from './short-figures';
 import { inLaterShares, lostAt, setAsideForShort, workOutShort, type ShortAnswer, type ShortClosing, type ShortSale } from './short-rules';
 import { isShort, readTrades } from './trade-sides';
 import { buyBecame, buyDay, exchangeDay, plusDays, sharesBecame, type SplitsOf } from './trade-splits';
@@ -89,6 +90,16 @@ export const lossOf = (sale: ShortSale, each: number) => {
   return { lost, jumped: lost - setAsideForShort(sale) >= 0.005 };
 };
 
+/** The practice cash once this short had closed: as kept with it, or worked out from the account's trades. Null when it is not known. */
+export async function cashOnceClosed({ supabase }: PaperWriter, account: Pick<PaperAccount, 'id' | 'starting_cash' | 'currency'>, row: SavedShort): Promise<number | null> {
+  const kept = keptCash(row);
+  if (kept !== null) return kept;
+  const trades = await readTrades<CashRow>((columns) => supabase.from('paper_trades').select(columns).eq('paper_account_id', account.id), 'id, symbol, quantity, entry_price, entry_time, exit_time, fees, realised_pnl');
+  if (!trades) return null;
+  const { perUnit } = await paperRates(trades.rows.map((one) => one.symbol), account.currency.toUpperCase());
+  return cashAfter(row, trades.rows.map((one) => (one.id === row.id ? row : one)), Number(account.starting_cash), perUnit);
+}
+
 /**
  * Close one. `closing` is the day it closed itself, and without it the person bought it back now at `each`. It is written
  * only while the row is still open, so two visits at once close it once. False: it was not saved, so it is still open.
@@ -99,11 +110,17 @@ export async function closeShort(writer: PaperWriter, account: PaperAccount, row
   // The price is kept in the shares of its own day, which later splits are then counted from.
   const since = 'closing' in how ? sharesBecame(row.symbol, how.closing.on, exchangeDay(now, exchangeOf(row.symbol)), worked.splitsOf) : 1;
   if (since === null) return false;
-  const { data, error } = await supabase.from('paper_trades').update({
+  const { lost, jumped } = lossOf(worked.sale, each);
+  const over = {
     exit_time: 'closing' in how ? closingOf(how.closing.on, row.symbol) : now.toISOString(),
     exit_price: since === 1 ? each : Number((each * since).toFixed(4)),
-    realised_pnl: -lostAt(worked.sale, each),
+    realised_pnl: -lost,
     exit_reason: 'closing' in how ? CLOSED_ITSELF : BOUGHT_BACK,
+  };
+  // Only a jump can take the cash below nought. What was left is kept at today's exchange rate, so a later one never changes the answer.
+  const left = jumped ? await cashOnceClosed(writer, account, { ...row, ...over }).catch(() => null) : null;
+  const { data, error } = await supabase.from('paper_trades').update({
+    ...over, ...(left === null ? {} : { risk_snapshot: { ...(row.risk_snapshot as object | null), cash_after: left } }),
   }).eq('id', row.id).eq('user_id', userId).is('exit_time', null).select('id');
   if (error) return false;
   // Another visit closed it between the read and this, which is as good.

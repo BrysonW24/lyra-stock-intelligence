@@ -178,7 +178,7 @@ export interface Account {
   behindShorts?: number;
   /** Shorts that are over, newest first. */
   closedShorts?: ShortEnd[];
-  /** The practice cash, when a short that jumped took it below nought: nothing new can be opened until they start again. */
+  /** The practice cash now, once a short that jumped has taken it below nought: nothing new can be opened until they start again. Over nought when shares were sold since. */
   belowNought?: number;
   /** A pretend short can be kept, so the ticket offers one. */
   shortsKept?: boolean;
