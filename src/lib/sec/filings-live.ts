@@ -7,6 +7,9 @@
  * Same shape as the fundamentals read (./read.ts): each company's filing index is read at most every
  * twelve hours and kept in the shared cache, one view reads what it can inside its budget, and the page
  * finishes the rest after it has answered.
+ *
+ * That is while ENABLE_SAVED_FILING_LISTS is not 'true'. While it is, nothing in this file asks SEC: every read here
+ * answers from the lists the nightly jobs saved (./saved-filings.ts), by the same rules, or says that none is saved.
  */
 import { cacheGet, cacheSet } from '@/lib/cache';
 import { SCANNED_NAMES } from './names';
@@ -14,6 +17,7 @@ import { archiveUrl, secCikMap, secGetter, SecRefused, submissionsUrl, SPACING_M
 import { isAccession } from './filing-accession';
 import { reachedIndex, type IndexedFiling } from './filing-index';
 import { companyNumber, sameCompany } from './identity';
+import { savedFilingsOn, savedListOf, savedLists, type SavedList } from './saved-filings';
 
 const CACHE_KEY = 'sec:filings:v1';
 /** One company's indexed reports. A key of its own per company: three years of reports for every name is too much for one value. */
@@ -95,6 +99,8 @@ export interface LiveFilingsBoard {
   read: number;
   /** Companies not read yet in this pass: another pass reads them. */
   pending: number;
+  /** From the saved lists: how many companies have none. No view brings them in, so they are not `pending`. Left out when every one is saved. */
+  notSaved?: number;
   /** True when nothing could be read at all. */
   unavailable: boolean;
   /** When the company read longest ago was read: every row is at least this fresh. Older boards lack it. */
@@ -137,13 +143,32 @@ export function recentFilings(symbol: string, cik: number, submissions: Submissi
   return out.sort((a, b) => b.filed.localeCompare(a.filed));
 }
 
+/** A saved list as the rest of this file keeps one. */
+function companyOf(symbol: string, list: SavedList, nowMs: number): CompanyFilings {
+  const { readAt } = list;
+  if (list.state !== 'listed') return { readAt, filings: [], ...(list.state === 'unclear' ? { unclear: true as const } : { notListed: true as const }) };
+  return { readAt, filings: recentFilings(symbol, list.cik, list.recent, nowMs, readAt) };
+}
+
+/** Every scanned company with a saved list. Throws when the database does not answer. */
+async function savedCompanies(nowMs: number): Promise<Record<string, CompanyFilings>> {
+  const saved = await savedLists(SCANNED_NAMES.map(([symbol]) => symbol), nowMs);
+  return Object.fromEntries(Object.entries(saved).map(([symbol, list]) => [symbol, companyOf(symbol, list, nowMs)]));
+}
+
 /**
  * The report index kept for one scanned name, or null when its filing list has not been read since the
- * index began. It never asks SEC: the filings read above fills it, each company at most every twelve hours.
+ * index began. It never asks SEC: the filings read above fills it, each company at most every twelve hours,
+ * or it is worked out from the company's saved list.
  */
 export async function keptFilingIndex(symbol: string): Promise<CompanyFilingIndex | null> {
   const ticker = symbol.toUpperCase();
   if (!SCANNED_NAMES.some(([scanned]) => scanned === ticker)) return null;
+  if (savedFilingsOn()) {
+    const list = await savedListOf(ticker).catch(() => null);
+    // Worked out as of the day SEC was read: how far back the list goes is counted from then.
+    return list?.state === 'listed' ? { readAt: list.readAt, cik: list.cik, ...reachedIndex(list.reports, Date.parse(list.readAt)) } : null;
+  }
   return (await cacheGet<CompanyFilingIndex>(INDEX_KEY(ticker))) ?? null;
 }
 
@@ -159,7 +184,7 @@ export interface KeptFilings {
 
 /** What is kept for the scanned names, asking SEC nothing. Null when nothing has been read: that is not "no filings". */
 export async function keptRecentFilings(nowMs: number = Date.now()): Promise<KeptFilings | null> {
-  const kept = await cacheGet<Record<string, CompanyFilings>>(CACHE_KEY);
+  const kept = savedFilingsOn() ? await savedCompanies(nowMs) : await cacheGet<Record<string, CompanyFilings>>(CACHE_KEY);
   const companies = SCANNED_NAMES.flatMap(([symbol]) => { const company = kept?.[symbol]; return company && !company.unclear ? [company] : []; });
   if (!companies.length) return null;
   const start = windowStart(nowMs);
@@ -181,10 +206,20 @@ export interface FilingsReadOptions {
 let inFlight: Promise<LiveFilingsBoard> | null = null;
 
 export function readSecFilings(options: FilingsReadOptions = {}): Promise<LiveFilingsBoard> {
+  if (savedFilingsOn()) return savedBoard(options.nowMs ?? Date.now());
   inFlight ??= pass(options).finally(() => {
     inFlight = null;
   });
   return inFlight;
+}
+
+async function savedBoard(nowMs: number): Promise<LiveFilingsBoard> {
+  try {
+    const board = boardOf(await savedCompanies(nowMs), nowMs);
+    return { ...board, pending: 0, unavailable: false, ...(board.pending ? { notSaved: board.pending } : {}) };
+  } catch {
+    return { rows: [], total: 0, read: 0, pending: 0, unavailable: true };
+  }
 }
 
 async function pass({ budgetMs = 6_000, nowMs = Date.now(), fetchImpl = fetch, spacingMs = SPACING_MS }: FilingsReadOptions): Promise<LiveFilingsBoard> {
@@ -239,7 +274,11 @@ async function pass({ budgetMs = 6_000, nowMs = Date.now(), fetchImpl = fetch, s
       await cacheSet(CACHE_KEY, kept, KEEP_SECONDS);
     }
   }
+  return boardOf(kept, nowMs);
+}
 
+/** The newest filings of every company held, and how much of the list of companies that is. */
+function boardOf(kept: Record<string, CompanyFilings>, nowMs: number): LiveFilingsBoard {
   const names = new Map(SCANNED_NAMES.map(([symbol, name]) => [symbol, name]));
   const read = SCANNED_NAMES.filter(([symbol]) => kept[symbol]).length;
   // The window is applied again as the page is read, not only when each company was last read (up to
@@ -264,7 +303,8 @@ async function pass({ budgetMs = 6_000, nowMs = Date.now(), fetchImpl = fetch, s
 export async function keptFilingsOf(symbol: string, nowMs: number = Date.now()): Promise<{ readAt: string; filings: Omit<LiveFiling, 'name'>[] } | null> {
   const ticker = symbol.toUpperCase();
   if (!SCANNED_NAMES.some(([scanned]) => scanned === ticker)) return null;
-  const company = (await cacheGet<Record<string, CompanyFilings>>(CACHE_KEY))?.[ticker];
+  const saved = savedFilingsOn() ? await savedListOf(ticker, nowMs) : null;
+  const company = savedFilingsOn() ? saved && companyOf(ticker, saved, nowMs) : (await cacheGet<Record<string, CompanyFilings>>(CACHE_KEY))?.[ticker];
   if (!company || company.unclear || company.notListed) return null;
   const start = windowStart(nowMs);
   return { readAt: company.readAt, filings: company.filings.filter((filing) => filing.filed > start) };

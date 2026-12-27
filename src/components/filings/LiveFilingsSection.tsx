@@ -75,6 +75,16 @@ export function LiveFilingsSection({
     );
   }
 
+  // No list has been saved at all, which is not the same as nothing filed.
+  if (board.read === 0 && board.notSaved) {
+    return (
+      <section className="space-y-[12px]" aria-label="Recent filings · SEC EDGAR">
+        <Notice headline="Lyra has not saved these filings yet." lines={['It saves them from the SEC each night, so look again tomorrow.']} />
+        <SourceLine words="Filings: SEC EDGAR, none saved yet" />
+      </section>
+    );
+  }
+
   return (
     <section className="space-y-[12px]" aria-label="Recent filings · SEC EDGAR">
       <div role="status" className="terminal-panel rounded-panel p-[16px]">
@@ -124,6 +134,9 @@ export function LiveFilingsSection({
       {visible.length > shown ? <Action quiet wide onClick={() => setShown((n) => n + STEP)}>Show older</Action> : null}
       {board.unclear?.length ? (
         <p className="px-1 text-xs leading-relaxed text-ink-3">The SEC lists each of these for two companies, or answered with another company&apos;s list, so Lyra shows no filings for them: {board.unclear.join(', ')}.</p>
+      ) : null}
+      {board.notSaved ? (
+        <p className="px-1 text-xs leading-relaxed text-ink-3">Lyra has no saved list for {board.notSaved} more {board.notSaved === 1 ? 'company' : 'companies'} it scans, so anything {board.notSaved === 1 ? 'it' : 'they'} filed is missing here.</p>
       ) : null}
       <SourceLine words={read ? `Filings: SEC EDGAR, read ${read}` : 'Filings: SEC EDGAR'} />
       {board.pending > 0 ? (

@@ -8,6 +8,7 @@ import { keptRead } from '@/lib/reads/kept-read';
 import { SCANNED_NAMES } from '@/lib/sec/names';
 import { keptFilingIndex, keptFilingsOf, type CompanyFilingIndex } from '@/lib/sec/filings-live';
 import { keptQuarters, quartersAreDue, readQuarters, type CompanyQuarters } from '@/lib/sec/read';
+import { savedAccountsOn } from '@/lib/sec/saved-accounts';
 import { shownContracts } from '@/lib/small-contracts';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 
@@ -29,6 +30,8 @@ export interface EventsRead {
   filings?: 'read' | 'unread';
   /** The results were asked for again and did not come back, so the rows here are the last ones kept. */
   resultsOld?: boolean;
+  /** The results come from the accounts saved each morning: `read`, or none are saved for this company. Missing while SEC is asked for them. */
+  resultsSaved?: 'read' | 'none';
 }
 
 const newestFirst = (items: NewItem[]) => items.sort((a, b) => b.day.localeCompare(a.day));
@@ -97,7 +100,9 @@ export async function eventsFor(db: Db | null, symbol: string, now = new Date(),
     const read = db ? await last.ask(async () => ({ rows: await rowsOf(query), day: today }), { now: now.getTime(), key: `${kind}:${name}` }) : null;
     return { kind, rows: read && read.status !== 'failed' ? read.value.rows : null, oldDay: read?.status === 'old' ? read.value.day : null };
   };
-  const [insider, contracts, quarters, index, filed] = await Promise.all([
+  // Results are read for scanned names only. Nothing kept for one is a gap: not read yet, or the store did not answer.
+  const scanned = SCANNED_NAMES.some(([symbol]) => symbol === name);
+  const [insider, contracts, { quarters, answered, notSaved }, index, filed] = await Promise.all([
     ask('insider purchases', () => table('insider_buys')
       .select('symbol, role, traded_on, filed_on, shares, value_usd, planned, source_url, read_at')
       .eq('symbol', name).eq('planned', false).order('filed_on', { ascending: false }).limit(MOST_OF_A_KIND)),
@@ -105,13 +110,11 @@ export async function eventsFor(db: Db | null, symbol: string, now = new Date(),
       .select('kind, agency, recipient, tickers, amount_usd, award_date, summary, source_url, read_at')
       // A contract can be stored with no day, and those come first in this order: they would use up the limit.
       .overlaps('tickers', [name]).not('award_date', 'is', null).order('award_date', { ascending: false }).limit(MOST_OF_A_KIND)),
-    keptQuarters(name).catch(() => null),
+    // Saved accounts answer in one of three ways, and SEC is not asked either way.
+    savedAccountsOn() ? readQuarters(name) : keptQuarters(name).catch(() => null).then((quarters) => ({ quarters, answered: quarters !== null || !scanned, notSaved: undefined })),
     keptFilingIndex(name).catch(() => null),
     (async () => keptFilingsOf(name, now.getTime()))().catch(() => null),
   ]);
-  // Results are read for scanned names only. Nothing kept for one is a gap: not read yet, or the store did not answer.
-  const scanned = SCANNED_NAMES.some(([symbol]) => symbol === name);
-  const noResults = !quarters && scanned;
   const wanted = new Set([name]);
   const [buys, awards] = [insider.rows, contracts.rows];
   const old = [insider, contracts].flatMap(({ kind, oldDay }) => (oldDay ? [{ kind, day: oldDay }] : []));
@@ -120,17 +123,18 @@ export async function eventsFor(db: Db | null, symbol: string, now = new Date(),
   return {
     // A steady sort: two items of one day keep the order the reads gave them.
     items: newestFirst([...whatIsNew(withoutCopies(reasons) as NewReason[], null, filedItems(filed)), ...resultRows(quarters, index)]),
-    failed: [...(buys ? [] : ['insider purchases']), ...(awards ? [] : ['contracts']), ...(noResults ? ['results'] : [])],
+    failed: [...(buys ? [] : ['insider purchases']), ...(awards ? [] : ['contracts']), ...(answered ? [] : ['results'])],
     ...(old.length ? { old } : {}),
     cut: [buys, awards].some((rows) => (rows?.length ?? 0) >= MOST_OF_A_KIND),
     ...(quarters ? { resultsReadAt: quarters.readAt } : {}),
+    ...(savedAccountsOn() && (quarters || notSaved) ? { resultsSaved: quarters ? 'read' as const : 'none' as const } : {}),
     ...(scanned ? { filings: filed ? 'read' as const : 'unread' as const } : {}),
   };
 }
 
-/** True when the company's results are missing or a day old, so they are worth asking for. */
+/** True when the company's results are missing or a day old, so they are worth asking for. Never with saved accounts: there is nobody to ask. */
 export const resultsAreDue = (events: EventsRead): boolean =>
-  events.failed.includes('results') || (events.resultsReadAt !== undefined && quartersAreDue({ readAt: events.resultsReadAt }));
+  !savedAccountsOn() && (events.failed.includes('results') || (events.resultsReadAt !== undefined && quartersAreDue({ readAt: events.resultsReadAt })));
 
 /**
  * The same list once its results have been asked for. The other rows stay as they were read. When the results do not come

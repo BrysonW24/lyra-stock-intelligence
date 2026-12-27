@@ -11,6 +11,10 @@ so reading one twice writes the same row. After a stop longer than that, the fil
 days back and a few minutes a night until they are done (missed_after_a_stop). The person is kept as SEC's number, not by name: it is only needed to tell two
 buyers from one buying twice.
 
+While ENABLE_SAVED_FILING_LISTS is 'true' it also saves each company's filing list for the pages, from the same reads
+(workers/filing_summaries/saved_lists.py). While ENABLE_SAVED_INSIDER_TRADES is 'true' it saves the purchases and sales the
+stock page shows, from the same documents (./saved_trades.py).
+
 Run: python -m workers.insider_buys.main
 First fill: INSIDER_BUYS_LOOKBACK_DAYS=365
 """
@@ -28,6 +32,8 @@ from typing import Any, Callable
 from workers.emerging_winner.form4_source import FORM4_DOC_URL
 from workers.emerging_winner.submissions_source import compact_submissions, fetch_submissions
 from workers.emerging_winner.universe_source import DEFAULT_UA, cik_by_symbol
+from workers.filing_summaries import saved_lists
+from workers.insider_buys import saved_trades
 from workers.stock_scanner.config import load_settings
 from workers.stock_scanner.log_safety import describe_error
 from workers.stock_scanner.logger import get_logger
@@ -67,10 +73,6 @@ def _number(node: ET.Element | None) -> float | None:
         return None
 
 
-def _true(text: str | None) -> bool:
-    return (text or "").strip().lower() in ("1", "true")
-
-
 def parse_purchase(text: str) -> dict[str, Any] | None:
     """One Form 4 -> its open-market purchases added together, or None when it holds none or cannot be read."""
     try:
@@ -96,20 +98,13 @@ def parse_purchase(text: str) -> dict[str, Any] | None:
         return None
     # A joint filing names a person and their funds: the first owner stands for the one decision to buy.
     owner = (root.findtext("reportingOwner/reportingOwnerId/rptOwnerCik") or "").strip()
-    relation = root.find("reportingOwner/reportingOwnerRelationship")
-    role = "other"
-    if relation is not None:
-        for field, name in (("isOfficer", "officer"), ("isDirector", "director"), ("isTenPercentOwner", "large owner")):
-            if _true(relation.findtext(field)):
-                role = name
-                break
     return {
         "owner_cik": int(owner) if owner.isdigit() else None,
-        "role": role,
+        "role": saved_trades.role_in(root),
         "traded_on": max(days) if days else None,
         "shares": round(shares, 4),
         "value_usd": round(value),
-        "planned": _true(root.findtext("aff10b5One")),
+        "planned": saved_trades.planned_in(root),
     }
 
 
@@ -188,10 +183,12 @@ def read_missed(
     fetch: Callable[[str], str | None],
     pause: Callable[[], None],
     clock: Callable[[], float] = time.monotonic,
+    heard: Callable[[str], None] = lambda _symbol: None,
 ) -> tuple[dict[str, Any] | None, int]:
     """(what is still owed, purchases found). Only adds rows: a purchase already saved is left as it is. A company with a
     failed read stays owed, and three such companies in a row end it for the night: SEC is refusing. The companies not
-    reached go first the next night and the failed ones last, so three that always fail cannot hold up the others."""
+    reached go first the next night and the failed ones last, so three that always fail cannot hold up the others. `heard`
+    is told of each company once its purchases are saved."""
     stop_at = clock() + MISSED_SECONDS
     unreached: list[str] = []
     unread: list[str] = []
@@ -204,6 +201,7 @@ def read_missed(
         if rows:
             client.table("insider_buys").upsert(rows, on_conflict="accession", ignore_duplicates=True).execute()
             found += len(rows)
+        heard(symbol)
         refused = refused + 1 if failed else 0
         if failed:
             unread.append(symbol)
@@ -227,38 +225,71 @@ def main() -> None:
             print("::notice::insider_buys does not exist yet (migration 125 not applied), so nothing was recorded.")
             return
         raise
-    today = datetime.now(timezone.utc).date()
+    now = datetime.now(timezone.utc)
+    today = now.date()
     since = (today - timedelta(days=lookback_days())).isoformat()
+    lists = saved_lists.SavedLists(repo.client) if saved_lists.switched_on() else None
+    trades = saved_trades.SavedTrades(repo.client) if saved_trades.switched_on() else None
+    savers = [saver for saver in (lists, trades) if saver]
     run_id = repo.create_run("insider_buys", "1d")
     try:
         last = last_good_run(repo.client)
-        ciks = cik_by_symbol()
-        names = [ticker.symbol for ticker in repo.load_active_tickers() if ciks.get(ticker.symbol)]
+        ciks = cik_by_symbol(heard=lambda listing: [saver.companies(listing) for saver in savers]) if savers else cik_by_symbol()
+        symbols = [ticker.symbol for ticker in repo.load_active_tickers()]
+        names = [symbol for symbol in symbols if ciks.get(symbol)]
         if not names:
             raise RuntimeError("SEC gave no company numbers")
+        if trades:
+            trades.begin(symbols, now)
         rows: list[dict[str, Any]] = []
         failed = 0
 
         def pause() -> None:
             time.sleep(SPACING_SECONDS)
 
+        # SEC's last answer about a company, one at a time: each is about a megabyte.
+        answer: Any = None
+
+        def ask(cik: int) -> dict[str, Any] | None:
+            nonlocal answer
+            answer = fetch_submissions(cik)
+            return answer
+
+        def fetch(url: str) -> str | None:
+            text = fetch_text(url)
+            if trades:
+                trades.document(url, text)
+            return text
+
         for symbol in names:
-            found, unread = purchases_for(symbol, ciks[symbol], since, fetch_submissions, fetch_text, pause)
+            found, unread = purchases_for(symbol, ciks[symbol], since, ask, fetch, pause)
             rows += found
             failed += unread
+            for saver in savers:
+                saver.heard(symbol, answer, now)
         # One filing can reach two of our names only by mistake; the filing's own number keeps it to one row.
         unique = {row["accession"]: row for row in rows}
         if unique:
             repo.client.table("insider_buys").upsert(list(unique.values()), on_conflict="accession").execute()
         LOGGER.info("insider_buys: names=%s purchases=%s reads_failed=%s", len(names), len(unique), failed)
+        if lists:
+            print(lists.write())
         # A night when SEC refused most reads must not look like a night when nobody bought.
         status = "failed" if failed > len(names) / 2 else "success"
         payload: dict[str, Any] = {"names": len(names), "purchases": len(unique), "reads_failed": failed}
         missed = missed_after_a_stop(last, since, today, names) if status == "success" else None
         if missed:
-            owed, payload["missed_purchases"] = read_missed(repo.client, missed, ciks, fetch_submissions, fetch_text, pause)
+
+            def heard(symbol: str) -> None:
+                if trades and answer is not None:
+                    trades.heard(symbol, answer, now)
+
+            owed, payload["missed_purchases"] = read_missed(repo.client, missed, ciks, ask, fetch, pause, heard=heard)
             if owed:
                 payload["missed"] = owed
+        # Last, so the older forms a catch-up reads are saved with the week's.
+        if trades:
+            print(trades.write())
         repo.finish_run(run_id, status=status, payload=payload)
         if status == "failed":
             raise SystemExit(1)

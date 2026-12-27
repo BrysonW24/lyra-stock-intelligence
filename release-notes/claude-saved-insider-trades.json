@@ -1,0 +1,7 @@
+{
+  "title": "Insider trades, saved each morning",
+  "highlights": [
+    "Lyra can now save each company's insider purchases and sales from the SEC the morning after each US trading day, so the page opens without waiting for the SEC. This is off until it is switched on, and nothing on the pages changes before then."
+  ],
+  "bump": "patch"
+}

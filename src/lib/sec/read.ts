@@ -6,6 +6,9 @@
  * figures kept (in the shared cache). One view reads what it can inside its budget; the page finishes
  * the rest after it has answered. SEC asks for a declared User-Agent and at most ten requests a
  * second: requests start at least 150ms apart, and a refusal (403 or 429) ends the pass.
+ *
+ * That is while ENABLE_SAVED_ACCOUNTS is not 'true'. While it is, nothing in this file asks SEC: every read here answers
+ * from what the morning job on GitHub saved (./saved-accounts.ts), and a company it saved nothing for is 'not-saved'.
  */
 import { cacheGet, cacheGetOrThrow, cacheSet } from '@/lib/cache';
 import { env } from '@/lib/env';
@@ -13,11 +16,13 @@ import { secCikMap } from './client';
 import { companyNumber, sameCompany, secTicker, tickerNumbers, type ListedTicker } from './identity';
 import { keptFilingIndex } from './filings-live';
 import { SCANNED_NAMES } from './names';
-import { salesYears, type SalesYear } from './history';
-import { nineMonthReports, profitAShare, QUARTER_MAX_AGE_DAYS, quarterMoney, type Filing, type PerShare, type QuarterMoney } from './money';
-import { profitYears, type ProfitYear } from './profit-steps';
-import { newestPeriodEnd, quarterlyFigures, type Quarter } from './quarters';
+import { quarterFigures } from './account-figures';
+import type { SalesYear } from './history';
+import { QUARTER_MAX_AGE_DAYS, quarterMoney, type Filing, type PerShare, type QuarterMoney } from './money';
+import type { ProfitYear } from './profit-steps';
+import type { Quarter } from './quarters';
 import { MAX_AGE_DAYS, parseCompanyFacts, type AnnualFigures, type CompanyFacts } from './parse';
+import { savedAccountsOn, savedCompany, savedReadings } from './saved-accounts';
 
 const TICKERS_URL = 'https://www.sec.gov/files/company_tickers.json';
 const FACTS_URL = (cik: number) => `https://data.sec.gov/api/xbrl/companyfacts/CIK${String(cik).padStart(10, '0')}.json`;
@@ -88,19 +93,18 @@ export interface CompanyQuarters {
  * Another company's file keeps an empty list.
  */
 async function keepQuarters(symbol: string, cik: number, readAt: string, facts: CompanyFacts | null): Promise<CompanyQuarters> {
-  let quarters: Quarter[] = [];
+  let kept: CompanyQuarters = { readAt, cik, quarters: [], newestEnd: null, years: [], profit: [], perShare: null, nineMonths: {} };
   if (facts) {
     // SEC's acceptance times, where the filing index holds them, order two filings of one day.
     const index = await keptFilingIndex(symbol);
     const accepted = Object.fromEntries((index?.filings ?? []).flatMap((filing) => (filing.acceptedAt ? [[filing.accession, filing.acceptedAt]] : [])));
-    quarters = quarterlyFigures(facts, accepted);
+    kept = { readAt, cik, ...quarterFigures(facts, accepted) };
   }
-  const kept: CompanyQuarters = { readAt, cik, quarters, newestEnd: facts && newestPeriodEnd(facts), years: facts ? salesYears(facts) : [], profit: facts ? profitYears(facts) : [], perShare: facts && profitAShare(facts), nineMonths: facts ? nineMonthReports(facts, quarters) : {} };
   await keep(QUARTERS_KEY(symbol), kept, KEEP_SECONDS);
   return kept;
 }
 
-/** The quarters kept for one scanned name, or null when its company facts have not been read since they began. Never asks SEC. */
+/** The quarters kept for one scanned name, or null when its company facts have not been read since they began. Never asks SEC. From the saved accounts, any company they hold, and a database that does not answer is a throw. */
 export async function keptQuarters(symbol: string): Promise<CompanyQuarters | null> {
   return quartersOf(symbol, cacheGet);
 }
@@ -111,9 +115,20 @@ export async function keptQuartersOrThrow(symbol: string): Promise<CompanyQuarte
 }
 
 async function quartersOf(symbol: string, read: typeof cacheGet): Promise<CompanyQuarters | null> {
+  if (savedAccountsOn()) {
+    const quarters = (await savedCompanyOf(symbol))?.quarters ?? null;
+    // Kept as long as the shared store keeps them. A saved row has no end of its own, and past this a newer quarter may be out.
+    return quarters && Date.now() - Date.parse(quarters.readAt) < KEEP_SECONDS * 1_000 ? quarters : null;
+  }
   const ticker = symbol.toUpperCase();
   if (!SCANNED_NAMES.some(([scanned]) => scanned === ticker)) return null;
   return take<CompanyQuarters>(QUARTERS_KEY(ticker), read);
+}
+
+/** One company's saved accounts, for the symbol a reader writes. Null when none are saved; a throw when the database did not answer. */
+async function savedCompanyOf(symbol: string) {
+  const ticker = secTicker(symbol);
+  return ticker ? savedCompany(ticker) : null;
 }
 
 /** Asked for in the last hour, so a company SEC does not answer for is not asked about again on every view. */
@@ -130,9 +145,10 @@ export const quartersAreDue = (kept: Pick<CompanyQuarters, 'readAt'> | null, now
 /**
  * Reads one scanned company's accounts again when its quarters are due, for the results row on its own page. That page
  * only ever shows what is kept, so it calls this once it has answered. Without it the quarters are filled only when
- * someone opens Company figures or More about.
+ * someone opens Company figures or More about. With saved accounts there is nothing to ask.
  */
 export async function refreshQuarters(symbol: string, { nowMs = Date.now(), fetchImpl = fetch }: Pick<ReadOptions, 'nowMs' | 'fetchImpl'> = {}): Promise<void> {
+  if (savedAccountsOn()) return;
   const ticker = symbol.toUpperCase();
   if (!SCANNED_NAMES.some(([scanned]) => scanned === ticker) || !quartersAreDue(await keptQuarters(ticker), nowMs)) return;
   if (await take<string>(ASKED_KEY(ticker))) return;
@@ -154,8 +170,11 @@ export interface CompanyReading {
 
 export type FundamentalsRow =
   | { symbol: string; name: string; state: 'ok'; readAt: string; figures: AnnualFigures; cik?: number }
-  /** `unclear`: SEC's records do not point to one company for the ticker, so no figures are shown for it. */
-  | { symbol: string; name: string; state: 'none' | 'pending' | 'failed' | 'unclear' };
+  /**
+   * `unclear`: SEC's records do not point to one company for the ticker, so no figures are shown for it. Only with saved
+   * accounts: `not-saved`, the morning job has saved none for it, and `not-loaded`, the database did not answer.
+   */
+  | { symbol: string; name: string; state: 'none' | 'pending' | 'failed' | 'unclear' | 'not-saved' | 'not-loaded' };
 
 export interface FundamentalsBoard {
   rows: FundamentalsRow[];
@@ -178,11 +197,25 @@ class Refused extends Error {}
 let inFlight: Promise<FundamentalsBoard> | null = null;
 
 export function readSecFundamentals(options: ReadOptions = {}): Promise<FundamentalsBoard> {
+  if (savedAccountsOn()) return savedBoard();
   inFlight ??= pass(options).finally(() => {
     inFlight = null;
   });
   return inFlight;
 }
+
+/** The same board from the saved accounts. Nothing is ever pending: what is not saved is said to be. */
+async function savedBoard(): Promise<FundamentalsBoard> {
+  const saved = await savedReadings(SCANNED_NAMES.map(([symbol]) => symbol)).catch(() => null);
+  const rows = SCANNED_NAMES.map(([symbol, name]): FundamentalsRow => {
+    const reading = saved?.[symbol];
+    return reading ? rowFrom(symbol, name, reading) : { symbol, name, state: saved ? 'not-saved' : 'not-loaded' };
+  });
+  return { rows, pending: 0 };
+}
+
+const rowFrom = (symbol: string, name: string, { readAt, figures, cik, unclear }: CompanyReading): FundamentalsRow =>
+  figures ? { symbol, name, state: 'ok', readAt, figures, cik } : { symbol, name, state: unclear ? 'unclear' : 'none' };
 
 async function pass({ budgetMs = 8_000, nowMs = Date.now(), fetchImpl = fetch, spacingMs = SPACING_MS }: ReadOptions): Promise<FundamentalsBoard> {
   const kept = (await cacheGet<Readings>(CACHE_KEY)) ?? {};
@@ -298,8 +331,15 @@ async function companyRead(symbol: string, { nowMs = Date.now(), fetchImpl = fet
   // The row carries the symbol it was asked for (BRK.B); SEC is asked, and the reading kept, under SEC's spelling (BRK-B).
   const asked = symbol.trim().toUpperCase();
   const name = SCANNED_NAMES.find(([scanned]) => scanned === ticker)?.[1] ?? asked;
-  const rowOf = ({ readAt, figures, cik, unclear }: CompanyReading): FundamentalsRow =>
-    figures ? { symbol: asked, name, state: 'ok', readAt, figures, cik } : { symbol: asked, name, state: unclear ? 'unclear' : 'none' };
+  const rowOf = (reading: CompanyReading): FundamentalsRow => rowFrom(asked, name, reading);
+  if (savedAccountsOn()) {
+    try {
+      const saved = await savedCompany(ticker);
+      return saved ? { row: rowOf(saved.reading), kept: saved.quarters } : { row: { symbol: asked, name, state: 'not-saved' }, kept: null };
+    } catch {
+      return { row: { symbol: asked, name, state: 'not-loaded' }, kept: null, unanswered: true };
+    }
+  }
   const known = [await take<CompanyReading>(COMPANY_KEY(ticker)), (await cacheGet<Readings>(CACHE_KEY))?.[ticker]]
     .filter((reading): reading is CompanyReading => Boolean(reading))
     .sort((a, b) => b.readAt.localeCompare(a.readAt))[0];
@@ -353,9 +393,15 @@ async function companyRead(symbol: string, { nowMs = Date.now(), fetchImpl = fet
 
 /**
  * What is kept for these names, asking SEC nothing: a list of holdings is read on every view of Portfolio, and one
- * company's file is a few megabytes. Undefined for a name not read yet; null for one the SEC does not cover.
+ * company's file is a few megabytes. Undefined for a name not read yet; null for one the SEC does not cover. From the
+ * saved accounts, undefined is a name with none saved, and a database that does not answer is a throw.
  */
 export async function keptCompanies(symbols: ReadonlyArray<string>): Promise<Record<string, CompanyReading | null | undefined>> {
+  if (savedAccountsOn()) {
+    const tickers = symbols.map((symbol) => [symbol, secTicker(symbol)] as const);
+    const saved = await savedReadings(tickers.flatMap(([, ticker]) => ticker ?? []));
+    return Object.fromEntries(tickers.map(([symbol, ticker]) => [symbol, ticker ? saved[ticker] : null]));
+  }
   const board = (await cacheGet<Readings>(CACHE_KEY)) ?? {};
   const entries = await Promise.all(
     symbols.map(async (symbol) => {
@@ -373,8 +419,9 @@ export async function keptCompanies(symbols: ReadonlyArray<string>): Promise<Rec
 /** Companies one view of a list may read, one after another. The next view reads the next few. */
 const LIST_READS = 4;
 
-/** Reads the first few of these names that are not kept, or are a day old. For after a page has answered. A refusal ends it. */
+/** Reads the first few of these names that are not kept, or are a day old. For after a page has answered. A refusal ends it. With saved accounts there is nothing to ask. */
 export async function refreshCompanies(symbols: ReadonlyArray<string>, { nowMs = Date.now(), fetchImpl = fetch }: CompanyReadOptions = {}): Promise<void> {
+  if (savedAccountsOn()) return;
   const kept = await keptCompanies(symbols);
   let read = 0;
   for (const symbol of symbols) {
@@ -402,18 +449,21 @@ export type CompanyMoney =
       figures: AnnualFigures;
       /** Null when neither this company's quarters nor its years could be read this time: not read, which is not none. */
       money: { quarter: QuarterMoney | null; perShare: PerShare | null; years: SalesYear[]; profit?: ProfitYear[] } | null;
+      /** These are the accounts the morning job saved, so they are as old as `readAt` says. */
+      saved?: true;
     }
-  /** `elsewhere`: not listed in the US, so the SEC has no accounts for it and is not asked. */
-  | { state: 'none' | 'unclear' | 'failed' | 'elsewhere'; symbol: string };
+  /** `elsewhere`: not listed in the US, so the SEC has no accounts for it and is not asked. `not-saved` and `not-loaded` as in FundamentalsRow. */
+  | { state: 'none' | 'unclear' | 'failed' | 'elsewhere' | 'not-saved' | 'not-loaded'; symbol: string };
 
 /**
  * One company's quarters, for a page that is ready to wait for them: SEC is asked when none are kept or they are a day old.
  * `answered` is false when SEC did not answer, or refused a read a moment ago and is left alone: the quarters are then
- * the last ones kept, under their own day, or null.
+ * the last ones kept, under their own day, or null. With saved accounts they are the ones saved, `answered` is false when
+ * the database did not answer, and `notSaved` says that none are saved for the company.
  */
-export async function readQuarters(symbol: string, options: CompanyReadOptions = {}): Promise<{ quarters: CompanyQuarters | null; answered: boolean }> {
+export async function readQuarters(symbol: string, options: CompanyReadOptions = {}): Promise<{ quarters: CompanyQuarters | null; answered: boolean; notSaved?: true }> {
   const read = await companyRead(symbol, { ...options, money: true, heedRefusal: true });
-  return { quarters: read?.kept ?? null, answered: !read?.unanswered };
+  return { quarters: read?.kept ?? null, answered: !read?.unanswered, ...(read?.row.state === 'not-saved' ? { notSaved: true as const } : {}) };
 }
 
 /** How one company makes money: its newest quarter against a year earlier, profit a share, sales by year, and its yearly accounts. Nothing goes in the database. */
@@ -428,6 +478,7 @@ export async function readCompanyMoney(symbol: string, options: CompanyReadOptio
     money: kept?.years
       ? { quarter: quarterMoney(kept.quarters, kept.newestEnd, nowMs, kept.nineMonths), perShare: recent(kept.perShare ?? null, nowMs), years: kept.years, ...(kept.profit ? { profit: kept.profit } : {}) }
       : null,
+    ...(savedAccountsOn() ? { saved: true as const } : {}),
   };
 }
 

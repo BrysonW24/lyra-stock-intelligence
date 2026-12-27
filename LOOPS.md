@@ -814,12 +814,30 @@ Open half-loop: `fundamental_snapshots` / `valuation_metrics` have no live write
 /fundamentals does not use them: the web server reads each scanned name's latest annual figures from
 SEC EDGAR company facts (no key, no table), at most once a day per name, kept in the shared cache
 (`src/lib/sec/`). It is a read on demand, not a job: a view starts it and finishes it after
-answering.
+answering. ENABLE_SAVED_ACCOUNTS ends that, and it is set in two places, in this order. As a repository variable it has
+the nightly Company values step save what the pages show, from the file it already reads
+(`workers/company_value/accounts.py`), one row a company in `small_cap_source_events`. Set on the app too, once a
+night's rows are there, every page that shows accounts reads those rows (`src/lib/sec/saved-accounts.ts`), says when
+SEC was read or that nothing is saved for the company, and asks SEC for no accounts at all.
 A small company's page never asks SEC. `filing-summaries.yml` has a second step, off until the variable
 ENABLE_SMALL_FILINGS is 'true', that saves the last 30 days' filing list of every company with a page at
 /small-caps/<symbol> (`workers/filing_summaries/small_companies.py`), one row a company in `small_cap_source_events`,
 replaced in place. The page reads that row (`src/lib/sec/company-filings.ts`) and says when SEC was read, or that
 nothing is saved yet. A failed read saves nothing, so the last good list stays with its own day.
+The filing lists of the scanned companies (/filings, /updates/read, the stock page, Ask and the timed messages) are
+still read from SEC by the app, each at most every twelve hours (`src/lib/sec/filings-live.ts`), until
+ENABLE_SAVED_FILING_LISTS ends that. As a repository variable it has two jobs save the lists they already read, one row
+a company in `small_cap_source_events` (`workers/filing_summaries/saved_lists.py`): the filing summaries each evening in
+Sydney, and the insider purchases each morning after a US session. Set on the app too, once a run has saved them, every
+one of those reads the rows (`src/lib/sec/saved-filings.ts`), says when SEC was read or that no list is saved, and asks
+SEC for no filing list. A list no job has read for seven days counts as not saved.
+The insider trades on the stock page's More page (Form 4) are the last thing the app asks SEC for
+(`src/lib/sec/form4.ts`), until ENABLE_SAVED_INSIDER_TRADES ends that the same way: as a repository variable it has the
+insider purchases job save each company's purchases and sales from the documents it reads anyway, one row a company in
+`small_cap_source_events` (`workers/insider_buys/saved_trades.py`), and on the app it has the pages read them
+(`src/lib/sec/saved-trades.ts`). Each morning's forms join the ones saved before, so for the first weeks a page says how
+many of the last 90 days' forms were not read. `older-insider-forms.yml`, started by hand before the switch, reads those
+older forms once (`workers/insider_buys/older_forms.py`), so that it need not.
 
 ## 8. The AI copilot loop - grounded, budgeted, remembered
 
@@ -1139,6 +1157,7 @@ means no code reads it back. A pull request opened before this check is covered 
 | `nightly-maintenance.yml` | 2, 3, 5, 7, 10, 13 | also names a scanned stock with no price on its fifth trading day without one, and every fifth after, in the failure message (`price_watch.py`); reads only, changes nothing |
 | `daily-news.yml` | 5b | every day; free feeds and Finnhub's free tier only, no model call |
 | `outcome-backfill.yml` | 2 | hand-started; labels setups older than the nightly window, sends nothing |
+| `older-insider-forms.yml` | 7 | hand-started, once, before ENABLE_SAVED_INSIDER_TRADES is set; adds the last 90 days' insider forms to `small_cap_source_events`, one row a company, and leaves a row that is there as it is; sends nothing |
 | `outcome-day-fix.yml` | 2 | hand-started by the owner, one-off; reports, then corrects, saved results read a trading day late; shares' prices from stored ones, the index from the nightly job's one request; sends nothing |
 | `score-record.yml` | 2 | nightly 22:40 UTC; writes one line for the day ten days earlier, which no scan can still write to (count and hash of the score's calls) to the branch `score-record`, never to main, then recomputes the last 125 recorded days and pages the operator if a recorded band or score changed; a change within the ten days is not caught; reads only, a missed night is written as a gap |
 | `ai-briefing.yml` | 3c | runs only when src/lib/ai/ai-components.json sets evening_briefing to paid (its `switch` job logs why it skipped otherwise; `ai_switch.py`); the workflow is also disabled in GitHub today |
@@ -1251,7 +1270,7 @@ means no code reads it back. A pull request opened before this check is covered 
 | `company_facts` | 7 | `company-facts.yml` keeps at most four rows a company, replaced in place (insider trades as monthly totals by role, never a person); open half-loop: the stock page does not read it yet |
 | `reference_stocks` | 7 | weekly: `reference-stocks.yml` profiles a batch of Finnhub names (oldest first), rows are rewritten in place; read by `/api/reference/stocks` for the type-ahead (bundled seed until migration 089 is applied); logos and size sorting read it next |
 | `insider_buys` | 7 | nightly: `workers/insider_buys` keeps one row for each open-market purchase an insider of a scanned US company files with SEC, and after a stop reads the filings it missed, at most 90 days back; `workers/crossover` reads it back as its insider family; open half-loop: nothing yet tests whether clusters of buying helped |
-| `company_values` | 7 | nightly: `workers/company_value` reads each scanned US company's SEC company-facts file (one a second at most, longest waiting first) and keeps one row a company: its last year of profit and its share counts, each with its dates, or the reason there is none; a failed read keeps the last good row; `src/lib/sec/company-value.ts` puts today's price on it for the scan list; open half-loop: no screen draws it yet |
+| `company_values` | 7 | nightly: `workers/company_value` reads each scanned US company's SEC company-facts file (one a second at most, longest waiting first) and keeps one row a company: its last year of profit and its share counts, each with its dates, or the reason there is none; a failed read keeps the last good row; `src/lib/sec/company-value.ts` puts today's price on it for the scan list; open half-loop: no screen draws it yet. While ENABLE_SAVED_ACCOUNTS is 'true' the same read also fills `small_cap_source_events` (below) |
 | `daily_scores` | 1 | nightly, only while the variable ENABLE_DAILY_SCORES is 'true': `workers/daily_scores` scores each listed company outside the half-hourly scan once, after the close, and writes over its one row; read by Small companies and by the page of a stock outside the scan (`src/lib/daily-scores.ts`). Never in the market test, the alerts or the messages (migration 154, hand-applied) |
 | `crossover_signals` | 7 | nightly: `workers/crossover` finds names (and themes) that two or more independent families (awards, insider purchases, market moves, news; never Lyra's own scan) are unusually active on, each against the name's own history, and rewrites one row per crossover with its sources and links; open half-loop: no screen ranks by it yet and no back-test reads it against `signal_outcomes` |
 | `dividends` | 7 | nightly: `workers/dividends` reads each tracked name's dividend history (no key) into one row per ex-date with source name, URL and time read; open half-loop: no screen reads it yet (portfolio dividends panel is the intended reader) |
@@ -1303,7 +1322,7 @@ means no code reads it back. A pull request opened before this check is covered 
 | `sentiment_scores` | none | in the schema; no code reads or writes it |
 | `simulation_runs` | none | in the schema; no code reads or writes it |
 | `small_cap_research_scores` | none | in the schema; no code reads or writes it |
-| `small_cap_source_events` | 7 | nightly, only while the variable ENABLE_SMALL_FILINGS is 'true': `workers/filing_summaries/small_companies.py` saves each small company's SEC filing list of the last 30 days, one row a company, replaced in place; /small-caps/<symbol> reads it and says when SEC was read |
+| `small_cap_source_events` | 7 | nightly, only while the variable ENABLE_SMALL_FILINGS is 'true': `workers/filing_summaries/small_companies.py` saves each small company's SEC filing list of the last 30 days, one row a company, replaced in place; /small-caps/<symbol> reads it and says when SEC was read. The table holds large companies too: nightly, only while the variable ENABLE_SAVED_ACCOUNTS is 'true', `workers/company_value/accounts.py` saves each scanned company's accounts as the pages show them (`event_type` `company_accounts`, about 6 KB a row, about 99 rows, replaced in place); /fundamentals, the stock page, Portfolio and Ask read them while the app has the same switch on. And twice on most days, only while the variable ENABLE_SAVED_FILING_LISTS is 'true', `workers/filing_summaries/saved_lists.py` saves each scanned company's SEC filing list from the reads of `filing-summaries.yml` and `workers/insider_buys` (`event_type` `scanned_filing_list`, about 5 KB a row, about 63 rows, replaced in place); /filings, /updates/read, the stock page, Ask and the timed messages read them while the app has the same switch on. And each morning after a US session, only while the variable ENABLE_SAVED_INSIDER_TRADES is 'true', `workers/insider_buys/saved_trades.py` saves each scanned company's insider purchases and sales (`event_type` `insider_trades`, about 3 KB a row, about 99 rows, replaced in place); the More page, Ask and the practice trade's risk line read them while the app has the same switch on |
 | `source_chunks` | none | in the schema; no code reads or writes it |
 | `source_documents` | none | in the schema; no code reads or writes it |
 | `stock_universe_members` | none | in the schema; no code reads or writes it |

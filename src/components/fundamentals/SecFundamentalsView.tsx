@@ -126,7 +126,7 @@ export function SecFundamentalsView({ rows, industries = {} }: { rows: Fundament
     row.figures.revenue !== null && (best === null || row.figures.revenue > (best.figures.revenue ?? -Infinity)) ? row : best, null);
   const oldestRead = sorted.map((row) => row.readAt).sort()[0] ?? null;
   const oneReadDay = oldestRead !== null && sorted.every((row) => formatDay(row.readAt, zone) === formatDay(oldestRead, zone));
-  const [none, failed, pending, unclear] = [names(shown, 'none'), names(shown, 'failed'), names(shown, 'pending'), names(shown, 'unclear')];
+  const [none, failed, pending, unclear, notSaved] = [names(shown, 'none'), names(shown, 'failed'), names(shown, 'pending'), names(shown, 'unclear'), names(shown, 'not-saved')];
   const pick = (column: number) => setSort((current) => ({ column, down: current.column === column ? !current.down : true }));
 
   const metric = COLUMNS[sort.column]!;
@@ -215,14 +215,15 @@ export function SecFundamentalsView({ rows, industries = {} }: { rows: Fundament
         </>
       ) : null}
 
-      {/* A read that failed or has not happened is said on the page; the rest is one tap deeper. */}
-      {failed.length || pending.length ? (
+      {/* A read that failed or has not happened, or accounts not saved, is said on the page; the rest is one tap deeper. */}
+      {failed.length || pending.length || notSaved.length ? (
         <div className="space-y-1 px-1 text-xs leading-relaxed text-ink-3">
           {failed.length ? <p>Data unavailable - SEC did not answer for: {failed.join(', ')}.</p> : null}
           {pending.length ? <p>Not read yet: {pending.join(', ')}. Reload in a minute.</p> : null}
+          {notSaved.length ? <p>Not saved: Lyra has no accounts saved for {notSaved.join(', ')}.</p> : null}
         </div>
       ) : null}
-      {!sorted.length && !failed.length && !pending.length ? (
+      {!sorted.length && !failed.length && !pending.length && !notSaved.length ? (
         <p className="px-1 text-sub text-ink-2">SEC has no recent US-dollar annual figures for any of these names</p>
       ) : null}
 

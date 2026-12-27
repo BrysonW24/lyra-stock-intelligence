@@ -12,10 +12,14 @@ export type InsiderFilingsRead =
       origin?: 'scan' | 'sec';
       /** Filings in the 90-day window that were not read; left out for a scan stored before it kept the count. */
       notRead?: number;
+      /** SEC's filings as the morning job saved them, not read for this page. */
+      saved?: true;
     }
   | { status: 'not-us' }
   | { status: 'unclear' }
-  | { status: 'unavailable' };
+  | { status: 'not-saved' }
+  /** `saved`: it was Lyra's own saved read that did not load, and SEC was not asked. */
+  | { status: 'unavailable'; saved?: true };
 
 /** The latest stored scan for this symbol, when it kept the filing details. Older payloads lack them. */
 async function storedRead(symbol: string): Promise<InsiderFilingsRead | null> {
@@ -47,7 +51,8 @@ async function storedRead(symbol: string): Promise<InsiderFilingsRead | null> {
 /**
  * Insider Form 4 trades for a ticker page. The scan's stored read comes first; for any other US name the
  * page reads SEC EDGAR itself (row 634), so the trades are not locked inside the emerging-winners
- * scorecard. A name SEC does not cover says so instead of "unavailable".
+ * scorecard. A name SEC does not cover says so instead of "unavailable". While ENABLE_SAVED_INSIDER_TRADES is on,
+ * that read is the morning job's saved one and SEC is not asked.
  */
 export async function getInsiderFilings(symbol: string): Promise<InsiderFilingsRead> {
   const stored = await storedRead(symbol);
@@ -57,7 +62,7 @@ export async function getInsiderFilings(symbol: string): Promise<InsiderFilingsR
 
 function fromSec(sec: Form4Read): InsiderFilingsRead {
   if (sec.status !== 'available') return sec;
-  return { status: 'available', filings: sec.filings, predictedAt: sec.readAt, origin: 'sec', notRead: sec.notRead };
+  return { status: 'available', filings: sec.filings, predictedAt: sec.readAt, origin: 'sec', notRead: sec.notRead, ...(sec.saved ? { saved: true as const } : {}) };
 }
 
 /**

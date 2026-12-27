@@ -1,0 +1,8 @@
+{
+  "title": "Insider trades: small mends before they are switched on",
+  "highlights": [
+    "When Lyra's own saved insider trades do not load, the stock page now says so and no longer blames the SEC.",
+    "Saved insider trades now include the older forms read after a stop, and a very busy company keeps its newest forms. All of this matters only once saved insider trades are switched on."
+  ],
+  "bump": "patch"
+}

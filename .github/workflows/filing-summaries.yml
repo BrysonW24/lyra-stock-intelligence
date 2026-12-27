@@ -40,7 +40,11 @@ jobs:
 
       - uses: ./.github/actions/setup-worker
 
+      # While the repository variable ENABLE_SAVED_FILING_LISTS is 'true' it also saves each company's filing list for the
+      # pages, from the same reads (-> small_cap_source_events). The app has a switch of the same name, turned on second.
       - name: Summarise new filings
+        env:
+          ENABLE_SAVED_FILING_LISTS: ${{ vars.ENABLE_SAVED_FILING_LISTS }}
         run: python -m workers.filing_summaries.filing_summary
 
       # OFF until the repository variable ENABLE_SMALL_FILINGS is 'true', which is the founder's. About half a minute, on

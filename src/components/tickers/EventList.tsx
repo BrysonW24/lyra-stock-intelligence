@@ -43,7 +43,7 @@ function Trouble({ headline, line, again = true }: { headline: string; line: str
  * While the results are still being read (`waiting`) the other rows are here to use. A kind that did not load is named, with
  * Try again, and results kept from before are shown with the day they were read.
  */
-export function EventList({ symbol, items, failed, old: oldKinds = [], cut, filings, resultsReadAt, resultsOld, waiting = false }: EventsRead & { symbol: string; waiting?: boolean }) {
+export function EventList({ symbol, items, failed, old: oldKinds = [], cut, filings, resultsReadAt, resultsOld, resultsSaved, waiting = false }: EventsRead & { symbol: string; waiting?: boolean }) {
   const sources = sourcesOf(items);
   const missing = waiting ? failed.filter((kind) => kind !== 'results') : failed;
   const old = !waiting && resultsOld && resultsReadAt ? `The results here were read on ${dayWords(localDayIso(new Date(resultsReadAt)))}.` : null;
@@ -73,6 +73,8 @@ export function EventList({ symbol, items, failed, old: oldKinds = [], cut, fili
       {old && missing.length === 0 ? <Trouble headline="The newest results did not load." line={old} again={!oldDay} /> : null}
       {old && missing.length > 0 ? <p className="px-[4px] text-xs text-ink-3">{old}</p> : null}
       <p className="px-[4px] text-xs text-ink-3">{FILINGS_SAID[filings ?? 'never']}</p>
+      {resultsSaved === 'none' ? <p className="px-[4px] text-xs text-ink-3">Results are missing here: Lyra has not saved this company&apos;s accounts.</p> : null}
+      {resultsSaved === 'read' && resultsReadAt ? <p className="px-[4px] text-xs text-ink-3">{`Results are from its accounts, read ${dayWords(localDayIso(new Date(resultsReadAt)))}.`}</p> : null}
       {cut ? <p className="px-[4px] text-xs text-ink-3">Only the newest of each kind are listed.</p> : null}
       <SourceLine source={sources.length > 0 ? sources.join(' · ') : undefined} />
     </>

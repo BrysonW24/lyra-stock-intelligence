@@ -33,6 +33,21 @@ describe('/fundamentals page', () => {
     expect(shownText()).not.toMatch(/NVDA|Apple|\$\d/);
   });
 
+  it('draws the same frame when the saved accounts did not load, and does not say that SEC was asked', async () => {
+    readSecFundamentals.mockResolvedValue({ rows: [{ symbol: 'NVDA', name: 'Nvidia', state: 'not-loaded' }, { symbol: 'AAPL', name: 'Apple', state: 'not-loaded' }], pending: 0 });
+    render(await FundamentalsPage());
+    expect(screen.getByRole('alert').textContent?.replace(/\u00a0/g, ' ')).toContain('This page did not load.');
+    expect(shownText()).toContain('Figures: SEC EDGAR, as Lyra saved them');
+    expect(shownText()).not.toMatch(/no earlier read|did not answer|NVDA/);
+  });
+
+  it('names the companies with no accounts saved, and gives them no figure', async () => {
+    readSecFundamentals.mockResolvedValue({ rows: [{ symbol: 'NVDA', name: 'Nvidia', state: 'not-saved' }, { symbol: 'AAPL', name: 'Apple', state: 'not-saved' }], pending: 0 });
+    render(await FundamentalsPage());
+    expect(shownText()).toContain('Not saved: Lyra has no accounts saved for NVDA, AAPL.');
+    expect(shownText()).not.toMatch(/\$\d|SEC has no recent|did not answer|Reload/);
+  });
+
   it('shows the figures that were read when only some names failed, and names the ones that did not answer', async () => {
     readSecFundamentals.mockResolvedValue({
       rows: [

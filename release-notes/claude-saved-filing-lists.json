@@ -1,0 +1,7 @@
+{
+  "title": "SEC filing lists, saved each night",
+  "highlights": [
+    "Lyra can now save each company's list of SEC filings overnight, so the filings page opens without waiting for the SEC. This is off until it is switched on, and nothing on the pages or in the messages changes before then."
+  ],
+  "bump": "patch"
+}
