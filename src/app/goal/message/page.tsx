@@ -6,6 +6,7 @@ import { IdeaMessage, NoMessagesYet, PastMessages, PlainMessage } from '@/compon
 import { LoopTry } from '@/components/loop/LoopTry';
 import { CircleStore } from '@/lib/circle/store';
 import { getDashboardData } from '@/lib/data';
+import { isDay } from '@/lib/goal';
 import { getsGoalMessages } from '@/lib/goal-messages/owner';
 import { closesReader, readKeptMessages, readPictures } from '@/lib/goal-messages/read';
 import { becameOf } from '@/lib/goal-messages/since';
@@ -27,7 +28,10 @@ export default async function GoalMessagePage({ searchParams }: { searchParams?:
   // Null when it could not be told whose messages these are, which opens nothing.
   const open = mine ? await getsGoalMessages({ client: createSupabaseServiceClient(), ownerIds: () => new CircleStore().ownerIds() }, user.id).catch(() => null) : false;
   const kept = mine && open ? await readKeptMessages(client, user.id).catch(() => null) : null;
-  const message = kept?.find(({ day }) => day === params?.day) ?? kept?.[0] ?? null;
+  const asked = params?.day;
+  const message = kept?.find(({ day }) => day === asked) ?? kept?.[0] ?? null;
+  // With no message to show (signed out, say), the page still says which day its link asked for.
+  const day = message?.day ?? (isDay(asked) ? asked : null);
 
   const closes = closesReader();
   const [pictures, past] = await Promise.all([
@@ -43,7 +47,7 @@ export default async function GoalMessagePage({ searchParams }: { searchParams?:
   return (
     <AppShell data={data}>
       <div className="mx-auto max-w-3xl space-y-[16px] pb-28 text-ink lg:max-w-[1160px] xl:pb-6">
-        <PageHeader title="Goal message" sub={message ? dayLabel(message.day) : undefined} backHref="/goal" />
+        <PageHeader title="Goal message" sub={day ? dayLabel(day) : undefined} backHref="/goal" />
         {!mine ? (
           <Notice headline="Sign in to see your goal messages." link={{ label: 'Sign in', href: '/auth/login' }} />
         ) : open === false ? (

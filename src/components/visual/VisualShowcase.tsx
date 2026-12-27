@@ -117,6 +117,7 @@ export function VisualShowcase() {
   const [theme, setTheme] = useState<'light' | 'dark'>('dark');
   const [kind, setKind] = useState<typeof states[number]>('ready');
   const [on, setOn] = useState(true);
+  const [counted, setCounted] = useState(false);
   const [size, setSize] = useState('medium');
   const [aim, setAim] = useState('amount');
   const [side, setSide] = useState('sector');
@@ -214,7 +215,7 @@ export function VisualShowcase() {
       {frame('What will be posted', <div className="grid gap-3"><IssueCard label="Example post" title="Example: show the price before the market opens" words={LONG_WORDS} footer="Example: sent from the feedback box." labels={['enhancement', 'beta']} /><IssueCard label="Example with nothing written" /></div>)}
       {frame('Several lines of text', <TextArea label="Example: what should change?" value={idea} onChange={setIdea} hint="Example hint: up to 4,000 characters." input={{ maxLength: 4000 }} />)}
       {frame('Comparison', <CompareTable caption="Example comparison of three names" names={['NVDA', 'AMD', 'ADBE']} rows={[{ measure: 'Score', values: [{ text: '78' }, { text: '61' }, { text: '34' }] }, { measure: 'Today', values: [{ text: '+2.3%', tone: 'up' }, { text: '-1.1%', tone: 'down' }, { text: '0.0%' }] }]} />)}
-      {frame('Source line', <div className="grid gap-2"><SourceLine source="Example prices, read 4:00pm" /><SourceLine source="Example model, read 4:00pm" linkLabel="Example: AI system card" href="/visual-library" /><SourceLine source="Example prices, 11 Dec close" linkLabel="Example: how it is counted" onOpen={() => undefined} /></div>)}
+      {frame('Source line', <div className="grid gap-2"><SourceLine source="Example prices, read 4:00pm" /><SourceLine source="Example model, read 4:00pm" linkLabel="Example: AI system card" href="/visual-library" /><SourceLine source="Example prices, 11 Dec close" linkLabel="Example: how it is counted" onOpen={() => setCounted((shown) => !shown)} />{counted ? <p className="text-xs text-ink-3">Example: each close is counted once.</p> : null}</div>)}
       {frame('Headline count, figure lines', <div className="grid gap-4"><HeadlineFigure value="4" unit="watching" tags={<><Tag kind="caution">Example: 1 near your level</Tag><Tag kind="good">1 strong</Tag></>} /><HeadlineFigure label="Total value" value="$10,078" lines={[{ figure: '+$58 (+0.6%)', tone: 'up', words: 'today' }, { figure: '+$892 (+9.7%)', tone: 'up', words: 'since you bought' }]} /></div>)}
       {frame('Holding row, watch row', <ul><TickerRow symbol="MSFT" company="Example Software" value="$4,399" sub="+0.6% today" subTone="up" /><TickerRow symbol="NVDA" company="Example Semiconductors" score={68} word facts={[{ text: '$439.91', strong: true }, { text: '+0.6% today', tone: 'up' }]} factsJoin="space" factsTag={<Tag kind="caution">Near your level</Tag>} /></ul>)}
       {frame('Yours against an index, market tiles, a row with its small line, a theme map', (
