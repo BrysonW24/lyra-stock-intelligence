@@ -1,8 +1,8 @@
 import type { Metadata } from 'next';
 import { ListCard } from '@/components/ScreenKit';
-import { CardPage, CardSource, MeasureRow } from '@/components/transparency/CardRows';
+import { CardPage, CardSource, ChecksNotRun, MeasureRow, ScoredMeasures } from '@/components/transparency/CardRows';
 import { measuresOf } from '@/components/transparency/cardWords';
-import { buildAiSystemCard } from '@/lib/ai/system-card';
+import { readCard } from '@/components/transparency/readCard';
 
 export const metadata: Metadata = {
   title: 'All six measures',
@@ -13,19 +13,27 @@ export const metadata: Metadata = {
 export const dynamic = 'force-dynamic';
 
 /**
- * The system card's six measures, as transparency.html's "All six measures" draws them: one card, each
- * check by its plain name with what it means, then its figure to two places or its state. A failing
- * check says Failing; the recovery signal has no pass line, so it shows its figure alone.
+ * The system card's six measures, as transparency-v3.html's "All six measures" draws them: the three that pass or fail
+ * with a dot and a tag each, then the three that are a score, each a bar on its scale. A failing check says Failing; the
+ * recovery signal has no pass line, so it shows its figure alone.
  */
 export default function MeasuresPage() {
-  const measures = measuresOf(buildAiSystemCard().evaluations);
+  const { card } = readCard();
+  const measures = card ? measuresOf(card.evaluations) : [];
   return (
     <CardPage title="All six measures" sub="Run as this page opened" backHref="/transparency/rules">
-      <ListCard label="All six measures">
-        {measures.map((measure) => (
-          <MeasureRow key={measure.name} measure={measure} />
-        ))}
-      </ListCard>
+      {card ? (
+        <>
+          <ListCard label="Checks that pass or fail">
+            {measures.filter((measure) => !measure.score).map((measure) => (
+              <MeasureRow key={measure.name} measure={measure} />
+            ))}
+          </ListCard>
+          <ScoredMeasures measures={measures} />
+        </>
+      ) : (
+        <ChecksNotRun />
+      )}
       <CardSource href="/transparency" />
     </CardPage>
   );
