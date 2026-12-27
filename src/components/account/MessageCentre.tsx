@@ -49,7 +49,7 @@ function groupByDay(rows: SentMessage[]) {
   return [...groups];
 }
 
-const channelNames: Record<string, string> = { telegram: 'Telegram', slack: 'Slack', whatsapp: 'WhatsApp' };
+const channelNames: Record<string, string> = { telegram: 'Telegram', slack: 'Slack', whatsapp: 'WhatsApp', push: 'phone notification' };
 
 const via = (message: SentMessage) => message.channels.map((channel) => channelNames[channel] ?? channel).join(', ');
 
@@ -64,7 +64,8 @@ function outcomeLine(message: SentMessage): string {
   return `Sent by ${via(message)}${message.opened ? ' - opened' : ''}`;
 }
 
-const clock = (at: string) => new Date(at).toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' }).replace(/\s/g, '');
+/** A whole hour is said short, as `shortClock` says the settings' hours: "7am", and "8:12am" as it is. */
+const clock = (at: string) => new Date(at).toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' }).replace(/\s/g, '').replace(/:00(?=[ap]m$)/i, '');
 
 /** What went wrong, said first on the row. The opened row says it in full, and what a doubt is. */
 function troubleWords(message: SentMessage): string | null {
@@ -97,10 +98,13 @@ function MessageTile({ message }: { message: SentMessage }) {
   );
 }
 
-/** Where it went, or was meant to go: each channel's own mark, named for a reader who cannot see it. One still waiting has none. */
-function ChannelMarks({ channels }: { channels: string[] }) {
+/**
+ * Where it went, or was meant to go: each channel's own mark, named in the row's words for a reader who cannot see it. One
+ * still waiting has none, and one not known to have arrived is grey: in colour the mark would say it went.
+ */
+function ChannelMarks({ channels, grey }: { channels: string[]; grey: boolean }) {
   return channels.length === 0 ? null : (
-    <span className="flex shrink-0 items-center gap-[4px]">
+    <span data-marks={grey ? 'grey' : 'colour'} className={`flex shrink-0 items-center gap-[4px] ${grey ? 'opacity-60 grayscale' : ''}`}>
       {channels.map((channel) => (channel === 'telegram' || channel === 'slack' || channel === 'whatsapp' ? (
         <ChannelLogo key={channel} channel={channel} size={20} />
       ) : (
@@ -111,12 +115,14 @@ function ChannelMarks({ channels }: { channels: string[] }) {
 }
 
 /**
- * One message as account-messages-b-v3.html draws it: its mark, its title, then when it came and why in quiet words, and
- * the mark of the channel it came by. It opens in place to the message, why it came, how it went and the two settings that change it.
+ * One message as account-messages-b-v3.html draws it: its mark, its title, then two facts in quiet words
+ * (when it came and why, or that it was held or not delivered), and the mark of its channel. It opens in place to the
+ * message, why it came, how it went and the two settings that change it.
  */
 function MessageRow({ message }: { message: SentMessage }) {
   const trouble = troubleWords(message);
   const reason = reasonWords(message.why);
+  const held = message.outcome === 'waiting' ? 'held' : message.heldTo ? `held to ${clock(message.heldTo)}` : null;
   return (
     <li className="border-b border-line last:border-b-0">
       <details className="group">
@@ -125,21 +131,23 @@ function MessageRow({ message }: { message: SentMessage }) {
           <span className="min-w-0 flex-1">
             <span className="block break-words text-body font-semibold text-ink">{message.title}</span>
             <span className="mt-0.5 block text-xs text-ink-3">
-              {trouble && <><span className={message.outcome === 'failed' ? 'text-negative-soft' : 'font-medium text-ink-2'}>{trouble}</span>{' \u00b7 '}</>}
-              <time dateTime={message.at}>{clock(message.at)}</time>
-              {message.outcome === 'waiting' ? ', held' : message.heldTo ? `, held to ${clock(message.heldTo)}` : ''}
-              {reason && ` \u00b7 ${reason}`}
+              {/* Amber, as the Telegram page tags it. Red is kept for a price that fell. */}
+              {trouble && <><span className="text-accent">{trouble}</span>{' \u00b7 '}</>}
+              <time dateTime={message.at} className="whitespace-nowrap">{clock(message.at)}</time>
+              {held ? <>, <span className="whitespace-nowrap">{held}</span></> : null}
+              {reason && !trouble && !held ? ` \u00b7 ${reason}` : null}
               {message.channels.length > 0 && <span className="sr-only">, {via(message)}</span>}
             </span>
           </span>
-          <ChannelMarks channels={message.channels} />
-          <ChevronDown aria-hidden size={ICON.small} strokeWidth={ICON.stroke} className="shrink-0 text-ink-3 group-open:rotate-180" />
+          <ChannelMarks channels={message.channels} grey={trouble !== null} />
+          {/* The smallest phone has no room for it beside two marks, as drawn. */}
+          <ChevronDown aria-hidden size={ICON.small} strokeWidth={ICON.stroke} className="shrink-0 text-ink-3 group-open:rotate-180 max-[359px]:hidden" />
         </summary>
         <div className="space-y-2 break-words pb-3 text-sub text-ink-2">
           <p className="whitespace-pre-line">{message.body}</p>
           <p><b className="font-semibold text-ink">Why:</b> {message.why}.</p>
           {message.detail && <p>{message.detail}</p>}
-          {/* The row has it in the down colour, so here it is in ink. */}
+          {/* The row has it in amber, so here it is in ink. */}
           <p className={notConfirmed(message) ? 'font-semibold text-ink' : undefined}>{outcomeLine(message)}.</p>
           {message.notSentAgain && <p>It was not sent again.</p>}
           <p className="flex flex-wrap gap-x-4">
