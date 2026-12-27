@@ -7,7 +7,7 @@ import { RowButton, RowOpener } from '@/components/ScreenKitOpen';
 import { Sentences } from '@/components/Sentences';
 import { loadsAhead } from '@/components/kitLink';
 import { LogoTile } from '@/components/LogoTile';
-import { NumberDot } from '@/components/ScreenKitCharts';
+import { NumberDot, PinShape, type PinKind } from '@/components/ScreenKitCharts';
 import type { AiCompany } from '@/lib/ai/companies';
 
 /**
@@ -572,8 +572,18 @@ const TAG = {
 export type TagKind = keyof typeof TAG;
 
 /** A short label, never a sentence. */
-export function Tag({ children, kind = 'info' }: { children: string; kind?: keyof typeof TAG }) {
-  return <span className={`inline-block rounded-full px-[10px] py-[2px] text-xs font-semibold ${TAG[kind]}`}>{children}</span>;
+export function Tag({ children, kind = 'info', pin }: { children: string; kind?: keyof typeof TAG; /** A chart's own mark before the words, as explore-flows-v3.html ties "Bought US$1.2M" to its ring on the line. */ pin?: PinKind }) {
+  const look = `rounded-full px-[10px] py-[2px] text-xs font-semibold ${TAG[kind]}`;
+  if (pin === undefined) return <span className={`inline-block ${look}`}>{children}</span>;
+  return (
+    // Level with the first line where the words take two.
+    <span className={`inline-flex items-start gap-[6px] ${look}`}>
+      <span className="flex h-[1lh] shrink-0 items-center">
+        <PinShape kind={pin} />
+      </span>
+      {children}
+    </span>
+  );
 }
 
 /** Under either of these the news is as usual: one more story than none is not "3 times". */
@@ -625,10 +635,11 @@ export const REASONS_SHOWN = 3;
 /**
  * A reason as its chip, or as its chip with the longer words a screen reader is given in its place. `kind` is for a
  * status that leads the reasons, as explore-findings-v3.html leads a finding with New in blue or Risk in amber. It
- * colours the first chip only: every one after it is evidence, and evidence is grey.
+ * colours the first chip only: every one after it is evidence, and evidence is grey. `pin` puts a mark before the
+ * words, the shape the same thing has in the picture above the list.
  */
-export type Reason = string | { short: string; long: string; kind?: 'info' | 'caution' };
-type ShownReason = { short: string; long: string; kind?: 'info' | 'caution' };
+export type Reason = string | { short: string; long: string; kind?: 'info' | 'caution'; pin?: PinKind };
+type ShownReason = { short: string; long: string; kind?: 'info' | 'caution'; pin?: PinKind };
 
 /** The reasons a piece draws: no empty one, none twice, three at most, in the caller's order. */
 function shownReasons(reasons: Reason[] | undefined): ShownReason[] {
@@ -637,20 +648,21 @@ function shownReasons(reasons: Reason[] | undefined): ShownReason[] {
     const short = (typeof reason === 'string' ? reason : reason.short).trim();
     const long = typeof reason === 'string' ? short : reason.long.trim() || short;
     const kind = seen.size === 0 && typeof reason !== 'string' ? reason.kind : undefined;
-    if (short && !seen.has(short)) seen.set(short, { short, long, kind });
+    const pin = typeof reason === 'string' ? undefined : reason.pin;
+    if (short && !seen.has(short)) seen.set(short, { short, long, kind, pin });
   }
   return [...seen.values()].slice(0, REASONS_SHOWN);
 }
 
 /** One reason's chip. Where it has a longer form, a screen reader is given that and not the short words too. */
-function ReasonTag({ short, long, kind: lead }: ShownReason) {
+function ReasonTag({ short, long, kind: lead, pin }: ShownReason) {
   // A reason with no status of its own is plain grey.
   const kind: TagKind = lead ?? 'plain';
-  if (short === long) return <Tag kind={kind}>{short}</Tag>;
+  if (short === long) return <Tag kind={kind} pin={pin}>{short}</Tag>;
   return (
     <span className="relative inline-flex">
       <span aria-hidden className="inline-flex">
-        <Tag kind={kind}>{short}</Tag>
+        <Tag kind={kind} pin={pin}>{short}</Tag>
       </span>
       <span className="sr-only">{long}</span>
     </span>

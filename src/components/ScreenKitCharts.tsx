@@ -973,17 +973,19 @@ export function PinShape({ kind }: { kind: PinKind }) {
 
 /**
  * The legend for marks on a line: each shape with its word, 12px, for the kinds this chart shows and no
- * others. Put it under the chart beside `ChartKeys`. `label` names the list ("Marks on the line").
+ * others. Put it under the chart beside `ChartKeys`. `label` names the list ("Marks on the line"). `words` says more
+ * than the kind's own word, as explore-flows-v3.html counts its marks ("87 bought", "18 sold"): the keys then come in
+ * the order `kinds` gives them.
  */
-export function PinKeys({ kinds, label }: { kinds: PinKind[]; label: string }) {
-  const shown = (Object.keys(PIN_WORD) as PinKind[]).filter((kind) => kinds.includes(kind));
+export function PinKeys({ kinds, label, words }: { kinds: PinKind[]; label: string; words?: Partial<Record<PinKind, string>> }) {
+  const shown = words ? [...new Set(kinds)] : (Object.keys(PIN_WORD) as PinKind[]).filter((kind) => kinds.includes(kind));
   if (shown.length === 0) return null;
   return (
     <ul aria-label={label} className="flex flex-wrap gap-x-[12px] gap-y-[4px] text-small text-ink-2">
       {shown.map((kind) => (
         <li key={kind} className="inline-flex min-h-[24px] items-center gap-[6px]">
           <PinShape kind={kind} />
-          {PIN_WORD[kind]}
+          {words?.[kind] ?? PIN_WORD[kind]}
         </li>
       ))}
     </ul>
@@ -1085,8 +1087,12 @@ const DATE_DOT_APART = 0.04;
 /** How far a stepped-up date sits above the one under it, in px: most of a dot, so the two read as a pair. */
 const DATE_DOT_STEP = 10;
 
-/** One date on a `DatesLine`: `at` is how far along the line it falls, 0 at the start to 1 at the end. */
-export type DateDot = { name: string; at: number; slot: SeriesSlot };
+/**
+ * One date on a `DatesLine`: `at` is how far along the line it falls, 0 at the start to 1 at the end. It is a dot in
+ * its holding's colour (`slot`), or a mark by what happened that day (`pin`), as explore-flows-v3.html draws a day
+ * insiders bought and a day they sold. Never both.
+ */
+export type DateDot = { name: string; at: number } & ({ slot: SeriesSlot; pin?: undefined } | { pin: PinKind; slot?: undefined });
 
 /**
  * Dates along one line, as portfolio-v3.html draws the dividends coming: a dot for each date in its
@@ -1094,7 +1100,9 @@ export type DateDot = { name: string; at: number; slot: SeriesSlot };
  * picture of WHEN only: put `ChartKeys` under it to say which holding, what day and how much. `ticks` are
  * the words under the line and where they sit (0 to 1). `label` is what a screen reader hears, in the
  * caller's words ("Three dividends from January to April: ..."). A dot outside 0 to 1 is left out. Two
- * dates on one spot do not hide each other: the later one sits one dot up, so both can be counted.
+ * dates on one spot do not hide each other: the later one sits one dot up, so both can be counted. A date with a `pin`
+ * is that kind's shape in place of a dot, and `PinKeys` names the shapes. Many things on one day are one mark, not a
+ * pile: count them in the key, and say "One mark for each day" by it.
  */
 export function DatesLine({ dots, ticks, label }: { dots: DateDot[]; ticks: Array<{ text: string; at: number }>; label: string }) {
   const inside = (at: number) => Number.isFinite(at) && at >= 0 && at <= 1;
@@ -1113,15 +1121,18 @@ export function DatesLine({ dots, ticks, label }: { dots: DateDot[]; ticks: Arra
   return (
     <div role="img" aria-label={label} className="px-[8px] pb-[28px]" style={{ paddingTop: 12 + top * DATE_DOT_STEP }}>
       <div className="relative h-[2px] bg-line-strong">
-        {shown.map((dot, place) => (
-          <span
-            key={`${dot.name}-${place}`}
-            data-date-dot={dot.name}
-            data-level={levels[place]}
-            className={`absolute h-[12px] w-[12px] -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-panel ${look(dot.slot).bg}`}
-            style={{ left: `${(dot.at * 100).toFixed(1)}%`, top: `calc(50% - ${levels[place]! * DATE_DOT_STEP}px)` }}
-          />
-        ))}
+        {shown.map((dot, place) => {
+          const spot = 'absolute -translate-x-1/2 -translate-y-1/2 rounded-full';
+          const style = { left: `${(dot.at * 100).toFixed(1)}%`, top: `calc(50% - ${levels[place]! * DATE_DOT_STEP}px)` };
+          return dot.pin === undefined ? (
+            <span key={`${dot.name}-${place}`} data-date-dot={dot.name} data-level={levels[place]} className={`${spot} h-[12px] w-[12px] border-2 border-panel ${look(dot.slot).bg}`} style={style} />
+          ) : (
+            // On a round of the card's own colour, so the marks of two days side by side do not run together.
+            <span key={`${dot.name}-${place}`} data-date-dot={dot.name} data-level={levels[place]} className={`${spot} grid h-[14px] w-[14px] place-items-center bg-panel`} style={style}>
+              <PinShape kind={dot.pin} />
+            </span>
+          );
+        })}
         {ticks.filter((tick) => inside(tick.at)).map((tick, place) => {
           const lean = tick.at === 0 ? '' : tick.at === 1 ? '-translate-x-full' : '-translate-x-1/2';
           return (
