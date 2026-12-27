@@ -27,7 +27,8 @@ describe('the schedule screen in Solo', () => {
     render(<SchedulePicker />);
     expect(screen.getByText(/Solo does not send messages/)).toBeTruthy();
     await screen.findByLabelText('Morning');
-    fireEvent.change(screen.getByLabelText('Morning'), { target: { value: '06:30' } });
+    // A time the list has. One it does not have leaves the box on Off, and Off shows no days.
+    fireEvent.change(screen.getByLabelText('Morning'), { target: { value: '07:00' } });
     const [morningSaturday, eveningSaturday] = screen.getAllByRole('button', { name: 'Saturday' });
     expect([morningSaturday.getAttribute('aria-pressed'), eveningSaturday.getAttribute('aria-pressed')]).toEqual(['true', 'false']);
     // Behind "Why Saturday?" since account-schedule.html (17 Dec).
@@ -38,6 +39,7 @@ describe('the schedule screen in Solo', () => {
     expect(await screen.findByText('Saved on this device only.', { selector: '[role="status"]' })).toBeTruthy();
     fireEvent.change(screen.getByLabelText('Morning'), { target: { value: '' } });
     expect(screen.getByRole('status').textContent).toBe('');
+    expect(morningSaturday.getAttribute('aria-pressed')).toBe('false');
   });
 });
 
