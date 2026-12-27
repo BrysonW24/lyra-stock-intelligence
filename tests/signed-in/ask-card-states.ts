@@ -143,6 +143,18 @@ export const ASK_CARD_STATES = [
       { symbol: 'AMD', company: 'AMD \u00b7 Chips', score: 74, scoredDay: '2026-12-24', price: { price: 'US$148.60', move: { text: '+0.9% Thu', tone: 'up' } } },
     ],
   }, async (sheet, page) => {
+    // A later source must not cover the earlier one after wrapping onto the next line.
+    const sources = sheet.locator('[data-sources] button');
+    await expect(sources).toHaveCount(2);
+    const [first, second] = await sources.evaluateAll((buttons) => buttons.map((button) => {
+      const { x, y, width, height } = button.getBoundingClientRect();
+      return { x, y, width, height };
+    }));
+    for (const box of [first!, second!]) {
+      expect(box.height).toBeGreaterThanOrEqual(44);
+      expect(box.width).toBeGreaterThanOrEqual(44);
+    }
+    expect(first!.y + first!.height <= second!.y || first!.x + first!.width <= second!.x).toBe(true);
     await sheet.getByRole('button', { name: "Today's scan, 9:41pm" }).click();
     const list = page.getByRole('dialog', { name: 'Where this came from' });
     await expect(list.getByText('Price and volume only')).toBeVisible();

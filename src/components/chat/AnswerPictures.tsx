@@ -120,8 +120,8 @@ const SOURCE_TILE: Record<SourceKind, { icon: LucideIcon; group: TileGroup }> = 
 
 /** The most sources the line names. The list holds them all. */
 const NAMED = 3;
-/** 44px to tap by padding with the same margin taken back, so the line keeps its height. */
-const LINK = 'inline-block max-w-full py-[calc((44px-1lh)/2)] -my-[calc((44px-1lh)/2)] text-left text-blue-info underline underline-offset-2 hover:text-ink [overflow-wrap:anywhere]';
+/** Let each line reserve the full tap height. Negative margins overlap two sources when they wrap. */
+const LINK = 'inline-block min-h-[44px] min-w-[44px] max-w-full align-middle text-left text-blue-info underline underline-offset-2 hover:text-ink [overflow-wrap:anywhere]';
 
 /** Where an answer came from, by name and time, under everything else in its card. Each opens the whole list. */
 export function SourcesUnder({ sources }: { sources: AskSource[] }) {
