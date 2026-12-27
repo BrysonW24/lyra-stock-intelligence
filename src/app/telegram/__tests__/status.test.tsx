@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { renderToString } from 'react-dom/server';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { installMemoryStorage } from '../../../../tests/setup/memory-storage';
@@ -374,4 +375,13 @@ describe('the page around the card', () => {
     expect(screen.queryByText('Example chat')).toBeNull();
     expect(screen.queryByRole('region', { name: 'Get Lyra on Telegram' })).toBeNull();
   });
+});
+
+it('reserves the guide column before checking the link without revealing a preview', () => {
+  const host = document.createElement('div');
+  host.innerHTML = renderToString(<TelegramSetup bot="example_bot" solo={false} preview={<p>Example message</p>} />);
+  expect(host.querySelector('main > div')?.classList.contains('lg:grid')).toBe(true);
+  expect(host.textContent).toContain('Opening setup');
+  expect(host.querySelector('aside')).toBeNull();
+  expect(host.querySelector('a[href^="https://t.me/"]')).toBeNull();
 });
