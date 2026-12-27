@@ -1,3 +1,4 @@
+import type { DailyPriceSeries } from '@/lib/live-signals';
 import type { Finding } from './types';
 
 /**
@@ -218,6 +219,21 @@ export const DEMO_FINDINGS: Finding[] = [
     createdAt: '2026-06-17T22:05:00Z',
   },
 ];
+
+/** Weekdays from Fri 15 May 2026 to Wed 17 Jun 2026, the day both examples were found. */
+const EXAMPLE_DAYS = [
+  '2026-05-15', '2026-05-18', '2026-05-19', '2026-05-20', '2026-05-21', '2026-05-22', '2026-05-26', '2026-05-27',
+  '2026-05-28', '2026-05-29', '2026-06-01', '2026-06-02', '2026-06-03', '2026-06-04', '2026-06-05', '2026-06-08',
+  '2026-06-09', '2026-06-10', '2026-06-11', '2026-06-12', '2026-06-15', '2026-06-16', '2026-06-17',
+];
+
+const madeUp = (closes: number[]): DailyPriceSeries => ({ currency: 'USD', points: EXAMPLE_DAYS.map((date, at) => ({ date, value: closes[at]! })) });
+
+/** A month of made-up closes for each example, so its row and its chart show the shape a real finding has. Shown only beside the Example mark. */
+export const EXAMPLE_CLOSES: Record<string, DailyPriceSeries> = {
+  XORB1: madeUp([18.2, 18.05, 17.8, 17.95, 17.6, 17.42, 17.7, 17.55, 17.9, 18.1, 17.85, 18.02, 18.3, 18.12, 18.44, 18.6, 18.35, 18.72, 18.9, 18.8, 19.6, 19.7, 20.51]),
+  XVOX1: madeUp([7.1, 7.02, 6.88, 6.95, 6.7, 6.61, 6.48, 6.52, 6.4, 6.44, 6.35, 6.5, 6.58, 6.49, 6.62, 6.7, 6.66, 6.81, 6.77, 6.9, 7.05, 7.22, 7.13]),
+};
 
 export function getDemoFinding(id: string): Finding | undefined {
   return DEMO_FINDINGS.find((f) => f.id === id);

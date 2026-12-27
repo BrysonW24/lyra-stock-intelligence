@@ -39,7 +39,9 @@ export function phoneLines() {
         const row = page.getByRole('button', { name: /research queue/ }).first();
         await row.scrollIntoViewIfNeeded();
         expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-        expect(await faults(page, 'main ul.terminal-panel > li')).toEqual([]);
+        const rows = 'main section.terminal-panel ul > li';
+        expect(await page.locator(rows).count()).toBeGreaterThan(0);
+        expect(await faults(page, rows)).toEqual([]);
         await page.screenshot({ path: `import-shots/lines-findings-${width}-${browserName}.png` });
       });
 
