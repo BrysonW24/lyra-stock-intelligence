@@ -114,8 +114,10 @@ function CompaniesCard({ view }: { view: FairValueView }) {
   const compared = comparedOn(view);
   const each = compared.map((one) => MEASURE[one].toLowerCase());
   const what = `for each dollar of ${each.slice(0, -1).join(', of ')} and of ${each.at(-1)}`;
-  // Three columns leave a name 94px on a 320px phone, where it folds.
-  const cell = `text-right tabular-nums ${compared.length > 2 ? 'w-[54px]' : 'w-[64px]'}`;
+  // A third column leaves a long name little room on a 320px phone: the table is a size smaller, and every figure keeps
+  // 8px clear of the one before it, so two of them never read as one number.
+  const three = compared.length > 2;
+  const cell = `text-right tabular-nums ${three ? 'w-[54px] pl-[8px] sm:w-[72px]' : 'w-[64px]'}`;
   const row = (peer: PeerRow, name: string, mine = false) => (
     <tr key={peer.symbol} className={`border-t border-line ${mine ? 'font-semibold' : ''}`}>
       <th scope="row" className={`break-words py-[6px] pr-[8px] text-left ${mine ? 'font-semibold' : 'font-normal'}`}>{name}</th>
@@ -125,7 +127,7 @@ function CompaniesCard({ view }: { view: FairValueView }) {
   return (
     <CompanyCard title="The similar companies">
       <p className={SAYS}>{`Today's price ${what}.`}</p>
-      <table className="w-full border-collapse text-body text-ink">
+      <table className={`w-full border-collapse text-ink ${three ? 'text-sub' : 'text-body'}`}>
         <caption className="sr-only">{`Price ${what}`}</caption>
         <thead>
           <tr className="align-bottom text-small text-ink-3"><td />{compared.map((one) => <th key={one} scope="col" className={`pb-[4px] font-normal ${cell}`}>{MEASURE[one]}</th>)}</tr>

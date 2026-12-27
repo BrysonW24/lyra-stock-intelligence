@@ -35,3 +35,28 @@ for (const width of [320, 375, 1280]) {
     }
   });
 }
+
+/** Three columns of figures beside a long name, on the smallest phone: each figure stands clear of the one before it, so two never read as one number. */
+for (const width of [320, 375]) {
+  test(`the similar companies' figures stay apart beside a long name at ${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 740 });
+    await asReturningVisitor(page);
+    await page.goto('/visual-library');
+    const table = page.getByRole('table').filter({ hasText: 'Example Semiconductors' });
+    await expect(table).toHaveCount(1);
+    await expect(table.getByRole('row').filter({ hasText: 'Example Semiconductors' }).getByRole('cell')).toHaveText(['2.5', '120.3', '118.8']);
+    const { rows, right, edge } = await table.evaluate((node) => {
+      // The words themselves, not the cells around them.
+      const inked = (cell: Element) => { const words = document.createRange(); words.selectNodeContents(cell); const { left, right } = words.getBoundingClientRect(); return { says: cell.textContent ?? '', left, right }; };
+      const card = node.closest('section')!;
+      return {
+        rows: [...node.querySelectorAll('tr')].map((row) => [...row.children].filter((cell) => cell.textContent).map(inked)),
+        right: node.getBoundingClientRect().right,
+        edge: card.getBoundingClientRect().right - parseFloat(getComputedStyle(card).paddingRight),
+      };
+    });
+    expect(rows).toHaveLength(7);
+    for (const row of rows) for (const [at, cell] of row.slice(1).entries()) expect(cell.left - row[at]!.right, `${cell.says} is clear of ${row[at]!.says}`).toBeGreaterThanOrEqual(7.5);
+    expect(right, 'the table ends inside its card').toBeLessThanOrEqual(edge + 1);
+  });
+}

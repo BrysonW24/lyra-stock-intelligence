@@ -59,10 +59,13 @@ export const EXAMPLE_MIXED: FairValueView = {
   } as FairValueView['value'],
 };
 
-const CASH: Record<string, number | null> = { EXMPL: 18.8, EXA: 24.1, EXB: 19.6, EXC: 15.2, EXD: null, EXE: 16.9 };
+const CASH: Record<string, number | null> = { EXMPL: 18.8, EXA: 24.1, EXB: 19.6, EXC: 15.2, EXD: null, EXE: 118.8 };
 const withCash = (row: PeerRow): PeerRow => ({ ...row, priceTo: { ...row.priceTo, freeCash: CASH[row.symbol] ?? null } });
 
-/** The same company from the one year Lyra keeps today: only the similar companies give a range, all three of them here. */
+/**
+ * The same company from the one year Lyra keeps today: only the similar companies give a range, all three of them here. The
+ * last one beside it has a long name and long figures, the tightest row its table has to hold on a small phone.
+ */
 export const EXAMPLE_STORED: FairValueView = {
   ...EXAMPLE_VIEW,
   pastKept: false,
@@ -72,7 +75,7 @@ export const EXAMPLE_STORED: FairValueView = {
     peers: {
       ...EXAMPLE_VIEW.value.peers,
       own: withCash(EXAMPLE_VIEW.value.peers.own!),
-      named: EXAMPLE_VIEW.value.peers.named.map(withCash),
+      named: [...EXAMPLE_VIEW.value.peers.named.slice(0, 4), peer('EXE', 'Example Semiconductors', 2.5, 120.3)].map(withCash),
       middle: { ...EXAMPLE_VIEW.value.peers.middle, freeCash: { value: 19.6, peers: 6 } },
     },
     ownPast: { sales: { state: 'none', reason: 'little_history' }, profit: { state: 'none', reason: 'little_history' }, freeCash: { state: 'none', reason: 'little_history' } },
