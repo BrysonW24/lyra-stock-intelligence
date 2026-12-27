@@ -141,7 +141,7 @@ describe('the leading chart', () => {
     expect(chart.textContent).toContain('0%');
     expect([...chart.querySelectorAll('[data-foot-day]')].map((day) => day.textContent)).toEqual(['21 Dec', '23 Dec']);
     // A price keeps green and red.
-    expect(chart.querySelector('[data-line]')?.getAttribute('data-line')).toBe('up');
+    expect(chart.querySelector('[data-line]')?.getAttribute('class')).toContain('stroke-positive');
   });
 
   it('sits beside the tiles from 1280, and alone where there is one series', () => {
