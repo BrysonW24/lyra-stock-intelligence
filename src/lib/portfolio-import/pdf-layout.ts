@@ -137,10 +137,12 @@ function contractNotes(rows: string[][]): Source | null {
   if (!starts.length) return null;
   const lines = starts.map((start, n) => {
     const note = text.slice(start, starts[n + 1]).join('\n');
-    const value = (label: RegExp) => new RegExp(`${label.source}\\s*:?\\s*(?:\\(AUD\\))?\\s*:?\\s*\\$?\\s*([\\d,./]+)`).exec(note)?.[1] ?? '';
+    const after = (label: RegExp) => [...note.matchAll(new RegExp(`${label.source}\\s*:?\\s*(?:\\(AUD\\))?\\s*:?\\s*\\$?\\s*(?<value>[\\d,./]+)`, 'g'))];
+    const value = (label: RegExp) => after(label)[0]?.groups?.value ?? '';
     const line = [
       value(/CONFIRMATION NO\.?/),
-      value(/(?<!AS AT )(?<!SETTLEMENT )DATE/),
+      // Not the "As at" date or the settlement date.
+      after(/(?<other>AS AT |SETTLEMENT )?DATE/).find(({ groups }) => !groups?.other)?.groups?.value ?? '',
       NOTE_STARTS.exec(note)?.[1] === 'BOUGHT' ? 'B' : 'S',
       noteCode(rows.slice(start, starts[n + 1])),
       value(/TOTAL UNITS/),
