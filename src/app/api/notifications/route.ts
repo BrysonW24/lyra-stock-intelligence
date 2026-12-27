@@ -357,11 +357,17 @@ export async function PATCH(request: NextRequest) {
     // Stock alerts: off is briefs only, which runs on Sydney time. The saved row is read first, so On changes nothing
     // on an account that is not on briefs only. A refusal saves none of the request. Only a real true or false counts.
     const stockAlerts = (preferences as { stockAlerts?: unknown }).stockAlerts;
-    if (typeof stockAlerts === 'boolean') {
+    const picked = typeof stockAlerts === 'boolean';
+    if (picked || (patch.timezone && patch.timezone !== SYDNEY)) {
       const { data: saved, error: readError } = await supabase.from('user_alert_preferences').select('frequency').eq('user_id', user.id).maybeSingle();
-      if (readError) return NextResponse.json({ ok: false, error: 'Your alert settings could not be read just now.' }, { status: 503 });
       const onBriefs = saved?.frequency === BRIEFINGS_ONLY;
-      if (stockAlerts) {
+      if (!picked) {
+        // Another zone would stop the briefs without a word, and a tab opened before the switch was pressed elsewhere still
+        // sends one. The rest is saved. A row that could not be read keeps its zone, which the next save sets.
+        if (onBriefs || readError) delete patch.timezone;
+      } else if (readError) {
+        return NextResponse.json({ ok: false, error: 'Your alert settings could not be read just now.' }, { status: 503 });
+      } else if (stockAlerts) {
         if (onBriefs) patch.frequency = STOCK_ALERTS;
       } else if (onBriefs || (await mayChooseBriefs(user, createSupabaseServiceClient()))) {
         patch.frequency = BRIEFINGS_ONLY;

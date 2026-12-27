@@ -8,6 +8,7 @@ import type { OperatorProfile, CapitalContext, AlertPreferences, StrategySelecti
 import type { CapitalToSave } from '@/lib/onboarding-save';
 import { STRONG_SCORE } from '@/lib/score-bands';
 import { alertFactsFromRow, alertStatus, type AlertStatusRow, type AlertStatusWord } from '@/lib/alert-status';
+import { BRIEFINGS_ONLY, SYDNEY } from '@/lib/notifications/briefing-mode';
 import { DEFAULT_NOTIFICATION_PREFERENCES } from '@/lib/notifications/types';
 
 /**
@@ -224,7 +225,8 @@ export async function POST(request: NextRequest) {
         .upsert(
           {
             user_id: user.id,
-            ...(timezone ? { timezone } : {}),
+            // Briefs only runs on Sydney time, so setup on a device somewhere else never moves it.
+            ...(timezone && (saved.frequency !== BRIEFINGS_ONLY || timezone === SYDNEY) ? { timezone } : {}),
             strong_setup_enabled: a.strongSetupAlerts,
             portfolio_risk_enabled: a.portfolioRiskAlerts,
             watchlist_trigger_enabled: a.watchlistTriggerAlerts,

@@ -22,7 +22,7 @@ import { ALWAYS_COME, howMany, HOW_MANY_NAME } from '@/components/notifications/
 import { STRONG_SCORE, WATCH_SCORE } from '@/lib/score-bands';
 import { SYDNEY } from '@/lib/notifications/briefing-mode';
 import { deviceTimezone } from '@/lib/timezone';
-import { AlertModeChoice, ImportantAlerts } from './AlertModeChoice';
+import { AlertModeChoice, ImportantAlerts, NOTHING_SENT } from './AlertModeChoice';
 import { alertStatus } from '@/lib/alert-status';
 import { ChannelRow, PhoneRow } from '@/components/notifications/ChannelRows';
 import { SettingRow } from '@/components/notifications/SettingRow';
@@ -378,11 +378,14 @@ export function PushNotificationSetup() {
     <Sheet open={!!panel} title={channel ? channels[channel] : panel ?? ''} onClose={close}>
       <div className="space-y-3">
         {panel === 'More alerts' && (
-          <ul>
-            <ImportantAlerts important={prefs.alertMode === 'quiet'} muted={choice === 'muted'} quiet={!stockOn} busy={waiting}
-              onImportant={(on) => void writeAlerts(onlyImportantPatch(on))} />
-            {moreAlerts.map(([key, title, second]) => <SwitchRow key={key} name={title} second={second} quiet={!stockOn} disabled={waiting} checked={prefs[key]} onChange={(on) => updatePrefs({ [key]: on })} />)}
-          </ul>
+          <>
+            {!stockOn && <p className="text-sub text-ink-2">{NOTHING_SENT}</p>}
+            <ul>
+              <ImportantAlerts important={prefs.alertMode === 'quiet'} muted={choice === 'muted'} quiet={!stockOn} busy={waiting}
+                onImportant={(on) => void writeAlerts(onlyImportantPatch(on))} />
+              {moreAlerts.map(([key, title, second]) => <SwitchRow key={key} name={title} second={second} quiet={!stockOn} disabled={waiting} checked={prefs[key]} onChange={(on) => updatePrefs({ [key]: on })} />)}
+            </ul>
+          </>
         )}
         {panel === 'How many' && (
           <>
@@ -517,8 +520,8 @@ export function PushNotificationSetup() {
             </ListCard>
           </div>
           <div className="grid min-w-0 gap-[12px]">
-            {/* With Stock alerts off these keep their choices and send nothing, so an on one is grey. The line under Stock alerts says why. */}
-            <ListCard title="Tell me about">
+            {/* With Stock alerts off these keep their choices and send nothing, so an on one is grey and the card says why. */}
+            <ListCard title="Tell me about" sub={stockOn ? undefined : NOTHING_SENT}>
               <SwitchRow name="My holdings" quiet={!stockOn} second={`${moveSizes(DEFAULT_WATCHLIST_ALERT_PCTS)} from what you paid`} checked={ready && prefs.portfolioMovementAlerts}
                 onChange={(portfolioMovementAlerts) => updatePrefs({ portfolioMovementAlerts })} />
               <SwitchRow name="My watchlist" quiet={!stockOn} second={WATCHLIST_ALERTS_SENT ? undefined : 'Moves and score rules, not sent yet'} checked={ready && prefs.watchlistMovementAlerts}

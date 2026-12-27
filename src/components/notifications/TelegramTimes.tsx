@@ -7,7 +7,7 @@ import { SettingRow } from '@/components/notifications/SettingRow';
  */
 export function TelegramTimes({ alertsSaid = false }: { alertsSaid?: boolean }) {
   return (
-    <ListCard title="Your briefs" sub="On Telegram every day, Sydney time" foot={alertsSaid ? undefined : ['Alerts about a single stock are off.']}>
+    <ListCard title="Your briefs" sub="On Telegram, Sydney time" foot={alertsSaid ? undefined : ['Alerts about a single stock are off.']}>
       <SettingRow name="Morning news and themes" value="8 am" />
       <SettingRow name="Stocks near recent lows" second="Weekdays only" value="Noon" />
       <SettingRow name="ASX and evening news" value="6 pm" />

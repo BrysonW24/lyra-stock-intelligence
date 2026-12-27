@@ -123,6 +123,27 @@ describe('what is never read as a choice', () => {
   });
 });
 
+describe('the time zone a device sends with another save', () => {
+  it.each([
+    ['is left out for an account on briefs only', 'briefings_only', 'America/New_York', undefined],
+    ['is kept when it is the one the briefs run on', 'briefings_only', 'Australia/Sydney', 'Australia/Sydney'],
+    ['is saved for every other account', 'hourly', 'America/New_York', 'America/New_York'],
+  ])('%s', async (_what, frequency, timezone, kept) => {
+    db.row = { frequency };
+    expect((await save({ muteAll: true, timezone })).status).toBe(200);
+    expect(db.writes[0]).toMatchObject({ mute_all: true });
+    expect(db.writes[0].timezone).toBe(kept);
+    expect(db.writes[0]).not.toHaveProperty('frequency');
+  });
+
+  it('is left out when the saved row could not be read, and the mute is saved all the same', async () => {
+    db.readError = { message: 'boom' };
+    expect((await save({ muteAll: true, timezone: 'America/New_York' })).status).toBe(200);
+    expect(db.writes[0]).toMatchObject({ mute_all: true });
+    expect(db.writes[0]).not.toHaveProperty('timezone');
+  });
+});
+
 describe('whether the page offers it', () => {
   it('says so for an account the sender can serve', async () => {
     expect(await read()).toMatchObject({ ok: true, stockAlertsChoice: true });

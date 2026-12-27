@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { loadAlertPrefs } from '@/lib/alert-prefs';
 import { DEFAULT_NOTIFICATION_PREFERENCES } from '@/lib/notifications/types';
-import { stockAlertsLine } from '../AlertModeChoice';
+import { NOTHING_SENT, stockAlertsLine } from '../AlertModeChoice';
 import { PushNotificationSetup } from '../PushNotificationSetup';
 
 beforeEach(() => {
@@ -85,6 +85,13 @@ describe('Stock alerts on, for an account that may turn it off', () => {
     expect(loadAlertPrefs().briefsOnly).toBe(true);
   });
 
+  it('says before Save that briefs wait, for a reader with no Telegram for them to go to', async () => {
+    await page({ stockAlertsChoice: true, channels: [] });
+    fireEvent.click(toggle('Stock alerts'));
+    expect(says('Stock alerts')).toBe('Press Save to stop stock alerts, but briefs wait until Telegram is connected');
+    expect(screen.queryByText('Press Save to get briefs in place of stock alerts')).toBeNull();
+  });
+
   it('put back before Save, it is no change at all', async () => {
     const patches = await page({ stockAlertsChoice: true });
     fireEvent.click(toggle('Stock alerts'));
@@ -122,6 +129,25 @@ describe('Stock alerts off', () => {
     fireEvent.click(toggle('Price levels I set'));
     save();
     await waitFor(() => expect(patches).toEqual([{ levelAlerts: false }]));
+  });
+
+  it('says beside the grey switches why they are grey, on the page and in More alerts, and only while it is off', async () => {
+    await page({ briefingsOnly: true, stockAlertsChoice: true });
+    const card = screen.getByRole('region', { name: 'Tell me about' });
+    expect(within(card).getByText(NOTHING_SENT)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /^More alerts/ }));
+    expect(within(screen.getByRole('dialog', { name: 'More alerts' })).getByText(NOTHING_SENT)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    fireEvent.click(toggle('Stock alerts'));
+    expect(screen.queryByText(NOTHING_SENT)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /^More alerts/ }));
+    expect(within(screen.getByRole('dialog', { name: 'More alerts' })).queryByText(NOTHING_SENT)).toBeNull();
+  });
+
+  it('never says every day over a brief that comes on weekdays only', async () => {
+    await page({ briefingsOnly: true });
+    expect(within(briefs()!).getByText('On Telegram, Sydney time')).toBeTruthy();
+    expect(briefs()!.textContent).not.toMatch(/every day/i);
   });
 
   it('says why a test is not sent, in place of sending one that would be held back', async () => {
