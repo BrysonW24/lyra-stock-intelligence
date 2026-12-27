@@ -1,7 +1,7 @@
 import { localDayIso } from '@/lib/local-day';
 import { AppShell } from '@/components/AppShell';
-import { ChartPackCharts } from '@/components/economy/ChartPackCharts';
 import { ChartPackView } from '@/components/economy/ChartPackView';
+import { packRead } from '@/components/economy/pack-read';
 import { getDashboardData } from '@/lib/data';
 import { CHART_PACK } from '@/lib/economy/chart-pack-map';
 
@@ -17,12 +17,11 @@ export const maxDuration = 60;
 
 export default async function ChartPackPage({ searchParams }: { searchParams: Promise<{ section?: string }> }) {
   const { section } = await searchParams;
-  const data = await getDashboardData();
-  // The list of sections holds no figures, so it waits for none.
-  const opened = CHART_PACK.find((s) => s.slug === section);
+  const [data, { held, asked }] = await Promise.all([getDashboardData(), packRead(CHART_PACK.find((s) => s.slug === section))]);
   return (
     <AppShell data={data}>
-      <ChartPackView today={localDayIso(new Date())} section={section} charts={opened && <ChartPackCharts section={opened} />} />
+      {/* `asked` is still on its way: the page stands with what is held, and the figures join it where they belong. */}
+      <ChartPackView today={localDayIso(new Date())} section={section} read={held} asked={asked} />
     </AppShell>
   );
 }

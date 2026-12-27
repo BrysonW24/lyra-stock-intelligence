@@ -154,6 +154,20 @@ describe('SeriesTiles', () => {
     for (const line of notes) expect(line.className.split(' ')).toEqual(expect.arrayContaining(['block', 'break-words']));
   });
 
+  it('holds the room of a figure still being read, with its name and its link in place', () => {
+    const { container } = render(<SeriesTiles label="Sections" tiles={[{ name: 'Australian Growth', reading: true, note: '2 of 4 charts', href: '/economy/chart-pack?section=australian-growth' }]} />);
+    const tile = screen.getByRole('link', { name: /Australian Growth/ });
+    expect(tile.getAttribute('href')).toBe('/economy/chart-pack?section=australian-growth');
+    const shapes = [...tile.querySelectorAll('[data-skeleton]')];
+    expect(shapes).toHaveLength(2);
+    for (const shape of shapes) expect(shape.getAttribute('aria-hidden')).toBe('true');
+    // Each is the height of what comes, the figure's line and then its picture, so the tile does not grow.
+    expect(shapes[0]!.className).toContain('h-[24px]');
+    expect(shapes[1]!.className).toContain('h-[36px]');
+    expect(container.querySelector('[data-line], [data-tile-figure]')).toBeNull();
+    expect(screen.getByRole('list', { name: 'Sections' }).getAttribute('aria-busy')).toBe('true');
+  });
+
   it('loads a page ahead or not as the caller says', () => {
     render(<SeriesTiles label="Example figures" tiles={[{ name: 'Example rate', figure: '4.9%', prefetch: false, href: '/economy/example-rate' }]} />);
     expect(screen.getByRole('link').getAttribute('data-prefetch')).toBe('false');

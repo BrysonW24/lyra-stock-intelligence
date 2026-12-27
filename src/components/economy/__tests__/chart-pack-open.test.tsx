@@ -37,12 +37,12 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 describe('a section of the chart pack', () => {
-  it('opens with every chart named and grey bars where the figures go', () => {
+  it('opens with every chart named and grey shapes where the figures go', () => {
     const { container } = render(<SectionCharts section={inflation} reading />);
     expect(screen.getByText('Consumer Price Inflation')).toBeTruthy();
     expect(screen.getByRole('status').textContent).toBe('Reading the latest ABS and RBA figures');
     expect(container.querySelectorAll('[data-skeleton]').length).toBeGreaterThan(2);
-    expect(words()).not.toContain('Not available');
+    expect(words()).not.toContain('Not read');
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
   });
 

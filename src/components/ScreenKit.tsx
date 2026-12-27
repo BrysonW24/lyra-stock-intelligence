@@ -228,7 +228,8 @@ export function PlainRow({
   strong?: boolean;
   /**
    * A small picture before the value, as ticker-v3.html draws a line or a row of check dots beside a
-   * figure: pass `<Spark />` or `<CheckDots />` from ScreenKitCharts. Drawn only with a value.
+   * figure: pass `<Spark />` or `<CheckDots />` from ScreenKitCharts. With no value it stands alone at the right,
+   * as economy-chart-pack-v3.html draws a figure's line beside its name with the figure in the second line.
    */
   mark?: ReactNode;
   tone?: keyof typeof TONE;
@@ -294,7 +295,7 @@ export function PlainRow({
   const out = external ? safeSourceUrl(href) : null;
   const figure = `font-mono tabular-nums ${strong ? 'text-[16px] font-semibold leading-6' : 'text-sm'} ${strong && tone === 'flat' ? 'text-ink' : TONE[tone]}`;
   // With a note or a picture the value is its own column at the right, and the second line stays under the name.
-  const column = Boolean(value) && (Boolean(valueNote) || Boolean(mark));
+  const column = Boolean(mark) || (Boolean(value) && Boolean(valueNote));
   const under = second ? <SecondLine slot={slot} look={`mt-0.5 text-xs ${secondStrong ? 'font-semibold text-ink' : 'text-ink-3'}`}>{second}</SecondLine> : null;
   const text = (
     <>
@@ -304,13 +305,16 @@ export function PlainRow({
             <span className={`block break-words font-semibold text-ink ${big ? 'text-[16px] leading-6' : 'text-sm'}`}>{name}</span>
             {under}
           </span>
-          <span className="flex shrink-0 items-center gap-[10px]">
-            {mark}
-            <span className="text-right">
-              <span className={`block ${figure}`}>{value}</span>
-              {valueNote ? <span className={`block text-xs ${valueNoteTone && valueNoteTone !== 'flat' ? TONE[valueNoteTone] : 'text-ink-3'}`}>{valueNote}</span> : null}
+          {/* A picture alone has no box round it: Spark drops out under 360px, and the name then has the whole width. */}
+          {value ? (
+            <span className="flex shrink-0 items-center gap-[10px]">
+              {mark}
+              <span className="text-right">
+                <span className={`block ${figure}`}>{value}</span>
+                {valueNote ? <span className={`block text-xs ${valueNoteTone && valueNoteTone !== 'flat' ? TONE[valueNoteTone] : 'text-ink-3'}`}>{valueNote}</span> : null}
+              </span>
             </span>
-          </span>
+          ) : mark}
         </span>
       ) : (
         <>
@@ -1277,8 +1281,11 @@ export function ListCard({
   children: ReactNode;
   label?: string;
   title?: string;
-  /** A few quiet words under the title, as goal-limit-home-card-v3.html counts its rows ("2 holdings"). Drawn only with a title. */
-  sub?: string;
+  /**
+   * A few quiet words under the title, as goal-limit-home-card-v3.html counts its rows ("2 holdings"). Drawn only with a
+   * title. A node is for words that go where the rows lose what they speak of (`LINES_SHOWN`).
+   */
+  sub?: ReactNode;
   titleLook?: 'title' | 'label';
   /** The note's sentences, one to a line. */
   foot?: string[];
@@ -1299,6 +1306,9 @@ export function ListCard({
     </section>
   );
 }
+
+/** On words about a row's small line, which `Spark` leaves out under 360px wide: they go with it. */
+export const LINES_SHOWN = 'max-[359px]:hidden';
 
 const NOTICE = { info: 'bg-blue-tint', good: 'bg-positive-tint', caution: 'bg-accent-tint', trouble: 'bg-negative-tint' } as const;
 /** A link inside a small line: blue and underlined, 44px to tap without making the line taller. */

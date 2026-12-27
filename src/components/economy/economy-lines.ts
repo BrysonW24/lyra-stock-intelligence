@@ -31,6 +31,12 @@ export function spansOf(line: EconomyObservation[]): string[] {
   return [...covered.map(({ value }) => value), ...(months > longest || !covered.length ? ['Max'] : [])];
 }
 
+/** The periods one switch offers for several charts: every one that any of them covers, shortest first. */
+export function sharedSpans(lines: EconomyObservation[][]): string[] {
+  const covered = new Set(lines.flatMap(spansOf));
+  return [...SPANS.map(({ value }) => value), 'Max'].filter((value) => covered.has(value));
+}
+
 /** The readings inside a period, counted back from the newest one. Max, or a period with no length, is all of them. */
 export function inSpan(line: EconomyObservation[], span: string | undefined): EconomyObservation[] {
   const years = SPANS.find(({ value }) => value === span)?.years;
