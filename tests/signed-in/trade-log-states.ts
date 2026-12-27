@@ -136,7 +136,7 @@ export const TRADE_LOG_STATES = [
   { ...at, name: 'trade-log-empty', before: kept([]), open: async (page: Page) => expect(page.getByText('No trades logged yet.')).toBeVisible() },
   {
     // The log is read from an account, so a read that never ends is pictured on a reader's own page.
-    ...at, name: 'trade-log-waiting', user: reader('alerts-reader@example.test'),
+    ...at, name: 'trade-log-waiting', user: reader('alerts-reader@example.test'), stillLoading: 'Loading your trade log',
     before: async (page: Page) => {
       await page.route('**/api/trades', () => new Promise<void>(() => {}));
     },
