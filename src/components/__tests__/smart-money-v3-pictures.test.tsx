@@ -66,7 +66,7 @@ afterEach(() => {
 describe('when each event surfaced', () => {
   it('puts a dot an event on its true place, in its backer\'s colour, with a count for each kind', async () => {
     await draw();
-    expect(dots()).toEqual([['CCC', '90.0%', 'bg-series-1'], ['BBB', '50.0%', 'bg-series-2'], ['AAA', '0.0%', 'bg-series-1']]);
+    expect(dots()).toEqual([['CCC', '90%', 'bg-series-1'], ['BBB', '50%', 'bg-series-2'], ['AAA', '0%', 'bg-series-1']]);
     expect(within(screen.getByRole('list', { name: 'Backing events by who backs them' })).getAllByRole('listitem').map((key) => key.textContent)).toEqual(['Government2', 'Big tech1']);
     // The days it read, and no more: Lyra keeps no month of events to draw.
     expect(screen.getByRole('img', { name: 'Headlines from 14 Dec to 24 Dec: CCC 23 Dec, BBB 19 Dec, AAA 14 Dec' })).toBeTruthy();
@@ -74,10 +74,16 @@ describe('when each event surfaced', () => {
     expect(screen.getByText('Backing events').parentElement!.textContent).not.toContain('30 days');
   });
 
+  it('never gives a backer the green that means a price is up', async () => {
+    await draw({ items: [event('AAA', 'big-ai', '2026-12-18T21:00:00Z')] });
+    expect(dots()).toEqual([['AAA', '50%', 'bg-series-5']]);
+    expect(rowOf('AAA').querySelector('[data-series-dot]')!.className).toContain('bg-series-5');
+  });
+
   it('names clock times where the whole read is one day', async () => {
     await draw({ items: [event('AAA', 'government', '2026-12-23T19:00:00Z')], readFrom: '2026-12-23T18:00:00Z', readAt: '2026-12-23T20:30:00Z' });
     expect(screen.getByRole('img', { name: 'Headlines from 5am to 7:30am on 24 Dec: AAA 24 Dec' })).toBeTruthy();
-    expect(dots()).toEqual([['AAA', '40.0%', 'bg-series-1']]);
+    expect(dots()).toEqual([['AAA', '40%', 'bg-series-1']]);
   });
 
   it('keeps the empty line where a read found none', async () => {
@@ -118,12 +124,23 @@ describe('each event', () => {
     expect(document.querySelector('[data-line-room]')).toBeNull();
   });
 
-  it('keeps every event where no price could be read', async () => {
+  it('keeps every event where no price could be read, and says so once', async () => {
     read.closes = null;
     await draw();
     expect(within(list()).getAllByRole('listitem').filter((row) => row.parentElement === list())).toHaveLength(3);
-    expect(list().textContent).not.toMatch(/US\$|%/);
-    expect(document.querySelector('[data-price-source]')).toBeNull();
+    expect(list().textContent).not.toMatch(/US\$|%|not read/);
+    expect(document.querySelector('[data-price-source]')!.textContent).toBe('The prices could not be read just now.');
+  });
+
+  it('keeps both lines of a price while it is read, then says which name has none', async () => {
+    read.closes = { AAA: CLOSES.AAA };
+    render(<SmartMoneyCard live items={ITEMS} priced={['AAA', 'BBB']} {...READ} />);
+    const figures = (ticker: string) => [...rowOf(ticker).querySelectorAll('.text-right .block')].map((line) => line.textContent);
+    expect([figures('AAA'), figures('BBB'), figures('CCC')]).toEqual([['\u00a0', '\u00a0'], ['\u00a0', '\u00a0'], []]);
+    await act(async () => {});
+    expect(figures('AAA')).toEqual(['US$62.40', '+0.8% Wed']);
+    expect(figures('BBB')).toEqual(['', 'Price not read']);
+    expect(figures('CCC')).toEqual([]);
   });
 });
 
@@ -134,6 +151,9 @@ describe('an event opened', () => {
     await act(async () => {});
     const sheet = document.querySelector('[role="dialog"]') as HTMLElement;
     const text = sheet.textContent!;
+    // A way back at the top, as the drawing has it, and no Close.
+    expect(sheet.querySelector('button[aria-label="Back"]')).toBeTruthy();
+    expect(sheet.querySelector('button[aria-label="Close"]')).toBeNull();
     expect(text.indexOf('US$118.20')).toBeLessThan(text.indexOf('Backer'));
     // 9pm on Fri 18 Dec in UTC is 4pm in New York, the close, so Monday's is the first after it. In Sydney it is Sat 19 Dec.
     expect(sheet.querySelector('[data-pin-label]')!.textContent).toBe('19 DecSurfaced');
