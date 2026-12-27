@@ -26,8 +26,8 @@ export type Closes = { kind: 'reading' } | { kind: 'failed' } | { kind: 'read'; 
 /** A day the page is about, marked on the line: its date, and the words beside the dot ("11 Dec" over "Contract"). */
 export type MarkedDay = { date: string; title: string; detail?: string };
 
-/** The figure over the line. The caller formats it. */
-export type PriceFigure = { label: string; value: string; lines: FigureLine[]; note?: string };
+/** The figure over the line. The caller formats it. `tone` is for a figure that is itself a rise or a fall. */
+export type PriceFigure = { label: string; value: string; tone?: FigureLine['tone']; lines: FigureLine[]; note?: string };
 
 /**
  * A year of one name's daily closes, read when the name is opened and never before. Public prices, asked for by
@@ -132,7 +132,7 @@ export function PriceCard({ symbol, figure, closes, day, source }: { symbol: str
   const shown = figure ?? (closes?.kind === 'read' ? lastCloseFigure(closes.series) : null);
   return (
     <section aria-label="Price" className="terminal-panel grid gap-[12px] rounded-panel p-[16px]">
-      {shown ? <HeadlineFigure label={shown.label} value={shown.value} lines={shown.lines} note={shown.note} /> : null}
+      {shown ? <HeadlineFigure label={shown.label} value={shown.value} valueTone={shown.tone} lines={shown.lines} note={shown.note} /> : null}
       {closes ? (
         <>
           {source ? null : <Segmented label="Price range" value={picked ?? opensOn(closes, day)} onChange={setPicked} options={RANGES.map(({ value, label }) => ({ value, label }))} />}

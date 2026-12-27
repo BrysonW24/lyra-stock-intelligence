@@ -39,9 +39,10 @@ export function OutlineWords() {
 /**
  * An Explore page while it is fetched, as the version 3 drawings have it: its own name and Back from the first moment,
  * over grey outlines in the shape of what is coming, so nothing jumps. The page draws the app's header, so this keeps
- * only its height and the logo, as src/app/loading.tsx does. `narrow` is for a page that keeps to the middle until 1280.
+ * only its height and the logo, as src/app/loading.tsx does. `narrow` is for a page that keeps to the middle until 1280,
+ * and `backHref` for one opened from another page.
  */
-export function ExploreLoading({ title, sub, narrow = false, children }: { title: string; sub: ReactNode; narrow?: boolean; children: ReactNode }) {
+export function ExploreLoading({ title, sub, narrow = false, backHref = '/', children }: { title: string; sub: ReactNode; narrow?: boolean; backHref?: string; children: ReactNode }) {
   return (
     <RailRoom testId="explore-loading" className="min-h-screen bg-ground text-ink">
       <div className="glass-chrome sticky top-0 z-20 border-b border-line" style={{ paddingTop: 'env(safe-area-inset-top)' }}>
@@ -53,7 +54,7 @@ export function ExploreLoading({ title, sub, narrow = false, children }: { title
       </div>
       <main aria-busy="true" className="mx-auto w-full max-w-[1120px] px-[16px] py-[12px] md:px-[24px] md:py-4">
         <div className={`space-y-[12px] ${narrow ? 'mx-auto max-w-3xl xl:max-w-none' : ''}`}>
-          <PageHeader title={title} sub={sub} backHref="/" />
+          <PageHeader title={title} sub={sub} backHref={backHref} />
           <p role="status" className="sr-only">Loading the page</p>
           <LoadingWatchdog />
           {children}

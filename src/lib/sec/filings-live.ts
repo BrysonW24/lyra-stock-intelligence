@@ -87,6 +87,8 @@ interface CompanyFilings {
 
 export interface LiveFilingsBoard {
   rows: LiveFiling[];
+  /** The filings of the window after `rows`, for /filings, which counts them all by kind. */
+  older?: LiveFiling[];
   /** Tickers SEC's records do not tie to one company: nothing is listed for them. Left out when there are none. */
   unclear?: string[];
   /** Every filing found in the window, before the list is cut to the newest few. Older boards lack it. */
@@ -254,7 +256,7 @@ async function pass({ budgetMs = 6_000, nowMs = Date.now(), fetchImpl = fetch, s
   // ISO times sort as they read, so the first is the oldest.
   const [readAt] = SCANNED_NAMES.flatMap(([symbol]) => (kept[symbol] ? [kept[symbol].readAt] : [])).sort();
   const unclear = SCANNED_NAMES.flatMap(([symbol]) => (kept[symbol]?.unclear ? [symbol] : []));
-  return { rows, total: all.length, read, pending: SCANNED_NAMES.length - read, unavailable: read === 0, readAt, ...(unclear.length ? { unclear } : {}) };
+  return { rows, older: all.slice(MAX_ROWS), total: all.length, read, pending: SCANNED_NAMES.length - read, unavailable: read === 0, readAt, ...(unclear.length ? { unclear } : {}) };
 }
 
 /**
