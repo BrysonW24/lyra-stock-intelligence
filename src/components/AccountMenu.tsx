@@ -90,7 +90,10 @@ export function AccountMenu({ unseenRelease = false, daily = false }: { unseenRe
       if (ref.current && !ref.current.contains(event.target as Node)) setOpen(false);
     };
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOpen(false);
+      if (event.key !== 'Escape') return;
+      setOpen(false);
+      // The menu is gone with whatever was in focus inside it, so the keyboard goes back to its button.
+      ref.current?.querySelector('button')?.focus();
     };
     document.addEventListener('mousedown', onClick);
     document.addEventListener('keydown', onKey);

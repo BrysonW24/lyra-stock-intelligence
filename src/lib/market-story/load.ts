@@ -4,9 +4,7 @@ import type { DashboardData } from '@/types/scanner';
 import type { MarketContextSnapshot } from '@/lib/market-context';
 import type { CalendarDataset } from '@/lib/calendar-live';
 import type { NewsNote, StoryCatalyst, StoryHeadline, StoryInputs, StorySignal, StorySnapshot } from './build-facts';
-import type { CrossoverRead } from './crossovers';
 import type { StoryPictures } from './pictures';
-import { ingestWorldEvents } from './world-events';
 import { closeOn, nyParts, US_MARKET_CALENDAR_END, US_MARKET_HOLIDAYS } from '@/lib/market-calendar';
 
 /**
@@ -192,35 +190,4 @@ export function headlinesForStory(rows: Array<{ title: string | null; source: st
     out.push({ headline: title, source, url, at });
   }
   return out;
-}
-
-export function payloadForStory(input: {
-  now: Date;
-  data: DashboardData;
-  snapshot: MarketContextSnapshot | null;
-  calendar: CalendarDataset | null;
-  news: StoryHeadline[];
-  newsNotes?: NewsNote[];
-  crossoverRead?: CrossoverRead;
-  /** Provider-neutral seam. No source adapter is configured or called by this function. */
-  worldEventCandidates?: unknown;
-}): StoryPayload {
-  const { now, data, snapshot, calendar, news, newsNotes, crossoverRead } = input;
-  const signedIn = data.mode === 'supabase' && !data.unavailable;
-  return {
-    now: now.toISOString(),
-    mode: data.mode,
-    snapshot: snapshot ? snapshotForStory(snapshot) : null,
-    signals: data.unavailable ? [] : signalsForStory(data),
-    held: signedIn ? data.portfolio.map((h) => upper(h.symbol)) : [],
-    watched: signedIn ? data.watchlist.map((w) => upper(w.symbol)) : [],
-    catalysts: catalystsForStory(calendar),
-    headlines: news,
-    official: [],
-    crossovers: crossoverRead?.crossovers ?? [],
-    worldEvents: ingestWorldEvents(input.worldEventCandidates, now),
-    crossoverStatus: crossoverRead?.status ?? 'unconfigured',
-    newsNotes: newsNotes ?? [],
-    previousCloseAt: previousUsClose(now),
-  };
 }
