@@ -5,6 +5,7 @@ import { Action, HeadlineFigure, KeyValueLine, ListCard, Notice, PlainRow, Sourc
 import { OpeningRow, PageHeader } from '@/components/ScreenKitForms';
 import { SourceLink } from '@/components/SourceLink';
 import { TryAgain } from '@/components/TryAgain';
+import { ListingPrice } from '@/components/ipos/ListingPrice';
 import { ListingSourceLine } from '@/components/ipos/ListingSourceLine';
 import { getDashboardData } from '@/lib/data';
 import { getIpoBySymbolLive } from '@/lib/ipos-live';
@@ -144,6 +145,8 @@ export default async function IpoDetailPage({ params }: { params: Promise<{ symb
               note={`${day}${Number.isFinite(ipo.offerPrice) ? ` at ${offerPriceLabel(ipo, listingPrice)}` : ''}`}
             />
           </section>
+        ) : source !== 'sample' && shownStatus === 'recent' ? (
+          <ListingPrice symbol={ipo.symbol} listedOn={ipo.ipoDate} listed={day} />
         ) : (
           <p className="text-sub text-ink-2">{day}</p>
         )}
