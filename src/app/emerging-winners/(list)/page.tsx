@@ -31,7 +31,7 @@ export default async function EmergingWinnersPage() {
           <NoRun queue={queue} />
         </div>
       ) : (
-        // "Company · industry" for the names the scan list knows, the company for those in a Lyra theme; the rest show the model's own archetype.
+        // "Company · industry" for the names the scan list knows, the company for those in a Lyra theme or filed with the SEC; the rest show the model's own archetype.
         <EmergingWinnerView list={listOf(queue, emergingNames(data.signals ?? [], data.tickers ?? []), groupsBySymbol(data.tickers ?? []), themedNames())} />
       )}
     </AppShell>

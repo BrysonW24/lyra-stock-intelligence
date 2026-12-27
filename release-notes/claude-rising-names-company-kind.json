@@ -1,0 +1,9 @@
+{
+  "title": "Rising names says what kind of company each name is",
+  "highlights": [
+    "Every US name shows its company name and carries its industry's icon when it is in no Lyra theme.",
+    "The chips over the list go by industry, so you can see the medicines, software or banks on their own.",
+    "An opened name says its industry and exchange as filed with the SEC, with the day Lyra read them."
+  ],
+  "bump": "patch"
+}

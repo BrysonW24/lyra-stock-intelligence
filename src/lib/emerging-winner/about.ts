@@ -1,7 +1,8 @@
 /**
  * What an opened name's company does, from words Lyra already stores, each with its source: the sentence written from
- * its annual report where there is one, else a few words from Lyra's own theme research. With neither there is no line:
- * nothing is written for the page, and nothing is worked out from the company's name.
+ * its annual report where there is one, else a few words from Lyra's own theme research. With neither, a name of a run
+ * has the industry it files under (filed.ts), or no line: nothing is written for the page, and nothing is worked out from
+ * the company's name.
  */
 import { doesSourceWords, readCompanyFacts } from '@/lib/ingestion/company-facts';
 import { RESEARCH_AS_OF } from '@/lib/research-as-of';

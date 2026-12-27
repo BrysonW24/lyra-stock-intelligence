@@ -39,6 +39,14 @@ describe('GET /api/emerging-winners', () => {
     expect(read.whole).not.toHaveBeenCalled();
   });
 
+  it('gives a name with no stored words the industry the run read for it', async () => {
+    read.about.mockResolvedValue(null);
+    read.one.mockResolvedValue({ ...run([]), queue: [{ symbol: 'XNWR', company: { sic: 7372, industry: 'Services-Prepackaged Software', exchange: 'NYSE' } }] });
+    expect((await (await get('?name=XNWR')).json()).about).toEqual({
+      text: 'Prepackaged software', listed: 'Listed on NYSE (source: SEC, read 23 Dec)', source: 'Its industry on file with the SEC, read 23 Dec',
+    });
+  });
+
   it.each(['?name=', '?name=not%20a%20ticker', '?name=%25'])('refuses %s, which is no ticker, before any read', async (query) => {
     expect((await get(query)).status).toBe(400);
     expect(read.one).not.toHaveBeenCalled();

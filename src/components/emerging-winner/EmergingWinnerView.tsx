@@ -3,11 +3,12 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { Action, HeadlineFigure, KeyValueLine, ListCard, Notice, PlainRow, ScoreChip, SourceLine, Tag, TickerRow } from '@/components/ScreenKit';
+import { Action, HeadlineFigure, KeyValueLine, ListCard, Notice, PlainRow, ScoreChip, SourceLine, Tag, TickerRow, type Reason } from '@/components/ScreenKit';
 import { ChartKeys, CheckDots, SplitBar, oneScale, percentFromStart, type LineRange } from '@/components/ScreenKitCharts';
 import { Chips, OpeningRow, PageHeader } from '@/components/ScreenKitForms';
 import { SeriesTiles } from '@/components/ScreenKitSeriesTiles';
 import { AboutName } from '@/components/emerging-winner/AboutName';
+import { kindMark } from '@/components/emerging-winner/kind-mark';
 import { DataMark } from '@/components/phone/DataLabel';
 import { SKELETON } from '@/components/phone/Figure';
 import { RangeBar } from '@/components/ScreenKitPlan';
@@ -453,10 +454,11 @@ const HELD_OPEN = '\u00a0';
 
 /**
  * One name, as the drawing draws it: its last close with that day's move, its last 30 days, and the one area that did
- * most for it, after the theme it is in, by the icon that theme has on Themes. A name the gates held back says that in
- * place of a price. A row opens the name's own page, or on a laptop (`onOpen`) the name beside the list.
+ * most for it, after its mark: the theme it is in, by the icon that theme has on Themes, or its industry where it is in
+ * none. A name the gates held back says that in place of a price. A row opens the name's own page, or on a laptop
+ * (`onOpen`) the name beside the list.
  */
-function NameRow({ row: r, theme, demo, closes, values, range, picked, onOpen }: { row: EWListRow; theme?: EWTheme; demo: boolean; closes?: RowCloses; values?: Array<number | null>; range: LineRange | null; picked: boolean; onOpen?: () => void }) {
+function NameRow({ row: r, mark, demo, closes, values, range, picked, onOpen }: { row: EWListRow; mark?: Reason; demo: boolean; closes?: RowCloses; values?: Array<number | null>; range: LineRange | null; picked: boolean; onOpen?: () => void }) {
   const priced = r.surfaced && !demo;
   const row = {
     symbol: r.symbol,
@@ -465,7 +467,7 @@ function NameRow({ row: r, theme, demo, closes, values, range, picked, onOpen }:
     sub: priced ? (closes?.price.sub ?? HELD_OPEN) : undefined,
     subTone: priced ? (closes?.price.tone ?? ('flat' as const)) : undefined,
     spark: priced ? <LineRoom values={values} range={range} /> : undefined,
-    reasons: [...(theme ? [themeMark(theme)] : []), ...(r.driver ? [r.driver] : [])],
+    reasons: [...(mark ? [mark] : []), ...(r.driver ? [r.driver] : [])],
     picked,
     note:
       !r.surfaced || demo ? (
@@ -626,8 +628,16 @@ export function EmergingWinnerView({ list: run }: { list: EmergingWinnerList }) 
   const byTheme = rankedByTheme(everyone);
   const themes = run.themes.filter(({ slug }) => byTheme.has(slug));
   const theme = themes.find(({ slug }) => slug === pickedTheme);
-  /** The theme a row or an opened name is marked with: a name a gate held back has its own too. With one picked, no row repeats it. */
-  const markOf = (r: EWListRow) => run.themes.find(({ slug }) => slug === r.theme);
+  /** The theme of a row or an opened name: a name a gate held back has its own too. */
+  const themeAtRow = (r: EWListRow) => run.themes.find(({ slug }) => slug === r.theme);
+  /** What a row is marked with: its theme, or its industry when it is in none. No row repeats the theme or the group picked. */
+  const markOf = (r: EWListRow): Reason | undefined => {
+    if (theme) return undefined;
+    const its = themeAtRow(r);
+    if (its) return themeMark(its);
+    const kind = kindMark(r.kind);
+    return kind?.short === group ? undefined : kind;
+  };
   const themeAt = theme?.slug;
   useEffect(() => {
     if (!swapped.current) return;
@@ -656,7 +666,7 @@ export function EmergingWinnerView({ list: run }: { list: EmergingWinnerList }) 
     <NameRow
       key={r.symbol}
       row={r}
-      theme={theme ? undefined : markOf(r)}
+      mark={markOf(r)}
       demo={run.demo}
       closes={closes.rows[r.symbol]}
       values={drawn.get(r.symbol)}
@@ -666,6 +676,8 @@ export function EmergingWinnerView({ list: run }: { list: EmergingWinnerList }) 
     />
   );
   const source = run.demo ? 'Emerging Winner model, sample output' : `Emerging Winner model, test run${run.generated_at ? ` ${runDay(run.generated_at)}` : ''}`;
+  // Each source is named only when something from it is on the page.
+  const also = [...(everyone.some(({ kind }) => kind) ? ['Names and industries: SEC.'] : []), ...(drawn.size > 0 ? ['Prices: Yahoo Finance.'] : [])];
 
   return (
     <div className="mx-auto max-w-3xl space-y-3 pb-28 xl:max-w-none xl:pb-6">
@@ -676,7 +688,7 @@ export function EmergingWinnerView({ list: run }: { list: EmergingWinnerList }) 
             <section ref={column} tabIndex={-1} aria-label={`${opened.symbol} opened`} className={`${OPENED_COLUMN} space-y-[16px]`}>
               <PageHeader title={opened.symbol} sub={opened.line ?? undefined} onBack={() => open(null)} />
               <Opened row={opened} demo={run.demo}>
-                <AskedRead key={opened.symbol} symbol={opened.symbol} runAt={run.generated_at} demo={run.demo} theme={markOf(opened)} />
+                <AskedRead key={opened.symbol} symbol={opened.symbol} runAt={run.generated_at} demo={run.demo} theme={themeAtRow(opened)} />
               </Opened>
             </section>
           ) : null
@@ -790,7 +802,7 @@ export function EmergingWinnerView({ list: run }: { list: EmergingWinnerList }) 
           </ListCard>
 
           {/* Plain words only: the engine's version id ("emerging-winner-engine-v1-shadow-live") is for the run log, not the page. */}
-          {run.engine_version && <SourceLine words={drawn.size > 0 ? `${source}. Prices: Yahoo Finance.` : source} href="/models" />}
+          {run.engine_version && <SourceLine words={also.length > 0 ? `${source}. ${also.join(' ')}` : source} href="/models" />}
         </div>
       </Beside>
     </div>

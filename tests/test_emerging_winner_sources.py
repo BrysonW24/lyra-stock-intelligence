@@ -18,7 +18,7 @@ from workers.emerging_winner.regime_source import (
     regime_by_date,
     regime_for_day,
 )
-from workers.emerging_winner.submissions_source import compact_submissions, theme_context_from_sic
+from workers.emerging_winner.submissions_source import company_identity, compact_submissions, theme_context_from_sic
 
 
 # --- theme (SIC) ------------------------------------------------------------------------------------
@@ -51,6 +51,25 @@ def test_compact_submissions_extracts_identity_and_form4_index():
     assert b["sic"] == 3674
     assert [e["filed"] for e in b["form4_index"]] == ["2026-07-01", "2026-06-15"]
     assert compact_submissions(None) == {}
+
+
+def test_the_company_is_kept_as_the_sec_has_it_on_file_with_the_exchange_of_the_share_scanned():
+    bundle = compact_submissions({
+        "name": "NORTHWIND ROBOTICS CORP", "sic": "3569", "sicDescription": "General Industrial Machinery & Equipment, NEC",
+        "tickers": ["NWR", "NWR-B", "NWRW"], "exchanges": ["Nasdaq", "NYSE", None],
+    })
+    industry = {"name": "NORTHWIND ROBOTICS CORP", "sic": 3569, "industry": "General Industrial Machinery & Equipment, NEC"}
+    assert company_identity("NWR", bundle) == {**industry, "exchange": "Nasdaq"}
+    assert company_identity("nwr-b", bundle) == {**industry, "exchange": "NYSE"}
+    # No exchange on file for the warrant, or for a ticker the file does not have: said as nothing, never as another's.
+    assert company_identity("NWRW", bundle) == company_identity("ELSE", bundle) == industry
+
+
+def test_a_file_that_says_nothing_of_the_company_gives_no_company():
+    assert company_identity("NWR", None) is None
+    assert company_identity("NWR", compact_submissions({"filings": {}})) is None
+    # A bundle kept on disk from before these were read.
+    assert company_identity("NWR", {"sic": None, "sic_description": None, "form4_index": []}) is None
 
 
 # --- narrative (market regime) -----------------------------------------------------------------------

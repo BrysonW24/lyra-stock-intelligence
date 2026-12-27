@@ -3,7 +3,9 @@
  * about 300 of them, so the page is sent each row's words and never the company. An opened name asks for its own
  * (request-name.ts). Words only: every number and the order are the engine's.
  */
+import { nameCase } from '@/components/simple/award-text';
 import { companyLine } from '@/lib/group-names';
+import { kindBySlug, kindOfCode } from './industries';
 import type { ThemedNames } from './themes';
 import type { EmergingWinnerQueue, EmergingWinnerResult, EWGate, EWTheme } from './types';
 import { isUnclassified, nameLine, topDriver } from './words';
@@ -12,9 +14,12 @@ export interface EWListRow {
   symbol: string;
   /** It passed the risk gates, so it is ranked. */
   surfaced: boolean;
-  /** "Company · group" when the scan list knows it, "Company · type" when a theme's research does, otherwise the model's type, when it has one. */
+  /**
+   * "Company · group" when the scan list knows it, "Company · type" when a theme's research or the SEC's file does,
+   * otherwise the model's type, when it has one.
+   */
   line: string | null;
-  /** The group that line names, which the chips go by. */
+  /** What the chips go by: the scan's group, then the industry the SEC has it filed under, then the model's type. */
   group: string | null;
   /** The area that did most for a ranked name: "Cash to last: medium". */
   driver: string | null;
@@ -22,6 +27,8 @@ export interface EWListRow {
   gate: string | null;
   /** The slug of the Lyra theme it is in. */
   theme: string | null;
+  /** The slug of the industry the SEC has it filed under (industries.ts). Null in runs before the job kept it. */
+  kind: string | null;
 }
 
 export interface EmergingWinnerList extends Pick<EmergingWinnerQueue, 'generated_at' | 'engine_version' | 'demo' | 'passedOver'> {
@@ -52,16 +59,23 @@ export function rankedByWords(rows: ReadonlyArray<Pick<EmergingWinnerResult, 'ra
   return `Ranked by ${parts.join(', ')} and ${last}.`;
 }
 
+/** A company's name as filed, for reading: "OKLO INC. /DE/" is "Oklo Inc.". */
+const filedName = (name: string | undefined) => (name ? nameCase(name.replace(/\s*[/\\][A-Z]{2,3}[/\\]?\s*$/, '')).replace(/\bLTD\b/, 'Ltd') : undefined);
+
 /** One company as its row draws it. `name` is the scan list's own line for it, `group` the scan's group, and `themed` its theme with the company's name there. */
 export function rowOf(d: EmergingWinnerResult, name?: string, group?: string, themed?: { theme: string; company: string }): EWListRow {
+  const type = isUnclassified(d.archetype) ? null : d.archetype;
+  const company = themed?.company ?? filedName(d.company?.name);
+  const kind = kindOfCode(d.company?.sic);
   return {
     symbol: d.symbol,
     surfaced: d.surfaced,
-    line: nameLine(d.archetype, name ?? (themed && companyLine(themed.company, isUnclassified(d.archetype) ? null : d.archetype))) ?? null,
-    group: group ?? (isUnclassified(d.archetype) ? null : d.archetype),
+    line: nameLine(d.archetype, name ?? (company && companyLine(company, type))) ?? null,
+    group: group ?? kindBySlug(kind)?.label ?? type,
     driver: d.surfaced ? topDriver(d) : null,
     gate: d.surfaced ? null : (firstFailedGate(d)?.label ?? null),
     theme: themed?.theme ?? null,
+    kind,
   };
 }
 

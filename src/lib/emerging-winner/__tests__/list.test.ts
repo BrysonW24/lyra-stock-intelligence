@@ -15,7 +15,7 @@ describe('the list of a run', () => {
     expect(list.rows).toHaveLength(300);
     expect(JSON.stringify(whole).length).toBeGreaterThan(2_000_000);
     expect(JSON.stringify(list).length).toBeLessThan(60_000);
-    for (const row of list.rows) expect(Object.keys(row).sort()).toEqual(['driver', 'gate', 'group', 'line', 'surfaced', 'symbol', 'theme']);
+    for (const row of list.rows) expect(Object.keys(row).sort()).toEqual(['driver', 'gate', 'group', 'kind', 'line', 'surfaced', 'symbol', 'theme']);
   });
 
   it('keeps the engine\'s order, with the names a gate held back after every ranked one', () => {
@@ -44,6 +44,26 @@ describe('the list of a run', () => {
     expect(list.someUntyped).toBe(true);
     expect(JSON.stringify(list)).not.toMatch(/Not in this run|Banks/);
     expect(listOf(run([{ ...passed, archetype: 'Robotics Platform' }])).someUntyped).toBe(false);
+  });
+
+  it('names a company as the SEC has it filed, for a name neither the scan nor the research knows, and groups it by that industry', () => {
+    const untyped = 'Unclassified (no type)';
+    const filed = (symbol: string, company: EmergingWinnerResult['company'], archetype = untyped) => ({ ...passed, symbol, archetype, company });
+    const list = listOf(run([
+      filed('SHOUTS', { name: 'NORTHWIND ROBOTICS CORP /DE/', sic: 3674 }),
+      filed('MIXED', { name: 'AlphaTide Holdings, Inc.', sic: 7372 }, 'Robotics Platform'),
+      filed('SCANNED', { name: 'KNOWN CO', sic: 2834 }),
+      filed('THEMED', { name: 'THEMED LTD', sic: 4911 }),
+      // A code in no group of ours, a name with no code, and a run from before the job kept them.
+      filed('ODD', { name: 'ODD LTD', sic: 6770 }), filed('NAMELESS', { exchange: 'NYSE' }), filed('OLDER', undefined, 'Robotics Platform'),
+    ]), { SCANNED: 'Known Co · AI infrastructure' }, { SCANNED: 'AI infrastructure' }, { themes: [{ slug: 'power', name: 'Power', label: 'Power' }], names: { THEMED: { theme: 'power', company: 'Themed Grid' } } });
+    expect(list.rows.map(({ line, group, kind }) => [line, group, kind])).toEqual([
+      ['Northwind Robotics Corp', 'Semiconductors', 'semiconductors'],
+      ['AlphaTide Holdings, Inc. · Robotics Platform', 'Software', 'software'],
+      ['Known Co · AI infrastructure', 'AI infrastructure', 'medicines'],
+      ['Themed Grid', 'Power and water', 'utilities'],
+      ['Odd Ltd', null, null], [null, null, null], ['Robotics Platform', 'Robotics Platform', null],
+    ]);
   });
 
   it('gives each name the theme the research files it under, and the themes in the run by how many ranked names they hold', () => {

@@ -89,6 +89,29 @@ it('marks each name with its theme before its reason, a held-back name too, and 
   expect(screen.queryByRole('button', { name: /^Defence and Drones/ })).toBeNull();
 });
 
+it('marks a name in no theme with its industry, and lists the names of an industry by its chip', () => {
+  const industry: Record<string, number> = { XNON: 2834, OKLO: 4911, ASTS: 4899, LUNR: 3760 };
+  show({ ...RUN, queue: [...RUN.queue.map((r) => ({ ...r, company: { sic: industry[r.symbol] ?? 7372 } })), { ...passed, symbol: 'XPIL', archetype: 'Turnaround', company: { sic: 2836 } }] });
+  const mark = rowOf('XNON').querySelector('[data-reasons]')!.firstElementChild!;
+  expect(mark.querySelector('svg.lucide-pill')).not.toBeNull();
+  expect(mark.textContent).toBe('MedicinesIndustry: Medicines');
+  // A name in a theme keeps the theme's mark alone.
+  expect(rowOf('OKLO').textContent).toContain('Theme: Nuclear and Uranium');
+  expect(rowOf('OKLO').textContent).not.toContain('Industry:');
+  expect(screen.getByText(/Names and industries: SEC\./)).toBeTruthy();
+  fireEvent.click(within(screen.getByRole('group', { name: 'Groups' })).getByRole('button', { name: 'Medicines' }));
+  expect(names()).toEqual(['XNON', 'XPIL']);
+  // The chip says it, so no row repeats it.
+  expect(rowOf('XNON').textContent).not.toContain('Industry:');
+  expect(window.location.search).toBe('?group=Medicines');
+});
+
+it('marks no industry and names no such source for a run from before the job kept them', () => {
+  show();
+  expect(document.body.textContent).not.toContain('Industry:');
+  expect(document.body.textContent).not.toContain('industries: SEC');
+});
+
 it.each(['railways', 'defence-drones'])('shows every name for %s, a theme with no ranked name in the run', (slug) => {
   window.history.replaceState(null, '', `/emerging-winners?theme=${slug}`);
   show();

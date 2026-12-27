@@ -98,6 +98,13 @@ describe('/emerging-winners/[symbol], a name opened', () => {
     expect(wordsOf(screen.getByRole('region', { name: 'Looks like' }))).toContain('separately from the likeness score');
   });
 
+  it('says what kind of company it is from its file with the SEC when no other words are stored', async () => {
+    q.value = { ...worked, queue: [{ ...first, symbol: 'XNWR', company: { name: 'NORTHWIND ROBOTICS CORP', sic: 3674, industry: 'Semiconductors & Related Devices', exchange: 'Nasdaq' } }] };
+    await open('xnwr');
+    expect(screen.getByText(/^Northwind Robotics Corp/)).toBeTruthy();
+    expect(wordsOf(screen.getByRole('region', { name: 'What it does' }))).toBe('What it doesSemiconductors and related devicesListed on Nasdaq (source: SEC, read 2 Dec)Its industry on file with the SEC, read 2 Dec');
+  });
+
   it('says what the company does and where it is listed, each with its source, then its theme, before what drove it', async () => {
     q.value = { ...worked, queue: [{ ...first, symbol: 'LUNR' }] };
     q.about = { text: 'Builds landers for the Moon.', listed: 'Listed in the US (source: SEC ticker list)', source: 'Written from its annual report, filed 12 Feb 2026', href: 'https://www.sec.gov/report' };

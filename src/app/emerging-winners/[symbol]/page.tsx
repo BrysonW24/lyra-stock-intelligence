@@ -10,6 +10,7 @@ import { loadEmergingWinnerName } from '@/lib/emerging-winner/load';
 import { emergingNames } from '@/lib/emerging-winner/names';
 import { runDay, runTime } from '@/lib/emerging-winner/run-time';
 import { readAbout } from '@/lib/emerging-winner/about';
+import { withFiled } from '@/lib/emerging-winner/filed';
 import { rowOf } from '@/lib/emerging-winner/list';
 import { themeOfName } from '@/lib/emerging-winner/themes';
 
@@ -81,7 +82,7 @@ export default async function EmergingWinnerNamePage({ params }: { params: Promi
     <AppShell data={data}>
       <div className="mx-auto max-w-3xl space-y-[16px]">
         <PageHeader title={result.symbol} sub={rowOf(result, names[result.symbol], undefined, themed && { theme: themed.theme.slug, company: themed.company }).line ?? undefined} backFallback="/emerging-winners" />
-        <OpenedName result={result} demo={false} about={about} theme={themed?.theme} />
+        <OpenedName result={result} demo={false} about={withFiled(about, result.company, queue.generated_at)} theme={themed?.theme} />
         <SourceLine words={`Emerging Winner model, test run${queue.generated_at ? ` ${runDay(queue.generated_at)}` : ''}`} href="/models" />
       </div>
     </AppShell>
