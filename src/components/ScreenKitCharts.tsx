@@ -1044,17 +1044,19 @@ export function PinShape({ kind }: { kind: PinKind }) {
 
 /**
  * The legend for marks on a line: each shape with its word, 12px, for the kinds this chart shows and no
- * others. Put it under the chart beside `ChartKeys`. `label` names the list ("Marks on the line").
+ * others. Put it under the chart beside `ChartKeys`. `label` names the list ("Marks on the line"). `words` says more
+ * than the kind's own word, as explore-flows-v3.html counts its marks ("87 bought", "18 sold"): the keys then come in
+ * the order `kinds` gives them.
  */
-export function PinKeys({ kinds, label }: { kinds: PinKind[]; label: string }) {
-  const shown = (Object.keys(PIN_WORD) as PinKind[]).filter((kind) => kinds.includes(kind));
+export function PinKeys({ kinds, label, words }: { kinds: PinKind[]; label: string; words?: Partial<Record<PinKind, string>> }) {
+  const shown = words ? [...new Set(kinds)] : (Object.keys(PIN_WORD) as PinKind[]).filter((kind) => kinds.includes(kind));
   if (shown.length === 0) return null;
   return (
     <ul aria-label={label} className="flex flex-wrap gap-x-[12px] gap-y-[4px] text-small text-ink-2">
       {shown.map((kind) => (
         <li key={kind} className="inline-flex min-h-[24px] items-center gap-[6px]">
           <PinShape kind={kind} />
-          {PIN_WORD[kind]}
+          {words?.[kind] ?? PIN_WORD[kind]}
         </li>
       ))}
     </ul>
@@ -1178,9 +1180,10 @@ const DATE_PILE = 60;
  * marks each listing, and `rest` where that is not known. A `DayMark` is a day that stands for itself, and `own`, full
  * ink, a date that belongs to no holding, as ai-changes-v3.html marks the days Lyra changed something. Two kinds of thing
  * told apart by shape are `own` and `ring`, an ink ring (account-messages-v3.html). `onOpen` opens that day, with
- * `openLabel` the words a screen reader hears ("Tue 22 Dec, 4 items").
+ * `openLabel` the words a screen reader hears ("Tue 22 Dec, 4 items"). In place of a `slot` it can be a mark by what
+ * happened that day (`pin`), as explore-flows-v3.html draws a day insiders bought and a day they sold. Never both.
  */
-export type DateDot = { name: string; at: number; slot: SeriesSlot | StatusTone | DayMark | 'own' | 'ring' } & ({ onOpen?: undefined; openLabel?: undefined } | { onOpen: () => void; openLabel: string });
+export type DateDot = { name: string; at: number } & ({ slot: SeriesSlot | StatusTone | DayMark | 'own' | 'ring'; pin?: undefined } | { pin: PinKind; slot?: undefined }) & ({ onOpen?: undefined; openLabel?: undefined } | { onOpen: () => void; openLabel: string });
 
 /**
  * Dates along one line, as portfolio-v3.html draws the dividends coming: a dot for each date in its
@@ -1194,6 +1197,8 @@ export type DateDot = { name: string; at: number; slot: SeriesSlot | StatusTone 
  * With a dot that opens its day the line is a group and that dot a button: 44px to tap, or halfway to the next dot that opens where
  * they are closer. So only days that each stand alone open, never dates that pile up, and each one needs a full-width
  * row of its own as well. A dot with nothing to open stays a mark, so `label` says what it means.
+ * A date with a `pin` is that kind's shape in place of a dot, and `PinKeys` names the shapes. Many things on one day are
+ * one mark, not a pile: count them in the key, and say "One mark for each day" by it.
  */
 export function DatesLine({ dots, ticks, label, none = false }: { dots: DateDot[]; ticks: Array<{ text: string; at: number; /** Drawn only from 375px across, where words near the end of the line have room. */ wide?: boolean }>; label: string; none?: boolean }) {
   const inside = (at: number) => Number.isFinite(at) && at >= 0 && at <= 1;
@@ -1230,18 +1235,23 @@ export function DatesLine({ dots, ticks, label, none = false }: { dots: DateDot[
     <div role={opens ? 'group' : 'img'} aria-label={label} className="px-[8px] pb-[28px]" style={{ paddingTop: 12 + top * step }}>
       <div className="relative h-[2px] bg-line-strong">
         {shown.map((dot, place) => {
-          // The card-coloured edge is outside the dot, so a full dot and a hollow one are one size.
-          const mark = `absolute ${ringed ? 'h-[12px] w-[12px]' : 'h-[10px] w-[10px]'} -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-panel ${dot.slot === 'ring' ? 'border-[3px] border-ink bg-panel' : dot.slot === 'own' ? 'bg-ink' : isDayMark(dot.slot) ? DAY_MARK[dot.slot] : isStatus(dot.slot) ? STATUS[dot.slot] : look(dot.slot).bg}`;
+          // The card-coloured edge is outside the dot, so a full dot and a hollow one are one size. A shape sits on a round of
+          // the card's own colour, so the marks of two days side by side do not run together.
+          const spot = 'absolute -translate-x-1/2 -translate-y-1/2 rounded-full';
+          const mark = dot.pin !== undefined
+            ? `${spot} grid h-[14px] w-[14px] place-items-center bg-panel`
+            : `${spot} ${ringed ? 'h-[12px] w-[12px]' : 'h-[10px] w-[10px]'} ring-2 ring-panel ${dot.slot === 'ring' ? 'border-[3px] border-ink bg-panel' : dot.slot === 'own' ? 'bg-ink' : isDayMark(dot.slot) ? DAY_MARK[dot.slot] : isStatus(dot.slot) ? STATUS[dot.slot] : look(dot.slot).bg}`;
+          const shape = dot.pin === undefined ? null : <PinShape kind={dot.pin} />;
           // The line is 2px tall, so its middle is 1px down. In px, not calc: jsdom throws on a button placed by a calc with a % in it.
           const top = `${1 - levels[place]! * step}px`;
           const style = { left: `${(dot.at * 100).toFixed(1)}%`, top };
           return dot.onOpen ? (
             <Fragment key={`${dot.name}-${place}`}>
               <button type="button" aria-label={dot.openLabel} data-date-dot={dot.name} data-level={levels[place]} onClick={dot.onOpen} className={PRESS_AREA} style={pressArea(dot.at, top)} />
-              <span aria-hidden data-date-mark={dot.name} className={mark} style={style} />
+              <span aria-hidden data-date-mark={dot.name} className={mark} style={style}>{shape}</span>
             </Fragment>
           ) : (
-            <span key={`${dot.name}-${place}`} data-date-dot={dot.name} data-level={levels[place]} className={mark} style={style} />
+            <span key={`${dot.name}-${place}`} data-date-dot={dot.name} data-level={levels[place]} className={mark} style={style}>{shape}</span>
           );
         })}
         {ticks.filter((tick) => inside(tick.at)).map((tick, place) => {

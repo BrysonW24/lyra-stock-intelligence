@@ -81,7 +81,9 @@ Fewer words first; then these pieces (`src/components/ScreenKit.tsx`), from an a
   short words while a screen reader hears the long ones, which name the span and the number
   (`watchReasons` in `src/lib/watch-reasons.ts` writes both). Blue stays for what can be tapped, so evidence is never
   blue. One status may lead the reasons in its own colour (`kind: 'info'` for New, `'caution'` for Risk,
-  explore-findings-v3.html): it counts as one of the three, and the kit draws every later one grey. Under a row use `TickerRow reasons`: the tags sit inside the row's own link or button, so the
+  explore-findings-v3.html): it counts as one of the three, and the kit draws every later one grey. `pin`, on a reason
+  or a `Tag`, puts a chart's own mark before the words, so "Bought US$1.2M" in a row is tied to its ring in the picture
+  above the list (explore-flows-v3.html). Under a row use `TickerRow reasons`: the tags sit inside the row's own link or button, so the
   whole row is one tap. On a card use `ReasonTags`.
 - `IconTile`: an icon in a soft tile, coloured by group.
 - `AppHeader`: the Lyra mark, search ticker, profile. Nothing else; settings live in Account.
@@ -404,7 +406,8 @@ violet, Practice amber, Learn teal. A tile's colour is its group, never a status
   most) has it in the margin at its line; without one, the rows under the chart name it. `alerts` shades the prices
   an alert covers, so the reader sees the line enter it: say "You hear when the line enters a shaded part" above the
   chart. `event` marks the one day a page is about, a dot on the first close on or after it with the true day beside it
-  (explore-findings-v3.html): leave it out for a day outside the span shown, and say the day in `label`.
+  (explore-findings-v3.html): leave it out for a day outside the span shown, and say the day in `label`. With a `kind` it is
+  that shape in place of the dot (explore-flows-v3.html rings the day an insider bought): leave that day out of `pins`.
   `buys` marks each purchase on the line with the kit's buy shape (practice-calculators-b-v3.html,
   dollar-cost averaging): name the shape in a key under the chart. `LineChart` stays the small line with one level.
   For one holding (portfolio-holding-v3.html, 27 Dec 2026) `PriceChart` also takes: `slot`, the colour that name has
@@ -436,7 +439,9 @@ violet, Practice amber, Learn teal. A tile's colour is its group, never a status
 - Portfolio's pictures (portfolio-v3.html), same file. Marks on your line: `AgainstIndexChart pins`,
   each on the day it happened, told apart by shape and never by colour (a triangle up for a buy,
   down for a sale, a dot for a dividend, a diamond for results day, a ring for insider buying);
-  `PinKeys` under the chart names the shapes it shows. With `onPin` a mark is a 44px button named
+  `PinKeys` under the chart names the shapes it shows, and with `words` counts them ("87 bought", "18 sold"), in the
+  order they are given. An insider's sale takes the sold triangle, never on a chart that also marks the reader's own
+  buys and sales. With `onPin` a mark is a 44px button named
   by its words and the open one shows them above it; the caller keeps which is open and thins marks
   that would sit closer than 44px. The open words are held to the room the plot has on that side,
   so a long line wraps inside the card at 320 wide. `withRoom` (`src/lib/line-marks.ts`) does the thinning, first in
@@ -476,6 +481,9 @@ violet, Practice amber, Learn teal. A tile's colour is its group, never a status
   its `openLabel`, 44px or halfway to the next one that opens, and the line is then a group, not a picture. Only for
   days that each stand alone, never dates that pile up, and each day keeps a full-width row as well. A hollow dot says
   nothing aloud, so `label` names those days. Leave the line out where a day may not have been read.
+  A date with a `pin` is
+  that shape in place of a dot, and `PinKeys` names it (explore-flows-v3.html, the days insiders bought and sold): one
+  mark a day, never a pile, with "One mark for each day" beside the count. A date has a `slot` or a `pin`, never both.
   `CheckDots`: a dot a check, filled for a pass and hollow for one that did not, never red, and
   nothing at all for a count that is not a number. The money map is `ThemeMap` with a
   block a holding and `weight` the money held. A mark can carry a `number` in place of a kind

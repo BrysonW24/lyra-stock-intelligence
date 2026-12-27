@@ -8,7 +8,7 @@ import { Sentences } from '@/components/Sentences';
 import { loadsAhead } from '@/components/kitLink';
 import { LogoTile } from '@/components/LogoTile';
 import { safeSourceUrl } from '@/components/SourceLink';
-import { NumberDot, SeriesDot, type SeriesSlot } from '@/components/ScreenKitCharts';
+import { NumberDot, PinShape, SeriesDot, type PinKind, type SeriesSlot } from '@/components/ScreenKitCharts';
 import type { AiCompany } from '@/lib/ai/companies';
 
 /**
@@ -602,14 +602,14 @@ const TAG = {
 export type TagKind = keyof typeof TAG;
 
 /** A short label, never a sentence. */
-export function Tag({ children, kind = 'info', slot, icon: Icon }: { children: string; kind?: keyof typeof TAG; /** A dot in a picture's colour before the words, as explore-smart-money-v3.html ties an event to its dot on the line. */ slot?: SeriesSlot; /** A small icon there instead, in the words' own colour, as explore-emerging-winners-b-v3.html marks a name's theme. */ icon?: LucideIcon }) {
+export function Tag({ children, kind = 'info', slot, icon: Icon, pin }: { children: string; kind?: keyof typeof TAG; /** A dot in a picture's colour before the words, as explore-smart-money-v3.html ties an event to its dot on the line. */ slot?: SeriesSlot; /** A small icon there instead, in the words' own colour, as explore-emerging-winners-b-v3.html marks a name's theme. */ icon?: LucideIcon; /** A chart's own mark there instead, as explore-flows-v3.html ties "Bought US$1.2M" to its ring on the line. */ pin?: PinKind }) {
   const look = `rounded-full px-[10px] py-[2px] text-xs font-semibold ${TAG[kind]}`;
-  if (slot === undefined && !Icon) return <span className={`inline-block ${look}`}>{children}</span>;
+  if (slot === undefined && !Icon && pin === undefined) return <span className={`inline-block ${look}`}>{children}</span>;
   return (
     // Level with the first line where the words take two.
     <span className={`inline-flex items-start gap-[6px] ${look}`}>
       <span className="flex h-[1lh] shrink-0 items-center">
-        {Icon ? <Icon aria-hidden size={14} strokeWidth={ICON.stroke} /> : slot === undefined ? null : <SeriesDot slot={slot} />}
+        {Icon ? <Icon aria-hidden size={14} strokeWidth={ICON.stroke} /> : pin !== undefined ? <PinShape kind={pin} /> : slot === undefined ? null : <SeriesDot slot={slot} />}
       </span>
       {children}
     </span>
@@ -668,9 +668,10 @@ export const REASONS_SHOWN = 3;
  * colours the first chip only: every one after it is evidence, and evidence is grey. `slot` puts a dot before the
  * words, in the colour the same thing has in the picture above the list. `icon` puts a small
  * icon there, for what the thing is known by elsewhere, as explore-emerging-winners-b-v3.html marks a name's theme.
+ * `pin` puts a mark there, the shape the same thing has in the picture above the list.
  */
-export type Reason = string | { short: string; long: string; kind?: 'info' | 'caution'; slot?: SeriesSlot; icon?: LucideIcon };
-type ShownReason = { short: string; long: string; kind?: 'info' | 'caution'; slot?: SeriesSlot; icon?: LucideIcon };
+export type Reason = string | { short: string; long: string; kind?: 'info' | 'caution'; slot?: SeriesSlot; icon?: LucideIcon; pin?: PinKind };
+type ShownReason = { short: string; long: string; kind?: 'info' | 'caution'; slot?: SeriesSlot; icon?: LucideIcon; pin?: PinKind };
 
 /** The reasons a piece draws: no empty one, none twice, three at most, in the caller's order. */
 function shownReasons(reasons: Reason[] | undefined): ShownReason[] {
@@ -681,20 +682,21 @@ function shownReasons(reasons: Reason[] | undefined): ShownReason[] {
     const kind = seen.size === 0 && typeof reason !== 'string' ? reason.kind : undefined;
     const slot = typeof reason === 'string' ? undefined : reason.slot;
     const icon = typeof reason === 'string' ? undefined : reason.icon;
-    if (short && !seen.has(short)) seen.set(short, { short, long, kind, slot, icon });
+    const pin = typeof reason === 'string' ? undefined : reason.pin;
+    if (short && !seen.has(short)) seen.set(short, { short, long, kind, slot, icon, pin });
   }
   return [...seen.values()].slice(0, REASONS_SHOWN);
 }
 
 /** One reason's chip. Where it has a longer form, a screen reader is given that and not the short words too. */
-function ReasonTag({ short, long, kind: lead, slot, icon }: ShownReason) {
+function ReasonTag({ short, long, kind: lead, slot, icon, pin }: ShownReason) {
   // A reason with no status of its own is plain grey.
   const kind: TagKind = lead ?? 'plain';
-  if (short === long) return <Tag kind={kind} slot={slot} icon={icon}>{short}</Tag>;
+  if (short === long) return <Tag kind={kind} slot={slot} icon={icon} pin={pin}>{short}</Tag>;
   return (
     <span className="relative inline-flex">
       <span aria-hidden className="inline-flex">
-        <Tag kind={kind} slot={slot} icon={icon}>{short}</Tag>
+        <Tag kind={kind} slot={slot} icon={icon} pin={pin}>{short}</Tag>
       </span>
       <span className="sr-only">{long}</span>
     </span>

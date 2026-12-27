@@ -1,0 +1,10 @@
+{
+  "title": "Insiders and expansion: 30 days in one picture, and each trade on its price",
+  "highlights": [
+    "The page opens on the last 30 days: what insiders bought against what they sold, and a mark for each day a trade was filed.",
+    "Each trade is now a stock row, with the price, the day's move, a 30-day line and what was bought or sold.",
+    "Open a trade to see its day marked on the price, who filed it, and the form itself.",
+    "Several filings by one company within a week are one row."
+  ],
+  "bump": "minor"
+}

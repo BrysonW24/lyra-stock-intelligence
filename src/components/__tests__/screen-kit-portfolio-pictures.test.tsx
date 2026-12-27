@@ -134,6 +134,13 @@ describe('PinKeys', () => {
     for (const item of within(list).getAllByRole('listitem')) expect(item.querySelector('svg')).toBeTruthy();
   });
 
+  it('counts them in its own words, in the order given, where the page passes words', () => {
+    render(<PinKeys label="By the day filed" kinds={['insider', 'sell', 'insider']} words={{ insider: '87 bought', sell: '18 sold' }} />);
+    const items = within(screen.getByRole('list', { name: 'By the day filed' })).getAllByRole('listitem');
+    expect(items.map((item) => item.textContent)).toEqual(['87 bought', '18 sold']);
+    expect(items.map((item) => item.querySelector('[data-shape]')?.getAttribute('data-shape'))).toEqual(['insider', 'sell']);
+  });
+
   it('draws nothing with no kinds', () => {
     const { container } = render(<PinKeys label="Marks" kinds={[]} />);
     expect(container.firstChild).toBeNull();
@@ -249,6 +256,19 @@ describe('DatesLine', () => {
     expect([...container.querySelectorAll('[data-date-dot]')].map((dot) => /\bbg-ink(?!-)/.test(classOf(dot)))).toEqual([true, true]);
     expect(classOf(screen.getByText('24 Dec'))).toContain('hidden min-[375px]:block');
     expect(classOf(screen.getByText('1 Dec'))).not.toContain('hidden');
+  });
+
+  it('draws a date as the mark of what happened, on a round of the card\'s own colour, and steps it up as a dot is', () => {
+    const { container } = render(
+      <DatesLine label="Two buys and a sale" ticks={[]} dots={[{ name: 'Buy, 2 Dec', at: 0.5, pin: 'insider' }, { name: 'Sale, 3 Dec', at: 0.53, pin: 'sell' }, { name: 'Dividend', at: 0.9, slot: 0 }]} />,
+    );
+    const marks = [...container.querySelectorAll<HTMLElement>('[data-date-dot]')];
+    expect(marks.map((mark) => mark.querySelector('[data-shape]')?.getAttribute('data-shape') ?? null)).toEqual(['insider', 'sell', null]);
+    expect(marks.map((mark) => mark.getAttribute('data-level'))).toEqual(['0', '1', '0']);
+    // Without the round two rings a day apart would run together.
+    expect(classOf(marks[0]!)).toContain('bg-panel');
+    expect(classOf(marks[0]!)).not.toMatch(/bg-series-/);
+    expect(classOf(marks[2]!)).toMatch(/bg-series-1/);
   });
 
   it('leaves out a date that falls outside the line, and draws nothing with none inside it', () => {
