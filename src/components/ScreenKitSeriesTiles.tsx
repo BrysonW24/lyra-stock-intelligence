@@ -10,6 +10,7 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { lineRangeWords, LineDays, oneScale, Spark } from '@/components/ScreenKitCharts';
 import { loadsAhead } from '@/components/kitLink';
+import { SKELETON } from '@/components/phone/Figure';
 
 const TONE = { up: 'text-positive', down: 'text-negative-soft', flat: 'text-ink-2', quiet: 'text-ink-3' } as const;
 
@@ -28,6 +29,11 @@ export type SeriesTile = {
   figure?: string;
   values?: Array<number | null>;
   plain?: boolean;
+  /**
+   * A figure tile whose figure is still being asked for: grey shapes hold its room and its line's, so the tile keeps its
+   * height. Its name, its note and its link are there already, and the link is the same one when the figure arrives.
+   */
+  reading?: boolean;
   /** The days of the line's first and last figure (YYYY-MM-DD), under it. Only where the card's lines do not share them. */
   days?: { from: string; to: string };
   price?: string;
@@ -56,8 +62,8 @@ export function SeriesTiles({ tiles, label }: { tiles: SeriesTile[]; label: stri
   const range = oneScale(tiles.map(({ values, plain }) => (plain ? undefined : values)));
   return (
     <>
-      <ul aria-label={label} className="grid grid-cols-2 gap-[8px]">
-        {tiles.map(({ name, since, sinceTone = 'flat', figure, values, plain = false, days, price, day, dayTone = 'flat', note, said, href, prefetch, onOpen, picked = false }) => {
+      <ul aria-label={label} aria-busy={tiles.some(({ reading }) => reading) || undefined} className="grid grid-cols-2 gap-[8px]">
+        {tiles.map(({ name, since, sinceTone = 'flat', figure, values, plain = false, reading = false, days, price, day, dayTone = 'flat', note, said, href, prefetch, onOpen, picked = false }) => {
           const look = `grid min-h-11 w-full min-w-0 content-start gap-[6px] rounded-control border border-line p-[8px] text-left${picked ? ' xl:border-blue xl:bg-blue-tint' : ''}`;
           const inside: ReactNode = (
             <>
@@ -65,6 +71,12 @@ export function SeriesTiles({ tiles, label }: { tiles: SeriesTile[]; label: stri
                 <span className="min-w-0 break-words text-sub font-semibold text-ink">{name}</span>
                 {since ? <span data-tile-since className={`tabular-nums ${TONE[sinceTone]}`}>{since}</span> : null}
               </span>
+              {reading ? (
+                <>
+                  <span aria-hidden data-skeleton className={`block h-[20px] w-1/2 ${SKELETON}`} />
+                  <span aria-hidden data-skeleton className={`block h-[36px] w-full ${SKELETON}`} />
+                </>
+              ) : null}
               {figure ? <span data-tile-figure className="block break-words text-body font-semibold tabular-nums text-ink">{figure}</span> : null}
               {values ? <Spark values={values} wide plain={plain} range={plain ? undefined : range} /> : null}
               {days && values ? <LineDays from={days.from} to={days.to} /> : null}

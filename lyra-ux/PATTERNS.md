@@ -45,7 +45,8 @@ Fewer words first; then these pieces (`src/components/ScreenKit.tsx`), from an a
 - `HeadlineFigure`: label, big number, `sub` (what it means, 16px at 600 in ink-2, as `.hero .sub`), change, one muted line.
 - `PlainRow` (in a `ul`): name left, value or state right, at most one muted line. Movers, what changed.
   `valueNote` is a small quiet line under the value ("12:30am" over "Sydney"); `mark` is a small picture
-  before it (`Spark`, `CheckDots`). Both need a value.
+  before it (`Spark`, `CheckDots`). A note needs a value; a picture with none stands alone at the right, as
+  economy-chart-pack-v3.html draws a figure's line with the figure under its name.
   `tall` is the renders' plain row with no tile (.rows li): 52px with a 16px name, as /trading,
   /transparency and More about draw it. Without it, a row with no tile is the denser 44px row.
 - `TickerRow` (in a `ul`): any list of companies: logo, symbol, company name, one value or a score chip.
@@ -418,6 +419,9 @@ violet, Practice amber, Learn teal. A tile's colour is its group, never a status
   where its page still has something to say. `note` takes a list where a tile has more than one thing to add
   ("Year to Oct", then "Read 25 Dec"): each goes on a line of its own, none has a full stop, and what every
   tile in the card would repeat is said once by a notice over them. `prefetch={false}` waits for the tap.
+  `reading` is for a figure still being asked for: grey shapes hold the figure's room and the line's, so the tile
+  keeps its height. Its name, its note and its link are there from the start, and the link must be the same element when
+  the figure arrives, so keep the list outside any Suspense and change only the figures.
   `picked` marks the tile whose chart shows beside the list, as a link or as a button: blue from 1280, and
   `aria-current` for a screen reader, so the page passes it only where the chart really is beside the list.
   `onOpen` makes the tile a button that opens its chart in place. Build no second tile.

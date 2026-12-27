@@ -49,14 +49,22 @@ describe('PlainRow, a note under the value and a picture before it', () => {
     expect(right.firstElementChild).not.toBe(right.lastElementChild);
   });
 
-  it('is the row it always was without them, and draws neither without a value', () => {
+  it('is the row it always was without them, and draws no note without a value', () => {
     const old = render(<ul><PlainRow name="Example row" value="41" second="Example line" /></ul>);
     expect(old.container.querySelector('[data-value-column]')).toBeNull();
     cleanup();
-    const bare = render(<ul><PlainRow name="Example row" valueNote="Sydney" mark={<span data-testid="mark" />} /></ul>);
+    const bare = render(<ul><PlainRow name="Example row" valueNote="Sydney" /></ul>);
     expect(bare.container.querySelector('[data-value-column]')).toBeNull();
     expect(screen.queryByText('Sydney')).toBeNull();
-    expect(screen.queryByTestId('mark')).toBeNull();
+  });
+
+  it('draws a picture with no value straight at the end of the row, with no empty box beside it', () => {
+    render(<ul><PlainRow name="Hours worked" second="+1.4%" valueNote="Sydney" mark={<span data-testid="mark" />} href="/economy/hoursWorked" chevron /></ul>);
+    const column = screen.getByTestId('mark').parentElement!;
+    expect(column.hasAttribute('data-value-column')).toBe(true);
+    expect(column.children).toHaveLength(2);
+    expect(column.firstElementChild!.textContent).toBe('Hours worked+1.4%');
+    expect(screen.queryByText('Sydney')).toBeNull();
   });
 });
 

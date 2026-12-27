@@ -27,6 +27,9 @@ function publishedIn(i: EconomyIndicator): string {
 /** The credit under a chart, as explore-economy-v3.html writes it. The ABS and RBA licences ask for it, so it stays with every chart. */
 const creditOf = (i: EconomyIndicator, period: string) => `Lyra's chart from ${i.agency} data · ${publishedIn(i)}, ${shortLabel(period)}`;
 
+/** The end of a credit in the Chart Pack: the RBA chart Lyra's stands for. Its title is an element of its own, so it can be found as written. */
+export const RbaChart = ({ title }: { title: string }) => <>{' · RBA chart: '}<span>{title}</span></>;
+
 /** "in September 2026", "on 17 Dec 2026". */
 const dated = (period: string) => `${/^\d{4}-\d{2}-\d{2}$/.test(period) ? 'on' : 'in'} ${periodLabel(period)}`;
 
@@ -41,9 +44,14 @@ function heard(name: string, i: EconomyIndicator, line: EconomyObservation[]) {
  * ink with its gridlines and its periods, then the credit. Where two figures are read together (output and output per
  * person, headline inflation and the trimmed mean) the second is the dashed line, and the keys name both. Neither line
  * is green or red and nothing is washed: a rise here can be good news or bad.
+ *
+ * In a Chart Pack section (economy-chart-pack-v3.html frame 2) one switch at the top sets the period of every chart, so
+ * `period` is given and the chart draws no switch of its own; `rbaChart` then ends the credit with the RBA chart it
+ * stands for.
  */
-export function FigureChart({ indicator: i, pair }: { indicator: EconomyIndicator; pair?: FigurePair }) {
-  const [wanted, setWanted] = useState(FIRST_SPAN);
+export function FigureChart({ indicator: i, pair, period, rbaChart }: { indicator: EconomyIndicator; pair?: FigurePair; period?: string; rbaChart?: string }) {
+  const [chosen, setChosen] = useState(FIRST_SPAN);
+  const wanted = period ?? chosen;
   const line = lineOf(i);
   const spans = spansOf(line);
   const span = spans.includes(wanted) ? wanted : spans[spans.length - 1];
@@ -58,8 +66,8 @@ export function FigureChart({ indicator: i, pair }: { indicator: EconomyIndicato
   const name = !itself ? "Each quarter's change" : annual(i) ? `${labelOf(i)} over the year` : labelOf(i);
   return (
     <figure className="min-w-0">
-      {spans.length > 1 && span ? (
-        <SpanSwitch label={`Period for ${labelOf(i)}`} value={span} onChange={setWanted} options={spans.map((value) => ({ value, label: value }))} />
+      {period === undefined && spans.length > 1 && span ? (
+        <SpanSwitch label={`Period for ${labelOf(i)}`} value={span} onChange={setChosen} options={spans.map((value) => ({ value, label: value }))} />
       ) : null}
       {itself ? null : <p className="mt-[8px] text-sub font-semibold text-ink-2">{name}</p>}
       <div className="mt-[8px]">
@@ -88,7 +96,7 @@ export function FigureChart({ indicator: i, pair }: { indicator: EconomyIndicato
           ]}
         />
       ) : null}
-      <figcaption className="mt-[4px] break-words text-small text-ink-3">{creditOf(i, line[line.length - 1]?.period ?? i.period)}</figcaption>
+      <figcaption className="mt-[4px] break-words text-small text-ink-3">{creditOf(i, line[line.length - 1]?.period ?? i.period)}{rbaChart ? <RbaChart title={rbaChart} /> : null}</figcaption>
     </figure>
   );
 }

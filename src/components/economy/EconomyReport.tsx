@@ -2,23 +2,25 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useMemo, useState, type MouseEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type MouseEvent } from 'react';
 import { ArrowUpRight, ChevronRight } from 'lucide-react';
 import { DetailDrawer } from '@/components/DetailDrawer';
-import { Action, HeadlineFigure, ListCard, Notice, PlainRow, SourceLine, kitLabelClass } from '@/components/ScreenKit';
+import { Action, HeadlineFigure, LINES_SHOWN, ListCard, Notice, PlainRow, SourceLine, kitLabelClass } from '@/components/ScreenKit';
 import { Spark } from '@/components/ScreenKitCharts';
 import { OpeningRow, PageHeader } from '@/components/ScreenKitForms';
-import { SeriesTiles, type SeriesTile } from '@/components/ScreenKitSeriesTiles';
+import { SeriesTiles } from '@/components/ScreenKitSeriesTiles';
 import { Sentences } from '@/components/Sentences';
 import { openedHere } from '@/components/TapLine';
 import { CHART_PACK_EDITION, CHART_PACK_PDF } from '@/lib/economy/chart-pack-map';
 import { openLauncher, type CardAsk } from '@/lib/launcher-events';
 import { FigureChart } from './FigureChart';
-import { GROUPS, externalClass, packPlace } from './IndicatorCharts';
+import { CARD, TitledCard } from './TitledCard';
+import { GROUPS, externalClass, packPlace } from './economy-groups';
 import { linesSaid, pairOf, readingsOf, smallLine, type FigurePair } from './economy-lines';
+import { figureHref, tileOf, unavailableReason, unstopped } from './figure-tile';
 import {
-  RBA_AIM, available, changeLine, changeRow, companionMissing, companionOf, companionWords, drawnAmount, drawnName, drawnObservation, figureName, labelOf, readable,
-  shortLabel, shownValue, tileNote, when,
+  RBA_AIM, available, changeLine, changeRow, companionMissing, companionOf, companionWords, drawnAmount, drawnObservation, figureName, labelOf, readable,
+  shownValue, when,
 } from './figure-words';
 import { periodLabel } from '@/lib/economy/period';
 import { absBackOn, dateWords, nextFigures } from '@/lib/economy/release-dates';
@@ -33,9 +35,6 @@ const CONTRIBUTION_IDS = new Set([
   'contribPublicInvestment',
   'contribExports',
 ]);
-
-/** A figure's own page, where it opens on a phone (explore-economy-v3.html frame 2). */
-const figureHref = (id: string) => `/economy/${id}`;
 
 /** From 1280 a figure opens in the right panel; under it, as its own page. */
 function inPanel() {
@@ -139,62 +138,6 @@ function RelatedFigures({ question, current, open }: { question: EconomyQuestion
   );
 }
 
-/** Why there is no figure, as explore-economy-v3.html frame 3 says it: "RBA table, tried 13 Dec". A failed fetch is never cached, so it was this visit. */
-function unavailableReason(i: EconomyIndicator, today?: string) {
-  if (i.id === 'realWages') return 'No matching wages and prices';
-  // The RBA publishes each series in a statistical table; the ABS answers figure by figure.
-  return `${i.agency} ${i.agency === 'RBA' ? 'table' : 'figure'}${today ? `, tried ${dayMonth(today)}` : ' did not load'}`;
-}
-
-const unstopped = (words: string) => words.replace(/\.$/, '');
-
-/** The tile quotes the dollar to two places, as drawn ("US$0.68"); its detail keeps the RBA's four. */
-const tileAmount = (i: EconomyIndicator) => (i.unit === 'usd' ? `US$${i.value.toFixed(2)}` : drawnAmount(i));
-
-/**
- * One figure as a tile, as explore-economy-v3.html draws it: its name, the figure, a grey three-year line and its period.
- * What it moved by is one tap down, on the opened figure. A kept figure has no line, which would say it moved: it has
- * the day it was read, and a newer release that was due since. The whole of it is said to a screen reader.
- */
-function tileOf(i: EconomyIndicator, today: string | undefined, picked: boolean): SeriesTile {
-  const tile = { href: figureHref(i.id), prefetch: false, picked };
-  if (!readable(i)) {
-    const reason = unavailableReason(i, today);
-    return { ...tile, name: labelOf(i), figure: 'Not read', note: reason, said: `${labelOf(i)} Not read, ${reason}` };
-  }
-  const name = drawnName(i);
-  const figure = tileAmount(i);
-  const kept = keptWords(i);
-  if (kept.length) {
-    // The first of the kept words is said once, by the notice over the tiles: it could not be refreshed, or came through the RBA.
-    const read = kept.filter((line) => /^(Last read|Read) /.test(line) || / figure is not here yet\.$| was due /.test(line));
-    return { ...tile, name, figure, note: [tileNote(i, today), ...read.map(unstopped)], said: `${name} ${[figure, when(i), ...kept.map(unstopped)].join(', ')}` };
-  }
-  const line = smallLine(i);
-  return {
-    ...tile,
-    name,
-    figure,
-    plain: true,
-    values: line.length ? line.map((point) => point.value) : undefined,
-    note: tileNote(i, today),
-    said: `${name} ${[figure, when(i), line.length ? `line from ${shortLabel(line[0]!.period)}` : ''].filter(Boolean).join(', ')}`,
-  };
-}
-
-const CARD = 'terminal-panel min-w-0 rounded-panel p-[16px]';
-
-/** A card with its title and a quiet line under it, and what it holds: the version 3 drawings' .card, h2 and .more. */
-function TitledCard({ title, label = title, more, className = '', children }: { title: string; label?: string; more?: string; className?: string; children: ReactNode }) {
-  return (
-    <section aria-label={label} className={`${CARD} ${className}`}>
-      <h2 className="text-body font-[650] text-ink">{title}</h2>
-      {more ? <p className="mt-[2px] text-sub text-ink-2">{more}</p> : null}
-      <div className="mt-[12px]">{children}</div>
-    </section>
-  );
-}
-
 /** "grew 2.1%", "fell 0.3%", "was flat", at the precision the tile shows. */
 function movedWords(v: number) {
   const places = v !== 0 && Math.abs(v) < 0.1 ? 2 : 1;
@@ -287,7 +230,7 @@ function Changed({ rows, className }: { rows: ReturnType<typeof changedRows>; cl
   const lines = linesSaid(rows.map(({ i }) => i));
   return (
     <div className={`min-w-0 ${className}`}>
-      <ListCard title="What changed since the last figures" sub={`Each against the reading before it${lines ? ` · lines show ${lines}` : ''}`}>
+      <ListCard title="What changed since the last figures" sub={<>Each against the reading before it{lines ? <span className={LINES_SHOWN}> · lines show {lines}</span> : null}</>}>
         {rows.map(({ i, words }) => {
           const line = smallLine(i);
           return (
