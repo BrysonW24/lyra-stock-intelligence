@@ -119,6 +119,9 @@ export async function loadFactsCopy(session: string, client: SupabaseLike | null
   }
 }
 
+/** Whether there is a database to ask at all. Without one, what the store holds is the whole answer. */
+export const databaseSet = (): boolean => createSupabaseServiceClient() !== null;
+
 /** The facts saved for a session, when there are some and they could be read. */
 export async function savedFacts(session: string): Promise<SessionFacts | null> {
   const facts = await loadFactsCopy(session);

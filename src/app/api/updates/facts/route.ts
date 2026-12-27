@@ -4,7 +4,7 @@ import { rateLimitShared } from '@/lib/ratelimit';
 import { computeSessionFacts, currentSession } from '@/lib/updates/facts';
 import type { SessionFacts } from '@/lib/updates/facts';
 import { refreshedFacts } from '@/lib/updates/refresh';
-import { loadFactsCopy, loadSavedReadFor, saveFactsCopy, savedFacts } from '@/lib/updates/saved-facts';
+import { databaseSet, loadFactsCopy, loadSavedReadFor, saveFactsCopy, savedFacts } from '@/lib/updates/saved-facts';
 import { SESSION_RE, StoreUnavailableError, loadFacts, loadRead, saveFacts, saveRead, tryLock, updatesAvailable } from '@/lib/updates/store';
 
 export const dynamic = 'force-dynamic';
@@ -45,7 +45,10 @@ export async function GET(request: NextRequest) {
   if (asked !== null) {
     if (!SESSION_RE.test(asked)) return NextResponse.json({ ok: false, reason: 'bad_session' }, { status: 400 });
     try {
-      const stored = (await loadFacts(asked)) ?? (await savedFacts(asked));
+      // The store answered. What it does not hold, the database may: facts served while the store was away. A
+      // database that could not say is an error here too, or the writer would pass over a session it still owes.
+      const stored = (await loadFacts(asked)) ?? (databaseSet() ? await loadFactsCopy(asked) : null);
+      if (stored === 'unreadable') return NextResponse.json({ ok: false, reason: 'error' }, { status: 500 });
       if (!stored) return NextResponse.json({ ok: false, reason: 'not_served' }, { status: 404 });
       const published = (await loadRead(asked)) !== null || (await loadSavedReadFor(asked)) !== null;
       return NextResponse.json({ ok: true, published, ...stored });
