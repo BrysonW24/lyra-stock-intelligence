@@ -5,7 +5,7 @@
  * and figures here are made up. 10 Dec 2026 is a Thursday.
  */
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }), usePathname: () => '/intelligence', useSearchParams: () => new URLSearchParams() }));
 
@@ -18,9 +18,10 @@ import type { IntelligenceItem } from '@/lib/intelligence';
 import type { ScanLines } from '@/lib/watch-lines';
 import type { SignalRow } from '@/types/scanner';
 
-afterEach(cleanup);
-
 const NOW = new Date('2026-12-11T09:00:00Z');
+beforeEach(() => { vi.useFakeTimers({ now: NOW, toFake: ['Date'] }); });
+afterEach(() => { cleanup(); vi.useRealTimers(); });
+
 const row = (symbol: string, priceChange1d: number, extra: Partial<SignalRow> = {}): SignalRow => ({
   ...demoDashboardData.signals[0], symbol, close: 84.1, priceChange1d, priceDay: '2026-12-10', priceFinal: true, sample: false, lastUpdated: '2026-12-10T21:05:00Z', ...extra,
 });
@@ -85,6 +86,7 @@ describe('whose the prices are', () => {
   it('names the close when a price stands beside a move that was not read', () => {
     expect(credit('NWRX', 'QTMX')).toBe("Prices: Yahoo Finance, Thursday's close");
     const undated = [row('NWRX', 1.84), row('OLDX', 1, { priceDay: null, lastUpdated: '' })];
+    expect(namePrices(undated, 'supabase', new Set(['OLDX'])).OLDX).toMatchObject({ sub: 'Day not known', tone: 'flat' });
     expect(priceCredit(undated, 'supabase', new Set(['NWRX', 'OLDX']), NOW)).toBe('Prices: Yahoo Finance, the day was not read for every price');
   });
 

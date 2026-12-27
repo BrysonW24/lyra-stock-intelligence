@@ -68,11 +68,13 @@ const open = (finding: Finding, extra: Partial<Parameters<typeof InvestigationDr
   render(<InvestigationDrawerStack finding={finding} stack={[{ type: 'finding', id: finding.id }]} onPush={() => {}} onBack={() => {}} onClose={() => {}} {...extra} />);
 
 beforeEach(() => {
+  vi.useFakeTimers({ now: new Date('2026-12-24T00:00:00Z'), toFake: ['Date'] });
   closesRead.mockReset();
   closesRead.mockImplementation((symbol: string) => Promise.resolve({ [symbol]: weekdays('2026-12-23', 262) }));
 });
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   nav.inv = null;
 });
 
@@ -175,6 +177,26 @@ describe('a finding is a stock row', () => {
   });
 });
 
+describe('the scores on a generated view', () => {
+  it.each([
+    { stamp: '2026-12-10T22:00:00Z', example: false, credit: "Lyra's scan, 11 Dec" },
+    { stamp: '', example: false, credit: "Lyra's scan, day not known" },
+    { stamp: '2026-12-10T22:00:00Z', example: true, credit: null },
+  ])('dates the saved score from $stamp (example: $example) even on a local fallback', async ({ stamp, example, credit }) => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
+    try {
+      const finding = alert('XQTM', 'XQTM strong setup', stamp);
+      open(finding, { example, stack: [{ type: 'genui', id: finding.id, title: 'Generated view' }] });
+      const grid = (await screen.findByText('Score breakdown')).parentElement!;
+      expect(within(grid).getByText('Setup score').parentElement!.textContent).toBe('Setup score77');
+      if (credit) expect(within(grid).getByText(credit)).toBeTruthy();
+      else expect(grid.textContent).not.toContain("Lyra's scan");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
 describe('the price on an opened finding', () => {
   it("marks the day it was found on the name's own closes, under the scan's price", async () => {
     open(FINDINGS[0]!, { signal: SIGNALS[0], mode: 'supabase' });
@@ -221,11 +243,19 @@ describe('the price on an opened finding', () => {
     expect(within(card).getByText('+0.1%').parentElement!.textContent).toContain('Wed 23 Dec');
   });
 
+  it('dates the single known close when there are too few closes for a chart', async () => {
+    closesRead.mockResolvedValue({ XOUT: weekdays('2026-12-23', 1) });
+    open(FINDINGS[2]!);
+    expect(await screen.findByText('Too few closes to draw this range.')).toBeTruthy();
+    expect(screen.getByText('Last close: Yahoo Finance, Wed 23 Dec')).toBeTruthy();
+  });
+
   it('says the closes are unavailable, and makes up no price', async () => {
     closesRead.mockResolvedValue(null);
     open(FINDINGS[2]!);
     expect(await screen.findByText('Data unavailable')).toBeTruthy();
     expect(screen.getByRole('region', { name: 'Price' }).textContent).not.toContain('US$');
+    expect(document.querySelector('[data-price-source]')).toBeNull();
   });
 
   it('draws an example from its made-up month, says so, and asks for nothing', () => {

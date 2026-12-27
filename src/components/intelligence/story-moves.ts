@@ -28,7 +28,8 @@ export function namePrices(signals: readonly SignalRow[], mode: TickerPageMode, 
   for (const signal of signals) {
     if (!wanted.has(signal.symbol) || !figuresShown(signal, mode) || !Number.isFinite(signal.close) || signal.close <= 0) continue;
     const pct = movePct(signal);
-    prices[signal.symbol] = { value: priceText(signal, mode), sub: rowMove(signal, mode)?.text, tone: pct === null ? 'flat' : moveSide(pct) };
+    const move = rowMove(signal, mode);
+    prices[signal.symbol] = { value: priceText(signal, mode), sub: move?.text, tone: pct === null || move?.tone === 'flat' ? 'flat' : moveSide(pct) };
   }
   return prices;
 }

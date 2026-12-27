@@ -1,8 +1,9 @@
 import { dateWords } from '@/lib/date-words';
 import { dayMove } from '@/lib/day-move';
 import { formatSignedPercent } from '@/lib/format';
-import { moveDayWords } from '@/lib/home-words';
-import { dayLabel } from '@/lib/local-day';
+import { besideAName, moveSession, moveWithDay } from '@/lib/home-words';
+import { dayLabel, localDayIso, sessionDayWords } from '@/lib/local-day';
+import { listingOf } from '@/lib/price-as-of';
 import { figuresShown, type TickerPageMode } from '@/lib/ticker-screen';
 import type { SignalRow } from '@/types/scanner';
 
@@ -51,10 +52,16 @@ export function rowMove(signal: SignalRow, mode: TickerPageMode): { text: string
   }
   // The one rule every screen reads a day's move by (lib/day-move): a move that was not read is not known, never 0.
   const read = dayMove(signal.symbol, { signal });
-  if (!read) return { text: MOVE_NOT_READ, tone: 'flat' };
+  // A missing move still leaves a price to date. Keep its day on a separate line on narrow rows.
+  const now = new Date();
+  const session = moveSession(read?.day ?? signal);
+  // As on Compare, an unfinished bar left over from another day is no longer today's.
+  const when = !session ? null : session.open && session.day === localDayIso(now, listingOf(signal.symbol).zone) ? 'today' : `on ${sessionDayWords(session.day, now)}`;
+  if (!read) {
+    const day = when ? besideAName(`Price ${when}`) : 'Price day unknown';
+    return { text: `${MOVE_NOT_READ}\n${day}`, tone: 'flat' };
+  }
   const { percent, tone } = toned(read.pct);
-  // 'today', 'on Friday', or 'last session' where the row carries no date to name.
-  const day = moveDayWords([read.day]);
-  const short = day === 'today' ? 'today' : day.startsWith('on ') ? day.slice(3, 6) : '';
-  return { text: short ? `${percent} ${short}` : percent, tone };
+  const placed = moveWithDay(percent, when);
+  return { text: besideAName(placed.text), tone: placed.known ? tone : 'flat' };
 }

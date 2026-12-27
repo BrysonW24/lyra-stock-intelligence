@@ -816,7 +816,7 @@ export function EmergingWinnerView({ list: run }: { list: EmergingWinnerList }) 
           </ListCard>
 
           {/* Plain words only: the engine's version id ("emerging-winner-engine-v1-shadow-live") is for the run log, not the page. */}
-          {run.engine_version && <SourceLine words={also.length > 0 ? `${source}. ${also.join(' ')}` : source} href="/models" />}
+          <SourceLine words={also.length > 0 ? `${source}. ${also.join(' ')}` : source} href="/models" />
         </div>
       </Beside>
     </div>

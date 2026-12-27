@@ -44,7 +44,7 @@ beforeEach(() => {
   closesRead.mockReset();
   closesRead.mockResolvedValue(null);
 });
-afterEach(cleanup);
+afterEach(() => { cleanup(); vi.useRealTimers(); });
 
 describe('the count and its bar', () => {
   it('splits every filing of the month into four kinds that add up to the count over them', () => {
@@ -101,12 +101,13 @@ describe('a row', () => {
   });
 
   it("takes the scan's price only when it is real", () => {
+    vi.useFakeTimers({ now: new Date('2026-12-14T01:00:00Z'), toFake: ['Date'] });
     const signal = (over: Partial<SignalRow>) => ({ symbol: 'ADBE', close: 418.2, priceChange1d: 0.8, lastUpdated: '2026-12-11T21:00:00Z', ...over }) as SignalRow;
     const prices = scanPrices([signal({}), signal({ symbol: 'NVDA', sample: true }), signal({ symbol: 'AMAT', close: Number.NaN }), signal({ symbol: 'NXPI', priceChange1d: Number.NaN })], 'supabase');
     expect(Object.keys(prices)).toEqual(['ADBE', 'NXPI']);
     expect(prices.ADBE).toMatchObject({ value: 'US$418.20', tone: 'up' });
     expect(prices.ADBE!.sub).toMatch(/^\+0\.8%/);
-    expect(prices.NXPI).toMatchObject({ sub: 'Move not read', tone: 'flat' });
+    expect(prices.NXPI).toMatchObject({ sub: 'Move not read\nPrice Fri', tone: 'flat' });
   });
 });
 

@@ -326,7 +326,10 @@ function TileDetail({ indicator: i, indicators, question, ask, today, open }: {
         <div className={`${CARD} flex flex-col`}>
           <span className={kitLabelClass}>{labelOf(i)}</span>
           <span className="text-body font-semibold text-ink">Not read</span>
-          <span className="text-xs text-ink-3">{unavailableReason(i, today)}</span>
+          <span className="text-xs text-ink-3">
+            {unavailableReason(i, today)}
+            {i.id === 'realWages' && !next ? ` · ${i.agency} data` : null}
+          </span>
         </div>
       )}
       <ListCard label="About this figure">

@@ -208,6 +208,20 @@ describe('an opened theme', () => {
     expect(card.getByText('The line before then was already known.')).toBeTruthy();
   });
 
+  it('keeps the dated average and its source when the selected history is too short for a chart', async () => {
+    read.closes = Object.fromEntries(GRID.map((symbol) => [symbol, moved(1, 45)]));
+    await open();
+    const card = within(screen.getByRole('region', { name: 'Power Grid, the day' }));
+    fireEvent.click(card.getByRole('radio', { name: '1Y' }));
+    expect(card.getByText('Too few of these companies have closes this far back.')).toBeTruthy();
+    expect(card.getByText('Power Grid, Thu 24 Dec')).toBeTruthy();
+    expect(card.getByText('+1.0%')).toBeTruthy();
+    expect(card.getByText('Daily closes: Yahoo Finance')).toBeTruthy();
+    fireEvent.click(card.getByRole('radio', { name: '1M' }));
+    expect(card.getByRole('img', { name: /over a month/ })).toBeTruthy();
+    expect(card.getAllByText('Daily closes: Yahoo Finance')).toHaveLength(1);
+  });
+
   it('gives each company its price, the move with its day and 30 days as a line, with the score one tap down', async () => {
     await open();
     const first = scoreThemeCompanies('power-grid', {})[0]!;

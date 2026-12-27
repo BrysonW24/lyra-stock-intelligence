@@ -1053,7 +1053,7 @@ export function TickerRow({
     ) : subTone ? (
       <span className={`${symbolWhole ? 'shrink' : 'shrink-0'} text-right font-mono tabular-nums`}>
         <span className="block text-body font-semibold text-ink">{value}</span>
-        {sub ? <span className={`block text-sub font-semibold ${TONE[subTone]}`}>{sub}</span> : null}
+        {sub ? <span className={`block whitespace-pre-line text-sub font-semibold ${TONE[subTone]}`}>{sub}</span> : null}
       </span>
     ) : (
       <span className={`shrink-0 text-right font-mono text-body font-semibold tabular-nums ${TONE[tone]}`}>
