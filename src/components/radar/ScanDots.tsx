@@ -7,7 +7,7 @@ import { SKELETON } from '@/components/phone/Figure';
 import { HeadlineFigure, kitChipClass, kitChipOnClass, ListCard, Notice, PlainRow, SourceLine, TickerRow } from '@/components/ScreenKit';
 import { OpeningRow, Segmented } from '@/components/ScreenKitForms';
 import { TryAgain } from '@/components/TryAgain';
-import { chipsThatFit, measures, offWords, wholeDollars, type DotName, type StockDots } from '@/lib/market/dot-plot';
+import { chipsThatFit, measures, offWords, profitSource, profitYear, wholeDollars, type DotName, type StockDots } from '@/lib/market/dot-plot';
 import { priceText, type TickerPageMode } from '@/lib/ticker-screen';
 import type { SignalRow } from '@/types/scanner';
 
@@ -110,10 +110,10 @@ function Lead({ plot }: { plot: StockDots }) {
 
 /** Why the pressed name is not on the chart, a line. */
 function whyOff(name: DotName, plot: StockDots, signals: SignalRow[]): string | null {
-  if (plot.loss.includes(name)) return 'It lost money over the past year.';
+  if (plot.loss.includes(name)) return `It lost money ${profitYear(name)}.`;
   if (!plot.off.includes(name)) return null;
   const price = signals.find((row) => row.symbol === name.symbol)?.close;
-  if (name.cost! > plot.cost.end && price) return `It made US$${(price / name.cost!).toFixed(2)} a share over the past year.`;
+  if (name.cost! > plot.cost.end && price) return `It made US$${(price / name.cost!).toFixed(2)} a share ${profitYear(name)}.`;
   return `Its price moved ${name.move! > 0 ? 'up' : 'down'} further than the chart shows.`;
 }
 
@@ -161,9 +161,6 @@ function Dots({ plot, held, picked, onPick, onGroup, signals, mode, top }: Share
     </div>
   );
 }
-
-/** Where the profit under a price is from, and the months it covers. */
-const PROFIT_FROM = 'Profit: SEC filings, last 12 months';
 
 /** The same names in words: the corner's, then every other one behind a row. */
 function Names({ plot, group, signals, mode, top, short }: Shared & { plot: StockDots; group: ScanGroup | null; top: ReactNode; short: boolean }) {
@@ -263,7 +260,7 @@ export function ScanCard({
       <div className="grid gap-[12px]">
         <Names plot={plot} group={group} top={top} short={short} {...shared} />
         {/* The prices are credited at the foot of the page; what each profit is from is said here. */}
-        {short ? null : <SourceLine source={PROFIT_FROM} />}
+        {short ? null : <SourceLine source={profitSource(plot)} />}
       </div>
     );
   }
@@ -271,7 +268,7 @@ export function ScanCard({
     <div className="[container-type:inline-size]">
       <Dots plot={plot} held={held} picked={picked} onPick={onPick} onGroup={onGroup} top={top} {...shared} />
       <div className="mt-[12px]">
-        <SourceLine source={`${source} · ${PROFIT_FROM}`} />
+        <SourceLine source={`${source} · ${profitSource(plot)}`} />
       </div>
     </div>
   );
