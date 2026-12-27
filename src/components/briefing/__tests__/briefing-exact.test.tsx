@@ -227,7 +227,7 @@ describe('earlier editions', () => {
   it('draws the week as dots: tonight, an evening with one, and a hollow one for none', () => {
     render(<BriefingView briefings={five} source="live" book={none} />);
     const earlier = card('Earlier editions');
-    const line = within(earlier).getByRole('group', { name: 'The seven evenings to Sun 13 Dec: 4 with an edition' });
+    const line = within(earlier).getByRole('group', { name: 'The seven evenings to Sun 13 Dec: 4 with an edition, none on Mon 7 Dec, Tue 8 Dec and Thu 10 Dec' });
     expect([...line.querySelectorAll('[data-date-dot]')].map((dot) => [dot.getAttribute('data-date-dot'), dot.tagName])).toEqual([
       ['Mon 7 Dec', 'SPAN'], ['Tue 8 Dec', 'SPAN'], ['Wed 9 Dec', 'BUTTON'], ['Thu 10 Dec', 'SPAN'], ['Fri 11 Dec', 'BUTTON'], ['Sat 12 Dec', 'BUTTON'], ['Sun 13 Dec', 'SPAN'],
     ]);
@@ -262,10 +262,12 @@ describe('earlier editions', () => {
     await waitFor(() => expect(card('1 item tonight')).toBeTruthy());
   });
 
-  it('says a night was not read, not that it had none, when a source did not answer', () => {
+  it('leaves the line of nights out when a source did not answer, and keeps the rows', () => {
     render(<BriefingView briefings={five.slice(0, 2)} source="live" failed book={none} />);
-    expect(within(card('Earlier editions')).getByText('None read')).toBeTruthy();
-    expect(within(card('Earlier editions')).queryByText('None')).toBeNull();
+    const earlier = card('Earlier editions');
+    expect(earlier.querySelector('[data-date-dot]')).toBeNull();
+    expect(within(earlier).queryByRole('list', { name: 'What the dots mean' })).toBeNull();
+    expect(within(earlier).getByRole('button', { name: /^Sat 12 Dec ?2 items$/ })).toBeTruthy();
   });
 
   it('calls the newest one Newest when it is not tonight\'s, and draws no card with nothing earlier', () => {

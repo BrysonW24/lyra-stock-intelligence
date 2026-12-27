@@ -417,8 +417,10 @@ violet, Practice amber, Learn teal. A tile's colour is its group, never a status
   dot each in its holding's colour, months under it; it shows WHEN only, so `ChartKeys` under it
   says which, what day and how much; two dates on one spot stack, the later one a dot up. For days that
   stand for themselves (explore-briefing-v3.html, a week of editions) the slot is a `DayMark`: `now` blue,
-  `held` dark, `none` hollow and never red, the same three in `ChartKeys`. A dot with `onOpen` is a 44px
-  button named by its `openLabel`, and the line is then a group, not a picture.
+  `ink` dark, `off` hollow and never red, the same three in `ChartKeys`. A dot with `onOpen` is a button named by
+  its `openLabel`, 44px or halfway to the next one that opens, and the line is then a group, not a picture. Only for
+  days that each stand alone, never dates that pile up, and each day keeps a full-width row as well. A hollow dot says
+  nothing aloud, so `label` names those days. Leave the line out where a day may not have been read.
   `CheckDots`: a dot a check, filled for a pass and hollow for one that did not, never red, and
   nothing at all for a count that is not a number. The money map is `ThemeMap` with a
   block a holding and `weight` the money held. A mark can carry a `number` in place of a kind

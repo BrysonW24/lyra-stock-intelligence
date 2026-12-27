@@ -263,7 +263,7 @@ describe('DatesLine', () => {
       <DatesLine
         label="Three evenings, two with an edition"
         ticks={[{ text: '21 Dec', at: 0 }]}
-        dots={[{ name: 'Mon 21 Dec', at: 0, slot: 'none' }, { name: 'Tue 22 Dec', at: 0.5, slot: 'held', onOpen, openLabel: 'Tue 22 Dec, 4 items' }, { name: 'Wed 23 Dec', at: 1, slot: 'now' }]}
+        dots={[{ name: 'Mon 21 Dec', at: 0, slot: 'off' }, { name: 'Tue 22 Dec', at: 0.5, slot: 'ink', onOpen, openLabel: 'Tue 22 Dec, 4 items' }, { name: 'Wed 23 Dec', at: 1, slot: 'now' }]}
       />,
     );
     // A picture hides what is inside it from a screen reader, so a line with a button in it is a group.
@@ -271,7 +271,7 @@ describe('DatesLine', () => {
     const [day, ...more] = within(line).getAllByRole('button');
     expect(more).toEqual([]);
     expect(day!.getAttribute('aria-label')).toBe('Tue 22 Dec, 4 items');
-    expect([...day!.classList]).toEqual(expect.arrayContaining(['h-11', 'w-11']));
+    expect(classOf(day!)).toContain('h-[44px]');
     fireEvent.click(day!);
     expect(onOpen).toHaveBeenCalledTimes(1);
     // A day with none is hollow, never red.
@@ -280,8 +280,20 @@ describe('DatesLine', () => {
     expect(classOf(none)).not.toMatch(/negative|red/);
   });
 
+  it('draws a full dot and a hollow one at one size, whatever they stand for', () => {
+    const { container } = render(<DatesLine label="Four dates" ticks={[]} dots={[{ name: 'A', at: 0, slot: 'off' }, { name: 'B', at: 0.3, slot: 'ink' }, { name: 'C', at: 0.6, slot: 'now' }, { name: 'D', at: 1, slot: 2 }]} />);
+    for (const dot of container.querySelectorAll('[data-date-dot]')) expect(classOf(dot)).toMatch(/h-\[10px\] w-\[10px\].*ring-2 ring-panel/);
+  });
+
+  it('stops each press halfway to the next day that opens, and passes over one that does not', () => {
+    const press = { onOpen: vi.fn(), openLabel: 'Open' };
+    const { container } = render(<DatesLine label="Four evenings" ticks={[]} dots={[{ name: 'A', at: 0, slot: 'ink', ...press }, { name: 'B', at: 0.25, slot: 'off' }, { name: 'C', at: 0.5, slot: 'ink', ...press }, { name: 'D', at: 0.75, slot: 'ink', ...press }]} />);
+    const ends = [...container.querySelectorAll<HTMLElement>('button')].map((day) => ['--from', '--at', '--to'].map((end) => day.style.getPropertyValue(end)));
+    expect(ends).toEqual([['-100%', '0.00%', '25.00%'], ['25.00%', '50.00%', '62.50%'], ['62.50%', '75.00%', '200%']]);
+  });
+
   it('keys the same three days in words', () => {
-    render(<ChartKeys label="What the dots mean" keys={[{ name: 'Tonight', slot: 'now' }, { name: 'An edition', slot: 'held' }, { name: 'None', slot: 'none' }]} />);
+    render(<ChartKeys label="What the dots mean" keys={[{ name: 'Tonight', slot: 'now' }, { name: 'An edition', slot: 'ink' }, { name: 'None', slot: 'off' }]} />);
     const dots = within(screen.getByRole('list', { name: 'What the dots mean' })).getAllByRole('listitem').map((key) => [key.textContent, classOf(key.querySelector('span'))]);
     expect(dots.map(([name]) => name)).toEqual(['Tonight', 'An edition', 'None']);
     expect(new Set(dots.map(([, look]) => look)).size).toBe(3);

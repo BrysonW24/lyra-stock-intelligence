@@ -223,11 +223,11 @@ export type ChartKey = { name: string; value?: string } & ({ slot: SeriesSlot | 
 
 /**
  * A day that stands for itself on a `DatesLine`, not for a holding, as explore-briefing-v3.html draws a week of
- * editions: `now` is the newest in blue, `held` a day that has one, `none` a day that has none. A day with none is
+ * editions: `now` is the newest in blue, `ink` a day that has one, `off` a day that has none. A day with none is
  * hollow and never red: nothing went wrong.
  */
-export type DayMark = 'now' | 'held' | 'none';
-const DAY_MARK: Record<DayMark, string> = { now: 'border-panel bg-blue', held: 'border-panel bg-ink-2', none: 'border-line-strong bg-panel' };
+export type DayMark = 'now' | 'ink' | 'off';
+const DAY_MARK: Record<DayMark, string> = { now: 'bg-blue', ink: 'bg-ink-2', off: 'border-2 border-line-strong bg-panel' };
 const isDayMark = (slot: unknown): slot is DayMark => typeof slot === 'string' && Object.hasOwn(DAY_MARK, slot);
 
 /**
@@ -248,7 +248,7 @@ export function ChartKeys({ keys, label }: { keys: ChartKey[]; label: string }) 
           ) : slot === 'index' ? (
             <span aria-hidden className="w-[16px] shrink-0 border-t-2 border-dashed border-ink-3" />
           ) : (
-            <span aria-hidden className={`h-[10px] w-[10px] shrink-0 rounded-full ${key.slot === 'own' ? 'bg-ink' : isStatus(key.slot) ? STATUS[key.slot] : isDayMark(key.slot) ? `${key.slot === 'none' ? 'border-2 ' : ''}${DAY_MARK[key.slot]}` : look(key.slot as SeriesSlot).bg}`} />
+            <span aria-hidden className={`h-[10px] w-[10px] shrink-0 rounded-full ${key.slot === 'own' ? 'bg-ink' : isStatus(key.slot) ? STATUS[key.slot] : isDayMark(key.slot) ? DAY_MARK[key.slot] : look(key.slot as SeriesSlot).bg}`} />
           )}
           <span className={slot === 'index' || slot === 'number' || isStatus(slot) || isDayMark(slot) ? undefined : 'font-semibold text-ink'}>{name}</span>
           {value ? <span className="tabular-nums">{value}</span> : null}
@@ -555,7 +555,7 @@ export function TilesOutline({ count = 4, lines = true }: { count?: number; line
   );
 }
 
-/** A numbered dot's press area: 22px either side of the dot (`--at`), or less where it meets a neighbour's (`--from`, `--to`). */
+/** A dot's press area: 22px either side of the dot (`--at`), or less where it meets a neighbour's (`--from`, `--to`). */
 const PRESS_AREA =
   'absolute z-10 -mt-[22px] h-[44px] rounded-control left-[max(calc(var(--at)-22px),var(--from))] right-[max(calc(100%-var(--at)-22px),calc(100%-var(--to)))] focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-focus';
 
@@ -1095,7 +1095,9 @@ export type DateDot = { name: string; at: number; slot: SeriesSlot | DayMark } &
  * the words under the line and where they sit (0 to 1). `label` is what a screen reader hears, in the
  * caller's words ("Three dividends from January to April: ..."). A dot outside 0 to 1 is left out. Two
  * dates on one spot do not hide each other: the later one sits one dot up, so both can be counted. With a dot that
- * opens its day the line is a group and that dot a button, 44px to tap; a dot with nothing to open stays a mark.
+ * opens its day the line is a group and that dot a button: 44px to tap, or halfway to the next dot that opens where
+ * they are closer. So only days that each stand alone open, never dates that pile up, and each one needs a full-width
+ * row of its own as well. A dot with nothing to open stays a mark, so `label` says what it means.
  */
 export function DatesLine({ dots, ticks, label }: { dots: DateDot[]; ticks: Array<{ text: string; at: number }>; label: string }) {
   const inside = (at: number) => Number.isFinite(at) && at >= 0 && at <= 1;
@@ -1111,20 +1113,34 @@ export function DatesLine({ dots, ticks, label }: { dots: DateDot[]; ticks: Arra
     levels.push(level);
   });
   const top = Math.max(...levels);
-  const opens = shown.some((dot) => dot.onOpen);
+  const pressed = shown.filter((dot) => dot.onOpen).map((dot) => dot.at).sort((a, b) => a - b);
+  const opens = pressed.length > 0;
+  /** Halfway to the next dot that opens on each side, or well past the line where there is none. */
+  const pressArea = (at: number, top: string) => {
+    const before = pressed.filter((other) => other < at).at(-1);
+    const after = pressed.find((other) => other > at);
+    return {
+      '--at': `${(at * 100).toFixed(2)}%`,
+      '--from': before === undefined ? '-100%' : `${((before + at) * 50).toFixed(2)}%`,
+      '--to': after === undefined ? '200%' : `${((at + after) * 50).toFixed(2)}%`,
+      top,
+    } as CSSProperties;
+  };
   return (
     <div role={opens ? 'group' : 'img'} aria-label={label} className="px-[8px] pb-[28px]" style={{ paddingTop: 12 + top * DATE_DOT_STEP }}>
       <div className="relative h-[2px] bg-line-strong">
         {shown.map((dot, place) => {
-          const mark = `h-[12px] w-[12px] rounded-full border-2 ${isDayMark(dot.slot) ? DAY_MARK[dot.slot] : `border-panel ${look(dot.slot).bg}`}`;
-          const spot = 'absolute -translate-x-1/2 -translate-y-1/2';
-          const style = { left: `${(dot.at * 100).toFixed(1)}%`, top: `calc(50% - ${levels[place]! * DATE_DOT_STEP}px)` };
+          // The card-coloured edge is outside the 10px, so a full dot and a hollow one are one size.
+          const mark = `absolute h-[10px] w-[10px] -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-panel ${isDayMark(dot.slot) ? DAY_MARK[dot.slot] : look(dot.slot).bg}`;
+          const top = `calc(50% - ${levels[place]! * DATE_DOT_STEP}px)`;
+          const style = { left: `${(dot.at * 100).toFixed(1)}%`, top };
           return dot.onOpen ? (
-            <button key={`${dot.name}-${place}`} type="button" aria-label={dot.openLabel} data-date-dot={dot.name} data-level={levels[place]} onClick={dot.onOpen} className={`${spot} z-10 grid h-11 w-11 place-items-center rounded-full`} style={style}>
-              <span aria-hidden className={mark} />
-            </button>
+            <Fragment key={`${dot.name}-${place}`}>
+              <button type="button" aria-label={dot.openLabel} data-date-dot={dot.name} data-level={levels[place]} onClick={dot.onOpen} className={PRESS_AREA} style={pressArea(dot.at, top)} />
+              <span aria-hidden data-date-mark={dot.name} className={mark} style={style} />
+            </Fragment>
           ) : (
-            <span key={`${dot.name}-${place}`} data-date-dot={dot.name} data-level={levels[place]} className={`${spot} ${mark}`} style={style} />
+            <span key={`${dot.name}-${place}`} data-date-dot={dot.name} data-level={levels[place]} className={mark} style={style} />
           );
         })}
         {ticks.filter((tick) => inside(tick.at)).map((tick, place) => {
