@@ -42,17 +42,18 @@ function account(muteAll: boolean, snoozedUntil: string | null, briefingsOnly = 
 it('shows the three Sydney editions instead of per-stock controls for a briefing-only account', async () => {
   account(false, null, true);
   render(<PushNotificationSetup />);
-  expect(await screen.findByText('Telegram briefings')).toBeTruthy();
+  expect(await screen.findByText('Your briefs')).toBeTruthy();
   for (const label of ['8 am', 'Noon', '6 pm']) expect(screen.getByText(label)).toBeTruthy();
   expect(screen.queryByText('How many')).toBeNull();
-  expect(screen.getByRole('button', {name:'Muted'})).toBeTruthy();
+  // The one switch mutes the briefs too, and no brief has a switch of its own.
+  expect(screen.getAllByRole('switch').map((one) => one.getAttribute('aria-label'))).toEqual(['Alerts']);
 });
 
 // The Alerts control's On: unmuted, with the saved quiet hours left as they are.
-const on = () => screen.getByRole('button', { name: 'On' });
+const on = () => screen.getByRole('switch', { name: 'Alerts' });
 const chooseOn = async () => {
   fireEvent.click(on());
-  await waitFor(() => expect(on().getAttribute('aria-pressed')).toBe('true'));
+  await waitFor(() => expect(on().getAttribute('aria-checked')).toBe('true'));
 };
 
 describe('choosing in the Alerts control on the notification screen', () => {
@@ -77,13 +78,13 @@ describe('choosing in the Alerts control on the notification screen', () => {
     saveAlertPrefsOnDevice({ mode: 'muted' });
 
     render(<PushNotificationSetup />);
-    await screen.findByText('Tap On to turn them back on.');
+    await screen.findByText('Muted until you turn them on');
     await chooseOn();
 
     expect(patches[0]).toMatchObject({ alertMode: 'live', muteAll: false });
     expect(patches[0]).not.toHaveProperty('quietHoursEnabled');
-    expect(screen.getByText('Quiet from 10pm to 7am')).toBeTruthy();
-    expect(screen.queryByText('Tap On to turn them back on.')).toBeNull();
+    expect(screen.getByText('10pm to 7am')).toBeTruthy();
+    expect(screen.queryByText('Muted until you turn them on')).toBeNull();
     expect(loadAlertPrefs()).toMatchObject({ mode: 'live', mutedUntil: null });
   });
 
@@ -108,7 +109,7 @@ describe('choosing in the Alerts control on the notification screen', () => {
     saveAlertPrefsOnDevice({ mutedUntil: Date.parse(inAnHour()) });
 
     render(<PushNotificationSetup />);
-    await screen.findByText(/off until you choose On\./);
+    await screen.findByText('Levels you set still arrive');
     await chooseOn();
 
     expect(loadAlertPrefs().mutedUntil).toBeNull();

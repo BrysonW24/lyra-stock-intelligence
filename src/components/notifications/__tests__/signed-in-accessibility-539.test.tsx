@@ -36,10 +36,10 @@ describe('signed-in notification controls', () => {
       (button as HTMLElement).focus();
       expect(document.activeElement).toBe(button);
     }
-    expect(within(settings).getAllByRole('switch')).toHaveLength(4);
+    // Alerts and This phone are switches too, each a row like the four under Tell me about.
+    expect(within(settings).getAllByRole('switch').map((one) => one.getAttribute('aria-label'))).toEqual(['Alerts', 'This phone', 'My holdings', 'My watchlist', 'Price levels I set', 'Practice trades']);
     expect(within(more).getAllByRole('switch')).toHaveLength(7);
-    // The row says how many the sheet holds.
-    expect(within(settings).getByRole('button', { name: /^More alerts/ }).textContent).toBe('More alerts7 kinds');
+    expect(within(settings).getByRole('button', { name: /^More alerts/ }).textContent).toBe('More alerts');
     expect(within(more).getByRole('switch', { name: 'Instant alerts' }).getAttribute('aria-checked')).toBe('true');
     expect(container.querySelectorAll('[class*="text-[9px]"], [class*="text-[10px]"], [class*="text-[11px]"]')).toHaveLength(0);
   });

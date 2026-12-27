@@ -2,9 +2,9 @@
 
 import { TelegramTimes } from './TelegramTimes';
 import { useEffect, useRef, useState } from 'react';
-import { Bell, Bot, Briefcase, ChevronRight, Star, Target } from 'lucide-react';
+import { Bell } from 'lucide-react';
 import { communitySignupHref } from '@/lib/community';
-import { Action, ICON, IconTile, ListCard, Notice, NOTICE_LINK, PlainRow, TextAction } from '@/components/ScreenKit';
+import { Action, IconTile, ListCard, Notice, NOTICE_LINK, PlainRow, TextAction } from '@/components/ScreenKit';
 import { OfferCard } from '@/components/ScreenKitCards';
 import { TelegramLogo } from '@/components/TelegramLogo';
 import { ChoiceList, compactFieldClass, Sheet, SwitchRow } from '@/components/ScreenKitForms';
@@ -18,13 +18,13 @@ import { VoicePreview } from './VoicePreview';
 import { DEFAULT_NOTIFICATION_PREFERENCES, type NotificationPreferences, type VoiceId } from '@/lib/notifications/types';
 import { VOICE_PRESETS, voicePreset } from '@/lib/notifications/voice';
 import { HowManyAlerts } from '@/components/notifications/HowManyAlerts';
-import { ALWAYS_COME, howMany, howManySends, HOW_MANY_NAME } from '@/components/notifications/how-many';
+import { ALWAYS_COME, howMany, HOW_MANY_NAME } from '@/components/notifications/how-many';
 import { STRONG_SCORE, WATCH_SCORE } from '@/lib/score-bands';
 import { deviceTimezone } from '@/lib/timezone';
 import { AlertModeChoice, ImportantAlerts } from './AlertModeChoice';
 import { alertStatus } from '@/lib/alert-status';
-import { ChannelLogo } from '@/components/notifications/ChannelLogo';
-import { ChannelTile, ChannelTiles, PhoneTile } from '@/components/notifications/ChannelTiles';
+import { ChannelRow, PhoneRow } from '@/components/notifications/ChannelRows';
+import { SettingRow } from '@/components/notifications/SettingRow';
 import { focusButton, READ_SAVE_ERROR, saveMarketReads, savedChannel, TelegramConnect, TelegramConnectedControls, usePhonePush, verifiedDestination, WaitingButton, type Channel, type NotificationApiState } from './DeliveryChannels';
 import { WATCHLIST_ALERTS_SENT } from '@/lib/notifications/watchlist-sending';
 
@@ -58,8 +58,12 @@ const moreAlerts = [
   ['dailyDigest', 'Daily digest'],
   ['weeklyDigest', 'Weekly report'],
 ] as const;
-/** The switches in the More alerts sheet: the ones above, and Only the important ones. */
-const MORE_KINDS = `${moreAlerts.length + 1} kinds`;
+/** What Save sends, when it differs from what is saved. The other screens own the rest. */
+const SAVED_HERE = [
+  'portfolioMovementAlerts', 'watchlistMovementAlerts', 'levelAlerts', 'paperTradeAlerts',
+  'voice', 'minRelevanceScore', 'orderApprovalAlerts', 'instantAlerts', 'themeAlerts', 'macroAlerts',
+  'dailyDigest', 'weeklyDigest',
+] as const;
 
 /** What the page says when Save did not go through. It keeps every choice on screen, and the button becomes Try again. */
 const NOT_SAVED = 'Not saved';
@@ -75,32 +79,16 @@ function SettingsOutline() {
     <section data-columns aria-busy="true" aria-label="Loading your notification settings">
       <div aria-hidden className={COLUMNS}>
         <div className="grid min-w-0 gap-[12px]">
-          <div className={card}>{bars(['h-[34px] w-[40%]', 'h-[52px]', 'h-[8px]'])}</div>
-          <div className={card}>{bars(['h-[20px] w-[30%]', 'h-[60px]', 'h-[60px]'])}</div>
+          <div className={card}>{bars(['h-[32px]', 'h-[32px]'])}</div>
+          <div className={card}>{bars(['h-[20px] w-[30%]', 'h-[32px]', 'h-[32px]', 'h-[32px]', 'h-[32px]'])}</div>
         </div>
         <div className="grid min-w-0 gap-[12px]">
-          <div className={card}>{bars(['h-[20px] w-[40%]', 'h-[44px]', 'h-[20px]', 'h-[44px]', 'h-[44px]', 'h-[44px]'])}</div>
-          <div className={card}>{bars(['h-[52px]', 'h-[44px]', 'h-[44px]'])}</div>
+          <div className={card}>{bars(['h-[20px] w-[40%]', 'h-[32px]', 'h-[32px]', 'h-[32px]', 'h-[32px]', 'h-[32px]'])}</div>
+          <div className={card}>{bars(['h-[32px]', 'h-[32px]'])}</div>
           {bars(['h-[44px]'])}
         </div>
       </div>
     </section>
-  );
-}
-
-function SheetRow({ title, value, second, onClick }: { title: string; value?: string; second?: string; onClick: () => void }) {
-  return (
-    <li className="border-b border-line last:border-b-0">
-      <button type="button" aria-haspopup="dialog" onClick={onClick}
-        className={`flex min-h-[52px] w-full items-center gap-3 py-[8px] text-left text-body text-ink ${focusButton}`}>
-        <span className="min-w-0 flex-1 font-medium">
-          {title}
-          {second && <span className="block text-xs font-normal text-ink-3">{second}</span>}
-        </span>
-        {value && <span className="text-sub tabular-nums text-ink-2">{value}</span>}
-        <ChevronRight aria-hidden size={ICON.small} strokeWidth={ICON.stroke} className="shrink-0 text-ink-3" />
-      </button>
-    </li>
   );
 }
 
@@ -199,16 +187,13 @@ export function PushNotificationSetup() {
     setNotice(null);
   }
 
+  const changedHere = () => SAVED_HERE.filter((field) => prefs[field] !== savedPrefs.current[field]);
+
   // Only send fields edited here. The other screens own per-name mutes, channel verification
   // and message times. Saving a form must never opt someone in or turn a snooze indefinite.
   async function savePrefs() {
     if (!ready || waiting) return;
-    const fields = [
-      'portfolioMovementAlerts', 'watchlistMovementAlerts', 'levelAlerts', 'paperTradeAlerts',
-      'voice', 'minRelevanceScore', 'orderApprovalAlerts', 'instantAlerts', 'themeAlerts', 'macroAlerts',
-      'dailyDigest', 'weeklyDigest',
-    ] as const;
-    const changed = fields.filter((field) => prefs[field] !== savedPrefs.current[field]);
+    const changed = changedHere();
     if (!changed.length) {
       setError(null);
       setNotice('No changes to save.');
@@ -349,6 +334,7 @@ export function PushNotificationSetup() {
   const feedback = error ? <Notice kind="trouble" headline={error} lines={notSaved ? ['Check your connection and try again.'] : undefined} /> : notice ? <Notice kind="good" headline={notice} /> : null;
   // Not said to a visitor: "Off" would read as a setting of theirs.
   const channelState = (kind: Channel) => !ready ? undefined : verifiedDestination(account, kind) ? 'On' : savedChannel(account, kind) ? 'Unverified' : 'Off';
+  const telegramRow = <ChannelRow channel="telegram" name="Telegram" state="On" onOpen={() => open('telegram')} />;
   const scoreHelp = (
     <p id="score-floor-help" className="text-sub text-ink-2">
       {WATCH_SCORE} and above is a setup that is forming, {STRONG_SCORE} and above is a strong one.
@@ -376,7 +362,7 @@ export function PushNotificationSetup() {
         )}
         {panel === 'Voice' && (
           <>
-            <ChoiceList<VoiceId> mark="tile" label="Voice" value={prefs.voice}
+            <ChoiceList<VoiceId> mark="check" label="Voice" value={prefs.voice}
               choices={VOICE_PRESETS.map(({ id, name }) => ({ value: id, label: name, second: voices[id] }))}
               onChange={(voice) => updatePrefs({ voice })} />
             <VoicePreview voice={prefs.voice} firstName={account.voiceFirstName} />
@@ -389,8 +375,9 @@ export function PushNotificationSetup() {
         )}
         {panel === 'How alerts work' && (
           <>
+            <p className="text-sub text-ink-2">A holding is measured from the price you paid.</p>
+            <MoveScale moves={DEFAULT_WATCHLIST_ALERT_PCTS} start="What you paid" />
             {scoreHelp}
-            <p className="text-sub text-ink-2">Holdings use the price you paid.</p>
             <p className="text-sub text-ink-2">{WATCHLIST_ALERTS_SENT ? 'Watchlist moves start from the price when you added the name.' : 'Watchlist moves are not sent yet.'}</p>
             <p className="text-sub text-ink-2">Set a price level on your Watchlist to hear when it crosses.</p>
             <p className="text-sub text-ink-2">On iPhone, open Lyra from the Home Screen before enabling push.</p>
@@ -444,17 +431,15 @@ export function PushNotificationSetup() {
       onChoose={(next) => void writeAlerts(accountAlertsPatch(next, prefs))} />
   ) : null;
 
-  // Briefs only: the page it had, in one column. Its own drawing waits for the founder's yes.
+  // Briefs only: the briefs are the page, in one column. Choosing briefs only here waits for the founder's yes.
   if (ready && account.briefingsOnly) {
     return (
       <div className="space-y-3">
         {!connected && <TelegramConnect account={account} onPaired={paired} disabled={waiting} />}
-        <TelegramTimes alertsSaid />
         {alertsCard}
+        <TelegramTimes alertsSaid />
         <fieldset disabled={waiting} aria-label="Notification settings" className="min-w-0 space-y-3">
-          <ListCard title="Send to" titleLook="label">
-            {connected && <SwitchRow mark={<ChannelLogo channel="telegram" />} name="Telegram" second="On" action={{ label: 'Manage', onClick: () => open('telegram') }} />}
-          </ListCard>
+          {connected && <ListCard title="Send to">{telegramRow}</ListCard>}
           {!panel && feedback}
         </fieldset>
         {sheet}
@@ -496,44 +481,36 @@ export function PushNotificationSetup() {
           <div className="grid min-w-0 gap-[12px]">
             {ready && !connected && <TelegramConnect account={account} onPaired={paired} disabled={waiting} />}
             {alertsCard}
-            <ChannelTiles>
-              {connected && <ChannelTile channel="telegram" name="Telegram" state="On" action="Manage" onOpen={() => open('telegram')} />}
+            <ListCard title="Send to">
+              {connected && telegramRow}
               {/* Signed out, the switch is drawn as it is for an account, off with the rest of the form. */}
-              <PhoneTile phone={ready ? phone : undefined} />
-              <ChannelTile channel="whatsapp" name="WhatsApp" state={channelState('whatsapp')} action={savedChannel(account, 'whatsapp') ? 'Edit number' : 'Add number'} onOpen={() => open('whatsapp')} />
-              <ChannelTile channel="slack" name="Slack" state={channelState('slack')} action={savedChannel(account, 'slack') ? 'Edit webhook' : 'Add webhook'} onOpen={() => open('slack')} />
-            </ChannelTiles>
+              <PhoneRow phone={ready ? phone : undefined} />
+              <ChannelRow channel="whatsapp" name="WhatsApp" state={channelState('whatsapp')} onOpen={() => open('whatsapp')} />
+              <ChannelRow channel="slack" name="Slack" state={channelState('slack')} onOpen={() => open('slack')} />
+            </ListCard>
           </div>
           <div className="grid min-w-0 gap-[12px]">
             <ListCard title="Tell me about">
-              {/* The switch and the picture of its moves are one row, with no line between them. */}
-              <li className="border-b border-line">
-                <ul className="[&>li]:border-b-0">
-                  <SwitchRow icon={Briefcase} name="My holdings" second={`${moveSizes(DEFAULT_WATCHLIST_ALERT_PCTS)} from what you paid`} checked={ready && prefs.portfolioMovementAlerts}
-                    onChange={(portfolioMovementAlerts) => updatePrefs({ portfolioMovementAlerts })} />
-                  {ready && prefs.portfolioMovementAlerts && <li><MoveScale moves={DEFAULT_WATCHLIST_ALERT_PCTS} start="What you paid" /></li>}
-                </ul>
-              </li>
-              <SwitchRow icon={Star} name="My watchlist" second={WATCHLIST_ALERTS_SENT ? undefined : 'Moves and score rules, not sent yet'} checked={ready && prefs.watchlistMovementAlerts}
+              <SwitchRow name="My holdings" second={`${moveSizes(DEFAULT_WATCHLIST_ALERT_PCTS)} from what you paid`} checked={ready && prefs.portfolioMovementAlerts}
+                onChange={(portfolioMovementAlerts) => updatePrefs({ portfolioMovementAlerts })} />
+              <SwitchRow name="My watchlist" second={WATCHLIST_ALERTS_SENT ? undefined : 'Moves and score rules, not sent yet'} checked={ready && prefs.watchlistMovementAlerts}
                 onChange={(watchlistMovementAlerts) => updatePrefs({ watchlistMovementAlerts })} />
-              <SwitchRow icon={Target} name="Price levels I set" checked={ready && prefs.levelAlerts} onChange={(levelAlerts) => updatePrefs({ levelAlerts })} />
-              <SwitchRow icon={Bot} name="Practice trades" checked={ready && prefs.paperTradeAlerts} onChange={(paperTradeAlerts) => updatePrefs({ paperTradeAlerts })} />
+              <SwitchRow name="Price levels I set" checked={ready && prefs.levelAlerts} onChange={(levelAlerts) => updatePrefs({ levelAlerts })} />
+              <SwitchRow name="Practice trades" checked={ready && prefs.paperTradeAlerts} onChange={(paperTradeAlerts) => updatePrefs({ paperTradeAlerts })} />
+              {ready && <SettingRow name="More alerts" onClick={() => open('More alerts')} />}
             </ListCard>
             <ListCard label="Alert details">
-              <SheetRow title="How many" value={ready ? HOW_MANY_NAME[howMany(prefs.minRelevanceScore)] : undefined}
-                second={ready ? howManySends(howMany(prefs.minRelevanceScore), prefs.minRelevanceScore) : undefined} onClick={() => open('How many')} />
-              <SheetRow title="Voice" value={ready ? voicePreset(prefs.voice).name : undefined} onClick={() => open('Voice')} />
-              {ready && <SheetRow title="More alerts" value={MORE_KINDS} onClick={() => open('More alerts')} />}
+              <SettingRow name="How many" value={ready ? HOW_MANY_NAME[howMany(prefs.minRelevanceScore)] : undefined} onClick={() => open('How many')} />
+              <SettingRow name="Voice" value={ready ? voicePreset(prefs.voice).name : undefined} onClick={() => open('Voice')} />
             </ListCard>
             {!panel && feedback}
-            <div className="grid grid-cols-[minmax(0,1fr)] gap-[12px] xl:grid-cols-2 xl:items-start">
-              <Action wide quiet={!connected && account.telegramConnect !== false} className={focusButton} disabled={!ready || waiting} onClick={savePrefs}>
-                {busy === 'save' ? 'Saving…' : notSaved ? 'Try again' : <><span aria-hidden>Save</span><span className="sr-only">Save preferences</span></>}
-              </Action>
-              {phone.enabled ? (
-                <Action wide quiet className={focusButton} disabled={waiting} onClick={sendTest}>{busy === 'test' ? 'Sending…' : 'Send a test'}</Action>
-              ) : <WaitingButton label="Send a test" reason="Turn on push on this device first, then send a test." />}
-            </div>
+            {/* Quiet until something is waiting to be saved. While Connect Telegram is on the page, that is the one main button. */}
+            <Action wide quiet={!changedHere().length || (!connected && account.telegramConnect !== false)} className={focusButton} disabled={!ready || waiting} onClick={savePrefs}>
+              {busy === 'save' ? 'Saving…' : notSaved ? 'Try again' : <><span aria-hidden>Save</span><span className="sr-only">Save preferences</span></>}
+            </Action>
+            {phone.enabled ? (
+              <p className="text-center"><TextAction label={busy === 'test' ? 'Sending…' : 'Send a test'} disabled={waiting} onClick={sendTest} /></p>
+            ) : <WaitingButton plain label="Send a test" reason="Turn on push on this device first, then send a test." />}
             {testResult && <TestResult result={testResult} />}
           </div>
         </div>

@@ -76,17 +76,18 @@ describe('Home and Notifications say the same word', () => {
     expect(rows).toEqual([['Alerts on your names', 'Briefs only'], ['Daily summary', 'On'], ['Weekly review', 'Off']]);
   });
 
-  it('Notifications presses no choice and names the switch when the alerts switch is off', () => {
+  it('Notifications turns its switch grey and names where stock alerts are when they are off', () => {
     const html = renderToStaticMarkup(
       <AlertModeChoice choice="on" busy={false} onChoose={() => {}} status={alertStatus({ ...on, stockAlertsOff: true })} />,
     );
-    expect(html).not.toContain('aria-pressed="true"');
-    expect(html).toContain('Turn on Instant alerts in More alerts to get them again.');
+    expect(html).toContain('bg-ink-3');
+    expect(html).toContain('Stock alerts are off in More alerts');
   });
 
-  it('Notifications still presses On when alerts go out', () => {
+  it('Notifications is on, and not grey, when alerts go out', () => {
     const html = renderToStaticMarkup(<AlertModeChoice choice="on" busy={false} onChoose={() => {}} status={alertStatus(on)} />);
-    expect(html).toContain('aria-pressed="true"');
-    expect(html).not.toContain('Briefs only');
+    expect(html).toContain('aria-checked="true"');
+    expect(html).not.toContain('bg-ink-3');
+    expect(html).not.toContain('no stock alerts');
   });
 });

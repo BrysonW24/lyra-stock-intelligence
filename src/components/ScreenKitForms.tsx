@@ -199,6 +199,8 @@ type SwitchEnd =
       disabled?: boolean;
       /** On, but doing nothing just now (alerts are paused): grey in place of blue. It still turns on and off. */
       quiet?: boolean;
+      /** Why it cannot be turned on here yet, said in place of `second`. A tap does nothing, and the keyboard still reaches it to hear why. */
+      waiting?: string;
     }
   | {
       /** A word in place of the switch, as the alerts sheet's "Connect" on a Telegram not yet joined. */
@@ -211,18 +213,21 @@ type SwitchEnd =
  * 36px tile first. Use `mark` for custom artwork and `action` for a word in place of the switch.
  */
 export function SwitchRow(props: { name: string; second?: string; icon?: LucideIcon; mark?: ReactNode; group?: TileGroup } & SwitchEnd) {
-  const { name, second, icon, mark, group } = props;
+  const { name, icon, mark, group } = props;
+  const waiting = 'action' in props ? undefined : props.waiting;
+  const second = waiting ?? props.second;
+  const secondId = useId();
   return (
     <li className="flex min-h-[52px] items-center gap-[12px] border-b border-line py-1.5 last:border-b-0">
       {mark ?? (icon ? <IconTile icon={icon} group={group} row /> : null)}
       <span className="min-w-0 flex-1">
         <span className="block text-body font-medium text-ink">{name}</span>
-        {second ? <span className="block break-words text-xs text-ink-3">{second}</span> : null}
+        {second ? <span id={secondId} className="block break-words text-xs text-ink-3">{second}</span> : null}
       </span>
       {'action' in props ? (
         <TextAction label={props.action.label} href={props.action.href} onClick={props.action.onClick} />
       ) : (
-        <Toggle checked={props.checked} onChange={props.onChange} label={name} disabled={props.disabled} largeTarget onClassName={props.quiet ? 'bg-ink-3' : 'bg-blue'} offClassName="bg-line-strong" />
+        <Toggle checked={props.checked} onChange={props.onChange} label={name} disabled={props.disabled} describedBy={second ? secondId : undefined} waiting={waiting !== undefined} largeTarget onClassName={props.quiet ? 'bg-ink-3' : 'bg-blue'} offClassName="bg-line-strong" />
       )}
     </li>
   );
@@ -429,10 +434,6 @@ export function SelectField<T extends string>({
   );
 }
 
-/** The box and the choices of `Segmented`, for a pair that can have none chosen and so is made of buttons (On and Muted on Notifications). */
-export const segmentedClass = 'grid !auto-cols-[minmax(min-content,1fr)] grid-flow-col gap-[4px] rounded-control bg-well p-[4px]';
-export const segmentClass = (on: boolean) => `min-h-11 rounded-[7px] px-[6px] py-[4px] text-sub ${on ? 'bg-panel font-semibold text-ink shadow-[0_1px_2px_rgba(0,0,0,0.15)]' : 'text-ink-2'}`;
-
 /**
  * Two or three choices where one is always chosen, side by side. Equal widths until a word needs more: then its choice
  * takes what the word needs and the others share the rest. A longer label folds between its words, so every label keeps
@@ -450,7 +451,7 @@ export function Segmented<T extends string>({
   options: Option<T>[];
 }) {
   return (
-    <div role="radiogroup" aria-label={label} className={segmentedClass}>
+    <div role="radiogroup" aria-label={label} className="grid !auto-cols-[minmax(min-content,1fr)] grid-flow-col gap-[4px] rounded-control bg-well p-[4px]">
       {options.map((option) => {
         const on = option.value === value;
         return (
@@ -460,7 +461,7 @@ export function Segmented<T extends string>({
             role="radio"
             aria-checked={on}
             onClick={() => onChange(option.value)}
-            className={segmentClass(on)}
+            className={`min-h-11 rounded-[7px] px-[6px] py-[4px] text-sub ${on ? 'bg-panel font-semibold text-ink shadow-[0_1px_2px_rgba(0,0,0,0.15)]' : 'text-ink-2'}`}
           >
             {option.label}
           </button>

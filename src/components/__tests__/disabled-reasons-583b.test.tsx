@@ -3,7 +3,7 @@
  * Row 583, the rest (these files were in other lanes' pull requests when #512 went up). A button
  * that waits on something says what in words tied to it, stays in the tab order (aria-disabled,
  * not disabled) and refuses the click until the thing is done:
- * - notifications: Enable push (browser cannot, or the server has no push set up), Send test
+ * - notifications: the This phone switch (browser cannot, or the server has no push set up), Send a test
  *   (push is not on for this device), Connect Telegram (connecting is off here);
  * - subscribe: the send button when subscriptions are off in this environment.
  */
@@ -44,16 +44,17 @@ function expectWaiting(button: HTMLElement, reason: string | RegExp) {
 }
 
 describe('notification buttons that wait say why (row 583)', () => {
-  it('Enable push and Send test say what they wait for, and a click sends nothing', async () => {
+  it('This phone and Send a test say what they wait for, and a click sends nothing', async () => {
     account({});
     render(<PushNotificationSetup />);
-    const enable = await screen.findByRole('button', { name: /Enable push/ });
+    const enable = await screen.findByRole('switch', { name: 'This phone' });
     await waitFor(() => expect(enable.matches(':disabled')).toBe(false));
     expectWaiting(enable, /cannot receive push notifications|not set up on this server/);
     const test = screen.getByRole('button', { name: 'Send a test' });
     expectWaiting(test, 'Turn on push on this device first, then send a test.');
     const before = calls.length;
     fireEvent.click(enable);
+    expect(enable.getAttribute('aria-checked')).toBe('false');
     fireEvent.click(test);
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(calls.slice(before).filter((c) => c.method !== 'GET')).toEqual([]);

@@ -23,8 +23,8 @@ const fixture = {
 const verified = { channel_type: 'telegram', is_verified: true, destination: 'verified' };
 const url = 'https://t.me/ExampleBot?start=pTEST';
 const button = (name: string | RegExp) => screen.getByRole('button', { name });
-/** One place under Send to: its name, what it is set to and its control. */
-const tile = (name: string) => within(screen.getByRole('region', { name: 'Send to' })).getByText(name).closest('li')!;
+/** One place under Send to: its name and what it is set to. */
+const place = (name: string) => within(screen.getByRole('region', { name: 'Send to' })).getByText(name).closest('li')!;
 const writes: { path: string; method: string; body?: unknown }[] = [];
 
 function serve(read: () => unknown, write: (path: string) => unknown = () => ({ ok: true })) {
@@ -81,11 +81,13 @@ describe('connecting a delivery channel', () => {
     render(<PushNotificationSetup />);
     await screen.findByText('A morning and evening read, and alerts on your names');
     const holdings = screen.getByRole('switch', { name: 'My holdings' });
-    // The sizes are said in words on the row, and drawn under it for as long as its switch is on.
+    // The sizes are said in words on the row, and drawn in How alerts work.
     expect(within(holdings.closest('li')!).getByText('5, 10, 15 and 20% from what you paid')).toBeTruthy();
-    expect(screen.getByRole('img', { name: /counted from what you paid$/ })).toBeTruthy();
-    fireEvent.click(holdings);
     expect(screen.queryByRole('img', { name: /counted from what you paid$/ })).toBeNull();
+    fireEvent.click(button('How alerts work'));
+    expect(within(screen.getByRole('dialog', { name: 'How alerts work' })).getByRole('img', { name: /counted from what you paid$/ })).toBeTruthy();
+    fireEvent.click(button('Done'));
+    fireEvent.click(holdings);
     fireEvent.click(button('Connect Telegram'));
     const link = await screen.findByRole('link', { name: /Open Telegram/ });
     expect(link.getAttribute('href')).toBe(url);
@@ -126,7 +128,7 @@ describe('connecting a delivery channel', () => {
   it('sends only a market-read preference on a tap and shows the previous state after a failed save', async () => {
     serve(() => ({ ...fixture, channels: [verified], marketReads: { on: true } }), () => ({ ok: false }));
     render(<PushNotificationSetup />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Manage' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Telegram/ }));
     const toggle = screen.getByRole('switch', { name: 'Morning and evening read' });
     fireEvent.click(toggle);
     await screen.findByRole('alert');
@@ -138,15 +140,15 @@ describe('connecting a delivery channel', () => {
   it('never says a saved but unverified WhatsApp destination is on', async () => {
     serve(() => fixture, () => ({ ok: true, verification: { verified: false, message: 'No delivery yet' } }));
     render(<PushNotificationSetup />);
-    await screen.findByRole('button', { name: 'On' });
-    fireEvent.click(button('Add number'));
+    await screen.findByRole('switch', { name: 'Alerts' });
+    fireEvent.click(button(/^WhatsApp/));
     fireEvent.change(screen.getByLabelText('WhatsApp number'), { target: { value: '+61000000000' } });
     expect(writes).toEqual([]);
     fireEvent.click(button('Save and verify'));
     expect(await screen.findByText('No delivery yet')).toBeTruthy();
-    expect(tile('WhatsApp').textContent).toBe('WhatsAppUnverifiedEdit number');
+    expect(place('WhatsApp').textContent).toBe('WhatsAppUnverified');
     // The place nobody set up says Off, not nothing.
-    expect(tile('Slack').textContent).toBe('SlackOffAdd webhook');
+    expect(place('Slack').textContent).toBe('SlackOff');
     expect(writes).toEqual([{ path: '/api/notifications', method: 'POST', body: { channelType: 'whatsapp', destination: '+61000000000' } }]);
   });
 
@@ -172,7 +174,7 @@ describe('connecting a delivery channel', () => {
   it('labels each delivery option once and loads the bundled brand artwork', async () => {
     serve(() => ({ ...fixture, channels: [verified] }));
     render(<PushNotificationSetup />);
-    await screen.findByRole('button', { name: 'Manage' });
+    await screen.findByRole('button', { name: /^Telegram/ });
     const channels = screen.getByRole('region', { name: 'Send to' });
     for (const brand of ['Telegram', 'WhatsApp', 'Slack']) {
       const logo = within(channels).getByText(brand).closest('li')?.querySelector('img');
@@ -208,7 +210,7 @@ describe('connecting a delivery channel', () => {
   it('renders the actual voice preview in a sheet and saves one selection without a channel write', async () => {
     serve(() => ({ ...fixture, voiceFirstName: 'Kay' }));
     render(<PushNotificationSetup />);
-    await screen.findByRole('button', { name: 'On' });
+    await screen.findByRole('switch', { name: 'Alerts' });
     fireEvent.click(button(/^Voice/));
     const sheet = screen.getByRole('dialog', { name: 'Voice' });
     expect(within(sheet).getAllByRole('radio')).toHaveLength(4);

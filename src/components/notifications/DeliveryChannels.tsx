@@ -40,12 +40,12 @@ export function verifiedDestination(data: NotificationApiState, channel: Channel
 export const focusButton = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-focus';
 
 /** A channel that cannot be enabled still explains why to a keyboard or screen reader user. */
-export function WaitingButton({ label, reason, name }: { label: string; reason: string; name?: string }) {
+export function WaitingButton({ label, reason, name, plain = false }: { label: string; reason: string; name?: string; /** Words alone, where the button it stands in for is a text one. */ plain?: boolean }) {
   const id = useId();
   return (
-    <div className="space-y-1">
+    <div className={plain ? 'text-center' : 'space-y-1'}>
       <button type="button" aria-disabled="true" aria-label={name} aria-describedby={id}
-        className={`w-full min-h-11 rounded-control border border-line-strong bg-well px-3 text-body text-ink-2 ${focusButton}`}>
+        className={`min-h-11 ${plain ? 'text-sub font-medium text-ink-3' : 'w-full rounded-control border border-line-strong bg-well px-3 text-body text-ink-2'} ${focusButton}`}>
         {label}
       </button>
       <p id={id} className="text-xs text-ink-2">{reason}</p>

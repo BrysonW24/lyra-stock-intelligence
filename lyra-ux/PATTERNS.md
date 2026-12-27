@@ -514,8 +514,8 @@ violet, Practice amber, Learn teal. A tile's colour is its group, never a status
   `tone="accent"` in a Practice card. A score takes `ScoreMeter`.
 - `ClockBar` (`src/components/ScreenKitDay.tsx`, account-schedule-v3.html): one day from midnight to midnight on an 8px
   track, the quiet hours in grey and a 2px ink mark at each time something is sent. `ClockHours` is the line of hours under
-  it and `QuietDot` starts the words that name the grey part. The bar is silent, so the page says the times. Account,
-  Message times and Notifications.
+  it and `QuietDot` starts the words that name the grey part. The bar is silent, so the page says the times. Account
+  and Message times.
 - `TapLine` (`src/components/TapLine.tsx`): the line between pages. 3px, `blue-info`, whole width along the top. It waits
   a tenth of a second, pulses twice as the grey outlines do, and is still under reduced motion. Never a bar that fills: a
   blue bar that fills is `ProgressTrack`, and nothing is measured here.
@@ -530,7 +530,12 @@ violet, Practice amber, Learn teal. A tile's colour is its group, never a status
   head, rows with their value ("On"), and Manage as the last row (16px at 600 and an arrow). `large`
   is telegram-connect.html's "Telegram is on" / "This phone is on": the icon centred, a 20px title, no
   line under the head, and Manage as a blue link at the foot. `link.row` moves Manage either way.
-- `MoveScale` (`src/components/ScreenKitMoves.tsx`, account-notifications-v3.html): the price moves that send an alert, on
+- A settings list (account-notifications-b-v3.html): one line a setting, 52px, the name at the left at 16px medium, a thin
+  line between rows, no tile, no pill and no button in a row. On or off is `SwitchRow`; anything else is `SettingRow`
+  (`src/components/notifications/SettingRow.tsx`), with what it is set to in quiet words and an arrow. A company's row has
+  its own logo (`ChannelLogo`), never an emoji. `SwitchRow quiet` is on with nothing sent just now, and its second line
+  says why; `SwitchRow waiting` cannot be turned on here yet, says why, and stays in reach of the keyboard.
+- `MoveScale` (`src/components/ScreenKitMoves.tsx`, account-notifications-b-v3.html): the price moves that send an alert, on
   one line from the price they start at. Hand it the signed list the alerts use: red dots for falls, green for rises,
   each in its true place, and `start` names the tick in the middle. Only the two ends are named, so the row over it says
   the sizes with `moveSizes`. Days in order take `DatesLine`.

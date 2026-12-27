@@ -1,5 +1,5 @@
 /**
- * The moves that send an alert, on one line, as account-notifications-v3.html draws them: a tick in the middle for the
+ * The moves that send an alert, on one line, as account-notifications-b-v3.html draws them in How alerts work: a tick in the middle for the
  * price they start from, a red dot at each fall and a green dot at each rise, each in its true place. It takes the signed
  * list the alerts themselves use, so a changed size moves its dot. Only the two ends are named under it, so the page also
  * says the sizes in words, from the same list (`moveSizes`).

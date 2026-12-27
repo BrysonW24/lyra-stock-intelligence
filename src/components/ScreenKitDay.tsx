@@ -1,7 +1,7 @@
 /**
- * One day from midnight to midnight, as account-hub-v3.html, account-schedule-v3.html and account-notifications-v3.html
- * draw it: an 8px track with the quiet hours in grey and an ink mark at each time something is sent. One bar for the
- * three, so the same settings look the same on every page. The bar is silent: the page says the same thing in words.
+ * One day from midnight to midnight, as account-hub-v3.html and account-schedule-v3.html draw it: an 8px track with the
+ * quiet hours in grey and an ink mark at each time something is sent. One bar for both, so the same settings look the
+ * same on every page. Notifications says the hours in words and opens Message times, where the bar is. The bar is silent: the page says the same thing in words.
  */
 
 /** Quiet hours as they are saved, "22:00" to "07:00". */
