@@ -8,8 +8,9 @@ import { CFDS, FUTURES, SELLING_A_CALL } from '@/lib/lessons-more-instruments';
  * None suggests using one, and Lyra places no orders. Every figure is made up and every picture says so.
  *
  * The check questions, the "Lesson done" lines and the Try it rows are the plan's (learn-lessons-27-39-plan-v3.html).
- * Lyra's practice account buys whole shares and sells the ones it holds, now or at a price that is waited for. So the row
- * of the lesson on order types opens it, and most of the others say plainly that there is nothing to try this on.
+ * Lyra's practice account buys whole shares and sells the ones it holds, now or at a price that is waited for, and opens
+ * pretend shorts. So the lessons on order types and on short selling open it, and most of the others say plainly that
+ * there is nothing to try this on.
  *
  * The pictures are sketches until the kit has a payoff line: lessons 29, 30 and 31 change to it then, with the same
  * figures. The sums: a short at $50 gains $50 at nought and loses $1 for each $1 above $50. A call and a put with a
@@ -142,7 +143,7 @@ const LESSONS: Lesson[] = [
           'A price can rise without limit, so the loss is not.',
           'The borrowed shares cost a fee while you wait, and the lender can ask for them back.',
         ],
-        tryIt: NOT_HELD,
+        tryIt: { screen: 'paper-bot', does: 'open a pretend short' },
       },
       {
         kind: 'question',
