@@ -35,6 +35,14 @@ export const allDaily = (signals: readonly SignalRow[]): boolean => {
 /** A day's move that was not read. Never drawn as +0.0%: a missing figure is not a flat day. */
 export const MOVE_NOT_READ = 'Move not read';
 
+/** Shared by a name and the story bar containing it. An unfinished prior day is no longer today. */
+export function moveReadingDay(signal: SignalRow, now: Date = new Date()) {
+  const session = moveSession(signal);
+  if (!session) return null;
+  const current = session.open && session.day === localDayIso(now, listingOf(signal.symbol).zone);
+  return { day: session.day, when: current ? 'today' : `on ${sessionDayWords(session.day, now)}` };
+}
+
 /**
  * The second figure of a row on Today's scan: the day's move and its day, short enough to sit under the
  * price on a 320px phone ("+1.2% today" while the session is open, "-0.4% Fri" once it has closed). The
@@ -53,10 +61,7 @@ export function rowMove(signal: SignalRow, mode: TickerPageMode): { text: string
   // The one rule every screen reads a day's move by (lib/day-move): a move that was not read is not known, never 0.
   const read = dayMove(signal.symbol, { signal });
   // A missing move still leaves a price to date. Keep its day on a separate line on narrow rows.
-  const now = new Date();
-  const session = moveSession(read?.day ?? signal);
-  // As on Compare, an unfinished bar left over from another day is no longer today's.
-  const when = !session ? null : session.open && session.day === localDayIso(now, listingOf(signal.symbol).zone) ? 'today' : `on ${sessionDayWords(session.day, now)}`;
+  const when = moveReadingDay(signal)?.when ?? null;
   if (!read) {
     const day = when ? besideAName(`Price ${when}`) : 'Price day unknown';
     return { text: `${MOVE_NOT_READ}\n${day}`, tone: 'flat' };

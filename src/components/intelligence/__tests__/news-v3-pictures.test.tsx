@@ -46,7 +46,10 @@ describe('how the names of a story moved', () => {
   });
 
   it('names the day only when every move is from it', () => {
-    expect(storyMoves(['OPNX'], new Map([['OPNX', row('OPNX', 2, { priceFinal: false })]]), 'supabase', NOW)?.day).toBe('today');
+    const open = ['OPNX', 'OPEN'].map((id) => row(id, 2, { priceFinal: false }));
+    const byName = new Map(open.map((s) => [s.symbol, s]));
+    expect(storyMoves(['OPNX', 'OPEN'], byName, 'supabase', new Date('2026-12-10T17:00:00Z'))?.day).toBe('today');
+    expect(storyMoves(['OPNX', 'OPEN'], byName, 'supabase', NOW)?.day).toBe('on Thursday');
     const mixed = new Map([['NWRX', row('NWRX', 1)], ['OLDX', row('OLDX', 1, { priceDay: '2026-12-09' })]]);
     expect(storyMoves(['NWRX', 'OLDX'], mixed, 'supabase', NOW)?.day).toBe('last session');
   });
@@ -86,6 +89,9 @@ describe('whose the prices are', () => {
   it('names the close when a price stands beside a move that was not read', () => {
     expect(credit('NWRX', 'QTMX')).toBe("Prices: Yahoo Finance, Thursday's close");
     const undated = [row('NWRX', 1.84), row('OLDX', 1, { priceDay: null, lastUpdated: '' })];
+    const byName = new Map(undated.map((s) => [s.symbol, s]));
+    expect(storyMoves(['OLDX'], byName, 'supabase', NOW)).toBeNull();
+    expect(storyMoves(['NWRX', 'OLDX'], byName, 'supabase', NOW)).toEqual({ up: 1, down: 0, flat: 0, unread: 1, day: 'on Thursday' });
     expect(namePrices(undated, 'supabase', new Set(['OLDX'])).OLDX).toMatchObject({ sub: 'Day not known', tone: 'flat' });
     expect(priceCredit(undated, 'supabase', new Set(['NWRX', 'OLDX']), NOW)).toBe('Prices: Yahoo Finance, the day was not read for every price');
   });
