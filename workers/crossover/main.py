@@ -45,6 +45,13 @@ def daily_counts(days: list[date]) -> dict[date, int]:
     return counts
 
 
+def _source(name: Any, url: Any, read_at: Any) -> Source | None:
+    """An outside item as the story can show it: a link that opens and the time it was read, or nothing."""
+    if not str(url or "").startswith("https://") or not read_at:
+        return None
+    return Source(str(name), str(url), str(read_at))
+
+
 def window_reading(family: str, symbol: str, days: list[date], sources: list[Source], today: date, theme: str | None = None) -> Reading | None:
     """How unusual this window's item count is against the name's own trailing windows; None = not measured."""
     counts = daily_counts(days)
@@ -74,7 +81,7 @@ def insider_reading(symbol: str, rows: list[dict[str, Any]], today: date, theme:
     buyers = {row["owner_cik"] for row in fresh}
     if len(buyers) < INSIDER_CLUSTER:
         return None
-    sources = tuple(Source("SEC Form 4", row["source_url"], str(row.get("read_at") or "")) for row in fresh if row.get("source_url"))
+    sources = tuple(source for row in fresh if (source := _source("SEC Form 4", row.get("source_url"), row.get("read_at"))))
     return Reading(symbol, "insider", Z_UNUSUAL + len(buyers) - INSIDER_CLUSTER, f"{len(buyers)} insiders bought shares in the last {WINDOW_DAYS} days", sources, theme)
 
 
@@ -112,7 +119,7 @@ def load_readings(client: Any, today: date, theme_of: dict[str, str]) -> tuple[l
             continue  # the same contract can also be held as a named company's award: counting both doubles it
         day = _day(row.get("award_date"))
         for symbol in row.get("tickers") or []:
-            add("awards", symbol, day, Source(row.get("source_name") or "Federal award", row["source_url"], str(row.get("read_at") or "")) if row.get("source_url") else None)
+            add("awards", symbol, day, _source(row.get("source_name") or "Federal award", row.get("source_url"), row.get("read_at")))
             if day and day > window_start:
                 weights[symbol].append(Weight("government", "federal award in the window", 1.25))
     events = read("market_events", "id,subject,tickers,session_date,source_name,source_url,read_at", "session_date")
@@ -126,11 +133,11 @@ def load_readings(client: Any, today: date, theme_of: dict[str, str]) -> tuple[l
             continue
         day = _day(row.get("session_date"))
         for symbol in row.get("tickers") or []:
-            add("market_events", symbol, day, Source(row.get("source_name") or "Market move", row["source_url"], str(row.get("read_at") or "")) if row.get("source_url") else None)
+            add("market_events", symbol, day, _source(row.get("source_name") or "Market move", row.get("source_url"), row.get("read_at")))
     for row in read("scout_items", "id,symbols,published_at,url,title,created_at", "published_at"):
         day = _day(row.get("published_at"))
         for symbol in row.get("symbols") or []:
-            add("news", symbol, day, Source(str(row.get("title"))[:90], row["url"], str(row.get("created_at") or "")) if row.get("url") else None)
+            add("news", symbol, day, _source(str(row.get("title"))[:90], row.get("url"), row.get("created_at")))
     for row in read("stock_signals", "id,symbol,candle_time,signal_status", "candle_time"):
         if row.get("signal_status") in ("strong_setup", "watchlist_setup"):
             add("tape", row["symbol"], _day(row.get("candle_time")), Source("Lyra scan", f"/tickers/{row['symbol']}", str(row.get("candle_time"))))
