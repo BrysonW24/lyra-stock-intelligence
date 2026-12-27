@@ -14,6 +14,7 @@ import { SimpleHoldings } from '@/components/simple/SimpleHoldings';
 import { SimpleScores } from '@/components/simple/SimpleScores';
 import { SimpleCheckNext } from '@/components/simple/SimpleCheckNext';
 import { NextForYou } from '@/components/simple/NextForYou';
+import { useDeviceCheckIns } from '@/components/portfolio/useCheckIns';
 import { SimpleNearLevels } from '@/components/simple/SimpleNearLevels';
 import {
   loadLocalHoldings,
@@ -176,6 +177,7 @@ export function SoloCommandLayout({
 
   // "Today" for Next for you: the clock when this layout mounted (the page is reloaded to move on a day), never read during render.
   const [nowIso] = useState(() => new Date().toISOString());
+  const checkIns = useDeviceCheckIns();
   const needsReading = !bookRead || (pricesReading && holdings.some((holding) => !isPriced(holding) && !holding.retired));
 
   const needsYou = (
@@ -197,6 +199,7 @@ export function SoloCommandLayout({
       baseCurrency={baseCurrency}
       riskComfort={summary?.riskComfort ?? null}
       maxPositionPct={capital?.maxPositionSizePct ?? null}
+      checkIns={checkIns}
       nowIso={nowIso}
     />
   );

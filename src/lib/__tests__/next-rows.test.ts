@@ -435,3 +435,35 @@ describe("a pretend trade's result", () => {
     expect(nextRows(input({ account: { ...DONE, testResults: null } }))).toMatchObject({ rows: [], quiet: false, unread: ['your pretend trades'] });
   });
 });
+
+describe('how confident they are in a holding that moved', () => {
+  /** The book with one or more names moved in a session: Wed 23 Dec unless said. */
+  const moved = (moves: Record<string, number>, day = '2026-12-23') =>
+    BOOK.map((row) => (row.symbol in moves ? { ...row, dayChangePct: moves[row.symbol]!, moveDay: { sessionDate: day } } : row));
+  const asked = (over: Partial<NextInput>) => nextRows(input(over)).rows.filter((row) => row.key.startsWith('check-in:'));
+
+  it('asks once, about the largest move, with its day and the last check-in on that name', () => {
+    const checkIns = [{ symbol: 'CSL.AX', day: '2026-12-20' }, { symbol: 'BHP.AX', day: '2026-11-12' }, { symbol: 'BHP.AX', day: '2026-11-02' }];
+    expect(asked({ holdings: moved({ 'BHP.AX': -6.2, 'CSL.AX': 5.1 }), checkIns })).toEqual([{
+      key: 'check-in:2026-12-24', kind: 'ask', text: 'How confident are you in BHP.AX today?', detail: 'Down 6% on Wednesday · your last check-in was 12 Nov', date: '2026-12-23',
+      action: { label: 'Answer', href: '/portfolio', handsOver: { to: 'check-in', symbol: 'BHP.AX' } },
+    }]);
+    expect(asked({ holdings: moved({ 'BHP.AX': 5 }), checkIns: [] })[0]!.detail).toBe('Up 5% on Wednesday');
+  });
+
+  it.each<[string, Partial<NextInput>]>([
+    ['a smaller move', { holdings: moved({ 'BHP.AX': -4.9 }), checkIns: [] }],
+    ['a move from an earlier session', { holdings: moved({ 'BHP.AX': -9 }, '2026-12-22'), checkIns: [] }],
+    ['any holding answered today', { holdings: moved({ 'BHP.AX': -9 }), checkIns: [{ symbol: 'CSL.AX', day: '2026-12-24' }] }],
+    ['nowhere to keep an answer', { holdings: moved({ 'BHP.AX': -9 }) }],
+    ['check-ins that could not be read', { holdings: moved({ 'BHP.AX': -9 }), checkIns: null }],
+    ["Lyra's sample", { holdings: moved({ 'BHP.AX': -9 }), checkIns: [], place: 'sample' }],
+    ['a name that stopped trading', { holdings: moved({ 'BHP.AX': -9 }).map((row) => ({ ...row, retired: true })), checkIns: [] }],
+  ])('does not ask after %s', (_when, over) => expect(asked(over)).toEqual([]));
+
+  it('does not go on to the next name once put away for the day, and comes before a date', () => {
+    const over = { holdings: moved({ 'BHP.AX': -9, 'CSL.AX': 7 }), checkIns: [], events: [results('BHP.AX', '2026-12-29')] };
+    expect(nextRows(input(over)).rows.map((row) => row.key.split(':')[0])).toEqual(['check-in', 'results']);
+    expect(nextRows(input({ ...over, putAway: new Set(['check-in:2026-12-24']) })).rows.map((row) => row.key.split(':')[0])).toEqual(['results']);
+  });
+});

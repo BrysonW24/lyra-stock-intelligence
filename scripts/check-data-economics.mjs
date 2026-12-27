@@ -124,6 +124,9 @@ const MONITORED = [
   // How deep a fall a reader said they would sit through (migration 143, applied by hand): one ~60-byte row an
   // account, and it goes with the account.
   { table: 'account_fall_limits', ageColumn: 'updated_at', horizonDays: null, budgetMb: 2, prunedBy: 'keep', feeds: 'the reader\'s own limit, drawn on Portfolio and the stock page (/api/account/fall-limit)' },
+  // How confident a reader was in a holding on a day, and why (migration 161, applied by hand): one ~120-byte row a
+  // holding a day they answer, and it goes with the account.
+  { table: 'holding_check_ins', ageColumn: 'updated_at', horizonDays: null, budgetMb: 5, prunedBy: 'keep', awaitingApply: true, feeds: 'the reader\'s own check-ins, drawn on Portfolio (/api/account/check-ins)' },
   // Why a pretend buy was made and whether it paid (migration 134, applied by hand): one ~300-byte row
   // a pretend buy, and it goes with the trade or the account.
   { table: 'paper_trade_ideas', ageColumn: 'bought_at', horizonDays: null, budgetMb: 5, prunedBy: 'keep', awaitingApply: true, feeds: 'whether pretend trades paid, in Track Record; no screen reads it yet' },
