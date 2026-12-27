@@ -1,15 +1,17 @@
 import { Moon, Sun } from "lucide-react";
 import { ICON } from "@/components/ScreenKit";
 import {
+  DayBar,
+  DayHours,
+  QuietDot,
+  quietParts,
+  throughDay,
+} from "@/components/ScreenKitDay";
+import {
   wallClock,
   type ScheduleForm,
 } from "@/lib/preferences/schedule-settings";
 import type { Slot } from "@/lib/preferences/schedule";
-
-const DAY = 24 * 60;
-/** How far along the day a saved "HH:MM" is, in percent. */
-const along = (time: string) =>
-  ((Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5))) / DAY) * 100;
 
 /** The room a time's words need, in percent of the strip on the smallest phone. */
 const WORDS = 20;
@@ -35,7 +37,7 @@ export function dayMarks(
     ["evening", form.evening, form.days],
   ] as const) {
     if (!time || days.length === 0) continue;
-    const at = along(time);
+    const at = throughDay(time);
     marks.push({ slot, time, at, words: within(at, WORDS / 2, 100 - WORDS / 2) });
   }
   marks.sort((a, b) => a.at - b.at);
@@ -48,27 +50,7 @@ export function dayMarks(
   return marks;
 }
 
-/** The quiet hours as parts of one day, in percent. Hours that run past midnight are two parts, at each end. */
-export function quietParts(
-  form: Pick<ScheduleForm, "quietHoursEnabled" | "quietStart" | "quietEnd">,
-): { from: number; to: number }[] {
-  if (!form.quietHoursEnabled) return [];
-  const from = along(form.quietStart);
-  const to = along(form.quietEnd);
-  // From and Until the same is no quiet hours at all, as the schedule itself reads it.
-  if (from === to) return [];
-  const parts =
-    from < to
-      ? [{ from, to }]
-      : [
-          { from: 0, to },
-          { from, to: 100 },
-        ];
-  return parts.filter((part) => part.to > part.from);
-}
-
 const PICTURE = { morning: Sun, evening: Moon } as const;
-const HOURS = ["12am", "6am", "12pm", "6pm", "12am"];
 
 /**
  * The reader's day with Lyra, as account-schedule-v3.html draws it: one strip of 24 hours, with a sun at the morning
@@ -83,13 +65,17 @@ export function DayStrip({
   faded?: boolean;
 }) {
   const marks = dayMarks(form);
-  const quiet = quietParts(form);
+  // From and Until the same holds nothing back, so it is drawn and said as no quiet hours.
+  const saved = form.quietHoursEnabled
+    ? { from: form.quietStart, to: form.quietEnd }
+    : null;
+  const quiet = quietParts(saved).length > 0 ? saved : null;
   const said = [
     marks.length === 0
       ? "No reads chosen."
       : `Reads: ${marks.map((mark) => `${mark.slot} at ${wallClock(mark.time)}`).join(", ")}.`,
-    quiet.length > 0
-      ? `Quiet from ${wallClock(form.quietStart)} to ${wallClock(form.quietEnd)}.`
+    quiet
+      ? `Quiet from ${wallClock(quiet.from)} to ${wallClock(quiet.to)}.`
       : null,
   ]
     .filter(Boolean)
@@ -97,7 +83,7 @@ export function DayStrip({
   return (
     <section
       aria-label="Your day"
-      data-day-strip
+      data-your-day
       className={`terminal-panel rounded-panel p-4${faded ? " opacity-50" : ""}`}
     >
       <h2 className="text-body font-[650] text-ink">Your day</h2>
@@ -128,49 +114,19 @@ export function DayStrip({
             })
           )}
         </div>
-        <div className="relative mt-[8px] h-[8px] rounded-full bg-track">
-          <span className="absolute inset-0 overflow-hidden rounded-full">
-            {quiet.map((part) => (
-              <span
-                key={part.from}
-                data-day-quiet
-                className="absolute inset-y-0 bg-ink-3"
-                style={{ left: `${part.from}%`, width: `${part.to - part.from}%` }}
-              />
-            ))}
-          </span>
-          {marks.map(({ slot, at }) => (
-            <span
-              key={slot}
-              data-day-mark={slot}
-              className="absolute bottom-[-4px] top-[-4px] ml-[-1px] w-[2px] bg-ink"
-              style={{ left: `${at}%` }}
-            />
-          ))}
+        <div className="mt-[8px]">
+          <DayBar quiet={quiet} sent={marks.map((mark) => mark.time)} />
         </div>
-        {/* Each hour stands under its own place on the strip; the two ends keep to the card's sides. */}
-        <div className="relative mt-[8px] h-[18px] text-small text-ink-3">
-          {HOURS.map((hour, place) => (
-            <span
-              key={place}
-              className={`absolute top-0 ${place === 0 ? "left-0" : place === HOURS.length - 1 ? "right-0" : "-translate-x-1/2"}`}
-              style={
-                place > 0 && place < HOURS.length - 1
-                  ? { left: `${place * 25}%` }
-                  : undefined
-              }
-            >
-              {hour}
-            </span>
-          ))}
+        <div className="mt-[8px]">
+          <DayHours />
         </div>
       </div>
-      {quiet.length > 0 ? (
+      {quiet ? (
         <p
           data-day-key
           className="mt-[8px] flex min-h-[24px] items-center gap-[6px] text-small text-ink-2"
         >
-          <span aria-hidden className="h-[8px] w-[8px] rounded-full bg-ink-3" />
+          <QuietDot />
           Quiet, alerts wait
         </p>
       ) : null}

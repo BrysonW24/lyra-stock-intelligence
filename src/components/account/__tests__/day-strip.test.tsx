@@ -6,7 +6,7 @@
  */
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { dayMarks, quietParts } from '@/components/account/DayStrip';
+import { dayMarks } from '@/components/account/DayStrip';
 import { SchedulePicker } from '@/components/account/SchedulePicker';
 import { installMemoryStorage } from '../../../../tests/setup/memory-storage';
 
@@ -24,8 +24,7 @@ afterEach(() => {
 
 const week = [1, 2, 3, 4, 5];
 const reads = (morning: string | null, evening: string | null, morningDays = week, days = week) => dayMarks({ morning, evening, morningDays, days });
-const quiet = (quietStart: string, quietEnd: string, quietHoursEnabled = true) => quietParts({ quietHoursEnabled, quietStart, quietEnd });
-const strip = () => document.querySelector<HTMLElement>('[data-day-strip]')!;
+const strip = () => document.querySelector<HTMLElement>('[data-your-day]')!;
 const said = () => within(strip()).getByRole('img').getAttribute('aria-label');
 const placeOf = (selector: string) => Number.parseFloat(strip().querySelector<HTMLElement>(selector)!.style.left);
 const pick = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
@@ -55,15 +54,6 @@ describe('where things are on the day', () => {
     const [one, two] = reads('00:00', '00:00');
     expect([one!.words, two!.words]).toEqual([10, 30]);
   });
-
-  it('draws quiet hours that run past midnight at both ends of the day, and none when they are off or empty', () => {
-    expect(quiet('18:00', '06:00')).toEqual([{ from: 0, to: 25 }, { from: 75, to: 100 }]);
-    expect(quiet('12:00', '18:00')).toEqual([{ from: 50, to: 75 }]);
-    // Until midnight is one part: the one before it would be empty.
-    expect(quiet('18:00', '00:00')).toEqual([{ from: 75, to: 100 }]);
-    expect(quiet('22:00', '22:00')).toEqual([]);
-    expect(quiet('22:00', '07:00', false)).toEqual([]);
-  });
 });
 
 describe('the strip on the page', () => {
@@ -77,12 +67,12 @@ describe('the strip on the page', () => {
 
     pick('Morning', '06:00');
     fireEvent.change(screen.getByLabelText('From'), { target: { value: '18:00' } });
-    expect(placeOf('[data-day-mark="morning"]')).toBe(25);
+    expect(placeOf('[data-sent="06:00"]')).toBe(25);
     expect(said()).toBe('Reads: morning at 6:00am, evening at 9:00pm. Quiet from 6:00pm to 7:00am.');
-    expect(strip().querySelectorAll('[data-day-quiet]')).toHaveLength(2);
+    expect(strip().querySelectorAll('[data-quiet]')).toHaveLength(2);
 
     fireEvent.click(screen.getByRole('switch', { name: 'Quiet hours' }));
-    expect(strip().querySelectorAll('[data-day-quiet]')).toHaveLength(0);
+    expect(strip().querySelectorAll('[data-quiet]')).toHaveLength(0);
     expect(strip().querySelector('[data-day-key]')).toBeNull();
     expect(screen.getByRole('switch', { name: 'Quiet hours' }).closest('li')!.textContent).toContain('Quiet hoursOff');
   });
@@ -100,7 +90,7 @@ describe('the strip on the page', () => {
     pick('Evening', '');
     expect(within(strip()).getByText('No reads chosen')).toBeTruthy();
     expect(said()).toContain('No reads chosen.');
-    expect(strip().querySelector('[data-day-mark]')).toBeNull();
+    expect(strip().querySelector('[data-sent]')).toBeNull();
     pick('Morning', '08:00');
     expect(tuesday().getAttribute('aria-pressed')).toBe('true');
   });
