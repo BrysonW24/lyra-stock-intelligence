@@ -95,7 +95,7 @@ function figureItem(spec: StoredTableSpec, row: StoredRow): Omit<StoredItem, 'id
   const about = { name: ticker || '-', ticker, coming: false };
   if (spec.table === 'event_risks') {
     const words = row.event_risk ? `${capital(text(row.event_risk))} event risk` : 'No risk stored';
-    return { ...about, second: words, headline: `${about.name} ${words.toLowerCase()}`, mark: row.event_risk ? words : undefined, bar: null };
+    return { ...about, second: words, headline: `${about.name} ${words.toLowerCase()}`, bar: null };
   }
   if (spec.table === 'fundamental_snapshots') {
     const cap = numberOf(row.market_cap);
