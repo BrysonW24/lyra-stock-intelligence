@@ -316,6 +316,8 @@ describe('the last screen', () => {
     expect(title()).toBe('Your first holding is in');
     const card = await screen.findByRole('region', { name: 'You so far' });
     for (const words of ['+US$624', '+52.0% on US$1,200 paid', '10 at US$120.00', 'US$1,824']) expect(card.textContent?.replace(/\u00a0/g, ' ')).toContain(words);
+    // The figures say whose prices they are on, and which close or that the day was not read.
+    expect(card.textContent?.replace(/\u00a0/g, ' ')).toMatch(/Prices: Yahoo Finance, .+\.$/);
     press(/Add the day you bought/);
     expect(finish.mock.calls[0][0]).toBe('/holdings');
   });
@@ -325,6 +327,8 @@ describe('the last screen', () => {
     expect(await screen.findByText('No price for TXN yet')).toBeTruthy();
     expect(title()).toBe('Your 2 holdings are in');
     expect(page()).toContain('Your line starts when every price is read.');
+    // The one price that was read keeps its source beside the one that is missing.
+    expect(screen.getByRole('region', { name: 'Your holdings' }).textContent?.replace(/\u00a0/g, ' ')).toMatch(/Prices: Yahoo Finance, .+\.$/);
     expect(screen.queryByRole('region', { name: 'Your line' })).toBeNull();
   });
 

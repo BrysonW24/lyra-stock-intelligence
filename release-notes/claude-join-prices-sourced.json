@@ -1,0 +1,7 @@
+{
+  "title": "Setup's last screen says whose prices it shows",
+  "highlights": [
+    "What your holdings are worth at the end of setup now says where the prices are from and which close."
+  ],
+  "bump": "patch"
+}
