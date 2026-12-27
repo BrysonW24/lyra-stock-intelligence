@@ -1,6 +1,6 @@
 'use client';
 
-import { dayLabel, sessionDayWords } from '@/lib/local-day';
+import { dayLabel, localDayIso, sessionDayWords, withinTheWeek } from '@/lib/local-day';
 import type { MarketContextSnapshot } from '@/lib/market-context';
 import type { ReactNode } from 'react';
 import { Briefcase } from 'lucide-react';
@@ -17,6 +17,7 @@ import { moveDayWords, sharedSession } from '@/lib/home-words';
 import { dayMove, type DayMove, type MoveDay } from '@/lib/day-move';
 import { PriceAsOf } from '@/components/tickers/PriceAsOf';
 import { formatSharePrice, formatWholeMoney } from '@/lib/format';
+import { heldPriceWords } from '@/lib/mark-price';
 
 export { PRICE_WAIT_MS };
 
@@ -123,18 +124,20 @@ export function bookPartMove(
   return read > 0 ? { money: moved.reduce((sum, move) => sum + move.money, 0), read, of: uniqueNames(holdings).length, unread } : null;
 }
 
+const NEW_YORK = 'America/New_York';
+
 /**
  * The S&P 500's move over its latest session, to set beside the book's own. Only a figure that was
  * read counts: the bundled example figures show on the demo tour alone, and say they are a sample.
  * Null is "not known", which the card says in words: never a zero standing in for it.
  */
-export function indexMove(market: Pick<MarketContextSnapshot, 'sp500ChangePct' | 'source' | 'days' | 'movingAt'> | undefined, demo: boolean): { pct: number; sample: boolean; day?: string } | null {
+export function indexMove(market: Pick<MarketContextSnapshot, 'sp500ChangePct' | 'source' | 'days' | 'movingAt'> | undefined, demo: boolean): { pct: number; sample: boolean; day?: string; /** The New York day of a session that had not finished when it was read. */ movingDay?: string } | null {
   if (!market || market.source === 'unavailable') return null;
   if (market.source === 'sample' && !demo) return null;
   const pct = market.sp500ChangePct;
   return typeof pct === 'number' && Number.isFinite(pct)
-    // Its own trading day, once that session has closed. While it is moving, no day is claimed.
-    ? { pct, sample: market.source === 'sample', ...(market.days?.sp500 && !market.movingAt?.sp500 ? { day: market.days.sp500 } : {}) }
+    // Its own trading day once that session has closed. One read while it moved is that day so far, never its close.
+    ? { pct, sample: market.source === 'sample', ...(market.days?.sp500 && !market.movingAt?.sp500 ? { day: market.days.sp500 } : market.movingAt?.sp500 ? { movingDay: localDayIso(new Date(market.movingAt.sp500), NEW_YORK) } : {}) }
     : null;
 }
 
@@ -167,7 +170,7 @@ export function SimpleBook({ data, market, sample = false }: { /** Look around's
 
   if (reading) {
     const waiting = (inUsDollars: boolean, rate?: 'room' | null) => (
-      <PortfolioAgainstIndex head={null} total={null} rate={rate} holdings={null} inUsDollars={inUsDollars} account={false} waiting={localRead ? 'Reading prices for your portfolio' : 'Loading your portfolio'}>
+      <PortfolioAgainstIndex head={null} total={null} source="room" rate={rate} holdings={null} inUsDollars={inUsDollars} account={false} waiting={localRead ? 'Reading prices for your portfolio' : 'Loading your portfolio'}>
         {priorRows.length ? <PriorPrices rows={priorRows} refreshing={refreshing} /> : null}
       </PortfolioAgainstIndex>
     );
@@ -203,6 +206,8 @@ export function SimpleBook({ data, market, sample = false }: { /** Look around's
         sample={sample}
         account={data.mode === 'supabase'}
         holdings={holdings}
+        // No total, so no prices to name: the line keeps its place, and Portfolio says each price's own.
+        source="room"
         rate={rateRoom}
         waiting={reading ? 'Still reading prices' : undefined}
         head={{
@@ -238,12 +243,16 @@ export function SimpleBook({ data, market, sample = false }: { /** Look around's
   const money = `${Math.round(moved) > 0 ? '+' : Math.round(moved) < 0 ? '-' : ''}${formatWholeMoney(Math.abs(moved), book.currency)}`;
   const tone = doubted ? 'flat' : change ? side(Math.round(change.pct * 10)) : side(Math.round(moved));
   // The index's own day is said only when it is not the day in the label.
-  const indexDay = !index || (index.day ? session?.day === sessionDayWords(index.day) : session?.open) ? '' : index.day ? ` on ${dayLabel(index.day).slice(0, 3)}` : ', latest';
+  const heldOver = index?.movingDay && index.movingDay !== localDayIso(new Date(), NEW_YORK) ? index.movingDay : null;
+  const indexDay = heldOver ? ` so far on ${withinTheWeek(heldOver) ? dayLabel(heldOver).slice(0, 3) : dayLabel(heldOver)}` : !index || (index.day ? session?.day === sessionDayWords(index.day) : session?.open) ? '' : index.day ? ` on ${dayLabel(index.day).slice(0, 3)}` : ', latest';
   const indexWords = index ? `· S&P 500 ${signedPct(index.pct)}${indexDay}${index.sample ? ' (sample)' : ''}` : '· S&P 500 not read';
   const names = uniqueNames(holdings).length;
   // What the total really holds: a holding in a currency with no rate is left out of it too, not only an unclear split.
   const valued = uniqueNames(book.valued.map((row) => row.holding)).length;
   const name = sample ? 'Sample portfolio' : 'Your portfolio';
+  // The demo's own scan is made up, so a price from it is given no source.
+  const inTotal = book.valued.map((row) => row.holding);
+  const priceWords = data.mode === 'demo' && inTotal.some((holding) => holding.scanned) ? 'Share prices: sample figures' : heldPriceWords(inTotal);
 
   return (
     <PortfolioAgainstIndex
@@ -262,6 +271,7 @@ export function SimpleBook({ data, market, sample = false }: { /** Look around's
             }
           : { label: sample ? 'A sample portfolio' : name, value: formatWholeMoney(book.value, book.currency), line: { figure: 'Latest move not known' } }
       }
+      source={priceWords}
       rate={bookRateLine(book, data.fx) ?? rateRoom}
       total={{
         value: change || part ? formatWholeMoney(book.value, book.currency) : 'Open portfolio',

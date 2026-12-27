@@ -1,0 +1,11 @@
+{
+  "title": "New listings no longer calls a filing a listing",
+  "highlights": [
+    "A company that has only filed to list now says Filed, with that day named as the day it filed.",
+    "Listed is kept for companies the calendar says have priced.",
+    "A few older ones that said Listed now say not confirmed, because the calendar's word on them was never saved.",
+    "The calendar page and Ask follow the same rule.",
+    "Two more blank-cheque companies are marked as such."
+  ],
+  "bump": "patch"
+}

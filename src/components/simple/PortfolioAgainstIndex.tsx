@@ -87,7 +87,7 @@ function moneyFacts(inAud: InAustralianDollars | undefined): string[] {
  * The line is for holdings that are all in US dollars. Any other needs each day's exchange rate to be set against a US
  * index, and that history is not read yet, so those holdings get a sentence in the chart's place and no switch.
  */
-export function PortfolioAgainstIndex({ name = 'Your portfolio', sample = false, head, total, rate, holdings, inUsDollars = true, account, waiting, children }: {
+export function PortfolioAgainstIndex({ name = 'Your portfolio', sample = false, head, total, source, rate, holdings, inUsDollars = true, account, waiting, children }: {
   /** What the card is called: Look around's sample says it is one. */
   name?: string;
   /** Look around's sample: nobody holds it, so it has no line of its own, as on Portfolio. */
@@ -99,6 +99,9 @@ export function PortfolioAgainstIndex({ name = 'Your portfolio', sample = false,
   children?: ReactNode;
   /** The total's row. Null while it is being read: the row still opens Portfolio. */
   total: { value: string; second: string } | null;
+  /** Whose prices the total is worked out on, and their close. On the view where no chart says it, and with the chart's
+   *  own facts where there is one. 'room' keeps the line's place while the prices are read. */
+  source?: string | 'room' | null;
   /** Whose exchange rate the total and its move use, and its day, when one was used: on the view, never behind a press.
    *  'room' keeps the line's place while a book that will need it is being read, so nothing moves when it arrives. */
   rate?: string | 'room' | null;
@@ -170,12 +173,17 @@ export function PortfolioAgainstIndex({ name = 'Your portfolio', sample = false,
               facts={[
                 ...(card ? [...card.head.notes, ...(card.chart ? card.facts : [])] : ['One line is your holdings.', `The dashed line is the ${INDEX}.`]),
                 ...moneyFacts(drawn && 'card' in drawn ? drawn.inAud : undefined),
+                ...(source && source !== 'room' ? [`${source}.`] : []),
               ]}
               open={card?.open}
             />
           </div>
         </details>
-      </div> : <p className="px-[16px] pb-[12px] text-sub leading-[1.4] text-ink-2"><Sentences plain headline={inDollars ? `Not set against the ${INDEX} yet.` : `Not set against the ${INDEX} yet, as not every holding is in US dollars.`} lines={['Portfolio has a line for each one.']} /></p>}
+      </div> : <div className="px-[16px]">
+        <p className="pb-[12px] text-sub leading-[1.4] text-ink-2"><Sentences plain headline={inDollars ? `Not set against the ${INDEX} yet.` : `Not set against the ${INDEX} yet, as not every holding is in US dollars.`} lines={['Portfolio has a line for each one.']} /></p>
+        {/* Where the chart's own source line is when there is one: over the total, with room for its two lines on a phone. */}
+        {source ? <p data-total-source aria-hidden={source === 'room' || undefined} className="min-h-[44px] pb-[12px] text-xs leading-[16px] text-ink-3">{source === 'room' ? '\u00a0' : `${source}.`}</p> : null}
+      </div>}
       <ul className="border-t border-line px-[16px]">
         <PlainRow tall chevron href="/portfolio" name={total?.value ?? 'Open portfolio'} second={total?.second ?? '\u00a0'} />
       </ul>

@@ -13,7 +13,7 @@ import { Chips, TextField } from '@/components/ScreenKitForms';
 import { Sentences } from '@/components/Sentences';
 import { formatShares } from '@/lib/format';
 import { longDate } from '@/lib/holding-splits';
-import { dayOfMove, moveWithDay } from '@/lib/home-words';
+import { DAY_NOT_KNOWN, dayOfMove, moveWithDay } from '@/lib/home-words';
 import { dayMove } from '@/lib/day-move';
 import { loadLocalHoldings } from '@/lib/local-portfolio';
 import type { OnboardingState } from '@/lib/onboarding';
@@ -21,8 +21,10 @@ import { moneyNamed } from '@/lib/money-named';
 import { NO_SHARE_COUNT } from '@/lib/onboarding-save';
 import type { Market } from '@/lib/portfolio-import/parse';
 import { signedPct } from '@/lib/portfolio-first-card';
+import { priceSources } from '@/lib/price-as-of';
 import { tradeCurrency } from '@/lib/symbols';
 import { HowItWorks, JoinLayout } from './JoinLayout';
+import { pricedFrom, rowPriceDay } from './row-price';
 import { TickerLookupInput, type TickerLookup } from './TickerLookupInput';
 import { lotsOf, useHoldingRows, useMoves } from './use-holding-rows';
 import { WhatYouGet } from './WhatYouGet';
@@ -67,7 +69,7 @@ function CheckCard({ holdings }: { holdings: Portfolio }) {
  * none. Setup only adds to a book, unless Replace is ticked for a share a file and the book both have. Nothing from a file is saved before "These are mine", and one that cannot be read
  * leaves everything as it was.
  */
-export function JoinOwn({ state, update, held, saved, account, step, of, notice, error, saveHoldings, fileSaved, settled }: {
+export function JoinOwn({ state, update, held, saved, account, step, of, busy, notice, error, saveHoldings, fileSaved, settled }: {
   state: OnboardingState;
   update: (state: OnboardingState) => void;
   held: ReadonlySet<string> | null;
@@ -75,6 +77,8 @@ export function JoinOwn({ state, update, held, saved, account, step, of, notice,
   account: boolean;
   step: number;
   of: number;
+  /** A save is on its way, so the button that sent it says so. */
+  busy: boolean;
   notice?: ReactNode;
   error?: ReactNode;
   saveHoldings: (portfolio: Portfolio) => Promise<boolean>;
@@ -99,6 +103,11 @@ export function JoinOwn({ state, update, held, saved, account, step, of, notice,
   // One price read for the names on the typed screen, not one for each digit.
   const asked = useMemo(() => (view === 'typed' ? typed.map(({ symbol }) => ({ symbol, quantity: 1, averageBuyPrice: 0 })) : []), [view, typed]);
   const typedRead = useHoldingRows(asked);
+  /** The price a typed row shows, with its own day and source: the one just read, else the one it was added with. */
+  const shownPrice = (holding: Portfolio[number]) => {
+    const quote = typedRead?.quotes[holding.symbol];
+    return quote?.price ? { symbol: holding.symbol, lastPrice: quote.price, priceAsOf: quote.asOf ?? undefined, priceSessionDate: quote.sessionDate, priceSource: quote.source } : holding;
+  };
 
   const outcome = file.outcome;
   const kept = useMemo(() => {
@@ -138,8 +147,7 @@ export function JoinOwn({ state, update, held, saved, account, step, of, notice,
       ...state,
       typedHere: [...typedHere, ticker.symbol],
       portfolio: [...portfolio, {
-        symbol: ticker.symbol, name: ticker.name ?? undefined, lastPrice: ticker.price ?? undefined,
-        currency: ticker.currency ?? undefined, priceAsOf: ticker.asOf ?? undefined,
+        symbol: ticker.symbol, name: ticker.name ?? undefined, ...pricedFrom(ticker),
       }],
     });
     setMore(false);
@@ -308,7 +316,7 @@ export function JoinOwn({ state, update, held, saved, account, step, of, notice,
     return (
       <JoinLayout
         {...screen} title={found(names.length)} sub={from} onBack={file.saving ? undefined : file.reset}
-        error={file.trouble ? <p role="alert" className="text-sub text-negative-soft">{troubleWords(file.trouble)}</p> : error}
+        error={file.trouble ? <Notice kind="trouble" icon={CircleAlert} headline={troubleWords(file.trouble)} /> : error}
         picture={inFile.length && !file.askMarket ? <CheckCard holdings={parsed.rows.filter(({ symbol }) => !unticked.includes(symbol))} /> : undefined}
       >
         {input}
@@ -335,7 +343,7 @@ export function JoinOwn({ state, update, held, saved, account, step, of, notice,
         <div className="grid gap-[8px]">
           {nothing ? <Action wide onClick={choose}>Try another file</Action> : (
             <>
-              <Action wide disabled={Boolean(file.wait) || file.saving} onClick={fileIsMine}>{names.length === 1 ? 'This is mine' : 'These are mine'}</Action>
+              <Action wide disabled={Boolean(file.wait) || file.saving} onClick={fileIsMine}>{file.saving ? 'Saving' : names.length === 1 ? 'This is mine' : 'These are mine'}</Action>
               <Action wide quiet disabled={file.saving || file.askMarket} onClick={() => setFixing(true)}>Fix one</Action>
             </>
           )}
@@ -364,7 +372,7 @@ export function JoinOwn({ state, update, held, saved, account, step, of, notice,
     return (
       <JoinLayout {...screen} title={found(count)} sub={account && canFix && !typedHere.size ? 'From your look around' : undefined} onBack={() => show('start')} picture={<CheckCard holdings={portfolio} />}>
         <div className="grid gap-[8px]">
-          <Action wide onClick={() => void mine()}>{count === 1 ? 'This is mine' : 'These are mine'}</Action>
+          <Action wide onClick={() => void mine()}>{busy ? 'Saving' : count === 1 ? 'This is mine' : 'These are mine'}</Action>
           {canFix ? <Action wide quiet onClick={() => show('typed')}>Fix one</Action> : null}
         </div>
       </JoinLayout>
@@ -373,15 +381,17 @@ export function JoinOwn({ state, update, held, saved, account, step, of, notice,
 
   if (view === 'typed') {
     const adding = !typed.length || more;
+    const priced = typed.map(shownPrice).filter(({ lastPrice }) => lastPrice);
     return (
       <JoinLayout
         {...screen} title="Type a holding" sub={<Sentences plain headline="One now." lines={['The rest can wait.']} />} onBack={() => show('start')}
         picture={typed.length ? (
-          <ListCard label="What you typed" actions={more ? undefined : <Action wide quiet onClick={() => setMore(true)}>Add another</Action>}>
+          <ListCard label="What you typed" foot={priced.length ? [`Prices: ${priceSources(priced)}`] : undefined} actions={more ? undefined : <Action wide quiet onClick={() => setMore(true)}>Add another</Action>}>
             {typed.map((holding) => {
               const { symbol, name } = holding;
               const quote = typedRead?.quotes[symbol];
-              const price = quote?.price ?? holding.lastPrice;
+              const from = shownPrice(holding);
+              const price = from.lastPrice;
               const currency = tradeCurrency(symbol, quote?.currency ?? holding.currency);
               const move = dayMove(symbol, { quote });
               const said = move ? moveWithDay(signedPct(move.pct), dayOfMove(move.day)) : null;
@@ -390,7 +400,7 @@ export function JoinOwn({ state, update, held, saved, account, step, of, notice,
               return (
                 <TickerRow
                   key={symbol} symbol={symbol} company={name}
-                  value={price ? moneyNamed(price, currency) : 'No price'} sub={said?.text}
+                  value={price ? moneyNamed(price, currency) : 'No price'} sub={said?.text ?? (price ? rowPriceDay(from) || DAY_NOT_KNOWN : undefined)}
                   subTone={said?.known ? (move!.pct > 0 ? 'up' : move!.pct < 0 ? 'down' : 'flat') : undefined}
                   below={(
                     <div className="grid gap-[8px] pb-[8px]">
@@ -412,7 +422,7 @@ export function JoinOwn({ state, update, held, saved, account, step, of, notice,
         ) : undefined}
       >
         {adding ? <TickerLookupInput placeholder="Ticker" onAdd={add} existing={portfolio.map(({ symbol }) => symbol)} /> : null}
-        {typed.length ? <Action wide onClick={() => void mine()}>{typed.length === 1 ? 'This is mine' : 'These are mine'}</Action> : null}
+        {typed.length ? <Action wide onClick={() => void mine()}>{busy ? 'Saving' : typed.length === 1 ? 'This is mine' : 'These are mine'}</Action> : null}
         {savedLine}
       </JoinLayout>
     );

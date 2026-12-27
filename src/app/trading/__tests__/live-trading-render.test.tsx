@@ -33,7 +33,7 @@ describe('/trading, as drawn', () => {
     const example = screen.getByRole('button', { name: /Example blocked order/ });
     expect(within(example).getByText('5 blocks')).toBeTruthy();
     expect(within(example).getByText('Not a real company')).toBeTruthy();
-    const paper = screen.getByRole('link', { name: 'Open the Paper Bot' });
+    const paper = screen.getByRole('link', { name: 'Open your practice account' });
     expect(paper.getAttribute('href')).toBe('/paper-bot');
     expect(paper.className).toContain('lyra-brand-gradient');
     expect(container.textContent).toContain('Lyra does not place trades.');

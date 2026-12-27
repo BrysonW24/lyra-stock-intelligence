@@ -1,0 +1,9 @@
+{
+  "title": "Practise a limit order with pretend money",
+  "highlights": [
+    "Your practice account can now wait for your price: pick Limit, type the most you will pay, and the pretend order waits up to 90 days.",
+    "Each waiting order has its own page, with the last few days against your price, how long is left, and a button to cancel it.",
+    "The cash a waiting order needs is set aside, and shown as its own part of the bar."
+  ],
+  "bump": "minor"
+}

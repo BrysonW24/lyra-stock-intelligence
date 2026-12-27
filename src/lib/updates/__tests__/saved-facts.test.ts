@@ -7,7 +7,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SessionFacts } from '@/lib/updates/facts';
 import type { LatestRead } from '@/lib/updates/last-read';
-import { KEEP_DAYS, loadFactsCopy, loadSavedReadFor, saveFactsCopy, withSavedFigures } from '@/lib/updates/saved-facts';
+import { KEEP_DAYS, loadFactsCopy, loadReadCopy, loadSavedReadFor, saveFactsCopy, withSavedFigures } from '@/lib/updates/saved-facts';
 import type { PublishedRead } from '@/lib/updates/store';
 
 const CLOSE = '2026-12-23T21:00:00Z';
@@ -100,6 +100,9 @@ describe("a session's facts in the database", () => {
     expect(await loadFactsCopy('2026-12-23', database({}, { code: '42P01' }).client)).toBe('unreadable');
     expect(await loadFactsCopy('2026-12-23', { from: () => { throw new Error('network'); } })).toBe('unreadable');
     expect(await loadFactsCopy('2026-12-23', null)).toBe('unreadable');
+    // No error and no list: what the database library gives for an empty reply from a gateway.
+    const empty = { from: () => ({ select: () => ({ eq: () => ({ limit: async () => ({ data: null, error: null }) }) }) }) };
+    expect(await loadFactsCopy('2026-12-23', empty)).toBe('unreadable');
   });
 
   it('never throws on a save, and reports it as not saved', async () => {
@@ -131,6 +134,11 @@ describe("one session's saved read", () => {
     expect(await loadSavedReadFor('2026-12-21', db.client)).toBeNull();
     expect(await loadSavedReadFor('2026-12-23', database({}, { code: '42P01' }).client)).toBeNull();
     expect(await loadSavedReadFor('2026-12-23', null)).toBeNull();
+    // Where the difference matters: none, or a damaged row, is not the same as a database that could not say.
+    expect(await loadReadCopy('2026-12-23', db.client)).toEqual(read);
+    expect(await loadReadCopy('2026-12-22', db.client)).toBeNull();
+    const empty = { from: () => ({ select: () => ({ eq: () => ({ limit: async () => ({ data: null, error: null }) }) }) }) };
+    for (const client of [database({}, { code: '42P01' }).client, empty as unknown as typeof db.client, null]) expect(await loadReadCopy('2026-12-23', client)).toBe('unreadable');
   });
 });
 

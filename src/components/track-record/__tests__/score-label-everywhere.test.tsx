@@ -53,6 +53,7 @@ import { SmartMoneyCard } from '@/components/SmartMoneyCard';
 import { StrategyLab } from '@/components/strategy/StrategyLab';
 import { ThemeDossier } from '@/components/themes/ThemeDossier';
 import { ScoreFiguresPanel, SetupReadPanel } from '@/components/tickers/ScoreDetail';
+import { TickerNotScanned } from '@/components/TickerNotScanned';
 import { SetupScorecard } from '@/components/tickers/SetupScorecard';
 import { WhyOneToWatch } from '@/components/tickers/WhyOneToWatch';
 import { forgetMarkRead, MARK_URL, ScoreLabel, ScoreTag } from '@/components/track-record/ScoreLabel';
@@ -144,12 +145,14 @@ const LABELLED: Record<string, (() => ReactElement) | Shown> = {
     />
   ),
   // The goal card's one idea keeps its own line: it is a Strong name beside a count of how often they rose.
-  'src/components/goal/GoalNextIdea.tsx': () => <GoalNextIdea idea={{ signal: SIGNALS[0]!, reasons: [], count: null, results: null }} company="AAA Inc" price="US$182.40" twoTaps={false} />,
+  'src/components/goal/GoalNextIdea.tsx': () => <GoalNextIdea read={{ state: 'idea', idea: { symbol: 'AAA', company: 'AAA Inc', price: { value: 182.4, change: 1.2, currency: 'USD' }, priced: { source: 'Yahoo Finance', on: '2026-12-11' }, cost: null, record: null, reasons: ['Lyra score 91 of 100'], risks: ['Up 9% in 30 days'], cautions: [], sources: [] } }} trying={false} cannotTry={null} twoTaps={false} />,
   'src/components/radar/RadarList.tsx': () => <RadarList signals={SIGNALS} groups={{}} portfolioSymbols={[]} watchlistSymbols={[]} solo={false} readAt="2026-12-13T22:05:00Z" readToday />,
   // An opened name is its own view: the list and its line are gone, so the view carries the line itself.
   'src/components/radar/WhyItScored.tsx': () => <WhyItScored signal={SIGNALS[0]!} record={null} />,
   'src/components/tickers/WhyOneToWatch.tsx': () => <WhyOneToWatch signal={SIGNALS[0]!} mode="supabase" />,
   'src/components/tickers/ScoreDetail.tsx': () => <SetupReadPanel signal={SIGNALS[0]!} solo={false} />,
+  // A stock outside the scan shows a score only when it is read once a day.
+  'src/components/TickerNotScanned.tsx': () => <TickerNotScanned symbol="AAA" examples={[]} priceRead={{ valid: true, price: 5, currency: 'USD' }} daily={{ symbol: 'AAA', companyName: 'AAA Inc', score: 62, status: 'watchlist_setup', day: '2026-12-11' }} />,
   'src/components/tickers/SetupScorecard.tsx': () => <SetupScorecard signal={SIGNALS[0]!} />,
   'src/components/watchlist/WatchlistCounts.tsx': () => <WatchlistCounts rows={[watched]} />,
   // The page hands the card its line (src/lib/world/__tests__/updates-page.test.tsx).

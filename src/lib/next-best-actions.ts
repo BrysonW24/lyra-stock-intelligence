@@ -149,9 +149,9 @@ export function computeNextBestActions(
       tone: 'info',
       priority: 50,
       symbol: s.symbol,
-      title: `${s.symbol} can be followed in the Paper Bot`,
-      detail: 'The Paper Bot tracks how a setup plays out with no real money.',
-      cta: { label: 'Paper Bot', href: '/paper-bot' },
+      title: `${s.symbol} can be tried as a practice trade`,
+      detail: 'A practice trade shows how a setup plays out with pretend money.',
+      cta: { label: 'Practice account', href: '/paper-bot' },
     });
   }
 

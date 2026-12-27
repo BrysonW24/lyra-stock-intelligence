@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { sharedCloseDay } from '@/lib/price-as-of';
+import { priceDaysWords, sharedCloseDay } from '@/lib/price-as-of';
 import { useSearchParams } from 'next/navigation';
 import { hourlyMark } from '@/components/HourlyBarsMark';
 import { AsOfMark } from '@/components/tickers/AsOfMark';
@@ -120,8 +120,9 @@ export function StrategyLab({ signals, industries = {} }: StrategyLabProps) {
     window.history.replaceState({}, '', window.location.pathname);
     show(null);
   };
-  const closeDay = signals.length ? sharedCloseDay(signals.map((signal) => ({ symbol: signal.symbol, stamp: signal.lastUpdated, priceDay: signal.priceDay, priceFinal: signal.priceFinal }))) : null;
-  const scanWords = signals.length ? `Matches from the ${closeDay ? `last scan, ${closeDay}` : 'latest scan'}${signals.some((signal) => signal.sample) ? '' : ', on Yahoo Finance prices'}.` : 'No scan yet.';
+  const stamps = signals.map((signal) => ({ symbol: signal.symbol, stamp: signal.lastUpdated, priceDay: signal.priceDay, priceFinal: signal.priceFinal }));
+  const closeDay = sharedCloseDay(stamps);
+  const scanWords = signals.length ? `Matches from the ${closeDay ? `last scan, ${closeDay}` : 'latest scan'}${signals.some((signal) => signal.sample) ? '' : `, on Yahoo Finance prices${closeDay ? '' : ` ${priceDaysWords(stamps)}`}`}.` : 'No scan yet.';
   /** "Adobe · Software": the company, and what it does when that is on file. */
   const company = (signal: SignalRow) => [signal.companyName, industries[signal.symbol]].filter((part) => part && part !== 'Unknown').join(' · ') || undefined;
 

@@ -4,7 +4,7 @@ import { rateLimitShared } from '@/lib/ratelimit';
 import { computeSessionFacts, currentSession } from '@/lib/updates/facts';
 import type { SessionFacts } from '@/lib/updates/facts';
 import { refreshedFacts } from '@/lib/updates/refresh';
-import { loadFactsCopy, loadSavedReadFor, saveFactsCopy, savedFacts } from '@/lib/updates/saved-facts';
+import { databaseSet, loadFactsCopy, loadReadCopy, loadSavedReadFor, saveFactsCopy, savedFacts } from '@/lib/updates/saved-facts';
 import { SESSION_RE, StoreUnavailableError, loadFacts, loadRead, saveFacts, saveRead, tryLock, updatesAvailable } from '@/lib/updates/store';
 
 export const dynamic = 'force-dynamic';
@@ -24,7 +24,8 @@ export const maxDuration = 60;
  * `?session=YYYY-MM-DD` asks for an EARLIER session the app already served, so a writer that missed
  * one (a failed run, a held deployment) can catch it up. It answers from the stored facts only and
  * never computes: a past session's facts are the ones a read may quote, or none at all
- * (404 `not_served`). Stored facts are kept 14 days.
+ * (404 `not_served`). Stored facts are kept 14 days. With the shared store away the database answers
+ * instead: a session it holds nothing for is `not_served` too, so the writer looks past a holiday.
  *
  * WITH THE SHARED STORE AWAY the same answers come from the database's copy of the facts
  * (src/lib/updates/saved-facts.ts): a session computed there is saved there once, first one wins, so the
@@ -44,16 +45,24 @@ export async function GET(request: NextRequest) {
   if (asked !== null) {
     if (!SESSION_RE.test(asked)) return NextResponse.json({ ok: false, reason: 'bad_session' }, { status: 400 });
     try {
-      const stored = (await loadFacts(asked)) ?? (await savedFacts(asked));
+      // The store answered. What it does not hold, the database may: facts served while the store was away. A
+      // database that could not say is an error here too, or the writer would pass over a session it still owes.
+      const stored = (await loadFacts(asked)) ?? (databaseSet() ? await loadFactsCopy(asked) : null);
+      if (stored === 'unreadable') return NextResponse.json({ ok: false, reason: 'error' }, { status: 500 });
       if (!stored) return NextResponse.json({ ok: false, reason: 'not_served' }, { status: 404 });
       const published = (await loadRead(asked)) !== null || (await loadSavedReadFor(asked)) !== null;
       return NextResponse.json({ ok: true, published, ...stored });
     } catch (error) {
       if (error instanceof StoreUnavailableError) return NextResponse.json({ ok: false, reason: 'not_configured' }, { status: 503 });
-      // The store is there and did not answer: the database's copy, or nothing.
-      const copy = await savedFacts(asked);
-      if (!copy) return NextResponse.json({ ok: false, reason: 'error' }, { status: 500 });
-      return NextResponse.json({ ok: true, published: (await loadSavedReadFor(asked)) !== null, ...copy });
+      // The store is there and did not answer: what the database says. A database that could not say is an
+      // error, never "not served": the writer passes over a session that was not served.
+      const copy = await loadFactsCopy(asked);
+      if (copy === 'unreadable') return NextResponse.json({ ok: false, reason: 'error' }, { status: 500 });
+      if (!copy) return NextResponse.json({ ok: false, reason: 'not_served' }, { status: 404 });
+      // Nor is "could not say" ever "not published": the writer would write again a read that readers already have.
+      const read = await loadReadCopy(asked);
+      if (read === 'unreadable') return NextResponse.json({ ok: false, reason: 'error' }, { status: 500 });
+      return NextResponse.json({ ok: true, published: read !== null, ...copy });
     }
   }
 
@@ -154,6 +163,7 @@ async function withStoreAway(session: string): Promise<NextResponse | null> {
     // The database answers for this session from here on, so nothing needs holding.
     if (facts.session === session) worked = null;
   }
-  const published = (await loadSavedReadFor(facts.session)) !== null;
-  return NextResponse.json({ ok: true, published, ...facts });
+  const read = await loadReadCopy(facts.session);
+  if (read === 'unreadable') return null;
+  return NextResponse.json({ ok: true, published: read !== null, ...facts });
 }

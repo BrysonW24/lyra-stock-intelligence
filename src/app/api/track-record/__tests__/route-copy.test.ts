@@ -50,7 +50,7 @@ vi.mock('next/cache', () => ({
 
 import { GET } from '../route';
 
-interface Reply { ok: boolean; provenance?: string; totalOutcomes?: number; measuredAt?: string; flags?: { symbol: string }[]; scoreTest?: { passMark: string } }
+interface Reply { ok: boolean; provenance?: string; totalOutcomes?: number; measuredAt?: string; flags?: { symbol: string }[]; scoreTest?: { passMark: string }; proof?: { compared: number; raisedChecked: boolean } | null }
 const ask = async (query = '') => {
   const response = await GET(new NextRequest(`http://localhost/api/track-record${query}`));
   return { status: response.status, body: (await response.json()) as Reply };
@@ -149,6 +149,14 @@ describe('GET /api/track-record from its second copy', () => {
     expect((await ask()).body).toMatchObject({ provenance: 'measured', totalOutcomes: 2 });
   });
 
+  it('gives the ideas against the fund from the same copy', async () => {
+    hoisted.publicClient = holding(outcomes(4));
+    const { proof } = (await ask('?proof=1')).body;
+    expect(proof).toMatchObject({ compared: 4, raisedChecked: false });
+    hoisted.publicClient = table(async () => { throw new Error('read again'); });
+    expect((await ask('?proof=1')).body.proof).toEqual(proof);
+  });
+
   it('gives the flags behind a bar from the same copy', async () => {
     hoisted.publicClient = holding(outcomes(4));
     await ask();
@@ -214,7 +222,7 @@ describe('GET /api/track-record from its second copy', () => {
       hoisted.store = 'none';
       hoisted.publicClient = holding(outcomes(40));
       expect((await ask()).body.scoreTest!.passMark).toBeTruthy();
-      hoisted.memory.set('track-record:v4', JSON.stringify({ scoreTest: null }));
+      hoisted.memory.set('track-record:v5', JSON.stringify({ scoreTest: null }));
       expect(await mark()).toEqual({ ok: true, mark: null });
     });
   });

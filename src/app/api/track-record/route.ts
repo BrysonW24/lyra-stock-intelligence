@@ -3,8 +3,9 @@ import { after, type NextRequest, NextResponse } from 'next/server';
 import { createSupabasePublicClient, createSupabaseServerClient } from '@/lib/supabase/server';
 import { aggregateTrackRecord, type OutcomeRow, type TrackRecord, type TrackRecordGroup } from '@/lib/track-record';
 import { STRONG_BAND_LABELS, flagCalibration, flagsBehindBands, type FlagCalibration, type FlagRow, type MeasuredFlag } from '@/lib/flag-calibration';
-import { countedOnce, testScore, YARDSTICK_COLUMNS, type ScoreTest } from '@/lib/score-test';
-import { isSmallName } from '@/lib/small-names';
+import { testScore, YARDSTICK_COLUMNS, type ScoreTest } from '@/lib/score-test';
+import { picksProof, type PicksProof } from '@/lib/picks-proof';
+import { isSmallName, mainSetups } from '@/lib/small-names';
 import { rateLimitShared } from '@/lib/ratelimit';
 import { clientIp } from '@/lib/api/ai-guard';
 import { SIGNAL_OUTCOMES_MAX_PAGES, fetchAllRows } from '@/lib/supabase/paging';
@@ -34,6 +35,10 @@ import { cacheGet, cacheSet, sharedStoreConfigured } from '@/lib/cache';
  * `?band=85 to 89` answers with the flags behind one bar of the chart. They are kept beside the record and not in it,
  * because every signal list reads the record and only a reader who opens a bar needs them.
  *
+ * `?proof=1` adds `proof`, the Strong ideas against the fund, for Track Record's own card. It names each idea, so it is
+ * kept beside the record too, and only that page asks for it: the other pages that open the record draw no card, and
+ * must not cost the shared store one more read each time.
+ *
  * `?mark=1` answers with the market test's verdict alone, from the kept record, for the label beside every score
  * (src/lib/score-label.ts). Home, a stock's page and the watchlist all ask it, so it never measures and never starts
  * a measurement. It looks at the first copy, then the second. With neither it says null, which the label reads as no
@@ -50,9 +55,12 @@ const FRESH_MS = 5 * 60_000;
 // How long the last good answer is there to be served while a new one is measured.
 const KEEP_SECONDS = 30 * 86_400;
 // v4: kept for 30 days with `measuredAt`. A copy of the site from before that would serve it and never measure again.
-const CACHE_KEY = 'track-record:v4';
+// v5: `proof` is kept with it, so no answer is served from before there was one.
+const CACHE_KEY = 'track-record:v5';
 // The flags behind each band, from the same measurement.
 const FLAGS_KEY = `${CACHE_KEY}:flags`;
+// Every Strong idea against the fund, from the same measurement.
+const PROOF_KEY = `${CACHE_KEY}:proof`;
 // While this is there somebody is already measuring. It ends by itself, so a failed try is made again a minute later.
 const MEASURING_KEY = `${CACHE_KEY}:measuring`;
 const MEASURING_SECONDS = 60;
@@ -72,7 +80,7 @@ const SELECT = 'symbol, signal_type, signal_status, signal_score, return_1d, ret
 
 /**
  * `calibration` is left out of a reply cached before it existed: read it as missing, never as no flags.
- * `smallLeftOut` counts the signals from small companies, which every figure but the market test's leaves out.
+ * `smallLeftOut` counts the signals from small companies, which every figure leaves out but the market test's and the ideas in `proof`.
  */
 type Reply = TrackRecord & { window: { from: string; to: string } | null; scoreTest: ScoreTest | null; calibration?: FlagCalibration | null; measuredAt?: string; smallLeftOut?: number };
 
@@ -84,10 +92,7 @@ type Reply = TrackRecord & { window: { from: string; to: string } | null; scoreT
  * CHANGED on 25 December 2026, after results had been seen. Until then every hourly signal counted here.
  */
 function groupsCountedOnce(rows: WindowRow[]): TrackRecordGroup[] {
-  // The stretches start where the market test's do, so the small companies are taken out after the count, not before.
-  const counted = countedOnce(rows);
-  const live = counted.live.filter((row) => !isSmallName(row.symbol));
-  const setups = counted.setups.filter((row) => !isSmallName(row.symbol));
+  const { live, setups } = mainSetups(rows);
   const dates = new Map(aggregateTrackRecord(live).groups.map(({ signalStatus, newest, oldest }) => [signalStatus, { newest, oldest }]));
   return aggregateTrackRecord(setups).groups.map((group) => ({ ...group, ...dates.get(group.signalStatus) }));
 }
@@ -103,9 +108,25 @@ type Client = NonNullable<Awaited<ReturnType<typeof createSupabaseServerClient>>
 interface Measured {
   reply: Reply;
   flags: Record<string, MeasuredFlag[]>;
+  /** Null when it could not be worked out: the page says so, and the rest of the record stands. */
+  proof: PicksProof | null;
 }
 
-const keep = ({ reply, flags }: Measured) => Promise.all([cacheSet(CACHE_KEY, reply, KEEP_SECONDS), cacheSet(FLAGS_KEY, flags, KEEP_SECONDS)]);
+const keep = ({ reply, flags, proof }: Measured) =>
+  Promise.all([cacheSet(CACHE_KEY, reply, KEEP_SECONDS), cacheSet(FLAGS_KEY, flags, KEEP_SECONDS), cacheSet(PROOF_KEY, proof, KEEP_SECONDS)]);
+
+/**
+ * `raised` stays null: the table of flags no longer reaches back to the first saved result, so what is left of it
+ * cannot say that every idea was counted. The card then says that ideas with no saved result are missing.
+ */
+function proofOf(rows: WindowRow[], measuredAt: string): PicksProof | null {
+  try {
+    return picksProof(rows, { now: new Date(measuredAt), raised: null });
+  } catch {
+    console.warn('[track-record] the ideas could not be set against the fund');
+    return null;
+  }
+}
 
 /** The whole record from every row, kept when it is a measured one. Null when the history could not be read in full. */
 async function measure(supabase: Client): Promise<Measured | null> {
@@ -125,12 +146,14 @@ async function measure(supabase: Client): Promise<Measured | null> {
       return page;
     }, { maxPages: SIGNAL_OUTCOMES_MAX_PAGES, atOnce: PAGES_AT_ONCE });
   let result = await read(`${SELECT}, entry_price, ${YARDSTICK_COLUMNS}`);
-  if (!result.complete && newColumnsMissing(failure)) result = await read(SELECT);
+  const noFundColumns = !result.complete && newColumnsMissing(failure);
+  if (noFundColumns) result = await read(SELECT);
   const { rows: every, complete } = result;
 
   // Part of the history is not the history: never publish a partial aggregate as the record.
   if (!complete) return null;
-  // Small companies are kept out of the main figures. The market test alone reads every row, as its own rule says.
+  // Small companies are kept out of the main figures. Only the market test reads every row, as its own rule says, and the
+  // ideas against the fund with it: that card shows the test's own ideas and its verdict.
   const rows = every.filter((row) => !isSmallName(row.symbol));
   const record = aggregateTrackRecord(rows);
 
@@ -142,7 +165,8 @@ async function measure(supabase: Client): Promise<Measured | null> {
 
   const reply: Reply = { ...record, groups: groupsCountedOnce(every), window, scoreTest: every.length ? testScore(every) : null, calibration: flagCalibration(rows), measuredAt, smallLeftOut: every.length - rows.length };
 
-  const measured = { reply, flags: flagsBehindBands(rows) };
+  // With no fund figures read at all, no idea could be compared, which is not the same as none having finished.
+  const measured = { reply, flags: flagsBehindBands(rows), proof: noFundColumns ? null : proofOf(every, measuredAt) };
 
   // Only a measured record is kept: a failed or empty read is asked again next time.
   if (record.provenance === 'measured') await keep(measured);
@@ -251,17 +275,19 @@ export async function GET(request: NextRequest) {
     if (flags) return NextResponse.json({ ok: true, flags: flags[band] ?? [] });
   }
 
+  const withProof = request.nextUrl.searchParams.has('proof');
   const kept = band === null ? await cacheGet<Reply>(CACHE_KEY) : null;
   if (kept) {
     // Written this way round so a missing or unreadable time counts as old.
     if (!(Date.now() - Date.parse(kept.measuredAt ?? '') < FRESH_MS)) after(measureAgain);
-    return NextResponse.json({ ok: true, ...kept });
+    return NextResponse.json({ ok: true, ...kept, ...(withProof ? { proof: await cacheGet<PicksProof>(PROOF_KEY) } : {}) });
   }
 
   try {
     const measured = await copyOrMeasured(supabase);
     if (!measured) return NextResponse.json({ ok: false, error: 'The track record could not be read in full.' }, { status: 500 });
-    return NextResponse.json({ ok: true, ...(band === null ? measured.reply : { flags: measured.flags[band] ?? [] }) });
+    if (band !== null) return NextResponse.json({ ok: true, flags: measured.flags[band] ?? [] });
+    return NextResponse.json({ ok: true, ...measured.reply, ...(withProof ? { proof: measured.proof } : {}) });
   } catch {
     return NextResponse.json({ ok: false, error: 'The track record could not be read.' }, { status: 500 });
   }

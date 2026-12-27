@@ -2,7 +2,8 @@ import { asReturningVisitor, expect, test } from './support';
 
 /**
  * On a phone a holding's name broke in the middle of a word beside its figure and bell, its ticker was cut, and a
- * sheet opened from a list with gaps left a strip of page undimmed above it (25 Dec). Run by the phone and by Safari.
+ * sheet opened from a list with gaps left a strip of page undimmed above it (25 Dec). A figure beside a long label broke
+ * in two (27 Dec). Run by the phone and by Safari.
  */
 export function rowsAndSheetsFit() {
   for (const width of [320, 375, 430]) {
@@ -32,6 +33,17 @@ export function rowsAndSheetsFit() {
       const figure = (await row.getByText('A$4,833', { exact: true }).boundingBox())!;
       expect(figure.x + figure.width).toBeLessThanOrEqual(bell.x + 8);
       expect(bell.x + bell.width).toBeLessThanOrEqual(box.x + box.width + 13);
+
+      // A long label beside a figure: the figure stays on one line ("US$100." had its "00" under it).
+      const settings = page.getByRole('region', { name: 'Example score levels' });
+      for (const figure of ['25%', 'US$100.00']) {
+        const drawn = await settings.getByText(figure, { exact: true }).evaluate((el) => {
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          return range.getClientRects().length;
+        });
+        expect(drawn, `${figure} at ${width}`).toBe(1);
+      }
 
       await page.getByRole('button', { name: 'Remove NVDA', exact: true }).click();
       const cover = (await page.getByRole('dialog', { name: 'Remove NVDA?' }).locator('xpath=..').boundingBox())!;

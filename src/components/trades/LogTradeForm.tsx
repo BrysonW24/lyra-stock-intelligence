@@ -47,8 +47,9 @@ function cashWords(preview: CashPreview, side: 'buy' | 'sell'): string {
   const where = side === 'buy' ? 'comes off' : 'goes onto';
   const amount = moneyNamed(preview.amount, preview.cashIn);
   if (!preview.rate) return `${amount} ${where} your saved cash.`;
-  const day = formatSessionDay(preview.session);
-  return `${amount} ${where} your saved cash, at ${rateWords(preview.rate)} ${preview.cashIn} per ${preview.tradeIn}${day ? ` (${day})` : ''}.`;
+  // As the log says it once the trade is in it.
+  const from = [preview.rateFrom ?? 'source not known', formatSessionDay(preview.session)].filter(Boolean).join(', ');
+  return `${amount} ${where} your saved cash, at ${rateWords(preview.rate)} ${preview.cashIn} per ${preview.tradeIn} (${from}).`;
 }
 
 /** A trade just logged, and what to say about it. */

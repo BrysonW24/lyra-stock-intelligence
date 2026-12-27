@@ -8,6 +8,7 @@ import { currencyCostFor } from '@/lib/edge/costs';
 import { fxRate, tradingCurrency, type FxRate } from '@/lib/fx';
 import { changesMoney } from '@/lib/symbols';
 import type { PaperAccountSummary } from './paper-account-store';
+import { freeCash } from './waiting-orders';
 
 /**
  * What changing money costs on one side of a practice trade, in the share's own currency. 0 when the share is in
@@ -59,7 +60,7 @@ export function ratesFrom(used: FxRate[], into: string): PaperRates {
 
 /** What a practice account has to buy one share with. Every amount is in the account's own currency. */
 export interface PracticeRoom {
-  /** Cash left. A holding with no rate is in no total here either, so then this is the most it could be. */
+  /** Cash left, without what waiting orders keep back. A holding or an order with no rate is in no total here either, so then this is the most it could be. */
   cash: number;
   equity: number;
   /** What it already holds of this share. */
@@ -73,14 +74,18 @@ export interface PracticeRoom {
   valueKnown: boolean;
 }
 
-/** Null when Lyra has no rate for the share, so its cost cannot be set against the account's cash. */
-export async function practiceRoom(summary: PaperAccountSummary, symbol: string): Promise<PracticeRoom | null> {
+/**
+ * Null when Lyra has no rate for the share, so its cost cannot be set against the account's cash. `filling` is the
+ * order being bought now: what a waiting one set aside is for this buy, so it is not also taken from the cash.
+ */
+export async function practiceRoom(summary: PaperAccountSummary, symbol: string, filling?: string): Promise<PracticeRoom | null> {
   // An account with no named currency adds currencies together as they are (paper-account-store.ts).
   const perUnit = summary.currency ? (await paperRates([symbol], summary.currency)).perUnit(symbol) : 1;
   if (perUnit === null) return null;
   const holding = summary.positions.find((position) => position.symbol === symbol && !position.notCounted);
   const valueKnown = Boolean(summary.currency) && !summary.notCounted?.length && !summary.positions.some((position) => position.priceMissing);
-  return { cash: summary.equity - summary.marketValue, equity: summary.equity, held: holding?.marketValue ?? 0, currency: summary.currency ?? 'USD', accountCurrency: summary.currency ?? null, perUnit, valueKnown };
+  const own = summary.waiting?.find((order) => order.id === filling)?.setAside ?? 0;
+  return { cash: freeCash(summary) + own, equity: summary.equity, held: holding?.marketValue ?? 0, currency: summary.currency ?? 'USD', accountCurrency: summary.currency ?? null, perUnit, valueKnown };
 }
 
 /** How much of the account this share would be after a buy, in percent, counting what is held. Null when the account's value is not known. */

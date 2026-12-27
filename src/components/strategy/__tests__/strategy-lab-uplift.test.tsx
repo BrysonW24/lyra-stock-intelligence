@@ -280,6 +280,10 @@ describe('Strategy Lab uplift', () => {
       const { container } = render(<StrategyLab signals={dated} />);
       expect(container.textContent).toMatch(/Seven rule sets\. Matches from the last scan, Fri 11 Dec, on Yahoo Finance prices\./);
       cleanup();
+      // Names scanned at different closes: the line says the days they run between.
+      const mixed = dated.map((signal, i) => (i === 0 ? { ...signal, priceDay: '2026-12-10' } : signal));
+      expect(render(<StrategyLab signals={mixed} />).container.textContent).toContain('Matches from the latest scan, on Yahoo Finance prices between Thu 10 Dec and Fri 11 Dec.');
+      cleanup();
       // Samples are nobody's prices, so no source is named for them.
       expect(render(<StrategyLab signals={dated.map((signal) => ({ ...signal, sample: true }))} />).container.textContent).not.toContain('Yahoo');
     } finally {

@@ -153,7 +153,7 @@ describe('/api/account/knows - everything else kept', () => {
       ]),
     );
     expect(section(sections, 'records').facts).toEqual([
-      { label: 'Paper trading records', value: '4 kept, shown on Paper Bot' },
+      { label: 'Practice trades', value: '4 kept, shown on Practice account' },
       { label: 'Records of AI and app use', value: '7 kept, in the download' },
     ]);
   });

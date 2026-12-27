@@ -20,7 +20,7 @@
  * nothing that is not already on the caller's own screen.
  */
 import type { DashboardData, SignalRow } from '@/types/scanner';
-import type { DailyBrief } from '@/lib/daily-brief';
+import { scoreSource, type DailyBrief } from '@/lib/daily-brief';
 import { askedNames } from '@/lib/ai/asked-names';
 import { extractSymbols } from '@/lib/ai/question-signals';
 import { formatSignedPercent, formatVolumeRatio } from '@/lib/format';
@@ -60,6 +60,8 @@ export const FIGURES_ONLY_LEADS: Record<FiguresReason, string> = {
   unavailable: "Lyra's free model could not answer just now, so here are the engine's own figures without commentary.",
 };
 export const FIGURES_ONLY_CLOSE = 'Ask again in a few minutes for a written answer.';
+/** The last line once the whole day's count is known to be spent: minutes would not help. `backAt` is "11am Sydney time". */
+export const figuresSpentClose = (backAt: string) => `Written answers come back at ${backAt}.`;
 
 /** Capitals that are not a ticker, and words written large for weight. One the scan has is still found as a name. */
 const SHORT_FORMS = new Set(
@@ -117,6 +119,8 @@ export function figuresOnlyAnswer(
   brief: DailyBrief | null,
   ownSymbols: string[] = [],
   reason: FiguresReason = 'used_up',
+  /** When written answers come back, only when the day's count is known to be spent. */
+  backAt: string | null = null,
 ): string {
   const live = data.signals.filter((signal) => !signal.sample);
   const bySymbol = new Map(live.map((signal) => [signal.symbol.toUpperCase(), signal]));
@@ -141,13 +145,16 @@ export function figuresOnlyAnswer(
   if (wanted.length === 0 && missing.length === 0) {
     if (brief && brief.lines.length > 0) {
       lines.push(brief.headline);
+      if (brief.sources?.length) lines.push(`${brief.sources.join('. ')}.`);
       for (const line of brief.lines.slice(0, MAX_BRIEF_LINES)) lines.push(`- ${line.label}: ${line.text}`);
     } else if (live.length > 0) {
       lines.push(countsLine(live));
+      const from = data.mode === 'demo' ? null : scoreSource(live);
+      if (from) lines.push(`${from}.`);
     } else {
       lines.push('- No live figures are available right now.');
     }
   }
-  if (reason !== 'not_configured') lines.push(FIGURES_ONLY_CLOSE);
+  if (reason !== 'not_configured') lines.push(backAt ? figuresSpentClose(backAt) : FIGURES_ONLY_CLOSE);
   return lines.join('\n');
 }

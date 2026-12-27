@@ -48,7 +48,7 @@ describe('/commodities', () => {
     serve(visitor([]), { status: 'ok', prices: { Gold: GOLD } });
     render(await CommoditiesPage());
     expect(screen.getByText('The raw materials behind the build-out')).toBeTruthy();
-    expect(screen.getByText('$4,545 +1.0%')).toBeTruthy();
+    expect(screen.getByText('US$4,545 +1.0%')).toBeTruthy();
   });
 
   it('shows the list with no figure when there is no database to read prices from', async () => {
@@ -85,7 +85,7 @@ describe('a material with no future', () => {
   it('keeps its page when only the recorded closes did not load', async () => {
     serve(visitor([]), { status: 'failed' }, URANIUM);
     render(await open('uranium'));
-    expect(screen.getByText('$73.20')).toBeTruthy();
+    expect(screen.getByText('US$73.20')).toBeTruthy();
     expect(screen.queryByText('Could not load')).toBeNull();
   });
 });
@@ -94,7 +94,7 @@ describe('/commodities/[slug]', () => {
   const [first, second] = companiesExposedTo('Copper');
 
   it('opens copper with no price card, and lists the scanned companies on a link that uses it', async () => {
-    serve(visitor([stored(first!.symbol, { close: 120, priceChange1d: 2, priceDay: '2026-12-23', priceFinal: false }), stored(second!.symbol, { close: 50, priceChange1d: Number.NaN }), stored('NOTEXPOSED', { close: 9 })]), {
+    serve(visitor([stored(first!.symbol, { close: 120, priceChange1d: 2, priceDay: '2026-12-23', priceFinal: false }), stored(second!.symbol, { close: 50, priceChange1d: Number.NaN, priceDay: '2026-12-22' }), stored('NOTEXPOSED', { close: 9 })]), {
       status: 'ok',
       prices: { Gold: GOLD },
     });
@@ -109,9 +109,27 @@ describe('/commodities/[slug]', () => {
     // The move names its day, and the foot names whose prices these are.
     expect(rows[0]!.textContent).toContain('+2.0% today');
     expect(screen.getByText(/not from filings · Their prices: Yahoo Finance ·$/)).toBeTruthy();
-    // The stored row with no day change shows its price and no move.
+    // The stored row with no day change shows its price, that price's day and no move.
     expect(rows[1]!.textContent).toContain('$50.00');
+    expect(rows[1]!.textContent).toMatch(/\$50\.00Tue 22 Dec$/);
     expect(rows[1]!.textContent).not.toMatch(/%/);
+  });
+
+  it('keeps a price plain when its day is not known, and still colours one whose day is', async () => {
+    const noDay = { priceDay: undefined, sessionDate: undefined, asOf: undefined, lastUpdated: undefined };
+    for (const move of [2, -2]) {
+      serve(visitor([stored(first!.symbol, { close: 120, priceChange1d: move, ...noDay }), stored(second!.symbol, { close: 50, priceChange1d: move, priceDay: '2026-12-22' })]), { status: 'none' });
+      render(await open('copper'));
+      const rows = within(screen.getByRole('region', { name: 'Scanned companies exposed' })).getAllByRole('listitem');
+      const rowOf = (symbol: string) => rows.find((each) => each.textContent?.includes(symbol))!;
+      const row = rowOf(first!.symbol);
+      expect(row.textContent).toContain('$120.00');
+      expect(row.textContent).toContain('Day not known');
+      expect(row.textContent).not.toMatch(/%/);
+      expect(row.innerHTML).not.toMatch(/text-(positive|negative)/);
+      expect(rowOf(second!.symbol).innerHTML).toMatch(move > 0 ? /text-positive/ : /text-negative/);
+      cleanup();
+    }
   });
 
   it('names no price source for example companies, whatever else the scan holds', async () => {
@@ -134,7 +152,7 @@ describe('/commodities/[slug]', () => {
     serve(visitor([]), { status: 'ok', prices: { Gold: GOLD } });
     render(await open('Gold'));
     expect(screen.getByText('Price per troy ounce')).toBeTruthy();
-    expect(screen.getByText('$4,545')).toBeTruthy();
+    expect(screen.getByText('US$4,545')).toBeTruthy();
     expect(screen.getByText('Yahoo Finance futures, US dollars · At the close Wed 23 Dec')).toBeTruthy();
     expect(screen.queryByText('Scanned companies exposed')).toBeNull();
   });
