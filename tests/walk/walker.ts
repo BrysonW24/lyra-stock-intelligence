@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Browser, Page, Request } from '@playwright/test';
-import { pageAsRead, readControls, startWatching, whatHappened, type Reading, type Seen } from './in-page';
+import { pageAsRead, readControls, startWatching, stopLearning, touchAsItPasses, whatHappened, type Reading, type Seen } from './in-page';
 import { ANOTHER_VALUE, isSampleButton, isSamplePage, kindOfLink, maySendOn, valueWasUsed, whyNotFollowed, whyNotPressed } from './rules';
 
 export type Fault = {
@@ -19,6 +19,8 @@ export type PageReport = {
   sentTo?: string;
   pressed: string[];
   followed: string[];
+  /** Pressed while it moved, such as a headline on a tape: touched first, which stopped it. */
+  moving?: string[];
   /** Links of a kind already followed several times: the server was asked for each, and had to answer with a page. */
   asked: string[];
   /** Pressed or followed from another page in the same run (the menus, a link met twice). */
@@ -46,6 +48,8 @@ export type Walk = {
   browser: Browser;
   /** Makes a page of the same reader with nothing remembered, for reading an address on its own. */
   freshPage: () => Promise<Page>;
+  /** This reader presses with a finger, not a mouse. */
+  finger?: boolean;
   minutes?: number;
   /** Which buttons are samples. Only the walk's own check gives another answer. */
   sample?: typeof isSampleButton;
@@ -177,6 +181,8 @@ export function stoppedBy(error: unknown): string {
   const said = lines.filter((line) => /intercepts pointer events|is not (stable|visible|enabled)|outside of the viewport|was detached/.test(line));
   return (said.at(-1) ?? lines[0]).slice(0, 240);
 }
+
+const NOT_STILL = 'element is not stable';
 
 /** Whether the place a skip link names has the keyboard. A place that is not on the page is named as that fault instead. */
 const hasTheKeyboard = (page: Page, id: string) =>
@@ -329,13 +335,28 @@ async function walkInto(report: PageReport, page: Page, start: string, walk: Wal
   };
 
   let stopped = ''; // Why the last press could not be made.
+  /**
+   * What moves can be pressed because it stops for the person: a tape waits under a finger or a mouse (components/Tape.tsx).
+   * The browser presses only what is still, so it never got that far. This touches the control and says where. Null when a
+   * person could never touch it.
+   */
+  const touch = async (control: Seen): Promise<{ x: number; y: number } | null> => {
+    await page.evaluate(startWatching, null);
+    const spot = await page.evaluate(touchAsItPasses, { id: control.id, finger: walk.finger === true });
+    if (!spot) return null;
+    if (!walk.finger) await page.mouse.move(spot.left, spot.top);
+    await page.waitForTimeout(500); // For what the touch sets off by itself.
+    await page.evaluate(stopLearning);
+    return { x: spot.x, y: spot.y };
+  };
   /** Presses one control, already read as `id`. Returns what it did; empty is nothing; null is that it could not be pressed. */
   const press = async (control: Seen): Promise<string[] | null> => {
     const target = page.locator(`[data-walk="${control.id}"]`);
     const did: string[] = [];
     const from = page.url();
-    const wrote = walk.writes.length;
+    let wrote = walk.writes.length;
     let pressedAt = Date.now();
+    let held = false;
     const popup = () => did.push('opened a new tab');
     const native = (box: { dismiss: () => Promise<void> }) => { did.push('asked first'); void box.dismiss().catch(() => undefined); };
     const file = () => did.push('gave a file');
@@ -356,9 +377,31 @@ async function walkInto(report: PageReport, page: Page, start: string, walk: Wal
       } else if (/^(checkbox|radio)$/.test(control.role) && (await target.evaluate((box) => Boolean(box.closest('label'))))) {
         // The box itself is often drawn by its label, which is what a finger lands on.
         await target.locator('xpath=ancestor::label[1]').click({ timeout: 3_000 });
-      } else await target.click({ timeout: 3_000 });
+      } else {
+        const still = await target.click({ timeout: 3_000 }).then(() => true, (error: unknown) => {
+          if (stoppedBy(error) !== NOT_STILL) throw error;
+          return false;
+        });
+        if (!still) {
+          held = walk.finger === true;
+          const spot = await touch(control);
+          if (!spot) {
+            stopped = 'it moves, and never comes to where a person could touch it';
+            return null;
+          }
+          // A save, a new tab, a question or a file that the touch set off is not the press. The press has to do it itself.
+          wrote = walk.writes.length;
+          did.length = 0;
+          pressedAt = Date.now();
+          // As strict as the first press, and in the place that was touched: the browser may not scroll to a better one.
+          await target.click({ position: spot, scroll: 'none', timeout: 3_000 });
+          const name = label(control);
+          if (!report.moving?.includes(name)) (report.moving ??= []).push(name);
+        }
+      }
     } catch (error) {
       stopped = stoppedBy(error);
+      if (held) await target.dispatchEvent('pointerup', { pointerType: 'touch', isPrimary: true }, { timeout: 1_000 }).catch(() => undefined); // The finger lets go.
       return null;
     } finally {
       let until = Date.now() + 2_000;

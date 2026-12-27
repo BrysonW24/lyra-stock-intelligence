@@ -1,9 +1,0 @@
-{
-  "title": "Ask knows which stock you are on",
-  "highlights": [
-    "Open Ask from a stock's More or events page, or its page in Rising names, Small Caps or New listings, and it knows which stock you mean.",
-    "Type \"ask\" in the Explore menu's search to find it.",
-    "Ask Lyra now opens from Model Lab and from a finding. Before, those buttons did nothing."
-  ],
-  "bump": "patch"
-}

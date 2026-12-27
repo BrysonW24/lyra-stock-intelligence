@@ -1,9 +1,0 @@
-{
-  "title": "Practice trades have one name",
-  "highlights": [
-    "Notifications, setup, Home's next steps, Learn, Live trading, How you trade and What Lyra knows now say practice trade, and call the page your practice account. Before, they said Paper bot, Paper Bot or paper trading for the same thing.",
-    "When Lyra checks a practice trade, its read now says Fine to practise, Research only or Blocked: evidence missing. It used to say paper trade eligible.",
-    "Only the words changed: your settings, trades and alerts are as they were."
-  ],
-  "bump": "patch"
-}

@@ -594,14 +594,14 @@ export function AppShellClient({ data, children, viewMode = DEFAULT_VIEW_MODE, s
           <button type="button" tabIndex={-1} aria-label={`Close ${exploreName}`} className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={closeExplore} />
           <div
             ref={explorePanelRef}
-            className="relative ml-auto flex h-full w-full max-w-[440px] flex-col border-l border-line-strong bg-ground shadow-2xl"
+            // A laptop has every group open in two columns (explore-v3.html), so there the menu is as wide as they need.
+            className={`relative ml-auto flex h-full w-full max-w-[440px] flex-col border-l border-line-strong bg-ground shadow-2xl ${customizing ? '' : 'lg:mr-auto lg:max-w-[1192px] lg:border-r'}`}
             style={{ paddingBottom: 'env(safe-area-inset-bottom)', paddingRight: 'env(safe-area-inset-right)' }}
           >
             <div
               className="flex items-center gap-[12px] px-[16px] py-[12px]"
               style={{ paddingTop: 'max(12px, env(safe-area-inset-top))' }}
             >
-              {!customizing && <BrandLogo size={32} />}
               <h2 className="text-title font-bold tracking-tight text-ink-title">{customizing ? 'Customise your bar' : exploreName}</h2>
               {customizing && <span className="hidden text-xs text-ink-3 sm:inline">Drag to reorder, add or remove</span>}
               <div className="ml-auto flex items-center gap-2">
