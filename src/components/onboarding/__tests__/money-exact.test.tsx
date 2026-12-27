@@ -241,11 +241,11 @@ describe('on a laptop, while it opens, and when it does not save', () => {
     expect(screen.getByRole('button', { name: 'Close' })).toBeTruthy();
   });
 
-  it('says nothing changed and turns Done into Try again', () => {
+  it('says the answers are still here and turns Done into Try again', () => {
     const onNext = vi.fn();
-    render(<Money onNext={onNext} failed={{ headline: 'That did not save', lines: ['Nothing changed.', 'Your answers are still here.'], again: true }} />);
+    render(<Money onNext={onNext} failed={{ headline: 'That did not save', lines: ['Your answers are still here.'], again: true }} />);
     press('Continue');
-    expect(plain(screen.getByRole('alert').textContent)).toMatch(/^That did not save\s*Nothing changed\.\s*Your answers are still here\.$/);
+    expect(plain(screen.getByRole('alert').textContent)).toMatch(/^That did not save\s*Your answers are still here\.$/);
     press('Try again');
     expect(onNext).toHaveBeenCalledTimes(1);
   });

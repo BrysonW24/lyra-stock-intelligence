@@ -729,8 +729,9 @@ export default function OnboardingPage() {
         return;
       }
       if (beat === 'capital' && onlyThisBeat.current) {
-        // A figure cleared before the rest failed is a change, so "Nothing changed" is not said of it.
-        setMoneyNotSaved([...(cleared.length > 0 ? [] : ['Nothing changed.']), 'Your answers are still here.']);
+        // The drawing also says "Nothing changed". The amounts are saved before the currency, and a reply can be lost
+        // after a save, so that is not known here and is not said.
+        setMoneyNotSaved(['Your answers are still here.']);
         return;
       }
       setSaveError(`We could not save ${failed.join(', ')}. Your entries are kept - check your connection and tap Continue to retry.`);

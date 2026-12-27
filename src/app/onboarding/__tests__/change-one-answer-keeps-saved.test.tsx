@@ -409,10 +409,21 @@ describe.each(['an account', 'a device'])('a saved figure blanked on %s', (where
     fails = 'currency';
     toLimits();
     done();
-    // The figures were cleared before the currency failed, so it never says that nothing changed.
+    // The figures were cleared before the currency failed, so it does not say that nothing changed.
     expect((await screen.findByRole('alert')).textContent).toMatch(/^That did not save\s*Your answers are still here\.$/);
     expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
     expect((await cashBox()).value).toBe('');
+  });
+
+  it.runIf(onAccount)('when only the currency does not save, new amounts are saved already, so it does not say that nothing changed', async () => {
+    open('capital');
+    fireEvent.change(await cashBox(), { target: { value: '30000' } });
+    fails = 'currency';
+    toLimits();
+    done();
+    expect((await screen.findByRole('alert')).textContent).toMatch(/^That did not save\s*Your answers are still here\.$/);
+    expect(replace).not.toHaveBeenCalled();
+    expect(savedNow()).toMatchObject({ cashAvailable: 30000 });
   });
 
   it.runIf(onAccount)('only the blanked figure is sent as cleared', async () => {
