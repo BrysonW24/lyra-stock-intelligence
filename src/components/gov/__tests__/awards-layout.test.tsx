@@ -70,7 +70,7 @@ describe('Gov Awards', () => {
 
   it('opens an award as its own view, under its own first sentence with who it names, and Back returns to its row', async () => {
     render(<GovAwardsView awards={[award('usa-1')]} companies={{ AMSC: 'American Superconductor' }} industries={{ AMSC: 'Power' }} readStatus="complete" />);
-    fireEvent.click(screen.getByRole('button', { name: /US\$5M/ }));
+    fireEvent.click(screen.getByRole('button', { name: /US\$5\.0M$/ }));
     // The award takes the list's place: one title on the screen, and no list behind it.
     expect(screen.getAllByRole('heading', { level: 1 }).map((heading) => heading.textContent)).toEqual(['Superconductor motor']);
     expect(screen.queryByRole('region', { name: 'Every contract' })).toBeNull();
@@ -83,7 +83,7 @@ describe('Gov Awards', () => {
     expect(within(drawer).getByText('Open on USAspending', { exact: false })).toBeTruthy();
     fireEvent.click(within(drawer).getByRole('button', { name: 'Back' }));
     expect(screen.getAllByRole('heading', { level: 1 }).map((heading) => heading.textContent)).toEqual(['Government contracts']);
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: /US\$5M/ }));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: /US\$5\.0M$/ }));
     // The arrow also steps the device's history back off the award's entry, so its own Back leaves the page next.
     await waitFor(() => expect(window.history.state).toBeNull());
     expect(screen.getByRole('region', { name: 'Every contract' })).toBeTruthy();
@@ -91,7 +91,7 @@ describe('Gov Awards', () => {
 
   it('returns to the list when the device goes back, and opens the award again when it goes forward', () => {
     render(<GovAwardsView awards={[award('usa-1')]} readStatus="complete" />);
-    fireEvent.click(screen.getByRole('button', { name: /US\$5M/ }));
+    fireEvent.click(screen.getByRole('button', { name: /US\$5\.0M$/ }));
     expect(window.history.state).toMatchObject({ lyraAward: 'usa-1' });
     fireEvent(window, new PopStateEvent('popstate', { state: null }));
     expect(screen.getByRole('region', { name: 'Every contract' })).toBeTruthy();
@@ -112,7 +112,7 @@ describe('Gov Awards', () => {
     expect(container.textContent).toContain('United States');
     expect(container.textContent).not.toContain('Live:');
     expect(screen.getByRole('button', { name: 'Defence' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: /US\$5M/ }));
+    fireEvent.click(screen.getByRole('button', { name: /US\$5\.0M$/ }));
     const drawer = screen.getByRole('group', { name: 'Superconductor motor' });
     // Found by address: jsdom throws resolving styles for a role lookup inside this view.
     expect(drawer.querySelector('a[href="/account/how-it-works"]')?.textContent).toBe('How it works');
@@ -193,7 +193,7 @@ describe('award titles keep names and initials', () => {
     expect(rows[0].textContent).toContain('U.S. Army teaming with Lockheed Martin');
     expect(rows[0].textContent).not.toContain('More.');
     expect(rows[1].textContent).toContain('American Superconductor');
-    fireEvent.click(screen.getByRole('button', { name: /US\$5M/ }));
+    fireEvent.click(screen.getByRole('button', { name: /US\$5\.0M$/ }));
     expect(screen.getByRole('heading', { level: 1, name: 'U.S. Army teaming with Lockheed Martin' })).toBeTruthy();
   });
 });

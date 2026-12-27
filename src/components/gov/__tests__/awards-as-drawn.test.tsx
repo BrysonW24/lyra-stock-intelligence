@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const closesRead = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/request-holding-closes', () => ({ requestHoldingCloses: closesRead }));
 
-import { againstSales, contractLine, totalOf, usd, winnersOf } from '@/components/gov/award-figures';
+import { againstSales, amountWithCode, contractLine, totalOf, usd, winnersOf } from '@/components/gov/award-figures';
 import { GovAwardsView } from '@/components/gov/GovAwardsView';
 import type { GovAward } from '@/lib/gov-awards';
 
@@ -207,6 +207,20 @@ describe('the figures', () => {
   it('prints money short, and never as 1,000 of a unit', () => {
     expect([5_314_500, 5_000_000, 42_000_000, 1_400_000_000, 314_000, 999_700, 500, 999.9, -6_000].map(usd))
       .toEqual(['US$5.3M', 'US$5.0M', 'US$42M', 'US$1.4B', 'US$314K', 'US$1.0M', 'US$500', 'US$1K', '-US$6K']);
+  });
+
+  it('shows a company with one contract the same amount as the contract, whatever the feed rounded it to', () => {
+    // The feed's own words: whole millions, whole thousands.
+    const one = (id: string, symbol: string, amountUsd: number, amount: string) => award(id, symbol, amountUsd, '2026-04-13', { amount });
+    const own = [one('m', 'AMSC', 2_500_000, '$3M'), one('n', 'FEIM', 1_480_000, '$1M'), one('o', 'UMAC', 999_600, '$1000K')];
+    show({ awards: own });
+    for (const amount of ['US$2.5M', 'US$1.5M', 'US$1.0M']) {
+      expect(winners().textContent).toContain(`${amount} · 1 contract`);
+      expect(within(every()).getByText(amount)).toBeTruthy();
+    }
+    expect(document.body.textContent).not.toMatch(/US\$3M|US\$1M|1000K/);
+    // A row kept from before the exact amount was stored still shows the feed's words.
+    expect(amountWithCode({ ...own[0]!, amountUsd: undefined })).toBe('US$3M');
   });
 
   it('adds up what has an amount, and says nothing where nothing has', () => {

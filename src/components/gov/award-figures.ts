@@ -12,9 +12,11 @@ export function isLiveAward(award: Pick<GovAward, 'id'>): boolean {
   return award.id.startsWith('usa-');
 }
 
+/** One contract's amount, in the words its company's total uses, so a company with one contract never shows two amounts. */
 export function amountWithCode(award: GovAward): string {
   if (award.amountUsd === null) return 'Not reported';
-  if (award.amountUsd != null && award.amountUsd < 0) return `-US$${Math.abs(award.amountUsd).toLocaleString('en-US')}`;
+  if (award.amountUsd !== undefined) return usd(award.amountUsd);
+  // Older six-hour cache entries only carry the feed's own short words.
   const amount = award.amount.trim();
   if (amount.startsWith('$')) return `${award.region === 'AU' ? 'A' : 'US'}${amount}`;
   return amount;
