@@ -16,10 +16,10 @@ const LAST_DAY = '2026-12-23';
 const SHUT = new Set(['2025-12-25', '2026-01-01', '2026-01-19', '2026-02-16', '2026-04-03', '2026-05-25', '2026-06-19', '2026-07-03', '2026-09-07', '2026-11-26']);
 const DAY_MS = 86_400_000;
 
-/** The trading days of the year to LAST_DAY, oldest first. */
-function tradingDays() {
+/** The trading days up to LAST_DAY, oldest first: a year of them, or as many days back as asked. */
+function tradingDays(back = 364) {
   const days = [];
-  for (let at = Date.parse(LAST_DAY) - 364 * DAY_MS; at <= Date.parse(LAST_DAY); at += DAY_MS) {
+  for (let at = Date.parse(LAST_DAY) - back * DAY_MS; at <= Date.parse(LAST_DAY); at += DAY_MS) {
     const day = new Date(at).toISOString().slice(0, 10);
     const weekday = new Date(at).getUTCDay();
     if (weekday !== 0 && weekday !== 6 && !SHUT.has(day)) days.push(day);
@@ -48,9 +48,12 @@ function closesFor(symbol, count) {
 
 const secondsAt = (day, time) => Date.parse(`${day}T${time}Z`) / 1000;
 
+/** What "five years" gets here: far enough past a year for a stock page to offer 1Y, which is measured from a day before that year starts. */
+const LONG = 2 * 365;
+
 /** Yahoo's chart answer for one symbol. */
-function chartFor(symbol) {
-  const days = tradingDays();
+function chartFor(symbol, back) {
+  const days = tradingDays(back);
   const closes = closesFor(symbol, days.length);
   return {
     chart: {
@@ -75,7 +78,7 @@ function chartFor(symbol) {
 
 function outsideAnswer(url, now) {
   const chart = /^query[12]\.finance\.yahoo\.com$/.test(url.hostname) && /^\/v8\/finance\/chart\/([^/]+)$/.exec(url.pathname);
-  const body = chart ? chartFor(decodeURIComponent(chart[1])) : null;
+  const body = chart ? chartFor(decodeURIComponent(chart[1]), url.searchParams.get('range') === '5y' ? LONG : undefined) : null;
   const headers = { 'content-type': 'application/json', date: new Date(now).toUTCString() };
   return new Response(JSON.stringify(body ?? { error: 'Nothing outside this machine is read in this test.' }), { status: body ? 200 : 503, headers });
 }

@@ -4,16 +4,16 @@ import { reader } from './session';
 
 /** The AI screens with each company's own mark: who answers, whose key it is, the five to pick from, and how Lyra's AI works. */
 
-const status = (facts: object) => async (page: Page) => {
+export const status = (facts: object) => async (page: Page) => {
   await page.route('**/api/ai/status', (route) => route.fulfill({ json: { authenticated: true, aiIncluded: true, hostedOpenAi: false, sharedGoogle: false, openFirst: true, ...facts } }));
 };
 /** Every mark on the screen has loaded: a box still showing letters is a company Lyra holds no mark for. */
-const loaded = async (page: Page) => {
+export const loaded = async (page: Page) => {
   // A mark below the fold waits to be scrolled to, so each is asked for now.
   await page.locator('[data-logo] img').evaluateAll((all) => all.forEach((img) => { (img as HTMLImageElement).loading = 'eager'; }));
   await expect.poll(() => page.locator('main [data-logo] img, [role="dialog"] [data-logo] img').evaluateAll((all) => all.filter((img) => !(img as HTMLImageElement).naturalWidth).length)).toBe(0);
 };
-const keySheet = async (page: Page) => {
+export const keySheet = async (page: Page) => {
   await page.getByRole('button', { name: /^Choose a different AI/ }).click();
   const sheet = page.getByRole('dialog', { name: 'Use your own key' });
   await expect(sheet).toBeVisible();

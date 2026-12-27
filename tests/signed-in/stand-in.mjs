@@ -28,6 +28,8 @@ import { themeRows } from './theme-rows.mjs';
 import { worldRows } from './world-rows.mjs';
 import { companyRows } from './company-rows.mjs';
 import { newsRows } from './news-rows.mjs';
+import { engineRunRows } from './engine-run-rows.mjs';
+import { NO_SCAN_READER, SCAN_LIST_READER, scanListRows } from './scan-list-rows.mjs';
 import { makeStore } from './store-stand-in.mjs';
 import { updatesStore } from './updates-rows.mjs';
 
@@ -366,6 +368,8 @@ export function startStandIn({ port = STAND_IN_PORT, rowsFile = join(HERE, 'rows
     Object.assign(rows.tables, worldRows(started), themeRows(started));
     for (const [table, more] of [goalRows(started), practiceRows(started)].flatMap((made) => Object.entries(made))) rows.tables[table] = [...(rows.tables[table] ?? []), ...more];
     for (const [table, more] of Object.entries(newsRows(started))) rows.tables[table] = [...(rows.tables[table] ?? []), ...more];
+    // After the scan is opened out, which hides every name already there from its readers.
+    if (rows.scan) for (const [table, more] of Object.entries({ ...scanListRows(started, rows.scan), ...engineRunRows(started, SCAN_LIST_READER) })) rows.tables[table] = [...(rows.tables[table] ?? []), ...more];
     // The loop's rows also hold the readers of the monthly goal check-in (goal-monthly.loop.ts), on the loop's fixed day.
     if (rowsFile.endsWith('loop-rows.json')) {
       const monthly = JSON.parse(readFileSync(join(HERE, 'goal-monthly-rows.json'), 'utf8'));
@@ -447,8 +451,9 @@ export function startStandIn({ port = STAND_IN_PORT, rowsFile = join(HERE, 'rows
     if (url.pathname.startsWith('/rest/v1/')) {
       const table = url.pathname.slice('/rest/v1/'.length);
       const known = table in data.tables;
-      // One reader's engine runs cannot be read, so the Model Lab's failed read has a picture too.
-      if (table === 'emerging_winner_runs' && reader === data.users.find((user) => user.email === 'missed-reader@example.test')?.id) {
+      // One reader's engine runs cannot be read, so the Model Lab's failed read has a picture too. Nor can another's scan, for Settings.
+      const refused = { emerging_winner_runs: data.users.find((user) => user.email === 'missed-reader@example.test')?.id, stock_scanner_runs: NO_SCAN_READER };
+      if (reader && refused[table] === reader) {
         note(`read ${table} -> failed on purpose`);
         return send(500, { code: 'XX000', details: null, hint: null, message: 'made-up failure' });
       }

@@ -1,0 +1,7 @@
+{
+  "title": "What's New shows its own shape while it loads",
+  "highlights": [
+    "While What's New loads, you see its name, how many updates there are and the outline of the page."
+  ],
+  "bump": "patch"
+}
