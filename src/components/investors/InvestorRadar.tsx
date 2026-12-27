@@ -351,7 +351,7 @@ export function InvestorRadar({ investors, themesBySlug, smallCapSymbols, filing
   };
   const openInv = investors.find((inv) => inv.id === opened) ?? null;
   // On a laptop a manager opens beside the list. On a phone it is a sheet over it.
-  const beside = useBeside();
+  const beside = useBeside('sheet');
   const managers = allManagers ? investors : investors.slice(0, MANAGERS_TOP);
   const column = beside && view === 'manager' ? openInv : null;
   const cursor = useCursorBeside(beside, column?.id, managers.map((inv) => inv.id));
