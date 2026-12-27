@@ -22,7 +22,7 @@ describe('the message centre', () => {
     const message = { id: 'a', at: '2026-12-07T09:00:00Z', title: 'Daily summary', body: 'b', why: 'schedule - your daily summary', detail: null, outcome: 'sent', channels: ['telegram'], opened: false };
     vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ ok: true, messages: [message] })));
     render(<MessageCentre />);
-    expect(await screen.findByText('Why: schedule - your daily summary.')).toBeTruthy();
+    expect((await screen.findByText('Why:')).parentElement?.textContent).toBe('Why: schedule - your daily summary.');
     // The row says the time and the channel, as drawn; how it went sits in the opened row.
     const row = screen.getByText('Daily summary').closest('summary') as HTMLElement;
     expect(row.querySelector('time')?.parentElement?.textContent).toMatch(/^\d{1,2}:\d{2}\s?[ap]m, Telegram$/i);
@@ -34,6 +34,7 @@ describe('the message centre', () => {
     vi.stubGlobal('fetch', async () => new Response('{"ok":false}', { status: 500 }));
     render(<MessageCentre />);
     expect(await screen.findByText('Messages: data unavailable')).toBeTruthy();
+    expect(screen.getByRole('alert').textContent?.replaceAll('\u00a0', ' ')).toContain('Messages already sent are not lost.');
     expect(screen.queryByText('No messages yet')).toBeNull();
   });
 
@@ -70,6 +71,19 @@ describe('the message centre', () => {
     expect(row('Held one').querySelector('a[href="/telegram"]')).toBeNull();
     expect(row('Opened one').querySelector('a[href="/telegram"]')).toBeNull();
     expect(row('Failed one').querySelector('a[href="/account/schedule"]')).toBeTruthy();
+  });
+
+  it('says when a message that waited was let go, and by what once it is opened', async () => {
+    accounts();
+    // The clock is the reader's own, so both ends are written on the same one.
+    const at = new Date(2026, 11, 6, 23, 40).toISOString();
+    const heldTo = new Date(2026, 11, 7, 7, 0).toISOString();
+    const message = { id: 'h', at, heldTo, title: 'AMD above $150', body: 'b', why: 'rule - a theme alert', detail: null, outcome: 'sent', channels: ['telegram'], opened: false };
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ ok: true, messages: [message] })));
+    render(<MessageCentre />);
+    const row = (await screen.findByText('AMD above $150')).closest('details') as HTMLElement;
+    expect(row.querySelector('time')?.parentElement?.textContent).toMatch(/^11:40pm, held to 7:00am$/i);
+    expect(row.textContent).toContain('Sent by Telegram.');
   });
 
   it('tags a level the reader set as theirs', async () => {

@@ -411,7 +411,9 @@ violet, Practice amber, Learn teal. A tile's colour is its group, never a status
   across, its line in the colour that holding keeps everywhere (`Spark slot`), with its return,
   price and today's move; a symbol given twice gets two tiles. `DatesLine`: dates along one line, a
   dot each in its holding's colour, months under it; it shows WHEN only, so `ChartKeys` under it
-  says which, what day and how much; two dates on one spot stack, the later one a dot up.
+  says which, what day and how much; two dates on one spot stack, the later one a dot up. Two kinds of
+  thing that are not holdings take `slot="own"`, a filled ink dot, and `slot="ring"`, an ink ring, on
+  the line and in its keys (the week on Messages: alerts and scheduled reads).
   `CheckDots`: a dot a check, filled for a pass and hollow for one that did not, never red, and
   nothing at all for a count that is not a number. The money map is `ThemeMap` with a
   block a holding and `weight` the money held. A mark can carry a `number` in place of a kind

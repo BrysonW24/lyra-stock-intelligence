@@ -1,0 +1,9 @@
+{
+  "title": "Messages, with your week on one line",
+  "highlights": [
+    "Messages starts with the last seven days on one line, with a mark at the hour each message was sent",
+    "An alert leads with its company's mark, a scheduled message with a sun or a moon, and a message that waited for quiet hours says when it went",
+    "On a laptop the week stands beside the list"
+  ],
+  "bump": "patch"
+}

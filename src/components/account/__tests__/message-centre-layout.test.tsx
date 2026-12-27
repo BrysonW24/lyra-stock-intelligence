@@ -34,9 +34,58 @@ describe('Messages layout', () => {
     const tags = ['a', 'b', 'c', 'd', 'e', 'f'].map((id) => screen.getByText(`Message ${id}`).closest('summary')?.querySelector('.rounded-full')?.textContent ?? null);
     // A type centre.ts does not know reads "a Lyra alert": a real alert, so it is never called a test.
     expect(tags).toEqual(['Scheduled', 'You hold it', 'Test', null, 'You watch it', 'Your alerts']);
-    // As drawn, the row ends at its tag: no arrow and no channel logo.
-    expect(container.querySelector('summary svg')).toBeNull();
-    expect(screen.getByText('Why: schedule - your daily summary.')).toBeTruthy();
+    // As drawn, the row ends at the arrow that says it opens. It has no channel logo.
+    const rows = [...container.querySelectorAll('summary')];
+    expect(rows.map((row) => row.lastElementChild?.tagName)).toEqual(rows.map(() => 'svg'));
+    expect(container.querySelector('img[src*="telegram"]')).toBeNull();
+    expect(screen.getAllByText('Why:')[0]!.parentElement?.textContent).toBe('Why: schedule - your daily summary.');
+  });
+
+  it('leads an alert with its company, and any other message with a sun, a moon or a bell', async () => {
+    accounts();
+    const at = (hour: number) => new Date(2026, 11, 7, hour, 30).toISOString();
+    const messages = [
+      { ...message('nvda', 'rule - a price move in a name you hold'), symbol: 'NVDA' },
+      { ...message('morning', 'schedule - your morning and evening read'), at: at(7) },
+      { ...message('evening', 'schedule - your morning and evening read'), at: at(18) },
+      // A goal message keeps the company it wrote about, and is still a scheduled message.
+      { ...message('goal', 'schedule - your goal, once a day'), at: at(9), symbol: 'AMD' },
+      message('theme', 'rule - a theme alert'),
+    ];
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ ok: true, messages })));
+    render(<MessageCentre />);
+    await screen.findByText('Message nvda');
+    const lead = (id: string) => {
+      const first = screen.getByText(`Message ${id}`).closest('summary')!.firstElementChild!;
+      return first.getAttribute('data-letters') ?? first.querySelector('svg')?.getAttribute('class')?.match(/lucide-(sun|moon|bell)/)?.[1];
+    };
+    expect(['nvda', 'morning', 'evening', 'goal', 'theme'].map(lead)).toEqual(['NV', 'sun', 'moon', 'sun', 'bell']);
+  });
+
+  it('draws the week over the list once something was sent in it, and leaves it out when nothing was', async () => {
+    accounts();
+    const now = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 1).toISOString();
+    const serve = (at: string) => vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ ok: true, messages: [{ ...message('a', 'rule - a theme alert'), at }] })));
+    serve(today);
+    render(<MessageCentre />);
+    const week = await screen.findByRole('region', { name: 'This week' });
+    expect(week.textContent).toContain('1 message, on the hour it was sent');
+    expect(week.compareDocumentPosition(screen.getByRole('region', { name: 'Today' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    cleanup();
+    serve(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 20).toISOString());
+    render(<MessageCentre />);
+    await screen.findByText('Message a');
+    expect(screen.queryByRole('region', { name: 'This week' })).toBeNull();
+  });
+
+  it('draws grey outlines while the list is read, and no message', () => {
+    accounts();
+    vi.stubGlobal('fetch', () => new Promise<Response>(() => {}));
+    const { container } = render(<MessageCentre />);
+    expect(container.querySelector('[aria-busy="true"][aria-label="Loading your messages"]')).not.toBeNull();
+    expect(screen.queryByText('No messages yet')).toBeNull();
+    expect(container.querySelector('summary')).toBeNull();
   });
 
   it('keeps the setting links in the opened row, and ends on one source line with the why link', async () => {
@@ -71,7 +120,8 @@ describe('Messages layout', () => {
     vi.stubGlobal('fetch', async () => new Response(JSON.stringify(status === 200 ? { ok: true, messages: [] } : { ok: false }), { status }));
     const { container } = render(<MessageCentre />);
     const line = await screen.findByText('No messages yet');
-    expect(line.parentElement?.textContent).toBe('No messages yet');
+    // As drawn, one card holds the line, the button and the link, and nothing more.
+    expect(line.closest('section')?.textContent).toBe('No messages yetTurn on alertsWhy you get a message');
     const links = screen.getAllByRole('link').filter((link) => link.getAttribute('href') !== '/account');
     expect(links.map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
       ['Turn on alerts', '/account/notifications'],

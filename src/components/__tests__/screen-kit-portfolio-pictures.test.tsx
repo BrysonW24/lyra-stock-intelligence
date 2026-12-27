@@ -2,7 +2,7 @@
 /** Portfolio's kit pictures (portfolio-v3.html): marks on your line, their legend, a tile a holding, dates along a line, and a dot a check. */
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { AgainstIndexChart, CheckDots, DatesLine, HoldingTiles, NumberDot, PinKeys, Spark, ThemeMap, type ChartPin } from '@/components/ScreenKitCharts';
+import { AgainstIndexChart, ChartKeys, CheckDots, DatesLine, HoldingTiles, NumberDot, PinKeys, Spark, ThemeMap, type ChartPin } from '@/components/ScreenKitCharts';
 
 afterEach(cleanup);
 
@@ -250,6 +250,29 @@ describe('DatesLine', () => {
     expect(dots.map((dot) => Number.parseFloat(dot.style.left))).toEqual([50, 50, 51, 90]);
     expect(new Set(dots.slice(0, 3).map((dot) => dot.style.top)).size).toBe(3);
     expect(dots[0]!.style.top).toBe(dots[3]!.style.top);
+  });
+
+  it('tells two kinds of thing apart by shape, on the line and in its keys: a filled dot and a ring', () => {
+    const { container } = render(
+      <>
+        <DatesLine label="Two messages" ticks={[]} dots={[{ name: 'Alert', at: 0.2, slot: 'own' }, { name: 'Scheduled', at: 0.6, slot: 'ring' }]} />
+        <ChartKeys label="Marks" keys={[{ name: 'Alert', value: '1', slot: 'own' }, { name: 'Scheduled', value: '1', slot: 'ring' }]} />
+      </>,
+    );
+    const marks = [...container.querySelectorAll('[data-date-dot]')].map(classOf);
+    const keys = within(screen.getByRole('list', { name: 'Marks' })).getAllByRole('listitem').map((key) => classOf(key.firstElementChild!));
+    for (const [filled, ring] of [marks, keys]) {
+      expect(filled).toMatch(/(^| )bg-ink( |$)/);
+      expect(ring).toMatch(/border-ink/);
+      expect(ring).toMatch(/bg-panel/);
+    }
+  });
+
+  it('draws a tall pile closer together, so a busy hour keeps every dot and the card stays its size', () => {
+    const { container } = render(<DatesLine label="A busy hour" ticks={[]} dots={Array.from({ length: 31 }, (_, place) => ({ name: `M${place}`, at: 0.5, slot: 'own' as const }))} />);
+    const tops = [...container.querySelectorAll<HTMLElement>('[data-date-dot]')].map((dot) => dot.style.top);
+    expect(new Set(tops).size).toBe(31);
+    expect((container.firstChild as HTMLElement).style.paddingTop).toBe('72px');
   });
 
   it('keeps every date on the line when none are close together', () => {

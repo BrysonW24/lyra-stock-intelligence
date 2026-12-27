@@ -39,6 +39,12 @@ const OTHER = { bg: 'bg-ink-3', stroke: 'stroke-ink-3' } as const;
 const look = (slot: SeriesSlot) => (typeof slot === 'number' && Number.isInteger(slot) && slot >= 0 && slot < SERIES.length ? SERIES[slot]! : OTHER);
 
 /**
+ * A mark on its own line, where two kinds of thing are told apart by shape and not by colour (account-messages-v3.html):
+ * `own` is a filled ink dot and `ring` an ink ring.
+ */
+const markLook = (slot: SeriesSlot | 'own' | 'ring') => (slot === 'ring' ? 'border-[3px] border-ink bg-panel' : `border-2 border-panel ${slot === 'own' ? 'bg-ink' : look(slot).bg}`);
+
+/**
  * One colour a name, from the whole list in an order that does not change from screen to screen (the order
  * the holdings were added, say). The first `limit` names take the series colours in the kit's order and the
  * rest are "Other": a colour is never made up for a ninth name, and never used twice. Build the map once from
@@ -213,10 +219,10 @@ export function LinesChart({
 
 /**
  * One name in a chart's legend. `slot="index"` is the dashed index and `slot="own"` your own ink line in
- * `AgainstIndexChart` ("You +18.4%"); `value` is its figure, sign included ("+38%"). `slot="number"` is a
+ * `AgainstIndexChart` ("You +18.4%"), or an ink dot on a `DatesLine`, with `slot="ring"` its ink ring; `value` is its figure, sign included ("+38%"). `slot="number"` is a
  * numbered dot and what it stands for ("Its row under What is new"): pass a `number` that is on the line.
  */
-export type ChartKey = { name: string; value?: string } & ({ slot: SeriesSlot | 'index' | 'own' } | { slot: 'number'; number: number });
+export type ChartKey = { name: string; value?: string } & ({ slot: SeriesSlot | 'index' | 'own' | 'ring' } | { slot: 'number'; number: number });
 
 /**
  * The legend under a chart, as the renders' `.keys` draw it: a dot in the line's colour (ink for your own
@@ -235,6 +241,8 @@ export function ChartKeys({ keys, label }: { keys: ChartKey[]; label: string }) 
             <NumberDot number={key.number} />
           ) : slot === 'index' ? (
             <span aria-hidden className="w-[16px] shrink-0 border-t-2 border-dashed border-ink-3" />
+          ) : slot === 'ring' ? (
+            <span aria-hidden data-key-ring className="h-[12px] w-[12px] shrink-0 rounded-full border-[3px] border-ink bg-panel" />
           ) : (
             <span aria-hidden className={`h-[10px] w-[10px] shrink-0 rounded-full ${key.slot === 'own' ? 'bg-ink' : look(key.slot as SeriesSlot).bg}`} />
           )}
@@ -1059,9 +1067,14 @@ export function HoldingTiles({ tiles, label }: { tiles: HoldingTile[]; label: st
 const DATE_DOT_APART = 0.04;
 /** How far a stepped-up date sits above the one under it, in px: most of a dot, so the two read as a pair. */
 const DATE_DOT_STEP = 10;
+/** The most room a pile takes over the line, in px. A taller one is drawn closer together, so every date still shows. */
+const DATE_PILE = 60;
 
-/** One date on a `DatesLine`: `at` is how far along the line it falls, 0 at the start to 1 at the end. */
-export type DateDot = { name: string; at: number; slot: SeriesSlot };
+/**
+ * One date on a `DatesLine`: `at` is how far along the line it falls, 0 at the start to 1 at the end. Give a holding its
+ * colour. Two kinds of thing that are not holdings are `own`, a filled ink dot, and `ring`, an ink ring.
+ */
+export type DateDot = { name: string; at: number; slot: SeriesSlot | 'own' | 'ring' };
 
 /**
  * Dates along one line, as portfolio-v3.html draws the dividends coming: a dot for each date in its
@@ -1085,16 +1098,17 @@ export function DatesLine({ dots, ticks, label }: { dots: DateDot[]; ticks: Arra
     levels.push(level);
   });
   const top = Math.max(...levels);
+  const step = Math.min(DATE_DOT_STEP, DATE_PILE / Math.max(1, top));
   return (
-    <div role="img" aria-label={label} className="px-[8px] pb-[28px]" style={{ paddingTop: 12 + top * DATE_DOT_STEP }}>
+    <div role="img" aria-label={label} className="px-[8px] pb-[28px]" style={{ paddingTop: 12 + top * step }}>
       <div className="relative h-[2px] bg-line-strong">
         {shown.map((dot, place) => (
           <span
             key={`${dot.name}-${place}`}
             data-date-dot={dot.name}
             data-level={levels[place]}
-            className={`absolute h-[12px] w-[12px] -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-panel ${look(dot.slot).bg}`}
-            style={{ left: `${(dot.at * 100).toFixed(1)}%`, top: `calc(50% - ${levels[place]! * DATE_DOT_STEP}px)` }}
+            className={`absolute h-[12px] w-[12px] -translate-x-1/2 -translate-y-1/2 rounded-full ${markLook(dot.slot)}`}
+            style={{ left: `${(dot.at * 100).toFixed(1)}%`, top: `calc(50% - ${levels[place]! * step}px)` }}
           />
         ))}
         {ticks.filter((tick) => inside(tick.at)).map((tick, place) => {
