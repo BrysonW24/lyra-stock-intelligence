@@ -29,8 +29,8 @@ describe('the shares the practice form opens on', () => {
     expect(await opensOn(price)).toEqual({ symbol: NAME, quantity, cameFrom: 'message' });
   });
 
-  it('counts the fee: a share worth all the cash does not fit', async () => {
-    expect(await opensOn(5_000)).toMatchObject({ quantity: 1, noneFit: expect.stringMatching(/^It costs US\$5,00\d\.\d\d with the fee, and you have US\$5,000\.00\.$/) });
+  it('counts the fee and the price it would fill at: a share worth all the cash does not fit', async () => {
+    expect(await opensOn(5_000)).toMatchObject({ quantity: 1, noneFit: 'It costs US$5,010.01 with the fee, and you have US$5,000.00.' });
   });
 
   it('leaves out the cash a waiting order keeps back', async () => {
