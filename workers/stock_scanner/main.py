@@ -68,6 +68,8 @@ class _TickerScan:
     previous_time: datetime | None = None
     # The day's move at this reading and whether the day had closed: `day_move.reading_figures`.
     reading_figures: dict = field(default_factory=dict)
+    # The feed this reading's prices came from, as its candles hold it.
+    price_source: str | None = None
 
 
 
@@ -131,7 +133,7 @@ def _scan_ticker(repository: SupabaseRepository, provider, settings, ticker: Tic
     repository.save_signal_score(score)
     signal_id = repository.save_signal(signal)
     figures = reading_figures([(candle.candle_time, candle.close) for candle in priced_candles if candle.candle_time <= latest.candle_time], exchange_zone(ticker.symbol))
-    return _TickerScan(candles_saved, indicators_saved, True, latest, signal, signal_id, previous_signal, previous_close=previous.close, previous_time=previous.candle_time, reading_figures=figures)
+    return _TickerScan(candles_saved, indicators_saved, True, latest, signal, signal_id, previous_signal, previous_close=previous.close, previous_time=previous.candle_time, reading_figures=figures, price_source=candles[-1].source)
 
 
 def _may_use_operator_chat(user_id: str | None, settings) -> bool:
@@ -362,6 +364,7 @@ def main() -> None:
     signal_by_symbol: dict[str, SignalResult] = {}
     previous_close_by_symbol: dict[str, float | None] = {}
     previous_time_by_symbol: dict[str, datetime | None] = {}
+    price_source_by_symbol: dict[str, str | None] = {}
     signal_id_by_symbol: dict[str, str | None] = {}
     ticker_by_symbol: dict[str, Ticker] = {}
     # Kept apart from signal_by_symbol, which is written to the public run record.
@@ -414,6 +417,7 @@ def main() -> None:
             signal_id_by_symbol[ticker.symbol] = scan.signal_id
             previous_close_by_symbol[ticker.symbol] = scan.previous_close
             previous_time_by_symbol[ticker.symbol] = scan.previous_time
+            price_source_by_symbol[ticker.symbol] = scan.price_source
             signals_created += 1
             tickers_scanned += 1
 
@@ -425,7 +429,7 @@ def main() -> None:
                     previous_score = float(previous_score_raw) if previous_score_raw is not None else None
                     message = _message_for_signal(signal, ticker, previous_score, decision.alert_type)
                     # The day's move and whether the day had closed, for the short message. Not stored with every signal.
-                    decision = replace(decision, payload={**decision.payload, **scan.reading_figures})
+                    decision = replace(decision, payload={**decision.payload, **scan.reading_figures, "price_source": scan.price_source})
                     alerts_sent += _route_signal_alert(repository, settings, scan.signal_id, ticker, signal, decision, message)
             except Exception as exc:  # noqa: BLE001 - counted: the run goes red once every ticker is done
                 alert_errors += 1
@@ -467,6 +471,7 @@ def main() -> None:
             ticker_by_symbol[symbol] = read.ticker
             previous_close_by_symbol[symbol] = read.previous_close
             previous_time_by_symbol[symbol] = read.previous_time
+            price_source_by_symbol[symbol] = read.price_source
         overlay_signals = {**signal_by_symbol, **signal_by_symbol_added}
 
         # None = single-operator mode: only rows that belong to no account.
@@ -552,6 +557,8 @@ def main() -> None:
             try:
                 if not decision.should_send:
                     continue
+                # Whose prices this reading is from. A name not read in this scan has none, and the message names none.
+                decision = replace(decision, payload={**decision.payload, "price_source": price_source_by_symbol.get(decision.symbol)})
 
                 # A deeper step already told to this reader covers the shallower ones the same way.
                 if any(

@@ -92,6 +92,12 @@ export async function recentScan(client: SupabaseLike, ms: number): Promise<{ sc
   return { scans, prior };
 }
 
+/** Where the scan's prices come from, as stored with them. */
+export async function priceSourceOf(client: SupabaseLike): Promise<string | null> {
+  const [bar] = await rows<{ source: string | null }>(client.from('stock_candles').select('source').eq('timeframe', '1h').order('candle_time', { ascending: false }).limit(1));
+  return bar?.source ?? null;
+}
+
 export const scanInputs = (client: SupabaseLike, ms: number) => recentScan(client, ms).catch(() => ({ scans: [] as Scan[], prior: [] as Scan[] }));
 
 type Reporting = { symbol: string | null; ticker: string | null; event_date: string | null; source_name: string | null };

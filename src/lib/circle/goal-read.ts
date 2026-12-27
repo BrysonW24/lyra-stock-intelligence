@@ -21,7 +21,7 @@ import { addDays, finite, type Company, type Scan } from './briefing-edition';
 import { sourceName, type GoalIdeaRows, type InsiderRow, type QuarterSales } from './goal-ideas';
 import { isWeekend, type GoalSet } from './goal-note';
 import { ownBar } from './goal-own-price';
-import { every, recentScan, rows } from './read-sources';
+import { every, priceSourceOf, recentScan, rows } from './read-sources';
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -29,12 +29,6 @@ const DAY = 24 * HOUR;
 const SPLIT_SHARE = 0.5;
 
 const orNull = <T>(work: Promise<T>): Promise<T | null> => work.catch(() => null);
-
-/** Where the scan's prices come from, as stored with them. */
-async function priceSourceOf(client: SupabaseLike): Promise<string | null> {
-  const [bar] = await rows<{ source: string | null }>(client.from('stock_candles').select('source').eq('timeframe', '1h').order('candle_time', { ascending: false }).limit(1));
-  return bar?.source ?? null;
-}
 
 /**
  * The newest quarter's sales against the year before, as each company filed them with the SEC and as Lyra already keeps

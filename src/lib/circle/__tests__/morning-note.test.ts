@@ -390,6 +390,18 @@ describe('the morning read in full', () => {
     expect(composeMorning(DATE, MON, quiet(null), APP)).toBeNull();
   });
 
+  it('says whose prices it prints, once, and only when every one is from a feed Lyra can name', () => {
+    const last = (input: MorningInputs) => words(input).split('\n').at(-1);
+    const named = 'Prices: Yahoo Finance. Research, not financial advice.';
+    const plain = 'Research, not financial advice.';
+    expect(last({ ...monday(), priceSource: 'yfinance' })).toBe(named);
+    expect(words({ ...monday(), priceSource: 'yfinance' }).split('Prices: ')).toHaveLength(2);
+    // The world board is Yahoo's either way. The scan's own prices sit beside it, and their feed can change or be unread.
+    for (const priceSource of ['stooq', null, undefined]) expect(last({ ...monday(), priceSource })).toBe(plain);
+    expect(last({ ...monday(), scans: [], prior: [] })).toBe(named);
+    expect(last({ ...monday(), world: null, scans: [], prior: [] })).toBe(plain);
+  });
+
   it('never prints a gap in the data, a long dash or advice', () => {
     for (const input of [monday(), quiet(board(FRI)), { ...monday(), world: null }, { ...monday(), scans: [], prior: [] }]) {
       const text = words(input);

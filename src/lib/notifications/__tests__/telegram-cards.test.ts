@@ -68,6 +68,28 @@ const UNTESTED = 'A reading list: not yet shown to beat the average stock.';
 // And the one a card says once when it prints a score, which is the hourly scan's.
 const HOURLY = "Scores here are from hourly prices.\nThe app's score uses daily prices, so the two can differ.";
 
+describe('whose prices an alert is from', () => {
+  const feed = { price_source: 'yfinance' };
+  const alerts = (figures: Record<string, unknown>) => [
+    level({}, figures),
+    holding({ current_move_pct: -10.4, current_price: 168.4, ...figures }),
+    watched({ current_move_pct: 11.2, ...figures }),
+  ];
+
+  it('is said in the closing line of the three price alerts and of a new setup', () => {
+    for (const text of alerts(feed)) expect(text.split('\n').at(-1)).toBe('<i>Prices: Yahoo Finance · Research, not advice.</i>');
+    expect(buildTelegramTextForEvent(setup(feed))).toMatch(/\n<i>Yahoo Finance, reading of Mon 14 Dec · Research, not advice\.<\/i>$/);
+    expect(buildTelegramTextForEvent(setup({ ...feed, session_closed: true }))).toMatch(/\n<i>Yahoo Finance, Mon 14 Dec close · Research, not advice\.<\/i>$/);
+  });
+
+  it('is not said for another feed, or for one that was not stored', () => {
+    for (const price_source of ['stooq', 'yfinance+stooq', 'demo', '', null, undefined]) {
+      for (const text of alerts({ price_source })) expect(text.split('\n').at(-1)).toBe('<i>Research, not advice.</i>');
+      expect(buildTelegramTextForEvent(setup({ price_source }))).toMatch(/\n<i>Reading of Mon 14 Dec · Research, not advice\.<\/i>$/);
+    }
+  });
+});
+
 describe('a level the reader set, crossed', () => {
   it('reads as the approved message: what happened, the company, the price, their own level', () => {
     expect(level()).toBe(

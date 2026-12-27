@@ -77,6 +77,8 @@ export interface Inputs extends PulseInputs {
   /** The scan's latest hourly bar, and the last bar of the session before it. */
   scans: Scan[];
   prior?: Scan[];
+  /** Where the scan's prices come from, as stored with them. Null or left out when it was not read. */
+  priceSource?: string | null;
   reports: LiveFiling[];
   /** The reader's own active holdings and watchlist: symbols only, plus the level they set. */
   holdings?: string[];

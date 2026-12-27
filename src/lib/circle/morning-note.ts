@@ -17,6 +17,7 @@ import { SYDNEY } from '@/lib/notifications/briefing-mode';
 import { SCORE_FROM_HOURLY } from '@/lib/score-words';
 import { tradeCurrency } from '@/lib/symbols';
 import { offerPriceLabel } from '@/lib/ipos';
+import { feedName } from '@/lib/market/feed-name';
 import { shortName } from '@/lib/market/cap-movers';
 import { dayChangeSince, type InstrumentMove, type MoveFlag, type TechPulse, type WorldSnapshot } from '@/lib/world/compute';
 import type { WorldRegion } from '@/lib/world/instruments';
@@ -71,7 +72,13 @@ export interface Section {
 }
 
 const TITLE = 'Lyra morning read';
-const FOOTER = '<i>Research, not financial advice.</i>';
+const footer = (feed: string | null) => `<i>${feed ? `Prices: ${feed}. ` : ''}Research, not financial advice.</i>`;
+/**
+ * Whose prices a read prints. The board's and the reader's own are read from Yahoo Finance (market/chart-address.ts), and
+ * the scan's from the feed stored with them. Null when the read has no price, or the scan's feed is not one Lyra can name.
+ */
+export const pricesFrom = (input: Inputs, prices: MorningInputs['prices']): string | null =>
+  input.scans.length ? feedName(input.priceSource) : input.world || prices?.size ? feedName('yfinance') : null;
 /** "+0.6%". A move that rounds to nothing has no sign. */
 export const formatChange = (...move: Parameters<typeof signedChange>) => signedChange(...move).replace(/^[+-](?=0\.0+(%| pts)$)/, '');
 /** 'Fri 18 Dec', as the drawing writes a day. */
@@ -467,10 +474,10 @@ function economy(indicators: readonly EconomyIndicator[] | undefined): Section |
 }
 
 /** The sections in messages. A break falls between two sections, and inside one only when it is longer than a message by itself. */
-function pack(parts: Section[][], intro: string): Array<Section[]> {
+function pack(parts: Section[][], intro: string, foot: string): Array<Section[]> {
   const size = (sections: Section[]) => visibleText([...sections.map(render), ...feet(sections)].join('\n\n')).length;
   // The heading, the opening words, the line about the scores and the footer, whichever message they land in.
-  const room = NOTE_CHARS - visibleText(intro).length - FOOTER.length - SCORE_FROM_HOURLY.length - 62;
+  const room = NOTE_CHARS - visibleText(intro).length - foot.length - SCORE_FROM_HOURLY.length - 62;
   const all = parts.flat();
   if (size(all) <= room) return [all];
   return parts.flatMap((sections) => {
@@ -495,10 +502,10 @@ function split(section: Section, room: number): Section[] {
 /** " · score 71", as scored() and standing() print it, and a setup's own line, "Score 38 to 70". Every one is the hourly scan's. */
 const SCORED = /(?: · s|\n +S)core \d/;
 
-export function inMessages(name: string, emoji: string, date: string, intro: string, parts: Section[][], app: string): MorningNote {
-  const messages = pack(parts, intro);
+export function inMessages(name: string, emoji: string, date: string, intro: string, parts: Section[][], app: string, feed: string | null): MorningNote {
+  const messages = pack(parts, intro, footer(feed));
   const title = `${emoji} ${bold(name)} · ${esc(dayLabel(date))}`;
-  const open = `🔗 ${link(`${app}/updates/read`, 'Open the full read')}\n${FOOTER}`;
+  const open = `🔗 ${link(`${app}/updates/read`, 'Open the full read')}\n${footer(feed)}`;
   return {
     label: name,
     messages: messages.map((sections, i) =>
@@ -670,7 +677,7 @@ export function composeMorning(date: string, ms: number, raw: MorningInputs, app
     read ? `Your holdings: ${rose} up and ${fell} down${read < held.length ? `, from ${read} of ${held.length}` : ''}.` : '',
   ].filter(Boolean).join(' ');
 
-  const note = inMessages(TITLE, '☀️', date, intro, parts, app);
+  const note = inMessages(TITLE, '☀️', date, intro, parts, app, pricesFrom(raw, raw.prices));
   // A reader may open only one of the messages, so each has a way into the app.
   return { ...note, buttons: note.buttons.map((rows) => (rows.length ? rows : [[openLyra(app)]])) };
 }

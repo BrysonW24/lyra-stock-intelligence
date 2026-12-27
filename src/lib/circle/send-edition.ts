@@ -13,7 +13,7 @@ import { notMuted, visibleLength } from './daily-read';
 import { composeDay } from './day-note';
 import { lastThree } from './last-three';
 import { composeMorning, NOTE_CHARS, type Button } from './morning-note';
-import { companyInputs, listingInputs, marketInputs, ownNames, rows, scanInputs, type LiveSources } from './read-sources';
+import { companyInputs, listingInputs, marketInputs, ownNames, priceSourceOf, rows, scanInputs, type LiveSources } from './read-sources';
 
 /** Room for Telegram's own words on both tries, and no more. */
 const ERROR_CHARS = 500;
@@ -228,14 +228,15 @@ export async function sendEdition(io: IO) {
   const arrived = await delivered(client, recent);
   const previous = new Set(arrived.flatMap((r) => r.payload?.editionKeys ?? []));
   // Only the morning has room for company moves and contracts, and they are its slowest read.
-  const [market, scan, company, own, goalCompany] = await Promise.all([
+  const [market, scan, company, own, goalCompany, priceSource] = await Promise.all([
     marketInputs(window.slot === 'morning' ? io : { ...io, pulse: undefined }, ms),
     scanInputs(client, ms),
     companyInputs(client, ms),
     ownNames(client, user, HOLDINGS_LISTED),
     goalCompanyToday(client, user, ms),
+    priceSourceOf(client).catch(() => null),
   ]);
-  const data = { ...market, ...scan, ...company, ...own };
+  const data = { ...market, ...scan, ...company, ...own, priceSource };
   const morning = window.slot === 'morning';
   const symbols = [...new Set([...own.holdings, ...own.watched.map((w) => w.symbol)])];
   const [priced, economy, listings, did] = await Promise.all([

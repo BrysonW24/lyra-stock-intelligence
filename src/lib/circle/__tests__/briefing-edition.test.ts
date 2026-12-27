@@ -249,6 +249,27 @@ describe('through the real sender', () => {
   });
 });
 
+describe('whose prices the read prints', () => {
+  it.each([['morning', morning], ['midday', noon], ['evening', night]])('is asked of the stored prices for the %s read, and a failed look still sends it', async (_, at) => {
+    const foot = async (candles: Row[] | null) => {
+      const { tables, io } = setup();
+      if (candles) tables.stock_candles = candles;
+      const from = io.client.from.bind(io.client);
+      if (!candles)
+        io.client.from = ((table: string) => {
+          if (table === 'stock_candles') throw new Error('unreadable');
+          return from(table);
+        }) as typeof from;
+      expect(await sendEdition({ ...io, now: () => at })).toBe('sent');
+      return everyWord(io).split('\n').at(-1);
+    };
+    const bar = (source: string, candle_time: string) => ({ symbol: 'KSTL', timeframe: '1h', source, candle_time });
+    expect(await foot([bar('stooq', '2026-12-10T20:30:00Z'), bar('yfinance', '2026-12-18T20:30:00Z')])).toBe('<i>Prices: Yahoo Finance. Research, not financial advice.</i>');
+    expect(await foot([bar('stooq', '2026-12-18T20:30:00Z')])).toBe('<i>Research, not financial advice.</i>');
+    expect(await foot(null)).toBe('<i>Research, not financial advice.</i>');
+  });
+});
+
 describe('private delivery', () => {
   it('claims each window atomically across concurrent invocations and the later retry', async () => {
     const { tables, io } = setup();

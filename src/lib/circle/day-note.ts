@@ -14,7 +14,7 @@ import { WORLD_INSTRUMENTS } from '@/lib/world/instruments';
 import { notableHtml } from '@/lib/world/text';
 import { articles, companyReports, day, hour, inPast, link, stamp, type Edition } from './briefing-edition';
 import { forReader, reachedSince, usOpen } from './daily-read';
-import { againstLevel, bold, chip, clock, comingUp, DATA_CENTRES, dayLabel, dots, formatChange, gauge, gaugeAt, GAUGES, industryWords, inMessages, instant, label, level, levelGap, mark, mostSession, price, readerNames, REGIONS, SETUP, TECH, TECH_NAMES, titled, type MorningInputs, type MorningNote, type Name, type Place, type Section, type Watched } from './morning-note';
+import { againstLevel, bold, chip, clock, comingUp, DATA_CENTRES, dayLabel, dots, formatChange, gauge, gaugeAt, GAUGES, industryWords, inMessages, instant, label, level, levelGap, mark, mostSession, price, pricesFrom, readerNames, REGIONS, SETUP, TECH, TECH_NAMES, titled, type MorningInputs, type MorningNote, type Name, type Place, type Section, type Watched } from './morning-note';
 import { pulse, pulseSentence } from './pulse';
 import { usSession } from './pulse-inputs';
 import contract from '../../../contracts/world/instruments.json';
@@ -268,5 +268,6 @@ export function composeDay(slot: Slot, date: string, ms: number, raw: Omit<Morni
     slot === 'noon' || !stories.length ? fresh : '',
   ].filter(Boolean).join(' ');
 
-  return slot === 'noon' ? inMessages('Lyra midday', '🔎', date, intro, parts, app) : inMessages('Lyra evening read', '🌆', date, intro, parts, app);
+  const feed = pricesFrom(raw, raw.prices);
+  return slot === 'noon' ? inMessages('Lyra midday', '🔎', date, intro, parts, app, feed) : inMessages('Lyra evening read', '🌆', date, intro, parts, app, feed);
 }

@@ -35,7 +35,7 @@ export const PREVIEW_EVENTS: NotificationEvent[] = [
     relevanceScore: 100,
     dedupeKey: `reader_level:${ORB}:below:42.00:2026-12-16`,
     // The figures a worker stores with the event; the short message is drawn from these.
-    payload: { target_price: 42, current_price: 41.2, candle_time: '2026-12-16T20:30:00+00:00', target_price_set_at: '2026-12-02T20:00:00Z', ticker_name: 'Example Orbital Co', ticker_what: 'satellites' },
+    payload: { target_price: 42, current_price: 41.2, candle_time: '2026-12-16T20:30:00+00:00', price_source: 'yfinance', target_price_set_at: '2026-12-02T20:00:00Z', ticker_name: 'Example Orbital Co', ticker_what: 'satellites' },
   },
   {
     ...base,
