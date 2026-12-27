@@ -188,7 +188,7 @@ export function OpenedPrice({ signal, mode, example, day }: { signal: SignalRow;
         label: 'Price',
         value: priceText(signal, mode),
         lines: read ? [{ figure, words: when.join(' ') || undefined, tone: read.tone }] : [],
-        note: move && !read ? move.text.replace('\n', ' · ') : undefined,
+        note: move && !read ? move.text.replace(/\r?\n/g, ' · ') : undefined,
         source: signal.sample || example ? undefined : stored ? "Lyra's hourly scan" : 'Yahoo Finance',
       }}
       closes={example ? undefined : closes}
