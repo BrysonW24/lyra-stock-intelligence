@@ -97,6 +97,7 @@ describe('the last saved read, from the database', () => {
     const note = screen.getAllByRole('status').find((item) => words(item)?.includes('Saved read for Fri 11 Dec, the latest completed US session.'));
     expect(note).toBeDefined();
     expect(words(note!)).toContain('Lyra could not check for revisions.');
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
   });
 
   it('is drawn with its date and one line saying it is the last saved read', () => {

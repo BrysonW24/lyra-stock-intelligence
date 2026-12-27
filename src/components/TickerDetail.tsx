@@ -127,7 +127,6 @@ export function TickerDetail({ signal, intel, book, watching = false, tradeCheck
         <div className="grid min-w-0 gap-[8px] lg:col-start-2 lg:row-start-2" data-testid="ticker-buttons">
           <TickerActions symbol={signal.symbol} watching={watching} mode={mode} check={tradeCheck} />
           {tryInCard ? null : !notTried ? <TryWithPretendMoney key={signal.symbol} symbol={signal.symbol} cameFrom="stock_page" /> : signal.sample ? null : <CannotTry why={notTried} />}
-          {goal ? <div className="mt-[4px] min-w-0 max-lg:hidden" data-testid="ticker-goal-laptop">{goal}</div> : null}
         </div>
         <div className="grid min-w-0 gap-[12px] lg:col-start-1 lg:row-start-4" data-testid="ticker-reading">
           <div data-testid="ticker-score" className="min-w-0">
@@ -160,6 +159,7 @@ export function TickerDetail({ signal, intel, book, watching = false, tradeCheck
           {whatIsNew}
         </div>
         <div className="grid min-w-0 gap-[12px] lg:col-start-2 lg:row-span-2 lg:row-start-3" data-testid="ticker-yours">
+          {goal ? <div className="min-w-0 max-lg:hidden" data-testid="ticker-goal-laptop">{goal}</div> : null}
           <div data-book className="min-w-0 empty:hidden">{book}</div>
           {whoRunsIt ? <div className="min-w-0 empty:hidden max-lg:hidden" data-testid="ticker-who-runs-laptop">{whoRunsIt}</div> : null}
           {whereItSits ? <div className="min-w-0 empty:hidden max-lg:hidden" data-testid="ticker-where-laptop">{whereItSits}</div> : null}

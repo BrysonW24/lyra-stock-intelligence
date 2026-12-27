@@ -61,8 +61,9 @@ export async function generateMetadata({ params }: TickerPageProps) {
   return { title: decodeURIComponent(symbol).toUpperCase() };
 }
 
-async function GoalOnStock(asked: Parameters<typeof readGoalSize>[0]) {
-  return <ForYourGoal size={await readGoalSize(asked)} />;
+// The two responsive slots share one request for this page only.
+async function GoalOnStock({ size }: { size: ReturnType<typeof readGoalSize> }) {
+  return <ForYourGoal size={await size} />;
 }
 
 export default async function TickerPage({ params, searchParams }: TickerPageProps) {
@@ -160,7 +161,7 @@ export default async function TickerPage({ params, searchParams }: TickerPagePro
           goal={
             !account || signal.sample === true || data.unavailable ? undefined : savedGoal.state === 'saved' ? (
               <Suspense fallback={<ForYourGoalLoading />}>
-                <GoalOnStock symbol={signal.symbol} status={String(signal.status)} goal={savedGoal.goal} data={data} prices={history.series ?? null} />
+                <GoalOnStock size={readGoalSize({ symbol: signal.symbol, status: String(signal.status), goal: savedGoal.goal, data, prices: history.series ?? null })} />
               </Suspense>
             ) : savedGoal.state === 'none' ? (
               <SetAGoalRow />

@@ -59,6 +59,7 @@ interface MarketReadProps {
 export function MarketReadView({ read, available, failed, solo, view, computedAt, now = new Date(), children, coverage, afterRows, names, worth, story }: MarketReadProps) {
   const { today, last, next, closed } = sessionDay(now);
   const stale = read && read.session < last;
+  const savedCurrent = failed?.saved === true && read?.session === last;
   const unavailable = solo
     ? ['Market read: data unavailable.', 'The prices for the last session could not be read.']
     : failed
@@ -77,7 +78,7 @@ export function MarketReadView({ read, available, failed, solo, view, computedAt
         <Notice headline="Working out the last session from public prices…" />
       ) : !read ? (
         <Notice kind="trouble" headline="Today's read is unavailable right now." lines={unavailable} />
-      ) : failed?.saved && read.session === last ? (
+      ) : savedCurrent ? (
         <Notice headline={`Saved read for ${dayLabel(read.session)}, the latest completed US session.`} lines={['Lyra could not check for revisions.']} />
       ) : failed?.saved ? (
         // The store did not answer and this server had loaded no read: the database's copy, said plainly.
@@ -108,7 +109,7 @@ export function MarketReadView({ read, available, failed, solo, view, computedAt
       {read && !view && <FigureGrid figures={read.figures} />}
       {/* The checked explanation opens here, above the pulse, once it is asked for (ExplainFacts). */}
       <div id={EXPLAINED_SLOT_ID} className="empty:hidden" />
-      {read && failed && <TryAgain />}
+      {read && failed && <TryAgain small={savedCurrent} />}
       {/*
         One column on a phone, in this order. On a laptop two fixed stacks side by side, 3 to 2, as the drawing's
         grid has them: the pulse and the reader's names on the left, the rest on the right. Fixed stacks and not
