@@ -50,6 +50,11 @@ describe('the Learn links for a question', () => {
     expect(titles('risk-reward on CNDL')).toEqual(['Risk/Reward Ratio']);
   });
 
+  it('reads a term where a word starts, whatever mark stands in front, and never inside a word', () => {
+    for (const asked of ['macd', '(macd)', 'What is "MACD"?', 'rate/macd']) expect(titles(asked), asked).toContain('MACD in plain words');
+    for (const asked of ['xmacd', '9macd', 'macdx']) expect(titles(asked), asked).toEqual([]);
+  });
+
   it('lets the longer term win over a shorter one inside it', () => {
     expect(titles('What is EV/EBITDA?')).toEqual(['EV/EBITDA Multiple']);
     expect(titles('What is a momentum recovery?')).toEqual(['Momentum Recovery Signal']);

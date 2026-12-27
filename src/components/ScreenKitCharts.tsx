@@ -38,6 +38,9 @@ const OTHER = { bg: 'bg-ink-3', stroke: 'stroke-ink-3' } as const;
 
 const look = (slot: SeriesSlot) => (typeof slot === 'number' && Number.isInteger(slot) && slot >= 0 && slot < SERIES.length ? SERIES[slot]! : OTHER);
 
+/** A series colour as its two classes, for a kit piece in another file that draws one name in the colour it keeps on every picture. */
+export const seriesLook = look;
+
 /** The dot that ties a row or a tag to its colour in a picture above it. The words beside it say what it means. */
 export function SeriesDot({ slot }: { slot: SeriesSlot }) {
   return <span aria-hidden data-series-dot className={`inline-block h-[10px] w-[10px] shrink-0 rounded-full ${look(slot).bg}`} />;

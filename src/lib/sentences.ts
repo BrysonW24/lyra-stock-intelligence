@@ -20,3 +20,12 @@ export function splitSentences(text: string): string[] {
   parts.push(text.slice(from).trim());
   return parts.filter(Boolean);
 }
+
+/**
+ * Split after every `.`, `!` or `?` that has a space behind it, whatever comes next. No look-behind here or in anything
+ * else a browser loads: an iPhone before iOS 16.4 can't read one, and it stops the whole script file, not only its line.
+ */
+export function splitAfterMarks(text: string): string[] {
+  const pieces = text.split(/([.!?])\s+/); // words, mark, words, mark, words
+  return pieces.flatMap((piece, i) => (i % 2 ? [] : [piece + (pieces[i + 1] ?? '')]));
+}
