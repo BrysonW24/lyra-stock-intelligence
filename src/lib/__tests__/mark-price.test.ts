@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
-import { heldPriceWords, markPrice, markSessions, markSourceWords } from '@/lib/mark-price';
+import { heldPriceWords, markPrice, markSessions, markSourceWords, oldPriceDay } from '@/lib/mark-price';
 import type { PortfolioHolding } from '@/types/scanner';
 
 const dashboard = vi.hoisted(() => ({ signals: [{ symbol: 'NVDA', close: 180, sample: true }] as Array<{ symbol: string; close: number; sample?: boolean }> }));
 vi.mock('@/lib/data', () => ({ getDashboardData: async () => dashboard }));
 
-import { getPaperAccountSummary, recordPaperFill } from '@/lib/trading/paper-account-store';
+import { getPaperAccountSummary, recordPaperFill, withPriceSessions, type PaperAccountSummary } from '@/lib/trading/paper-account-store';
 import { orderPriceFrom, orderPriceWords, rateSourceWords } from '@/lib/mark-price';
 
 describe('markPrice', () => {
@@ -151,5 +151,36 @@ describe('where the prices under a total of holdings are from', () => {
     expect(words(nvda, held('BHP.AX', { marketValue: Number.NaN }))).toBe("Share prices: Yahoo Finance, Thursday's close");
     expect(words(held('BHP.AX', { marketValue: Number.NaN }))).toBeNull();
     expect(words()).toBeNull();
+  });
+});
+
+describe('a price that is old', () => {
+  // Tuesday 3 Nov 2026, 10am in New York. Monday 2 Nov is the last finished session.
+  const now = new Date('2026-11-03T15:00:00Z');
+  const row = (symbol: string, priceDay?: string, more: object = {}) => ({ symbol, close: 84.1, priceDay, ...more });
+
+  it('gives its day once it is more than a session behind, and nothing for a newer one', () => {
+    expect(oldPriceDay(row('NVDA', '2026-10-26'), now)).toBe('2026-10-26');
+    expect(oldPriceDay(row('NVDA', '2026-10-30'), now)).toBe('2026-10-30');
+    expect(oldPriceDay(row('NVDA', '2026-11-02'), now)).toBeNull();
+    expect(oldPriceDay(row('NVDA', '2026-11-03'), now)).toBeNull();
+  });
+
+  it('gives nothing for a name with no price, a sample close, or a row with no day', () => {
+    expect(oldPriceDay(undefined, now)).toBeNull();
+    expect(oldPriceDay(row('NVDA', '2026-10-26', { sample: true }), now)).toBeNull();
+    expect(oldPriceDay(row('NVDA', '2026-10-26', { close: 0 }), now)).toBeNull();
+    expect(oldPriceDay(row('NVDA'), now)).toBeNull();
+  });
+
+  it('is put on the practice position it marks, and on no other', () => {
+    const signals = [row('NVDA', '2026-10-26'), row('AMD', '2026-11-02'), row('KESTR', '2026-10-26')] as never;
+    const held = (symbol: string, more: object = {}) => ({ symbol, quantity: 7, avgEntryPrice: 78.2, totalFees: 1, currentPrice: 84.1, marketValue: 588.7, unrealisedPnl: 40.3, unrealisedPnlPct: 7.4, ...more });
+    const summary = { positions: [held('NVDA'), held('AMD'), held('KESTR', { priceMissing: true })] } as unknown as PaperAccountSummary;
+    const dated = withPriceSessions(summary, { signals, unavailable: false }, now);
+    expect(dated.positions.map((position) => position.oldPriceDay)).toEqual(['2026-10-26', undefined, undefined]);
+    expect(dated.positions[1]).toBe(summary.positions[1]);
+    // The scan could not be read: no day is said, and the account comes back as it was.
+    expect(withPriceSessions(summary, { signals, unavailable: true }, now)).toBe(summary);
   });
 });

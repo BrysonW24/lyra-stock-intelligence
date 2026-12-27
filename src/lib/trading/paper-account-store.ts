@@ -8,7 +8,7 @@
  * This is the "why" of the paper bot: practise the exact AI-explained, risk-gated, deterministic
  * pipeline with pretend money + real prices, building an auditable track record before any real money.
  */
-import { markPrice, markSessions, type MarkSession } from '@/lib/mark-price';
+import { markPrice, markSessions, oldPriceDay, type MarkSession } from '@/lib/mark-price';
 import { getDashboardData } from '@/lib/data';
 import { DEFAULT_PAPER_STARTING_CASH } from '@/lib/edge/costs';
 import { maybeFlagPositionMove, DEMO_OWNER } from './notifications-store';
@@ -163,7 +163,9 @@ export interface PaperAccountSummary {
     /** Bought before practice trades paid the currency cost, so that part of its profit has none in it. */
     beforeCurrencyCost?: 'all' | 'some';
     /** What selling it all would cost in changing money, in the share's own currency. Absent when nothing. */
-    saleCurrencyCost?: number }>;
+    saleCurrencyCost?: number;
+    /** The trading day its price is from, when that is more than a session behind: a sale then says the day. */
+    oldPriceDay?: string }>;
   totalInvested: number;
   marketValue: number;
   unrealisedPnl: number;
@@ -215,10 +217,19 @@ export interface PaperAccountSummary {
   finishedNotRead?: true;
 }
 
-/** The account with the session its priced positions were marked at, so the screen can say which close. */
-export function withPriceSessions(summary: PaperAccountSummary, data: Parameters<typeof markSessions>[0]): PaperAccountSummary {
-  const sessions = markSessions(data, summary.positions.filter((position) => !position.priceMissing).map((position) => position.symbol));
-  return sessions.length ? { ...summary, priceSessions: sessions } : summary;
+/**
+ * The account with the session its priced positions were marked at, so the screen can say which close, and on each
+ * position whose price is old the day it is from, so a sale can say which day's price it would be at.
+ */
+export function withPriceSessions(summary: PaperAccountSummary, data: Parameters<typeof markSessions>[0], now?: Date): PaperAccountSummary {
+  const sessions = markSessions(data, summary.positions.filter((position) => !position.priceMissing).map((position) => position.symbol), now);
+  const positions = summary.positions.map((position) => {
+    const day = position.priceMissing || data.unavailable ? null : oldPriceDay(data.signals.find((signal) => signal.symbol === position.symbol), now);
+    return day ? { ...position, oldPriceDay: day } : position;
+  });
+  const dated = positions.some((position, at) => position !== summary.positions[at]);
+  if (!sessions.length && !dated) return summary;
+  return { ...summary, ...(dated ? { positions } : {}), ...(sessions.length ? { priceSessions: sessions } : {}) };
 }
 
 /** Mark the open positions to the latest scan price and roll up the account analytics. */

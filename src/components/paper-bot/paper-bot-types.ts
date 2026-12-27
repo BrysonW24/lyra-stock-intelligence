@@ -120,6 +120,8 @@ export interface AccountPosition {
   beforeCurrencyCost?: BeforeCurrencyCost;
   /** What selling it all would cost in changing money, in the share's own currency. */
   saleCurrencyCost?: number;
+  /** The trading day (YYYY-MM-DD) its price is from, when that is more than a session behind. */
+  oldPriceDay?: string;
 }
 
 export interface Account {

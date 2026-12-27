@@ -8,7 +8,7 @@ import { OpeningRow, PageHeader, Sheet, TextField } from '@/components/ScreenKit
 import { Sentences } from '@/components/Sentences';
 import { CurrencyNotSet } from '@/components/CurrencyNotSet';
 import { formatSignedPercent } from '@/lib/format';
-import { orderPriceWords, type OrderPriceFrom } from '@/lib/mark-price';
+import { orderPriceWords, soldAtOldPriceWords, type OrderPriceFrom } from '@/lib/mark-price';
 import { wholeMoneyNamed } from '@/lib/money-named';
 import { PaperAccountPanel, cashText, hasPaperTrades, sharePrice } from './PaperAccountPanel';
 import { loadAi } from '@/lib/account';
@@ -128,6 +128,8 @@ export function PaperBotView({ isTour, guest = false, start }: {
   /** The last read of the account said nobody is signed in. */
   const [signedOut, setSignedOut] = useState(false);
   const [closeError, setCloseError] = useState('');
+  // What a sale at an old price sold, and the day its price is from.
+  const [soldOld, setSoldOld] = useState('');
   const [details, setDetails] = useState(false);
   const [attempt, setAttempt] = useState(false);
   const [run, setRun] = useState<BotRun | null>(null);
@@ -232,6 +234,7 @@ export function PaperBotView({ isTour, guest = false, start }: {
     if (closing) return;
     setClosing(symbol);
     setCloseError('');
+    setSoldOld('');
     try {
       const ai = loadAi();
       const result = await fetch('/api/trading/paper-bot/command', {
@@ -239,7 +242,10 @@ export function PaperBotView({ isTour, guest = false, start }: {
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ line: `close ${symbol}`, ai: { provider: ai.provider, apiKey: ai.apiKey, model: ai.model } }),
       });
-      if (!result.ok || !(await result.json()).ok) setCloseError('Could not close that practice position. Check the account before trying again.');
+      const reply = result.ok ? await result.json() : null;
+      if (!reply?.ok) setCloseError('Could not close that practice position. Check the account before trying again.');
+      // Said only for a sale at an old price, with the day the server sold it at.
+      else if (typeof reply.sold?.symbol === 'string' && typeof reply.sold.quantity === 'number' && typeof reply.sold.oldPriceDay === 'string') setSoldOld(soldAtOldPriceWords(reply.sold));
     } catch {
       setCloseError('Connection lost. Check the practice account before trying again.');
     } finally {
@@ -460,6 +466,7 @@ export function PaperBotView({ isTour, guest = false, start }: {
       {!filled && <Action block quiet onClick={exit} disabled={!!busy}>Cancel</Action>}
     </> : <>
       {closeError && <Notice kind="trouble" headline={closeError} />}
+      {soldOld && <Notice kind="good" headline={soldOld} />}
       {guest && <Notice headline={VISITOR.headline} lines={VISITOR.lines} link={VISITOR.link} />}
       {ended && <Notice kind="caution" headline={SIGNED_OUT.headline} lines={[notTheirs ? 'Sign in to see your practice account.' : 'These figures are from the last reading.']} link={SIGNED_OUT.link} />}
       {notTheirs ? <Action wide onClick={() => setTicket(true)}>Propose a practice trade</Action> : <PaperAccountPanel account={account} loading={loading} stale={stale} onPropose={() => setTicket(true)} onOpenOrder={openOrder} opened={opened} closing={closing} onClosePosition={closePosition}>
