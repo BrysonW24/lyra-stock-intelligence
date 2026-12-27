@@ -39,6 +39,12 @@ describe('the count of watchlist setups', () => {
     expect(guardWatchlistSetupClaims("I can't see your portfolio, but the scan has four watchlist setups.", rendered.system).text).toBe("I can't see your portfolio, but the scan has 3 watchlist setups.");
   });
 
+  it('keeps every line of a list, which carries no full stop', () => {
+    const right = 'They score:\n- HLDN 82\n- CNDL 78\n- ARMT 61.5\n\nQBLX is weakening';
+    expect(guardWatchlistSetupClaims(right, rendered.system)).toEqual({ text: right, corrected: false });
+    expect(guardWatchlistSetupClaims('There are four watchlist setups:\n- ARMT\n- HRWU', rendered.system)).toEqual({ text: 'The scan has 3 watchlist setups.\n- ARMT\n- HRWU', corrected: true });
+  });
+
   it('changes nothing when no count was given', () => {
     expect(guardWatchlistSetupClaims('There are four watchlist setups.', 'STRONG SETUPS: none on the scan right now.')).toEqual({ text: 'There are four watchlist setups.', corrected: false });
   });

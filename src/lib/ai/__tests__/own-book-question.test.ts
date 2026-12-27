@@ -1,5 +1,4 @@
 /** "How is my portfolio doing?" from a reader who keeps their holdings on the device: code answers, not a model. */
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { buildSoloDeviceGrounding } from '@/lib/ai/chat-context';
 import { ASK_SCAN } from '@/lib/ai/eval/ask-cases';
@@ -22,9 +21,8 @@ describe('what the reader is told', () => {
     expect(guardProse(text, [text]).ok).toBe(true);
   });
 
-  // The switch has one name. Whoever renames it on the screen is stopped here until this answer and the model's line follow.
-  it('names the switch as the screen does, and as a model is told', () => {
-    expect(readFileSync('src/components/chat/ChatWidget.tsx', 'utf8')).toContain(`name="${SHARE_SWITCH}"`);
+  // The switch has one name. ask-states.test.tsx holds it to the switch on the screen, this one to what a model is told.
+  it('names the switch as a model is told to', () => {
     expect(buildSoloDeviceGrounding({ withheld: true, holdings: [], watchlist: [] }, ASK_SCAN)).toContain(`"${SHARE_SWITCH}" under the message box`);
   });
 });

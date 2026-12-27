@@ -62,8 +62,9 @@ export function guardWatchlistSetupClaims(text: string, system: string): { text:
   const truth = watchlistSetupsFromGrounding(system);
   if (truth === null) return { text, corrected: false };
   let corrected = false;
-  // A full stop inside a figure does not end a sentence: "a score of 82.5".
-  const pieces = text.match(/(?:[^.!?\n]|\.(?=\d))+(?:[.!?]+|$)|\n+|[.!?]+/g) ?? [text];
+  // A full stop inside a figure does not end a sentence: "a score of 82.5". Every character lands in a piece, so a line
+  // with no full stop (a row of a list) is kept.
+  const pieces = text.match(/(?:[^.!?\n]|\.(?=\d))+[.!?]*|\n+|[.!?]+/g) ?? [text];
   const out = pieces.map((sentence) => {
     const plain = sentence.replace(/[*_`]/g, '').replace(/[\u2018\u2019]/g, "'").replace(/[\u00a0\u202f]/g, ' ');
     // What stands before the last "but" is another claim, and is kept: "I can't see your holdings, but the scan has ...".
