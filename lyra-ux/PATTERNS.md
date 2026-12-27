@@ -509,6 +509,10 @@ violet, Practice amber, Learn teal. A tile's colour is its group, never a status
 - `TradeBar` (`src/components/ScreenKitTracks.tsx`, practice-track-record-did-it-pay-v3.html, the founder's yes, 25 Dec
   2026): one finished or running trade on an 8px track, red from the stop to the price paid, green on to the target, an
   ink line at the price now or the sale. It stands with only a stop or only a target. Before the buy, use `PlanLine`.
+- `StepScale` (`src/components/ScreenKitTracks.tsx`, desk-twin-b-v3.html): a scale of named steps with two marks,
+  what was said in grey and what is done in ink, and the gap between them filled: amber when it runs past what
+  was said, blue when it stops short, nothing on one step. `fill={false}` keeps the marks for a read too early to
+  call. Under it, a `TrackKey` for each mark: `quiet` is the grey one, and `figure` is the step it stands at.
 - `ProgressTrack` (same file): how far along something is, blue on an 8px track with a 2px tick at each day that
   matters. It has no words, so print "Day 2 of 60" beside it, and one `TrackKey` ("Days 5, 20") under the last bar.
   `tone="accent"` in a Practice card. A score takes `ScoreMeter`.
