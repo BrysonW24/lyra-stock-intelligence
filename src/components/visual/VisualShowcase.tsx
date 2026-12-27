@@ -301,6 +301,8 @@ export function VisualShowcase() {
           <ChartKeys label="Example dividends" keys={[{ name: 'EXA', value: '19 Feb', slot: 0 }, { name: 'EXB', value: '12 Mar', slot: 1 }, { name: 'EXC', value: '3 Apr', slot: 2 }]} />
           <DatesLine label="Example: the four evenings to 23 Dec, three with an edition, none on Sun 20 Dec" dots={[{ name: 'Sun 20 Dec', at: 0, slot: 'off' }, { name: 'Mon 21 Dec', at: 1 / 3, slot: 'ink', onOpen: () => undefined, openLabel: 'Example: Mon 21 Dec, 4 items' }, { name: 'Tue 22 Dec', at: 2 / 3, slot: 'ink', onOpen: () => undefined, openLabel: 'Example: Tue 22 Dec, 3 items' }, { name: 'Wed 23 Dec', at: 1, slot: 'now' }]} ticks={[{ text: '20 Dec', at: 0 }, { text: '23 Dec', at: 1 }]} />
           <ChartKeys label="Example evenings" keys={[{ name: 'Example: tonight', slot: 'now' }, { name: 'An edition', slot: 'ink' }, { name: 'None', slot: 'off' }]} />
+          <DatesLine label="Example: three messages in a week, one alert and two scheduled reads" dots={[{ name: 'Example alert', at: 0.44, slot: 'own' }, { name: 'Example read', at: 0.19, slot: 'ring' }, { name: 'Example read', at: 0.82, slot: 'ring' }]} ticks={[{ text: '18 Dec', at: 0 }, { text: 'Today', at: 1 }]} />
+          <ChartKeys label="Example messages" keys={[{ name: 'Example alert', value: '1', slot: 'own' }, { name: 'Example read', value: '2', slot: 'ring' }]} />
           <p className="flex items-center gap-2 text-small text-ink-2"><CheckDots passed={5} total={6} quiet />Example: 5 of 6 checks pass</p>
           <p className="flex items-center gap-2 text-small text-ink-2"><NumberDot number={2} />Example: a numbered mark, as it leads its row</p>
         </div>

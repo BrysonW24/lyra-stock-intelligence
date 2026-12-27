@@ -12,5 +12,5 @@ export async function GET() {
   if (!data.user) return NextResponse.json({ ok: false }, { status: 401 });
   const read = await readSentMessages(supabase, data.user.id);
   if (read.status !== 'ok') return NextResponse.json({ ok: false }, { status: 500 });
-  return NextResponse.json({ ok: true, messages: read.messages });
+  return NextResponse.json({ ok: true, messages: read.messages, oldest: read.oldest });
 }

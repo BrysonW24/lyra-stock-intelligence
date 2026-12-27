@@ -471,7 +471,8 @@ violet, Practice amber, Learn teal. A tile's colour is its group, never a status
   `Tag` takes an `icon` there instead, for a thing known by one elsewhere: a theme's, from `themes/theme-icons.ts`.
   For days that stand for themselves (explore-briefing-v3.html, a week of editions) the slot is a `DayMark`: `now` blue,
   `ink` dark, `off` hollow and never red, the same three in `ChartKeys`. `own` is full ink, for a date that
-  belongs to no holding. A dot with `onOpen` is a button named by
+  belongs to no holding. Two kinds of thing that are not holdings take `slot="own"`, a filled ink dot, and `slot="ring"`,
+  an ink ring, on the line and in its keys (the week on Messages: alerts and scheduled reads). A dot with `onOpen` is a button named by
   its `openLabel`, 44px or halfway to the next one that opens, and the line is then a group, not a picture. Only for
   days that each stand alone, never dates that pile up, and each day keeps a full-width row as well. A hollow dot says
   nothing aloud, so `label` names those days. Leave the line out where a day may not have been read.
