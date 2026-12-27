@@ -26,6 +26,9 @@ describe('/goal/set', () => {
     render(await SetGoalPage());
     expect((screen.getByLabelText('Target') as HTMLInputElement).value).toBe('A$250,000');
     expect((screen.getByLabelText('Have now') as HTMLInputElement).value).toBe('A$91,400');
+    // The saved day, in the calendar's own box and written out.
+    expect((screen.getByLabelText('By') as HTMLInputElement).value).toBe('2034-06-30');
+    expect(text()).toContain('30 Jun 2034');
     expect(screen.getByRole('button', { name: 'Clear goal' })).toBeTruthy();
   });
   it('asks for the currency on the page itself, and for an account on Solo', async () => {

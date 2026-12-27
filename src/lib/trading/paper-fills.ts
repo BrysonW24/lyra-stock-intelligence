@@ -13,7 +13,7 @@ import { DEFAULT_TRADING_SETTINGS } from './types';
 import type { OrderIntent, PreTradeCheck, PreTradeContext, PreTradeReport, TradingSettings } from './types';
 import { commissionFor, PAPER_SLIPPAGE_RATE } from '@/lib/edge/costs';
 import { getDashboardData } from '@/lib/data';
-import { markPrice, orderPriceFrom, type OrderPriceFrom } from '@/lib/mark-price';
+import { markPrice, oldPriceDay, orderPriceFrom, type OrderPriceFrom } from '@/lib/mark-price';
 import { priceDayOf } from '@/lib/price-as-of';
 import { changeText, isKnown, NO_SCORE_YET } from '@/lib/score-words';
 import type { SignalRow } from '@/types/scanner';
@@ -281,6 +281,8 @@ export interface CloseRun {
   /** Set when shares in this sale were bought before practice trades paid the currency cost: they add none. */
   beforeCurrencyCost?: BeforeCurrencyCost;
   report?: PreTradeReport;
+  /** The trading day the sale's price is from, when that price was old. Absent for a price from the last session. */
+  oldPriceDay?: string;
   /** Each sentence is on its own line. */
   error?: string;
 }
@@ -331,5 +333,7 @@ export async function runClose(symbol: string, owner: string | null): Promise<Cl
     symbol: sym,
     message: `Paper closed ${pos.quantity} ${sym} @ ${moneyNamed(fill.fillPrice, fill.currency)} · realised ${realisedWords(realisedPnl, fill.currency)}`,
   });
-  return { status: 'closed', symbol: sym, fill, realisedPnl, report, ...(kept && kept.beforeCurrencyCost ? { beforeCurrencyCost: kept.beforeCurrencyCost } : {}) };
+  // Said only for the price this sale was made at: a close that finished an earlier one kept that one's price.
+  const oldDay = fill.fillPrice === simulated.fillPrice ? oldPriceDay(signal) : null;
+  return { status: 'closed', symbol: sym, fill, realisedPnl, report, ...(kept && kept.beforeCurrencyCost ? { beforeCurrencyCost: kept.beforeCurrencyCost } : {}), ...(oldDay ? { oldPriceDay: oldDay } : {}) };
 }

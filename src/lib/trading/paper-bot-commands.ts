@@ -12,7 +12,7 @@
  */
 import { z } from 'zod';
 import { tradingCurrency } from '@/lib/fx';
-import { markSourceWords, rateSourceWords } from '@/lib/mark-price';
+import { markSourceWords, rateSourceWords, soldAtOldPriceWords } from '@/lib/mark-price';
 import { moneyNamed, signedMoneyNamed, wholeMoneyNamed } from '@/lib/money-named';
 import type { AiCreds } from '@/lib/ai/run-agent';
 import { aiFailureMessage, normaliseAiFailureReason } from '@/lib/ai/failures';
@@ -32,6 +32,8 @@ export interface CommandResult {
   lines: string[];
   /** The draft for the page to hold and send with its next command. Null: let go of it. Absent: no change. */
   draft?: SignedDraft | null;
+  /** A close made at an old price: what was sold, and the trading day that price is from. */
+  sold?: { symbol: string; quantity: number; oldPriceDay: string };
 }
 
 /** Why a proposal could not be assessed, in words - never a bare code or a check's own text. */
@@ -230,7 +232,10 @@ export async function runPaperBotCommand(rawLine: string, creds: AiCreds, identi
       if (run.status === 'no_position') return { ok: false, kind: 'no_position', lines: [`No open ${symbol} position to close.`] };
       if (run.status === 'blocked_by_risk') return { ok: false, kind: 'blocked', lines: [`Close blocked by the risk gate for ${symbol}.`] };
       if (run.status !== 'closed' || !run.fill) return { ok: false, kind: 'error', lines: (run.error ?? `Could not close ${symbol}.`).split('\n') };
-      return { ok: true, kind: 'closed', lines: [`Closed ${run.fill.quantity} ${symbol} @ ${moneyNamed(run.fill.fillPrice, run.fill.currency)} · realised P/L ${realisedWords(run.realisedPnl, run.fill.currency)}${run.fill.currencyCost ? ` · currency cost ${moneyNamed(run.fill.currencyCost, run.fill.currency)}` : ''}`, ...(run.beforeCurrencyCost ? [beforeCurrencyCostWords(run.beforeCurrencyCost)] : [])] };
+      // A sale at an old price says the day, in the answer typed here and on the page.
+      const sold = run.oldPriceDay ? { symbol, quantity: run.fill.quantity, oldPriceDay: run.oldPriceDay } : null;
+      return { ok: true, kind: 'closed', lines: [`Closed ${run.fill.quantity} ${symbol} @ ${moneyNamed(run.fill.fillPrice, run.fill.currency)} · realised P/L ${realisedWords(run.realisedPnl, run.fill.currency)}${run.fill.currencyCost ? ` · currency cost ${moneyNamed(run.fill.currencyCost, run.fill.currency)}` : ''}`, ...(run.beforeCurrencyCost ? [beforeCurrencyCostWords(run.beforeCurrencyCost)] : []), ...(sold ? [soldAtOldPriceWords(sold)] : [])],
+        ...(sold ? { sold } : {}) };
     }
 
     case 'flags':

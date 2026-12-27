@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { noteText } from '../compose';
-import { NEWS_PER_DAY_LIMIT, fetchNewsByDay, headlinesForStory, newsDayWindows, newsSince, payloadForStory, previousUsClose, US_MARKET_CALENDAR_END } from '@/lib/market-story/load';
+import { NEWS_PER_DAY_LIMIT, fetchNewsByDay, headlinesForStory, newsDayWindows, newsSince, previousUsClose, US_MARKET_CALENDAR_END } from '@/lib/market-story/load';
+import { payloadForStory } from '@/lib/market-story/payload';
 
 describe('previousUsClose: the close BEFORE the session being described', () => {
   const cut = (iso: string) => previousUsClose(new Date(iso));

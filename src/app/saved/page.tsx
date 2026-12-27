@@ -23,7 +23,8 @@ export default async function SavedPage() {
     <AppShell data={data}>
       <div className="mx-auto max-w-3xl space-y-3 pb-28 xl:pb-6">
         <PageHeader title="Saved" />
-        <ResearchQueueView current={current} watchlist={data.watchlist.map((row) => row.symbol.toUpperCase())} mode={data.mode} />
+        {/* A failed read keeps the saved names, which live on the device, and draws no figure for them. */}
+        <ResearchQueueView current={current} watchlist={data.watchlist.map((row) => row.symbol.toUpperCase())} mode={data.mode} unavailable={Boolean(data.unavailable)} />
       </div>
     </AppShell>
   );
