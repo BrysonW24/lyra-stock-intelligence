@@ -18,6 +18,8 @@ const WHOLE_NUMBER = /^[0-9]{1,6}$/;
 export interface PaperBotStart {
   symbol: string;
   quantity: number;
+  /** Ask filled it in, so the page says so. */
+  fromAsk?: true;
 }
 
 type AddressValue = string | string[] | undefined;
@@ -37,21 +39,41 @@ function sharesFrom(value: unknown): number | null {
 
 /**
  * The address that opens the Paper Bot's draft on this company. A name that is not a ticker's shape gives
- * the plain page; shares that are not a whole number from 1 to the cap are left off, and the page uses 10.
+ * the plain page; shares that are not a whole number from 1 to the cap are left off, and the page uses 10. `from` says
+ * Ask filled it in.
  */
-export function paperBotHref(symbol: string, quantity?: number): string {
+export function paperBotHref(symbol: string, quantity?: number, from?: 'ask'): string {
   const name = tickerFrom(symbol);
   if (!name) return '/paper-bot';
   const shares = sharesFrom(quantity);
-  return `/paper-bot?symbol=${encodeURIComponent(name)}${shares === null ? '' : `&quantity=${shares}`}`;
+  return `/paper-bot?symbol=${encodeURIComponent(name)}${shares === null ? '' : `&quantity=${shares}`}${from ? `&from=${from}` : ''}`;
 }
 
 /**
  * What the Paper Bot page starts its draft with, read from its address. Null when the address names no
  * company (or a name given twice, or not a ticker's shape): the page then opens as it always has.
  */
-export function readPaperBotStart(params: { symbol?: AddressValue; quantity?: AddressValue } | null | undefined): PaperBotStart | null {
+export function readPaperBotStart(params: { symbol?: AddressValue; quantity?: AddressValue; from?: AddressValue } | null | undefined): PaperBotStart | null {
   const symbol = tickerFrom(params?.symbol);
   if (!symbol) return null;
-  return { symbol, quantity: sharesFrom(params?.quantity) ?? PAPER_BOT_DEFAULT_SHARES };
+  return { symbol, quantity: sharesFrom(params?.quantity) ?? PAPER_BOT_DEFAULT_SHARES, ...(params?.from === 'ask' ? { fromAsk: true as const } : {}) };
+}
+
+/** The company a what-if test opens on, when its address names one. */
+export interface WhatIfStart {
+  symbol: string;
+  /** Ask filled it in, so the page says so. */
+  fromAsk?: true;
+}
+
+/** The address that opens What-if tests on this company, from Ask. A name that is not a ticker's shape gives the plain page. */
+export function whatIfHref(symbol: string): string {
+  const name = tickerFrom(symbol);
+  return name ? `/simulation?symbol=${encodeURIComponent(name)}&from=ask` : '/simulation';
+}
+
+/** What that page starts on, read from its address. Null when it names no company: the page then opens as it always has. */
+export function readWhatIfStart(params: { symbol?: AddressValue; from?: AddressValue } | null | undefined): WhatIfStart | null {
+  const symbol = tickerFrom(params?.symbol);
+  return symbol ? { symbol, ...(params?.from === 'ask' ? { fromAsk: true as const } : {}) } : null;
 }

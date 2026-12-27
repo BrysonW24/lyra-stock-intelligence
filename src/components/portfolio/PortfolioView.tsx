@@ -36,6 +36,7 @@ import { AgainstIndexCard } from '@/components/portfolio/AgainstIndexCard';
 import { TogetherCards } from '@/components/portfolio/TogetherCards';
 import { FallCards, NameFallPage, fallKey, fallSymbol, type NameNow } from '@/components/portfolio/FallCards';
 import { CheckInRow, HoldingCheckInPage, checkInKey, checkInOf } from '@/components/portfolio/HoldingCheckIn';
+import { WhatIfRow, WhatIfSellPage, whatIfOf } from '@/components/portfolio/WhatIfSell';
 import { BookFigures } from '@/components/portfolio/BookFigures';
 import { HoldingTilesCard } from '@/components/portfolio/HoldingTilesCard';
 import { firstSpan } from '@/lib/portfolio-first-card';
@@ -674,6 +675,9 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
   // One holding's check-in opens over the page at any width too. The sample is nobody's own, so it has none.
   const checkIn = adding || readOnly ? null : checkInOf(openedKey);
   const checkInHeld = checkIn ? holdings.find((holding) => keyOf(holding) === checkIn.holdingKey) : undefined;
+  // One holding's what-if opens over the page at any width too. The sample is nobody's own, so it has none.
+  const whatIfFor = adding || readOnly ? null : whatIfOf(openedKey);
+  const whatIfHeld = whatIfFor ? holdings.find((holding) => keyOf(holding) === whatIfFor) : undefined;
   /** One holding's move with its day, coloured only when the move is printed. */
   function placed(holding: PortfolioHolding, move: number): { text: string; tone: 'up' | 'down' | 'flat' } {
     const { text, known } = moveWithDay(formatSignedPercent(move), dayOfMove(moveSource(holding)));
@@ -749,6 +753,7 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
         canOpen={openState(holding) === 'scanned'}
         noOpen={noOpenWords(holding)}
         checkIn={readOnly || holding.retired ? undefined : <CheckInRow card symbol={symbol} holdingKey={keyOf(holding)} onOpen={openHolding} />}
+        whatIf={readOnly || holding.retired ? undefined : <WhatIfRow card symbol={symbol} holdingKey={keyOf(holding)} onOpen={openHolding} />}
         onBack={closeHolding}
         onLog={soloMode ? () => setLogFor(symbol) : undefined}
         logHref={!soloMode && !readOnly ? '/trades' : undefined}
@@ -761,8 +766,8 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
       />
     );
   }
-  /** The opened page's last line: when its price is from, then what the gain leaves out. */
-  function openedSource(holding: PortfolioHolding): string {
+  /** The opened page's last line, a sentence each: when its price is from, then what the gain leaves out. */
+  function openedSourceLines(holding: PortfolioHolding): string[] {
     const day = closeDayOf(priceStampOf(holding));
     const read = Number.isFinite(holding.currentPrice) ? barPriceAsOf(priceStampOf(holding)) : null;
     const feed = `, ${priceSources([holding])}`;
@@ -770,8 +775,9 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
       : day ? `Price at the last close, ${day}${feed}.`
       : read ? `Price as of ${read.label}${feed}${read.stale ? ' - stale' : ''}.` : null;
     const unscored = !holding.retired && holding.scanned === false ? 'Priced, not scored.' : null;
-    return [price, unscored, 'Gain is before tax.'].filter(Boolean).join(' ');
+    return [price, unscored, 'Gain is before tax.'].filter((line): line is string => Boolean(line));
   }
+  const openedSource = (holding: PortfolioHolding) => openedSourceLines(holding).join(' ');
 
   return (
     <>
@@ -802,8 +808,26 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
         onOpen={openHolding}
       />
     )}
-    {/* Kept in place under an opened fall or check-in, so Back finds the list as it was left. */}
-    <div hidden={Boolean(fallHeld || checkInHeld)} className="mx-auto max-w-3xl space-y-[12px] pb-28 xl:max-w-none xl:pb-6">
+    {whatIfHeld && (
+      <WhatIfSellPage
+        key={keyOf(whatIfHeld)}
+        holding={whatIfHeld}
+        book={holdings}
+        base={baseCurrency === 'USD' ? 'USD' : 'AUD'}
+        company={companies.get(whatIfHeld.symbol)}
+        group={groups[whatIfHeld.symbol]}
+        limit={sizeLimit}
+        todayIso={todayIso}
+        reading={waitingFor(whatIfHeld)}
+        priceLines={openedSourceLines(whatIfHeld)}
+        backLabel={phone ? `Back to ${whatIfHeld.symbol}` : 'Back to Portfolio'}
+        // One step back in history: the holding's own page on a phone, the list on a laptop.
+        onBack={() => window.history.back()}
+        onAgain={() => router.refresh()}
+      />
+    )}
+    {/* Kept in place under an opened fall, check-in or what-if, so Back finds the list as it was left. */}
+    <div hidden={Boolean(fallHeld || checkInHeld || whatIfHeld)} className="mx-auto max-w-3xl space-y-[12px] pb-28 xl:max-w-none xl:pb-6">
     {pending && (
       <div
         role="status"
@@ -1311,6 +1335,8 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
                             {openState(holding) === 'scanned'
                               ? <Action quiet wide className="md:max-w-[320px] lg:max-w-none" href={`/tickers/${holding.symbol}`}>Open {holding.symbol}</Action>
                               : noOpenWords(holding) && <p className="text-ink-3">{noOpenWords(holding)}</p>}
+                            {/* What a sale of some of it would come to: a page of its own, with nothing placed. */}
+                            {!readOnly && !holding.retired && <WhatIfRow card symbol={holding.symbol} holdingKey={keyOf(holding)} onOpen={openHolding} />}
                             {/* The rest one tap down, as on the phone page: Remove no longer sits beside the first thing pressed. */}
                             {!readOnly && (
                               <ul className="terminal-panel rounded-card px-[16px]" data-row-more>

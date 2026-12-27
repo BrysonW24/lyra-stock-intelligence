@@ -113,7 +113,7 @@ export function useOpenedHolding(): { openedKey: string | null; openHolding: (ke
     scrollPage(listTop.current);
   }, [openedKey]);
   const openHolding = useCallback((key: string) => {
-    // A page opened from a holding's own page (its check-in) keeps the list's place and the row that led in.
+    // A page opened from a holding's own page (its check-in or its what-if) keeps the list's place and the row that led in.
     if (shown.current === null) {
       listTop.current = document.documentElement.scrollTop;
       const way = pressed.current?.dataset.openHolding === key ? pressed.current : null;
@@ -258,6 +258,7 @@ export function HoldingPage({
   canOpen,
   noOpen,
   checkIn,
+  whatIf,
   onBack,
   onLog,
   logHref,
@@ -287,6 +288,8 @@ export function HoldingPage({
   noOpen?: string | null;
   /** The way into "How confident are you today?" (`CheckInRow`), over the figures. Left out for the sample. */
   checkIn?: ReactNode;
+  /** The way into "What if you sold some?" (`WhatIfRow`), under the plan, dividends and trades. Left out for the sample. */
+  whatIf?: ReactNode;
   onBack: () => void;
   onLog?: () => void;
   /** An account's trades are logged on the trade log page: its address. The name is handed over, never in the address. */
@@ -323,6 +326,8 @@ export function HoldingPage({
       {checkIn}
       <HoldingFigures figures={figures} sample={sample} />
       <HoldingRecord holding={holding} account={account} plan={plan} trades={trades} tradesNote={tradesNote} sample={sample} />
+
+      {whatIf}
 
       {/* A button must lead somewhere: the ticker page only for a name the scan carries. */}
       {canOpen ? <Action wide quiet={quiet} href={`/tickers/${symbol}`}>Open {symbol}</Action>
