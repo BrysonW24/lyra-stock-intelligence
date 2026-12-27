@@ -1,0 +1,7 @@
+{
+  "title": "Accounts for the companies you add",
+  "highlights": [
+    "Lyra can now save the yearly accounts of a US company you have added yourself, each morning after a US trading day. Until the first save, Company health on Portfolio says which day they are due. This is off until saved accounts are switched on."
+  ],
+  "bump": "patch"
+}

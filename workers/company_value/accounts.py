@@ -12,8 +12,8 @@ The table was made for small companies. Since this job it holds large ones too: 
 apart, `company_accounts` here and `filing_list` for a small company's filings (workers/filing_summaries).
 
 A company SEC did not answer for, or whose figures could not be worked out, keeps its last good row and that row's day.
-Two kinds of name are never saved, because the step does not read their file: one with no stored price, and one share
-class of several (BRK-B). The pages say "not saved" for them.
+Two kinds of name are not saved here, because the step does not read their file: one with no stored price, and one share
+class of several (BRK-B). ./added.py reads those.
 """
 from __future__ import annotations
 
@@ -56,13 +56,16 @@ def work_out(facts: dict[str, Any], read_at: str) -> dict[str, Any]:
     return json.loads(done.stdout)
 
 
+def key(symbol: str) -> str:
+    return f"sec-accounts:{sec_ticker(symbol)}"
+
+
 def row(symbol: str, state: str, read_at: str, cik: int | None = None, figures: dict[str, Any] | None = None) -> dict[str, Any]:
     ticker = sec_ticker(symbol)
-    key = f"sec-accounts:{ticker}"
     return {
         # The same id every time, so a company's row is replaced and never added to.
-        "id": str(uuid5(NAMESPACE_URL, key)),
-        "checksum": key,
+        "id": str(uuid5(NAMESPACE_URL, key(symbol))),
+        "checksum": key(symbol),
         "source_type": "regulator",
         "source_name": "SEC EDGAR",
         "source_url": SEC_TICKERS_URL if cik is None else COMPANY_FACTS_URL.format(cik=cik),
@@ -75,6 +78,9 @@ def row(symbol: str, state: str, read_at: str, cik: int | None = None, figures: 
 
 class SavedAccounts:
     """Saves one company at a time, straight after the job has read it, and says at the end how it went."""
+
+    #: The public log may name the companies Lyra scans.
+    NAMED = True
 
     def __init__(self, client: Any, work_out: Callable[[dict[str, Any], str], dict[str, Any]] = work_out) -> None:
         self.client, self.work_out = client, work_out
@@ -96,7 +102,7 @@ class SavedAccounts:
             self.count[row_now["payload"]["state"]] += 1
             self.sizes[symbol] = size
         except Exception as error:  # noqa: BLE001 - one company must not stop the rest; its last good row stays
-            LOGGER.info("saved accounts %s: %s", symbol, type(error).__name__)
+            LOGGER.info("saved accounts %s: %s", symbol if self.NAMED else "of an added company", type(error).__name__)
             self.unsaved.append(symbol)
 
     def row_for(self, symbol: str, ciks: set[int], reply: Any, read_at: str) -> dict[str, Any] | None:

@@ -305,7 +305,8 @@ jobs:
       # most, and it stops itself at seven and a half minutes; the step's own limit is for a hang. It says what
       # happened in a plain line and never turns this run red: the last good figures stay, under their own dates.
       # While the repository variable ENABLE_SAVED_ACCOUNTS is 'true' it also saves each company's accounts for the
-      # pages, from the same read (-> small_cap_source_events), so no page asks SEC. The sums are the app's own, in
+      # pages, from the same read (-> small_cap_source_events), so no page asks SEC, and then reads and saves those of the
+      # companies people have added, at most 40 more requests at the same pace. The sums are the app's own, in
       # TypeScript, so that needs Node. Off, neither happens. The app has a switch of the same name, turned on second.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: ${{ !cancelled() && vars.ENABLE_SAVED_ACCOUNTS == 'true' }}

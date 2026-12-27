@@ -17,10 +17,10 @@ export interface HoldingHealth {
 
 export type HealthBySymbol = Record<string, HoldingHealth>;
 
-/** `reading` is undefined when Lyra has not read the company yet, and null when the SEC does not cover it. `saved`: from the accounts saved each morning, so a missing one is not on its way. */
-export function holdingHealth(symbol: string, reading: CompanyReading | null | undefined, saved = false): HoldingHealth {
+/** `reading` is undefined when Lyra has not read the company yet, and null when the SEC does not cover it. `saved`: from the accounts saved each morning, so a missing one is not on its way unless `due` gives the day it will be saved. */
+export function holdingHealth(symbol: string, reading: CompanyReading | null | undefined, saved = false, due?: string): HoldingHealth {
   if (reading === null) return { words: symbol.toUpperCase().endsWith('.AX') ? 'No checks for ASX shares yet' : 'No checks for shares listed outside the US yet' };
-  if (reading === undefined) return { words: saved ? 'Lyra has not saved its accounts' : 'Accounts not read yet' };
+  if (reading === undefined) return { words: saved ? (due ? `Accounts not saved yet, due ${due}` : 'Lyra has not saved its accounts') : 'Accounts not read yet' };
   if (!reading.figures) return { words: reading.unclear ? "The SEC's records do not point to one company" : 'No recent yearly accounts with the SEC' };
   const health = companyHealth(reading.figures);
   const year = `Year to ${writtenDay(reading.figures.periodEnd)}`;
