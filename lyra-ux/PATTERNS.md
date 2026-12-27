@@ -510,6 +510,12 @@ violet, Practice amber, Learn teal. A tile's colour is its group, never a status
 - `TradeBar` (`src/components/ScreenKitTracks.tsx`, practice-track-record-did-it-pay-v3.html, the founder's yes, 25 Dec
   2026): one finished or running trade on an 8px track, red from the stop to the price paid, green on to the target, an
   ink line at the price now or the sale. It stands with only a stop or only a target. Before the buy, use `PlanLine`.
+- A rule as a band (27 Dec, practice-strategy-lab-b-v3.html): `BandBar` (`src/components/ScreenKitPlan.tsx`) draws
+  what a rule allows as a band on its scale, with an ink mark where each name sits and what sits in it over the
+  right end ("ADBE 41", "6 names", "No names"). One `RangeKey` under several says what a mark is. The scale is
+  wide enough for every name, so no mark is moved to fit (`src/components/strategy/rule-bands.ts`). A rule that
+  is only a direction keeps its words and gains a small line; a count for each of several things is a bar as
+  long as its share of the largest, and the row it sits in opens that thing.
 - `ProgressTrack` (same file): how far along something is, blue on an 8px track with a 2px tick at each day that
   matters. It has no words, so print "Day 2 of 60" beside it, and one `TrackKey` ("Days 5, 20") under the last bar.
   `tone="accent"` in a Practice card. A score takes `ScoreMeter`.
