@@ -1,0 +1,10 @@
+{
+  "title": "Ask's answers lead each name with its price",
+  "highlights": [
+    "Each name under an answer in Ask now leads with its price and the day's move, with a small line of its last 30 days beside them.",
+    "The score and what the scan found on the name sit as short tags under it.",
+    "While Ask reads, you see the grey shape of the answer that is coming.",
+    "When the day's shared free answers are used up, a meter shows it with the time they come back."
+  ],
+  "bump": "minor"
+}
