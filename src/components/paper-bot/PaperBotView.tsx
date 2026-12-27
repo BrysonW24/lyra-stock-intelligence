@@ -394,7 +394,7 @@ export function PaperBotView({ isTour, guest = false, start }: {
 
   return <div className="mx-auto max-w-xl space-y-3 pb-8">
     <PageHeader title={form ? 'Practice trade' : 'Practice account'} onBack={form ? exit : undefined} />
-    <p className="px-1"><Tag>Pretend money</Tag></p>
+    <p className="flex flex-wrap gap-[8px] px-1"><Tag>Pretend money</Tag>{form && start?.fromAsk && symbol === start.symbol ? <Tag kind="plain">From Ask</Tag> : null}</p>
     {form ? <>
       {tour && <Notice headline="Practice tour." lines={["The price and checks are examples.", "No fill is saved."]} />}
       {unsaved && <Notice kind="caution" headline={NOT_SAVED.headline} lines={NOT_SAVED.lines} link={NOT_SAVED.link} />}
