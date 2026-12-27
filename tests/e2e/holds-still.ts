@@ -192,14 +192,20 @@ export async function pressAsTheTourCloses(browser: Browser, width: number, buil
   const { page, start, close } = await openHome(browser, reader, width, build);
   const link = page.locator('main a[href="/education?track=beginner"]').filter({ visible: true }).first();
   const aim = async () => (await link.boundingBox())!;
-  // On a small phone the row starts below the first screen or behind the bar at its foot, so the reader has scrolled to it.
-  await link.evaluate((at) => at.scrollIntoView({ block: 'center', behavior: 'instant' }));
-  let box = await aim();
-  // A press on something that covers it would say nothing about whether the link moved.
-  expect(await link.evaluate((at) => {
+  const canPress = () => link.evaluate((at) => {
     const { left, top, width: wide, height } = at.getBoundingClientRect();
     return at.contains(document.elementFromPoint(left + wide / 2, top + height / 2));
-  }), 'the link can be pressed where it is aimed at').toBe(true);
+  });
+  // On the smallest phone the row starts behind the bar at the foot of the screen, so there the reader scrolls to it first.
+  // Nowhere else: from the very top, a jump above the link is seen in every browser.
+  if (!(await canPress())) await link.evaluate((at) => {
+    // Chrome holds a scrolled page in place when something above changes height, which would hide the jump this looks for.
+    document.documentElement.style.overflowAnchor = 'none';
+    at.scrollIntoView({ block: 'center', behavior: 'instant' });
+  });
+  let box = await aim();
+  // A press on something that covers it would say nothing about whether the link moved.
+  expect(await canPress(), 'the link can be pressed where it is aimed at').toBe(true);
   start();
   const tour = page.getByRole('dialog', { name: /^Quick tour/ });
   await expect(tour).toBeVisible();

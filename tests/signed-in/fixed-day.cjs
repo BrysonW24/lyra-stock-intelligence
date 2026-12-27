@@ -94,7 +94,8 @@ function chartFor(symbol) {
 
 /**
  * The share of the finished pretend trade (loop-rows.json). It has no made-up price, and no walk needs one. But what a
- * sale paid is only said once the share's splits are read, so that one question is answered: it has had none.
+ * sale paid is only said once the share's splits are read, so that one question is answered: it has had none. The app asks
+ * for dividends in the same question, so this says it paid none of those either. No walk shows them.
  */
 const FINISHED = 'NVDA';
 const NO_SPLITS = { chart: { error: null, result: [{ meta: { symbol: FINISHED, currency: 'USD', exchangeTimezoneName: 'America/New_York' }, events: {} }] } };
