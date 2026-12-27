@@ -58,6 +58,8 @@ interface TickerDetailProps {
   doing?: ReactNode;
   /** "News this week" (news-against-usual-v3.html): this week's stories against the name's usual week. It draws nothing for a name that is not counted. */
   newsUsual?: ReactNode;
+  /** "In the news" with its count (news-coverage-v3.html). It takes the place of `newsUsual` and the headlines' own card. */
+  newsTalk?: ReactNode;
   /** The "What is new" card (ticker-v3.html), read by the page; it draws nothing when the name has no dated item. */
   whatIsNew?: ReactNode;
   /** The tags of "Why it is one to watch" with a contract and an insider's purchase put first; without it the scan's own show. */
@@ -74,7 +76,7 @@ interface TickerDetailProps {
   sourceLine?: ReactNode;
 }
 
-export function TickerDetail({ signal, intel, book, watching = false, tradeCheck = false, now, series, chartLevel, paid, risks = [], goal, whatItDoes, whoRunsIt, whereItSits, money, doing, newsUsual, whatIsNew, watchTags, lesson, ask, sourceLine }: TickerDetailProps) {
+export function TickerDetail({ signal, intel, book, watching = false, tradeCheck = false, now, series, chartLevel, paid, risks = [], goal, whatItDoes, whoRunsIt, whereItSits, money, doing, newsUsual, newsTalk, whatIsNew, watchTags, lesson, ask, sourceLine }: TickerDetailProps) {
   const mode = intel.pageMode;
   const unread = unreadPrice(signal, mode);
   const change = unread ? null : dayChangeLine(signal, mode);
@@ -148,8 +150,12 @@ export function TickerDetail({ signal, intel, book, watching = false, tradeCheck
           {whereItSits ? <div className="min-w-0 empty:hidden lg:hidden" data-testid="ticker-where-phone">{whereItSits}</div> : null}
           {money ? <div className="min-w-0 empty:hidden lg:hidden" data-testid="ticker-money-phone">{money}</div> : null}
           {doing}
-          {newsUsual}
-          <TickerNews signal={signal} {...intel} />
+          {newsTalk ?? (
+            <>
+              {newsUsual}
+              <TickerNews signal={signal} {...intel} />
+            </>
+          )}
           {whatIsNew}
         </div>
         <div className="grid min-w-0 gap-[12px] lg:col-start-2 lg:row-span-2 lg:row-start-3" data-testid="ticker-yours">

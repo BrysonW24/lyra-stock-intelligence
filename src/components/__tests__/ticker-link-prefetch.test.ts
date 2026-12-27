@@ -29,6 +29,9 @@ const OWN: Record<string, number> = {
   'app/tickers/[symbol]/news/page.tsx': 1,
   // The same Back while that page loads.
   'components/tickers/InTheNewsHead.tsx': 1,
+  // Back on All coverage, and the same Back while it loads.
+  'app/tickers/[symbol]/coverage/page.tsx': 1,
+  'components/tickers/CoverageHead.tsx': 1,
   // A story opened from the ticker page goes back to that name.
   'app/intelligence/[story]/page.tsx': 1,
   'components/TickerDetail.tsx': 1,
@@ -92,6 +95,8 @@ const OWN: Record<string, number> = {
 
 /** The same list for everyone, so a prefetch says nothing about the reader. */
 const PUBLIC: Record<string, number> = {
+  // The names talked about more than usual, counted for everyone alike.
+  'components/simple/TalkedAbout.tsx': 1,
   // Lyra's own past signals, the same rows for everyone.
   'components/track-record/SignalList.tsx': 1,
   'components/track-record/StrongerFlags.tsx': 1,

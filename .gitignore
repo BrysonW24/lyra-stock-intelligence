@@ -2,7 +2,7 @@ node_modules/
 .next/
 .next-verify/
 out/
-coverage/
+/coverage/
 # Per-clone commissioning receipts - private local keepsakes, never committed.
 /commission/
 /COMMISSIONED.md

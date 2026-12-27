@@ -13,7 +13,7 @@ import { CompanyHealthCard } from '@/components/portfolio/CompanyHealthCard';
 import { DividendsComingCard } from '@/components/portfolio/DividendsComingCard';
 import { DividendsPanel } from '@/components/portfolio/DividendsPanel';
 import { bookOf, convert, currencyOf, bookTotals, costOf, isPriced, totalsByCurrency, unpricedNote, rowWeightText, weightText, NO_COST, hasCost, gainTone, splitCaveat, noGainWords, gainNotes, type CurrencyTotal, ADD_PURCHASE_DATE_HREF, splitUnclearFix, splitUnresolved, uniqueNames } from '@/lib/portfolio-totals';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { ArrowUpRight, Coins, Layers, ListChecks, PieChart, Trash2 } from 'lucide-react';
@@ -170,13 +170,15 @@ const sameHolding = (a: PortfolioHolding, b: PortfolioHolding) => (a.id && b.id 
  * is lost: the table is one view switch away.
  */
 
-export function PortfolioView({ data, firstView: startShort = false, showDividends = false, simple = false, calendar, limits, sample = null, start = 'sample' }: {
+export function PortfolioView({ data, firstView: startShort = false, showDividends = false, simple = false, calendar, limits, sample = null, start = 'sample', inTheNews }: {
   data: DashboardData;
   firstView?: boolean;
   showDividends?: boolean;
   simple?: boolean;
   /** The sample portfolio (getSampleBook): given for a visitor on Look around, and for nobody else. */
   sample?: PortfolioHolding[] | null;
+  /** "Your holdings in the news today" (news-coverage-v3.html), read by the page for an account while it is switched on. */
+  inTheNews?: ReactNode;
   /** What this visitor's browser last showed, so the page the server sends is already the right one. */
   start?: TourShown;
   /** The results dates, for Needs a look. */
@@ -1057,6 +1059,9 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
 
       {/* What moved the day, over the holdings it moved (chart-waterfall-v3.html). Real figures only, so never a sample book. */}
       {bookRead && !empty && !adding && !opened && !sampleBook && !pricesPending && !mineWaits && <DayStepsCard days={days} ask={(card, pushes) => askYourDay(data, card, pushes, (symbol) => (moves.has(symbol) ? moveDayWords([moves.get(symbol)!]) : null))} />}
+
+      {/* Straight after what moved it, as drawn. The page's own holdings, so never over a list kept on the device. */}
+      {inTheNews && bookRead && !empty && !adding && !opened && !sampleBook && !mineWaits ? inTheNews : null}
 
       {/* Then the same holdings by size (chart-heat-map-v3.html). Look around's sample is priced on the day's real prices, so it is drawn too, in its own words. */}
       {bookRead && !empty && !adding && !opened && (!sampleBook || readOnly) && !mineWaits && (pricesPending ? <HoldingsMapPending names={uniqueNames(holdings).length} /> : (
