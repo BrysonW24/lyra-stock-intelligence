@@ -917,8 +917,8 @@ function fairMap(blocks: ThemeBlock[]): Placed {
  * Themes as a map, as home-v3.html draws "Themes this week": one block a theme, its area by `weight` (how many
  * names Lyra scans in it), green for a rise and red for a fall, pale under 1% and solid from 1%, grey for no
  * move. Each block prints its name and its move (on one line where the block is wide, the move under the name
- * where it is narrow), so the colour never says it alone; a block too small for its words still says them to a
- * screen reader. A block with `href` opens the theme, and one with `onPress` is a button. 120px high, or 288 with `tall`: the height at which the
+ * where it is narrow), so the colour never says it alone; a name of two words takes two lines where the block is high
+ * enough for them, and a block too small for its words still says them to a screen reader. A block with `href` opens the theme, and one with `onPress` is a button. 120px high, or 288 with `tall`: the height at which the
  * smallest of Home's five themes can still be pressed on a 320 phone. There every block is also kept wide enough
  * for its name, so an area can be a little off its share (on Home the two smallest are 8% over, AI 3% under), and with
  * up to twelve themes a bigger block always holds more (`fairMap`; from seven they are in rows). The caller picks
@@ -941,12 +941,12 @@ export function ThemeMap({ blocks, label, tall = false }: { blocks: ThemeBlock[]
         const look = `flex h-full w-full flex-wrap content-start gap-x-[6px] overflow-hidden rounded-[4px] px-[6px] py-[4px] text-small leading-[1.3] ${fill}`;
         const inside = (
           <>
-            <b className="max-w-full truncate font-semibold">{block.name}</b>
+            <b className="max-w-full truncate font-semibold [@container_(min-height:62px)]:whitespace-normal">{block.name}</b>
             <span className="tabular-nums">{block.text}</span>
           </>
         );
         return (
-          <li key={block.name} data-theme-block={block.name} className="absolute p-[1px]" style={{ left: `${box.left}%`, top: `${box.top}%`, width: `${box.width}%`, height: `${box.height}%` }}>
+          <li key={block.name} data-theme-block={block.name} className="absolute p-[1px] [container-type:size]" style={{ left: `${box.left}%`, top: `${box.top}%`, width: `${box.width}%`, height: `${box.height}%` }}>
             {block.href ? (
               <Link href={block.href} prefetch={loadsAhead(block.href)} aria-label={`${block.name} ${block.text}`} className={look}>
                 {inside}
