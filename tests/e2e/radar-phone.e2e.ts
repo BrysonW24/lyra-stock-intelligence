@@ -92,7 +92,9 @@ for (const [width, theme] of [[320, 'light'], [375, 'light'], [375, 'dark'], [12
       return els.slice(0, 10).map((el) => {
         const row = el.getBoundingClientRect();
         const ticker = el.querySelector(':scope > button span.truncate') as HTMLElement;
-        const figure = el.querySelector(':scope > button > span:last-child') as HTMLElement;
+        // A row with reasons under it is two parts: the head, whose last piece holds the figure, then the reasons.
+        const head = el.querySelector(':scope > button:has(> [data-reasons]) > span:first-child');
+        const figure = (head ? head.lastElementChild?.firstElementChild : el.querySelector(':scope > button > span:last-child')) as HTMLElement;
         const price = figure.firstElementChild as HTMLElement;
         const figureBox = figure.getBoundingClientRect();
         const [ink, paper] = [light(getComputedStyle(price).color), light(ground(price))];
