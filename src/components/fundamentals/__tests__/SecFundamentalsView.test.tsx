@@ -113,8 +113,11 @@ describe('the list is its own bar chart', () => {
     rankBy('Margin');
     expect(companyRows().map((row) => said(row.querySelector('button')))).toEqual(['MID80.0% · revenue $240B', 'AAPL48.8% · revenue $479B', 'LOW20.0% · revenue $120B']);
     expect(tone(companyRows()[0]!)).toContain('bg-series-1');
+    // A margin is drawn against 100%, as it is when the company is opened, and quality against its top of 80.
+    expect(companyRows().map(width)).toEqual(['80%', '48.8%', '20%']);
     rankBy('Quality');
-    expect(said(companyRows().find((row) => said(row).startsWith('AAPL'))!)).toContain('29 of 80');
+    expect(companyRows().map((row) => said(row.querySelector('button')))).toEqual(['LOW56 of 80 · revenue $120B', 'MID40 of 80 · revenue $240B', 'AAPL29 of 80 · revenue $479B']);
+    expect(companyRows().map(width)).toEqual(['70%', '49.6%', '36.5%']);
   });
 
   it('puts a company that does not report the figure last, says so, and gives it no bar', () => {
@@ -223,6 +226,9 @@ describe('a company opened', () => {
     render(<SecFundamentalsView rows={[NVDA]} />);
     openRow(0);
     expect(said(card('What it keeps of each dollar'))).toContain('Operating margin Not in the filing');
+    // A dash alone under a debt could be read as no debt.
+    expect(said(card('What it keeps of each dollar'))).toContain('Long-term debt-Not in the filing');
+    expect(said(card('What it keeps of each dollar'))).not.toContain('Net income-$420MNot in the filing');
     expect(said(card('What it keeps of each dollar'))).toContain('QualityNo score');
     cleanup();
     window.history.replaceState(null, '', '/fundamentals?row=LUNR');
@@ -293,10 +299,13 @@ it('keeps the filing attached to the right company as the ranking changes', () =
 describe('the names', () => {
   const named = (symbol: string): FundamentalsRow => ({ ...NVDA, symbol, name: SCANNED_NAMES.find(([s]) => s === symbol)![1] });
 
-  it('gives Alphabet one row, and names both tickers and no share class when it is opened', () => {
+  it('gives Alphabet one row, and names both tickers, no share class and whose price it is when it is opened', async () => {
+    closesRead.mockResolvedValue({ GOOGL: closesTo('2026-12-23') });
     const { container } = render(<SecFundamentalsView rows={[named('GOOGL'), named('GOOG')]} />);
     expect(companyRows()).toHaveLength(1);
     openRow(0);
+    await settle();
+    expect(said(card('GOOGL price'))).toContain('GOOGL priceUS$159.00');
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('GOOGL, GOOG');
     expect(container.textContent).not.toContain('Class');
   });

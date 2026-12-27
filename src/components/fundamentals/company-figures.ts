@@ -57,6 +57,8 @@ export type Rank = {
   line: (row: FiledRow) => string;
   /** The figure is itself a rise or a fall, so its bar is green or red. */
   moves?: boolean;
+  /** Where the figure has an end of its own, a full bar is that end. Without one it is the largest of all the companies. */
+  end?: number;
 };
 
 const capital = (words: string) => words.charAt(0).toUpperCase() + words.slice(1);
@@ -89,6 +91,7 @@ export const RANKS: Record<RankName, Rank> = {
     title: 'Highest gross margin',
     bars: 'Bars show gross margin for the latest full year',
     value: (row) => row.figures.grossMargin,
+    end: 100,
     line: (row) => withRevenue(row.figures.grossMargin === null ? 'No gross margin reported' : percent(row.figures.grossMargin), row),
   },
   quality: {
@@ -96,6 +99,7 @@ export const RANKS: Record<RankName, Rank> = {
     title: 'Highest quality score',
     bars: `Bars show Lyra's quality score, out of ${QUALITY_MAX}`,
     value: quality,
+    end: QUALITY_MAX,
     line: (row) => {
       const score = quality(row);
       return withRevenue(score === null ? 'No quality score' : qualityWords(score), row);

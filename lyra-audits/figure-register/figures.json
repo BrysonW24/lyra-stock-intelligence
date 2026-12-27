@@ -2119,7 +2119,7 @@
   {
    "id": "D07",
    "screen": "/fundamentals",
-   "component": "src/components/fundamentals/SecFundamentalsView.tsx:40 (Revenue, usd()) and :41 (Growth)",
+   "component": "src/components/fundamentals/company-figures.ts (RANKS revenue and growth, usd()), drawn by SecFundamentalsView.tsx (rows) and CompanyFiguresView.tsx (Revenue)",
    "loader_or_api": "readSecFundamentals (src/lib/sec/read.ts:60) -> parseCompanyFacts (src/lib/sec/parse.ts:103); no Supabase",
    "writer": "none (server reads SEC directly; Upstash cache sec:fundamentals:v1, 24h fresh, 7d keep)",
    "outside_source": "SEC EDGAR data.sec.gov/api/xbrl/companyfacts/CIK##########.json + www.sec.gov/files/company_tickers.json",
@@ -2129,6 +2129,8 @@
    "status": "PROVEN",
    "evidence": "Ran a line-for-line Python port of parse.ts on live SEC companyfacts (fetched 2026-12-10). NVDA: revenue 215,938,000,000 -> usd() \"$216B\"; prior-year revenue 130,497,000,000 (FY2025 10-K, matches NVDA public FY2025 revenue $130.5B) -> growth +65.5%. AAPL: $478.8B, +15.1%. MU: $133.2B, +256.3%. ARM (20-F, USD US-GAAP): $4.92B, +22.8%.",
    "files": [
+    "src/components/fundamentals/company-figures.ts",
+    "src/components/fundamentals/CompanyFiguresView.tsx",
     "src/components/fundamentals/SecFundamentalsView.tsx",
     "src/lib/sec/read.ts",
     "src/lib/sec/parse.ts"
@@ -2137,7 +2139,7 @@
   {
    "id": "D08",
    "screen": "/fundamentals",
-   "component": "src/components/fundamentals/SecFundamentalsView.tsx:42-43 (Gross margin, Op margin)",
+   "component": "src/components/fundamentals/CompanyFiguresView.tsx (MarginBar) and company-figures.ts (RANKS margin)",
    "loader_or_api": "parseCompanyFacts share() (parse.ts:100,124-125)",
    "writer": "none",
    "outside_source": "SEC EDGAR companyfacts (GrossProfit or Revenue-CostOfRevenue; OperatingIncomeLoss)",
@@ -2147,13 +2149,15 @@
    "status": "READ-ONLY-CHECKED",
    "evidence": "Port values: NVDA gross 71.1%, op 60.4%; AAPL 48.8% / 33.0%; ARM 97.5% / 18.3%. Percent not fraction (share() multiplies by 100, percent() prints value.toFixed(1)%). Not compared against a second provider (Yahoo fundamentals-timeseries returned empty to an unauthenticated request).",
    "files": [
+    "src/components/fundamentals/company-figures.ts",
+    "src/components/fundamentals/CompanyFiguresView.tsx",
     "src/components/fundamentals/SecFundamentalsView.tsx"
    ]
   },
   {
    "id": "D09",
    "screen": "/fundamentals",
-   "component": "src/components/fundamentals/SecFundamentalsView.tsx:44-47 (Net income, Free cash flow, Cash, Long-term debt)",
+   "component": "src/components/fundamentals/CompanyFiguresView.tsx (Net income, Free cash flow, Cash, Long-term debt), written by usd() in company-figures.ts",
    "loader_or_api": "parseCompanyFacts (parse.ts:126-129)",
    "writer": "none",
    "outside_source": "SEC EDGAR companyfacts (NetIncomeLoss, NetCashProvidedByUsedInOperatingActivities minus PaymentsToAcquirePropertyPlantAndEquipment, CashAndCashEquivalentsAtCarryingValue, LongTermDebt)",
@@ -2163,13 +2167,15 @@
    "status": "READ-ONLY-CHECKED",
    "evidence": "Port values NVDA: net income $120.1B, FCF $96.7B, cash $10.6B, LTD $8.5B. \"Cash\" is cash and equivalents only (marketable securities excluded), so a large-treasury name reads far smaller than the cash-and-investments figure most sites quote; unlabelled.",
    "files": [
+    "src/components/fundamentals/company-figures.ts",
+    "src/components/fundamentals/CompanyFiguresView.tsx",
     "src/components/fundamentals/SecFundamentalsView.tsx"
    ]
   },
   {
    "id": "D10",
    "screen": "/fundamentals",
-   "component": "src/components/fundamentals/SecFundamentalsView.tsx:33-37,48-55 (Quality)",
+   "component": "src/components/fundamentals/company-figures.ts (quality(), RANKS quality), drawn by SecFundamentalsView.tsx and CompanyFiguresView.tsx",
    "loader_or_api": "qualityScore (src/lib/fundamentals.ts:8)",
    "writer": "none",
    "outside_source": "derived from SEC figures",
@@ -2179,6 +2185,8 @@
    "status": "READ-ONLY-CHECKED",
    "evidence": "NVDA: min(65.47,50)x0.4 = 20.0 + 71.07x0.3 = 21.3 + FCF margin 44.8%x0.3 = 13.4 -> 54.7 -> \"55\". Units consistent (all percent). Explanation line SecFundamentalsView.tsx:89 matches the formula.",
    "files": [
+    "src/components/fundamentals/company-figures.ts",
+    "src/components/fundamentals/CompanyFiguresView.tsx",
     "src/components/fundamentals/SecFundamentalsView.tsx",
     "src/lib/fundamentals.ts"
    ]

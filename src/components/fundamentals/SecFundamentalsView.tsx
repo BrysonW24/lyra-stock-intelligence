@@ -33,10 +33,10 @@ function closeWords(shown: RowCloses[]): string {
   return `${withinTheWeek(days[0]!) ? withWeekday(days[0]!).split(' ')[0] : noYear(days[0]!)} close`;
 }
 
-/** The bar under a row: its figure against the largest of all the companies, so Show more never changes a bar above it. */
-function RankBar({ value, largest, moves }: { value: number; largest: number; moves?: boolean }) {
+/** The bar under a row: its figure against `full`, which no row on screen decides, so Show more never changes a bar above it. */
+function RankBar({ value, full, moves }: { value: number; full: number; moves?: boolean }) {
   const tone = value < 0 ? 'negative' : !moves ? 'own' : value > 0 ? 'positive' : 'quiet';
-  return <RowBar share={largest > 0 ? Math.abs(value) / largest : 0} tone={tone} />;
+  return <RowBar share={full > 0 ? Math.min(1, Math.abs(value) / full) : 0} tone={tone} />;
 }
 
 /**
@@ -67,7 +67,8 @@ export function SecFundamentalsView({ rows, industries = {} }: { rows: Fundament
 
   const rank: Rank = RANKS[by];
   const ranked = useMemo(() => rankedBy(shown.filter((row): row is FiledRow => row.state === 'ok'), rank), [shown, rank]);
-  const largest = Math.max(0, ...ranked.map((row) => Math.abs(rank.value(row) ?? 0)));
+  // A margin is a share of 100% and quality a score out of 80, so a full bar means that. Revenue and growth have no end.
+  const full = rank.end ?? Math.max(0, ...ranked.map((row) => Math.abs(rank.value(row) ?? 0)));
 
   const beside = useBeside();
   // The rows on screen are known only once the open one is, so the hook is given them through this list.
@@ -135,7 +136,7 @@ export function SecFundamentalsView({ rows, industries = {} }: { rows: Fundament
                     value={price?.value}
                     sub={price?.sub}
                     subTone={price?.tone ?? 'flat'}
-                    below={value === null ? undefined : <RankBar value={value} largest={largest} moves={rank.moves} />}
+                    below={value === null ? undefined : <RankBar value={value} full={full} moves={rank.moves} />}
                     picked={row.symbol === openRow?.symbol}
                     onOpen={() => open(row.symbol)}
                   />

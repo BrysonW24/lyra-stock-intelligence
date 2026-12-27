@@ -18,8 +18,11 @@ import { companyHealth, healthWords } from '@/lib/sec/health';
 
 const NOT_FILED = 'Not in the filing';
 
-/** The last finished close and its change from the close before it. A close is never called today's: its day is under it. */
-function LastClose({ symbol }: { symbol: string }) {
+/**
+ * The last finished close and its change from the close before it. A close is never called today's: its day is under it.
+ * `label` names the ticker where the company has two, as each trades at its own price.
+ */
+function LastClose({ symbol, label }: { symbol: string; label: string }) {
   const closes = useCloses(symbol, true);
   const points = closes.kind === 'read' ? closes.series.points : [];
   const last = points.at(-1);
@@ -38,7 +41,7 @@ function LastClose({ symbol }: { symbol: string }) {
     const flat = move !== null && roundsToNothing(move, 1);
     figure = (
       <HeadlineFigure
-        label="Price"
+        label={label}
         value={money(last.value)}
         lines={change === null || move === null ? [] : [flat
           ? { figure: 'Unchanged', words: 'on the day' }
@@ -47,7 +50,7 @@ function LastClose({ symbol }: { symbol: string }) {
       />
     );
   }
-  return <section aria-label="Price" className="terminal-panel rounded-panel p-[16px]">{figure}</section>;
+  return <section aria-label={label} className="terminal-panel rounded-panel p-[16px]">{figure}</section>;
 }
 
 function FiguresCard({ title, sub, children }: { title: string; sub?: string; children?: ReactNode }) {
@@ -69,6 +72,9 @@ const FigureBar = ({ name, figure, share, tone = 'own' }: { name: string; figure
 const MarginBar = ({ name, value }: { name: string; value: number | null }) => (
   <FigureBar name={name} figure={value === null ? NOT_FILED : percent(value)} share={value === null ? null : Math.min(1, Math.abs(value) / 100)} tone={value !== null && value < 0 ? 'negative' : 'own'} />
 );
+
+/** An amount on a tile. A dash alone under a debt could be read as none, so a missing one says why. */
+const amount = (label: string, value: number | null) => ({ label, figure: usd(value), second: value === null ? NOT_FILED : undefined });
 
 function Revenue({ row }: { row: FiledRow }) {
   const { revenue, revenueGrowth } = row.figures;
@@ -108,7 +114,7 @@ export function CompanyFiguresView({ row, tickers, industry, zone, onBack, onExp
   return (
     <div ref={view} tabIndex={-1} data-company-figures={row.symbol} className={`min-w-0 space-y-3 outline-none ${className}`}>
       <PageHeader title={tickers} sub={[row.name, industry].filter(Boolean).join(' · ')} mark={<LogoTile symbol={row.symbol} name={row.name} />} onBack={onBack} />
-      <LastClose key={row.symbol} symbol={row.symbol} />
+      <LastClose key={row.symbol} symbol={row.symbol} label={tickers === row.symbol ? 'Price' : `${row.symbol} price`} />
       <Revenue row={row} />
       <FiguresCard title="What it keeps of each dollar">
         <div className="mt-[12px] grid gap-[12px]">
@@ -116,8 +122,8 @@ export function CompanyFiguresView({ row, tickers, industry, zone, onBack, onExp
           <MarginBar name="Operating margin" value={figures.operatingMargin} />
         </div>
         <div className="mt-[16px] grid gap-[8px]">
-          <StatTiles tiles={[{ label: 'Net income', figure: usd(figures.netIncome) }, { label: 'Free cash flow', figure: usd(figures.freeCashFlow) }]} />
-          <StatTiles tiles={[{ label: 'Cash', figure: usd(figures.cash) }, { label: 'Long-term debt', figure: usd(figures.longTermDebt) }]} />
+          <StatTiles tiles={[amount('Net income', figures.netIncome), amount('Free cash flow', figures.freeCashFlow)]} />
+          <StatTiles tiles={[amount('Cash', figures.cash), amount('Long-term debt', figures.longTermDebt)]} />
         </div>
         <ul className="mt-[4px]">
           <PlainRow tall chevron name="Quality" second="How it is worked out" value={score === null ? 'No score' : qualityWords(score)} onClick={onExplain} />
