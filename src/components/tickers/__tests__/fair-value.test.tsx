@@ -65,6 +65,12 @@ describe('the scale', () => {
     expect([at(100), at(180), at(260)]).toEqual([0, 0.5, 1]);
   });
 
+  it('keeps two distinct end marks when nine-character labels exceed the track budget', () => {
+    const { marks, at } = scaleOf([range(140.1, 140.3)], 140);
+    expect(marks).toEqual([140, 140.3]);
+    expect(marks.map(at)).toEqual([0, 1]);
+  });
+
   it.each([[[41.2, 44.9], 40], [[0.8, 2.1], 1.2], [[410, 2380], 905], [[100, 100], 100], [[3.99, 4.01], 4]] as const)('holds every price between its ends: %j beside %d', ([low, high], price) => {
     const { marks, at } = scaleOf([range(low, high)], price);
     for (const value of [low, high, price, ...marks]) {
@@ -143,6 +149,21 @@ describe('the card', () => {
     expect(words(detail.querySelector('[data-range-key]')!)).toContain('24 Dec, US$40.00');
     expect(words(detail.querySelector('[data-band-figure]')!)).toBe('US$40.10 to US$40.30');
     expect(screen.getByRole('img', { name: 'Sales, below US$40.10 to US$40.30. Close on 24 Dec US$40.00.' })).toBeTruthy();
+  });
+
+  it.each([[40.004, 'US$40.004'], [40.00004, '>US$40.00']] as const)('distinguishes a price from the nearby edge at %d', (low, edge) => {
+    const view = changed({
+      ...shown(EXAMPLE_STORED).value, price: 40,
+      similar: { ...all('not_in_filing'), sales: { state: 'range', low, high: 40.3, place: 'below' } },
+      count: { below: 1, inside: 0, above: 0 },
+    }, EXAMPLE_STORED);
+    const page = card(view);
+    expect(words(page)).toContain('US$40.00, is below the one range.');
+    expect(screen.getByRole('img').getAttribute('aria-label')).toContain(`on sales, ${edge} to US$40.30`);
+    cleanup();
+    const detail = workings(view);
+    expect(words(detail.querySelector('[data-band-figure]')!)).toBe(`${edge} to US$40.30`);
+    expect(screen.getByRole('img', { name: `Sales, below ${edge} to US$40.30. Close on 23 Dec US$40.00.` })).toBeTruthy();
   });
 
   it('draws a group with no range as one row, and says the figures are not kept, not that the company lacks them', () => {

@@ -20,17 +20,33 @@ export const isShown = (view: FairValueView): view is ShownView => view.value.st
 /** Whole US dollars unless a share is under US$20 or rounding would hide a comparison. */
 export const sharePrice = (value: number, today: number, cents = false): string => (today < 20 || cents ? moneyNamed(value, 'USD') : wholeMoneyNamed(value, 'USD'));
 
+/** Keep extra digits only when rounding would make distinct prices look equal. */
+export function priceFormatter(lines: Line[], price: number): (amount: number) => string {
+  const pairs: [number, number][] = [];
+  for (const line of lines) {
+    if (line.state === 'range') pairs.push([price, line.low], [price, line.high], [line.low, line.high]);
+  }
+  const cents = price < 20 || pairs.some(([a, b]) => a !== b && Math.round(a) === Math.round(b));
+  if (cents && pairs.some(([a, b]) => a !== b && moneyNamed(a, 'USD') === moneyNamed(b, 'USD'))) {
+    const fine = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: 4 });
+    const quote = fine.format(price);
+    return (amount) => {
+      const label = fine.format(amount);
+      // Do not print spurious digits for floating-point differences smaller than four places.
+      if (amount !== price && label === quote) return `${amount > price ? '>' : '<'}US${quote}`;
+      return `US${label}`;
+    };
+  }
+  return (amount) => sharePrice(amount, price, cents);
+}
+
 /** The same date and precision on the card, the chart, the workings and their spoken labels. */
 export function priceLabels({ value, today, closed }: ShownView) {
   const price = value.price!;
   const date = value.priceDate;
   const day = date === today ? 'Today' : date ? noYear(date) : 'Price';
   const subject = date === today ? "Today's price" : date ? `${closed ? 'Close' : 'Price'} on ${day}` : 'Price';
-  const roundedTogether = (a: number, b: number) => a !== b && Math.round(a) === Math.round(b);
-  const cents = [...Object.values(value.ownPast), ...Object.values(value.similar), value.cashFlow].some(
-    (line) => line.state === 'range' && (roundedTogether(line.low, line.high) || roundedTogether(price, line.low) || roundedTogether(price, line.high)),
-  );
-  const format = (amount: number) => sharePrice(amount, price, cents);
+  const format = priceFormatter([...Object.values(value.ownPast), ...Object.values(value.similar), value.cashFlow], price);
   const range = (line: Line) => line.state === 'range' ? `${format(line.low)} to ${format(line.high)}` : 'No range';
   return { day, subject, format, range, quote: format(price) };
 }

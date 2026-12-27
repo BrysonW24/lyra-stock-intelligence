@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import type { Line } from '@/lib/fair-value/estimate';
-import { groupsOf, hasRange, pictureLabel, priceLabels, sharePrice, type RangeRow, type ShownView } from './fair-value-words';
+import { groupsOf, hasRange, pictureLabel, priceFormatter, priceLabels, type RangeRow, type ShownView } from './fair-value-words';
 
 const percent = (share: number) => `${Number((Math.min(1, Math.max(0, share)) * 100).toFixed(1))}%`;
 /** Keep a real gutter before the 134px origin. The two-pixel line can straddle that edge. */
@@ -37,7 +37,7 @@ function fitting(prices: number[], at: (value: number) => number, format: (price
  * One price scale for every range and the latest price: it starts at a round price at or under the lowest, and ends at the
  * highest. `marks` are the round prices printed along its foot, two or three of them, as one alone is no scale.
  */
-export function scaleOf(lines: Line[], price: number, format = (mark: number) => sharePrice(mark, price)): { marks: number[]; at: (value: number) => number } {
+export function scaleOf(lines: Line[], price: number, format = priceFormatter(lines, price)): { marks: number[]; at: (value: number) => number } {
   const ends = lines.flatMap((line) => (line.state === 'range' ? [line.low, line.high] : []));
   const low = Math.min(price, ...ends);
   const high = Math.max(price, ...ends);
@@ -53,7 +53,13 @@ export function scaleOf(lines: Line[], price: number, format = (mark: number) =>
     const round = Array.from({ length: Math.floor((high - from) / step + 1e-9) + 1 }, (_, count) => Number((from + count * step).toPrecision(12)));
     return { marks: fitting(round, at, format), at };
   });
-  return scales.find(({ marks }) => marks.length > 1) ?? scales[0]!;
+  const fit = scales.find(({ marks }) => marks.length > 1);
+  if (fit) return fit;
+  // For a tight spread use both ends. The first label can extend into the empty
+  // space under the names, and over() leaves a full digit between the two.
+  const first = scales[0]!;
+  const from = first.marks[0] ?? low;
+  return format(from) === format(high) ? first : { marks: [from, high], at: first.at };
 }
 
 /**

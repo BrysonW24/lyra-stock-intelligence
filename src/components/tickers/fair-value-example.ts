@@ -88,14 +88,14 @@ export const EXAMPLE_STORED: FairValueView = {
 };
 
 const under = (low: number, high: number): Line => ({ state: 'range', low, high, place: 'below' });
-/** The same again beside 24 companies at US$100, the lowest thing on its scale: today's line then stands right beside the names. */
+/** The price sits right beside the 24-company label. Its tight ranges also need two long prices along the foot. */
 export const EXAMPLE_MANY: FairValueView = {
   ...EXAMPLE_STORED,
   value: {
     ...EXAMPLE_STORED.value,
-    price: 100,
+    price: 140,
     peers: { ...EXAMPLE_STORED.value.peers, found: 24 },
-    similar: { sales: under(140, 230), profit: under(155, 240), freeCash: under(145, 235) },
+    similar: { sales: under(140.1, 140.3), profit: under(140.15, 140.25), freeCash: under(140.11, 140.29) },
     count: { below: 3, inside: 0, above: 0 },
   } as FairValueView['value'],
 };

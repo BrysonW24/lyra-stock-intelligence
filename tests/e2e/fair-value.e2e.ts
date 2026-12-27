@@ -9,7 +9,9 @@ for (const width of [320, 375, 1280]) {
     const pictures = page.getByTestId('fair-value-ranges');
     await expect(pictures.first()).toBeVisible();
     await expect(pictures).toHaveCount(4);
-    await expect(pictures.filter({ hasText: '24 similar companies' })).toHaveCount(1);
+    const narrow = pictures.filter({ hasText: '24 similar companies' });
+    await expect(narrow).toHaveCount(1);
+    await expect(narrow.locator('[data-foot-price]')).toHaveText(['US$140.00', 'US$140.30']);
     // While it loads, the card holds the room its picture takes from what Lyra keeps today, so the page does not jump.
     const held = page.getByRole('status').filter({ hasText: 'Working out the ranges' }).locator('xpath=..').locator('[data-skeleton]').nth(1);
     const stored = pictures.filter({ hasText: '23 Dec US$183' }).filter({ hasText: '8 similar companies' }).last();
