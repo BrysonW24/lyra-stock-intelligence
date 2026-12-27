@@ -137,7 +137,7 @@ describe('the trades', () => {
     // One read of public closes for the names on screen, by ticker alone.
     expect(closesRead).toHaveBeenCalledWith('EXA', '1y');
     // The figures name their source and when it was scanned, and the link opens this page's own section.
-    expect(shownText(source().parentElement!)).toBe('Insider trades: SEC Form 4, by the day filed, scanned 12:00pm, 16 Dec · Prices: Yahoo Finance · Research, not advice · How it works');
+    expect(shownText(source().parentElement!)).toBe('Insider trades: SEC Form 4, by the day filed, scanned 12pm, 16 Dec · Prices: Yahoo Finance · Research, not advice · How it works');
     expect(source().getAttribute('href')).toBe('/account/how-it-works#insider-trades');
     expect(document.body.textContent).not.toMatch(/Example data/);
   });
@@ -207,7 +207,7 @@ describe('a trade opened', () => {
     expect(fact('Last 30 days')).toContain('2 buys filed, no sales');
     const link = screen.getByRole('link', { name: /Open the Form 4/ });
     expect([link.getAttribute('href'), link.getAttribute('target')]).toEqual([doc.url.replace('222', '1'), '_blank']);
-    expect(shownText(source().parentElement!)).toBe('Insider trades: SEC Form 4, read 12:00pm, 16 Dec · Prices: Yahoo Finance · Research, not advice · How it works');
+    expect(shownText(source().parentElement!)).toBe('Insider trades: SEC Form 4, read 12pm, 16 Dec · Prices: Yahoo Finance · Research, not advice · How it works');
   });
 
   it('puts a weekend\'s filing on the next close under its own day, and says when one is newer than the last close', async () => {
