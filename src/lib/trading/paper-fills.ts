@@ -17,7 +17,7 @@ import { markPrice, oldPriceDay, orderPriceFrom, type OrderPriceFrom } from '@/l
 import { priceDayOf } from '@/lib/price-as-of';
 import { changeText, isKnown, NO_SCORE_YET } from '@/lib/score-words';
 import type { SignalRow } from '@/types/scanner';
-import { recordPaperFill, closePaperPosition } from './paper-account-store';
+import { recordPaperFill, closePaperPosition, type PaperAccountSummary } from './paper-account-store';
 import { recordFlag } from './notifications-store';
 import { persistFillIfAuthed, persistCloseIfAuthed, getPaperAccountSummaryAuthAware, type FillRefused, type SaveOutcome } from './paper-account-repo';
 import { costIn, currencyCostOn, isOverCash, practiceRoom, type BeforeCurrencyCost, type PracticeRoom } from './paper-money';

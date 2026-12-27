@@ -68,7 +68,7 @@ async function check(symbol: string, now: Date): Promise<Checked | PaperTryNoOff
   const stopped = whyNoBuy(summary, name);
   if (stopped) return { ok: false, ...stopped };
   // One share is held or shorted, never both: each would hide what the other made.
-  if (summary.positions.some((position) => position.symbol === name)) return { ok: false, reason: `Your practice account holds ${name} shares.`, lines: ['Sell those before you short it.'], wait: true };
+  if (summary.positions.some((position) => position.symbol === name)) return { ok: false, reason: `Your practice account holds ${name} shares.`, lines: ['Close those before you short it.'], wait: true };
   if (price < LEAST_SHORT_PRICE) return { ok: false, reason: `${name} is under ${currency === 'AUD' ? 'A' : 'US'}$${LEAST_SHORT_PRICE} a share.`, lines: ['Lyra has no pretend shorts of a share that low.'], wait: true };
   const room = await practiceRoom(summary, name);
   if (!room) return { ok: false, reason: NO_RATE };

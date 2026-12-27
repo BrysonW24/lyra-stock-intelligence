@@ -159,6 +159,13 @@ describe('a sheet that cannot buy always has something useful to press', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
+  it('says to start again first when a loss went past everything they had, and goes to where that is done', async () => {
+    const sheet = await open({ ok: false, reason: 'No new practice trades', lines: ['You lost more than you had.', 'Start again first.'], wait: true, belowNought: true });
+    for (const line of ['No new practice trades', 'You lost more than you had.', 'Start again first.']) expect(sheet.getByRole('status').textContent!.replace(/\s+/g, ' ')).toContain(line);
+    expect(sheet.getByRole('link', { name: 'See your practice account' }).getAttribute('href')).toBe('/paper-bot');
+    expect(sheet.queryByRole('button', { name: 'Try again' })).toBeNull();
+  });
+
   it('keeps Try again when it can', async () => {
     const sheet = await open({ ok: false, reason: 'Lyra has no price for NWR right now.' });
     expect(sheet.getByRole('button', { name: 'Try again' })).toBeTruthy();
