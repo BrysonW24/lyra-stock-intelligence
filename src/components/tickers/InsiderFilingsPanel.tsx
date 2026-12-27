@@ -1,4 +1,5 @@
 import { LocalTime } from '@/components/LocalTime';
+import { Sentences } from '@/components/Sentences';
 import { SourceLink } from '@/components/SourceLink';
 import type { InsiderFilingsRead } from '@/lib/emerging-winner/insider-filings';
 
@@ -22,9 +23,9 @@ export function InsiderFilingsPanel({ read }: { read: InsiderFilingsRead }) {
       ) : read.status === 'unclear' ? (
         <p className="mt-2 text-xs text-ink-3">The SEC&apos;s records do not point to one company for this ticker, so Lyra shows no insider trades for it.</p>
       ) : read.status === 'not-saved' ? (
-        <p className="mt-2 text-xs text-ink-3">Lyra has not saved this company&apos;s insider trades yet, so none are shown. It saves them from the SEC the morning after each US trading day.</p>
+        <p className="mt-2 text-xs text-ink-3"><Sentences plain headline="Lyra has not saved this company's insider trades yet, so none are shown." lines={['It saves them from the SEC the morning after each US trading day.']} /></p>
       ) : read.status === 'unavailable' ? (
-        <p className="mt-2 text-xs text-ink-3">{read.saved ? "Lyra's saved insider trades did not load, so none are shown. Try again in a minute." : 'SEC EDGAR could not be read just now, so no Form 4 trades are shown. Nothing is filled in.'}</p>
+        <p className="mt-2 text-xs text-ink-3">{read.saved ? <Sentences plain headline="Lyra's saved insider trades did not load, so none are shown." lines={['Try again in a minute.']} /> : 'SEC EDGAR could not be read just now, so no Form 4 trades are shown. Nothing is filled in.'}</p>
       ) : (
         <>
           <p className="mt-1 text-xs text-ink-3">
