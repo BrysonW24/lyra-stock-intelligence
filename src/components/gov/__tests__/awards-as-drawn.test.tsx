@@ -14,7 +14,7 @@ import type { GovAward } from '@/lib/gov-awards';
 const NOW = new Date('2026-12-24T06:34:00Z');
 const award = (id: string, symbol: string, amountUsd: number, date: string, extra: Partial<GovAward> = {}): GovAward => ({
   id: `usa-${id}`, region: 'US', kind: 'contract', agency: 'Department of Defense', recipient: `${symbol} INC`, tickers: [symbol], theme: 'defence-drones',
-  amount: usd(amountUsd).replace('US', ''), amountUsd, date, summary: `Work ${id}. More of it.`, why: '',
+  amount: usd(amountUsd).replace('US', ''), amountUsd, date, summary: `Power works ${id}. More of it.`, why: '',
   source: { name: 'USAspending', domain: 'usaspending.gov', url: `https://www.usaspending.gov/award/${id}` }, ...extra,
 });
 const AWARDS = [
@@ -118,7 +118,7 @@ describe('who is winning them', () => {
     expect(card.querySelector('a[href="/tickers/AMSC"]')!.textContent).toContain('Open the stock');
     expect([...document.querySelectorAll<HTMLElement>('[data-award]')].map((row) => row.dataset.award)).toEqual(['usa-a', 'usa-b']);
     fireEvent.click(document.querySelector<HTMLElement>('[data-award="usa-b"]')!);
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Work b');
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Power works b');
     fireEvent.click(screen.getByRole('button', { name: 'Back' }));
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('American Superconductor');
     expect((document.activeElement as HTMLElement).dataset.award).toBe('usa-b');
@@ -179,7 +179,7 @@ describe('a contract opened', () => {
   it('sets its amount against a year of the company\'s sales, and says whose figure that is and which year', () => {
     show({ sales: { AMSC: { usd: 223_000_000, yearTo: '2026-03-31' } } });
     openLargest();
-    const view = screen.getByRole('group', { name: 'Work a' });
+    const view = screen.getByRole('group', { name: 'Power works a' });
     expect(view.textContent).toContain('Against a year of its sales');
     expect(view.textContent).toContain('2% of US$223M');
     expect(view.querySelector<HTMLElement>('[data-range-fill]')!.style.width).toMatch(/^2\.\d%$|^2%$/);
