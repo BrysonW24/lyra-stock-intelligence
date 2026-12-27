@@ -52,7 +52,11 @@ describe('the portfolio first view', () => {
     rerender(<PortfolioView data={{ ...data, signals: signals.map((row) => ({ ...row, sample: true })) }} firstView />);
     expect(total.textContent).not.toMatch(/today|last session/i);
     expect(total.textContent).toContain('Latest move not known.');
-    expect(container.querySelector('[data-view="list"]')?.textContent).not.toMatch(/today|last session/);
+    // The check-in's own question asks about today. No move may.
+    const rows = container.querySelector('[data-view="list"]')!.cloneNode(true) as HTMLElement;
+    rows.querySelectorAll('[data-check-in-row]').forEach((row) => row.remove());
+    expect(rows.textContent).toContain('NVDA');
+    expect(rows.textContent).not.toMatch(/today|last session/);
   });
 
   it('sorts raw gain percentages, leaves unknown cost last and describes each heading', () => {

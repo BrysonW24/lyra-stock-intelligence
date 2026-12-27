@@ -121,7 +121,9 @@ function AskCard({ symbol, first, nowhere, onGive, onCancel }: {
       {nowhere ? <Notice headline="Check-ins cannot be saved yet" lines={['You can still see the evidence.']} /> : null}
       <form noValidate onSubmit={give} className={`${CARD} pb-[16px]`} aria-label={`How confident are you in ${symbol} today?`}>
         <h2 className={TITLE}>How confident are you in {symbol} today?</h2>
-        <p className="mt-[4px] text-sub text-ink-2">{nowhere || wrong === 'save' ? 'Ten seconds.' : 'Saved for today only. Ten seconds.'}</p>
+        <p className="mt-[4px] text-sub text-ink-2">
+          <Sentences plain headline={nowhere || wrong === 'save' ? 'Ten seconds.' : 'Saved for today only.'} lines={nowhere || wrong === 'save' ? [] : ['Ten seconds.']} />
+        </p>
         <div className="mt-[12px]">
           <SpanSwitch<string>
             label="How confident, from 1, very low, to 5, very high"
@@ -168,7 +170,7 @@ function Side({ label, side }: { label: string; side: EvidenceSide }) {
   return (
     <div className="pt-[12px]">
       <h3 className={kitLabelClass}>{label}</h3>
-      {side.note ? <p className="mt-[4px] text-sub text-ink-2">{side.note}</p> : null}
+      {side.note ? <p className="mt-[4px] text-sub text-ink-2"><Sentences plain headline={side.note} /></p> : null}
       {side.facts.length ? <ul aria-label={label}>{side.facts.map((fact) => <FactRow key={fact.id} {...fact} />)}</ul> : null}
     </div>
   );
@@ -185,8 +187,7 @@ function EvidenceCard({ symbol, reason, read }: { symbol: string; reason: string
       <Side label={`For ${symbol}`} side={evidence.for} />
       <Side label={`Against ${symbol}`} side={evidence.against} />
       <p className="mt-[8px] text-small leading-[1.4] text-ink-3">
-        {notCheckedWords(read)}
-        <span className="block">Company figures are for the whole company. Looked up {clockIn(new Date(read.at))}.</span>
+        <Sentences plain headline={notCheckedWords(read)} lines={['Company figures are for the whole company.', `Looked up ${clockIn(new Date(read.at))}.`]} />
       </p>
     </section>
   );
@@ -276,8 +277,7 @@ function PastCard({ symbol, mine, today }: { symbol: string; mine: CheckIn[]; to
       </ul>
       {view.rows.length > ROWS && !all ? <TextAction label={`Show all ${view.rows.length}`} onClick={() => setAll(true)} /> : null}
       <p className="mt-[8px] text-small leading-[1.4] text-ink-3">
-        Past results do not predict the next one.
-        <span className="block">The {AFTER_DAYS} days are trading days.{source ? ` ${source}.` : ''}</span>
+        <Sentences plain headline="Past results do not predict the next one." lines={[`The ${AFTER_DAYS} days are trading days.`, ...(source ? [`${source}.`] : [])]} />
       </p>
     </section>
   );

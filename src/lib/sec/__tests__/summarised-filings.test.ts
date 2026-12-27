@@ -13,7 +13,10 @@ import { readSummarisedAccessions } from '@/lib/sec/filing-summaries';
 const accession = (n: number) => `0000006951-26-${String(n).padStart(6, '0')}`;
 const month = Array.from({ length: 230 }, (_, i) => accession(i));
 
-beforeEach(() => asked.mockReset());
+// In braces: a mock handed back from here is called again as the test's own clean-up.
+beforeEach(() => {
+  asked.mockReset();
+});
 
 it('asks about every filing once, at most a hundred at a time, and joins the answers', async () => {
   asked.mockImplementation(async (group: string[]) => ({ data: [{ accession: group[0] }], error: null }));

@@ -11,7 +11,7 @@ afterEach(cleanup);
 describe('the privacy page', () => {
   it('lists the notes a person can write about holdings and trades', () => {
     render(<PrivacyPage />);
-    expect(screen.getByText(/your plan for a holding \(reason, price level, review date\) and your reason for a trade/)).toBeTruthy();
+    expect(screen.getByText(/your plan for a holding \(reason, price level, review date\), your reason for a trade, and your check-ins on a holding \(how confident you said you were from 1 to 5, the day, and why\)/)).toBeTruthy();
   });
 });
 

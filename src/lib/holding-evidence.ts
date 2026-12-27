@@ -96,7 +96,7 @@ function side(which: EvidenceFact['side'], facts: readonly EvidenceFact[], subje
   if (on.length) return { facts: on.slice(0, A_SIDE), note: null };
   // The other side is never left blank without a word: what else points that way is shown, and said to be something else.
   return all.length
-    ? { facts: all.slice(0, A_SIDE - 1), note: `Nothing ${subjects.every((subject) => subject === 'contracts') ? 'in' : 'on'} ${named(subjects)}. On other things:` }
+    ? { facts: all.slice(0, A_SIDE - 1), note: [`Nothing ${subjects.every((subject) => subject === 'contracts') ? 'in' : 'on'} ${named(subjects)}.`, 'On other things:'].join(' ') }
     : { facts: [], note: 'None in what Lyra reads.' };
 }
 
@@ -113,8 +113,8 @@ export function evidenceOn(reason: string, { facts, subjects }: Pick<EvidenceRea
   const missed = asked.filter((subject) => !subjects.includes(subject));
   const about = on.length
     ? said([`Looked up: ${named(on)}`, ...(missed.length ? [`Could not look up: ${named(missed)}`] : []), ...(on.includes('contracts') ? [DEFENCE_LATE] : [])])
-    : missed.length ? `Lyra could not look up ${named(missed)}. This is what it does have.`
-    : reason.trim() ? 'Lyra has no figures on that reason. This is what it does have.' : 'You gave no reason, so this is all Lyra has.';
+    : missed.length ? said([`Lyra could not look up ${named(missed)}`, 'This is what it does have'])
+    : reason.trim() ? said(['Lyra has no figures on that reason', 'This is what it does have']) : 'You gave no reason, so this is all Lyra has.';
   return { about, onReason: on.length > 0, for: side('for', facts, on), against: side('against', facts, on) };
 }
 
