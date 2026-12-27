@@ -1,7 +1,0 @@
-{
-  "title": "Clearer short names on Home's Markets tiles",
-  "highlights": [
-    "When the index on a tile has a long name, the tile now uses a plainer short one: Singapore (was Straits), US chips (was SOX) or Euro Stoxx (was Stoxx 50)."
-  ],
-  "bump": "patch"
-}

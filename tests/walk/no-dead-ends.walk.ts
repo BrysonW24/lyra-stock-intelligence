@@ -49,7 +49,7 @@ for (const as of Object.keys(READERS) as (keyof typeof READERS)[]) {
       await ready(page, as, writes);
       const { viewport, userAgent, isMobile, hasTouch, deviceScaleFactor, timezoneId, locale } = info.project.use;
       const walk: Walk = {
-        as, width: info.project.name, origin: baseURL!, routes: ROUTES, problems, writes, browser,
+        as, width: info.project.name, origin: baseURL!, routes: ROUTES, problems, writes, browser, finger: hasTouch,
         freshPage: async () => {
           const context = await browser.newContext({ baseURL, viewport, userAgent, isMobile, hasTouch, deviceScaleFactor, timezoneId, locale, serviceWorkers: 'block' });
           const fresh = await context.newPage();
