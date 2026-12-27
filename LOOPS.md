@@ -30,7 +30,7 @@ Companions: [`ARCHITECTURE.md`](./ARCHITECTURE.md) (structure - what exists),
 | 4 | Notification delivery | every event + nightly sweep | `notification_deliveries`, `notification_engagements` | sweep, relevance tuning | `/notification-health` chain |
 | 4b | Messaging loop report | every send, rating, stop, pause and trade logged within a day; Friday evening's circle read call | Redis `lyra:msg:<day>` (counts by type and channel only, 120 days) | the circle's owners on Friday evening, only when `LOOP_REPORT_ENABLED=1` (`loop-report.ts` names the type doing worst); a person changes that message | `src/lib/messaging/__tests__` |
 | 5 | Scout (notice-create-learn) | nightly 22:05 UTC | `scout_items`, `scout_runs`, ideas, source scores, stoplist | Scout-tab proposals, next night's clustering | zero-writes guards, saturation flags |
-| 5b | Daily news (ahead of the 8am, 12pm and 6pm reads) | `daily-news.yml` at 19:40, 23:40 and 05:40 UTC, every day | `news_items`, `ticker_news_map`, `hype_scores`, `scout_items` (items only: no ledger row or idea cards), `scout_theme_days` (which feeds answered) | the Telegram reads and the news surfaces; the nightly scout's drumbeat window | a failed run pages ops; the nightly's `check:data-economics` watches the two tables |
+| 5b | Daily news (ahead of the 8am, 12pm and 6pm reads) | `daily-news.yml` at 19:40, 23:40 and 05:40 UTC, every day | `news_items`, `ticker_news_map`, `hype_scores`, `scout_items` (items only: no ledger row or idea cards), `scout_theme_days` (which feeds answered), `company_story_days` (stories by company by day, only while the variable ENABLE_COMPANY_STORY_DAYS is 'true') | the Telegram reads and the news surfaces; the nightly scout's drumbeat window | a failed run pages ops; the nightly's `check:data-economics` watches the two tables |
 | 6 | Macro + calendar | hourly snap + seasonal crons | `market_context_snapshots`, calendar events | dashboard strips, loop 3 baselines | RBA no-number degradation |
 | 7 | Horizon-2 workers | nightly 22:05 UTC | events, IPOs, fundamentals, news, hype | calendar, radar, detail pages | worker-failures reporter |
 | 8 | AI copilot | user chat | `chat_turns`, `ai_runs`, the pool's daily tally (Redis) | twin memory, gap-miner, `/ai-ops` (last 30 days of `ai_runs`, last 7 of the tally), the ops chat | budgets, injection fence, `model-door.test.ts`, eval sets, `/ai-quality` |
@@ -1196,7 +1196,7 @@ means no code reads it back. A pull request opened before this check is covered 
 | --- | --- | --- |
 | `portfolio_positions` | 1, 3e | reader state the scanner and guide read |
 | `portfolio_signal_overlay` | 1 |  |
-| `preference_profiles` | none | reader state: setup and the schedule screen write it, the app reads it; nothing sends on it yet |
+| `preference_profiles` | none | reader state: setup, the schedule screen and Your read write it, the app reads it; the account reads and the reader's guide go by its schedule, and the goal message by its switch. No read is built from the `readTune` in it (`READ_TUNE_SENDS`) |
 | `stock_alerts` | 1, 4 | cooldown dedupe reads it back |
 | `stock_candles` | 1 |  |
 | `stock_indicators` | 1 | written, never read |
@@ -1264,6 +1264,7 @@ means no code reads it back. A pull request opened before this check is covered 
 | `fundamental_snapshots` | 7 |  |
 | `hype_scores` | 7 | One row a scanned company: stories naming it in the 7 days read, 0 when it was read and none did. A stock page dates its "no story" line by it. |
 | `ipos` | 7 |  |
+| `company_story_days` | 7, 5b | how many stories named each US company on each day, and from how many outlets, counted after each news read while the variable ENABLE_COMPANY_STORY_DAYS is 'true', and kept when the stories go at 10 days; open half: a stock's news page reads it back once that page is built and switched on (migration 162, hand-applied) |
 | `news_items` | 7 |  |
 | `ticker_news_map` | 7 | Every scanned company a stored story names (`company_names.py`). The Telegram reads take only stories naming the 15 in `contracts/message-news-names.json`. |
 | `news_tag_snapshot` | 7 | Singleton latest 120 articles and ticker tags, published atomically by the opt-in intelligence worker. |

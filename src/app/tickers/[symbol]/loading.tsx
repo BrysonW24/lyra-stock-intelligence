@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { BrandLogo } from '@/components/BrandLogo';
 import { DemoConversionCta } from '@/components/DemoConversionCta';
 import { LoadingWatchdog } from '@/components/LoadingWatchdog';
+import { BAR_ROW } from '@/components/bar-row';
 import { SKELETON } from '@/components/phone/Figure';
 import { lookingAroundNow } from '@/lib/looking-around-server';
 import { parseShortNav, parseViewMode, SHORT_NAV_COOKIE, VIEW_MODE_COOKIE } from '@/lib/view-mode';
@@ -42,7 +43,7 @@ export default async function TickerLoading() {
   return (
     <div data-testid="ticker-loading" className={`min-h-screen bg-ground text-ink ${rail ? 'xl:pl-[72px]' : ''}`}>
       <div className="glass-chrome sticky top-0 z-20 border-b border-line" style={{ paddingTop: 'env(safe-area-inset-top)' }}>
-        <div className={`flex h-[64px] items-center gap-[12px] px-[16px] sm:h-14 sm:px-3 md:px-5 ${rail ? '' : 'lg:h-[64px] lg:px-[16px]'}`}>
+        <div className={BAR_ROW}>
           <BrandLogo size={32} />
           <Bar className="h-11 flex-1 rounded-control" />
         </div>

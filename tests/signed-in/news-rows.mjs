@@ -15,6 +15,28 @@ export const NEWS_NAME = 'NVDA';
 const WEEKS = [9, 3, 2, 4, 3, 3, 1, 5, 3, 2, 4, 3, 3];
 const LISTS = 'c1-sample';
 
+/** The company whose news page the pictures draw (/tickers/AMD/news), with a rise, a fall and a smaller second rise. */
+export const PRESS_NAME = 'AMD';
+/** Stories a day, seven days back first. The last is the day of the read. */
+const PRESS_DAYS = [2, 3, 26, 14, 6, 4, 12, 3];
+const OUTLETS = ['Sample Wire', 'Sample Ledger', 'Sample Lantern', 'Sample Harbour News', 'Sample Report', 'Sample Devices Weekly', 'Sample Morning'];
+
+/** Made-up stories about one company, tagged and stored as the news worker keeps them. */
+function pressRows(now) {
+  const read = now - 2 * 3_600_000;
+  const news_items = PRESS_DAYS.flatMap((count, place) => Array.from({ length: count }, (_, n) => {
+    const at = new Date(read - (PRESS_DAYS.length - 1 - place) * DAY - n * 60_000).toISOString();
+    const source = OUTLETS[(n * 3 + place) % Math.min(OUTLETS.length, 2 + place)];
+    const headline = `Sample story ${place + 1}.${n + 1}: a made-up headline about the company`;
+    return { id: `sample-press-${place}-${n}`, title: headline, headline, summary: '', source, source_domain: 'example.org', category: 'Macro', sentiment: 'neutral', relevance: 'medium', url: `https://example.org/sample-press-${place}-${n}`, published_at: at, updated_at: at };
+  }));
+  return {
+    news_items,
+    ticker_news_map: news_items.map(({ id, headline, source, published_at }) => ({ id: `tag-${id}`, ticker: PRESS_NAME, headline, source, published_at })),
+    hype_scores: [{ ticker: PRESS_NAME, hype_score: null, recent_count: news_items.length, positive_pct: null, trend: null, computed_at: new Date(read).toISOString() }],
+  };
+}
+
 export function newsRows(now) {
   const day = (ago) => new Date(now - ago * DAY).toISOString().slice(0, 10);
   const scout_company_days = WEEKS.flatMap((stories, week) =>
@@ -28,6 +50,7 @@ export function newsRows(now) {
     symbols: [], matched_themes: [], unmapped: false, created_at: `${day(1)}T10:00:00+00:00`,
   }));
   return {
+    ...pressRows(now),
     scout_company_days,
     scout_items: stories,
     scout_story_companies: stories.map((story) => ({ story_id: story.id, symbols: [NEWS_NAME], lists: LISTS })),

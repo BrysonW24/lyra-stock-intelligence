@@ -811,10 +811,15 @@ export function Trail({ steps, onClose }: { steps: TrailStep[]; onClose?: () => 
  * It is drawn where it is opened from, so it sets its own left alignment: a button inside a centred empty
  * state would otherwise centre everything in the sheet. A line that should be centred says so itself.
  */
-export function Sheet({ open, title, onClose, children, wide }: {
+export function Sheet({ open, title, onClose, onBack, children, wide }: {
   open: boolean;
   title: string;
   onClose: () => void;
+  /**
+   * For a sheet one step inside another (Alerts, inside a phone's menu): a back arrow before the title, which takes the
+   * focus on the way in. Close still closes the whole sheet. The caller puts the focus back on the row that opened it.
+   */
+  onBack?: () => void;
   children: ReactNode;
   /**
    * 'side': from 768px up, a 420px panel down the right edge with the page left in view beside it, for
@@ -828,7 +833,12 @@ export function Sheet({ open, title, onClose, children, wide }: {
 }) {
   const id = useId();
   const container = useRef<HTMLDivElement>(null);
+  const back = useRef<HTMLButtonElement>(null);
+  const inside = Boolean(onBack);
   useModalDialog({ open, container, onEscape: onClose });
+  useEffect(() => {
+    if (open && inside) back.current?.focus();
+  }, [open, inside]);
   if (!open) return null;
   const side = wide === 'side';
   return (
@@ -849,9 +859,18 @@ export function Sheet({ open, title, onClose, children, wide }: {
       >
         <span aria-hidden className={side ? 'mx-auto -mt-1 mb-2 block h-1 w-9 rounded-full bg-line-strong md:hidden' : 'mx-auto -mt-1 mb-2 block h-1 w-9 rounded-full bg-line-strong sm:hidden'} />
         <div className="mb-3 flex items-center justify-between gap-3">
-          <h2 id={id} className="text-title font-bold tracking-[-0.01em] text-ink">
-            {title}
-          </h2>
+          {onBack ? (
+            <div className="flex min-w-0 items-center">
+              <button ref={back} type="button" aria-label="Back" onClick={onBack} className={BACK}>
+                <ChevronLeft aria-hidden size={ICON.body} strokeWidth={ICON.stroke} />
+              </button>
+              <h2 id={id} className="text-title font-bold tracking-[-0.01em] text-ink">{title}</h2>
+            </div>
+          ) : (
+            <h2 id={id} className="text-title font-bold tracking-[-0.01em] text-ink">
+              {title}
+            </h2>
+          )}
           <button type="button" aria-label="Close" onClick={onClose} className="-mr-2 grid h-11 w-11 shrink-0 place-items-center rounded-full text-ink-2">
             <X aria-hidden size={ICON.body} strokeWidth={ICON.stroke} />
           </button>
@@ -1132,20 +1151,22 @@ export function LessonAnswers<T extends string>({
  * How far something has run, as learn-model-lab-v3.html draws it: a 4px strip a step, blue when it is done, with
  * "2 of 6 steps" beside it. `stopped` is a run that failed on the next step: that step is red and the words say
  * "Stopped at 3 of 6" (learn-model-lab-failed-run-v3.html), so it never rests on the colour. For a run, not for the
- * reader's own place in setup, which is `StepHeader`.
+ * reader's own place in setup, which is `StepHeader`. `says` takes the place of both the printed and the spoken words
+ * where the strip shows a place and not a run: "Step 2 of 5" (explore-small-caps-v3.html).
  */
-export function StepStrip({ done, of, stopped = false, label }: {
+export function StepStrip({ done, of, stopped = false, label, says }: {
   /** Steps finished. */
   done: number;
   of: number;
   stopped?: boolean;
   /** Names the strip for a screen reader ("Steps done"). */
   label: string;
+  says?: string;
 }) {
   const total = Math.max(1, Math.round(of));
   const finished = Math.min(Math.max(Math.round(done), 0), total);
   const failed = stopped && finished < total ? finished : null;
-  const words = failed === null ? `${finished} of ${total} steps` : `Stopped at ${failed + 1} of ${total}`;
+  const words = says ?? (failed === null ? `${finished} of ${total} steps` : `Stopped at ${failed + 1} of ${total}`);
   return (
     <div className="flex items-center gap-[8px]">
       <span role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={total} aria-valuenow={finished} aria-valuetext={words} className="flex min-w-0 flex-1 gap-[8px]">

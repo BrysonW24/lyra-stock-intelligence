@@ -48,7 +48,7 @@ describe('/plan', () => {
     book.data = withSignals([sample]);
     const { container } = render(await PlanPage({}));
     expect(container.querySelector('[data-plan-empty]')?.textContent).toBe(
-      'The list is empty because the available prices are samples. You can type a ticker and enter your own price.',
+      'No names to list yet.The prices here are samples, so type any ticker above.',
     );
     expect(screen.getAllByRole('status').length).toBeGreaterThan(0);
     // As drawn, the title carries the Sample tag when the scan is sample data.
@@ -76,7 +76,7 @@ describe('/plan', () => {
     book.data = withSignals([]);
     const { container } = render(await PlanPage({}));
     expect(container.querySelector('[data-plan-empty]')?.textContent).toBe(
-      'The list has no scored names with a price yet. You can type a ticker and enter your own price.',
+      'No names to list yet.None has a score and a price yet, so type any ticker above.',
     );
   });
 
@@ -130,7 +130,8 @@ describe('/plan with a long scan list', () => {
 describe('/plan account size, signed in', () => {
   const held = { ...demoDashboardData.portfolio[0], symbol: 'HELD1', currency: 'USD', quantity: 100, marketValue: 9000, retired: false };
   const signedIn = (portfolio: DashboardData['portfolio']): DashboardData => ({ ...withSignals([live]), mode: 'supabase', baseCurrency: 'USD', cashAvailable: 1000, portfolio });
-  const limits = () => screen.getByRole('button', { name: /^Your limits/ }).textContent ?? '';
+  // The account is heard with the limits. The row shows the two limits alone.
+  const limits = () => (screen.getByRole('button', { name: /^Your limits/ }).getAttribute('aria-label') ?? '').replaceAll(', ', ' · ');
   beforeEach(() => {
     vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://example.supabase.co');
     vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', 'anon');

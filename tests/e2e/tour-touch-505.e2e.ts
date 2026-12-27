@@ -12,7 +12,7 @@ test('Quick tour controls are at least 44 by 44 pixels on touch screens', async 
   expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true);
 
   const next = dialog.getByRole('button', { name: 'Next' });
-  const stepTitles = ['This is Home', 'Each name gets a score', 'Ask anything'];
+  const stepTitles = ['This is Home', 'Ones to watch', 'Ask anything'];
   for (const [index, title] of stepTitles.entries()) {
     await expect(dialog).toHaveAccessibleName(`Quick tour, ${index + 1} of 3`);
     await expect(dialog.getByRole('heading', { name: title, exact: true })).toBeVisible();

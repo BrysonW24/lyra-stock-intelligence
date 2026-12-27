@@ -5,7 +5,7 @@
  */
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { ProgressTrack, TrackKey, TradeBar } from '@/components/ScreenKitTracks';
+import { ProgressTrack, StepScale, TrackKey, TradeBar } from '@/components/ScreenKitTracks';
 
 afterEach(cleanup);
 
@@ -107,5 +107,60 @@ describe('ProgressTrack', () => {
   it('draws no tick on or past either end', () => {
     render(<ProgressTrack share={0.5} ticks={[0, 0.25, 1, 2]} label="Half way" />);
     expect(ticks()).toEqual(['25%']);
+  });
+});
+
+describe('StepScale', () => {
+  const STEPS = ['Conservative', 'Balanced', 'Aggressive'];
+  const mark = (name: string) => document.querySelector<HTMLElement>(`[data-step-mark="${name}"]`);
+  const gap = () => document.querySelector<HTMLElement>('[data-step-gap]');
+
+  it('names each step over the track, marks what was said in grey and what is done in ink, and fills between them', () => {
+    render(<StepScale steps={STEPS} said={1} does={2} label="You said balanced and you trade aggressive" />);
+    expect(Array.from(document.querySelectorAll('[data-step-scale] p span'), (step) => step.textContent)).toEqual(STEPS);
+    expect([mark('said')?.style.left, mark('does')?.style.left]).toEqual(['50%', '99.5%']);
+    expect(mark('said')?.className.split(' ')).toContain('bg-ink-3');
+    expect(mark('does')?.className.split(' ')).toContain('bg-ink');
+    expect([gap()?.dataset.stepGap, gap()?.style.left, gap()?.style.width]).toEqual(['past', '50%', '50%']);
+    expect(gap()?.className).toContain('bg-accent');
+    // One image by its label: the step names are plain text outside it.
+    const picture = screen.getByRole('img', { name: 'You said balanced and you trade aggressive' });
+    expect(picture.textContent).toBe('');
+    expect(picture.contains(screen.getByText('Balanced'))).toBe(false);
+  });
+
+  it('fills in blue from what is done back to what was said when it stops short', () => {
+    render(<StepScale steps={STEPS} said={2} does={0} label="Short" />);
+    expect([mark('said')?.style.left, mark('does')?.style.left]).toEqual(['99.5%', '0.5%']);
+    expect([gap()?.dataset.stepGap, gap()?.style.left, gap()?.style.width]).toEqual(['short', '0%', '100%']);
+    expect(gap()?.className).toContain('bg-blue');
+  });
+
+  it('fills nothing on one step, with a mark missing, or when told the read is too early', () => {
+    const { rerender } = render(<StepScale steps={STEPS} said={1} does={1} label="In line" />);
+    expect([gap(), mark('said')?.style.left, mark('does')?.style.left]).toEqual([null, '50%', '50%']);
+    rerender(<StepScale steps={STEPS} said={null} does={2} label="Not set" />);
+    expect([gap(), mark('said'), mark('does')?.style.left]).toEqual([null, null, '99.5%']);
+    rerender(<StepScale steps={STEPS} said={0} does={2} fill={false} label="Early" />);
+    expect(gap()).toBeNull();
+    expect(document.querySelectorAll('[data-step-mark]')).toHaveLength(2);
+    // A step that is not on the scale is not drawn.
+    rerender(<StepScale steps={STEPS} said={7} does={-1} label="Off" />);
+    expect(document.querySelectorAll('[data-step-mark], [data-step-gap]')).toHaveLength(0);
+  });
+});
+
+describe('TrackKey for a track with two marks', () => {
+  it('draws the grey mark for the quiet one, and what each stands at in bold', () => {
+    render(
+      <>
+        <TrackKey quiet figure="Balanced">You said:</TrackKey>
+        <TrackKey figure="Aggressive">You trade:</TrackKey>
+      </>,
+    );
+    const keys = Array.from(document.querySelectorAll<HTMLElement>('[data-track-key]'));
+    expect(keys.map((key) => key.textContent)).toEqual(['You said: Balanced', 'You trade: Aggressive']);
+    expect(keys.map((key) => key.querySelector('[aria-hidden]')?.className.split(' ').find((name) => name.startsWith('bg-')))).toEqual(['bg-ink-3', 'bg-ink']);
+    expect(keys[0].querySelector('b')?.textContent).toBe('Balanced');
   });
 });

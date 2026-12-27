@@ -141,6 +141,8 @@ Controls and page furniture (`src/components/ScreenKitForms.tsx`):
   muted at 14px (a holding's Dividends, "$0.80 a year").
 - `Sheet`: a panel from the bottom on a phone, centred on a wide screen. `wide="columns"` lets it reach
   760px from a 768px screen up, for a body in two columns (feedback.html); lay the columns out with `md:`.
+  `onBack` is for a sheet one step inside another (Alerts in a phone's menu): a 44px back arrow before the
+  title, heard as "Back", which takes the focus on the way in. Close still closes the whole sheet.
 - `Action` and `TextAction` never load a ticker page ahead of a tap: the name may be the reader's own.
   `prefetch` sets it by hand for any address.
 - `ConfirmSheet`: asking before something is removed for good.
@@ -335,7 +337,9 @@ violet, Practice amber, Learn teal. A tile's colour is its group, never a status
   period's start. 176px, gridlines with their figures down the right, days along the foot, a dot
   where each line ends. Never a second axis. Put `ChartKeys` under it: a dot, the name in bold ink,
   its figure. Every list ends on the same last day: a shorter one started later and is drawn up
-  against the right edge. `LineChart` stays the bare single line.
+  against the right edge. `LineChart` stays the bare single line. `pins` are marks on the lines: a `kind` for a buy or a
+  sale, or a `number` that leads its row in a list under the chart. `inColumns` puts each day at the middle of its column,
+  for a line under a `ColumnsChart` of the same days.
 - `MoveBars`: up and down bars from one line ("What moved your portfolio today", "Biggest moves"),
   green right and red left, the figure at the row's end. The name has 84px: pass the symbol. The caller orders the rows and formats
   each figure. `whole` wraps a name and never cuts it, for one that holds a figure ("Bear -12.5%").
@@ -372,6 +376,9 @@ violet, Practice amber, Learn teal. A tile's colour is its group, never a status
   tall as +2%. `HoldingTiles` does it itself and names the scale under the tiles. In rows, turn the closes into percent
   with `percentFromStart`, pass `oneScale(lines)` to each `Spark` as `range`, and print the ends once with
   `lineRangeWords`, in a row that is there before the lines are read. A line on its own keeps its own height. `MarketTiles` still draws each line to its own height.
+  Lines the server is still reading reach a list as a promise: `useScanLines` (`src/components/radar/useScanLines.ts`) gives none
+  until they arrive, so the list opens at once. `ListCard sub` takes a node for words that leave a narrow screen with
+  their lines, as Settings and Plan a trade do under 360px.
   Where a tile's figures come before its line, `reading` on a `HoldingTiles` tile keeps the line's room in grey.
   `ThemeMap`: one block a theme, its area by how many names Lyra scans in it, pale under 1% and
   solid from 1%. `tall` is 288px high, for blocks that open a page: at 120 the smallest cannot be
@@ -539,6 +546,10 @@ violet, Practice amber, Learn teal. A tile's colour is its group, never a status
   wide enough for every name, so no mark is moved to fit (`src/components/strategy/rule-bands.ts`). A rule that
   is only a direction keeps its words and gains a small line; a count for each of several things is a bar as
   long as its share of the largest, and the row it sits in opens that thing.
+- `StepScale` (`src/components/ScreenKitTracks.tsx`, desk-twin-b-v3.html): a scale of named steps with two marks,
+  what was said in grey and what is done in ink, and the gap between them filled: amber when it runs past what
+  was said, blue when it stops short, nothing on one step. `fill={false}` keeps the marks for a read too early to
+  call. Under it, a `TrackKey` for each mark: `quiet` is the grey one, and `figure` is the step it stands at.
 - `ProgressTrack` (same file): how far along something is, blue on an 8px track with a 2px tick at each day that
   matters. It has no words, so print "Day 2 of 60" beside it, and one `TrackKey` ("Days 5, 20") under the last bar.
   `tone="accent"` in a Practice card. A score takes `ScoreMeter`.

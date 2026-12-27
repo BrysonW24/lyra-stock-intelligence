@@ -51,18 +51,21 @@ import { cardChatReader, forgetCardChat, keepCardChat, keptCardChat, sameAsk } f
 import { ASK_PATH, rememberPage } from '@/components/chat/ask-from';
 import type { CameFrom } from '@/components/chat/came-from';
 import { forgetChat, joinChat, keepChat, keptChat, newChatId, onKeptChat, reopenChat, settleChat, withLate, type KeptChat } from '@/components/chat/kept-chat';
-import { figureStarters, pageStarters, starterQuestions } from '@/components/chat/starters';
+import { figureStarters, learnStarters, pageStarters, starterQuestions } from '@/components/chat/starters';
 import { ASK_WAIT_MS, STATUS_WAIT_MS, askBody, failureLines, lostReason, refusedReason, type AskFailure } from '@/components/chat/ask-request';
 import { factsAsText } from '@/components/chat/card-facts';
 import { CompanyRows } from '@/components/chat/CompanyRows';
 import { AnswerOutline, AnswerRows, type PricedRow } from '@/components/chat/AnswerRows';
 import { CardLevel, CardName } from '@/components/chat/CardPrice';
+import { AccountsRows, BookRows, PulseLine, SourcesUnder } from '@/components/chat/AnswerPictures';
 import { IdeaEvidence } from '@/components/chat/IdeaEvidence';
 import { priceLines, scoreDays, wordsBesideRows } from '@/components/chat/row-words';
 import type { CompanyRow } from '@/lib/ai/small-company-rows';
 import type { PriceWords } from '@/lib/ai/price-words';
 import { PretendTradeSheet } from '@/components/practice/PretendTradeSheet';
+import type { AccountsPicture, AskSource, BookPicture } from '@/lib/ai/answer-pictures';
 import type { IdeaAnswer } from '@/lib/ai/idea-question';
+import { tutorAsked, withoutBookTurns, type TutorCardData } from '@/lib/ai/tutor-question';
 import type { CardAsk, CardFacts } from '@/lib/launcher-events';
 
 interface ProposedAction {
@@ -207,6 +210,15 @@ const LearnLinks = lazy(async (): Promise<{ default: ComponentType<{ question: s
   }
 });
 
+/** The tutor's cards. They bring no lesson with them, and load with the first one drawn. */
+const TutorCard = lazy(async (): Promise<{ default: ComponentType<{ card: TutorCardData; main: boolean; onPick: (value: string) => void }> }> => {
+  try {
+    return { default: (await import('@/components/chat/TutorCard')).TutorCard };
+  } catch {
+    return { default: () => <p className={`${panelClass} p-4 text-base text-ink-2`}><Sentences plain headline="This answer could not be drawn." lines={['Reload the page.']} /></p> };
+  }
+});
+
 export interface ChatMessage {
   /** No answer yet to the question above, in a chat another has since joined: the chat it comes to, or 'lost' when none came. */
   waiting?: number | 'lost';
@@ -219,10 +231,19 @@ export interface ChatMessage {
   facts?: CardFacts;
   /** One name with its price and what speaks for it and against it, written by code. */
   idea?: IdeaAnswer;
+  /** An answer from the tutor, written by code: a lesson on what the reader holds, a quiz question, what to learn next or a pretend trade. */
+  tutor?: TutorCardData;
   /** How the answer was made, as the server's code says it: what was read, and what was not checked. */
   made?: AnswerMade;
   /** Code's lines on the names in the answer that got no row. */
   note?: string[];
+  /** The one line the answer opens with, counted by code from what is drawn under it. */
+  pulse?: string;
+  /** What moved the reader's portfolio, and a company's five checks: drawn when the question was about them. */
+  book?: BookPicture;
+  accounts?: AccountsPicture;
+  /** Where the answer came from, by name and time. */
+  sources?: AskSource[];
   /** The first name's score at each close over 30 days, worked out by the engine. */
   chart?: { symbol: string; scores: number[]; lastDay: string };
   role: 'user' | 'assistant';
@@ -705,6 +726,19 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
       return;
     }
     try {
+      // Explain, quiz, what next and a pretend trade: worked out by code, so no model is asked and no free answer is used.
+      const tutored = tutorAsked(trimmed);
+      const taught = tutored && (await (await import('@/components/chat/tutor-ask')).answerAsTutor(tutored, { cards: prior.map((m) => m.tutor), onDevice: soloMode, visitor }));
+      if (taught) {
+        const reply: ChatMessage = { role: 'assistant', content: taught.text, said: taught.said, tutor: taught.tutor };
+        settleChat(id, reply, { suggestions: taught.suggestions, codeNext: {}, nextLink: taught.link ?? null });
+        if (chatNo.current !== chat) return;
+        setMessages((m) => [...m, reply]);
+        setSuggestions(taught.suggestions);
+        setNextLink(taught.link ?? null);
+        setStatus('idle');
+        return;
+      }
       const agentActions = loadAgent().actionsEnabled;
       // Solo's own book/watchlist live in localStorage, while the server dataset is an
       // illustrative scan. Forward a minimal transient snapshot so answers ground on what this
@@ -725,7 +759,7 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
       // key, an account, or has switched on "Include my book". The route applies the same rule.
       const tradesShared = hasOwnKey || runtime?.authenticated === true || (soloMode && !bookWithheld);
       const conversation = next.slice(sendFrom.current).filter((message) => !message.feedbackTurn);
-      const turns = tradesShared ? conversation : withoutTradeTurns(conversation, deviceTimezone(), soloMode ? loadLocalHoldings().map((h) => h.symbol) : []);
+      const turns = tradesShared ? conversation : withoutTradeTurns(withoutBookTurns(conversation), deviceTimezone(), soloMode ? loadLocalHoldings().map((h) => h.symbol) : []);
       const body = askBody(turns, (kept) =>
         JSON.stringify({ messages: kept.map(({ role, content, said }) => ({ role, content: said ?? content })), ai: freeOnly ? { ...ai, apiKey: '' } : ai, profile, agentActions, soloContext, timezone: deviceTimezone(), screen: (page ? page.screen : pathname) ?? undefined }));
       if (chatNo.current !== chat) return;
@@ -753,6 +787,10 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
         research?: CompanyResearch[];
         made?: unknown;
         note?: string[];
+        pulse?: string;
+        book?: BookPicture;
+        accounts?: AccountsPicture;
+        sources?: AskSource[];
         chart?: { symbol: string; scores: number[]; lastDay: string };
         said?: string;
         action?: ProposedAction | null;
@@ -785,6 +823,10 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
             rows: Array.isArray(data.rows) ? data.rows.slice(0, 3) : undefined,
             companies: Array.isArray(data.companies) && !action ? data.companies : undefined,
             note: Array.isArray(data.note) ? data.note : undefined,
+            pulse: data.pulse,
+            book: Array.isArray(data.book?.bars) && !action ? data.book : undefined,
+            accounts: Array.isArray(data.accounts?.fails) && !action ? data.accounts : undefined,
+            sources: Array.isArray(data.sources) ? data.sources : undefined,
             research: data.research,
             idea: data.idea,
             made: readAnswerMade(data.made),
@@ -800,7 +842,7 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
         const asks = Array.isArray(data.suggestions) ? data.suggestions.slice(0, 3) : [];
         const steps: CodeNext = {
           ...(data.doStep?.type === 'add_watchlist' ? { doStep: data.doStep } : {}),
-          ...(data.goStep?.href?.startsWith('/tickers/') ? { goStep: data.goStep } : {}),
+          ...(data.goStep?.href?.startsWith('/tickers/') || data.goStep?.href === '/portfolio' ? { goStep: data.goStep } : {}),
           ...(data.tryStep ? { tryStep: data.tryStep } : {}),
           ...(data.logStep ? { logStep: data.logStep } : {}),
         };
@@ -1057,7 +1099,7 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
   // An economy page's figures go with it too, once they loaded; with no model to answer, only the engine's do.
   const figuresGo = !figuresAvailable && (answeredWithFigures ?? pageFigures);
   const goes = ["Lyra's last scan", ...(bookGoes ? ['your book'] : []), ...(figuresGo ? ["this page's figures"] : [])];
-  const answersFrom = onPage ? 'Answers come from what Lyra has read' : `Answers come from ${goes.length > 1 ? `${goes.slice(0, -1).join(', ')} and ${goes[goes.length - 1]}` : goes[0]}`;
+  const answersFrom = shown.at(-1)?.tutor?.kind === 'explain' ? 'A sum from your holdings, not a forecast' : onPage ? 'Answers come from what Lyra has read' : `Answers come from ${goes.length > 1 ? `${goes.slice(0, -1).join(', ')} and ${goes[goes.length - 1]}` : goes[0]}`;
   // The dock's one source line, as ask.html draws it: these words, then How it works after a space.
   const sourceWords = (
     <>
@@ -1073,7 +1115,9 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
   const deviceBook = freeSpent && soloMode && !bookWithheld;
   const canAskHoldings = deviceBook ? loadLocalHoldings().some(({ symbol }) => inScan(symbol)) : runtime?.holds === true;
   const watchedInScan = deviceBook ? loadLocalWatchlist().find(({ symbol }) => inScan(symbol))?.symbol : runtime?.watched;
-  const starters = freeSpent ? figureStarters({
+  // Opened from Learn, Ask is the tutor: four ways in, none of which asks an AI.
+  const learning = (page ? page.screen : pathname)?.startsWith('/education') === true;
+  const starters = learning ? learnStarters({ holds: !visitor }) : freeSpent ? figureStarters({
     symbol: [page?.from?.symbol, watchedInScan, 'NVDA', scanned[0]].find(inScan) ?? null,
     holds: canAskHoldings,
   }) : (onPage ? pageStarters : starterQuestions)(
@@ -1084,12 +1128,13 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
         : { watches: runtime?.watches !== false },
   );
   // Under the title: the card a question came from, else what Ask can be asked about, once that is known.
-  const under = onCard ? `From ${onCard.card}` : runtime == null ? null : `About any name or ${bookless ? 'the market' : 'your portfolio'}`;
+  const under = onCard ? `From ${onCard.card}` : learning && empty && !visitor ? 'Learn with what you hold' : runtime == null ? null : `About any name or ${bookless ? 'the market' : 'your portfolio'}`;
   const topics = categories
     .map((c) => ({ label: c.label, questions: c.questions.filter((q) => !starters.some((s) => s.q === q)) }))
     .filter((c) => c.questions.length > 0);
 
-  // One gradient control at a time: the newest open confirm card's Confirm, otherwise Send.
+  // One gradient control at a time: the newest open confirm card's Confirm or a pretend trade just filled in, otherwise Send.
+  const trialLast = messages.at(-1)?.tutor?.kind === 'trial';
   const openCard = messages.reduce((at, m, i) => ((m.action && (m.actionStatus === 'proposed' || m.actionStatus === 'running')) || (m.feedback && m.feedback.status !== 'posted') ? i : at), -1);
 
   /**
@@ -1224,7 +1269,7 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
         disabled={!input.trim() || reading || (checkingRuntime && !onPage) || limitReached}
         aria-label="Send"
         className={`grid h-11 w-11 shrink-0 place-items-center rounded-cell transition disabled:cursor-not-allowed ${resting ? 'disabled:opacity-50' : ''} ${
-          openCard < 0 ? 'bg-[image:var(--lyra-brand-gradient)] text-[color:var(--lyra-on-brand)] hover:brightness-105' : 'border border-line-strong bg-panel text-ink-2 hover:text-ink'
+          openCard < 0 && !trialLast ? 'bg-[image:var(--lyra-brand-gradient)] text-[color:var(--lyra-on-brand)] hover:brightness-105' : 'border border-line-strong bg-panel text-ink-2 hover:text-ink'
         }`}
       >
         {reading ? <Loader2 size={ICON.body} className="motion-safe:animate-spin" /> : <ArrowUp size={ICON.body} />}
@@ -1305,6 +1350,10 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
     setInput((typed) => [askAgain(draft), typed.trim()].filter(Boolean).join('\n'));
     sheetRef.current?.querySelector('textarea')?.focus();
   };
+
+  /** A quiz answer, marked where it stands. It is kept with the conversation and nowhere else. */
+  const pickAnswer = (i: number, picked: string) =>
+    setMessages((mm) => mm.map((x, j) => (j === i && x.tutor?.kind === 'quiz' ? { ...x, tutor: { ...x.tutor, picked } } : x)));
 
   const setDraft = (i: number, field: 'qty' | 'price', value: string) =>
     setMessages((mm) => mm.map((x, j) => (j === i && x.actionStatus !== 'running' ? { ...x, [field]: value, actionStatus: 'proposed', actionError: undefined } : x)));
@@ -1431,7 +1480,7 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
             <span className="h-[16px] w-[40px] shrink-0 rounded-cell bg-well" />
           </div>
           {/* The conversation is read aloud as it changes, so this word needs no role of its own. */}
-          <p className="text-xs text-ink-3">Saving</p>
+          <p className="text-xs text-ink-3">{m.undoId ? 'Undoing' : 'Saving'}</p>
         </div>
       );
     }
@@ -1540,7 +1589,7 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
             <PageHeader
               title="Ask Lyra"
               // Its line is held while who is reading is being looked up, so nothing below it moves.
-              sub={page.from ? `From ${page.from.name}` : empty ? (under ?? '\u00a0') : undefined}
+              sub={page.from && !(learning && empty && !visitor) ? `From ${page.from.name}` : empty ? (under ?? '\u00a0') : undefined}
               backHref={page.from?.path}
               backPrefetch={false}
             />
@@ -1716,14 +1765,22 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
                   <p key={i} className={`${panelClass} p-4 text-base text-ink-2`}>
                     {m.waiting === 'lost' ? 'No answer came back for this question.' : 'Lyra is still answering this one.'}
                   </p>
+                ) : m.tutor ? (
+                  <div key={i} data-answer className="space-y-3">
+                    <Suspense fallback={<AnswerOutline />}>
+                      <TutorCard card={m.tutor} main={trialLast && i === shown.length - 1 && openCard < 0} onPick={(value) => pickAnswer(i, value)} />
+                    </Suspense>
+                  </div>
                 ) : (
                   <div key={i} data-answer className="space-y-3">
                     <AnswerCard
                       rows={m.idea ? <IdeaEvidence idea={m.idea} /> : m.facts
                         ? [...m.facts.rows.map(({ fact, source }) => <PlainRow key={fact} name={fact} second={source} />),
                             <PlainRow key="risk" name="What could go wrong" second={`${m.facts.risk.fact} · ${m.facts.risk.source}`} />]
-                        : m.rows?.length || m.companies?.length ? (
+                        : m.rows?.length || m.companies?.length || m.book || m.accounts ? (
                             <>
+                              {m.book && <BookRows book={m.book} />}
+                              {m.accounts && <AccountsRows accounts={m.accounts} />}
                               {m.companies && <CompanyRows companies={m.companies} />}
                               {/* Led by price where the scan gave one (ask-v3.html, frame 4). A row kept from before that has its score alone. */}
                               {m.rows && m.rows.some(({ price }) => price) ? (
@@ -1746,7 +1803,9 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
                           </>
                         )
                       }
+                      sources={m.sources?.length ? <SourcesUnder sources={m.sources} /> : undefined}
                     >
+                      {m.pulse && <PulseLine text={m.pulse} />}
                       <div className="min-w-0 leading-relaxed text-ink [overflow-wrap:anywhere]"><RichText text={m.idea || m.facts ? m.content : wordsBesideRows(m.content, m.companies)} /></div>
                       {m.research?.map((entry) => <ResearchNotes key={entry.symbol} entry={entry} />)}
                       {m.made && <AnswerMadeFold made={m.made} />}

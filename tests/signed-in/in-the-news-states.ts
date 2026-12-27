@@ -1,0 +1,33 @@
+import type { Page } from '@playwright/test';
+import { expect } from '../e2e/support';
+import { phoneFit } from './fall-states';
+import { reader } from './session';
+
+/**
+ * One company in the news (holding-bad-press-v4-pictures.html), on the made-up stories of news-rows.mjs: AMD, which this
+ * reader holds, with a rise, a fall and a second rise. The prices are whatever this copy of the app can read.
+ */
+const at = { path: '/tickers/AMD/news', user: reader('charts-reader@example.test') };
+const card = (page: Page, name: string) => page.getByRole('region', { name });
+
+async function drawn(page: Page) {
+  await expect(card(page, 'How loud is it?').getByRole('img')).toBeVisible({ timeout: 20_000 });
+  await expect(card(page, 'Is it fading?')).toBeVisible();
+  await phoneFit(page, page.getByTestId('in-the-news'));
+  // A day is never narrower than the smallest thing a finger or a mouse may be asked to hit.
+  const days = await page.getByRole('list', { name: 'Pick a day' }).getByRole('link').evaluateAll((all) => all.map((day) => day.getBoundingClientRect().width));
+  for (const width of days) expect.soft(width, 'a day is too narrow to press').toBeGreaterThanOrEqual(24);
+}
+
+export const IN_THE_NEWS_STATES = [
+  { ...at, name: 'in-the-news', darkToo: true, open: drawn },
+  {
+    ...at, name: 'in-the-news-a-day',
+    open: async (page: Page) => {
+      await drawn(page);
+      await card(page, 'How did it spread?').getByRole('link', { name: /Peak/ }).click();
+      await expect(page.getByText('The day you picked')).toBeVisible();
+    },
+  },
+  { ...at, name: 'in-the-news-never-read', path: '/tickers/NVDA/news', open: async (page: Page) => { await expect(page.getByText('Lyra has not read any news about NVDA yet')).toBeVisible({ timeout: 20_000 }); } },
+];

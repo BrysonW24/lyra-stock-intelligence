@@ -187,6 +187,17 @@ describe('Simulation Lab uplift', () => {
     expect(screen.getByText(/Worked out from what you typed · Not a forecast/)).toBeTruthy();
   });
 
+  it('takes no more months than it can draw, and says so', () => {
+    render(<SimulationLab portfolio={[]} signals={[]} />);
+    type('Months', '600');
+    expect(screen.getByText('Compounding, 600 months')).toBeTruthy();
+    type('Months', '200000');
+    const months = screen.getByLabelText('Months') as HTMLInputElement;
+    expect(months.getAttribute('aria-invalid')).toBe('true');
+    expect(document.getElementById(months.getAttribute('aria-describedby')!)?.textContent).toMatch(/^Enter a whole number from 1 to 600\./);
+    expect(screen.getByText('Compounding, 600 months')).toBeTruthy();
+  });
+
   it('draws the compounding with its scale and months, and its span buttons write the Months box', () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-12-27T02:00:00Z'));

@@ -342,7 +342,7 @@ export function StrategyLab({ signals: read, industries = {}, failed = false }: 
                         { text: `RSI ${formatNumber(signal.rsi, 0)}`, tone: 'muted' },
                         { text: `volume ${formatNumber(signal.volumeRatio, 1)}x usual`, tone: 'muted' },
                       ]}
-                      note={signal.sample ? <span className="mt-1 block"><DataMark kind="sample" /></span> : undefined}
+                      note={signal.sample ? <span className="mt-1 block"><DataMark kind="sample" /></span> : hourlyMark(signal)}
                     />
                   );
                 })}

@@ -354,6 +354,8 @@
         "src/lib/push/",
         "src/lib/alert-prefs.ts",
         "src/lib/alerts-control.ts",
+        "src/lib/alerts-head.ts",
+        "src/lib/use-account-alerts.ts",
         "src/lib/alert-status.ts",
         "src/lib/alert-health.ts",
         "src/lib/timezone.ts",
@@ -621,7 +623,8 @@
         "src/lib/true-return/",
         "src/lib/saved-sales-client.ts",
         "src/lib/goal-lots.ts",
-        "src/lib/logged-buys.ts"
+        "src/lib/logged-buys.ts",
+        "src/lib/what-if-sell.ts"
       ],
       "chains": [
         "data-integrity"
@@ -672,6 +675,7 @@
         "workers/dividends/",
         "supabase/migrations/094_dividends.sql",
         "supabase/migrations/160_next_results.sql",
+        "supabase/migrations/162_company_story_days.sql",
         "workers/crossover/",
         "supabase/migrations/101_crossover_signals.sql",
         "workers/small_contracts/",

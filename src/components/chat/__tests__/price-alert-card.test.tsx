@@ -163,7 +163,8 @@ it('draws the level on the last 30 days of the price, and names it under the cha
   expect([...plot.querySelectorAll('[data-foot-day]')].map((day) => day.textContent)).toEqual(['4 Dec', '13 Dec', '23 Dec']);
   const keys = screen.getByRole('list', { name: 'In the chart' });
   expect(within(keys).getByText('NVDA')).toBeTruthy();
-  expect(within(keys).getByText('30 days')).toBeTruthy();
+  // Its first price here is 19 days old, so the key says where the prices start and not "30 days".
+  expect(within(keys).getByText('Since 4 Dec')).toBeTruthy();
   expect(within(keys).getByText('Your level, US$150')).toBeTruthy();
   // Under the card's label and above its buttons, and nothing is saved by drawing it.
   const words = document.body.textContent ?? '';

@@ -1,0 +1,155 @@
+// @vitest-environment jsdom
+/**
+ * The parts of an answer that code draws, as ask-v3.html draws them: the pulse line and the sources with their list
+ * (frames 4 and 6), what moved the reader's portfolio (frame 5) and a company's five checks (frame 5b).
+ */
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import type { MouseEvent, ReactNode } from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { CardLevel } from '@/components/chat/CardPrice';
+import { ChatWidget } from '@/components/chat/ChatWidget';
+import { forgetPortfolioFrame } from '@/lib/request-portfolio-frame';
+
+vi.mock('@/lib/supabase/client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/supabase/client')>()),
+  isSupabaseConfigured: () => true,
+}));
+vi.mock('next/navigation', () => ({ usePathname: () => '/' }));
+vi.mock('next/link', () => ({
+  default: ({ href, children, className }: { href: string; children: ReactNode; className?: string }) => (
+    <a href={href} className={className} onClick={(event: MouseEvent) => event.preventDefault()}>
+      {children}
+    </a>
+  ),
+}));
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  forgetPortfolioFrame();
+});
+
+const DATES = ['2026-11-24', '2026-12-10', '2026-12-24'];
+const FRAME = { audPerUsd: 1.5, rateSession: null, indices: { USD: { dates: DATES, closes: [100, 101, 102] }, AUD: { dates: DATES, closes: [100, 100, 101] } } };
+
+/** Asks one question and gives it this reply. Returns the answer on screen, and every request for closes. */
+async function answer(reply: Record<string, unknown>, closes: Record<string, unknown> | null = {}) {
+  const asked: string[] = [];
+  Element.prototype.scrollTo = () => {};
+  Object.defineProperty(window, 'localStorage', { configurable: true, value: { getItem: () => null, setItem: () => {}, removeItem: () => {} } });
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    if (url === '/api/ai/status') return Response.json({ freeAvailable: true, authenticated: true });
+    if (url === '/api/portfolio/frame') return Response.json(FRAME);
+    if (url === '/api/holdings/closes') {
+      asked.push(String(init?.body));
+      return closes ? Response.json({ closes }) : new Response(null, { status: 500 });
+    }
+    return Response.json({ ok: true, text: 'Here is the answer.', ...reply });
+  }));
+  render(<ChatWidget open onClose={() => {}} />);
+  const box = await screen.findByPlaceholderText('Ask a question');
+  fireEvent.change(box, { target: { value: 'A question' } });
+  fireEvent.keyDown(box, { key: 'Enter' });
+  return { card: (await screen.findByText('Here is the answer.')).closest('[data-answer]') as HTMLElement, asked };
+}
+
+const SOURCES = [
+  { kind: 'scan', name: "Today's scan", said: "Today's scan, 9:41pm", detail: '62 names read · 9:41pm Sydney', href: '/radar' },
+  { kind: 'prices', name: 'Yahoo Finance prices', detail: 'Prices and daily closes · Thu 24 Dec' },
+  { kind: 'score', name: 'How the score works', detail: 'Price and volume only', href: '/account/how-it-works#score' },
+];
+
+describe('the pulse line and the sources', () => {
+  it("opens the answer with the pulse, before the AI's words, and ends it with where it came from", async () => {
+    const { card } = await answer({ pulse: 'Pulse: all 3 names below rose today', sources: SOURCES });
+    const words = card.textContent!;
+    expect(words.indexOf('Pulse: all 3 names below rose today')).toBeLessThan(words.indexOf('Here is the answer.'));
+    expect(words).toContain("Sources: Today's scan, 9:41pm · Yahoo Finance prices");
+    // How the score works is how, not where from, so only the list has it.
+    expect(words).not.toContain('How the score works');
+  });
+
+  it('opens the whole list one tap down, each with its time and the page it opens, and Escape closes it', async () => {
+    const { card } = await answer({ sources: SOURCES });
+    fireEvent.click(within(card).getByRole('button', { name: "Today's scan, 9:41pm" }));
+    const list = await screen.findByRole('dialog', { name: 'Where this came from' });
+    expect(within(list).getByText('62 names read · 9:41pm Sydney')).toBeTruthy();
+    expect(within(list).getByRole('link', { name: /Today's scan/ }).getAttribute('href')).toBe('/radar');
+    expect(within(list).getByRole('link', { name: /How the score works/ }).getAttribute('href')).toBe('/account/how-it-works#score');
+    // A source with no page of its own is said, and is not a link that goes nowhere.
+    expect(within(list).queryByRole('link', { name: /Yahoo Finance prices/ })).toBe(null);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Where this came from' })).toBe(null));
+    expect(screen.getByRole('dialog', { name: 'Ask Lyra' })).toBeTruthy();
+  });
+
+  it('draws neither for an answer that came with none', async () => {
+    const { card } = await answer({});
+    expect(card.querySelector('[data-pulse]')).toBe(null);
+    expect(card.querySelector('[data-sources]')).toBe(null);
+  });
+});
+
+const BOOK = {
+  bars: [{ name: 'NWRA', money: 410, text: '+A$410' }, { name: 'BHP.AX', money: -115, text: '-A$115' }],
+  names: ['NWRA', 'BHP.AX'], pages: ['NWRA', 'BHP.AX'], notes: ['Rate of 24 Dec: European Central Bank'],
+};
+
+describe('what moved the portfolio', () => {
+  it('draws a bar a holding, then the one that fell most over 30 days beside its own index', async () => {
+    const { card, asked } = await answer(
+      { pulse: 'Pulse: up 0.7% today', book: BOOK, goStep: { label: 'Open my Portfolio', href: '/portfolio' } },
+      { NWRA: { dates: DATES, closes: [100, 101, 103] }, 'BHP.AX': { dates: DATES, closes: [100, 95, 92] } },
+    );
+    const bars = within(within(card).getByRole('list', { name: 'What each holding added or took, in money' })).getAllByRole('listitem');
+    expect(bars.map((bar) => bar.textContent)).toEqual(['NWRA+A$410', 'BHP.AX-A$115']);
+    expect(within(card).getByText('Rate of 24 Dec: European Central Bank')).toBeTruthy();
+    const fall = (await within(card).findByText('BHP.AX is down 8% over 30 days')).closest('a')!;
+    expect(fall.textContent).toContain('The ASX 200 rose 1%');
+    expect(fall.getAttribute('href')).toBe('/tickers/BHP.AX');
+    // Tickers alone leave the page: no share count, price or total.
+    expect(asked).toEqual([JSON.stringify({ symbols: ['BHP.AX', 'NWRA'], range: '1y' })]);
+    expect(screen.getByRole('link', { name: /Open my Portfolio/ }).getAttribute('href')).toBe('/portfolio');
+  });
+
+  it('says so when the 30 days could not be read, and opens no page from it', async () => {
+    const { card } = await answer({ book: { ...BOOK, names: ['QRSA'], pages: ['QRSA'] } }, null);
+    expect((await within(card).findByText('30 days of prices did not load')).closest('a')).toBe(null);
+  });
+});
+
+describe("a company's five checks", () => {
+  const ACCOUNTS = {
+    symbol: 'ADBE',
+    fails: [{ name: 'Can cover its long-term debt', why: 'Debt is more than cash plus four years of free cash' }],
+    passes: ['Made a profit', 'Grew its sales'], missing: ['Kept its share count steady'],
+    debt: { owed: 6.2e9, line: 5.1e9, owedWords: 'US$6.2bn', lineWords: 'US$5.1bn' },
+  };
+
+  it('puts the check that fails first, with the debt drawn against the most that passes', async () => {
+    const { card } = await answer({ pulse: 'Pulse: 2 of 4 checks pass, 1 fails, 1 not in the filing', accounts: ACCOUNTS });
+    const words = card.textContent!;
+    expect(words.indexOf('Fails: can cover its long-term debt')).toBeGreaterThan(-1);
+    expect(words.indexOf('Fails: can cover its long-term debt')).toBeLessThan(words.indexOf('Passes: 2 checks'));
+    expect(within(card).getByRole('img', { name: 'Long-term debt US$6.2bn, against US$5.1bn, the most that passes' })).toBeTruthy();
+    expect(within(card).getByText('Made a profit. Grew its sales.')).toBeTruthy();
+    expect(within(card).getByText('Not in the filing: 1 check')).toBeTruthy();
+    // A check that is not met differs by its shape, a ring, and is never red.
+    expect(card.querySelector('[data-mark="fail"]')!.className).not.toContain('negative');
+  });
+
+  it('draws no debt bar when that check passes', async () => {
+    const { card } = await answer({ accounts: { ...ACCOUNTS, fails: [], debt: undefined } });
+    expect(card.querySelector('[data-debt]')).toBe(null);
+    expect(card.textContent).not.toContain('Fails:');
+  });
+});
+
+describe("the reader's level on a card", () => {
+  it('is keyed 30 days when the prices go back that far, and says when the last one is not a close yet', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ closes: { QRSB: { dates: DATES, closes: [100, 101, 102], lastDayFinished: false } } })));
+    render(<CardLevel symbol="QRSB" level={101} />);
+    expect(await screen.findByText('30 days')).toBeTruthy();
+    expect(screen.getByRole('img', { name: /^QRSB daily closes from Yahoo Finance, and the price so far on the last day, 24 Nov to 24 Dec/ })).toBeTruthy();
+  });
+});
