@@ -65,8 +65,9 @@ export async function GET(req: Request) {
       // The morning read prices each of the reader's names, and gives the latest Australian figures.
       prices: (symbols) => describeHoldings(symbols),
       economy: async () => (await getEconomySnapshot()).indicators,
-      // The market's closes, then the shares' together: both waits end inside the read's own limit.
-      closes: (symbol) => fetchDailyBars(symbol, fetch, 5_000),
+      // The market's closes, the check of whose company a price is (3 seconds at most), then the shares' together.
+      // The three waits end inside the read's own limit of 12.
+      closes: (symbol) => fetchDailyBars(symbol, fetch, 4_000),
       app: 'https://lyra.vivacityai.com.au',
     });
     return reply(result, result === 'unavailable' ? 503 : 200);

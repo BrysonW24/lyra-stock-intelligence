@@ -50,7 +50,7 @@ interface IO extends LiveSources {
   closes?: (symbol: string) => Promise<DailyBars | null>;
 }
 /** How long a read waits for the prices of the reader's names, and for the economy, before it goes without. */
-const EXTRAS_MS = 12_000;
+export const EXTRAS_MS = 12_000;
 const within = <T>(work: Promise<T>, otherwise: T): Promise<T> => {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<T>((resolve) => {
