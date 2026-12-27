@@ -108,6 +108,9 @@ export function outcomeEnd(name: string, move: number, stopPct: number, targetPc
 /** A move as drawn: "+25%", "0%", "-12%", with no trailing zeros. */
 const signedMove = (move: number) => `${move > 0 ? '+' : ''}${Number(move.toFixed(2))}%`;
 
+/** Fifty years. Every month is worked out and drawn, and far past this the page could not hold them. */
+const MOST_MONTHS = 600;
+
 function ScenarioNumber({ value, onAccept, labelId, min, max, whole = false, emptyAtZero = false }: {
   labelId: string;
   value: number;
@@ -463,7 +466,7 @@ export function SimulationLab({ portfolio, signals, soloMode = false, baseCurren
             {field('simulation-bull-move', 'Bull move %', <ScenarioNumber labelId="simulation-bull-move" value={bullMovePercent} onAccept={accept(setBullMovePercent)} />)}
             {field('simulation-bear-move', 'Bear move %', <ScenarioNumber labelId="simulation-bear-move" value={bearMovePercent} onAccept={accept(setBearMovePercent)} />)}
             {field('simulation-monthly-target', 'Monthly target %', <ScenarioNumber labelId="simulation-monthly-target" value={monthlyTargetPercent} onAccept={accept(setMonthlyTargetPercent)} min={0} />)}
-            {field('simulation-number-of-months', 'Months', <ScenarioNumber labelId="simulation-number-of-months" value={numberOfTrades} onAccept={accept(setNumberOfTrades)} whole min={1} />)}
+            {field('simulation-number-of-months', 'Months', <ScenarioNumber labelId="simulation-number-of-months" value={numberOfTrades} onAccept={accept(setNumberOfTrades)} whole min={1} max={MOST_MONTHS} />)}
           </div>
           {rateNote && (
             <p role="note" className={more ? 'mt-2 text-xs leading-snug text-accent' : 'hidden'}>

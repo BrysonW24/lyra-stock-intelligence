@@ -8,9 +8,10 @@ import { expect, expectNoCrash, test } from '../e2e/support';
 import { AFTER_TAX_STATES } from './after-tax-states';
 import { AI_LOGO_STATES } from './ai-logo-states';
 import { ALERT_CHART_STATES } from './alert-chart-states';
-import { FALL_STATES } from './fall-states';
+import { FALL_STATES, phoneFit } from './fall-states';
 import { HOLDING_STATES } from './holding-states';
 import { INDEX_OR_STOCKS_STATES } from './index-or-stocks-states';
+import { IN_THE_NEWS_STATES } from './in-the-news-states';
 import { LEARN_ACCOUNT_STATES } from './learn-account-states';
 import { LEARN_NUDGES_STATES } from './learn-nudges-states';
 import { LEGAL_STATES } from './legal-states';
@@ -25,6 +26,7 @@ import { RULES_STATES } from './rules-states';
 import { SPAN_STATES } from './span-states';
 import { STORY_STATES } from './story-states';
 import { TILE_STATES } from './tile-states';
+import { TOP_BAR_STATES } from './top-bar-states';
 import { TRADE_LOG_STATES } from './trade-log-states';
 import { reader, signIn, type SampleUser } from './session';
 import { HOW_IT_WORKS_STATES } from './how-it-works-states';
@@ -286,6 +288,35 @@ const CARD_STATES: (Screen & { user: SampleUser; before?: (page: Page) => Promis
       await line.evaluate((el) => el.scrollIntoView({ block: 'center' }));
     },
   },
+  {
+    // One share past the limit: no size, and the bar that says how far past it is.
+    name: 'plan-no-size', path: '/plan', user: reader('trying-reader@example.test'), darkToo: true,
+    open: async (page) => {
+      const buyAt = page.getByLabel('Price you would buy at');
+      await expect(buyAt).toHaveValue(/\d/, { timeout: 45_000 });
+      await page.getByRole('button', { name: /^Your limits/ }).click();
+      await dialog(page, 'Your limits').getByLabel('Account size').fill('20000');
+      await page.keyboard.press('Escape');
+      await expect(dialog(page, 'Your limits')).toBeHidden();
+      await buyAt.fill('4870');
+      await expect(page.getByRole('region', { name: 'One share, against your limit' }).getByText('24.4%')).toBeVisible();
+      await phoneFit(page, page.locator('main').first());
+    },
+  },
+  {
+    // More, opened: the cost as one bar in its three parts, and Copy these numbers under the figures it copies.
+    name: 'plan-more', path: '/plan', user: reader('trying-reader@example.test'), darkToo: true,
+    open: async (page) => {
+      const buyAt = page.getByLabel('Price you would buy at');
+      await expect(buyAt).toHaveValue(/\d/, { timeout: 45_000 });
+      await page.getByLabel('Get out at (stop)').fill((Number(await buyAt.inputValue()) * 0.95).toFixed(2));
+      const figures = page.getByRole('region', { name: 'Plan figures' });
+      await figures.locator('summary').click();
+      await expect(figures.getByRole('button', { name: 'Copy these numbers' })).toBeVisible();
+      await phoneFit(page, page.locator('main').first());
+      await figures.evaluate((el) => el.scrollIntoView({ block: 'start' }));
+    },
+  },
   // The goal's three readers: set today, behind its path, ahead of it. A reader with no goal is in every Home above.
   { name: 'home-goal', path: '/?goal=1', user: reader('goal-set-reader@example.test'), open: toTheGoal },
   { name: 'home-goal', path: '/?goal=1', user: reader('goal-behind-reader@example.test'), open: toTheGoal },
@@ -382,6 +413,8 @@ const CARD_STATES: (Screen & { user: SampleUser; before?: (page: Page) => Promis
   },
   // Privacy, Terms and Disclaimer, folded and with a section opened.
   ...LEGAL_STATES,
+  // One company's news page: a rise and its fall, one day picked, and a company never read.
+  ...IN_THE_NEWS_STATES,
   // The marks on your line and the list under it.
   ...LINE_STATES,
   // One holding opened: the price paid, none saved, and a level in the reader's plan.
@@ -396,6 +429,7 @@ const CARD_STATES: (Screen & { user: SampleUser; before?: (page: Page) => Promis
   ...RULES_STATES,
   // A small chart for each holding.
   ...TILE_STATES,
+  ...TOP_BAR_STATES,
   // Learn, Account, Support and Live trading as each page opens.
   ...LEARN_ACCOUNT_STATES,
   // The day's lesson, the two rows on a stock, and the three steps in Ask.

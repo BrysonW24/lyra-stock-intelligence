@@ -43,6 +43,8 @@ import { freeDaySpent } from '@/lib/ai/free-pool';
 import { lookupPlan, LOOKUPS_UNREAD, shortlistNeeded } from '@/lib/ai/small-company-lookups';
 import { readLookups } from '@/lib/ai/small-company-lookups-live';
 import { companyRows } from '@/lib/ai/small-company-rows';
+import { accountsPicture, answerSources, asksAboutAccounts, asksHowBookWent, bookPicture, pulseLine, rowsPulse } from '@/lib/ai/answer-pictures';
+import { readSecCompany } from '@/lib/sec/read';
 import { priceWords, type PriceWords } from '@/lib/ai/price-words';
 import { askedNames } from '@/lib/ai/asked-names';
 import {
@@ -270,6 +272,68 @@ function lessonSteps({ rows, data, mine, asked, answer, asks }: {
   };
 }
 
+/** How long an answer waits for a company's accounts. The answer's own read has just been kept, so they are usually to hand. */
+const ACCOUNTS_WAIT_MS = 1_200;
+
+/** The five checks on one company's accounts, when the question was about them. Null when they are not to hand: the words already say why. */
+async function accountsAsked(question: string, symbols: readonly string[]) {
+  const [symbol] = symbols;
+  if (!symbol || symbols.length !== 1 || !asksAboutAccounts(question)) return null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const company = async () => {
+    try {
+      return await readSecCompany(symbol);
+    } catch {
+      return null;
+    }
+  };
+  const read = await Promise.race([
+    company(),
+    new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), ACCOUNTS_WAIT_MS); }),
+  ]);
+  clearTimeout(timer);
+  return read?.state === 'ok' && read.symbol === symbol ? accountsPicture(symbol, read.figures, read.cik) : null;
+}
+
+/**
+ * What ask-v3.html draws round an answer's words, all by code: the pulse line, the portfolio's bars or a company's
+ * checks where the question was about them, and the sources. Nothing here is given to the model.
+ */
+async function answerPictures(input: {
+  question: string;
+  data: Awaited<ReturnType<typeof getDashboardData>>;
+  market: Awaited<ReturnType<typeof getMarketContextLive>> | null;
+  /** The account's own holdings may be drawn: signed in, no book from the device in their place, and the read of share splits came back. */
+  ownBook: boolean;
+  /** Companies the question named. */
+  asked: readonly string[];
+  rows: { symbol: string; price?: { from?: string } }[];
+  /** Small companies are drawn too. They have no move to count, so the line that counts "the names below" is left out. */
+  others: boolean;
+  /** A score is drawn on some row, these or a small company's. */
+  scored: boolean;
+  zone: string;
+  read?: Pick<Parameters<typeof answerSources>[0], 'guides' | 'calendar' | 'economy' | 'record' | 'notes'>;
+}) {
+  const { question, data, market, rows } = input;
+  const book = input.ownBook && asksHowBookWent(question) ? bookPicture(data, market) : null;
+  const accounts = book ? null : await accountsAsked(question, input.asked);
+  const drawn = rows.flatMap(({ symbol }) => data.signals.filter((signal) => signal.symbol === symbol && !signal.sample).slice(0, 1));
+  const pulse = pulseLine(book?.pulse ?? accounts?.pulse ?? (drawn.length === rows.length && !input.others ? rowsPulse(drawn) : null));
+  const sources = answerSources({
+    question, scanned: data.signals.filter((signal) => !signal.sample).length, scanAt: data.latestRun?.finishedAt, zone: input.zone,
+    priced: rows.flatMap(({ price }) => (price?.from ? [price.from] : [])), scored: input.scored && drawn.length > 0,
+    market: market?.source === 'live' ? market.capturedAt : null,
+    ...(book ? { book: book.sources } : {}), ...(accounts ? { accounts: accounts.sources } : {}), ...input.read,
+  });
+  return {
+    ...(pulse ? { pulse } : {}),
+    ...(book ? { book: book.book, goStep: { label: 'Open my Portfolio', href: '/portfolio' } } : {}),
+    ...(accounts ? { accounts: accounts.accounts, goStep: { label: `Open ${accounts.accounts.symbol}`, href: `/tickers/${accounts.accounts.symbol}` } } : {}),
+    sources,
+  };
+}
+
 function asksAboutDelivery(question: string): boolean {
   const channel = /\b(?:telegram|whatsapp|push|e-?mail|alerts?|notifications?|delivery)\b/i;
   const setup = /\b(?:connect(?:ing)?|pair(?:ing)?|link(?:ing)?|enable|set ?up|turn on|send|test|receive|configure|activate)\b/i;
@@ -475,6 +539,8 @@ export async function POST(request: NextRequest) {
       const named = answerRows(text, data);
       const research = researchFor(data, askedNames(data.signals, question, null)).filter((entry) => entry.lines.length);
       const watching = new Set([...data.watchlist.map((row) => row.symbol), ...(soloContext?.watchlist ?? []).map((row) => row.symbol)]);
+      // Read here only when the bars would be drawn: it says which holdings may not count a share split.
+      const own = authenticated && !soloContext && asksHowBookWent(question) ? await loadReaderCard(data.fx) : null;
       return NextResponse.json({
         ok: true,
         ...named,
@@ -483,6 +549,10 @@ export async function POST(request: NextRequest) {
         ...(await stepsAfter(data.signals.filter((signal) => !signal.sample).map((signal) => signal.symbol), { general: false, answered: text })),
         // The same Do and Go as a model's reply: a figures-only answer names stocks too.
         ...codeSteps(named.rows, watching, Boolean(agentActions)),
+        ...(await answerPictures({
+          question, data: withoutSplitDoubt(data, own), market, ownBook: Boolean(own?.holdings), asked: askedNames(data.signals, question, null),
+          rows: named.rows ?? [], others: false, scored: Boolean(named.rows?.length), zone: readerZone,
+        })),
         figuresOnly: true,
       });
     };
@@ -816,6 +886,19 @@ export async function POST(request: NextRequest) {
         asked: messages.filter((m) => m.role === 'user').map((m) => m.content.trim()),
         answer: finalText,
         asks: next.suggestions,
+      })),
+      // Beside a confirm card the answer is about that one change, so nothing else is drawn.
+      ...(action ? {} : await answerPictures({
+        question: last?.role === 'user' ? last.content : '',
+        data: withoutSplitDoubt(data, card), market, ownBook: Boolean(card?.holdings), asked: current,
+        rows: rows ?? [], others: companies.length > 0, scored: Boolean(rows?.length || scoredCompanies.length), zone: readerZone,
+        read: {
+          guides: knowledgeBlock.length > 0,
+          calendar: !calendarRead.unavailable && calendarRead.source !== 'sample',
+          economy: Boolean(economyPage(screen)) && holdsEconomyFigures(screen, economyRead),
+          record: [...(historyGiven(history).trades === 'read' ? ['Your trade log'] : []), ...(historyGiven(history).alerts === 'read' ? ['Alerts sent to you'] : [])],
+          notes: lookups?.read ?? [],
+        },
       })),
       action: action ? { ...action, ...(await cardName(action.symbol, data)) } : action,
       answeredBy: completion.via,

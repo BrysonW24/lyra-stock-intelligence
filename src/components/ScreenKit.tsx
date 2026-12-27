@@ -1285,7 +1285,8 @@ export function ListCard({
   title?: string;
   /**
    * A few quiet words under the title, as goal-limit-home-card-v3.html counts its rows ("2 holdings"). Drawn only with a
-   * title. A node is for words that go where the rows lose what they speak of (`LINES_SHOWN`).
+   * title. A node is for words that go where the rows lose what they speak of (`LINES_SHOWN`): "Lines show 30 days"
+   * leaves a narrow screen with its lines.
    */
   sub?: ReactNode;
   titleLook?: 'title' | 'label';

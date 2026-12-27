@@ -30,7 +30,7 @@ afterEach(() => {
 });
 
 describe('the Explore menu', () => {
-  it.each(['simple', 'full'] as const)('has no Simple/Full switch in %s view, and the header keeps its one', (viewMode) => {
+  it.each(['simple', 'full'] as const)('has no Simple/Full switch in %s view, and the account menu has the one', (viewMode) => {
     render(
       <AppShellClient data={data} viewMode={viewMode}>
         <p>page</p>
@@ -38,8 +38,17 @@ describe('the Explore menu', () => {
     );
     fireEvent.click(document.querySelector<HTMLElement>('button[aria-haspopup="dialog"][aria-expanded]')!);
     const menu = screen.getByRole('dialog');
-    expect(within(menu).queryByRole('group', { name: 'View density' })).toBeNull();
-    expect(within(menu).queryByRole('button', { name: /^(Simple|Full)$/ })).toBeNull();
-    expect(screen.getAllByRole('group', { name: 'View density' })).toHaveLength(1);
+    expect(within(menu).queryByRole('radiogroup', { name: 'View' })).toBeNull();
+    for (const role of ['button', 'radio']) expect(within(menu).queryByRole(role, { name: /^(Simple|Full)$/ })).toBeNull();
+    cleanup();
+
+    render(
+      <AppShellClient data={data} viewMode={viewMode}>
+        <p>page</p>
+      </AppShellClient>,
+    );
+    fireEvent.click(document.querySelector<HTMLElement>('[aria-label="Account menu"]')!);
+    const now = screen.getAllByRole('radio').filter((choice) => choice.getAttribute('aria-checked') === 'true');
+    expect(now.map((choice) => choice.textContent)).toEqual([viewMode === 'simple' ? 'Simple' : 'Full']);
   });
 });

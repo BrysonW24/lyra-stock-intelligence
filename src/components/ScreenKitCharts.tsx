@@ -66,8 +66,11 @@ export function seriesSlots(names: string[], limit = 6): Map<string, SeriesSlot>
 /** One line of a `LinesChart`: its figures along the shared days, null where it has none yet. */
 export type ChartLine = { name: string; points: Array<number | null>; slot: SeriesSlot };
 
-/** One mark on a line of a `LinesChart`: the line's `name`, the mark's place in the shared days, and what it stands for. */
-export type LinePin = { name: string; at: number; kind: PinKind };
+/**
+ * One mark on a line of a `LinesChart`: the line's `name`, the mark's place in the shared days, and what it stands for: a
+ * `kind`, drawn as its shape, or a `number`, drawn as the dot that leads its row in a list (`NumberDot`).
+ */
+export type LinePin = { name: string; at: number } & ({ kind: PinKind; number?: undefined } | { number: number; kind?: undefined });
 
 const STEPS = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000];
 
@@ -131,6 +134,9 @@ const finite = (value: number | null | undefined): value is number => typeof val
  * holding's line starts. The shapes are the ones `AgainstIndexChart` draws, named under the chart by
  * `PinKeys`. They are silent, so `label` says them. A mark on a line that is not drawn, or on a day that line
  * has no figure for, is left out.
+ *
+ * `inColumns` puts each day at the middle of its own column, where `ColumnsChart` stands that day's bar, for a line drawn
+ * under bars of the same days. Off, the line runs from edge to edge.
  */
 export function LinesChart({
   lines,
@@ -139,6 +145,7 @@ export function LinesChart({
   label,
   format = signedPercent,
   pins = [],
+  inColumns = false,
 }: {
   lines: ChartLine[];
   index?: Array<number | null> | null;
@@ -146,6 +153,7 @@ export function LinesChart({
   label: string;
   format?: (value: number) => string;
   pins?: LinePin[];
+  inColumns?: boolean;
 }) {
   const kept = lines.filter((line) => line.points.filter(finite).length >= 2);
   if (kept.length === 0) return null;
@@ -157,7 +165,7 @@ export function LinesChart({
   const reference = given ? toEnd(given) : null;
   const every = [...drawn.flatMap((line) => line.points), ...(reference ?? [])].filter(finite);
   const { marks, top, bottom } = scaleFor(Math.min(...every), Math.max(...every));
-  const x = (position: number) => (length > 1 ? (position / (length - 1)) * 100 : 0);
+  const x = (position: number) => (inColumns ? ((position + 0.5) / length) * 100 : length > 1 ? (position / (length - 1)) * 100 : 0);
   const y = (value: number) => ((top - value) / (top - bottom || 1)) * 100;
   const path = (points: Array<number | null>) => {
     let open = false;
@@ -203,8 +211,8 @@ export function LinesChart({
           const value = drawn.find((line) => line.name === pin.name)?.points[pin.at];
           if (!finite(value)) return null;
           return (
-            <span key={`${pin.name}-${pin.kind}-${place}`} aria-hidden data-pin={pin.kind} data-pin-on={pin.name} className="absolute -translate-x-1/2 -translate-y-1/2" style={{ left: `${x(pin.at).toFixed(1)}%`, top: `${y(value).toFixed(1)}%` }}>
-              <PinShape kind={pin.kind} />
+            <span key={`${pin.name}-${pin.kind ?? pin.number}-${place}`} aria-hidden data-pin={pin.kind ?? pin.number} data-pin-on={pin.name} className="absolute -translate-x-1/2 -translate-y-1/2" style={{ left: `${x(pin.at).toFixed(1)}%`, top: `${y(value).toFixed(1)}%` }}>
+              {pin.kind ? <PinShape kind={pin.kind} /> : <NumberDot number={pin.number} />}
             </span>
           );
         })}

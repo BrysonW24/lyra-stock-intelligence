@@ -22,7 +22,9 @@ const DAYS = 30;
 
 type Close = { date: string; value: number };
 /** 'none': no closes could be read, so nothing is drawn and the card is as it was. */
-type Read = Close[] | 'reading' | 'none';
+type Read = { points: Close[]; finished: boolean } | 'reading' | 'none';
+/** How far the first close may sit inside the 30 days and the chart still be called 30 days: weekends and holidays. */
+const SLACK_DAYS = 7;
 
 const dayWords = (date: string) =>
   new Date(`${date}T00:00:00Z`).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', timeZone: 'UTC' });
@@ -38,7 +40,7 @@ function useCardCloses(symbol: string): Read {
       const points = pointsWithin((series?.dates ?? [])
         .map((date, place) => ({ date, value: series!.closes[place]! }))
         .filter(({ value }) => Number.isFinite(value)), DAYS);
-      setRead(points.length < 2 ? 'none' : points);
+      setRead(points.length < 2 ? 'none' : { points, finished: series!.lastDayFinished !== false });
     });
     return () => { here = false; };
   }, [symbol]);
@@ -55,7 +57,7 @@ export function CardName({ symbol, company, price }: { symbol: string; company?:
     ? undefined
     : read === 'reading'
       ? <span aria-hidden data-outline className="block h-[24px] w-[44px] shrink-0 rounded-[4px] bg-line max-[359px]:hidden" />
-      : <Spark values={read.map(({ value }) => value)} />;
+      : <Spark values={read.points.map(({ value }) => value)} />;
   return (
     <ul data-card-name>
       <TickerRow symbol={symbol} company={company} value={price?.price} sub={price?.move.text} subTone={price?.move.tone} spark={spark} />
@@ -73,16 +75,19 @@ export function CardLevel({ symbol, level }: { symbol: string; level: number }) 
   // The card sits in the conversation, which is read aloud as it changes, so the wait is drawn and not said.
   if (read === 'reading') return <div aria-busy="true"><ChartOutline tall={96} /></div>;
   const money = (price: number) => formatSharePrice(price, tradeCurrency(symbol));
-  const closes = read.map(({ value }) => value);
+  const { points, finished } = read;
+  const closes = points.map(({ value }) => value);
   const { levels, low, high } = alertLines({ closes, startName: '', steps: [], level, money });
   if (levels.length === 0) return <p className="text-sm text-ink-2">Too far away to draw: your {money(level)} level.</p>;
   const marks = priceMarks(low, high);
-  const first = dayWords(read[0]!.date);
-  const last = dayWords(read.at(-1)!.date);
-  const middle = dayWords(read[Math.floor((read.length - 1) / 2)]!.date);
+  const first = dayWords(points[0]!.date);
+  const last = dayWords(points.at(-1)!.date);
+  const middle = dayWords(points[Math.floor((points.length - 1) / 2)]!.date);
+  // A company listed inside the 30 days has no 30 days to show, so its key says where its prices start.
+  const whole = Date.parse(points.at(-1)!.date) - Date.parse(points[0]!.date) >= (DAYS - SLACK_DAYS) * 86_400_000;
   const levelWords = money(level).replace(/\.00$/, '');
   const keys: ChartKey[] = [
-    { name: symbol, value: '30 days', slot: 'own' },
+    { name: symbol, value: whole ? '30 days' : `Since ${first}`, slot: 'own' },
     { name: `Your level, ${levelWords}`, slot: 'index' },
   ];
   return (
@@ -93,7 +98,7 @@ export function CardLevel({ symbol, level }: { symbol: string; level: number }) 
         marks={marks}
         markWords={(mark) => markWords(mark, marks)}
         days={[first, middle, last]}
-        label={`${symbol} daily closes from Yahoo Finance, ${first} to ${last}, from ${money(closes[0]!)} to ${money(closes.at(-1)!)}, with your level at ${levelWords}`}
+        label={`${symbol} daily closes from Yahoo Finance${finished ? '' : ', and the price so far on the last day'}, ${first} to ${last}, from ${money(closes[0]!)} to ${money(closes.at(-1)!)}, with your level at ${levelWords}`}
       />
       <ChartKeys keys={keys} label="In the chart" />
     </div>

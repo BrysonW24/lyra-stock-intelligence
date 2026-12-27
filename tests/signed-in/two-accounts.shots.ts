@@ -20,7 +20,7 @@ async function signIn(page: Page, user: SampleUser, session_id?: string) {
 
 const heading = (page: Page, name: string) => page.getByRole('heading', { name, exact: true }).first();
 const portfolio = (page: Page) => heading(page, 'Portfolio');
-const signOut = (page: Page) => page.getByRole('menuitem', { name: 'Sign out' });
+const signOut = (page: Page) => page.getByRole('button', { name: 'Sign out' });
 /** The button is drawn before it works, so it is pressed until the menu opens. */
 const openMenu = (page: Page) =>
   expect(async () => {

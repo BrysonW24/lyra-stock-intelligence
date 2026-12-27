@@ -16,7 +16,7 @@ import { TAP } from '@/lib/tap';
 import type { DashboardData, SignalRow } from '@/types/scanner';
 import { COMPARE_SPANS, SPAN_WORDS, compareFootDays, compareLines, type CompareSpan } from '@/lib/comparison-lines';
 import { loadLocalHoldings } from '@/lib/local-portfolio';
-import { moveSession, moveWithDay } from '@/lib/home-words';
+import { besideAName, moveSession, moveWithDay } from '@/lib/home-words';
 import { dayLabel, localDayIso, noYear, sessionDayWords, withWeekday } from '@/lib/local-day';
 import type { ClosesBySymbol } from '@/lib/portfolio-lines';
 import { listingOf, priceDaysWords, sharedCloseDay } from '@/lib/price-as-of';
@@ -231,7 +231,7 @@ export function ComparisonLab({ data }: { data: DashboardData }) {
   const priced = chosen.length > 0 && !chosen.some((s) => s.sample) ? `Prices: Yahoo Finance, ${closeDay ? `to ${closeDay}` : priceDaysWords(stamps)}` : null;
   const about = (s: SignalRow) => [s.companyName, industry.get(s.symbol)].filter(Boolean).join(' · ');
   /**
-   * A chosen row's move with the day it is from, in the words every other row uses: "+1.2% today", "+1.2% on Friday".
+   * A chosen row's move with the day it is from, short enough to leave the company room: "+1.2% today", "+1.2% Fri".
    * "today" only while that day's own session is open, as the table's heading has it. No day stored: "Day not known".
    */
   const moved = (s: SignalRow): { text: string; tone: Tone } | null => {
@@ -243,7 +243,7 @@ export function ComparisonLab({ data }: { data: DashboardData }) {
     const session = moveSession(s);
     const when = !session ? null : session.open && session.day === localDayIso(now, listingOf(s.symbol).zone) ? 'today' : `on ${sessionDayWords(session.day, now)}`;
     const said = moveWithDay(figure, when);
-    return { text: said.text, tone: said.known ? signedTone(change) : 'flat' };
+    return { text: besideAName(said.text), tone: said.known ? signedTone(change) : 'flat' };
   };
   const unscored = chosen.filter((s) => shownScore(s) === null).map((s) => s.symbol);
 
@@ -275,13 +275,13 @@ export function ComparisonLab({ data }: { data: DashboardData }) {
           {chosen.length ? (
             <ListCard label="Chosen names">
               {chosen.map((s) => (
-                <NameRow key={s.symbol} signal={s} about={about(s)} slot={charted ? slotOf(s.symbol) : undefined} price={price(s)} move={moved(s)} onRemove={() => remove(s.symbol)} asOf />
+                <NameRow key={s.symbol} signal={s} about={s.companyName} slot={charted ? slotOf(s.symbol) : undefined} price={price(s)} move={moved(s)} onRemove={() => remove(s.symbol)} asOf />
               ))}
             </ListCard>
           ) : null}
 
           {chosen.length < 2 ? (
-            <Notice headline={chosen.length ? 'Add one more name to compare.' : 'Pick two names to compare.'} lines={['Or start from your portfolio.']} />
+            <Notice headline={chosen.length ? 'Add one more name to compare.' : 'Pick two names to compare.'} lines={chosen.length ? undefined : ['Or start from your portfolio.']} />
           ) : null}
 
           {charted ? (
@@ -418,31 +418,42 @@ function NameRow({ signal, about, onAdd, onRemove, slot, price: close, move, asO
   move?: { text: string; tone: Tone } | null;
   asOf?: boolean;
 }) {
+  // A name you add from has only "Add" beside it, so its company stays under its ticker. A chosen one has a price and a
+  // cross beside it: under 375px its company takes a line of its own, the row's whole width, so no word is ever broken.
+  const chosen = Boolean(onRemove);
+  const named = Boolean(about) || (asOf && signal.priceFinal === false);
+  const both = !named ? '' : chosen ? 'min-[375px]:row-span-2' : 'row-span-2';
   return (
-    <li className="flex min-h-[52px] items-center gap-[8px] border-b border-line py-[8px] last:border-b-0">
-      {slot !== undefined ? <span aria-hidden data-line-dot className={`h-[8px] w-[8px] shrink-0 rounded-full ${seriesLook(slot).bg}`} /> : null}
-      <TickerLogo symbol={signal.symbol} companyName={signal.companyName} size={36} drawn />
-      <span className="min-w-0 flex-1">
-        <span className="flex items-center gap-[8px] text-body font-semibold text-ink">
-          {signal.symbol}
-          {signal.sample === true ? <DataMark kind="sample" /> : hourlyMark(signal)}
-        </span>
-        {about ? <span className="block break-words text-xs text-ink-3">{about}</span> : null}
-        {/* Each chosen name whose session is still open says its figures are a finished day's. */}
-        {asOf ? <AsOfMark open={signal.priceFinal === false} scoredThrough={signal.scoredThrough} className="block" /> : null}
+    <li className="grid min-h-[52px] grid-cols-[auto_minmax(min-content,1fr)_minmax(0,auto)_auto] items-center gap-x-[8px] border-b border-line py-[8px] last:border-b-0">
+      <span className={`col-start-1 row-start-1 flex items-center gap-[8px] ${both}`}>
+        {slot !== undefined ? <span aria-hidden data-line-dot className={`h-[8px] w-[8px] shrink-0 rounded-full ${seriesLook(slot).bg}`} /> : null}
+        <TickerLogo symbol={signal.symbol} companyName={signal.companyName} size={36} drawn />
       </span>
+      {/* The ticker keeps its whole width: a mark beside it, or the day of the move, goes to a second line first. */}
+      <span className={`col-start-2 row-start-1 flex min-w-0 flex-wrap items-center gap-x-[8px] text-body font-semibold text-ink ${!named ? '' : chosen ? 'min-[375px]:self-end' : 'self-end'}`}>
+        {signal.symbol}
+        {signal.sample === true ? <DataMark kind="sample" /> : hourlyMark(signal)}
+      </span>
+      {named ? (
+        <span data-row-company className={`row-start-2 ${chosen ? 'col-span-full mt-[4px] w-0 min-w-full min-[375px]:col-span-1 min-[375px]:col-start-2 min-[375px]:mt-0 min-[375px]:w-auto min-[375px]:min-w-0 min-[375px]:self-start' : 'col-start-2 min-w-0 self-start'}`}>
+          {about ? <span className="block break-words text-xs text-ink-3">{about}</span> : null}
+          {/* Each chosen name whose session is still open says its figures are a finished day's. */}
+          {asOf ? <AsOfMark open={signal.priceFinal === false} scoredThrough={signal.scoredThrough} className="block" /> : null}
+        </span>
+      ) : null}
       {onRemove ? (
-        <span className="shrink-0 text-right" data-row-price>
+        <span className={`col-start-3 row-start-1 min-w-0 text-right ${both}`} data-row-price>
           <span className="block text-body font-semibold tabular-nums text-ink">{close == null ? '-' : formatListingPrice(close, signal.symbol)}</span>
           {move ? <span className={`block text-xs tabular-nums ${TONE_TEXT[move.tone]}`}>{move.text}</span> : null}
         </span>
       ) : null}
       {onRemove ? (
-        <button type="button" title="Remove" aria-label={`Remove ${signal.symbol}`} onClick={onRemove} className={`inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center text-ink-3 hover:text-ink ${TAP}`}>
+        // The cross stands on the card's own edge: the room round it is for the finger, inside the card's margin.
+        <button type="button" title="Remove" aria-label={`Remove ${signal.symbol}`} onClick={onRemove} className={`col-start-4 row-start-1 -ml-[8px] -mr-[14px] inline-flex min-h-11 min-w-11 items-center justify-center text-ink-3 hover:text-ink ${both} ${TAP}`}>
           <X aria-hidden size={ICON.small} strokeWidth={ICON.stroke} />
         </button>
       ) : (
-        <button type="button" title="Add" aria-label={`Add ${signal.symbol}`} onClick={onAdd} className={`inline-flex min-h-11 min-w-11 shrink-0 items-center justify-end text-sub font-medium text-blue-info hover:underline ${TAP}`}>
+        <button type="button" title="Add" aria-label={`Add ${signal.symbol}`} onClick={onAdd} className={`col-start-4 row-start-1 inline-flex min-h-11 min-w-11 items-center justify-end text-sub font-medium text-blue-info hover:underline ${both} ${TAP}`}>
           Add
         </button>
       )}

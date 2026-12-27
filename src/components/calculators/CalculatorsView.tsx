@@ -50,11 +50,11 @@ const money = (value: number) => (Number.isInteger(value) ? formatWholeCurrency(
 const count = (value: number) => value.toLocaleString('en-US', { maximumFractionDigits: 4 });
 const years = (value: number) => `${count(value)} ${value === 1 ? 'year' : 'years'}`;
 
-/** An amount short enough for a chart's edge: "$0", "$50k", "$1.2m", "$24.5". */
+/** An amount short enough for a chart's edge: "$0", "$50k", "$1.2m", "$24.5", "$0.025". A mark is round, so it keeps every place it has. */
 const edgeMoney = (value: number) => {
   const size = Math.abs(value);
   const [divide, unit]: [number, string] = size >= 1_000_000 ? [1_000_000, 'm'] : size >= 1000 ? [1000, 'k'] : [1, ''];
-  return `${value < 0 ? '-' : ''}$${Number((size / divide).toFixed(2))}${unit}`;
+  return `${value < 0 ? '-' : ''}$${Number((size / divide).toPrecision(7))}${unit}`;
 };
 /** The words along a chart's foot: its two ends, and the middle when that is a whole one. */
 const foot = (first: number, last: number, word: (place: number) => string) => {
@@ -252,7 +252,7 @@ export function CalculatorsView() {
     dcaAmount: field('dca-amount', 'Amount each month', dcaAmount, setDcaAmount, { min: 100, ...MONEY }),
     dcaPeriods: field('dca-periods', 'Months', dcaPeriods, setDcaPeriods, { min: 1, max: 120, integer: true }),
     dcaCurrentPrice: field('dca-current-price', 'Price now', dcaCurrentPrice, setDcaCurrentPrice, PRICE),
-    dcaAveragePrice: field('dca-average-price', 'Average price paid', dcaAveragePrice, setDcaAveragePrice, PRICE),
+    dcaAveragePrice: field('dca-average-price', 'Price at the start', dcaAveragePrice, setDcaAveragePrice, PRICE),
     profitEntry: field('profit-entry', 'Entry price', profitEntry, setProfitEntry, PRICE),
     profitShares: field('profit-shares', 'Shares', profitShares, setProfitShares, { min: 1, max: 10000 }),
     profitTarget: field('profit-target', 'Target %', profitTarget, setProfitTarget, { min: 0.1, max: 50, unit: '%' }),

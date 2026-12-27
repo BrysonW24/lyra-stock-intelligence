@@ -57,11 +57,13 @@ import { factsAsText } from '@/components/chat/card-facts';
 import { CompanyRows } from '@/components/chat/CompanyRows';
 import { AnswerOutline, AnswerRows, type PricedRow } from '@/components/chat/AnswerRows';
 import { CardLevel, CardName } from '@/components/chat/CardPrice';
+import { AccountsRows, BookRows, PulseLine, SourcesUnder } from '@/components/chat/AnswerPictures';
 import { IdeaEvidence } from '@/components/chat/IdeaEvidence';
 import { priceLines, scoreDays, wordsBesideRows } from '@/components/chat/row-words';
 import type { CompanyRow } from '@/lib/ai/small-company-rows';
 import type { PriceWords } from '@/lib/ai/price-words';
 import { PretendTradeSheet } from '@/components/practice/PretendTradeSheet';
+import type { AccountsPicture, AskSource, BookPicture } from '@/lib/ai/answer-pictures';
 import type { IdeaAnswer } from '@/lib/ai/idea-question';
 import { tutorAsked, withoutBookTurns, type TutorCardData } from '@/lib/ai/tutor-question';
 import type { CardAsk, CardFacts } from '@/lib/launcher-events';
@@ -237,6 +239,13 @@ export interface ChatMessage {
   made?: AnswerMade;
   /** Code's lines on the names in the answer that got no row. */
   note?: string[];
+  /** The one line the answer opens with, counted by code from what is drawn under it. */
+  pulse?: string;
+  /** What moved the reader's portfolio, and a company's five checks: drawn when the question was about them. */
+  book?: BookPicture;
+  accounts?: AccountsPicture;
+  /** Where the answer came from, by name and time. */
+  sources?: AskSource[];
   /** The first name's score at each close over 30 days, worked out by the engine. */
   chart?: { symbol: string; scores: number[]; lastDay: string };
   role: 'user' | 'assistant';
@@ -780,6 +789,10 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
         research?: CompanyResearch[];
         made?: unknown;
         note?: string[];
+        pulse?: string;
+        book?: BookPicture;
+        accounts?: AccountsPicture;
+        sources?: AskSource[];
         chart?: { symbol: string; scores: number[]; lastDay: string };
         said?: string;
         action?: ProposedAction | null;
@@ -813,6 +826,10 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
             rows: Array.isArray(data.rows) ? data.rows.slice(0, 3) : undefined,
             companies: Array.isArray(data.companies) && !action ? data.companies : undefined,
             note: Array.isArray(data.note) ? data.note : undefined,
+            pulse: data.pulse,
+            book: Array.isArray(data.book?.bars) && !action ? data.book : undefined,
+            accounts: Array.isArray(data.accounts?.fails) && !action ? data.accounts : undefined,
+            sources: Array.isArray(data.sources) ? data.sources : undefined,
             research: data.research,
             idea: data.idea,
             made: readAnswerMade(data.made),
@@ -828,7 +845,7 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
         const asks = Array.isArray(data.suggestions) ? data.suggestions.slice(0, 3) : [];
         const steps: CodeNext = {
           ...(data.doStep?.type === 'add_watchlist' ? { doStep: data.doStep } : {}),
-          ...(data.goStep?.href?.startsWith('/tickers/') ? { goStep: data.goStep } : {}),
+          ...(data.goStep?.href?.startsWith('/tickers/') || data.goStep?.href === '/portfolio' ? { goStep: data.goStep } : {}),
           ...(data.lessonStep?.href?.startsWith('/education/') ? { lessonStep: data.lessonStep } : {}),
           ...(data.tryStep ? { tryStep: data.tryStep } : {}),
           ...(data.logStep ? { logStep: data.logStep } : {}),
@@ -1476,7 +1493,7 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
             <span className="h-[16px] w-[40px] shrink-0 rounded-cell bg-well" />
           </div>
           {/* The conversation is read aloud as it changes, so this word needs no role of its own. */}
-          <p className="text-xs text-ink-3">Saving</p>
+          <p className="text-xs text-ink-3">{m.undoId ? 'Undoing' : 'Saving'}</p>
         </div>
       );
     }
@@ -1773,8 +1790,10 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
                       rows={m.idea ? <IdeaEvidence idea={m.idea} /> : m.facts
                         ? [...m.facts.rows.map(({ fact, source }) => <PlainRow key={fact} name={fact} second={source} />),
                             <PlainRow key="risk" name="What could go wrong" second={`${m.facts.risk.fact} · ${m.facts.risk.source}`} />]
-                        : m.rows?.length || m.companies?.length ? (
+                        : m.rows?.length || m.companies?.length || m.book || m.accounts ? (
                             <>
+                              {m.book && <BookRows book={m.book} />}
+                              {m.accounts && <AccountsRows accounts={m.accounts} />}
                               {m.companies && <CompanyRows companies={m.companies} />}
                               {/* Led by price where the scan gave one (ask-v3.html, frame 4). A row kept from before that has its score alone. */}
                               {m.rows && m.rows.some(({ price }) => price) ? (
@@ -1797,7 +1816,9 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
                           </>
                         )
                       }
+                      sources={m.sources?.length ? <SourcesUnder sources={m.sources} /> : undefined}
                     >
+                      {m.pulse && <PulseLine text={m.pulse} />}
                       <div className="min-w-0 leading-relaxed text-ink [overflow-wrap:anywhere]"><RichText text={m.idea || m.facts ? m.content : wordsBesideRows(m.content, m.companies)} /></div>
                       {m.research?.map((entry) => <ResearchNotes key={entry.symbol} entry={entry} />)}
                       {m.made && <AnswerMadeFold made={m.made} />}

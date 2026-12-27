@@ -19,6 +19,8 @@ export const CHARTS = 'http://localhost:3046';
 export const UPDATES = 'http://localhost:3048';
 /** What every copy of the app loads before it starts: own-answers.cjs, so it shares no saved price with another copy, then its own files. */
 export const server = (...files: string[]) => ({
+  // Off for readers (.env.example). On here, so its page is pictured and walked like every other.
+  NEWS_COUNTS_ENABLED: '1',
   NODE_OPTIONS: ['own-answers.cjs', ...files].map((file) => `--require "${path.resolve('tests/signed-in', file)}"`).join(' '),
 });
 
