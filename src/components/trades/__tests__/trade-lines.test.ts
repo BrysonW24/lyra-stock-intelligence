@@ -25,6 +25,15 @@ describe('what a share has done since the trade', () => {
     expect(since.points).toHaveLength(6);
   });
 
+  it('ends on the last finished day while a market is still trading', () => {
+    const trading = { ...rising, lastDayFinished: false };
+    const since = sinceTrade('2026-12-08', trading, TODAY)!;
+    expect(since.changePct).toBeCloseTo((109 / 105 - 1) * 100, 6);
+    expect(since.points).toHaveLength(5);
+    expect(sinceTrade('2026-12-14', trading, TODAY), 'only the day still trading has come since').toBeNull();
+    expect(sinceTrade('2026-12-08', { ...rising, lastDayFinished: true }, TODAY)!.changePct).toBeCloseTo((110 / 105 - 1) * 100, 6);
+  });
+
   it('starts from the last close before a day nothing traded', () => {
     expect(sinceTrade('2026-12-06', rising, TODAY)!.changePct).toBeCloseTo((110 / 103 - 1) * 100, 6);
   });

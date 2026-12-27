@@ -304,9 +304,10 @@ export function TradeLogView({ solo = false, names = {}, data }: { solo?: boolea
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-[8px]">
         <PageHeader title="Trade log" backHref="/portfolio" />
-        {empty || notSaved ? null : (
+        {/* Not while the log is read: an empty log puts this button in its card, and a press as it moved would be lost. */}
+        {!logs || empty || notSaved ? null : (
           <span className="flex items-center gap-[8px]">
-            {logs ? <span className="max-lg:hidden"><Action quiet onClick={() => setSorting(true)}>{`Sort: ${order}`}</Action></span> : null}
+            <span className="max-lg:hidden"><Action quiet onClick={() => setSorting(true)}>{`Sort: ${order}`}</Action></span>
             {add}
           </span>
         )}

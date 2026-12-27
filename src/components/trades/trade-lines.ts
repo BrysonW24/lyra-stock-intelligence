@@ -40,6 +40,7 @@ export interface SinceTrade {
 
 /**
  * What a share has done since a trade: from the close on its day, or the last one before it, to the latest close.
+ * A day still trading has no close yet, so its price so far is left off.
  * Close to close from one series, as the reason's 30 and 90 days are, so a share split cannot invent a gain.
  * Null where there is no close for the day, or none after it yet.
  */
@@ -47,11 +48,11 @@ export function sinceTrade(day: string | null, series: ClosesBySymbol[string], t
   if (!day || !series) return null;
   let start = -1;
   while (start + 1 < series.dates.length && series.dates[start + 1]! <= day) start += 1;
-  const last = series.dates.length - 1;
+  const last = series.dates.length - (series.lastDayFinished === false ? 2 : 1);
   const from = series.closes[start];
   if (start < 0 || last <= start || !from || !(from > 0)) return null;
   if (daysApart(series.dates[start]!, day) > NEAR_DAYS || daysApart(series.dates[last]!, today) > NEAR_DAYS) return null;
-  const every = series.closes.slice(start).map((close) => (close / from - 1) * 100);
+  const every = series.closes.slice(start, last + 1).map((close) => (close / from - 1) * 100);
   const step = Math.max(1, (every.length - 1) / (POINTS - 1));
   const points = Array.from({ length: Math.min(every.length, POINTS) }, (_, place) => every[Math.round(place * step)]!);
   return { points, changePct: every[every.length - 1]! };
