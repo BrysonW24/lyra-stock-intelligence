@@ -1,0 +1,10 @@
+{
+  "title": "A pretend sale at an old price says the day",
+  "highlights": [
+    "When the latest price Lyra has for a practice holding is more than a session old, the sale says the day it is from and what it was.",
+    "The button says the same, as in: Sell 7 at the 26 Oct price.",
+    "After the sale, the page says what was sold and at which day's price.",
+    "A practice holding with no price at all says it cannot be sold yet, in place of a button that would fail."
+  ],
+  "bump": "minor"
+}

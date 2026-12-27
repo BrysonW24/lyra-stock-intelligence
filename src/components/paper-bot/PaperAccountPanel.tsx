@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from 'react';
 import { BarChart3, ChevronRight, History, Plus, TrendingUp } from 'lucide-react';
-import { Action, EmptyState, HeadlineFigure, ICON, KeyValueLine, ListCard, PlainRow } from '@/components/ScreenKit';
+import { Action, EmptyState, HeadlineFigure, ICON, KeyValueLine, ListCard, Notice, PlainRow } from '@/components/ScreenKit';
 import { OpeningRow } from '@/components/ScreenKitForms';
 import { dayAndMonth } from '@/components/practice/OrderPictures';
 import { WhereItSits } from '@/components/practice/WhereItSits';
@@ -10,7 +10,7 @@ import { priceWords } from '@/components/tickers/candles';
 import { TickerLogo } from '@/components/TickerLogo';
 import { CurrencyNotSet } from '@/components/CurrencyNotSet';
 import { DEFAULT_PAPER_STARTING_CASH } from '@/lib/edge/costs';
-import { markSourceWords, rateSourceWords } from '@/lib/mark-price';
+import { markSourceWords, oldPriceDayWords, rateSourceWords } from '@/lib/mark-price';
 import { moneyNamed, wholeMoneyNamed } from '@/lib/money-named';
 import { MIN_SAMPLE_FOR_CONFIDENCE } from '@/lib/track-record';
 import { beforeCurrencyCostWords, closedBeforeCurrencyCostWords } from '@/lib/trading/currency-cost-words';
@@ -120,7 +120,10 @@ export function PaperAccountPanel({ account, closing, loading, stale, onClosePos
       {waiting.map(order => <PlainRow key={order.id} tall chevron lead={<TickerLogo symbol={order.symbol} size={20} />} name={order.symbol} value={`Ends ${dayAndMonth(order.endsOn)}`} second={waitingWords(order)} onClick={() => onOpenOrder?.(order.id)} />)}
     </ListCard>}
     {account && account.positions.length > 0 && <ListCard title="Open positions">
-      {account.positions.map(p => <li key={p.symbol} className="border-b border-line last:border-0">
+      {account.positions.map(p => {
+        // The day an old price is from, "26 Oct". Null for a price from the last session, which needs no day said.
+        const old = p.oldPriceDay && !p.priceMissing ? oldPriceDayWords(p.oldPriceDay) : null;
+        return <li key={p.symbol} className="border-b border-line last:border-0">
         <details className="group">
           <summary className="flex min-h-[56px] cursor-pointer list-none items-center gap-3 py-3 [&::-webkit-details-marker]:hidden">
             <TickerLogo symbol={p.symbol} size={34} />
@@ -131,17 +134,24 @@ export function PaperAccountPanel({ account, closing, loading, stale, onClosePos
           </summary>
           <div className="space-y-2 pb-3 text-sub">
             <p>Bought at {sharePrice(p.avgEntryPrice, p.currency)}</p>
-            {!p.priceMissing && <p>Last price {sharePrice(p.currentPrice, p.currency)}{` · ${p.notCounted ? signedMoney(p.unrealisedPnl, 2, p.currency ?? 'unknown') : signed(p.unrealisedPnl, 2)} unrealised`}</p>}
+            {/* As drawn (sell-old-price): a sale at an old price says the day in place of the last price and the question. */}
+            {!p.priceMissing && !(old && confirm === p.symbol) && <p>Last price {sharePrice(p.currentPrice, p.currency)}{` · ${p.notCounted ? signedMoney(p.unrealisedPnl, 2, p.currency ?? 'unknown') : signed(p.unrealisedPnl, 2)} unrealised`}</p>}
             {p.beforeCurrencyCost && <p className="text-ink-3">{beforeCurrencyCostWords(p.beforeCurrencyCost)}</p>}
-            {confirm === p.symbol ? <>
-              <p>Close the entire {p.symbol} practice position?</p>
+            {p.priceMissing && !p.splitsUnread ? (
+              // No price at all: the sale would be refused, so the row says so and offers no button that cannot work.
+              <Notice kind="caution" headline="Lyra has no price for this share right now." lines={["It can't be sold yet.", 'Your holding is unchanged.']} />
+            ) : confirm === p.symbol ? <>
+              {old ? <Notice kind="caution" headline={`The latest price Lyra has is from ${old}.`} lines={[`It was ${sharePrice(p.currentPrice, p.currency)}.`, 'The price now may be very different.']} />
+                : <p>Close the entire {p.symbol} practice position?</p>}
               {p.saleCurrencyCost ? <p>Currency cost about {sharePrice(p.saleCurrencyCost, p.currency)}.</p> : p.beforeCurrencyCost && <p>This sale adds no currency cost.</p>}
-              <Action block quiet disabled={!!closing} onClick={() => { onClosePosition(p.symbol); setConfirm(null); }}>Confirm practice close</Action>
+              {old ? <Action block disabled={!!closing} onClick={() => { onClosePosition(p.symbol); setConfirm(null); }}>{`Sell ${p.quantity.toLocaleString('en-AU')} at the ${old} price`}</Action>
+                : <Action block quiet disabled={!!closing} onClick={() => { onClosePosition(p.symbol); setConfirm(null); }}>Confirm practice close</Action>}
               <Action block quiet onClick={() => setConfirm(null)}>Cancel</Action>
             </> : <Action block quiet disabled={!!closing} onClick={() => setConfirm(p.symbol)}>Close practice trade in {p.symbol}</Action>}
           </div>
         </details>
-      </li>)}
+      </li>;
+      })}
     </ListCard>}
     {/* Drawn only once there are trades: before that there is nothing to chart, close or alert on. */}
     {account && hasTrades && <ListCard label="Practice details">
