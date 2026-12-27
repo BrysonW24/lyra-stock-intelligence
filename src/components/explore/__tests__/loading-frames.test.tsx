@@ -6,9 +6,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }), usePathname: () => '/' }));
 
 import CalendarLoading from '@/app/calendar/loading';
+import RisingNamesLoading from '@/app/emerging-winners/(list)/loading';
 import FindingsLoading from '@/app/findings/loading';
 import InvestorsLoading from '@/app/investors/loading';
+import NewListingsLoading from '@/app/ipos/(list)/loading';
 import RadarLoading from '@/app/radar/loading';
+import SmallCompaniesLoading from '@/app/small-caps/(list)/loading';
 import SmartMoneyLoading from '@/app/smart-money/loading';
 import ThemesLoading from '@/app/themes/(list)/loading';
 import WireLoading from '@/app/wire/loading';
@@ -34,6 +37,9 @@ const PAGES = [
   ['Calendar', 'What is coming, by date', CalendarLoading, ['chips 44 44 44 44', 'card 64', 'card 20 52 52', 'card 20 52']],
   ['Latest news', 'Newest first', WireLoading, ['card 16 40 8 20', 'bar 52', 'bar 44', 'card 20 44 20 44 20 44 20']],
   ['Themes', '', ThemesLoading, ['card 14 38 8', 'chips 44 44 44', 'card 20 152 152 152 152 152 152']],
+  ['Rising names', 'Small companies that resemble past winners', RisingNamesLoading, ['card 14 38 8 14', 'chips 44 44 44', 'card 20 52 52 52 52']],
+  ['Small companies', '', SmallCompaniesLoading, ['card 14 38 20 160', 'card 20 44 52 52 52']],
+  ['New listings', 'Recent and coming listings', NewListingsLoading, ['bar 52', 'card 14 38 20 14', 'card 20 108 108 108 108']],
 ] as const;
 
 describe.each(PAGES)('%s on its way', (title, sub, Loading, shape) => {

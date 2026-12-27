@@ -9,8 +9,7 @@ import { groupsBySymbol } from '@/lib/group-names';
 
 export const metadata = {
   title: 'Rising names',
-  description:
-    "Small caps that structurally resemble past winners - a beta, risk-gated research queue. Research, not advice.",
+  description: 'Small companies that resemble past winners, for research and not advice.',
 };
 
 export const dynamic = 'force-dynamic';

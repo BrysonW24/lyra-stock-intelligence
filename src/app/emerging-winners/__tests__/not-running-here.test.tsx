@@ -11,7 +11,7 @@ vi.mock('@/components/AppShell', () => ({ AppShell: ({ children }: { children: R
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
 vi.mock('next/link', () => ({ default: ({ href, children }: { href: string; children: ReactNode }) => <a href={href}>{children}</a> }));
 
-import Page from '@/app/emerging-winners/page';
+import Page from '@/app/emerging-winners/(list)/page';
 
 afterEach(cleanup);
 const links = () => screen.queryAllByRole('link').map((link) => link.getAttribute('href'));

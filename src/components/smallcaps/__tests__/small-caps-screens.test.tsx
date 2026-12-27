@@ -26,7 +26,7 @@ vi.mock('@/components/tickers/read-new', async (original) => ({ ...(await origin
 vi.mock('@/lib/sec/company-filings', () => ({ readCompanyFilings: async () => ({ status: 'unavailable' }) }));
 vi.mock('@/components/AppShell', () => ({ AppShell: ({ children }: { children: ReactNode }) => <>{children}</> }));
 
-import SmallCapsPage from '@/app/small-caps/page';
+import SmallCapsPage from '@/app/small-caps/(list)/page';
 import SmallCapNamePage from '@/app/small-caps/[symbol]/page';
 import { SmallCapName } from '@/components/smallcaps/SmallCapName';
 import { SmallCapsList } from '@/components/smallcaps/SmallCapsList';
