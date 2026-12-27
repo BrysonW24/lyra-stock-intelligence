@@ -30,7 +30,7 @@ import { useSoloQuotes } from '@/lib/use-solo-quotes';
 import { useSplitHistory } from '@/lib/use-split-history';
 import { howItWorks } from '@/lib/how-it-works-links';
 import { heldPriceWords, heldSession, heldSessions, scoreDayWords } from '@/lib/mark-price';
-import { lastCloseWords, priceSources, sharedCloseDay } from '@/lib/price-as-of';
+import { lastCloseWords, priceSources, priceStampOf, sharedCloseDay } from '@/lib/price-as-of';
 import { bookOf, isPriced, uniqueNames } from '@/lib/portfolio-totals';
 import { firstSpan, SAMPLE_LABELS } from '@/lib/portfolio-first-card';
 import type { LineSpan } from '@/lib/portfolio-lines';
@@ -190,7 +190,7 @@ export function ChartsView({ data, economy, stored }: { data: DashboardData; eco
   const from = priceSources(pricedHere);
   // Prices from different closes name each exchange's own, as Portfolio does. Null when none came with a day.
   const eachDay = heldSessions(pricedHere).some((session) => session.day) ? heldPriceWords(pricedHere, undefined, 'Prices') : null;
-  const closeDay = sharedCloseDay(pricedHere.map((h) => ({ stamp: h.priceAsOf, symbol: h.symbol, sessionDate: h.priceSessionDate, priceDay: h.priceBarDay, priceFinal: h.priceFinal })));
+  const closeDay = sharedCloseDay(pricedHere.map(priceStampOf));
 
   // With no holdings the page draws watched names' scores, so the close those count to is the day to name.
   const scoredDay = sharedCloseDay(watchSignals.map((s) => ({ symbol: s.symbol, stamp: s.lastUpdated, priceDay: s.scoredDay ?? s.priceDay, priceFinal: s.scoredDay ? true : s.priceFinal })));

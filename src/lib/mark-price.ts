@@ -2,7 +2,7 @@ import { marketSessions, moveSession, type MarketSession, type MoveSource } from
 import { localDayIso, noYear, sessionDayWords, withinTheWeek } from '@/lib/local-day';
 import { isPriced } from '@/lib/portfolio-totals';
 import { isKnown } from '@/lib/score-words';
-import { listingOf, priceAsOf, priceDayOf, priceSources, scanPriceReach } from '@/lib/price-as-of';
+import { lastFinishedSession, listingOf, priceAsOf, priceDayOf, priceSources, scanPriceReach } from '@/lib/price-as-of';
 import type { DashboardData, PortfolioHolding, SignalRow } from '@/types/scanner';
 
 /**
@@ -79,7 +79,7 @@ export function sessionsBehind(signals: readonly DatedPrice[], now?: Date): Mark
 }
 
 /** What a held or a watched row carries of its own price: whose it is and when it is from. */
-export type PricedRow = Pick<PortfolioHolding, 'symbol' | 'priceAsOf' | 'priceBarDay' | 'priceFinal' | 'priceSessionDate' | 'priceSource'>;
+export type PricedRow = Pick<PortfolioHolding, 'symbol' | 'pointQuote' | 'scanned' | 'priceAsOf' | 'priceBarDay' | 'priceFinal' | 'priceSessionDate' | 'priceSource'>;
 
 /**
  * A holding's price with the day it is from. Its session is open only until the exchange shuts, by its own hours. Once
@@ -95,6 +95,14 @@ function heldPrice(holding: PricedRow, now: Date = new Date()): DatedPrice {
   if (!sessions) return priceAsOf(stamp, symbol, now)?.label.startsWith('close, ') ? { symbol, sessionDate: localDayIso(new Date(at), zone) } : { symbol };
   const day = barDay ?? priceDayOf({ symbol, lastUpdated: stamp });
   if (!day) return { symbol };
+  // A raw quote is a point in time. Only the worker's hourly bar can reach the close an hour after its stamp.
+  // A daily read marked unfinished stays unfinished even if its session has since ended.
+  if (holding.priceFinal === false || ((holding.pointQuote ?? (holding.scanned === false)) && holding.priceFinal === undefined)) {
+    if (!barDay && Number.isFinite(at) && localDayIso(new Date(at), zone) !== day) return { symbol };
+    if (lastFinishedSession(symbol, now) < day) return { symbol, sessionDate: day, priceFinal: false };
+    const early = holding.priceFinal === false || !Number.isFinite(at) || lastFinishedSession(symbol, new Date(at)) < day;
+    return { symbol, sessionDate: day, early };
+  }
   const reach = scanPriceReach(symbol, stamp, day, now);
   return reach === 'open' ? { symbol, sessionDate: day, priceFinal: false } : { symbol, sessionDate: day, early: reach === 'early' };
 }

@@ -19,6 +19,9 @@ import sessions from '../../contracts/us-market-days.json';
 /** Early closes (13:00 New York), same source and coverage as the holidays. */
 export const US_MARKET_HALF_DAYS: ReadonlySet<string> = new Set(sessions.shortSessions);
 
+/** Normal trading ends at 14:10 Sydney on these days (ASX calendar above, checked 28 Dec 2026). */
+export const ASX_MARKET_HALF_DAYS: ReadonlySet<string> = new Set(asxSessions.shortSessions);
+
 const NY = 'America/New_York';
 const nyFormatter = new Intl.DateTimeFormat('en-US', { timeZone: NY, hour12: false, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', weekday: 'short' });
 

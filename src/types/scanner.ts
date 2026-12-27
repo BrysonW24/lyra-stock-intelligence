@@ -214,6 +214,8 @@ export interface PortfolioHolding {
   scanned?: boolean;
   /** Stamp of the newest bar or quote behind currentPrice (row 517); absent when there is none. */
   priceAsOf?: string | null;
+  /** The current price came from a point quote, independently of whether the name has a score. */
+  pointQuote?: boolean;
   priceBarDay?: string | null;
   priceFinal?: boolean;
   priceSessionDate?: string;
@@ -285,6 +287,8 @@ export interface WatchlistRow {
   scanned?: boolean;
   /** Stamp of the newest bar or quote behind currentPrice (row 517); absent when there is none. */
   priceAsOf?: string | null;
+  /** The current price came from a point quote, independently of whether the name has a score. */
+  pointQuote?: boolean;
   priceBarDay?: string | null;
   priceFinal?: boolean;
   priceSessionDate?: string;
