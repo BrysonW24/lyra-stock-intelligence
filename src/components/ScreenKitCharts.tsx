@@ -216,7 +216,8 @@ export function LinesChart({
  * `AgainstIndexChart` ("You +18.4%"); `value` is its figure, sign included ("+38%"). `slot="number"` is a
  * numbered dot and what it stands for ("Its row under What is new"): pass a `number` that is on the line.
  * `slot="positive"`, `"accent"` and `"rest"` name the parts of a `SplitBar` split by status: the dot is the part's
- * colour and the name is plain, as explore-radar-v3.html draws "Strong", "Forming" and "Neither".
+ * colour and the name is plain, as explore-radar-v3.html draws "Strong", "Forming" and "Neither". `"ink"` is a plain
+ * dark part, as explore-emerging-winners-v3.html draws "Ranked" beside "Not ranked".
  */
 export type ChartKey = { name: string; value?: string } & ({ slot: SeriesSlot | StatusTone | 'index' | 'own' } | { slot: 'number'; number: number });
 
@@ -302,12 +303,12 @@ export function MoveBars({ rows, label, words = false }: { rows: MoveBar[]; labe
  * `'accent'` and `'rest'` are for a bar split by status, as explore-radar-v3.html splits a scan: the score chip's
  * own green and amber, then the quiet grey of everything else.
  */
-export type SplitPart = { name: string; share: number; tone: SeriesSlot | StatusTone | 'ink' | 'off' };
+export type SplitPart = { name: string; share: number; tone: SeriesSlot | StatusTone | 'off' };
 
-/** A status colour, not a series: the score chip's green and amber, and the quiet grey of the rest. */
-export type StatusTone = 'positive' | 'accent' | 'rest';
-const STATUS: Record<StatusTone, string> = { positive: 'bg-positive', accent: 'bg-accent', rest: 'bg-line-strong' };
-const isStatus = (tone: unknown): tone is StatusTone => tone === 'positive' || tone === 'accent' || tone === 'rest';
+/** A status colour, not a series: the score chip's green and amber, a plain dark part, and the quiet grey of the rest. */
+export type StatusTone = 'positive' | 'accent' | 'ink' | 'rest';
+const STATUS: Record<StatusTone, string> = { positive: 'bg-positive', accent: 'bg-accent', ink: 'bg-ink-2', rest: 'bg-line-strong' };
+const isStatus = (tone: unknown): tone is StatusTone => typeof tone === 'string' && Object.hasOwn(STATUS, tone);
 
 const SPLIT = {
   thin: 'flex h-[8px] gap-[2px] overflow-hidden rounded-full',
@@ -331,7 +332,7 @@ export function SplitBar({ parts, label, size = 'thin' }: { parts: SplitPart[]; 
   return (
     <div role="img" aria-label={label} className={SPLIT[size]}>
       {shown.map(({ name, share, tone }) => {
-        const fill = tone === 'off' ? 'border-2 border-line-strong' : isStatus(tone) ? STATUS[tone] : tone === 'ink' ? 'bg-ink-2' : look(tone).bg;
+        const fill = tone === 'off' ? 'border-2 border-line-strong' : isStatus(tone) ? STATUS[tone] : look(tone).bg;
         return <span key={name} data-part={name} className={`block ${size === 'upright' ? 'min-h-[2px]' : 'min-w-[2px]'} basis-0 ${fill}`} style={{ flexGrow: share }} />;
       })}
     </div>
@@ -550,6 +551,32 @@ const PRESS_AREA =
   'absolute z-10 -mt-[22px] h-[44px] rounded-control left-[max(calc(var(--at)-22px),var(--from))] right-[max(calc(100%-var(--at)-22px),calc(100%-var(--to)))] focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-focus';
 
 /**
+ * The words beside a mark on a line, white on ink: a title and one line ("11 Dec" over "Contract"). `left` and `down`
+ * are the mark's place in percent of the plot. The words open on the side of the mark with more room: under it in the
+ * top half of the plot, over it in the lower half. They sit in a row across the plot, beside the mark and not inside
+ * it: the room either side of them is shared in the mark's own proportion, so they stay over the mark, never leave the
+ * plot, and a long line wraps at the plot's width (Lyra-marketing, 24 Dec 2026: at 320 they ran off the card).
+ */
+export function MarkWords({ left, down, title, detail }: { left: number; down: number; title: string; detail?: string }) {
+  const under = down < 50;
+  return (
+    <span
+      aria-hidden
+      data-pin-label={under ? 'under' : 'over'}
+      className="pointer-events-none absolute inset-x-0 z-20 flex"
+      style={under ? { top: `calc(${down.toFixed(1)}% + 14px)` } : { bottom: `calc(${(100 - down).toFixed(1)}% + 14px)` }}
+    >
+      <span data-pin-room="before" className="basis-0" style={{ flexGrow: left }} />
+      <span className="max-w-full flex-none rounded-control bg-ink px-[8px] py-[4px] text-small text-panel [overflow-wrap:anywhere]">
+        <b className="block font-semibold">{title}</b>
+        {detail ? <span className="block">{detail}</span> : null}
+      </span>
+      <span data-pin-room="after" className="basis-0" style={{ flexGrow: 100 - left }} />
+    </span>
+  );
+}
+
+/**
  * Yours against the index, as home-v3.html draws "Your portfolio today": your line in ink, the index dashed
  * in grey, and the space between them washed green wherever you are ahead and red wherever you are behind.
  * Both are changes from the same start on the same days, on one scale with the same gridlines and figures
@@ -692,13 +719,6 @@ export function AgainstIndexChart({
           const down = y(value);
           const open = openPin === place;
           const words = pin.detail ? `${pin.title}, ${pin.detail}` : pin.title;
-          // The words open on the side of the mark with more room: under it in the top half of the plot, over
-          // it in the lower half. They sit in a row across the plot, beside the mark and not inside it: the
-          // room either side of them is shared in the mark's own proportion, so they stay over the mark, never
-          // leave the plot, and a long line wraps at the plot's width (Lyra-marketing, 24 Dec 2026: at 320
-          // they ran off the card).
-          const under = down < 50;
-          const upDown = under ? { top: `calc(${down.toFixed(1)}% + 14px)` } : { bottom: `calc(${(100 - down).toFixed(1)}% + 14px)` };
           const target = 'grid h-[44px] w-[44px] place-items-center';
           const shape = pin.number !== undefined ? <NumberDot number={pin.number} /> : pin.kind ? <PinShape kind={pin.kind} /> : null;
           return (
@@ -726,16 +746,7 @@ export function AgainstIndexChart({
                   <span className={target}>{shape}</span>
                 )}
               </span>
-              {open ? (
-                <span aria-hidden data-pin-label={under ? 'under' : 'over'} className="pointer-events-none absolute inset-x-0 z-20 flex" style={upDown}>
-                  <span data-pin-room="before" className="basis-0" style={{ flexGrow: left }} />
-                  <span className="max-w-full flex-none rounded-control bg-ink px-[8px] py-[4px] text-small text-panel [overflow-wrap:anywhere]">
-                    <b className="block font-semibold">{pin.title}</b>
-                    {pin.detail ? <span className="block">{pin.detail}</span> : null}
-                  </span>
-                  <span data-pin-room="after" className="basis-0" style={{ flexGrow: 100 - left }} />
-                </span>
-              ) : null}
+              {open ? <MarkWords left={left} down={down} title={pin.title} detail={pin.detail} /> : null}
             </Fragment>
           );
         })}

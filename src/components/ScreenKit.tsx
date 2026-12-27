@@ -622,27 +622,35 @@ export function SampleTag() {
 /** The most reasons a row or a card shows, as home-v3.html and ticker-v3.html draw them. */
 export const REASONS_SHOWN = 3;
 
-/** A reason as its chip, or as its chip with the longer words a screen reader is given in its place. */
-export type Reason = string | { short: string; long: string };
+/**
+ * A reason as its chip, or as its chip with the longer words a screen reader is given in its place. `kind` is for a
+ * status that leads the reasons, as explore-findings-v3.html leads a finding with New in blue or Risk in amber. It
+ * colours the first chip only: every one after it is evidence, and evidence is grey.
+ */
+export type Reason = string | { short: string; long: string; kind?: 'info' | 'caution' };
+type ShownReason = { short: string; long: string; kind?: 'info' | 'caution' };
 
 /** The reasons a piece draws: no empty one, none twice, three at most, in the caller's order. */
-function shownReasons(reasons: Reason[] | undefined): { short: string; long: string }[] {
-  const seen = new Map<string, { short: string; long: string }>();
+function shownReasons(reasons: Reason[] | undefined): ShownReason[] {
+  const seen = new Map<string, ShownReason>();
   for (const reason of reasons ?? []) {
     const short = (typeof reason === 'string' ? reason : reason.short).trim();
     const long = typeof reason === 'string' ? short : reason.long.trim() || short;
-    if (short && !seen.has(short)) seen.set(short, { short, long });
+    const kind = seen.size === 0 && typeof reason !== 'string' ? reason.kind : undefined;
+    if (short && !seen.has(short)) seen.set(short, { short, long, kind });
   }
   return [...seen.values()].slice(0, REASONS_SHOWN);
 }
 
 /** One reason's chip. Where it has a longer form, a screen reader is given that and not the short words too. */
-function ReasonTag({ short, long }: { short: string; long: string }) {
-  if (short === long) return <Tag kind="plain">{short}</Tag>;
+function ReasonTag({ short, long, kind: lead }: ShownReason) {
+  // A reason with no status of its own is plain grey.
+  const kind: TagKind = lead ?? 'plain';
+  if (short === long) return <Tag kind={kind}>{short}</Tag>;
   return (
     <span className="relative inline-flex">
       <span aria-hidden className="inline-flex">
-        <Tag kind="plain">{short}</Tag>
+        <Tag kind={kind}>{short}</Tag>
       </span>
       <span className="sr-only">{long}</span>
     </span>

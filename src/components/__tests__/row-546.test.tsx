@@ -36,7 +36,8 @@ describe('row 546', () => {
     const finding: Finding = { ...DEMO_FINDINGS[0], title: long, summary: long + ' and its summary' };
     const { container } = render(<FindingCard finding={finding} onOpen={() => undefined} />);
     expect(container.textContent).toContain(long);
-    expect(container.querySelector('.truncate')).toBeNull();
+    // The ticker alone may be cut, as in every company row; nothing cut holds the title.
+    expect([...container.querySelectorAll('.truncate')].map((el) => el.textContent)).toEqual([finding.symbol]);
     expect(container.querySelector('.line-clamp-2')).toBeNull();
   });
 });

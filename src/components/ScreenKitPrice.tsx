@@ -3,7 +3,7 @@
  * "Moves since you added it". `LineChart` has no prices and one level; `LinesChart` always starts at nought, which a
  * price does not. It has no side padding, so it sits flush in a `Sheet` as it is.
  */
-import { FootDays } from '@/components/ScreenKitCharts';
+import { FootDays, MarkWords } from '@/components/ScreenKitCharts';
 
 /** One of the reader's levels. A `name` ("+5%", "Added", 8 letters at most) is printed at its line, in the margin. */
 export type PriceLevel = number | { price: number; name: string };
@@ -21,7 +21,7 @@ function apart(places: number[], gap: number): number[] {
   return out;
 }
 
-export function PriceChart({ points, marks, markWords, levels = [], alerts = [], days = [], label, short = false }: {
+export function PriceChart({ points, marks, markWords, levels = [], alerts = [], days = [], label, short = false, event }: {
   /** Closes, oldest first. */
   points: number[];
   /**
@@ -43,6 +43,13 @@ export function PriceChart({ points, marks, markWords, levels = [], alerts = [],
   label: string;
   /** 72px high in place of 200, for the first view of a half-height sheet. Pass four gridlines at most. */
   short?: boolean;
+  /**
+   * The one day the page is about, as explore-findings-v3.html marks the day a finding was made: an ink dot on the line
+   * with its words beside it ("11 Dec" over "Contract"). `at` is its place in `points`: the first close on or after the
+   * day, while the title keeps the true day. Leave it out for a day before the first point or after the last: a dot is
+   * never moved to an edge. None is drawn where that close is missing. It is silent, so say the day in `label`.
+   */
+  event?: { at: number; title: string; detail?: string };
 }) {
   const drawn = points.filter((point) => Number.isFinite(point));
   if (drawn.length < 2 || marks.length < 2) return null;
@@ -57,6 +64,9 @@ export function PriceChart({ points, marks, markWords, levels = [], alerts = [],
   const gap = (WORDS_HIGH / (short ? 72 : 200)) * 100;
   const named = shown.filter(({ name }) => name).sort((a, b) => b.price - a.price);
   const spots = apart(named.map(({ price }) => Number(y(price))), gap);
+  // Its place is counted before the gaps are dropped, so a missing close never moves it to another day.
+  const eventPrice = event ? points[event.at] : undefined;
+  const marked = event && eventPrice !== undefined && Number.isFinite(eventPrice) ? { ...event, left: Number(x(points.slice(0, event.at).filter((point) => Number.isFinite(point)).length)), down: Number(y(eventPrice)) } : null;
   const areas = alerts
     .map(({ side, price }) => {
       const edge = Math.min(100, Math.max(0, Number(y(price))));
@@ -93,6 +103,12 @@ export function PriceChart({ points, marks, markWords, levels = [], alerts = [],
           </span>
         ))}
         <FootDays days={days} />
+        {marked ? (
+          <>
+            <span aria-hidden data-event className="absolute z-10 h-[12px] w-[12px] -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-panel bg-ink" style={{ left: `${marked.left}%`, top: `${marked.down}%` }} />
+            <MarkWords left={marked.left} down={marked.down} title={marked.title} detail={marked.detail} />
+          </>
+        ) : null}
       </div>
     </div>
   );
