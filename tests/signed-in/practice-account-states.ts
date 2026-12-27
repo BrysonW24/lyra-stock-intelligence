@@ -102,7 +102,12 @@ const state = (name: string, account: Account, ready: string, next?: (page: Page
 });
 
 export const PRACTICE_ACCOUNT_STATES = [
-  state('practice-account', TRADED, 'Where it sits', chartUp),
+  state('practice-account', TRADED, 'Where it sits', async (page) => {
+    await chartUp(page);
+    const pnl = page.getByRole('button', { name: 'pnl', exact: true });
+    await expect(pnl).toBeVisible();
+    expect((await pnl.boundingBox())!.width).toBeGreaterThanOrEqual(44);
+  }),
   state('practice-account-mark', TRADED, 'Where it sits', async (page) => {
     await chartUp(page);
     await page.getByRole('button', { name: /^Sold · 24 Nov 2026/ }).click();
