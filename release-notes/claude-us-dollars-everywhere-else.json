@@ -1,8 +1,0 @@
-{
-  "title": "US dollars are named on Home and in your trades",
-  "highlights": [
-    "Your trade log, and the list of changes in Account, now say US$ for a US share, so a price can't be taken for Australian dollars.",
-    "If your portfolio is kept in US dollars, its total on Home and what moved it say US$ too."
-  ],
-  "bump": "patch"
-}
