@@ -1,8 +1,0 @@
-{
-  "title": "Adding a watched stock again keeps the level you saved",
-  "highlights": [
-    "Without an account, adding a stock you already watch no longer wipes its saved price level, score or note. If you type only its name, Lyra says nothing was changed.",
-    "Setup does the same: a stock you already watch keeps what you saved for it."
-  ],
-  "bump": "patch"
-}
