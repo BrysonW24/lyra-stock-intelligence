@@ -1,0 +1,10 @@
+{
+  "title": "Your phone can fill in your name, email and PIN",
+  "highlights": [
+    "When you join, your phone can fill in your first name, last name and email.",
+    "Your email and PIN are marked so your phone or browser can offer to save them, and fill them in when you sign in. Lyra never keeps your PIN in the browser.",
+    "If your phone suggests a long password for your PIN, Lyra asks you to choose 6 digits of your own instead of using the digits in it.",
+    "After you choose a new PIN, your phone can update the one it saved."
+  ],
+  "bump": "patch"
+}
