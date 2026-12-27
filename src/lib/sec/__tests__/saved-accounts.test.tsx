@@ -7,6 +7,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fakeSupabase } from '@/lib/notifications/__tests__/fake-supabase';
 
 type Saved = { checksum: string; symbol: string; payload: Record<string, unknown> };
 const { db, store } = vi.hoisted(() => ({
@@ -163,6 +164,33 @@ describe('with the switch on', () => {
     // Yearly accounts to 31 December 2025 are too old in August 2027, as they are when SEC is asked.
     vi.setSystemTime(Date.parse('2027-08-01T00:00:00Z'));
     expect((await read.readSecCompany('NVDA'))?.state).toBe('none');
+  });
+
+  it('leaves one unreadable row out of the goal message’s sales and says so, and still throws when the database does not answer', async () => {
+    const { readGoalIdeaRows } = await import('@/lib/circle/goal-read');
+    const tables: Record<string, Record<string, unknown>[]> = { insider_buys: ['NVDA', 'MSFT', 'AMD'].map((symbol, i) => ({ accession: `n-${i}`, symbol, filed_on: '2026-12-29' })) };
+    const client = fakeSupabase(tables) as unknown as Parameters<typeof readGoalIdeaRows>[0];
+    const sales = async () => (await readGoalIdeaRows(client, Date.now(), '2026-12-30')).sales;
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    db.rows = [SAVED, save('AMD')];
+    const both = await sales();
+    expect(both?.map((row) => row.symbol)).toEqual(['NVDA', 'AMD']);
+    expect(warned).not.toHaveBeenCalled();
+    for (const bad of [{ quarters: [{ sales: 1 }] }, { figures: { revenue: 'a lot' } }, { readAt: 'last week' }]) {
+      vi.resetModules();
+      const fresh = await import('@/lib/circle/goal-read');
+      db.rows = [SAVED, save('AMD', bad)];
+      const left = (await fresh.readGoalIdeaRows(client, Date.now(), '2026-12-30')).sales;
+      expect(left).toEqual(both!.filter((row) => row.symbol === 'NVDA'));
+      expect(warned.mock.lastCall?.[0]).toBe(JSON.stringify({ at: 'saved_accounts', event: 'row_unreadable', symbol: 'AMD' }));
+    }
+    vi.resetModules();
+    const down = await import('@/lib/circle/goal-read');
+    db.down = true;
+    // Unknown, and never an empty list: no company is then chosen.
+    expect((await down.readGoalIdeaRows(client, Date.now(), '2026-12-30')).sales).toBeNull();
+    warned.mockRestore();
+    askedNobody();
   });
 
   it('never shows a row that is not what the job writes, and it takes no other company with it', async () => {

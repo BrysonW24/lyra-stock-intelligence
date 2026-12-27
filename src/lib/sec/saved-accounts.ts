@@ -69,10 +69,13 @@ export interface SavedCompany {
 
 const key = (ticker: string) => `sec-accounts:${ticker}`;
 const lists = keptRead<Record<string, CompanyReading>>({ freshMs: FRESH_MS });
-/** "None saved" is not kept: the morning job may be saving it now. */
-const companies = keptRead<SavedCompany | null>({ freshMs: FRESH_MS, keep: (saved) => saved !== null });
+/** Neither "none saved" nor a row that cannot be read is kept: the morning job may be saving a good one now. */
+const companies = keptRead<SavedCompany | 'unreadable' | null>({ freshMs: FRESH_MS, keep: (saved) => saved !== null && saved !== 'unreadable' });
 
-/** One company's saved accounts, or null when none are saved for it. `ticker` is spelled as SEC spells it (BRK-B). */
+/** The database answered, and this one company's row is not what the job writes. No other company is in doubt for it. */
+export class UnreadableRow extends Error {}
+
+/** One company's saved accounts, or null when none are saved for it. `ticker` is spelled as SEC spells it (BRK-B). A row that cannot be read is an UnreadableRow, and a database that does not answer is any other throw. */
 export async function savedCompany(ticker: string, nowMs = Date.now()): Promise<SavedCompany | null> {
   const client = createSupabasePublicClient();
   if (!client) return null;
@@ -81,10 +84,15 @@ export async function savedCompany(ticker: string, nowMs = Date.now()): Promise<
     if (error) throw new Error('the saved accounts were not read');
     const payload: unknown = data[0]?.payload;
     if (payload === undefined) return null;
-    const reading = readingOf(payload, nowMs);
-    return { reading, quarters: reading.cik ? { readAt: reading.readAt, cik: reading.cik, ...quarterly.parse(payload) } : null };
+    try {
+      const reading = readingOf(payload, nowMs);
+      return { reading, quarters: reading.cik ? { readAt: reading.readAt, cik: reading.cik, ...quarterly.parse(payload) } : null };
+    } catch {
+      return 'unreadable' as const;
+    }
   }, { now: nowMs, key: ticker });
   if (answer.status === 'failed') throw new Error('the saved accounts were not read');
+  if (answer.value === 'unreadable') throw new UnreadableRow('the saved accounts of one company are not what the job writes');
   return answer.value;
 }
 
