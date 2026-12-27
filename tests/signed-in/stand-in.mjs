@@ -28,7 +28,8 @@ import { themeRows } from './theme-rows.mjs';
 import { worldRows } from './world-rows.mjs';
 import { companyRows } from './company-rows.mjs';
 import { newsRows } from './news-rows.mjs';
-import { NO_SCAN_READER, scanListRows } from './scan-list-rows.mjs';
+import { engineRunRows } from './engine-run-rows.mjs';
+import { NO_SCAN_READER, SCAN_LIST_READER, scanListRows } from './scan-list-rows.mjs';
 import { makeStore } from './store-stand-in.mjs';
 import { updatesStore } from './updates-rows.mjs';
 
@@ -368,7 +369,7 @@ export function startStandIn({ port = STAND_IN_PORT, rowsFile = join(HERE, 'rows
     for (const [table, more] of [goalRows(started), practiceRows(started)].flatMap((made) => Object.entries(made))) rows.tables[table] = [...(rows.tables[table] ?? []), ...more];
     for (const [table, more] of Object.entries(newsRows(started))) rows.tables[table] = [...(rows.tables[table] ?? []), ...more];
     // After the scan is opened out, which hides every name already there from its readers.
-    if (rows.scan) for (const [table, more] of Object.entries(scanListRows(started, rows.scan))) rows.tables[table] = [...(rows.tables[table] ?? []), ...more];
+    if (rows.scan) for (const [table, more] of Object.entries({ ...scanListRows(started, rows.scan), ...engineRunRows(started, SCAN_LIST_READER) })) rows.tables[table] = [...(rows.tables[table] ?? []), ...more];
     // The loop's rows also hold the readers of the monthly goal check-in (goal-monthly.loop.ts), on the loop's fixed day.
     if (rowsFile.endsWith('loop-rows.json')) {
       const monthly = JSON.parse(readFileSync(join(HERE, 'goal-monthly-rows.json'), 'utf8'));

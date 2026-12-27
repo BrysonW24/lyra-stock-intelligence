@@ -202,6 +202,16 @@ describe('the stand-in for Supabase', () => {
     expect(((await as(ALERTS).from('stock_tickers').select('*')).data ?? []).map((row) => row.symbol)).not.toContain('AVGO');
   });
 
+  it('gives one reader a finished run of the engine, counted as the app counts it, and nobody else', async () => {
+    const SWITCHED_ON = '00000000-0000-4000-8000-0000000005ca';
+    const [run, ...more] = (await as(SWITCHED_ON).from('emerging_winner_runs').select('id, candidate_count').limit(5)).data ?? [];
+    expect(more).toEqual([]);
+    const names = await as(SWITCHED_ON).from('emerging_winner_predictions').select('id', { count: 'exact', head: true }).eq('run_id', run!.id);
+    expect(names.count).toBeGreaterThan(0);
+    expect(names.count).toBe(run!.candidate_count);
+    expect((await as(ALERTS).from('emerging_winner_runs').select('id')).data).toEqual([]);
+  });
+
   it('gives one reader a counted scan with four names on file, and refuses another reader the scan, and nobody else', async () => {
     const COUNTED = '00000000-0000-4000-8000-0000000005ca';
     const REFUSED = '00000000-0000-4000-8000-0000000005cf';

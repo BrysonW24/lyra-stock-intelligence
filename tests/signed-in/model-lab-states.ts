@@ -5,8 +5,8 @@ import { firstPartOnly } from './still-loading';
 
 /**
  * The Model Lab, to set beside learn-model-lab-v3.html: the way in, the question opened, its data sources, a run that has finished,
- * one name opened, and Previous runs with none and with one. The engine has no stored run in the made-up rows, so
- * every name is from the bundled example set. A run is worked out in the page: nothing is started anywhere else.
+ * one name opened, and Previous runs with none and with one. The engine has no stored run in the made-up rows, but for the one
+ * reader who has it switched on (engine-run-rows.mjs), and every name is from the bundled example set. A run is worked out in the page: nothing is started anywhere else.
  * Two failures: a run that stops at step 3 (the page is handed companies whose past look-alikes were not stored),
  * beside learn-model-lab-failed-run-v3.html, and a read that fails (tests/signed-in/stand-in.mjs refuses one
  * reader's engine runs).
@@ -126,5 +126,12 @@ const STATES: { name: string; loading?: true; before?: (page: Page) => Promise<v
 const lab = { path: '/models', user: reader('alerts-reader@example.test'), darkToo: true };
 export const MODEL_LAB_STATES = [
   ...STATES.map((state) => ({ ...lab, ...state })),
+  {
+    ...lab, name: 'model-lab-switched-on', user: reader('scan-list-reader@example.test'),
+    open: async (page: Page) => {
+      await expect(page.getByText('Switched on', { exact: true })).toBeVisible();
+      await expect(page.getByText(/^The latest finished run is from /)).toBeVisible();
+    },
+  },
   { ...lab, name: 'model-lab-not-read', user: reader('missed-reader@example.test'), open: async (page: Page) => { await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible(); } },
 ];
