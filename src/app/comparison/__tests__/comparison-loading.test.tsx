@@ -14,6 +14,7 @@ describe('Compare names while it loads', () => {
     render(<ComparisonLoading />);
     expect(screen.getByRole('heading', { name: 'Compare names' })).toBeTruthy();
     expect(screen.getByText('Up to six names, side by side')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Back' }).getAttribute('href')).toBe('/');
     expect(screen.getByText('Loading the page').getAttribute('role')).toBe('status');
     expect(screen.getByRole('main').getAttribute('aria-busy')).toBe('true');
   });
