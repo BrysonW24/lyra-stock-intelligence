@@ -6,6 +6,10 @@ import { useEffect, useState } from 'react';
 const LOOK_MS = 50;
 const GIVE_UP_MS = 10_000;
 
+const OPENED_HERE = 'lyra:opened-here';
+/** For a link that opens something on this page instead, as an Economy figure does on a wide screen: no page is on its way. */
+export const openedHere = () => void window.dispatchEvent(new Event(OPENED_HERE));
+
 /** The page a press on this link leads to, or null when it does not lead to another page in this tab. */
 export function pageFrom(event: Pick<MouseEvent, 'target' | 'button' | 'metaKey' | 'ctrlKey' | 'shiftKey' | 'altKey'>, here: string): string | null {
   if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return null;
@@ -42,10 +46,12 @@ export function TapLine() {
     document.addEventListener('click', pressed, true);
     // A page brought back whole by the Back button comes back as it was left, line and all.
     window.addEventListener('pageshow', end);
+    window.addEventListener(OPENED_HERE, end);
     return () => {
       clearInterval(looking);
       document.removeEventListener('click', pressed, true);
       window.removeEventListener('pageshow', end);
+      window.removeEventListener(OPENED_HERE, end);
     };
   }, []);
   if (!waiting) return null;
