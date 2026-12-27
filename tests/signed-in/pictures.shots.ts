@@ -3,6 +3,7 @@ import { DRAWN, FEW, LOST, serveFlags } from './flags-sample';
 import { TWIN_STATES } from './twin-states';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
+import { CHARTS } from '../../playwright.signed-in.config';
 import { ASK_CARD_STATES } from './ask-card-states';
 import { expect, expectNoCrash, test } from '../e2e/support';
 import { AFTER_TAX_STATES } from './after-tax-states';
@@ -73,7 +74,20 @@ const folderFor = (page: Page) => (safari(page) ? 'signed-in-pictures/safari' : 
 const dialog = (page: Page, name: string | RegExp) => page.getByRole('dialog', { name });
 
 /** A screen is an address and, for a sheet or a card state, the steps that reach it. `only` names the account states it exists in. */
-type Screen = { name: string; path: string; only?: string[]; /** The words of a page pictured while it is still being read, which is asked for its outline (expectAnOutline). */ stillLoading?: string; /** Dark at every width, for a picture taken to judge colours in a small space. */ darkToo?: boolean; /** Dark at 320 as well, the narrowest phone, where a faint colour or a lost edge shows first. */ darkAt320?: boolean; open?: (page: Page) => Promise<void> };
+type Screen = {
+  name: string;
+  path: string;
+  only?: string[];
+  /** Use the charts server so a market quote cannot replace the stand-in's price. */
+  fixedPrices?: boolean;
+  /** The words of a page pictured while it is still being read, which is asked for its outline (expectAnOutline). */
+  stillLoading?: string;
+  /** Dark at every width, for a picture taken to judge colours in a small space. */
+  darkToo?: boolean;
+  /** Dark at 320 as well, the narrowest phone, where a faint colour or a lost edge shows first. */
+  darkAt320?: boolean;
+  open?: (page: Page) => Promise<void>;
+};
 const SCREENS: Screen[] = [
   { name: 'account-notifications', path: '/account/notifications' },
   {
@@ -553,7 +567,7 @@ function picture(folder: string, user: SampleUser, screen: Screen, before?: (pag
         await signIn(page, user);
         await before?.(page);
 
-        const response = await page.goto(screen.path);
+        const response = await page.goto(screen.fixedPrices ? `${CHARTS}${screen.path}` : screen.path);
         expect(response?.status(), `${screen.path} answered with an error`).toBeLessThan(400);
         expect(new URL(page.url()).pathname, `${screen.path} sent the signed-in reader somewhere else`).toBe(screen.path.split('?')[0]);
         // Let the screen's own reads settle. A screen that keeps polling is pictured as it stands.
