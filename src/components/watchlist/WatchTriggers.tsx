@@ -520,7 +520,7 @@ export function WatchTriggers(props: Props) {
                         distance={item.distanceToTarget}
                         currency={currency}
                         asOf={sourceTimeWords({ stamp: item.priceAsOf, symbol: item.symbol, priceDay: item.priceBarDay ?? item.priceSessionDate, priceFinal: item.priceFinal }) ?? 'latest price'}
-                        end={near ? <Tag kind="caution">Near</Tag> : undefined}
+                        near={near}
                       />
                     </div>
                   )}

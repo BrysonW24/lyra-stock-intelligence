@@ -59,12 +59,14 @@ const pct = (n: number) => `${Math.max(0, Math.min(100, n)).toFixed(1)}%`;
  * screen has one (row 522: a page shows the figure the backend worked out, never a second sum); the
  * bar works it out only where no engine figure exists, as in the component gallery.
  *
- * `short` is the Watchlist render's .lvl, with its 10px above for a row: an 8px track, the level as a
- * 2px mark, the price as a 12px blue dot, and one line, "2% above your $430 level", with no price and no date on it (the label
- * keeps both). Whole percents from 1% up, one decimal under it; a whole-dollar level drops its cents. `end` is a short
- * tag at the end of that line, as watchlist-v3.html draws the word Near on the bar.
+ * `short` is a Watchlist row's (watchlist-v3.html), with its 10px above: one line, "2% above your $430 level", with no
+ * price and no date on it (the label keeps both), over an 8px track. The level is a 2px ink mark in the middle of every
+ * bar, and a fill runs from it towards the price, on one scale, so the rows of a list can be compared: 1.25% of the
+ * track for each 1% away, stopping at the track's end, 40% away. Whole percents from 1% up, one decimal under it; a
+ * whole-dollar level drops its cents. `near` turns the fill amber and puts the word Near at the end of the line, both
+ * from the one prop, so the colour never says what the words do not.
  */
-export function LevelBar({ current, level, currency, asOf, distance: given, short = false, end }: { current: number | null; level: number | null; currency: string; asOf: string; distance?: number | null; short?: boolean; end?: ReactNode }) {
+export function LevelBar({ current, level, currency, asOf, distance: given, short = false, near: isNear = false }: { current: number | null; level: number | null; currency: string; asOf: string; distance?: number | null; short?: boolean; near?: boolean }) {
   if (current == null || level == null || !Number.isFinite(current) || !Number.isFinite(level) || level <= 0) return <p className="text-sm text-ink-2">Set a level and read a price to see the distance.</p>;
   const low = Math.min(current, level) * 0.9;
   const high = Math.max(current, level) * 1.1;
@@ -76,15 +78,16 @@ export function LevelBar({ current, level, currency, asOf, distance: given, shor
   if (short) {
     const gap = Math.abs(distance);
     const words = relation === 'at' ? 'At' : `${gap >= 1 ? Math.round(gap) : gap.toFixed(1)}% ${relation}`;
+    const reach = relation === 'at' ? 0 : Math.min(50, gap * 1.25);
     return <div className="mt-[10px]" aria-label={label}>
-      <div className="relative h-[8px] rounded-full bg-track" aria-hidden>
-        <span className="absolute -top-[3px] h-[14px] w-[2px] rounded-[2px] bg-ink" style={{ left: place(level) }} />
-        <span className="absolute -top-[2px] -ml-[6px] h-[12px] w-[12px] rounded-full border-2 border-panel bg-blue" style={{ left: place(current) }} />
-      </div>
-      <p className={`mt-[8px] text-sub text-ink-2${end ? ' flex items-center justify-between gap-[8px]' : ''}`}>
-        <span><b className="text-ink">{words}</b> your {formatSharePrice(level, currency).replace(/\.00$/, '')} level</span>
-        {end}
+      <p className="flex items-baseline justify-between gap-[8px] text-sub text-ink-2">
+        <span>{words} your {formatSharePrice(level, currency).replace(/\.00$/, '')} level</span>
+        {isNear ? <>{' '}<b className="font-semibold text-ink">Near</b></> : null}
       </p>
+      <div className="relative mt-[6px] h-[8px] rounded-full bg-track" aria-hidden>
+        {reach > 0 ? <span data-level-fill className={`absolute inset-y-0 rounded-full ${isNear ? 'bg-accent' : 'bg-ink-2'}`} style={{ left: pct(distance < 0 ? 50 - reach : 50), width: pct(reach) }} /> : null}
+        <span data-level-mark className="absolute bottom-[-5px] left-1/2 top-[-5px] ml-[-1px] w-[2px] bg-ink" />
+      </div>
     </div>;
   }
   return <div className="space-y-2" aria-label={label}>

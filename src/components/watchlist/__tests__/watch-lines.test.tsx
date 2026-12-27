@@ -128,7 +128,10 @@ describe('the row leads with the price and the move, and the bar says Near', () 
   it('says Near at the end of the bar\'s line, only for a name that is near its level', async () => {
     const container = draw();
     const [aaa, bbb, ccc] = list(container);
-    expect(aaa!.querySelector('[data-level-gap]')!.textContent).toBe('3% above your US$155 levelNear');
+    expect(aaa!.querySelector('[data-level-gap]')!.textContent).toBe('3% above your US$155 level Near');
+    // The word and the amber come together, and a name further off has neither.
+    expect(aaa!.querySelector('[data-level-fill]')!.className).toContain('bg-accent');
+    expect(bbb!.querySelector('[data-level-fill]')!.className).toContain('bg-ink-2');
     expect(bbb!.querySelector('[data-level-gap]')!.textContent).toBe('19% below your US$210 level');
     // A score-only rule has no bar.
     expect(ccc!.querySelector('div[data-level-gap]')).toBeNull();
