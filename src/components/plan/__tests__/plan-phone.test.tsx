@@ -40,6 +40,15 @@ const restRow = () => screen.getByRole('link', { name: /^Other names Lyra scans/
 const average = () => screen.getByRole('link', { name: /^Average result per trade/ });
 const stopAt = (value: string) => fireEvent.change(screen.getByLabelText(/^Get out at/), { target: { value } });
 
+it('says whose prices the past setups were counted on, and the newest one\'s day', () => {
+  const history = { state: 'counted', measured: 58, rose: 41, median: 1, mean: 1, newest: '2026-12-01' } as const;
+  card({ symbols: names('illustrative').map((name) => ({ ...name, history })) });
+  pick('AMD');
+  const row = screen.getByRole('link', { name: /^Separate past setups/ }).textContent;
+  expect(row).toContain('41 of 58 rose');
+  expect(row).toContain('Counted on Yahoo Finance prices, newest setup Tue 1 Dec');
+});
+
 describe('the symbol list', () => {
   it('puts the names the reader holds or watches first, in an account, and the rest one tap deeper', () => {
     card({ mine: ['NVDA', 'AMD'] });
