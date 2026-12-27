@@ -25,6 +25,8 @@ export interface EvidenceFact {
 export interface EvidenceRead {
   /** Ordered: the newest and plainest first. */
   facts: EvidenceFact[];
+  /** What Lyra could really look up this time, whether or not it found anything. "Nothing on" is only ever said of these. */
+  subjects: Subject[];
   /** What could not be read this time, in plain words: "insider trades". */
   notRead: string[];
   /** False for a company listed outside the US, whose accounts Lyra does not read. */
@@ -41,7 +43,8 @@ const SUBJECT_WORDS: Record<Subject, string> = {
   debt: 'debt',
   shares: 'share count',
   insiders: 'insider trades',
-  contracts: 'government contracts',
+  // Only the largest of the last seven days are read (lib/holding-evidence-read), so they are never called all of them.
+  contracts: "the week's largest government contracts",
   trend: 'price trend',
 };
 
@@ -78,9 +81,9 @@ export interface EvidenceSide {
 }
 
 export interface Evidence {
-  /** "Looked up: sales and profit", or that the reason could not be looked up. */
+  /** "Looked up: sales and profit", with what could not be, or that the reason could not be looked up. */
   about: string;
-  /** False when no word of the reason, or no reason at all, pointed at something Lyra reads. */
+  /** False when nothing the reason is about could be looked up. */
   onReason: boolean;
   for: EvidenceSide;
   against: EvidenceSide;
@@ -93,17 +96,26 @@ function side(which: EvidenceFact['side'], facts: readonly EvidenceFact[], subje
   if (on.length) return { facts: on.slice(0, A_SIDE), note: null };
   // The other side is never left blank without a word: what else points that way is shown, and said to be something else.
   return all.length
-    ? { facts: all.slice(0, A_SIDE - 1), note: `Nothing on ${listed(subjects.map((subject) => SUBJECT_WORDS[subject]))}. On other things:` }
+    ? { facts: all.slice(0, A_SIDE - 1), note: `Nothing ${subjects.every((subject) => subject === 'contracts') ? 'in' : 'on'} ${named(subjects)}. On other things:` }
     : { facts: [], note: 'None in what Lyra reads.' };
 }
 
+const named = (subjects: readonly Subject[]) => listed(subjects.map((subject) => SUBJECT_WORDS[subject]));
+/** One line of its own needs no full stop. Two or more do. */
+const said = (lines: string[]) => (lines.length === 1 ? lines[0]! : lines.map((line) => `${line}.`).join(' '));
+/** Why a week of new contracts is thin on them (NEW_CONTRACTS_COVERAGE in lib/ingestion/new-contracts). */
+const DEFENCE_LATE = 'Defence contracts are published about 90 days late';
+
 /** The facts set beside a reason: for and against the company, always both. */
-export function evidenceOn(reason: string, facts: readonly EvidenceFact[]): Evidence {
-  const subjects = subjectsIn(reason);
-  const about = subjects.length
-    ? `Looked up: ${listed(subjects.map((subject) => SUBJECT_WORDS[subject]))}`
+export function evidenceOn(reason: string, { facts, subjects }: Pick<EvidenceRead, 'facts' | 'subjects'>): Evidence {
+  const asked = subjectsIn(reason);
+  const on = asked.filter((subject) => subjects.includes(subject));
+  const missed = asked.filter((subject) => !subjects.includes(subject));
+  const about = on.length
+    ? said([`Looked up: ${named(on)}`, ...(missed.length ? [`Could not look up: ${named(missed)}`] : []), ...(on.includes('contracts') ? [DEFENCE_LATE] : [])])
+    : missed.length ? `Lyra could not look up ${named(missed)}. This is what it does have.`
     : reason.trim() ? 'Lyra has no figures on that reason. This is what it does have.' : 'You gave no reason, so this is all Lyra has.';
-  return { about, onReason: subjects.length > 0, for: side('for', facts, subjects), against: side('against', facts, subjects) };
+  return { about, onReason: on.length > 0, for: side('for', facts, on), against: side('against', facts, on) };
 }
 
 /** What was not looked at, always said: news first, because nothing Lyra keeps tells good news from bad. */

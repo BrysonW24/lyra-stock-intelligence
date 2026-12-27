@@ -1,7 +1,7 @@
 /** Evidence on a reason: matched by its words, for and against the company both, and never a guess about the reason. */
 import { describe, expect, it } from 'vitest';
-import { evidenceOn, notCheckedWords, subjectsIn, type EvidenceFact } from '@/lib/holding-evidence';
-import { contractFacts, insiderFacts, quarterFacts, trendFacts, yearFacts } from '@/lib/holding-evidence-facts';
+import { evidenceOn as evidenceFrom, notCheckedWords, subjectsIn, type EvidenceFact, type Subject } from '@/lib/holding-evidence';
+import { contractFacts, insiderFacts, insidersRead, quarterFacts, quarterSubjects, trendFacts, trendRead, yearFacts, yearSubjects } from '@/lib/holding-evidence-facts';
 import type { InsiderFilingsRead } from '@/lib/emerging-winner/insider-filings';
 import type { NewContractList } from '@/lib/ingestion/new-contracts';
 import type { FundamentalsRow } from '@/lib/sec/read';
@@ -10,6 +10,8 @@ import type { Quarter, QuarterFigure } from '@/lib/sec/quarters';
 const NOW = new Date('2026-12-23T03:00:00Z');
 const fact = (id: string, side: 'for' | 'against', subject: EvidenceFact['subject']): EvidenceFact => ({ id, side, subject, fact: id, source: 'made up', href: null });
 const FACTS = [fact('sales up', 'for', 'sales'), fact('growth slowed', 'against', 'sales'), fact('profit up', 'for', 'profit'), fact('debt high', 'against', 'debt')];
+const ALL: Subject[] = ['sales', 'profit', 'margin', 'cash', 'debt', 'shares', 'insiders', 'contracts', 'trend'];
+const evidenceOn = (reason: string, facts: EvidenceFact[], subjects: Subject[] = ALL) => evidenceFrom(reason, { facts, subjects });
 const ids = (side: { facts: EvidenceFact[] }) => side.facts.map(({ id }) => id);
 
 describe('what a reason is about', () => {
@@ -47,6 +49,25 @@ describe('the evidence beside it', () => {
   it('never claims to have looked up a reason it could not, or one that was not given', () => {
     expect(evidenceOn('it feels right', FACTS)).toMatchObject({ onReason: false, about: 'Lyra has no figures on that reason. This is what it does have.' });
     expect(evidenceOn(' ', FACTS)).toMatchObject({ onReason: false, about: 'You gave no reason, so this is all Lyra has.' });
+  });
+
+  it("says it was only the week's largest contracts that were looked at, and that defence ones come late", () => {
+    const evidence = evidenceOn('Pentagon contracts keep coming', FACTS);
+    expect(evidence).toMatchObject({ onReason: true, about: "Looked up: the week's largest government contracts. Defence contracts are published about 90 days late." });
+    expect(evidence.for.note).toBe("Nothing in the week's largest government contracts. On other things:");
+    expect(evidence.against.note).toBe("Nothing in the week's largest government contracts. On other things:");
+  });
+
+  it('never says "nothing on" a subject it could not look up', () => {
+    const withoutInsiders = ALL.filter((subject) => subject !== 'insiders');
+    const alone = evidenceOn('The CEO keeps buying', FACTS, withoutInsiders);
+    expect(alone).toMatchObject({ onReason: false, about: 'Lyra could not look up insider trades. This is what it does have.' });
+    expect(alone.for).toMatchObject({ note: null });
+    const both = evidenceOn('The CEO keeps buying and demand is up', FACTS, withoutInsiders);
+    expect(both).toMatchObject({ onReason: true, about: 'Looked up: sales. Could not look up: insider trades.' });
+    expect(ids(both.for)).toEqual(['sales up']);
+    // Read lately, with no trade in it: then "nothing on" is true.
+    expect(evidenceOn('The CEO keeps buying', FACTS).for.note).toBe('Nothing on insider trades. On other things:');
   });
 
   it('always names the news, and whatever could not be read', () => {
@@ -97,6 +118,10 @@ describe('the facts from a quarterly report', () => {
     expect(quarterFacts(kept(Array(8).fill(M)), new Date('2027-06-01T00:00:00Z'))).toEqual([]);
     expect(quarterFacts({ ...kept(Array(8).fill(M)), newestEnd: '2027-01-31' }, NOW)).toEqual([]);
     expect(quarterFacts(null, NOW)).toEqual([]);
+    // And none of them can be asked about sales.
+    expect(quarterSubjects(kept(Array(8).fill(M)), new Date('2027-06-01T00:00:00Z'))).toEqual([]);
+    expect(quarterSubjects(null, NOW)).toEqual([]);
+    expect(quarterSubjects(kept(Array(8).fill(100 * M)), NOW)).toEqual(['sales']);
   });
 });
 
@@ -108,6 +133,8 @@ describe('the facts from elsewhere', () => {
     expect(says(yearFacts(row({}), NOW))).toEqual(['for: Brought in more cash than it spent last year', 'against: Long-term debt is more than its cash and 4 years of spare cash', 'against: Share count up 6.2% in a year']);
     expect(says(yearFacts(row({ freeCashFlow: null, longTermDebt: null, sharesGrowth: undefined }), NOW))).toEqual([]);
     expect(yearFacts({ symbol: 'NWR', name: 'Northwind', state: 'failed' }, NOW)).toEqual([]);
+    expect(yearSubjects(row({}))).toEqual(['cash', 'debt', 'shares']);
+    expect(yearSubjects(row({ freeCashFlow: null, longTermDebt: null, sharesGrowth: undefined }))).toEqual([]);
   });
 
   it('adds up insider trades each way, from a read no older than two weeks', () => {
@@ -121,6 +148,10 @@ describe('the facts from elsewhere', () => {
     expect(insiderFacts(read({ notRead: 2 }), NOW)[0]!.fact).toContain('at least US$1.0m');
     expect(insiderFacts(read({ predictedAt: '2026-12-01T00:00:00Z' }), NOW)).toEqual([]);
     expect(insiderFacts(null, NOW)).toEqual([]);
+    // Fresh and empty is an answer. Too old, or with filings still unread, is not.
+    expect(insidersRead(read({ filings: [] }), NOW)).not.toBeNull();
+    expect(insidersRead(read({ filings: [], notRead: 2 }), NOW)).toBeNull();
+    expect(insidersRead(read({ predictedAt: '2026-12-01T00:00:00Z' }), NOW)).toBeNull();
   });
 
   it('names a government contract only for the company that won it', () => {
@@ -137,6 +168,8 @@ describe('the facts from elsewhere', () => {
     expect(says(trendFacts(at(80), NOW))).toEqual(['against: Price 20% below its 50-day average']);
     // Close to its average, a day still trading, too few days: nothing.
     expect(trendFacts(at(101), NOW)).toEqual([]);
+    expect(trendRead(at(101))).toBe(true);
+    expect(trendRead({ dates: dates.slice(0, 40), closes: Array(40).fill(100) })).toBe(false);
     expect(trendFacts({ ...at(120), lastDayFinished: false }, NOW)).toEqual([]);
     expect(trendFacts({ dates: dates.slice(0, 40), closes: Array(40).fill(100) }, NOW)).toEqual([]);
   });

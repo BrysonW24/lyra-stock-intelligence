@@ -18,7 +18,7 @@ vi.mock('@/components/practice/PretendTradeSheet', () => ({ PretendTradeSheet: (
 
 const TODAY = '2026-12-23';
 const fact = (side: 'for' | 'against', subject: EvidenceFact['subject'], words: string): EvidenceFact => ({ id: words, side, subject, fact: words, source: 'Quarterly results, 19 Nov · company filing', href: 'https://www.sec.gov/a' });
-const EVIDENCE: EvidenceRead = { facts: [fact('for', 'sales', 'Sales up 50%'), fact('against', 'sales', 'Sales growth slowed'), fact('against', 'debt', 'Debt is high')], notRead: [], usFilings: true, at: '2026-12-23T03:00:00Z' };
+const EVIDENCE: EvidenceRead = { facts: [fact('for', 'sales', 'Sales up 50%'), fact('against', 'sales', 'Sales growth slowed'), fact('against', 'debt', 'Debt is high')], subjects: ['sales', 'debt', 'cash', 'contracts'], notRead: [], usFilings: true, at: '2026-12-23T03:00:00Z' };
 /** Weekdays to Tue 22 Dec, each close a dollar above the last. */
 const DATES = Array.from({ length: 90 }, (_, back) => new Date(Date.parse('2026-12-22') - (89 - back) * 86_400_000)).filter((day) => ![0, 6].includes(day.getUTCDay())).map((day) => day.toISOString().slice(0, 10));
 const LINE = { dates: DATES, closes: DATES.map((_, place) => 100 + place), lastDayFinished: true };
@@ -86,6 +86,16 @@ describe('the question', () => {
     // The lookup is told which company, and never the reason or the number.
     expect(vi.mocked(requestEvidence).mock.calls.every((given) => given.length === 1 && given[0] === 'NWR')).toBe(true);
     expect(document.body.textContent).not.toMatch(/you should (buy|sell)|time to (buy|sell)/i);
+  });
+
+  it('says what it looked at, and that it could not look up the rest of the reason', async () => {
+    show();
+    await answer(4, 'Pentagon contracts, and the CEO keeps buying');
+    const evidence = await screen.findByRole('region', { name: 'Evidence on your reason' });
+    expect(evidence.textContent).toContain("Looked up: the week's largest government contracts.");
+    expect(evidence.textContent).toContain('Could not look up: insider trades.');
+    expect(evidence.textContent).toContain('Defence contracts are published about 90 days late.');
+    expect(evidence.textContent).not.toContain('Nothing on insider trades');
   });
 
   it("opens on today's answer once there is one, and lets it be changed or left", async () => {

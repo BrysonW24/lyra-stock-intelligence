@@ -129,6 +129,8 @@ export interface PastView {
   chart: { closes: number[]; days: string[]; feet: string[]; to: string; pins: number[]; up: boolean } | null;
 }
 
+/** Marks closer than this share of the line would sit on each other, so the first stands for them. */
+const APART = 0.04;
 /** At least this many closes are drawn, so one check-in made today still has a line to sit on. */
 const LINE_DAYS = 30;
 
@@ -166,12 +168,17 @@ function chartOf(mine: readonly CheckIn[], line: DailyLine): PastView['chart'] {
   const from = Math.max(0, Math.min(closes.length - LINE_DAYS, ...places));
   const days = dates.slice(from);
   const drawn = closes.slice(from);
+  const pins: number[] = [];
+  for (const place of places.map((at) => at - from).sort((a, b) => a - b)) {
+    const before = pins[pins.length - 1];
+    if (before === undefined || (place - before) / (drawn.length - 1) >= APART) pins.push(place);
+  }
   return {
     closes: drawn,
     days,
     feet: footDays(days),
     to: days[days.length - 1]!,
-    pins: [...new Set(places)].sort((a, b) => a - b).map((place) => place - from),
+    pins,
     up: drawn[drawn.length - 1]! >= drawn[0]!,
   };
 }

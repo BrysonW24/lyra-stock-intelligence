@@ -5,7 +5,7 @@ import { requestEvidence } from '@/lib/request-evidence';
 afterEach(() => void vi.unstubAllGlobals());
 
 it('sends the ticker alone, without the session, and keeps the answer; a failed read is asked for again', async () => {
-  const read = { facts: [], notRead: [], usFilings: true, at: '2026-12-23T03:00:00Z' };
+  const read = { facts: [], subjects: ['sales'], notRead: [], usFilings: true, at: '2026-12-23T03:00:00Z' };
   const fetched = vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({ ok: false }), { status: 503 })).mockImplementation(async () => new Response(JSON.stringify({ ok: true, ...read })));
   vi.stubGlobal('fetch', fetched);
   expect(await requestEvidence('NWR')).toBeNull();

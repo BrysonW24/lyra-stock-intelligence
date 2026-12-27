@@ -13,6 +13,7 @@ vi.mock('@/lib/market/daily-closes', () => ({ readDailyCloses: from.closes }));
 
 import { POST } from '../route';
 
+const YEAR = { periodEnd: '2026-01-31', filed: '2026-02-21', form: '10-K', revenue: 100, revenueGrowth: 10, grossMargin: 50, operatingMargin: 20, netIncome: 10, freeCashFlow: 5, cash: 10, longTermDebt: 1, sharesGrowth: 0 };
 const ask = (body: unknown) => POST(new NextRequest('http://localhost/api/holdings/evidence', { method: 'POST', body: JSON.stringify(body) }));
 const DATES = Array.from({ length: 60 }, (_, place) => new Date(Date.parse('2026-10-24') + place * 86_400_000).toISOString().slice(0, 10));
 const line = { dates: DATES, closes: DATES.map((_, place) => (place === 59 ? 120 : 100)), lastDayFinished: true };
@@ -27,11 +28,12 @@ beforeEach(() => {
 });
 
 describe('evidence on one company', () => {
-  it('answers with the facts and nothing left unread, and is not kept on the way', async () => {
+  it('answers with the facts and what it could look up, and is not kept on the way', async () => {
     const reply = await ask({ symbols: ['nwr'] });
     expect(reply.headers.get('cache-control')).toBe('private, no-store');
     const read = await reply.json();
-    expect(read).toMatchObject({ ok: true, notRead: [], usFilings: true });
+    // No accounts are on file for this company, so they were not checked. The other three were.
+    expect(read).toMatchObject({ ok: true, notRead: ['company accounts'], subjects: ['insiders', 'contracts', 'trend'], usFilings: true });
     expect(read.facts.map((fact: { side: string; fact: string }) => `${fact.side}: ${fact.fact}`)).toEqual(['for: Price 20% above its 50-day average']);
   });
 
@@ -43,6 +45,25 @@ describe('evidence on one company', () => {
     const read = await (await ask({ symbols: ['NWR'] })).json();
     expect(read.notRead).toEqual(['company accounts', 'insider trades', 'government contracts']);
     expect(read.facts).toHaveLength(1);
+  });
+
+  it('counts insider trades as looked up only while the read is under two weeks old', async () => {
+    const aged = (days: number) => from.insiders.mockResolvedValue({ status: 'available', filings: [], notRead: 0, predictedAt: new Date(Date.now() - days * 86_400_000).toISOString() });
+    aged(13);
+    const fresh = await (await ask({ symbols: ['NWR'] })).json();
+    expect(fresh.subjects).toContain('insiders');
+    expect(fresh.notRead).not.toContain('insider trades');
+    aged(15);
+    const old = await (await ask({ symbols: ['NWR'] })).json();
+    expect(old.subjects).not.toContain('insiders');
+    expect(old.notRead).toContain('insider trades');
+  });
+
+  it('names the half of the accounts it lacks', async () => {
+    from.company.mockResolvedValue({ symbol: 'NWR', name: 'Northwind', state: 'ok', readAt: '2026-12-20T00:00:00Z', cik: 1, figures: YEAR });
+    const read = await (await ask({ symbols: ['NWR'] })).json();
+    expect(read.notRead).toEqual(['a recent quarterly report']);
+    expect(read.subjects).toEqual(['cash', 'debt', 'shares', 'insiders', 'contracts', 'trend']);
   });
 
   it('is a failure when nothing could be read, never "no evidence"', async () => {

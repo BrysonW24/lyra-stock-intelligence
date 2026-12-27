@@ -11,6 +11,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type Fo
 import { createPortal } from 'react-dom';
 import { LogoTile } from '@/components/LogoTile';
 import { SKELETON } from '@/components/phone/Figure';
+import { Sentences } from '@/components/Sentences';
 import { useCheckIns } from '@/components/portfolio/useCheckIns';
 import { PretendTradeSheet } from '@/components/practice/PretendTradeSheet';
 import { Action, HeadlineFigure, ICON, kitLabelClass, ListCard, Notice, PlainRow, SourceLine, TextAction } from '@/components/ScreenKit';
@@ -175,12 +176,12 @@ function Side({ label, side }: { label: string; side: EvidenceSide }) {
 
 /** Both sides, always: what points against the company is never left out because the reader is confident. */
 function EvidenceCard({ symbol, reason, read }: { symbol: string; reason: string; read: EvidenceRead }) {
-  const evidence = evidenceOn(reason, read.facts);
+  const evidence = evidenceOn(reason, read);
   const title = evidence.onReason ? 'Evidence on your reason' : `What Lyra has on ${symbol}`;
   return (
     <section className={`${CARD} pb-[12px]`} aria-label={title}>
       <h2 className={TITLE}>{title}</h2>
-      <p className="mt-[4px] text-sub text-ink-2">{evidence.about}</p>
+      <p className="mt-[4px] text-sub text-ink-2"><Sentences plain headline={evidence.about} /></p>
       <Side label={`For ${symbol}`} side={evidence.for} />
       <Side label={`Against ${symbol}`} side={evidence.against} />
       <p className="mt-[8px] text-small leading-[1.4] text-ink-3">
@@ -240,7 +241,7 @@ function PastCard({ symbol, mine, today }: { symbol: string; mine: CheckIn[]; to
             points={chart.closes}
             marks={marks}
             markWords={(mark) => markWords(mark, marks)}
-            pins={chart.pins}
+            pins={chart.pins.map((at) => ({ at, kind: 'results' as const }))}
             days={chart.feet}
             label={`The price of ${symbol} from ${checkInDay(chart.days[0]!, today)} to ${checkInDay(chart.to, today)}, with your check-ins marked on it.`}
           />

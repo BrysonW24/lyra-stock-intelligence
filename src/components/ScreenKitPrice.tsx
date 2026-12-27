@@ -3,7 +3,7 @@
  * "Moves since you added it". `LineChart` has no prices and one level; `LinesChart` always starts at nought, which a
  * price does not. It has no side padding, so it sits flush in a `Sheet` as it is.
  */
-import { FootDays, PinShape } from '@/components/ScreenKitCharts';
+import { FootDays, PinShape, type PinKind } from '@/components/ScreenKitCharts';
 
 /** One of the reader's levels. A `name` ("+5%", "Added", 8 letters at most) is printed at its line, in the margin. */
 export type PriceLevel = number | { price: number; name: string };
@@ -21,7 +21,7 @@ function apart(places: number[], gap: number): number[] {
   return out;
 }
 
-export function PriceChart({ points, marks, markWords, levels = [], alerts = [], buys = [], pins = [], days = [], label, short = false }: {
+export function PriceChart({ points, marks, markWords, levels = [], alerts = [], buys = [], days = [], label, short = false, pins = [] }: {
   /** Closes, oldest first. */
   points: number[];
   /**
@@ -44,16 +44,13 @@ export function PriceChart({ points, marks, markWords, levels = [], alerts = [],
    * other, so the first stands for them. They are silent: `label` says them, and a key under the chart names the shape.
    */
   buys?: number[];
-  /**
-   * Places in the closes to mark with a diamond, as holding-confidence-v3.html marks each check-in. As with `buys`, the
-   * first stands for those too close to it, and a key under the chart says what a mark is.
-   */
-  pins?: number[];
   days?: string[];
   /** What a screen reader hears for the chart. */
   label: string;
   /** 72px high in place of 200, for the first view of a half-height sheet. Pass four gridlines at most. */
   short?: boolean;
+  /** Marks on the line, each at its place in `points`. They are silent shapes, so `label` says them and a key under the chart names them. */
+  pins?: Array<{ at: number; kind: PinKind }>;
 }) {
   const drawn = points.filter((point) => Number.isFinite(point));
   if (drawn.length < 2 || marks.length < 2) return null;
@@ -75,13 +72,12 @@ export function PriceChart({ points, marks, markWords, levels = [], alerts = [],
     })
     .filter(({ high }) => high > 0);
   const line = drawn.map((price, place) => `${x(place)} ${y(price)}`).join(' L');
-  /** Marks in order along the line, the first standing for any that would sit on it. */
-  const spaced = (places: number[]) => places
-    .filter((place) => Number.isInteger(place) && place >= 0 && place < drawn.length)
-    .sort((a, b) => a - b)
-    .reduce<number[]>((kept, place) => (kept.length === 0 || (place - kept[kept.length - 1]!) / (drawn.length - 1) >= 0.04 ? [...kept, place] : kept), []);
-  const bought = spaced(buys);
-  const pinned = spaced(pins);
+  const bought: number[] = [];
+  for (const place of [...buys].sort((a, b) => a - b)) {
+    if (!Number.isInteger(place) || place < 0 || place >= drawn.length) continue;
+    const before = bought[bought.length - 1];
+    if (before === undefined || (place - before) / (drawn.length - 1) >= 0.04) bought.push(place);
+  }
   return (
     <div className="pb-[24px] pr-[60px]">
       <div className={`relative ${short ? 'h-[72px]' : 'h-[200px]'}`} data-price-chart>
@@ -100,14 +96,14 @@ export function PriceChart({ points, marks, markWords, levels = [], alerts = [],
           <path data-line d={`M${line}`} fill="none" className={up ? 'stroke-positive' : 'stroke-negative'} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
         </svg>
         <span aria-hidden className={`absolute left-full h-[12px] w-[12px] -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-panel ${up ? 'bg-positive' : 'bg-negative'}`} style={{ top: `${y(last)}%` }} />
+        {pins.filter(({ at }) => drawn[at] !== undefined).map(({ at, kind }) => (
+          <span key={`${kind}-${at}`} aria-hidden data-pin={kind} className="absolute -translate-x-1/2 -translate-y-1/2" style={{ left: `${x(at)}%`, top: `${y(drawn[at]!)}%` }}>
+            <PinShape kind={kind} />
+          </span>
+        ))}
         {bought.map((place) => (
           <span key={place} aria-hidden data-buy={place} className="absolute -translate-x-1/2 -translate-y-1/2" style={{ left: `${x(place)}%`, top: `${y(drawn[place]!)}%` }}>
             <PinShape kind="buy" />
-          </span>
-        ))}
-        {pinned.map((place) => (
-          <span key={`pin-${place}`} data-pin={place} aria-hidden className="absolute -translate-x-1/2 -translate-y-1/2" style={{ left: `${x(place)}%`, top: `${y(drawn[place]!)}%` }}>
-            <PinShape kind="results" />
           </span>
         ))}
         {named.map(({ price, name }, place) => (

@@ -6,7 +6,7 @@
 import { resultsItem, type KeptQuarters } from '@/components/tickers/results-item';
 import { usdShort } from '@/components/tickers/what-is-new';
 import type { InsiderFilingsRead } from '@/lib/emerging-winner/insider-filings';
-import type { EvidenceFact } from '@/lib/holding-evidence';
+import type { EvidenceFact, Subject } from '@/lib/holding-evidence';
 import type { NewContractList } from '@/lib/ingestion/new-contracts';
 import { localDayIso, noYear, writtenDay } from '@/lib/local-day';
 import { companyHealth, DEBT_YEARS } from '@/lib/sec/health';
@@ -45,14 +45,37 @@ function running(rates: readonly number[], way: 1 | -1): number {
 
 const TIMES = ['', '', 'two', 'three'] as const;
 
-/** From the newest quarterly report, while it is still the newest news of the company. */
-export function quarterFacts(kept: KeptQuarters | null, now: Date): EvidenceFact[] {
+/** The newest quarter beside the same one a year earlier, while its report is still the newest news of the company. */
+function recentQuarter(kept: KeptQuarters | null, now: Date) {
   // The stock page's own row says when a quarter is too old to be called the latest.
   const pair = kept && againstYearEarlier(kept.quarters, kept.newestEnd);
-  if (!kept || !pair) return [];
-  const { latest, yearEarlier } = pair;
-  const report = latest.sales ?? latest.netIncome ?? latest.operatingProfit;
-  if (!report || daysSince(report.filed, now) > 140) return [];
+  const report = pair && (pair.latest.sales ?? pair.latest.netIncome ?? pair.latest.operatingProfit);
+  return report && daysSince(report.filed, now) <= 140 ? { ...pair, report } : null;
+}
+
+const margin = (quarter: Quarter): number | null => {
+  const [made, sold] = [firm(quarter.operatingProfit), firm(quarter.sales)];
+  return made !== null && sold !== null && sold > 0 ? Math.round((made / sold) * 100) : null;
+};
+
+/** What the newest quarterly report could be asked about: a figure it lacks, or an old report, answers nothing. */
+export function quarterSubjects(kept: KeptQuarters | null, now: Date): Subject[] {
+  const quarter = recentQuarter(kept, now);
+  if (!quarter) return [];
+  const { latest, yearEarlier } = quarter;
+  const profit = firm(latest.netIncome);
+  return [
+    ...(resultsItem(kept, [], now) ? ['sales' as const] : []),
+    ...(profit !== null && (profit < 0 || firm(yearEarlier.netIncome) !== null) ? ['profit' as const] : []),
+    ...(margin(latest) !== null && margin(yearEarlier) !== null ? ['margin' as const] : []),
+  ];
+}
+
+/** From the newest quarterly report. */
+export function quarterFacts(kept: KeptQuarters | null, now: Date): EvidenceFact[] {
+  const quarter = recentQuarter(kept, now);
+  if (!kept || !quarter) return [];
+  const { latest, yearEarlier, report } = quarter;
   const from = { source: `Quarterly results, ${dayOf(report.filed, now)} · company filing`, href: reportAt(kept.cik, report.accession) };
   const facts: EvidenceFact[] = [];
 
@@ -83,10 +106,6 @@ export function quarterFacts(kept: KeptQuarters | null, now: Date): EvidenceFact
     if (pct !== 0) facts.push({ id: 'profit', side: pct > 0 ? 'for' : 'against', subject: 'profit', fact: `Profit ${pct > 0 ? 'up' : 'down'} ${Math.abs(pct).toLocaleString('en-US')}% on a year earlier`, ...from });
   }
 
-  const margin = (quarter: Quarter): number | null => {
-    const [made, sold] = [firm(quarter.operatingProfit), firm(quarter.sales)];
-    return made !== null && sold !== null && sold > 0 ? Math.round((made / sold) * 100) : null;
-  };
   const [marginNow, marginThen] = [margin(latest), margin(yearEarlier)];
   if (marginNow !== null && marginThen !== null && marginNow !== marginThen) {
     facts.push({
@@ -96,6 +115,10 @@ export function quarterFacts(kept: KeptQuarters | null, now: Date): EvidenceFact
   }
   return facts;
 }
+
+/** The three the quarters do not carry, where the yearly accounts have the figures to answer. */
+export const yearSubjects = (row: FundamentalsRow | null): Subject[] =>
+  row?.state === 'ok' ? companyHealth(row.figures).checks.flatMap(({ id, result }) => (result !== 'unknown' && (id === 'cash' || id === 'debt' || id === 'shares') ? [id] : [])) : [];
 
 /** From the latest yearly accounts: cash, debt and share count, the three the quarters do not carry. */
 export function yearFacts(row: FundamentalsRow | null, now: Date): EvidenceFact[] {
@@ -120,9 +143,19 @@ export function yearFacts(row: FundamentalsRow | null, now: Date): EvidenceFact[
 /** A read older than this says little about the last 90 days. */
 const INSIDERS_FRESH_DAYS = 14;
 
+/**
+ * The insiders' trades when they were read lately enough to speak for the last 90 days. An old read, or one that found
+ * no trade with filings still unread, says nothing: it is "not checked", never "no trades".
+ */
+export function insidersRead(read: InsiderFilingsRead | null, now: Date) {
+  if (read?.status !== 'available' || !(daysSince(read.predictedAt, now) <= INSIDERS_FRESH_DAYS)) return null;
+  return read.notRead && !read.filings.some((filing) => filing.transactions.length) ? null : read;
+}
+
 /** Open-market trades by the company's own people over 90 days: each side's total, from its newest filing. */
-export function insiderFacts(read: InsiderFilingsRead | null, now: Date): EvidenceFact[] {
-  if (read?.status !== 'available' || !(daysSince(read.predictedAt, now) <= INSIDERS_FRESH_DAYS)) return [];
+export function insiderFacts(given: InsiderFilingsRead | null, now: Date): EvidenceFact[] {
+  const read = insidersRead(given, now);
+  if (!read) return [];
   return (['buy', 'sell'] as const).flatMap((which) => {
     const filings = read.filings.filter((filing) => filing.transactions.some((trade) => trade.side === which)).sort((a, b) => b.filed.localeCompare(a.filed));
     const total = filings.flatMap((filing) => filing.transactions).filter((trade) => trade.side === which).reduce((sum, trade) => sum + trade.value_usd, 0);
@@ -152,12 +185,20 @@ const AVERAGE_DAYS = 50;
 /** Nearer than this to its average, a price is not above or below it in any useful sense. */
 const NEAR_PCT = 2;
 
+type Closes = { dates: string[]; closes: number[]; lastDayFinished?: boolean };
+/** Finished days only, and null when there are too few to average. */
+function averaged(line: Closes | null): Pick<Closes, 'dates' | 'closes'> | null {
+  const end = line?.lastDayFinished === false ? -1 : undefined;
+  const closes = line?.closes.slice(0, end) ?? [];
+  return line && closes.length >= AVERAGE_DAYS ? { closes, dates: line.dates.slice(0, end) } : null;
+}
+export const trendRead = (line: Closes | null) => averaged(line) !== null;
+
 /** Where the last finished close sits against the average of the last 50. */
-export function trendFacts(line: { dates: string[]; closes: number[]; lastDayFinished?: boolean } | null, now: Date): EvidenceFact[] {
-  if (!line) return [];
-  const end = line.lastDayFinished === false ? -1 : undefined;
-  const [closes, dates] = [line.closes.slice(0, end), line.dates.slice(0, end)];
-  if (closes.length < AVERAGE_DAYS) return [];
+export function trendFacts(line: Closes | null, now: Date): EvidenceFact[] {
+  const finished = averaged(line);
+  if (!finished) return [];
+  const { closes, dates } = finished;
   const last = closes[closes.length - 1]!;
   const average = closes.slice(-AVERAGE_DAYS).reduce((sum, close) => sum + close, 0) / AVERAGE_DAYS;
   const pct = Math.round((last / average - 1) * 100);

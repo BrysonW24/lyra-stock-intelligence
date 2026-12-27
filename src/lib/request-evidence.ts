@@ -17,7 +17,7 @@ async function post(symbol: string): Promise<EvidenceRead | null> {
   });
   const body = (await response.json()) as Partial<EvidenceRead> & { ok?: boolean };
   if (!response.ok || !body.ok || !Array.isArray(body.facts)) return null;
-  return { facts: body.facts, notRead: body.notRead ?? [], usFilings: body.usFilings !== false, at: body.at ?? new Date().toISOString() };
+  return { facts: body.facts, subjects: body.subjects ?? [], notRead: body.notRead ?? [], usFilings: body.usFilings !== false, at: body.at ?? new Date().toISOString() };
 }
 
 /** Null when it could not be read. That is not kept, so the next ask is a new read. */

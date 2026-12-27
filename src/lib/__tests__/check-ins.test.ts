@@ -81,6 +81,8 @@ describe('the past check-ins', () => {
     expect(chart!.days[0]).toBe(long.dates[10]);
     expect(chart!.pins).toEqual([0, 39]);
     expect(chart!.closes[39]).toBe(long.closes[49]);
+    // Two a day apart would sit on each other at this width, so the first stands for both.
+    expect(pastView([checkIn(long.dates[50]!), checkIn(long.dates[12]!), checkIn(long.dates[11]!)], long, TODAY).chart!.pins).toEqual([0, 39]);
     const fresh = pastView([checkIn(long.dates[59]!)], long, TODAY).chart!;
     expect(fresh.closes).toHaveLength(30);
     expect(fresh.pins).toEqual([28]);
