@@ -1,0 +1,9 @@
+{
+  "title": "News for more of the companies Lyra scans",
+  "highlights": [
+    "A stock's page now shows news that names the company, for the companies Lyra scans.",
+    "When no story names the company, its page says so, with the seven days that were read.",
+    "Most talked about counts a story once for each company it names, so its counts are lower."
+  ],
+  "bump": "minor"
+}

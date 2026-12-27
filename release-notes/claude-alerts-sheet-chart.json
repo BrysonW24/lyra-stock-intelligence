@@ -1,0 +1,8 @@
+{
+  "title": "See where your next alert fires",
+  "highlights": [
+    "The alerts sheet draws the last 30 days of prices and shades where your next alert fires.",
+    "Only alerts that Lyra sends are drawn."
+  ],
+  "bump": "minor"
+}

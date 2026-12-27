@@ -1,0 +1,9 @@
+{
+  "title": "Names wrap between words",
+  "highlights": [
+    "On a stock page, a big investor's name wraps between its words, with its figure on the line below.",
+    "The steps from sales to profit say US$.",
+    "On Portfolio, Needs a look says \"Reading the month's prices\" while it reads."
+  ],
+  "bump": "patch"
+}

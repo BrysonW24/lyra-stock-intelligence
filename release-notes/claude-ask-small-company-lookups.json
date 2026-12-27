@@ -1,0 +1,9 @@
+{
+  "title": "Ask Lyra knows more about small companies",
+  "highlights": [
+    "Ask can now look up which small companies stand out today, US government contracts signed in the last seven days, and companies that have filed to raise money.",
+    "When an answer names a small company from Lyra's research, it also gives a risk from Lyra's notes.",
+    "Ask whether past setups paid, and it answers from Lyra's own records."
+  ],
+  "bump": "patch"
+}

@@ -99,9 +99,13 @@ vi.mock('@/lib/data', () => ({ getDashboardData: async () => (scan.change ? { ..
 /** The index fund's daily closes. The demo scan's prices are from 2 June 2026. */
 const index = vi.hoisted(() => ({ closes: {} as Record<string, number>, onRead: () => {} }));
 vi.mock('@/lib/world/fetch', async (original) => ({ ...(await original<object>()), fetchDailyBars: async () => (index.onRead(), { closes: Object.values(index.closes), times: Object.keys(index.closes).map((day) => Date.parse(`${day}T17:00:00Z`) / 1000), timezone: 'America/New_York', period: null }) }));
-/** The split record. Null: it could not be read. */
-const splits = vi.hoisted(() => ({ list: [] as Array<{ date: string; factor: number; label: string }> | null }));
-vi.mock('@/lib/market/corporate-actions', async (original) => ({ ...(await original<object>()), readActions: async () => splits.list && { splits: splits.list, dividends: [], closes: {} } }));
+/** The split record. Null: it could not be read. `keptAt`: `list` was kept then, and one asked for since is `now`. */
+type Splits = Array<{ date: string; factor: number; label: string }> | null;
+const splits = vi.hoisted(() => ({ list: [] as Splits, keptAt: Infinity, now: null as Splits }));
+vi.mock('@/lib/market/corporate-actions', async (original) => ({ ...(await original<object>()), readActions: async (_symbol: string, _now: number, _fetch: unknown, from = 0) => {
+  const list = from > splits.keptAt ? splits.now : splits.list;
+  return list && { splits: list, dividends: [], closes: {} };
+} }));
 const fx = vi.hoisted(() => ({ rate: null as null | { rate: number; from: string; to: string; session: string } }));
 vi.mock('@/lib/fx', async (original) => ({ ...(await original<typeof import('@/lib/fx')>()), fxRate: async () => fx.rate }));
 vi.mock('@/lib/cache', async (original) => ({
@@ -146,7 +150,7 @@ const inDollars = () => ['reader-a', 'reader-b', 'alerts-a', 'alerts-b', owner].
 beforeEach(() => {
   owner = `reader-${count++}`;
   scan.change = null;
-  splits.list = [];
+  Object.assign(splits, { list: [], keptAt: Infinity, now: null });
   fx.rate = null;
   Object.assign(db, { user: 'reader-a', signInError: null, nextSignIns: [], tables: { profiles: inDollars() }, fail: {} });
   for (const name of SECRETS) vi.stubEnv(name, '');
@@ -294,6 +298,23 @@ describe('a share that split after it was bought', () => {
     expect(run.realisedPnl).toBeCloseTo(right, 1);
     expect(trades()[0]).toMatchObject({ quantity: 10, entry_price: paid, realised_pnl: run.realisedPnl });
     expect((db.tables.paper_orders ?? []).filter((each) => each.side === 'sell').map((each) => each.quantity)).toEqual([100]);
+  });
+
+  it('never saves a loss made up from a list of splits kept from before the split', async () => {
+    await boughtInMay();
+    // The list kept a minute ago has no split on it. The one read for the sale does.
+    Object.assign(splits, { list: [], keptAt: Date.now() - 60_000, now: [tenForOne] });
+    const run = await runClose(NAME, owner);
+    expect(run).toMatchObject({ status: 'closed', fill: { quantity: 100 } });
+    // About nothing but the costs. The kept list would have saved a loss of nine tenths.
+    expect(Math.abs(run.realisedPnl!)).toBeLessThan(paid * 10 * 0.05);
+  });
+
+  it('saves no result when that list could not be read again', async () => {
+    await boughtInMay();
+    Object.assign(splits, { list: [], keptAt: Date.now() - 60_000, now: null });
+    expect(await runClose(NAME, owner)).toMatchObject({ status: 'closed', realisedPnl: null });
+    expect(trades()[0]!.realised_pnl).toBeNull();
   });
 
   it('keeps the sale with no profit on it when the splits could not be read, and works it out once they can be', async () => {
@@ -487,6 +508,18 @@ describe('a practice account that cannot be read', () => {
     expect(summary).toMatchObject({ currency: 'USD', startingEquity: 5000, equity: 5000 });
     expect(summary?.needsCurrency).toBeUndefined();
     expect(db.tables.paper_accounts).toMatchObject([{ currency: 'USD', starting_cash: 5000, current_cash: 5000 }]);
+  });
+
+  it.each([['AUD', 300], ['AUD', 499], ['JPY', 40_000]])('is opened at 5,000 US dollars when their saved cash could never buy the smallest amount: %s %d', async (base_currency, cash_available) => {
+    db.tables.profiles = [{ id: 'reader-a', base_currency }];
+    db.tables.operator_profiles = [{ user_id: 'reader-a', cash_available }];
+    expect(await getPaperAccountSummaryAuthAware()).toMatchObject({ currency: 'USD', startingEquity: 5000 });
+  });
+
+  it('is opened with their own cash from the smallest amount up', async () => {
+    db.tables.profiles = [{ id: 'reader-a', base_currency: 'AUD' }];
+    db.tables.operator_profiles = [{ user_id: 'reader-a', cash_available: 500 }];
+    expect(await getPaperAccountSummaryAuthAware()).toMatchObject({ currency: 'AUD', startingEquity: 500 });
   });
 
   it('is asked about, and nothing is bought, when they saved cash but no currency, and the same order fills once they have', async () => {

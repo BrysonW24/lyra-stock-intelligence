@@ -143,6 +143,8 @@ export interface OnboardingState {
   /** Phone first run. Older resumable questionnaires keep their original step numbers. */
   firstQuestion?: number;
   firstAmounts?: Record<string, { quantity?: string; averageBuyPrice?: string }>;
+  /** Holdings typed in this run. Skip drops one that is not saved yet; one kept on this device before setup stays. */
+  typedHere?: string[];
   path: SetupPath;
   profile?: OperatorProfile;
   marketUniverse?: MarketUniverseSelection;
@@ -386,7 +388,7 @@ export const ONBOARDING_STEPS = [
   {
     id: 11,
     name: 'AI insights',
-    title: 'Add an AI copilot (optional).',
+    title: 'Set up Ask Lyra (optional).',
     skipAvailable: true,
   },
   {

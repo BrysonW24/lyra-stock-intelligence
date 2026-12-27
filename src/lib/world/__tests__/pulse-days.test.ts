@@ -87,16 +87,16 @@ describe('the Tech pulse part of the morning note', () => {
 
   it('says the day in its sentence, and on one day the falls take that day', () => {
     const { head, lines } = section(names(allOn(THU)));
-    expect(head).toBe('🔻 <b>Tech pulse: weak</b>');
+    expect(head).toBe('🔴 <b>Tech pulse: weak</b>');
     expect(lines[0]).toBe('8 of 8 tech names and gauges are down over the five sessions to Thu 24 Dec close (average -3.7%).');
-    expect(lines[1]).toBe('🔻 Biggest falls: Name 7 -4.4% · Name 6 -4.2% · Name 5 -4.0%');
+    expect(lines[1]).toBe('🔴 Biggest falls: Name 7 -4.4% · Name 6 -4.2% · Name 5 -4.0%');
     expect(lines).toHaveLength(2);
   });
 
   it('gives each fall its own day where markets stand on different days', () => {
     const { lines } = section(names([THU, WED, THU, WED, THU, THU, WED, THU]));
     expect(lines[0]).toBe("8 of 8 tech names and gauges are down over the five sessions to each market's last close (Wed 23 Dec to Thu 24 Dec) (average -3.7%).");
-    expect(lines[1]).toBe('🔻 Biggest falls: Name 7 -4.4% (Thu 24 Dec) · Name 6 -4.2% (Wed 23 Dec) · Name 5 -4.0% (Thu 24 Dec)');
+    expect(lines[1]).toBe('🔴 Biggest falls: Name 7 -4.4% (Thu 24 Dec) · Name 6 -4.2% (Wed 23 Dec) · Name 5 -4.0% (Thu 24 Dec)');
   });
 
   it('keeps the sentence as it was when no session can be read', () => {

@@ -18,7 +18,7 @@ import { siteHasAccounts } from './site-accounts';
 import { markPrice } from '@/lib/mark-price';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { getDashboardData } from '@/lib/data';
-import { commissionFor, DEFAULT_PAPER_STARTING_CASH } from '@/lib/edge/costs';
+import { amountsIn, commissionFor, DEFAULT_PAPER_STARTING_CASH } from '@/lib/edge/costs';
 import { exchangeOf } from '@/lib/market-calendar';
 import { priceDayOf } from '@/lib/price-as-of';
 import { tradingCurrency } from '@/lib/fx';
@@ -374,9 +374,13 @@ async function getOrCreateAccount(supabase: ServerClient, userId: string): Promi
   const realCash = Number(profile?.cash_available);
   const hasCash = Number.isFinite(realCash) && realCash > 0;
   // Saved cash is in their own currency. With none saved Lyra asks, and never takes it for US dollars.
-  const currency = hasCash ? String(money?.base_currency ?? '').trim().toUpperCase() : 'USD';
-  if (!/^[A-Z]{3}$/.test(currency)) return 'no_currency';
-  const startingCash = hasCash ? Math.round(realCash) : DEFAULT_PAPER_STARTING_CASH;
+  const cashCurrency = hasCash ? String(money?.base_currency ?? '').trim().toUpperCase() : 'USD';
+  if (!/^[A-Z]{3}$/.test(cashCurrency)) return 'no_currency';
+  // An account keeps the size it opens with. One smaller than the smallest pretend trade could never buy anything, so
+  // that one opens as an account with no cash on file does.
+  const usesOwn = hasCash && Math.round(realCash) >= amountsIn(cashCurrency)[0];
+  const startingCash = usesOwn ? Math.round(realCash) : DEFAULT_PAPER_STARTING_CASH;
+  const currency = usesOwn ? cashCurrency : 'USD';
   const account = { user_id: userId, name: PAPER_ACCOUNT_NAME, starting_cash: startingCash, current_cash: startingCash, currency };
   const open = (row: Record<string, unknown>) => supabase.from('paper_accounts').insert([row]).select('id, starting_cash, currency').single();
   let { data: created, error } = await open(firstId ? { id: firstId, ...account } : account);
@@ -654,7 +658,7 @@ export async function persistCloseIfAuthed(symbol: string, exitPrice: number, ex
     const saleCost = (row: { quantity: number; risk_snapshot?: unknown }, price: number) => (paysCurrencyCost(row) ? currencyCostOn(price * Number(row.quantity), sym, account.currency) : 0);
     // The splits are only read when one could be there: a day has passed between the buy's price and the sale's.
     const became = (row: SavedBuy, splitsOf: SplitsOf) => (priceDay ? buyBecame(row, priceDay, splitsOf) : soldBuyBecame(row, now, splitsOf));
-    const splitsOf = await readTradeSplits(open.some((row) => became(row, () => null) === null) ? [sym] : []);
+    const splitsOf = await readTradeSplits(open.some((row) => became(row, () => null) === null) ? [sym] : [], sym);
     const factors = allKnown(open.map((row) => became(row, splitsOf)));
     const counted = factors && inLaterShares(open, factors);
     const charged = counted?.map((row) => ({ ...row, exitCurrencyCost: saleCost(row, exitPrice) ?? 0 })) ?? null;
@@ -699,6 +703,7 @@ export async function readPersistedSummary(
   supabase: ServerClient,
   userId: string,
   account: PaperAccount,
+  selling?: string,
 ): Promise<PaperAccountSummary | null> {
   const data = await getDashboardData();
   const signalOf = (symbol: string) => data.signals.find((s) => s.symbol === symbol);
@@ -743,7 +748,7 @@ export async function readPersistedSummary(
   ].map((row) => row.symbol);
   const [rates, splitsOf] = await Promise.all([
     paperRates([...((posRows ?? []) as DbPosition[]), ...tradeRows].map((row) => row.symbol), currency),
-    readTradeSplits(askSplits),
+    readTradeSplits(askSplits, selling),
   ]);
   const heldSplitsUnread = new Set<string>();
   const positions = ((posRows ?? []) as DbPosition[]).map((p) => {
@@ -781,13 +786,13 @@ export async function readPersistedSummary(
 /**
  * The practice account to show: the reader's own when they are signed in, an empty one marked signedOut
  * when nobody is, and null when it could not be read. The session store is only for a site with no
- * accounts at all.
+ * accounts at all. `selling`: the share about to be sold, whose splits are then asked for again (trade-splits-read.ts).
  */
-export async function getPaperAccountSummaryAuthAware(): Promise<PaperAccountSummary | null> {
-  return inTime(readSummary(), null);
+export async function getPaperAccountSummaryAuthAware(selling?: string): Promise<PaperAccountSummary | null> {
+  return inTime(readSummary(selling), null);
 }
 
-async function readSummary(): Promise<PaperAccountSummary | null> {
+async function readSummary(selling?: string): Promise<PaperAccountSummary | null> {
   const hasAccounts = siteHasAccounts();
   try {
     const writer = await resolveWriter();
@@ -795,7 +800,7 @@ async function readSummary(): Promise<PaperAccountSummary | null> {
     if (writer) {
       const account = await getOrCreateAccount(writer.supabase, writer.userId);
       if (account === 'no_currency') return { ...emptyPaperAccountSummary(), needsCurrency: true };
-      return account ? await readPersistedSummary(writer.supabase, writer.userId, account) : null;
+      return account ? await readPersistedSummary(writer.supabase, writer.userId, account, selling) : null;
     }
   } catch {
     return hasAccounts ? null : getInMemorySummary();

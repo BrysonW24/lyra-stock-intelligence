@@ -61,8 +61,8 @@ function useTapeSize() {
   return { box, lead, loop, size };
 }
 
-/** True while nobody can see the tape: it is off the screen, or the browser tab is hidden. */
-function useAway(box: RefObject<HTMLDivElement | null>) {
+/** True while nobody can see what moves: it is off the screen, or the browser tab is hidden. */
+export function useAway(box: RefObject<Element | null>) {
   const [away, setAway] = useState(false);
   useEffect(() => {
     let offScreen = false;

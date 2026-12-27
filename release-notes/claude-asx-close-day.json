@@ -1,0 +1,7 @@
+{
+  "title": "ASX closes count on the day",
+  "highlights": [
+    "About half an hour after the ASX shuts, a share's price counts as that day's close, and its score is worked out from it."
+  ],
+  "bump": "patch"
+}

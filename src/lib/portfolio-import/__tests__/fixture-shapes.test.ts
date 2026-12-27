@@ -14,6 +14,12 @@ import type { Broker } from '../parse';
 type Declared = { broker: Broker; verified: false; note: string } | { broker: Broker; verified: true; source: string };
 
 const FIXTURE_HEADERS: Record<string, Declared> = {
+  'Code,Avail Units,Purchase($),Last($)': {
+    broker: 'commsec', verified: false, note: 'a CommSec list of what is held cut to four columns, made up to check that a holding is not counted as a trade',
+  },
+  'Trades,Header,DataDiscriminator,Asset Category,Currency,Symbol,Date/Time,Quantity,T. Price,Proceeds,Comm/Fee': {
+    broker: 'ibkr', verified: false, note: 'the trades part of an Interactive Brokers statement with its closing price and basis columns dropped; the test puts it inside a whole statement',
+  },
   'Date,Reference,Type,Detail,Debit ($),Credit ($),Balance ($)': {
     broker: 'commsec', verified: false, note: 'CommSec account Transactions as downloaded in 2019, from one public sample file (bobbayj/green-bucket)',
   },
