@@ -836,7 +836,8 @@ The insider trades on the stock page's More page (Form 4) are the last thing the
 insider purchases job save each company's purchases and sales from the documents it reads anyway, one row a company in
 `small_cap_source_events` (`workers/insider_buys/saved_trades.py`), and on the app it has the pages read them
 (`src/lib/sec/saved-trades.ts`). Each morning's forms join the ones saved before, so for the first weeks a page says how
-many of the last 90 days' forms were not read.
+many of the last 90 days' forms were not read. `older-insider-forms.yml`, started by hand before the switch, reads those
+older forms once (`workers/insider_buys/older_forms.py`), so that it need not.
 
 ## 8. The AI copilot loop - grounded, budgeted, remembered
 
@@ -1140,6 +1141,7 @@ means no code reads it back. A pull request opened before this check is covered 
 | `nightly-maintenance.yml` | 2, 3, 5, 7, 10, 13 | also names a scanned stock with no price on its fifth trading day without one, and every fifth after, in the failure message (`price_watch.py`); reads only, changes nothing |
 | `daily-news.yml` | 5b | every day; free feeds and Finnhub's free tier only, no model call |
 | `outcome-backfill.yml` | 2 | hand-started; labels setups older than the nightly window, sends nothing |
+| `older-insider-forms.yml` | 7 | hand-started, once, before ENABLE_SAVED_INSIDER_TRADES is set; adds the last 90 days' insider forms to `small_cap_source_events`, one row a company, and leaves a row that is there as it is; sends nothing |
 | `outcome-day-fix.yml` | 2 | hand-started by the owner, one-off; reports, then corrects, saved results read a trading day late; shares' prices from stored ones, the index from the nightly job's one request; sends nothing |
 | `score-record.yml` | 2 | nightly 22:40 UTC; writes one line for the day ten days earlier, which no scan can still write to (count and hash of the score's calls) to the branch `score-record`, never to main, then recomputes the last 125 recorded days and pages the operator if a recorded band or score changed; a change within the ten days is not caught; reads only, a missed night is written as a gap |
 | `ai-briefing.yml` | 3c | runs only when src/lib/ai/ai-components.json sets evening_briefing to paid (its `switch` job logs why it skipped otherwise; `ai_switch.py`); the workflow is also disabled in GitHub today |

@@ -1,0 +1,7 @@
+{
+  "title": "Older insider trades, read once",
+  "highlights": [
+    "Lyra can now read each company's insider purchases and sales of the last 90 days once, so the saved ones are complete from the first day. It runs only when it is started by hand, and nothing on the pages changes yet."
+  ],
+  "bump": "patch"
+}

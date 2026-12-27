@@ -10,7 +10,8 @@ Off unless ENABLE_SAVED_INSIDER_TRADES is 'true': nothing is kept and nothing is
 One row a company in small_cap_source_events (migration 025), replaced in place by a fixed id. Each morning's forms join
 the ones already saved, and a form leaves when six newer ones are saved or its 90 days are up. A form with no market trade
 is kept with an empty list, so it counts as read. Until enough mornings have passed, some of the six will not have been
-read: the row says how many forms SEC lists for the 90 days, so the page can say how many were not.
+read: the row says how many forms SEC lists for the 90 days, so the page can say how many were not. ./older_forms.py reads
+the older ones once, by hand, so that the first mornings need not say it.
 """
 from __future__ import annotations
 
@@ -53,6 +54,10 @@ def in_window(submissions: dict[str, Any], today: date) -> list[dict[str, str]]:
     columns = zip(recent["form"], recent["filingDate"], recent["accessionNumber"], recent["primaryDocument"])
     found = [{"filed": filed, "accession": accession, "doc": doc} for form, filed, accession, doc in columns if form == "4" and filed and accession and doc and filed > start]
     return sorted(found, key=lambda filing: filing["filed"], reverse=True)
+
+
+def form_url(cik: int, filing: dict[str, str]) -> str:
+    return FORM4_DOC_URL.format(cik=cik, accession_nodash=filing["accession"].replace("-", ""), doc=filing["doc"].split("/")[-1])
 
 
 class SavedTrades(SavedLists):
@@ -112,7 +117,7 @@ class SavedTrades(SavedLists):
         before = {filing["accession"]: filing for filing in last.get("filings") or []} if last.get("cik") == cik else {}
         filings = []
         for filing in window[:MOST_FILINGS]:
-            url = FORM4_DOC_URL.format(cik=cik, accession_nodash=filing["accession"].replace("-", ""), doc=filing["doc"].split("/")[-1])
+            url = form_url(cik, filing)
             trades = trades_in(self.opened.get(url))
             if trades is not None:
                 filings.append({"accession": filing["accession"], "filed": filing["filed"], "url": url, "read_at": now.isoformat(timespec="seconds"), "transactions": trades})
