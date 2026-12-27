@@ -45,11 +45,12 @@ describe('the biggest move at the last close', () => {
 });
 
 describe('Commodities', () => {
-  it('opens on that finding, above the notice and the chips', () => {
+  it('opens on that finding, above the chips and the prices', () => {
     render(<CommoditiesCard prices={{ Gold: { price: 4545, dayPct: 1, session: '2026-12-23', per: 'troy ounce' }, 'Crude oil': { price: 58.5, dayPct: -2.5, session: '2026-12-23', per: 'barrel' } }} />);
     const before = (a: Element, b: Element) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
     expect(words(card())).toContain('-2.5%');
-    expect(before(card()!, screen.getByRole('status'))).toBe(true);
+    // explore-commodities-v3.html has no notice: the count is the heading of the card of prices.
+    expect(before(card()!, screen.getByRole('region', { name: 'Daily prices' }))).toBe(true);
     expect(before(card()!, screen.getByRole('button', { name: 'Energy' }))).toBe(true);
   });
 
