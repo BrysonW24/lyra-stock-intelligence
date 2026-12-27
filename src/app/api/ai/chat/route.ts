@@ -22,6 +22,7 @@ import { withoutTradeTurns } from '@/lib/ai/trade-turns';
 import { figuresOnlyAnswer } from '@/lib/ai/figures-answer';
 import { explicitlyAsked, isOfferable, offerText, tradeOfferText } from '@/lib/ai/action-offer';
 import { addReply, addRequest } from '@/lib/ai/add-request';
+import { asksWhereGoalIsSet, goalWayIn } from '@/lib/ai/goal-question';
 import { alertReply, alertRequest } from '@/lib/ai/alert-request';
 import { LEVEL_HELD } from '@/lib/alert-status';
 import { getLevelHold } from '@/lib/home-account';
@@ -343,6 +344,12 @@ export async function POST(request: NextRequest) {
         ok: true,
         text: 'Solo shows changes while Lyra is open and cannot send notifications or connect Telegram.\n\nFor delivery, choose “Create a free account” or sign in on the main Lyra site and open Account → Notifications.',
       });
+    }
+
+    // "Where do I set my goal?" has one answer: the page, and its link. No model is asked.
+    if (last?.role === 'user' && asksWhereGoalIsSet(last.content)) {
+      const way = goalWayIn({ solo: soloMode, guest: !authenticated && !soloMode });
+      return NextResponse.json({ ok: true, text: way.text, suggestions: [], ...(way.link ? { link: way.link } : {}) });
     }
 
     // "Add ADBE to my watchlist" needs no model: a signed-out reader is told to sign in, and anyone who
