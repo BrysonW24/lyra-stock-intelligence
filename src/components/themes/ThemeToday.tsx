@@ -58,6 +58,7 @@ export function ThemeToday({ name, companies, read: { status, closes: all } }: {
           />
           <div className="text-xs text-ink-3">
             <p>{`${formatMove(change)} over ${chosen.words}, the average of ${line.names} companies.`}</p>
+            <p>Daily closes: Yahoo Finance</p>
             {/* A line from before the companies were chosen is not a record of the choice. */}
             {first.slice(0, 7) < RESEARCH_MONTH ? (
               <>

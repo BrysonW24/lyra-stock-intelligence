@@ -42,7 +42,7 @@ export async function DossierPage({ theme, backHref }: { theme: Theme; backHref?
         <ThemeDossier theme={theme} backHref={backHref} nodes={nodes} companies={companies} events={events} tickerPages={tickerPages} noScores={noScores} investors={investors} investorsFailed={read.failed} scanFailed={data.unavailable === true} filingsConnected={Boolean(env.NEXT_PUBLIC_SUPABASE_URL && env.NEXT_PUBLIC_SUPABASE_ANON_KEY)} />
 
         {/* As the theme list: the research and the month it was written. Its scale and date sit by How it scores. */}
-        <SourceLine words={`Lyra research, written ${RESEARCH_AS_OF}${scan ? `, with prices from ${scan}` : ''}`} />
+        <SourceLine words={`Lyra research, written ${RESEARCH_AS_OF}${scan ? `, with scores from ${scan}` : ''}`} />
       </div>
     </AppShell>
   );

@@ -15,7 +15,7 @@ import { themeSides, type ThemesDay } from '@/components/themes/day';
 import { NoFiguresYet } from '@/components/market/NoFiguresYet';
 import { TurningCard } from '@/components/themes/TurningCard';
 import type { TurningRead } from '@/lib/market/turning-read';
-import { capitalAmount, capitalEventSource, capitalEventWords, getThemeCompanies, themeStage, type Theme, type CapitalEvent } from '@/lib/world-radar';
+import { capitalAmount, capitalEventSource, capitalEventWords, getThemeCompanies, themeStage, themeStageLine, type Theme, type CapitalEvent } from '@/lib/world-radar';
 import { RESEARCH_AS_OF } from '@/lib/research-as-of';
 import { withWeekday, writtenDay } from '@/lib/local-day';
 import { formatMove, moveSide } from '@/lib/updates/flat-band';
@@ -57,7 +57,7 @@ const OPTIONS: { value: Sort; label: string }[] = [
   { value: 'confidence', label: 'Highest score' }, { value: 'capitalFlow', label: 'Most capital' }, { value: 'crowdingRisk', label: 'Least crowded' },
 ];
 
-/** What the closes said, once they are in. Without a read there are no figures to give. */
+/** What the closes said, once they are in. */
 function WithDay({ day, children }: { day?: Promise<ThemesDay | null>; children: (read: ThemesDay | null) => ReactNode }) {
   return children(day ? use(day) : null);
 }
@@ -119,7 +119,9 @@ function ThemeTiles({ themes, read, label, picked, onPick }: {
   return (
     <section aria-label={allThemes(themes.length)} className="terminal-panel rounded-panel px-4 pb-[16px]">
       <h2 className="pt-[12px] text-body font-[650] text-ink">{allThemes(themes.length)}</h2>
-      <p aria-hidden={known ? undefined : true} className="text-xs text-ink-3">{known ? `Average move, ${withWeekday(known.day)} · lines show 30 days` : HELD_OPEN}</p>
+      {read === null ? null : (
+        <p aria-hidden={known ? undefined : true} className="text-xs text-ink-3">{known ? `Average move, ${withWeekday(known.day)} · lines show 30 days` : HELD_OPEN}</p>
+      )}
       <div className="py-[12px]">
         <ChartKeys label="What a dot means" keys={stages.map((stage) => ({ name: stage, slot: STAGE_SLOT[stage] ?? 'other' }))} />
       </div>
@@ -129,12 +131,13 @@ function ThemeTiles({ themes, read, label, picked, onPick }: {
 }
 
 /** The theme pressed on a laptop, beside the list (explore-themes-v3.html, 1280): its price, how it scores, and the way to its page. */
-function OpenedTheme({ theme }: { theme: Theme }) {
+function OpenedTheme({ theme, onBack }: { theme: Theme; onBack: () => void }) {
   const companies = getThemeCompanies(theme.slug).map(({ symbol }) => symbol);
   const read = useSmallCapCloses(companies);
   const name = themeWords(theme.name);
   return (
     <>
+      <PageHeader title={name} sub={themeStageLine(theme.maturity, companies.length)} onBack={onBack} />
       <ThemeToday name={name} companies={companies} read={read} />
       <ThemeScores theme={theme} />
       <Action quiet wide href={`/themes/${theme.slug}`}>{`Open ${name}`}</Action>
@@ -144,7 +147,7 @@ function OpenedTheme({ theme }: { theme: Theme }) {
 
 export function ThemeRadar({ themes, day, newest = [], turning = { status: 'none' }, source }: {
   themes: Theme[];
-  /** Every theme's move and 30-day line, still being read when the page is sent. Left out, there are no figures. */
+  /** Every theme's move and 30-day line, still being read when the page is sent. Left out, it is as if they could not be read. */
   day?: Promise<ThemesDay | null>;
   newest?: CapitalEvent[];
   turning?: TurningRead;
@@ -160,9 +163,7 @@ export function ThemeRadar({ themes, day, newest = [], turning = { status: 'none
   const order = OPTIONS.find((option) => option.value === sort)!.label.toLowerCase();
   const opened = beside ? sorted.find((theme) => theme.slug === pressed) : undefined;
   const { list, column } = useCursorBeside(beside, opened?.slug, sorted.map((theme) => theme.slug));
-  // A second press on the open one closes it.
-  const pick = beside ? (slug: string) => setPressed((now) => (now === slug ? null : slug)) : undefined;
-  const tiles = (read: ThemesDay | null | 'reading') => <ThemeTiles themes={sorted} read={read} label={`Themes, ${order} first`} picked={opened?.slug} onPick={pick} />;
+  const tiles = (read: ThemesDay | null | 'reading') => <ThemeTiles themes={sorted} read={read} label={`Themes, ${order} first`} picked={opened?.slug} onPick={beside ? setPressed : undefined} />;
   // Beside the tiles, or under them while a theme is open there.
   const news = (
     <>
@@ -244,8 +245,8 @@ export function ThemeRadar({ themes, day, newest = [], turning = { status: 'none
           {opened ? news : null}
         </div>
         {opened ? (
-          <section ref={column} tabIndex={-1} aria-label={themeWords(opened.name)} className={`${OPENED_COLUMN} space-y-[12px]`}>
-            <OpenedTheme key={opened.slug} theme={opened} />
+          <section ref={column} tabIndex={-1} aria-label={`${themeWords(opened.name)} opened`} className={`${OPENED_COLUMN} space-y-[12px]`}>
+            <OpenedTheme key={opened.slug} theme={opened} onBack={() => setPressed(null)} />
           </section>
         ) : (
           <div className="min-w-0 space-y-[12px]">{news}</div>

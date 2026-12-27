@@ -13,13 +13,25 @@ const KEEP_SHORT_SECONDS = 5 * 60;
 const MOST = 0.9;
 /** How many names are asked for at once, as the browser asks for a list of names. */
 const GROUP = 30;
+/** The page is held open while this is read, so it never waits longer. What was read by then is kept for the next reader. */
+const WAIT_MS = 8_000;
+
+type Read = typeof readDailyCloses;
 
 /**
  * Every theme's move and 30-day line, worked out on the server: it takes the closes of some 120 companies, which are too
- * many to send to a phone for eleven small lines. Null when no theme's prices could be read. Never throws, so a page can
- * pass it on unread and show the themes first.
+ * many to send to a phone for eleven small lines. Null when no theme's prices could be read in time. Never throws, so a
+ * page can pass it on unread and show the themes first.
  */
-export async function readThemesDay(companies: Record<string, readonly string[]>, read: typeof readDailyCloses = readDailyCloses): Promise<ThemesDay | null> {
+export function readThemesDay(companies: Record<string, readonly string[]>, read: Read = readDailyCloses, waitMs = WAIT_MS): Promise<ThemesDay | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), waitMs);
+  });
+  return Promise.race([workedOut(companies, read), late]).finally(() => clearTimeout(timer));
+}
+
+async function workedOut(companies: Record<string, readonly string[]>, read: Read): Promise<ThemesDay | null> {
   try {
     const kept = await cacheGet<ThemesDay>(KEY);
     if (kept) return kept;

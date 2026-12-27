@@ -426,7 +426,10 @@ violet, Practice amber, Learn teal. A tile's colour is its group, never a status
   `Spark`) on its own scale, then a few quiet words; one that was not read has no line and is not a link.
   `picked` marks the tile whose chart shows beside the list, as a link or as a button: blue from 1280, and
   `aria-current` for a screen reader, so the page passes it only where the chart really is beside the list.
-  `onOpen` makes the tile a button that opens its chart in place. Build no second tile.
+  `onOpen` makes the tile a button that opens its chart in place. A theme, as explore-themes-v3.html draws one, is a
+  figure tile with an `icon`, a `figureTone` where the figure is itself a move, and a `noteSlot`: a dot before the
+  last words in a colour a `ChartKeys` over the tiles names. `reading` holds the room of a figure and a line that are
+  still being read. Build no second tile.
   `DatesLine`: dates along one line, a
   dot each in its holding's colour, months under it; it shows WHEN only, so `ChartKeys` under it
   says which, what day and how much; two dates on one spot stack, the later one a dot up. A dot can be

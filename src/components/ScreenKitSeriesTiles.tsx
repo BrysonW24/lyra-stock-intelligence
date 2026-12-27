@@ -4,8 +4,8 @@
  * oil and explore-charts-v3.html a market: the name with the change over the line, the line, then the price with the
  * newest move. A figure tile, as explore-economy-v3.html draws the cash rate: the name, the figure, a grey line, then a
  * few quiet words. A theme on Themes (explore-themes-v3.html) is a figure tile with an `icon`, its move in green or red
- * as the figure, and a dot before its last words. `HoldingTiles` (ScreenKitCharts.tsx) is for shares, which have a logo, and `MarketTiles` for the four
- * regions on Home, whose move is the figure.
+ * as the figure, and a dot before its last words. `HoldingTiles` (ScreenKitCharts.tsx) is for shares, which have a
+ * logo, and `MarketTiles` for the four regions on Home, whose move is the figure.
  */
 import type { LucideIcon } from 'lucide-react';
 import Link from 'next/link';
@@ -71,7 +71,7 @@ export function SeriesTiles({ tiles, label }: { tiles: SeriesTile[]; label: stri
     <>
       <ul aria-label={label} className="grid grid-cols-2 gap-[8px]">
         {tiles.map(({ name, icon: Icon, since, sinceTone = 'flat', figure, figureTone, reading = false, values, plain = false, days, price, day, dayTone = 'flat', note, noteSlot, said, href, onOpen, picked = false }) => {
-          const look = `grid w-full min-w-0 content-start gap-[6px] rounded-control border border-line p-[8px] text-left${picked ? ' xl:border-blue xl:bg-blue-tint' : ''}`;
+          const look = `grid min-h-11 w-full min-w-0 content-start gap-[6px] rounded-control border border-line p-[8px] text-left${picked ? ' xl:border-blue xl:bg-blue-tint' : ''}`;
           const inside: ReactNode = (
             <>
               <span className={`flex min-w-0 gap-x-[8px] text-small ${Icon ? 'min-h-[40px] items-start' : 'flex-wrap items-baseline'}`}>
@@ -98,11 +98,11 @@ export function SeriesTiles({ tiles, label }: { tiles: SeriesTile[]; label: stri
                 noteSlot === undefined ? (
                   <span className="block break-words text-small text-ink-3">{note}</span>
                 ) : (
-                  <span className="flex items-start gap-[6px] text-small text-ink-3">
+                  <span className="flex items-start gap-[6px] text-small">
                     <span className="flex h-[1lh] shrink-0 items-center">
                       <SeriesDot slot={noteSlot} />
                     </span>
-                    <span className="min-w-0 break-words">{note}</span>
+                    <span className="min-w-0 break-words text-ink-3">{note}</span>
                   </span>
                 )
               ) : null}

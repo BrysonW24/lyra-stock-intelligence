@@ -15,10 +15,16 @@ export function OutlineBlock({ height, width = '100%' }: { height: number; width
   return <span aria-hidden data-skeleton className={`block ${SKELETON}`} style={{ height, width }} />;
 }
 
-export function OutlineCard({ lines }: { lines: OutlineLines }) {
+/** `tiles` is for a card of small charts, two across, under its first lines. */
+export function OutlineCard({ lines, tiles }: { lines: OutlineLines; tiles?: { count: number; height: number } }) {
   return (
     <div aria-hidden data-outline="card" className="terminal-panel grid gap-[12px] rounded-panel p-[16px]">
       {lines.map(([height, width], at) => <OutlineBlock key={at} height={height} width={width} />)}
+      {tiles ? (
+        <div className="grid grid-cols-2 gap-[8px]">
+          {Array.from({ length: tiles.count }, (_, at) => <OutlineBlock key={at} height={tiles.height} />)}
+        </div>
+      ) : null}
     </div>
   );
 }
