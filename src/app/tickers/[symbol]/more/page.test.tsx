@@ -274,7 +274,9 @@ describe('More about a name Lyra does not score', () => {
     for (const chip of chips) expect(chip.getAttribute('href')).toBe(`/tickers/${chip.textContent}`);
     const radar = card().getByRole('link', { name: /See the full radar/ });
     expect(radar.getAttribute('href')).toBe('/radar');
-    expect(radar.textContent).toContain('9 of the 62 names Lyra lists');
+    // How many names have a score is said once, by the kit's line, with its scan and when that finished.
+    expect(radar.textContent).toBe('See the full radar');
+    expect(screen.getByText('scan coverage line')).toBeTruthy();
   });
 
   it('names a company the weekly list holds by name alone, and says what is not known about it', async () => {
