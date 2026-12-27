@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-/** explore-intelligence.html: a story opens on its own page, and a failed read shows one red notice and nothing stale. */
+/** explore-intelligence-v3.html: a story opens on its own page, and a failed read shows one red notice and nothing stale. */
 import { cleanup, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -37,17 +37,17 @@ describe('/intelligence/<story>', () => {
     expect(metadata.title).toBe('Story');
     expect(screen.getAllByRole('heading', { level: 1 }).map((h) => h.textContent)).toEqual(['Story']);
     // 22:30 UTC on the 9th is 9:30am on Thursday the 10th in Sydney: the row's time, one tap deeper.
-    expect(container.textContent).toContain('Reuters · Thursday 10 Dec, 9:30am');
+    expect(container.textContent).toContain('Reuters · Thu 10 Dec, 9:30am');
     expect(screen.getByRole('link', { name: 'Back' }).getAttribute('href')).toBe('/intelligence');
     expect(screen.getByRole('link', { name: 'Read at Reuters' }).getAttribute('href')).toBe('https://www.reuters.com/a');
-    expect(container.textContent).toContain('Read 12 Dec, 9:22am · How it works');
+    expect(container.textContent).toMatch(/Read Sat 12 Dec, 9:22am · Research,\snot\sadvice · How it works/);
   });
 
-  it('names each company and group from the listed names, the live list over the catalogue', async () => {
+  it('names each company from the listed names, the live list over the catalogue', async () => {
     await open('live-reuters-chip-maker-beats');
     const names = within(screen.getByRole('region', { name: 'Names in this story' }));
-    expect(names.getByRole('link', { name: /ZZZ.*Zed Systems · Software/ }).getAttribute('href')).toBe('/intelligence?name=ZZZ');
-    expect(names.getByRole('link', { name: /NVDA.*·/ })).toBeTruthy();
+    expect(names.getByRole('link', { name: /ZZZ.*Zed Systems/ }).getAttribute('href')).toBe('/intelligence?name=ZZZ');
+    expect(names.getByRole('link', { name: /NVDA.*Nvidia/i })).toBeTruthy();
   });
 
   it('lists every name after Show all', async () => {
@@ -69,7 +69,7 @@ describe('/intelligence/<story>', () => {
   it('a failed read shows one red notice and a way to try again, nothing stale', async () => {
     mocks.news.mockResolvedValue({ feed: [], hypeMap: {}, source: 'unavailable', updatedAt: null });
     const { container } = await open('live-reuters-chip-maker-beats');
-    expect(screen.getByText('This page did not load.')).toBeTruthy();
+    expect(screen.getByText('Data unavailable')).toBeTruthy();
     expect(container.querySelector('form')?.getAttribute('action')).toBe('/intelligence/live-reuters-chip-maker-beats');
     expect(screen.queryByText('Chip maker beats')).toBeNull();
   });
@@ -132,21 +132,20 @@ describe('/intelligence', () => {
     const { container } = render(<>{await FeedPage({})}</>);
     expect(screen.getAllByRole('heading', { level: 1 }).map((h) => h.textContent)).toEqual(['News that matters']);
     expect(container.textContent).toContain('Could not load');
-    expect(screen.getByText('This page did not load.')).toBeTruthy();
+    expect(screen.getByText('Data unavailable')).toBeTruthy();
     expect(container.querySelector('form')?.getAttribute('action')).toBe('/intelligence');
     expect(fields(container.querySelector('form'))).toEqual([]);
     expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
   });
 
-  it('ends the failed frame on the render\'s last line and the way to How it works, and shows no story', async () => {
+  it('ends the failed frame on Try again, and shows no story, no count and no source', async () => {
     mocks.news.mockResolvedValue({ feed: [], hypeMap: {}, source: 'unavailable', updatedAt: null });
     const { container } = render(<>{await FeedPage({})}</>);
     const text = container.textContent!.replace(/\s+/g, ' ');
-    expect(text).toContain('If a last good read is kept, it shows here with its time · How it works');
-    expect(text.indexOf('Try again')).toBeLessThan(text.indexOf('If a last good read'));
-    expect(screen.getByRole('link', { name: 'How it works' })).toBeTruthy();
-    expect(text).not.toContain('Stories in this read');
-    expect(text).not.toContain('Research, not advice');
+    expect(text).toContain('Lyra could not read the latest headlines. Nothing is shown in its place.');
+    expect(text.endsWith('Try again')).toBe(true);
+    expect(text).not.toContain('in this read');
+    expect(text).not.toContain('News: Finnhub');
   });
 
   it('Try again on one name\'s stories comes back to that name', async () => {
@@ -156,10 +155,11 @@ describe('/intelligence', () => {
     expect(fields(container.querySelector('form'))).toEqual([['name', 'NVDA']]);
   });
 
-  it('a live read lists the names talked about with their company and group', async () => {
+  it('a live read lists the names talked about with their company', async () => {
     mocks.news.mockResolvedValue({ ...live([story()]), hypeMap: { ZZZ: { ticker: 'ZZZ', recentCount: 12, computedAt: '2026-12-11T22:00:00Z' } } });
     const { container } = render(<>{await FeedPage({})}</>);
-    expect(container.textContent).toContain('News on the names Lyra scans');
-    expect(screen.getByRole('link', { name: /ZZZ.*Zed Systems · Software.*12.*stories, 7 days/ }).getAttribute('href')).toBe('/intelligence?name=ZZZ');
+    expect(container.textContent).toContain('On the names Lyra scans');
+    expect(screen.getByRole('link', { name: /ZZZ.*Zed Systems/ }).getAttribute('href')).toBe('/intelligence?name=ZZZ');
+    expect(screen.getByText('12 stories in 7 days')).toBeTruthy();
   });
 });

@@ -1,19 +1,27 @@
-import { Action, GroupLabel, HeadlineRow, ListCard, Notice, SourceLine } from '@/components/ScreenKit';
+import { Action, HeadlineFigure, Notice, SourceLine } from '@/components/ScreenKit';
 import { safeSourceUrl } from '@/components/SourceLink';
-import { nameHref, namesWord, readWords, storyHref } from '@/components/intelligence/story-words';
+import { MovesBar } from '@/components/intelligence/MovesBar';
+import { StoryNames } from '@/components/intelligence/StoryNames';
+import { mostMoved, type NamePrice, type StoryMoves } from '@/components/intelligence/story-moves';
+import { namesWord, readWords, storyHref } from '@/components/intelligence/story-words';
 import type { IntelligenceItem } from '@/lib/intelligence';
+import type { ScanLines } from '@/lib/watch-lines';
 
 /** How many names an opened story lists before Show all, as the render draws it. */
 export const NAMES_AT_FIRST = 4;
 
 /**
- * One story, as the second frame of explore-intelligence.html draws it: the headline and how many names it
- * is tagged to, its summary, the names with their company and group, and the way to the article itself.
+ * One story, as explore-intelligence-v3.html draws it opened: the headline, how its names moved as the figure and one
+ * bar, then each name with its price, its move and its last 30 days, and the way to the article itself. A story about
+ * one name has no figure of its own, because that name's row says it.
  */
 export function IntelligenceStory({
   item,
   source,
   names,
+  prices = {},
+  moves = null,
+  lines,
   allNames = false,
   updatedAt = null,
   zone,
@@ -22,8 +30,14 @@ export function IntelligenceStory({
 }: {
   item: IntelligenceItem;
   source: 'live' | 'sample';
-  /** Each name's second line, "NVIDIA · Semiconductors". */
+  /** Each name's company. */
   names: Record<string, string>;
+  /** The price and move of each name the scan holds. */
+  prices?: Record<string, NamePrice>;
+  /** How the story's names moved, or null when no move was read. */
+  moves?: StoryMoves | null;
+  /** The listed names' last 30 days, still being read when the page is drawn. */
+  lines?: Promise<ScanLines>;
   /** Every name, after Show all. */
   allNames?: boolean;
   /** When the news was last read, for a story with no time of its own. */
@@ -41,32 +55,40 @@ export function IntelligenceStory({
   const link = source === 'live' ? safeSourceUrl(item.sourceUrl) : null;
   const readAt = item.sourceReadAt ?? updatedAt;
   const read = readAt ? readWords(readAt, zone) : '';
-  const words =
-    source === 'sample'
-      ? 'A sample headline, not real news'
-      : [read ? `Read ${read}` : 'News: Finnhub', link ? '' : 'No link stored for this story'].filter(Boolean).join(' · ');
+  const from = [read ? `Read ${read}` : 'News: Finnhub', link ? '' : 'No link stored for this story'].filter(Boolean).join(' · ');
 
   return (
     <div className="space-y-[12px]">
       {source === 'sample' ? <Notice kind="caution" headline="Sample headlines." lines={['Not real news.']} /> : null}
-      <section className="terminal-panel rounded-panel p-[16px]" aria-label="The story">
-        <h2 className="text-body font-semibold text-ink">{item.headline}</h2>
-        {tickers.length ? <p className="mt-[2px] text-sub text-ink-2">Tagged to {namesWord(tickers.length)} Lyra scans.</p> : null}
-        {summary ? <p className="mt-[8px] text-sub text-ink-2">{summary}</p> : null}
+      <section className="terminal-panel space-y-[12px] rounded-panel p-[16px]" aria-label="The story">
+        <div>
+          <h2 className="text-body font-[650] text-ink">{item.headline}</h2>
+          {summary ? <p className="mt-[4px] text-sub text-ink-2">{summary}</p> : null}
+        </div>
+        {moves && tickers.length > 1 ? (
+          <>
+            <HeadlineFigure
+              label={`Names in this story${moves.day ? `, ${moves.day}` : ''}`}
+              value={mostMoved(moves)}
+              note={moves.unread > 0 ? `Move not read for ${moves.unread} more` : undefined}
+            />
+            <MovesBar moves={moves} keyed />
+          </>
+        ) : tickers.length > 1 ? (
+          <p className="text-sub text-ink-2">Tagged to {namesWord(tickers.length)} Lyra scans.</p>
+        ) : null}
       </section>
       {listed.length ? (
-        <>
-          <GroupLabel>Names in this story</GroupLabel>
-          <ListCard label="Names in this story">
-            {listed.map((symbol) => (
-              <HeadlineRow key={symbol} symbol={symbol} title={symbol} meta={names[symbol]} href={nameHref(symbol)} />
-            ))}
-          </ListCard>
-          {listed.length < tickers.length ? <Action quiet wide href={storyHref(item.id, name, true, fromTicker)}>Show all {tickers.length}</Action> : null}
-        </>
+        <StoryNames
+          tickers={listed}
+          companies={names}
+          prices={prices}
+          lines={lines}
+          more={listed.length < tickers.length ? { label: `Show all ${tickers.length}`, href: storyHref(item.id, name, true, fromTicker) } : undefined}
+        />
       ) : null}
       {link ? <Action wide href={link} external>Read at {item.sourceName}</Action> : null}
-      <SourceLine words={words} />
+      {source === 'sample' ? <SourceLine words="A sample headline, not real news" /> : <SourceLine source={from} />}
     </div>
   );
 }

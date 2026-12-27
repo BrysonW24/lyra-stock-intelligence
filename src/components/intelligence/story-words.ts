@@ -2,18 +2,15 @@
  * The words and addresses the news feed and an opened story share. Plain functions, so the feed (a client
  * component) and the story page (a server component) say a day, a time and a name the same way.
  */
-import { companyLine, knownGroupName } from '@/lib/group-names';
-import { DEFAULT_DAY_ZONE, localDayIso } from '@/lib/local-day';
+import { DEFAULT_DAY_ZONE, localDayIso, noYear, withWeekday } from '@/lib/local-day';
+import type { TickerHype } from '@/lib/intelligence';
 import { clockIn } from '@/lib/timezone';
 
-/** A day is a calendar day in the reader's zone; its name is read at noon UTC so no zone moves it. */
-const DAY = new Intl.DateTimeFormat('en-AU', { weekday: 'long', day: 'numeric', month: 'short', timeZone: 'UTC' });
-
-/** "Thursday 11 Dec" for a day key (YYYY-MM-DD). */
-export const dayName = (key: string): string => DAY.format(new Date(`${key}T12:00:00Z`));
+/** "Thu 11 Dec" for a day key (YYYY-MM-DD), a calendar day in the reader's zone. */
+export const dayName = withWeekday;
 
 /** "11 Dec" for a day key. */
-export const shortDay = (key: string): string => dayName(key).replace(/^\S+ /, '');
+export const shortDay = noYear;
 
 /** When something happened, in the reader's own zone: "9:30am". Empty when the time cannot be read. */
 export function timeOf(stamp: string, zone: string = DEFAULT_DAY_ZONE): string {
@@ -26,11 +23,15 @@ export function timeOf(stamp: string, zone: string = DEFAULT_DAY_ZONE): string {
   }
 }
 
-/** "12 Dec, 9:22am" in the reader's zone: the day alone when the time cannot be read, nothing for a bad stamp. */
-export function readWords(stamp: string, zone: string = DEFAULT_DAY_ZONE): string {
+/**
+ * When the news was read, in the reader's zone: "today, 9:10am", or "Sat 12 Dec, 9:22am" for any other day. The day
+ * alone when the time cannot be read, nothing for a bad stamp.
+ */
+export function readWords(stamp: string, zone: string = DEFAULT_DAY_ZONE, now: Date = new Date()): string {
   const at = new Date(stamp);
   if (!Number.isFinite(at.getTime())) return '';
-  const day = shortDay(localDayIso(at, zone));
+  const read = localDayIso(at, zone);
+  const day = read === localDayIso(now, zone) ? 'today' : dayName(read);
   const time = timeOf(stamp, zone);
   return time ? `${day}, ${time}` : day;
 }
@@ -64,20 +65,23 @@ export function oneName(value: string | readonly string[] | null | undefined): s
 /** The feed with only the stories on one name. */
 export const nameHref = (symbol: string): string => `/intelligence?name=${encodeURIComponent(symbol)}`;
 
+/** The names the most stories are about, most first: a count, never a score. Five at most, as Most talked about lists them. */
+export const mostTalked = (hypeMap: Record<string, TickerHype>): TickerHype[] =>
+  Object.values(hypeMap).sort((a, b) => b.recentCount - a.recentCount || a.ticker.localeCompare(b.ticker)).slice(0, 5);
+
 /** "1 name", "15 names". */
 export const namesWord = (count: number): string => `${count} ${count === 1 ? 'name' : 'names'}`;
 
 /**
- * Each listed name's second line, "NVIDIA · Semiconductors": the company, then its group where the worker
- * knows one. A later list wins, so the live names can follow the catalogue the app ships.
+ * Each listed name's company, which is its second line. A later list wins, so the live names can follow the
+ * catalogue the app ships.
  */
-export function nameLines(...lists: ReadonlyArray<ReadonlyArray<{ symbol: string; companyName?: string | null; category?: string | null }>>): Record<string, string> {
-  const lines: Record<string, string> = {};
+export function companyNames(...lists: ReadonlyArray<ReadonlyArray<{ symbol: string; companyName?: string | null }>>): Record<string, string> {
+  const names: Record<string, string> = {};
   for (const list of lists) {
-    for (const { symbol, companyName, category } of list) {
-      const line = companyLine(companyName && companyName !== symbol ? companyName : null, knownGroupName(category));
-      if (line) lines[symbol] = line;
+    for (const { symbol, companyName } of list) {
+      if (companyName && companyName !== symbol) names[symbol] = companyName;
     }
   }
-  return lines;
+  return names;
 }

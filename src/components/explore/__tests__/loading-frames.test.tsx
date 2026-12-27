@@ -7,7 +7,10 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: 
 
 import CalendarLoading from '@/app/calendar/loading';
 import FindingsLoading from '@/app/findings/loading';
+import NewsLoading from '@/app/intelligence/loading';
+import StoryLoading from '@/app/intelligence/[story]/loading';
 import InvestorsLoading from '@/app/investors/loading';
+import AppLoading from '@/app/loading';
 import RadarLoading from '@/app/radar/loading';
 import SmartMoneyLoading from '@/app/smart-money/loading';
 import { LOADING_PATIENCE_MS } from '@/components/LoadingWatchdog';
@@ -29,6 +32,7 @@ const PAGES = [
   ['What Lyra found', 'Setups written up, with their evidence', FindingsLoading, ['chips 44 44 44', 'card 20 52 52 52 52']],
   ['Smart Money', 'Government and big-tech money into small companies', SmartMoneyLoading, ['card 14 38 20 14', 'chips 44 44 44', 'card 20 52 52 52 52']],
   ['Well-known investors', 'What managers last disclosed', InvestorsLoading, ['card 20 14', 'bar 52', 'card 20 52 52 52 52 52']],
+  ['News that matters', 'On the names Lyra scans', NewsLoading, ['bar 44', 'card 20 44 8 44 8 44 8', 'card 20 44 8']],
   ['Calendar', 'What is coming, by date', CalendarLoading, ['chips 44 44 44 44', 'card 64', 'card 20 52 52', 'card 20 52']],
 ] as const;
 
@@ -47,6 +51,10 @@ describe.each(PAGES)('%s on its way', (title, sub, Loading, shape) => {
     expect(screen.getByText('Loading the page').getAttribute('role')).toBe('status');
     expect(main.textContent).toBe(`${title}${sub}Loading the page`);
   });
+});
+
+it('keeps an opened story on the app\'s own loading page, not under the name of the news', () => {
+  expect(StoryLoading).toBe(AppLoading);
 });
 
 it('offers a reload when the wait runs long, as every loading screen does', () => {

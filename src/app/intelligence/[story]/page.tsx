@@ -1,13 +1,16 @@
 import { AppShell } from '@/components/AppShell';
-import { Action, Notice } from '@/components/ScreenKit';
+import { Notice } from '@/components/ScreenKit';
 import { PageHeader } from '@/components/ScreenKitForms';
-import { IntelligenceStory } from '@/components/intelligence/IntelligenceStory';
-import { FROM_TICKER, dayName, nameHref, nameLines, oneName, storyHref, timeOf } from '@/components/intelligence/story-words';
+import { IntelligenceStory, NAMES_AT_FIRST } from '@/components/intelligence/IntelligenceStory';
+import { NewsNotRead } from '@/components/intelligence/NewsNotRead';
+import { namePrices, storyMoves } from '@/components/intelligence/story-moves';
+import { FROM_TICKER, companyNames, dayName, nameHref, oneName, storyHref, timeOf } from '@/components/intelligence/story-words';
 import { getDashboardData } from '@/lib/data';
 import { demoDashboardData } from '@/lib/demo-data';
 import { getIntelligenceLive } from '@/lib/intelligence-live';
 import { DEFAULT_DAY_ZONE, localDayIso } from '@/lib/local-day';
 import { savedZone } from '@/lib/local-day-server';
+import { readScanLines } from '@/lib/watch-lines';
 
 export const metadata = { title: 'Story' };
 
@@ -18,7 +21,7 @@ interface StoryQuery {
 }
 
 /**
- * One story from the news read, opened from /intelligence: the second frame of explore-intelligence.html.
+ * One story from the news read, opened from /intelligence, as explore-intelligence-v3.html draws it (frame 1b).
  * It reads the same news as the feed, so a story older than the read says so rather than showing nothing.
  * Opened from one name's stories (?name=NVDA), its back arrow, Show all and Try again keep that name: in the
  * iOS shell the arrow is the only way back. Opened from the name's own page (&from=ticker), the arrow returns there.
@@ -48,6 +51,12 @@ export default async function IntelligenceStoryPage({
     ? `${item.sourceName} · ${dayName(localDayIso(new Date(item.publishedAt), zone))}${time ? `, ${time}` : ''}`
     : intel.source === 'unavailable' ? 'Could not load' : 'Not in the latest read';
 
+  // The rows on screen only: their closes are the ones the scan was scored from, and the page does not wait for them.
+  const listed = new Set(allNames ? item?.tickers : item?.tickers.slice(0, NAMES_AT_FIRST));
+  const signals = data.signals ?? [];
+  // An example's price is made up, so it gets no real line beside it.
+  const scanned = data.mode === 'demo' ? [] : signals.filter((signal) => listed.has(signal.symbol) && !signal.sample);
+
   return (
     <AppShell data={data}>
       <div className="mx-auto max-w-3xl space-y-[12px] pb-28 xl:pb-6">
@@ -57,18 +66,12 @@ export default async function IntelligenceStoryPage({
           <PageHeader title="Story" sub={sub} backHref={name ? nameHref(name) : '/intelligence'} />
         )}
         {intel.source === 'unavailable' ? (
-          <>
-            <Notice kind="trouble" headline="This page did not load." lines={['Nothing is shown rather than something out of date.']} />
-            {/* A get form drops its action's own query, so the name and Show all ride as fields. */}
-            <form action={storyHref(story)} method="get">
-              {name ? <input type="hidden" name="name" value={name} /> : null}
-              {fromTicker ? <input type="hidden" name="from" value={FROM_TICKER} /> : null}
-              {allNames ? <input type="hidden" name="names" value="all" /> : null}
-              <Action quiet wide type="submit">Try again</Action>
-            </form>
-          </>
+          <NewsNotRead action={storyHref(story)} fields={{ name, from: fromTicker ? FROM_TICKER : null, names: allNames ? 'all' : null }} />
         ) : item ? (
-          <IntelligenceStory item={item} source={intel.source} names={nameLines(demoDashboardData.tickers, data.tickers)}
+          <IntelligenceStory item={item} source={intel.source} names={companyNames(demoDashboardData.tickers, data.tickers)}
+            prices={namePrices(signals, data.mode, listed)}
+            moves={storyMoves(item.tickers, new Map(signals.map((signal) => [signal.symbol, signal])), data.mode)}
+            lines={data.unavailable || scanned.length === 0 ? undefined : readScanLines({ ...data, signals: scanned })}
             allNames={allNames} name={name} fromTicker={fromTicker} updatedAt={intel.updatedAt} zone={zone} />
         ) : (
           <Notice kind="caution" headline="This story is not in the latest read." lines={['Lyra keeps the newest stories, so an older one drops off.']} />

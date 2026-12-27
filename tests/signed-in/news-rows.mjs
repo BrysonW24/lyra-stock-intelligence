@@ -2,6 +2,7 @@
  * Made-up counts for "News this week" on the stock page, for the stand-in database: every counted feed read on each
  * of the last 13 weeks' days, with one company named 9 times this week against a usual week of 3. The headlines and
  * their addresses are made up; no real story is shown. The feeds' names are the real ones the count is made from.
+ * News that matters has its own stories, for the one reader with a whole made-up scan, so no other picture changes.
  */
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -14,6 +15,31 @@ export const NEWS_NAME = 'NVDA';
 /** This week first, then the 12 weeks before it. */
 const WEEKS = [9, 3, 2, 4, 3, 3, 1, 5, 3, 2, 4, 3, 3];
 const LISTS = 'c1-sample';
+
+/** The reader whose scan holds 38 made-up companies (`scan` in rows.json). */
+const SCAN_READER = '00000000-0000-4000-8000-00000000c4a7';
+const CHIPS = ['NVDA', 'AVGO', 'AMD', 'MU', 'TSM', 'ASML', 'ORCL', 'PLTR', 'AAPL', 'MSFT', 'GOOGL', 'META', 'AMZN', 'NFLX', 'TSLA'];
+/** Hours old, the made-up headline, and its names: many, one, a list with a name whose move was not stored, and older days. */
+const STORIES = [
+  [3, 'A made-up headline about an export rule that is long enough to run on to a second line', CHIPS],
+  [5, 'Made-up results from one software company', ['CRM']],
+  [28, 'Made-up news on four drug makers', ['LLY', 'JNJ', 'UNH', 'ABBV']],
+  [30, 'A made-up story on the big banks', ['JPM', 'BAC', 'V']],
+  [54, 'Made-up figures on what shoppers spent', ['WMT', 'COST', 'HD', 'MCD', 'AMZN']],
+];
+
+function feedRows(now) {
+  const at = (hours) => new Date(now - hours * 3_600_000).toISOString();
+  const articles = STORIES.map(([hours, headline, tickers], n) => ({
+    id: `sample-feed-${n + 1}`, headline, summary: `${headline}.`, source: 'Example Newswire', source_domain: 'example.org', url: `https://example.org/sample-story-${n + 1}`,
+    category: 'Macro', sentiment: 'neutral', relevance: 'high', published_at: at(hours), updated_at: at(1), tickers,
+  }));
+  const counts = { NVDA: 740, AAPL: 512, MSFT: 398, TSLA: 260, AMD: 121 };
+  return {
+    news_tag_snapshot: [{ only_for: SCAN_READER, articles }],
+    hype_scores: Object.entries(counts).map(([ticker, recent_count]) => ({ only_for: SCAN_READER, ticker, recent_count, computed_at: at(1) })),
+  };
+}
 
 export function newsRows(now) {
   const day = (ago) => new Date(now - ago * DAY).toISOString().slice(0, 10);
@@ -32,5 +58,6 @@ export function newsRows(now) {
     scout_items: stories,
     scout_story_companies: stories.map((story) => ({ story_id: story.id, symbols: [NEWS_NAME], lists: LISTS })),
     scout_story_feeds: [],
+    ...feedRows(now),
   };
 }
