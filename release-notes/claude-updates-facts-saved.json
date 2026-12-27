@@ -1,6 +1,0 @@
-{
-  "title": "Updates keeps a saved copy of the market read",
-  "highlights": [
-    "When Lyra cannot reach the newest read, Updates can show the last saved one with its figures, and says which day it is from."
-  ]
-}

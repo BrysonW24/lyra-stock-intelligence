@@ -1562,6 +1562,7 @@
     "company_name": "NVIDIA Corporation",
     "name": "NVIDIA Corporation",
     "is_active": true,
+    "scan_enabled": true,
     "exchange": "NASDAQ",
     "currency": "USD",
     "stock_signals": [
@@ -1598,6 +1599,7 @@
     "company_name": "Microsoft Corporation",
     "name": "Microsoft Corporation",
     "is_active": true,
+    "scan_enabled": true,
     "exchange": "NASDAQ",
     "currency": "USD"
    },
@@ -1606,6 +1608,7 @@
     "company_name": "Apple Inc.",
     "name": "Apple Inc.",
     "is_active": true,
+    "scan_enabled": true,
     "exchange": "NASDAQ",
     "currency": "USD"
    },
@@ -1614,6 +1617,7 @@
     "company_name": "Commonwealth Bank of Australia",
     "name": "Commonwealth Bank of Australia",
     "is_active": true,
+    "scan_enabled": true,
     "exchange": "ASX",
     "currency": "AUD"
    },
@@ -1623,6 +1627,7 @@
     "company_name": "The Coca-Cola Company",
     "name": "The Coca-Cola Company",
     "is_active": true,
+    "scan_enabled": true,
     "exchange": "NYSE",
     "currency": "USD",
     "stock_signals": [

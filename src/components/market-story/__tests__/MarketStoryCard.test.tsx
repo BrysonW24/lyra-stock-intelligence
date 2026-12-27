@@ -61,7 +61,10 @@ describe('MarketStoryCard', () => {
     const { container } = render(<MarketStoryCard full />);
     await screen.findByText(/S&P 500/);
     expect(container.textContent).toContain('No company events read yet.');
-    expect(container.textContent).toContain('Nothing dated in the next two weeks for your names.');
+    // The drawing's own words (market-story-v3.html, frame 3).
+    expect(container.textContent).toContain('Nothing dated in the next two weeks');
+    expect(container.textContent).toContain('Nothing several sources agree on yet');
+    expect(container.textContent).toContain('Add a holding or a watched name to see it here');
   });
 
   it('shows two original world-event links with each publisher and read time, outside the causal beat', async () => {

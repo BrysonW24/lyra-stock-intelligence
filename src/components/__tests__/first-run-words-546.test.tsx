@@ -42,8 +42,13 @@ describe('row 546', () => {
   it('the Trade Log gloss covers sells too', () => {
     render(<AppShellClient data={data} viewMode="simple" shortNav={false}><p>page</p></AppShellClient>);
     fireEvent.click(document.querySelector<HTMLElement>('button[aria-haspopup="dialog"][aria-expanded]')!);
-    expect(screen.queryAllByText(/^Every buy you have logged/)).toHaveLength(0);
-    expect(screen.getAllByText('Every trade you have logged').length).toBeGreaterThan(0);
+    // explore-v3.html took the line off the menu's tiles. It is still what a search finds the page by.
+    const found = (words: string) => {
+      fireEvent.change(screen.getByLabelText('Search pages'), { target: { value: words } });
+      return [...document.querySelectorAll('[aria-label="Search results"] a[href]')].map((link) => link.getAttribute('href'));
+    };
+    expect(found('Every buy you have logged')).toEqual([]);
+    expect(found('Every trade you have logged')).toEqual(['/trades']);
   });
 
   it('the investors page says the Small caps held count reads 0 when none is held', async () => {
