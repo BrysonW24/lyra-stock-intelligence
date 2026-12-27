@@ -3,8 +3,9 @@ import type { OthersGroup, SharePart } from '@/components/tickers/AgainstOthers'
 import { tradingCurrency } from '@/lib/fx';
 import { knownGroupName } from '@/lib/group-names';
 import { shortDayWords } from '@/lib/news/words';
-import { countedUnder } from '@/lib/news/read-talk';
-import { groupShares, type CountedDay, type GroupShare } from '@/lib/news/talk';
+import { countedAs } from '@/lib/news/read-story-days';
+import { groupShares, type GroupShare } from '@/lib/news/talk-days';
+import type { DayCounts } from '@/lib/news/usual-days';
 import { getTheme, THEME_COMPANIES } from '@/lib/world-radar';
 import type { TickerSetting } from '@/types/scanner';
 
@@ -25,12 +26,12 @@ export interface GroupNames {
 
 /** The theme this name is in, then the names Lyra scans in the same industry. US names only, as no other is counted. */
 export function groupsFor(symbol: string, tickers: readonly TickerSetting[]): GroupNames[] {
-  const slug = THEME_COMPANIES.find((company) => company.symbol === countedUnder(symbol))?.theme;
+  const slug = THEME_COMPANIES.find((company) => company.symbol === countedAs(symbol))?.theme;
   const theme = slug ? getTheme(slug) : undefined;
   // The worker's own groups, the ones every list names a company's industry by.
   const industry = knownGroupName(tickers.find((ticker) => ticker.symbol === symbol)?.category);
   // Two share classes are one company, counted once, under the one this page is about.
-  const us = (names: string[]) => [...new Map([...names, symbol].filter((name) => tradingCurrency(name) === 'USD').map((name) => [countedUnder(name), name])).values()];
+  const us = (names: string[]) => [...new Map([...names, symbol].filter((name) => tradingCurrency(name) === 'USD').map((name) => [countedAs(name), name])).values()];
   return [
     ...(theme ? [{ id: 'theme', label: theme.name, words: theme.name, symbols: us(THEME_COMPANIES.filter((company) => company.theme === slug).map((company) => company.symbol)) }] : []),
     ...(industry ? [{ id: 'industry', label: 'Similar companies', words: industry, symbols: us(tickers.filter((ticker) => knownGroupName(ticker.category) === industry && ticker.isActive && ticker.scanEnabled !== false).map((ticker) => ticker.symbol)) }] : []),
@@ -41,9 +42,9 @@ const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 
 const monthWords = (month: string) => MONTHS[Number(month.slice(5)) - 1]!;
 
 /** One group as the card draws it, or null when too few of its names, or too few days of theirs, are counted. */
-export function othersGroup(symbol: string, group: GroupNames, counts: ReadonlyMap<string, readonly CountedDay[]>, from: string, to: string): OthersGroup | null {
+export function othersGroup(symbol: string, group: GroupNames, counts: ReadonlyMap<string, DayCounts>, from: string, to: string): OthersGroup | null {
   // A name not counted on the last day has stopped being counted, or never was: it would leave no day read for all.
-  const counted = new Map(group.symbols.flatMap((name) => (counts.get(name)?.some(({ day }) => day === to) ? [[name, counts.get(name)!] as const] : [])));
+  const counted = new Map(group.symbols.flatMap((name) => (counts.get(name)?.has(to) ? [[name, counts.get(name)!] as const] : [])));
   if (!counted.has(symbol) || counted.size < FEWEST) return null;
   const shares = groupShares(counted, from, to);
   if (!shares) return null;

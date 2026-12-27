@@ -8,8 +8,7 @@ import { countRows, LOUD, NOW, refusing, storyRows } from './talk-fixtures';
 
 const held = vi.hoisted(() => ({ counts: null as unknown, stories: null as unknown }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => {}, push: () => {} }) }));
-vi.mock('@/lib/supabase/admin', () => ({ createSupabaseAdminClient: () => held.counts }));
-vi.mock('@/lib/supabase/server', () => ({ createSupabaseServerClient: async () => held.stories }));
+vi.mock('@/lib/supabase/server', () => ({ createSupabaseServerClient: async () => held.stories, createSupabaseServiceClient: () => held.counts }));
 
 const draw = async (symbol = 'NVDA') => render(<>{await StockTalk({ symbol, now: NOW })}</>);
 const line = () => document.querySelector('[data-talk-line]')!.textContent;
@@ -53,11 +52,11 @@ describe('In the news on the stock page, with its count', () => {
     expect(document.querySelector('[data-talk-bars]')!.getAttribute('data-talk-bars')).toBe('90');
   });
 
-  it('says there is no usual yet while under 30 days are read, and marks nothing', async () => {
+  it('says how far along the count is until a usual can show, and marks nothing', async () => {
     held.counts = fakeSupabase({ company_story_days: countRows('NVDA', 3, LOUD, 20) });
     await draw();
     expect(line()).toBe('3 stories on 22 Dec, no usual yet');
-    expect(screen.getByText('A usual needs 30 days read.').nextElementSibling!.textContent).toBe('Lyra has 19.');
+    expect(screen.getByText('A usual shows from day 84 of counting, and this is day 20.')).toBeTruthy();
     expect(screen.queryByText('Unusual day')).toBeNull();
     // One day can be picked, so there is nothing to slide between.
     expect(screen.queryByRole('slider')).toBeNull();

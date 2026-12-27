@@ -3,9 +3,12 @@ import { newsPageHref } from '@/components/tickers/news-page-href';
 import { TalkCard, type TalkPick } from '@/components/tickers/TalkCard';
 import { talkStories } from '@/components/tickers/talk-stories';
 import { readStoryTags } from '@/lib/news/read-story-days';
-import { lastDrawn, readStoryCounts, yesterdayInNewYork } from '@/lib/news/read-talk';
+import { daysAsked, lastDrawn } from '@/lib/news/read-talk';
+import { readDayCounts } from '@/lib/news/read-usual-days';
 import { daysRead, storiesRead } from '@/lib/news/story-days';
-import { dayBars, daysBefore, lastCounted, readBefore, TALK_SPANS, talkDays, USUAL_OVER } from '@/lib/news/talk';
+import { dayBars, daysBefore, TALK_SPANS } from '@/lib/news/talk';
+import { lastCounted, talkDays } from '@/lib/news/talk-days';
+import { dayOfCounting, USUAL_OVER_DAYS, usualFigure, usualProgress } from '@/lib/news/usual-days';
 
 /** The headlines the card shows for one day. */
 const SHOWN = 3;
@@ -16,14 +19,13 @@ const SHOWN = 3;
  * newest headlines whatever their day, each with its own date.
  */
 export async function StockTalk({ symbol, now = new Date() }: { symbol: string; now?: Date }) {
-  const to = yesterdayInNewYork(now);
-  const [counts, read] = await Promise.all([readStoryCounts([symbol], daysBefore(to, TALK_SPANS['3M'] + USUAL_OVER)), readStoryTags(symbol)]);
-  const counted = typeof counts === 'string' ? undefined : counts.get(symbol.toUpperCase());
-  const last = counted ? lastCounted(counted) : null;
-  if (!counted || !last) return null;
+  const [counts, read] = await Promise.all([readDayCounts([symbol], daysAsked(TALK_SPANS['3M'] + USUAL_OVER_DAYS), now), readStoryTags(symbol)]);
+  const saved = counts.status === 'read' ? counts.counts.get(symbol)! : null;
+  const last = saved ? lastCounted(saved) : null;
+  if (!saved || !last) return null;
 
   const end = lastDrawn(last, now);
-  const days = talkDays(counted, daysBefore(end, TALK_SPANS['3M'] - 1), end);
+  const days = talkDays(saved, daysBefore(end, TALK_SPANS['3M'] - 1), end);
   const latest = days.findIndex(({ day }) => day === last);
   // Counted once, long ago: the picture would be one grey band.
   if (latest < 0) return null;
@@ -39,5 +41,11 @@ export async function StockTalk({ symbol, now = new Date() }: { symbol: string; 
     place: one.place, day: one.day, stories: one.stories, usual: one.usual,
     headlines: !read || read.status === 'unavailable' ? 'unread' : one.unusual && !held.includes(one.day) ? 'gone' : tagsOf(one).map((tag) => rows.get(tag)!),
   }));
-  return <TalkCard symbol={symbol} bars={dayBars(days)} picks={picks} usual={days[latest]!.usual} read={readBefore(counted, last)} coverageHref={coverageHref(symbol)} loudHref={newsPageHref(symbol)} />;
+  const { usual } = days[latest]!;
+  return (
+    <TalkCard
+      symbol={symbol} bars={dayBars(days)} picks={picks} usual={usual} usualSaid={usual === null ? usualProgress(dayOfCounting(last, saved)) : usualFigure(usual)}
+      coverageHref={coverageHref(symbol)} loudHref={newsPageHref(symbol)}
+    />
+  );
 }

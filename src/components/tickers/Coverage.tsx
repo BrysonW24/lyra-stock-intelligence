@@ -8,11 +8,14 @@ import { readDoing } from '@/components/tickers/read-doing';
 import { talkStories } from '@/components/tickers/talk-stories';
 import { newYorkTime } from '@/components/tickers/TickerNews';
 import { tradingCurrency } from '@/lib/fx';
-import { dayWords, MARK_STORIES, MARK_TIMES, NEWS_IS_A_COUNT, shortDayWords } from '@/lib/news/words';
+import { dayWords, NEWS_IS_A_COUNT, shortDayWords } from '@/lib/news/words';
 import { readStoryTags } from '@/lib/news/read-story-days';
-import { lastDrawn, readStoryCounts, yesterdayInNewYork } from '@/lib/news/read-talk';
-import { daysRead, outletsOf, storiesRead } from '@/lib/news/story-days';
-import { daysBefore, lastCounted, readBefore, TALK_SPANS, talkDays, USUAL_OVER } from '@/lib/news/talk';
+import { daysAsked, lastDrawn } from '@/lib/news/read-talk';
+import { readDayCounts } from '@/lib/news/read-usual-days';
+import { daysRead, LOUD_FROM, outletsOf, storiesRead } from '@/lib/news/story-days';
+import { daysBefore, TALK_SPANS } from '@/lib/news/talk';
+import { lastCounted, talkDays } from '@/lib/news/talk-days';
+import { dayOfCounting, UNUSUAL_TIMES, USUAL_OVER_DAYS, usualBefore, usualFigure, usualProgress, type DayCounts } from '@/lib/news/usual-days';
 import type { TickerSetting } from '@/types/scanner';
 
 /** The most headlines one day sends to the page, and what the comparison with others covers. */
@@ -51,18 +54,18 @@ export async function Coverage({ symbol, tickers, now = new Date() }: { symbol: 
       </>
     );
   }
-  const to = yesterdayInNewYork(now);
   const groups = groupsFor(symbol, tickers);
   const [counts, others, read, doing] = await Promise.all([
-    readStoryCounts([symbol], daysBefore(to, TALK_SPANS['1Y'] + USUAL_OVER)),
-    readStoryCounts(groups.flatMap((group) => group.symbols), daysBefore(to, OTHERS_OVER)),
+    readDayCounts([symbol], daysAsked(TALK_SPANS['1Y'] + USUAL_OVER_DAYS), now),
+    readDayCounts(groups.flatMap((group) => group.symbols), daysAsked(OTHERS_OVER), now),
     readStoryTags(symbol),
     readDoing(symbol).catch(() => null),
   ]);
-  const counted = typeof counts === 'string' ? [] : counts.get(symbol) ?? [];
-  const last = lastCounted(counted);
+  const saved: DayCounts = (counts.status === 'read' ? counts.counts.get(symbol) : null) ?? new Map();
+  const last = lastCounted(saved);
   const end = last ? lastDrawn(last, now) : null;
-  const days = end ? talkDays(counted, daysBefore(end, TALK_SPANS['1Y'] - 1), end) : [];
+  const days = end ? talkDays(saved, daysBefore(end, TALK_SPANS['1Y'] - 1), end) : [];
+  const usual = last ? usualBefore(last, saved) : null;
   const closes = doing && days.length > 0 ? closesOver(days.map(({ day }) => day), finished(doing.own)) : null;
   const lastClose = doing ? finished(doing.own).dates.at(-1) : undefined;
 
@@ -73,9 +76,9 @@ export async function Coverage({ symbol, tickers, now = new Date() }: { symbol: 
     seen.set(day, (seen.get(day) ?? 0) + 1);
     return seen.get(day)! <= MOST_A_DAY;
   });
-  const beside = last && typeof others !== 'string' ? groups.flatMap((group) => othersGroup(symbol, group, others, daysBefore(last, OTHERS_OVER - 1), last) ?? []) : [];
+  const beside = last && others.status === 'read' ? groups.flatMap((group) => othersGroup(symbol, group, others.counts, daysBefore(last, OTHERS_OVER - 1), last) ?? []) : [];
 
-  if (days.length === 0 && stories.length === 0 && read?.status !== 'unavailable' && counts !== 'unread') {
+  if (days.length === 0 && stories.length === 0 && read?.status !== 'unavailable' && counts.status !== 'unread') {
     return (
       <>
         <div className="terminal-panel rounded-panel"><EmptyState line={`No stories about ${symbol} yet`} second="Lyra has not counted or kept any" /></div>
@@ -85,18 +88,18 @@ export async function Coverage({ symbol, tickers, now = new Date() }: { symbol: 
   }
   return (
     <>
-      {counts === 'unread' ? <Notice kind="caution" headline="The counts did not load" lines={['The headlines are as Lyra last read them.']} />
+      {counts.status === 'unread' ? <Notice kind="caution" headline="The counts did not load" lines={['The headlines are as Lyra last read them.']} />
         : days.length === 0 ? <Notice headline={`Stories about ${symbol} are not counted by day yet`} lines={['Its headlines are below.']} /> : null}
       <AllCoverage
         symbol={symbol} days={days} closes={closes?.some((close) => close !== null) ? closes : null}
         stories={await talkStories(symbol, sent)} storiesTotal={stories.length} firstHeld={held[0] ?? null} linked={read?.status !== 'unavailable'}
         outlets={outletsOf(stories)} heldDays={held.length > 0 ? `${shortDayWords(held[0]!)} to ${shortDayWords(held.at(-1)!)}` : ''}
-        read={last ? readBefore(counted, last) : 0}
+        usualSaid={usual === null ? usualProgress(last ? dayOfCounting(last, saved) : null) : usualFigure(usual)}
         others={beside.length > 0 ? <AgainstOthers symbol={symbol} groups={beside} /> : null}
       />
       <SourceLine lines={[
         ...(read?.status === 'read' ? [{ text: `Stories: Finnhub, read ${newYorkTime(read.readAt)} New York` }] : []),
-        ...(last ? [{ text: `Unusual: ${MARK_STORIES} or more, and ${MARK_TIMES} times its usual` }] : []),
+        ...(last ? [{ text: `Unusual: ${LOUD_FROM} or more, and ${UNUSUAL_TIMES} times its usual` }] : []),
         ...(lastClose && days.length > 0 ? [{ text: `Prices: Yahoo Finance, close ${dayWords(lastClose)}` }] : []),
         { text: NEWS_IS_A_COUNT },
       ]} />

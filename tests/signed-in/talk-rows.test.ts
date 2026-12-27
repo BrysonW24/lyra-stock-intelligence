@@ -1,20 +1,24 @@
 import { describe, expect, it } from 'vitest';
-import { groupShares, talkedAbout, type CountedDay } from '@/lib/news/talk';
+import { daysBefore } from '@/lib/news/talk';
+import { groupShares, talkedAbout } from '@/lib/news/talk-days';
+import { countsBySymbol, type SavedDay } from '@/lib/news/usual-days';
+// @ts-expect-error a plain Node module, run as it is by the picture job
+import { newsRows, PRESS_NAME } from './news-rows.mjs';
 // @ts-expect-error a plain Node module, run as it is by the picture job
 import { TALK_NAME, talkRows } from './talk-rows.mjs';
 
-type Rows = { company_story_days: Array<CountedDay & { symbol: string }>; ticker_news_map: Array<{ published_at: string }>; news_items: unknown[] };
+type Rows = { company_story_days: SavedDay[]; ticker_news_map: Array<{ published_at: string }>; news_items: unknown[] };
 
 /** The pictures show what the drawing shows only while the made-up counts hold it. */
 describe('the made-up counts behind the news pictures', () => {
-  const rows = talkRows(Date.parse('2026-12-27T09:00:00Z')) as Rows;
-  const counts = new Map<string, CountedDay[]>();
-  for (const row of rows.company_story_days) counts.set(row.symbol, [...(counts.get(row.symbol) ?? []), row]);
+  const now = Date.parse('2026-12-27T09:00:00Z');
+  const rows = talkRows(now) as Rows;
+  const counts = countsBySymbol(rows.company_story_days);
   const last = rows.company_story_days[0]!.day;
 
   it('has two names far above their usual on the last day, and the rest near theirs', () => {
     expect(last).toBe('2026-12-26');
-    expect(talkedAbout(counts, last).map(({ symbol }) => symbol)).toEqual([TALK_NAME, 'AMD']);
+    expect(talkedAbout(counts, last).map(({ symbol, stories }) => [symbol, stories])).toEqual([[TALK_NAME, 14], ['TSM', 26]]);
   });
 
   it('holds as many headlines for the last day as it counts', () => {
@@ -23,7 +27,12 @@ describe('the made-up counts behind the news pictures', () => {
   });
 
   it('covers enough of one theme to compare', () => {
-    counts.delete('AMD');
-    expect(groupShares(counts, '2026-09-28', last)!.all.rows).toHaveLength(8);
+    const theme = new Map([...counts].filter(([symbol]) => !['JPM', 'COST'].includes(symbol)));
+    expect(groupShares(theme, daysBefore(last, 89), last)!.all.rows).toHaveLength(8);
+  });
+
+  it("counts no name of the other news page's pictures", () => {
+    const theirs = new Set([PRESS_NAME, ...(newsRows(now) as Rows).company_story_days.map(({ symbol }) => symbol)]);
+    expect([...counts.keys()].filter((symbol) => theirs.has(symbol))).toEqual([]);
   });
 });

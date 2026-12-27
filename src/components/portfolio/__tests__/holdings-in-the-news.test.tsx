@@ -8,8 +8,7 @@ import { countRows, LAST, NOW, refusing, storyRows } from '@/components/tickers/
 import { fakeSupabase } from '@/lib/notifications/__tests__/fake-supabase';
 
 const held = vi.hoisted(() => ({ counts: null as unknown, stories: null as unknown }));
-vi.mock('@/lib/supabase/admin', () => ({ createSupabaseAdminClient: () => held.counts }));
-vi.mock('@/lib/supabase/server', () => ({ createSupabaseServerClient: async () => held.stories }));
+vi.mock('@/lib/supabase/server', () => ({ createSupabaseServerClient: async () => held.stories, createSupabaseServiceClient: () => held.counts }));
 
 const draw = async (symbols: string[], now = NOW) => render(<HoldingsInTheNews news={await readHoldingsNews(symbols, now)} />);
 const links = () => screen.getAllByRole('link').map((link) => [link.getAttribute('href'), link.textContent]);

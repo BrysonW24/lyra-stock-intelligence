@@ -1,9 +1,9 @@
 /**
  * Made-up counts for how much a company is talked about (news-coverage-v3.html), for the stand-in database: 15 months of
  * stories a day for a few names, two of them far above their usual on the last day. Every count, headline and outlet is made
- * up. NVDA and MSFT are left uncounted, so a stock page with no count is still pictured as it is today.
+ * up. NVDA and MSFT are left uncounted, so a stock page with no count is still pictured as it is today, and so are the
+ * names of news-rows.mjs, whose own pictures are drawn from what is counted for them there.
  */
-import { newsRows, PRESS_NAME } from './news-rows.mjs';
 
 /** The company whose All coverage the pictures draw. */
 export const TALK_NAME = 'AVGO';
@@ -12,8 +12,10 @@ const DAYS_BACK = 455;
 const LOUD = { 0: 14, 33: 21, 60: 11, 150: 18, 288: 25 };
 /** Days never read: a gap in the picture, never a quiet day. */
 const UNREAD = [42, 43, 44];
-/** The others in its theme, and about how many stories each has a day. */
-const OTHERS = { TSM: 6, ASML: 4, ANET: 2, VRT: 2, ETN: 1, GEV: 1, CEG: 1 };
+/** The others in its theme, two more of the charts reader's holdings, and about how many stories each has a day. */
+const OTHERS = { TSM: 6, ASML: 4, ANET: 2, VRT: 2, ETN: 1, GEV: 1, CEG: 1, JPM: 5, COST: 1 };
+/** The second name far above its usual on the last day. */
+const ALSO_LOUD = { TSM: 26 };
 const OUTLETS = ['Sample Wire', 'Sample Lantern', 'Sample Ledger', 'Sample Harbour News', 'Sample Report', 'Sample Morning', 'Sample Weekly'];
 const DAY = 86_400_000;
 
@@ -34,11 +36,7 @@ export function talkRows(now) {
   const row = (symbol, day, stories) => ({ symbol, day, stories, outlets: Math.min(stories, OUTLETS.length), rule: 1 });
 
   const own = days.filter(({ ago }) => !UNREAD.includes(ago)).map(({ ago, day }) => row(TALK_NAME, day, LOUD[ago] ?? ordinary(day, 3)));
-  // The other page's name keeps the stories it has: its last days are counted from them, by New York's day.
-  const pressed = new Map();
-  for (const { published_at } of newsRows(now).ticker_news_map) pressed.set(dayOf(published_at), (pressed.get(dayOf(published_at)) ?? 0) + 1);
-  const press = days.map(({ day }) => row(PRESS_NAME, day, pressed.get(day) ?? ordinary(day, 3)));
-  const others = Object.entries(OTHERS).flatMap(([symbol, base]) => days.map(({ day }) => row(symbol, day, ordinary(day, base))));
+  const others = Object.entries(OTHERS).flatMap(([symbol, base]) => days.map(({ ago, day }) => row(symbol, day, (ago === 0 && ALSO_LOUD[symbol]) || ordinary(day, base))));
 
   // The headlines still kept: the last eight days, each day with as many as it counts.
   const news_items = own.slice(0, 8).flatMap(({ day, stories }, ago) => Array.from({ length: stories }, (_, n) => {
@@ -48,7 +46,7 @@ export function talkRows(now) {
     return { id: `sample-talk-${ago}-${n}`, title: headline, headline, summary: '', source, source_domain: 'example.org', category: 'Macro', sentiment: 'neutral', relevance: 'medium', url: `https://example.org/sample-talk-${ago}-${n}`, published_at: at, updated_at: at };
   }));
   return {
-    company_story_days: [...own, ...press, ...others],
+    company_story_days: [...own, ...others],
     news_items,
     ticker_news_map: news_items.map(({ id, headline, source, published_at }) => ({ id: `tag-${id}`, ticker: TALK_NAME, headline, source, published_at })),
     hype_scores: [{ ticker: TALK_NAME, hype_score: null, recent_count: news_items.length, positive_pct: null, trend: null, computed_at: new Date(now - 2 * 3_600_000).toISOString() }],

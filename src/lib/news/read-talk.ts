@@ -1,19 +1,16 @@
 /**
- * Reads the stories counted by day for each company (`company_story_days`), on the server with the service role: the
- * table has no policy, and what leaves here is numbers. Empty until the nightly count is switched on.
+ * What Home and Portfolio read of the stories counted by day (`company_story_days`), on the server with the service role:
+ * the table has no policy, and what leaves here is numbers. Empty until the nightly count is switched on.
  */
 import { cache } from 'react';
 import { cached } from '@/lib/cache';
-import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { fetchAllRows } from '@/lib/supabase/paging';
-import { createSupabaseServerClient } from '@/lib/supabase/server';
-import { isMissingTable } from '@/lib/subscribe-store';
-import { MARK_STORIES } from './words';
-import { COUNTED_UNDER } from './read-story-days';
-import { newYorkDay, type StoryTag } from './story-days';
-import { daysBefore, READ_FOR_USUAL, TALK_SPANS, talkedAbout, USUAL_OVER, type CountedDay, type TalkedName } from './talk';
-
-type Row = { symbol: string; day: string; stories: number; rule: number };
+import { createSupabaseServerClient, createSupabaseServiceClient } from '@/lib/supabase/server';
+import { readDayCounts } from './read-usual-days';
+import { LOUD_FROM, newYorkDay, type StoryTag } from './story-days';
+import { daysBefore } from './talk';
+import { talkedAbout, type TalkedName } from './talk-days';
+import { USUAL_FROM_DAY, USUAL_OVER_DAYS, usualBefore } from './usual-days';
 
 /** The last day that is over in New York. */
 export const yesterdayInNewYork = (now: Date) => daysBefore(newYorkDay(now.toISOString())!, 1);
@@ -24,39 +21,8 @@ export function lastDrawn(counted: string, now: Date): string {
   return counted < daysBefore(yesterday, 1) ? yesterday : counted;
 }
 
-/** The name a company's stories are counted under: a second share class is counted with the first. */
-export const countedUnder = (symbol: string) => COUNTED_UNDER[symbol.toUpperCase()] ?? symbol.toUpperCase();
-
-/**
- * Every day counted from `from` on, for each name that has one. "none" is a copy with no database or without the table,
- * where nothing is counted; "unread" is a read that failed. Days counted by an older rule than a name's newest are left
- * out: two rules find different stories, so their counts are never set against each other.
- */
-export async function readStoryCounts(symbols: readonly string[], from: string): Promise<Map<string, CountedDay[]> | 'none' | 'unread'> {
-  const db = createSupabaseAdminClient();
-  if (!db) return 'none';
-  if (symbols.length === 0) return new Map();
-  try {
-    let missing = false;
-    const { rows, complete } = await fetchAllRows<Row>(async (first, last) => {
-      const answer = await db.from('company_story_days').select('symbol, day, stories, rule').in('symbol', [...new Set(symbols.map(countedUnder))]).gte('day', from).order('symbol').order('day').range(first, last);
-      if (isMissingTable(answer.error)) missing = true;
-      return answer;
-    });
-    if (missing) return 'none';
-    if (!complete) return 'unread';
-    const kept = new Map<string, Row[]>();
-    for (const row of rows) kept.set(row.symbol, [...(kept.get(row.symbol) ?? []), row]);
-    const counts = new Map<string, CountedDay[]>();
-    for (const symbol of new Set(symbols.map((each) => each.toUpperCase()))) {
-      const own = kept.get(countedUnder(symbol));
-      if (own) counts.set(symbol, own.filter((row) => row.rule === own.at(-1)!.rule).map(({ day, stories }) => ({ day, stories })));
-    }
-    return counts;
-  } catch {
-    return 'unread';
-  }
-}
+/** How many days back to ask for, to have `days` before yesterday in New York: the reader counts from today's date in UTC. */
+export const daysAsked = (days: number) => days + 2;
 
 /** The names talked about more than usual on the last day counted, and how many names were counted that day. */
 export interface TalkedToday {
@@ -73,23 +39,25 @@ const STALE_AFTER_DAYS = 2;
 
 /**
  * One small read of the last day finds the names with enough stories to be unusual, and only theirs are read back 90 days.
- * Null when nothing is counted, when the count is days old, and until there are 30 days to take a usual from: with no
- * usual, "each is near its own usual" would not be true.
+ * Null when nothing is counted, when the count is days old, and until a usual can show: with none, "each is near its own
+ * usual" would not be true.
  */
 async function findTalked(now: Date): Promise<TalkedToday | null> {
-  const db = createSupabaseAdminClient();
+  const db = createSupabaseServiceClient();
   if (!db) return null;
   const end = (ascending: boolean) => db.from('company_story_days').select('day').order('day', { ascending }).limit(1);
   const [first, last] = await Promise.all([end(true), end(false)]);
   const day = last.data?.[0]?.day as string | undefined;
   const began = first.data?.[0]?.day as string | undefined;
-  if (!day || !began || day < daysBefore(yesterdayInNewYork(now), STALE_AFTER_DAYS) || began > daysBefore(day, READ_FOR_USUAL)) return null;
+  if (!day || !began || day < daysBefore(yesterdayInNewYork(now), STALE_AFTER_DAYS) || began > daysBefore(day, USUAL_FROM_DAY - 1)) return null;
   const today = await db.from('company_story_days').select('symbol, stories').eq('day', day).limit(1000);
   if (today.error || !today.data?.length) return null;
-  const loud = today.data.filter((row) => Number(row.stories) >= MARK_STORIES).map((row) => String(row.symbol));
-  const counts = await readStoryCounts(loud, daysBefore(day, USUAL_OVER + TALK_SPANS['1M']));
-  if (typeof counts === 'string') return null;
-  return { day, counted: today.data.length, names: talkedAbout(counts, day) };
+  const names = today.data.map((row) => ({ symbol: String(row.symbol), stories: Number(row.stories) }));
+  const loud = names.filter(({ stories }) => stories >= LOUD_FROM);
+  // On a day with no such name one is still read, to know there is a usual to be near.
+  const read = await readDayCounts((loud.length > 0 ? loud : names.slice(0, 1)).map(({ symbol }) => symbol), daysAsked(USUAL_OVER_DAYS + STALE_AFTER_DAYS), now);
+  if (read.status !== 'read' || ![...read.counts.values()].some((saved) => usualBefore(day, saved) !== null)) return null;
+  return { day, counted: names.length, names: talkedAbout(read.counts, day) };
 }
 
 /** Home's list, the same for every reader, so it is worked out once and kept for half an hour. Never throws. */

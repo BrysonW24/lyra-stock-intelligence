@@ -11,8 +11,7 @@ import { countRows, LAST, LOUD, NOW, refusing, storyRows } from './talk-fixtures
 
 const held = vi.hoisted(() => ({ counts: null as unknown, stories: null as unknown, doing: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => {}, push: () => {} }) }));
-vi.mock('@/lib/supabase/admin', () => ({ createSupabaseAdminClient: () => held.counts }));
-vi.mock('@/lib/supabase/server', () => ({ createSupabaseServerClient: async () => held.stories }));
+vi.mock('@/lib/supabase/server', () => ({ createSupabaseServerClient: async () => held.stories, createSupabaseServiceClient: () => held.counts }));
 vi.mock('@/components/tickers/read-doing', () => ({ readDoing: held.doing }));
 
 const ticker = (symbol: string, category = 'semiconductor') => ({ symbol, category, companyName: symbol, isActive: true, scanEnabled: true }) as unknown as TickerSetting;

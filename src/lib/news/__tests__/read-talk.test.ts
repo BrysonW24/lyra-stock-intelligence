@@ -1,50 +1,21 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { countRows, LAST, NOW, refusing, storyRows } from '@/components/tickers/__tests__/talk-fixtures';
 import { fakeSupabase } from '@/lib/notifications/__tests__/fake-supabase';
-import { lastDrawn, readStoryCounts, readTalkedToday, readTopStories, yesterdayInNewYork } from '@/lib/news/read-talk';
+import { lastDrawn, readTalkedToday, readTopStories, yesterdayInNewYork } from '@/lib/news/read-talk';
 
 const held = vi.hoisted(() => ({ counts: null as unknown, stories: null as unknown }));
-vi.mock('@/lib/supabase/admin', () => ({ createSupabaseAdminClient: () => held.counts }));
-vi.mock('@/lib/supabase/server', () => ({ createSupabaseServerClient: async () => held.stories }));
+vi.mock('@/lib/supabase/server', () => ({ createSupabaseServerClient: async () => held.stories, createSupabaseServiceClient: () => held.counts }));
 vi.mock('@/lib/cache', () => ({ cached: (_key: string, _seconds: number, read: () => Promise<unknown>) => read() }));
 
 const holds = (...rows: ReturnType<typeof countRows>[]) => { held.counts = fakeSupabase({ company_story_days: rows.flat() }); };
 
 beforeEach(() => { held.counts = null; held.stories = null; });
 
-describe('the counted days', () => {
-  it('are read for the names asked about, from the day asked', async () => {
-    holds(countRows('NVDA', 3), countRows('AMD', 1));
-    const counts = await readStoryCounts(['nvda', 'ZZZ'], '2026-12-20');
-    expect(counts).toEqual(new Map([['NVDA', [{ day: '2026-12-20', stories: 1 }, { day: '2026-12-21', stories: 3 }, { day: LAST, stories: 3 }]]]));
-  });
-
-  it('gives a second share class the count of the company', async () => {
-    holds(countRows('GOOGL', 4));
-    const counts = (await readStoryCounts(['GOOG', 'GOOGL'], LAST)) as Map<string, unknown>;
-    expect(counts.get('GOOG')).toEqual([{ day: LAST, stories: 4 }]);
-    expect(counts.get('GOOGL')).toEqual(counts.get('GOOG'));
-  });
-
-  it('never sets days counted by two rules against each other', async () => {
-    holds(countRows('NVDA', 3).map((row) => (row.day < '2026-12-21' ? row : { ...row, rule: 2 })));
-    expect(((await readStoryCounts(['NVDA'], '2026-12-01')) as Map<string, unknown[]>).get('NVDA')).toHaveLength(2);
-  });
-
-  it('tells nothing counted from a read that failed', async () => {
-    expect(await readStoryCounts(['NVDA'], LAST)).toBe('none');
-    held.counts = refusing({ code: 'PGRST205', message: 'not in the schema cache' });
-    expect(await readStoryCounts(['NVDA'], LAST)).toBe('none');
-    held.counts = refusing({ message: 'timeout' });
-    expect(await readStoryCounts(['NVDA'], LAST)).toBe('unread');
-  });
-
-  it('ends the picture on the last day counted, or yesterday once the count is behind', () => {
-    expect(yesterdayInNewYork(NOW)).toBe(LAST);
-    // Four in the morning UTC is still the evening before in New York.
-    expect(yesterdayInNewYork(new Date('2026-12-23T04:00:00Z'))).toBe('2026-12-21');
-    expect([lastDrawn(LAST, NOW), lastDrawn('2026-12-21', NOW), lastDrawn('2026-12-18', NOW)]).toEqual([LAST, '2026-12-21', LAST]);
-  });
+it('ends the picture on the last day counted, or yesterday once the count is behind', () => {
+  expect(yesterdayInNewYork(NOW)).toBe(LAST);
+  // Four in the morning UTC is still the evening before in New York.
+  expect(yesterdayInNewYork(new Date('2026-12-23T04:00:00Z'))).toBe('2026-12-21');
+  expect([lastDrawn(LAST, NOW), lastDrawn('2026-12-21', NOW), lastDrawn('2026-12-18', NOW)]).toEqual([LAST, '2026-12-21', LAST]);
 });
 
 describe("Home's names", () => {
@@ -57,10 +28,16 @@ describe("Home's names", () => {
   it('are none on a quiet day, which is an answer', async () => {
     holds(countRows('TSR', 2), countRows('BIG', 40));
     expect(await readTalkedToday(NOW)).toEqual({ day: LAST, counted: 2, names: [] });
+    // Even where no name had enough stories to be looked at.
+    holds(countRows('TSR', 2));
+    expect(await readTalkedToday(NOW)).toEqual({ day: LAST, counted: 1, names: [] });
   });
 
-  it('are not given until 30 days are counted, or once the count is days old, or when the read is slow or fails', async () => {
-    holds(countRows('CRV', 1, { [LAST]: 9 }, 20));
+  it('are not given until a usual can show, or once the count is days old, or when the read is slow or fails', async () => {
+    holds(countRows('CRV', 1, { [LAST]: 9 }, 83));
+    expect(await readTalkedToday(NOW)).toBeNull();
+    // Counted for longer, with too many days missed since.
+    holds(countRows('CRV', 1, { [LAST]: 9 }).filter(({ day }) => day < '2026-11-01' || day > '2026-11-08'));
     expect(await readTalkedToday(NOW)).toBeNull();
     holds(countRows('CRV', 1, { [LAST]: 9 }));
     expect(await readTalkedToday(new Date('2026-12-27T15:00:00Z'))).toBeNull();

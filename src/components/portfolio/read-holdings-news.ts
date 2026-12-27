@@ -1,6 +1,9 @@
 import { tradingCurrency } from '@/lib/fx';
-import { readStoryCounts, readTopStories, TALK_WAIT_MS, yesterdayInNewYork } from '@/lib/news/read-talk';
-import { daysBefore, lastCounted, talkDays, USUAL_OVER } from '@/lib/news/talk';
+import { daysAsked, readTopStories, TALK_WAIT_MS, yesterdayInNewYork } from '@/lib/news/read-talk';
+import { readDayCounts } from '@/lib/news/read-usual-days';
+import { daysBefore } from '@/lib/news/talk';
+import { lastCounted, talkDays } from '@/lib/news/talk-days';
+import { USUAL_OVER_DAYS } from '@/lib/news/usual-days';
 
 /** One holding's day: its count, its usual, and the newest headline of that day where Lyra holds one. */
 export interface HoldingNews {
@@ -29,12 +32,13 @@ async function read(symbols: readonly string[], now: Date): Promise<HoldingsNews
   const names = [...new Set(symbols.map((symbol) => symbol.toUpperCase()))];
   const us = names.filter((name) => tradingCurrency(name) === 'USD');
   const yesterday = yesterdayInNewYork(now);
-  const counts = await readStoryCounts(us, daysBefore(yesterday, USUAL_OVER + STALE_AFTER_DAYS));
-  if (typeof counts === 'string') return null;
-  const day = [...counts.values()].flatMap((counted) => lastCounted(counted) ?? []).sort().at(-1);
+  const answer = await readDayCounts(us, daysAsked(USUAL_OVER_DAYS + STALE_AFTER_DAYS), now);
+  if (answer.status !== 'read') return null;
+  const { counts } = answer;
+  const day = [...counts.values()].flatMap((saved) => lastCounted(saved) ?? []).sort().at(-1);
   if (!day || day < daysBefore(yesterday, STALE_AFTER_DAYS)) return null;
   const counted = us.flatMap((symbol) => {
-    const [last] = talkDays(counts.get(symbol) ?? [], day, day);
+    const [last] = talkDays(counts.get(symbol)!, day, day);
     return last && last.stories !== null ? [{ symbol, stories: last.stories, usual: last.usual }] : [];
   });
   const top = await readTopStories(counted.filter(({ stories }) => stories > 0).map(({ symbol }) => symbol), day);

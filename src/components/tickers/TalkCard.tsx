@@ -8,7 +8,7 @@ import { TalkBars } from '@/components/tickers/TalkBars';
 import type { TalkStory } from '@/components/tickers/talk-stories';
 import { shortDayWords, storiesWords, usualWords } from '@/lib/news/words';
 import { DAYS_KEPT } from '@/lib/news/story-days';
-import { READ_FOR_USUAL, usualFigure, type TalkBar } from '@/lib/news/talk';
+import type { TalkBar } from '@/lib/news/talk';
 
 /** A day a tap can pick: an unusual one, or the last one counted. */
 export interface TalkPick {
@@ -22,21 +22,17 @@ export interface TalkPick {
 }
 
 /** What the picture's marks mean, naming only what is drawn. */
-export function TalkKeys({ bars, usual, week = false }: { bars: readonly TalkBar[]; usual: number | null; week?: boolean }) {
+export function TalkKeys({ bars, usual, week = false }: { bars: readonly TalkBar[]; usual: string | null; week?: boolean }) {
   const keys: ChartKey[] = [
     ...(bars.some((bar) => bar.loud) ? [{ name: week ? 'Week with an unusual day' : 'Unusual day', slot: 0 }] : []),
-    ...(usual === null ? [] : [{ name: `Usual, ${usualFigure(usual)}`, slot: 'index' as const }]),
+    ...(usual === null ? [] : [{ name: `Usual, ${usual}`, slot: 'index' as const }]),
     ...(bars.some((bar) => bar.stories === null) ? [{ name: 'Not read yet', slot: 'rest' as const }] : []),
   ];
   return <ChartKeys label="What the marks mean" keys={keys} />;
 }
 
-export const NoUsualYet = ({ read }: { read: number }) => (
-  <div className="text-small text-ink-3">
-    <p>{`A usual needs ${READ_FOR_USUAL} days read.`}</p>
-    <p>{`Lyra has ${read}.`}</p>
-  </div>
-);
+/** In the keys' place while there is no usual: how far along the count is. */
+export const NoUsualYet = ({ said }: { said: string }) => <p className="text-small text-ink-3">{said}</p>;
 
 /** A row of a story: its headline in room for two lines, so nothing under it moves when the day changes. */
 export const StoryRow = ({ story }: { story: TalkStory }) => <HeadlineRow title={story.title} meta={[story.outlet, story.when].filter(Boolean).join(' · ')} href={story.href ?? undefined} external={story.external} />;
@@ -64,14 +60,14 @@ export function NoHeadlines({ why, days }: { why: 'gone' | 'unread' | 'none'; da
  * against the name's usual, three months of stories a day, and three headlines. A tap on the bars picks an unusual
  * day, or the last one, and the first line and the headlines follow. The card is one height whichever day is picked.
  */
-export function TalkCard({ symbol, bars, picks, usual, read, coverageHref, loudHref }: {
+export function TalkCard({ symbol, bars, picks, usual, usualSaid, coverageHref, loudHref }: {
   symbol: string;
   bars: readonly TalkBar[];
   /** In the order of the bars; the last one is the last day counted, and is picked first. */
   picks: readonly TalkPick[];
   usual: number | null;
-  /** Days read of the 90 the usual is taken from: said while there is none. */
-  read: number;
+  /** The usual as a figure, or with none yet, the sentence that says when one shows. */
+  usualSaid: string;
   coverageHref: string;
   loudHref: string;
 }) {
@@ -81,7 +77,7 @@ export function TalkCard({ symbol, bars, picks, usual, read, coverageHref, loudH
   const heard = [
     `Stories about ${symbol} a day over 3 months.`,
     `${picks.map((one) => `${storiesWords(one.stories)} on ${shortDayWords(one.day)}`).join(', ')}.`,
-    ...(usual === null ? [] : [`Usually ${usualFigure(usual)}.`]),
+    ...(usual === null ? [] : [`Usually ${usualSaid}.`]),
   ].join(' ');
   return (
     <section aria-label="In the news" data-testid="talk-card" className="terminal-panel rounded-panel px-[16px]">
@@ -91,7 +87,7 @@ export function TalkCard({ symbol, bars, picks, usual, read, coverageHref, loudH
       </p>
       <p className={`mt-[8px] ${kitLabelClass}`}>Stories a day, 3 months</p>
       <TalkBars bars={bars} stops={picks.map(({ place }) => place)} at={pick.place} onChoose={(place) => setAt(picks.findIndex((one) => one.place === place))} usual={usual} label={heard} />
-      {usual === null ? <NoUsualYet read={read} /> : <TalkKeys bars={bars} usual={usual} />}
+      {usual === null ? <NoUsualYet said={usualSaid} /> : <TalkKeys bars={bars} usual={usualSaid} />}
       <ul className="mt-[4px]">
         <li>
           <ul aria-label={`Headlines, ${shortDayWords(pick.day)}`} data-talk-headlines className="min-h-[231px] border-b border-line [&_.line-clamp-2]:min-h-[2.6em]">

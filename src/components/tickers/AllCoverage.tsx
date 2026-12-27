@@ -9,7 +9,7 @@ import { barDays, PriceOverBars, TalkBars } from '@/components/tickers/TalkBars'
 import type { TalkStory } from '@/components/tickers/talk-stories';
 import { dayWords, shortDayWords, storiesWords } from '@/lib/news/words';
 import type { Outlet } from '@/lib/news/story-days';
-import { dayBars, TALK_SPANS, usualFigure, weekBars, type TalkBar, type TalkDay, type TalkSpan } from '@/lib/news/talk';
+import { dayBars, TALK_SPANS, weekBars, type TalkBar, type TalkDay, type TalkSpan } from '@/lib/news/talk';
 
 const CARD = 'terminal-panel min-w-0 rounded-panel px-[16px]';
 const TITLE = 'pt-[12px] text-body font-[650] text-ink';
@@ -66,7 +66,7 @@ function DayRow({ bar, stories, held, linked, open, onPress }: { bar: TalkBar; s
  * dates, one switch for both, then the unusual days. Any day can be picked: it opens at the top of the list if it is not
  * one of them already.
  */
-function OverTime({ symbol, days, closes, stories, firstHeld, linked, read }: { symbol: string; days: readonly TalkDay[]; closes: ReadonlyArray<number | null> | null; stories: readonly TalkStory[]; firstHeld: string | null; linked: boolean; read: number }) {
+function OverTime({ symbol, days, closes, stories, firstHeld, linked, usualSaid }: { symbol: string; days: readonly TalkDay[]; closes: ReadonlyArray<number | null> | null; stories: readonly TalkStory[]; firstHeld: string | null; linked: boolean; usualSaid: string }) {
   const [span, setSpan] = useState<TalkSpan>('3M');
   const [picked, setPicked] = useState<string | null>(null);
   const [every, setEvery] = useState(false);
@@ -89,7 +89,7 @@ function OverTime({ symbol, days, closes, stories, firstHeld, linked, read }: { 
   const heard = [
     `Stories about ${symbol} ${week ? 'a week' : 'a day'}, ${dates}: ${storiesWords(total)}.`,
     loud.length === 0 ? 'No unusual day.' : `Unusual: ${loud.map((bar) => `${barDays(bar)} ${bar.stories}`).join(', ')}.`,
-    ...(week || usual === null ? [] : [`Usually ${usualFigure(usual)} a day.`]),
+    ...(week || usual === null ? [] : [`Usually ${usualSaid} a day.`]),
   ].join(' ');
   const change = (next: TalkSpan) => {
     setSpan(next);
@@ -111,7 +111,7 @@ function OverTime({ symbol, days, closes, stories, firstHeld, linked, read }: { 
       )}
       <h3 className={kitLabelClass}>{week ? 'Stories a week' : 'Stories a day'}</h3>
       <TalkBars tall whole bars={bars} stops={stops} at={at !== null && at >= 0 ? at : null} onChoose={(place) => setPicked(bars[place]!.from)} usual={week ? null : usual} label={heard} />
-      {usual === null ? <NoUsualYet read={read} /> : <TalkKeys bars={bars} usual={week ? null : usual} week={week} />}
+      {usual === null ? <NoUsualYet said={usualSaid} /> : <TalkKeys bars={bars} usual={week ? null : usualSaid} week={week} />}
       <h3 className={TITLE}>{week ? 'Weeks with an unusual day' : 'Unusual days'}</h3>
       <ul>
         {[...top, ...listed].map((bar) => (
@@ -175,7 +175,7 @@ function Outlets({ outlets, days }: { outlets: readonly Outlet[]; days: string }
  * All coverage of one company. On a phone the order is the picture, the stories, who runs them, then against others; on
  * a laptop the outlets and the stories stand beside the other two, as drawn.
  */
-export function AllCoverage({ symbol, days, closes, stories, storiesTotal, firstHeld, linked, outlets, heldDays, read, others }: {
+export function AllCoverage({ symbol, days, closes, stories, storiesTotal, firstHeld, linked, outlets, heldDays, usualSaid, others }: {
   symbol: string;
   /** A year of days, oldest first; empty for a name that is not counted, which has its headlines alone. */
   days: readonly TalkDay[];
@@ -191,7 +191,8 @@ export function AllCoverage({ symbol, days, closes, stories, storiesTotal, first
   outlets: readonly Outlet[];
   /** The days those headlines are from: "16 Dec to 23 Dec". */
   heldDays: string;
-  read: number;
+  /** The usual as a figure, or with none yet, the sentence that says when one shows. */
+  usualSaid: string;
   others: ReactNode;
 }) {
   if (days.length === 0) {
@@ -204,7 +205,7 @@ export function AllCoverage({ symbol, days, closes, stories, storiesTotal, first
   }
   return (
     <div className="grid gap-[12px] lg:grid-cols-5 lg:items-start lg:gap-[16px]">
-      <div className="min-w-0 lg:col-span-3 lg:row-start-1"><OverTime symbol={symbol} days={days} closes={closes} stories={stories} firstHeld={firstHeld} linked={linked} read={read} /></div>
+      <div className="min-w-0 lg:col-span-3 lg:row-start-1"><OverTime symbol={symbol} days={days} closes={closes} stories={stories} firstHeld={firstHeld} linked={linked} usualSaid={usualSaid} /></div>
       <div className="grid min-w-0 gap-[12px] lg:col-span-2 lg:col-start-4 lg:row-span-2 lg:row-start-1 lg:gap-[16px]">
         <div className="min-w-0 lg:order-2"><Stories stories={stories} total={storiesTotal} linked={linked} days={heldDays} /></div>
         <div className="min-w-0 empty:hidden lg:order-1"><Outlets outlets={outlets} days={heldDays} /></div>
