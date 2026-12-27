@@ -54,6 +54,58 @@ export function LevelChart({ points, days, label }: {
   );
 }
 
+/**
+ * A price over its last days with the reader's own level dashed across it, as ai-confirm-card-v3.html draws it in a
+ * confirm card (frames 1 and 3b): the line in ink, washed green where the price is above the level and red where it
+ * is below, so how far away the level is shows without reading a figure. 96px high, to sit inside a card. `marks`
+ * are the gridline prices, top first (`priceMarks` in tickers/candles.ts), worked out from the closes and the level
+ * together: a level outside them has no place here, so draw nothing then. The level has no word in the margin: the
+ * key under the chart names it. Fewer than two closes draw nothing.
+ */
+export function PriceAroundLevel({ points, level, marks, markWords, days, label }: {
+  /** Closes, oldest first. */
+  points: number[];
+  level: number;
+  marks: number[];
+  markWords: (mark: number) => string;
+  days: string[];
+  /** What a screen reader hears for the chart. */
+  label: string;
+}) {
+  const drawn = points.filter((point) => Number.isFinite(point));
+  const top = marks[0];
+  const bottom = marks[marks.length - 1];
+  if (drawn.length < 2 || top === undefined || bottom === undefined || marks.length < 2 || level > top || level < bottom) return null;
+  const x = (place: number) => (place / (drawn.length - 1)) * 100;
+  const y = (price: number) => ((top - price) / (top - bottom || 1)) * 100;
+  // The wash is measured from the level, so it meets the dashed line exactly where the price crosses it.
+  const fromLevel = drawn.map((price) => price - level);
+  const yFromLevel = (gap: number) => y(gap + level);
+  const last = drawn[drawn.length - 1]!;
+  return (
+    <div className="pb-[24px] pr-[60px]">
+      <div className="relative h-[96px]" data-price-around-level>
+        <svg role="img" aria-label={label} viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 h-full w-full overflow-visible">
+          {marks.map((mark) => (
+            <line key={mark} x1="0" x2="100" y1={y(mark).toFixed(2)} y2={y(mark).toFixed(2)} className="stroke-line" strokeWidth={1} vectorEffect="non-scaling-stroke" />
+          ))}
+          <path data-wash="above" d={washOf(fromLevel, 1, x, yFromLevel)} className="fill-positive" opacity={0.16} />
+          <path data-wash="below" d={washOf(fromLevel, -1, x, yFromLevel)} className="fill-negative" opacity={0.16} />
+          <line data-level={level} x1="0" x2="100" y1={y(level).toFixed(2)} y2={y(level).toFixed(2)} className="stroke-ink-3" strokeWidth={1.5} strokeDasharray="6 4" vectorEffect="non-scaling-stroke" />
+          <path data-line="own" d={`M${drawn.map((price, place) => `${x(place).toFixed(2)} ${y(price).toFixed(2)}`).join(' L')}`} fill="none" className="stroke-ink" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+        </svg>
+        <span aria-hidden className="absolute h-[12px] w-[12px] -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-panel bg-ink" style={{ left: '100%', top: `${y(last).toFixed(1)}%` }} />
+        {marks.map((mark) => (
+          <span key={mark} aria-hidden className="absolute left-full -translate-y-1/2 whitespace-nowrap pl-[10px] text-small tabular-nums text-ink-3" style={{ top: `${y(mark).toFixed(1)}%` }}>
+            {markWords(mark)}
+          </span>
+        ))}
+        <FootDays days={days} />
+      </div>
+    </div>
+  );
+}
+
 export const RSI_OVERSOLD = 30;
 export const RSI_OVERBOUGHT = 70;
 const RSI_WORDS = 'absolute -translate-x-1/2 whitespace-nowrap text-center max-[359px]:w-min max-[359px]:whitespace-normal';

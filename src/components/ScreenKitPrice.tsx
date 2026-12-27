@@ -35,7 +35,7 @@ function besideOf(prices: number[], level: number, side: 1 | -1, x: (place: numb
   return `M${spots.join(' L')} L${x(prices.length - 1)} ${y(level)} L${x(0)} ${y(level)} Z`;
 }
 
-export function PriceChart({ points, marks, markWords, levels = [], alerts = [], days = [], label, short = false, tall, slot, against, pins = [], event }: {
+export function PriceChart({ points, marks, markWords, levels = [], alerts = [], buys = [], days = [], label, short = false, tall, slot, against, pins = [], event }: {
   /** Closes, oldest first. */
   points: number[];
   /**
@@ -52,6 +52,12 @@ export function PriceChart({ points, marks, markWords, levels = [], alerts = [],
   levels?: PriceLevel[];
   /** Where an alert fires, shaded blue, so a reader sees the line enter it. Say so in words above the chart. */
   alerts?: AlertArea[];
+  /**
+   * Where the reader bought, each a place in the closes, drawn on the line as the kit's buy mark
+   * (practice-calculators-b-v3.html, dollar-cost averaging). Marks closer than 4% of the width would sit on each
+   * other, so the first stands for them. They are silent: `label` says them, and a key under the chart names the shape.
+   */
+  buys?: number[];
   days?: string[];
   /** What a screen reader hears for the chart. */
   label: string;
@@ -118,6 +124,12 @@ export function PriceChart({ points, marks, markWords, levels = [], alerts = [],
   const own = slot === undefined ? null : slot === 'own' ? { stroke: 'stroke-ink', bg: 'bg-ink' } : seriesLook(slot);
   // One wash at most, and none where alerts are shaded: two fills on one another say nothing.
   const under = areas.length > 0 || against !== undefined ? null : own === null ? (up ? 'fill-positive' : 'fill-negative') : slot === 'own' ? 'fill-ink-3' : null;
+  const bought: number[] = [];
+  for (const place of [...buys].sort((a, b) => a - b)) {
+    if (!Number.isInteger(place) || place < 0 || place >= drawn.length) continue;
+    const before = bought[bought.length - 1];
+    if (before === undefined || (place - before) / (drawn.length - 1) >= 0.04) bought.push(place);
+  }
   return (
     <div className="pb-[24px] pr-[60px]">
       <div className={`relative ${short ? 'h-[72px]' : tall === 112 ? 'h-[112px]' : tall === 176 ? 'h-[176px]' : 'h-[200px]'}`} data-price-chart>
@@ -150,6 +162,11 @@ export function PriceChart({ points, marks, markWords, levels = [], alerts = [],
             </span>
           );
         })}
+        {bought.map((place) => (
+          <span key={place} aria-hidden data-buy={place} className="absolute -translate-x-1/2 -translate-y-1/2" style={{ left: `${x(place)}%`, top: `${y(drawn[place]!)}%` }}>
+            <PinShape kind="buy" />
+          </span>
+        ))}
         {named.map(({ price, name }, place) => (
           <span key={`${name}-${price}`} data-level-name aria-hidden className="absolute left-full -translate-y-1/2 whitespace-nowrap pl-[10px] text-small font-semibold tabular-nums text-ink-2" style={{ top: `${spots[place]!.toFixed(2)}%` }}>
             {name}
