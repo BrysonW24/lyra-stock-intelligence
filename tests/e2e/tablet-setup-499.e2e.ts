@@ -68,7 +68,7 @@ test('Solo tablet setup fits answers and explains coverage once', async ({ page 
   await expect(money).toHaveAttribute('aria-valuenow', '2');
   await checkTargets(main.getByRole('button', { name: /^\d+%$/ }), 4);
   // The input is visually hidden. Its full label is the pointer target.
-  await checkTargets(main.locator('label:has(input[type="radio"])'), 6);
+  await checkTargets(main.locator('label:has(input[type="radio"])'), 5);
   const simulations = main.getByRole('switch', { name: 'Enable portfolio simulations' });
   if (await simulations.getAttribute('aria-checked') === 'false') await simulations.click();
   await checkTargets(main.getByRole('textbox', { name: 'Default trade amount' }), 1);

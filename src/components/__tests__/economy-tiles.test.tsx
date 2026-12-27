@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 const router = vi.hoisted(() => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), back: vi.fn(), prefetch: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => router }));
 
-import { EconomyReport } from '@/components/economy/EconomyReport';
+import { EconomyReport, findingWords } from '@/components/economy/EconomyReport';
 import { CHART_PACK, CHART_PACK_PDF } from '@/lib/economy/chart-pack-map';
 import { JUNE_2026, indicator } from '@/lib/economy/__tests__/fixtures';
 import { readEconomy } from '@/lib/economy/read';
@@ -225,27 +225,34 @@ it('draws the context tiles by group, each with its period and what it is, and o
   expect(opened.textContent).not.toContain('Related figures');
 });
 
-it('leads the finding with the living-standards verdict only when output grew, and leaves its period to the two tiles it reads', () => {
+it('says in the finding only what its two figures show, whatever the living-standards verdict, and leaves its period to their tiles', () => {
   const read = readEconomy(JUNE_2026);
+  // The finding is the page's one status that speaks of output. A no-break space may hold a line's last words together.
+  const finding = () => screen.getAllByRole('status').map((el) => (el.textContent ?? '').replace(/\u00a0/g, ' ')).filter((text) => text.includes('Output'));
   const { container } = render(<EconomyReport read={{ ...read, livingStandards: 'under-pressure' }} today="2026-12-15" />);
-  // Sentences keeps the last two words of a line together with a no-break space.
-  const words = (el: Element | null) => el?.textContent?.replace(/\u00a0/g, ' ') ?? '';
-  const finding = words(screen.getByText('Bigger, not better off per person.').parentElement);
-  expect(finding).toContain('Output grew 2.1%.');
-  expect(finding).toContain('Per person it grew 0.7%.');
-  // As drawn, the finding is its headline and its two figures. The tiles it reads carry the period.
-  expect(finding).not.toContain('Year to');
+  // The whole of it: no verdict on who is better off, which these two figures cannot show, and no period.
+  expect(finding()).toEqual(['Output grew 2.1%, and 0.7% per person.']);
   expect(tile('GDP growth').textContent).toContain('Year to Jun qtr 2026');
   expect(tile('GDP per person').textContent).toContain('Year to Jun qtr 2026');
   expect(container.querySelector('.bg-accent-tint')).toBeTruthy();
   cleanup();
   render(<EconomyReport read={{ ...read, livingStandards: 'improving' }} today="2026-12-15" />);
-  expect(screen.getByText('Bigger, and better off per person.')).toBeTruthy();
+  expect(finding()).toEqual(['Output grew 2.1%, and 0.7% per person.']);
   cleanup();
   const shrank = readEconomy(JUNE_2026.map((i) => i.id === 'gdp' ? { ...i, annual: -0.3 } : i));
   render(<EconomyReport read={{ ...shrank, livingStandards: 'under-pressure' }} today="2026-12-15" />);
-  expect(screen.queryByText(/^Bigger/)).toBeNull();
-  expect(screen.getByText('Output fell 0.3%.')).toBeTruthy();
+  expect(finding()).toEqual(['Output fell 0.3%, but grew 0.7% per person.']);
+});
+
+it.each([
+  [1.9, 0.5, 'Output grew 1.9%, and 0.5% per person.'],
+  [0.9, -0.3, 'Output grew 0.9%, but fell 0.3% per person.'],
+  [0.9, 0, 'Output grew 0.9%, but was flat per person.'],
+  [-0.3, -1.7, 'Output fell 0.3%, and 1.7% per person.'],
+  [0, -1.4, 'Output was flat, but fell 1.4% per person.'],
+  [0, 0, 'Output was flat, in total and per person.'],
+])('words output of %s and %s per person as "%s"', (total, each, said) => {
+  expect(findingWords(total, each)).toBe(said);
 });
 
 it('closes with the Chart Pack, the digest of what moved, and a source line to how to read the figures', () => {

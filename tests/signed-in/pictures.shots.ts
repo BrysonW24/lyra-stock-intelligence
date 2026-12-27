@@ -20,6 +20,7 @@ import { MODEL_LAB_STATES } from './model-lab-states';
 import { MOOD_STATES } from './mood-states';
 import { RULES_STATES } from './rules-states';
 import { SPAN_STATES } from './span-states';
+import { STORY_STATES } from './story-states';
 import { TILE_STATES } from './tile-states';
 import { reader, signIn, type SampleUser } from './session';
 import { HOW_IT_WORKS_STATES } from './how-it-works-states';
@@ -369,6 +370,8 @@ const CARD_STATES: (Screen & { user: SampleUser; before?: (page: Page) => Promis
   // Every lesson as a tile led by its picture.
   ...LESSONS_LIST_STATES,
   ...SPAN_STATES,
+  // /story on a made-up reply: every picture it draws, then the explanation, a thin day, a failed read and the wait.
+  ...STORY_STATES,
   // One pretend trade as its own page: it paid, it did not, sold early, and no result yet.
   ...DID_IT_PAY_STATES,
   // Market mood: the page, each state it has, Home's row and the World board's card.

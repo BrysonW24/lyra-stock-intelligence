@@ -21,6 +21,9 @@ const accounts = () => {
   vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', 'test-anon-key');
 };
 
+/** What an account's list leaves out. */
+const LEFT_OUT = 'Price levels set on names you already watch are not listed yet.';
+
 const words = (element: Element) => (element.textContent ?? '').replace(/\s+/g, ' ').trim();
 
 const change = (over: Partial<MadeChange> = {}): MadeChange => ({
@@ -36,9 +39,46 @@ describe('Changes Lyra made on Solo', () => {
 
     const today = await screen.findByRole('region', { name: 'Today' });
     expect(within(today).getByText('Added ADBE to your watchlist')).toBeTruthy();
-    expect(words(today)).toContain('Adobe · Software');
-    expect(screen.getByText('1 this month')).toBeTruthy();
-    expect(screen.getByText('Every change was confirmed by you first.')).toBeTruthy();
+    // The company and the time. Its group is on the stock page.
+    expect(words(today)).toMatch(/Adobe · \d{1,2}:\d{2}[ap]m/);
+    expect(words(today)).not.toContain('Software');
+    const month = screen.getByRole('region', { name: 'This month' });
+    expect(within(month).getByText('1 change')).toBeTruthy();
+    expect(within(month).getByText('All confirmed by you first')).toBeTruthy();
+    expect(words(screen.getByText(/Every change was confirmed by you first\./))).toBe('Every change was confirmed by you first. How it works');
+    expect(screen.getByRole('link', { name: 'How it works' }).getAttribute('href')).toBe('/account/how-it-works');
+    // Ask sets no price level on this device, so nothing is left out of the list.
+    expect(screen.queryByText(LEFT_OUT)).toBeNull();
+  });
+
+  it('opens with the month as a line, a dot for each change on the day it was made', async () => {
+    addLocalWatchItem({ symbol: 'ADBE' });
+    noteLocalChange({ kind: 'add_watchlist', symbol: 'ADBE' });
+    noteLocalChange({ kind: 'add_watchlist', symbol: 'MSFT' });
+    const { container } = render(<ChangesView />);
+
+    const today = new Date().toLocaleDateString('en-AU', { day: 'numeric', month: 'short' });
+    expect(await screen.findByRole('img', { name: `2 changes this month, on ${today}` })).toBeTruthy();
+    const dots = [...container.querySelectorAll<HTMLElement>('[data-date-dot]')];
+    expect(dots.map((dot) => dot.getAttribute('data-date-dot'))).toEqual([today, today]);
+    // In ink: a day belongs to no holding, so it takes no holding's colour. The second sits one dot up.
+    expect(dots.every((dot) => /\bbg-ink(?!-)/.test(dot.className))).toBe(true);
+    expect(dots.map((dot) => dot.getAttribute('data-level'))).toEqual(['0', '1']);
+  });
+
+  it('gives each row a tile for where the change landed', async () => {
+    noteLocalChange({ kind: 'add_watchlist', symbol: 'ADBE' });
+    noteLocalChange({ kind: 'add_portfolio', symbol: 'MSFT', quantity: 10, price: 400 });
+    const { container } = render(<ChangesView names={{ MSFT: 'Microsoft · Software' }} />);
+
+    await screen.findByText('Added MSFT to your portfolio');
+    const tile = (id: string) => container.querySelector(`[data-change="${id}"] [aria-hidden]`)!.className;
+    const ids = [...container.querySelectorAll('[data-change]')].map((row) => row.getAttribute('data-change')!);
+    const classes = ids.map(tile);
+    expect(classes.some((name) => name.includes('bg-positive-tint'))).toBe(true);
+    expect(classes.some((name) => name.includes('bg-accent-tint'))).toBe(true);
+    // A portfolio add shows the figures typed where the time would be.
+    expect(words(container)).toMatch(/Microsoft · 10 at \S*400\.00/);
   });
 
   it('asks once, says what goes back, and then marks the change undone', async () => {
@@ -47,14 +87,18 @@ describe('Changes Lyra made on Solo', () => {
     render(<ChangesView />);
 
     fireEvent.click(await screen.findByRole('button', { name: 'Undo: Added ADBE to your watchlist' }));
-    const sheet = screen.getByRole('dialog', { name: 'Undo this change?' });
-    expect(words(sheet)).toContain('Added ADBE to your watchlist, today at');
+    const sheet = screen.getByRole('dialog', { name: 'Undo this?' });
+    // The row itself, as the list shows it, then what goes back.
+    expect(words(sheet)).toMatch(/Added ADBE to your watchlist\d{1,2}:\d{2}[ap]m/);
     // One sentence to a line: each part is its own paragraph.
     expect(within(sheet).getByText('ADBE comes off your watchlist.').tagName).toBe('P');
     expect(within(sheet).getByText('Its price level and note go with it.').tagName).toBe('P');
 
+    // Keep it first, then Undo, side by side.
+    expect(within(sheet).getAllByRole('button').map((button) => button.textContent).filter((name) => name)).toEqual(['Keep it', 'Undo']);
     fireEvent.click(within(sheet).getByRole('button', { name: 'Undo' }));
-    expect(await screen.findByText('ADBE is off your watchlist.')).toBeTruthy();
+    // The row's own mark shows it. The words are said aloud only, since the mark is silent.
+    expect((await screen.findByText('ADBE is off your watchlist.')).getAttribute('role')).toBe('status');
     expect(screen.getByText('Undone')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /^Undo:/ })).toBeNull();
     expect(loadLocalWatchlist()).toEqual([]);
@@ -76,6 +120,7 @@ describe('Changes Lyra made on Solo', () => {
     render(<ChangesView />);
 
     expect(await screen.findByText('ADBE is no longer on your watchlist.')).toBeTruthy();
+    expect(screen.getByText('This one cannot be undone now')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /^Undo/ })).toBeNull();
   });
 
@@ -85,9 +130,10 @@ describe('Changes Lyra made on Solo', () => {
     window.addEventListener(OPEN_LAUNCHER_EVENT, listen);
     render(<ChangesView />);
 
-    expect(await screen.findByText('Lyra has changed nothing.')).toBeTruthy();
+    expect(await screen.findByText('Lyra has changed nothing')).toBeTruthy();
     expect(screen.getByText('It only acts when you confirm.')).toBeTruthy();
-    expect(screen.getByText('Changes you confirm in Ask are listed here.')).toBeTruthy();
+    expect(screen.getByText(/Changes you confirm in Ask are listed here\./)).toBeTruthy();
+    expect(screen.queryByText(LEFT_OUT)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Ask Lyra' }));
     expect(opened).toEqual(['chat']);
     window.removeEventListener(OPEN_LAUNCHER_EVENT, listen);
@@ -140,18 +186,41 @@ describe('Changes Lyra made with an account', () => {
     vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ ok: true, changes: [], addsListed: false })));
     render(<ChangesView />);
 
-    expect(await screen.findByText('Lyra has logged no trades for you.')).toBeTruthy();
-    expect(screen.getByText('Trades you confirm in Ask are listed here.')).toBeTruthy();
-    expect(screen.queryByText('Lyra has changed nothing.')).toBeNull();
+    expect(await screen.findByText('Lyra has logged no trades for you')).toBeTruthy();
+    expect(screen.getByText(/Trades you confirm in Ask are listed here\./)).toBeTruthy();
+    expect(screen.queryByText('Lyra has changed nothing')).toBeNull();
   });
 
-  it('says Lyra has changed nothing once the account lists adds too', async () => {
+  // A price level set on a name already watched is recorded nowhere, so an account's list is never every change.
+  it('says no changes are listed, never that Lyra changed nothing, once the account lists adds too', async () => {
     accounts();
     vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ ok: true, changes: [], addsListed: true })));
     render(<ChangesView />);
 
-    expect(await screen.findByText('Lyra has changed nothing.')).toBeTruthy();
-    expect(screen.getByText('Changes you confirm in Ask are listed here.')).toBeTruthy();
+    expect(await screen.findByText('No changes listed yet')).toBeTruthy();
+    expect(screen.queryByText('Lyra has changed nothing')).toBeNull();
+    expect(screen.getByText(/Changes you confirm in Ask are listed here\./)).toBeTruthy();
+    expect(screen.getByText(LEFT_OUT)).toBeTruthy();
+  });
+
+  it('says at the foot of the list which changes are not in it', async () => {
+    accounts();
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ ok: true, changes: [change()], addsListed: true })));
+    render(<ChangesView />);
+
+    expect(await screen.findByText('Added ADBE to your watchlist')).toBeTruthy();
+    const left = screen.getByText(LEFT_OUT);
+    // Said once, right over the source line.
+    expect(words(left.nextElementSibling!)).toBe('Every change was confirmed by you first. How it works');
+  });
+
+  it("keeps this device's own words where the server says it holds no accounts", async () => {
+    accounts();
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ ok: true, demo: true })));
+    render(<ChangesView />);
+
+    expect(await screen.findByText('Lyra has changed nothing')).toBeTruthy();
+    expect(screen.queryByText(LEFT_OUT)).toBeNull();
   });
 
   it('asks a signed-out visitor to sign in', async () => {
@@ -168,8 +237,9 @@ describe('Changes Lyra made with an account', () => {
     vi.stubGlobal('fetch', async () => new Response('{"ok":false}', { status: 500 }));
     render(<ChangesView />);
 
-    expect(words(await screen.findByRole('alert'))).toContain('Changes Lyra made: data unavailable');
-    expect(screen.queryByText('Lyra has logged no trades for you.')).toBeNull();
-    expect(screen.queryByText('Lyra has changed nothing.')).toBeNull();
+    expect(words(await screen.findByRole('alert'))).toContain('The list could not be read');
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+    expect(screen.queryByText('Lyra has logged no trades for you')).toBeNull();
+    expect(screen.queryByText('Lyra has changed nothing')).toBeNull();
   });
 });

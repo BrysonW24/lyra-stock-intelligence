@@ -60,7 +60,7 @@ describe('the one rule Home, Test an idea and Ask share', () => {
   const LAST = '2026-12-23T20:30:00+00:00';
   const scan = (symbol: string, signal_status: string, signal_score: number, close: number) => ({ symbol, candle_time: LAST, signal_status, signal_score, raw_payload: { close } });
   const month = (symbol: string, close: number) => ({ symbol, candle_time: '2026-11-23T20:30:00+00:00', close, source: 'yfinance' });
-  const company = (symbol: string, company_name: string, industry: string) => ({ symbol, company_name, industry });
+  const company = (symbol: string, company_name: string, industry: string) => ({ symbol, company_name, industry, scan_enabled: true });
   const TABLES: Record<string, unknown[]> = {
     stock_signals: [scan('AAAX', 'strong_setup', 90, 110), scan('BBBX', 'strong_setup', 80, 55), scan('CCCX', 'watchlist_setup', 60, 20)],
     stock_candles: [month('AAAX', 100), month('BBBX', 50)],

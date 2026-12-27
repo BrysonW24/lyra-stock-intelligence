@@ -233,6 +233,38 @@ export function RangeBar({ fills, mark, label, bare = false, head }: {
   );
 }
 
+/**
+ * A rule as a band on its scale, as practice-strategy-lab-b-v3.html draws one: the track is the whole scale, the
+ * band is what the rule allows (`from` to `to`, each 0 to 1), and an ink mark stands where each name sits (`marks`,
+ * each 0 to 1). `head` is the rule in words and what sits in the band ("RSI between 35 and 50", "ADBE 41"). With no
+ * marks it draws the band alone. One `RangeKey` under several says what a mark is. `label` is what a screen reader
+ * hears of the track; the words over it are plain text.
+ */
+export function BandBar({ from, to, marks = [], head, label }: {
+  from: number;
+  to: number;
+  marks?: number[];
+  head: { name: string; figure?: string };
+  label: string;
+}) {
+  const start = Math.min(1, Math.max(0, from));
+  const end = Math.min(1, Math.max(0, to));
+  return (
+    <div data-band-bar>
+      <p data-range-head className="mb-[8px] flex flex-wrap items-baseline justify-between gap-x-[12px] text-sub text-ink-2">
+        <span data-band-words className="min-w-0 break-words">{head.name}</span>
+        {head.figure ? <>{' '}<span data-band-figure className="whitespace-nowrap font-semibold tabular-nums text-ink">{head.figure}</span></> : null}
+      </p>
+      <div role="img" aria-label={label} className="relative h-[8px] rounded-full bg-track">
+        {end > start ? <span data-band className="absolute inset-y-0 min-w-[2px] rounded-full bg-series-1" style={{ left: percent(start), width: percent(end - start) }} /> : null}
+        {marks.filter((at) => Number.isFinite(at) && at >= 0 && at <= 1).map((at, order) => (
+          <span key={order} data-band-mark className="absolute bottom-[-5px] top-[-5px] ml-[-1px] w-[2px] bg-ink" style={{ left: percent(at) }} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /** One key for several `RangeBar`s that mean the same thing: what the fill is, where there is one, and what the mark is. */
 export function RangeKey({ fill, mark }: { fill?: Pick<RangeFill, 'name' | 'tone'>; mark: string }) {
   return (
