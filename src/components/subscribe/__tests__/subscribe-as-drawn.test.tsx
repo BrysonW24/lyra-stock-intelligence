@@ -94,6 +94,7 @@ describe('names typed on the first question', () => {
     expect(rowOf('NVDA').querySelector('[data-line="up"]')).toBeTruthy();
     // The first close is from October: outside the month, so it is not in the line or its days.
     expect(screen.getByText(/^Lines show 24 Nov to Wed 23 Dec/).textContent).toContain('+20%');
+    expect(screen.getByText('Prices: Yahoo Finance')).toBeTruthy();
   });
 
   it('are looked up once the typing rests, each once, with the ticker alone', async () => {
@@ -119,6 +120,8 @@ describe('names typed on the first question', () => {
     await later(50);
     expect(rowOf('ZZZZ').textContent).toContain('No listing found, so check the letters');
     expect(rowOf('NVDA').textContent).toContain('No price right now');
+    // With no price on the card, there is no source to name.
+    expect(screen.queryByText('Prices: Yahoo Finance')).toBeNull();
     quotes.NVDA = QUOTES.NVDA!;
     type('NVDA');
     await later(700);

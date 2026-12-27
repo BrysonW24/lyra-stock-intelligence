@@ -158,6 +158,7 @@ export function TypedNames({ symbols, read: { names, closes } }: { symbols: read
           );
         })}
       </ul>
+      {priced.length > 0 ? <p className="pb-[12px] text-small text-ink-3">Prices: Yahoo Finance</p> : null}
     </section>
   );
 }
