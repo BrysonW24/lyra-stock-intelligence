@@ -115,6 +115,8 @@ describe('How you trade', () => {
     it('opens them from their count, each with its day, size and share of the cash', async () => {
       const opened = (await show(3))!;
       expect(within(opened).getByText('3 practice trades behind this')).toBeTruthy();
+      // They are among the things counted, so they are not said as extra ones.
+      expect(screen.getByText('5 things watched or practised, 3 of them practice trades')).toBeTruthy();
       const first = within(opened).getAllByRole('listitem', { hidden: true })[0];
       expect(first.textContent).toBe('N01 Dec 2026 · scaling or crowdedUS$1,50015.0% of cash');
     });

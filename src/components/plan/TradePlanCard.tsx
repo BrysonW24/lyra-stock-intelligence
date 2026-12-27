@@ -628,8 +628,9 @@ export function TradePlanCard({ symbols, lines, emptyWhy, onlySamples, defaultAc
   // A price in another currency with no rate to change it: the reader types their own. A rate still being read is not missing.
   const noRate = lastPrice !== null && !sameCurrency && (converts ? rateMissing : true);
   // One share is over the reader's most in one name, so the size it would be is drawn against that limit.
-  const tooDear = planReady && !fits && wholeShares && plan.oneShareLossDollars === null && !plan.flags.includes('cash-limited');
-  const oneShareWords = `${((100 * plan.entryPrice) / planNumber(accountSize)).toFixed(1)}%`;
+  const oneSharePct = (100 * plan.entryPrice) / planNumber(accountSize);
+  const tooDear = planReady && !fits && wholeShares && oneSharePct > limitPct && plan.oneShareLossDollars === null && !plan.flags.includes('cash-limited');
+  const oneShareWords = `${oneSharePct.toFixed(1)}%`;
   const oneShareLabel = `${symbol} in ${exampleInUse ? 'the example' : 'your'} ${whole(planNumber(accountSize))}`;
   const costParts = [
     { name: 'Brokerage', cost: plan.cost.commission, slot: 0 },
@@ -729,7 +730,7 @@ export function TradePlanCard({ symbols, lines, emptyWhy, onlySamples, defaultAc
               <li className="pb-[12px]">
                 <Row label={oneShareLabel} value={oneShareWords} plain />
                 <RangeBar
-                  fills={[{ name: 'One share', share: onTrack((100 * plan.entryPrice) / planNumber(accountSize)), tone: 'accent' }]}
+                  fills={[{ name: 'One share', share: onTrack(oneSharePct), tone: 'accent' }]}
                   mark={{ at: LIMIT_AT, name: `Limit ${maxPositionPct}%` }}
                   label={`One share of ${oneShareLabel}: ${oneShareWords}, your limit ${maxPositionPct}%`}
                 />

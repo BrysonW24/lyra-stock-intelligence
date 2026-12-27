@@ -87,7 +87,8 @@ function Reflection({ twin }: { twin: TwinReflection }) {
   const does = stepOf(revealedRisk);
   const saidName = said === null ? 'Not set' : STEP_NAME[STEPS[said]];
   const doesName = does === null ? 'Not enough yet' : STEP_NAME[STEPS[does]];
-  const behind = [trades.length > 0 ? `${trades.length} practice ${trades.length === 1 ? 'trade' : 'trades'}` : null, `${things} watched or practised`].filter(Boolean).join(', ');
+  // The practice trades are among the things counted, so they are never read as extra ones.
+  const behind = [`${things} watched or practised`, trades.length > 0 ? `${trades.length} of them ${trades.length === 1 ? 'a practice trade' : 'practice trades'}` : null].filter(Boolean).join(', ');
   // What is left of the whole after the themes that stand out, so the bar is all of the reader's attention.
   const named = twin.topThemes.reduce((sum, theme) => sum + theme.sharePct, 0);
   const other = Math.max(0, Math.round(100 - named));

@@ -45,6 +45,15 @@ describe('the plan, as drawn', () => {
     expect(document.querySelector<HTMLElement>('[data-range-mark]')?.style.left).toBe('50%');
   });
 
+  it('draws no share against a limit it is inside of, when the cash and the stop are what leave no room', () => {
+    // $300 of cash left buys 0.71 of a $420 share, and 1% at risk with a stop at $250 allows less. The share is 4.2% of the account.
+    render(<TradePlanCard symbols={names} defaultAccountSize={10000} heldValue={9700} baseCurrency="USD" defaultMaxPositionPct={20} hasCapitalOnFile />);
+    pick();
+    fireEvent.change(screen.getByLabelText('Get out at (stop)'), { target: { value: '250' } });
+    expect(screen.getByText('No whole share fits.')).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'One share, against your limit' })).toBeNull();
+  });
+
   it('Nothing fits goes once part shares are allowed, as its last line says', () => {
     card(1000);
     pick();
