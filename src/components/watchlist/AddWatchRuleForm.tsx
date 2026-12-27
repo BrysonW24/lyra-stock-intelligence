@@ -117,7 +117,7 @@ export function AddWatchRuleForm({ scored, watched, onTour = false }: { scored?:
   const editingId = editing && editing.symbol === query ? editing.id : null;
   const suggestions = useUniverseSearch(query).slice(0, 5);
   // The price the app already reads for this name, shown beside the level field (V4-108).
-  const [quote, setQuote] = useState<{ symbol: string; price: number | null; currency: string | null; asOf?: string | null; sessionDate?: string } | null>(null);
+  const [quote, setQuote] = useState<{ symbol: string; price: number | null; currency: string | null; asOf?: string | null; sessionDate?: string; source?: string } | null>(null);
   // With no ticker typed yet the label keeps its US default; a typed name Lyra cannot place gets no code in it.
   const priceCode = query ? currencyLabel(tradeCurrency(query, quote?.symbol === query ? quote.currency : null)) : 'USD';
   const shapeOk = /^[A-Z0-9][A-Z0-9.\-]{0,9}$/.test(query);
@@ -129,18 +129,20 @@ export function AddWatchRuleForm({ scored, watched, onTour = false }: { scored?:
       let currency: string | null = null;
       let asOf: string | null = null;
       let sessionDate: string | undefined;
+      let source: string | undefined;
       try {
-        const body = (await (await requestTickerLookup(query, isSupabaseConfigured())).json()) as { valid?: boolean; price?: number | null; currency?: string | null; asOf?: string | null; sessionDate?: string };
+        const body = (await (await requestTickerLookup(query, isSupabaseConfigured())).json()) as { valid?: boolean; price?: number | null; currency?: string | null; asOf?: string | null; sessionDate?: string; source?: string };
         if (body.valid && typeof body.price === 'number') {
           price = body.price;
           currency = body.currency ?? null;
           asOf = body.asOf ?? null;
           sessionDate = body.sessionDate;
+          source = body.source;
         }
       } catch {
         /* no price: said in words below */
       }
-      if (live) setQuote({ symbol: query, price, currency, asOf, sessionDate });
+      if (live) setQuote({ symbol: query, price, currency, asOf, sessionDate, source });
     }, 450);
     return () => {
       live = false;
@@ -151,7 +153,9 @@ export function AddWatchRuleForm({ scored, watched, onTour = false }: { scored?:
   const priceNote = (() => {
     if (!shapeOk || !quote || quote.symbol !== query) return null;
     if (quote.price === null) return `No price available for ${query} right now.`;
-    const price = quoteLine(query, quote.price, quote.currency, quoteWhen({ symbol: query, asOf: quote.asOf, sessionDate: quote.sessionDate }));
+    const when = quoteLine(query, quote.price, quote.currency, quoteWhen({ symbol: query, asOf: quote.asOf, sessionDate: quote.sessionDate }));
+    // Whose price it is, as the lookup says: an ASX close can be another source's than Yahoo's.
+    const price = quote.source ? `${when} Price from ${quote.source}.` : when;
     return !isSupabaseConfigured() && outsideScan(query) ? `${price} ${SOLO_NOT_SCORED_SHORT}` : price;
   })();
   const showSuggestions = focused && query.length > 0 && suggestions.length > 0;
