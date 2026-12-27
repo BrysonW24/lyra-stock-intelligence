@@ -238,6 +238,6 @@ describe('where the price has been over the year', () => {
     // 60 closes rising every day: above its own 50-day line on every day one can be worked out.
     const rising = priceLevels({ dates: dates.slice(-60), closes: dates.slice(-60).map((_, place) => 100 + place) })!;
     expect(rising.line50).toMatchObject({ side: 'above', days: 11, more: true });
-    expect(levelRows(cba, rising)[1]!.second).toBe('Price has closed above it for at least 11 days');
+    expect(levelRows(cba, rising, '2026-12-23')[1]!.second).toBe('Price has closed above it for at least 11 days');
   });
 });
