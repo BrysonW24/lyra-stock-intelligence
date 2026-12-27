@@ -76,6 +76,7 @@ import { CompanyHealth } from '@/components/tickers/CompanyHealth';
 import { companyHealth, healthWords } from '@/lib/sec/health';
 import { NO_ACCOUNTS } from '@/lib/ai/company-research-live';
 import { insiderLine } from '@/lib/ticker-more';
+import { priceWords } from '@/lib/ai/price-words';
 import { POST } from '../route';
 
 const AI = { mode: 'hosted', provider: 'openai', apiKey: '' };
@@ -228,7 +229,8 @@ describe('POST /api/ai/chat with the free pool', () => {
     mocks.data = { ...demoDashboardData, mode: 'solo', signals: [live, { ...live, symbol: 'SEED', sample: true }] };
     mocks.answerWith.mockResolvedValue({ ok: true, text: 'ABCD, SEED, ZZZZZ, ABCD.', provider: 'groq', model: 'test', via: 'free_pool' });
     const reply = await ask('Tell me about ABCD.');
-    expect(reply.rows).toEqual([{ symbol: 'ABCD', company: 'Real Co', score: 78 }]);
+    // The row carries the real name's own price and move, for the confirm card its Do step opens.
+    expect(reply.rows).toEqual([{ symbol: 'ABCD', company: 'Real Co', score: 78, price: priceWords(live) }]);
   });
 
   it('says which day a score is from, by the row it came from', async () => {
@@ -543,9 +545,9 @@ describe('POST /api/ai/chat with the free pool', () => {
     const asked = await ask(wording, { agentActions: true });
     expect(mocks.answerWith).toHaveBeenCalledTimes(1);
     expect(asked.text).toBe('I can add NVDA to your watchlist. Confirm below and it is done - you can undo it.');
-    // The same offer, now carrying the card's name row (company and the scan's score).
+    // The same offer, now carrying the card's name row (company, the scan's score, and its price and move).
     expect(asked.action).toMatchObject({ type: 'add_watchlist', symbol: 'NVDA', company: 'Nvidia · AI infrastructure', score: 54 });
-    expect(Object.keys(asked.action ?? {}).sort()).toEqual(['company', 'score', 'symbol', 'type']);
+    expect(Object.keys(asked.action ?? {}).sort()).toEqual(['company', 'price', 'score', 'symbol', 'type']);
 
     // The reader did not ask for it: the refusal stands, and no card is offered.
     const unasked = await ask('What is the score for NVDA?', { agentActions: true });

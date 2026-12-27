@@ -40,6 +40,7 @@ import { freeDaySpent } from '@/lib/ai/free-pool';
 import { lookupPlan, LOOKUPS_UNREAD, shortlistNeeded } from '@/lib/ai/small-company-lookups';
 import { readLookups } from '@/lib/ai/small-company-lookups-live';
 import { companyRows } from '@/lib/ai/small-company-rows';
+import { priceWords, type PriceWords } from '@/lib/ai/price-words';
 import { askedNames } from '@/lib/ai/asked-names';
 import {
   buildGrounding,
@@ -157,7 +158,9 @@ function answerRows(
   const dayOf = (symbol: string) => (strong.has(symbol) ? close?.session : signals.get(symbol)?.scoredDay);
   const rows = scored.slice(0, ROW_LIMIT).map(({ symbol, company, score }) => {
     const scoredDay = dayOf(symbol);
-    return { symbol, company, score, ...(scoredDay ? { scoredDay } : {}) };
+    // The scan's price and the day's move, for the confirm card a row's "Add to my watchlist" opens.
+    const row = signals.get(symbol);
+    return { symbol, company, score, ...(row ? { price: priceWords(row) } : {}), ...(scoredDay ? { scoredDay } : {}) };
   });
   // The rows say each name and its score, so a list in the words that says only the same is not drawn twice.
   const words = withoutListedNames(text, new Map(scored.map(({ symbol, score }) => [symbol, { company: `${nameOf(symbol) ?? ''} ${groups[symbol] ?? ''}`, score }])));
@@ -204,17 +207,18 @@ async function answerChart(row: { symbol: string; score: number } | undefined): 
 }
 
 /**
- * The confirm card's name row: company and industry from the shared lookup, and the scan's score.
- * A name the scan has not scored gets null, which the card says as "no score yet", never a 0 or "-".
+ * The confirm card's name row: company and industry from the shared lookup, and the scan's price and
+ * the day's move, which the card leads with (ai-confirm-card-v3.html). A name the scan does not hold
+ * has no price here, and the card then shows its name alone. The score is still sent for the answer rows.
  */
-async function cardName(symbol: string, given?: Awaited<ReturnType<typeof getDashboardData>>): Promise<{ company?: string; score: number | null; scoredDay?: string }> {
+async function cardName(symbol: string, given?: Awaited<ReturnType<typeof getDashboardData>>): Promise<{ company?: string; score: number | null; scoredDay?: string; price?: PriceWords }> {
   const data = given ?? (await getDashboardData().catch(() => null));
   if (!data) return { score: null };
   const signal = data.signals.find((row) => row.symbol === symbol && !row.sample);
   const name = signal?.companyName ?? data.tickers?.find((ticker) => ticker.symbol === symbol)?.companyName;
   const company = companyLine(name === symbol ? null : name, groupsBySymbol(data.tickers ?? [])[symbol]);
   const score = typeof signal?.score === 'number' && Number.isFinite(signal.score) ? signal.score : null;
-  return { ...(company ? { company } : {}), score, ...(score !== null && signal?.scoredDay ? { scoredDay: signal.scoredDay } : {}) };
+  return { ...(company ? { company } : {}), score, ...(score !== null && signal?.scoredDay ? { scoredDay: signal.scoredDay } : {}), ...(signal ? { price: priceWords(signal) } : {}) };
 }
 
 /**
