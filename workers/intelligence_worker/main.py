@@ -18,6 +18,8 @@ from workers.intelligence_worker.hype_engine import build_hype_map, compute_hype
 from workers.intelligence_worker.news_provider import NewsCutShort, create_news_provider
 from workers.intelligence_worker.relevance_engine import map_news_to_tickers
 from workers.intelligence_worker.sentiment_engine import score_sentiment
+from workers.intelligence_worker import story_days
+from workers.intelligence_worker.story_days import DAYS_BACK
 from workers.stock_scanner.config import Settings
 from workers.stock_scanner.supabase_repo import SupabaseRepository
 
@@ -57,9 +59,10 @@ def run_intelligence_worker(settings: Settings, repo: SupabaseRepository) -> dic
         all_news = []
         answered: list[str] = []
         fetch_errors = 0
+        started = datetime.now(timezone.utc)
         for ticker in tickers:
             try:
-                news_items = provider.fetch_company_news(ticker.symbol, days=7)
+                news_items = provider.fetch_company_news(ticker.symbol, days=DAYS_BACK)
                 all_news.extend(news_items)
                 answered.append(ticker.symbol)
                 logger.info(f"Fetched {len(news_items)} news items for {ticker.symbol}")
@@ -72,6 +75,7 @@ def run_intelligence_worker(settings: Settings, repo: SupabaseRepository) -> dic
                 logger.error(f"Failed to fetch news for {ticker.symbol}: {e}")
                 fetch_errors += 1
                 continue
+        finished = datetime.now(timezone.utc)
 
         summary["news_items_fetched"] = len(all_news)
         if not all_news:
@@ -138,6 +142,16 @@ def run_intelligence_worker(settings: Settings, repo: SupabaseRepository) -> dic
             summary["error"] = f"{len(save_failures)} save step(s) failed after {persisted_count} news items were stored: {save_failures[0]}"
             logger.error(summary["error"])
             return summary
+
+        # Only once every story is saved: a count of part of them would pass for a quiet day. The snapshot path adds no tags to count.
+        if story_days.switched_on() and provider.is_live and repo.enabled and repo.client and not snapshot_enabled:
+            try:
+                summary["story_days_counted"] = story_days.count_story_days(repo.client, answered, started, finished, all_news)
+            except Exception as error:  # noqa: BLE001 - the stories are saved; the next read counts these days again
+                summary["status"] = "failed"
+                summary["error"] = f"{persisted_count} news items were stored, but the stories by day were not counted: {error}"
+                logger.error(summary["error"])
+                return summary
 
         # What arrived is stored either way; a night where most calls were refused is not a success.
         if fetch_errors * 2 > len(tickers):
