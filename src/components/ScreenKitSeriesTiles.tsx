@@ -29,7 +29,7 @@ export type SeriesTile = {
   name: string;
   /**
    * A small icon before the name, as explore-themes-v3.html draws each theme. The name then keeps room for two lines, so
-   * the figures and lines of two tiles side by side sit level. Under 360px the icon makes way for the name.
+   * the figures and lines of two tiles side by side sit level. Below 440px the icon makes way for long words such as Semiconductors.
    */
   icon?: LucideIcon;
   since?: string;
@@ -76,12 +76,12 @@ export function SeriesTiles({ tiles, label }: { tiles: SeriesTile[]; label: stri
     <>
       <ul aria-label={label} aria-busy={tiles.some(({ reading }) => reading) || undefined} className="grid grid-cols-2 gap-[8px]">
         {tiles.map(({ name, icon: Icon, since, sinceTone = 'flat', figure, figureTone, reading = false, values, plain = false, days, price, day, dayTone = 'flat', note, noteSlot, said, href, prefetch, onOpen, picked = false }) => {
-          const look = `grid min-h-11 w-full min-w-0 content-start gap-[6px] rounded-control border border-line p-[8px] text-left${picked ? ' xl:border-blue xl:bg-blue-tint' : ''}`;
+          const look = `grid min-h-11 w-full min-w-0 content-start gap-[6px] rounded-control border border-line p-[8px] text-left${Icon ? ' max-[374px]:px-[4px]' : ''}${picked ? ' xl:border-blue xl:bg-blue-tint' : ''}`;
           const inside: ReactNode = (
             <>
               <span className={`flex min-w-0 gap-x-[8px] text-small ${Icon ? 'min-h-[40px] items-start' : 'flex-wrap items-baseline'}`}>
-                {Icon ? <Icon aria-hidden size={ICON.small} strokeWidth={ICON.stroke} className="mt-[2px] shrink-0 text-ink-3 max-[359px]:hidden" /> : null}
-                <span className="min-w-0 break-words text-sub font-semibold text-ink">{name}</span>
+                {Icon ? <Icon aria-hidden size={ICON.small} strokeWidth={ICON.stroke} className="mt-[2px] shrink-0 text-ink-3 max-[439px]:hidden" /> : null}
+                <span className={`min-w-0 break-words text-sub font-semibold text-ink${Icon ? ' max-[374px]:text-small' : ''}`}>{name}</span>
                 {since ? <span data-tile-since className={`tabular-nums ${TONE[sinceTone]}`}>{since}</span> : null}
               </span>
               {figure ? <span data-tile-figure className={`block break-words text-body font-semibold tabular-nums ${figureTone ? TONE[figureTone] : 'text-ink'}`}>{figure}</span> : null}

@@ -189,10 +189,10 @@ describe('SeriesTiles', () => {
   it('draws a theme: its icon before the name, its move toned as the figure, and a dot before its last words', () => {
     render(<SeriesTiles label="Example materials" tiles={[{ name: 'Example theme', icon: Zap, figure: '-1.4%', figureTone: 'down', values: [0, -2, -1], note: '14 companies', noteSlot: 6 }, { name: 'Example rate', figure: '4.85%', note: 'Held, 9 Dec' }]} />);
     const [theme, rate] = items();
-    // The icon says nothing to a screen reader, and makes way for the name on the narrowest phone.
+    // The icon says nothing to a screen reader, and makes way for the name on phones through 439px.
     const icon = theme!.querySelector('svg')!;
     expect(icon.getAttribute('aria-hidden')).toBe('true');
-    expect(icon.getAttribute('class')).toContain('max-[359px]:hidden');
+    expect(icon.getAttribute('class')).toContain('max-[439px]:hidden');
     expect(theme!.querySelector('[data-tile-figure]')!.className).toContain('text-negative-soft');
     expect(theme!.querySelector('[data-series-dot]')!.className).toContain('bg-series-7');
     expect(theme!.textContent).toBe('Example theme-1.4%14 companies');
