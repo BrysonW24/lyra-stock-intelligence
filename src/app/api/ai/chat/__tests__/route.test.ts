@@ -303,12 +303,12 @@ describe('POST /api/ai/chat with the free pool', () => {
     });
 
     it('offers no trade at an old price, and nothing of the three with no lesson, two names or a card to confirm', async () => {
-      mocks.data = { ...mocks.data, signals: [row('ABCD', { priceDay: '2026-01-06' })] } as DashboardData;
+      mocks.data = { ...(mocks.data as DashboardData), signals: [row('ABCD', { priceDay: '2026-01-06' })] } as DashboardData;
       const old = await ask('Tell me about ABCD.');
       expect(old.lessonStep).toEqual(lesson);
       expect(old.tryStep).toBeUndefined();
 
-      mocks.data = { ...mocks.data, signals: [row('ABCD'), row('WXYZ')] } as DashboardData;
+      mocks.data = { ...(mocks.data as DashboardData), signals: [row('ABCD'), row('WXYZ')] } as DashboardData;
       says('ABCD scores 78 on the scan.');
       expect(await ask('Tell me about ABCD.')).not.toHaveProperty('lessonStep');
       says('ABCD and WXYZ both have an RSI of 44.');
