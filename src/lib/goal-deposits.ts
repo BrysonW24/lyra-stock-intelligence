@@ -57,12 +57,12 @@ export const MAX_DEPOSIT = 2_000_000_000_000;
 const answerKind = z.enum(['double_next', 'skipped', 'added']);
 const day = z.string().refine(isDay);
 const month = day.refine((text) => text.endsWith('-01'));
-const stored = z.union([z.number(), z.string().trim().min(1)]).pipe(z.coerce.number().finite().positive());
+const stored = z.union([z.number(), z.string().trim().min(1)]).pipe(z.coerce.number<string | number>().finite().positive());
 const Row = z.object({
   month,
   agreed_amount: stored,
   added_amount: stored.nullable().optional(),
-  path_start_amount: z.union([z.number(), z.string().trim().min(1)]).pipe(z.coerce.number().finite().min(0)).nullable().optional(),
+  path_start_amount: z.union([z.number(), z.string().trim().min(1)]).pipe(z.coerce.number<string | number>().finite().min(0)).nullable().optional(),
   path_start_on: day.nullable().optional(),
   currency: z.string().regex(/^[A-Z]{3}$/),
   due_on: day,
