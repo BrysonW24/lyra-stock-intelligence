@@ -24,6 +24,10 @@ class Ticker:
     scan_timeframe: str = "1h"
 
 
+# Whose prices a stored candle holds, in the words a message prints. A feed not named here is not credited.
+FEED_NAMES: dict[str, str] = {"yfinance": "Yahoo Finance"}
+
+
 @dataclass(frozen=True)
 class Candle:
     symbol: str
@@ -41,6 +45,15 @@ class Candle:
         record = asdict(self)
         record["candle_time"] = self.candle_time.isoformat()
         return record
+
+
+@dataclass(frozen=True)
+class StoredClose:
+    """The newest stored close of a name, with the time its candle opened and the feed it came from."""
+
+    close: float
+    at: datetime | None
+    source: str | None
 
 
 @dataclass(frozen=True)

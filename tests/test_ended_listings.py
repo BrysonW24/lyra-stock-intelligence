@@ -11,7 +11,7 @@ import pytest
 from tests.test_daily_read import _FakeClient
 from tests.test_morning_guide import MORNING, harness  # noqa: F401 - a pytest fixture
 from workers.stock_scanner import ended_listings, morning_guide as mg, price_watch as pw, reader_guide as rg
-from workers.stock_scanner.models import PortfolioPosition
+from workers.stock_scanner.models import PortfolioPosition, StoredClose
 from workers.stock_scanner.review_job import ReviewTarget, compose_review, portfolio_performance_for_user
 from workers.stock_scanner.supabase_repo import SupabaseRepository
 
@@ -85,12 +85,14 @@ def test_an_old_close_is_not_what_a_name_is_worth_now():
 
         def execute(self):
             close, at = bars[self.symbol]
-            return SimpleNamespace(data=[{"close": close}] if at >= self.since else [])
+            return SimpleNamespace(data=[{"close": close, "candle_time": at.isoformat(), "source": "yfinance"}] if at >= self.since else [])
 
     repo = SupabaseRepository.__new__(SupabaseRepository)
     repo.client = SimpleNamespace(table=lambda _name: Query())
     assert repo.latest_close("OLDH", "1h") is None
     assert repo.latest_close("KSTL", "1h") == 12.0
+    assert repo.latest_close_read("OLDH", "1h") is None
+    assert repo.latest_close_read("KSTL", "1h") == StoredClose(12.0, bars["KSTL"][1], "yfinance")
 
 
 @pytest.mark.parametrize(

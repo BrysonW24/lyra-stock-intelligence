@@ -19,6 +19,7 @@ from workers.stock_scanner.models import (
     PortfolioPosition,
     SignalResult,
     SignalScoreResult,
+    StoredClose,
     Ticker,
     WatchlistItem,
     WatchlistOverlay,
@@ -737,41 +738,42 @@ class SupabaseRepository:
         upsert_with_provenance(self.client, "market_calendar_events", rows, on_conflict="event_id")
         return len(rows)
 
+    def _snapshot_payload(self, start: datetime | None = None) -> dict[str, Any]:
+        """The payload of the EARLIEST market-context snapshot at/after `start`, or of the newest one."""
+        if not self.client:
+            return {}
+        query = self.client.table("market_context_snapshots").select("payload")
+        if start is not None:
+            query = query.gte("captured_at", start.isoformat())
+        rows = query.order("captured_at", desc=start is None).limit(1).execute().data or []
+        payload = rows[0].get("payload") if rows else None
+        return payload if isinstance(payload, dict) else {}
+
     def load_snapshot_value_at_or_after(self, key: str, start: datetime) -> float | None:
         """A numeric payload field from the EARLIEST market-context snapshot at/after
         `start` - the window-open baseline for benchmark and AUD-terms lines. None when
         no snapshot covers the window (history only accrues once captures land) - callers
         omit the line, never guess."""
-        if not self.client:
-            return None
-        result = (
-            self.client.table("market_context_snapshots")
-            .select("payload")
-            .gte("captured_at", start.isoformat())
-            .order("captured_at", desc=False)
-            .limit(1)
-            .execute()
-        )
-        rows = result.data or []
-        payload = rows[0].get("payload") if rows else None
-        value = payload.get(key) if isinstance(payload, dict) else None
+        value = self._snapshot_payload(start).get(key)
         return float(value) if value is not None else None
 
     def load_latest_snapshot_value(self, key: str) -> float | None:
         """Same field from the most recent snapshot."""
-        if not self.client:
-            return None
-        result = (
-            self.client.table("market_context_snapshots")
-            .select("payload")
-            .order("captured_at", desc=True)
-            .limit(1)
-            .execute()
-        )
-        rows = result.data or []
-        payload = rows[0].get("payload") if rows else None
-        value = payload.get(key) if isinstance(payload, dict) else None
+        value = self._snapshot_payload().get(key)
         return float(value) if value is not None else None
+
+    def load_audusd_read(self, start: datetime | None = None) -> tuple[float, date | None] | None:
+        """AUD/USD with the market day it is for, both from one snapshot: the earliest at/after `start`, or
+        the newest. The day is None on a snapshot saved before days were kept."""
+        payload = self._snapshot_payload(start)
+        if payload.get("audusd_price") is None:
+            return None
+        days = payload.get("session_dates")
+        try:
+            day = date.fromisoformat(str((days if isinstance(days, dict) else {}).get("audusd"))[:10])
+        except ValueError:
+            day = None
+        return float(payload["audusd_price"]), day
 
     def load_latest_audusd(self) -> float | None:
         """AUD/USD from the most recent snapshot. None until the capture ships."""
@@ -935,14 +937,14 @@ class SupabaseRepository:
             return None
         return datetime.fromisoformat(str(rows[0]["candle_time"]).replace("Z", "+00:00")), float(rows[0]["close"])
 
-    def latest_close(self, symbol: str, timeframe: str) -> float | None:
-        """Close of the newest stored candle, when it is recent enough to be what the name is worth now. None when
+    def latest_close_read(self, symbol: str, timeframe: str) -> StoredClose | None:
+        """The newest stored candle's close, when it is recent enough to be what the name is worth now. None when
         never scanned, or when the name stopped: a review to 31 December must not end on October's last price."""
         if not self.client:
             return None
         result = (
             self.client.table("stock_candles")
-            .select("close")
+            .select("close, candle_time, source")
             .eq("symbol", symbol)
             .eq("timeframe", timeframe)
             .gte("candle_time", (datetime.now(timezone.utc) - CLOSE_MAX_AGE).isoformat())
@@ -951,8 +953,19 @@ class SupabaseRepository:
             .execute()
         )
         rows = result.data or []
-        value = rows[0].get("close") if rows else None
-        return float(value) if value is not None else None
+        if not rows or rows[0].get("close") is None:
+            return None
+        at = rows[0].get("candle_time")
+        return StoredClose(
+            close=float(rows[0]["close"]),
+            at=datetime.fromisoformat(str(at).replace("Z", "+00:00")) if at else None,
+            source=rows[0].get("source"),
+        )
+
+    def latest_close(self, symbol: str, timeframe: str) -> float | None:
+        """Only the close of latest_close_read."""
+        read = self.latest_close_read(symbol, timeframe)
+        return read.close if read else None
 
     def load_candles_from(self, symbol: str, timeframe: str, start: datetime) -> list[Candle]:
         """Stored candles from `start` onward (ascending). Outcomes are computed from the

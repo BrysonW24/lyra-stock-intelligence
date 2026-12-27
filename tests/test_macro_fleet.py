@@ -17,6 +17,9 @@ What these pin, by module:
 """
 
 from datetime import date, datetime, timezone
+from types import SimpleNamespace
+
+import pytest
 
 from workers.stock_scanner.cgt_radar import CgtNotice, cgt_notices_for, compose_cgt_notice
 from workers.stock_scanner.digest_job import aud_terms_line
@@ -29,7 +32,7 @@ from workers.stock_scanner.macro_calendar import (
     rba_chart_pack_date,
     rba_minutes_date,
 )
-from workers.stock_scanner.models import PortfolioPosition
+from workers.stock_scanner.models import PortfolioPosition, StoredClose
 from workers.stock_scanner.rba_decision_job import (
     compose_decision_alert,
     find_decision_release_url,
@@ -37,6 +40,7 @@ from workers.stock_scanner.rba_decision_job import (
     ParsedDecision,
 )
 from workers.stock_scanner.review_job import benchmark_line
+from workers.stock_scanner.supabase_repo import SupabaseRepository
 
 
 def utc(y: int, m: int, d: int, hour: int = 22) -> datetime:
@@ -202,6 +206,22 @@ class TestCgtRadar:
         assert "Gain made from 1 July 2027 gets no discount" in body
         assert "Australian Taxation Office" in body and "Lyra is not a tax adviser." in body
 
+    def test_the_gain_names_its_close_and_whose_prices(self):
+        notice = CgtNotice("pos-1", "AVGO", "30d", date(2027, 1, 16), 23, 12.4)
+        # New York closed at 1pm on 24 December, so its last hourly bar opened at 12:30pm.
+        _, body = compose_cgt_notice(notice, StoredClose(150.0, datetime(2026, 12, 24, 17, 30, tzinfo=timezone.utc), "yfinance"))
+        assert "Unrealised gain at the 24 Dec close: +12.4% on cost base including fees." in body
+        assert "the gain is measured from Yahoo Finance prices." in body
+
+    @pytest.mark.parametrize(
+        "read", [None, StoredClose(150.0, None, None), StoredClose(150.0, datetime(2026, 12, 23, 17, 30, tzinfo=timezone.utc), "stooq")]
+    )
+    def test_a_reading_that_is_no_days_close_and_another_feed_are_not_given_those_names(self, read):
+        _, body = compose_cgt_notice(CgtNotice("pos-1", "AVGO", "30d", date(2027, 1, 16), 23, 12.4), read)
+        assert "Unrealised gain today: +12.4% on cost base including fees." in body
+        assert "the gain is measured from stored prices." in body
+        assert "Yahoo" not in body
+
     def test_shares_bought_after_the_change_are_promised_no_discount(self):
         # Reaches 12 months on 1 July 2028: bought on 1 July 2027, the first day of the new rule.
         _, body = compose_cgt_notice(CgtNotice("pos-1", "AVGO", "30d", date(2028, 7, 1), 25, 49.3))
@@ -236,7 +256,11 @@ class TestEventRadar:
         ]
         notices = ipo_notices(ipos, date(2026, 7, 17))
         assert [n.symbol for n in notices] == ["NEWCO"]
-        assert "$12.0B" in notices[0].body
+        # Our listings feed sends no value, so a figure here would have no source.
+        assert notices[0].body == (
+            "NewCo lists on NASDAQ on 18 Jul. First prints are volatile by nature - the scanner "
+            "needs candle history before it can score a new name."
+        )
 
     def test_withdrawn_filed_and_unconfirmed_listings_get_no_notice(self):
         base = {"company_name": "X", "ipo_date": "2026-07-18", "exchange": "NYSE", "valuation_usd_m": 1}
@@ -264,6 +288,10 @@ class SnapshotRepo:
     def load_latest_snapshot_value(self, key):
         return self.latest.get(key)
 
+    def load_audusd_read(self, start=None):
+        held = self.latest if start is None else self.start
+        return (held["audusd_price"], held.get("day")) if "audusd_price" in held else None
+
 
 class TestEnrichmentLines:
     def test_benchmark_line_math(self):
@@ -283,6 +311,54 @@ class TestEnrichmentLines:
         expected = ((1 + 0.012) * (1 - fx_move / 100) - 1) * 100
         assert f"{'+' if expected > 0 else ''}{expected:.1f}%" in line
         assert "AUD fell 1.9%" in line
+        assert "Exchange rate" not in line  # neither snapshot says which day its rate is for
+
+    @pytest.mark.parametrize(
+        ("first", "last", "words"),
+        [
+            (date(2026, 12, 18), date(2026, 12, 24), "18 and 24 Dec"),
+            (date(2026, 12, 30), date(2027, 1, 5), "30 Dec and 5 Jan"),
+            (date(2026, 12, 24), date(2026, 12, 24), "24 Dec"),
+        ],
+    )
+    def test_aud_terms_say_whose_rates_and_for_which_days(self, first, last, words):
+        repo = SnapshotRepo({"audusd_price": 0.6712, "day": first}, {"audusd_price": 0.6584, "day": last})
+        assert aud_terms_line(repo, utc(2026, 12, 18), usd_pct=1.2).split("\n")[1] == f"Exchange rates: Yahoo Finance, {words}."
+
+    def test_the_rate_and_its_day_come_from_one_stored_snapshot(self):
+        class Query:
+            """Two snapshots, saved a day after the rates they hold."""
+
+            start, newest = "", False
+
+            def gte(self, _column, value):
+                self.start = value
+                return self
+
+            def order(self, _column, desc):
+                self.newest = desc
+                return self
+
+            def __getattr__(self, _name):
+                return lambda *_a, **_k: self
+
+            def execute(self):
+                rows = [
+                    {"captured_at": "2026-12-19T01:00:00+00:00", "payload": {"audusd_price": 0.6712, "session_dates": {"audusd": "2026-12-18"}}},
+                    {"captured_at": "2026-12-25T01:00:00+00:00", "payload": {"audusd_price": 0.6584}},
+                ]
+                found = [row for row in rows if row["captured_at"] >= self.start]
+                return SimpleNamespace(data=(found[::-1] if self.newest else found)[:1])
+
+        repo = SupabaseRepository.__new__(SupabaseRepository)
+        repo.client = SimpleNamespace(table=lambda _name: Query())
+        assert repo.load_audusd_read(utc(2026, 12, 18)) == (0.6712, date(2026, 12, 18))
+        assert repo.load_audusd_read() == (0.6584, None)
+        assert repo.load_audusd_read(utc(2026, 12, 26)) is None
+
+    def test_one_unknown_day_names_neither(self):
+        repo = SnapshotRepo({"audusd_price": 0.6712}, {"audusd_price": 0.6584, "day": date(2026, 12, 24)})
+        assert "Exchange rate" not in aud_terms_line(repo, utc(2026, 12, 18), usd_pct=1.2)
 
     def test_aud_terms_omitted_without_history(self):
         assert aud_terms_line(SnapshotRepo({}, {}), utc(2026, 7, 10), 1.2) is None

@@ -13,7 +13,7 @@ position, dedupe-keyed, whichever night the job first sees it. Loss positions ar
 excluded - the 12-month rule only matters for gains, and congratulating a loss would be noise.
 
 Copy doctrine: the date math is from the user's records and the gain is measured from
-stored prices; the message says exactly that, and closes with "General information, not
+stored prices; the message says which day's close and whose prices, and closes with "General information, not
 tax advice." - Lyra describes the rule, it never advises the trade.
 """
 
@@ -23,9 +23,11 @@ from dataclasses import dataclass
 from datetime import date, datetime, timezone
 from zoneinfo import ZoneInfo
 
+from workers.stock_scanner.candle_persistence import exchange_zone
 from workers.stock_scanner.config import Settings
+from workers.stock_scanner.day_move import closed_on, short_day
 from workers.stock_scanner.logger import get_logger
-from workers.stock_scanner.models import PortfolioPosition
+from workers.stock_scanner.models import FEED_NAMES, PortfolioPosition, StoredClose
 from workers.stock_scanner.notification_dispatch import dispatch_notification, log_dispatch_outcome
 from workers.stock_scanner.review_job import format_pct
 from workers.stock_scanner.splits import YahooSplits, adjust_positions_for_splits
@@ -138,8 +140,12 @@ def cgt_rule_line(anniversary: date) -> str:
     )
 
 
-def compose_cgt_notice(notice: CgtNotice) -> tuple[str, str]:
-    """Pure composer: (title, body)."""
+def compose_cgt_notice(notice: CgtNotice, read: StoredClose | None = None) -> tuple[str, str]:
+    """Pure composer: (title, body). `read` is the close the gain was measured from. The message names its day
+    only when it is that day's close, and its feed only when it is one Lyra has a name for."""
+    day = closed_on(read.at, exchange_zone(notice.symbol)) if read else None
+    gain_at = f"at the {short_day(day)} close" if day else "today"
+    prices = FEED_NAMES.get(read.source or "", "stored") if read else "stored"
     when = notice.anniversary.strftime("%d %b %Y")
     if notice.days_left == 0:
         title = f"{notice.symbol} reaches its 12-month anniversary today"
@@ -153,10 +159,10 @@ def compose_cgt_notice(notice: CgtNotice) -> tuple[str, str]:
     body = "\n".join(
         [
             lead,
-            f"Unrealised gain today: {format_pct(notice.gain_pct)} on cost base including fees."
+            f"Unrealised gain {gain_at}: {format_pct(notice.gain_pct)} on cost base including fees."
             + (f" This is one {notice.symbol} lot; lots with no cost saved are not in it." if notice.other_lots_uncosted else ""),
             cgt_rule_line(notice.anniversary),
-            "The date math is from your records; the gain is measured from stored prices.",
+            f"The date math is from your records; the gain is measured from {prices} prices.",
             CGT_SOURCE,
             "General information, not tax advice. Verify with your accountant. \"Held 12 months\" is a guide that shows from the day after the anniversary.",
         ]
@@ -186,10 +192,11 @@ def send_cgt_notices(
         positions = repo.load_portfolio_positions(user_id)
         if not positions:
             continue
-        latest_closes = {
-            symbol: repo.latest_close(symbol, settings.default_timeframe)
+        reads = {
+            symbol: repo.latest_close_read(symbol, settings.default_timeframe)
             for symbol in {position.symbol for position in positions}
         }
+        latest_closes = {symbol: read.close if read else None for symbol, read in reads.items()}
         if split_history:
             # The close is in today's shares: a lot from before a split would read as a loss, and get no notice.
             positions = [
@@ -198,7 +205,7 @@ def send_cgt_notices(
                 if not position.splits_unread
             ]
         for notice in cgt_notices_for(positions, latest_closes, sydney_today):
-            title, body = compose_cgt_notice(notice)
+            title, body = compose_cgt_notice(notice, reads.get(notice.symbol))
             result = dispatch_notification(
                 settings,
                 user_id=user_id,

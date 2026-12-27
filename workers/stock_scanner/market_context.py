@@ -219,6 +219,10 @@ def _moving_at(symbol: str, result: dict[str, Any], session_date: Optional[str],
     return (datetime.fromtimestamp(int(traded), tz=timezone.utc) if traded else now).isoformat()
 
 
+# Whose exchange rate the snapshot keeps: it is read with _fetch_yahoo. Change the two together.
+AUDUSD_SOURCE = "Yahoo Finance"
+
+
 def _fetch_yahoo(symbol: str) -> dict[str, Any]:
     """Fetch price, one-session % change and session date for a Yahoo Finance symbol.
     Returns None values on failure."""

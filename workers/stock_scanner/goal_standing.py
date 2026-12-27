@@ -11,13 +11,17 @@ of it (ai_runs), and nowhere else: not the event payload, the alert log or the j
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta
 from typing import Any
 
+from workers.stock_scanner.candle_persistence import exchange_zone
 from workers.stock_scanner.daily_read import _number, _parse_time, _truthy
+from workers.stock_scanner.day_move import closed_on, short_day
 from workers.stock_scanner.generation_record import Generation, prompt_version, record_generation
 from workers.stock_scanner.log_safety import describe_error
 from workers.stock_scanner.logger import get_logger
+from workers.stock_scanner.market_context import AUDUSD_SOURCE
 from workers.stock_scanner.models import PortfolioPosition
 from workers.stock_scanner.splits import YahooSplits, adjust_positions_for_splits
 
@@ -36,11 +40,23 @@ def _rows(query: Any) -> list[dict[str, Any]]:
     return query.execute().data or []
 
 
-def _holdings_value(repo: Any, timeframe: str, user_id: str, base: str, now: datetime, history: YahooSplits | None = None) -> tuple[float, int] | None:
-    """(value in the base currency, holdings counted), or None when any one cannot be valued."""
+@dataclass(frozen=True)
+class Holdings:
+    """What the holdings are worth in the base currency, and what day that is from. `close_day` is None unless
+    every price is the close of one same day; `rate_day` is None when nothing was converted or its day is not stored."""
+
+    value: float
+    count: int
+    close_day: date | None
+    rate_day: date | None
+
+
+def _holdings_value(repo: Any, timeframe: str, user_id: str, base: str, now: datetime, history: YahooSplits | None = None) -> Holdings | None:
+    """The holdings, or None when any one cannot be valued."""
     client = repo.client
     positions = _rows(client.table("portfolio_positions").select("symbol,quantity,average_buy_price,purchase_date,currency").eq("user_id", user_id).eq("is_active", True).limit(1000))
-    total, symbols, rate = 0.0, set(), None
+    total, symbols, rate, rate_day = 0.0, set(), None, None
+    days: set[date | None] = set()
     for row in positions:
         symbol = str(row.get("symbol") or "").upper()
         quantity = _number(row.get("quantity")) or 0.0
@@ -73,15 +89,16 @@ def _holdings_value(repo: Any, timeframe: str, user_id: str, base: str, now: dat
                 return None
             if rate is None:
                 # US dollars per Australian dollar, and only from a snapshot of the last week.
-                if not repo.load_snapshot_value_at_or_after("audusd_price", now - timedelta(days=7)):
+                if not repo.load_audusd_read(now - timedelta(days=7)):
                     return None
-                rate = repo.load_latest_snapshot_value("audusd_price")
+                rate, rate_day = repo.load_audusd_read() or (None, None)
             if not rate or rate <= 0:
                 return None
             value = value / rate if base == "AUD" else value * rate
         total += value
         symbols.add(symbol)
-    return total, len(symbols)
+        days.add(closed_on(seen, exchange_zone(symbol)))
+    return Holdings(total, len(symbols), days.pop() if len(days) == 1 else None, rate_day)
 
 
 def standing(repo: Any, timeframe: str, user_id: str, now: datetime, history: YahooSplits | None = None) -> str | None:
@@ -101,21 +118,23 @@ def standing(repo: Any, timeframe: str, user_id: str, now: datetime, history: Ya
     held = _holdings_value(repo, timeframe, user_id, base, now, history)
     if held is None:
         return f"Your goal: {goal}. Lyra could not price every holding this time, so no total is compared with it."
-    value, count = held
+    value, count = held.value, held.count
     cash = _number(profile[0].get("cash_available"))
     if not count and cash is None:
         return None
 
     parts = []
     if count:
-        parts.append(f"holdings {_amount(value, base)} at the latest stored prices")
+        when = f"the {short_day(held.close_day)} close" if held.close_day else "the latest stored prices"
+        parts.append(f"holdings {_amount(value, base)} at {when}")
     parts.append(f"cash you entered {_amount(cash, base)}" if cash is not None else "no cash figure entered")
     total = value + (cash or 0.0)
     gap = target - total
     # Rounded down, so a goal is never shown as reached before it is.
     pct = int(total * 100 // target)
     where = f"{_amount(gap, base)} to go" if gap > 0 else "the goal figure is reached"
-    return f"Your goal: {goal}. Now {_amount(total, base)} ({', '.join(parts)}): {pct}% of the goal, {where}."
+    rate = f"\nExchange rate: {AUDUSD_SOURCE}, {short_day(held.rate_day)}." if held.rate_day else ""
+    return f"Your goal: {goal}. Now {_amount(total, base)} ({', '.join(parts)}): {pct}% of the goal, {where}.{rate}"
 
 
 def add_goal_standing(repo: Any, timeframe: str, user_id: str, body: str, now: datetime, history: YahooSplits | None = None) -> str:

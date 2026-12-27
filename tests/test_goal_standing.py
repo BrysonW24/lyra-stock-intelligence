@@ -4,7 +4,7 @@ Every instant is absolute UTC, so the results do not depend on the machine."""
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from types import SimpleNamespace
 
 import pytest
@@ -45,7 +45,7 @@ class _Query:
         return SimpleNamespace(data=rows)
 
 
-def _repo(rate=0.65, **overrides):
+def _repo(rate=0.65, rate_day=None, **overrides):
     db = {
         "operator_profiles": [{"user_id": "u1", "goal_target_amount": 50000, "cash_available": 5000}],
         "profiles": [{"id": "u1", "base_currency": "AUD"}],
@@ -55,8 +55,7 @@ def _repo(rate=0.65, **overrides):
     }
     return SimpleNamespace(
         client=SimpleNamespace(table=lambda name: _Query(db, name)),
-        load_snapshot_value_at_or_after=lambda key, start: rate,
-        load_latest_snapshot_value=lambda key: rate,
+        load_audusd_read=lambda start=None: rate and (rate, rate_day),
         db=db,
     )
 
@@ -71,6 +70,39 @@ def test_standing_is_holdings_in_the_readers_currency_plus_cash():
         "Your goal: A$50,000. Now A$25,000 (holdings A$20,000 at the latest stored prices, cash you entered A$5,000): "
         "50% of the goal, A$25,000 to go."
     )
+
+
+def _bar(symbol, at):
+    return {"symbol": symbol, "timeframe": "1h", "close": 130.0, "candle_time": at}
+
+
+US_LAST, ASX_LAST = "2026-10-09T19:30:00+00:00", "2026-10-09T04:00:00+00:00"
+
+
+def _held(*symbols):
+    return [{"user_id": "u1", "symbol": s, "quantity": 100, "currency": "USD", "is_active": True} for s in symbols]
+
+
+def test_the_line_names_the_close_and_the_rate_it_was_worked_out_from():
+    line = standing(_repo(rate_day=date(2026, 10, 9), stock_candles=[_bar("NVDA", US_LAST)]), "1h", "u1", NOW)
+    assert line == (
+        "Your goal: A$50,000. Now A$25,000 (holdings A$20,000 at the 9 Oct close, cash you entered A$5,000): "
+        "50% of the goal, A$25,000 to go.\nExchange rate: Yahoo Finance, 9 Oct."
+    )
+
+
+def test_one_day_is_named_only_when_every_holding_closed_on_it():
+    def line(*bars):
+        return standing(_repo(portfolio_positions=_held("NVDA", "BHP.AX"), stock_candles=list(bars)), "1h", "u1", NOW)
+
+    assert "at the 9 Oct close" in line(_bar("NVDA", US_LAST), _bar("BHP.AX", ASX_LAST))
+    assert "at the latest stored prices" in line(_bar("NVDA", US_LAST), _bar("BHP.AX", "2026-10-08T04:00:00+00:00"))
+    assert "at the latest stored prices" in line(_bar("NVDA", "2026-10-09T17:30:00+00:00"), _bar("BHP.AX", ASX_LAST))
+
+
+def test_nothing_converted_names_no_exchange_rate():
+    repo = _repo(rate_day=date(2026, 10, 9), portfolio_positions=_held("BHP.AX"), stock_candles=[_bar("BHP.AX", ASX_LAST)])
+    assert "Exchange rate" not in standing(repo, "1h", "u1", NOW)
 
 
 def test_a_goal_is_never_rounded_up_to_reached():

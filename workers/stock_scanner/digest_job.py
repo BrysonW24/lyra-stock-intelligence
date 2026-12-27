@@ -14,19 +14,20 @@ Demo-safe: no Supabase / no dispatch secret = clean no-op.
 from __future__ import annotations
 
 from collections import Counter
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
 from workers.stock_scanner.candle_persistence import exchange_zone
 from workers.stock_scanner.cgt_radar import send_cgt_notices
 from workers.stock_scanner.reader_day import reader_date
 from workers.stock_scanner.config import Settings, load_settings
-from workers.stock_scanner.day_move import day_move, read_to_the_close
+from workers.stock_scanner.day_move import day_move, read_to_the_close, short_day
 from workers.stock_scanner.event_radar import send_event_notices
 from workers.stock_scanner.goal_standing import add_goal_standing
 from workers.stock_scanner.log_safety import describe_error
 from workers.stock_scanner.logger import get_logger
 from workers.stock_scanner.macro_calendar import seed_macro_calendar, send_macro_companions
+from workers.stock_scanner.market_context import AUDUSD_SOURCE
 from workers.stock_scanner.morning_guide import long_day
 from workers.stock_scanner.notification_dispatch import (
     dispatch_notification,
@@ -247,6 +248,14 @@ def with_weekly_performance(
     return title, "\n".join(lines), payload
 
 
+def _two_days(first: date, last: date) -> str:
+    """"18 and 24 Dec", "30 Dec and 5 Jan", or the one day when they are the same."""
+    if first == last:
+        return short_day(last)
+    same_month = (first.year, first.month) == (last.year, last.month)
+    return f"{first.day if same_month else short_day(first)} and {short_day(last)}"
+
+
 def aud_terms_line(
     repo: SupabaseRepository,
     window_start: datetime,
@@ -256,17 +265,19 @@ def aud_terms_line(
     the stored AUD/USD move ((1+usd)*(1+fx_gain)-1, where a falling AUD lifts the AUD
     value of USD holdings). 'About' wording is deliberate - positions are marked at
     stored closes, not an executable FX rate. None until snapshot history covers the
-    window; the line is then omitted, never guessed."""
-    start_rate = repo.load_snapshot_value_at_or_after("audusd_price", window_start)
-    latest_rate = repo.load_latest_snapshot_value("audusd_price")
-    if not start_rate or not latest_rate or start_rate <= 0:
+    window; the line is then omitted, never guessed. Whose rates they are, and for which days,
+    follows on its own line when both days are stored."""
+    start, latest = repo.load_audusd_read(window_start), repo.load_audusd_read()
+    if not start or not latest or start[0] <= 0 or not latest[0]:
         return None
+    (start_rate, start_day), (latest_rate, latest_day) = start, latest
     fx_move_pct = ((latest_rate - start_rate) / start_rate) * 100
     aud_pct = ((1 + usd_pct / 100) * (1 + (-fx_move_pct) / 100) - 1) * 100
     direction = "fell" if fx_move_pct < 0 else "rose"
     return (
         f"In AUD terms: about {format_pct(aud_pct)} "
         f"(AUD {direction} {abs(fx_move_pct):.1f}% against the USD this week)."
+        + (f"\nExchange rates: {AUDUSD_SOURCE}, {_two_days(start_day, latest_day)}." if start_day and latest_day else "")
     )
 
 
