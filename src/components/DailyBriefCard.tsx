@@ -95,6 +95,7 @@ export function DailyBriefCard({ data, market, events = null, quotes = NO_QUOTES
           ))}
         </ul>
         <div className="border-t border-line pt-2 text-xs text-ink-3">
+          {brief.sources?.map((source) => <p key={source}>{source}.</p>)}
           <p>Auto-generated from the latest scan.</p>
           <p>Enable AI in Account to have it written for you.</p>
         </div>

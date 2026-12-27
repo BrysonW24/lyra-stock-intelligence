@@ -89,6 +89,24 @@ test('signed in: a goal, an idea, two taps and a result', async ({ page }, info)
     await expect(rows.nth(1)).toContainText('Index +3.1%');
     await expectNoCrash(page);
   });
+
+  await test.step('from Test an idea, the result opens on its own page and leads to a lesson', async () => {
+    await page.goto('/test-an-idea');
+    // The newest trade with a result is the finished one, so the card opens that trade and not the list.
+    const paid = page.locator('[data-loop-card="paid"]');
+    await expect(paid).toContainText('NVDA');
+    await paid.getByRole('link').first().click();
+    await expect(page).toHaveURL(/\/track-record\/trade\/[^/]+$/);
+    await expect(page.getByRole('region', { name: 'Did it pay?' })).toContainText('+2.0% when you sold');
+    const learn = page.getByRole('region', { name: 'What to learn from it' });
+    await expect(learn).toContainText('Judge the decision, not only the result');
+    await learn.scrollIntoViewIfNeeded();
+    await pictures(page, info, 'did-it-pay-lesson');
+    await learn.getByRole('link').click();
+    await expect(page).toHaveURL(/\/education\/lesson\/putting-it-together\/review$/);
+    await expect(page.getByText('Judge the decision, not only the result.')).toBeVisible();
+    await expectNoCrash(page);
+  });
 });
 
 /** Every pretend trade the stand-in holds, with where each was started. */
@@ -118,8 +136,23 @@ test('signed in: the goal card\'s own idea, bought in two taps, and Did it pay n
   const next = page.locator('[data-home-widgets] [data-widget="goal-cockpit"]').getByRole('region', { name: 'Next for your goal' });
   const press = next.getByRole('button', { name: 'Try it with pretend money' });
 
+  await test.step('Test an idea names the same company as the goal card, with the same risk', async () => {
+    await expect(next).toContainText(IDEA);
+    const risk = (await next.locator('[data-goal-next-risk]').innerText()).match(/Down \d+(\.\d)?% in \d+ days/)?.[0];
+    expect(risk).toBeTruthy();
+    await page.goto('/test-an-idea');
+    const idea = page.locator('[data-loop-card="idea"]');
+    // The card's head opens the company it names.
+    await expect(idea.getByRole('link').first()).toHaveAttribute('href', `/tickers/${IDEA}`);
+    await expect(idea).toContainText(risk!);
+    await expect(idea.getByRole('button', { name: /pretend money/ })).toBeVisible();
+    await page.goto('/');
+  });
+
   await test.step('first tap, on the goal card: the sheet opens with the risk in sight', async () => {
     await expect(next).toContainText(IDEA);
+    // The rule Test an idea uses chose it, and its risk is on the card before the button: US$97.60 on 23 Nov, US$84.10 now.
+    await expect(next.locator('[data-goal-next-risk]')).toContainText('Down 14% in 30 days');
     // The card offers the trade itself, not a way to the stock page.
     await expect(next.getByRole('link', { name: /to try it with pretend money$/ })).toHaveCount(0);
     await press.scrollIntoViewIfNeeded();
@@ -190,7 +223,7 @@ test('Look around: the same idea and its evidence, and a plain ask to sign in be
   expect(await tradesKept(), 'a visitor bought something').toEqual(['NVDA']);
 
   await page.goto('/track-record#pretend-trades');
-  await expect(page.getByRole('heading', { name: 'How past signals did' }).first()).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Track Record' }).first()).toBeVisible();
   await page.waitForLoadState('networkidle');
   await expect(page.getByText('Your pretend trades')).toHaveCount(0);
   await expectNoCrash(page);

@@ -27,6 +27,7 @@ import { pricePaid } from '@/components/tickers/price-paid';
 import { stockRisks } from '@/components/tickers/stock-risks';
 import { closesOf, yourPosition } from '@/components/tickers/your-position';
 import { TwinCaptureBeacon } from '@/components/twin/TwinCaptureBeacon';
+import { readDailyScores } from '@/lib/daily-scores';
 import { getDashboardData } from '@/lib/data';
 import type { DailyPriceSeries } from '@/lib/live-signals';
 import { getIntelligenceLive } from '@/lib/intelligence-live';
@@ -35,6 +36,7 @@ import { tradingCurrency } from '@/lib/fx';
 import { getAccountLimits } from '@/lib/next-reader';
 import { isRetired } from '@/lib/retired-symbols';
 import { EODHD_ASX_SOURCE } from '@/lib/market/eodhd-asx';
+import { listedByNameOnly } from '@/lib/market/listed-company';
 import { lookupMarketQuote } from '@/lib/market/quote';
 import { currencyOf } from '@/lib/portfolio-totals';
 
@@ -71,7 +73,10 @@ export default async function TickerPage({ params, searchParams }: TickerPagePro
   // isRetired also knows the names retired by hand, which is all a copy with no database has.
   const retired = (data.retiredSymbols?.includes(symbol.toUpperCase()) ?? false) || (await isRetired(symbol));
   if (!signal || retired) {
-    const quote = retired ? null : await lookupMarketQuote(symbol).catch(() => null);
+    const [quote, listedName] = retired ? [null, null] : await Promise.all([lookupMarketQuote(symbol).catch(() => null), listedByNameOnly(decodeURIComponent(symbol))]);
+    // Not in the half-hourly scan, but perhaps scored once a day. A failed scan read is not that, so it is not asked.
+    const scores = !retired && data.mode === 'supabase' && !data.unavailable ? await readDailyScores() : [];
+    const daily = scores === null ? 'unread' : scores.find((row) => row.symbol === symbol.toUpperCase());
     const asxClose = quote?.valid && quote.source === EODHD_ASX_SOURCE ? quote : null;
     // Three answers, kept apart: a price; a source that answered it has nothing under this symbol (the page says
     // no listing was found); and a read that did not come back, which the lookup gives as not valid without that
@@ -87,6 +92,9 @@ export default async function TickerPage({ params, searchParams }: TickerPagePro
           symbol={symbol}
           retired={retired}
           asxClose={asxClose}
+          daily={daily}
+          // An ASX close comes with company basics on More about, so nothing is said to be unknown here.
+          listedName={asxClose ? null : listedName}
           accountLots={(data.portfolio ?? []).filter((row) => row.symbol.toUpperCase() === symbol.toUpperCase()).map((row) => ({ quantity: row.quantity, averagePrice: row.averagePrice }))}
           priceRead={priceRead}
           examples={data.signals.slice(0, 6).map((s) => ({ symbol: s.symbol, companyName: s.companyName }))}
@@ -107,7 +115,8 @@ export default async function TickerPage({ params, searchParams }: TickerPagePro
   // Read before the page is drawn, so nothing under the price moves. The limits are read only for a name the reader holds.
   const account = data.mode === 'supabase' && data.lookAround !== true;
   const limits = account && held.length > 0 ? await getAccountLimits() : null;
-  const risks = data.mode === 'supabase' && signal.sample !== true
+  // A browser with no account reads the same year of closes, so it gets the line on the price; a sample row has none.
+  const risks = data.mode !== 'demo' && signal.sample !== true
     ? stockRisks({
         symbol: signal.symbol, holdings: account ? data.portfolio : [], limits, fx: data.fx ?? null, baseCurrency: data.baseCurrency ?? null,
         unavailable: data.unavailable === true, prices: history.series ?? null, now: new Date(),

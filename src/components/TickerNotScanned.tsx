@@ -9,10 +9,14 @@ import { SourceLink } from '@/components/SourceLink';
 import { HeadlineFigure, ICON, ListCard, PlainRow, SourceLine, kitLabelClass } from '@/components/ScreenKit';
 import { endedListing } from '@/lib/ended-listings';
 import { dayInWords } from '@/lib/local-day';
-import { formatSharePrice } from '@/lib/format';
+import { HOURLY_SCREEN_LINES, ONCE_A_DAY_PRICES } from '@/lib/bar-basis';
+import type { DailyScore } from '@/lib/daily-scores';
+import { formatSharePrice, statusLabel } from '@/lib/format';
 import type { MarketQuote } from '@/lib/market/quote';
 import { OwnedNotScored, type OwnedLine } from '@/components/OwnedNotScored';
 import { NotScannedPrice, type Lookup } from '@/components/NotScannedPrice';
+import { ScoreLabel } from '@/components/track-record/ScoreLabel';
+import { getSmallCapCompanies } from '@/lib/world-radar';
 
 /** The price card's figure when the server read one: the exchange's own quote, never a score. */
 interface KnownPrice {
@@ -30,7 +34,8 @@ interface KnownPrice {
  * holds the ASX company basics and the names Lyra scores now (Lyra-comms ruling 9). A name with no price, which
  * may be a typing slip, also gets the search and those names here, so it is never a dead end. When the server
  * looked for its price and found none, the page says no listing was found (Lyra-walk, 24 Dec: /tickers/ZZZZ
- * read as a real name whose price was late, under a card titled "Price only").
+ * read as a real name whose price was late, under a card titled "Price only"). A company the weekly list holds by
+ * name alone is listed, so its page says no price was found instead, and that its size, industry and website are not known.
  */
 export function TickerNotScanned({
   symbol,
@@ -39,7 +44,9 @@ export function TickerNotScanned({
   retired = false,
   accountLots = [],
   asxClose,
+  daily: read,
   coverage,
+  listedName = null,
 }: {
   symbol: string;
   /**
@@ -55,18 +62,25 @@ export function TickerNotScanned({
   /** The signed-in reader's own lots of this name; Solo readers' are read from the browser. */
   accountLots?: OwnedLine[];
   asxClose?: MarketQuote | null;
+  /** The score read once a day, for a company the half-hourly scan does not cover. 'unread' when those could not be read. */
+  daily?: DailyScore | 'unread';
   /** How much the scan covered: a footnote above the source line, which ends the page. */
   coverage?: ReactNode;
+  /** The company's name when Lyra's weekly list holds it by name alone, so the page says what is not known. */
+  listedName?: string | null;
 }) {
   const clean = symbol.trim().toUpperCase();
+  const daily = read === 'unread' ? undefined : read;
   const priced = Boolean(asxClose) || Boolean(priceRead?.valid && typeof priceRead.price === 'number' && priceRead.price > 0);
   const known = retired ? null : knownPrice(clean, asxClose, priceRead);
-  const company = retired ? null : asxClose?.name ?? (priced ? priceRead?.name : null) ?? null;
+  const company = retired ? null : asxClose?.name ?? (priced ? priceRead?.name : null) ?? listedName;
   // The server asked the price source and it has nothing under this symbol: not a name whose price is late.
-  const notFound = !retired && !priced && priceRead?.valid === false;
+  const notFound = !retired && !priced && !daily && priceRead?.valid === false;
   // What happened to a name Lyra stopped covering, where that has been checked: bought, or a new ticker.
   const ended = retired ? endedListing(clean) : null;
-  const heading = retired ? `Lyra no longer covers ${clean}` : notFound ? `No market listing found for ${clean}` : null;
+  // The Small Caps page's own list, so the row never opens a page that is not there. Not for a ticker that ended: it may be another company's now.
+  const researched = !retired && getSmallCapCompanies().some((small) => small.symbol === clean);
+  const heading = retired ? `Lyra no longer covers ${clean}` : notFound ? (listedName ? `No price found for ${clean}` : `No market listing found for ${clean}`) : null;
   return (
     <div
       className="grid gap-[12px] pb-28 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] lg:items-start lg:gap-x-[16px] xl:pb-6"
@@ -88,18 +102,18 @@ export function TickerNotScanned({
             {known.href ? <SourceLink name={known.source} href={known.href} className="mt-[8px]" /> : null}
           </section>
         ) : null}
-        {!known && !retired && !notFound ? <NotScannedPrice symbol={clean} accountLots={accountLots} initial={priceRead} /> : null}
+        {!known && !retired && !notFound ? <NotScannedPrice symbol={clean} accountLots={accountLots} initial={priceRead} saysNoScore={!read} /> : null}
       </div>
 
       <div className="grid min-w-0 gap-[12px]">
         <section aria-label="Score" data-testid="ticker-score" className="terminal-panel rounded-panel p-[16px]">
           <p className={kitLabelClass}>Score</p>
-          <p className="mt-[2px] font-mono text-[34px] font-bold leading-none tracking-[-0.02em] text-ink">-</p>
+          <p className="mt-[2px] font-mono text-[34px] font-bold leading-none tracking-[-0.02em] text-ink">{daily ? Math.round(daily.score) : '-'}</p>
           {heading ? <h2 className="mt-[12px] text-sub font-semibold text-ink">{heading}</h2> : null}
           {notFound ? (
             <>
               <p className="mt-1 text-sub leading-relaxed text-ink-2">Lyra found no price under this symbol.</p>
-              <p className="text-sub leading-relaxed text-ink-2">Check the spelling, or search for the company.</p>
+              {listedName ? null : <p className="text-sub leading-relaxed text-ink-2">Check the spelling, or search for the company.</p>}
             </>
           ) : (
             <p className={`${heading ? 'mt-1' : 'mt-[12px]'} text-sub leading-relaxed text-ink-2`}>
@@ -114,6 +128,10 @@ export function TickerNotScanned({
                   The company this symbol stood for is no longer tracked under it, so no price, score or
                   history is shown. A holding or watch you have under {clean} is kept.
                 </>
+              ) : daily ? (
+                <Sentences plain headline={statusLabel(daily.status)} lines={[`Read once a day, last after the close on ${dayInWords(daily.day)}`, `Its prices are from ${ONCE_A_DAY_PRICES}.`, ...HOURLY_SCREEN_LINES]} />
+              ) : read === 'unread' ? (
+                <>The score for {clean} could not be read just now.</>
               ) : priced ? (
                 <>Price only for {clean}. Lyra has no score, RSI or chart for this listing.</>
               ) : (
@@ -121,14 +139,21 @@ export function TickerNotScanned({
               )}
             </p>
           )}
+          {daily ? <ScoreLabel /> : null}
+          {listedName && !retired && !daily ? <p className="mt-1 text-sub leading-relaxed text-ink-2">Lyra does not know this company&apos;s size, industry or website.</p> : null}
           {ended?.now ? (
             <ul className="mt-[4px]">
               <PlainRow tall chevron name={`Open ${ended.now}`} href={`/tickers/${ended.now}`} />
             </ul>
           ) : null}
+          {researched ? (
+            <ul className="mt-[4px]">
+              <PlainRow tall chevron name="Small company research" href={`/small-caps/${encodeURIComponent(clean)}`} />
+            </ul>
+          ) : null}
           {ended ? <SourceLink name={ended.source.name} href={ended.source.url} className="-ml-2 flex" /> : null}
         </section>
-        {!retired && <OwnedNotScored symbol={clean} accountLots={accountLots} />}
+        {!retired && <OwnedNotScored symbol={clean} accountLots={accountLots} saysNoScore={!read} />}
       </div>
 
       {!priced ? (

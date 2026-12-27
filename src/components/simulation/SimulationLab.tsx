@@ -1,6 +1,6 @@
 'use client';
 
-import { sharedCloseDay } from '@/lib/price-as-of';
+import { priceDaysWords, priceSources, priceStampOf, sharedCloseDay, type PriceStamp } from '@/lib/price-as-of';
 import { useEffect, useId, useState, useMemo, type ReactNode } from 'react';
 import { Clock, PieChart, Trophy } from 'lucide-react';
 import { changesMoney, tradeCurrency } from '@/lib/symbols';
@@ -12,7 +12,8 @@ import {
   fullSimulationAnalysis,
   type TradeInputs,
 } from '@/lib/simulation';
-import { currencySign, formatCurrency, formatNumber, formatPercent, formatWholeCurrency, toneClass } from '@/lib/format';
+import { currencySign, formatNumber, formatPercent, formatSharePrice, formatWholeMoney, toneClass } from '@/lib/format';
+import { dayInWords, localDayIso } from '@/lib/local-day';
 import { buildLocalPortfolioHoldings } from '@/lib/local-dashboard';
 import { EmptyState, ListCard, Notice, PlainRow, SourceLine, Tag, TextAction } from '@/components/ScreenKit';
 import { CurrencyNotSet } from '@/components/CurrencyNotSet';
@@ -37,7 +38,7 @@ interface SimulationLabProps {
 }
 
 /** An amount in its currency, or a plain number when the reader has saved none. */
-const money = (value: number, currency: string) => (currency ? formatCurrency(value, currency) : formatNumber(value));
+const money = (value: number, currency: string) => (currency ? formatSharePrice(value, currency) : formatNumber(value));
 
 /** The name the page opens on when the reader holds none it can price. */
 const EXAMPLE_TICKER = 'AMD';
@@ -70,6 +71,7 @@ export function winRateNote(assumed: number, measured: MeasuredWinRate | null | 
   return [
     yours,
     `Track Record: ${measured.ratePct}% of ${measured.count.toLocaleString('en-US')} strong setups were above costs after 20 days.`,
+    Number.isFinite(Date.parse(measured.measuredAt ?? '')) ? `Measured ${dayInWords(localDayIso(new Date(measured.measuredAt!)))}.` : 'The day it was measured is not known.',
     'A higher figure makes the projection look better than anything measured.',
   ];
 }
@@ -286,9 +288,17 @@ export function SimulationLab({ portfolio, signals, soloMode = false, baseCurren
   const symbol = ticker.trim();
   // The price Lyra put in the box is not something the reader typed: said while it is still there.
   const scan = signals.find((signal) => signal.symbol === symbol);
-  const scanDay = scan && sharedCloseDay([{ symbol, stamp: scan.lastUpdated, priceDay: scan.priceDay, priceFinal: scan.priceFinal }]);
-  const filled = scan && !scan.sample && entryPrice > 0 && entryPrice === scan.close ? ` and Yahoo Finance's ${symbol} price${scanDay ? `, ${scanDay} close` : ''}` : '';
   const heldHere = activePortfolio.find((h) => h.symbol === symbol);
+  const dayOf = (stamp: PriceStamp) => {
+    const close = sharedCloseDay([stamp]);
+    return close ? `, ${close} close` : ` ${priceDaysWords([stamp])}`;
+  };
+  // Whose price was filled in and its day: the scan's, else the reader's own holding's, else what they paid. A sample is nobody's.
+  const filled = !(entryPrice > 0) || signals.some((signal) => signal.sample) ? ''
+    : entryPrice === scan?.close ? ` and Yahoo Finance's ${symbol} price${dayOf({ symbol, stamp: scan.lastUpdated, priceDay: scan.priceDay, priceFinal: scan.priceFinal })}`
+    : entryPrice === heldHere?.currentPrice ? ` and the ${symbol} price from ${priceSources([heldHere])}${dayOf(priceStampOf(heldHere))}`
+    : entryPrice === heldHere?.averagePrice ? ` and what you paid for ${symbol}`
+    : '';
   const pricedIn = tradeCurrency(symbol, heldHere?.currency);
   const known = symbol === EXAMPLE_TICKER || heldHere !== undefined || signals.some((signal) => signal.symbol === symbol);
   const otherCurrency = !(entryPrice > 0) && known && pricedIn !== 'unknown' && pricedIn !== activeCurrency
@@ -366,7 +376,7 @@ export function SimulationLab({ portfolio, signals, soloMode = false, baseCurren
     });
   };
   // Money in whole dollars, as drawn ("+$384", "$14,258"); a price per share keeps its cents.
-  const whole = (value: number) => formatWholeCurrency(value, activeCurrency);
+  const whole = (value: number) => formatWholeMoney(value, activeCurrency);
   const signedWhole = (value: number) => `${Math.round(value) > 0 ? '+' : ''}${whole(value)}`;
   const months = compoundingData.length - 1;
   const finalBalance = compoundingData[months]?.endBalance ?? availableCash;
@@ -468,8 +478,8 @@ export function SimulationLab({ portfolio, signals, soloMode = false, baseCurren
                 ].map(([label, value, tone, share]) => (
                   <div className="terminal-panel min-w-0 rounded-panel p-3" key={label}>
                     <p className="text-small text-ink-3">{label}</p>
-                    {/* A figure never splits: past eight characters ("+$500,000") it steps down a size to fit a 320 tile. */}
-                    <p className={`numeric mt-[2px] whitespace-nowrap font-mono ${value.length > 8 ? 'text-body' : 'text-title'} font-bold tabular-nums ${tone}`}>{value}</p>
+                    {/* A figure never splits: past eight characters ("+US$1,250") it steps down a size to fit a 320 tile, and past eleven ("+US$1,000,000") one more. */}
+                    <p className={`numeric mt-[2px] whitespace-nowrap font-mono ${value.length > 11 ? 'text-small' : value.length > 8 ? 'text-body' : 'text-title'} font-bold tabular-nums ${tone}`}>{value}</p>
                     <p className="text-small text-ink-3">{share}</p>
                   </div>
                 ))}

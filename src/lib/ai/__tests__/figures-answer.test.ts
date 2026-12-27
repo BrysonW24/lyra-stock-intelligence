@@ -71,6 +71,19 @@ describe('figuresOnlyAnswer', () => {
     expect(lines.slice(1, 4)).toEqual(['Risk-off: 60 of 61 names fell.', '- Breadth: 1 up, 60 down', '- Setups: 0 strong, 7 on watch']);
   });
 
+  it("prints whose the brief's figures are under its headline", () => {
+    const lines = figuresOnlyAnswer('what happened today?', DATA, { ...BRIEF, sources: ["Scores: Lyra, US Friday's close", "Share prices: Yahoo Finance, Friday's close"] }).split('\n');
+    expect(lines[2]).toBe("Scores: Lyra, US Friday's close. Share prices: Yahoo Finance, Friday's close.");
+    expect(lines[3]).toBe('- Breadth: 1 up, 60 down');
+  });
+
+  it('dates the count of names, says when a close was not recorded, and gives a sample no source', () => {
+    expect(figuresOnlyAnswer('what happened today?', DATA, null).split('\n')[2]).toMatch(/^Scores: Lyra, .*close/);
+    const undated = { ...DATA, signals: [signal('NVDA', 82, { scoredDay: null })] } as DashboardData;
+    expect(figuresOnlyAnswer('what happened today?', undated, null).split('\n')[2]).toMatch(/^Scores: Lyra, .*not/);
+    expect(figuresOnlyAnswer('what happened today?', { ...DATA, mode: 'demo' } as DashboardData, null)).not.toContain('Scores: Lyra');
+  });
+
   it('counts the setups instead of naming a shortlist when the brief is not live', () => {
     const answer = figuresOnlyAnswer('what happened today?', DATA, null);
     expect(answer.split('\n')[1]).toBe('- On the scan now: 4 names - 2 strong setups, 1 watchlist setup, 1 weakening.');
@@ -100,6 +113,13 @@ describe('figuresOnlyAnswer', () => {
     // Nor is it counted, or offered as the reader's own holding.
     expect(figuresOnlyAnswer('what happened?', data, null)).toContain('- On the scan now: 1 name - 1 weakening.');
     expect(figuresOnlyAnswer('my book?', data, null, ['NVDA'])).not.toContain('score 82');
+  });
+
+  it('ends with when written answers come back only when the day is known to be spent', () => {
+    const last = (...rest: [('used_up' | 'unavailable' | 'not_configured')?, (string | null)?]) => figuresOnlyAnswer('How is NVDA?', DATA, null, [], ...rest).split('\n').at(-1);
+    expect(last('used_up', '11am Sydney time')).toBe('Written answers come back at 11am Sydney time.');
+    expect(last('used_up')).toBe(FIGURES_ONLY_CLOSE);
+    expect(last('unavailable')).toBe(FIGURES_ONLY_CLOSE);
   });
 
   it('caps how many names it prints', () => {

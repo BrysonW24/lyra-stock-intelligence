@@ -16,7 +16,7 @@ export const VERDICT_STATES = [
       const rows = verdictRows(now.getTime());
       const day = (row: (typeof rows)[number]) => row.signal_candle_time.slice(0, 10);
       const horizons = ['1d', '5d', '20d', '60d'].map((horizon) => ({ horizon, n: rows.length, winRatePct: 53, avgReturnPct: 0.9, medianReturnPct: 0.4, bestPct: 11, worstPct: -8 }));
-      await page.route(/\/api\/track-record$/, (route) => route.fulfill({
+      await page.route(/\/api\/track-record\?proof=1$/, (route) => route.fulfill({
         json: {
           ok: true, provenance: 'measured', totalOutcomes: rows.length, signalTypes: ['oversold_recovery'], window: { from: day(rows[0]), to: day(rows[rows.length - 1]) },
           groups: [{ signalStatus: 'strong_setup', totalRows: rows.length, oldest: day(rows[0]), newest: day(rows[rows.length - 1]), horizons }],

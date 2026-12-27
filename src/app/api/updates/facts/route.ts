@@ -4,7 +4,7 @@ import { rateLimitShared } from '@/lib/ratelimit';
 import { computeSessionFacts, currentSession } from '@/lib/updates/facts';
 import type { SessionFacts } from '@/lib/updates/facts';
 import { refreshedFacts } from '@/lib/updates/refresh';
-import { loadFactsCopy, loadSavedReadFor, saveFactsCopy, savedFacts } from '@/lib/updates/saved-facts';
+import { databaseSet, loadFactsCopy, loadReadCopy, loadSavedReadFor, saveFactsCopy, savedFacts } from '@/lib/updates/saved-facts';
 import { SESSION_RE, StoreUnavailableError, loadFacts, loadRead, saveFacts, saveRead, tryLock, updatesAvailable } from '@/lib/updates/store';
 
 export const dynamic = 'force-dynamic';
@@ -45,7 +45,10 @@ export async function GET(request: NextRequest) {
   if (asked !== null) {
     if (!SESSION_RE.test(asked)) return NextResponse.json({ ok: false, reason: 'bad_session' }, { status: 400 });
     try {
-      const stored = (await loadFacts(asked)) ?? (await savedFacts(asked));
+      // The store answered. What it does not hold, the database may: facts served while the store was away. A
+      // database that could not say is an error here too, or the writer would pass over a session it still owes.
+      const stored = (await loadFacts(asked)) ?? (databaseSet() ? await loadFactsCopy(asked) : null);
+      if (stored === 'unreadable') return NextResponse.json({ ok: false, reason: 'error' }, { status: 500 });
       if (!stored) return NextResponse.json({ ok: false, reason: 'not_served' }, { status: 404 });
       const published = (await loadRead(asked)) !== null || (await loadSavedReadFor(asked)) !== null;
       return NextResponse.json({ ok: true, published, ...stored });
@@ -56,7 +59,10 @@ export async function GET(request: NextRequest) {
       const copy = await loadFactsCopy(asked);
       if (copy === 'unreadable') return NextResponse.json({ ok: false, reason: 'error' }, { status: 500 });
       if (!copy) return NextResponse.json({ ok: false, reason: 'not_served' }, { status: 404 });
-      return NextResponse.json({ ok: true, published: (await loadSavedReadFor(asked)) !== null, ...copy });
+      // Nor is "could not say" ever "not published": the writer would write again a read that readers already have.
+      const read = await loadReadCopy(asked);
+      if (read === 'unreadable') return NextResponse.json({ ok: false, reason: 'error' }, { status: 500 });
+      return NextResponse.json({ ok: true, published: read !== null, ...copy });
     }
   }
 
@@ -157,6 +163,7 @@ async function withStoreAway(session: string): Promise<NextResponse | null> {
     // The database answers for this session from here on, so nothing needs holding.
     if (facts.session === session) worked = null;
   }
-  const published = (await loadSavedReadFor(facts.session)) !== null;
-  return NextResponse.json({ ok: true, published, ...facts });
+  const read = await loadReadCopy(facts.session);
+  if (read === 'unreadable') return null;
+  return NextResponse.json({ ok: true, published: read !== null, ...facts });
 }

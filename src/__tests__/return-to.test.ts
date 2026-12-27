@@ -11,6 +11,7 @@ vi.mock('@supabase/ssr', () => ({
 }));
 
 import { internalDestination, RETURN_COOKIE } from '@/lib/auth/return-to';
+import { testAnIdeaHref } from '@/lib/loop/opened-share';
 import { middleware } from '../middleware';
 
 const onboarded = { user_metadata: { onboarded: true } };
@@ -44,6 +45,18 @@ describe('the destination survives the gate and sign-in', () => {
     const res = await middleware(req('/', { [RETURN_COOKIE]: '/tickers/NVDA' }, '*/*'));
     expect(res.headers.get('location')).toBe('https://app.test/tickers/NVDA');
     expect(res.cookies.get(RETURN_COOKIE)?.value).toBe('');
+  });
+
+  it('brings a message\'s link back to the share it named, not to Home', async () => {
+    for (const symbol of ['NVDA', 'CBA.AX']) {
+      hoisted.user = null;
+      const gate = await middleware(req(testAnIdeaHref(symbol)));
+      expect(gate.headers.get('location')).toBe('https://app.test/welcome');
+      // Signed in from there: the first page asked for is Home, with the cookie the gate set.
+      hoisted.user = onboarded;
+      const home = await middleware(req('/', { [RETURN_COOKIE]: gate.cookies.get(RETURN_COOKIE)!.value }, '*/*'));
+      expect(home.headers.get('location')).toBe(`https://app.test/test-an-idea?symbol=${symbol}`);
+    }
   });
 
   it('keeps it while setup is unfinished', async () => {

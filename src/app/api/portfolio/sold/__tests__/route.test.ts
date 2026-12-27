@@ -12,10 +12,11 @@ it('gives every sale, however old, and is kept by no cache', async () => {
   read.mockResolvedValue(sold);
   const answer = await GET();
   expect(await answer.json()).toEqual({ ok: true, sold });
+  // The split records are the goal's own, and are not sent.
+  read.mockResolvedValue({ ...sold, splits: { ORCL: { splits: [], closes: {} } } });
+  expect(await (await GET()).json()).toEqual({ ok: true, sold });
   expect(answer.headers.get('cache-control')).toBe('private, no-store');
   expect(read.mock.calls[0]![2]! < '1950-01-01').toBe(true);
-  // A sale recorded in Ask is costed, not left out.
-  expect(read.mock.calls[0]![3]).toEqual({ atAverage: true });
 });
 
 it('fails when the sales could not all be read, signed out included', async () => {

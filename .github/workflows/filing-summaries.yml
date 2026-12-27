@@ -43,6 +43,14 @@ jobs:
       - name: Summarise new filings
         run: python -m workers.filing_summaries.filing_summary
 
+      # OFF until the repository variable ENABLE_SMALL_FILINGS is 'true', which is the founder's. About half a minute, on
+      # SEC's free index, with no model. It runs even when the summaries failed: the two need nothing from each other.
+      - name: Save the small companies' filing lists (SEC index -> small_cap_source_events)
+        if: ${{ !cancelled() && vars.ENABLE_SMALL_FILINGS == 'true' }}
+        env:
+          ENABLE_SMALL_FILINGS: ${{ vars.ENABLE_SMALL_FILINGS }}
+        run: timeout 300 python -m workers.filing_summaries.small_companies
+
   notify:
     needs: [summarise]
     if: ${{ failure() }}

@@ -1,0 +1,7 @@
+{
+  "title": "The price beside your watch level says where it is from",
+  "highlights": [
+    "Type a stock on Watchlist and the line with its price now names the price's source as well as its day."
+  ],
+  "bump": "patch"
+}

@@ -22,7 +22,7 @@ function DoneCard({ done }: { done: number }) {
     <section aria-label="How far you are" className={CARD}>
       <div className="px-[16px] pt-[28px]">
         {/* The line under the page's name says the same in words. */}
-        <div aria-hidden className="h-[8px] overflow-hidden rounded-full bg-well">
+        <div aria-hidden className="h-[8px] overflow-hidden rounded-full bg-track">
           <div data-done-bar className="h-full rounded-full bg-positive" style={{ width: `${LESSON_COUNT ? (done / LESSON_COUNT) * 100 : 0}%` }} />
         </div>
       </div>

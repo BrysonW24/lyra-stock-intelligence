@@ -105,6 +105,9 @@ class RecentBriefings:
     covered: tuple[str, ...]
     headlines: tuple[str, ...]
     latest: str | None  # the newest briefing's date, YYYY-MM-DD
+    # The app's shared store did not answer, so this is only what its database holds: the evenings
+    # published while the store was away. Stories from before that cannot be checked for a repeat.
+    saved_only: bool = False
 
 
 def fetch_briefing_recent(base_url: str, day: str, *, get: Any = requests.get) -> RecentBriefings:
@@ -123,7 +126,13 @@ def fetch_briefing_recent(base_url: str, day: str, *, get: Any = requests.get) -
     covered = tuple(str(item) for item in (payload.get("covered") or []) if isinstance(item, str))
     headlines = tuple(str(item) for item in (payload.get("headlines") or []) if isinstance(item, str))
     latest = payload.get("latest")
-    return RecentBriefings(published=bool(payload.get("published")), covered=covered, headlines=headlines, latest=str(latest) if isinstance(latest, str) and latest else None)
+    return RecentBriefings(
+        published=bool(payload.get("published")),
+        covered=covered,
+        headlines=headlines,
+        latest=str(latest) if isinstance(latest, str) and latest else None,
+        saved_only=payload.get("savedOnly") is True,
+    )
 
 
 def publish(base_url: str, secret: str, read: dict[str, Any], *, post: Any = requests.post, now: Any = time.time) -> dict[str, Any]:

@@ -1,0 +1,9 @@
+{
+  "title": "How Lyra's AI works, brought up to date",
+  "highlights": [
+    "The pages on how Lyra's AI works now say that Ask can log a sale you made, and that Test an idea shows one company, or says there is nothing new.",
+    "How it is tested now says the safety and quality checks run when you open Rules and checks, not when you open that page.",
+    "Ask's last test gives its day and how many it passed, and says when Ask has changed since."
+  ],
+  "bump": "patch"
+}

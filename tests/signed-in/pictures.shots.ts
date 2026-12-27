@@ -5,9 +5,11 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
 import { ASK_CARD_STATES } from './ask-card-states';
 import { expect, expectNoCrash, test } from '../e2e/support';
+import { AFTER_TAX_STATES } from './after-tax-states';
 import { AI_LOGO_STATES } from './ai-logo-states';
 import { ALERT_CHART_STATES } from './alert-chart-states';
 import { FALL_STATES } from './fall-states';
+import { INDEX_OR_STOCKS_STATES } from './index-or-stocks-states';
 import { LEARN_ACCOUNT_STATES } from './learn-account-states';
 import { LEGAL_STATES } from './legal-states';
 import { LESSON_ORDERS_STATES } from './lesson-orders-states';
@@ -22,7 +24,10 @@ import { TILE_STATES } from './tile-states';
 import { reader, signIn, type SampleUser } from './session';
 import { HOW_IT_WORKS_STATES } from './how-it-works-states';
 import { smallTargets } from './tap-sizes';
+import { PRACTICE_ACCOUNT_STATES } from './practice-account-states';
 import { PRACTICE_STATES } from './practice-states';
+import { PRACTICE_ORDER_STATES } from './practice-order-states';
+import { PRACTICE_TICKET_STATES } from './practice-ticket-states';
 import { BODY_FLOOR_PX, CONTROL_FLOOR_PX, measureMobile, TAP_FLOOR_PX, TEXT_FLOOR_PX } from '../../lyra-ux/mobile-measure.mjs';
 import { VERDICT_STATES } from './verdict-states';
 
@@ -105,7 +110,20 @@ const SCREENS: Screen[] = [
   { name: 'ones-to-watch', path: '/visual-library/ones-to-watch', only: ['alerts-on'] },
   // The loop on one page, every state, with made-up companies: on the real page they depend on the reader and the day.
   { name: 'test-an-idea', path: '/visual-library/test-an-idea', only: ['alerts-on'] },
+  // A goal message and what became of its idea, from made-up ones: drawn in full, words only, and a day with no company.
+  { name: 'goal-message', path: '/visual-library/goal-message', only: ['alerts-on'] },
+  // Made-up contracts: on the real page they depend on the week.
+  { name: 'this-weeks-contracts', path: '/visual-library/this-weeks-contracts?state=many', only: ['alerts-on'], darkAt320: true },
   { name: 'portfolio', path: '/portfolio', darkAt320: true },
+  {
+    // An opened holding, then its More row: one main button, with Log a trade, Edit and Remove one tap down.
+    name: 'portfolio-holding-opened', path: '/portfolio', only: ['alerts-on'], darkAt320: true,
+    open: async (page) => {
+      await page.getByRole('button', { name: 'NVDA details', exact: true }).filter({ visible: true }).first().click();
+      await page.locator('[data-row-more] summary:visible').first().click();
+      await expect(page.getByRole('button', { name: 'Remove NVDA' }).filter({ visible: true })).toBeVisible();
+    },
+  },
   { name: 'updates', path: '/updates' },
   // Only its bell differs between the two account states, so it is pictured once.
   { name: 'stock-page', path: '/tickers/NVDA', only: ['alerts-on'], darkAt320: true },
@@ -171,6 +189,7 @@ const CARD_STATES: (Screen & { user: SampleUser; before?: (page: Page) => Promis
         intent: { id: 'sample', symbol: 'NVDA', side: 'buy', quantity: 10, notionalValue: 1000, status: 'pending_approval' },
         report: { passed: true, requiresApproval: true, blocking: [], warnings: [] },
         costs: { simulatedFee: 3, currencyCost: 5, currency: 'USD' },
+        each: { price: 100, currency: 'USD' },
         price: { sessions: [{ market: 'US', open: false, day: '2026-12-24' }] },
         evidence: {
           reasons: [{ fact: 'Volume 2.1 times its 20-day average', from: "Lyra's scan, Thu 24 Dec" }],
@@ -187,6 +206,25 @@ const CARD_STATES: (Screen & { user: SampleUser; before?: (page: Page) => Promis
       await page.getByRole('region', { name: 'Practice trade checks' }).evaluate((el) => el.scrollIntoView({ block: 'start' }));
     },
   })),
+  // The same order, stopped by the risk check. Its answer is made up here too.
+  {
+    name: 'practice-trade-stopped', path: '/paper-bot?symbol=NVDA', user: reader('trying-reader@example.test'), darkToo: true,
+    before: async (page: Page) => {
+      await page.route('**/api/trading/paper-bot', (route) => route.fulfill({ json: {
+        ok: true, status: 'blocked_by_risk',
+        verdict: { readiness: 'paper_trade_eligible', reasons: ['Sample reading.'], citations: [] },
+        intent: { id: 'sample', symbol: 'NVDA', side: 'buy', quantity: 200, notionalValue: 20000, status: 'blocked' },
+        report: { passed: false, requiresApproval: false, blocking: [{ id: 'practice_cash', label: 'More than your practice cash', detail: 'It costs US$20,008 with the fee and currency cost, and you have US$9,000.', passed: false, severity: 'blocking' }], warnings: [] },
+        each: { price: 100, currency: 'USD' },
+        price: { sessions: [{ market: 'US', open: false, day: '2026-12-24' }] },
+        ifWrong: { stopPrice: 90, perShare: 10, loss: 2000, currency: 'USD' },
+      } }));
+    },
+    open: async (page: Page) => {
+      await page.getByRole('button', { name: 'Review practice trade' }).click();
+      await expect(page.getByText('Risk check stopped it.')).toBeVisible();
+    },
+  },
   {
     // A target one cent over the buy, so costs use up the gain and red sits on both sides of the buy: can its dot still be told apart?
     name: 'plan-loss-at-target', path: '/plan', user: reader('trying-reader@example.test'), darkToo: true,
@@ -201,12 +239,38 @@ const CARD_STATES: (Screen & { user: SampleUser; before?: (page: Page) => Promis
       await line.evaluate((el) => el.scrollIntoView({ block: 'center' }));
     },
   },
+  {
+    // A share over US$1,000 in a six-figure account: the longest figures the plan's line and its rows hold.
+    name: 'plan-dear-share', path: '/plan', user: reader('trying-reader@example.test'),
+    open: async (page) => {
+      const buyAt = page.getByLabel('Price you would buy at');
+      await expect(buyAt).toHaveValue(/\d/, { timeout: 45_000 });
+      await page.getByRole('button', { name: /^Your limits/ }).click();
+      await dialog(page, 'Your limits').getByLabel('Account size').fill('250000');
+      await page.keyboard.press('Escape');
+      await expect(dialog(page, 'Your limits')).toBeHidden();
+      await buyAt.fill('1234.50');
+      await page.getByLabel('Get out at (stop)').fill('1150.25');
+      await page.getByLabel('Hope to sell at').fill('1420.75');
+      const line = page.getByRole('region', { name: 'Plan figures' });
+      await expect(line.getByText(/1,234\.50/).first()).toBeVisible();
+      await line.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    },
+  },
   // The goal's three readers: set today, behind its path, ahead of it. A reader with no goal is in every Home above.
   { name: 'home-goal', path: '/?goal=1', user: reader('goal-set-reader@example.test'), open: toTheGoal },
   { name: 'home-goal', path: '/?goal=1', user: reader('goal-behind-reader@example.test'), open: toTheGoal },
   { name: 'home-goal', path: '/?goal=1', user: reader('goal-ahead-reader@example.test'), open: toTheGoal },
   { name: 'goal', path: '/goal', user: reader('goal-behind-reader@example.test'), open: async (page) => { await expect(page.getByText(ROAD_OR_FAILED).first()).toBeAttached({ timeout: 30_000 }); } },
   { name: 'goal-set', path: '/goal/set', user: reader('goal-behind-reader@example.test') },
+  // The same screens for a goal of US$900,000: its marks are the widest the charts' scale has to hold.
+  { name: 'home-goal', path: '/?goal=1', user: reader('goal-dollars-reader@example.test'), open: toTheGoal },
+  { name: 'goal', path: '/goal', user: reader('goal-dollars-reader@example.test'), open: async (page) => { await expect(page.getByText(ROAD_OR_FAILED).first()).toBeAttached({ timeout: 30_000 }); } },
+  { name: 'goal-set', path: '/goal/set', user: reader('goal-dollars-reader@example.test') },
+  {
+    name: 'goal-made-up', path: '/goal?view=made-up', user: reader('goal-dollars-reader@example.test'),
+    open: async (page) => { await expect(page.locator('[data-made-up-fan]').or(page.locator('[data-road-failed]'))).toBeVisible({ timeout: 30_000 }); },
+  },
   // Your goal in six pictures, from the same reader's goal: the cards led by columns and lines, then the two limits.
   { name: 'goal-pictures-growth', path: '/goal/pictures?card=1', user: reader('goal-behind-reader@example.test') },
   { name: 'goal-pictures-adding', path: '/goal/pictures?card=2', user: reader('goal-behind-reader@example.test') },
@@ -277,12 +341,22 @@ const CARD_STATES: (Screen & { user: SampleUser; before?: (page: Page) => Promis
   // The alerts sheet's chart: where the next alert fires, and prices that did not load.
   ...ALERT_CHART_STATES,
   { name: 'all-six-measures', path: '/transparency/measures', user: reader('alerts-reader@example.test'), darkToo: true },
+  {
+    // Each recorded commodity's closes, from made-up ones (theme-rows.mjs). The tab is not the one Charts opens on.
+    name: 'charts-commodities', path: '/charts', user: reader('alerts-reader@example.test'),
+    open: async (page) => {
+      await page.getByRole('group', { name: 'Charts' }).getByRole('button', { name: 'Commodities', exact: true }).click();
+      await expect(page.locator('main').getByText('US$4,', { exact: false }).first()).toBeVisible();
+    },
+  },
   // Privacy, Terms and Disclaimer, folded and with a section opened.
   ...LEGAL_STATES,
   // The marks on your line and the list under it.
   ...LINE_STATES,
   // The one return on Portfolio, held and sold shares together.
-  ...RETURN_STATES,
+  ...RETURN_STATES, ...AFTER_TAX_STATES,
+  // Index fund or stocks, every state, from a visitor's own made-up book.
+  ...INDEX_OR_STOCKS_STATES,
   // The Model Lab, from the question to a finished run.
   ...MODEL_LAB_STATES,
   // Strategy rules, closed and open.
@@ -301,6 +375,10 @@ const CARD_STATES: (Screen & { user: SampleUser; before?: (page: Page) => Promis
   ...MOOD_STATES,
   // A past setup on Practice, before and after a choice.
   ...PRACTICE_STATES,
+  // The practice ticket: a company, the price, the wait, no price, and bought.
+  ...PRACTICE_TICKET_STATES,
+  ...PRACTICE_ORDER_STATES,
+  ...PRACTICE_ACCOUNT_STATES,
 ];
 
 /** A finger needs 44px. */

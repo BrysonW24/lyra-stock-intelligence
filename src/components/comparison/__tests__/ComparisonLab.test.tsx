@@ -57,7 +57,7 @@ describe('Compare names', () => {
     expect(screen.getByText(/No history is kept per name yet/)).toBeTruthy();
   });
 
-  it('says whose prices the figures are on, and the close only when every name shares it', () => {
+  it('says whose prices the figures are on, and the close they share or the days they are from', () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-12-12T02:00:00Z'));
     try {
@@ -68,7 +68,9 @@ describe('Compare names', () => {
         return text;
       };
       expect(words(signal('AAA', 40, 70, at('2026-12-11')), signal('BBB', 90, 30, at('2026-12-11')))).toContain('From the latest scan only, on Yahoo Finance prices to Fri 11 Dec. No history');
-      expect(words(signal('AAA', 40, 70, at('2026-12-11')), signal('BBB', 90, 30, at('2026-12-10')))).toContain('From the latest scan only, on Yahoo Finance prices. No history');
+      expect(words(signal('AAA', 40, 70, at('2026-12-11')), signal('BBB', 90, 30, at('2026-12-10')))).toContain('From the latest scan only, on Yahoo Finance prices between Thu 10 Dec and Fri 11 Dec. No history');
+      expect(words(signal('AAA', 40, 70, at('2026-12-11', { priceFinal: false })), signal('BBB', 90, 30, at('2026-12-11')))).toContain('on Yahoo Finance prices from Fri 11 Dec. No history');
+      expect(words(signal('AAA', 40, 70, { priceDay: undefined, lastUpdated: '' }), signal('BBB', 90, 30, at('2026-12-11')))).toContain('on Yahoo Finance prices with no day on some of them. No history');
       expect(words(signal('AAA', 40, 70, at('2026-12-11', { sample: true })), signal('BBB', 90, 30, at('2026-12-11')))).toContain('From the latest scan only. No history');
     } finally {
       vi.useRealTimers();

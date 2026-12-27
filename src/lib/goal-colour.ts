@@ -1,7 +1,9 @@
 import { addDays, addMonths } from '@/lib/goal';
 import { BACKWARDS_MEANING, BACKWARDS_PCT, goingBackwards, type Backwards, type HeldLot, type PriceBook } from '@/lib/goal-backwards';
+import { datedByPurchase, tellableBuys, type LoggedBuy } from '@/lib/goal-lots';
 import { wholeMoneyNamed } from '@/lib/money-named';
 import { currencyOf } from '@/lib/portfolio-totals';
+import { markSourceWords, sessionsBehind } from '@/lib/mark-price';
 import type { SoldShares } from '@/lib/true-return/sold-shares';
 import type { PortfolioHolding } from '@/types/scanner';
 
@@ -16,6 +18,7 @@ import type { PortfolioHolding } from '@/types/scanner';
  * still counts for the months it fell in, and the colour does not go because it was sold. The sales are the ones
  * main's own rule counts (`everySale`), read in goal-colour-read.ts. A sale in that time that cannot be counted
  * means no colour at all, and the share is named. A holding taken off by hand leaves no sale to read.
+ * A sale recorded in Ask comes off the holding's average, so that share's later purchases are told apart (goal-lots.ts).
  * A share Lyra no longer covers has no price to read and is left out.
  */
 
@@ -36,7 +39,10 @@ export function colourSales(sold: Pick<SoldShares, 'parcels' | 'leftOut'>, today
     if (parcel.soldOn <= since) continue;
     const shares = parcel.sharesToday;
     if (!(shares > 0) || !(parcel.cost > 0) || !(parcel.worth >= 0)) return { unread: parcel.symbol };
-    lots.push({ symbol: parcel.symbol, currency: parcel.currency, quantity: shares, boughtPrice: parcel.cost / shares, boughtOn: parcel.boughtOn, soldOn: parcel.soldOn, soldPrice: parcel.worth / shares });
+    lots.push({
+      symbol: parcel.symbol, currency: parcel.currency, quantity: shares, boughtPrice: parcel.cost / shares, boughtOn: parcel.boughtOn, soldOn: parcel.soldOn, soldPrice: parcel.worth / shares,
+      ...(parcel.atAverage ? { atAverage: true } : {}),
+    });
   }
   return { lots };
 }
@@ -92,7 +98,7 @@ export const heldLots = (holdings: PortfolioHolding[]): HeldLot[] =>
   }));
 
 /** `withSold`: a share sold in the months the figure covers is counted in it, so the card must not say it is only the shares held today. */
-export type GoalColour = (Backwards & { withSold?: boolean }) | { state: 'unreadable'; symbol: string; missing: 'split' | 'cost' | 'sale' };
+export type GoalColour = (Backwards & { withSold?: boolean; /** Whose prices the fall is worked out on, and the close they run to (`fallPrices`). */ prices?: string }) | { state: 'unreadable'; symbol: string; missing: 'split' | 'cost' | 'sale' };
 
 /**
  * The day the figure starts from: a sale after it is in the figure. Amber speaks of the past month. Red speaks of
@@ -104,11 +110,23 @@ export function figureSince(state: 'amber' | 'red', today: string): string {
   return addMonths(addMonths(today, -2) ?? today, -1) ?? today;
 }
 
+/**
+ * Whose prices the month's fall is worked out on, and the close they run to, each exchange's own. A share held today is
+ * priced at its last close; with every one of them sold, the month ends at what they sold for, so no close is named.
+ */
+function fallPrices(holdings: PortfolioHolding[], closes: Record<string, CloseSeries | null | undefined>): string {
+  const last = colourSymbols(holdings).flatMap((symbol) => {
+    const priceDay = closes[symbol]?.dates.at(-1);
+    return priceDay ? [{ symbol, priceDay, priceFinal: closes[symbol]?.lastDayFinished !== false }] : [];
+  });
+  return `${markSourceWords(sessionsBehind(last)) ?? 'Prices: Yahoo Finance'}.`;
+}
+
 /** The colour for a book today. A share whose split could not be read has no count to trust, so there is no colour and it is named. */
-export function goalColour(holdings: PortfolioHolding[], closes: Record<string, CloseSeries | null | undefined>, rate: (currency: string) => number | null, today: string, /** Shares sold in the past months (`colourSales`). */ sold: readonly HeldLot[] = []): GoalColour {
+export function goalColour(holdings: PortfolioHolding[], closes: Record<string, CloseSeries | null | undefined>, rate: (currency: string) => number | null, today: string, /** Shares sold in the past months (`colourSales`). */ sold: readonly HeldLot[] = [], /** Purchases logged in that time, of the shares sold at an average. */ buys: readonly LoggedBuy[] = []): GoalColour {
   const unclear = holdings.find((holding) => counted(holding) && (holding.splitUnclear || holding.splitCheck));
   if (unclear) return { state: 'unreadable', symbol: unclear.symbol, missing: 'split' };
-  const lots = [...heldLots(holdings), ...sold];
+  const lots = datedByPurchase([...heldLots(holdings), ...sold], tellableBuys(buys, holdings), salesSince(today));
   if (lots.length === 0) return { state: 'neutral' };
   const result = goingBackwards(lots, priceBook(closes, rate), today);
   // A share bought during a month starts it at what was paid. With none saved, that is what is missing, not a price Lyra failed to read.
@@ -117,7 +135,9 @@ export function goalColour(holdings: PortfolioHolding[], closes: Record<string, 
   }
   if (result.state === 'amber' || result.state === 'red') {
     const since = figureSince(result.state, today);
-    if (sold.some((lot) => typeof lot.soldOn === 'string' && lot.soldOn > since)) return { ...result, withSold: true };
+    const prices = fallPrices(holdings, closes);
+    if (sold.some((lot) => typeof lot.soldOn === 'string' && lot.soldOn > since)) return { ...result, withSold: true, prices };
+    return { ...result, prices };
   }
   return result;
 }
@@ -169,6 +189,6 @@ export function colourNote(colour: GoalColour): ColourNote | null {
       // A share that took off less than one whole unit of its currency would read as taking off nothing.
       ...colour.reasons.filter((reason) => Math.abs(reason.change) >= 0.5).map((reason) => `${reason.symbol} took off ${wholeMoneyNamed(Math.abs(reason.change), reason.currency)}.`),
     ],
-    meaning: { label: red ? 'What red means' : 'What amber means', lines: [...BACKWARDS_MEANING[red ? 'red' : 'amber'], BACKWARDS_MEANING.counted, ...SOLD_COUNTED] },
+    meaning: { label: red ? 'What red means' : 'What amber means', lines: [...BACKWARDS_MEANING[red ? 'red' : 'amber'], BACKWARDS_MEANING.counted, ...SOLD_COUNTED, ...(colour.prices ? [colour.prices] : [])] },
   };
 }

@@ -6,6 +6,7 @@
 import type { OrderPriceFrom } from '@/lib/mark-price';
 import type { PracticeEvidence } from '@/lib/trading/practice-evidence';
 import type { BeforeCurrencyCost } from '@/lib/trading/paper-money';
+import type { FinishedLine, WaitingLine } from '@/lib/trading/waiting-orders';
 import { aiFailureMessage, normaliseAiFailureReason } from '@/lib/ai/failures';
 
 export interface MarketQuote {
@@ -84,6 +85,8 @@ export interface BotRun {
   fill?: Fill;
   /** What a proposed order would cost on top of the shares, in the share's own currency. */
   costs?: Pick<Fill, 'simulatedFee' | 'currencyCost' | 'currency'>;
+  /** What one share costs on the scan, which the order was worked out from. Absent on the tour. */
+  each?: { price: number; currency: 'USD' | 'AUD' | null };
   /** Where the price the order or the fill was worked out from came from. */
   price?: OrderPriceFrom;
   /** Why, and what could go wrong, each with its source. Absent when it was not read. */
@@ -130,6 +133,8 @@ export interface Account {
   startingEquity: number;
   equity: number;
   equityCurve: number[];
+  /** When the last point of that line was saved. A point is saved only on a trade, so it can be weeks old. Absent when not known. */
+  equityTo?: string;
   realisedPnl: number;
   closedTrades: number;
   /** How many of them made money, and how many lost it: one that came out even is neither. Absent in an older reply. */
@@ -156,6 +161,13 @@ export interface Account {
   priceSessions?: Array<{ market: string; open: boolean; day: string; oldest?: string; undated?: boolean }>;
   /** Signed in, and no currency is saved to open an account in. */
   needsCurrency?: boolean;
+  /** Limit buys still waiting, oldest first, and the practice cash they keep back. Absent when there are none. */
+  waiting?: WaitingLine[];
+  setAside?: number;
+  /** Limit buys that were bought or ended in the last month, newest first. */
+  finished?: FinishedLine[];
+  /** Which orders are over could not be read, so none are listed. */
+  finishedNotRead?: boolean;
 }
 
 export interface Flag {

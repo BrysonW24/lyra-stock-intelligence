@@ -1,0 +1,7 @@
+{
+  "title": "A market read that is still owed is not passed over",
+  "highlights": [
+    "When Lyra's database does not answer, the job that writes the daily market read now stops and tries again on its next run. Before, it could take a day it still had to write for a holiday."
+  ],
+  "bump": "patch"
+}

@@ -7,10 +7,14 @@
  * Fallback contract: unconfigured, empty, or any error degrades to `source: 'none'` and an empty list,
  * never a sample dressed as tonight's research. When either source did not answer, `failed` says so: with
  * nothing found the page says it did not load, and with an edition found it says a newer one may be missing.
+ *
+ * With the updates store away, the free briefing's evenings published meanwhile come from the database
+ * (updates/saved-briefing.ts). `failed` still says the store was silent: it can hold others.
  */
 import { briefingFromRow, type Briefing, type BriefingRunRow } from '@/lib/briefing';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
-import { loadRecentBriefings, updatesAvailable } from '@/lib/updates/store';
+import { loadBriefingCopies } from '@/lib/updates/saved-briefing';
+import { loadRecentBriefings, updatesAvailable, type StoredBriefing } from '@/lib/updates/store';
 
 export interface BriefingDataset {
   briefings: Briefing[];
@@ -27,20 +31,35 @@ export interface BriefingDataset {
  */
 export async function getBriefings(limit = 7): Promise<BriefingDataset> {
   // Either source failing leaves the other, and is said: the one that answered can hold only old editions.
-  const [paidRead, freeRead] = await Promise.allSettled([paidBriefingsOrThrow(limit), freeBriefingsOrThrow(limit)]);
+  const [paidRead, freeRead] = await Promise.allSettled([paidBriefingsOrThrow(limit), freeBriefings(limit)]);
   const paid = paidRead.status === 'fulfilled' ? paidRead.value : [];
-  const free = freeRead.status === 'fulfilled' ? freeRead.value : [];
+  const { found: free, silent } = freeRead.status === 'fulfilled' ? freeRead.value : NOTHING_HEARD;
   const seen = new Set(paid.map((briefing) => briefing.date));
   const briefings = [...paid, ...free.filter((briefing) => !seen.has(briefing.date))].sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, limit);
-  const failed = paidRead.status === 'rejected' || freeRead.status === 'rejected';
+  const failed = paidRead.status === 'rejected' || silent;
   return { briefings, source: briefings.length > 0 ? 'live' : 'none', failed };
 }
 
-/** The free briefing's evenings; an unconfigured store is none, and a store that does not answer throws. */
-async function freeBriefingsOrThrow(limit: number): Promise<Briefing[]> {
-  if (!updatesAvailable()) return [];
-  const stored = await loadRecentBriefings(limit);
-  return stored.map((entry) => briefingFromRow({ payload: entry.payload, finished_at: entry.publishedAt })).filter((briefing): briefing is Briefing => briefing !== null);
+/** The free briefing's evenings, and whether the store that holds them was silent. */
+interface FreeRead {
+  found: Briefing[];
+  silent: boolean;
+}
+
+const NOTHING_HEARD: FreeRead = { found: [], silent: true };
+
+const asBriefings = (stored: StoredBriefing[]): Briefing[] =>
+  stored.map((entry) => briefingFromRow({ payload: entry.payload, finished_at: entry.publishedAt })).filter((briefing): briefing is Briefing => briefing !== null);
+
+/** An unconfigured store is none. One that does not answer is silent, and the evenings published meanwhile come from the database. */
+async function freeBriefings(limit: number): Promise<FreeRead> {
+  if (!updatesAvailable()) return { found: [], silent: false };
+  try {
+    return { found: asBriefings(await loadRecentBriefings(limit)), silent: false };
+  } catch {
+    const saved = await loadBriefingCopies(limit);
+    return saved === 'unreadable' ? NOTHING_HEARD : { found: asBriefings(saved), silent: true };
+  }
 }
 
 /** The paid briefing's rows; no database is none, and a read that fails throws. */
@@ -78,10 +97,11 @@ export type LatestBriefing = { status: 'stored'; briefing: Briefing } | { status
  * with nothing found in the other, is 'failed', never 'empty'. A date with both keeps the paid one.
  */
 export async function readLatestBriefing(): Promise<LatestBriefing> {
-  const [paid, free] = await Promise.allSettled([paidBriefingsOrThrow(1), freeBriefingsOrThrow(1)]);
-  const found = [...(paid.status === 'fulfilled' ? paid.value : []), ...(free.status === 'fulfilled' ? free.value : [])];
+  const [paid, freeRead] = await Promise.allSettled([paidBriefingsOrThrow(1), freeBriefings(1)]);
+  const free = freeRead.status === 'fulfilled' ? freeRead.value : NOTHING_HEARD;
+  const found = [...(paid.status === 'fulfilled' ? paid.value : []), ...free.found];
   // Stable sort: on the same date the paid briefing, listed first, stays first.
   const newest = found.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0))[0];
   if (newest) return { status: 'stored', briefing: newest };
-  return paid.status === 'rejected' || free.status === 'rejected' ? { status: 'failed' } : { status: 'empty' };
+  return paid.status === 'rejected' || free.silent ? { status: 'failed' } : { status: 'empty' };
 }

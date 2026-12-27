@@ -197,6 +197,23 @@ describe('what the card says', () => {
     expect(colourNote({ state: 'amber', changePct: -0.04, reasons })!.headline).toBe('The shares you hold today have fallen less than 0.1% in a month');
   });
 
+  it('says one tap down whose prices the fall is worked out on, and the close each exchange runs to', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-07-01T01:00:00Z') });
+    try {
+      // New York's last close is a day behind Sydney's.
+      const us = series(fallingFor(120));
+      const closes = { 'TST1.AX': series(fallingFor(120)), TST2: { dates: us.dates.slice(0, -1), closes: us.closes.slice(0, -1) } };
+      const note = (holdings: PortfolioHolding[], sales: HeldLot[] = []) => colourNote(goalColour(holdings, closes, one, TODAY, sales))!.meaning!.lines.at(-1);
+      expect(note([holding()])).toBe("Prices: Yahoo Finance, Wednesday's close.");
+      expect(note([holding(), holding({ symbol: 'TST2', currency: 'USD' })])).toBe("Prices: Yahoo Finance, US Tuesday's close, ASX Wednesday's close.");
+      // All of it sold: the month ends at what it sold for, so no close is named.
+      const sales = colourSales(sold([parcel(10, fallingFor(120))]), TODAY);
+      expect(note([], 'lots' in sales ? sales.lots : [])).toBe('Prices: Yahoo Finance.');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('leaves out a share that took off less than one whole unit, which would read as nothing', () => {
     expect(colourNote({ state: 'amber', changePct: -1.4, reasons: [{ symbol: 'NVDA', currency: 'USD', change: -820 }, { symbol: 'BHP.AX', currency: 'AUD', change: -0.3 }] })!.lines).toEqual(['NVDA took off US$820.']);
   });
@@ -316,6 +333,31 @@ describe('the read before Home is drawn', () => {
     asked.length = 0;
     expect(await readGoalColour(only, { read: reads({ TST2: flat, 'TST1.AX': fall }), readSales: async () => sold([parcel(10, fall)]) })).toMatchObject({ state: 'red', reasons: [{ symbol: 'TST1.AX' }] });
     expect(asked).toEqual(['TST2', 'TST1.AX']);
+  });
+
+  it('reads the purchases beside a sale at an average, so shares sold and bought back are not there twice', async () => {
+    const fall = fallingFor(40);
+    const own = { ...input, holdings: [holding()] };
+    const read = reads({ 'TST1.AX': fall });
+    const asks: string[] = [];
+    // 100 sold ten days ago at 94, and 100 bought back five days ago at 93.
+    const back = { symbol: 'TST1.AX', currency: 'AUD', day: addDays(TODAY, -5)!, shares: 100, price: 93 };
+    const readBuys = async (since: string) => (asks.push(since), [back]);
+    const readSales = async () => sold([parcel(10, fall, { atAverage: true })]);
+    const found = await readGoalColour(own, { read, readSales, readBuys });
+    // From 98.2 a month ago: 100 x (94 - 98.2), then 100 x (92 - 93), on 9,820 and 9,300. It is 520 lost on 19,120.
+    expect(found).toMatchObject({ state: 'amber', withSold: true });
+    expect((found as { changePct: number }).changePct).toBeCloseTo((-520 / 19_120) * 100, 6);
+    expect(asks).toEqual([salesSince(TODAY)]);
+    // The same purchase logged as 10 at 930, before a 10-for-1 split two days ago, is the same 100 at 93.
+    const split = { 'TST1.AX': { splits: [{ date: addDays(TODAY, -2)!, factor: 10, label: '10-for-1' }], closes: { [back.day]: 93 } } };
+    expect(await readGoalColour(own, { read, readSales: async () => ({ ...(await readSales()), splits: split }), readBuys: async () => [{ ...back, shares: 10, price: 930 }] })).toEqual(found);
+    // Purchases that could not be read are never none.
+    expect(await readGoalColour(own, { read, readSales, readBuys: async () => null })).toBeNull();
+    // With no such sale nothing more is asked for.
+    await readGoalColour(own, { read, readSales: async () => sold([parcel(10, fall)]), readBuys });
+    await readGoalColour(own, { read, readSales: noSales, readBuys });
+    expect(asks).toHaveLength(1);
   });
 
   it('gives no colour and asks for no closes when a sale in that time cannot be counted, or the sales could not be read', async () => {

@@ -76,7 +76,7 @@ export function LevelBar({ current, level, currency, asOf, distance: given, shor
     const gap = Math.abs(distance);
     const words = relation === 'at' ? 'At' : `${gap >= 1 ? Math.round(gap) : gap.toFixed(1)}% ${relation}`;
     return <div className="mt-[10px]" aria-label={label}>
-      <div className="relative h-[8px] rounded-full bg-well" aria-hidden>
+      <div className="relative h-[8px] rounded-full bg-track" aria-hidden>
         <span className="absolute -top-[3px] h-[14px] w-[2px] rounded-[2px] bg-ink" style={{ left: place(level) }} />
         <span className="absolute -top-[2px] -ml-[6px] h-[12px] w-[12px] rounded-full border-2 border-panel bg-blue" style={{ left: place(current) }} />
       </div>

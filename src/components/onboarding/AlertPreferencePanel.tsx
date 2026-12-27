@@ -41,7 +41,7 @@ const ALERT_TYPES: { key: AlertToggleKey; label: string; note?: string }[] = [
   { key: 'watchlistMovementAlerts', label: 'Watchlist +/- moves', note: UNSENT },
   { key: 'portfolioMovementAlerts', label: 'Portfolio +/- moves' },
   { key: 'signalInvalidationAlerts', label: 'Signal invalidations' },
-  { key: 'paperBotAlerts', label: 'Paper bot alerts' },
+  { key: 'paperBotAlerts', label: 'Practice trades' },
   { key: 'orderApprovalAlerts', label: 'Approval prompts', note: 'Not sent yet' },
   { key: 'themeAlerts', label: 'Theme alerts' },
   { key: 'macroAlerts', label: 'Macro alerts' },

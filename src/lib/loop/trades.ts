@@ -32,6 +32,8 @@ export interface TryingRow {
 export const CHECK_MARKS = [5 / 60, 20 / 60] as const;
 
 export interface PaidResult {
+  /** The trade's own id, for its page. */
+  id: string;
   symbol: string;
   /** The longest result there is, in percent, on the one decimal place the page prints. */
   pct: number;
@@ -105,6 +107,7 @@ export function latestResult(trades: readonly PretendTrade[]): PaidResult | null
   // Yes, no or level is decided by the one rule the trade's own page uses, so the two screens can never disagree.
   const pay = didItPay(trade, trade.shares ?? null);
   return {
+    id: trade.id,
     symbol: trade.symbol,
     pct,
     paid: pay.state === 'sold_no_price' ? 'not_known' : (pay.answer ?? answerOf(pct)),
