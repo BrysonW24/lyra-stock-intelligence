@@ -45,7 +45,7 @@ interface TickerDetailProps {
   series?: DailyPriceSeries;
   /** "What could go wrong", under the price (v3 review, money screens, 1); absent for a sample row, which has no real closes. */
   risks?: Risk[];
-  /** "For your goal" (goal-everything-v3.html), under the buttons: what this share would mean for a signed-in reader's goal. */
+  /** "For your goal" (goal-everything-v3.html), after the reasons on phones and under the buttons on laptops: what this share would mean for a signed-in reader's goal. */
   goal?: ReactNode;
   /** What the company does (ticker-v3.html), read by the page; absent for a sample row. */
   whatItDoes?: ReactNode;
@@ -127,7 +127,6 @@ export function TickerDetail({ signal, intel, book, watching = false, tradeCheck
         <div className="grid min-w-0 gap-[8px] lg:col-start-2 lg:row-start-2" data-testid="ticker-buttons">
           <TickerActions symbol={signal.symbol} watching={watching} mode={mode} check={tradeCheck} />
           {tryInCard ? null : !notTried ? <TryWithPretendMoney key={signal.symbol} symbol={signal.symbol} cameFrom="stock_page" /> : signal.sample ? null : <CannotTry why={notTried} />}
-          {goal ? <div className="mt-[4px] min-w-0" data-testid="ticker-goal">{goal}</div> : null}
         </div>
         <div className="grid min-w-0 gap-[12px] lg:col-start-1 lg:row-start-4" data-testid="ticker-reading">
           <div data-testid="ticker-score" className="min-w-0">
@@ -144,6 +143,7 @@ export function TickerDetail({ signal, intel, book, watching = false, tradeCheck
               }
             />
           </div>
+          {goal ? <div className="min-w-0 lg:hidden" data-testid="ticker-goal-phone">{goal}</div> : null}
           {whatItDoes}
           {/* The drawing puts these two in the left order on a phone and in the right column on a laptop: one copy is always hidden. */}
           {whoRunsIt ? <div className="min-w-0 empty:hidden lg:hidden" data-testid="ticker-who-runs-phone">{whoRunsIt}</div> : null}
@@ -159,6 +159,7 @@ export function TickerDetail({ signal, intel, book, watching = false, tradeCheck
           {whatIsNew}
         </div>
         <div className="grid min-w-0 gap-[12px] lg:col-start-2 lg:row-span-2 lg:row-start-3" data-testid="ticker-yours">
+          {goal ? <div className="min-w-0 max-lg:hidden" data-testid="ticker-goal-laptop">{goal}</div> : null}
           <div data-book className="min-w-0 empty:hidden">{book}</div>
           {whoRunsIt ? <div className="min-w-0 empty:hidden max-lg:hidden" data-testid="ticker-who-runs-laptop">{whoRunsIt}</div> : null}
           {whereItSits ? <div className="min-w-0 empty:hidden max-lg:hidden" data-testid="ticker-where-laptop">{whereItSits}</div> : null}

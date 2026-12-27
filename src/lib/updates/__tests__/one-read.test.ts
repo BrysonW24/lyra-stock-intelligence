@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
+import { groupName } from '@/lib/group-names';
 import type { SignalRow } from '@/types/scanner';
 import { readNameLines } from '../name-lines';
-import { pulseLines, setupRisk, shortGroup } from '../pulse';
+import { barGroup, pulseLines, setupRisk, shortGroup } from '../pulse';
 import { namesCount, NAMES_SHOWN, quotesFor, yourNames, type NameQuote } from '../your-names';
 
 const groups = [{ name: 'Semiconductors', mean: 3.4 }, { name: 'Payments', mean: 1.1 }, { name: 'Cloud and data', mean: -4.3 }];
@@ -32,6 +33,20 @@ describe('the pulse line', () => {
 
   it('shortens only the two groups the phone design shortens', () => {
     expect([shortGroup('Semiconductors'), shortGroup('Cloud and data'), shortGroup('Software')]).toEqual(['Chips', 'Cloud', 'Software']);
+  });
+
+  it('says a group whole when it led, though its bar has the short name', () => {
+    expect(pulseLines({ up: 41, down: 20, flat: 3, groups: [{ name: 'AI infrastructure', mean: 3.4 }] })).toEqual(['More rose than fell.', 'AI infrastructure led higher.']);
+  });
+});
+
+describe('the names on the group bars', () => {
+  it('gives each of the nine groups its own name, none longer than the 96px a bar keeps for it', () => {
+    const groups = ['semiconductor', 'software', 'consumer_internet', 'cybersecurity', 'ai_infrastructure', 'cloud_data', 'enterprise_software', 'mega_cap_platform', 'fintech_tech'];
+    const names = groups.map((group) => barGroup(groupName(group)));
+    expect(names).toEqual(['Chips', 'Software', 'Internet', 'Cyber', 'AI infra', 'Cloud', 'Enterprise', 'Mega-cap', 'Fintech']);
+    // "Enterprise", the longest, is 72px wide at 14px semibold on an iPhone. "Cybersecurity", at 13 letters, is 98px.
+    expect(Math.max(...names.map((name) => name.length))).toBeLessThanOrEqual(10);
   });
 });
 

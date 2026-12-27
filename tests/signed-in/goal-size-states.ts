@@ -19,6 +19,17 @@ export const GOAL_SIZE_STATES = [
     name: 'stock-for-your-goal', path: '/tickers/NVDA', user, darkToo: true, before: answers({}),
     open: async (page: Page) => {
       await expect(card(page).getByText(/cash in this share/)).toBeVisible({ timeout: 45_000 });
+      // The same card follows the reasons on a phone and sits with the actions on a laptop.
+      await expect(card(page)).toHaveCount(1);
+      const laptop = await page.evaluate(() => matchMedia('(min-width: 1024px)').matches);
+      const slot = page.getByTestId(laptop ? 'ticker-goal-laptop' : 'ticker-goal-phone');
+      await expect(slot).toBeVisible();
+      const previous = page.getByTestId(laptop ? 'ticker-actions' : 'ticker-score');
+      const above = await previous.boundingBox();
+      const below = await slot.boundingBox();
+      expect(above).not.toBeNull();
+      expect(below).not.toBeNull();
+      expect(below!.y).toBeGreaterThanOrEqual(above!.y + above!.height - 1);
       await phoneFit(page, card(page));
       await card(page).evaluate((el) => el.scrollIntoView({ block: 'center' }));
     },
