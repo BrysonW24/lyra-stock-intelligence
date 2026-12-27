@@ -398,8 +398,10 @@ export const lineRangeWords = ({ low, high }: LineRange) => `${signedPercent(low
  * dashed line sits at when that is not the first figure: nought for a line of gain since bought, so the
  * line is green above the price paid and red below it. The picture always holds that level. `range` draws the line
  * on the scale its card shares (`oneScale`): `values` are then percent changes, and the dashed line is 0%.
+ * `plain` draws the line in grey, for a figure that is not a price (a rate, a count): there a rise is not good news
+ * and a fall is not bad, so the line takes no side.
  */
-export function Spark({ values, wide = false, card = false, slot, start: from, range }: { values: Array<number | null>; wide?: boolean; card?: boolean; slot?: SeriesSlot; start?: number; range?: LineRange | null }) {
+export function Spark({ values, wide = false, card = false, slot, start: from, range, plain = false }: { values: Array<number | null>; wide?: boolean; card?: boolean; slot?: SeriesSlot; start?: number; range?: LineRange | null; plain?: boolean }) {
   const points = values.filter(finite);
   if (points.length < 2) return null;
   const start = range ? 0 : from !== undefined && Number.isFinite(from) ? from : points[0]!;
@@ -411,7 +413,7 @@ export function Spark({ values, wide = false, card = false, slot, start: from, r
   return (
     <svg aria-hidden viewBox="0 0 100 100" preserveAspectRatio="none" className={wide ? 'block h-[36px] w-full' : card ? 'h-[48px] w-[96px] shrink-0 max-[359px]:w-[72px]' : 'h-[24px] w-[44px] shrink-0 max-[359px]:hidden'}>
       <line data-start x1="0" x2="100" y1={y(start).toFixed(1)} y2={y(start).toFixed(1)} className="stroke-line-strong" strokeWidth={1} strokeDasharray="3 3" vectorEffect="non-scaling-stroke" />
-      <path data-line={slot === undefined ? (rose ? 'up' : 'down') : 'named'} d={pathOf(values, x, y)} fill="none" className={slot === undefined ? (rose ? 'stroke-positive' : 'stroke-negative') : look(slot).stroke} strokeWidth={1.75} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+      <path data-line={plain ? 'plain' : slot === undefined ? (rose ? 'up' : 'down') : 'named'} d={pathOf(values, x, y)} fill="none" className={plain ? 'stroke-ink-3' : slot === undefined ? (rose ? 'stroke-positive' : 'stroke-negative') : look(slot).stroke} strokeWidth={1.75} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
     </svg>
   );
 }
