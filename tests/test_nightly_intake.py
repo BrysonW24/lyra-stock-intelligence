@@ -197,7 +197,12 @@ class _Table:
 class _RecordingRepo(_Repo):
     def __init__(self) -> None:
         self.written: dict[str, list] = {}
-        self.client = type("C", (), {"table": lambda _self, name: _Table(self.written, name)})()
+        self.counted: list[dict] = []
+        self.client = type("C", (), {"table": lambda _self, name: _Table(self.written, name), "rpc": self._count})()
+
+    def _count(self, _name, args):
+        self.counted.append(args)
+        return type("Q", (), {"execute": lambda _self: type("R", (), {"data": 0})()})()
 
 
 def test_news_is_stored_once_with_its_title_and_a_mostly_refused_night_fails(monkeypatch) -> None:
@@ -211,6 +216,8 @@ def test_news_is_stored_once_with_its_title_and_a_mostly_refused_night_fails(mon
     keys = [(r["ticker"], r["headline"], r["source"]) for r in repo.written["ticker_news_map"]]
     assert len(keys) == len(set(keys))
     assert summary["status"] == "failed" and "2 of 3" in summary["error"]
+    # The one that answered is still counted by day; the two refused are not.
+    assert [args["names"] for args in repo.counted] == [["NVDA"]]
 
 
 class _ApiError(Exception):

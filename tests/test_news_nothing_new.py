@@ -56,6 +56,10 @@ class _Database:
     def table(self, name):
         return _Query(self, name)
 
+    def rpc(self, _name, _args):
+        """The stories by day are counted (test_news_story_days.py), and nothing changed."""
+        return SimpleNamespace(execute=lambda: SimpleNamespace(data=0))
+
 
 class _Repo:
     enabled = True
