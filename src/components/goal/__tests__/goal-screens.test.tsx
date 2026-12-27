@@ -114,7 +114,7 @@ describe('Set a goal', () => {
     expect(text()).toContain('Type a target and a date to see what it needs');
     type('Target', '250,000');
     type('By', 'Jun 2034');
-    type('Add each month', '500');
+    type('Add a month', '500');
     expect(text()).toContain('10.1% a year');
     expect(text()).toContain('Growth has to add A$120,000');
     // The six pictures count from the day the goal was set, so the two rates can differ: each says which it is.
@@ -128,10 +128,10 @@ describe('Set a goal', () => {
   });
   it('says a rate as what it would come to', () => {
     show();
-    fireEvent.click(screen.getByRole('radio', { name: 'A growth rate' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'A rate a year' }));
     type('Growth a year', '8%');
     type('By', 'Jun 2034');
-    type('Add each month', '500');
+    type('Add a month', '500');
     expect(text()).toContain('8% a year would come to');
     expect(text()).toContain('By Jun 2034, if every year matched it');
   });

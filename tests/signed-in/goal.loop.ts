@@ -42,7 +42,7 @@ test('signed in: a goal, an idea, two taps and a result', async ({ page }, info)
     await expect(goalBox(page, 'Have now')).toHaveValue('A$10,000');
     await goalBox(page, 'Target').fill('50000');
     await goalBox(page, 'By').fill('Jun 2032');
-    await goalBox(page, 'Add each month').fill('500');
+    await goalBox(page, 'Add a month').fill('500');
     // The growth it needs, before it is saved: A$43,000 put in by then leaves A$7,000 to grow.
     await expect(page.getByRole('region', { name: 'What it needs' }).getByText('4.5% a year', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Save goal' }).click();
@@ -127,7 +127,7 @@ test('signed in: the goal card\'s own idea, bought in two taps, and Did it pay n
     await started(goalBox(page, 'Target'));
     await goalBox(page, 'Target').fill('50000');
     await goalBox(page, 'By').fill('Jun 2032');
-    await goalBox(page, 'Add each month').fill('500');
+    await goalBox(page, 'Add a month').fill('500');
     await page.getByRole('button', { name: 'Save goal' }).click();
     await expect(page.locator('#goal').getByText(/^Towards .*50,000$/)).toBeVisible();
     await page.goto('/');

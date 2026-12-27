@@ -24,12 +24,21 @@ describe('Set a goal', () => {
   const show = (initial = blank, saved = false) => render(<GoalSetup initial={initial} currency="AUD" today="2026-06-24" additionDay={null} saved={saved} />);
   const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 
+  it('asks in the words setup uses for the same goal, short enough for one line on a small phone', () => {
+    show();
+    expect(screen.getAllByRole('radio').map((choice) => choice.textContent)).toEqual(['An amount', 'A rate a year']);
+    for (const label of ['Target', 'By', 'Have now', 'Add a month']) expect(screen.getByLabelText(label)).toBeTruthy();
+    fireEvent.click(screen.getByRole('radio', { name: 'A rate a year' }));
+    expect(screen.getByLabelText('Growth a year')).toBeTruthy();
+    expect(screen.getByLabelText('Add a month')).toBeTruthy();
+  });
+
   it('answers as the boxes are filled, and saves the four answers', async () => {
     show();
     expect(text()).toContain('Type a target and a date to see what it needs');
     type('Target', '250,000');
     type('By', 'Jun 2034');
-    type('Add each month', '500');
+    type('Add a month', '500');
     expect(text()).toContain('10.1% a year');
     expect(text()).toContain('Growth has to add A$120,000');
     answer.mockResolvedValue({ json: async () => ({ ok: true }) });
@@ -44,7 +53,7 @@ describe('Set a goal', () => {
     expect(screen.queryByRole('link', { name: /^See it in six pictures/ })).toBeNull();
     type('Target', '250,000');
     type('By', 'Jun 2034');
-    type('Add each month', '500');
+    type('Add a month', '500');
     const row = screen.getByRole('link', { name: /^See it in six pictures/ });
     expect(row.getAttribute('href')).toBe('/goal/pictures');
     expect(row.textContent).toContain('Growth, adding, fees, spread, falls, the long run');
@@ -58,10 +67,10 @@ describe('Set a goal', () => {
   });
   it('says a rate as what it would come to', () => {
     show();
-    fireEvent.click(screen.getByRole('radio', { name: 'A growth rate' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'A rate a year' }));
     type('Growth a year', '8%');
     type('By', 'Jun 2034');
-    type('Add each month', '500');
+    type('Add a month', '500');
     expect(text()).toContain('8% a year would come to');
     expect(text()).toContain('By Jun 2034, if every year matched it');
   });

@@ -28,7 +28,7 @@ for (const width of [320, 375, 430, 1280]) {
     const year = new Date().getFullYear() + 8;
     await page.getByLabel('Target', { exact: true }).fill('250000');
     await page.getByLabel('By', { exact: true }).fill(`Jun ${year}`);
-    await page.getByLabel('Add each month').fill('500');
+    await page.getByLabel('Add a month').fill('500');
     await expect(page.getByText(/^\d+(\.\d)?% a year$/).first()).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 'the page scrolls sideways').toBeLessThanOrEqual(0);
     await shot('typed');
