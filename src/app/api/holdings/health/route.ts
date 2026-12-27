@@ -27,7 +27,7 @@ export async function POST(request: NextRequest) {
   const asked = symbols.filter((_, index) => !retired[index]);
   const saved = savedAccountsOn();
   const kept = await keptCompanies(asked).catch(() => null);
-  if (!kept) return NextResponse.json({ error: 'The accounts did not load. Try again in a minute.' }, { status: 503, headers: { 'cache-control': 'no-store' } });
+  if (!kept) return NextResponse.json({ error: 'The accounts did not load.' }, { status: 503, headers: { 'cache-control': 'no-store' } });
   if (!saved) after(() => refreshCompanies(asked).catch(() => undefined));
   return NextResponse.json({ health: Object.fromEntries(asked.map((symbol) => [symbol, holdingHealth(symbol, kept[symbol], saved)])) }, { headers: { 'cache-control': 'private, no-store' } });
 }
