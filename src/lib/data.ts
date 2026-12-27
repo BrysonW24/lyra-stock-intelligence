@@ -2,7 +2,9 @@ import { RATES_CREDIT } from '@/lib/market/aud-per-usd';
 import { WATCHLIST_ALERTS_SENT } from '@/lib/notifications/watchlist-sending';
 import { cache } from 'react';
 import { cookies } from 'next/headers';
+import { listedForEveryone } from '@/lib/added-names';
 import { demoDashboardData } from '@/lib/demo-data';
+import { keptForEveryone } from '@/lib/kept-reads';
 import { isStoredRead } from '@/lib/bar-basis';
 import { byScoreDesc, isKnown } from '@/lib/score-words';
 import type { FxRates } from '@/lib/portfolio-totals';
@@ -11,12 +13,12 @@ import { isTrendState } from '@/lib/engine-read';
 import { APPROACHING_WITHIN_PCT, DEFAULT_TARGET_SIGNAL_SCORE, watchMoveSteps } from '@/lib/watchlist-rule';
 import { buildSoloMarketDashboard } from '@/lib/local-dashboard';
 import { fetchAllRows, POSTGREST_PAGE_SIZE } from '@/lib/supabase/paging';
-import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { createSupabasePublicClient, createSupabaseServerClient } from '@/lib/supabase/server';
 import { directCallsAllowed } from '@/lib/ai/recommend/levels';
 import { RISK_READ } from '@/lib/portfolio-actions';
 import { lookupMarketQuote, type MarketQuote } from '@/lib/market/quote';
 import { tradeCurrency } from '@/lib/symbols';
-import { splitHistories, withSplits } from '@/lib/holding-splits-server';
+import { actionsInTime, splitHistories, withSplits } from '@/lib/holding-splits-server';
 import { dayMove } from '@/lib/day-move';
 import { listingDay } from '@/lib/price-as-of';
 import { laterDate, readLevel, type SplitHistory } from '@/lib/level-splits';
@@ -712,7 +714,8 @@ const STALE_SIGNAL_DAYS = 5;
  * than one page is read page by page (it stopped at 500 names, in order of symbol, with no error).
  */
 export async function loadTickersWithLatestSignal(
-  supabase: DashboardClient,
+  supabase: Pick<DashboardClient, 'from'>,
+  { only, keep = () => true }: { only?: string[]; keep?: (ticker: TickerRecord) => boolean } = {},
 ): Promise<Universe> {
   const embedded = (timeframe: string, symbols?: string[]) => fetchAllRows<TickerRecord>((from, to) => {
     const base = supabase
@@ -726,10 +729,11 @@ export async function loadTickersWithLatestSignal(
     return onePage<TickerRecord>(query, from, to);
   });
 
-  const primary = await embedded(DEFAULT_SCAN_TIMEFRAME);
-  if (!primary.complete) return loadTickersAndSignalsWithoutEmbed(supabase);
+  const wanted = (ticker: TickerRecord) => keep(ticker) && (!only || only.includes(ticker.symbol));
+  const primary = await embedded(DEFAULT_SCAN_TIMEFRAME, only);
+  if (!primary.complete) return loadTickersAndSignalsWithoutEmbed(supabase, wanted);
 
-  const tickers = primary.rows;
+  const tickers = primary.rows.filter(wanted);
   const signals = tickers.flatMap((ticker) => ticker.stock_signals ?? []);
 
   // Tickers scanned on another timeframe (none today) get the same one-probe read for theirs.
@@ -778,19 +782,21 @@ function withoutRetired(tickers: TickerRecord[], signals: SignalRecord[]): Unive
  * key). Sized from the universe so it cannot silently drop tickers the way a fixed limit did.
  */
 async function loadTickersAndSignalsWithoutEmbed(
-  supabase: DashboardClient,
+  supabase: Pick<DashboardClient, 'from'>,
+  wanted: (ticker: TickerRecord) => boolean,
 ): Promise<Universe> {
   const read = await fetchAllRows<TickerRecord>((from, to) =>
     onePage<TickerRecord>(supabase.from('stock_tickers').select(TICKER_COLUMNS).order('symbol', { ascending: true }), from, to));
   if (!read.complete) return { tickers: [], signals: [], failed: true };
-  const tickers = read.rows;
+  const tickers = read.rows.filter(wanted);
+  const listed = new Set(tickers.map((ticker) => ticker.symbol));
   const signalsResult = await supabase
     .from('stock_signals')
     .select(SIGNAL_COLUMNS)
     .order('candle_time', { ascending: false })
-    .limit(Math.max(200, tickers.length * 2));
+    .limit(Math.max(200, read.rows.length * 2));
   if (signalsResult.error) return { tickers, signals: [], failed: true };
-  return withoutRetired(tickers, (signalsResult.data ?? []) as unknown as SignalRecord[]);
+  return withoutRetired(tickers, ((signalsResult.data ?? []) as unknown as SignalRecord[]).filter((signal) => listed.has(signal.symbol)));
 }
 
 /** Keep signals within STALE_SIGNAL_DAYS of the freshest one; newest first, as the mappers expect. */
@@ -803,17 +809,118 @@ export function dropStaleSignals<T extends { candle_time: string }>(signals: T[]
     .sort((a, b) => new Date(b.candle_time).getTime() - new Date(a.candle_time).getTime());
 }
 
+/** What the scan says, the same for every reader: Lyra's own list, each name's newest stored signal, and the last run. */
+interface ScanForEveryone {
+  tickers: TickerSetting[];
+  signals: SignalRow[];
+  retired: string[];
+  latestRun: ScannerRun;
+}
+
+/**
+ * Lyra's own list and nothing a person put on file: a company added by hand is left out here, and read for its owner
+ * alone by `readAddedNames`. Throws when any part could not be read, so a part of the list is never kept as all of it.
+ */
+async function readScan(supabase: Pick<DashboardClient, 'from'>): Promise<ScanForEveryone> {
+  // Only the scanner's own runs: the nightly digest and outcome jobs log to this table too,
+  // and for a few minutes after each of them "the latest run" used to be a job that scans
+  // nothing - so the header reported 0 tickers scanned.
+  const lastRuns = async () => supabase
+    .from('stock_scanner_runs')
+    .select(RUN_COLUMNS)
+    .eq('job_name', SCANNER_JOB_NAME)
+    .order('started_at', { ascending: false })
+    // Several, not one: the newest may be a scan still running, and a run the market-hours guard skipped scanned nothing; both are passed over below.
+    .limit(10);
+  const [universe, runs] = await Promise.all([loadTickersWithLatestSignal(supabase, { keep: listedForEveryone }), lastRuns()]);
+  if (universe.failed || runs.error) throw new Error('the scan could not be read');
+  const tickers = mapTickers(universe.tickers);
+  const picked = pickLatestRun((runs.data ?? []) as unknown as RunRecord[]);
+  return {
+    tickers,
+    signals: latestSignals(universe.signals, tickers),
+    retired: universe.retired ?? [],
+    latestRun: { ...mapRun(picked.record), ...(picked.scanning ? { scanning: true } : {}) },
+  };
+}
+
+/** The scan writes every half hour. A minute's hold is not seen, and past ten the page waits for a new read. */
+const scanForEveryone = (supabase: DashboardClient): Promise<ScanForEveryone> =>
+  keptForEveryone('scan', () => {
+    const open = createSupabasePublicClient();
+    if (!open) throw new Error('no database');
+    return readScan(open);
+  }, { fresh: 60, most: 600, instead: () => readScan(supabase) });
+
+/** Prices are read again after this long, as each name's own price was before. */
+const PRICES_FRESH_SECONDS = 600;
+/** An older copy still opens the page at once, dated by its own read, while new prices are read behind it. */
+const PRICES_MOST_SECONDS = 86_400;
+/** How much newer the price on a stock's own page must be before it goes in place of the one every list shows. */
+const OWN_PRICE_NEWER_MS = 15 * 60_000;
+const readTime = (row: SignalRow): number => Date.parse(row.lastUpdated) || 0;
+
+/** The scan's rows with their prices and scores read now, for the names Lyra lists for everyone. */
+async function withPrices(signals: SignalRow[], history?: DashboardPriceHistory): Promise<SignalRow[]> {
+  if (signals.length === 0) return signals;
+  // The stock whose page this is: its year of prices goes to that page, so it is read here too.
+  const asked = history ? signals.find((row) => row.symbol === history.symbol.toUpperCase()) : undefined;
+  let alone = false;
+  const [kept, own] = await Promise.all([
+    keptForEveryone('prices', () => applyLiveSignals(signals, 'db'), {
+      fresh: PRICES_FRESH_SECONDS,
+      most: PRICES_MOST_SECONDS,
+      // A price source that is down must not take the place of the last good prices.
+      worthKeeping: (rows) => rows.filter((row) => row.scoredOn === 'daily').length >= rows.length * 0.75,
+      instead: async () => {
+        alone = true;
+        return applyLiveSignals(signals, 'db');
+      },
+    }),
+    asked ? applyLiveSignals([asked], 'db', history).then(([row]) => row) : undefined,
+  ]);
+  const priced = new Map(kept.map((row) => [row.symbol, row]));
+  if (own?.scoredOn === 'daily') {
+    const listed = priced.get(own.symbol);
+    // One price on every screen: the list's, unless it is well behind this one.
+    if (!listed || listed.scoredOn !== 'daily' || readTime(own) - readTime(listed) > OWN_PRICE_NEWER_MS) priced.set(own.symbol, own);
+  }
+  if (alone) return signals.map((row) => priced.get(row.symbol) ?? row);
+  // A name scanned since the copy was made has no price in it yet.
+  const missing = signals.filter((row) => !priced.has(row.symbol));
+  for (const row of missing.length ? await applyLiveSignals(missing, 'db') : []) priced.set(row.symbol, row);
+  return signals.map((row) => {
+    const found = priced.get(row.symbol);
+    // A name whose price could not be read keeps the newest stored scan, never the copy's older one.
+    if (found?.scoredOn !== 'daily') return row;
+    return Number.isFinite(row.priceChange1h) ? { ...found, priceChange1h: row.priceChange1h } : found;
+  });
+}
+
+/**
+ * The companies this reader added by hand, or opened by its address, read with their own sign-in and never kept: Lyra's
+ * list for everyone leaves them out. Null when the read failed.
+ */
+async function readAddedNames(supabase: DashboardClient, symbols: string[]): Promise<Pick<ScanForEveryone, 'tickers' | 'signals' | 'retired'> | null> {
+  if (symbols.length === 0) return { tickers: [], signals: [], retired: [] };
+  const universe = await loadTickersWithLatestSignal(supabase, { only: symbols });
+  if (universe.failed) return null;
+  const tickers = mapTickers(universe.tickers);
+  const signals = latestSignals(universe.signals, tickers);
+  return { tickers, signals: signals.length ? await applyLiveSignals(signals, 'db') : [], retired: universe.retired ?? [] };
+}
+
 /** The most names one render will quote; a book larger than this shows '-' for the rest. */
 const MAX_LIVE_QUOTES = 30;
 
 /** Live quotes for the user's names the scanner does not cover. A missed quote is just absent. */
 async function quoteUnscanned(
   symbols: string[],
-  signalsBySymbol: Map<string, SignalRow>,
-  retired: Set<string>,
+  scored: { has(symbol: string): boolean },
+  retired: ReadonlySet<string>,
 ): Promise<Map<string, MarketQuote>> {
   const wanted = [...new Set(symbols)]
-    .filter((symbol) => !signalsBySymbol.has(symbol) && !retired.has(symbol))
+    .filter((symbol) => !scored.has(symbol) && !retired.has(symbol))
     .slice(0, MAX_LIVE_QUOTES);
   const quotes = await Promise.all(wanted.map((symbol) => lookupMarketQuote(symbol).catch(() => null)));
   return new Map(wanted.flatMap((symbol, i) => (quotes[i]?.valid ? [[symbol, quotes[i]] as const] : [])));
@@ -900,59 +1007,28 @@ async function loadDashboardData(history?: DashboardPriceHistory): Promise<Dashb
   }
 
   try {
+    // The market's half is the same for everyone and waits for nobody's sign-in.
+    const scanRead = scanForEveryone(supabase);
+    const pricesRead = scanRead.then((scan) => withPrices(scan.signals, history));
+    // Said below as "data unavailable" when they fail; until then nobody is listening.
+    scanRead.catch(() => undefined);
+    pricesRead.catch(() => undefined);
+
     const { data: userData, error: userError } = await supabase.auth.getUser();
     // "No session" is a normal signed-out read. A check with no answer (no connection, too many requests) is not:
     // going on without a user would read no holdings and call that an empty book.
     if (!userData.user && !nobodySignedIn(userError)) return unavailableDashboard();
     const userId = userData.user?.id ?? null;
 
+    // What every surface needs to draw the same book total: the day's rate and the account's own currency and cash.
+    const moneyRead = Promise.all([bookFxRates(), getUserConstraints().catch(() => null)]);
+    const lookingRead = isLookingAround(userId, userError);
+    moneyRead.catch(() => undefined);
+    lookingRead.catch(() => undefined);
+
     // Named columns, not `*`: these run on every page that draws the shell, and every byte they
     // return is Supabase egress - the quota that has already taken this project down once.
     const alertsQuery = supabase.from('stock_alerts').select(ALERT_COLUMNS);
-    const [universe, runsResult, alertsResult] = await Promise.all([
-      loadTickersWithLatestSignal(supabase),
-      // Only the scanner's own runs: the nightly digest and outcome jobs log to this table too,
-      // and for a few minutes after each of them "the latest run" used to be a job that scans
-      // nothing - so the header reported 0 tickers scanned.
-      supabase
-        .from('stock_scanner_runs')
-        .select(RUN_COLUMNS)
-        .eq('job_name', SCANNER_JOB_NAME)
-        .order('started_at', { ascending: false })
-        // Several, not one: the newest may be a scan still running, and a run the market-hours guard skipped scanned nothing; both are passed over below.
-        .limit(10),
-      // The explicit owner filter changes nothing a signed-in user can see (RLS is owner-only) -
-      // it lets the read use the (user_id, created_at) index instead of sorting the whole table.
-      (userId ? alertsQuery.eq('user_id', userId) : alertsQuery).order('created_at', { ascending: false }).limit(20),
-    ]);
-
-    if (universe.failed || runsResult.error || alertsResult.error) {
-      return unavailableDashboard();
-    }
-
-    const retired = new Set(universe.retired ?? []);
-    const tickers = mapTickers(universe.tickers);
-    const signals = latestSignals(universe.signals, tickers);
-    const pickedRun = pickLatestRun((runsResult.data ?? []) as unknown as RunRecord[]);
-    const latestRun = { ...mapRun(pickedRun.record), ...(pickedRun.scanning ? { scanning: true } : {}) };
-    const alerts = mapAlerts((alertsResult.data ?? []) as unknown as AlertRecord[]);
-
-    // Recompute the signal brain from live prices ONCE, up front, and thread the SAME array into
-    // everything downstream (the signal table, the changes board, and the portfolio/watchlist
-    // overlays). Deriving any of them from the raw DB signals instead would let boards disagree
-    // with the table on the same symbol's score/delta.
-    // Never substitute the demo base on the live path: an empty stock_signals table
-    // (fresh deploy, pre-first-scan, retention wipe) used to render fully-authored demo
-    // rows under the green LIVE badge and feed the wire "live" change rows derived from
-    // them (2026-08-14 audit). Empty is the truth; surfaces carry the empty state.
-    const liveSignals = await applyLiveSignals(signals, 'db', history);
-    const signalsBySymbol = new Map(liveSignals.map((signal) => [signal.symbol, signal]));
-
-    // Live path: signal changes are derived from live signals or honestly EMPTY. The old
-    // demo-substitution here put fabricated "NVDA score dropped" rows into the Live Wire
-    // of real deployments with no sample tag (2026-08-11 audit) - empty is the truth.
-    const signalChanges = liveSignals.length > 0 ? deriveSignalChanges(liveSignals) : [];
-
     // RLS already scopes private rows to the signed-in user; the explicit user_id
     // filter is belt-and-braces and also correct if RLS is ever disabled.
     const portfolioOverlayQuery = supabase
@@ -965,7 +1041,11 @@ async function loadDashboardData(history?: DashboardPriceHistory): Promise<Dashb
       .select('*')
       .order('candle_time', { ascending: false })
       .limit(200);
-    const [positionsResult, portfolioOverlayResult, watchlistItemsResult, watchlistOverlayResult] = await Promise.all([
+    const [scan, alertsResult, positionsResult, portfolioOverlayResult, watchlistItemsResult, watchlistOverlayResult] = await Promise.all([
+      scanRead,
+      // The explicit owner filter changes nothing a signed-in user can see (RLS is owner-only) -
+      // it lets the read use the (user_id, created_at) index instead of sorting the whole table.
+      (userId ? alertsQuery.eq('user_id', userId) : alertsQuery).order('created_at', { ascending: false }).limit(20),
       userId
         ? supabase.from('portfolio_positions').select('*').eq('is_active', true).eq('user_id', userId)
         : supabase.from('portfolio_positions').select('*').eq('is_active', true),
@@ -981,37 +1061,65 @@ async function loadDashboardData(history?: DashboardPriceHistory): Promise<Dashb
 
     // A book that could not be read is not an empty book. Nor is a scan of it that could not be read "no score" or
     // "not triggered": a name added by hand has its score, and every watched name its state, only there.
-    if (positionsResult.error || watchlistItemsResult.error || portfolioOverlayResult.error || watchlistOverlayResult.error) return unavailableDashboard();
+    if (alertsResult.error || positionsResult.error || watchlistItemsResult.error || portfolioOverlayResult.error || watchlistOverlayResult.error) return unavailableDashboard();
 
-    const quotes = await quoteUnscanned(
-      [
-        ...((positionsResult.data ?? []) as PortfolioPositionRecord[]).map((row) => row.symbol),
-        ...((watchlistItemsResult.data ?? []) as WatchlistItemRecord[]).map((row) => row.symbol),
-      ],
-      signalsBySymbol,
-      retired,
-    );
+    const alerts = mapAlerts((alertsResult.data ?? []) as unknown as AlertRecord[]);
+    const positions = (positionsResult.data ?? []) as PortfolioPositionRecord[];
+    const watched = (watchlistItemsResult.data ?? []) as WatchlistItemRecord[];
+    const onFile = new Set([...scan.tickers.map((ticker) => ticker.symbol), ...scan.retired]);
+    const mine = [...new Set([...positions, ...watched].map((row) => row.symbol))];
+    const added = await readAddedNames(supabase, [...new Set([...mine, ...(history ? [history.symbol.toUpperCase()] : [])])].filter((symbol) => !onFile.has(symbol)));
+    if (!added) return unavailableDashboard();
+
+    const retired = new Set([...scan.retired, ...added.retired]);
+    const tickers = added.tickers.length ? [...scan.tickers, ...added.tickers].sort((a, b) => (a.symbol < b.symbol ? -1 : 1)) : scan.tickers;
+    const scored = new Set([...scan.signals, ...added.signals].map((signal) => signal.symbol));
+    const held = positions.map((row) => row.symbol).filter((symbol) => !retired.has(symbol));
+    // The prices of names the scan does not cover, the splits behind the holdings and the splits behind the watch levels
+    // wait for nothing of each other's.
+    const splitsRead = held.length ? actionsInTime(held) : undefined;
+    const [market, quotes, histories, [fx, constraints], looking] = await Promise.all([
+      // Recompute the signal brain from live prices ONCE, up front, and thread the SAME array into
+      // everything downstream (the signal table, the changes board, and the portfolio/watchlist
+      // overlays). Deriving any of them from the raw DB signals instead would let boards disagree
+      // with the table on the same symbol's score/delta.
+      // Never substitute the demo base on the live path: an empty stock_signals table
+      // (fresh deploy, pre-first-scan, retention wipe) used to render fully-authored demo
+      // rows under the green LIVE badge and feed the wire "live" change rows derived from
+      // them (2026-08-14 audit). Empty is the truth; surfaces carry the empty state.
+      pricesRead,
+      quoteUnscanned(mine, scored, retired),
+      // A price saved with the name is only used to draw its moves, so it asks for nothing until those are sent.
+      splitHistories(watched.filter((row) => (row.target_price || (WATCHLIST_ALERTS_SENT && row.reference_price)) && !retired.has(row.symbol)).map((row) => row.symbol)),
+      moneyRead,
+      lookingRead,
+    ]);
+    const liveSignals = added.signals.length ? [...market, ...added.signals].sort(byScoreDesc) : market;
+    const signalsBySymbol = new Map(liveSignals.map((signal) => [signal.symbol, signal]));
+
+    // Live path: signal changes are derived from live signals or honestly EMPTY. The old
+    // demo-substitution here put fabricated "NVDA score dropped" rows into the Live Wire
+    // of real deployments with no sample tag (2026-08-11 audit) - empty is the truth.
+    const signalChanges = liveSignals.length > 0 ? deriveSignalChanges(liveSignals) : [];
 
     // Both start from the user's own rows or nothing: the demo book belongs to the demo tour,
     // and an anonymous visitor's honest book is empty (2026-08-14 audit).
     const portfolio = (
       await withSplits(
         mapPortfolio(
-          (positionsResult.data ?? []) as PortfolioPositionRecord[],
+          positions,
           ((portfolioOverlayResult.data ?? []) as PortfolioOverlayRecord[]).filter((row) => !retired.has(row.symbol)),
           signalsBySymbol,
           quotes,
           directCallsAllowed({ email: userData.user?.email, solo: false }),
         ),
         retired,
+        Date.now(),
+        splitsRead,
       )
     ).map((holding) => (retired.has(holding.symbol) ? { ...holding, retired: true, suggestedAction: 'No longer covered' } : holding));
-    // A price saved with the name is only used to draw its moves, so it asks for nothing until those are sent.
-    const histories = await splitHistories(
-      ((watchlistItemsResult.data ?? []) as WatchlistItemRecord[]).filter((row) => (row.target_price || (WATCHLIST_ALERTS_SENT && row.reference_price)) && !retired.has(row.symbol)).map((row) => row.symbol),
-    );
     const watchlist = mapWatchlist(
-      (watchlistItemsResult.data ?? []) as WatchlistItemRecord[],
+      watched,
       // A leftover overlay row would put the dead symbol's price back on the watch row.
       ((watchlistOverlayResult.data ?? []) as WatchlistOverlayRecord[]).filter((row) => !retired.has(row.symbol)),
       tickers,
@@ -1020,18 +1128,16 @@ async function loadDashboardData(history?: DashboardPriceHistory): Promise<Dashb
       histories,
     );
 
-    // What every surface needs to draw the same book total: the day's rate and the account's own currency and cash.
-    const [fx, constraints] = await Promise.all([bookFxRates(), getUserConstraints().catch(() => null)]);
     return {
       generatedFrom: 'supabase',
       mode: 'supabase',
-      ...((await isLookingAround(userId, userError)) ? { lookAround: true as const } : {}),
+      ...(looking ? { lookAround: true as const } : {}),
       fx,
       // Null is "none saved". One that could not be read is left out, as it is for someone signed out.
       baseCurrency: constraints && !constraints.unread ? (constraints.baseCurrency ?? null) : undefined,
       cashAvailable: typeof constraints?.cashAvailable === 'number' ? constraints.cashAvailable : undefined,
       maxPositionPct: constraints?.maxPositionSizePct ?? undefined,
-      latestRun,
+      latestRun: scan.latestRun,
       signals: liveSignals,
       alerts,
       tickers,
@@ -1051,6 +1157,26 @@ async function loadDashboardData(history?: DashboardPriceHistory): Promise<Dashb
 export const getDashboardData = cache(loadDashboardData);
 
 /**
+ * The prices, and the splits, behind the sample portfolio and watchlist. The sample is the same companies for every
+ * visitor and nobody's own, so it is kept for everyone. A quote carries its own time.
+ */
+const samplePrices = cache(async (data: DashboardData) => {
+  const retired = new Set(data.retiredSymbols ?? []);
+  const scored = new Set(data.signals.map((signal) => signal.symbol));
+  const lots = [...new Set(SAMPLE_LOTS.map((lot) => lot.symbol))].filter((symbol) => !retired.has(symbol));
+  const quoted = [...new Set([...SAMPLE_LOTS.map((lot) => lot.symbol), ...SAMPLE_WATCH])].filter((symbol) => !scored.has(symbol) && !retired.has(symbol));
+  const read = await keptForEveryone(`sample:${[...lots, '', ...quoted].join()}`, async () => {
+    const [quotes, actions] = await Promise.all([quoteUnscanned(quoted, new Set(), new Set()), actionsInTime(lots)]);
+    return { quotes: [...quotes], actions };
+  }, {
+    fresh: PRICES_FRESH_SECONDS,
+    most: PRICES_MOST_SECONDS,
+    worthKeeping: ({ quotes, actions }) => quotes.length === quoted.length && lots.every((symbol) => actions[symbol]),
+  });
+  return { retired, quotes: new Map(read.quotes), actions: read.actions };
+});
+
+/**
  * The sample portfolio for a visitor on Look around, and null for everyone else. It is read as an account's rows are:
  * the scan's price or a quote, the share splits, the weights. It is never put in `data.portfolio`: Ask, Updates,
  * Calendar and Charts read that as what the reader holds, and nobody holds this. A page that draws it says it is a sample.
@@ -1059,7 +1185,7 @@ export const getSampleBook = cache(async (): Promise<PortfolioHolding[] | null> 
   const data = await getDashboardData();
   if (!data.lookAround) return null;
   const signalsBySymbol = new Map(data.signals.map((signal) => [signal.symbol, signal]));
-  const retired = new Set(data.retiredSymbols ?? []);
+  const { retired, quotes, actions } = await samplePrices(data);
   const lots = SAMPLE_LOTS.map((lot): PortfolioPositionRecord => ({
     id: `sample-${lot.symbol}`,
     symbol: lot.symbol,
@@ -1070,8 +1196,7 @@ export const getSampleBook = cache(async (): Promise<PortfolioHolding[] | null> 
     notes: null,
     is_active: true,
   }));
-  const quotes = await quoteUnscanned(lots.map((lot) => lot.symbol), signalsBySymbol, retired);
-  const rows = await withSplits(mapPortfolio(lots, [], signalsBySymbol, quotes), retired);
+  const rows = await withSplits(mapPortfolio(lots, [], signalsBySymbol, quotes), retired, Date.now(), Promise.resolve(actions));
   // No row id: there is no stored row for a page to change or remove.
   // Nobody bought these, so a split's note never says "you" or "your shares".
   return rows.map((holding) => ({ ...holding, id: null, ...(holding.splitNote ? { splitNote: `${holding.symbol} has split since it was bought.` } : {}) }));
@@ -1085,9 +1210,8 @@ export const getSampleWatchlist = cache(async (): Promise<WatchlistRow[] | null>
   const data = await getDashboardData();
   if (!data.lookAround) return null;
   const signalsBySymbol = new Map(data.signals.map((signal) => [signal.symbol, signal]));
-  const retired = new Set(data.retiredSymbols ?? []);
+  const { retired, quotes } = await samplePrices(data);
   // With no row id, a page has nothing to edit or remove.
   const items = SAMPLE_WATCH.filter((symbol) => !retired.has(symbol)).map((symbol): WatchlistItemRecord => ({ id: '', symbol, target_price: null, target_signal_score: null, notes: null, is_active: true }));
-  const quotes = await quoteUnscanned(items.map((item) => item.symbol), signalsBySymbol, retired);
   return mapWatchlist(items, [], data.tickers, signalsBySymbol, quotes, new Map());
 });

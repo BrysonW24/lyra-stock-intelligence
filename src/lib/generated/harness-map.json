@@ -452,6 +452,8 @@
         "src/lib/supabase/",
         "src/lib/merge-lots.ts",
         "src/lib/cache.ts",
+        "src/lib/kept-reads.ts",
+        "src/lib/added-names.ts",
         "src/lib/server-hold.ts",
         "src/lib/done-within.ts",
         "src/lib/today-here.ts",

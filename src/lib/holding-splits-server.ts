@@ -11,28 +11,36 @@ const BUDGET_MS = 3_000;
 /** A saved scan price this close to a split may still be an old-share price. */
 const RECENT_MS = 7 * 86_400_000;
 
-/** A retired symbol may now be another company: its splits and price are never asked for. */
+type Actions = Awaited<ReturnType<typeof readHoldingActions>>;
+
+/** The split history of some names, or none of it once the wait above is over. A page can ask before it has the prices. */
+export async function actionsInTime(symbols: string[], nowMs: number = Date.now()): Promise<Actions> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([
+    readHoldingActions(symbols, nowMs).catch((): Actions => ({})),
+    new Promise<Actions>((resolve) => {
+      timer = setTimeout(() => resolve({}), BUDGET_MS);
+    }),
+  ]).finally(() => clearTimeout(timer));
+}
+
+/** A retired symbol may now be another company: its splits and price are never asked for. `asked`: the history, when it is already on its way. */
 export async function withSplits(
   portfolio: PortfolioHolding[],
   retired: ReadonlySet<string>,
   nowMs: number = Date.now(),
+  asked?: Promise<Actions>,
 ): Promise<PortfolioHolding[]> {
   const symbols = portfolio.map((holding) => holding.symbol).filter((symbol) => !retired.has(symbol));
   if (!symbols.length) return portfolio;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const actions = await Promise.race([
-    readHoldingActions(symbols, nowMs).catch(() => ({})),
-    new Promise<Record<string, never>>((resolve) => {
-      timer = setTimeout(() => resolve({}), BUDGET_MS);
-    }),
-  ]).finally(() => clearTimeout(timer));
+  const actions = await (asked ?? actionsInTime(symbols, nowMs));
   // A split takes effect on its EXCHANGE's session day (New York, Sydney for .AX), never the reader's day.
   const nowStamp = new Date(nowMs).toISOString();
 
   let changed = false;
   const rows = await Promise.all(
     portfolio.map(async (holding): Promise<PortfolioHolding> => {
-      const known = knownSplits((actions as Awaited<ReturnType<typeof readHoldingActions>>)[holding.symbol]);
+      const known = knownSplits(actions[holding.symbol]);
       // History that never came is not "no split": the figure is marked, not trusted.
       if (!known && !retired.has(holding.symbol)) {
         changed = true;

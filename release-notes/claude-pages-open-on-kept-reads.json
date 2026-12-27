@@ -1,0 +1,8 @@
+{
+  "title": "Pages open sooner",
+  "highlights": [
+    "Prices, scores, news and the calendar are now kept ready between visits, so Home, Updates and Portfolio no longer read them all again each time you open them.",
+    "Every price still says when it was read. An older one is shown first, and new prices are read behind the page."
+  ],
+  "bump": "patch"
+}

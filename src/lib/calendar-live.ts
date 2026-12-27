@@ -15,8 +15,9 @@ import { isSoloHost, readCalendarFromMain } from '@/lib/calendar-public';
 import { env } from '@/lib/env';
 import { hasListingDay, storedIpoStatus } from '@/lib/ipos';
 import { isDemoIpoRow } from '@/lib/ipos-demo-rows';
+import { keptForEveryone } from '@/lib/kept-reads';
 import { fetchAllRows } from '@/lib/supabase/paging';
-import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { createSupabasePublicClient, createSupabaseServerClient } from '@/lib/supabase/server';
 import { CALENDAR_AHEAD_DAYS, getDemoCalendarEvents, type CalendarEvent, type EventImportance, type EventType } from '@/lib/calendar';
 
 export interface CalendarDataset {
@@ -130,6 +131,9 @@ function mapIpoEventRow(row: IpoEventRow): CalendarEvent | null {
   };
 }
 
+/** With Supabase configured the sample never stands in: empty is empty, a failure says so. */
+const UNREAD: CalendarDataset = { events: [], source: 'live', updatedAt: null, unavailable: true };
+
 /**
  * All calendar events for the board: live tables when configured + populated,
  * re-anchored sample set otherwise. The window is BOUNDED [yesterday, +35d] and every row
@@ -140,7 +144,18 @@ function mapIpoEventRow(row: IpoEventRow): CalendarEvent | null {
  */
 export async function getCalendarEventsLive(now: Date = new Date()): Promise<CalendarDataset> {
   const supabase = await createSupabaseServerClient();
-  if (supabase) return readCalendarRows(supabase, now);
+  // Public dates, the same for every reader. The day is in the name, so a new day never opens on yesterday's window.
+  if (supabase) {
+    return keptForEveryone(`calendar:${now.toISOString().slice(0, 10)}`, async () => {
+      const open = createSupabasePublicClient();
+      return open ? readCalendarRows(open, now) : UNREAD;
+    }, {
+      fresh: 600,
+      most: 3_600,
+      worthKeeping: (read) => !read.unavailable,
+      instead: () => readCalendarRows(supabase, now),
+    });
+  }
   // No database: the public Solo site reads main's public rows; a local copy keeps the demo tour's sample.
   if (await onSoloHost()) return readCalendarFromMain(fetch, now);
   return { events: getDemoCalendarEvents(now), source: 'sample', updatedAt: null };
@@ -171,9 +186,6 @@ async function onSoloHost(): Promise<boolean> {
 }
 
 export async function readCalendarRows(supabase: Pick<SupabaseClient, 'from'>, now: Date): Promise<CalendarDataset> {
-  // With Supabase configured the sample never stands in: empty is empty, a failure says so.
-  const unavailable: CalendarDataset = { events: [], source: 'live', updatedAt: null, unavailable: true };
-
   try {
     const from = new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
     const to = new Date(now.getTime() + CALENDAR_AHEAD_DAYS * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
@@ -189,7 +201,7 @@ export async function readCalendarRows(supabase: Pick<SupabaseClient, 'from'>, n
       supabase.from('ipos').select('symbol, company_name, ipo_date, status, provider_status, valuation_usd_m, category, source_name, source_url, read_at').gte('ipo_date', from).lte('ipo_date', to).limit(200),
     ]);
     // Part of the dates would read as all of them, so a page that failed leaves the calendar unread.
-    if (!company.complete || !market.complete) return unavailable;
+    if (!company.complete || !market.complete) return UNREAD;
 
     const mapped = [...company.rows, ...market.rows].map(mapEventRow).filter((e): e is CalendarEvent => e !== null);
     // IPO read failure only loses the IPO class, never the whole live board.
@@ -210,6 +222,6 @@ export async function readCalendarRows(supabase: Pick<SupabaseClient, 'from'>, n
       updatedAt,
     };
   } catch {
-    return unavailable;
+    return UNREAD;
   }
 }

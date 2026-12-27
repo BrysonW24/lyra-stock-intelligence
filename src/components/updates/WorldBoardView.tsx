@@ -1,6 +1,6 @@
 import { LocalTime } from '@/components/LocalTime';
 import { behindItsRegion, dayChangeSince, type InstrumentMove, type RegionMoves, type WorldSnapshot } from '@/lib/world/compute';
-import { getWorldSnapshot } from '@/lib/world/fetch';
+import { worldSnapshotForPage } from '@/lib/world/for-page';
 import { getMarketContextLive } from '@/lib/market-context-live';
 import type { MarketContextSnapshot } from '@/lib/market-context';
 import { dayPeriod, formatChange, formatLevel, PULSE_WORDS, regionParts, regionStatus, sessionLabel } from '@/lib/world/text';
@@ -285,7 +285,7 @@ function withinDeadline<T>(read: Promise<T | null>, ms: number): Promise<T | nul
  * (BOARD_DEADLINE_MS in src/lib/world/fetch.ts), and a board that cannot be read is no board.
  */
 export async function WorldBoardLoader({
-  load = () => getWorldSnapshot(),
+  load = worldSnapshotForPage,
   loadMood = liveMood,
   loadShares = () => readMarketMood(),
   moodWaitMs = MOOD_WAIT_MS,

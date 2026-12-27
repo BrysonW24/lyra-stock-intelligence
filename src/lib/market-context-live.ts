@@ -8,7 +8,9 @@
  * contract as calendar-live.ts - the demo snapshot only when there is no database; an empty
  * table or any error is 'unavailable' with no figures. Never a throw to the page.
  */
-import { createSupabaseServerClient } from '@/lib/supabase/server';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { keptForEveryone } from '@/lib/kept-reads';
+import { createSupabasePublicClient, createSupabaseServerClient } from '@/lib/supabase/server';
 import { fxFromAudUsd, type FxRates } from '@/lib/portfolio-totals';
 import {
   demoMarketContext,
@@ -101,16 +103,9 @@ export async function getMarketContextLive(): Promise<MarketContextSnapshot> {
   if (!supabase) return { ...demoMarketContext, source: 'sample' };
 
   try {
-    const { data, error } = await supabase
-      .from('market_context_snapshots')
-      .select('captured_at, regime, payload')
-      .order('captured_at', { ascending: false })
-      .limit(1)
-      .maybeSingle();
-    if (error || !data) return unavailableSnapshot();
-    const row = data as SnapshotRow;
-    const payload = row.payload;
-    if (!payload || typeof payload !== 'object') return unavailableSnapshot();
+    const row = await keptMarketRow(supabase);
+    const payload = row?.payload;
+    if (!row || !payload) return unavailableSnapshot();
 
     const regime = REGIMES.has(String(row.regime)) ? (row.regime as MarketRegime) : 'neutral';
     return {
@@ -149,10 +144,11 @@ export async function getMarketContextLive(): Promise<MarketContextSnapshot> {
 
 /**
  * How long the Command page waits for the economy figures before drawing the strip without
- * them. A cold ABS read is ~24 parallel requests; cached it is instant. A hung statistics API
- * must never hold up the dense desk, so past this budget the strip keeps its badged seed rows.
+ * them. A cold ABS read is ~24 parallel requests; kept ready it is instant, and a read this page
+ * stops waiting for still finishes and is kept for the next one. A hung statistics API must never
+ * hold up the dense desk, so past this budget the strip keeps its badged seed rows.
  */
-const ECONOMY_OVERLAY_BUDGET_MS = 4000;
+const ECONOMY_OVERLAY_BUDGET_MS = 1_500;
 
 /** Signed and fixed, with the sign judged on the ROUNDED value - 0.001 is "0.00", not "+0.00". */
 const signedFixed = (v: number, dp: number) => {
@@ -289,23 +285,39 @@ async function withinBudget<T>(work: Promise<T>, ms: number): Promise<T | null> 
   }
 }
 
+async function newestMarketRow(supabase: Pick<SupabaseClient, 'from'>): Promise<SnapshotRow | null> {
+  const { data, error } = await supabase
+    .from('market_context_snapshots')
+    .select('captured_at, regime, payload')
+    .order('captured_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error || !data) return null;
+  const row = data as SnapshotRow;
+  return row.payload && typeof row.payload === 'object' ? row : null;
+}
+
+/** The hourly market snapshot, the same for every reader. The strip, the macro rows and the day's rate all read this one row. */
+const keptMarketRow = (supabase: Pick<SupabaseClient, 'from'>): Promise<SnapshotRow | null> =>
+  keptForEveryone('market', async () => {
+    const open = createSupabasePublicClient();
+    return open ? newestMarketRow(open) : null;
+  }, { fresh: 300, most: 1_800, worthKeeping: (row) => row !== null, instead: () => newestMarketRow(supabase) });
+
 async function readMarketSnapshotRow(): Promise<SnapshotRow | null> {
   const supabase = await createSupabaseServerClient();
   if (!supabase) return null;
-  try {
-    const { data, error } = await supabase
-      .from('market_context_snapshots')
-      .select('captured_at, payload')
-      .order('captured_at', { ascending: false })
-      .limit(1)
-      .maybeSingle();
-    if (error || !data) return null;
-    const row = data as SnapshotRow;
-    return row.payload && typeof row.payload === 'object' ? row : null;
-  } catch {
-    return null;
-  }
+  return keptMarketRow(supabase).catch(() => null);
 }
+
+/** The official monthly and quarterly figures behind the strip, the same for every reader. Each says which month or quarter it is. */
+const keptEconomy = () =>
+  keptForEveryone('economy-strip', () => getEconomySnapshot(), {
+    fresh: 3_600,
+    most: 86_400,
+    // One with many figures missing is given to this page, and the next page asks again.
+    worthKeeping: ({ indicators }) => indicators.filter(liveValue).length >= indicators.length * 0.75,
+  });
 
 /**
  * The day's exchange rate for the book's total (board row 297): AUD/USD from the latest hourly market
@@ -339,7 +351,7 @@ export async function getMacroContextLive(
   const base = await getMacroContext(countryCode);
   const [row, economy] = await Promise.all([
     readMarketSnapshotRow(),
-    withinBudget(getEconomySnapshot(), options.economyBudgetMs ?? ECONOMY_OVERLAY_BUDGET_MS),
+    withinBudget(keptEconomy(), options.economyBudgetMs ?? ECONOMY_OVERLAY_BUDGET_MS),
   ]);
   const payload = row?.payload ?? null;
   const fromEconomy = economy ? macroRowsFromEconomy(economy.indicators) : { rows: {} };
