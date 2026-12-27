@@ -134,13 +134,37 @@ describe('when it cannot', () => {
     await waitFor(() => expect(document.activeElement?.contains(notice)).toBe(true));
     expect(rows(next).map(([name]) => name)).toEqual(['CybersecurityUp to 3 items', 'AIUp to 2 items', 'ChipsUp to 1 item']);
     expect(chip('AI').getAttribute('aria-pressed')).toBe('false');
+    expect(next.querySelector('[data-order-words]')?.textContent).toBe('Your last saved choice');
 
     works = true;
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByText('Saved to your account.')).toBeTruthy();
     expect(screen.queryByRole('alert')).toBeNull();
     expect(rows(next).map(([name]) => name)).toEqual(['CybersecurityUp to 3 items', 'ChipsUp to 2 items']);
+    expect(next.querySelector('[data-order-words]')?.textContent).toBe('In this order');
     expect(sent).toHaveLength(2);
+  });
+
+  it('claims no saved choice when the first save of all fails', async () => {
+    account(() => Response.json({ ok: true, stored: false, profile: { version: 1 } }), () => Response.json({ ok: false }, { status: 500 }));
+    render(<ReadTuner />);
+    const next = await card();
+    fireEvent.click(chip('Chips'));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await screen.findByRole('alert');
+    expect(next.querySelector('[data-order-words]')?.textContent).toBe('The four tech themes, until your choice saves');
+  });
+
+  it('asks for a sign-in, not another try, when the sign-in ended before Save', async () => {
+    account(theirs, () => Response.json({ ok: false }, { status: 401 }));
+    render(<ReadTuner />);
+    await card();
+    fireEvent.click(chip('AI'));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    const signIn = await screen.findByRole('link', { name: 'Sign in' });
+    await waitFor(() => expect(document.activeElement?.contains(signIn)).toBe(true));
+    expect(screen.queryByText('Your read did not save')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
   });
 
   it('shows no choice when the saved one could not be read, and offers one way to read it again', async () => {

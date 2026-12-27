@@ -256,7 +256,7 @@ export function AccountHub({ yourFeedback = false, viewMode, goal }: { /** Feedb
           <ListCard label="More">
             <PlainRow name="Messages" second="What Lyra sent you" href="/account/messages" icon={Mail} chevron />
             <PlainRow name="What Lyra knows" href="/account/knows" icon={Eye} chevron />
-            <PlainRow name="Your read" second="What it is built around" href="/account/read" icon={Newspaper} chevron />
+            <PlainRow name="Your read" second="Not in use yet" href="/account/read" icon={Newspaper} chevron />
             <PlainRow name="Data and privacy" href="/account/data" icon={ShieldCheck} chevron />
             <PlainRow name="Changes Lyra made" href="/account/changes" icon={History} chevron />
             {yourFeedback ? <PlainRow name="Your feedback" href="/feedback" icon={GitHubMark} chevron /> : null}

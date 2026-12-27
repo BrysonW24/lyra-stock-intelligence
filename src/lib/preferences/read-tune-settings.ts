@@ -12,7 +12,7 @@ export type TuneLoad =
   | { status: 'unavailable' }
   | { status: 'ready'; tune: ReadTune; home: TuneHome; /** An account site with no one signed in: nothing can be kept. */ signedOut: boolean };
 
-export type TuneSave = { ok: true; tune: ReadTune; home: TuneHome } | { ok: false };
+export type TuneSave = { ok: true; tune: ReadTune; home: TuneHome } | { ok: false; /** The sign-in ended, so another try cannot work. */ signedOut?: true };
 
 type Fetch = typeof fetch;
 interface Reply {
@@ -47,5 +47,6 @@ export async function saveReadTune(tune: ReadTune, accounts: boolean, fetcher: F
   if (!accounts) return keepHere();
   const { status, body } = await call(fetcher, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ readTune: clean }) });
   if (body?.unavailable) return keepHere();
+  if (status === 401) return { ok: false, signedOut: true };
   return status === 200 && body?.ok ? { ok: true, tune: readTuneOf(body.profile), home: 'account' } : { ok: false };
 }

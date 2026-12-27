@@ -39,7 +39,9 @@ const STACK = 'grid grid-cols-[minmax(0,1fr)] gap-[12px]';
 const BAR = 'block rounded-control bg-well';
 
 /** What the list under "Your next read" is, in a few words. */
-function orderWords(tune: ReadTune, unsaved: boolean): string {
+function orderWords(tune: ReadTune, unsaved: boolean, failed: boolean): string {
+  // The buttons still show what did not save, so the list says which choice it is.
+  if (failed) return tune.themes.length === 0 ? 'The four tech themes, until your choice saves' : 'Your last saved choice';
   if (tune.themes.length === 0) return 'The four tech themes, until you pick';
   const what = tune.themes[0] === 'names' ? 'Only what you hold or watch' : 'In this order';
   return unsaved ? `${what}, once you save` : what;
@@ -52,7 +54,7 @@ const KEPT: Record<'account' | 'device' | 'signedOut', [string, string[]]> = {
   signedOut: ['No read is built from this yet.', []],
 };
 
-function NextRead({ tune, unsaved, reader }: { tune: ReadTune; unsaved: boolean; reader: keyof typeof KEPT }) {
+function NextRead({ tune, unsaved, failed, reader }: { tune: ReadTune; unsaved: boolean; failed: boolean; reader: keyof typeof KEPT }) {
   const [headline, lines] = KEPT[reader];
   return (
     <section aria-label="Your next read" className="terminal-panel rounded-panel px-4">
@@ -64,7 +66,7 @@ function NextRead({ tune, unsaved, reader }: { tune: ReadTune; unsaved: boolean;
           </span>
         )}
       </div>
-      <p data-order-words className="pb-[6px] text-sub text-ink-2">{orderWords(tune, unsaved)}</p>
+      <p data-order-words className="pb-[6px] text-sub text-ink-2">{orderWords(tune, unsaved, failed)}</p>
       <ul>
         {readOrder(tune).map((row) => (
           <li key={row.id} className="flex min-h-[52px] items-center gap-3 border-t border-line py-1.5 first:border-t-0">
@@ -133,6 +135,8 @@ export function ReadTuner() {
   const [saving, setSaving] = useState(false);
   /** How many saves have failed in a row. The notice shows while it is over nought. */
   const [failures, setFailures] = useState(0);
+  /** The sign-in ended between opening the page and pressing Save. */
+  const [endedOnSave, setEndedOnSave] = useState(false);
   const [full, setFull] = useState(false);
   const notice = useRef<HTMLDivElement>(null);
 
@@ -152,8 +156,8 @@ export function ReadTuner() {
 
   // The notice is at the top, as drawn, and Save is at the foot: take the reader to it.
   useEffect(() => {
-    if (failures > 0) notice.current?.focus();
-  }, [failures]);
+    if (failures > 0 || endedOnSave) notice.current?.focus();
+  }, [failures, endedOnSave]);
 
   const change = (patch: Partial<ReadTune>) => {
     setFailures(0);
@@ -171,6 +175,10 @@ export function ReadTuner() {
       setKept(result.tune);
       setSavedTo(result.home);
       setFailures(0);
+    } else if (result.signedOut) {
+      setSavedTo(null);
+      setFailures(0);
+      setEndedOnSave(true);
     } else {
       setSavedTo(null);
       setFailures((count) => count + 1);
@@ -179,7 +187,7 @@ export function ReadTuner() {
 
   const failed = failures > 0;
   const unsaved = !sameTune(form, kept);
-  const signedOut = loaded?.status === 'ready' && loaded.signedOut;
+  const signedOut = endedOnSave || (loaded?.status === 'ready' && loaded.signedOut);
 
   return (
     <div className="mx-auto max-w-xl space-y-[12px] xl:max-w-[1160px]">
@@ -197,7 +205,7 @@ export function ReadTuner() {
       ) : null}
 
       {signedOut ? (
-        <div className={STACK}>
+        <div ref={notice} tabIndex={-1} className={`${STACK} outline-none`}>
           <Notice kind="caution" headline="Sign in to choose what your read covers" lines={['Nothing on this page is saved while you are signed out.']} />
           <Action quiet wide href="/auth/login">
             Sign in
@@ -215,7 +223,7 @@ export function ReadTuner() {
         <div className={COLUMNS}>
           <div className={`${STACK} xl:order-2`}>
             {/* After a failed save this is the choice that still stands, not the one that did not save. */}
-            <NextRead tune={failed ? kept : form} unsaved={!failed && unsaved} reader={!accounts ? 'device' : signedOut ? 'signedOut' : 'account'} />
+            <NextRead tune={failed ? kept : form} unsaved={unsaved} failed={failed} reader={!accounts ? 'device' : signedOut ? 'signedOut' : 'account'} />
             {failed ? (
               <Action quiet wide onClick={() => void save()} disabled={saving}>
                 {saving ? 'Saving...' : 'Try again'}

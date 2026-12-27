@@ -57,6 +57,11 @@ describe('the Account list', () => {
     expect(signOut).toHaveBeenCalledOnce();
   });
 
+  it('says Your read is not in use yet, so nobody takes the reads they get today for ones built from it', () => {
+    render(<AccountHub />);
+    expect(screen.getByRole('link', { name: /Your read/ }).textContent).toContain('Not in use yet');
+  });
+
   describe('who an account is', () => {
     const who = () => screen.getByRole('region', { name: 'You' });
     const answer = (body: unknown, init?: ResponseInit) => vi.fn(async (_url: string, _init?: RequestInit) => Response.json(body, init));

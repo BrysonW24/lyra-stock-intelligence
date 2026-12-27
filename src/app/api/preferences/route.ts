@@ -58,8 +58,10 @@ export async function GET() {
   if (!userId) return NextResponse.json({ ok: false }, { status: 401 });
   const { data, error } = await supabase.from('preference_profiles').select('profile').eq('user_id', userId).maybeSingle();
   if (error) return missingTable(error.code) ? unavailable() : NextResponse.json({ ok: false }, { status: 500 });
-  // `stored` tells a screen whether this is the person's own row or only the starting values.
-  return NextResponse.json({ ok: true, stored: Boolean(data), profile: data ? normaliseProfile(data.profile) : EMPTY_PROFILE });
+  // `stored` tells the schedule screen whether the times are the person's own or only the starting values. A row can
+  // hold other choices and no schedule, and the messages Lyra sends read that the same way (circle/account-reads.ts).
+  const own = data?.profile as { schedule?: unknown } | null | undefined;
+  return NextResponse.json({ ok: true, stored: Boolean(own?.schedule), profile: data ? normaliseProfile(data.profile) : EMPTY_PROFILE });
 }
 
 export async function PUT(request: NextRequest) {

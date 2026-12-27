@@ -48,12 +48,16 @@ describe('/api/preferences', () => {
     expect((await put({ capTiers: [] })).status).toBe(401);
   });
 
-  it('saves a schedule without touching the sizes, and says whether a row exists', async () => {
+  it('saves a schedule without touching the sizes, and says whether a schedule is kept', async () => {
     db.read = { data: { profile: { capTiers: ['mega'] } } };
     const schedule = { morning: '07:30', evening: null, morningDays: [6], days: [1, 3], timezone: 'Australia/Perth', quietStart: '22:00', quietEnd: '07:00' };
     expect((await put({ schedule })).ok).toBe(true);
     expect(db.written[0].profile).toMatchObject({ capTiers: ['mega'], schedule });
-    expect(await (await GET()).json()).toMatchObject({ stored: true });
+    db.read = { data: { profile: db.written[0].profile } };
+    expect(await (await GET()).json()).toMatchObject({ stored: true, profile: { schedule } });
+    // A row that holds other choices is not a kept schedule: the schedule screen goes on showing this device's times.
+    db.read = { data: { profile: { readTune: clean } } };
+    expect(await (await GET()).json()).toMatchObject({ stored: false, profile: { readTune: clean } });
     db.read = {};
     expect(await (await GET()).json()).toMatchObject({ stored: false });
     expect((await put({})).status).toBe(400);
