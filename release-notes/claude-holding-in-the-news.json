@@ -1,11 +1,7 @@
 {
-  "title": "See how loud the news on a company is",
+  "title": "How loud the news on a company is: built, not switched on yet",
   "highlights": [
-    "Each US company Lyra scans has a new page for its news, opened from In the news on its stock page.",
-    "See how many stories ran each day, who ran them, how they spread and whether they are fading.",
-    "Its price is drawn over the same days beside the S&P 500, with no claim that one caused the other.",
-    "Tap a day or an outlet to list its stories, each with a link to where it was published.",
-    "With an account, it says how much of your portfolio the company is and what could go wrong.",
-    "It counts stories. It never says if they are good or bad."
+    "A page for each US company Lyra scans counts its stories by day, who ran them and whether they are fading.",
+    "It stays off until the terms of the news source are settled, so nothing changes on a stock page today."
   ]
 }

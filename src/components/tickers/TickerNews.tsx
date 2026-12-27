@@ -3,7 +3,7 @@ import { CardLoadFailure } from '@/components/CardErrorBoundary';
 import { HeadlineRow, ListCard, PlainRow } from '@/components/ScreenKit';
 import { safeSourceUrl } from '@/components/SourceLink';
 import { storyHref } from '@/components/intelligence/story-words';
-import { newsPageHref } from '@/components/tickers/news-page-href';
+import { newsCountsOn, newsPageHref } from '@/components/tickers/news-page-href';
 import type { TickerIntelProps } from '@/components/tickers/TickerInsightsPanel';
 import { tradingCurrency } from '@/lib/fx';
 
@@ -32,7 +32,8 @@ export function newYorkTime(iso: string): string | null {
  * says that, with the days read (a name that is also a word, such as Snap, is missed in some headlines); the card is not
  * drawn for a name whose news was never read, or when there is no live feed; when the read failed it says so in one line with Try again. Sample stories
  * show only on the demo tour, each one marked; a live page never borrows them. The count of stories ("14 stories
- * today, usually 3") is not drawn: nothing keeps a usual yet. The last row opens the page that counts them by day.
+ * today, usually 3") is not drawn: nothing keeps a usual yet. The last row opens the page that counts them by day,
+ * where that page is switched on.
  */
 export function TickerNews({ signal, news, newsSource, newsReadAt, pageMode }: TickerIntelProps) {
   if (newsSource === 'unavailable') {
@@ -100,7 +101,7 @@ export function TickerNews({ signal, news, newsSource, newsReadAt, pageMode }: T
           );
         })}
         {/* Only US companies' stories are counted by day. */}
-        {!sample && tradingCurrency(signal.symbol) === 'USD' ? <PlainRow tall name="How loud it is, day by day" href={newsPageHref(signal.symbol)} chevron /> : null}
+        {newsCountsOn() && !sample && tradingCurrency(signal.symbol) === 'USD' ? <PlainRow tall name="How loud it is, day by day" href={newsPageHref(signal.symbol)} chevron /> : null}
       </ListCard>
     </div>
   );

@@ -1,10 +1,11 @@
 import { Suspense } from 'react';
+import { redirect } from 'next/navigation';
 import { AppShell } from '@/components/AppShell';
 import { LogoTile } from '@/components/LogoTile';
 import { PageHeader } from '@/components/ScreenKitForms';
 import { askHappening } from '@/components/chat/card-questions';
 import { InTheNews, InTheNewsLoading, NoStoriesKept, type Mine } from '@/components/tickers/InTheNews';
-import type { Pick } from '@/components/tickers/news-page-href';
+import { newsCountsOn, type Pick } from '@/components/tickers/news-page-href';
 import { stockRisks } from '@/components/tickers/stock-risks';
 import { yourShare } from '@/components/tickers/your-share';
 import { getDashboardData } from '@/lib/data';
@@ -35,9 +36,11 @@ export async function generateMetadata(props: NewsPageProps) {
 /**
  * One company in the news (mockups/holding-bad-press-v4-pictures.html, approved by the founder 27 Dec 2026): how many
  * stories, who ran them, how they rose and fell, its price on the same dates, and how much of it the reader holds.
+ * Switched off, a kept address opens the stock page.
  */
 export default async function TickerNewsPage(props: NewsPageProps) {
   const symbol = await nameOf(props);
+  if (!newsCountsOn()) redirect(`/tickers/${encodeURIComponent(symbol)}`);
   const pick = pickOf(await props.searchParams);
   const history: { series?: DailyPriceSeries } = {};
   const data = await getDashboardData({ symbol, receive: (series) => { history.series = series; } });

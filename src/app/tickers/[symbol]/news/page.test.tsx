@@ -5,7 +5,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import NewsPage, { generateMetadata } from './page';
 
 const mocks = vi.hoisted(() => ({ data: {} as Record<string, unknown>, shown: vi.fn(), limits: vi.fn() }));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => {}, push: () => {} }) }));
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ refresh: () => {}, push: () => {} }),
+  redirect: (to: string) => { throw new Error(`sent to ${to}`); },
+}));
 vi.mock('@/lib/data', async () => {
   const { demoDashboardData } = await import('@/lib/demo-data');
   return { getDashboardData: async () => ({ ...demoDashboardData, ...mocks.data }) };
@@ -24,8 +27,8 @@ const open = async (query: Record<string, string | string[]> = {}, symbol = 'amd
   render(await NewsPage({ params: Promise.resolve({ symbol }), searchParams: Promise.resolve(query) }));
 const shown = () => mocks.shown.mock.lastCall![0] as { symbol: string; pick: unknown; mine: unknown; risks: unknown[]; ask: { question: string } | null };
 
-beforeEach(() => { mocks.data = { mode: 'supabase', signals: real, portfolio: [], watchlist: [] }; mocks.limits.mockResolvedValue(null); });
-afterEach(() => { cleanup(); vi.clearAllMocks(); });
+beforeEach(() => { vi.stubEnv('NEWS_COUNTS_ENABLED', '1'); mocks.data = { mode: 'supabase', signals: real, portfolio: [], watchlist: [] }; mocks.limits.mockResolvedValue(null); });
+afterEach(() => { cleanup(); vi.clearAllMocks(); vi.unstubAllEnvs(); });
 
 describe('one company in the news, as a page', () => {
   it('is headed by the company, goes back to its stock page, and asks one question', async () => {
@@ -35,6 +38,14 @@ describe('one company in the news, as a page', () => {
     expect(screen.getByRole('link', { name: 'Back' }).getAttribute('href')).toBe('/tickers/AMD');
     expect(shown()).toMatchObject({ symbol: 'AMD', pick: null, ask: { question: 'What is happening with AMD?' } });
     expect(await generateMetadata({ params: Promise.resolve({ symbol: 'amd' }), searchParams: Promise.resolve({}) })).toEqual({ title: 'AMD in the news' });
+  });
+
+  it('opens the stock page unless its switch is exactly 1, and counts nothing', async () => {
+    for (const value of ['', '0', 'true', 'on']) {
+      vi.stubEnv('NEWS_COUNTS_ENABLED', value);
+      await expect(open()).rejects.toThrow('sent to /tickers/AMD');
+    }
+    expect(mocks.shown).not.toHaveBeenCalled();
   });
 
   it('reads the pick from the address, the first of a word given twice', async () => {
