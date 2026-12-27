@@ -33,12 +33,14 @@ export type SeriesTile = {
   price?: string;
   day?: string;
   dayTone?: keyof typeof TONE;
-  /** A few quiet words at the foot, such as "Held, 9 Dec" or "Close Tue 22 Dec". They wrap and are never cut. */
-  note?: string;
+  /** A few quiet words at the foot, such as "Held, 9 Dec" or "Close Tue 22 Dec". They wrap and are never cut. A list is one thing to a line. */
+  note?: string | string[];
   /** The whole tile in one sentence, for a screen reader: what the figure is, its day, and what each move is against. */
   said?: string;
   /** The page the tile opens. Without one, and without `onOpen`, the tile opens nothing, as for a figure that was not read. */
   href?: string;
+  /** `false` waits for the tap before the page is loaded, for a card of many tiles whose pages each read their own figures. */
+  prefetch?: boolean;
   /** Opens the tile's chart in place, as Charts puts the one pressed in the lead: the tile is then a button. Wins over `href`. */
   onOpen?: () => void;
   /**
@@ -55,8 +57,8 @@ export function SeriesTiles({ tiles, label }: { tiles: SeriesTile[]; label: stri
   return (
     <>
       <ul aria-label={label} className="grid grid-cols-2 gap-[8px]">
-        {tiles.map(({ name, since, sinceTone = 'flat', figure, values, plain = false, days, price, day, dayTone = 'flat', note, said, href, onOpen, picked = false }) => {
-          const look = `grid w-full min-w-0 content-start gap-[6px] rounded-control border border-line p-[8px] text-left${picked ? ' xl:border-blue xl:bg-blue-tint' : ''}`;
+        {tiles.map(({ name, since, sinceTone = 'flat', figure, values, plain = false, days, price, day, dayTone = 'flat', note, said, href, prefetch, onOpen, picked = false }) => {
+          const look = `grid min-h-11 w-full min-w-0 content-start gap-[6px] rounded-control border border-line p-[8px] text-left${picked ? ' xl:border-blue xl:bg-blue-tint' : ''}`;
           const inside: ReactNode = (
             <>
               <span className="flex min-w-0 flex-wrap items-baseline gap-x-[8px] text-small">
@@ -72,7 +74,9 @@ export function SeriesTiles({ tiles, label }: { tiles: SeriesTile[]; label: stri
                   {day ? <span data-tile-day className={TONE[dayTone]}>{day}</span> : null}
                 </span>
               ) : null}
-              {note ? <span className="block break-words text-small text-ink-3">{note}</span> : null}
+              {(typeof note === 'string' ? [note] : note ?? []).filter(Boolean).map((line) => (
+                <span key={line} data-tile-note className="block break-words text-small text-ink-3">{line}</span>
+              ))}
             </>
           );
           return (
@@ -82,7 +86,7 @@ export function SeriesTiles({ tiles, label }: { tiles: SeriesTile[]; label: stri
                   {inside}
                 </button>
               ) : href ? (
-                <Link href={href} prefetch={loadsAhead(href)} aria-label={said} aria-current={picked || undefined} data-picked={picked || undefined} className={`${look} transition hover:bg-well`}>
+                <Link href={href} prefetch={loadsAhead(href, prefetch)} aria-label={said} aria-current={picked || undefined} data-picked={picked || undefined} className={`${look} transition hover:bg-well`}>
                   {inside}
                 </Link>
               ) : (

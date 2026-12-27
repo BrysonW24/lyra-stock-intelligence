@@ -111,7 +111,8 @@ describe('44px targets on a phone', () => {
     expect(cutShort(full.container)).toEqual([]);
     full.unmount();
     const none = render(<EconomyReport read={readEconomy([])} />);
-    expect(none.container.querySelectorAll('a[href]').length).toBe(2);
+    // The two agencies' own pages, and the Chart Pack card, which is links only and so still stands.
+    expect([...none.container.querySelectorAll('a[href]')].map(words)).toEqual(['ABS economy statistics', 'RBA statistics', 'Read in Lyra', 'RBA PDF']);
     expect(smallTargets(none.container)).toEqual([]);
   });
 
