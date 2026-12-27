@@ -203,6 +203,7 @@ export function PlainRow({
   strong = false,
   mark,
   picked = false,
+  slot,
 }: {
   name: string;
   /** Leave out for a menu row, which names a place and has no value. */
@@ -213,6 +214,8 @@ export function PlainRow({
    * name, beside it. Drawn only with a value.
    */
   valueNote?: string;
+  /** The dot before the second line, in the row's colour in a picture on the same screen. See `TickerRow`. */
+  slot?: SeriesSlot;
   /** What the row opens is showing beside the list. See `TickerRow`. */
   picked?: boolean;
   /** Green or red for a note that is itself a move, as chart-candles-v3.html draws "+2.5% on the day" under a close. Quiet without it. */
@@ -284,7 +287,7 @@ export function PlainRow({
         <span data-value-column className={`flex justify-between gap-3 ${mark ? 'items-center' : 'items-baseline'}`}>
           <span className="min-w-0">
             <span className={`block break-words font-semibold text-ink ${big ? 'text-[16px] leading-6' : 'text-sm'}`}>{name}</span>
-            {second ? <span className="mt-0.5 block text-xs text-ink-3">{second}</span> : null}
+            {second ? <SecondLine slot={slot} look="mt-0.5 text-xs text-ink-3">{second}</SecondLine> : null}
           </span>
           <span className="flex shrink-0 items-center gap-[10px]">
             {mark}
@@ -301,7 +304,7 @@ export function PlainRow({
             <span className={`min-w-0 break-words font-semibold text-ink ${big ? 'text-[16px] leading-6' : 'text-sm'}`}>{name}</span>
             {value ? <span className={`shrink-0 ${figure}`}>{value}</span> : null}
           </span>
-          {second ? <span className="mt-0.5 block text-xs text-ink-3">{second}</span> : null}
+          {second ? <SecondLine slot={slot} look="mt-0.5 text-xs text-ink-3">{second}</SecondLine> : null}
         </>
       )}
       {progress !== undefined ? (
@@ -847,6 +850,22 @@ export function AlertsLine({ line, action, onOpen }: { line: string; action?: Te
 }
 
 /**
+ * A row's second line. With `slot` it starts with the dot that ties the row to its colour in a picture on the same
+ * screen, as explore-calendar-v3.html marks each date with its kind.
+ */
+function SecondLine({ slot, look, children }: { slot?: SeriesSlot; look: string; children: ReactNode }) {
+  if (slot === undefined) return <span className={`block ${look}`}>{children}</span>;
+  return (
+    <span className={`flex items-start gap-[6px] ${look}`}>
+      <span className="flex h-[1lh] shrink-0 items-center">
+        <SeriesDot slot={slot} />
+      </span>
+      <span className="min-w-0 break-words">{children}</span>
+    </span>
+  );
+}
+
+/**
  * A company in a list: logo, symbol, company name, then one value or a score chip.
  *
  * A row that opens something (`href` or `onOpen`) and has neither figure nor chip ends in the arrow,
@@ -860,6 +879,8 @@ export function AlertsLine({ line, action, onOpen }: { line: string; action?: Te
 type TickerRowBase = {
   symbol: string;
   company?: string;
+  /** The dot before the company's line, in the row's colour in a picture on the same screen: a date's kind, as explore-calendar-v3.html draws it. */
+  slot?: SeriesSlot;
   value?: string;
   sub?: string;
   tone?: keyof typeof TONE;
@@ -975,6 +996,7 @@ export function TickerRow({
   openLabel,
   onOpen,
   picked = false,
+  slot,
 }: TickerRowProps) {
   const why = shownReasons(reasons);
   // A row with only a figure beside its symbol: the symbol keeps its whole width, and where both do not fit the day of
@@ -1034,7 +1056,7 @@ export function TickerRow({
         </span>
         {named ? (
           <span data-company className={beside ? 'col-start-2 row-start-2 min-w-0 self-start' : `${across} row-start-2 mt-[4px] sm:col-span-1 sm:col-start-2 sm:mt-0 sm:w-auto sm:min-w-0 sm:self-start`}>
-            {company ? <span className="block break-words text-xs text-ink-3">{company}</span> : null}
+            {company ? <SecondLine slot={slot} look="break-words text-xs text-ink-3">{company}</SecondLine> : null}
             {note}
           </span>
         ) : null}
@@ -1081,7 +1103,7 @@ export function TickerRow({
       <LogoTile symbol={symbol} name={company} />
       <span className={`flex-1 ${symbolWhole ? 'min-w-min' : 'min-w-0'}`}>
         <span className="block truncate text-body font-semibold text-ink">{symbol}</span>
-        {company ? <span className="block break-words text-xs text-ink-3">{company}</span> : null}
+        {company ? <SecondLine slot={slot} look="break-words text-xs text-ink-3">{company}</SecondLine> : null}
         {note}
       </span>
       {(onOpen || href) && !value && !sub && score === undefined ? (
@@ -1113,7 +1135,7 @@ export function TickerRow({
         {company || note || (spark && score === undefined) ? (
           <span data-company className="col-span-full row-start-2 flex min-h-[24px] min-w-0 items-center gap-[12px] sm:col-span-1 sm:col-start-2">
             <span className="min-w-0 flex-1 text-xs text-ink-3">
-              {company ? <span className="block break-words">{company}</span> : null}
+              {company ? <SecondLine slot={slot} look="break-words">{company}</SecondLine> : null}
               {note}
             </span>
             {score === undefined ? spark : null}

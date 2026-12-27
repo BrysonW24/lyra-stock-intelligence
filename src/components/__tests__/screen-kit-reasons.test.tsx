@@ -6,7 +6,7 @@
  */
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { AlertBell, ReasonTags, REASONS_SHOWN, Tag, TickerRow } from '@/components/ScreenKit';
+import { AlertBell, PlainRow, ReasonTags, REASONS_SHOWN, Tag, TickerRow } from '@/components/ScreenKit';
 
 afterEach(cleanup);
 
@@ -151,5 +151,34 @@ describe('a row with its reasons', () => {
     expect(reasons?.querySelector('button, a')).toBeNull();
     expect(reasons?.closest('.z-10')).toBeNull();
     expect(screen.getByRole('button', { name: 'NVDA details' })).toBeTruthy();
+  });
+});
+
+describe('a row tied to a picture by its dot', () => {
+  const dot = (el: Element) => el.querySelector('[data-series-dot]')?.className.match(/bg-series-\d/)?.[0];
+
+  it('starts the second line with the dot, and the words stay as they were', () => {
+    const { container } = render(
+      <ul>
+        <TickerRow symbol="KSL" company="Earnings · Kestrel" value="US$31.20" sub="+1.2% today" subTone="up" slot={0} onOpen={() => {}} />
+        <PlainRow name="CPI, November" second="Economy" value="12:30am" valueNote="Sydney" slot={1} onClick={() => {}} />
+        <PlainRow name="Options expiry" second="Options" slot={3} onClick={() => {}} />
+      </ul>,
+    );
+    const rows = [...container.querySelectorAll('button')];
+    expect(rows.map(dot)).toEqual(['bg-series-1', 'bg-series-2', 'bg-series-4']);
+    expect(rows[0]!.textContent).toBe('KSLEarnings · KestrelUS$31.20+1.2% today');
+    // The dot says nothing aloud: the words beside it do.
+    for (const row of rows) expect(row.querySelector('[data-series-dot]')!.getAttribute('aria-hidden')).toBe('true');
+  });
+
+  it('draws none without a slot', () => {
+    const { container } = render(
+      <ul>
+        <TickerRow symbol="KSL" company="Kestrel" value="US$31.20" onOpen={() => {}} />
+        <PlainRow name="CPI, November" second="Economy" onClick={() => {}} />
+      </ul>,
+    );
+    expect(container.querySelector('[data-series-dot]')).toBeNull();
   });
 });
