@@ -681,7 +681,8 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
   function worthOf(holding: PortfolioHolding, dayMove: number | null): HoldingWorthWords {
     const ended = holding.retired ? endedListing(holding.symbol) : null;
     return {
-      value: splitUnresolved(holding) ? '-' : formatWholeMoney(holding.marketValue, currencyOf(holding)),
+      // A dash says nothing: with no price, or no sure share count, the line under it says which.
+      value: isPriced(holding) ? formatWholeMoney(holding.marketValue, currencyOf(holding)) : 'Not known',
       sub: holding.retired ? `${ended?.short ?? 'No longer covered'}, not priced` : splitUnresolved(holding) ? 'Share count unclear' : isPriced(holding) ? undefined : 'Not priced yet',
       lines: worthMoves(holding, dayMove),
       reading: waitingFor(holding) ? <div><p className={kitLabelClass}>Worth</p><div className="mt-1 min-h-10">{readingPrices}</div></div> : undefined,

@@ -111,6 +111,8 @@ describe('an opened holding on an account', () => {
 
   it('says in words when a figure cannot be worked out, never $0', () => {
     const area = one(withHolding({ currentPrice: Number.NaN, marketValue: Number.NaN, unrealisedPnl: Number.NaN, averagePrice: 0 }));
+    // A bare dash says nothing, so the figure itself is words too.
+    expect(worth(area)).toMatch(/^WorthNot known/);
     expect(worth(area)).toContain('Not priced yet');
     expect(worth(area)).toContain('No cost saved');
     expect(lines(area).slice(0, 3)).toEqual(['You hold: 10 shares', 'Average price: No cost saved', 'Paid: No cost saved']);
