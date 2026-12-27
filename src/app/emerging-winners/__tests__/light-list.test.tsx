@@ -19,7 +19,7 @@ vi.mock('@/components/emerging-winner/EmergingWinnerView', () => ({
   },
 }));
 
-import Page from '@/app/emerging-winners/page';
+import Page from '@/app/emerging-winners/(list)/page';
 
 afterEach(cleanup);
 
