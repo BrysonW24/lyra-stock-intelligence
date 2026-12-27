@@ -206,7 +206,11 @@ function FindingBody({
           second={example ? undefined : finding.createdAt ? `Found ${shortDay(finding.createdAt)}` : DATE_NOT_KNOWN}
           tag={{ label: STATE_WORD[finding.state], kind: finding.state === 'Review risk' ? 'caution' : 'info' }}
         />
-        <PlainRow name="Score" value={s.total === 0 ? 'NR' : String(s.total)} />
+        <PlainRow
+          name="Score"
+          second={example || s.total === 0 ? undefined : `${finding.type === 'scanner_signal' ? "Lyra's scan" : 'Lyra'}, ${finding.createdAt ? shortDay(finding.createdAt) : 'day not known'}`}
+          value={s.total === 0 ? 'NR' : String(s.total)}
+        />
       </ListCard>
       {/* A reader's own finding carries the scan's score; an example's is made up, of no name. */}
       {!example && s.total !== 0 && <ScoreLabel />}

@@ -69,8 +69,8 @@ const bySymbol = (a: DotName, b: DotName) => a.symbol.localeCompare(b.symbol);
 
 export function stockDots(rows: readonly ScanListRow[]): StockDots {
   const names = rows.map((row): DotName => {
-    const { value, reason } = row.pricePerDollarOfProfit;
-    const said = { symbol: row.symbol, move: row.threeMonthMove, cost: value };
+    const { value, reason, to } = row.pricePerDollarOfProfit;
+    const said = { symbol: row.symbol, move: row.threeMonthMove, cost: value, ...(to && (value !== null || reason === 'loss') ? { profitTo: to } : {}) };
     if (reason === 'loss') return { ...said, lost: row.lostPerShare };
     if (value === null) return { ...said, why: `Profit: ${lower(NO_FIGURE_WORDS[reason])}` };
     return row.threeMonthMove === null ? { ...said, why: 'No price from three months ago' } : said;
