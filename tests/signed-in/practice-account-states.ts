@@ -128,6 +128,9 @@ export const PRACTICE_ACCOUNT_STATES = [
     await page.getByRole('button', { name: 'Close 6 shares at the 26 Oct price' }).click();
     await expect(page.getByText('6 NVDA sold with pretend money, at the 26 Oct price', { exact: true })).toBeVisible();
     await expect(page.locator('[data-open-holding="NVDA"]')).toHaveCount(0);
+    // The line is read again after a sale and its marks are drawn afresh, so it is measured once the new ones are up:
+    // a mark on its way out has no size.
+    await expect(page.getByRole('button', { name: /^Sold · 24 Nov 2026/ })).toBeVisible();
   }, SOLD),
   state('practice-no-price', NO_PRICE, 'Where it sits', async (page) => {
     await openTile(page);

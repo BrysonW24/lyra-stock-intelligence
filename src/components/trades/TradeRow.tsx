@@ -133,14 +133,14 @@ export function TradeRow({ log, company, open, onToggle, since, room, range, und
       <div className="relative flex min-h-[64px] flex-wrap items-center gap-x-[12px] gap-y-[2px] py-[10px]">
         <LogoTile symbol={log.symbol} name={company} />
         {/* The press area is the whole row, not the words: static and transform-none undo the 44px area a touch screen
-            gives every button (globals.css). */}
+            gives every button (globals.css). The words' own box fills the row inside its padding, 44px, even on one line. */}
         {applied ? (
           <button
             type="button"
             aria-expanded={open}
             aria-label={`${log.side.toUpperCase()} ${log.symbol} ${formatShares(Math.abs(log.quantity_delta))} shares at ${tradePrice(log)}, ${tradeDate(log)}, reason`}
             onClick={onToggle}
-            className="static min-h-0 min-w-0 flex-[1_1_96px] text-left after:absolute after:inset-0 after:transform-none"
+            className="static min-h-[44px] min-w-0 flex-[1_1_96px] text-left after:absolute after:inset-0 after:transform-none"
           >
             {words}
           </button>
