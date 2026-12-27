@@ -35,7 +35,7 @@ function besideOf(prices: number[], level: number, side: 1 | -1, x: (place: numb
   return `M${spots.join(' L')} L${x(prices.length - 1)} ${y(level)} L${x(0)} ${y(level)} Z`;
 }
 
-export function PriceChart({ points, marks, markWords, levels = [], alerts = [], days = [], label, short = false, mid = false, slot, against, pins = [] }: {
+export function PriceChart({ points, marks, markWords, levels = [], alerts = [], days = [], label, short = false, tall, slot, against, pins = [] }: {
   /** Closes, oldest first. */
   points: number[];
   /**
@@ -57,22 +57,24 @@ export function PriceChart({ points, marks, markWords, levels = [], alerts = [],
   label: string;
   /** 72px high in place of 200, for the first view of a half-height sheet. Pass four gridlines at most. */
   short?: boolean;
-  /** 176px high, as `LinesChart` is, on a page that draws both (portfolio-holding-v3.html). Not with `short`. */
-  mid?: boolean;
+  /** The height in pixels where the page draws it lower than 200, as `ChartOutline` has it. Not with `short`. */
+  tall?: 112 | 176;
   /**
-   * The colour this name keeps on every picture, for the line and the dot where it ends, in place of green or red by
-   * which way the price went. Then the line takes no side: nothing is washed under it, and `against` says ahead or behind.
+   * The line's colour, in place of green or red by which way the price went: the series colour a name keeps on every
+   * picture, or 'own' for ink, the word `ChartKeys` uses for the same line. Then the line takes no side. Nothing is
+   * washed under a series colour, and under ink the wash is the kit's one neutral grey.
    */
-  slot?: SeriesSlot;
+  slot?: SeriesSlot | 'own';
   /**
-   * One price the line is measured against: the price paid. The space between the two is washed green where the line
-   * is above it and red where it is below, in place of the wash under the line. Pass it as a level as well, to have it
-   * dashed. A price outside the gridlines has no place here and washes nothing. Not with `alerts`.
+   * One price the line is measured against: the price paid. It is dashed as a level is, and the space between the two
+   * is washed green where the line is above it and red where it is below, in place of any wash under the line. A price
+   * outside the gridlines has no place here: it is not drawn and washes nothing. Not with `alerts`.
    */
   against?: number;
   /**
-   * Marks on the line, each at its place in `points`: the day of a buy, a sale or a dividend. They are silent shapes,
-   * so `label` says them, and `PinKeys` under the chart names the shapes.
+   * Marks on the line, each at its place in `points`: the day of a buy, a sale or a dividend. One whose own close is
+   * missing is left out, and never moved to another day. They are silent shapes, so `label` says them, and `PinKeys`
+   * under the chart names the shapes.
    */
   pins?: Array<{ at: number; kind: PinKind }>;
 }) {
@@ -80,14 +82,16 @@ export function PriceChart({ points, marks, markWords, levels = [], alerts = [],
   if (drawn.length < 2 || marks.length < 2) return null;
   const top = marks[0]!;
   const bottom = marks[marks.length - 1]!;
-  const tall = short ? 72 : mid ? 176 : 200;
+  /** Where one of `points` is drawn once the gaps are left out. Null for a gap: a mark on it has no close to sit on. */
+  const placeOf = (at: number) => (Number.isFinite(points[at]) ? points.slice(0, at).filter((point) => Number.isFinite(point)).length : null);
+  const pixels = short ? 72 : tall ?? 200;
   const x = (place: number) => ((place / (drawn.length - 1)) * 100).toFixed(2);
   const y = (price: number) => (((top - price) / (top - bottom || 1)) * 100).toFixed(2);
   const last = drawn[drawn.length - 1]!;
   const up = last >= drawn[0]!;
   const inside = (price: number) => price <= top && price >= bottom;
   const shown = levels.map((level) => (typeof level === 'number' ? { price: level, name: '' } : level)).filter(({ price }) => inside(price));
-  const gap = (WORDS_HIGH / tall) * 100;
+  const gap = (WORDS_HIGH / pixels) * 100;
   const named = shown.filter(({ name }) => name).sort((a, b) => b.price - a.price);
   const spots = apart(named.map(({ price }) => Number(y(price))), gap);
   const areas = alerts
@@ -97,11 +101,14 @@ export function PriceChart({ points, marks, markWords, levels = [], alerts = [],
     })
     .filter(({ high }) => high > 0);
   const line = drawn.map((price, place) => `${x(place)} ${y(price)}`).join(' L');
-  const measured = against !== undefined && Number.isFinite(against) && inside(against) && areas.length === 0 ? against : null;
-  const own = slot === undefined ? null : seriesLook(slot);
+  const measured = against !== undefined && Number.isFinite(against) && inside(against) ? against : null;
+  const dashed = [...shown.map(({ price }) => price), ...(measured === null ? [] : [measured])];
+  const own = slot === undefined ? null : slot === 'own' ? { stroke: 'stroke-ink', bg: 'bg-ink' } : seriesLook(slot);
+  // One wash at most, and none where alerts are shaded: two fills on one another say nothing.
+  const under = areas.length > 0 || against !== undefined ? null : own === null ? (up ? 'fill-positive' : 'fill-negative') : slot === 'own' ? 'fill-ink-3' : null;
   return (
     <div className="pb-[24px] pr-[60px]">
-      <div className={`relative ${short ? 'h-[72px]' : mid ? 'h-[176px]' : 'h-[200px]'}`} data-price-chart>
+      <div className={`relative ${short ? 'h-[72px]' : tall === 112 ? 'h-[112px]' : tall === 176 ? 'h-[176px]' : 'h-[200px]'}`} data-price-chart>
         <svg role="img" aria-label={label} viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 h-full w-full overflow-visible">
           {areas.map(({ side, from, high }, place) => (
             <rect key={`${side}-${place}`} data-alert-area={side} x="0" width="100" y={from.toFixed(2)} height={high.toFixed(2)} className="fill-blue-tint" />
@@ -109,25 +116,24 @@ export function PriceChart({ points, marks, markWords, levels = [], alerts = [],
           {marks.map((mark) => (
             <line key={mark} x1="0" x2="100" y1={y(mark)} y2={y(mark)} className="stroke-line" strokeWidth={1} vectorEffect="non-scaling-stroke" />
           ))}
-          {/* No wash under the line where alerts are shaded: two fills on one another say nothing. */}
-          {measured !== null ? (
+          {measured !== null && areas.length === 0 ? (
             <>
               <path data-wash="ahead" d={besideOf(drawn, measured, 1, x, y)} className="fill-positive" opacity={0.16} />
               <path data-wash="behind" d={besideOf(drawn, measured, -1, x, y)} className="fill-negative" opacity={0.16} />
             </>
-          ) : areas.length > 0 || against !== undefined || own ? null : (
-            <path data-wash d={`M${line} L100 100 L0 100 Z`} className={up ? 'fill-positive' : 'fill-negative'} opacity={0.1} />
-          )}
-          {shown.map(({ price }, place) => (
+          ) : under ? (
+            <path data-wash d={`M${line} L100 100 L0 100 Z`} className={under} opacity={0.1} />
+          ) : null}
+          {dashed.map((price, place) => (
             <line key={`${place}-${price}`} data-level={price} x1="0" x2="100" y1={y(price)} y2={y(price)} className="stroke-ink-3" strokeWidth={1.5} strokeDasharray="6 4" vectorEffect="non-scaling-stroke" />
           ))}
           <path data-line d={`M${line}`} fill="none" className={own ? own.stroke : up ? 'stroke-positive' : 'stroke-negative'} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
         </svg>
         <span aria-hidden className={`absolute left-full h-[12px] w-[12px] -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-panel ${own ? own.bg : up ? 'bg-positive' : 'bg-negative'}`} style={{ top: `${y(last)}%` }} />
-        {pins.map(({ at, kind }, place) => {
-          const price = drawn[at];
-          return price === undefined ? null : (
-            <span key={`${kind}-${at}-${place}`} aria-hidden data-pin={kind} className="absolute -translate-x-1/2 -translate-y-1/2" style={{ left: `${x(at)}%`, top: `${y(price)}%` }}>
+        {pins.map(({ at, kind }, order) => {
+          const place = placeOf(at);
+          return place === null ? null : (
+            <span key={`${kind}-${at}-${order}`} aria-hidden data-pin={kind} className="absolute -translate-x-1/2 -translate-y-1/2" style={{ left: `${x(place)}%`, top: `${y(drawn[place]!)}%` }}>
               <PinShape kind={kind} />
             </span>
           );

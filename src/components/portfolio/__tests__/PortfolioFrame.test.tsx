@@ -47,6 +47,41 @@ describe('a figure that does not cover every holding', () => {
     expect(screen.queryByText(/^Left out:/)).toBeNull();
   });
 
+  const unpriced = (symbol: string): PortfolioHolding => ({ ...holding(symbol, 'AUD'), marketValue: undefined }) as unknown as PortfolioHolding;
+
+  it('says beside the total how many holdings it counts, and that each part is of those', async () => {
+    frame();
+    // NVDA is held twice and is one holding; ZZZ.AX has no price. 2 x 1,500 at 1.5, and 1,500: A$6,000.
+    render(<PortfolioFrame holdings={[holding('NVDA', 'USD'), holding('NVDA', 'USD'), holding('BHP.AX', 'AUD'), unpriced('ZZZ.AX')]} />);
+    expect((await screen.findByText(/2 of 3 holdings, about/)).textContent).toMatch(/^2 of 3 holdings, about A?\$6,000/);
+    expect(screen.getByText('Not counted: ZZZ.AX')).toBeTruthy();
+    expect(screen.getByText('Each part is of the rest')).toBeTruthy();
+  });
+
+  it('counts a share with one part valued as in the total, and says part of it is not', async () => {
+    frame();
+    const { unmount } = render(<PortfolioFrame holdings={[holding('BHP.AX', 'AUD'), unpriced('BHP.AX')]} />);
+    expect((await screen.findByText(/^About/)).textContent).toMatch(/^About A?\$1,500/);
+    expect(screen.getByText('Not counted: part of BHP.AX')).toBeTruthy();
+    expect(screen.getByText('Each part is of the rest')).toBeTruthy();
+    unmount();
+    // Beside a share with no value at all, only that one is missing from the count.
+    render(<PortfolioFrame holdings={[holding('BHP.AX', 'AUD'), unpriced('BHP.AX'), holding('NVDA', 'USD'), unpriced('ZZZ.AX')]} />);
+    expect((await screen.findByText(/holdings, about/)).textContent).toMatch(/^2 of 3 holdings, about A?\$3,750/);
+    expect(screen.getByText('Not counted: part of BHP.AX, ZZZ.AX')).toBeTruthy();
+  });
+
+  it('gives no count when every holding is in the total, and speaks of no parts when none is', async () => {
+    frame();
+    const { container } = render(<PortfolioFrame holdings={[holding('NVDA', 'USD'), holding('BHP.AX', 'AUD')]} />);
+    expect((await screen.findByText(/^About/)).textContent).toMatch(/^About A?\$3,750/);
+    expect(container.textContent).not.toMatch(/of 2 holdings|Not counted|Each part/);
+    cleanup();
+    render(<PortfolioFrame holdings={[unpriced('ZZZ.AX')]} />);
+    expect(await screen.findByText('Not counted: ZZZ.AX')).toBeTruthy();
+    expect(screen.queryByText('Each part is of the rest')).toBeNull();
+  });
+
   it('tells a book with no purchase dates why it has no comparison, and names the holdings', async () => {
     frame();
     render(<PortfolioFrame holdings={[undated('NVDA'), undated('AMD')]} />);

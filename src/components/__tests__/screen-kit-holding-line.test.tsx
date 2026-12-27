@@ -25,18 +25,34 @@ describe('PriceChart against one price', () => {
   });
 
   it('washes the space between the line and the price, crossing where the line crosses', () => {
-    const { container } = render(<PriceChart {...chart} points={[21, 25]} slot={1} against={23} levels={[23]} />);
+    const { container } = render(<PriceChart {...chart} points={[21, 25]} slot={1} against={23} />);
     const washes = [...container.querySelectorAll('[data-wash]')];
     expect(washes.map((wash) => [wash.getAttribute('data-wash'), wash.getAttribute('class')])).toEqual([['ahead', 'fill-positive'], ['behind', 'fill-negative']]);
     // 23 is half way down the scale, and the line passes it half way along.
     expect(washes[0]!.getAttribute('d')).toBe('M0.00 50.00 L50.00 50.00 L100.00 16.67 L100.00 50.00 L0.00 50.00 Z');
     expect(washes[1]!.getAttribute('d')).toBe('M0.00 83.33 L50.00 50.00 L100.00 50.00 L100.00 50.00 L0.00 50.00 Z');
-    expect(container.querySelectorAll('[data-level]')).toHaveLength(1);
+    // It draws the price's own dashed line: the page does not pass it as a level as well.
+    expect([...container.querySelectorAll('[data-level]')].map((dash) => dash.getAttribute('data-level'))).toEqual(['23']);
   });
 
-  it('washes nothing against a price that is off the scale', () => {
+  it('draws and washes nothing against a price that is off the scale', () => {
     const { container } = render(<PriceChart {...chart} points={[21, 25]} slot={1} against={40} />);
     expect(container.querySelectorAll('[data-wash]')).toHaveLength(0);
+    expect(container.querySelectorAll('[data-level]')).toHaveLength(0);
+  });
+
+  it('draws a line that is no one name in ink, over the kit’s one neutral wash', () => {
+    const { container } = render(<PriceChart {...chart} points={[25, 21]} slot="own" />);
+    expect(container.querySelector('[data-line]')!.getAttribute('class')).toBe('stroke-ink');
+    expect(container.querySelector('.bg-ink')).toBeTruthy();
+    const washes = [...container.querySelectorAll('[data-wash]')];
+    expect(washes.map((wash) => [wash.getAttribute('class'), wash.getAttribute('opacity')])).toEqual([['fill-ink-3', '0.1']]);
+  });
+
+  it('washes nothing under a line whose alerts are shaded, whatever its colour', () => {
+    const { container } = render(<PriceChart {...chart} points={[21, 25]} slot="own" against={23} alerts={[{ side: 'above', price: 24 }]} />);
+    expect(container.querySelectorAll('[data-wash]')).toHaveLength(0);
+    expect(container.querySelectorAll('[data-alert-area]')).toHaveLength(1);
   });
 
   it('keeps the wash under the line where nothing new is asked for', () => {
@@ -53,9 +69,21 @@ describe('PriceChart against one price', () => {
     expect(pins.every((pin) => pin.getAttribute('aria-hidden') === 'true')).toBe(true);
   });
 
-  it('is 176px high where the page asks for it', () => {
-    const { container } = render(<PriceChart {...chart} points={[21, 25]} mid />);
-    expect(container.querySelector('[data-price-chart]')!.className).toContain('h-[176px]');
+  it('keeps a mark on its own day when a close before it is missing, and leaves out one whose own close is', () => {
+    const points = [21, Number.NaN, 22, 25];
+    const { container } = render(<PriceChart {...chart} points={points} pins={[{ at: 1, kind: 'buy' }, { at: 2, kind: 'dividend' }, { at: 3, kind: 'sell' }]} />);
+    // Three closes are drawn, so 22 is half way along and 25 is at the end. Nothing is put on the missing day.
+    const pins = [...container.querySelectorAll<HTMLElement>('[data-pin]')];
+    expect(pins.map((pin) => [pin.getAttribute('data-pin'), pin.style.left, pin.style.top])).toEqual([['dividend', '50%', '66.67%'], ['sell', '100%', '16.67%']]);
+  });
+
+  it('is 112 or 176px high where the page asks for it', () => {
+    const height = (tall: 112 | 176) => {
+      const { container } = render(<PriceChart {...chart} points={[21, 25]} tall={tall} />);
+      return container.querySelector('[data-price-chart]')!.className;
+    };
+    expect(height(112)).toContain('h-[112px]');
+    expect(height(176)).toContain('h-[176px]');
   });
 });
 

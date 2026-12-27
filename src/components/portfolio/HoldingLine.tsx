@@ -85,12 +85,11 @@ function Picture({ symbol, slot, prices, marks, days, label, paid, pins, sign, c
   return (
     <>
       <PriceChart
-        mid
+        tall={176}
         slot={slot}
         points={prices}
         marks={marks}
         markWords={(mark) => `${sign}${markWords(mark, marks)}`}
-        levels={paid ? [paid.price] : []}
         against={paid?.price}
         pins={pins}
         days={days}
