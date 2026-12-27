@@ -14,6 +14,7 @@ import { rankThemes } from '@/lib/world/theme-ranks';
 import { daysOf, worldOf } from '@/lib/world-today/world';
 import { newsAgainstUsual } from '@/lib/news/against-usual';
 import { daysRead, LOUD_FROM, loudestDay, storyDays, type StoryTag } from '@/lib/news/story-days';
+import { countsBySymbol, lastFullDay, risesOf, shownDays, usualBefore, withKept, type SavedDay } from '@/lib/news/usual-days';
 import { readWeekContracts } from '@/lib/new-this-week';
 // @ts-expect-error a plain Node module, run as it is by the picture job
 import { STAND_IN_PORT, holds, read, startStandIn, tokenFor } from './stand-in.mjs';
@@ -267,6 +268,26 @@ describe('the stand-in for Supabase', () => {
     expect(named).not.toContain('XOM');
     const { data: tags } = await as(CHARTS).from('ticker_news_map').select('headline').eq('ticker', 'AMD').limit(1000);
     expect(tags).toHaveLength(counts!.find((row) => row.ticker === 'AMD')!.recent_count as number);
+  });
+
+  it('holds a year of saved counts for one company, with a rise on the chart and two before it, and an ordinary month for another', async () => {
+    const PRESS = '00000000-0000-4000-8000-00000000be55';
+    const { data: rows } = await as(PRESS).from('company_story_days').select('symbol, day, stories, outlets').order('symbol').order('day').limit(2000);
+    const counts = countsBySymbol(rows as SavedDay[]);
+    const monthOf = async (symbol: string) => {
+      const { data: read } = await as(PRESS).from('hype_scores').select('computed_at').eq('ticker', symbol).limit(1);
+      const { data: tags } = await as(PRESS).from('ticker_news_map').select('headline, source, published_at').eq('ticker', symbol).limit(1000);
+      const kept = storyDays(tags as StoryTag[], daysRead(read![0]!.computed_at as string, new Date()));
+      const saved = withKept(counts.get(symbol)!, kept);
+      const shown = shownDays(kept, counts.get(symbol)!);
+      const usual = usualBefore(lastFullDay(shown)!.day, saved);
+      return { usual, drawn: shown.length, ...risesOf(shown, saved, usual) };
+    };
+    const loud = await monthOf('SWKS');
+    expect([loud.usual, loud.drawn, loud.now !== null, loud.before.length]).toEqual([3, 30, true, 2]);
+    expect(await monthOf('ENTG')).toMatchObject({ usual: 3, drawn: 30, now: null, before: [] });
+    // Nobody else is shown their stories.
+    expect((await as(ALERTS).from('ticker_news_map').select('id').eq('ticker', 'SWKS')).data).toHaveLength(0);
   });
 
   it("reads the nightly job's own question: the pretend buys still short of a result", () => {

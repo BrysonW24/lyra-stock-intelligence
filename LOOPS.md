@@ -1266,7 +1266,7 @@ means no code reads it back. A pull request opened before this check is covered 
 | `fundamental_snapshots` | 7 |  |
 | `hype_scores` | 7 | One row a scanned company: stories naming it in the 7 days read, 0 when it was read and none did. A stock page dates its "no story" line by it. |
 | `ipos` | 7 |  |
-| `company_story_days` | 7, 5b | how many stories named each US company on each day, and from how many outlets, counted after each news read while the variable ENABLE_COMPANY_STORY_DAYS is 'true', and kept when the stories go at 10 days; open half: a stock's news page reads it back once that page is built and switched on (migration 162, hand-applied) |
+| `company_story_days` | 7, 5b | how many stories named each US company on each day, and from how many outlets, counted after each news read while the variable ENABLE_COMPANY_STORY_DAYS is 'true', and kept when the stories go at 10 days; read back by a stock's news page (`src/lib/news/read-usual-days.ts`), which works out its usual day, an unusual one, earlier rises and its group's week from it once 12 weeks are saved, and says how many days there are until then. Both halves are switched off (migration 162, hand-applied; the page is behind NEWS_COUNTS_ENABLED) |
 | `news_items` | 7 |  |
 | `ticker_news_map` | 7 | Every scanned company a stored story names (`company_names.py`). The Telegram reads take only stories naming the 15 in `contracts/message-news-names.json`. |
 | `news_tag_snapshot` | 7 | Singleton latest 120 articles and ticker tags, published atomically by the opt-in intelligence worker. |

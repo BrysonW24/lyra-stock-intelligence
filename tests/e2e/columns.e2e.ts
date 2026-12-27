@@ -8,7 +8,7 @@ for (const width of [320, 375, 1280]) {
     await page.goto('/visual-library');
     const charts = page.locator('[data-columns-chart]');
     await expect(charts.first()).toBeVisible();
-    await expect(charts).toHaveCount(6);
+    await expect(charts).toHaveCount(7);
     for (const chart of await charts.all()) {
       const found = await chart.evaluate((node) => {
         const box = (part: Element) => { const { left, right, top, bottom } = part.getBoundingClientRect(); return { left, right, top, bottom }; };
