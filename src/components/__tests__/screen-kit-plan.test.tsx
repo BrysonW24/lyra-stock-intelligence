@@ -6,7 +6,7 @@
  */
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { PlanLine, RangeBar, RangeKey, SpanDashes } from '@/components/ScreenKitPlan';
+import { BandBar, PlanLine, RangeBar, RangeKey, SpanDashes } from '@/components/ScreenKitPlan';
 
 afterEach(cleanup);
 
@@ -132,6 +132,40 @@ describe('PlanLine', () => {
   it('draws nothing without a buy price', () => {
     const { container } = render(<PlanLine buy={{ price: Number.NaN, text: '-' }} stop={price(90)} label="The plan" />);
     expect(container.firstChild).toBeNull();
+  });
+});
+
+describe('BandBar', () => {
+  const band = () => document.querySelector<HTMLElement>('[data-band]');
+  const marks = () => Array.from(document.querySelectorAll<HTMLElement>('[data-band-mark]'), (mark) => mark.style.left);
+
+  it('draws what the rule allows as a band on its scale, with a mark where each name sits', () => {
+    render(<BandBar from={0.35} to={0.5} marks={[0.41, 0.48]} head={{ name: 'RSI between 35 and 50', figure: '2 names' }} label="RSI between 35 and 50: 2 names" />);
+    expect([band()?.style.left, band()?.style.width]).toEqual(['35%', '15%']);
+    expect(marks()).toEqual(['41%', '48%']);
+    // One image to a screen reader, with the words over it as plain text.
+    const picture = screen.getByRole('img', { name: 'RSI between 35 and 50: 2 names' });
+    expect(picture.textContent).toBe('');
+    expect(picture.contains(screen.getByText('RSI between 35 and 50'))).toBe(false);
+    expect(document.querySelector('[data-band-figure]')?.textContent).toBe('2 names');
+  });
+
+  it('draws the band alone with no names, and no figure when it has none to say', () => {
+    render(<BandBar from={0} to={0.3} head={{ name: 'RSI below 30' }} label="RSI below 30" />);
+    expect([band()?.style.left, band()?.style.width]).toEqual(['0%', '30%']);
+    expect(marks()).toEqual([]);
+    expect(document.querySelector('[data-band-figure]')).toBeNull();
+  });
+
+  it('keeps the band on the track, and leaves out a mark that is off the scale', () => {
+    render(<BandBar from={-0.2} to={1.4} marks={[-0.1, 0.5, 1.2, Number.NaN]} head={{ name: 'Volume at least 0.9x usual', figure: 'AMD 1.2x' }} label="Volume" />);
+    expect([band()?.style.left, band()?.style.width]).toEqual(['0%', '100%']);
+    expect(marks()).toEqual(['50%']);
+  });
+
+  it('draws no band for a rule that allows nothing', () => {
+    render(<BandBar from={0.6} to={0.6} head={{ name: 'RSI between 60 and 60', figure: 'No names' }} label="RSI" />);
+    expect(band()).toBeNull();
   });
 });
 

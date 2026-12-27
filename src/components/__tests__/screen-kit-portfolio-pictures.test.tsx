@@ -229,6 +229,15 @@ describe('DatesLine', () => {
     expect(screen.getByText('Apr').style.left).toBe('100%');
   });
 
+  it('draws a date that belongs to no holding in ink, and keeps words near the end for a screen with room', () => {
+    const { container } = render(
+      <DatesLine label="Two changes this month" dots={[{ name: '8 Dec', at: 0.23, slot: 'own' }, { name: '24 Dec', at: 0.77, slot: 'own' }]} ticks={[{ text: '1 Dec', at: 0 }, { text: '24 Dec', at: 0.77, wide: true }, { text: '31 Dec', at: 1 }]} />,
+    );
+    expect([...container.querySelectorAll('[data-date-dot]')].map((dot) => /\bbg-ink(?!-)/.test(classOf(dot)))).toEqual([true, true]);
+    expect(classOf(screen.getByText('24 Dec'))).toContain('hidden min-[375px]:block');
+    expect(classOf(screen.getByText('1 Dec'))).not.toContain('hidden');
+  });
+
   it('leaves out a date that falls outside the line, and draws nothing with none inside it', () => {
     const { container, rerender } = render(<DatesLine label="Dates" dots={[{ name: 'A', at: -0.1, slot: 0 }, { name: 'B', at: 0.5, slot: 1 }, { name: 'C', at: 1.2, slot: 2 }]} ticks={[]} />);
     expect([...container.querySelectorAll('[data-date-dot]')].map((dot) => dot.getAttribute('data-date-dot'))).toEqual(['B']);

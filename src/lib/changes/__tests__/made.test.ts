@@ -1,6 +1,6 @@
 /** What Changes Lyra made lists, and when it offers Undo. */
 import { describe, expect, it } from 'vitest';
-import { buildChanges, changeFigures, changeTitle, undoParts, type AddRecord, type TargetNow, type TradeRecord } from '../made';
+import { buildChanges, changeFigures, changeTitle, monthOfChanges, undoParts, type AddRecord, type MadeChange, type TargetNow, type TradeRecord } from '../made';
 
 const at = (minutes: number) => new Date(Date.UTC(2026, 11, 8, 10, 0) + minutes * 60_000).toISOString();
 
@@ -99,3 +99,38 @@ describe('the changes Lyra made', () => {
     expect(undoParts(bought!)).toBeNull();
   });
 });
+
+describe('the month as a line of dots', () => {
+  // The reader's own clock on both sides: built with local parts and read with local parts, so no zone is assumed.
+  const on = (day: number, hour = 12, month = 11): MadeChange => ({
+    id: `c-${month}-${day}-${hour}`, kind: 'add_watchlist', symbol: 'ADBE', at: new Date(2026, month, day, hour).toISOString(),
+    shares: null, price: null, currency: null, state: 'done', why: null, target: 'w1',
+  });
+  const NOW = new Date(2026, 11, 27, 16);
+
+  it('counts this month only, and puts each change on its day between the 1st and the last day', () => {
+    const month = monthOfChanges([on(24, 21), on(24, 20), on(8, 22), on(8, 19), on(30, 12, 10)], NOW);
+    expect(month.count).toBe(4);
+    expect(month.dots.map((dot) => `${dot.name} ${dot.at.toFixed(2)}`)).toEqual(['8 Dec 0.23', '8 Dec 0.23', '24 Dec 0.77', '24 Dec 0.77']);
+    expect(month.ticks.map((tick) => `${tick.text} ${tick.at.toFixed(2)}`)).toEqual(['1 Dec 0.00', '8 Dec 0.23', '24 Dec 0.77', '31 Dec 1.00']);
+    // 24 Dec is near the end of the line: its name has room from 375px across, and would touch 31 Dec at 320.
+    expect(month.ticks.map((tick) => tick.wide ?? false)).toEqual([false, false, true, false]);
+    expect(month.label).toBe('4 changes this month, on 8 Dec and 24 Dec');
+  });
+
+  it('names a day under the line only where its name has room, and never draws more than three dots a day', () => {
+    const month = monthOfChanges([on(2), on(3), on(9), on(10), on(29), on(15, 9), on(15, 10), on(15, 11), on(15, 12), on(15, 13)], NOW);
+    expect(month.count).toBe(10);
+    expect(month.dots.filter((dot) => dot.name === '15 Dec')).toHaveLength(3);
+    expect(month.ticks.map((tick) => tick.text)).toEqual(['1 Dec', '9 Dec', '31 Dec']);
+    expect(month.label).toBe('10 changes this month, on 2 Dec, 3 Dec, 9 Dec, 10 Dec, 15 Dec and 29 Dec');
+  });
+
+  it('has nothing to draw in a month with no change, and says one change as one', () => {
+    expect(monthOfChanges([on(30, 12, 10)], NOW)).toMatchObject({ count: 0, dots: [], label: 'No changes this month' });
+    expect(monthOfChanges([on(27)], NOW).label).toBe('1 change this month, on 27 Dec');
+    // February has 28 days in 2027: the line still ends on its last day.
+    expect(monthOfChanges([], new Date(2027, 1, 10)).ticks.map((tick) => tick.text)).toEqual(['1 Feb', '28 Feb']);
+  });
+});
+
