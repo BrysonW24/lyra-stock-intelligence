@@ -5,6 +5,7 @@ import { NoRun, RunUnread } from '@/components/emerging-winner/NoRun';
 import { getDashboardData } from '@/lib/data';
 import { loadEmergingWinnerQueue } from '@/lib/emerging-winner/load';
 import { emergingNames } from '@/lib/emerging-winner/names';
+import { groupsBySymbol } from '@/lib/group-names';
 
 export const metadata = {
   title: 'Rising names',
@@ -30,7 +31,7 @@ export default async function EmergingWinnersPage() {
           <PageHeader title="Rising names" sub="Small companies that resemble past winners" />
           <NoRun queue={queue} />
         </div>
-      ) : <EmergingWinnerView queue={queue} names={names} />}
+      ) : <EmergingWinnerView queue={queue} names={names} groups={groupsBySymbol(data.tickers ?? [])} />}
     </AppShell>
   );
 }

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-/** The list is in priority order, so the row's one number is the priority, named; likeness is the opened name's headline; an unassigned type is said once. */
+/** The list is in the model's priority order and says what that is one tap down; a row's figures are its price and move, never a score; an unassigned type is said once. */
 import { cleanup, render, screen, within } from '@testing-library/react';
 import type { AnchorHTMLAttributes } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -24,13 +24,13 @@ const queue: EmergingWinnerQueue = {
 };
 
 describe('Rising names ranking', () => {
-  it('shows the priority it is ranked by as the one number, named, in the order given, with likeness left to the opened name', () => {
+  it('keeps the priority order it is given, says how the list is ranked, and leaves every score to the opened name', () => {
     const { container } = render(<EmergingWinnerView queue={queue} />);
     const text = container.textContent ?? '';
     expect(text.indexOf('PNFP')).toBeLessThan(text.indexOf('QNT'));
-    expect(text).toMatch(/PNFP[\s\S]*?48[\s\S]*?priority/);
-    expect(text).toMatch(/MAIR[\s\S]*?36[\s\S]*?priority/);
-    expect(text).not.toMatch(/likeness/);
+    expect(text.indexOf('QNT')).toBeLessThan(text.indexOf('MAIR'));
+    expect(screen.getByRole('heading', { level: 2, name: 'Highest ranked first' })).toBeTruthy();
+    expect(text).not.toMatch(/likeness|priority/);
     expect(screen.getByText('Ranked by how close the name is to past winners, how sure the model is and its risk checks.')).toBeTruthy();
   });
   it('says an unassigned type once, not on every row', () => {

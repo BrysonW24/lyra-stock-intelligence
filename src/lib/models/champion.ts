@@ -20,7 +20,7 @@ export interface ChampionRead {
 
 interface Artifact {
   trainedAt?: string;
-  metrics?: { oos_auc?: number; lift_at_k?: number };
+  metrics?: { oos_auc?: number; lift_at_k?: number; precision_at_k?: number; base_rate?: number; k_frac?: number; precision_at_k_by_cohort?: { per_cohort?: Array<{ cohort: string }> } };
   floor?: { passed?: boolean; min_auc?: number; min_lift?: number };
   dataset?: { source?: string; n?: number };
 }
@@ -36,6 +36,26 @@ export function championRead(raw: Artifact = artifact as Artifact): ChampionRead
     dataset: raw.dataset?.source ?? '',
     trainedAt: raw.trainedAt ?? '',
   };
+}
+
+/** What the model's own test counted: of each 100 names, how many doubled within 12 months. */
+export interface ChampionBacktest {
+  /** Of the names it scored highest, and of every name in the test. Out of 100. */
+  top: number;
+  every: number;
+  /** How many in 100 "scored highest" is. */
+  highest: number;
+  /** The years the names were scored in. */
+  from: string;
+  to: string;
+}
+
+/** The test's counts and years, all from the model's file. Null when any of them is missing: nothing is made up for it. */
+export function championBacktest(raw: Artifact = artifact as Artifact): ChampionBacktest | null {
+  const { precision_at_k: top, base_rate: every, k_frac: highest, precision_at_k_by_cohort: cohorts } = raw.metrics ?? {};
+  const years = (cohorts?.per_cohort ?? []).map(({ cohort }) => cohort.slice(0, 4)).sort();
+  if (top === undefined || every === undefined || highest === undefined || years.length === 0) return null;
+  return { top: Math.round(top * 100), every: Math.round(every * 100), highest: Math.round(highest * 100), from: years[0]!, to: years.at(-1)! };
 }
 
 const day = (iso: string) => {

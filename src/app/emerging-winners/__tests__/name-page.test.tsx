@@ -47,7 +47,7 @@ describe('/emerging-winners/[symbol], a name opened', () => {
   it.each(live.queue.map((r) => [r.symbol, r] as const))('leads %s with its likeness and the areas that drove it: how strong each is, and which way it moved the likeness', async (symbol, result) => {
     q.value = worked;
     await open(symbol);
-    const head = screen.getByRole('region', { name: 'Likeness to past winners' });
+    const head = screen.getByRole('region', { name: 'What drove it' });
     expect(head.textContent).toContain(String(Math.round(result.winner_similarity)));
     const rows = within(within(head).getByRole('list', { name: 'What drove the score' })).getAllByRole('listitem');
     expect(rows.length).toBe(Math.min(4, result.contributions.length));
@@ -63,7 +63,7 @@ describe('/emerging-winners/[symbol], a name opened', () => {
   it.each(live.queue.map((r) => [r.symbol, r] as const))('shows no direction for %s from a run that could have them backwards, and says so', async (symbol, result) => {
     q.value = live;
     const { container } = await open(symbol);
-    const head = screen.getByRole('region', { name: 'Likeness to past winners' });
+    const head = screen.getByRole('region', { name: 'What drove it' });
     expect(within(head).getByText(String(Math.round(result.winner_similarity)))).toBeTruthy();
     expect(within(head).getAllByRole('listitem')).toHaveLength(Math.min(4, result.contributions.length));
     // Nowhere on the page, the full scorecard included.
@@ -101,7 +101,7 @@ describe('/emerging-winners/[symbol], a name opened', () => {
     expect(within(looks).getByText('Closest winners')).toBeTruthy();
     expect(looks.textContent).toContain(`${Math.round(first.analogues.nearest_winners[0]!.similarity)} alike`);
     const trust = screen.getByRole('region', { name: 'How far to trust it' });
-    for (const name of ['Names like this, later', 'How sure the model is', 'Data the model reads']) expect(within(trust).getByText(name)).toBeTruthy();
+    for (const name of ['Its top names, within 12 months', 'Every name in the test', 'Backtest', 'How sure the model is', 'Data the model reads']) expect(within(trust).getByText(name)).toBeTruthy();
     const gradients = container.querySelectorAll('[class*="lyra-brand-gradient"]');
     expect(gradients).toHaveLength(1);
     expect(gradients[0]!.textContent).toBe(`Open ${first.symbol}`);

@@ -4,6 +4,9 @@
  * strength as Strong, Medium or Weak. Words only: every number is the engine's.
  */
 
+import { directionsKnown } from '@/lib/emerging-winner/explanation';
+import type { EmergingWinnerResult, EWDomain } from '@/lib/emerging-winner/types';
+
 /** Each area the model scores, in everyday words. An area not named here keeps the model's own label. */
 const AREA_WORDS: Record<string, string> = {
   accumulation: 'Buying volume',
@@ -48,12 +51,32 @@ export function effectWords(contribution: number): string {
   return contribution > 0 ? `Adds ${points} to the likeness` : `Takes ${points} off the likeness`;
 }
 
+const MEDIUM = 40;
+
 /** How strong an area scored, as the render words its factors: Strong from 70, Medium from 40, Weak below. */
 export function strengthWord(score: number | null | undefined): string {
   if (score == null || !Number.isFinite(score)) return 'Not assessed';
   if (score >= 70) return 'Strong';
-  if (score >= 40) return 'Medium';
+  if (score >= MEDIUM) return 'Medium';
   return 'Weak';
+}
+
+/**
+ * What did most for a name, as the drawing puts one tag under its row: the area and how strong it scored ("Price
+ * trend: strong"). From a run that can say which way each area moved the likeness, the one that added most; from an
+ * older run, the area the model scored strongest. None when that area is weak or was not scored.
+ */
+export function topDriver(result: Pick<EmergingWinnerResult, 'contributions' | 'domains' | 'strongest_domains' | 'explanation_version'>): string | null {
+  const scored = (domain: EWDomain | undefined) => (domain && domain.score !== null && domain.score >= MEDIUM ? domain : undefined);
+  const added = directionsKnown(result)
+    ? result.contributions
+        .filter(({ contribution }) => contribution > 0)
+        .sort((a, b) => b.contribution - a.contribution)
+        .map(({ domain }) => result.domains.find(({ key }) => key === domain))
+        .find((domain) => domain !== undefined)
+    : result.domains.find(({ label }) => label === result.strongest_domains[0]);
+  const top = scored(added);
+  return top ? `${areaWords(top.key, top.label)}: ${strengthWord(top.score).toLowerCase()}` : null;
 }
 
 /** The model's own words for a name it has not typed yet; shown once for the list, never on each row. */

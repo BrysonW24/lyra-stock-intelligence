@@ -12,13 +12,15 @@ import { DEMO_QUEUE } from '@/lib/emerging-winner/demo';
 
 afterEach(cleanup);
 
+/** The rows of the two lists of names. The bar's two keys are a list too, and hold no name. */
+const ROWS = 'ul[aria-label]:not([aria-label="Parts of the bar"]) > li';
 const classesOf = (el: Element) => (el.getAttribute('class') ?? '').split(/\s+/).filter(Boolean);
 
 describe('/emerging-winners held-back cards read at full strength (row 572)', () => {
   it('draws no row faded and marks the held-back ones with a dashed edge', () => {
     expect(DEMO_QUEUE.queue.some((r) => !r.surfaced)).toBe(true);
     const { container } = render(<EmergingWinnerView queue={DEMO_QUEUE} />);
-    const rows = [...container.querySelectorAll('ul[aria-label] > li')];
+    const rows = [...container.querySelectorAll(ROWS)];
     expect(rows.length).toBe(DEMO_QUEUE.queue.length);
     for (const row of rows) {
       expect(row.querySelector('[class*="opacity-"]')).toBeNull();
@@ -33,7 +35,7 @@ describe('/emerging-winners held-back cards read at full strength (row 572)', ()
 
   it('gives the small lines in each card row 12px on a phone', () => {
     const { container } = render(<EmergingWinnerView queue={DEMO_QUEUE} />);
-    for (const row of container.querySelectorAll('ul[aria-label] > li')) {
+    for (const row of container.querySelectorAll(ROWS)) {
       for (const el of row.querySelectorAll('*')) {
         const cls = classesOf(el);
         if (cls.some((c) => /^text-\[(10|11)px\]$/.test(c))) expect(cls, el.textContent ?? '').toContain('max-md:text-xs');
