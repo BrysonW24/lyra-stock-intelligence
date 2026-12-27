@@ -14,6 +14,7 @@ vi.mock('next/link', () => ({ default: ({ href, children }: { href: string; chil
 import Page from '@/app/emerging-winners/page';
 
 afterEach(cleanup);
+const links = () => screen.queryAllByRole('link').map((link) => link.getAttribute('href'));
 const empty = { queue: [], generated_at: null, engine_version: '', demo: false };
 
 describe('/emerging-winners empty states', () => {
@@ -31,7 +32,8 @@ describe('/emerging-winners empty states', () => {
     render(await Page());
     expect(screen.getByText(words)).toBeTruthy();
     expect(screen.queryByText(/run log/)).toBeNull();
-    expect(screen.queryByRole('link')).toBeNull();
+    // The way back is the page's only link.
+    expect(links()).toEqual(['/']);
   });
   it('says a failed read in the render\'s words under the page\'s own heading and line, with Try again and no list', async () => {
     q.value = { ...empty, unavailable: true };
@@ -41,6 +43,7 @@ describe('/emerging-winners empty states', () => {
     const frame = screen.getByRole('region', { name: 'Data unavailable' });
     expect(frame.textContent!.replace(/\s+/g, ' ')).toContain('Lyra could not read the Emerging Winner run. Nothing is shown in its place.');
     expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+    expect(links()).toEqual(['/']);
     expect(screen.queryByText('Not running here')).toBeNull();
     expect(screen.queryByText(/Ranked in this run|run log/)).toBeNull();
   });

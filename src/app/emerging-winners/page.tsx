@@ -23,12 +23,12 @@ export default async function EmergingWinnersPage() {
     <AppShell data={data}>
       {queue.unavailable ? (
         <div className="mx-auto max-w-3xl space-y-3">
-          <PageHeader title="Rising names" sub="Small companies that resemble past winners" />
+          <PageHeader title="Rising names" sub="Small companies that resemble past winners" backHref="/" />
           <RunUnread />
         </div>
       ) : queue.demo || queue.empty ? (
         <div className="mx-auto max-w-3xl space-y-3">
-          <PageHeader title="Rising names" sub="Small companies that resemble past winners" />
+          <PageHeader title="Rising names" sub="Small companies that resemble past winners" backHref="/" />
           <NoRun queue={queue} />
         </div>
       ) : <EmergingWinnerView queue={queue} names={names} groups={groupsBySymbol(data.tickers ?? [])} />}
