@@ -302,6 +302,13 @@ describe('ThemeMap', () => {
     expect(screen.getByText('-2.4%')).toBeTruthy();
   });
 
+  it('lets the one long word in a name break where a block is narrower than it, and says the name whole', () => {
+    const names = ['Semiconductors', 'AGI infrastructure', 'Cybersecurity', 'Critical minerals'];
+    render(<ThemeMap tall label="Themes" blocks={names.map((name) => ({ name, weight: 1, move: 1, text: '+1.0%', onPress: () => undefined }))} />);
+    const shown = names.map((name) => screen.getByRole('button', { name: `${name} +1.0%` }).querySelector('b')!.textContent!);
+    expect(shown.map((words) => words.split('\u00ad'))).toEqual([['Semicon', 'ductors'], ['AGI infra', 'structure'], ['Cyber', 'security'], ['Critical minerals']]);
+  });
+
   it('opens a theme that has a page, saying its name and move, and draws nothing with no themes', () => {
     render(<ThemeMap label="Themes" blocks={blocks} />);
     expect(screen.getByRole('link', { name: 'AI +3.1%' }).getAttribute('href')).toBe('/themes/ai');

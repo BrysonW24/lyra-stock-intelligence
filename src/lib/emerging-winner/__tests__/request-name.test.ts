@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEMO_QUEUE } from '@/lib/emerging-winner/demo';
 
 const RUN_AT = '2026-12-22T20:00:00Z';
-const company = DEMO_QUEUE.queue[0]!;
+/** As an answer carries it: JSON has no -0, which the sample holds for an area that moved nothing. */
+const company = JSON.parse(JSON.stringify(DEMO_QUEUE.queue[0]!)) as (typeof DEMO_QUEUE.queue)[number];
 const fetched = vi.fn();
 const answers = (body: unknown, status = 200) => fetched.mockResolvedValueOnce(new Response(JSON.stringify(body), { status }));
 const run = (extra: object = {}) => ({ ok: true, ...DEMO_QUEUE, demo: false, generated_at: RUN_AT, queue: [company], ...extra });

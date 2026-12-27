@@ -377,7 +377,8 @@ violet, Practice amber, Learn teal. A tile's colour is its group, never a status
   pressed on a 320 phone. A tall map of up to twelve themes keeps every block wide enough for its name and
   high enough to press, and a bigger one always holds more: where the true sizes do not allow both, they
   are brought closer together just far enough. From seven themes the blocks are in rows. A name of two words takes
-  two lines where its block is high enough. `href` opens a page;
+  two lines where its block is high enough, and a long word that is wider than its block breaks with a hyphen
+  ("Semicon-ductors"): add a new theme's long word to `LONG_WORD`. `href` opens a page;
   `onPress` makes the block a button, for a map that chooses what the same page shows. Here green and red do mean a rise and a fall, and every piece prints the figure.
 - The parts of the chart sheet (kit-charts-lyra-draw-1-v3.html, the founder's yes, 25 Dec 2026). The seven charts
   on it are not kit pieces yet: each comes with the screen that uses it.
