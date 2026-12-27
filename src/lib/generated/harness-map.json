@@ -959,7 +959,8 @@
         "src/app/disclaimer/",
         "src/app/data/",
         "src/lib/stored-tables.ts",
-        "src/lib/stored-subject.ts"
+        "src/lib/stored-subject.ts",
+        "src/lib/open-beside.ts"
       ],
       "chains": [
         "ux-surface"
