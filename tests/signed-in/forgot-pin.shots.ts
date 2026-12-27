@@ -127,7 +127,7 @@ for (const width of [320, 375, 1280]) {
       const opener = page.getByRole('button', { name: 'Forgot PIN? Reset this device' });
       await opener.click();
       const sheet = page.getByRole('dialog', { name: 'Reset this device?' });
-      await expect(sheet.getByText('Your account, names and holdings')).toBeVisible();
+      await expect(sheet.getByText('Your account, and everything saved to it')).toBeVisible();
       await expect(sheet.getByText('It cannot be undone.')).toBeVisible();
       for (const button of await sheet.getByRole('button').all()) expect((await button.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(43.5);
       await shot('11-reset');

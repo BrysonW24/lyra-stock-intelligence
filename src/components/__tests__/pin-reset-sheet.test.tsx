@@ -84,12 +84,16 @@ describe('what it says is lost', () => {
     expect(within(sheet).getByText('It cannot be undone.')).toBeTruthy();
   });
 
-  it('signed in: the drawn words, with the account, names and holdings kept', async () => {
+  // Someone who kept holdings while looking around and has just joined is signed in before any of them is saved to the
+  // account: the ones here may be the only copy.
+  it('signed in: the holdings here are named as cleared, and only what was saved to the account is said to be kept', async () => {
     vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://example.test');
     here = 'u1';
     const sheet = await open();
-    expect(within(sheet).getByText('The lock, and what this device keeps')).toBeTruthy();
-    expect(within(sheet).getByText('Your account, names and holdings')).toBeTruthy();
+    expect(within(sheet).getByText(/^The lock, and your holdings, watchlist, plans/)).toBeTruthy();
+    const kept = within(sheet).getByText('Kept').closest('li')!;
+    expect(kept.textContent).toContain('Your account, and everything saved to it');
+    expect(kept.textContent).not.toMatch(/holdings|names|watchlist/i);
     expect(sheet.textContent).not.toContain('no other copy');
   });
 

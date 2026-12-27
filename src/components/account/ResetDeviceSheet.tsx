@@ -10,16 +10,17 @@ import { siteHasAccounts } from '@/lib/trading/site-accounts';
 /** The button on the lock screen's sheet, and the end of the link that opens it. */
 export const RESET_DEVICE_LABEL = 'Reset this device';
 
-/** What this device holds, for a reader whose book is nowhere else as far as this screen can tell. */
-const ALL_OF_IT = 'The lock, and your holdings, watchlist, plans, notes and settings on this device';
+/** The same for everyone: what is on this device goes, whether or not an account has it too. */
+const CLEARED = 'The lock, and your holdings, watchlist, plans, notes and settings on this device';
 
 /**
- * What goes, what stays and the last word, for whoever is here. Only a signed-in reader is told that their names and
- * holdings stay. A visitor may have no account, and Solo has none at all, so neither is promised one.
+ * What stays, for whoever is here. Being signed in does not put holdings in the account: someone who kept some while
+ * looking around, or is part way through setup, has the only copy on this device. So the words promise what was saved
+ * to the account, never the holdings themselves. A visitor may have no account, and Solo has none, so neither is promised one.
  */
-function outcome(): { cleared: string; kept: string | null } {
-  if (accountHere() !== null) return { cleared: 'The lock, and what this device keeps', kept: 'Your account, names and holdings' };
-  return { cleared: ALL_OF_IT, kept: siteHasAccounts() ? 'Anything saved to a Lyra account' : null };
+function keptFor(): string | null {
+  if (accountHere() !== null) return 'Your account, and everything saved to it';
+  return siteHasAccounts() ? 'Anything saved to a Lyra account' : null;
 }
 
 /**
@@ -29,11 +30,11 @@ function outcome(): { cleared: string; kept: string | null } {
  */
 export function ResetDeviceSheet({ open, onClose, onReset }: { open: boolean; onClose: () => void; onReset: () => void }) {
   if (!open) return null;
-  const { cleared, kept } = outcome();
+  const kept = keptFor();
   return (
     <Sheet open title={`${RESET_DEVICE_LABEL}?`} onClose={onClose}>
       <ul>
-        <PlainRow icon={Trash2} group="practice" name="Cleared" second={cleared} />
+        <PlainRow icon={Trash2} group="practice" name="Cleared" second={CLEARED} />
         {kept ? <PlainRow icon={ShieldCheck} group="discover" name="Kept" second={kept} /> : null}
         <OpeningRow name="See all that is cleared">
           <p>From this browser only:</p>
