@@ -94,6 +94,11 @@ describe('did it pay', () => {
     expect(result?.own).toEqual([0, 1.2, 4, 9.6]);
   });
 
+  it('keeps the id of the trade it answers for, so its card can open it', () => {
+    const [newest] = trades([win]);
+    expect(latestResult([newest!])?.id).toBe(newest!.id);
+  });
+
   it('says a held trade was not sold', () => {
     expect(latestResult(trades([win]))?.sold).toBeNull();
   });

@@ -1,12 +1,22 @@
 import { after } from 'next/server';
+import { tickerPagesFor } from '@/app/themes/[slug]/ticker-pages';
 import { GovAwardsView } from '@/components/gov/GovAwardsView';
 import type { getDashboardData } from '@/lib/data';
 import { resolveGovAwards } from '@/lib/ingestion/usaspending';
+import { readWeekContracts } from '@/lib/new-this-week';
+import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { getThemes } from '@/lib/world-radar';
 
 /** The awards, streamed in behind the page. They are kept company by company, so this waits only when none are held. */
 export async function GovAwardsRead({ title, data }: { title: string; data: Awaited<ReturnType<typeof getDashboardData>> }) {
-  const awards = await resolveGovAwards();
+  // Null is a copy with no database to keep the week in, as Solo is: it has no card, not one that says it did not load.
+  const db = await createSupabaseServerClient().catch(() => undefined);
+  const [awards, week] = await Promise.all([
+    resolveGovAwards(),
+    db === null ? undefined : readWeekContracts((db ?? null) as Parameters<typeof readWeekContracts>[0]),
+  ]);
+  // Only a stock page that can open is offered from an opened contract.
+  const pages = await tickerPagesFor([...new Set((week?.contracts ?? []).map((contract) => contract.tickers[0]!))], data);
   const { rest } = awards;
   if (rest) {
     try {
@@ -22,6 +32,8 @@ export async function GovAwardsRead({ title, data }: { title: string; data: Awai
       companies={Object.fromEntries(data.signals.map((s) => [s.symbol, s.companyName]))}
       industries={Object.fromEntries(data.tickers.filter((t) => t.industry).map((t) => [t.symbol, t.industry]))}
       themes={Object.fromEntries(getThemes().map((theme) => [theme.slug, theme.name]))}
+      week={week}
+      stockPages={Object.keys(pages).filter((symbol) => pages[symbol] === 'scanned')}
       awards={awards.awards}
       source={awards.source}
       fetchedAt={awards.fetchedAt}

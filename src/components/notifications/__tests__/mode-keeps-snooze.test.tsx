@@ -48,7 +48,7 @@ it('shows the three Sydney editions instead of per-stock controls for a briefing
   expect(screen.getByRole('button', {name:'Muted'})).toBeTruthy();
 });
 
-// The Alerts control's On: quiet hours off, unmuted (Lyra-comms N1).
+// The Alerts control's On: unmuted, with the saved quiet hours left as they are.
 const on = () => screen.getByRole('button', { name: 'On' });
 const chooseOn = async () => {
   fireEvent.click(on());
@@ -65,9 +65,10 @@ describe('choosing in the Alerts control on the notification screen', () => {
     await screen.findByText(/Snoozed until/);
     await chooseOn();
 
-    expect(patches[0]).toMatchObject({ alertMode: 'live', muteAll: false, quietHoursEnabled: false });
+    expect(patches[0]).toMatchObject({ alertMode: 'live', muteAll: false });
+    expect(patches[0]).not.toHaveProperty('quietHoursEnabled');
     expect(patches[0]).not.toHaveProperty('mutedUntil');
-    expect(loadAlertPrefs()).toMatchObject({ mode: 'live', quietHoursEnabled: false, mutedUntil: Date.parse(until) });
+    expect(loadAlertPrefs()).toMatchObject({ mode: 'live', quietHoursEnabled: true, mutedUntil: Date.parse(until) });
     expect(screen.getByText(/Snoozed until/).textContent).toContain(snoozeEndLabel(until));
   });
 
@@ -79,7 +80,9 @@ describe('choosing in the Alerts control on the notification screen', () => {
     await screen.findByText(/Your alerts are muted/);
     await chooseOn();
 
-    expect(patches[0]).toMatchObject({ alertMode: 'live', muteAll: false, quietHoursEnabled: false });
+    expect(patches[0]).toMatchObject({ alertMode: 'live', muteAll: false });
+    expect(patches[0]).not.toHaveProperty('quietHoursEnabled');
+    expect(screen.getByText('Quiet from 10pm to 7am')).toBeTruthy();
     expect(screen.queryByText(/Your alerts are muted/)).toBeNull();
     expect(loadAlertPrefs()).toMatchObject({ mode: 'live', mutedUntil: null });
   });
@@ -105,7 +108,7 @@ describe('choosing in the Alerts control on the notification screen', () => {
     saveAlertPrefsOnDevice({ mutedUntil: Date.parse(inAnHour()) });
 
     render(<PushNotificationSetup />);
-    await screen.findByText(/off until you choose On or Quiet hours/);
+    await screen.findByText(/off until you choose On\./);
     await chooseOn();
 
     expect(loadAlertPrefs().mutedUntil).toBeNull();

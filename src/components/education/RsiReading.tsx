@@ -16,7 +16,7 @@ export function RsiReading({ reading, name }: { reading: number; name: string })
   return (
     <div data-rsi-reading className="pb-[4px] pt-[8px]">
       <div role="img" aria-label={`${name}: ${Math.round(at)} on a line from 0 to 100, ${where}. Oversold is 30, overbought is 70.`} className="relative mx-[8px] h-[28px]">
-        <span className="absolute inset-x-0 top-[10px] h-[8px] rounded-full bg-well" />
+        <span className="absolute inset-x-0 top-[10px] h-[8px] rounded-full bg-track" />
         {[RSI_OVERSOLD, RSI_OVERBOUGHT].map((level) => (
           <span key={level} data-level={level} className="absolute top-[4px] h-[20px] w-[2px] -translate-x-1/2 bg-ink-3" style={{ left: `${level}%` }} />
         ))}

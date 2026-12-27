@@ -247,7 +247,7 @@ export function TradingReadiness({ report, killSwitches, demoIntent, unsetLimits
             ))}
           </ListCard>
           {/* The one thing a reader can do from here, so it is the main button. */}
-          <Action href="/paper-bot" wide>Open the Paper Bot</Action>
+          <Action href="/paper-bot" wide>Open your practice account</Action>
           <p className="text-center text-xs text-ink-3">Lyra does not place trades.{' '}
             <button type="button" className="min-h-[44px] text-blue-info underline" onClick={() => setPanel('why')}>Why it stays off</button>
           </p>

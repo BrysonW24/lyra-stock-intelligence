@@ -4,6 +4,7 @@
  */
 import type { LoopGoal } from './goal';
 import type { TodaysIdea } from './idea';
+import type { OpenedShare } from './opened-share';
 import type { PaidResult, TryingRow } from './trades';
 
 const SAMPLE_SOURCES = [{ text: 'Holdings: Yahoo Finance prices', from: '2026-12-22', to: '2026-12-22' }, { text: 'Cash: the amount you saved' }];
@@ -34,12 +35,26 @@ export const LOOP_EXAMPLE_IDEA: TodaysIdea = {
   },
 };
 
+/** A share opened from a link: a reason, how past strong setups did, and what could go wrong. */
+export const LOOP_EXAMPLE_OPENED: OpenedShare = {
+  symbol: 'VRT',
+  company: 'Vertiv',
+  price: { value: 118.4, currency: 'USD', change: 1.8, source: { about: 'Price', source: 'Yahoo Finance', on: '2026-12-22', close: true } },
+  evidence: {
+    reasons: [{ fact: 'Volume 2.1 times its 20-day average', from: "Lyra's scan, Tue 22 Dec" }],
+    scan: "Lyra's scan, Tue 22 Dec",
+    count: { fact: '61 of 119 strong setups rose above costs in 20 trading days', from: 'Track Record, every past strong setup to Tue 24 Nov' },
+    risk: { fact: 'Its biggest fall in the past year was 23%, July to October.', from: 'US$131.20 on 14 Jul to US$101.02 on 9 Oct (Yahoo).' },
+  },
+};
+
 export const LOOP_EXAMPLE_TRYING: TryingRow[] = [
   { id: 'sample-aapl', symbol: 'AAPL', nextOn: '2026-12-29', nextDays: 5, gone: 0.033 },
   { id: 'sample-msft', symbol: 'MSFT', nextOn: '2027-01-29', nextDays: 60, gone: 0.6 },
 ];
 
 const paid = (symbol: string, pct: number, indexPct: number, from: number): PaidResult => ({
+  id: `sample-${symbol.toLowerCase()}`,
   symbol,
   pct,
   paid: pct > 0 ? 'yes' : 'no',

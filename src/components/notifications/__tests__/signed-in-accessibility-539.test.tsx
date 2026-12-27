@@ -27,10 +27,10 @@ describe('signed-in notification controls', () => {
     fireEvent.click(screen.getByRole('button', { name: 'How alerts work' }));
     fireEvent.click(screen.getByRole('button', { name: 'More alerts' }));
     const more = screen.getByRole('dialog', { name: 'More alerts' });
-    const controls = [...settings.querySelectorAll('button, input'), ...more.querySelectorAll('button[role=switch]'), ...screen.getByRole('group', { name: 'Alerts' }).querySelectorAll('button')];
+    const controls = [...settings.querySelectorAll('button, input'), ...more.querySelectorAll('button[role=switch]'), ...screen.getByRole('region', { name: 'Alerts' }).querySelectorAll('button, a')];
     expect(controls.length).toBeGreaterThan(20);
     for (const control of controls) {
-      expect(control.className, control.getAttribute('aria-label') || control.textContent || control.tagName).toMatch(/(?:^| )(?:min-h-11|h-11)(?: |$)/);
+      expect(control.className, control.getAttribute('aria-label') || control.textContent || control.tagName).toMatch(/(?:^| )(?:min-h-11|h-11|min-h-\[52px\])(?: |$)/);
     }
     for (const button of controls) {
       // The kit text actions use the global :focus-visible rule. All controls must receive keyboard focus.

@@ -24,10 +24,10 @@ import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { buildTradePlan, MAX_PORTFOLIO_HEAT_PCT, renderTradePlanText, type TradePlan, type TradePlanFlag } from '@/lib/edge/trade-plan';
 import type { ExpectancyInput } from '@/lib/edge/expectancy';
-import { historyShort, historyWords, type SignalHistory } from '@/lib/outcomes';
+import { historyFrom, historyShort, historyWords, type SignalHistory } from '@/lib/outcomes';
 import { planProblems } from '@/components/forms/checks';
 import { CURRENCY_SETUP_HREF } from '@/components/CurrencyNotSet';
-import { formatCurrency, formatNumber, formatWholeCurrency } from '@/lib/format';
+import { formatNumber, formatSharePrice, formatWholeMoney } from '@/lib/format';
 import { loadLocalWatchlist, WATCHLIST_CHANGED_EVENT } from '@/lib/local-watchlist';
 import {
   loadLocalHoldings,
@@ -419,8 +419,8 @@ export function TradePlanCard({ symbols, emptyWhy, onlySamples, defaultAccountSi
     [symbol, entryPrice, stopPrice, targetPrice, accountSize, riskPct, maxPositionPct, wholeShares, crossCurrency, ctx, countedHeld, capitalOnFile],
   );
 
-  const cur = (n: number | null) => (n === null ? '-' : activeCurrency ? formatCurrency(n, activeCurrency) : formatNumber(n));
-  const whole = (n: number) => (activeCurrency ? formatWholeCurrency(n, activeCurrency) : formatNumber(n, 0));
+  const cur = (n: number | null) => (n === null ? '-' : activeCurrency ? formatSharePrice(n, activeCurrency) : formatNumber(n));
+  const whole = (n: number) => (activeCurrency ? formatWholeMoney(n, activeCurrency) : formatNumber(n, 0));
   // With no currency saved and none known for the share, no sign is guessed: the words say whose currency the figure is in.
   const inWhich = activeCurrency ? '' : " in this share's currency";
   // What is wrong with each box, said under it. No figure is worked out from a box that is wrong.
@@ -636,7 +636,7 @@ export function TradePlanCard({ symbols, emptyWhy, onlySamples, defaultAccountSi
             </span>
             {lastPrice !== null && (
               <span className="max-w-[45%] text-right">
-                <b className="block font-mono text-sub tabular-nums">{localCurrency === 'unknown' ? `${formatNumber(lastPrice, 2)}${lookedUp ? ` ${lookedUp.currency}` : ''}` : formatCurrency(lastPrice, localCurrency)}</b>
+                <b className="block font-mono text-sub tabular-nums">{localCurrency === 'unknown' ? `${formatNumber(lastPrice, 2)}${lookedUp ? ` ${lookedUp.currency}` : ''}` : formatSharePrice(lastPrice, localCurrency)}</b>
                 {priceWords && <span className="block text-xs text-ink-3">{priceWords}</span>}
                 {/* On its own line, so "stale" never widens the price column. */}
                 {mark?.stale && <span className="block text-xs text-accent">stale</span>}
@@ -724,6 +724,7 @@ export function TradePlanCard({ symbols, emptyWhy, onlySamples, defaultAccountSi
                       <span className="min-w-0 flex-1">
                         <b className="block font-semibold text-ink">{ctx?.history ? 'Separate past setups' : 'Average result per trade'}</b>
                         <span className="block text-xs text-ink-3">{ctx?.history ? 'After costs, 20 days on' : 'Measured from past signals'}</span>
+                        {!measured && historyFrom(ctx?.history) ? <span className="block text-xs text-ink-3">{historyFrom(ctx?.history)}</span> : null}
                       </span>
                       <span className="min-w-0 break-words text-right tabular-nums text-ink-2">{measured ?? historyShort(ctx?.history)}</span>
                       <ChevronRight aria-hidden size={16} className="shrink-0 text-ink-3" />

@@ -72,7 +72,7 @@ export function MarksInOrder({ marks, label }: { marks: { name: string; at: numb
 export function ExampleBar({ fill, marks = [], words = [], label }: { fill?: number; marks?: number[]; words?: { text: string; at: number }[]; label: string }) {
   return (
     <div role="img" aria-label={label} className="pt-[5px]">
-      <div className="relative h-[8px] rounded-full bg-well">
+      <div className="relative h-[8px] rounded-full bg-track">
         {fill ? <span className="absolute inset-y-0 left-0 rounded-full bg-ink-3" style={{ width: `${fill * 100}%` }} /> : null}
         {marks.map((at) => <span key={at} className="absolute -bottom-[5px] -top-[5px] ml-[-1px] w-[2px] bg-ink" style={{ left: `${at * 100}%` }} />)}
       </div>

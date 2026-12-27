@@ -50,7 +50,9 @@ export function pageGuide(path: string, reader: PageReader): [label: string, fac
     case '/goal/set':
       return ['Set a goal', 'Four boxes: a dollar target or a growth rate, a date, what they have now and what they add each month. The answer is arithmetic on those four, never a forecast. Never say a goal is good or bad, or what to buy to reach it.'];
     case '/test-an-idea':
-      return ['Test an idea', "Four cards on one page: the reader's real goal against its path, today's idea with what past setups like it did one by one, their pretend trades under way, and whether the newest one beat its index fund; the goal is real money and the trades are pretend money, so never mix the two, never turn the counts into a rate or a chance, and never tell the reader to buy or sell."];
+      return ['Test an idea', "Four cards on one page: the reader's real goal against its path, today's idea with what past setups like it did one by one (or, from a link in a message, one named share with its evidence and what could go wrong), their pretend trades under way, and whether the newest one beat its index fund; the goal is real money and the trades are pretend money, so never mix the two, never turn the counts into a rate or a chance, and never tell the reader to buy or sell."];
+    case '/goal/message':
+      return ['Goal message', "One goal message as it was sent, and what its company's price did after it. The price, the reasons and the risks are the message's own, for the day they were said, and are not today's. The past setups are a count with its limit, never a chance or a forecast. A move since then is before dividends and costs. Never say the idea was right or wrong, or what to buy or sell."];
     case '/goal/why':
       return ['Why you are ahead or behind', "What the reader's path to their goal assumed since it started, beside what happened: what they said they added each month, and what each share did since that day, at today's exchange rate. A month not answered is not in what they added: never say it was missed. What is left over is shown as Everything else, and Lyra does not know its cause. The market is shown beside their shares and is never the cause. Being behind is not a fault and never a reason to buy or sell. A share with no first price stops the sum and is named. Never guess it."];
     case '/saved':
@@ -75,11 +77,11 @@ export function pageGuide(path: string, reader: PageReader): [label: string, fac
     case '/plan':
       return ['Plan a trade', 'A sizing example using the reader’s inputs. Choose a ticker or type one, check the entry price and currency, and open Your limits for account size, risk and maximum position. Stop and target are optional prices for loss and gain scenarios. Without a stop, no stop loss is calculated. An example account is not the reader’s balance. Copying a plan never places an order.'];
     case '/trading':
-      return ['Live trading', 'Live trading is off. The example blocked order uses a made-up ticker. Safety switches are display only. There is no activation control and no broker execution. Open the Paper Bot leads to simulated practice only. Never offer to enable trading or place an order.'];
+      return ['Live trading', 'Live trading is off. The example blocked order uses a made-up ticker. Safety switches are display only. There is no activation control and no broker execution. Open your practice account leads to simulated practice only. Never offer to enable trading or place an order.'];
     case '/paper-bot':
-      return ['Paper Bot', [
-        'Simulated practice with pretend money, on a page headed Practice account. Propose a practice trade starts a draft. Review practice trade shows the evidence, code-built order and risk checks. A blocked order cannot be approved. An eligible draft still needs the reader to tap Approve practice fill. Tour fills are examples and leave the practice account unchanged. There are no real orders.',
-        ...(visitor ? ['A visitor is not signed in, so a fill made now is not saved. Saving one needs an account.'] : []),
+      return ['Practice account', [
+        'Simulated practice with pretend money, on a page headed Practice account. Propose a practice trade opens a ticket: pick a company Lyra scores, then how it should buy. Market buys at the latest price. Limit waits for the price the reader types, sets the cash aside, and ends after 90 days if it has not bought. Lyra works a limit out from finished days when the practice account is opened, so it is never live. Pretend orders waiting lists them, and each one opens to a page where it can be cancelled. No AI is asked, and it only buys. A link that names a company opens a draft instead, where Review practice trade shows the evidence, code-built order and risk checks. A blocked order cannot be approved. An eligible draft still needs the reader to tap Approve practice fill. Tour fills are examples and leave the practice account unchanged. There are no real orders.',
+        ...(visitor ? ['A visitor is not signed in, so the ticket asks them to sign in. In a draft or the command line a fill made now is not saved. Saving one needs an account.'] : []),
         ...(solo ? ['Solo keeps practice fills only while its server is running, so they can disappear.'] : []),
       ].join(' ')];
     case '/holdings':

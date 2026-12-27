@@ -1,0 +1,7 @@
+{
+  "title": "A holding's fall says where its price is from while it loads",
+  "highlights": [
+    "Open how far one holding has fallen, and the page says whose price is in the heading and which close it is from, while its past prices load and when they could not be read."
+  ],
+  "bump": "patch"
+}

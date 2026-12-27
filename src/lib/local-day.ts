@@ -47,9 +47,10 @@ export function writtenDay(iso: string): string {
   return m && month ? `${Number(m[3])} ${month} ${m[1]}` : iso;
 }
 
-const noYear = (day: string) => writtenDay(day).replace(/ \d{4}$/, '');
+/** "1 Dec": the short month, and no year. */
+export const noYear = (day: string) => writtenDay(day).replace(/ \d{4}$/, '');
 /** "Tue 16 Jun". Not `dayLabel`, which writes June, July and Sept: the two ends of one line would spell a month two ways. */
-const withWeekday = (day: string) => `${dayLabel(day).split(' ')[0]} ${noYear(day)}`;
+export const withWeekday = (day: string) => `${dayLabel(day).split(' ')[0]} ${noYear(day)}`;
 
 /**
  * The two ends of a chart's line, in the fewest words that cannot be read as another day. `from` and `to` are the

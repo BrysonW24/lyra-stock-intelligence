@@ -70,7 +70,9 @@ function serve(row: (typeof STORED)[number]) {
 }
 
 const CHOICES = ['On', 'Quiet hours', 'Muted'] as const;
-const pressedChoice = () => CHOICES.filter((label) => screen.getByRole('button', { name: label }).getAttribute('aria-pressed') === 'true');
+const pressedChoice = () => CHOICES.filter((label) => screen.queryByRole('button', { name: label })?.getAttribute('aria-pressed') === 'true');
+/** Notifications has no Quiet hours button: alerts are on, and its line says when they wait. */
+const onNotifications = (shows: (typeof STORED)[number]['shows']) => (shows === 'Quiet hours' ? 'On' : shows);
 
 describe('each stored alert setting on the Notifications page', () => {
   it.each(STORED)('$name shows $shows and writes nothing', async (row) => {
@@ -79,7 +81,11 @@ describe('each stored alert setting on the Notifications page', () => {
     await screen.findByRole('button', { name: 'On' });
     await waitFor(() => expect(screen.getByRole('button', { name: 'On' }).hasAttribute('disabled')).toBe(false));
 
-    expect(pressedChoice()).toEqual(row.shows ? [row.shows] : []);
+    expect(pressedChoice()).toEqual(row.shows ? [onNotifications(row.shows)] : []);
+    expect(screen.queryByRole('button', { name: 'Quiet hours' })).toBeNull();
+    // Said once, and never as set hours while they are off.
+    const quiet = screen.getAllByText(/quiet/i);
+    expect(quiet.map((one) => one.textContent)).toEqual([row.account.quietHoursEnabled ? 'Quiet from 10pm to 7am' : 'Quiet hours are off']);
     fireEvent.click(screen.getByRole('button', { name: 'How alerts work' }));
     fireEvent.click(screen.getByRole('button', { name: 'More alerts' }));
     const toggle = screen.getByRole('switch', { name: 'Only the important ones' });
@@ -97,6 +103,7 @@ describe('each stored alert setting in the account menu', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Account menu' }));
 
     // The menu reads the account when it opens; this device then shows what the account holds.
+    expect(CHOICES.every((label) => screen.getByRole('button', { name: label }))).toBe(true);
     await waitFor(() => expect(pressedChoice()).toEqual(row.shows ? [row.shows] : []));
     expect(Boolean(screen.queryByText(/Snoozed until/))).toBe(row.snooze);
     expect(patches).toEqual([]);

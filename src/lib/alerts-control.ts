@@ -11,6 +11,9 @@ import type { AlertMode, AlertPrefs } from '@/lib/alert-prefs';
  *   quiet (only the important ones) shows On or Quiet hours too, and keeps its own switch;
  *   muted shows Muted; an account that never chose shows nothing chosen.
  * A running snooze is not Muted: it is shown beside the control, as before.
+ *
+ * Notifications draws two of the three, On and Muted, and says quiet hours once, on the line under
+ * them (the review of 25 Dec 2026, number 4). A choice of Quiet hours made in the menu presses On there.
  */
 
 export type AlertsChoice = 'on' | 'quiet-hours' | 'muted';
@@ -86,15 +89,18 @@ export function accountAlertsChoice(account: AccountAlerts, snoozedUntil: string
   return choiceOf(accountChose(account), accountMuted(account, snoozedUntil), account.quietHoursEnabled);
 }
 
+/** The two buttons on Notifications. Quiet hours are set on Message times, never by a button there. */
+export type OnOrMuted = Exclude<AlertsChoice, 'quiet-hours'>;
+
 export type AccountAlertsPatch =
   | { alertMode: 'muted'; muteAll: true }
-  | { alertMode: 'live' | 'quiet'; muteAll: false; quietHoursEnabled: boolean }
+  | { alertMode: 'live' | 'quiet'; muteAll: false }
   | { alertMode: 'live' | 'quiet' };
 
-/** The menu's tap in the account's words, for the Notifications page, which writes the account itself. */
-export function accountAlertsPatch(choice: AlertsChoice, account: Pick<AccountAlerts, 'alertMode'>): AccountAlertsPatch {
+/** A tap on Notifications, which writes the account itself. Neither button names quiet hours, so they stay as saved. */
+export function accountAlertsPatch(choice: OnOrMuted, account: Pick<AccountAlerts, 'alertMode'>): AccountAlertsPatch {
   if (choice === 'muted') return { alertMode: 'muted', muteAll: true };
-  return { alertMode: account.alertMode === 'quiet' ? 'quiet' : 'live', muteAll: false, quietHoursEnabled: choice === 'quiet-hours' };
+  return { alertMode: account.alertMode === 'quiet' ? 'quiet' : 'live', muteAll: false };
 }
 
 /** The switch. It never unmutes and never touches quiet hours. */

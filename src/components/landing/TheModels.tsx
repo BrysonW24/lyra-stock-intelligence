@@ -2,6 +2,7 @@ import { BrandHeroGlass } from '@/components/BrandHeroGlass';
 import { DataMark } from '@/components/phone/DataLabel';
 import type { EngineRunState } from '@/lib/emerging-winner/load';
 import { championRead } from '@/lib/models/champion';
+import { STRONG_LIST_UNTESTED } from '@/lib/score-words';
 import { FullSizePicture } from './FullSizePicture';
 import { OpensSheet } from './OpensSheet';
 import {
@@ -18,6 +19,7 @@ import {
   scoreWeightsInWords,
   type PartState,
 } from './landing-facts';
+import { writtenDay } from '@/lib/local-day';
 import { GLASS, H2, INK, INK_2, SECTION, SheetLines, Status, STATUS_COLOUR } from './landing-style';
 
 const CARD = `${GLASS} block w-full p-[22px]`;
@@ -86,6 +88,7 @@ export function TheModels({ run }: { run: EngineRunState }) {
                   'Every stock Lyra scans gets a recovery score from 0 to 100.',
                   `Five checks add up to it: ${scoreWeightsInWords()}.`,
                   'A high score means a stock that fell is starting to turn up, not that it will keep rising.',
+                  STRONG_LIST_UNTESTED,
                   `The ${EXAMPLE_SCORE} on the page is an example with made-up figures.`,
                 ]}
               />
@@ -179,7 +182,8 @@ export function TheModels({ run }: { run: EngineRunState }) {
             ))}
           </span>
           <span className={`mt-2 block text-center text-[13px] leading-[1.4] ${INK_2}`}>
-            How often a stock doubled in a year, in a backtest of 2024 and 2025.
+            How often a stock doubled in a year, in a backtest of 2024 and 2025
+            <span className="block">Lyra&apos;s own test, {writtenDay(WINNER_TEST.asOf)}</span>
           </span>
         </OpensSheet>
 

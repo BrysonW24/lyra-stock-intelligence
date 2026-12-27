@@ -103,7 +103,7 @@ const HELPERS: Record<string, string> = {
   filing_analyst: 'Filings reader',
   portfolio_assistant: 'Ask',
   alert_composer: 'Alert writer',
-  trade_readiness: 'Paper Bot check',
+  trade_readiness: 'Practice trade check',
 };
 
 /** What each tool lets a helper do, in plain words. Every tool only reads or words something. */
@@ -118,7 +118,7 @@ const TOOLS: Record<string, string> = {
   compose_alert_text: 'Word an alert',
   draft_research_note: 'Draft a research note',
   classify_news: 'Sort news by type',
-  explain_order_intent: 'Explain a paper order',
+  explain_order_intent: 'Explain a practice order',
 };
 
 /** The tools no helper may have, as things it can never do. */

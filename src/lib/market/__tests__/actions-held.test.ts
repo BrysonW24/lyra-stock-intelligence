@@ -10,7 +10,7 @@ const store = { asked: 0, kept: new Map<string, string>() };
 const source = { asked: 0, fails: false };
 
 const answer = (amount: number) => ({ currency: 'USD', dividends: [{ exDate: '2026-09-10', amount }], splits: [], readAt: '2026-12-10T19:00:00Z', source: 'live' });
-const keep = (symbol: string, amount: number) => store.kept.set(`${storePrefix()}actions:v2:${symbol}`, JSON.stringify(answer(amount)));
+const keep = (symbol: string, amount: number) => store.kept.set(`${storePrefix()}actions:v3:${symbol}`, JSON.stringify(answer(amount)));
 const prices = (async () => {
   source.asked += 1;
   if (source.fails) return new Response('no', { status: 503 });

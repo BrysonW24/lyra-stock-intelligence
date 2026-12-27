@@ -8,7 +8,7 @@
  * follows are only for a signed-in account, since a list kept on the device stays there until its owner says yes.
  */
 import type { CardAsk, CardFacts } from '@/lib/launcher-events';
-import type { DayParts } from '@/lib/portfolio-figures';
+import type { DayPush } from '@/lib/portfolio-lines';
 import type { DashboardData } from '@/types/scanner';
 
 type Page = Pick<DashboardData, 'mode' | 'lookAround'>;
@@ -51,7 +51,7 @@ export const askOnRecord = (card: string, symbol: string): CardAsk => ({ card, q
  * What moved your day: about the holding that moved it most. `dayOf` gives a scanned name's day in words ("today",
  * "on Thursday"), or null for a name the scan does not read: Ask has no move for that one, so it is not asked about.
  */
-export function askYourDay(page: Page, card: string, pushes: DayParts['pushes'], dayOf: (symbol: string) => string | null): CardAsk | null {
+export function askYourDay(page: Page, card: string, pushes: readonly Pick<DayPush, 'symbol' | 'money'>[], dayOf: (symbol: string) => string | null): CardAsk | null {
   const most = [...pushes].sort((a, b) => Math.abs(b.money) - Math.abs(a.money))[0];
   const day = most && most.money !== 0 ? dayOf(most.symbol) : null;
   return most && day && signedIn(page) ? { card, question: `Why did ${most.symbol} move ${day}?`, about: most.symbol } : null;

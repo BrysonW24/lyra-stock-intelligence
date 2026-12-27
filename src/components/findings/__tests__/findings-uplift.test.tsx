@@ -97,7 +97,7 @@ describe('Findings, as drawn', () => {
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     expect(screen.getByText(`Found ${new Date(finding.createdAt).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', timeZone: 'Australia/Sydney' })}`)).toBeTruthy();
     for (const ev of finding.evidence) expect(screen.getByText(ev.summary)).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'See it on the connections map' }).getAttribute('href')).toBe('/graph');
+    expect(screen.getByRole('link', { name: 'Open the connections map' }).getAttribute('href')).toBe('/graph');
     expect(screen.getByRole('link', { name: `Open ${finding.symbol}` }).getAttribute('href')).toBe(`/tickers/${finding.symbol}`);
   });
 
@@ -113,7 +113,7 @@ describe('Findings, as drawn', () => {
 
   it('does not link the connections map to itself', () => {
     open(finding, false);
-    expect(screen.queryByText('See it on the connections map')).toBeNull();
+    expect(screen.queryByText('Open the connections map')).toBeNull();
   });
 
   it('keeps every line at 12px or more, with the rows open', () => {
@@ -184,6 +184,20 @@ describe('An opened finding as explore-findings.html draws it', () => {
     expect(onBack).toHaveBeenCalledTimes(1);
   });
 
+  it("says a score is from Lyra's scan and which day, or that the day is not known", () => {
+    const own = { id: 'e1', type: 'signal_alert', title: 'WDAY strong setup', body: 'b', symbol: 'WDAY', created_at: '2026-12-10T02:00:00Z', payload: { signal_score: 77 } };
+    const card = () => screen.getByRole('region', { name: 'Status and score' }).textContent;
+    open(findingFromEvent(own));
+    expect(card()).toContain("Lyra's scan, 10 Dec");
+    cleanup();
+    open(findingFromEvent({ ...own, created_at: '' }));
+    expect(card()).toContain("Lyra's scan, day not known");
+    cleanup();
+    // Not rated: there is no score to say the day of.
+    open(findingFromEvent({ ...own, payload: {} }));
+    expect(card()).not.toContain("Lyra's scan");
+  });
+
   it('gives the status and one score, with the six-part score one tap deeper', () => {
     render(<InvestigationDrawerStack finding={finding} stack={first(finding)} onPush={() => {}} onBack={() => {}} onClose={() => {}} />);
     const card = screen.getByRole('region', { name: 'Status and score' });
@@ -228,6 +242,19 @@ describe('An opened finding as explore-findings.html draws it', () => {
     const timeline = row(more, 'Timeline');
     expect(timeline.textContent).not.toMatch(/\d{4}-\d{2}-\d{2}/);
     expect(timeline.textContent).toContain(day(finding.timeline[0]!.date));
+  });
+
+  it('heads its shortcuts only where one opens a page', () => {
+    const event = { id: 'e1', type: 'signal_alert', title: 'A setup', body: 'b', created_at: '2026-12-10T02:00:00Z' };
+    const shown = (f: Finding) => {
+      render(<InvestigationDrawerStack finding={f} stack={first(f)} onPush={() => {}} onBack={() => {}} onClose={() => {}} />);
+      return row(document.body, 'Actions');
+    };
+    const named = shown(findingFromEvent({ ...event, symbol: 'XAAA1' }));
+    expect(named.textContent).toContain('Research shortcuts');
+    expect(within(named).getByText('Open your watchlist').getAttribute('href')).toBe('/watchlist');
+    cleanup();
+    expect(shown(findingFromEvent({ ...event, symbol: null })).textContent).not.toContain('Research shortcuts');
   });
 
   it('keeps Generate a view under Actions, where it opens the generated view', () => {

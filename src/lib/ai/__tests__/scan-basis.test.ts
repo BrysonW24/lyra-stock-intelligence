@@ -173,7 +173,7 @@ describe('page help in the rendered Ask Lyra prompt', () => {
     ['/awards', 'Gov Awards', 'USAspending', 'failed or partial search'],
     ['/plan', 'Plan a trade', 'Your limits', 'Copying a plan never places an order'],
     ['/trading', 'Live trading', 'Safety switches are display only', 'no broker execution'],
-    ['/paper-bot', 'Paper Bot', 'A blocked order cannot be approved', 'Tour fills are examples'],
+    ['/paper-bot', 'Practice account', 'A blocked order cannot be approved', 'Tour fills are examples'],
     ['/holdings', 'Your holdings', 'CSV, Excel or PDF file on the device', 'unless replacement is explicitly chosen'],
     ['/saved', 'Saved', 'Bookmarks are saved on this device', 'A score change is not a return'],
     ['/twin', 'How you trade', 'Why Lyra says so', 'Never infer a risk preference'],
@@ -185,6 +185,12 @@ describe('page help in the rendered Ask Lyra prompt', () => {
     expect(system).toContain(detail);
     expect(system).toContain(limit);
     expect(system).toContain('Never invent visible rows, settings, figures or actions taken');
+  });
+
+  it("names Live trading's button as the page prints it, so a reader can find it", () => {
+    expect(ask('/trading')).toContain('Open your practice account leads to simulated practice only');
+    expect(ask('/trading')).not.toContain('Paper Bot');
+    expect(ask('/paper-bot')).not.toContain('Paper Bot');
   });
 
   it('distinguishes device-only help from signed-in controls', () => {

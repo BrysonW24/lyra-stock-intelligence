@@ -86,6 +86,9 @@ const OWN: Record<string, number> = {
 
 /** The same list for everyone, so a prefetch says nothing about the reader. */
 const PUBLIC: Record<string, number> = {
+  // Lyra's own past signals, the same rows for everyone.
+  'components/track-record/SignalList.tsx': 1,
+  'components/track-record/StrongerFlags.tsx': 1,
   // Open on a listing, a rising name and a small company: the same lists for everyone.
   'app/ipos/[symbol]/page.tsx': 1,
   'components/emerging-winner/EmergingWinnerView.tsx': 1,

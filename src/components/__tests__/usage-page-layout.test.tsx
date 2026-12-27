@@ -68,13 +68,13 @@ describe('/usage layout (account-usage.html)', () => {
     expect(rows[1].textContent).toContain('22 visits');
     const bars = rows.map((row) => (row.querySelector('[aria-hidden] > span') as HTMLElement).style.width);
     expect(bars).toEqual(['100%', '54%', '41%', '22%']);
-    // As drawn: tall rows (52px, 8px above and below) and an 8px meter on the well, not on the line colour.
+    // As drawn: tall rows (52px, 8px above and below) and an 8px meter on the colour of an empty bar.
     for (const row of rows) {
       expect(row.className).toContain('min-h-[52px]');
       expect(row.className).toContain('py-[8px]');
       const meter = row.querySelector('[aria-hidden]') as HTMLElement;
       expect(meter.className).toContain('h-[8px]');
-      expect(meter.className).toContain('bg-well');
+      expect(meter.className).toContain('bg-track');
     }
     fireEvent.click(within(list).getByRole('button', { name: 'See all 6' }));
     rows = within(list).getAllByRole('link');

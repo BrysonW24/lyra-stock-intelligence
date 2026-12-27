@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
 /** Both Sign out buttons with the real browser client: a press clears the saved sign-in whatever the service answers. */
+import { createBrowserClient } from '@supabase/ssr';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AccountMenu } from '@/components/AccountMenu';
 import { AccountHub } from '@/components/account/AccountHub';
 import { DEFAULT_PROFILE, loadProfile, saveProfile } from '@/lib/account';
+import { signOutOfThisDevice } from '@/lib/auth/sign-out';
 import { forgetOwner, isVisitor } from '@/lib/device-owner';
 import { keepDraft, readDraft } from '@/lib/feedback/draft';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
@@ -114,6 +116,34 @@ it('clears this device when a renewal was already on its way', async () => {
   fireEvent.click(screen.getByText('Sign out'));
   await wait(60_000);
   expect(saved()).toEqual([]);
+});
+
+it.each([
+  ['answers', () => renewed()],
+  ['is refused', () => Response.json({ code: 'refresh_token_not_found' }, { status: 400 })],
+])('leaves a newer sign-in alone when the old one’s renewal %s after it', async (_what, says) => {
+  const part = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
+  const signIn = (session_id: string, expires_at: number) => ({
+    access_token: `${part({ alg: 'HS256' })}.${part({ session_id })}.sig`, refresh_token: session_id, token_type: 'bearer', expires_in: 3600, expires_at, user,
+  });
+  const newer = signIn('second', LATER);
+  answer = (path) => {
+    if (path.includes('grant_type=password')) return Response.json(newer);
+    return path.includes('/token') ? new Promise((resolve) => setTimeout(() => resolve(says()), 3_000)) : new Response(null, { status: 204 });
+  };
+  // A page opened with a sign-in that has run out: its renewal is asked for at once, and is slow.
+  document.cookie = `${NAME}=base64-${part(signIn('first', 1))}; path=/`;
+  const { auth } = createBrowserClient('https://x.supabase.co', 'anon-key', { isSingleton: false });
+  await wait(100);
+  expect(asked).toEqual(['token']);
+  signOutOfThisDevice(auth);
+  expect(saved()).toEqual([]);
+  await wait(1_000);
+  await auth.signInWithPassword({ email: 'reader@example.test', password: '246813' });
+  await wait(20_000);
+  expect((await auth.getSession()).data.session?.access_token).toBe(newer.access_token);
+  const ended = vi.mocked(fetch).mock.calls.filter(([input]) => String(input).includes('/logout')).map(([, init]) => new Headers(init?.headers).get('authorization'));
+  expect(ended).not.toContain(`Bearer ${newer.access_token}`);
 });
 
 it('tells the rest of the app that the reader signed out', async () => {
