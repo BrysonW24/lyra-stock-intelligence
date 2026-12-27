@@ -21,8 +21,8 @@ import { clockIn } from '@/lib/timezone';
 import type { BriefingBook } from '@/lib/updates/book';
 
 const BACKER_KIND: Record<Backer, string> = { government: 'Government', 'big-tech': 'Big tech', 'big-ai': 'Big AI' };
-/** One colour a kind of backer, on the line and on its rows. */
-const BACKER_SLOT: Record<Backer, number> = { government: 0, 'big-tech': 1, 'big-ai': 2 };
+/** One colour a kind of backer, on the line and on its rows. Never the kit's green, beside a price whose green means up. */
+const BACKER_SLOT: Record<Backer, number> = { government: 0, 'big-tech': 1, 'big-ai': 4 };
 
 const SYDNEY = 'Australia/Sydney';
 
@@ -34,6 +34,9 @@ function ExampleChip() {
     </span>
   );
 }
+
+/** The room a price keeps while it is read, so no row grows when it arrives. */
+const HELD_OPEN = '\u00a0';
 
 /** Events shown before "Show older". */
 const PAGE = 10;
@@ -106,6 +109,7 @@ function EventOpened({ item, live, priced, score, scoredDay }: { item: SmartMone
   const link = live ? safeSourceUrl(item.url) : null;
   return (
     <>
+      {live ? null : <p className="flex"><ExampleChip /></p>}
       {priced ? <ClosesPrice symbol={item.ticker} day={{ date: closedAfter(item), title: eventDay(item.date), detail: 'Surfaced' }} /> : null}
       <ListCard title={item.catalyst}>
         <PlainRow tall name="Backer" second={item.backerName} value={BACKER_KIND[item.backer]} />
@@ -183,6 +187,16 @@ export function SmartMoneyCard({ items: given = EXAMPLE_ROWS, live = false, book
   const drawn = new Map(shown.filter(hasPrice).flatMap(({ ticker }) => (closes.rows[ticker] ? [[ticker, percentFromStart(closes.rows[ticker].line)] as const] : [])));
   const range = oneScale([...drawn.values()]);
   const lines = shown.some(hasPrice) && closes.status !== 'failed';
+  // Both lines of a price keep their room while it is read, then say it was not. A name whose company is not confirmed has none to
+  // wait for, and where the whole read failed the page says so once.
+  const priceOf = (item: SmartMoneyItem) => {
+    if (!hasPrice(item)) return {};
+    const row = closes.rows[item.ticker];
+    if (row) return { value: row.price.value, sub: row.price.sub, subTone: row.price.tone };
+    if (closes.status === 'failed') return {};
+    const reading = closes.status === 'reading';
+    return { value: reading ? HELD_OPEN : '', sub: reading ? HELD_OPEN : 'Price not read', subTone: 'flat' as const };
+  };
   const newest = shown.map(({ ticker }) => (drawn.has(ticker) ? closes.rows[ticker]!.to : '')).sort().at(-1);
   const from = readFrom ?? items.at(-1)?.date;
   const openedView = selected ? (
@@ -195,7 +209,6 @@ export function SmartMoneyCard({ items: given = EXAMPLE_ROWS, live = false, book
         beside && selected ? (
           <section ref={column} tabIndex={-1} aria-label={`${selected.ticker} opened`} className={`${OPENED_COLUMN} space-y-3`}>
             <PageHeader title={selected.ticker} sub={about(selected)} onBack={() => open(null)} />
-            {live ? null : <ExampleChip />}
             {openedView}
           </section>
         ) : null
@@ -213,30 +226,26 @@ export function SmartMoneyCard({ items: given = EXAMPLE_ROWS, live = false, book
       {visible.length > 0 && (
         <div ref={list}>
           <LinedList title="Newest first" label="Backing events" lines={lines} drawn={drawn.size > 0} range={range}>
-            {shown.map((item) => {
-              const row = hasPrice(item) ? closes.rows[item.ticker] : undefined;
-              return (
-                <TickerRow
-                  key={`${item.ticker}-${item.backerName}-${item.date}-${item.catalyst}`}
-                  symbol={item.ticker}
-                  company={item.backerName}
-                  // A price still being read keeps its room. A name whose company is not confirmed has none to wait for.
-                  value={row?.price.value ?? (lines && hasPrice(item) && closes.status === 'reading' ? '\u00a0' : undefined)}
-                  sub={row?.price.sub}
-                  subTone={row?.price.tone}
-                  spark={lines ? <LineRoom values={drawn.get(item.ticker)} range={range} /> : undefined}
-                  // What happened in its backer's colour, then the feed's day: a made-up event has no day to show.
-                  reasons={[{ short: item.catalyst, long: item.catalyst, slot: BACKER_SLOT[item.backer] }, ...(live ? [eventDay(item.date)] : [])]}
-                  note={live ? undefined : <ExampleChip />}
-                  picked={beside && selected === item}
-                  onOpen={() => open(item)}
-                />
-              );
-            })}
+            {shown.map((item) => (
+              <TickerRow
+                key={`${item.ticker}-${item.backerName}-${item.date}-${item.catalyst}`}
+                symbol={item.ticker}
+                company={item.backerName}
+                {...priceOf(item)}
+                spark={lines ? <LineRoom values={drawn.get(item.ticker)} range={range} /> : undefined}
+                // What happened in its backer's colour, then the feed's day: a made-up event has no day to show.
+                reasons={[{ short: item.catalyst, long: item.catalyst, slot: BACKER_SLOT[item.backer] }, ...(live ? [eventDay(item.date)] : [])]}
+                note={live ? undefined : <ExampleChip />}
+                picked={beside && selected === item}
+                onOpen={() => open(item)}
+              />
+            ))}
           </LinedList>
         </div>
       )}
-      {newest ? <p data-price-source className="text-small text-ink-3">{`Daily closes: Yahoo Finance, to ${withWeekday(newest)}`}</p> : null}
+      {newest || (shown.some(hasPrice) && closes.status === 'failed') ? (
+        <p data-price-source className="text-small text-ink-3">{newest ? `Daily closes: Yahoo Finance, to ${withWeekday(newest)}` : 'The prices could not be read just now.'}</p>
+      ) : null}
       {visible.length > limit && (
         <Action quiet wide onClick={() => setLimit((n) => n + PAGE)}>
           Show older
@@ -250,13 +259,7 @@ export function SmartMoneyCard({ items: given = EXAMPLE_ROWS, live = false, book
         </p>
       )}
 
-      <DetailDrawer
-        open={!!selected && !beside}
-        onClose={() => open(null)}
-        title={selected?.ticker ?? ''}
-        subtitle={selected ? about(selected) : ''}
-        badge={selected && !live ? <ExampleChip /> : undefined}
-      >
+      <DetailDrawer back open={!!selected && !beside} onClose={() => open(null)} title={selected?.ticker ?? ''} subtitle={selected ? about(selected) : ''}>
         {beside ? null : openedView}
       </DetailDrawer>
     </Beside>
