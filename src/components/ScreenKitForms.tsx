@@ -806,10 +806,15 @@ export function Trail({ steps, onClose }: { steps: TrailStep[]; onClose?: () => 
  * It is drawn where it is opened from, so it sets its own left alignment: a button inside a centred empty
  * state would otherwise centre everything in the sheet. A line that should be centred says so itself.
  */
-export function Sheet({ open, title, onClose, children, wide }: {
+export function Sheet({ open, title, onClose, onBack, children, wide }: {
   open: boolean;
   title: string;
   onClose: () => void;
+  /**
+   * For a sheet one step inside another (Alerts, inside a phone's menu): a back arrow before the title, which takes the
+   * focus on the way in. Close still closes the whole sheet. The caller puts the focus back on the row that opened it.
+   */
+  onBack?: () => void;
   children: ReactNode;
   /**
    * 'side': from 768px up, a 420px panel down the right edge with the page left in view beside it, for
@@ -823,7 +828,12 @@ export function Sheet({ open, title, onClose, children, wide }: {
 }) {
   const id = useId();
   const container = useRef<HTMLDivElement>(null);
+  const back = useRef<HTMLButtonElement>(null);
+  const inside = Boolean(onBack);
   useModalDialog({ open, container, onEscape: onClose });
+  useEffect(() => {
+    if (open && inside) back.current?.focus();
+  }, [open, inside]);
   if (!open) return null;
   const side = wide === 'side';
   return (
@@ -844,9 +854,18 @@ export function Sheet({ open, title, onClose, children, wide }: {
       >
         <span aria-hidden className={side ? 'mx-auto -mt-1 mb-2 block h-1 w-9 rounded-full bg-line-strong md:hidden' : 'mx-auto -mt-1 mb-2 block h-1 w-9 rounded-full bg-line-strong sm:hidden'} />
         <div className="mb-3 flex items-center justify-between gap-3">
-          <h2 id={id} className="text-title font-bold tracking-[-0.01em] text-ink">
-            {title}
-          </h2>
+          {onBack ? (
+            <div className="flex min-w-0 items-center">
+              <button ref={back} type="button" aria-label="Back" onClick={onBack} className={BACK}>
+                <ChevronLeft aria-hidden size={ICON.body} strokeWidth={ICON.stroke} />
+              </button>
+              <h2 id={id} className="text-title font-bold tracking-[-0.01em] text-ink">{title}</h2>
+            </div>
+          ) : (
+            <h2 id={id} className="text-title font-bold tracking-[-0.01em] text-ink">
+              {title}
+            </h2>
+          )}
           <button type="button" aria-label="Close" onClick={onClose} className="-mr-2 grid h-11 w-11 shrink-0 place-items-center rounded-full text-ink-2">
             <X aria-hidden size={ICON.body} strokeWidth={ICON.stroke} />
           </button>

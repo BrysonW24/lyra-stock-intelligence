@@ -22,6 +22,7 @@ import { RULES_STATES } from './rules-states';
 import { SPAN_STATES } from './span-states';
 import { STORY_STATES } from './story-states';
 import { TILE_STATES } from './tile-states';
+import { TOP_BAR_STATES } from './top-bar-states';
 import { TRADE_LOG_STATES } from './trade-log-states';
 import { reader, signIn, type SampleUser } from './session';
 import { HOW_IT_WORKS_STATES } from './how-it-works-states';
@@ -418,6 +419,7 @@ const CARD_STATES: (Screen & { user: SampleUser; before?: (page: Page) => Promis
   ...RULES_STATES,
   // A small chart for each holding.
   ...TILE_STATES,
+  ...TOP_BAR_STATES,
   // Learn, Account, Support and Live trading as each page opens.
   ...LEARN_ACCOUNT_STATES,
   ...LESSON_ORDERS_STATES,

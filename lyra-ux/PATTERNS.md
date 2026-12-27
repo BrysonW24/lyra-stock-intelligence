@@ -141,6 +141,8 @@ Controls and page furniture (`src/components/ScreenKitForms.tsx`):
   muted at 14px (a holding's Dividends, "$0.80 a year").
 - `Sheet`: a panel from the bottom on a phone, centred on a wide screen. `wide="columns"` lets it reach
   760px from a 768px screen up, for a body in two columns (feedback.html); lay the columns out with `md:`.
+  `onBack` is for a sheet one step inside another (Alerts in a phone's menu): a 44px back arrow before the
+  title, heard as "Back", which takes the focus on the way in. Close still closes the whole sheet.
 - `Action` and `TextAction` never load a ticker page ahead of a tap: the name may be the reader's own.
   `prefetch` sets it by hand for any address.
 - `ConfirmSheet`: asking before something is removed for good.
