@@ -120,7 +120,7 @@ function CompaniesCard({ view }: { view: FairValueView }) {
   const cell = `text-right tabular-nums ${three ? 'w-[54px] pl-[8px] sm:w-[72px]' : 'w-[64px]'}`;
   const row = (peer: PeerRow, name: string, mine = false) => (
     <tr key={peer.symbol} className={`border-t border-line ${mine ? 'font-semibold' : ''}`}>
-      <th scope="row" className={`break-words py-[6px] pr-[8px] text-left ${mine ? 'font-semibold' : 'font-normal'}`}>{name}</th>
+      <th scope="row" className={`break-words py-[6px] text-left ${three ? '' : 'pr-[8px]'} ${mine ? 'font-semibold' : 'font-normal'}`}>{name}</th>
       {compared.map((one) => <td key={one} className={cell}>{ratio(peer.priceTo[one])}</td>)}
     </tr>
   );
