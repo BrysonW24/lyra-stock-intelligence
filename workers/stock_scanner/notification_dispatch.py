@@ -60,7 +60,7 @@ def classify_dispatch(result: DispatchResult) -> str:
 def log_dispatch_outcome(logger, job: str, user_id: str, result: DispatchResult, **extra: object) -> str:
     """Log one line for one reader's dispatch and return its classification. Outcome flags only:
     never the title or body, and the reader is an opaque account id (no email). `extra` is for
-    non-sensitive labels such as a ticker or an event kind."""
+    labels such as an event kind."""
     kind = classify_dispatch(result)
     labels = "".join(f" {key}={value}" for key, value in extra.items())
     # A dispatch that errored is a warning in the log; the rest are routine.

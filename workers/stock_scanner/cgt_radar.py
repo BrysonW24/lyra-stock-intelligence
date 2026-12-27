@@ -222,7 +222,7 @@ def send_cgt_notices(
                 notification_type="cgt_anniversary",
                 url="/portfolio",
             )
-            kind = log_dispatch_outcome(LOGGER, "CGT radar", user_id, result, symbol=notice.symbol, band=notice.band)
+            kind = log_dispatch_outcome(LOGGER, "CGT radar", user_id, result, band=notice.band)
             if kind == "reached":
                 sent += 1
     return sent
