@@ -1,0 +1,7 @@
+{
+  "title": "A short trade fills its row on a small phone",
+  "highlights": [
+    "On a small phone, a trade whose words fit on one line now takes the full height of its row in the Trade log. Pressing anywhere on the row still opens it."
+  ],
+  "bump": "patch"
+}

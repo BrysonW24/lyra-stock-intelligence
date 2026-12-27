@@ -73,7 +73,7 @@ const folderFor = (page: Page) => (safari(page) ? 'signed-in-pictures/safari' : 
 const dialog = (page: Page, name: string | RegExp) => page.getByRole('dialog', { name });
 
 /** A screen is an address and, for a sheet or a card state, the steps that reach it. `only` names the account states it exists in. */
-type Screen = { name: string; path: string; only?: string[]; /** Dark at every width, for a picture taken to judge colours in a small space. */ darkToo?: boolean; /** Dark at 320 as well, the narrowest phone, where a faint colour or a lost edge shows first. */ darkAt320?: boolean; open?: (page: Page) => Promise<void> };
+type Screen = { name: string; path: string; only?: string[]; /** The words of a page pictured while it is still being read, which is asked for its outline (expectAnOutline). */ stillLoading?: string; /** Dark at every width, for a picture taken to judge colours in a small space. */ darkToo?: boolean; /** Dark at 320 as well, the narrowest phone, where a faint colour or a lost edge shows first. */ darkAt320?: boolean; open?: (page: Page) => Promise<void> };
 const SCREENS: Screen[] = [
   { name: 'account-notifications', path: '/account/notifications' },
   {
@@ -505,6 +505,33 @@ async function expectAScreen(page: Page, wait = 10_000) {
   await expect.poll(async () => (await page.locator('main').first().innerText({ timeout: 1_000 }).catch(() => '')).trim().length, { message: 'the page has no words of its own', timeout: wait }).toBeGreaterThan(40);
 }
 
+/** The grey shapes a page draws while it is read (SKELETON, components/phone/Figure.tsx). */
+const OUTLINE = '[aria-hidden="true"] [class*="bg-ink-3/25"]';
+
+/**
+ * A page still being read can be its title and an outline, with too few words for the check above, and be right. A
+ * picture that gives the page's loading words is asked for those words and a drawn outline in place of 41 characters,
+ * so a page with nothing on it still fails. Every other picture keeps the check above.
+ */
+async function expectAnOutline(page: Page, words: string, wait = 10_000) {
+  const main = page.locator('main').first();
+  await expect(main.getByText(words, { exact: true }), 'the page does not say it is loading').toBeAttached({ timeout: wait });
+  await expect(main.locator(OUTLINE).first(), 'the page has no outline drawn').toBeVisible({ timeout: wait });
+}
+
+test('a page still loading is passed on its words and its outline, and on neither alone', async ({ page }) => {
+  const words = '<p role="status">Loading your trade log</p>';
+  const outline = '<div aria-hidden="true"><span class="rounded bg-ink-3/25" style="display:block;width:96px;height:12px"></span></div>';
+  await page.setContent('<main></main>');
+  await expect(expectAnOutline(page, 'Loading your trade log', 1_000)).rejects.toThrow('the page does not say it is loading');
+  await page.setContent(`<main>${outline}</main>`);
+  await expect(expectAnOutline(page, 'Loading your trade log', 1_000)).rejects.toThrow('the page does not say it is loading');
+  await page.setContent(`<main>${words}</main>`);
+  await expect(expectAnOutline(page, 'Loading your trade log', 1_000)).rejects.toThrow('the page has no outline drawn');
+  await page.setContent(`<main>${words}${outline}</main>`);
+  await expectAnOutline(page, 'Loading your trade log', 1_000);
+});
+
 test('a blank page is not passed as a picture of a screen', async ({ page }) => {
   await page.setContent('<header>Lyra Home Watchlist Portfolio Updates Ask Explore</header><main></main>');
   await expect(expectAScreen(page, 1_000)).rejects.toThrow('the page has no words of its own');
@@ -535,7 +562,7 @@ function picture(folder: string, user: SampleUser, screen: Screen, before?: (pag
         // An iPhone lays its scroll bars over the page. Safari's engine on Linux draws ours instead, as bars that cover the edge.
         if (safari(page)) await page.addStyleTag({ content: '::-webkit-scrollbar { display: none; }' });
         await screen.open?.(page);
-        await expectAScreen(page);
+        await (screen.stillLoading ? expectAnOutline(page, screen.stillLoading) : expectAScreen(page));
 
         const file = `${folderFor(page)}/${folder}/${screen.name}-${width}-${theme}`;
         await page.screenshot({ path: `${file}.png` });

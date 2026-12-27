@@ -255,7 +255,7 @@ export function CommoditiesCard({
             <ListCard title="Priced by the month" sub="An average for the month, in US dollars">
               {byMonth.map(({ name, from }) => {
                 const average = averages[name]!;
-                return <PlainRow key={name} tall name={name} second={`${from} · ${monthName(average.month)} average, ${unitOf(average)}`} value={commodityPrice(average.price)} href={hrefOf(name)} />;
+                return <PlainRow key={name} tall name={name} second={`${from} · ${periodLabel(average.month)} average, ${unitOf(average)}`} value={commodityPrice(average.price)} href={hrefOf(name)} />;
               })}
             </ListCard>
           ) : null}

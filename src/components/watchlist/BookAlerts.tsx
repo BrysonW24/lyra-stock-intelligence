@@ -293,7 +293,7 @@ export function useBookAlerts({ kind, names, solo }: Book) {
                     </span>
                   </button>
                   <Toggle label={name.symbol} largeTarget checked={!muted.has(name.symbol)}
-                    onClassName={!setup || (levelsOnly && levelOf(name)) ? 'bg-blue' : 'bg-ink-3'} offClassName="bg-line-strong"
+                    onClassName={!setup || (levelsOnly && levelOf(name)) ? 'bg-blue' : 'bg-ink-3/75'} offClassName="bg-line-strong"
                     disabled={busy} onChange={(on) => setEnabled([name.symbol], on)} />
                 </li>
               ))}

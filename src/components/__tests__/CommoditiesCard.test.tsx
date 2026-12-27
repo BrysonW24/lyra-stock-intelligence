@@ -135,11 +135,11 @@ describe('CommoditiesCard', () => {
     const card = 'Priced by the month';
     expect(rowsOf(card)).toHaveLength(3);
     expect(within(rowOf(card, 'Nickel')).getByText('US$15,646')).toBeTruthy();
-    expect(rowOf(card, 'Nickel').textContent).toContain('November average, per tonne');
+    expect(rowOf(card, 'Nickel').textContent).toContain('November 2026 average, per tonne');
     expect(within(rowOf(card, 'Uranium')).getByText('US$73.20')).toBeTruthy();
     // A move over a month is not the move since the close before that the tiles give.
     for (const name of ['Nickel', 'Uranium', 'Rare earths']) expect(rowOf(card, name).textContent).not.toMatch(/%/);
-    expect(rowOf(card, 'Rare earths').textContent).toContain('November average, per tonne of rare earth carbonate');
+    expect(rowOf(card, 'Rare earths').textContent).toContain('November 2026 average, per tonne of rare earth carbonate');
     expect(rowOf(card, 'Uranium').querySelector('a')!.getAttribute('href')).toBe('/commodities/uranium');
     expect(screen.getByText('An average for the month, in US dollars')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'International Monetary Fund, Primary Commodity Prices' }).getAttribute('href')).toBe('https://data.imf.org/en/datasets/IMF.RES:PCPS');

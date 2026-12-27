@@ -201,7 +201,7 @@ export function FactsCard({ title, facts, timeZone, empty }: { title: string; fa
 }
 
 /** Every source behind a fact, once each. */
-const sourceNames = (fact: Fact): string[] => [...new Set([fact.source, ...(fact.moreSources ?? [])].map((source) => source.name).filter(Boolean))];
+export const sourceNames = (fact: Fact): string[] => [...new Set([fact.source, ...(fact.moreSources ?? [])].map((source) => source.name).filter(Boolean))];
 
 /**
  * How many sources a fact counts: the figure its own sentence prints, kept with it. A fact's links can be
@@ -262,7 +262,9 @@ export function YoursCard({ beat, pictures, timeZone, held, hasBook }: { beat: S
   const priced = rows.filter((row) => row.quote);
   const range = oneScale(priced.map((row) => row.line ?? undefined));
   const read = oldestRead(priced.map((row) => row.fact.observedAt), timeZone);
-  const source = [...new Set(priced.map((row) => row.fact.source.name)), read ? `read ${read}` : ''].filter(Boolean).join(' \u00b7 ');
+  // The price, the move and the line are Yahoo Finance's. The story's own source is the scan that scored the name.
+  const from = [...new Set(priced.map((row) => row.fact.source.name))];
+  const source = [from.some((name) => name.startsWith('Yahoo Finance')) ? '' : 'Prices: Yahoo Finance', ...from, read ? `read ${read}` : ''].filter(Boolean).join(' \u00b7 ');
   return (
     <ListCard title="Your names" foot={priced.length > 0 && source ? [source] : undefined}>
       {/* The small line is dropped under 360px wide (Spark), so the words that name its span go with it. */}

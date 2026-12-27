@@ -23,6 +23,7 @@ describe('what a share has done since the trade', () => {
     expect(since.points[0]).toBe(0);
     expect(since.points.at(-1)).toBe(since.changePct);
     expect(since.points).toHaveLength(6);
+    expect(since.to).toBe(rising.dates.at(-1));
   });
 
   it('ends on the last finished day while a market is still trading', () => {
@@ -30,6 +31,7 @@ describe('what a share has done since the trade', () => {
     const since = sinceTrade('2026-12-08', trading, TODAY)!;
     expect(since.changePct).toBeCloseTo((109 / 105 - 1) * 100, 6);
     expect(since.points).toHaveLength(5);
+    expect(since.to).toBe(rising.dates.at(-2));
     expect(sinceTrade('2026-12-14', trading, TODAY), 'only the day still trading has come since').toBeNull();
     expect(sinceTrade('2026-12-08', { ...rising, lastDayFinished: true }, TODAY)!.changePct).toBeCloseTo((110 / 105 - 1) * 100, 6);
   });

@@ -101,6 +101,13 @@ describe('the confirm card names what it would change', () => {
     expect(row.textContent).not.toContain('Score');
   });
 
+  it('says whose price it is and its day under the row', async () => {
+    boot([{ ok: true, text: 'I can add ADBE to your watchlist.', action: { type: 'add_watchlist', symbol: 'ADBE', company: 'Adobe · Software', score: 72, price: { ...PRICE, from: 'Yahoo Finance, Wed 23 Dec' } } }]);
+    await ask('add ADBE to my watchlist');
+    await screen.findByText('Adobe · Software');
+    expect(document.querySelector('[data-card-from]')?.textContent).toBe('Price: Yahoo Finance, Wed 23 Dec');
+  });
+
   it('draws the last 30 days beside the price once they are read', async () => {
     const days = Array.from({ length: 12 }, (_, place) => `2026-12-${String(place + 10).padStart(2, '0')}`);
     closes = { NWR: { dates: days, closes: days.map((_, place) => 40 + place) } };
@@ -110,6 +117,8 @@ describe('the confirm card names what it would change', () => {
     // It rose over the days read, so the small line is green.
     await vi.waitFor(() => expect(row.querySelector('svg [data-line="up"]')).toBeTruthy());
     expect(row.querySelector('[data-outline]')).toBeNull();
+    // With no source sent for the price, the line's own is still said.
+    expect(document.querySelector('[data-card-from]')?.textContent).toBe('Daily closes: Yahoo Finance');
   });
 
   it('draws no small line when the closes cannot be read, and keeps the price', async () => {
@@ -128,6 +137,9 @@ describe('the confirm card names what it would change', () => {
     expect(within(row).queryByText('0')).toBeNull();
     expect(within(row).queryByText('-')).toBeNull();
     expect(within(row).queryByText('no score yet')).toBeNull();
+    // No price and no line, so no source is claimed.
+    await vi.waitFor(() => expect(row.querySelector('[data-outline]')).toBeNull());
+    expect(document.querySelector('[data-card-from]')).toBeNull();
   });
 
   it('is grey shapes and the word Saving while it saves, then the done line', async () => {

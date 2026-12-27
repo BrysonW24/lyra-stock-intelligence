@@ -110,19 +110,18 @@ You know it worked when: `npm run doctor` prints "Web Push VAPID keys present" i
 1. Sign in and open **Account** (`/account`), then **Notifications**.
 2. On iPhone: first add Lyra to your Home Screen (Share -> Add to Home Screen) and open it from
    there - iOS only allows web push for installed web apps, and the panel tells you so.
-3. Click **Enable push** and accept the browser's permission prompt.
+3. Under **Send to**, turn on **This phone** and accept the browser's permission prompt.
 
 Under the hood this registers the service worker (`public/sw.js`), subscribes via the browser's
 push manager, and saves the subscription to your account through `POST /api/push/subscribe`
 (`src/app/api/push/subscribe/route.ts` - requires a signed-in Supabase user, writes a row to
 `push_subscriptions`, and flips `push_enabled` in your alert preferences).
 
-You know it worked when: the status pill at the top of the panel reads "Push on" and the panel
-shows "Active devices: 1" (or more).
+You know it worked when: the **This phone** switch stays on after you reload the page.
 
 ### 2c - send yourself a test
 
-Click **Send test** in the same panel. This calls `POST /api/push/test`
+Click **Send a test** at the foot of the same page. This calls `POST /api/push/test`
 (`src/app/api/push/test/route.ts`), which dispatches a real `test_notification` event through
 the full router with `forceInstant: true`.
 
@@ -384,11 +383,11 @@ afternoon on Meta Business verification expecting alerts at the end of it.)
 
 | Symptom | Likely cause | Fix |
 |---|---|---|
-| **Enable push** button is greyed out / panel says "VAPID keys are not configured in this environment" | `NEXT_PUBLIC_VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` missing where the app runs | Step 2a. On Docker/Coolify remember `NEXT_PUBLIC_*` is a build-time arg (`docs/runbooks/coolify-deploy.md`); on local dev restart after editing `.env.local` |
+| The **This phone** switch does nothing and says "Push is not set up on this server yet." | `NEXT_PUBLIC_VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` missing where the app runs | Step 2a. On Docker/Coolify remember `NEXT_PUBLIC_*` is a build-time arg (`docs/runbooks/coolify-deploy.md`); on local dev restart after editing `.env.local` |
 | Push permission shows "Blocked" | You (or a past you) denied the browser prompt | Re-allow notifications for the site in browser settings, then reload and enable again |
 | iPhone: enable does nothing / unsupported | Lyra opened in Safari tab, not installed | Add to Home Screen and open from there - the panel's "Home Screen" pill must be on before enabling |
 | Test says "Test logged but suppressed" | The send was a `demo_logged` no-op: VAPID keys absent where the ROUTE runs, or no active subscription for this account | Check the panel's "Active devices" count and step 2a env on the deployment, then re-enable on the device |
-| Push worked, then silently stopped on one device | The push service expired the subscription (HTTP 404/410); Lyra auto-disables that row | Open the app on that device and **Enable push** again |
+| Push worked, then silently stopped on one device | The push service expired the subscription (HTTP 404/410); Lyra auto-disables that row | Open the app on that device and turn on **This phone** again |
 | Scanner alerts reach Telegram but never push | Worker is on the legacy fallback - dispatch not configured | Step 2d: set `DEFAULT_USER_ID`, `APP_BASE_URL`, `NOTIFICATION_DISPATCH_SECRET` in the worker env AND the same secret in the app env |
 | Worker log: "DEFAULT_USER_ID is set but notification dispatch is unconfigured" | Exactly what it says - you set the user but not the dispatch URL/secret | Same fix as above |
 | Settings says "Connecting Telegram is not available yet" | Migration 071 is not applied, or the web app has no service role key | Apply `071_telegram_chat_proofs.sql` and set `SUPABASE_SERVICE_ROLE_KEY` in the deployment |

@@ -97,6 +97,24 @@ describe('names typed on the first question', () => {
     expect(screen.getByText('Prices: Yahoo Finance')).toBeTruthy();
   });
 
+  it('name the close under the card when a price has no move to say its day, and every source a price is from', async () => {
+    const credit = () => within(screen.getByRole('region', { name: 'Names you typed' })).getByText(/^Prices: /).textContent;
+    quotes.NVDA = { ...QUOTES.NVDA!, changePercent: null };
+    toHoldings();
+    type('NVDA');
+    await later(700);
+    await later(50);
+    expect(rowOf('NVDA').textContent).toContain('US$182.40');
+    expect(rowOf('NVDA').textContent).not.toContain('%');
+    expect(credit()).toBe("Prices: Yahoo Finance, Wednesday's close");
+    // An Australian close can come from another source, which is named too.
+    quotes.CBA = { ...QUOTES.CBA!, source: 'EODHD' };
+    type('NVDA, CBA');
+    await later(700);
+    await later(50);
+    expect(credit()).toBe("Prices: Yahoo Finance and EODHD, Wednesday's close");
+  });
+
   it('are looked up once the typing rests, each once, with the ticker alone', async () => {
     toHoldings();
     type('N');

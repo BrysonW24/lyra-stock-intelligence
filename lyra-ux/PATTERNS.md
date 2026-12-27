@@ -204,7 +204,9 @@ violet, Practice amber, Learn teal. A tile's colour is its group, never a status
   one is blue text, with no ring or fill. On a phone every page keeps the bar, inner pages too, with
   the tab it belongs to lit; Account lights none. It is hidden only during first setup and behind an
   open sheet. From 1024 wide the six move into the header.
-- Switch: blue when on, the border grey when off. Never green.
+- Switch: blue when on, the border grey when off. Never green. A darker grey (`quiet`) is on with nothing
+  sent just now, and the line under its name says why. A switch that saves at once and fails says so in a
+  red notice right under its card, and stays where it was.
 - Sheet: card corners, a grab handle on a phone, a dim backdrop, full-width buttons (`Action wide`).
 - Two or three choices are `Segmented`. The time a chart covers is `SpanSwitch`, over the chart.
   `Chips` are for filters and days.
@@ -317,7 +319,7 @@ violet, Practice amber, Learn teal. A tile's colour is its group, never a status
   Telegram messages' own, for the same things; a new subject takes its emoji from there first. Only a
   label carries one, hidden from screen readers. A short answer and a refusal carry none. It only
   arranges: apart from the label, no word or figure is added or changed.
-- `SwitchRow` is the renders' .srow: the name 16px medium, the muted line cut to one line. `icon`
+- `SwitchRow` is the renders' .srow: the name 16px semibold, the muted line wrapping where it must. `icon`
   puts a 36px tile first, as the alerts sheet's "Send to" rows; `action` puts a word ("Connect")
   where the switch goes.
 - `WhoCard` is the top card of the Account pages (account-hub.html): the reader's icon in a 56px
@@ -619,8 +621,8 @@ violet, Practice amber, Learn teal. A tile's colour is its group, never a status
   chart under a row in a long list asks for its prices when its own row is opened, and keeps them when it is closed.
 - `ClockBar` (`src/components/ScreenKitDay.tsx`, account-schedule-v3.html): one day from midnight to midnight on an 8px
   track, the quiet hours in grey and a 2px ink mark at each time something is sent. `ClockHours` is the line of hours under
-  it and `QuietDot` starts the words that name the grey part. The bar is silent, so the page says the times. Account,
-  Message times and Notifications.
+  it and `QuietDot` starts the words that name the grey part. The bar is silent, so the page says the times. Account
+  and Message times.
 - `TapLine` (`src/components/TapLine.tsx`): the line between pages. 3px, `blue-info`, whole width along the top. It waits
   a tenth of a second, pulses twice as the grey outlines do, and is still under reduced motion. Never a bar that fills: a
   blue bar that fills is `ProgressTrack`, and nothing is measured here.
@@ -634,6 +636,15 @@ violet, Practice amber, Learn teal. A tile's colour is its group, never a status
   650 and a 14px line, a `tag` at the right ("On"; leave it out while muted), a row for each thing with its value as a
   word, and a quiet Manage at the foot. `note` is a `Notice` under the head for what went wrong lately. The screen's
   own controls go in as `children`, under the rows.
+- A settings list (account-notifications-b-v3.html): one line a setting, 52px, the name at the left at 16px semibold, a thin
+  line between rows, no tile, no pill and no button in a row. On or off is `SwitchRow`; anything else is `SettingRow`
+  (`src/components/notifications/SettingRow.tsx`), with what it is set to in quiet words and an arrow. A company's row has
+  its own logo (`ChannelLogo`), never an emoji. `SwitchRow quiet` is on with nothing sent just now, and its second line
+  says why; `SwitchRow needs` cannot be turned on here yet, says why, and stays in reach of the keyboard.
+- `MoveScale` (`src/components/ScreenKitMoves.tsx`, account-notifications-b-v3.html): the price moves that send an alert, on
+  one line from the price they start at. Hand it the signed list the alerts use: red dots for falls, green for rises,
+  each in its true place, and `start` names the tick in the middle. Only the two ends are named, so the row over it says
+  the sizes with `moveSizes`. Days in order take `DatesLine`.
 - The source link is blue, as drawn, and keeps its underline: the blue and the grey line around it
   are the same lightness, so colour alone would not mark it as a link (WCAG 1.4.1).
 - A class passed to `Action` that fights the kit's own (`px-3` against its `px-[16px]`) has no
