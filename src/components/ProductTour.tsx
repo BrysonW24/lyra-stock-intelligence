@@ -242,6 +242,8 @@ export function ProductTour({ feedback = false, loaded = true }: {
         {sheet ? <span aria-hidden className="mx-auto -mt-[6px] mb-[12px] block h-[4px] w-[36px] rounded-full bg-line-strong" /> : null}
         <div className="relative">
           <div aria-live="polite" aria-atomic="true">
+            {/* The card's name, whole in one line: split round a hidden half, a screen reader ran the words together. */}
+            <p id="tour-progress" className="sr-only">Quick tour, {index + 1} of {steps.length}</p>
             <h2 id="tour-step-title" className="pr-[56px] text-title font-bold leading-[24px] tracking-[-0.01em] text-ink">{step.title}</h2>
             <div id="tour-step-body" className="mt-[12px] text-small leading-[1.6] text-ink-3">
               {lines.map((line) => <p key={line}>{line}</p>)}
@@ -260,7 +262,7 @@ export function ProductTour({ feedback = false, loaded = true }: {
         ) : null}
         {/* Stays at the foot of the card, so a phone on its side shows Next and Done whole while the rest scrolls. */}
         <div className="sticky -bottom-[16px] -mx-[16px] -mb-[16px] mt-[4px] flex items-center gap-[8px] bg-panel px-[16px] pb-[16px] pt-[8px]">
-          <p id="tour-progress" className="shrink-0 text-small text-ink-3"><span className="sr-only">Quick tour, </span>{index + 1} of {steps.length}</p>
+          <p aria-hidden className="shrink-0 text-small text-ink-3">{index + 1} of {steps.length}</p>
           <div aria-hidden className="flex min-w-0 flex-1 gap-[8px]">
             {steps.map(({ title }, i) => <span key={title} className={`h-[4px] flex-1 rounded-full ${i <= index ? 'bg-blue' : 'bg-track'}`} />)}
           </div>
