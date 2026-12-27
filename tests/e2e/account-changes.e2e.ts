@@ -25,15 +25,16 @@ test('the list and its Undo sheet are readable and tappable at 375', async ({ pa
   expect.soft(list.tapCount, `touch targets under 44px: ${list.tap.join(' | ')}`).toBe(0);
 
   await main.getByRole('button', { name: 'Undo: Added NVDA to your watchlist' }).tap();
-  const sheet = page.getByRole('dialog', { name: 'Undo this change?' });
+  const sheet = page.getByRole('dialog', { name: 'Undo this?' });
   await expect(sheet).toBeVisible();
   const asked = await page.evaluate(measureMobile, { ...floors, selector: '[role=dialog]' });
   expect.soft(asked.smallCount, `text under 12px: ${asked.small.join(' | ')}`).toBe(0);
   expect.soft(asked.tapCount, `touch targets under 44px: ${asked.tap.join(' | ')}`).toBe(0);
 
   await sheet.getByRole('button', { name: 'Undo', exact: true }).tap();
-  await expect(main.getByText('NVDA is off your watchlist.')).toBeVisible();
+  // The row's own mark says it. The line is for a screen reader only.
   await expect(main.getByText('Undone')).toBeVisible();
+  await expect(main.getByRole('button', { name: /^Undo:/ })).toHaveCount(0);
 });
 
 test('the empty page is readable and tappable at 375', async ({ page }) => {
@@ -42,7 +43,7 @@ test('the empty page is readable and tappable at 375', async ({ page }) => {
   await page.goto('/account/changes');
 
   const main = page.getByRole('main');
-  await expect(main.getByText('Lyra has changed nothing.')).toBeVisible();
+  await expect(main.getByText('Lyra has changed nothing', { exact: true })).toBeVisible();
   await expect(main.getByRole('button', { name: 'Ask Lyra' })).toBeVisible();
   const empty = await page.evaluate(measureMobile, { ...floors, selector: 'main' });
   expect.soft(empty.smallCount, `text under 12px: ${empty.small.join(' | ')}`).toBe(0);

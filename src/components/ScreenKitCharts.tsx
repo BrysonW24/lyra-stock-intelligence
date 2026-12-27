@@ -1074,7 +1074,7 @@ const DATE_DOT_APART = 0.04;
 const DATE_DOT_STEP = 10;
 
 /** One date on a `DatesLine`: `at` is how far along the line it falls, 0 at the start to 1 at the end. */
-export type DateDot = { name: string; at: number; slot: SeriesSlot };
+export type DateDot = { name: string; at: number; /** `ink` is a date that belongs to no holding, as ai-changes-v3.html marks the days Lyra changed something. */ slot: SeriesSlot | 'ink' };
 
 /**
  * Dates along one line, as portfolio-v3.html draws the dividends coming: a dot for each date in its
@@ -1084,7 +1084,7 @@ export type DateDot = { name: string; at: number; slot: SeriesSlot };
  * caller's words ("Three dividends from January to April: ..."). A dot outside 0 to 1 is left out. Two
  * dates on one spot do not hide each other: the later one sits one dot up, so both can be counted.
  */
-export function DatesLine({ dots, ticks, label }: { dots: DateDot[]; ticks: Array<{ text: string; at: number }>; label: string }) {
+export function DatesLine({ dots, ticks, label }: { dots: DateDot[]; ticks: Array<{ text: string; at: number; /** Drawn only from 375px across, where words near the end of the line have room. */ wide?: boolean }>; label: string }) {
   const inside = (at: number) => Number.isFinite(at) && at >= 0 && at <= 1;
   const shown = dots.filter((dot) => inside(dot.at));
   if (shown.length === 0) return null;
@@ -1106,14 +1106,14 @@ export function DatesLine({ dots, ticks, label }: { dots: DateDot[]; ticks: Arra
             key={`${dot.name}-${place}`}
             data-date-dot={dot.name}
             data-level={levels[place]}
-            className={`absolute h-[12px] w-[12px] -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-panel ${look(dot.slot).bg}`}
+            className={`absolute h-[12px] w-[12px] -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-panel ${dot.slot === 'ink' ? 'bg-ink' : look(dot.slot).bg}`}
             style={{ left: `${(dot.at * 100).toFixed(1)}%`, top: `calc(50% - ${levels[place]! * DATE_DOT_STEP}px)` }}
           />
         ))}
         {ticks.filter((tick) => inside(tick.at)).map((tick, place) => {
           const lean = tick.at === 0 ? '' : tick.at === 1 ? '-translate-x-full' : '-translate-x-1/2';
           return (
-            <span key={`${tick.text}-${place}`} className={`absolute top-full mt-[10px] whitespace-nowrap text-small text-ink-3 ${lean}`} style={{ left: `${(tick.at * 100).toFixed(1)}%` }}>
+            <span key={`${tick.text}-${place}`} className={`absolute top-full mt-[10px] whitespace-nowrap text-small text-ink-3 ${lean}${tick.wide ? ' hidden min-[375px]:block' : ''}`} style={{ left: `${(tick.at * 100).toFixed(1)}%` }}>
               {tick.text}
             </span>
           );
