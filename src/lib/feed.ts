@@ -31,8 +31,10 @@ export interface FeedItem {
   change?: number;
   status?: SignalChange['status'];
   read?: SignalChangeRead;
-  /** The company and its group, for the line under a row: "Rocket Lab · Space launch". Set by the page. */
+  /** The company and its group, for the opened view: "Rocket Lab · Space launch". Set by the page. */
   who?: string;
+  /** The company alone, for the line under its ticker. Set by the page, and left out where Lyra has no name for it. */
+  company?: string;
   /** An event only: the calendar's own row, which the wire opens, and its time where one is published ("11:30am Sydney"). */
   event?: CalendarEvent;
   clock?: string | null;

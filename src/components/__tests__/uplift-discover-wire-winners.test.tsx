@@ -4,7 +4,7 @@
  * the rest, and the wire groups by day in the reader's own zone.
  */
 import { renderToString } from 'react-dom/server';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { EmergingWinnerView } from '@/components/emerging-winner/EmergingWinnerView';
 import { LiveWire } from '@/components/LiveWire';
@@ -48,31 +48,32 @@ describe('Live Wire', () => {
     // No effect and no second render: the zone and today come in as props, so the server and the browser print the same headings.
     const items = wireItems(30, '2026-12-17T03:00:00Z', 2);
     const html = renderToString(<LiveWire items={items} zone="Australia/Sydney" todayIso="2026-12-17" />);
-    expect(html).toContain('Today, 17 Dec');
-    expect(html).toContain('Yesterday, 16 Dec');
+    expect(html).toContain('>Today</h2>');
+    expect(html).toContain('New today, Thu 17 Dec');
+    expect(html).toContain('Yesterday, Wed 16 Dec');
     // Two days at first, as drawn. The third is one tap on, and reads as its date when it is first.
     expect(html).not.toContain('Tue 15 Dec');
     expect(renderToString(<LiveWire items={items.slice(20)} zone="Australia/Sydney" todayIso="2026-12-17" />)).toContain('Tue 15 Dec');
   });
 
-  it('shows two days, ten rows of a day, and the rest of either on request', () => {
+  it('shows two days, three rows of a day, and the rest of either on request', () => {
     // 2pm on 17 Dec in Sydney, an item an hour: 15 today, 24 yesterday, 24 on the 15th.
     render(<LiveWire items={wireItems(63)} zone="Australia/Sydney" todayIso="2026-12-17" />);
     const rows = () => screen.getAllByText(/^Headline \d+$/).length;
-    expect(rows()).toBe(20);
-    fireEvent.click(screen.getByRole('button', { name: 'Show the rest of today' }));
-    expect(rows()).toBe(25);
+    expect(rows()).toBe(6);
+    fireEvent.click(screen.getByRole('button', { name: 'Show 12 more' }));
+    expect(rows()).toBe(18);
     fireEvent.click(screen.getByRole('button', { name: 'Show older' }));
-    expect(rows()).toBe(35);
+    expect(rows()).toBe(21);
     expect(screen.getByRole('heading', { name: 'Tue 15 Dec' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Show older' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Show the rest of Tue 15 Dec' }));
-    expect(rows()).toBe(49);
+    fireEvent.click(within(screen.getByRole('region', { name: 'Tue 15 Dec' })).getByRole('button', { name: 'Show 21 more' }));
+    expect(rows()).toBe(42);
   });
 
   it('draws no headings when it is not given a zone', () => {
     const html = renderToString(<LiveWire items={wireItems(5)} />);
-    expect(html).not.toContain('Today,');
+    expect(html).not.toMatch(/Today|New today/);
   });
 });
 

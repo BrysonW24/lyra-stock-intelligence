@@ -1615,16 +1615,20 @@
    "id": "C17",
    "screen": "/wire",
    "component": "src/components/LiveWire.tsx via src/lib/feed.ts buildLiveWire",
-   "loader_or_api": "getIntelligenceLive, getCalendarEventsLive, data.signalChanges",
+   "loader_or_api": "getIntelligenceLive, getCalendarEventsLive, data.signalChanges, data.signals (price and move), POST /api/signals/history (an opened change)",
    "writer": "scanner signal events; intelligence worker; calendar",
-   "outside_source": "Finnhub news; calendar provider",
+   "outside_source": "Finnhub news; calendar provider; Yahoo Finance prices",
    "unit_currency": "timestamps relative to request clock",
-   "max_age_and_labelled": "Per-item \"sample\" tag; sample rows only on demo tour (wire/page.tsx:20-23)",
+   "max_age_and_labelled": "Per-item \"sample\" tag; sample rows only on demo tour (wire/page.tsx)",
    "missing_stale_failed_behaviour": "unavailable source -> DataUnavailable banner + unread kinds",
    "status": "READ-ONLY-CHECKED",
    "evidence": "Calendar items time = date at 00:00 UTC (feed.ts:108), so a US event day is placed at 10-11am Sydney the same date; not labelled as a date-only time.",
    "files": [
     "src/components/LiveWire.tsx",
+    "src/components/wire/TodayCard.tsx",
+    "src/components/wire/WireRow.tsx",
+    "src/components/wire/ScoreLine.tsx",
+    "src/app/api/signals/history/route.ts",
     "src/lib/feed.ts"
    ]
   },

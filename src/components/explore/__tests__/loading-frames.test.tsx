@@ -10,6 +10,7 @@ import FindingsLoading from '@/app/findings/loading';
 import InvestorsLoading from '@/app/investors/loading';
 import RadarLoading from '@/app/radar/loading';
 import SmartMoneyLoading from '@/app/smart-money/loading';
+import WireLoading from '@/app/wire/loading';
 import { LOADING_PATIENCE_MS } from '@/components/LoadingWatchdog';
 
 afterEach(() => {
@@ -30,6 +31,7 @@ const PAGES = [
   ['Smart Money', 'Government and big-tech money into small companies', SmartMoneyLoading, ['card 14 38 20 14', 'chips 44 44 44', 'card 20 52 52 52 52']],
   ['Well-known investors', 'What managers last disclosed', InvestorsLoading, ['card 20 14', 'bar 52', 'card 20 52 52 52 52 52']],
   ['Calendar', 'What is coming, by date', CalendarLoading, ['chips 44 44 44 44', 'card 64', 'card 20 52 52', 'card 20 52']],
+  ['Latest news', 'Newest first', WireLoading, ['card 16 40 8 20', 'bar 52', 'bar 44', 'card 20 44 20 44 20 44 20']],
 ] as const;
 
 describe.each(PAGES)('%s on its way', (title, sub, Loading, shape) => {

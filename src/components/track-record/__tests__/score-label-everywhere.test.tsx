@@ -215,7 +215,7 @@ const LABELLED: Record<string, (() => ReactElement) | Shown> = {
     draw: () => (
       <LiveWire items={[{ id: 's-AAA', kind: 'signal', tone: 'pos', ticker: 'AAA', text: 'AAA moved to Strong', time: '2026-12-13T10:00:00Z', source: 'Signal engine', change: 27, status: 'improving', read: { score: 91, was: 64, basis: 'daily', status: 'strong_setup', wasStatus: 'watchlist_setup' } }]} />
     ),
-    open: () => fireEvent.click(screen.getByRole('button', { name: /AAA moved to Strong/ })),
+    open: () => fireEvent.click(screen.getByRole('button', { name: /AAA Moved to Strong/ })),
   },
   'src/components/education/PracticeView.tsx': {
     draw: () => <PracticeView solo={false} read={{ state: 'ready', charts: [], setups: [{ symbol: 'AAA', company: 'AAA Inc', signalTime: '2026-07-14T15:00:00.000Z', score: 81, before: { closes: Array.from({ length: 60 }, (_, i) => 160 - i), from: '2026-07-12T04:00:00.000Z', to: '2026-07-14T15:00:00.000Z' }, returns: { d1: 0.4, d5: -1.2, d20: 6.2 }, after: null }] }} />,
