@@ -6,6 +6,7 @@ import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { useIsNativeShell } from '@/lib/native/platform';
 import { emailProblem } from '@/components/forms/checks';
 import { BrandLogo } from '@/components/BrandLogo';
+import { PIN_SCREEN } from '@/components/auth/frame';
 import { Action, EmptyState, ICON, Notice } from '@/components/ScreenKit';
 import { PageHeader, StepHeader, TextField } from '@/components/ScreenKitForms';
 import { askedAgainTooSoon, noteLinkAsked, notePinLinkAsked, plainPinError, sendWaitMs, takeForgotEmail } from '@/lib/auth/pin-link';
@@ -72,20 +73,20 @@ export function ForgotPinForm() {
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-sm flex-1 flex-col gap-4 py-3 sm:flex-none sm:rounded-panel sm:border sm:border-line sm:bg-panel sm:p-6">
+    <div className={PIN_SCREEN}>
       <PageHeader large title="Forgot your PIN" backHref="/auth/login" mark={<BrandLogo size={32} />} />
 
       {!supabase ? (
         <>
           <Notice headline="Solo mode: there are no accounts here." lines={['There is no account PIN to change.']} />
-          <div className="mt-auto grid gap-2 pt-2">
+          <div className="grid gap-2 pt-2">
             <Action block href="/auth/login">Back to sign in</Action>
           </div>
         </>
       ) : inApp ? (
         <>
           <Notice headline="Do this in Safari" lines={[`Open ${SITE} in Safari and press Forgot your PIN?`, 'Your new PIN then works here too.']} />
-          <div className="mt-auto grid gap-2 pt-2">
+          <div className="grid gap-2 pt-2">
             <Action block href="/auth/login">Back to sign in</Action>
           </div>
         </>
@@ -107,7 +108,7 @@ export function ForgotPinForm() {
             </li>
           </ul>
           {failed && <Notice kind="caution" headline={failed} />}
-          <div className="mt-auto grid gap-2 pt-2">
+          <div className="grid gap-2 pt-2">
             <Action quiet block disabled={sending} onClick={() => void send(sentTo)}>
               {sending ? 'Sending the link' : 'Send it again'}
             </Action>
@@ -117,7 +118,7 @@ export function ForgotPinForm() {
           </div>
         </>
       ) : (
-        <form ref={box} onSubmit={submit} noValidate className="flex flex-1 flex-col gap-3">
+        <form ref={box} onSubmit={submit} noValidate className="flex flex-col gap-3">
           <StepHeader step={1} of={3} label="Forgot your PIN" />
           <div role="status">
             <EmptyState icon={Mail} line={sending ? 'Sending the link' : 'We email you a link'} />
@@ -132,7 +133,7 @@ export function ForgotPinForm() {
             error={problem}
             input={{ name: 'email', autoComplete: 'email' }}
           />
-          <div className="mt-auto grid gap-2 pt-2">
+          <div className="grid gap-2 pt-2">
             <Action type="submit" block disabled={sending}>
               {sending ? 'Sending the link' : failed && failed !== WAIT ? 'Try again' : 'Email me a link'}
             </Action>

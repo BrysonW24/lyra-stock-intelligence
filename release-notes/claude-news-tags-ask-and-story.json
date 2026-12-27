@@ -1,7 +1,0 @@
-{
-  "title": "Ask finds news about quieter companies",
-  "highlights": [
-    "Ask looks up a company's own stories, so a quieter company's news is found too."
-  ],
-  "bump": "patch"
-}

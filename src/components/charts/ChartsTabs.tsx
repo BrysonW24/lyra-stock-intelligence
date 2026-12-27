@@ -154,7 +154,7 @@ function StoredTab({ tab, stored, more, after, source }: { tab: 'Markets' | 'Com
         <Notice kind="trouble" headline="These charts did not load." lines={['Nothing is shown rather than something out of date.']} />
         <Action quiet wide onClick={() => window.location.reload()}>Try again</Action>
         {after}
-        <SourceLine words={source ?? "Closes come from Lyra's own record of each session"} />
+        <SourceLine words={source ?? 'Closes: Yahoo Finance, recorded by Lyra'} />
       </>
     );
   }

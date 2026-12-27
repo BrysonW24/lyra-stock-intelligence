@@ -87,6 +87,9 @@ describe('the goal card on Home by default', () => {
   it('is on for a reader with a goal, and stays off by default for a reader with none', async () => {
     expect(await alsoOn()).toEqual(['goal-cockpit']);
     at.saved = { state: 'none' };
+    // The older dollar figure, kept with the settings, is a goal too: its card is on, where the way to a first goal would be.
+    expect(await alsoOn()).toEqual(['goal-cockpit']);
+    at.money = { baseCurrency: 'AUD', cashAvailable: 86_400, goalTargetAmount: null };
     expect(await alsoOn()).toBeNull();
     // A failed read is not "no goal": the card stays, and says so.
     at.saved = { state: 'unread' };

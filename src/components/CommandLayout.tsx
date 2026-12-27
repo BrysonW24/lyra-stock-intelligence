@@ -16,6 +16,7 @@ import { HOME_WIDGET_TILES } from '@/components/home-widget-tiles';
 import {
   HOME_WIDGETS,
   HOME_WIDGET_GROUPS,
+  addUnderBook,
   addWidget,
   clearCommandLayout,
   defaultLayout,
@@ -25,6 +26,7 @@ import {
   loadCommandLayout,
   moveShown,
   removeWidget,
+  rowOverGoal,
   saveCommandLayout,
   stacksThenRest,
   widgetLabel,
@@ -49,7 +51,7 @@ interface CommandLayoutProps {
   /** Rendered on the left of the top row (e.g. the local context bar). */
   leading?: ReactNode;
   afterHeader?: ReactNode;
-  /** Drawn under Your book (the setup row). With the book off Home it keeps its place under the header. */
+  /** Drawn under Your book (the way to a first goal, then the setup row). With the book off Home they keep their place under the header. */
   afterBook?: ReactNode;
   /**
    * A widget a link asked for ("/?goal=1" asks for the goal panel). Drawn first when the reader's
@@ -182,7 +184,8 @@ export function CommandLayout({ sections, leading, afterHeader, afterBook, asked
     show: (id) => {
       if (!byId.has(id) || shown.includes(id)) return;
       setAddedInPlace(id);
-      persist(addWidget(state, id));
+      // The goal card, the one card that asks, belongs near the top and not at the foot.
+      persist(addUnderBook(state, id));
     },
   };
   const askedHere = asked && byId.get(asked.id) && (!shown.includes(asked.id) || addedInPlace === asked.id) ? asked.id : null;
@@ -192,13 +195,16 @@ export function CommandLayout({ sections, leading, afterHeader, afterBook, asked
   const askedMissing = asked && byId.has(asked.id) && !byId.get(asked.id) ? asked.missing : null;
   const wide = laptop ? stacksThenRest(inPlace, knownIds) : null;
   // Before the app starts, this one has a row of its own on a laptop, never half of Your portfolio's.
-  const ownRow = laptop ? null : heldFromFirstRow(inPlace);
+  const overGoal = laptop ? [] : rowOverGoal(inPlace);
+  const ownRow = laptop ? null : heldFromFirstRow(overGoal.length ? inPlace.filter((id) => id !== 'goal-cockpit') : inPlace);
+  // The goal card is right under Your portfolio on a phone. In the same run of cards on a laptop, the first row comes before it.
+  const early = (id: string) => (!overGoal.length ? '' : overGoal.includes(id) ? 'min-[1100px]:order-[-2]' : id === 'goal-cockpit' ? 'min-[1100px]:order-[-1]' : '');
   const cell = (id: string) => inPlace.includes(id) ? (
     <div
       key={id}
       data-widget={id}
       // A card still being sent holds only a <template>, which is not empty and would keep a place, and its gap, for nothing.
-      className={`min-w-0 empty:hidden [&:not(:has(>:not(template)))]:hidden min-[1100px]:grow ${HOME_WIDGETS[id] && !HOME_WIDGETS[id].wide && id !== ownRow ? 'min-[1100px]:basis-[40%]' : 'min-[1100px]:col-span-2 min-[1100px]:basis-full'}`}
+      className={`min-w-0 empty:hidden [&:not(:has(>:not(template)))]:hidden min-[1100px]:grow ${HOME_WIDGETS[id] && !HOME_WIDGETS[id].wide && id !== ownRow ? 'min-[1100px]:basis-[40%]' : 'min-[1100px]:col-span-2 min-[1100px]:basis-full'} ${early(id)}`}
     >
       {/* One widget that fails to draw never takes the rest of Home with it. */}
       <CardErrorBoundary>{byId.get(id)}</CardErrorBoundary>

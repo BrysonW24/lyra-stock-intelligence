@@ -212,5 +212,6 @@ describe('the page did not load', () => {
     expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
     for (const c of COMMODITIES) expect(screen.queryByText(c.name)).toBeNull();
     expect(container.textContent).not.toMatch(FIGURE);
+    expect(container.textContent).toContain('Prices: Yahoo Finance, recorded by Lyra');
   });
 });

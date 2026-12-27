@@ -1,7 +1,0 @@
-{
-  "title": "See how close the score's verdict is",
-  "highlights": [
-    "Track record now shows how far the score's test has got: a dot for each four-week stretch, filled once it is measured, and about when the verdict is due."
-  ],
-  "bump": "patch"
-}

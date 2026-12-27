@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from 'next';
 import './globals.css';
 import { BRAND_NAME } from '@/lib/brand';
+import { FrameBar } from '@/components/FrameBar';
+import { TapLine } from '@/components/TapLine';
 import { PageOwnerGuard } from '@/components/PageOwnerGuard';
 import { PinGate } from '@/components/PinGate';
 import { UsageTracker } from '@/components/UsageTracker';
@@ -81,6 +83,8 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <PinGate />
         <PageOwnerGuard />
         {children}
+        <FrameBar />
+        <TapLine />
         <NotificationEngagementBeacon />
         <UsageTracker />
         <ExternalLinkBoundary />

@@ -8,6 +8,7 @@ import { GoalAnswer } from '@/components/goal/GoalSetup';
 import { RoadCredits, RoadFailed, RoadPicture, RoadSource } from '@/components/goal/RoadViews';
 import { SKELETON } from '@/components/phone/Figure';
 import { CURRENCIES } from '@/lib/account';
+import { placeGoalCard } from '@/lib/command-layout';
 import { MAX_FALL_LIMIT_PCT, MIN_FALL_LIMIT_PCT } from '@/lib/fall-limit';
 import { formatWholeMoney } from '@/lib/format';
 import { formatRate, readGoal, type GoalKind } from '@/lib/goal';
@@ -276,6 +277,8 @@ export function GoalQuestion({ onNext }: { /** On to the next question. */ onNex
       setFailed(kept ? { headline: 'Your goal was not saved.', lines: [kept.error, 'Nothing changed.'].filter((line): line is string => Boolean(line)) } : { headline: 'No answer came back', lines: ['Lyra can\'t tell whether that saved.'] });
       return;
     }
+    // The goal card goes on a Home the reader arranged, as it does from Set a goal.
+    if (!account.goal) placeGoalCard();
     let missed = false;
     if (limitPct !== account.fall) {
       // A blank box over a saved limit clears it, as the line under the box says.

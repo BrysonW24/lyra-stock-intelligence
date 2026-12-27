@@ -83,4 +83,12 @@ describe('a plain request to add a name is read by code', () => {
     expect(answer('Add ADBE to my portfolio', false)).toBeNull();
     expect(answer('Add it to my watchlist', false)).toBeNull();
   });
+
+  it('reads a very long run of marks once, and still knows the request in front of one', () => {
+    const marks = '.!?'.repeat(40_000);
+    const started = performance.now();
+    expect(addRequest(`a${marks}a`)).toBeNull();
+    expect(addRequest(`Add ADBE to my watchlist${marks}`)).toMatchObject({ type: 'add_watchlist', said: 'ADBE' });
+    expect(performance.now() - started).toBeLessThan(1_000);
+  });
 });

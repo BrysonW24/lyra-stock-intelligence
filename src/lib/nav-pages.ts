@@ -12,6 +12,7 @@ import {
   Compass,
   FileText,
   Fingerprint,
+  Flag,
   FlaskConical,
   Gauge,
   Gem,
@@ -62,6 +63,9 @@ import { BRIEFING_NAV_LABEL } from '@/lib/nav-labels';
 // from the menu's foot, from Settings, or by its address) while a bar that pinned it still works.
 export type NavItem = ExploreItem & { primary?: boolean; menu?: false };
 
+/** Where a goal is set. A goal is kept on an account, so Solo, which keeps none, lists no page for it. */
+export const GOAL_PAGE = '/goal/set';
+
 export const NAV_ITEMS: NavItem[] = [
   // YOUR DESK - what you own and act on
   { href: '/', label: 'Home', short: 'Home', icon: Gauge, bucket: 'desk', primary: true, gloss: 'Your book and what is setting up' },
@@ -70,6 +74,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: '/plan', label: 'Plan a trade', was: 'Trade Plan', short: 'Plan', icon: Target, bucket: 'desk', gloss: 'Size and cost for one name' },
   { href: '/trades', label: 'Your trades', was: 'Trade Log', short: 'Trades', icon: ReceiptText, bucket: 'desk', gloss: 'Every trade you have logged' },
   { href: '/twin', label: 'How you trade', was: 'Your Twin', short: 'Twin', icon: Fingerprint, bucket: 'desk', gloss: 'What Lyra has learned about you' },
+  { href: GOAL_PAGE, label: 'Set a goal', short: 'Goal', icon: Flag, bucket: 'desk', gloss: 'Your goal, as an amount and a date' },
   // DISCOVER - find the next opportunity
   { href: '/radar', label: "Today's scan", was: 'Signal Radar', short: 'Radar', icon: Radar, bucket: 'discover' },
   { href: '/small-caps', label: 'Small companies', was: 'Small Caps', short: 'SmCaps', icon: Microscope, bucket: 'discover' },
@@ -125,9 +130,9 @@ export const NAV_BUCKETS: NavBucket[] = [
   { id: 'learn', label: 'Learn', icon: GraduationCap, blurb: 'Get better, tune the rules', color: 'var(--lyra-ink-2)' },
 ];
 
-/** The pages the menu lists: every page not kept off it, and the briefing only while it is switched on. */
-export function menuPages(briefingOn: boolean): NavItem[] {
-  return NAV_ITEMS.filter((item) => item.menu !== false && (briefingOn || item.href !== '/briefing'));
+/** The pages the menu lists: every page not kept off it, the briefing only while it is switched on, and no goal page on Solo. */
+export function menuPages(briefingOn: boolean, solo = false): NavItem[] {
+  return NAV_ITEMS.filter((item) => item.menu !== false && (briefingOn || item.href !== '/briefing') && !(solo && item.href === GOAL_PAGE));
 }
 
 /** The menu's groups, each with its pages in menu order. */
