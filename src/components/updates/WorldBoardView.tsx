@@ -1,6 +1,6 @@
 import { LocalTime } from '@/components/LocalTime';
 import { behindItsRegion, dayChangeSince, type InstrumentMove, type RegionMoves, type WorldSnapshot } from '@/lib/world/compute';
-import { worldSnapshotForPage } from '@/lib/world/fetch';
+import { worldSnapshotForPage } from '@/lib/world/for-page';
 import { getMarketContextLive } from '@/lib/market-context-live';
 import type { MarketContextSnapshot } from '@/lib/market-context';
 import { dayPeriod, formatChange, formatLevel, PULSE_WORDS, regionParts, regionStatus, sessionLabel } from '@/lib/world/text';

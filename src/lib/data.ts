@@ -822,19 +822,17 @@ interface ScanForEveryone {
  * alone by `readAddedNames`. Throws when any part could not be read, so a part of the list is never kept as all of it.
  */
 async function readScan(supabase: Pick<DashboardClient, 'from'>): Promise<ScanForEveryone> {
-  const [universe, runs] = await Promise.all([
-    loadTickersWithLatestSignal(supabase, { keep: listedForEveryone }),
-    // Only the scanner's own runs: the nightly digest and outcome jobs log to this table too,
-    // and for a few minutes after each of them "the latest run" used to be a job that scans
-    // nothing - so the header reported 0 tickers scanned.
-    supabase
-      .from('stock_scanner_runs')
-      .select(RUN_COLUMNS)
-      .eq('job_name', SCANNER_JOB_NAME)
-      .order('started_at', { ascending: false })
-      // Several, not one: the newest may be a scan still running, and a run the market-hours guard skipped scanned nothing; both are passed over below.
-      .limit(10),
-  ]);
+  // Only the scanner's own runs: the nightly digest and outcome jobs log to this table too,
+  // and for a few minutes after each of them "the latest run" used to be a job that scans
+  // nothing - so the header reported 0 tickers scanned.
+  const lastRuns = async () => supabase
+    .from('stock_scanner_runs')
+    .select(RUN_COLUMNS)
+    .eq('job_name', SCANNER_JOB_NAME)
+    .order('started_at', { ascending: false })
+    // Several, not one: the newest may be a scan still running, and a run the market-hours guard skipped scanned nothing; both are passed over below.
+    .limit(10);
+  const [universe, runs] = await Promise.all([loadTickersWithLatestSignal(supabase, { keep: listedForEveryone }), lastRuns()]);
   if (universe.failed || runs.error) throw new Error('the scan could not be read');
   const tickers = mapTickers(universe.tickers);
   const picked = pickLatestRun((runs.data ?? []) as unknown as RunRecord[]);

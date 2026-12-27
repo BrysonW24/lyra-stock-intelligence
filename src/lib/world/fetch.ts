@@ -17,7 +17,6 @@
  * while the others wait for its copy - or, if none comes, serve the last one.
  */
 import { cacheGet, cacheSet, sharedStoreConfigured, storePrefix, upstashCommand } from '@/lib/cache';
-import { keptForEveryone } from '@/lib/kept-reads';
 import { chartAddress } from '@/lib/market/chart-address';
 import { chartIsForAnotherCompany } from '@/lib/market/same-company';
 import { isRetired } from '@/lib/retired-symbols';
@@ -31,10 +30,10 @@ const CONCURRENCY = 8;
 export const BOARD_DEADLINE_MS = 8_000;
 const SNAPSHOT_KEY = 'world:v2:snapshot';
 /** How long a snapshot is served before it is read again: most of the board read, or not. */
-const FRESH_SECONDS = 600;
+export const FRESH_SECONDS = 600;
 const DEGRADED_FRESH_SECONDS = 60;
 /** How long the last copy stays in the store, to serve while another request reads the board. */
-const KEEP_SECONDS = 1_800;
+export const KEEP_SECONDS = 1_800;
 /** A raw store command, so the store prefix is added at the call. Outlives one board read. */
 const REFILL_LOCK_KEY = 'world:v2:refill';
 const REFILL_LOCK_SECONDS = 15;
@@ -187,7 +186,7 @@ export async function readWorldSnapshot(
   return { ...buildWorldSnapshot(bars, nowMs), recorded };
 }
 
-function complete(snapshot: WorldSnapshot): boolean {
+export function complete(snapshot: WorldSnapshot): boolean {
   const board = snapshot.moves.filter((move) => !move.themeOnly).length;
   return board >= Math.ceil(BOARD_INSTRUMENTS.length * COMPLETE_SHARE);
 }
@@ -304,13 +303,6 @@ export async function getWorldSnapshot(nowMs: number = Date.now(), fetchImpl: ty
   }
   return inFlight;
 }
-
-/**
- * The board for a page: the last one at once, up to the half hour the store keeps one for, and read again behind the
- * page once its ten minutes are over. A message is sent once and cannot catch up, so it asks getWorldSnapshot itself.
- */
-export const worldSnapshotForPage = (): Promise<WorldSnapshot> =>
-  keptForEveryone('world-board', () => getWorldSnapshot(), { fresh: FRESH_SECONDS, most: KEEP_SECONDS, worthKeeping: complete });
 
 /** Yahoo suffix -> where a typed ticker trades, for the wording of a holding's line. */
 const SUFFIX_MARKET: Record<string, { region: WorldInstrument['region']; market: string }> = {
