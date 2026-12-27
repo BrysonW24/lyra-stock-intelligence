@@ -6,7 +6,8 @@ import { createSupabaseServerClient } from '@/lib/supabase/server';
 import type { SupabaseLike } from '@/lib/subscribe-store';
 import type { NewsNote } from './build-facts';
 import { newsOfDay } from './day-news';
-import { fetchNewsByDay, headlinesForStory, newsSince } from './load';
+import { figureNewsThrough } from './figure-day';
+import { closeOn, fetchNewsByDay, headlinesForStory, newsSince, storySession } from './load';
 import { payloadForStory } from './payload';
 import { readCrossovers } from './crossovers';
 import { readWorldEventCandidates } from './world-event-cache';
@@ -34,8 +35,9 @@ export async function loadStoryPayload({ pictures: withPictures = false }: { pic
   try {
     const supabase = await createSupabaseServerClient();
     if (supabase) {
-      const since = newsSince(now);
-      const fetched = await fetchNewsByDay((from, to, limit) => newsOfDay(supabase as unknown as SupabaseLike, from, to, limit), since, now);
+      // Bound the query before its daily limit. A busy evening could otherwise displace the session's own reports.
+      const through = figureNewsThrough(now, snapshot) ?? new Date(Math.min(now.getTime(), closeOn(storySession(now).date).getTime()));
+      const fetched = await fetchNewsByDay((from, to, limit) => newsOfDay(supabase as unknown as SupabaseLike, from, to, limit), newsSince(through), through);
       news = headlinesForStory(fetched.rows);
       newsNotes = fetched.notes;
     } else {
