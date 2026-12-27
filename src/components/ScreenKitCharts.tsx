@@ -235,6 +235,8 @@ export type ChartKey = { name: string; value?: string } & ({ slot: SeriesSlot | 
  */
 export function ChartKeys({ keys, label }: { keys: ChartKey[]; label: string }) {
   if (keys.length === 0) return null;
+  // Beside a ring, your own dot is the ring's size, as both are on the line. Every other dot is 10px.
+  const ownDot = keys.some((key) => key.slot === 'ring') ? 'h-[12px] w-[12px]' : 'h-[10px] w-[10px]';
   return (
     <ul aria-label={label} className="flex flex-wrap gap-x-[12px] gap-y-[4px] text-small text-ink-2">
       {keys.map((key) => {
@@ -248,7 +250,7 @@ export function ChartKeys({ keys, label }: { keys: ChartKey[]; label: string }) 
           ) : slot === 'ring' ? (
             <span aria-hidden data-key-ring className="h-[12px] w-[12px] shrink-0 rounded-full border-[3px] border-ink bg-panel" />
           ) : (
-            <span aria-hidden className={`h-[10px] w-[10px] shrink-0 rounded-full ${key.slot === 'own' ? 'bg-ink' : isStatus(key.slot) ? STATUS[key.slot] : look(key.slot as SeriesSlot).bg}`} />
+            <span aria-hidden className={`${key.slot === 'own' ? ownDot : 'h-[10px] w-[10px]'} shrink-0 rounded-full ${key.slot === 'own' ? 'bg-ink' : isStatus(key.slot) ? STATUS[key.slot] : look(key.slot as SeriesSlot).bg}`} />
           )}
           <span className={slot === 'index' || slot === 'number' || isStatus(slot) ? undefined : 'font-semibold text-ink'}>{name}</span>
           {value ? <span className="tabular-nums">{value}</span> : null}
