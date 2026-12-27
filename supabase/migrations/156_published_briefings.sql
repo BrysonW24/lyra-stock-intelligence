@@ -23,4 +23,5 @@ create table if not exists public.published_briefings (
 );
 
 alter table public.published_briefings enable row level security;
+revoke all on public.published_briefings from public, anon, authenticated;
 -- No policies: the service role only.
