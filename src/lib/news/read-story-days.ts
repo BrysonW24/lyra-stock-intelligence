@@ -10,7 +10,7 @@ import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { DAYS_BACK, type StoryTag } from './story-days';
 
 /** A second share class of a company is counted under the first: SAME_COMPANY in workers/intelligence_worker/company_names.py. */
-const COUNTED_UNDER: Record<string, string> = { GOOG: 'GOOGL' };
+export const COUNTED_UNDER: Record<string, string> = { GOOG: 'GOOGL' };
 /** Story times asked about at once, so no one address grows too long. */
 const TIMES_ASKED = 60;
 const DAY_MS = 86_400_000;

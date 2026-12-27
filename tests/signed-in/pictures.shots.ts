@@ -17,6 +17,7 @@ import { LESSON_ORDERS_STATES } from './lesson-orders-states';
 import { LESSONS_LIST_STATES } from './lessons-list-states';
 import { LINE_STATES } from './line-states';
 import { RETURN_STATES } from './return-states';
+import { TALK_STATES } from './talk-states';
 import { MODEL_LAB_STATES } from './model-lab-states';
 import { MOOD_STATES } from './mood-states';
 import { RULES_STATES } from './rules-states';
@@ -355,6 +356,8 @@ const CARD_STATES: (Screen & { user: SampleUser; before?: (page: Page) => Promis
   ...LEGAL_STATES,
   // One company's news page: a rise and its fall, one day picked, and a company never read.
   ...IN_THE_NEWS_STATES,
+  // How much a company is talked about: the stock page's card, All coverage, and the cards on Home and Portfolio.
+  ...TALK_STATES,
   // The marks on your line and the list under it.
   ...LINE_STATES,
   // The one return on Portfolio, held and sold shares together.

@@ -66,6 +66,9 @@ import { HomeFootLink, homeWidgets } from '@/components/simple/SimpleHome';
 import { SimpleSetups } from '@/components/simple/SimpleSetups';
 import { SimpleSetupsLines } from '@/components/simple/SimpleSetupsLines';
 import { readHomeWatchReasons } from '@/components/simple/read-watch-reasons';
+import { TalkedAbout, withTalk } from '@/components/simple/TalkedAbout';
+import { newsCountsOn } from '@/components/tickers/news-page-href';
+import { readTalkedToday } from '@/lib/news/read-talk';
 import { SimpleComingUp } from '@/components/simple/SimpleComingUp';
 import { SimpleAlerts } from '@/components/simple/SimpleAlerts';
 import { TelegramOffer } from '@/components/simple/TelegramOffer';
@@ -112,7 +115,7 @@ export default async function OverviewPage({ searchParams }: { searchParams?: Pr
   const dashboard = getDashboardData();
   const goalRead = readSavedGoal();
   const money = getUserConstraints().catch(() => null);
-  const [data, marketContext, macroContext, setupStatus, paperAccount, constraints, calendar, intel, user, account, savedGoal, next, watchReasons, goalMonths, goalColour, homeIdea] = await Promise.all([
+  const [data, marketContext, macroContext, setupStatus, paperAccount, constraints, calendar, intel, user, account, savedGoal, next, sourcedReasons, goalMonths, goalColour, homeIdea, talked] = await Promise.all([
     dashboard,
     getMarketContextLive(),
     getMacroContextLive(),
@@ -140,7 +143,10 @@ export default async function OverviewPage({ searchParams }: { searchParams?: Pr
     ),
     // The goal card's one idea, by the rule Test an idea uses. Read before the page is drawn, inside Home's own wait, and only for a reader with a goal.
     goalRead.then((saved) => (saved.state === 'saved' ? readHomeIdea(Date.now()) : null)),
+    // The names talked about more than usual, for their own card and one reason under Ones to watch. Switched off, nothing is read.
+    newsCountsOn() ? dashboard.then((read) => (read.mode === 'supabase' && !read.unavailable ? readTalkedToday() : null)) : null,
   ]);
+  const watchReasons = withTalk(sourcedReasons, talked);
   // Only a visitor on Look around has these: their Home opens on the sample.
   const [sampleBook, sampleNames] = data.lookAround ? await Promise.all([getSampleBook().catch(() => null), getSampleWatchlist().catch(() => null)]) : [null, null];
   // The app's frame reads cookies on every page it draws, so this makes no page slower.
@@ -296,6 +302,8 @@ export default async function OverviewPage({ searchParams }: { searchParams?: Pr
     // The opportunities come after what needs you and ahead of the market (Lyra-comms, 25 Dec): third on a phone.
     // On a laptop the first row is still the two cards above, the tapes run across under it, and this card heads the left stack.
     calmWidget('setups'),
+    // Straight after Ones to watch, as news-coverage-v3.html places it. Customise lists it only where a count can be read.
+    ...(newsCountsOn() && data.mode === 'supabase' ? [{ id: 'talked-about', node: talked ? <TalkedAbout talked={talked} data={data} /> : null }] : []),
     { id: 'markets-tape', node: <MarketContextStrip data={marketContext} /> },
     // Lyra's own scan only: Solo and the sample have no company values to size it by, and before a first scan there is
     // nothing to draw. Home never waits on its read.

@@ -8,6 +8,8 @@ import { AskStock, AskStockLoading } from '@/components/tickers/AskStock';
 import { AheadOrBehind, AheadOrBehindLoading } from '@/components/tickers/AheadOrBehind';
 import { HowItIsDoing, HowItIsDoingLoading } from '@/components/tickers/HowItIsDoing';
 import { NewsAgainstUsual } from '@/components/tickers/NewsAgainstUsual';
+import { newsCountsOn } from '@/components/tickers/news-page-href';
+import { StockTalk } from '@/components/tickers/StockTalk';
 import { isCounted } from '@/lib/news/against-usual';
 import { YourBookOnName } from '@/components/YourBookOnName';
 import { WhatIsNew } from '@/components/tickers/WhatIsNew';
@@ -123,9 +125,12 @@ export default async function TickerPage({ params, searchParams }: TickerPagePro
       })
     : undefined;
 
+  // "In the news" with its count, read before the page is drawn for the same reason. While it is switched off, or where a
+  // name is not counted, this is nothing and the page has the two cards it had: News this week and the headlines.
+  const newsTalk = newsCountsOn() && data.mode === 'supabase' && signal.sample !== true && tradingCurrency(signal.symbol) === 'USD' ? await StockTalk({ symbol: signal.symbol }) : null;
   // News this week is read before the page is drawn (one small read, kept for the request), so what is below it
   // never moves: a name with nothing counted has no card and no waiting shape. A sample row is not a real name's read.
-  const newsUsual = data.mode === 'supabase' && signal.sample !== true && isCounted(signal.symbol) ? await NewsAgainstUsual({ symbol: signal.symbol }) : undefined;
+  const newsUsual = !newsTalk && data.mode === 'supabase' && signal.sample !== true && isCounted(signal.symbol) ? await NewsAgainstUsual({ symbol: signal.symbol }) : undefined;
 
   return (
     <AppShell data={data}>
@@ -198,6 +203,7 @@ export default async function TickerPage({ params, searchParams }: TickerPagePro
           }
           // Counted from the settled feeds' stored days, and read before the page is drawn: see `newsUsual` above.
           newsUsual={newsUsual}
+          newsTalk={newsTalk ?? undefined}
           // Read from the stored filings and awards once the page is open, so the page never waits on it. A sample
           // row is not a real name's read, and a copy with no database has nothing stored.
           whatIsNew={
