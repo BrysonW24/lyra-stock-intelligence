@@ -41,6 +41,14 @@ describe('KeyValueRow, a setting and its value in a card', () => {
   });
 });
 
+describe('PlainRow with a second line that warns', () => {
+  it('prints it in ink and semibold, with a value or without, and quietly when not asked', () => {
+    render(<ul><PlainRow name="One" second="Not checked" secondStrong /><PlainRow name="Two" second="Ended" secondStrong value="6" valueNote="shares" /><PlainRow name="Three" second="Waiting" /></ul>);
+    for (const words of ['Not checked', 'Ended']) expect(classOf(screen.getByText(words)).split(' ')).toEqual(expect.arrayContaining(['font-semibold', 'text-ink']));
+    expect(classOf(screen.getByText('Waiting')).split(' ')).toContain('text-ink-3');
+  });
+});
+
 describe('ListCard with its own buttons', () => {
   it('draws them inside the card, after the rows and before the note', () => {
     const { container } = render(

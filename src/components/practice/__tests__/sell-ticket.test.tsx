@@ -250,6 +250,16 @@ describe('sales on the practice account', () => {
     expect((await listed({ waiting: [{ ...WAITING, notChecked: true }] })).queryByText(/^Ends/)).toBeNull();
   });
 
+  it('prints a line that warns in bold ink, and every other one quietly', async () => {
+    const look = (node: HTMLElement) => node.className.split(' ');
+    expect(look((await listed({ waiting: [{ ...WAITING, notChecked: true }] })).getByText('Stop US$140: not checked'))).toEqual(expect.arrayContaining(['font-semibold', 'text-ink']));
+    cleanup();
+    expect(look((await listed({ waiting: [WAITING] })).getByText('Stop US$140: sell 6'))).toContain('text-ink-3');
+    cleanup();
+    const ended = { id: 'sale-1', symbol: 'NWR', end: 'ended', on: '2027-03-08', sells: 'stop' } as const;
+    expect(look((await listed({ finished: [{ ...ended, stays: true }] })).getByText('Stop ended 8 Mar: nothing sells now'))).toEqual(expect.arrayContaining(['font-semibold', 'text-ink']));
+  });
+
   it('keeps a stop that ended in the list after it was opened, while the shares are held', async () => {
     const finished: FinishedLine[] = [{ id: 'sale-1', symbol: 'NWR', end: 'ended', on: '2027-03-08', sells: 'stop', stays: true }];
     await opened({ ...SALE, today: '2027-03-09', outcome: { state: 'ended', highs: [], unreadDay: null } }, 'NWR stop', { finished });
@@ -277,6 +287,16 @@ describe("a sale's own screen", () => {
     await opened({ ...SALE, sells: 'stop_limit', limit: 135, bars: [...BARS, GAP], outcome: { state: 'waiting', stopReachedOn: '2026-12-10' } }, 'NWR stop-limit');
     for (const words of ['Not sold Thu 10 Dec', 'US$128.20', '-US$130.80 if sold at this price', 'You still hold 6 shares.', 'The price jumped past both.', 'It now waits for US$135.00 or more.']) expect(screen.getByText(words)).toBeTruthy();
     expect(button('Cancel the pretend order')).toBeTruthy();
+  });
+
+  it('leaves room over the chart for the name of a stop that is on its top line', async () => {
+    const week = [bar('2026-12-14', 128, 130, 127, 129), bar('2026-12-15', 129, 131, 128, 128.5), bar('2026-12-16', 128.5, 130, 126, 127), bar('2026-12-17', 127, 131.5, 126.5, 131), bar('2026-12-18', 131, 132, 129, 130)];
+    await opened({ ...SALE, sells: 'stop_limit', limit: 135, today: '2026-12-18', bars: week, outcome: { state: 'waiting', stopReachedOn: '2026-12-10' } }, 'NWR stop-limit');
+    expect(parseFloat(document.querySelector<HTMLElement>('[data-your-price="Your stop"]')!.style.top)).toBe(0);
+    expect(document.querySelector('[data-name-room]')!.className).toContain('pt-[22px]');
+    cleanup();
+    await opened(SALE, 'NWR stop');
+    expect(document.querySelector('[data-name-room]')).toBeNull();
   });
 
   it('says first that nothing sells now once a stop has ended, and sets a new one without placing it', async () => {
