@@ -44,7 +44,8 @@ export function mainPartAt(text) {
     // $RC names the outline first and the piece second. $RS, piece into piece, is the other way round.
     const move = new RegExp(`\\$R[CR]\\("(B:[0-9a-f]+)","${piece}"|\\$RS\\("${piece}","(P:[0-9a-f]+)"`).exec(text);
     if (!move) return -1;
-    up = Math.max(up, move.index);
+    // Its last letter: the line does nothing until all of it has come.
+    up = Math.max(up, move.index + move[0].length - 1);
     const place = text.indexOf(`<template id="${move[1] ?? move[2]}"`);
     // A piece is never moved into itself or into a later one. Were that ever sent, this stops and does not go round.
     inside = place < inside ? place : -1;
