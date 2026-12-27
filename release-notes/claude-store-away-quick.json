@@ -1,5 +1,0 @@
-{
-  "title": "Pages stay quick when a service is down",
-  "highlights": ["When the service that keeps Lyra's shared copies stops answering, pages no longer wait for it again and again."],
-  "bump": "patch"
-}

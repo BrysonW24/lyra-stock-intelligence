@@ -1,8 +1,0 @@
-{
-  "title": "All events keeps its rows when a read fails",
-  "highlights": [
-    "If insider purchases or contracts do not load, All events shows the last ones it read, with the day.",
-    "You can try again, and the rest of the page stays."
-  ],
-  "bump": "patch"
-}

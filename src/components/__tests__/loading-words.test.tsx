@@ -23,7 +23,7 @@ describe('the loading screen', () => {
     render(<Loading />);
     const line = screen.getByText('Loading the page');
     expect(line.getAttribute('role')).toBe('status');
-    expect(line.className).toContain('text-ink-2');
+    expect(line.className).toContain('text-ink-3');
     expect(screen.queryByText(/reload/i)).toBeNull();
   });
 });

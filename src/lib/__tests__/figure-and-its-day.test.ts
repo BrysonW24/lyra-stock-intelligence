@@ -40,7 +40,7 @@ const FRIDAY_READ = { close: 120, priceDay: '2026-12-18', priceFinal: true, pric
 const THURSDAY_READ = { ...FRIDAY_READ, close: 104, priceDay: '2026-12-17' };
 /** The name is on the scan list, so it has a shared signal. */
 const scanned = () => {
-  tables.stock_tickers = [{ symbol: 'NWRB', company_name: 'NWRB', is_active: true, scan_timeframe: '1h', stock_signals: [{ symbol: 'NWRB', timeframe: '1h', candle_time: THURSDAY, signal_score: 60, signal_type: 'momentum_recovery_v1', signal_status: 'watchlist_setup', raw_payload: { close: 110 } }] }];
+  tables.stock_tickers = [{ symbol: 'NWRB', company_name: 'NWRB', is_active: true, scan_enabled: true, scan_timeframe: '1h', stock_signals: [{ symbol: 'NWRB', timeframe: '1h', candle_time: THURSDAY, signal_score: 60, signal_type: 'momentum_recovery_v1', signal_status: 'watchlist_setup', raw_payload: { close: 110 } }] }];
 };
 
 beforeEach(() => {

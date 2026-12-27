@@ -1,7 +1,0 @@
-{
-  "title": "Models opens faster",
-  "highlights": [
-    "The Models page no longer loads the full detail of every company in the latest run before it opens. It loads when you press Run."
-  ],
-  "bump": "patch"
-}
