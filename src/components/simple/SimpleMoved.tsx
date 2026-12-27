@@ -13,7 +13,7 @@ import { useHomeBook } from '@/components/simple/use-home-book';
 import { formatWholeMoney } from '@/lib/format';
 import { moveDayWords } from '@/lib/home-words';
 import type { CardAsk } from '@/lib/launcher-events';
-import { RATES_CREDIT } from '@/lib/market/aud-per-usd';
+import { rateCredit } from '@/lib/market/aud-per-usd';
 import { bookOf, currencyOf, splitUnresolved } from '@/lib/portfolio-totals';
 import { priceSources } from '@/lib/price-as-of';
 import type { DashboardData, PortfolioHolding } from '@/types/scanner';
@@ -46,15 +46,6 @@ const heightOf = ({ rows, lines }: Room) => rows * (ROW + BETWEEN) - BETWEEN + A
 function signedMoney(value: number, currency: string): string {
   const whole = Math.round(value);
   return `${whole > 0 ? '+' : whole < 0 ? '-' : ''}${formatWholeMoney(Math.abs(value), currency)}`;
-}
-
-/**
- * The two lines the European Central Bank's terms ask for beside a figure that uses its rate: the bank named as the
- * source, with the rate's day, and that Lyra worked the rate out. "Rate of 24 Dec", or "Rate read 10 Dec" when only
- * the day it was read is known.
- */
-export function rateCredit(asOf: string): string[] {
-  return [`Rate ${asOf.startsWith('read ') ? asOf : `of ${asOf}`}: ${RATES_CREDIT.name}`, RATES_CREDIT.workedShort];
 }
 
 /**

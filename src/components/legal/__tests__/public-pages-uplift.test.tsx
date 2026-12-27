@@ -58,11 +58,15 @@ describe('/transparency/rules', () => {
     const { default: RulesPage } = await import('@/app/transparency/rules/page');
     render(<RulesPage />);
     // The notice may join its last two words with a non-breaking space.
-    expect(screen.getByRole('alert').textContent).toMatch(/A\s+safety\s+check\s+is\s+failing\./);
+    // On amber, as transparency-v3.html draws it: red is for a price that fell, and for checks that could not run.
+    const notice = screen.getByText(/A\s+safety\s+check\s+is\s+failing\./).closest('[role="status"]');
+    expect(notice?.className).toContain('bg-accent-tint');
     const checks = screen.getByRole('region', { name: 'Checks, run as this page opened' });
     const safetyRow = within(checks).getByText('Safety').closest('li') as HTMLElement;
     expect(within(safetyRow).getByText('Failing')).toBeTruthy();
     expect(within(safetyRow).queryByText('Passing')).toBeNull();
+    expect(within(checks).getByText('4 of 5 passing')).toBeTruthy();
+    expect(checks.querySelectorAll('[data-check="not"]')).toHaveLength(1);
     // The count is in the full text, never a pass.
     expect(document.querySelector('pre')?.textContent).toContain('Safety gate: 9/10 FAIL');
   });

@@ -1,4 +1,3 @@
-import { detectInjectionAttempt } from '@/lib/ai/guardrails/injection';
 import type { Fact, FactSource } from './types';
 
 /** A future source adapter must supply the original publisher page and its own read time. */
@@ -28,13 +27,16 @@ function validTime(value: string, now: Date): number | null {
   return Number.isFinite(time) && new Date(time).toISOString().slice(0, 19) === value.slice(0, 19) && time <= now.getTime() && now.getTime() - time <= MAX_AGE_MS ? time : null;
 }
 
-function validOrigin(value: unknown, now: Date): WorldEventOrigin | null {
+/** Whether a headline is refused for what it says. The server's screen is in ./world-events-server. */
+type Refused = (headline: string) => boolean;
+
+function validOrigin(value: unknown, now: Date, refused: Refused): WorldEventOrigin | null {
   if (!value || typeof value !== 'object') return null;
   const origin = value as Partial<WorldEventOrigin>;
   if (typeof origin.publisherId !== 'string' || !ID_RE.test(origin.publisherId) ||
       typeof origin.publisherGroup !== 'string' || !ID_RE.test(origin.publisherGroup) ||
       typeof origin.publisherName !== 'string' || !origin.publisherName.trim() || origin.publisherName.length > 80 ||
-      typeof origin.headline !== 'string' || !origin.headline.trim() || origin.headline.length > 180 || detectInjectionAttempt(origin.headline) ||
+      typeof origin.headline !== 'string' || !origin.headline.trim() || origin.headline.length > 180 || refused(origin.headline) ||
       typeof origin.originalUrl !== 'string' || origin.originalUrl.length > 512 || typeof origin.publishedAt !== 'string' || typeof origin.readAt !== 'string') return null;
   let url: URL;
   try { url = new URL(origin.originalUrl); } catch { return null; }
@@ -47,7 +49,7 @@ function validOrigin(value: unknown, now: Date): WorldEventOrigin | null {
 }
 
 /** Strict exact-claim corroboration: no semantic matcher or model decides that two events agree. */
-export function ingestWorldEvents(candidates: unknown, now: Date): WorldEvent[] {
+export function corroboratedEvents(candidates: unknown, now: Date, refused: Refused): WorldEvent[] {
   if (!Array.isArray(candidates)) return [];
   const kept: WorldEvent[] = [];
   const seen = new Set<string>();
@@ -55,7 +57,7 @@ export function ingestWorldEvents(candidates: unknown, now: Date): WorldEvent[] 
     if (!candidate || typeof candidate !== 'object') continue;
     const raw = (candidate as { origins?: unknown }).origins;
     if (!Array.isArray(raw) || raw.length < 2 || raw.length > MAX_ORIGINS) continue;
-    const origins = raw.map((value) => validOrigin(value, now));
+    const origins = raw.map((value) => validOrigin(value, now, refused));
     if (origins.some((origin) => origin === null)) continue;
     const safe = origins as WorldEventOrigin[];
     const claim = claimKey(safe[0]!.headline);
@@ -71,9 +73,12 @@ export function ingestWorldEvents(candidates: unknown, now: Date): WorldEvent[] 
   return kept;
 }
 
-/** Outside events belong under corroboration, never under the causal "Why" beat. */
+/**
+ * Outside events belong under corroboration, never under the causal "Why" beat. This runs in the reader's browser on
+ * what the server sent, and the server has already screened every headline, so only the shape is checked again.
+ */
 export function worldEventFacts(events: unknown, now: Date): Fact[] {
-  return ingestWorldEvents(events, now).map((event) => {
+  return corroboratedEvents(events, now, () => false).map((event) => {
     const links: FactSource[] = event.origins.map((origin) => ({
       name: origin.publisherName,
       url: origin.originalUrl,

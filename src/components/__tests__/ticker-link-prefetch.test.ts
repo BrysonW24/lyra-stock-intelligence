@@ -86,6 +86,8 @@ const OWN: Record<string, number> = {
   // Updates as one read: the one setup, and the reader's own names.
   'components/updates/OneRead.tsx': 1,
   'components/updates/YourNames.tsx': 1,
+  // The reader's own names on /story, each a row with its price and its 30 days.
+  'components/market-story/StoryCards.tsx': 1,
 };
 
 /** The same list for everyone, so a prefetch says nothing about the reader. */

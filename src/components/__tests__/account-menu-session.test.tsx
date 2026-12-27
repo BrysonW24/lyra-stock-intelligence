@@ -13,7 +13,7 @@ vi.mock('@/lib/alert-prefs', () => ({
   ALERT_MODES: [],
   readAccountSnooze: async () => undefined,
   snoozeEndLabel: () => '',
-  useAlertPrefs: () => ({ prefs: { mode: 'all', mutedUntil: null, quietHoursEnabled: false }, update: vi.fn(), tempMuted: false, muteFor: vi.fn() }),
+  useAlertPrefs: () => ({ prefs: { mode: 'all', mutedUntil: null, quietHoursEnabled: false }, now: 0, update: vi.fn(), tempMuted: false, muteFor: vi.fn() }),
 }));
 
 import { AccountMenu } from '@/components/AccountMenu';
@@ -22,7 +22,7 @@ afterEach(cleanup);
 const open = async () => {
   render(<AccountMenu />);
   fireEvent.click(screen.getByLabelText('Account menu'));
-  await waitFor(() => expect(screen.getByRole('menu')).toBeTruthy());
+  await waitFor(() => expect(screen.getByRole('dialog')).toBeTruthy());
 };
 
 describe('account menu', () => {
@@ -30,7 +30,7 @@ describe('account menu', () => {
     session = null;
     await open();
     await waitFor(() => expect(screen.getByText('Not signed in')).toBeTruthy());
-    expect(screen.queryByText('Signed in')).toBeNull();
+    expect(screen.queryByText(/^Signed in/)).toBeNull();
     expect(screen.queryByText('Sign out')).toBeNull();
     expect(screen.getByRole('dialog', { name: 'Not signed in' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Create account' }).getAttribute('href')).toBe('/auth/signup');
@@ -44,8 +44,25 @@ describe('account menu', () => {
   it('with a session says so and offers Sign out', async () => {
     session = { user: { id: 'u' } };
     await open();
-    await waitFor(() => expect(screen.getByText('Signed in')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('Signed in · Account settings')).toBeTruthy());
+    expect(screen.getByRole('link', { name: /Your account/ }).getAttribute('href')).toBe('/account');
     expect(screen.getByText('Sign out')).toBeTruthy();
+  });
+});
+
+describe('the menu by keyboard', () => {
+  it('puts focus back on its button when Escape closes it, wherever in the menu the reader was', async () => {
+    session = { user: { id: 'u' } };
+    await open();
+    const row = screen.getByRole('link', { name: 'AI' });
+    row.focus();
+    expect(document.activeElement).toBe(row);
+    // Another key leaves the menu and the focus alone.
+    fireEvent.keyDown(document, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(row);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Account menu' }));
   });
 });
 

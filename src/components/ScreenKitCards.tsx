@@ -10,7 +10,7 @@ import { JourneyPulse } from '@/components/JourneyPulse';
 import { loadsAhead } from '@/components/kitLink';
 import { LogoTile } from '@/components/LogoTile';
 import { SKELETON } from '@/components/phone/Figure';
-import { Action, ICON, IconTile, kitLabelClass, NOTICE_LINK, ScoreChip, Tag, TextAction, type TileGroup } from '@/components/ScreenKit';
+import { Action, ICON, IconTile, kitLabelClass, NOTICE_LINK, ScoreChip, Tag, TextAction, type TagKind, type TileGroup } from '@/components/ScreenKit';
 
 /** One name in the mover pair. The caller formats the move, sign included ("+8.7%", "-8.8%"). */
 export type Mover = {
@@ -119,7 +119,7 @@ export function StatTiles({ tiles }: { tiles: StatTile[] }) {
   );
 }
 
-type OfferAction = { label: string } & ({ href: string; onClick?: never } | { href?: never; onClick: () => void });
+type OfferAction = { label: string } & ({ href: string; onClick?: never; disabled?: never } | { href?: never; onClick: () => void; /** While it runs. */ disabled?: boolean });
 
 /**
  * A card that offers one thing, as home.html and updates.html draw "Get Lyra on Telegram": the brand's
@@ -182,7 +182,7 @@ export function OfferCard({
             {action.label}
           </Action>
         ) : (
-          <Action onClick={action.onClick} wide quiet={quiet}>
+          <Action onClick={action.onClick} disabled={action.disabled} wide quiet={quiet}>
             {action.label}
           </Action>
         )
@@ -196,11 +196,14 @@ export function OfferCard({
  * A sample message for an offer's preview, as telegram-connect.html draws it (`.peek` holding a
  * `.msg`): the well, 12px inside, and on it a white bubble with its tail corner at the bottom left,
  * 14px words that keep the line breaks given (pass a new line as {'\n'}; bold what the render bolds
- * with <b>). A screen reader hears it as an example, never as a real message.
+ * with <b>). "Example" is printed over it, and a screen reader hears the same, so made-up figures for a
+ * real company are never taken for a message.
  */
 export function MessagePreview({ children, label = 'Example message' }: { children: ReactNode; label?: string }) {
   return (
     <div role="group" aria-label={label} className="rounded-control bg-well p-[12px]">
+      {/* Printed for the eye: the figures are made up. A screen reader has it from the group's name. */}
+      <p aria-hidden className="mb-[4px] text-small text-ink-3">Example</p>
       <div className="w-fit max-w-full whitespace-pre-line rounded-[14px] rounded-bl-[4px] bg-panel px-[11px] py-[8px] text-sub leading-[1.35] text-ink shadow-[0_8px_22px_-18px_rgba(15,29,36,0.35)]">
         {children}
       </div>
@@ -304,102 +307,80 @@ export function IssueCard({
   );
 }
 
-type StatusLink = { label: string; row?: boolean } & ({ href: string; onClick?: never } | { href?: never; onClick: () => void });
-
-const STATUS_LINK = 'inline-flex min-h-11 items-center text-body font-semibold text-blue-info hover:underline';
-const STATUS_ROW = 'flex min-h-[52px] items-center gap-[12px] border-t border-line px-[16px] first:border-t-0';
-// Always the card's last row, so its hover is rounded to the card's foot: the 14px corner less the
-// 1px border. Rounded, not clipped, so the focus ring still shows.
-const STATUS_ROW_LINK = 'flex min-h-[52px] w-full items-center gap-[12px] rounded-b-[13px] px-[16px] text-left transition hover:bg-panel';
-
 /**
- * What is on: the brand's icon with a title and one line, then rows with their value ("On"), lines
- * between rows only, then "Manage". Two drawings, as the offer card has:
- * - By default, home.html's "Telegram, connected": the icon at the top, a 16px title at 650 and a 14px
- *   line, a line under the head, and Manage as the last row (16px at 600 and an arrow).
- * - `large` is telegram-connect.html's "Telegram is on" / "This phone is on": the icon centred, a 20px
- *   bold title, the line 2px lower, no line under the head, and Manage as a blue link at the foot.
- * `link.row` puts Manage in a row or at the foot whichever head is drawn.
+ * What is on (telegram-connect-v3.html, frames 3, 20 and 26): the brand's icon with a 16px title and one 14px
+ * line, a tag at the right, a row for each thing with its value, and a quiet Manage at the foot. A row says
+ * its setting as a word: the card is drawn from a summary, and Manage opens the page that changes it.
  */
 export function StatusCard({
   icon,
   title,
   line,
+  tag,
+  note,
   rows = [],
+  children,
   link,
-  large = false,
 }: {
   /** The brand's own mark, 36px, or an `IconTile row`. */
   icon: ReactNode;
   title: string;
   line: string;
+  /** "On", or what is wrong. Leave it out while the thing is muted: `line` says so. */
+  tag?: { label: string; kind: TagKind };
+  /** What went wrong lately, as a `Notice`, straight under the head. */
+  note?: ReactNode;
   rows?: { name: string; second?: string; value: string }[];
-  link?: StatusLink;
-  large?: boolean;
+  /** The screen's own controls, under the rows. */
+  children?: ReactNode;
+  link?: { label: string } & ({ href: string; onClick?: never } | { href?: never; onClick: () => void });
 }) {
-  const linkRow = link ? (link.row ?? !large) : false;
-  const listed = rows.length > 0 || linkRow;
   return (
     <section aria-label={title} className="terminal-panel rounded-card">
-      <div className={`flex gap-[12px] p-[16px] ${large ? 'items-center' : 'items-start'}`}>
+      <div className="flex items-center gap-[12px] px-[16px] py-[12px]">
         <span aria-hidden className="inline-flex shrink-0">
           {icon}
         </span>
         <div className="min-w-0 flex-1">
-          <p className={large ? 'text-title font-bold leading-[1.15] text-ink' : 'text-body font-[650] leading-[1.4] text-ink'}>{title}</p>
-          <p className={`text-sub text-ink-2 ${large ? 'mt-[2px]' : 'leading-[1.4]'}`}>{line}</p>
+          <p className="text-body font-[650] leading-[1.4] text-ink">{title}</p>
+          <p className="text-sub leading-[1.4] text-ink-2">{line}</p>
         </div>
+        {tag ? (
+          <span className="shrink-0 whitespace-nowrap">
+            <Tag kind={tag.kind}>{tag.label}</Tag>
+          </span>
+        ) : null}
       </div>
-      {listed ? (
-        <ul className={large ? undefined : 'border-t border-line'}>
+      {note ? <div className="px-[16px] pb-[12px]">{note}</div> : null}
+      {rows.length ? (
+        <ul>
           {rows.map((row) => (
-            <li key={row.name} className={STATUS_ROW}>
-              {/* A name is never cut: on a narrow phone it takes a second line, and the row grows with it. */}
-              <span className="min-w-0 flex-1 py-[6px]">
+            <li key={row.name} className="flex min-h-[52px] items-center gap-[12px] border-t border-line px-[16px] py-[8px]">
+              {/* Neither line is ever cut: on a narrow phone it takes a second line, and the row grows with it. */}
+              <span className="min-w-0 flex-1">
                 <span className="block break-words text-body font-semibold text-ink">{row.name}</span>
-                {row.second ? <span className="block truncate text-xs text-ink-3">{row.second}</span> : null}
+                {row.second ? <span className="block break-words text-xs text-ink-3">{row.second}</span> : null}
               </span>
               <span className="shrink-0 text-right text-body font-semibold text-ink">{row.value}</span>
             </li>
           ))}
-          {link && linkRow ? (
-            <li className="border-t border-line first:border-t-0">
-              {link.href ? (
-                <Link href={link.href} prefetch={loadsAhead(link.href)} className={STATUS_ROW_LINK}>
-                  <StatusRowLabel label={link.label} />
-                </Link>
-              ) : (
-                <button type="button" onClick={link.onClick} className={STATUS_ROW_LINK}>
-                  <StatusRowLabel label={link.label} />
-                </button>
-              )}
-            </li>
-          ) : null}
         </ul>
       ) : null}
-      {link && !linkRow ? (
-        <div className="p-[16px]">
+      {children ? <div className="grid gap-[12px] border-t border-line px-[16px] pb-[16px] pt-[4px]">{children}</div> : null}
+      {link ? (
+        <div className="px-[16px] pb-[16px] pt-[4px]">
           {link.href ? (
-            <Link href={link.href} prefetch={loadsAhead(link.href)} className={STATUS_LINK}>
+            <Action href={link.href} wide quiet>
               {link.label}
-            </Link>
+            </Action>
           ) : (
-            <button type="button" onClick={link.onClick} className={STATUS_LINK}>
+            <Action onClick={link.onClick} wide quiet>
               {link.label}
-            </button>
+            </Action>
           )}
         </div>
       ) : null}
     </section>
-  );
-}
-
-function StatusRowLabel({ label }: { label: string }) {
-  return (
-    <>
-      <span className="min-w-0 flex-1 truncate text-body font-semibold text-ink">{label}</span>
-      <ChevronRight aria-hidden size={ICON.small} strokeWidth={ICON.stroke} className="shrink-0 text-ink-3" />
-    </>
   );
 }
 
@@ -446,13 +427,14 @@ export function WhoCard({
  * An answer from Lyra in Ask, as ask.html draws it: one card holding the words, then the names they are
  * about as `TickerRow`s (drawn by code from the scan, never typed by the model), then the answer chart.
  * `note` is code's line on the names that got no row ("Then NVDA 41 and MU 35."), quiet, straight under them.
+ * `sources` is where it came from, last in the card (ask-v3.html, frames 4 and 5).
  * `sample` puts the Sample data tag first, for an answer read from the built-in sample scan. A plain
  * answer is the words alone. Row lines run to the card's edges, as drawn.
  */
-export function AnswerCard({ sample = false, children, rows, note, chart }: { sample?: boolean; children: ReactNode; rows?: ReactNode; note?: ReactNode; chart?: ReactNode }) {
+export function AnswerCard({ sample = false, children, rows, note, chart, sources }: { sample?: boolean; children: ReactNode; rows?: ReactNode; note?: ReactNode; chart?: ReactNode; sources?: ReactNode }) {
   return (
     <div className="terminal-panel rounded-card">
-      <div className={`grid gap-[12px] p-[16px] text-body ${rows || note || chart ? 'pb-[8px]' : ''}`}>
+      <div className={`grid gap-[12px] p-[16px] text-body ${rows || note || chart || sources ? 'pb-[8px]' : ''}`}>
         {sample ? (
           <span>
             <Tag kind="caution">Sample data</Tag>
@@ -463,6 +445,7 @@ export function AnswerCard({ sample = false, children, rows, note, chart }: { sa
       {rows ? <ul className="[&>li]:px-[16px]">{rows}</ul> : null}
       {note ? <div className={`px-[16px] text-sub text-ink-3 ${rows ? 'pt-[8px]' : ''} ${chart ? 'pb-[4px]' : 'pb-[16px]'}`}>{note}</div> : null}
       {chart ? <div className="p-[16px] pt-[8px]">{chart}</div> : null}
+      {sources ? <div className={`px-[16px] pb-[12px] ${rows && !note && !chart ? 'pt-[8px]' : ''}`}>{sources}</div> : null}
     </div>
   );
 }

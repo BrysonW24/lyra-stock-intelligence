@@ -10,7 +10,8 @@ import { cleanReason, readingStillApplies, type TradeReason } from '@/lib/trade-
  * database, signed out, or the trade_reasons table (migration 068) not applied yet.
  *
  * The engine reading is taken here, never accepted from the browser, and only for a trade less than
- * a day old. A saved reason is not edited: removing it and writing again records the new date.
+ * a day old. A saved reason is never edited in place: saving other words writes it again, with the new date and
+ * a new reading or none, in one step so the old words are not lost if it fails.
  */
 
 const MISSING_TABLE = new Set(['PGRST205', '42P01']);
@@ -68,13 +69,14 @@ export async function POST(request: NextRequest) {
   const reading = readingStillApplies(trade.data.created_at) ? await buildLiveSignal(trade.data.symbol).catch(() => null) : null;
   const { data, error } = await supabase
     .from('trade_reasons')
-    .insert({
+    .upsert({
       trade_log_id: tradeLogId,
       user_id: owner,
       reason,
       engine_score: reading?.score ?? null,
       engine_status: reading?.status ?? null,
-    })
+      created_at: new Date().toISOString(),
+    }, { onConflict: 'trade_log_id' })
     .select('trade_log_id,reason,engine_score,engine_status,created_at')
     .single();
   if (error) return MISSING_TABLE.has(error.code) ? onDevice(owner) : refused('Could not save your reason. Try again.', 500);

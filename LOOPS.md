@@ -924,6 +924,9 @@ reader opens the practice account -> settle: finished days' open, high and low, 
   +--> a day or the splits could not be read: it waits as it was, and the page says "not checked"
 ```
 
+The account's line is not kept anywhere. Each time the page opens, and after a trade, `/api/trading/paper-account/line`
+works it out again from the reader's own `paper_trades` and the shares' daily closes.
+
 What closes it: the reader opening the account. No job runs, so a fill is found on the next visit
 and is the same whenever it is found. Code: `src/lib/trading/practice-orders.ts`.
 
@@ -1193,7 +1196,7 @@ means no code reads it back. A pull request opened before this check is covered 
 | --- | --- | --- |
 | `portfolio_positions` | 1, 3e | reader state the scanner and guide read |
 | `portfolio_signal_overlay` | 1 |  |
-| `preference_profiles` | none | reader state: setup and the schedule screen write it, the app reads it; nothing sends on it yet |
+| `preference_profiles` | none | reader state: setup, the schedule screen and Your read write it, the app reads it; the account reads and the reader's guide go by its schedule, and the goal message by its switch. No read is built from the `readTune` in it (`READ_TUNE_SENDS`) |
 | `stock_alerts` | 1, 4 | cooldown dedupe reads it back |
 | `stock_candles` | 1 |  |
 | `stock_indicators` | 1 | written, never read |

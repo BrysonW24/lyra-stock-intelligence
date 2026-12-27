@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * The two Commodities pages as the server builds them: the list and one material, each with prices
- * read, with none on record, and with the price read failed (explore-commodities.html's third frame).
+ * read, with none on record, and with the price read failed (explore-commodities-v3.html's "Could not load").
  */
 import { cleanup, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
@@ -17,15 +17,19 @@ vi.mock('next/navigation', () => ({
 vi.mock('next/link', () => ({ default: ({ href, children, ...rest }: { href: string; children: ReactNode }) => <a href={href} {...rest}>{children}</a> }));
 vi.mock('@/lib/data', () => ({ getDashboardData: vi.fn() }));
 vi.mock('@/lib/world/commodity-prices', () => ({ readCommodityPrices: vi.fn() }));
+vi.mock('@/lib/world/commodity-lines', () => ({ readCommodityLines: vi.fn() }));
 vi.mock('@/lib/world/monthly-prices', () => ({ readMonthlyPrices: vi.fn() }));
 vi.mock('@/components/AppShell', () => ({ AppShell: ({ children }: { children: ReactNode }) => <>{children}</> }));
 
-import CommoditiesPage from '@/app/commodities/page';
+import CommoditiesPage from '@/app/commodities/(list)/page';
 import CommodityPage from '@/app/commodities/[slug]/page';
 import { getDashboardData } from '@/lib/data';
 import { demoDashboardData } from '@/lib/demo-data';
 import { companiesExposedTo } from '@/lib/value-chain';
+import { COMMODITIES } from '@/lib/commodities';
+import { readCommodityLines } from '@/lib/world/commodity-lines';
 import { readCommodityPrices, type CommodityPrices } from '@/lib/world/commodity-prices';
+import type { ClosesLine } from '@/lib/world/line-span';
 import { readMonthlyPrices, type MonthlyPrices } from '@/lib/world/monthly-prices';
 import type { DashboardData, SignalRow } from '@/types/scanner';
 
@@ -35,26 +39,46 @@ const FIGURE = /\$\s?\d|[+-]\d+(\.\d+)?%/;
 /** What Production hands a visitor: mode supabase, an empty portfolio, stored scan rows that are not the sample. */
 const stored = (symbol: string, over: Partial<SignalRow>): SignalRow => ({ ...demoDashboardData.signals[0]!, sample: undefined, symbol, companyName: `${symbol} Corp`, ...over });
 const visitor = (signals: SignalRow[], over: Partial<DashboardData> = {}): DashboardData => ({ ...demoDashboardData, mode: 'supabase', portfolio: [], signals, ...over });
-const serve = (data: DashboardData, prices: CommodityPrices, monthly: MonthlyPrices = { status: 'none' }) => {
+const serve = (data: DashboardData, prices: CommodityPrices, monthly: MonthlyPrices = { status: 'none' }, lines: Record<string, ClosesLine> = {}) => {
   vi.mocked(readMonthlyPrices).mockResolvedValue(monthly);
+  vi.mocked(readCommodityLines).mockResolvedValue(lines);
   vi.mocked(getDashboardData).mockResolvedValue(data);
   vi.mocked(readCommodityPrices).mockResolvedValue(prices);
 };
 const GOLD = { price: 4545, dayPct: 1, session: '2026-12-23', per: 'troy ounce' };
+/** Forty days in a row to 23 Dec 2026, ending 4,500 then 4,545: a month is covered, three months are not. */
+const GOLD_DAYS = Array.from({ length: 40 }, (_, place) => new Date(Date.parse('2026-11-14T00:00:00Z') + place * 86_400_000).toISOString().slice(0, 10));
+const GOLD_LINE: ClosesLine = { days: GOLD_DAYS, closes: GOLD_DAYS.map((_, place) => (place === 39 ? 4545 : 4500 - (38 - place) * 2)) };
+const noteOf = (name: string) => COMMODITIES.find((commodity) => commodity.name === name)!.note;
 const open = (slug: string) => CommodityPage({ params: Promise.resolve({ slug }) });
 
 describe('/commodities', () => {
-  it('leads the gold row with its recorded price and move', async () => {
-    serve(visitor([]), { status: 'ok', prices: { Gold: GOLD } });
+  it('draws gold as a tile with its recorded price, its move and its line for the month', async () => {
+    serve(visitor([]), { status: 'ok', prices: { Gold: GOLD } }, { status: 'none' }, { Gold: GOLD_LINE });
     render(await CommoditiesPage());
     expect(screen.getByText('The raw materials behind the build-out')).toBeTruthy();
-    expect(screen.getByText('US$4,545 +1.0%')).toBeTruthy();
+    const tile = within(screen.getByRole('list', { name: 'Materials with a daily price' })).getByRole('listitem');
+    expect(within(tile).getByText('US$4,545')).toBeTruthy();
+    expect(tile.querySelector('[data-tile-day]')!.textContent).toBe('+1.0%');
+    // 4,440 on 22 Nov to 4,545 is +2.4%.
+    expect(tile.querySelector('[data-tile-since]')!.textContent).toBe('+2.4%');
+    expect(tile.querySelector('svg [data-line]')).not.toBeNull();
+    expect(screen.getByText('Lines run 22 Nov to Wed 23 Dec.')).toBeTruthy();
+  });
+
+  it('keeps the price when the closes for its line were not read', async () => {
+    serve(visitor([]), { status: 'ok', prices: { Gold: GOLD } });
+    render(await CommoditiesPage());
+    const tile = within(screen.getByRole('list', { name: 'Materials with a daily price' })).getByRole('listitem');
+    expect(within(tile).getByText('US$4,545')).toBeTruthy();
+    expect(tile.querySelector('svg')).toBeNull();
   });
 
   it('shows the list with no figure when there is no database to read prices from', async () => {
     serve(visitor([]), { status: 'none' });
     const { container } = render(await CommoditiesPage());
-    expect(screen.getByText('No prices yet.')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'No price yet' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Back' }).getAttribute('href')).toBe('/');
     expect(screen.getByText('Copper')).toBeTruthy();
     expect(container.textContent).not.toMatch(FIGURE);
   });
@@ -100,6 +124,10 @@ describe('/commodities/[slug]', () => {
     });
     render(await open('copper'));
     expect(screen.getByRole('heading', { name: 'Copper' })).toBeTruthy();
+    // The line under the name is the material's commentary; where it comes from is a card of its own.
+    expect(screen.getByText(noteOf('Copper'))).toBeTruthy();
+    expect(screen.getByText('No price for copper yet.')).toBeTruthy();
+    expect(screen.getByText(`Lyra records a daily price for 1 of ${COMMODITIES.length}.`)).toBeTruthy();
     expect(screen.getByRole('link', { name: /Back/ }).getAttribute('href')).toBe('/commodities');
     expect(screen.queryByText(/^Price per/)).toBeNull();
     const rows = within(screen.getByRole('region', { name: 'Scanned companies exposed' })).getAllByRole('listitem');
@@ -113,6 +141,13 @@ describe('/commodities/[slug]', () => {
     expect(rows[1]!.textContent).toContain('$50.00');
     expect(rows[1]!.textContent).toMatch(/\$50\.00Tue 22 Dec$/);
     expect(rows[1]!.textContent).not.toMatch(/%/);
+  });
+
+  it('gives each sentence of the commentary under the name its own line', async () => {
+    serve(visitor([]), { status: 'none' });
+    render(await open('nickel'));
+    for (const sentence of ['Used in batteries.', 'Most new supply is Indonesian.']) expect(screen.getByText(sentence).className).toMatch(/(^| )block( |$)/);
+    expect(noteOf('Nickel')).toBe('Used in batteries. Most new supply is Indonesian.');
   });
 
   it('keeps a price plain when its day is not known, and still colours one whose day is', async () => {
@@ -155,7 +190,30 @@ describe('/commodities/[slug]', () => {
     expect(screen.getByText('US$4,545')).toBeTruthy();
     expect(screen.getByText('Yahoo Finance futures, US dollars · At the close Wed 23 Dec')).toBeTruthy();
     expect(screen.queryByText('Scanned companies exposed')).toBeNull();
+    expect(screen.queryByRole('img')).toBeNull();
   });
+
+  it('draws gold over the periods its record covers, and no longer', async () => {
+    serve(visitor([]), { status: 'ok', prices: { Gold: GOLD } }, { status: 'none' }, { Gold: GOLD_LINE });
+    render(await open('gold'));
+    expect(screen.getByText('+US$45.00 (+1.0%) since the close before')).toBeTruthy();
+    // Forty days on record: a month and all of it, and no three months.
+    const periods = within(screen.getByRole('radiogroup', { name: 'Period for Gold' })).getAllByRole('radio');
+    expect(periods.map((radio) => [radio.textContent, radio.getAttribute('aria-checked')])).toEqual([['1M', 'false'], ['Max', 'true']]);
+    expect(screen.getByRole('img', { name: 'Gold, from US$4,424 on Sat 14 Nov to US$4,545 on Wed 23 Dec' })).toBeTruthy();
+  });
+
+  it.each([[3.125, 3.129, 0.128, '+0.1% since the close before'], [3.125, 3.121, -0.128, '-0.1% since the close before']])(
+    'gives the percent alone when the money moved from %d to %d is under a cent',
+    async (before, last, dayPct, words) => {
+      const price = { ...GOLD, price: last, dayPct };
+      const line = { ...GOLD_LINE, closes: [...GOLD_LINE.closes.slice(0, -2), before, last] };
+      serve(visitor([]), { status: 'ok', prices: { Gold: price } }, { status: 'none' }, { Gold: line });
+      render(await open('gold'));
+      expect(screen.getByText(words)).toBeTruthy();
+      expect(document.body.textContent).not.toContain('US$0.00');
+    },
+  );
 
   it('says so when the scan could not be read, and when the price read failed', async () => {
     serve(visitor([], { unavailable: true }), { status: 'ok', prices: {} });

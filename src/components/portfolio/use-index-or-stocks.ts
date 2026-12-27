@@ -21,7 +21,7 @@ const WAIT_MS = 8000;
  * The reader's own holdings: the account's, or this device's for everyone else. Never the sample, so a visitor on Look
  * around sees their own or is told there are none.
  */
-function useOwnBook(data: DashboardData) {
+export function useOwnBook(data: DashboardData) {
   const account = data.mode === 'supabase' && data.generatedFrom === 'supabase' && !data.lookAround;
   const quotes = useSoloQuotes(data.signals, !account);
   const deviceCurrency = useDeviceCurrency(!account);

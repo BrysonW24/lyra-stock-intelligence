@@ -18,18 +18,18 @@ afterEach(cleanup);
 
 it('says the cash and currency could not be loaded', async () => {
   at.money = { unread: true };
-  render(await SimulationPage());
+  render(await SimulationPage({}));
   expect(text()).toContain('could not load your cash and currency');
   expect(text()).not.toContain('form in');
 });
 
 it('opens for a reader who saved a currency, and for one who saved none', async () => {
   at.money = { baseCurrency: 'AUD' };
-  render(await SimulationPage());
+  render(await SimulationPage({}));
   expect(text()).toContain('form in AUD');
   cleanup();
   at.money = { baseCurrency: null };
-  render(await SimulationPage());
+  render(await SimulationPage({}));
   expect(text()).toContain('form in null');
   expect(text()).not.toContain('could not load');
 });

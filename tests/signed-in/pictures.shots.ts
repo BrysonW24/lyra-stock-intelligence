@@ -8,7 +8,7 @@ import { expect, expectNoCrash, test } from '../e2e/support';
 import { AFTER_TAX_STATES } from './after-tax-states';
 import { AI_LOGO_STATES } from './ai-logo-states';
 import { ALERT_CHART_STATES } from './alert-chart-states';
-import { FALL_STATES } from './fall-states';
+import { FALL_STATES, phoneFit } from './fall-states';
 import { INDEX_OR_STOCKS_STATES } from './index-or-stocks-states';
 import { IN_THE_NEWS_STATES } from './in-the-news-states';
 import { LEARN_ACCOUNT_STATES } from './learn-account-states';
@@ -21,7 +21,10 @@ import { MODEL_LAB_STATES } from './model-lab-states';
 import { MOOD_STATES } from './mood-states';
 import { RULES_STATES } from './rules-states';
 import { SPAN_STATES } from './span-states';
+import { STORY_STATES } from './story-states';
 import { TILE_STATES } from './tile-states';
+import { TOP_BAR_STATES } from './top-bar-states';
+import { TRADE_LOG_STATES } from './trade-log-states';
 import { reader, signIn, type SampleUser } from './session';
 import { HOW_IT_WORKS_STATES } from './how-it-works-states';
 import { smallTargets } from './tap-sizes';
@@ -31,6 +34,7 @@ import { PRACTICE_ORDER_STATES } from './practice-order-states';
 import { PRACTICE_TICKET_STATES } from './practice-ticket-states';
 import { BODY_FLOOR_PX, CONTROL_FLOOR_PX, measureMobile, TAP_FLOOR_PX, TEXT_FLOOR_PX } from '../../lyra-ux/mobile-measure.mjs';
 import { VERDICT_STATES } from './verdict-states';
+import { YOUR_READ_STATES } from './your-read-states';
 
 /**
  * Pictures of signed-in screens on made-up rows, for a person to set beside the mockups.
@@ -148,6 +152,21 @@ const pairing = (lastsMs: number) => async (page: Page) => {
     route.fulfill({ json: { ok: true, url: 'https://t.me/sample_lyra_bot?start=sample-token', expiresAt: new Date(Date.now() + lastsMs).toISOString() } }));
   await page.addInitScript(() => { window.open = () => null; });
 };
+/** The same made-up link, then Telegram's yes: the page's next look at the account finds a chat, as it would for real. */
+const connects = async (page: Page) => {
+  let asked = false;
+  await page.route('**/api/notifications/telegram/pair', (route) => {
+    asked = true;
+    return route.fulfill({ json: { ok: true, url: 'https://t.me/sample_lyra_bot?start=sample-token', expiresAt: new Date(Date.now() + 600_000).toISOString() } });
+  });
+  await page.route('**/api/notifications', async (route) => {
+    const answer = await route.fetch();
+    const account = (await answer.json()) as Record<string, unknown>;
+    const chat = { channel_type: 'telegram', destination: 'sample-chat', is_active: true, is_verified: true, verified_at: '2026-12-01T00:00:00Z' };
+    await route.fulfill({ json: asked ? { ...account, channels: [chat] } : account });
+  });
+  await page.addInitScript(() => { window.open = () => null; });
+};
 /** The road is drawn from a library's own file, read by the build under test. When that is down the card says so, which is a screen too. */
 const ROAD_OR_FAILED = /^(Would have reached |Where those stretches ended$|The market history did not load)/;
 const toTheGoal = async (page: Page) => {
@@ -157,19 +176,27 @@ const toTheGoal = async (page: Page) => {
 const CARD_STATES: (Screen & { user: SampleUser; before?: (page: Page) => Promise<void> })[] = [
   // Ask, opened from Ones to watch.
   ...ASK_CARD_STATES,
+  ...YOUR_READ_STATES,
   { name: 'telegram-not-connected', path: '/telegram', user: reader('new-reader@example.test') },
   {
     name: 'telegram-link-waiting', path: '/telegram', user: reader('new-reader@example.test'), before: pairing(600_000),
     open: async (page) => {
       await page.getByRole('button', { name: 'Connect Telegram' }).click();
-      await expect(page.getByText('Finish in Telegram')).toBeVisible();
+      await expect(page.getByText('Open Telegram and press Start')).toBeVisible();
+    },
+  },
+  {
+    name: 'telegram-just-connected', path: '/telegram', user: reader('new-reader@example.test'), before: connects,
+    open: async (page) => {
+      await page.getByRole('button', { name: 'Connect Telegram' }).click();
+      await expect(page.getByRole('region', { name: 'Telegram is on' })).toBeVisible({ timeout: 30_000 });
     },
   },
   {
     name: 'telegram-link-ran-out', path: '/telegram', user: reader('new-reader@example.test'), before: pairing(2_000),
     open: async (page) => {
       await page.getByRole('button', { name: 'Connect Telegram' }).click();
-      await expect(page.getByText('That 10-minute link has run out.')).toBeVisible({ timeout: 30_000 });
+      await expect(page.getByText('That link has run out')).toBeVisible({ timeout: 30_000 });
     },
   },
   {
@@ -256,6 +283,35 @@ const CARD_STATES: (Screen & { user: SampleUser; before?: (page: Page) => Promis
       const line = page.getByRole('region', { name: 'Plan figures' });
       await expect(line.getByText(/1,234\.50/).first()).toBeVisible();
       await line.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    },
+  },
+  {
+    // One share past the limit: no size, and the bar that says how far past it is.
+    name: 'plan-no-size', path: '/plan', user: reader('trying-reader@example.test'), darkToo: true,
+    open: async (page) => {
+      const buyAt = page.getByLabel('Price you would buy at');
+      await expect(buyAt).toHaveValue(/\d/, { timeout: 45_000 });
+      await page.getByRole('button', { name: /^Your limits/ }).click();
+      await dialog(page, 'Your limits').getByLabel('Account size').fill('20000');
+      await page.keyboard.press('Escape');
+      await expect(dialog(page, 'Your limits')).toBeHidden();
+      await buyAt.fill('4870');
+      await expect(page.getByRole('region', { name: 'One share, against your limit' }).getByText('24.4%')).toBeVisible();
+      await phoneFit(page, page.locator('main').first());
+    },
+  },
+  {
+    // More, opened: the cost as one bar in its three parts, and Copy these numbers under the figures it copies.
+    name: 'plan-more', path: '/plan', user: reader('trying-reader@example.test'), darkToo: true,
+    open: async (page) => {
+      const buyAt = page.getByLabel('Price you would buy at');
+      await expect(buyAt).toHaveValue(/\d/, { timeout: 45_000 });
+      await page.getByLabel('Get out at (stop)').fill((Number(await buyAt.inputValue()) * 0.95).toFixed(2));
+      const figures = page.getByRole('region', { name: 'Plan figures' });
+      await figures.locator('summary').click();
+      await expect(figures.getByRole('button', { name: 'Copy these numbers' })).toBeVisible();
+      await phoneFit(page, page.locator('main').first());
+      await figures.evaluate((el) => el.scrollIntoView({ block: 'start' }));
     },
   },
   // The goal's three readers: set today, behind its path, ahead of it. A reader with no goal is in every Home above.
@@ -366,12 +422,15 @@ const CARD_STATES: (Screen & { user: SampleUser; before?: (page: Page) => Promis
   ...RULES_STATES,
   // A small chart for each holding.
   ...TILE_STATES,
+  ...TOP_BAR_STATES,
   // Learn, Account, Support and Live trading as each page opens.
   ...LEARN_ACCOUNT_STATES,
   ...LESSON_ORDERS_STATES,
   // Every lesson as a tile led by its picture.
   ...LESSONS_LIST_STATES,
   ...SPAN_STATES,
+  // /story on a made-up reply: every picture it draws, then the explanation, a thin day, a failed read and the wait.
+  ...STORY_STATES,
   // One pretend trade as its own page: it paid, it did not, sold early, and no result yet.
   ...DID_IT_PAY_STATES,
   // Market mood: the page, each state it has, Home's row and the World board's card.
@@ -382,6 +441,8 @@ const CARD_STATES: (Screen & { user: SampleUser; before?: (page: Page) => Promis
   ...PRACTICE_TICKET_STATES,
   ...PRACTICE_ORDER_STATES,
   ...PRACTICE_ACCOUNT_STATES,
+  // The Trade log: the marked line, an opened trade, the form, the undo, and each way it can be empty or fail.
+  ...TRADE_LOG_STATES,
 ];
 
 /** A finger needs 44px. */

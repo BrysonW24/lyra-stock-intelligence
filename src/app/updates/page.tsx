@@ -140,16 +140,7 @@ async function UpdatesTelegram({ closed }: { closed: boolean }) {
     <TelegramOffer
       connected={await getTelegramConnected()}
       // Connect is the page's one gradient button on a weekend too (revision 3). Only the example waits for a session day.
-      preview={!closed && (
-        <div className="rounded-control bg-well p-[12px]">
-          <p className="mb-1 text-xs text-ink-3">Example</p>
-          <p className="w-fit max-w-full rounded-panel rounded-bl-[4px] bg-panel px-[11px] py-[8px] text-sub leading-[1.35] text-ink">
-            <b className="font-semibold">Fell below your US$170 level</b>
-            <span className="block">Texas Instruments (TXN) · Chips</span>
-            <span className="block"><b className="font-semibold text-negative">US$168.40</b> at the last hourly close</span>
-          </p>
-        </div>
-      )}
+      sample={!closed}
     />
   );
 }

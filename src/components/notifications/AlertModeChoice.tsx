@@ -37,7 +37,7 @@ export function AlertModeChoice({
   status,
   quiet,
 }: {
-  /** What the account menu would show. Quiet hours presses On here: alerts are on, and the line says when they wait. */
+  /** What the account holds. Quiet hours presses On here: alerts are on, and the line says when they wait. */
   choice: AlertsChoice | null;
   /** The saved quiet hours. Left out, the line is not drawn. */
   quiet?: QuietHours;

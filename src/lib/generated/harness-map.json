@@ -354,6 +354,8 @@
         "src/lib/push/",
         "src/lib/alert-prefs.ts",
         "src/lib/alerts-control.ts",
+        "src/lib/alerts-head.ts",
+        "src/lib/use-account-alerts.ts",
         "src/lib/alert-status.ts",
         "src/lib/alert-health.ts",
         "src/lib/timezone.ts",
@@ -385,6 +387,7 @@
         "src/lib/onboarding-summary.ts",
         "src/lib/saved-profile.ts",
         "src/lib/money-currency.ts",
+        "src/lib/held-and-cash.ts",
         "src/lib/solo-currency.ts",
         "src/lib/sync-onboarding.ts",
         "src/lib/setup-status.ts",
@@ -488,6 +491,7 @@
         "src/lib/solo-prices-reading.ts",
         "src/lib/bar-basis.ts",
         "src/lib/portfolio-lines.ts",
+        "src/lib/comparison-lines.ts",
         "src/lib/steps.ts",
         "src/lib/day-steps.ts"
       ],
@@ -619,7 +623,8 @@
         "src/lib/true-return/",
         "src/lib/saved-sales-client.ts",
         "src/lib/goal-lots.ts",
-        "src/lib/logged-buys.ts"
+        "src/lib/logged-buys.ts",
+        "src/lib/what-if-sell.ts"
       ],
       "chains": [
         "data-integrity"
@@ -962,7 +967,8 @@
         "src/app/disclaimer/",
         "src/app/data/",
         "src/lib/stored-tables.ts",
-        "src/lib/stored-subject.ts"
+        "src/lib/stored-subject.ts",
+        "src/lib/open-beside.ts"
       ],
       "chains": [
         "ux-surface"

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-/** How you trade: each state says why it looks as it does, and the rows read as drawn. */
+/** How you trade, as desk-twin-b-v3.html draws it: the gap leads as one word over a scale, and each state says why it looks as it does. */
 import type { ReactNode } from 'react';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -47,15 +47,61 @@ describe('How you trade', () => {
     expect(within(count.closest('details')!).getByText('Why Lyra says so')).toBeTruthy();
   });
 
-  it('shows the summary under Why Lyra says so while it is closed, and the reasons inside it', async () => {
+  it('keeps the sentence that names the gap one tap down, as the first line behind Why Lyra says so', async () => {
     twin.value = reflection([], 5);
     render(await TwinPage());
     const row = screen.getByText('Why Lyra says so').closest('li')!;
-    const summary = within(row).getByText(SUMMARY);
-    // Outside the part that opens, so it shows while the row is closed.
-    expect(summary.closest('details')).toBeNull();
-    expect(within(row).getByText('You hold through falls of more than 10%.').closest('details')).not.toBeNull();
+    const lines = within(row).getAllByRole('listitem', { hidden: true }).map((line) => line.textContent);
+    expect(lines.slice(0, 2)).toEqual([SUMMARY, 'You hold through falls of more than 10%.']);
+    // Inside the part that opens: the big word says the gap while the row is closed.
+    expect(within(row).getByText(SUMMARY).closest('details')).not.toBeNull();
     expect(screen.getAllByText(SUMMARY)).toHaveLength(1);
+  });
+
+  describe('the gap as a picture', () => {
+    const scale = () => document.querySelector<HTMLElement>('[data-step-scale]')!;
+    const mark = (name: string) => scale().querySelector<HTMLElement>(`[data-step-mark="${name}"]`)?.style.left;
+    const gap = () => scale().querySelector<HTMLElement>('[data-step-gap]');
+    const keys = () => Array.from(document.querySelectorAll('[data-track-key]'), (key) => key.textContent);
+    const lead = () => screen.getByRole('region', { name: 'What you said, and what you do' });
+    const show = async (stated: string, revealed: string, verdict: string) => {
+      twin.value = { ...reflection([], 30), reconciliation: { ...reflection([], 30).reconciliation, statedRisk: stated, revealedRisk: revealed, gap: verdict } };
+      render(await TwinPage());
+    };
+
+    it('leads with Bolder, and fills from what you said to what you do in amber', async () => {
+      await show('balanced', 'bold', 'bolder-than-stated');
+      expect(lead().textContent).toContain('What you said, and what you doBolderthan you said30 things watched or practised');
+      expect(Array.from(scale().querySelectorAll('p span'), (step) => step.textContent)).toEqual(['Conservative', 'Balanced', 'Aggressive']);
+      expect([mark('said'), mark('does')]).toEqual(['50%', '99.5%']);
+      expect([gap()?.dataset.stepGap, gap()?.style.left, gap()?.style.width, gap()?.className.includes('bg-accent')]).toEqual(['past', '50%', '50%', true]);
+      expect(keys()).toEqual(['You said: Balanced', 'You trade: Aggressive']);
+      expect(screen.getByRole('img', { name: 'You said balanced and you trade aggressive' })).toBeTruthy();
+    });
+
+    it('says More careful, and the fill is blue and runs left', async () => {
+      await show('balanced', 'cautious', 'more-cautious-than-stated');
+      expect(lead().textContent).toContain('More carefulthan you said');
+      expect([mark('said'), mark('does')]).toEqual(['50%', '0.5%']);
+      expect([gap()?.dataset.stepGap, gap()?.style.left, gap()?.style.width, gap()?.className.includes('bg-blue')]).toEqual(['short', '0%', '50%', true]);
+      expect(keys()).toEqual(['You said: Balanced', 'You trade: Conservative']);
+    });
+
+    it('says In line with one key and no fill', async () => {
+      await show('balanced', 'balanced', 'aligned');
+      expect(lead().textContent).toContain('In linewith what you said');
+      expect([mark('said'), mark('does')]).toEqual(['50%', '50%']);
+      expect(gap()).toBeNull();
+      expect(keys()).toEqual(['You said and you trade: Balanced']);
+    });
+
+    it('leaves out a mark it does not know, and says so in the key', async () => {
+      await show('unknown', 'bold', 'insufficient-data');
+      expect(lead().textContent).toContain('Not enough yet');
+      expect([mark('said'), mark('does')]).toEqual([undefined, '99.5%']);
+      expect(gap()).toBeNull();
+      expect(keys()).toEqual(['You said: Not set', 'You trade: Aggressive']);
+    });
   });
 
   describe('the practice trades behind the gap', () => {
@@ -69,6 +115,8 @@ describe('How you trade', () => {
     it('opens them from their count, each with its day, size and share of the cash', async () => {
       const opened = (await show(3))!;
       expect(within(opened).getByText('3 practice trades behind this')).toBeTruthy();
+      // They are among the things counted, so they are not said as extra ones.
+      expect(screen.getByText('5 things watched or practised, 3 of them practice trades')).toBeTruthy();
       const first = within(opened).getAllByRole('listitem', { hidden: true })[0];
       expect(first.textContent).toBe('N01 Dec 2026 · scaling or crowdedUS$1,50015.0% of cash');
     });
@@ -76,11 +124,17 @@ describe('How you trade', () => {
     it('calls the gap an early read under 20 trades, and names it from 20', async () => {
       await show(19);
       expect(screen.getByText('Early read')).toBeTruthy();
-      expect(screen.queryByText('Bolder than you said')).toBeNull();
+      expect(screen.getByText('Under 20 practice trades')).toBeTruthy();
+      expect(screen.queryByText('Bolder')).toBeNull();
+      // Both marks stand; the gap between them is not filled until it can be called.
+      expect(document.querySelectorAll('[data-step-mark]')).toHaveLength(2);
+      expect(document.querySelector('[data-step-gap]')).toBeNull();
       cleanup();
       await show(20);
       expect(screen.queryByText('Early read')).toBeNull();
-      expect(screen.getByText('Bolder than you said')).toBeTruthy();
+      expect(screen.getByText('Bolder')).toBeTruthy();
+      expect(screen.getByText('than you said')).toBeTruthy();
+      expect(document.querySelector('[data-step-gap]')).not.toBeNull();
     });
 
     it('keeps the ones past ten behind one more tap, and leaves none out', async () => {
@@ -108,11 +162,22 @@ describe('How you trade', () => {
     });
   });
 
-  it('says how often each signal showed up', async () => {
-    twin.value = { ...reflection([], 5), topSignalKinds: [{ key: 'momentum', label: 'Early turns', count: 9 }, { key: 'bottleneck', label: 'Bottlenecks', count: 1 }] };
+  it('says how often each signal showed up, as a bar of its share of what you watched or practised', async () => {
+    twin.value = { ...reflection([], 14), topSignalKinds: [{ key: 'momentum', label: 'Early turns', count: 9 }, { key: 'bottleneck', label: 'Bottlenecks', count: 1 }] };
     render(await TwinPage());
     expect(within(screen.getByText('Early turns').closest('li')!).getByText('9 times')).toBeTruthy();
     expect(within(screen.getByText('Bottlenecks').closest('li')!).getByText('1 time')).toBeTruthy();
+    expect(screen.getByText('Of 14 things you watched or practised')).toBeTruthy();
+    const width = (name: string) => screen.getByRole('img', { name }).querySelector<HTMLElement>('[data-range-fill]')?.style.width;
+    expect([width('Early turns: 9 of 14'), width('Bottlenecks: 1 of 14')]).toEqual(['64.3%', '7.1%']);
+  });
+
+  it('draws attention as one bar split by theme, with what is left as Other', async () => {
+    twin.value = reflection([{ key: 'AI chips', sharePct: 46 }, { key: 'Cybersecurity', sharePct: 22 }, { key: 'Power grid', sharePct: 12 }], 14);
+    render(await TwinPage());
+    const bar = screen.getByRole('img', { name: 'AI chips 46%, Cybersecurity 22%, Power grid 12%, Other 20%' });
+    expect(Array.from(bar.querySelectorAll<HTMLElement>('[data-part]'), (part) => [part.dataset.part, part.style.flexGrow])).toEqual([['AI chips', '46'], ['Cybersecurity', '22'], ['Power grid', '12'], ['Other', '20']]);
+    expect(within(screen.getByRole('list', { name: 'Themes in the bar' })).getAllByRole('listitem').map((key) => key.textContent)).toEqual(['AI chips46%', 'Cybersecurity22%', 'Power grid12%', 'Other20%']);
   });
 
   it('says no count where no theme stands out', async () => {
@@ -145,18 +210,24 @@ describe('How you trade, with no profile to show', () => {
     expect(screen.queryByRole('link', { name: 'Add a name to watch' })).toBeNull();
   });
 
-  it('says the profile could not load for a signed-in reader, with a way to try again', async () => {
+  it('says the profile could not be read for a signed-in reader, with a way to try again and the two rows kept', async () => {
     twin.user = { id: 'reader-1' };
     render(await TwinPage());
-    expect(screen.getByText('Lyra could not load your trading profile')).toBeTruthy();
+    // Sentences joins the last words with a no-break space, so compare with whitespace folded.
+    const said = screen.getByRole('alert').textContent!.replace(/\s+/g, ' ');
+    expect(said).toContain('This could not be read just now.');
+    expect(said).toContain('Nothing is shown from memory, and nothing here is a guess.');
     expect(link('Try again')).toBe('/twin');
+    expect(screen.getByText('Change what you said').closest('a')!.getAttribute('href')).toBe('/onboarding?beat=profile&only=1');
+    expect(screen.getByText('Delete this').closest('a')!.getAttribute('href')).toBe('/account/data');
     expect(screen.queryByText(/Sign in to see/)).toBeNull();
+    expect(document.querySelector('[data-step-scale]')).toBeNull();
   });
 
   it('does not ask a reader to sign in when the sign-in check itself fails', async () => {
     twin.checkFails = true;
     render(await TwinPage());
-    expect(screen.getByText('Lyra could not load your trading profile')).toBeTruthy();
+    expect(screen.getByRole('alert').textContent).toContain('This could not be read just now.');
     expect(screen.queryByText(/Sign in to see/)).toBeNull();
   });
 

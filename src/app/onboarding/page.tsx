@@ -63,12 +63,12 @@ import { loadDeviceProfile, saveDeviceProfile } from '@/lib/preferences/device';
 import type { CapTier } from '@/lib/preferences/profile';
 import { WatchlistBuilder } from '@/components/onboarding/WatchlistBuilder';
 import { PortfolioBuilderTable } from '@/components/onboarding/PortfolioBuilderTable';
-import { CapitalContextForm } from '@/components/onboarding/CapitalContextForm';
+import { CapitalContextForm, MoneyReading } from '@/components/onboarding/CapitalContextForm';
 import { AlertPreferencePanel } from '@/components/onboarding/AlertPreferencePanel';
 import { SetupSummaryCard } from '@/components/onboarding/SetupSummaryCard';
 import { TickerConstellation } from '@/components/onboarding/TickerConstellation';
 import { GlassPortfolioStack } from '@/components/onboarding/GlassPortfolioStack';
-import { StrategyPicker, type StrategyValue } from '@/components/onboarding/StrategyPicker';
+import { StrategyPicker, StrategyReading, type StrategyValue } from '@/components/onboarding/StrategyPicker';
 import { SceneSlider } from '@/components/activation/SceneSlider';
 import { SetupCompleteBeat } from '@/components/activation/SetupCompleteBeat';
 import { AddToHomeScreenStep } from '@/components/onboarding/AddToHomeScreenStep';
@@ -291,6 +291,10 @@ export default function OnboardingPage() {
   const goToNotifications = useRef(() => router.replace('/account/notifications'));
   const [hydrated, setHydrated] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  /** Your money or the strategy, opened on its own, did not save. */
+  const [didNotSave, setDidNotSave] = useState(false);
+  /** One of those two is opening and its saved answers are being read, so its outline is drawn. */
+  const [reading, setReading] = useState<'capital' | 'strategy' | null>(null);
   /** Names the watchlist turned down that the reader has been told about, so the next press goes on without them. */
   const saidLeftOut = useRef(new Set<string>());
   /**
@@ -416,6 +420,7 @@ export default function OnboardingPage() {
         setHydrated(true);
       };
       onlyThisBeat.current = params?.get('only') === '1';
+      if (onlyThisBeat.current && (beat === 'capital' || beat === 'strategy')) setReading(beat);
       goesBackTo.current = onlyThisBeat.current && params?.get('then') === 'goal' ? '/goal/set' : '/';
       // The profile question opens on the saved answers, so Next cannot replace them unseen.
       if (beat === 'profile') {
@@ -541,7 +546,9 @@ export default function OnboardingPage() {
     return <ChangeSetupMenu soloMode={!isSupabaseConfigured()} />;
   }
   if (!hydrated || !state) {
-    return null;
+    if (!reading) return null;
+    const leave = () => router.replace(goesBackTo.current);
+    return <main>{reading === 'capital' ? <MoneyReading onClose={leave} /> : <StrategyReading onClose={leave} />}</main>;
   }
 
   if (phase === 'homescreen') {
@@ -723,10 +730,19 @@ export default function OnboardingPage() {
         setSaveError(notCleared(still, was.capital));
         return;
       }
+      if ((beat === 'capital' || beat === 'strategy') && onlyThisBeat.current) {
+        // The drawings also say "Nothing changed". The amounts are saved before the currency, and a reply can be lost
+        // after a save, so that is not known here and is not said.
+        setDidNotSave(true);
+        return;
+      }
       setSaveError(`We could not save ${failed.join(', ')}. Your entries are kept - check your connection and tap Continue to retry.`);
       return;
     }
-    if (!(await markOnboarded(demoTour))) return;
+    // The button that tries again, by the name it has on these two screens.
+    const buttons: Partial<Record<Beat, string>> = { capital: 'Done', strategy: 'Use this' };
+    const again = onlyThisBeat.current ? buttons[beat] : undefined;
+    if (!(await markOnboarded(demoTour, again))) return;
     if (localMode) stampDeviceOnboarded();
     clearOnboardingProgress();
     openedAnswers.current = null;
@@ -883,6 +899,7 @@ export default function OnboardingPage() {
     if (isSaving) return;
     setIsSaving(true);
     setSaveError(null);
+    setDidNotSave(false);
 
     // Demo tour on a CONFIGURED deploy: the visitor has the lyra_demo cookie but NO session, so
     // every cloud save would 401 - which used to block Finish forever with a retry error. The
@@ -1039,17 +1056,22 @@ export default function OnboardingPage() {
       // this, /api/watchlist answered {demo:true} and DROPPED every item while the banner
       // showed "Watchlist done". Live mode ignores it: the DB rows above are the truth.
       // Added to the saved list in the same way, for the same reason.
-      // Setup never asks for a score trigger, so one already set on this device for the same name is kept:
-      // the row written here replaces the device's row.
-      const scoreOnDevice = new Map(loadLocalWatchlist().map((item) => [item.symbol.toUpperCase().trim(), item.targetSignalScore]));
+      // The row written here replaces the device's row, so what setup did not show is kept: always the score,
+      // and on Solo the level and note too. Look around opens on the saved list, so an emptied box there clears one.
+      const onDevice = new Map(loadLocalWatchlist().map((item) => [item.symbol, item]));
+      const listShown = isSupabaseConfigured();
       const typedWatchlist = [
-        ...state.watchlist.map((item) => ({
-          symbol: item.symbol,
-          targetBuyPrice: item.targetBuyPrice,
-          targetSignalScore: item.targetSignalScore ?? scoreOnDevice.get(item.symbol.toUpperCase().trim()),
-          notes: item.notes,
-        })),
-        ...dedupedCustomTickers.map((symbol) => ({ symbol, targetSignalScore: scoreOnDevice.get(symbol.toUpperCase().trim()) })),
+        ...state.watchlist.map((item) => {
+          const saved = onDevice.get(item.symbol.toUpperCase().trim());
+          return {
+            symbol: item.symbol,
+            targetBuyPrice: item.targetBuyPrice ?? (listShown ? undefined : saved?.targetBuyPrice),
+            targetSignalScore: item.targetSignalScore ?? saved?.targetSignalScore,
+            notes: item.notes ?? (listShown ? undefined : saved?.notes),
+          };
+        }),
+        // A bare ticker typed in the markets step adds a name and changes no saved one.
+        ...dedupedCustomTickers.map((symbol) => onDevice.get(symbol) ?? { symbol }),
       ];
       if (localMode && typedWatchlist.length > 0 && !saveLocalWatchlist(merged(loadLocalWatchlist(), typedWatchlist))) {
         realFailures.push('your watchlist on this device');
@@ -1205,6 +1227,9 @@ export default function OnboardingPage() {
     }
   };
 
+  /** Your money and the strategy say a failed save themselves, where the button to try again is. */
+  const failedSave = didNotSave ? { headline: 'That did not save', lines: ['Your answers are still here.'], again: true } : saveError ? { headline: saveError } : undefined;
+
   const renderStep = () => {
     switch (currentStep) {
       case 2: // Operator Profile
@@ -1239,8 +1264,14 @@ export default function OnboardingPage() {
             saving={isSaving}
             riskComfort={state.profile?.riskComfort}
             hold={holdTimeOf(state.profile)}
+            failed={failedSave}
             value={state.strategy! as StrategyValue}
-            onChange={(strategy) => setState({ ...state, strategy })}
+            onChange={(strategy) => {
+              // A failed save was of the answer before this one.
+              setDidNotSave(false);
+              setSaveError(null);
+              setState({ ...state, strategy });
+            }}
             onNext={handleNext}
             beginner={state.profile?.tradedBefore === 'no' || state.profile?.experienceLevel === 'beginner'}
           />
@@ -1279,6 +1310,7 @@ export default function OnboardingPage() {
             // Where nothing saved could be read, Continue points at "Try again" instead.
             needsCurrency={!unreadSaved && !state.capital?.baseCurrency && hasNewAmount(state.capital, singleBeat ? opened.current?.capital : undefined)}
             deviceOnly={!isSupabaseConfigured() || onDemoTour()}
+            failed={failedSave}
             capital={state.capital || {}}
             onChange={(capital) => setState({ ...state, capital })}
             onNext={handleNext}
@@ -1360,7 +1392,6 @@ export default function OnboardingPage() {
       <main>
         {unsavedNotice && <NotSignedInNotice />}
         {retry}
-        {error}
         <Fragment key={readAttempt}>{renderStep()}</Fragment>
       </main>
     );

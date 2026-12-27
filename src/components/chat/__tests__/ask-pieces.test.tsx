@@ -31,10 +31,16 @@ afterEach(() => {
   vi.useRealTimers();
   hoisted.accounts = true;
   hoisted.path = '/';
+  closes = {};
+  holdSave = null;
 });
 
 /** Every call the widget made to the watchlist store, by method. */
 const saves: string[] = [];
+/** The daily closes the card is given, by ticker. None unless a case sets them. */
+let closes: Record<string, { dates: string[]; closes: number[] }> = {};
+/** A save waits on this when a case sets it, so the card can be seen while it saves. */
+let holdSave: Promise<void> | null = null;
 
 /** Answers each question with the next reply in the list; a save to the watchlist answers with `saveReply`. */
 function boot(
@@ -49,8 +55,11 @@ function boot(
     if (url === '/api/ai/status') return Response.json({ freeAvailable: true, authenticated });
     if (url === '/api/watchlist') {
       saves.push(init?.method ?? 'GET');
+      if (holdSave) await holdSave;
       return Response.json(init?.method === 'DELETE' ? { ok: true } : saveReply);
     }
+    // The card's own read of the last 30 days: public closes, by ticker alone.
+    if (url === '/api/holdings/closes') return Response.json({ closes });
     const body = JSON.parse(String(init?.body ?? '{}')) as { messages: { content: string }[] };
     asked.push(body.messages.map((m) => m.content));
     return Response.json(replies.shift() ?? { ok: true, text: 'Noted.' });
@@ -69,7 +78,7 @@ async function ask(question: string, onClose = () => {}) {
 const ANSWER = {
   ok: true,
   text: 'ADBE scores 72 on the scan.',
-  rows: [{ symbol: 'ADBE', company: 'Adobe · Software', score: 72 }],
+  rows: [{ symbol: 'ADBE', company: 'Adobe · Software', score: 72, price: { price: 'US$431.10', move: { text: '+0.6% today', tone: 'up' } } }],
   suggestions: ['How is that scored?', 'What moved it?', 'What else scores well?'],
   doStep: { type: 'add_watchlist', symbol: 'ADBE', label: 'Add ADBE to my watchlist' },
   goStep: { label: 'Open ADBE', href: '/tickers/ADBE' },
@@ -79,29 +88,90 @@ const ANSWER = {
 const chips = () => [...document.querySelectorAll('ul[aria-label="Next steps"] li')].map((li) => li.textContent?.trim());
 
 describe('the confirm card names what it would change', () => {
-  it('shows the company and the scan score beside the ticker', async () => {
-    boot([{ ok: true, text: 'I can add ADBE to your watchlist.', action: { type: 'add_watchlist', symbol: 'ADBE', company: 'Adobe · Software', score: 72 } }]);
+  const PRICE = { price: 'US$431.10', move: { text: '+0.6% today', tone: 'up' } };
+
+  it("leads with the price and the day's move beside the ticker, not the score", async () => {
+    boot([{ ok: true, text: 'I can add ADBE to your watchlist.', action: { type: 'add_watchlist', symbol: 'ADBE', company: 'Adobe · Software', score: 72, scoredDay: '2026-12-23', price: PRICE } }]);
     await ask('add ADBE to my watchlist');
     const row = (await screen.findByText('Adobe · Software')).closest('[data-card-name]') as HTMLElement;
     expect(within(row).getByText('ADBE')).toBeTruthy();
-    expect(within(row).getByText('72')).toBeTruthy();
-    expect(within(row).getByText("Score from Lyra's scan, day not known.")).toBeTruthy();
+    expect(within(row).getByText('US$431.10')).toBeTruthy();
+    expect(within(row).getByText('+0.6% today').className).toContain('text-positive');
+    expect(within(row).queryByText('72')).toBeNull();
+    expect(row.textContent).not.toContain('Score');
   });
 
-  it('says which close its score is from', async () => {
-    boot([{ ok: true, text: 'I can add ADBE to your watchlist.', action: { type: 'add_watchlist', symbol: 'ADBE', company: 'Adobe · Software', score: 72, scoredDay: '2026-12-23' } }]);
+  it('draws the last 30 days beside the price once they are read', async () => {
+    const days = Array.from({ length: 12 }, (_, place) => `2026-12-${String(place + 10).padStart(2, '0')}`);
+    closes = { NWR: { dates: days, closes: days.map((_, place) => 40 + place) } };
+    boot([{ ok: true, text: 'I can add NWR to your watchlist.', action: { type: 'add_watchlist', symbol: 'NWR', company: 'Northwind', score: 61, price: PRICE } }]);
+    await ask('add NWR to my watchlist');
+    const row = (await screen.findByText('Northwind')).closest('[data-card-name]') as HTMLElement;
+    // It rose over the days read, so the small line is green.
+    await vi.waitFor(() => expect(row.querySelector('svg [data-line="up"]')).toBeTruthy());
+    expect(row.querySelector('[data-outline]')).toBeNull();
+  });
+
+  it('draws no small line when the closes cannot be read, and keeps the price', async () => {
+    boot([{ ok: true, text: 'I can add ADBE to your watchlist.', action: { type: 'add_watchlist', symbol: 'ADBE', company: 'Adobe · Software', score: 72, price: PRICE } }]);
     await ask('add ADBE to my watchlist');
     const row = (await screen.findByText('Adobe · Software')).closest('[data-card-name]') as HTMLElement;
-    expect(within(row).getByText("Score from Lyra's scan, at the Wed 23 Dec close.")).toBeTruthy();
+    await vi.waitFor(() => expect(row.querySelector('[data-outline]')).toBeNull());
+    expect(row.querySelector('svg [data-line]')).toBeNull();
+    expect(within(row).getByText('US$431.10')).toBeTruthy();
   });
 
-  it('says "no score yet" for a name the scan has not scored, never a 0 or a dash', async () => {
+  it('shows a name the scan does not hold by its name alone, never a 0 or a dash', async () => {
     boot([{ ok: true, text: 'I can add ZZZZ to your watchlist.', action: { type: 'add_watchlist', symbol: 'ZZZZ', score: null } }]);
     await ask('add ZZZZ to my watchlist');
-    const row = (await screen.findByText('no score yet')).closest('[data-card-name]') as HTMLElement;
-    expect(within(row).getByText('ZZZZ')).toBeTruthy();
+    const row = (await screen.findByText('ZZZZ')).closest('[data-card-name]') as HTMLElement;
     expect(within(row).queryByText('0')).toBeNull();
     expect(within(row).queryByText('-')).toBeNull();
+    expect(within(row).queryByText('no score yet')).toBeNull();
+  });
+
+  it('is grey shapes and the word Saving while it saves, then the done line', async () => {
+    let finish = () => {};
+    holdSave = new Promise<void>((done) => { finish = done; });
+    boot([{ ok: true, text: 'I can add ADBE to your watchlist.', action: { type: 'add_watchlist', symbol: 'ADBE', company: 'Adobe · Software', score: 72, price: PRICE } }]);
+    await ask('add ADBE to my watchlist');
+    fireEvent.click(await screen.findByRole('button', { name: /Confirm/ }));
+    const saving = (await screen.findByText('Saving')).closest('[data-card-saving]') as HTMLElement;
+    expect(saving.getAttribute('aria-busy')).toBe('true');
+    // Three shapes in one row, with the word under the card and not in it.
+    expect(saving.querySelector('[data-saving-row]')!.children).toHaveLength(3);
+    expect(saving.querySelector('[data-saving-row]')!.textContent).toBe('');
+    expect(screen.queryByRole('button', { name: /Confirm/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Not now' })).toBeNull();
+    finish();
+    expect(await screen.findByText('ADBE is on your watchlist.')).toBeTruthy();
+    expect(screen.queryByText('Saving')).toBeNull();
+    expect(saves).toEqual(['POST']);
+
+    // Taking it back waits in the same shape, and says what it is doing.
+    holdSave = new Promise<void>((done) => { finish = done; });
+    fireEvent.click(screen.getByRole('button', { name: /Undo/ }));
+    expect((await screen.findByText('Undoing')).closest('[data-card-saving]')).toBeTruthy();
+    expect(screen.queryByText('Saving')).toBeNull();
+    finish();
+    await vi.waitFor(() => expect(screen.queryByText('Undoing')).toBeNull());
+    expect(saves).toEqual(['POST', 'DELETE']);
+  });
+
+  it('says to sign in, in a notice with one quiet button, when nothing could be saved', async () => {
+    boot([{ ok: true, text: 'I can add ADBE to your watchlist.', action: { type: 'add_watchlist', symbol: 'ADBE', company: 'Adobe · Software', score: 72, price: PRICE } }], { saveReply: { ok: false } });
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (url === '/api/ai/status') return Response.json({ freeAvailable: true, authenticated: true });
+      if (url === '/api/watchlist') return Response.json({ ok: false }, { status: 401 });
+      if (url === '/api/holdings/closes') return Response.json({ closes: {} });
+      return Response.json({ ok: true, text: 'I can add ADBE to your watchlist.', action: { type: 'add_watchlist', symbol: 'ADBE', company: 'Adobe · Software', score: 72, price: PRICE } });
+    }));
+    await ask('add ADBE to my watchlist');
+    fireEvent.click(await screen.findByRole('button', { name: /Confirm/ }));
+    expect(await screen.findByText('Sign in to save ADBE to your watchlist.')).toBeTruthy();
+    expect(screen.getByText('Nothing was saved.')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Sign in' }).getAttribute('href')).toBe('/auth/login');
+    expect(document.body.textContent).not.toMatch(/demo mode|real watchlist/i);
   });
 });
 
@@ -126,7 +196,8 @@ describe('the next steps under an answer', () => {
     // The reader's own words, then the card in the app's words, with the name row from the answer.
     expect(await screen.findByText('I can add ADBE to your watchlist. Confirm below and it is done - you can undo it.')).toBeTruthy();
     const row = screen.getAllByText('Adobe · Software').map((el) => el.closest('[data-card-name]')).find(Boolean) as HTMLElement;
-    expect(within(row).getByText('72')).toBeTruthy();
+    expect(within(row).getByText('US$431.10')).toBeTruthy();
+    expect(within(row).queryByText('72')).toBeNull();
     expect(saves).toEqual([]);
     // No second Do while the card is open.
     expect(screen.queryByRole('button', { name: 'Add ADBE to my watchlist' })).toBeNull();

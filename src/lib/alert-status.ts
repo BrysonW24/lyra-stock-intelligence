@@ -1,7 +1,7 @@
 import { BRIEFINGS_ONLY } from '@/lib/notifications/briefing-mode';
 
 /**
- * One word for whether alerts about a single stock go out, shared by the header badge, Home and
+ * One word for whether alerts about a single stock go out, shared by the bell, Home and
  * Notifications so the three always agree for the same settings.
  *
  * The order is the senders' own. A lasting mute comes first: it stops stock alerts
