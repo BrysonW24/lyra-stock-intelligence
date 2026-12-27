@@ -2,7 +2,7 @@ import type { Fact, FactSource } from './types';
 import { daysUntilInZone, formatCalendarDate, formatInZone } from './zone';
 import { worldEventFacts, type WorldEvent } from './world-events';
 import { dayLabel } from '@/lib/local-day';
-import { figureWhen, type StoryFigure } from './figure-day';
+import { figureNewsThrough, figureWhen, type StoryFigure } from './figure-day';
 import type { MarketContextSnapshot } from '@/lib/market-context';
 import { changeText, isKnown, NO_SCORE_YET } from '@/lib/score-words';
 
@@ -160,7 +160,6 @@ const INDEX_MOVE_MIN_PCT = 0.3;
 const pct = (n: number): string => `${n > 0 ? '+' : n < 0 ? '-' : ''}${Math.abs(n).toFixed(1)}%`;
 const signed = (n: number): string => (n > 0 ? `+${Math.round(n)}` : `${Math.round(n)}`);
 const upper = (list: string[]): string[] => list.map((s) => s.toUpperCase());
-const ageHours = (iso: string, now: Date): number => (now.getTime() - new Date(iso).getTime()) / 3_600_000;
 
 /** The day of a name's move, in words that follow it. */
 function moveWhen(signal: StorySignal): string {
@@ -288,15 +287,20 @@ function whyFacts(input: StoryInputs, moved: Fact[]): Fact[] {
       const name = nameFor(sym);
       return name.length >= 4 && name.toUpperCase() !== sym && new RegExp(`\\b${escape(name)}\\b`, 'i').test(text);
     });
-  const closeMs = input.previousCloseAt ? new Date(input.previousCloseAt).getTime() : null;
-  // With the close before the session described, that close IS the window (a Friday headline is still
-  // fair on a Tuesday after a holiday Monday, 80 hours on). Without one, fall back to the age cap.
-  const withinWindow = (iso: string) => (closeMs === null ? ageHours(iso, input.now) <= HEADLINE_MAX_AGE_HOURS : new Date(iso).getTime() >= closeMs);
+  // Friday reports can still be relevant after a holiday Monday. Only use the age cap without a prior close.
+  const fromMs = input.previousCloseAt ? Date.parse(input.previousCloseAt) : input.now.getTime() - HEADLINE_MAX_AGE_HOURS * 3_600_000;
+  // Recheck both ends for official releases and for payloads read before the query was bounded.
+  const throughMs = (figureNewsThrough(input.now, input.snapshot) ?? input.now).getTime();
+  const withinWindow = (iso: string) => {
+    const at = Date.parse(iso);
+    return at >= fromMs && at <= throughMs;
+  };
   const out: Fact[] = [];
-  const fresh = input.headlines.filter((h) => ageHours(h.at, input.now) >= 0 && withinWindow(h.at) && /^https:\/\//.test(h.url));
+  const fresh = input.headlines.filter((h) => withinWindow(h.at) && /^https:\/\//.test(h.url));
   for (const h of fresh) {
     const syms = mentions(h.headline);
-    if (syms.length === 0 && !(marketMoved && /\b(stocks?|markets?|wall street|nasdaq|s&p|dow|fed|yields?|oil|inflation)\b/i.test(h.headline))) continue;
+    // A mention of someone's stock alone says nothing about an index move.
+    if (syms.length === 0 && !(marketMoved && /\b(markets?|wall street|nasdaq|s&p|dow|fed|yields?|oil|inflation)\b/i.test(h.headline))) continue;
     out.push({
       id: `headline:${h.url}`,
       kind: 'headline',
@@ -310,7 +314,7 @@ function whyFacts(input: StoryInputs, moved: Fact[]): Fact[] {
     });
   }
   for (const o of input.official) {
-    if (ageHours(o.at, input.now) < 0 || !withinWindow(o.at) || !/^https:\/\//.test(o.url)) continue;
+    if (!withinWindow(o.at) || !/^https:\/\//.test(o.url)) continue;
     const syms = (o.symbols ?? []).map((s) => s.toUpperCase());
     const relevant = syms.length > 0 ? syms.some((s) => movedSymbols.has(s)) : marketMoved;
     if (!relevant) continue;

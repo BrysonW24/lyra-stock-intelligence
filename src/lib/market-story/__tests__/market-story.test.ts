@@ -300,6 +300,53 @@ describe('a headline from the session itself is told after the close, in any rea
   });
 });
 
+describe('reports tied to the move on the page', () => {
+  const now = new Date('2026-12-27T14:50:00Z'); // Monday in Sydney, the last US session was Thursday.
+  const days = { sp500: '2026-12-24', nasdaq: '2026-12-24', dow: '2026-12-24' };
+  const market = snapshot({ sp500ChangePct: 0.7, days, movingAt: {}, capturedAt: now.toISOString() });
+  const report = (headline: string, at: string) => ({ headline, source: 'Example Wire', url: 'https://example.com/' + at, at });
+  const why = (over: Partial<StoryInputs>) =>
+    composeStory(base({ now, snapshot: market, previousCloseAt: previousUsClose(now), ...over })).beats.find((beat) => beat.beat === 'why')!.facts;
+
+  it('keeps the early close itself, excludes later reports and official releases, and keeps the original citation', () => {
+    const close = report('Nasdaq ends higher', '2026-12-24T18:00:00.000Z');
+    const facts = why({
+      headlines: [close, report('Wall Street update', '2026-12-24T18:00:00.001Z'), report('Fed news on Sunday', '2026-12-27T02:52:00Z')],
+      official: [{ id: 'later', publisher: 'Example', title: 'Later release', url: 'https://example.com/later', at: '2026-12-24T19:00:00Z' }],
+    });
+    expect(facts).toHaveLength(1);
+    expect(facts[0]).toMatchObject({ quote: close.headline, source: { url: close.url, publishedAt: close.at }, observedAt: '' });
+  });
+
+  it('uses the last trades of the displayed indices while open, ignoring absent indices', () => {
+    const open = snapshot({
+      ...market, dowChangePct: null, capturedAt: '2026-12-24T16:00:00Z',
+      movingAt: { sp500: '2026-12-24T15:58:00Z', nasdaq: '2026-12-24T15:59:00Z', dow: '2026-12-24T15:30:00Z' },
+    });
+    const during = report('Wall Street opens higher', '2026-12-24T15:58:00Z');
+    const later = report('Nasdaq update', '2026-12-24T15:59:00Z');
+    expect(why({ now: new Date('2026-12-24T16:01:00Z'), snapshot: open, headlines: [during, later] }).map((f) => f.quote)).toEqual([during.headline]);
+  });
+
+  it('admits weekend news once the next session is actually shown', () => {
+    const monday = new Date('2026-12-28T15:00:00Z');
+    const day = '2026-12-28';
+    const at = '2026-12-28T14:55:00Z';
+    const snapshot = { ...market, capturedAt: monday.toISOString(), days: { sp500: day, nasdaq: day, dow: day }, movingAt: { sp500: at, nasdaq: at, dow: at } };
+    const sunday = report('Fed news on Sunday', '2026-12-27T02:52:00Z');
+    const headlines = [sunday, report('Wall Street moved on Thursday', '2026-12-24T17:59:59Z')];
+    expect(why({ now: monday, snapshot, headlines, previousCloseAt: previousUsClose(monday) }).map((f) => f.quote)).toEqual([sunday.headline]);
+  });
+
+  it('does not explain an index with a stock mention alone, but retains a named mover', () => {
+    const single = report('Nvidia stock changes hands', '2026-12-24T17:00:00Z');
+    const other = report('Tax on founder stock', '2026-12-24T17:30:00Z');
+    expect(why({ headlines: [single, other] })).toEqual([]);
+    const mover = sig('NVDA', 4.5, { companyName: 'Nvidia Corp' });
+    expect(why({ headlines: [single, other], signals: [mover] }).map((f) => f.quote)).toEqual([single.headline]);
+  });
+});
+
 describe('a Friday headline is still told on the Tuesday after a holiday Monday', () => {
   it('80 hours on, because the window is the close before the session, not a fixed age', () => {
     const now = new Date('2027-01-18T21:00:00Z'); // Tuesday 08:00 Sydney
