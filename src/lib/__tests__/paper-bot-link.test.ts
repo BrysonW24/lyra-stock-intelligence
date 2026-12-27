@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PAPER_BOT_MAX_SHARES, paperBotHref, readPaperBotStart } from '@/lib/trading/paper-bot-link';
+import { PAPER_BOT_MAX_SHARES, paperBotHref, readPaperBotStart, readWhatIfStart, whatIfHref } from '@/lib/trading/paper-bot-link';
 
 /** What the page would read from an address, the way Next hands it over. */
 const read = (href: string) => {
@@ -53,5 +53,20 @@ describe('the link that opens the Paper Bot on a name', () => {
     ]) expect(read(address), address).toBeNull();
     expect(readPaperBotStart(null)).toBeNull();
     expect(paperBotHref('<script>', 15)).toBe('/paper-bot');
+  });
+});
+
+describe('the links Ask fills in', () => {
+  it('say they are from Ask, to both pages, and nothing else in an address does', () => {
+    expect(read(paperBotHref('JVK.AX', 10, 'ask'))).toEqual({ symbol: 'JVK.AX', quantity: 10, fromAsk: true });
+    expect(read('/paper-bot?symbol=AMD&from=radar')).toEqual({ symbol: 'AMD', quantity: 10 });
+    expect(whatIfHref('JVK.AX')).toBe('/simulation?symbol=JVK.AX&from=ask');
+    expect(readWhatIfStart({ symbol: 'jvk.ax', from: 'ask' })).toEqual({ symbol: 'JVK.AX', fromAsk: true });
+    expect(readWhatIfStart({ symbol: 'AMD' })).toEqual({ symbol: 'AMD' });
+  });
+
+  it('open the plain page on anything that is not a ticker', () => {
+    expect([whatIfHref('<script>'), paperBotHref('<script>', 10, 'ask')]).toEqual(['/simulation', '/paper-bot']);
+    for (const params of [null, undefined, {}, { from: 'ask' }, { symbol: '<script>', from: 'ask' }, { symbol: ['AMD', 'NVDA'] }]) expect(readWhatIfStart(params)).toBeNull();
   });
 });
