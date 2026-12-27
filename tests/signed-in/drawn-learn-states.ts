@@ -60,6 +60,7 @@ export const DRAWN_LEARN_STATES = [
       await expect(page.getByRole('list', { name: 'Older releases' })).toBeVisible();
     },
   },
+  { ...news, name: 'learn-whats-new-loading', loading: true as const, before: firstPartOnly('/whats-new') },
   {
     ...settings, name: 'account-scan-list-counted',
     open: async (page: Page) => {
