@@ -2520,7 +2520,7 @@
   {
    "id": "D30",
    "screen": "/commodities",
-   "component": "src/app/commodities/page.tsx:25,29 (Tracked, AI-buildout linked); CommoditiesCard.tsx",
+   "component": "src/app/commodities/(list)/page.tsx:25,29 (Tracked, AI-buildout linked); CommoditiesCard.tsx",
    "loader_or_api": "COMMODITIES (src/lib/commodities.ts:26) static",
    "writer": "content/commodities.jsonl (hand-written)",
    "outside_source": "none (producer countries from general knowledge, no citation)",
@@ -2530,7 +2530,7 @@
    "status": "PROVEN",
    "evidence": "content/commodities.jsonl has 10 rows, 7 with ai:true -> tiles 10 and 7. Content nit: gold producers listed \"China - Australia - Russia\"; USGS 2024 order is China, Russia, Australia.",
    "files": [
-    "src/app/commodities/page.tsx",
+    "src/app/commodities/(list)/page.tsx",
     "src/components/CommoditiesCard.tsx",
     "src/lib/commodities.ts"
    ]

@@ -4,7 +4,9 @@
  * that waits on something says what in words tied to it, stays in the tab order (aria-disabled,
  * not disabled) and refuses the click until the thing is done:
  * - notifications: Enable push (browser cannot, or the server has no push set up), Send test
- *   (push is not on for this device), Connect Telegram (connecting is off here);
+ *   (push is not on for this device);
+ * - Connect Telegram is not drawn at all when connecting is off here: a notice says so
+ *   (telegram-connect-v3.html, frame 24), so there is no button left to wait;
  * - subscribe: the send button when subscriptions are off in this environment.
  */
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -59,18 +61,13 @@ describe('notification buttons that wait say why (row 583)', () => {
     expect(calls.slice(before).filter((c) => c.method !== 'GET')).toEqual([]);
   });
 
-  it('Connect Telegram says why when connecting is off here', async () => {
+  it('says why when connecting is off here, and draws no Connect Telegram to press', async () => {
     account({ telegramConnect: false });
     render(<PushNotificationSetup />);
-    const connect = await screen.findByRole('button', { name: /Connect Telegram/ });
-    await waitFor(() => expect(connect.getAttribute('aria-disabled')).toBe('true'));
-    const why = document.getElementById(connect.getAttribute('aria-describedby') ?? '');
-    expect(why?.textContent?.length).toBeGreaterThan(10);
-    expect(connect.matches(':disabled')).toBe(false);
-    const before = calls.length;
-    fireEvent.click(connect);
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(calls.length).toBe(before);
+    const why = await screen.findByText('Telegram is unavailable here');
+    expect(why.closest('[role="status"]')?.textContent).toContain('Nothing to do on your side.');
+    expect(screen.queryByRole('button', { name: /Connect Telegram/ })).toBeNull();
+    expect(calls.filter((c) => c.method !== 'GET')).toEqual([]);
   });
 });
 

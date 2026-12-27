@@ -1,0 +1,10 @@
+{
+  "title": "Saved shows a 30-day line by every name, and a chart with the price you saved it at",
+  "highlights": [
+    "Every saved name leads with its price and the day's move, with a small line of its last 30 days. The lines share one scale, and the card says which days they cover.",
+    "Under each name: the change since you saved it, with the day, and your note.",
+    "Open a name to see a month, three months or a year of its closes, with the price you saved it at as a dashed line. The chart opens on the range that holds the day you saved it.",
+    "When prices cannot be read, your saved names still show."
+  ],
+  "bump": "patch"
+}

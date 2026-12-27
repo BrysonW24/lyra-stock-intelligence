@@ -296,7 +296,7 @@ describe('from Home or Account to a saved goal, in three presses or fewer', () =
       press(screen.getByRole('button', { name: 'AUD' }));
       expect(box('Have now')).toBe(amountTyped(100_000, 'AUD'));
       fireEvent.change(screen.getByLabelText('Target'), { target: { value: '250000' } });
-      fireEvent.change(screen.getByLabelText('Add each month'), { target: { value: '500' } });
+      fireEvent.change(screen.getByLabelText('Monthly (optional)'), { target: { value: '500' } });
       press(screen.getByRole('button', { name: 'Save goal' }));
     };
 
@@ -306,7 +306,7 @@ describe('from Home or Account to a saved goal, in three presses or fewer', () =
       expect(box('Have now')).toBe(amountTyped(64_000, 'USD'));
       // What the reader typed keeps its number.
       expect(box('Target')).toBe(amountTyped(250_000, 'USD'));
-      expect(box('Add each month')).toBe(amountTyped(500, 'USD'));
+      expect(box('Monthly (optional)')).toBe(amountTyped(500, 'USD'));
       expect(sent.map((one) => one.call)).toEqual(['GET /api/account']);
       // Checked, then saved: the goal goes in with the account's own figure, and its currency is not written.
       // While a notice is up the button reads "Try again".

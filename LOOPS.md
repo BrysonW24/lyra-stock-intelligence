@@ -924,6 +924,9 @@ reader opens the practice account -> settle: finished days' open, high and low, 
   +--> a day or the splits could not be read: it waits as it was, and the page says "not checked"
 ```
 
+The account's line is not kept anywhere. Each time the page opens, and after a trade, `/api/trading/paper-account/line`
+works it out again from the reader's own `paper_trades` and the shares' daily closes.
+
 What closes it: the reader opening the account. No job runs, so a fill is found on the next visit
 and is the same whenever it is found. Code: `src/lib/trading/practice-orders.ts`.
 
