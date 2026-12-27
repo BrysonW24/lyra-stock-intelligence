@@ -333,7 +333,7 @@ export function PracticeView({ read, solo, triedAt }: { read: PracticeRead; solo
   const setups = read.state === 'ready' ? inDateOrder(read.setups) : [];
   const setup = setups[setupAt % (setups.length || 1)];
   const setupRow = setup ? <PlainRow name="What would you do?" second="A past setup, then what happened" icon={Compass} group="learn" onClick={() => open('setup')} chevron /> : null;
-  const paperRow = <PlainRow name="Try it with pretend money" second="Opens the Paper Bot" icon={FlaskConical} group="research" href="/paper-bot" chevron />;
+  const paperRow = <PlainRow name="Try it with pretend money" second="Opens your practice account" icon={FlaskConical} group="research" href="/paper-bot" chevron />;
   // The chart card is in one place in the tree for both views, so answering it moves nothing and keeps the focus.
   const reading = view === null || view === 'pattern';
   return (

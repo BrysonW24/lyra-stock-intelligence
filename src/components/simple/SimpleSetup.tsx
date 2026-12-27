@@ -327,8 +327,8 @@ export function SimpleSetup({
           <li>
             <Link href="/paper-bot" className="flex min-h-11 items-center gap-3 px-4 py-2.5 transition hover:bg-panel/60">
               <span className="min-w-0 flex-1">
-                <span className="block text-base font-medium text-ink-title">Try the Paper Bot</span>
-                <span className="block text-sm leading-snug text-ink-2">Review a simulated trade before you approve it.</span>
+                <span className="block text-base font-medium text-ink-title">Try a practice trade</span>
+                <span className="block text-sm leading-snug text-ink-2">Pretend money. You review it before you approve it.</span>
               </span>
               <ArrowRight size={16} className="shrink-0 text-ink-3" aria-hidden />
             </Link>

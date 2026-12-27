@@ -2,6 +2,7 @@
 
 import { Action, KeyValueRow, ListCard, Notice, PlainRow, Tag } from '@/components/ScreenKit';
 import { OpeningRow } from '@/components/ScreenKitForms';
+import { readinessWords } from '@/components/paper-bot/readiness-words';
 import { ScoreLabel } from '@/components/track-record/ScoreLabel';
 import { sharePrice } from './PaperAccountPanel';
 import type { BotRun, Check, Verdict } from './paper-bot-types';
@@ -71,7 +72,7 @@ export function PracticeApprove({ run, symbol, tour, unsaved, onAddStop }: { run
         {evidence?.reasons === null ? <PlainRow tall name="Its daily prices were not read" second="Lyra could not check its volume, 60-day low or 50-day average" /> : null}
         {evidence ? <PlainRow tall lead={<Dot risk />} name={evidence.risk.fact} second={evidence.risk.from} /> : null}
         {!evidence && !tour ? <PlainRow tall name="The evidence was not read" second="Lyra could not check why, or what could go wrong" /> : null}
-        <OpeningRow name="Lyra’s read" second={verdict?.readiness?.replaceAll('_', ' ') ?? 'Evidence missing'}>
+        <OpeningRow name="Lyra’s read" second={readinessWords(verdict?.readiness)}>
           {verdict?.confidence != null && <p>Confidence {Math.round(verdict.confidence * 100)}%</p>}
           <ReadLines verdict={verdict} />
           <p>The server checks the order again before a practice fill.</p>

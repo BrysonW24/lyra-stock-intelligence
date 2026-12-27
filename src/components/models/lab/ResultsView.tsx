@@ -470,7 +470,7 @@ function CandidateCard({ result, rank, focus, source, sample, scanned }: { resul
       </div>
       <div className="mt-1.5 grid grid-cols-2 gap-1.5">
         <AskGhost symbol={r.symbol} sample={sample} scanned={scanned} />
-        <GhostLink href="/paper-bot" icon={<Bot size={12} />} label="Paper Bot" />
+        <GhostLink href="/paper-bot" icon={<Bot size={12} />} label="Practice account" />
       </div>
 
       {/* Full finding decode */}

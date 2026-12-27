@@ -122,7 +122,7 @@ export function reconcileStatedVsRevealed(
       summary = `How you actually trade matches your stated ${statedRisk} posture.`;
       break;
     case 'bolder-than-stated':
-      summary = `You describe your risk as ${statedRisk}, but your paper trading reads more ${revealed_}. ${lead}`.trim();
+      summary = `You describe your risk as ${statedRisk}, but your practice trades read more ${revealed_}. ${lead}`.trim();
       break;
     case 'more-cautious-than-stated':
       summary = `You describe your risk as ${statedRisk}, but in practice you trade more ${revealed_}. ${lead}`.trim();

@@ -386,7 +386,7 @@ export function PushNotificationSetup() {
           <SwitchRow name="My watchlist" second={WATCHLIST_ALERTS_SENT ? undefined : 'Moves and score rules, not sent yet'} checked={ready && prefs.watchlistMovementAlerts}
             onChange={(watchlistMovementAlerts) => updatePrefs({ watchlistMovementAlerts })} />
           <SwitchRow name="Price levels I set" checked={ready && prefs.levelAlerts} onChange={(levelAlerts) => updatePrefs({ levelAlerts })} />
-          <SwitchRow name="Paper bot" checked={ready && prefs.paperTradeAlerts} onChange={(paperTradeAlerts) => updatePrefs({ paperTradeAlerts })} />
+          <SwitchRow name="Practice trades" checked={ready && prefs.paperTradeAlerts} onChange={(paperTradeAlerts) => updatePrefs({ paperTradeAlerts })} />
         </ListCard>
         <ListCard label="Alert details">
           <SheetRow title="How many" value={ready ? HOW_MANY_NAME[howMany(prefs.minRelevanceScore)] : undefined}

@@ -77,7 +77,7 @@ export const TRY_SCREENS = {
   practice: { name: 'Practice', href: '/education/practice' },
   watchlist: { name: 'Watchlist', href: '/watchlist' },
   trades: { name: 'Trade log', href: '/trades' },
-  'paper-bot': { name: 'Paper Bot', href: '/paper-bot' },
+  'paper-bot': { name: 'Practice account', href: '/paper-bot' },
   calculators: { name: 'Calculators', href: '/calculators' },
   radar: { name: 'Radar', href: '/radar' },
   apple: { name: 'Any share', href: '/tickers/AAPL' },

@@ -30,7 +30,7 @@ export const APP_JOBS: Array<Omit<Job, 'order' | 'state'>> = [
   { id: 'daily_brief', name: 'Your day', line: 'On Home', none: "The app's own words stay" },
   { id: 'findings_view', name: 'Findings', line: 'How a finding is laid out', none: 'The usual layout' },
   { id: 'research_analyst', name: 'One company', line: 'On a stock page', none: 'No read' },
-  { id: 'trade_readiness', name: 'Pretend trade', line: 'On the Paper Bot page', none: 'No read' },
+  { id: 'trade_readiness', name: 'Pretend trade', line: 'On your practice account', none: 'No read' },
   { id: 'scout_brief', name: 'Community ideas', line: 'On an idea card', none: "The card's own words stay" },
   { id: 'market_story', name: 'The market', line: 'The story of the day', none: "The app's own story stays" },
   { id: 'smart_money', name: 'Smart money', line: 'What headlines say about large investors', none: 'The headlines, unread' },

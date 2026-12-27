@@ -98,7 +98,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: '/economy', label: 'Australian Economy', short: 'Economy', icon: HeartPulse, bucket: 'research' },
   { href: '/data', label: 'Stored data', short: 'Data', icon: BarChart3, bucket: 'research', gloss: 'Market events, event risks, fundamentals and valuation figures, as stored', menu: false },
   // PRACTICE - test ideas with no real money
-  { href: '/paper-bot', label: 'Practice account', was: 'Paper Bot', short: 'Paper Bot', icon: Bot, bucket: 'practice', primary: true },
+  { href: '/paper-bot', label: 'Practice account', was: 'Paper Bot', short: 'Practice', icon: Bot, bucket: 'practice', primary: true },
   { href: '/simulation', label: 'What-if tests', was: 'Simulation Lab', short: 'Simulate', icon: Calculator, bucket: 'practice' },
   { href: '/strategy-lab', label: 'Test a rule', was: 'Strategy Lab', short: 'Strategy', icon: FlaskConical, bucket: 'practice' },
   { href: '/track-record', label: 'Track Record', was: 'How past signals did', short: 'Record', icon: Trophy, bucket: 'practice' },

@@ -48,7 +48,7 @@ const RISK_WORD: Record<string, string> = {
 
 const ACTION_LABEL: Record<string, string> = {
   deep_research: 'Deep research',
-  paper_bot_candidate: 'Paper-bot candidate',
+  paper_bot_candidate: 'Practice trade candidate',
   watchlist_candidate: 'Watchlist',
   needs_review: 'Needs review',
 };

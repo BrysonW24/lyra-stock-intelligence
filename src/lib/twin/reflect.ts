@@ -49,7 +49,7 @@ export function buildReflection(profile: TwinProfile, stated: UserConstraints | 
       hasEnoughData: false,
       headline: 'Your twin is still learning',
       observations: [
-        'Watch a few names, build your watchlist, and paper-trade some setups. Once there is enough history, Lyra will reflect your interests, habits, and risk posture back to you here - as research about you, never as advice.',
+        'Watch a few names, build your watchlist, and make some practice trades. Once there is enough history, Lyra will reflect your interests, habits, and risk posture back to you here - as research about you, never as advice.',
       ],
       reconciliation,
       topThemes: [],
