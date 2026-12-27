@@ -1,0 +1,9 @@
+{
+  "title": "Pages send no code older iPhones can't read",
+  "highlights": [
+    "Lyra's pages no longer send code that an iPhone before iOS 16.4 can't read.",
+    "Links, addresses and amounts are taken out of feedback exactly as before.",
+    "GitHub now reads every script file after a build and stops one that older iPhones can't read."
+  ],
+  "bump": "patch"
+}

@@ -190,7 +190,7 @@ const LABELLED: Record<string, (() => ReactElement) | Shown> = {
   'src/components/comparison/ComparisonLab.tsx': {
     before: () => holds('AAA', 'BBB'),
     draw: () => <ComparisonLab data={{ ...demoDashboardData, signals: SIGNALS }} />,
-    open: () => void screen.getAllByText('Higher score'),
+    open: () => void fireEvent.click(screen.getByRole('button', { name: 'Scores and signals' })),
   },
   'src/components/market-story/MarketStoryCard.tsx': {
     draw: () => <MarketStoryCard full />,
@@ -234,7 +234,7 @@ const LABELLED: Record<string, (() => ReactElement) | Shown> = {
   'src/components/trades/TradeJournal.tsx': {
     draw: () => <TradeJournal trades={[{ id: 'trade-1', symbol: 'AAA', created_at: '2026-12-13T01:00:00Z' }]} />,
     answers: { '/api/trades/reasons': { ok: true, account: true, owner: 'reader-1', reasons: [{ tradeLogId: 'trade-1', reason: 'It set up again.', engineScore: 64, engineStatus: 'watchlist_setup', createdAt: '2026-12-13T01:05:00Z' }] } },
-    open: async () => void (await screen.findByText('It set up again.')),
+    open: async () => void (await screen.findByDisplayValue('It set up again.')),
   },
 };
 
@@ -502,7 +502,7 @@ describe('one line for a page, never one for each row', () => {
     const reason = (tradeLogId: string) => ({ tradeLogId, reason: `Why ${tradeLogId}.`, engineScore: 64, engineStatus: 'watchlist_setup', createdAt: '2026-12-13T01:05:00Z' });
     verdict('too_early', { '/api/trades/reasons': { ok: true, account: true, owner: 'reader-1', reasons: [reason('t1'), reason('t2')] } });
     render(<TradeJournal trades={[{ id: 't1', symbol: 'AAA', created_at: '2026-12-13T01:00:00Z' }, { id: 't2', symbol: 'BBB', created_at: '2026-12-13T01:00:00Z' }]} />);
-    await screen.findByText('Why t2.');
+    await screen.findByDisplayValue('Why t2.');
     expect(labels(document.body).length).toBe(1);
   });
 });
