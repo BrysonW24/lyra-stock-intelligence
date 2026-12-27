@@ -39,6 +39,11 @@ vi.mock('@/lib/updates/store', async () => {
     loadFinalFacts: async () => (reading(), null),
     loadRefreshed: async () => (reading(), false),
     loadRead: async (session: string) => (reading(), fakes.storeReads.get(session) ?? null),
+    saveFacts: async (facts: { session: string; hash: string }) => {
+      if (fakes.store !== 'ok') throw new Error('upstash 429');
+      fakes.order.push('store facts');
+      fakes.storeFacts.set(facts.session, facts);
+    },
     saveRead: async (read: PublishedRead) => {
       if (fakes.store !== 'ok') throw new Error('upstash 429');
       fakes.order.push('store read');
@@ -175,22 +180,52 @@ describe('publishing a market read with the store answering', () => {
 });
 
 describe('publishing once the store answers again, a session whose read is only in the database', () => {
-  const inDatabase = (factsHash: string) => fakes.savedReads.set(SESSION, { kind: 'market_read', session: SESSION, factsHash });
+  const FIRST = '2026-12-23T22:03:00Z';
+  const inDatabase = (factsHash: string) => fakes.savedReads.set(SESSION, { kind: 'market_read', session: SESSION, factsHash, publishedAt: FIRST });
+  const already = { ok: true, session: SESSION, already: true };
   beforeEach(() => {
     fakes.store = 'ok';
     fakes.storeFacts.set(SESSION, { session: SESSION, hash: HASH });
   });
 
-  it('changes nothing when it quotes the facts the store holds', async () => {
+  // The pages read only the store while it answers: left in the database, the read would be on no page.
+  it('puts that first read back into the store, never the new one', async () => {
     inDatabase(HASH);
-    expect(await (await post()).json()).toEqual({ ok: true, session: SESSION, already: true });
+    expect(await (await post()).json()).toEqual(already);
+    expect(fakes.storeReads.get(SESSION)).toMatchObject({ factsHash: HASH, publishedAt: FIRST });
+    // The facts first, so the read always has figures to draw. The database is not written again.
+    expect(fakes.order).toEqual(['store facts', 'store read']);
+  });
+
+  it('puts back the facts it quotes with it, when the store holds others', async () => {
+    inDatabase(OTHER);
+    fakes.savedFacts.set(SESSION, { session: SESSION, hash: OTHER });
+    expect(await (await post()).json()).toEqual(already);
+    expect(fakes.storeReads.get(SESSION)).toMatchObject({ factsHash: OTHER, publishedAt: FIRST });
+    expect(fakes.storeFacts.get(SESSION)).toMatchObject({ hash: OTHER });
+  });
+
+  it('puts both back when the store has lost the facts as well', async () => {
+    inDatabase(HASH);
+    fakes.storeFacts.clear();
+    fakes.savedFacts.set(SESSION, { session: SESSION, hash: HASH });
+    expect(await (await post()).json()).toEqual(already);
+    expect(fakes.storeReads.get(SESSION)).toMatchObject({ publishedAt: FIRST });
+    expect(fakes.storeFacts.get(SESSION)).toMatchObject({ hash: HASH });
+  });
+
+  it('still says the session has its read when the store refuses to take it back', async () => {
+    inDatabase(HASH);
+    fakes.store = 'saving';
+    expect(await (await post()).json()).toEqual(already);
+    expect(fakes.savedReads.get(SESSION)).toMatchObject({ publishedAt: FIRST });
     expect(fakes.order).toEqual([]);
   });
 
-  it('changes nothing when it quotes the facts the database holds', async () => {
-    inDatabase(OTHER);
-    fakes.savedFacts.set(SESSION, { session: SESSION, hash: OTHER });
-    expect(await (await post()).json()).toEqual({ ok: true, session: SESSION, already: true });
+  it('leaves a read the store already holds alone', async () => {
+    inDatabase(HASH);
+    fakes.storeReads.set(SESSION, { kind: 'market_read', session: SESSION, factsHash: HASH, publishedAt: 'in the store' });
+    expect(await (await post()).json()).toEqual(already);
     expect(fakes.order).toEqual([]);
   });
 
