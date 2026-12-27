@@ -38,7 +38,10 @@ export function championRead(raw: Artifact = artifact as Artifact): ChampionRead
   };
 }
 
-/** What the model's own test counted: of each 100 names, how many doubled within 12 months. */
+/**
+ * What the model's own test counted: of each 100 names, how many doubled within 12 months, were still listed at the end
+ * and traded at least as much as at the start. More than this plainly doubled, so the figure is never called "doubled" alone.
+ */
 export interface ChampionBacktest {
   /** Of the names it scored highest, and of every name in the test. Out of 100. */
   top: number;

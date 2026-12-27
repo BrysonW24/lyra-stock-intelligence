@@ -77,7 +77,7 @@ describe('Emerging Winners, as drawn', () => {
     expect(screen.getByRole('list', { name: 'What drove the score' })).toBeTruthy();
     expect(screen.getByText('Looks like')).toBeTruthy();
     const trust = screen.getByRole('region', { name: 'How far to trust it' });
-    expect(within(trust).getByText('Its top names, within 12 months').closest('li')!.textContent).toMatch(/\d+ of 100 doubled/);
+    expect(within(trust).getByText('Its top names, within 12 months').closest('li')!.textContent).toMatch(/\d+ of 100 doubled and still traded as much/);
     expect(within(trust).getByText('Data the model reads').closest('li')!.textContent).toContain(`${Math.round(first.completeness * 100)}% in`);
     for (const row of ['Risks and the risk gates', 'Full scorecard', 'Rough scenarios']) expect(screen.getByText(row)).toBeTruthy();
     expect(screen.getByRole('link', { name: `Open ${first.symbol}` }).getAttribute('href')).toBe(`/tickers/${first.symbol}`);

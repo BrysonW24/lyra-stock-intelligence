@@ -131,6 +131,17 @@ describe('the group chips', () => {
     expect(screen.getByRole('img', { name: '2 ranked, 1 not ranked' })).toBeTruthy();
   });
 
+  it('ask for no price already on the page, so a later read that fails is not said over it', async () => {
+    render(<EmergingWinnerView queue={RUN} groups={{ XQTM: 'Software' }} />);
+    expect(await within(rowOf('XQTM')).findByText('US$119.50')).toBeTruthy();
+    closesRead.mockResolvedValue(null);
+    fireEvent.click(within(screen.getByRole('group', { name: 'Groups' })).getByRole('button', { name: 'Software' }));
+    await waitFor(() => expect(screen.queryByText('XNWR')).toBeNull());
+    expect(closesRead).toHaveBeenCalledTimes(1);
+    expect(within(rowOf('XQTM')).getByText('US$119.50')).toBeTruthy();
+    expect(screen.queryByText('Prices: data unavailable just now.')).toBeNull();
+  });
+
   it('are not drawn for one group', () => {
     render(<EmergingWinnerView queue={{ ...RUN, queue: [company('XQTM'), held] }} />);
     expect(screen.queryByRole('group', { name: 'Groups' })).toBeNull();
@@ -172,14 +183,22 @@ describe('an opened name', () => {
     expect(looks.textContent!.replace(/\s+/g, ' ')).toContain('A filled dot is a profile at least 50 out of 100 alike.');
   });
 
+  it('never prints the number that fills a dot beside an empty one', () => {
+    render(<OpenedName result={company('XQTM', { analogues: { ...base.analogues, nearest_winners: [alike(49.9, 'Aye')], nearest_failures: [] } })} demo={false} />);
+    const winners = within(screen.getByRole('region', { name: 'Looks like' })).getByText('Closest winners').closest('li')!;
+    expect(winners.querySelector('[data-check]')!.getAttribute('data-check')).toBe('not');
+    expect(within(winners).getByText('49 alike')).toBeTruthy();
+  });
+
   it('draws what the model\'s own test found, from the model\'s file and with its years', () => {
     const test = championBacktest()!;
     render(<OpenedName result={company('XQTM')} demo={false} />);
     const trust = screen.getByRole('region', { name: 'How far to trust it' });
     const top = within(trust).getByText('Its top names, within 12 months').closest('li')!;
-    expect(top.textContent).toContain(`${test.top} of 100 doubled`);
+    expect(top.textContent).toContain(`${test.top} of 100 doubled and still traded as much`);
     expect(top.querySelector<HTMLElement>('[data-range-fill]')!.style.width).toBe(`${test.top}%`);
-    expect(within(trust).getByText('Every name in the test').closest('li')!.textContent).toContain(`${test.every} of 100 doubled`);
+    expect(within(trust).getByText('Every name in the test').closest('li')!.textContent).toContain(`${test.every} of 100 doubled and still traded as much`);
+    expect(within(trust).getByText('A name counts only if it doubled, was still listed after 12 months, and traded at least as much as before.')).toBeTruthy();
     expect(within(trust).getByText('Backtest').closest('li')!.textContent).toBe(`Backtest${test.from} to ${test.to}`);
   });
 
