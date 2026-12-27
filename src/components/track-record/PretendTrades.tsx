@@ -8,6 +8,7 @@ import { SKELETON } from '@/components/phone/Figure';
 import type { PretendTradesReply } from '@/app/api/trading/pretend-trades/route';
 import { moneyNamed } from '@/lib/money-named';
 import { tradeCurrency } from '@/lib/symbols';
+import { didItPayHref } from '@/lib/trading/did-it-pay';
 import type { Level, Move, PretendCounts, PretendTrade, ResultStep } from '@/lib/trading/pretend-trades';
 
 /**
@@ -20,8 +21,7 @@ import type { Level, Move, PretendCounts, PretendTrade, ResultStep } from '@/lib
 /** The row's own address: "See it in Track Record" ends here, with no stock and no person named in it. */
 export const PRETEND_TRADES_ID = 'pretend-trades';
 
-/** One trade's own page. */
-export const didItPayHref = (id: string): string => `/track-record/trade/${encodeURIComponent(id)}`;
+export { didItPayHref };
 
 export type PretendTradesState = PretendTradesReply | { state: 'loading' };
 

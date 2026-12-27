@@ -89,6 +89,24 @@ test('signed in: a goal, an idea, two taps and a result', async ({ page }, info)
     await expect(rows.nth(1)).toContainText('Index +3.1%');
     await expectNoCrash(page);
   });
+
+  await test.step('from Test an idea, the result opens on its own page and leads to a lesson', async () => {
+    await page.goto('/test-an-idea');
+    // The newest trade with a result is the finished one, so the card opens that trade and not the list.
+    const paid = page.locator('[data-loop-card="paid"]');
+    await expect(paid).toContainText('NVDA');
+    await paid.getByRole('link').first().click();
+    await expect(page).toHaveURL(/\/track-record\/trade\/[^/]+$/);
+    await expect(page.getByRole('region', { name: 'Did it pay?' })).toContainText('+2.0% when you sold');
+    const learn = page.getByRole('region', { name: 'What to learn from it' });
+    await expect(learn).toContainText('Judge the decision, not only the result');
+    await learn.scrollIntoViewIfNeeded();
+    await pictures(page, info, 'did-it-pay-lesson');
+    await learn.getByRole('link').click();
+    await expect(page).toHaveURL(/\/education\/lesson\/putting-it-together\/review$/);
+    await expect(page.getByText('Judge the decision, not only the result.')).toBeVisible();
+    await expectNoCrash(page);
+  });
 });
 
 /** Every pretend trade the stand-in holds, with where each was started. */

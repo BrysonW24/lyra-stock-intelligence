@@ -4,6 +4,8 @@ import { cleanup, render, screen, waitFor, within } from '@testing-library/react
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { pretendTrade, type IdeaRow } from '@/lib/trading/pretend-trades';
 import type { PriceLine } from '@/lib/trading/did-it-pay-prices';
+import { RESULT_LESSONS, resultLessons } from '@/lib/loop/result-lesson';
+import { namedLesson } from '@/lib/lessons';
 import { DidItPay, DidItPayView, type DidItPayState, type PricesState } from '../DidItPay';
 import { didItPayHref } from '../PretendTrades';
 
@@ -315,13 +317,13 @@ describe('the picture and its source', () => {
         return { json: async () => (url.endsWith('/prices') ? PRICES : ready(idea)) };
       });
     reply(NVDA);
-    render(<DidItPay id="a-trade" />);
+    render(<DidItPay id="a-trade" lessons={{}} />);
     await waitFor(() => expect(screen.getByRole('img', { name: /NVDA from/ })).toBeTruthy());
     expect(asked).toEqual(['/api/trading/pretend-trades/a-trade', '/api/trading/pretend-trades/a-trade/prices']);
     cleanup();
     asked.length = 0;
     reply(AAPL);
-    render(<DidItPay id="a-trade" />);
+    render(<DidItPay id="a-trade" lessons={{}} />);
     await waitFor(() => expect(screen.getByRole('region', { name: 'When Lyra checks it' })).toBeTruthy());
     expect(asked).toEqual(['/api/trading/pretend-trades/a-trade']);
     vi.unstubAllGlobals();
@@ -360,6 +362,44 @@ describe('the idea', () => {
   it("keeps the reader's own words apart from Lyra's tags", () => {
     show(ready({ ...TXN, reason: 'Data centre orders are growing' }));
     expect(page()).toContain('Your reason: Data centre orders are growing');
+  });
+});
+
+describe('what to learn from it', () => {
+  const lesson = () => screen.queryByRole('region', { name: 'What to learn from it' });
+  const opens = (idea: IdeaRow) => {
+    cleanup();
+    render(<DidItPayView read={ready(idea)} prices={FAILED} onRetry={() => {}} lessons={resultLessons()} now={NOW} />);
+    const row = lesson();
+    return row ? { words: plain(row), href: within(row).getByRole('link').getAttribute('href') } : null;
+  };
+
+  it('leads a gain and a loss to the same lesson, by what the lesson teaches', () => {
+    const gain = opens(TXN);
+    expect(gain?.words).toBe('Judge the decision, not only the resultLesson, 2 min');
+    expect(gain?.href).toBe('/education/lesson/putting-it-together/review');
+    expect(opens(MSFT)).toEqual(gain);
+  });
+
+  it('leads to the lesson on exits once a stop or a target was reached while it was held', () => {
+    const levels = { stop_price: 160, target_price: 180, levels_checked_to: '2026-12-22' };
+    const target = opens({ ...TXN, ...levels, target_reached_on: '2026-11-10' });
+    expect(target?.href).toBe('/education/lesson/putting-it-together/level-and-exit');
+    expect(opens({ ...TXN, ...levels, stop_reached_on: '2026-11-10' })).toEqual(target);
+    // NVDA was sold on 11 Dec and its target was reached on 18 Dec, so its exit was the sale.
+    expect(opens(NVDA)?.href).toBe('/education/lesson/putting-it-together/review');
+  });
+
+  it('offers none before the first result', () => {
+    expect(opens(AAPL)).toBeNull();
+  });
+
+  it('opens lessons that exist, each with a headline of its own', () => {
+    for (const [track, id] of Object.values(RESULT_LESSONS)) expect(namedLesson(track, id)?.lesson.id).toBe(id);
+    const { review, exit } = resultLessons();
+    expect(review?.line).toBeTruthy();
+    expect(exit?.line).toBeTruthy();
+    expect(exit?.line).not.toBe(review?.line);
   });
 });
 

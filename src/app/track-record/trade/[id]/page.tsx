@@ -1,6 +1,7 @@
 import { AppShell } from '@/components/AppShell';
 import { DidItPay } from '@/components/track-record/DidItPay';
 import { getDashboardData } from '@/lib/data';
+import { resultLessons } from '@/lib/loop/result-lesson';
 
 export const metadata = {
   title: 'Did it pay?',
@@ -16,7 +17,7 @@ export default async function DidItPayPage({ params }: { params: Promise<{ id: s
   const [data, { id }] = await Promise.all([getDashboardData(), params]);
   return (
     <AppShell data={data}>
-      <DidItPay id={id} />
+      <DidItPay id={id} lessons={resultLessons()} />
     </AppShell>
   );
 }

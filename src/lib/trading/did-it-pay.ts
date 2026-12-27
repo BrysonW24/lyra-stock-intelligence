@@ -9,6 +9,24 @@ import { exchangeOf, isTradingDayOn } from '@/lib/market-calendar';
 import type { TradePrices } from './did-it-pay-prices';
 import type { Move, PretendTrade, ResultStep } from './pretend-trades';
 
+/** One trade's own page. The address holds the trade's id: no stock and no person. */
+export const didItPayHref = (id: string): string => `/track-record/trade/${encodeURIComponent(id)}`;
+
+/** What a trade's result is worth reading about: judging the decision, or where an exit goes. */
+export type LessonKind = 'review' | 'exit';
+
+/**
+ * The lesson for a trade with a result, and null before there is one. A stop or a target that was reached while the
+ * trade was held is about the exit; anything else is about the decision. Whether it paid is never asked, so a loss
+ * is sent to the same place as a gain.
+ */
+export function lessonFor(trade: PretendTrade, pay: Pick<DidItPay, 'state'>): LessonKind | null {
+  if (pay.state === 'waiting') return null;
+  const soldOn = trade.sold?.on ?? null;
+  const reached = [trade.stop, trade.target].some((level) => level?.reachedOn && (soldOn === null || level.reachedOn <= soldOn));
+  return reached ? 'exit' : 'review';
+}
+
 /** One decimal, as the list rounds, so the page and the list never disagree. Never -0. */
 export const onePlace = (value: number): number => Number(value.toFixed(1)) || 0;
 
