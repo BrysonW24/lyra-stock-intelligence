@@ -104,6 +104,22 @@ it('opens the growth detail with the contributions to growth, and the jobs detai
   const related = within(dialog('Unemployment')).getByText('Related figures').closest('details')!;
   expect(related.textContent).toContain('Underemployment');
   expect(related.textContent).toContain('Participation');
+  // Each related figure names its agency beside its period.
+  const second = [...related.querySelectorAll('li p:last-child')].map((line) => line.textContent ?? '').filter((line) => /20\d\d/.test(line));
+  expect(second.length).toBeGreaterThan(1);
+  for (const line of second) expect(line).toMatch(/^(ABS|RBA) \u00b7 /);
+});
+
+it('keeps the month of an average cash rate with no reading before it, and the credit of a figure with too few to chart', () => {
+  const alone = JUNE_2026.map((i) => i.id === 'cashRate' ? { ...i, previous: Number.NaN, history: i.history.slice(-1), chartHistory: undefined } : i);
+  render(<EconomyReport read={readEconomy(alone)} today="2026-12-18" />);
+  const cash = tile('Average cash rate');
+  expect(cash.textContent).toContain('Oct 2026 average');
+  expect(cash.textContent).toContain('Next decision 9 Feb');
+  fireEvent.click(cash);
+  const opened = document.querySelector('[role=dialog]')!.textContent ?? '';
+  expect(opened).toContain('Not enough readings to draw a trend.');
+  expect(opened).toMatch(/Source: RBA, .*Oct 2026\./);
 });
 
 it('shows missing figures without substituting zero, says when they were tried, and retires expired edition metadata', () => {

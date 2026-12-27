@@ -63,7 +63,8 @@ function IndicatorRow({ indicator, current, open }: { indicator: EconomyIndicato
         <p className={`font-mono text-[13px] font-semibold ${unavailable ? 'text-ink-dim' : 'text-ink-title'}`}>
           {primaryFigure(indicator)}
         </p>
-        <p className="mt-0.5 text-xs text-ink-3">{secondaryFigure(indicator)}</p>
+        {/* A figure kept from the RBA's tables already names both agencies. */}
+        <p className="mt-0.5 text-xs text-ink-3">{unavailable || indicator.kept?.via ? '' : `${indicator.agency} \u00b7 `}{secondaryFigure(indicator)}</p>
       </div>
     </>
   );
@@ -197,7 +198,8 @@ function EconomyTile({ indicator: i, indicators, open, decision, today }: {
   const line = secondLine(i, indicators);
   // The cash rate's last line is its next decision, as drawn, so the reading's month moves up beside its change.
   const decided = i.id === 'cashRate' && decision;
-  const change = decided && line.text ? `${line.text}, ${shortPeriod(i)}` : line.text;
+  // With no reading before it there is no change to stand beside, so the month stands alone.
+  const change = !decided ? line.text : line.text ? `${line.text}, ${shortPeriod(i)}` : when(i);
   // It is the month's average. The name says so here: beside the change those words would not fit a phone's tile.
   const name = i.id === 'cashRate' ? 'Average cash rate' : title;
   // The year is in the detail's Next figures line; the tile says the day, as drawn ("Next decision 9 Feb").

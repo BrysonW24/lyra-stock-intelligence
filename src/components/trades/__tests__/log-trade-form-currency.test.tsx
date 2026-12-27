@@ -10,7 +10,7 @@ import { LogTradeForm } from '@/components/trades/LogTradeForm';
 import { loadLocalTradeLogs } from '@/lib/local-trades';
 import { loadOnboardingSummary, saveOnboardingSummary } from '@/lib/onboarding-summary';
 
-let rate: { audPerUsd: number; rateSession: string } | null = { audPerUsd: 1.5234, rateSession: '2026-12-16' };
+let rate: { audPerUsd: number; rateSession: string; source?: string } | null = { audPerUsd: 1.5234, rateSession: '2026-12-16', source: 'Yahoo Finance' };
 
 beforeEach(() => {
   const store = new Map<string, string>();
@@ -18,7 +18,7 @@ beforeEach(() => {
     value: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) },
     configurable: true,
   });
-  rate = { audPerUsd: 1.5234, rateSession: '2026-12-16' };
+  rate = { audPerUsd: 1.5234, rateSession: '2026-12-16', source: 'Yahoo Finance' };
   vi.stubGlobal('fetch', vi.fn(async (url: string) => {
     if (String(url).includes('/api/portfolio/fx')) return rate ? { ok: true, json: async () => rate } : { ok: false, json: async () => ({}) };
     return { ok: true, json: async () => ({ valid: true, price: 100, currency: 'USD' }) };
@@ -47,7 +47,7 @@ describe('the trade form, for a US name and cash saved in Australian dollars', (
     expect(screen.getByText('In US dollars (US$), as AMD trades.')).toBeTruthy();
     expect(screen.getByText(/Cash out/).textContent).toContain('US$1,000.00');
     expect(await screen.findByText(/comes off your saved cash/)).toBeTruthy();
-    expect(screen.getByText(/Cash out/).textContent).toContain('A$1,523.40 comes off your saved cash, at 1.5234 AUD per USD (Wed 16 Dec).');
+    expect(screen.getByText(/Cash out/).textContent).toContain('A$1,523.40 comes off your saved cash, at 1.5234 AUD per USD (Yahoo Finance, Wed 16 Dec).');
     // Nothing is logged or taken until the reader confirms.
     expect(loadLocalTradeLogs()).toHaveLength(0);
     expect(loadOnboardingSummary()?.capital?.cashAvailable).toBe(10_000);
@@ -56,6 +56,15 @@ describe('the trade form, for a US name and cash saved in Australian dollars', (
     await waitFor(() => expect(onLogged).toHaveBeenCalled());
     expect(screen.getByRole('status').textContent).toContain('Logged: bought 10 AMD at US$100.00.');
     expect(loadOnboardingSummary()?.capital?.cashAvailable).toBe(8_476.6);
+  });
+
+  it('says a rate has no known source when its reply named none', async () => {
+    saveCash(10_000);
+    rate = { audPerUsd: 1.5234, rateSession: '2026-12-16' };
+    render(<LogTradeForm onLogged={vi.fn()} />);
+    fill('AMD', '10', '100');
+    await screen.findByText(/comes off your saved cash/);
+    expect(screen.getByText(/Cash out/).textContent).toContain('at 1.5234 AUD per USD (source not known, Wed 16 Dec).');
   });
 
   it('says a sale goes onto the saved cash', async () => {
