@@ -66,5 +66,7 @@ it('open a card with empty boxes for the reader\'s own trade, and save nothing',
   expect(await screen.findByText(/I can log a trade you have made in NVDA\./)).toBeTruthy();
   expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Confirm' }).disabled).toBe(true);
   expect(steps()).toEqual(['Try it with pretend money', 'Open NVDA']);
-  expect(sent).toHaveLength(before);
+  // Nothing is sent but the card's own read of public prices, by ticker alone.
+  expect(sent.slice(before).filter(({ url }) => url !== '/api/holdings/closes')).toEqual([]);
+  expect(sent.slice(before).every(({ body }) => body === JSON.stringify({ symbols: ['NVDA'], range: '1y' }))).toBe(true);
 });
