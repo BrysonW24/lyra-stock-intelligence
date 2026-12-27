@@ -196,6 +196,20 @@ describe('as a list', () => {
     expect(document.body.textContent).toContain('Profit: SEC filings, last 12 months');
   });
 
+  it('says the day the 12 months of profit run to, for one name and for them all', async () => {
+    const to = (days: (symbol: string) => string) => stockDots(rows.map((row) => ({ ...row, pricePerDollarOfProfit: { ...row.pricePerDollarOfProfit, to: days(row.symbol) } }) as unknown as ScanListRow));
+    await draw(to(() => '2026-09-30'));
+    expect(text()).toMatch(/Profit: SEC filings, last 12 months to 30 Sept? /);
+    cleanup();
+    await draw(to((symbol) => (symbol === 'MU' ? '2026-11-26' : symbol === 'INTC' ? '2026-08-31' : '2026-09-30')));
+    expect(text()).toContain('Profit: SEC filings, last 12 months, ending 31 Aug to 26 Nov');
+    toDots();
+    fireEvent.click(strip('No profit').getAllByRole('button', { name: 'INTC' })[0]!);
+    expect(chosen().textContent).toContain('It lost money in the 12 months to 31 Aug.');
+    fireEvent.click(strip('Off the chart').getAllByRole('button', { name: 'PLTR' })[0]!);
+    expect(chosen().textContent).toMatch(/It made US\$0\.44 a share in the 12 months to 30 Sept?\./);
+  });
+
   it('keeps the scored list with its choices under it', async () => {
     await draw();
     expect(screen.getByRole('group', { name: 'Which names' })).toBeTruthy();
