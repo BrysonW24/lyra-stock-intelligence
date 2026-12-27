@@ -4,8 +4,9 @@
  * as it always has (./filings-live.ts).
  *
  * Two jobs save them, from lists they read anyway (workers/filing_summaries/saved_lists.py), switched by a GitHub variable
- * of the same name: one row a company in small_cap_source_events, `checksum` "sec-scanned-filings:" and the ticker. Turn
- * the jobs on first and let them save once, then the app.
+ * of the same name: one row a company in small_cap_source_events, `checksum` "sec-scanned-filings:" and the ticker. A third
+ * reads them just before the 8:45am message (morning_lists.py beside it). Turn the jobs on first and let them save once,
+ * then the app.
  *
  * A row holds SEC's own columns, cut to what the app looks at, so the rules for what a filing says stay in one place. It
  * carries the time SEC was read, so an old list says how old it is. Three answers are kept apart: saved, none saved (left
@@ -20,7 +21,7 @@ export const savedFilingsOn = (): boolean => process.env.ENABLE_SAVED_FILING_LIS
 
 const TABLE = 'small_cap_source_events';
 const TRY_MS = 3_000;
-/** The rows change twice a day, and one page view asks for the same company more than once. */
+/** The rows change three times a day at most, and one page view asks for the same company more than once. */
 const FRESH_MS = 10 * 60_000;
 /** A list no job has read for this long is not shown, as the shared store drops one: "the last 30 days" would no longer be true of it. */
 const MAX_AGE_MS = 7 * 86_400_000;

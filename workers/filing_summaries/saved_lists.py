@@ -3,6 +3,7 @@
 Two jobs already read every one of these lists: the filing summaries late each evening in Sydney (./filing_summary.py)
 and the insider purchases about 9:20am after each US session (workers/insider_buys). Each hands over SEC's answer as it
 gets it, and this keeps the part the app uses. It asks SEC for nothing. The app reads it back in src/lib/sec/saved-filings.ts.
+A third job, ./morning_lists.py, reads them all once more just before the 8:45am message and saves them through this.
 
 Off unless ENABLE_SAVED_FILING_LISTS is 'true': nothing is kept and nothing is written.
 

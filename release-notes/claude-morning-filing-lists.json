@@ -1,0 +1,7 @@
+{
+  "title": "The night's filings, ready for the morning message",
+  "highlights": [
+    "Lyra can now read each company's SEC filing list at about 8:20am Sydney, so the 8:45am message knows what was filed overnight without waiting for the SEC. This is off until saved filing lists are switched on, and the message reads the same."
+  ],
+  "bump": "patch"
+}

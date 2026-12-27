@@ -1,0 +1,57 @@
+name: Morning Filing Lists
+
+# Reads the SEC filing list of each company Lyra scans at about 8:20am Sydney and saves it, so the 8:45am message says who
+# reported overnight without the app asking SEC (workers/filing_summaries/morning_lists.py). About 64 requests on SEC's free
+# index, two a second at most, in about a minute. It sends nothing to anyone.
+#
+# OFF until the repository variable ENABLE_SAVED_FILING_LISTS is 'true', the switch of the other two jobs that save these
+# lists (filing-summaries.yml, nightly-maintenance.yml). The app has a switch of the same name, turned on second.
+#
+# 21:20 UTC Monday to Friday is 8:20am Tuesday to Saturday in Sydney's summer. In winter it is 7:20am and the job does
+# nothing: nightly-maintenance.yml then saves the lists before 8:45am. A run that starts late does nothing after 8:45am.
+# When it fails, the message is built from the last good lists.
+#
+# Logs are public: they carry tickers of the scanned companies and counts only.
+on:
+  schedule:
+    - cron: '20 21 * * 1-5'
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: morning-filing-lists
+  cancel-in-progress: false
+
+jobs:
+  read:
+    if: vars.ENABLE_SAVED_FILING_LISTS == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    environment: Production
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      SEC_USER_AGENT: ${{ vars.SEC_USER_AGENT }}
+      ENABLE_SAVED_FILING_LISTS: ${{ vars.ENABLE_SAVED_FILING_LISTS }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup-worker
+      - name: Save the filing lists (SEC index -> small_cap_source_events)
+        run: python -m workers.filing_summaries.morning_lists
+
+  notify:
+    needs: [read]
+    if: ${{ failure() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/notify-failure
+        with:
+          title: Lyra morning filing lists FAILED
+          detail: read=${{ needs.read.result }} - most of the lists could not be read or saved. The 8:45am message used the last good ones.
+          telegram-bot-token: ${{ secrets.OPS_TELEGRAM_BOT_TOKEN }}
+          telegram-chat-id: ${{ secrets.OPS_TELEGRAM_CHAT_ID }}
+          slack-webhook: ${{ secrets.OPS_SLACK_WEBHOOK_URL }}
