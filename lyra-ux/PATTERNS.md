@@ -444,7 +444,10 @@ violet, Practice amber, Learn teal. A tile's colour is its group, never a status
   gold and crude oil: the name with the change over the line beside it, the line, then the price with the
   newest move; the price lines share one scale, named once. A figure that is not a price, as
   explore-economy-v3.html draws the cash rate: the name, the `figure`, a grey line (`plain`, also on
-  `Spark`) on its own scale, then a few quiet words; one that was not read has no line and is not a link.
+  `Spark`) on its own scale, then a few quiet words; one that was not read has no line, and is a link only
+  where its page still has something to say. `note` takes a list where a tile has more than one thing to add
+  ("Year to Oct", then "Read 25 Dec"): each goes on a line of its own, none has a full stop, and what every
+  tile in the card would repeat is said once by a notice over them. `prefetch={false}` waits for the tap.
   `picked` marks the tile whose chart shows beside the list, as a link or as a button: blue from 1280, and
   `aria-current` for a screen reader, so the page passes it only where the chart really is beside the list.
   `onOpen` makes the tile a button that opens its chart in place. A theme, as explore-themes-v3.html draws one, is a

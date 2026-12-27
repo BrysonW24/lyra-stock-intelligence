@@ -1,0 +1,11 @@
+{
+  "title": "Australian Economy opens on a chart, with a line on every figure",
+  "highlights": [
+    "Australian Economy now opens on how much the country produced, with output and output per person drawn as two lines. Choose 1, 3 or 10 years, or all of it.",
+    "Each figure is a tile with its own small line for the last three years. What it moved by and what it means are one tap down.",
+    "Growth is drawn as the year's change at every quarter, so the line matches the figure above it.",
+    "What changed since the last figures shows what each one was, what it is now and how far apart they are.",
+    "On a laptop, the cards sit side by side."
+  ],
+  "bump": "minor"
+}
