@@ -104,7 +104,7 @@ describe('with no copy of the ABS\'s own', () => {
     expect(read.questions.map((q) => q.verdict)).toEqual(read.questions.map(() => 'unknown'));
     expect(all(read).every((i) => i.direction === undefined)).toBe(true);
     const { container } = render(<EconomyReport read={read} today="2026-12-25" />);
-    expect(words(container)).not.toMatch(/Latest official|\b(Up|Down) (from|\d)|rose to|picked up|What changed since|Bigger, /);
+    expect(words(container)).not.toMatch(/Latest official|\b(Up|Down) (from|\d)|rose to|picked up|What changed since|Output (grew|fell|was flat)/);
   });
 
   it('credits both on the figure\'s own page and in the Chart Pack, and links to the RBA\'s tables', async () => {

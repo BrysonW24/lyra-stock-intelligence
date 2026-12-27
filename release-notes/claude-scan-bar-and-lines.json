@@ -1,0 +1,10 @@
+{
+  "title": "Today's scan: the scan as a bar, a 30-day line on every row",
+  "highlights": [
+    "Today's scan opens on how many names are strong, over one bar split into strong, forming and neither.",
+    "Each row shows a 30-day line beside the price, and the reasons it is on the list.",
+    "An opened name leads with its price over a chart of daily closes for a month, three months or a year.",
+    "On a laptop the opened name sits beside the list."
+  ],
+  "bump": "minor"
+}
