@@ -333,20 +333,36 @@ describe('the last screen', () => {
     expect(card.textContent).not.toContain('Yahoo');
   });
 
-  it('credits a price whose shares cannot be counted after a split, alone and beside another', async () => {
+  describe('a price whose shares cannot be counted after a split', () => {
+    const bought = (symbol: string) => ({ symbol, quantity: 10, averageBuyPrice: 120 });
     const said = async () => (await screen.findByRole('region', { name: 'You so far' })).textContent?.replace(/\u00a0/g, ' ');
-    prices.of = { NVDA: 182.4, 'CBA.AX': 150 };
-    prices.from = {
-      NVDA: { source: 'Yahoo Finance', sessionDate: '2026-03-03', split: { state: 'unknown', factor: 10, splits: [{ date: '2024-06-10', factor: 10, label: '10-for-1' }] } },
-      'CBA.AX': { source: 'EODHD · ASX', sessionDate: '2026-03-04' },
-    };
-    last([{ symbol: 'NVDA', quantity: 10, averageBuyPrice: 120 }]);
-    expect(await said()).toContain('Price now');
-    expect(await said()).toMatch(/Prices: Yahoo Finance, .*3 Mar.* close\.$/);
-    cleanup();
-    last([{ symbol: 'NVDA', quantity: 10, averageBuyPrice: 120 }, { symbol: 'CBA.AX', quantity: 10, averageBuyPrice: 120 }]);
-    expect(await said()).toMatch(/Prices: Yahoo Finance and EODHD · ASX, /);
-    for (const day of [/US .*3 Mar/, /ASX .*4 Mar/]) expect(await said()).toMatch(day);
+    beforeEach(() => {
+      prices.of = { NVDA: 182.4, TXN: 190, 'CBA.AX': 150 };
+      prices.from = {
+        NVDA: { source: 'Yahoo Finance', sessionDate: '2026-03-03', split: { state: 'unknown', factor: 10, splits: [{ date: '2024-06-10', factor: 10, label: '10-for-1' }] } },
+        TXN: { source: 'Yahoo Finance', sessionDate: '2026-03-04' },
+        'CBA.AX': { source: 'EODHD · ASX', sessionDate: '2026-03-04' },
+      };
+    });
+
+    it('alone, has its own source and day', async () => {
+      last([bought('NVDA')]);
+      expect(await said()).toContain('Price now');
+      expect(await said()).toMatch(/Prices: Yahoo Finance, .*3 Mar.* close\.$/);
+    });
+
+    it('beside another US holding, is not given the day of that one', async () => {
+      last([bought('NVDA'), bought('TXN')]);
+      expect(await said()).toContain('Price now');
+      expect(await said()).toMatch(/Prices: Yahoo Finance, closes from .*3 Mar.* to .*4 Mar.*\.$/);
+    });
+
+    it('beside an ASX holding, has its own source and day next to that one', async () => {
+      last([bought('NVDA'), bought('CBA.AX')]);
+      expect(await said()).toContain('Price now');
+      expect(await said()).toMatch(/Prices: Yahoo Finance and EODHD · ASX, /);
+      for (const day of [/US .*3 Mar/, /ASX .*4 Mar/]) expect(await said()).toMatch(day);
+    });
   });
 
   it('with a price missing draws no line and no total, and names the holding', async () => {
