@@ -7,6 +7,7 @@ import { RowButton, RowOpener } from '@/components/ScreenKitOpen';
 import { Sentences } from '@/components/Sentences';
 import { loadsAhead } from '@/components/kitLink';
 import { LogoTile } from '@/components/LogoTile';
+import { safeSourceUrl } from '@/components/SourceLink';
 import { NumberDot, SeriesDot, type SeriesSlot } from '@/components/ScreenKitCharts';
 import type { AiCompany } from '@/lib/ai/companies';
 
@@ -197,6 +198,8 @@ export function PlainRow({
   number,
   tag,
   progress,
+  below,
+  external = false,
   tall = false,
   valueNote,
   valueNoteTone,
@@ -264,6 +267,13 @@ export function PlainRow({
    * /transparency and More about draw it. Without it a row with no tile is the denser 44px list row.
    */
   tall?: boolean;
+  /** Anything under the row across its whole width, as in `TickerRow`: a `RowBar`, so its bars match a company's in the same list. */
+  below?: ReactNode;
+  /**
+   * `href` is another site, as explore-data-v3.html ends an opened row on its source: a new tab, with the arrow out. An
+   * address that is not a web address is never linked, so the row then opens nothing and has no arrow.
+   */
+  external?: boolean;
 } & (
   | { href?: string; onClick?: never }
   | {
@@ -278,6 +288,7 @@ export function PlainRow({
 )) {
   const tiled = Boolean(icon) || Boolean(company) || number !== undefined;
   const big = tiled || tall;
+  const out = external ? safeSourceUrl(href) : null;
   const figure = `font-mono tabular-nums ${strong ? 'text-[16px] font-semibold leading-6' : 'text-sm'} ${strong && tone === 'flat' ? 'text-ink' : TONE[tone]}`;
   // With a note or a picture the value is its own column at the right, and the second line stays under the name.
   const column = Boolean(value) && (Boolean(valueNote) || Boolean(mark));
@@ -314,7 +325,7 @@ export function PlainRow({
       ) : null}
     </>
   );
-  const rowish = tiled || Boolean(lead) || chevron || Boolean(tag);
+  const rowish = tiled || Boolean(lead) || chevron || Boolean(out) || Boolean(tag);
   const inside = rowish ? (
     <>
       {company ? <LogoTile company={company} /> : icon ? <IconTile icon={icon} group={group} row /> : number !== undefined ? <NumberTile n={number} /> : lead ? <span className="grid w-[20px] shrink-0 place-items-center">{lead}</span> : null}
@@ -323,7 +334,9 @@ export function PlainRow({
         <span className="shrink-0 whitespace-nowrap">
           <Tag kind={tag.kind}>{tag.label}</Tag>
         </span>
-      ) : chevron ? (
+      ) : out ? (
+        <ArrowUpRight aria-hidden size={ICON.small} strokeWidth={ICON.stroke} className="shrink-0 text-ink-3" />
+      ) : chevron && !external ? (
         <ChevronRight aria-hidden size={ICON.small} strokeWidth={ICON.stroke} className="shrink-0 text-ink-3" />
       ) : null}
     </>
@@ -332,8 +345,13 @@ export function PlainRow({
   );
   const look = `flex ${big ? 'min-h-[52px]' : 'min-h-11'} py-1.5 ${rowish ? 'items-center gap-3' : 'flex-col justify-center'}`;
   return (
-    <li data-picked={picked || undefined} className={`border-b border-line last:border-b-0${picked ? PICKED : ''}`}>
-      {href ? (
+    <li data-picked={picked || undefined} className={`border-b border-line last:border-b-0${below ? ' pb-2' : ''}${picked ? PICKED : ''}`}>
+      {out ? (
+        <a href={out} target="_blank" rel="noopener noreferrer" className={`${look} transition hover:bg-panel`}>
+          {inside}
+          <span className="sr-only">, opens in a new tab</span>
+        </a>
+      ) : href && !external ? (
         <Link href={href} prefetch={loadsAhead(href)} aria-current={picked || undefined} className={`${look} transition${picked ? '' : ' hover:bg-panel'}`}>
           {inside}
         </Link>
@@ -344,6 +362,7 @@ export function PlainRow({
       ) : (
         <div className={look}>{inside}</div>
       )}
+      {below}
     </li>
   );
 }

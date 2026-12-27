@@ -8,6 +8,25 @@ import { OpeningRow } from '@/components/ScreenKitForms';
 
 afterEach(cleanup);
 
+describe('PlainRow, on another site', () => {
+  it('opens in a new tab, says so, and ends in the arrow out in place of the chevron', () => {
+    const { container } = render(<ul><PlainRow tall chevron external name="Source" second="Example prices" href="https://prices.example/x" /></ul>);
+    const link = screen.getByRole('link', { name: /Source.*Example prices.*opens in a new tab/ });
+    expect(link.getAttribute('href')).toBe('https://prices.example/x');
+    expect(link.getAttribute('target')).toBe('_blank');
+    expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(container.querySelectorAll('svg')).toHaveLength(1);
+    expect(container.querySelector('svg.lucide-arrow-up-right')).toBeTruthy();
+  });
+
+  it('is a plain row with no arrow for an address that is not a web address, or none', () => {
+    const { container } = render(<ul><PlainRow external name="Example one" href="javascript:alert(1)" /><PlainRow external chevron name="Example two" /></ul>);
+    expect(screen.queryByRole('link')).toBeNull();
+    expect(container.querySelector('svg')).toBeNull();
+    expect(screen.getByText('Example two')).toBeTruthy();
+  });
+});
+
 describe('TickerRow, scored on a list’s own bands', () => {
   const chip = (container: HTMLElement) => container.querySelector('span.rounded-\\[8px\\]')!;
 
