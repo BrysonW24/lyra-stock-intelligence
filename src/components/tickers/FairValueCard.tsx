@@ -6,7 +6,7 @@ import { fairValueHref } from '@/lib/fair-value/on';
 import type { FairValueView } from '@/lib/fair-value/stored';
 import { CompanyCard } from './CompanyCard';
 import { FairValueRanges } from './FairValueRanges';
-import { ADVICE, countWords, isShown, missingWords, noEstimateWords, NOT_ENOUGH, sharePrice, TITLE, workedOutWords } from './fair-value-words';
+import { ADVICE, countWords, isShown, missingWords, noEstimateWords, NOT_ENOUGH, priceLabels, TITLE, workedOutWords } from './fair-value-words';
 
 /** The card's last row, with a line over it from edge to edge. */
 function OpensRow({ name, second, href }: { name: string; second?: string; href: string }) {
@@ -41,7 +41,7 @@ export function FairValueUnread() {
 }
 
 /**
- * Today's price beside up to seven ranges on one scale (mockups/stock-fair-value-marks-v3.html), or why there is not
+ * The latest price beside up to seven ranges on one scale (mockups/stock-fair-value-marks-v3.html), or why there is not
  * enough to say. Always several ranges and never one number, an average, a target or a reason to buy.
  */
 export function FairValueCard({ view }: { view: FairValueView }) {
@@ -56,11 +56,11 @@ export function FairValueCard({ view }: { view: FairValueView }) {
       </CompanyCard>
     );
   }
-  const price = view.value.price!;
+  const { quote, subject } = priceLabels(view);
   const missing = missingWords(view);
   return (
     <CompanyCard title={TITLE}>
-      <p className="text-sub font-semibold text-ink">{countWords(view.value.count, sharePrice(price, price))}</p>
+      <p className="text-sub font-semibold text-ink">{countWords(view.value.count, quote, subject)}</p>
       <FairValueRanges view={view} />
       {missing.length ? <p className="text-small leading-[1.5] text-ink-3"><Sentences plain headline={missing[0]} lines={missing.slice(1)} /></p> : null}
       <p className="text-small leading-[1.5] text-ink-3">{workedOutWords(view)}</p>

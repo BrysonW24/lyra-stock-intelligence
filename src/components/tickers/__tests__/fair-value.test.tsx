@@ -82,17 +82,17 @@ describe('the scale', () => {
 });
 
 describe('the card', () => {
-  it('says where today\'s price sits, then draws every range, its reasons, its dates and what it is not', () => {
+  it('says where the latest close sits, then draws every range, its reasons, its dates and what it is not', () => {
     const page = card(EXAMPLE_VIEW);
     expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Fair-value estimate');
     expect(screen.getByRole('img').getAttribute('aria-label')).toBe(
-      "Today's price US$183 against: Its past five years on sales, US$160 to US$205; Its past five years on profit, US$150 to US$210; Its past five years on free cash, US$145 to US$200; " +
+      'Close on 23 Dec US$183 against: Its past five years on sales, US$160 to US$205; Its past five years on profit, US$150 to US$210; Its past five years on free cash, US$145 to US$200; ' +
       '8 similar companies on sales, US$140 to US$230; 8 similar companies on profit, US$155 to US$240; 8 similar companies on free cash, no range; Its cash flow, US$120 to US$260.',
     );
     expect(page.querySelectorAll('[data-range]')).toHaveLength(6);
     expect(page.querySelectorAll('[data-no-range]')).toHaveLength(1);
     const said = words(page);
-    const order = ["Today's price, US$183, is inside all 6 ranges.", 'Today US$183', 'Too few similar companies have cash left over.', 'Worked out 24 Dec 2026', 'An estimate, not advice.', 'A price below a range is not a reason to buy.', 'How this was worked out'];
+    const order = ['Close on 23 Dec, US$183, is inside all 6 ranges.', '23 Dec US$183', 'Too few similar companies have cash left over.', 'Worked out 24 Dec 2026', 'An estimate, not advice.', 'A price below a range is not a reason to buy.', 'How this was worked out'];
     expect(order.map((line) => said.indexOf(line)).every((at, i, places) => at >= 0 && (i === 0 || at > places[i - 1]!))).toBe(true);
     expect(screen.getByRole('link', { name: 'How this was worked out' }).getAttribute('href')).toBe('/tickers/EXMPL/fair-value');
   });
@@ -112,7 +112,37 @@ describe('the card', () => {
   });
 
   it('counts the ranges the price is below and inside', () => {
-    expect(words(card(EXAMPLE_MIXED))).toContain("Today's price, US$148, is below 3 ranges and inside 3.");
+    expect(words(card(EXAMPLE_MIXED))).toContain('Close on 23 Dec, US$148, is below 3 ranges and inside 3.');
+  });
+
+  it('reserves Today for a same-day price and distinguishes an earlier open session from a close', () => {
+    const current = card(changed({ priceDate: EXAMPLE_VIEW.today }));
+    expect(words(current)).toContain("Today's price, US$183, is inside all 6 ranges.");
+    expect(words(current.querySelector('[data-today-words]')!)).toBe('Today US$183');
+    cleanup();
+    expect(words(card({ ...EXAMPLE_VIEW, closed: false }))).toContain('Price on 23 Dec, US$183, is inside all 6 ranges.');
+  });
+
+  it('keeps the close date and cents when a whole-dollar label would erase a range', () => {
+    const view = changed({
+      ...shown(EXAMPLE_STORED).value, price: 40, priceDate: '2026-12-24',
+      similar: { ...all('not_in_filing'), sales: { state: 'range', low: 40.1, high: 40.3, place: 'below' } },
+      count: { below: 1, inside: 0, above: 0 },
+    }, { ...EXAMPLE_STORED, today: '2026-12-27' });
+    const page = card(view);
+    const summary = 'Close on 24 Dec, US$40.00, is below the one range.';
+    expect(words(page)).toContain(summary);
+    expect(words(page)).toContain('Worked out 27 Dec 2026');
+    expect(words(page.querySelector('[data-today-words]')!)).toBe('24 Dec US$40.00');
+    expect(screen.getByRole('img').getAttribute('aria-label')).toContain('on sales, US$40.10 to US$40.30');
+    const ticks = [...page.querySelectorAll('[data-foot-price]')].map(words);
+    expect(new Set(ticks).size).toBeGreaterThanOrEqual(2);
+    cleanup();
+    const detail = workings(view);
+    expect(words(detail)).toContain(summary);
+    expect(words(detail.querySelector('[data-range-key]')!)).toContain('24 Dec, US$40.00');
+    expect(words(detail.querySelector('[data-band-figure]')!)).toBe('US$40.10 to US$40.30');
+    expect(screen.getByRole('img', { name: 'Sales, below US$40.10 to US$40.30. Close on 24 Dec US$40.00.' })).toBeTruthy();
   });
 
   it('draws a group with no range as one row, and says the figures are not kept, not that the company lacks them', () => {
@@ -231,12 +261,26 @@ describe('how it was worked out', () => {
     expect(table().slice(0, 2)).toEqual([['', 'Sales', 'Profit', 'Free cash'], ['Example Co', '2.9', '20.3', '18.8']]);
     expect(table()[5]).toEqual(['Company D', '3.7', '27.1', '-']);
     const said = words(screen.getByRole('region', { name: 'The similar companies' }));
-    expect(said).toContain("Today's price for each dollar of sales, of profit and of free cash.");
+    expect(said).toContain('Price for each dollar of sales, of profit and of free cash.');
     expect(said).toContain('Ranges use 8 on sales, 7 on profit, 6 on free cash. A dash means there was none to compare.');
     cleanup();
     workings(EXAMPLE_VIEW);
     expect(table()[0]).toEqual(['', 'Sales', 'Profit']);
     expect(words(screen.getByRole('region', { name: 'The similar companies' }))).toContain('Ranges use 8 on sales, 7 on profit.');
+  });
+
+  it('counts only ranges the subject can show, even when the peers have all three medians', () => {
+    const { value } = shown(EXAMPLE_STORED);
+    const view = changed({
+      ...value,
+      similar: { ...value.similar, freeCash: none('not_in_filing'), sales: none('not_believable') },
+      count: { below: 0, inside: 1, above: 0 },
+    }, { ...EXAMPLE_STORED, newest: { ...EXAMPLE_STORED.newest!, freeCash: null } });
+    workings(view);
+    const foot = words(screen.getByRole('region', { name: 'The similar companies' }));
+    expect(foot).toContain('Ranges use 7 on profit.');
+    expect(foot).not.toContain('6 on free cash');
+    expect(foot).not.toContain('8 on sales');
   });
 
   it('says No range once in a card that has none at all', () => {

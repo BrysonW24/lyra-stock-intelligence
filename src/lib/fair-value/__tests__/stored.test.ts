@@ -59,6 +59,30 @@ describe('from one year of accounts', () => {
     expect(viewOf(OWN, 'Example Co', stored, signals, new Date('2026-12-27T14:00:00Z')).today).toBe('2026-12-28');
   });
 
+  it('dates only the peers actually compared, excluding another share class and a stale price', () => {
+    const industries = NAMES.map((symbol, i) => industry(symbol, i === 3 ? 3 : i + 1));
+    const prices = signals.map((signal, i) => {
+      if (i === 3) return { ...signal, priceDay: '2026-12-22', priceFinal: false };
+      if (i === 4) return { ...signal, priceDay: '2026-12-01', priceFinal: false };
+      return signal;
+    });
+    const result = view({ industries }, prices);
+    expect(result.value.peers.found).toBe(3);
+    expect(result.peerPrices).toEqual({ from: '2026-12-24', to: '2026-12-24', closed: true });
+  });
+
+  it('keeps a sixth eligible price even when only five peers are named', () => {
+    const [extra] = SCANNED_NAMES[6]!;
+    const result = view({
+      kept: { own: all[OWN]!, all: { ...all, [extra]: reading(7, { revenue: 5000 }) } },
+      industries: [...stored.industries, industry(extra, 7)],
+      values: { ...stored.values, [extra]: counted(extra) },
+    }, [...signals, { symbol: extra, close: 40, priceDay: '2026-12-23', priceFinal: false }]);
+    expect(result.value.peers.found).toBe(6);
+    expect(result.value.peers.named.map((peer) => peer.symbol)).not.toContain(extra);
+    expect(result.peerPrices).toEqual({ from: '2026-12-23', to: '2026-12-24', closed: false });
+  });
+
   it('is never set beside a company a reader added, whatever is kept of it', () => {
     const added = ['ZZAA', 'ZZAB', 'ZZAC'];
     const more = view(

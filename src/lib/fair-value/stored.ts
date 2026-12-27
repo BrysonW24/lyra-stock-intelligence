@@ -18,7 +18,7 @@ import type { YearFigures } from '@/lib/sec/history';
 import { SCANNED_NAMES } from '@/lib/sec/names';
 import { keptYearly, type CompanyReading } from '@/lib/sec/read';
 import type { SignalRow } from '@/types/scanner';
-import { ASSUMPTIONS, fairValue, type CompanyInput, type FairValue } from './estimate';
+import { ASSUMPTIONS, fairValueWithPeers, type CompanyInput, type FairValue } from './estimate';
 
 const DAY_MS = 86_400_000;
 
@@ -107,14 +107,15 @@ export function viewOf(symbol: string, name: string, { kept, industries, values 
 
   const company = inputOf(symbol, name, kept.own);
   const others = SCANNED_NAMES.filter(([ticker]) => ticker !== symbol).map(([ticker, called]) => inputOf(ticker, called, kept.all[ticker] ?? null));
-  const value = fairValue(company, others, today);
-  const beside = value.peers.found === 0 ? [] : others.filter((other) => other.industry !== null && other.industry === company.industry && other.accounts?.years[0]?.dilutedShares && other.prices.dates.length > 0);
+  const { value, peers } = fairValueWithPeers(company, others, today);
+  // A peer was admitted only with a usable price from this same map.
+  const beside = peers.map((peer) => priced.get(peer.symbol)!);
   const unread = others.filter((other) => {
     if (!fresh.has(other.symbol)) return true;
     if (other.industry === null || other.industry !== company.industry || other.cik === company.cik) return false;
     return !kept.all[other.symbol] || !values[other.symbol];
   });
-  const days = beside.map((other) => other.prices.dates[0]!).sort();
+  const days = beside.map((signal) => priceDayOf(signal)!).sort();
   return {
     name,
     today,
@@ -126,7 +127,7 @@ export function viewOf(symbol: string, name: string, { kept, industries, values 
     peersUnread: unread.length,
     quarterShares: true,
     closed: priced.get(symbol)?.priceFinal === true,
-    peerPrices: days.length ? { from: days[0]!, to: days.at(-1)!, closed: beside.every((other) => priced.get(other.symbol)?.priceFinal === true) } : null,
+    peerPrices: days.length ? { from: days[0]!, to: days.at(-1)!, closed: beside.every((signal) => signal.priceFinal === true) } : null,
   };
 }
 

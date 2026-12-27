@@ -17,8 +17,23 @@ export const MEASURE: Record<Ratio, string> = { sales: 'Sales', profit: 'Profit'
 export type ShownView = FairValueView & { value: FairValue & Shown };
 export const isShown = (view: FairValueView): view is ShownView => view.value.state === 'shown';
 
-/** US dollars a share: whole dollars, or cents for a share under US$20, where a dollar is too far to round. Every figure on a page takes one or the other. */
-export const sharePrice = (value: number, today: number): string => (today < 20 ? moneyNamed(value, 'USD') : wholeMoneyNamed(value, 'USD'));
+/** Whole US dollars unless a share is under US$20 or rounding would hide a comparison. */
+export const sharePrice = (value: number, today: number, cents = false): string => (today < 20 || cents ? moneyNamed(value, 'USD') : wholeMoneyNamed(value, 'USD'));
+
+/** The same date and precision on the card, the chart, the workings and their spoken labels. */
+export function priceLabels({ value, today, closed }: ShownView) {
+  const price = value.price!;
+  const date = value.priceDate;
+  const day = date === today ? 'Today' : date ? noYear(date) : 'Price';
+  const subject = date === today ? "Today's price" : date ? `${closed ? 'Close' : 'Price'} on ${day}` : 'Price';
+  const roundedTogether = (a: number, b: number) => a !== b && Math.round(a) === Math.round(b);
+  const cents = [...Object.values(value.ownPast), ...Object.values(value.similar), value.cashFlow].some(
+    (line) => line.state === 'range' && (roundedTogether(line.low, line.high) || roundedTogether(price, line.low) || roundedTogether(price, line.high)),
+  );
+  const format = (amount: number) => sharePrice(amount, price, cents);
+  const range = (line: Line) => line.state === 'range' ? `${format(line.low)} to ${format(line.high)}` : 'No range';
+  return { day, subject, format, range, quote: format(price) };
+}
 
 export interface RangeRow {
   /** "Sales". Empty for the one range of its cash flow. */
@@ -48,14 +63,14 @@ export function groupsOf({ value }: ShownView): Record<RangeGroup['key'], RangeG
 export const hasRange = (group: RangeGroup): boolean => group.rows.some((row) => row.line.state === 'range');
 
 /** "Today's price, US$148, is below 3 ranges and inside 3." */
-export function countWords(count: Record<Place, number>, price: string): string {
+export function countWords(count: Record<Place, number>, price: string, subject = "Today's price"): string {
   const said = (['below', 'inside', 'above'] as const).filter((place) => count[place] > 0);
   const total = count.below + count.inside + count.above;
   const [first] = said;
-  if (!first) return `Today's price, ${price}, has no range beside it.`;
-  if (said.length === 1) return `Today's price, ${price}, is ${first} ${total === 1 ? 'the one range' : total === 2 ? 'both ranges' : `all ${total} ranges`}.`;
+  if (!first) return `${subject}, ${price}, has no range beside it.`;
+  if (said.length === 1) return `${subject}, ${price}, is ${first} ${total === 1 ? 'the one range' : total === 2 ? 'both ranges' : `all ${total} ranges`}.`;
   const parts = said.map((place) => (place === first ? `${place} ${count[place]} ${count[place] === 1 ? 'range' : 'ranges'}` : `${place} ${count[place]}`));
-  return `Today's price, ${price}, is ${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}.`;
+  return `${subject}, ${price}, is ${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}.`;
 }
 
 /** Why a range is missing: what it is about, and the reason. `whole` is a reason for a whole group. */
@@ -158,18 +173,16 @@ export function workedOutWords({ today, value, closed }: FairValueView): string 
   return `Worked out ${writtenDay(today)} from the annual report filed ${writtenDay(value.filed ?? '')} and the ${closed ? 'close' : 'price'} of ${noYear(value.priceDate ?? '')}.`;
 }
 
-export const rangeWords = (line: Line, today: number): string => (line.state === 'range' ? `${sharePrice(line.low, today)} to ${sharePrice(line.high, today)}` : 'No range');
-
 /** What a screen reader hears of the picture: every range, or that there is none. */
 export function pictureLabel(view: ShownView): string {
-  const price = view.value.price!;
+  const { subject, quote, range } = priceLabels(view);
   const groups = Object.values(groupsOf(view));
   const said = groups.flatMap((group) =>
     hasRange(group)
-      ? group.rows.map((row) => `${group.title}${row.name ? ` on ${row.name.toLowerCase()}` : ''}, ${row.line.state === 'range' ? rangeWords(row.line, price) : 'no range'}`)
+      ? group.rows.map((row) => `${group.title}${row.name ? ` on ${row.name.toLowerCase()}` : ''}, ${row.line.state === 'range' ? range(row.line) : 'no range'}`)
       : [`${group.title}, no range`],
   );
-  return `Today's price ${sharePrice(price, price)} against: ${said.join('; ')}.`;
+  return `${subject} ${quote} against: ${said.join('; ')}.`;
 }
 
 /** "100m": a number of shares, to the million. */
@@ -193,9 +206,11 @@ export const comparedOn = ({ value }: FairValueView): readonly Ratio[] => RATIOS
 
 /** Under the similar companies: who is named, how many the ranges use, and the days of the prices. */
 export function companiesFoot(view: FairValueView): string[] {
-  const { peers, state } = view.value;
+  const { value } = view;
+  const { peers } = value;
   const named = peers.named.length;
   const used = RATIOS.flatMap((ratio) => {
+    if (value.state !== 'shown' || value.similar[ratio].state !== 'range') return [];
     const middle = peers.middle[ratio];
     return middle ? [`${middle.peers} on ${MEASURE[ratio].toLowerCase()}`] : [];
   });
@@ -203,7 +218,7 @@ export function companiesFoot(view: FairValueView): string[] {
   const days = view.peerPrices;
   return [
     peers.found > named ? `The ${SMALL[named] ?? named} nearest in size.` : `All ${SMALL[named] ?? named} Lyra can compare.`,
-    ...(state === 'shown' && used.length ? [`Ranges use ${used.join(', ')}.`] : []),
+    ...(used.length ? [`Ranges use ${used.join(', ')}.`] : []),
     ...([peers.own, ...peers.named].some((peer) => peer && compared.some((ratio) => peer.priceTo[ratio] === null)) ? ['A dash means there was none to compare.'] : []),
     ...(days ? [`${days.closed ? 'Closes' : 'Prices'}, ${days.from === days.to ? writtenDay(days.to) : `${noYear(days.from)} to ${writtenDay(days.to)}`}.`] : []),
   ];

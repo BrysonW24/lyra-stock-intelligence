@@ -9,7 +9,7 @@ import { noYear, writtenDay } from '@/lib/local-day';
 import { CompanyCard } from './CompanyCard';
 import { scaleOf } from './FairValueRanges';
 import {
-  ADVICE, CASES, companiesFoot, comparedOn, countWords, groupsOf, growthWords, hasRange, isShown, MEASURE, missingFrom, noEstimateWords, NOT_ENOUGH, rangeWords, sharePrice, sharesWords, SHRINKING, TITLE,
+  ADVICE, CASES, companiesFoot, comparedOn, countWords, groupsOf, growthWords, hasRange, isShown, MEASURE, missingFrom, noEstimateWords, NOT_ENOUGH, priceLabels, sharesWords, SHRINKING, TITLE,
   type RangeGroup, type ShownView,
 } from './fair-value-words';
 import { moneyWords } from './money-words';
@@ -25,9 +25,10 @@ const MEANS: Record<RangeGroup['key'], string> = {
   flow: 'What its future cash could be worth today, in a poor case and a good case.',
 };
 
-/** One group of ranges: each on its own line with today's price marked, all cards on one scale. */
+/** One group of ranges: each on its own line with the latest price marked, all cards on one scale. */
 function GroupCard({ view, group, at }: { view: ShownView; group: RangeGroup; at: (value: number) => number }) {
   const price = view.value.price!;
+  const { range, subject, quote } = priceLabels(view);
   const missing = missingFrom(view, group.key);
   return (
     <CompanyCard title={group.title}>
@@ -38,7 +39,8 @@ function GroupCard({ view, group, at }: { view: ShownView; group: RangeGroup; at
         {(hasRange(group) ? group.rows : []).map(({ name, line }) => {
           if (line.state === 'none') return <p key={name} data-no-range className={`flex justify-between gap-[8px] ${SAYS}`}><span>{name}</span> <span>No range</span></p>;
           const place = name ? `${name}, ${line.place}` : `${line.place[0]!.toUpperCase()}${line.place.slice(1)}`;
-          return <BandBar key={name} from={at(line.low)} to={at(line.high)} marks={[at(price)]} head={{ name: place, figure: rangeWords(line, price) }} label={`${place} ${rangeWords(line, price)}, with today's price ${sharePrice(price, price)}`} />;
+          const figure = range(line);
+          return <BandBar key={name} from={at(line.low)} to={at(line.high)} marks={[at(price)]} head={{ name: place, figure }} label={`${place} ${figure}. ${subject} ${quote}.`} />;
         })}
       </div>
       {missing.length ? <p className={SMALL}><Sentences plain headline={missing[0]} lines={missing.slice(1)} /></p> : null}
@@ -96,11 +98,12 @@ function FiguresCard({ view }: { view: ShownView }) {
 
 /** The close at the end of each year its own past was read from, newest first. */
 function PricesCard({ view }: { view: ShownView }) {
-  const { price, periodEnd, pastRatios } = view.value;
+  const { periodEnd, pastRatios } = view.value;
+  const { format } = priceLabels(view);
   return (
     <CompanyCard title="The prices used">
       <p className={SAYS}>{`Yahoo Finance, last close of each year to ${noYear(periodEnd ?? '')}.`}</p>
-      <ul>{[...pastRatios].reverse().map((year) => <PlainRow key={year.periodEnd} tall lead={mark(Calendar)} name={year.periodEnd.slice(0, 4)} value={year.close === null ? 'Not known' : sharePrice(year.close, price!)} />)}</ul>
+      <ul>{[...pastRatios].reverse().map((year) => <PlainRow key={year.periodEnd} tall lead={mark(Calendar)} name={year.periodEnd.slice(0, 4)} value={year.close === null ? 'Not known' : format(year.close)} />)}</ul>
     </CompanyCard>
   );
 }
@@ -126,7 +129,7 @@ function CompaniesCard({ view }: { view: FairValueView }) {
   );
   return (
     <CompanyCard title="The similar companies">
-      <p className={SAYS}>{`Today's price ${what}.`}</p>
+      <p className={SAYS}>{`Price ${what}.`}</p>
       <table className={`w-full border-collapse text-ink ${three ? 'text-sub' : 'text-body'}`}>
         <caption className="sr-only">{`Price ${what}`}</caption>
         <thead>
@@ -179,7 +182,8 @@ export function FairValueWorkings({ view }: { view: FairValueView }) {
   }
   const price = view.value.price!;
   const { past, similar, flow } = groupsOf(view);
-  const { at } = scaleOf([past, similar, flow].flatMap((group) => group.rows.map((row) => row.line)), price);
+  const { day, subject, quote, format } = priceLabels(view);
+  const { at } = scaleOf([past, similar, flow].flatMap((group) => group.rows.map((row) => row.line)), price, format);
   const assumed = view.value.cashFlowInputs !== null;
   const years = view.value.pastRatios.length > 1;
   const check = "Check the company's health and why the price moved.";
@@ -188,8 +192,8 @@ export function FairValueWorkings({ view }: { view: FairValueView }) {
       <Pair
         left={
           <>
-            <p className="text-body font-semibold text-ink">{countWords(view.value.count, sharePrice(price, price))}</p>
-            <RangeKey fill={{ name: 'The range', tone: 'own' }} mark={`Today, ${sharePrice(price, price)}`} />
+            <p className="text-body font-semibold text-ink">{countWords(view.value.count, quote, subject)}</p>
+            <RangeKey fill={{ name: 'The range', tone: 'own' }} mark={`${day}, ${quote}`} />
             <GroupCard view={view} group={past} at={at} />
           </>
         }
