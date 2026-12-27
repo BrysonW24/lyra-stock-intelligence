@@ -8,7 +8,7 @@ export const OTHER_PAGE = '/other';
 const PAGES = [
   '/',
   '/account', '/account/advanced', '/account/ai', '/account/appearance', '/account/changes', '/account/data', '/account/data/handling',
-  '/account/how-it-works', '/account/knows', '/account/knows/where', '/account/messages', '/account/notifications', '/account/profile', '/account/schedule',
+  '/account/how-it-works', '/account/knows', '/account/knows/where', '/account/messages', '/account/notifications', '/account/profile', '/account/read', '/account/schedule',
   '/ai-ops', '/ai-ops/pilot-gates', '/ask', '/auth/forgot-pin', '/auth/login', '/auth/new-pin', '/auth/signup', '/awards', '/briefing', '/calculators', '/calendar', '/charts',
   '/commodities', '/commodities/[slug]', '/comparison', '/data', '/disclaimer', '/economy', '/economy/chart-pack', '/economy/how-to-read', '/economy/[figure]',
   '/education', '/education/glossary', '/education/lesson/[track]/[n]', '/education/path', '/education/practice', '/education/progress', '/education/topics',

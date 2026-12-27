@@ -59,6 +59,15 @@ export default function PrivacyPage() {
           <br />
           Turn it off with the button under any read, or under Settings &gt; Notifications.
         </p>
+        <p>
+          What you ask a read to be built around, if you choose it under Account &gt; Your read: the themes you pick, any words you type, how much you want and when.
+          <br />
+          It is kept in your account until you change it or delete your account, and it is in your data export.
+          <br />
+          No message is built from it yet, and Lyra does not send it to an AI model.
+          <br />
+          Other users cannot see it; the people who run Lyra can, to run the service.
+        </p>
         <p>Usage analytics (via Vercel Web Analytics and Speed Insights): the kind of page that was opened, such as a stock&apos;s page but not which stock, how long you stayed on it and how fast it loaded, and each time Ask or Explore is opened from the menu. Counts never carry a share&apos;s name, a page&apos;s full address, or what a button or row says. Vercel also gets the address of the site you came from and what every web request carries, such as your browser type and network address. Vercel also runs Lyra&apos;s website, so it receives the address of each page you ask for, which can name a share. No cookies, no account details and no profile of you are attached. This runs with or without an account.</p>
         <p>
           Charts from TradingView.
