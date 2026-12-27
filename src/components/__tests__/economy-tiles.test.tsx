@@ -122,6 +122,17 @@ it('keeps the month of an average cash rate with no reading before it, and the c
   expect(opened).toMatch(/Source: RBA, .*Oct 2026\./);
 });
 
+it('keeps the ranges when one has too few readings to draw, so a reader can go back', () => {
+  const gap = JUNE_2026.map((i) => i.id === 'cashRate' ? { ...i, history: [{ period: '2016-10', value: 1.5 }, { period: '2018-10', value: 1.5 }, { period: '2026-10', value: 4.6 }], chartHistory: undefined } : i);
+  render(<EconomyReport read={readEconomy(gap)} today="2026-12-18" />);
+  fireEvent.click(tile('Average cash rate'));
+  const opened = () => document.querySelector<HTMLElement>('[role=dialog]')!;
+  expect(opened().textContent).toContain('Not enough readings for this range.');
+  fireEvent.click(within(opened()).getByRole('button', { name: '10 years' }));
+  expect(opened().textContent).not.toContain('Not enough readings for this range.');
+  expect(opened().querySelector('[role=img]')?.getAttribute('aria-label')).toContain('October 2016');
+});
+
 it('shows missing figures without substituting zero, says when they were tried, and retires expired edition metadata', () => {
   const read = readEconomy(JUNE_2026.map((i) => i.id === 'cashRate' ? indicator('cashRate', { provenance: 'unavailable' }) : i));
   render(<EconomyReport read={read} today="2027-02-11" />);

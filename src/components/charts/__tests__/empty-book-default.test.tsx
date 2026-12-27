@@ -60,6 +60,8 @@ describe('Charts first tab', () => {
       const words = (signals: ReturnType<typeof scored>[]) => {
         const { unmount } = render(<ChartsView data={{ ...demoDashboardData, mode: 'supabase', watchlist: [], portfolio: [held(first, 'NVDA', '2026-12-23'), held(second, 'BHP.AX', '2026-12-24')], signals }} />);
         const text = document.body.textContent!.replace(/\u00a0/g, ' ');
+        // The scores' day is a line of its own, never part of the prices' line.
+        expect(document.querySelector('[data-score-day]')?.textContent ?? '').toBe(text.match(/Scores: [^.]*\./)?.[0] ?? '');
         unmount();
         return text;
       };

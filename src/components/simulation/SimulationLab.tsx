@@ -291,7 +291,8 @@ export function SimulationLab({ portfolio, signals, soloMode = false, baseCurren
   const heldHere = activePortfolio.find((h) => h.symbol === symbol);
   const dayOf = (stamp: PriceStamp) => {
     const close = sharedCloseDay([stamp]);
-    return close ? `, ${close} close` : ` ${priceDaysWords([stamp])}`;
+    // "dated", as the words before it can already say "from" a source.
+    return close ? `, ${close} close` : ` ${priceDaysWords([stamp])?.replace(/^from /, 'dated ')}`;
   };
   // Whose price was filled in and its day: the scan's, else the reader's own holding's, else what they paid. A sample is nobody's.
   const filled = !(entryPrice > 0) || signals.some((signal) => signal.sample) ? ''

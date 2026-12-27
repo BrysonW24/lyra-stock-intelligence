@@ -1,0 +1,9 @@
+{
+  "title": "Clearer lines under prices and scores",
+  "highlights": [
+    "Charts says which close its scores count to on a line of their own, apart from the prices.",
+    "One holding's fall names both sources when the price at the top and its past prices are not from the same one.",
+    "Setup's last screen names the source and day of every price it shows, also for shares that cannot be counted after a split."
+  ],
+  "bump": "patch"
+}

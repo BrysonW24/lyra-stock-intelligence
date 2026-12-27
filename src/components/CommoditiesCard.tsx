@@ -70,7 +70,7 @@ export function CommoditiesFailed() {
     <section className="space-y-[12px]">
       <Notice kind="trouble" headline="This page did not load." lines={['Nothing is shown rather than something out of date.']} />
       <TryAgain />
-      <SourceLine words="Prices come from Lyra's own record of each close" />
+      <SourceLine words="Prices: Yahoo Finance, recorded by Lyra" />
     </section>
   );
 }
