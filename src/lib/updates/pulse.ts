@@ -34,6 +34,7 @@ export const barGroup = (name: string): string => BAR_GROUP[name] ?? shortGroup(
  */
 export function pulseLines(view: Pick<SessionView, 'up' | 'down' | 'flat' | 'groups'>): string[] {
   if (view.up + view.down + view.flat === 0) return [];
+  if (view.up + view.down === 0) return ['All measured moves were flat.'];
   if (view.up === view.down) return ['As many rose as fell.'];
   const rose = view.up > view.down;
   const lead = rose ? view.groups[0] : view.groups[view.groups.length - 1];
