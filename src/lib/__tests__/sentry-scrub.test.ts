@@ -69,6 +69,19 @@ describe('scrubSentryEvent', () => {
     ]) expect(cutWords(words)).toBe(cut);
   });
 
+  it('reads a very long run of closing marks once, and takes the same marks off the end', () => {
+    const marks = ')'.repeat(31_000);
+    const started = performance.now();
+    for (let time = 0; time < 5; time += 1) {
+      expect(cutWords(`https://a.b/tickers/QZXW${marks}a`)).toBe('https://a.b/tickers/[symbol]');
+      expect(cutWords(`/tickers/[symbol]${marks}a`)).toBe('/tickers/[symbol]');
+    }
+    expect(cutWords(`/holdings${marks}`)).toBe('/holdings');
+    expect(performance.now() - started).toBeLessThan(1_000);
+    for (const ending of ['', ')', '],', ').', '...', '!}', ';:']) expect(cutWords(`/holdings${ending}`)).toBe('/holdings');
+    for (const inside of [')a', '.a', '(']) expect(cutWords(`/holdings${inside}`)).toBe('/other');
+  });
+
   it('drops a part, a tag or a context nobody listed', () => {
     const event = scrubSentryEvent({
       event_id: 'e1', level: 'error', tags: { runtime: 'node', holding: 'QZXW' }, fingerprint: ['QZXW'], user: { ip_address: '203.0.113.7' }, a_later_part: 'QZXW',

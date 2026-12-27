@@ -51,6 +51,16 @@ describe('which questions are looked up', () => {
     (question) => expect(plan(question)).toBeNull(),
   );
 
+  it('reads a very long gap once, and how a question about a meaning ends changes nothing', () => {
+    const gap = ' '.repeat(31_000);
+    const started = performance.now();
+    for (let time = 0; time < 10; time += 1) expect(plan(`What is a contract${gap}x`)?.topics).toEqual(['contracts']);
+    expect(plan(`What is a contract${gap}?${gap}`)).toBeNull();
+    expect(performance.now() - started).toBeLessThan(1_000);
+    for (const ending of ['', '?', ' ?', '? ', ' ? \n']) expect(plan(`What is a contract${ending}`)).toBeNull();
+    for (const more of ['??', '.', '? Any new?']) expect(plan(`What is a contract${more}`)?.topics).toEqual(['contracts']);
+  });
+
   it('takes "it" and "this penny stock" from the open page or the question before', () => {
     expect(plan('What news moved this penny stock?', '/tickers/RDW')).toMatchObject({ named: ['RDW'], penny: true });
     expect(plan('What could go wrong with it?', null, 'How is Redwire read?')).toMatchObject({ named: ['RDW'] });
