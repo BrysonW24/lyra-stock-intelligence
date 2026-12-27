@@ -4,6 +4,8 @@ import type { MarketContextSnapshot } from '@/lib/market-context';
 import { formatPercent, formatSessionDay, formatSignedNumber, formatSignedPercent, statusLabel } from '@/lib/format';
 import { byScoreDesc, changeText, isKnown } from '@/lib/score-words';
 import { currencyLabel } from '@/lib/money-named';
+import { heldPriceWords, heldSession, scoreDayWords, type PricedRow } from '@/lib/mark-price';
+import { priceSources } from '@/lib/price-as-of';
 
 /**
  * Daily Brief - a plain-English synthesis of today's scan.
@@ -32,6 +34,22 @@ export interface DailyBrief {
   regimeLabel: string;
   regimeTone: BriefTone;
   lines: BriefLine[];
+  /** Whose figures the headline's are, and their closes, to print under it. Empty over the demo's made-up ones. */
+  sources?: string[];
+}
+
+/** "Scores: Lyra, US Wednesday's close", or that their close was not recorded. Null when nothing here has a score. */
+export function scoreSource(signals: DashboardData['signals']): string | null {
+  const scored = signals.filter((signal) => !signal.sample && isKnown(signal.score));
+  return scored.length === 0 ? null : scoreDayWords(scored) ?? 'Scores: Lyra, not every close was recorded';
+}
+
+/** Where one watched name's distance is measured from: its price's own close and source, or that the day is not known. */
+function pricedAt(row: PricedRow): string {
+  const session = heldSession(row);
+  const day = session ? formatSessionDay(session.day) : '';
+  const when = !session || !day ? 'on a price whose day is not known' : `on the ${day} price${session.open ? ' so far' : ''}`;
+  return `${when}, from ${priceSources([row])}`;
 }
 
 const COUNT_WORDS = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'];
@@ -106,6 +124,8 @@ export function buildDailyBrief(data: DashboardData, market: MarketContextSnapsh
     ? ` · your ${book.note ? (currencyLabel(book.currency) ? `priced ${book.currency} holdings are` : 'priced holdings are') : book.gainNote ? 'holdings with a cost saved are' : 'book is'} ${formatSignedPercent(book.pnlPct)} unrealised`
     : '';
   const headline = `${setupClause}${bookClause}.`;
+  const demo = data.mode === 'demo';
+  const sources = demo ? [] : [scoreSource(signals), bookClause ? heldPriceWords(book.holdings) : null].filter((words): words is string => words !== null);
 
   // Market backdrop
   const marketRead = market.source !== 'unavailable';
@@ -154,9 +174,11 @@ export function buildDailyBrief(data: DashboardData, market: MarketContextSnapsh
     const mover = moved.sort((a, b) => Math.abs(b.scoreDelta) - Math.abs(a.scoreDelta))[0];
     if (mover) {
       const rising = mover.scoreDelta > 0;
+      const scoredOn = formatSessionDay(signals.find((signal) => signal.symbol === mover.symbol)?.scoredDay);
+      const when = demo ? '' : scoredOn ? `, on the ${scoredOn} close` : ', on a close whose day is not known';
       lines.push({
         label: 'Your book',
-        text: `${mover.symbol} ${rising ? 'is strengthening' : 'is cooling'} (${formatSignedNumber(mover.scoreDelta, 0)}) - ${statusLabel(mover.signalStatus).toLowerCase()}.`,
+        text: `${mover.symbol} ${rising ? 'is strengthening' : 'is cooling'} (${formatSignedNumber(mover.scoreDelta, 0)}) - ${statusLabel(mover.signalStatus).toLowerCase()}${when}.`,
         tone: rising ? 'pos' : 'neg',
         symbol: mover.symbol,
       });
@@ -191,7 +213,7 @@ export function buildDailyBrief(data: DashboardData, market: MarketContextSnapsh
     if (nearest) {
       lines.push({
         label: 'Watchlist',
-        text: `${nearest.symbol} is closest to the level you set - ~${formatPercent(Math.abs(nearest.distanceToTarget))} away.`,
+        text: `${nearest.symbol} is closest to the level you set - ~${formatPercent(Math.abs(nearest.distanceToTarget))} away${demo ? '' : ` ${pricedAt(nearest)}`}.`,
         tone: 'neutral',
         symbol: nearest.symbol,
       });
@@ -205,5 +227,5 @@ export function buildDailyBrief(data: DashboardData, market: MarketContextSnapsh
     tone: 'neutral',
   });
 
-  return { headline, regimeLabel, regimeTone, lines };
+  return { headline, regimeLabel, regimeTone, lines, sources };
 }

@@ -20,7 +20,7 @@
  * nothing that is not already on the caller's own screen.
  */
 import type { DashboardData, SignalRow } from '@/types/scanner';
-import type { DailyBrief } from '@/lib/daily-brief';
+import { scoreSource, type DailyBrief } from '@/lib/daily-brief';
 import { askedNames } from '@/lib/ai/asked-names';
 import { extractSymbols } from '@/lib/ai/question-signals';
 import { formatSignedPercent, formatVolumeRatio } from '@/lib/format';
@@ -145,9 +145,12 @@ export function figuresOnlyAnswer(
   if (wanted.length === 0 && missing.length === 0) {
     if (brief && brief.lines.length > 0) {
       lines.push(brief.headline);
+      if (brief.sources?.length) lines.push(`${brief.sources.join('. ')}.`);
       for (const line of brief.lines.slice(0, MAX_BRIEF_LINES)) lines.push(`- ${line.label}: ${line.text}`);
     } else if (live.length > 0) {
       lines.push(countsLine(live));
+      const from = data.mode === 'demo' ? null : scoreSource(live);
+      if (from) lines.push(`${from}.`);
     } else {
       lines.push('- No live figures are available right now.');
     }
