@@ -30,8 +30,8 @@ function sectionTile(section: PackSection, lead: EconomyIndicator | undefined, r
   const counted = `${drawnIn(section)} of ${section.charts.length}`;
   const tile = { name: shortTitle(section), href: sectionHref(section), prefetch: false };
   const first = `${figureName(drawnFigures(section)[0]!.id)} · ${counted}`;
-  // Named by its own words until its figure is here.
-  if (reading && !readable(lead)) return { ...tile, reading, note: first };
+  // Named by its own words until its figure is here. The blank line keeps the room of the period, so the tile does not grow.
+  if (reading && !readable(lead)) return { ...tile, reading, note: [first, '\u00a0'] };
   if (!lead) return { ...tile, figure: 'Not read', note: first };
   const { name, figure, values, plain, note = [], said } = tileOf(lead, today, false);
   return { ...tile, figure, values, plain, note: [`${name} · ${counted}`, ...(typeof note === 'string' ? [note] : note)], said: `${section.title}: ${said}, ${counted} charts drawn by Lyra` };

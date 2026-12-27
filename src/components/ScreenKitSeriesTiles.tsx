@@ -73,7 +73,7 @@ export function SeriesTiles({ tiles, label }: { tiles: SeriesTile[]; label: stri
               </span>
               {reading ? (
                 <>
-                  <span aria-hidden data-skeleton className={`block h-[20px] w-1/2 ${SKELETON}`} />
+                  <span aria-hidden data-skeleton className={`block h-[24px] w-1/2 ${SKELETON}`} />
                   <span aria-hidden data-skeleton className={`block h-[36px] w-full ${SKELETON}`} />
                 </>
               ) : null}

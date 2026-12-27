@@ -160,7 +160,8 @@ describe('SeriesTiles', () => {
     const shapes = [...tile.querySelectorAll('[data-skeleton]')];
     expect(shapes).toHaveLength(2);
     for (const shape of shapes) expect(shape.getAttribute('aria-hidden')).toBe('true');
-    // The second is the height of the line that comes, so the tile does not grow.
+    // Each is the height of what comes, the figure's line and then its picture, so the tile does not grow.
+    expect(shapes[0]!.className).toContain('h-[24px]');
     expect(shapes[1]!.className).toContain('h-[36px]');
     expect(container.querySelector('[data-line], [data-tile-figure]')).toBeNull();
     expect(screen.getByRole('list', { name: 'Sections' }).getAttribute('aria-busy')).toBe('true');
