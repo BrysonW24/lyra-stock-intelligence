@@ -14,6 +14,7 @@ describe('Charts while it loads', () => {
     render(<ChartsLoading />);
     expect(screen.getByRole('heading', { name: 'Charts' })).toBeTruthy();
     expect(screen.getByText('Any series Lyra holds, drawn')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Back' }).getAttribute('href')).toBe('/');
     expect(screen.getByText('Loading the page').getAttribute('role')).toBe('status');
     expect(screen.getByRole('main').getAttribute('aria-busy')).toBe('true');
   });
