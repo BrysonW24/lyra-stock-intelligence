@@ -138,7 +138,7 @@ function LimitSheet({ limit, account, onSave, onClose }: { limit: LimitRead; acc
           inputMode="numeric"
           input={{ name: 'limit', autoComplete: 'off', maxLength: 2, enterKeyHint: 'done' }}
           suffix={<span aria-hidden className="pr-[8px] text-body text-ink-3">%</span>}
-          hint={<Sentences plain headline={account ? 'Only you see it.' : 'Kept on this device.'} lines={['It is a line on your chart and nothing else.']} />}
+          hint={<Sentences plain headline={account ? 'Only you see it.' : 'Kept on this device.'} lines={[account ? 'Lyra marks it wherever it shows you a fall.' : 'It is a line on your chart and nothing else.']} />}
           error={error ? <Sentences plain headline={error[0]} lines={error.slice(1)} /> : undefined}
         />
         <Action wide type="submit" disabled={busy}>Save</Action>

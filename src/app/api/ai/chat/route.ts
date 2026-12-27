@@ -28,13 +28,15 @@ import { alertReply, alertRequest } from '@/lib/ai/alert-request';
 import { LEVEL_HELD } from '@/lib/alert-status';
 import { getLevelHold } from '@/lib/home-account';
 import { adviceRefusal, asksForAdvice } from '@/lib/ai/advice-question';
-import { buyReply, newIdeaReply, nothingNewReply, notScannedReply } from '@/lib/ai/idea-answer';
+import { buyReply, newIdeaReply, nothingNewReply, notScannedReply, withGoal, type IdeaReply } from '@/lib/ai/idea-answer';
 import { lessonFor } from '@/lib/learn-nudges';
 import { whyNotTry } from '@/lib/trading/can-try';
 import { readAskIdeas } from '@/lib/ai/idea-live';
 import { asksForIdeas, buyAsk, buyName, notScannedName } from '@/lib/ai/idea-question';
 import { buildDailyBrief } from '@/lib/daily-brief';
 import { getDashboardData } from '@/lib/data';
+import { readGoalFor } from '@/lib/goal-size-read';
+import type { DashboardData } from '@/types/scanner';
 import { buildScoreHistory, type ScoreDay } from '@/lib/live-signals';
 import { getMarketContextLive } from '@/lib/market-context-live';
 import { researchFor, researchText } from '@/lib/ai/company-research';
@@ -272,6 +274,11 @@ function lessonSteps({ rows, data, mine, asked, answer, asks }: {
   };
 }
 
+/** An answer about one name, against the signed-in reader's own goal and limits. A read that throws leaves the answer as it was, and says so. */
+async function forTheReader(reply: IdeaReply, data: DashboardData, authenticated: boolean): Promise<IdeaReply> {
+  return authenticated ? withGoal(reply, await readGoalFor(reply.idea.symbol, data).catch(() => 'unread' as const)) : reply;
+}
+
 /** How long an answer waits for a company's accounts. The answer's own read has just been kept, so they are usually to hand. */
 const ACCOUNTS_WAIT_MS = 1_200;
 
@@ -409,7 +416,7 @@ export async function POST(request: NextRequest) {
       const symbol = data ? buyName(data.signals, turns, screen) : null;
       const reply = data && symbol ? await buyReply(buying, symbol, data) : null;
       if (data && reply) {
-        return NextResponse.json({ ok: true, ...reply, logStep: { symbol: reply.idea.symbol, ...(await cardName(reply.idea.symbol, data)) } });
+        return NextResponse.json({ ok: true, ...(await forTheReader(reply, data, authenticated)), logStep: { symbol: reply.idea.symbol, ...(await cardName(reply.idea.symbol, data)) } });
       }
       // A listed name the scan has no row for. Not said of a sample or a failed read, which are no scan at all.
       const listed = [...(data?.tickers ?? []), ...[...UNIVERSE_TICKERS, ...SEED_ASX_TICKERS].map((row) => ({ symbol: row.symbol, companyName: row.name }))];
@@ -428,8 +435,8 @@ export async function POST(request: NextRequest) {
       const now = new Date();
       const chosen = data?.mode === 'supabase' && !data.unavailable ? await readAskIdeas(authenticated, mine ?? [], now) : null;
       const reply = data ? (await newIdeaReply(data, mine, chosen, now)) ?? nothingNewReply(data, mine, chosen) : null;
-      if (reply) {
-        return NextResponse.json({ ok: true, ...reply });
+      if (data && reply) {
+        return NextResponse.json({ ok: true, ...('idea' in reply ? await forTheReader(reply, data, authenticated) : reply) });
       }
     }
 

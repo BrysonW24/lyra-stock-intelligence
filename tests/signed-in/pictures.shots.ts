@@ -9,6 +9,7 @@ import { AFTER_TAX_STATES } from './after-tax-states';
 import { AI_LOGO_STATES } from './ai-logo-states';
 import { ALERT_CHART_STATES } from './alert-chart-states';
 import { FALL_STATES, phoneFit } from './fall-states';
+import { GOAL_SIZE_STATES } from './goal-size-states';
 import { HOLDING_STATES } from './holding-states';
 import { INDEX_OR_STOCKS_STATES } from './index-or-stocks-states';
 import { IN_THE_NEWS_STATES } from './in-the-news-states';
@@ -339,6 +340,8 @@ const CARD_STATES: (Screen & { user: SampleUser; before?: (page: Page) => Promis
   { name: 'goal-pictures-long-run', path: '/goal/pictures?card=6', user: reader('goal-behind-reader@example.test') },
   { name: 'goal-pictures-one-share', path: '/goal/pictures?limit=one-share', user: reader('goal-behind-reader@example.test') },
   { name: 'goal-pictures-fall', path: '/goal/pictures?limit=fall', user: reader('goal-behind-reader@example.test') },
+  // What a share would mean for that goal, and both limits on one page.
+  ...GOAL_SIZE_STATES,
   { name: 'telegram-failed-send', path: '/telegram', user: reader('missed-reader@example.test') },
   // News that matters, on made-up stories: the feed, the reader's own names, and a story opened.
   ...NEWS_STATES,

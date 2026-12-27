@@ -8,6 +8,7 @@ import { loadLocalWatchlist, WATCHLIST_CHANGED_EVENT } from '@/lib/local-watchli
 import { DataLabel } from '@/components/phone/DataLabel';
 import { Action, EmptyState, Notice, PlainRow, TickerRow } from '@/components/ScreenKit';
 import { Spark, lineRangeWords, oneScale, percentFromStart } from '@/components/ScreenKitCharts';
+import { Sentences } from '@/components/Sentences';
 import { AskAbout } from '@/components/chat/AskAbout';
 import { askOnesToWatch } from '@/components/chat/card-questions';
 import { watchFacts } from '@/components/chat/card-facts';
@@ -48,8 +49,11 @@ export function dayMove(signal: SignalRow): { text: string; tone: 'up' | 'down' 
  *
  * `sourced` are each name's contract and insider purchase (`readHomeWatchReasons`, on the server), drawn before the
  * reasons from its prices as on the stock page. They are read before Home is drawn, so no row changes height later.
+ *
+ * `size` is the list against the reader's own limit (`watchSize`), for a reader with a goal and a limit of their own. The list
+ * leaves out what they hold, so it is the same for every row and is said once, under them.
  */
-export function SimpleSetups({ data, lines, sourced }: { data: DashboardData; lines?: WatchLines; sourced?: Record<string, readonly WatchReason[]> }) {
+export function SimpleSetups({ data, lines, sourced, size }: { data: DashboardData; lines?: WatchLines; sourced?: Record<string, readonly WatchReason[]>; size?: readonly string[] | null }) {
   const solo = data.mode === 'solo';
   const [local, setLocal] = useState<string[] | null>(null);
   useEffect(() => {
@@ -142,6 +146,7 @@ export function SimpleSetups({ data, lines, sourced }: { data: DashboardData; li
         })}
         <PlainRow tall chevron name="Open radar" second={`All ${scored.length} names Lyra is watching`} href="/radar" />
       </ul>
+      {size ? <p data-watch-size className="mt-[8px] text-sub text-ink-2"><Sentences plain headline={size[0]!} lines={size.slice(1)} /></p> : null}
       <AskAbout ask={askOnesToWatch(data, top.signal.symbol, watchFacts(top.signal.symbol, reasonsOf(top), top.signal.scoredDay, lines?.[top.signal.symbol]))} />
     </>
   ));

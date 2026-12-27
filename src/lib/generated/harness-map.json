@@ -821,6 +821,8 @@
         "src/lib/goal-colour-read.ts",
         "src/lib/goal-chart.ts",
         "src/lib/goal-now.ts",
+        "src/lib/goal-size.ts",
+        "src/lib/goal-size-read.ts",
         "src/lib/goal-saved.ts",
         "src/lib/goal-setup.ts",
         "src/lib/first-goal.ts",

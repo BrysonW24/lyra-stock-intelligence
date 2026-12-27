@@ -179,3 +179,12 @@ it('never lists a name for a contract alone: which names are ones to watch does 
   render(<SimpleSetups data={account([strong('WHY'), strong('NONE', { volumeRatio: 1 })])} sourced={{ NONE: [{ short: 'US Army contract', long: 'US Army contract' }] }} />);
   expect(names()).toHaveLength(1);
 });
+
+it("says once, under the names, how the reader's cash sits against their own limit", () => {
+  const size = ['Your A$5,000 cash in any one of these would be 5.5% of what you have.', 'That is inside your 15% limit.'];
+  const { container } = render(<SimpleSetups data={account([strong('AAA'), strong('BBB')])} size={size} />);
+  expect(container.querySelectorAll('[data-watch-size]')).toHaveLength(1);
+  expect(container.querySelector('[data-watch-size]')?.textContent).toContain('inside your 15% limit');
+  cleanup();
+  expect(render(<SimpleSetups data={account([strong('AAA')])} size={null} />).container.querySelector('[data-watch-size]')).toBeNull();
+});
