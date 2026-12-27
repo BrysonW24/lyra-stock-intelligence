@@ -57,7 +57,11 @@ describe('before a buy is approved', () => {
 
 describe('a holding, and what was sold', () => {
   const position = (over: Partial<AccountPosition>): AccountPosition => ({ symbol: 'MSFT', quantity: 100, avgEntryPrice: 40, currentPrice: 41, marketValue: 6150, unrealisedPnl: 100, unrealisedPnlPct: 1.7, currency: 'USD', ...over });
-  const show = (over: Partial<Account>) => render(<PaperAccountPanel account={account({ openPositions: 1, ...over })} closing={null} onClosePosition={() => {}} />);
+  /** The account, with its one position opened from its tile. */
+  const show = (over: Partial<Account>) => {
+    render(<PaperAccountPanel account={account({ openPositions: 1, ...over })} closing={null} onClosePosition={() => {}} />);
+    if (over.positions) fireEvent.click(screen.getByRole('button', { name: /^MSFT/ }));
+  };
   const askToClose = () => fireEvent.click(screen.getByText('Close practice trade in MSFT'));
 
   it('bought before the cost was counted: says so, and that the sale adds none', () => {

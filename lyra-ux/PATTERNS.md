@@ -370,6 +370,7 @@ violet, Practice amber, Learn teal. A tile's colour is its group, never a status
   tall as +2%. `HoldingTiles` does it itself and names the scale under the tiles. In rows, turn the closes into percent
   with `percentFromStart`, pass `oneScale(lines)` to each `Spark` as `range`, and print the ends once with
   `lineRangeWords`, in a row that is there before the lines are read. A line on its own keeps its own height. `MarketTiles` still draws each line to its own height.
+  Where a tile's figures come before its line, `reading` on a `HoldingTiles` tile keeps the line's room in grey.
   `ThemeMap`: one block a theme, its area by how many names Lyra scans in it, pale under 1% and
   solid from 1%. `tall` is 288px high, for blocks that open a page: at 120 the smallest cannot be
   pressed on a 320 phone. A tall map of up to six themes keeps every block wide enough for its name and
@@ -437,6 +438,12 @@ violet, Practice amber, Learn teal. A tile's colour is its group, never a status
   two or three figures side by side, each in its own card: a 12px label, the figure at 20px, at most
   one 12px line under it. Green and red only for a gain or a loss. Widths are equal while the figures
   fit; a figure never splits or shrinks, so past that the last tile takes a row of its own.
+- The practice account (27 Dec, practice-paper-bot-b-v3.html) draws its worth with `AgainstIndexChart`: the
+  money it started with is the dashed line, so the space over it is green and under it red. The line is
+  worked out from the saved trades and daily closes (`src/lib/trading/account-line.ts`) and ends on the worth
+  printed over it. One price, split or rate that was not read draws no line, and the card names the share.
+  The figures beside the line have 54px: `scaleMoney` prints the worth where that is short ("US$101k") and
+  the change where it is not ("+US$500").
 - Feedback (21 Dec, feedback.html): `FlowSteps` shows how something works as pictures. Each step is a
   44px round icon, a few words, and the reader's words in a bubble (`says`) or a `picture`. It runs down
   the card, or across it once the card itself is 35rem wide (525px), so a sheet on a laptop keeps it down.

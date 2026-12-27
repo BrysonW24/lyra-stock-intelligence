@@ -79,7 +79,7 @@ vai-lyra-stock-tracker/
 | Findings | `/api/findings/lifecycle` |
 | Notifications | `/api/notifications`, `/api/notifications/dispatch`, `/api/push/subscribe`, `/api/push/test`, `/api/push/unsubscribe` |
 | Webhooks | `/api/webhooks/telegram`, `/api/webhooks/whatsapp` |
-| Paper trading | `/api/trading/paper-account`, `/api/trading/paper-bot`, `/api/trading/paper-bot/command`, `/api/trading/benchmarks`, `/api/trading/notifications` |
+| Paper trading | `/api/trading/paper-account`, `/api/trading/paper-account/line`, `/api/trading/paper-bot`, `/api/trading/paper-bot/command`, `/api/trading/benchmarks`, `/api/trading/notifications` |
 | Research | `/api/small-caps/research` |
 | Operations | `/api/feedback`, `/api/health` |
 | Auth callbacks | `/auth/callback`, `/auth/signout` |
