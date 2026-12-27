@@ -105,6 +105,8 @@ const PUBLIC: Record<string, number> = {
   // Open on a company inside a theme: the same written research.
   'components/themes/ThemeDossier.tsx': 1,
   'components/calendar/CalendarEventDrawer.tsx': 1,
+  // Open on a stored row's company: the page reads the same newest rows for everyone, with no account.
+  'components/data/StoredRowView.tsx': 1,
   'components/education/EducationHub.tsx': 1,
   'components/models/lab/ResultsView.tsx': 1,
   'components/strategy/StrategyLab.tsx': 2,
