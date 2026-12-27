@@ -1,0 +1,10 @@
+{
+  "title": "Test a rule draws its rules as bands",
+  "highlights": [
+    "Test a rule opens on how many names match now, with a bar for each of the seven rule sets.",
+    "Each rule is a band on its scale, with a mark where every matching name sits.",
+    "A match leads with its price and the day's move.",
+    "If the last scan cannot be read, the page says so and the rule sets still open."
+  ],
+  "bump": "minor"
+}

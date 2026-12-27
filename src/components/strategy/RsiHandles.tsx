@@ -8,14 +8,17 @@ const HANDLE =
 const KNOB = 'pointer-events-none absolute top-1/2 h-[24px] w-[24px] -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-blue bg-panel ring-blue-tint';
 
 /**
- * An RSI range on a 0 to 100 line with two handles, as practice-strategy-lab.html draws it over the two
- * number boxes. Each handle is a native slider, so arrow keys and a screen reader work it; neither can
- * pass the other.
+ * An RSI range on a 0 to 100 line with two handles. Each handle is a native slider, so arrow keys and a
+ * screen reader work it; neither can pass the other. `marks` are RSI readings (0 to 100): an ink mark
+ * stands at each, as practice-strategy-lab-b-v3.html draws the names that match inside the band.
  */
-export function RsiHandles({ low, high, onLow, onHigh }: { low: number; high: number; onLow: (value: number) => void; onHigh: (value: number) => void }) {
+export function RsiHandles({ low, high, onLow, onHigh, marks = [] }: { low: number; high: number; onLow: (value: number) => void; onHigh: (value: number) => void; marks?: number[] }) {
   return (
     <div className="relative mx-[7px] my-[18px] h-[8px] rounded-full bg-track">
       <span aria-hidden className="absolute inset-y-0 rounded-full bg-blue" style={{ left: `${low}%`, right: `${100 - high}%` }} />
+      {marks.filter((reading) => Number.isFinite(reading) && reading >= 0 && reading <= 100).map((reading, order) => (
+        <span key={order} aria-hidden data-band-mark className="absolute bottom-[-5px] top-[-5px] ml-[-1px] w-[2px] bg-ink" style={{ left: `${reading}%` }} />
+      ))}
       {/* Past the middle the low handle sits on top, so two handles together at 100 can still be parted. */}
       <input
         type="range"
