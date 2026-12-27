@@ -194,6 +194,8 @@ export function MarketStoryCard({ full = false }: { full?: boolean }) {
     setAttempt((value) => value + 1);
   };
   const lines = story && story.enough ? story.beats.flatMap((beat) => beat.facts).slice(0, STORY_LINES_ON_HOME) : [];
+  // Whose figures the lines are, each once. The link and the read time of each stay on /story.
+  const from = [...new Set(lines.map((fact) => fact.source.name).filter(Boolean))];
   const gaps = loaded.state === 'ready' ? (loaded.payload.newsNotes ?? []).filter((note) => note.kind !== 'cut').map((note) => noteText(note, loaded.timeZone)) : [];
   const sub =
     loaded.state === 'loading'
@@ -216,6 +218,7 @@ export function MarketStoryCard({ full = false }: { full?: boolean }) {
           {lines.map((fact) => (
             <p key={fact.id} data-story-line className="text-body leading-snug text-ink">{fact.text}</p>
           ))}
+          {from.length > 0 ? <p data-story-from className="mt-[4px] text-xs text-ink-3">{`${from.length > 1 ? 'Sources' : 'Source'}: ${from.join(', ')}`}</p> : null}
           {[...new Set(gaps)].map((note) => (
             <p key={note} className="mt-[4px] text-xs text-ink-2">{note}</p>
           ))}

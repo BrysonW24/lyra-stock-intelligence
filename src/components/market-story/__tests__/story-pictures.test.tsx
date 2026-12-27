@@ -185,7 +185,7 @@ describe('your names, as rows', () => {
     expect(yours.textContent).toContain('Lines show 30 days');
     // The row replaces the sentence, and the card still says where the figures are from and when they were read.
     expect(yours.textContent).not.toContain('TXN (held)');
-    expect(yours.textContent).toMatch(/Lyra scan · read \w{3}, 1[01] Dec/);
+    expect(yours.textContent).toMatch(/Prices: Yahoo Finance · Lyra scan · read \w{3}, 1[01] Dec/);
   });
 
   it('keep the close a score counts to while the session is still open', async () => {

@@ -4,8 +4,11 @@ import { formatWholeMoney } from '@/lib/format';
 import { largestBeside, type HeldAndCash, type HeldBook } from '@/lib/held-and-cash';
 import { SetupCard } from './SetupScreen';
 
+/** Whose prices a worth is at and which close, under the picture that is drawn from it. */
+const PricesFrom = ({ words }: { words?: string | null }) => (words ? <p data-held-prices className="text-small text-ink-3">{words}</p> : null);
+
 /** The cash typed, beside what is held: one bar with a colour a holding, and the cash as its hollow end. Nothing with no sum. */
-export function HeldAndCashCard({ sum, currency, cash }: { sum: HeldAndCash | null; currency: string; cash: number }) {
+export function HeldAndCashCard({ sum, currency, cash, prices }: { sum: HeldAndCash | null; currency: string; cash: number; prices?: string | null }) {
   if (!sum) return null;
   const slots = seriesSlots(sum.parts.map((part) => part.symbol));
   const slotOf = (symbol: string) => slots.get(symbol) ?? 'other';
@@ -25,6 +28,7 @@ export function HeldAndCashCard({ sum, currency, cash }: { sum: HeldAndCash | nu
           <ChartKeys keys={keys} label="Holdings in the bar" />
           <p className="inline-flex min-h-[24px] items-center text-small font-semibold tabular-nums text-ink">Cash {cashWords}</p>
         </div>
+        <PricesFrom words={prices} />
         {sum.rate ? <p className="text-small text-ink-3">{`Rate, ${sum.rate.asOf}${sum.rate.source ? `: ${sum.rate.source}` : ''}`}</p> : null}
       </div>
     </SetupCard>
@@ -32,14 +36,17 @@ export function HeldAndCashCard({ sum, currency, cash }: { sum: HeldAndCash | nu
 }
 
 /** The largest holding on a track, with a mark at the most one may be: amber past it, grey within it or before one is chosen. */
-export function LargestAgainstLimit({ largest, limit }: { largest: HeldBook['largest']; limit?: number }) {
+export function LargestAgainstLimit({ largest, limit, prices }: { largest: HeldBook['largest']; limit?: number; prices?: string | null }) {
   if (!largest) return null;
   const { said, past } = largestBeside(largest.share, limit);
   return (
-    <RangeBar
-      label={`${largest.symbol} is ${said}% of what you hold${limit === undefined ? '' : `, ${past ? 'past' : 'not past'} your ${limit}%`}`}
-      fills={[{ name: `${largest.symbol} is`, share: largest.share / 100, tone: past ? 'accent' : 'quiet', figure: `${said}% today` }]}
-      mark={limit === undefined ? null : { at: limit / 100, name: 'The mark is your', figure: `${limit}%` }}
-    />
+    <div className="grid gap-[8px]">
+      <RangeBar
+        label={`${largest.symbol} is ${said}% of what you hold${limit === undefined ? '' : `, ${past ? 'past' : 'not past'} your ${limit}%`}`}
+        fills={[{ name: `${largest.symbol} is`, share: largest.share / 100, tone: past ? 'accent' : 'quiet', figure: `${said}% today` }]}
+        mark={limit === undefined ? null : { at: limit / 100, name: 'The mark is your', figure: `${limit}%` }}
+      />
+      <PricesFrom words={prices} />
+    </div>
   );
 }

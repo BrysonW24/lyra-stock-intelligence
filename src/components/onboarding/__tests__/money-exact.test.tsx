@@ -128,6 +128,17 @@ describe('the cash beside what is held', () => {
     expect(card.textContent).not.toContain('Rate,');
   });
 
+  it('says under both pictures whose prices the worth is at, and which close', async () => {
+    const words = "Prices: Yahoo Finance, US Wednesday's close, ASX Thursday's close";
+    holds({ parts: PARTS.map(([symbol, value]) => ({ symbol, value, currency: 'AUD' })), largest: { symbol: 'CBA.AX', share: 38 }, fx: RATE, prices: words });
+    render(<Money deviceOnly={false} start={{ baseCurrency: 'AUD', cashAvailable: 5_000, maxPositionSizePct: 15 }} />);
+    const card = await screen.findByRole('region', { name: 'Held and cash, together' });
+    expect(card.querySelector('[data-held-prices]')?.textContent).toBe(words);
+    press('Continue');
+    const track = await screen.findByRole('img', { name: 'CBA.AX is 38% of what you hold, past your 15%' });
+    expect(track.closest('section')?.querySelector('[data-held-prices]')?.textContent).toBe(words);
+  });
+
   it('names the exchange rate when the cash is in another currency, and leaves the card out with no rate for it', async () => {
     holds();
     render(<Money deviceOnly={false} start={{ baseCurrency: 'USD', cashAvailable: 5_000 }} />);

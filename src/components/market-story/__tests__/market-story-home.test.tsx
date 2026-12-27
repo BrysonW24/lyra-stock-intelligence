@@ -50,7 +50,8 @@ describe("Today's market story on Home", () => {
     expect(container.querySelectorAll('[data-story-line]')).toHaveLength(STORY_LINES_ON_HOME);
     // The day is the figures' own, Thursday's close in New York.
     expect(screen.getByText('Thu 10 Dec')).toBeTruthy();
-    // The line under each fact (its source, a link and when it was read) is on /story, one tap away.
+    // Whose figures they are is said once under the lines. Each fact's own link and when it was read are on /story, one tap away.
+    expect(container.querySelector('[data-story-from]')?.textContent).toBe('Source: Lyra market snapshot');
     expect(container.textContent).not.toMatch(/\bRead \w{3}\b/);
     expect([...container.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual(['/story']);
     expect(screen.getByRole('link', { name: 'Open the full story' }).getAttribute('href')).toBe('/story');
@@ -83,6 +84,8 @@ describe("Today's market story on Home", () => {
     const { container } = render(<MarketStoryCard />);
     expect(await screen.findByText('No story yet today')).toBeTruthy();
     expect(container.querySelectorAll('[data-story-line]')).toHaveLength(0);
+    // With no line there is no source to name.
+    expect(container.querySelector('[data-story-from]')).toBeNull();
     expect(screen.getByRole('link', { name: 'Open the full story' }).getAttribute('href')).toBe('/story');
   });
 

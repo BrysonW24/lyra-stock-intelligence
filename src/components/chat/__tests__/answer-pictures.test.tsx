@@ -151,5 +151,7 @@ describe("the reader's level on a card", () => {
     render(<CardLevel symbol="QRSB" level={101} />);
     expect(await screen.findByText('30 days')).toBeTruthy();
     expect(screen.getByRole('img', { name: /^QRSB daily closes from Yahoo Finance, and the price so far on the last day, 24 Nov to 24 Dec/ })).toBeTruthy();
+    // Said on the card too, not only to someone who hears the chart read out.
+    expect(document.querySelector('[data-level-from]')?.textContent).toBe('Daily closes: Yahoo Finance');
   });
 });
