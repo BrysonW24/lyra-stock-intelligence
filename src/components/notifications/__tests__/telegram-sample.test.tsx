@@ -31,7 +31,8 @@ const crossed: NotificationEvent = {
 it('says what the bot says, line for line', () => {
   render(<TelegramSample />);
   const shown = screen.getByRole('group', { name: 'Example message' }).lastElementChild!.textContent!.split('\n');
-  const sent = telegramCard(crossed)!.body.replace(/<[^>]+>/g, '').split('\n').filter(Boolean);
+  // Read as Telegram reads it, tags and all, so only the words are compared.
+  const sent = new DOMParser().parseFromString(telegramCard(crossed)!.body, 'text/html').body.textContent!.split('\n').filter(Boolean);
   expect(shown).toHaveLength(3);
   expect(shown).toEqual(sent.slice(0, 3));
 });
