@@ -4,16 +4,17 @@
  * The bars add up to the change on the card above, a move that was not read is said and never drawn as nothing,
  * every figure has its source and its day, and the card is as tall as its rows, from the wait to the figures.
  */
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bookDayChange, bookPartMove } from '@/components/simple/SimpleBook';
 import { MOVED_ROWS, SimpleMoved } from '@/components/simple/SimpleMoved';
 import { barsThatFit, holdingMoves, leftOutLine } from '@/components/simple/holding-moves';
 import { demoDashboardData } from '@/lib/demo-data';
+import { OPEN_LAUNCHER_EVENT, type LauncherRequest } from '@/lib/launcher-events';
 import type { LocalQuotes } from '@/lib/local-dashboard';
 import { bookOf } from '@/lib/portfolio-totals';
-import type { DashboardData, PortfolioHolding } from '@/types/scanner';
+import type { DashboardData, PortfolioHolding, SignalRow } from '@/types/scanner';
 
 vi.mock('next/link', () => ({ default: ({ href, children, ...props }: { href: string; children: ReactNode }) => <a href={href} {...props}>{children}</a> }));
 let onDevice: string[] = [];
@@ -308,6 +309,78 @@ describe('what the card will not overstate', () => {
     render(<SimpleMoved data={account([holding('BHP.AX', 999.7, -0.03), holding('CBA.AX', 1010, 1)])} />);
     expect(bars()).toEqual(['CBA.AX+A$10', 'BHP.AXA$0']);
     expect(screen.getByText('BHP.AX').closest('li')!.innerHTML).not.toMatch(/negative|positive/);
+  });
+});
+
+describe('its row that asks about it (ask-next-steps-v3.html, frame A1)', () => {
+  // Wednesday's session, read on Thursday.
+  const now = new Date('2026-12-24T01:00:00Z');
+  const scan = (symbol: string, priceChange1d: number, over: Partial<SignalRow> = {}): SignalRow =>
+    ({ ...demoDashboardData.signals[0]!, symbol, priceChange1d, priceDay: '2026-12-23', priceFinal: true, sample: undefined, ...over });
+  // NVDA adds A$40, CBA.AX adds A$10 and BHP.AX takes A$30.
+  const book = () => [holding('BHP.AX', 970, null), holding('NVDA', 1020, null), holding('CBA.AX', 1010, null)];
+  const scans = () => [scan('BHP.AX', -3), scan('NVDA', 2), scan('CBA.AX', 1)];
+  const row = () => screen.queryByRole('button', { name: /Ask about this/ });
+
+  it('asks about the holding that moved it most, by its own day, and hands Ask those words and no figure', () => {
+    const opened: LauncherRequest[] = [];
+    const listen = (event: Event) => opened.push((event as CustomEvent<LauncherRequest>).detail);
+    window.addEventListener(OPEN_LAUNCHER_EVENT, listen);
+    render(<SimpleMoved data={account(book(), { signals: scans() })} now={now} />);
+    expect(row()!.textContent).toContain('Why did NVDA move on Wednesday?');
+    // The last thing on the card, under the bars and where the prices are from.
+    expect(document.querySelector('[data-moved-foot]')!.compareDocumentPosition(row()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(row()!);
+    window.removeEventListener(OPEN_LAUNCHER_EVENT, listen);
+    expect(opened).toEqual([{ slot: 'chat', ask: { card: 'What moved your portfolio', question: 'Why did NVDA move on Wednesday?', about: 'NVDA' } }]);
+  });
+
+  it('asks about the largest fall when it is the larger move, and says today while its session is open', () => {
+    const signals = [scan('BHP.AX', -9, { priceFinal: false }), scan('NVDA', 2), scan('CBA.AX', 1)];
+    render(<SimpleMoved data={account(book(), { signals })} now={now} />);
+    expect(row()!.textContent).toContain('Why did BHP.AX move today?');
+  });
+
+  it('is not there when Ask holds no move for that name', () => {
+    // Not scanned: the move came with the price of a holding only.
+    render(<SimpleMoved data={account([holding('NVDA', 1020, 2), holding('CBA.AX', 1010, null)], { signals: [scan('CBA.AX', 1)] })} now={now} />);
+    expect(screen.getByText('NVDA')).toBeTruthy();
+    expect(row()).toBeNull();
+    cleanup();
+    // Scanned, but the scan read no move, or it is an example row.
+    for (const signal of [scan('NVDA', Number.NaN), scan('NVDA', 2, { sample: true })]) {
+      render(<SimpleMoved data={account([holding('NVDA', 1020, 2)], { signals: [signal] })} now={now} />);
+      expect(screen.getByText('NVDA')).toBeTruthy();
+      expect(row()).toBeNull();
+      cleanup();
+    }
+  });
+
+  it('is not there when nothing moved, or when no move was read', () => {
+    render(<SimpleMoved data={account([holding('NVDA', 1020, null)], { signals: [scan('NVDA', 0.01)] })} now={now} />);
+    expect(bars()).toEqual(['NVDAUS$0']);
+    expect(row()).toBeNull();
+    cleanup();
+    render(<SimpleMoved data={account([holding('NVDA', 1020, null)])} now={now} />);
+    expect(screen.getByText('No move was read for your holdings.')).toBeTruthy();
+    expect(row()).toBeNull();
+  });
+
+  it('is only for a signed-in account: never for a visitor, nor for holdings kept in this browser', async () => {
+    render(<SimpleMoved data={account(book(), { signals: scans(), lookAround: true })} now={now} />);
+    expect(bars()).toHaveLength(3);
+    expect(row()).toBeNull();
+    cleanup();
+    onDevice = ['NVDA'];
+    quotes = { NVDA: { price: 100, changePercent: 2, currency: 'USD', sessionDate: '2026-12-23', splitsRead: 'ok' } };
+    render(<SimpleMoved data={solo({ signals: [scan('NVDA', 2)] })} now={now} />);
+    await waitFor(() => expect(document.querySelectorAll('[data-moved-rows] li')).toHaveLength(1));
+    expect(row()).toBeNull();
+    cleanup();
+    // The page did not come from an account, so what is owned is known to this browser alone.
+    render(<SimpleMoved data={account([], { generatedFrom: 'demo', signals: [scan('NVDA', 2)] })} now={now} />);
+    await waitFor(() => expect(document.querySelectorAll('[data-moved-rows] li')).toHaveLength(1));
+    expect(row()).toBeNull();
   });
 });
 
