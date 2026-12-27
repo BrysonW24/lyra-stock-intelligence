@@ -11,7 +11,7 @@ import { LogoTile } from '@/components/LogoTile';
 import { LocalTime } from '@/components/LocalTime';
 import { DayMove, PickCard, PickCardWaiting } from '@/components/plan/PickList';
 import { usePlanQuote } from '@/components/plan/use-plan-quote';
-import { useScanLines } from '@/components/scan-lines';
+import { useScanLines } from '@/components/radar/useScanLines';
 import { markSourceWords, sessionsBehind } from '@/lib/mark-price';
 import { changesMoney, normaliseSymbol, tradeCurrency } from '@/lib/symbols';
 import { barPriceAsOf, sourceTimeWords } from '@/lib/price-as-of';

@@ -215,8 +215,10 @@ export function LinesChart({
  * One name in a chart's legend. `slot="index"` is the dashed index and `slot="own"` your own ink line in
  * `AgainstIndexChart` ("You +18.4%"); `value` is its figure, sign included ("+38%"). `slot="number"` is a
  * numbered dot and what it stands for ("Its row under What is new"): pass a `number` that is on the line.
+ * `slot="positive"`, `"accent"` and `"rest"` name the parts of a `SplitBar` split by status: the dot is the part's
+ * colour and the name is plain, as explore-radar-v3.html draws "Strong", "Forming" and "Neither".
  */
-export type ChartKey = { name: string; value?: string } & ({ slot: SeriesSlot | 'index' | 'own' } | { slot: 'number'; number: number });
+export type ChartKey = { name: string; value?: string } & ({ slot: SeriesSlot | StatusTone | 'index' | 'own' } | { slot: 'number'; number: number });
 
 /**
  * The legend under a chart, as the renders' `.keys` draw it: a dot in the line's colour (ink for your own
@@ -236,9 +238,9 @@ export function ChartKeys({ keys, label }: { keys: ChartKey[]; label: string }) 
           ) : slot === 'index' ? (
             <span aria-hidden className="w-[16px] shrink-0 border-t-2 border-dashed border-ink-3" />
           ) : (
-            <span aria-hidden className={`h-[10px] w-[10px] shrink-0 rounded-full ${key.slot === 'own' ? 'bg-ink' : look(key.slot as SeriesSlot).bg}`} />
+            <span aria-hidden className={`h-[10px] w-[10px] shrink-0 rounded-full ${key.slot === 'own' ? 'bg-ink' : isStatus(key.slot) ? STATUS[key.slot] : look(key.slot as SeriesSlot).bg}`} />
           )}
-          <span className={slot === 'index' || slot === 'number' ? undefined : 'font-semibold text-ink'}>{name}</span>
+          <span className={slot === 'index' || slot === 'number' || isStatus(slot) ? undefined : 'font-semibold text-ink'}>{name}</span>
           {value ? <span className="tabular-nums">{value}</span> : null}
         </li>
         );
@@ -296,8 +298,17 @@ export function MoveBars({ rows, label, words = false, whole = false }: { rows: 
   );
 }
 
-/** One part of a `SplitBar`. `tone` is its series colour, `'positive'` for a part that passed, `'ink'` for a plain dark one, or `'off'` for a hollow one. */
-export type SplitPart = { name: string; share: number; tone: SeriesSlot | 'positive' | 'ink' | 'off' };
+/**
+ * One part of a `SplitBar`. `tone` is its series colour, `'positive'` for a part that passed, `'ink'` for a plain dark one, or `'off'` for a hollow one.
+ * `'accent'` and `'rest'` are for a bar split by status, as explore-radar-v3.html splits a scan: the score chip's
+ * own green and amber, then the quiet grey of everything else.
+ */
+export type SplitPart = { name: string; share: number; tone: SeriesSlot | StatusTone | 'ink' | 'off' };
+
+/** A status colour, not a series: the score chip's green and amber, and the quiet grey of the rest. */
+export type StatusTone = 'positive' | 'accent' | 'rest';
+const STATUS: Record<StatusTone, string> = { positive: 'bg-positive', accent: 'bg-accent', rest: 'bg-line-strong' };
+const isStatus = (tone: unknown): tone is StatusTone => tone === 'positive' || tone === 'accent' || tone === 'rest';
 
 const SPLIT = {
   thin: 'flex h-[8px] gap-[2px] overflow-hidden rounded-full',
@@ -321,7 +332,7 @@ export function SplitBar({ parts, label, size = 'thin' }: { parts: SplitPart[]; 
   return (
     <div role="img" aria-label={label} className={SPLIT[size]}>
       {shown.map(({ name, share, tone }) => {
-        const fill = tone === 'off' ? 'border-2 border-line-strong' : tone === 'positive' ? 'bg-positive' : tone === 'ink' ? 'bg-ink-2' : look(tone).bg;
+        const fill = tone === 'off' ? 'border-2 border-line-strong' : isStatus(tone) ? STATUS[tone] : tone === 'ink' ? 'bg-ink-2' : look(tone).bg;
         return <span key={name} data-part={name} className={`block ${size === 'upright' ? 'min-h-[2px]' : 'min-w-[2px]'} basis-0 ${fill}`} style={{ flexGrow: share }} />;
       })}
     </div>

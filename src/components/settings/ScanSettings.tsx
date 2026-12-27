@@ -7,7 +7,7 @@ import { LocalTime } from '@/components/LocalTime';
 import { Action, EmptyState, HeadlineFigure, ListCard, Notice, PlainRow, SourceLine, TickerRow } from '@/components/ScreenKit';
 import { Spark, SplitBar, lineRangeWords, oneScale, percentFromStart } from '@/components/ScreenKitCharts';
 import { TryAgain } from '@/components/TryAgain';
-import { useScanLines } from '@/components/scan-lines';
+import { useScanLines } from '@/components/radar/useScanLines';
 import { known, useScanSort } from '@/components/settings/ScanSort';
 import { formatSessionDay, formatSignedPercent } from '@/lib/format';
 import { sharedSession } from '@/lib/home-words';
