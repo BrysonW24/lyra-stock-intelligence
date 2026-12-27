@@ -59,6 +59,14 @@ describe('Commodities, with recorded closes', () => {
     expect(shownText()).not.toContain('S&P 500');
   });
 
+  it.each([[3.129, '+0.1%'], [3.121, '-0.1%']])('gives the percent alone when the money moved is under a cent, at %d', (last, pct) => {
+    tabs(ok(series({ symbol: 'NG=F', name: 'Natural gas', tab: 'Commodities', kind: 'commodity', per: 'MMBtu', closes: [3.1, 3.125, last] })));
+    open('Commodities');
+    const lead = screen.getByRole('region', { name: 'Natural gas' });
+    expect(within(lead).getByText(pct)).toBeTruthy();
+    expect(lead.textContent).not.toMatch(/US\$0\.00|\(/);
+  });
+
   it('gives each other series a tile with its own line, its close and its move, and a tile puts its chart in the lead', () => {
     tabs(ok(gold, oil));
     open('Commodities');

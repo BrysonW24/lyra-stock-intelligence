@@ -58,6 +58,8 @@ function LeadChart({ series, drawn, periods, period, onPeriod }: { series: Chart
   const last = series.closes[series.closes.length - 1]!;
   const move = dayMove(series);
   const pct = move && formatSignedPercent(move.pct);
+  // Under a cent the money prints as nought beside a percent that is not, so the percent stands alone.
+  const moved = move && !roundsToNothing(move.pct) ? movedText(series, move.moved) : '';
   const points = percentFromStart(drawn.closes).flatMap((value) => value ?? []);
   const marks = points.length > 1 ? priceMarks(Math.min(...points), Math.max(...points)) : [];
 
@@ -66,7 +68,7 @@ function LeadChart({ series, drawn, periods, period, onPeriod }: { series: Chart
       <HeadlineFigure
         label={series.name}
         value={closeText(series, last)}
-        lines={move && pct ? [{ figure: roundsToNothing(move.pct) ? pct : `${movedText(series, move.moved)} (${pct})`, tone: toneOf(move.pct), words: 'since the close before' }] : []}
+        lines={move && pct ? [{ figure: /[1-9]/.test(moved) ? `${moved} (${pct})` : pct, tone: toneOf(move.pct), words: 'since the close before' }] : []}
         note={`${series.kind === 'commodity' ? `Futures, US dollars${series.per ? ` per ${series.per}` : ''} · ` : ''}At the close ${formatSessionDay(lastDay)}`}
       />
       {periods.length > 1 && period ? (
