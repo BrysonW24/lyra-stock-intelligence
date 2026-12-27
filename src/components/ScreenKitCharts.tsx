@@ -1136,7 +1136,8 @@ export function DatesLine({ dots, ticks, label }: { dots: DateDot[]; ticks: Arra
         {shown.map((dot, place) => {
           // The card-coloured edge is outside the 10px, so a full dot and a hollow one are one size.
           const mark = `absolute h-[10px] w-[10px] -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-panel ${dot.slot === 'own' ? 'bg-ink' : isDayMark(dot.slot) ? DAY_MARK[dot.slot] : look(dot.slot).bg}`;
-          const top = `calc(50% - ${levels[place]! * DATE_DOT_STEP}px)`;
+          // The line is 2px tall, so its middle is 1px down. In px, not calc: jsdom throws on a button placed by a calc with a % in it.
+          const top = `${1 - levels[place]! * DATE_DOT_STEP}px`;
           const style = { left: `${(dot.at * 100).toFixed(1)}%`, top };
           return dot.onOpen ? (
             <Fragment key={`${dot.name}-${place}`}>
