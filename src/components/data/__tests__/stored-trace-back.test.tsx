@@ -13,7 +13,7 @@ const closesRead = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/request-holding-closes', () => ({ requestHoldingCloses: closesRead }));
 
 import { StoredDataView } from '@/components/data/StoredDataView';
-import { STORED_TABLES, type StoredTableData } from '@/lib/stored-tables';
+import { STORED_TABLES, type StoredRow, type StoredTableData } from '@/lib/stored-tables';
 
 beforeEach(() => {
   window.history.replaceState(null, '', '/data');
@@ -48,7 +48,7 @@ describe('Market events', () => {
 
 describe('dates the events job keeps', () => {
   const date = (subject: string, session_date: string, extra: Record<string, unknown> = {}) => event({ subject, session_date, kind: 'scheduled', region: 'us', direction: null, move_pct: null, ...extra });
-  const show = (rows: Record<string, unknown>[], readAt = '2026-12-11T12:00:00Z') =>
+  const show = (rows: StoredRow[], readAt = '2026-12-11T12:00:00Z') =>
     render(<StoredDataView tables={[{ spec: events!, rows, readAt: null, unavailable: false }, empty(risks!), empty(fundamentals!), empty(valuation!)]} readAt={readAt} zone="Australia/Sydney" />);
   const heads = (container: HTMLElement) => [...container.querySelectorAll('h2')].map((head) => head.textContent).filter((words) => words?.startsWith('Market events'));
   const words = (name: string) => [...screen.getByRole('region', { name }).querySelectorAll('li')].map((row) => row.textContent);
