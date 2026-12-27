@@ -1,0 +1,7 @@
+{
+  "title": "Every group name on Updates is shown whole",
+  "highlights": [
+    "Under By group on Updates, long group names were cut off with dots. They now have short names that fit, such as Cyber and AI infra."
+  ],
+  "bump": "patch"
+}
