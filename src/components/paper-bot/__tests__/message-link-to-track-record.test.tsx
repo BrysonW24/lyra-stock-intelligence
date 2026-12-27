@@ -81,11 +81,13 @@ const [FIRST, SECOND] = demoDashboardData.signals.filter((row) => !row.symbol.in
 /** US$640 a share, so ten cost more than the US$5,000 account holds. The prices are Wednesday's close. */
 const SCAN = [FIRST, SECOND].map((row) => ({ ...row, close: 640, score: 74, sample: false, lastUpdated: '2026-12-23T21:00:00.000Z' }));
 const NAME = FIRST.symbol;
-const NOW = new Date('2026-12-24T09:00:00Z');
+/** Each test runs a minute after the one before: an order is known by its company and the moment it was made, so the same moment would be the same order. */
+let now = new Date('2026-12-24T09:00:00Z');
 
 beforeEach(() => {
   Object.assign(db, { signedIn: true, trades: [], ideas: [] });
-  vi.useFakeTimers({ toFake: ['Date'], now: NOW });
+  now = new Date(now.getTime() + 60_000);
+  vi.useFakeTimers({ toFake: ['Date'], now });
   vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://accounts.example');
   vi.stubEnv('PAPER_BOT_INTENT_SECRET', 'message-link-test');
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
@@ -143,9 +145,9 @@ it('puts the trade in Track Record, on shares that fit, with where it came from'
   expect(field('Shares').value).toBe('7');
   await buy();
 
-  const read = await readPretendTrades(client() as unknown as SupabaseClient, READER, NOW);
+  const read = await readPretendTrades(client() as unknown as SupabaseClient, READER, now);
   expect(read).toMatchObject({ state: 'ready', trades: [{ symbol: NAME, shares: 7, countedFrom: '2026-12-23', indexSymbol: 'QQQ' }], counts: { kept: 1 } });
-  expect(await readPretendTrade(client() as unknown as SupabaseClient, READER, 'trade-1', NOW)).toMatchObject({ state: 'ready', cameFrom: 'message_link', fundPaid: 500 });
+  expect(await readPretendTrade(client() as unknown as SupabaseClient, READER, 'trade-1', now)).toMatchObject({ state: 'ready', cameFrom: 'message_link', fundPaid: 500 });
   // The database has no name of its own for a message's link yet, so the row keeps the one it allows.
   expect(db.ideas[0]).toMatchObject({ came_from: 'message', score_at_entry: 74 });
 });
@@ -155,7 +157,7 @@ it("keeps another company typed over the message's as the reader's own idea", as
   fireEvent.change(field('Ticker'), { target: { value: SECOND.symbol } });
   await buy();
   expect(db.ideas).toMatchObject([{ symbol: SECOND.symbol, came_from: 'own_idea' }]);
-  expect(await readPretendTrade(client() as unknown as SupabaseClient, READER, 'trade-1', NOW)).toMatchObject({ cameFrom: 'own_idea' });
+  expect(await readPretendTrade(client() as unknown as SupabaseClient, READER, 'trade-1', now)).toMatchObject({ cameFrom: 'own_idea' });
 });
 
 it('saves the price, its day and the score from the scan, whatever the browser sends', async () => {
