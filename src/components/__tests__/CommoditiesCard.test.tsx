@@ -359,7 +359,9 @@ describe('a commodity opened', () => {
     const list = within(screen.getByRole('region', { name: 'Scanned companies exposed' }));
     const [first, second] = list.getAllByRole('listitem');
     expect(within(first!).getByText('$10.00')).toBeTruthy();
-    expect(within(first!).getByText('+1.2%')).toBeTruthy();
+    // The move carries the colour and the price stays in ink, as in every other row.
+    expect(within(first!).getByText('+1.2%').className).toContain('text-positive');
+    expect(within(first!).getByText('$10.00').className).toContain('text-ink');
     expect(within(first!).getByRole('link').getAttribute('href')).toBe('/tickers/AAA');
     // A move that was not read is left out, never written as +0.0%.
     expect(second!.textContent).not.toMatch(/%/);

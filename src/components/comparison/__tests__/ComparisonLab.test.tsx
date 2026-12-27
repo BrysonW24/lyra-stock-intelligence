@@ -128,18 +128,28 @@ describe('Compare names', () => {
     };
 
     it('leads with its price in its own currency and the day\'s move, with the day it is from', () => {
-      expect(led({ priceDay: '2026-12-17' }, { priceDay: '2026-12-17' })).toEqual(['US$123.45-1.3% on Thursday', 'A$45.10+0.8% on Thursday']);
+      expect(led({ priceDay: '2026-12-17' }, { priceDay: '2026-12-17' })).toEqual(['US$123.45-1.3% Thu', 'A$45.10+0.8% Thu']);
     });
 
     it('says today only while that day is still trading', () => {
-      expect(led({ priceDay: '2026-12-18', priceFinal: false }, { priceDay: '2026-12-08' }, 'BBB')).toEqual(['US$123.45-1.3% today', 'US$45.10+0.8% on Tue 8 Dec']);
+      expect(led({ priceDay: '2026-12-18', priceFinal: false }, { priceDay: '2026-12-08' }, 'BBB')).toEqual(['US$123.45-1.3% today', 'US$45.10+0.8% Tue 8 Dec']);
       cleanup();
       // Left unfinished by a scan that stopped days ago: still not today.
-      expect(led({ priceDay: '2026-12-15', priceFinal: false }, {}, 'BBB')[0]).toBe('US$123.45-1.3% on Tuesday');
+      expect(led({ priceDay: '2026-12-15', priceFinal: false }, {}, 'BBB')[0]).toBe('US$123.45-1.3% Tue');
     });
 
     it('prints no move that was not read and no day that is not stored, and "-" for a price that is not one', () => {
       expect(led({ priceChange1d: Number.NaN }, { close: 0, priceDay: null, lastUpdated: '' }, 'BBB')).toEqual(['US$123.45', '-Day not known']);
+    });
+
+    it('names the company alone, and keeps its industry for the names you add from', () => {
+      holds('AAA', 'CCC');
+      render(<ComparisonLab data={data} />);
+      expect(rows().map((row) => row.querySelector('[data-row-company]')!.textContent)).toEqual(['AAA Corp', 'CCC Corp']);
+      fireEvent.change(screen.getByLabelText('Add a name'), { target: { value: 'BBB' } });
+      expect(within(screen.getByRole('region', { name: 'Names to add' })).getByText('BBB Corp · Networking')).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: 'Add BBB' }));
+      expect(rows()[2]!.querySelector('[data-row-company]')!.textContent).toBe('BBB Corp');
     });
 
     it('ends in a cross that removes the name, and carries the colour of its line', () => {
@@ -284,6 +294,8 @@ describe('Compare names', () => {
       render(<ComparisonLab data={data} />);
       expect(chosen()).toHaveLength(1);
       expect(screen.getByText('Add one more name to compare.')).toBeTruthy();
+      // The portfolio button is right there, so only an empty page is told of it.
+      expect(screen.queryByText('Or start from your portfolio.')).toBeNull();
       expect(screen.queryByRole('table')).toBeNull();
       expect(screen.queryByRole('region', { name: 'Over time' })).toBeNull();
       expect(requestHoldingCloses).not.toHaveBeenCalled();
@@ -365,6 +377,7 @@ describe('Compare names', () => {
     window.localStorage.clear();
     render(<ComparisonLab data={data} />);
     expect(screen.getByText('Pick two names to compare.')).toBeTruthy();
+    expect(screen.getByText('Or start from your portfolio.')).toBeTruthy();
     expect(screen.queryByRole('region', { name: 'Chosen names' })).toBeNull();
     expect(screen.queryByRole('table')).toBeNull();
     expect(document.body.textContent).toContain('Scores: the latest scan');
