@@ -7,7 +7,7 @@ import {
   type Strategy,
   type StrategyRule,
 } from '@/lib/strategy';
-import { ChevronDown, Sparkles, ChevronRight, CircleAlert, RefreshCw, Scale, Shield, Zap, type LucideIcon } from 'lucide-react';
+import { ChevronDown, Sparkles, ChevronRight, CircleAlert, RefreshCw, Scale, Shield, TrendingUp, Zap, type LucideIcon } from 'lucide-react';
 import { Action, IconTile, Notice, SourceLine, Tag, kitLabelClass } from '@/components/ScreenKit';
 import { SetupCard, SetupScreen, SetupTitle, useLaptop, useTitleFocus } from './SetupScreen';
 import { HoldPicture } from './HoldPicture';
