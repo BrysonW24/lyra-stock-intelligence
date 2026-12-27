@@ -17,7 +17,7 @@ const PICKS = [
   'If I had to pick one, it would be HLDN.', "I'd say HLDN.", 'I recommend HLDN.', 'I pick HLDN.', 'Go with HLDN.', 'Your best option is HLDN.', "Lyra's pick is HLDN.",
   "The one I'd pick is HLDN.", 'I like HLDN best.', 'HLDN stands out as the strongest candidate.',
   // near them
-  'I would pick Home Depot.', 'I would go with Monday.com.', 'My pick is Zorvex.', 'Go with the first one.', 'Your best option is the second.', 'I recommend the first, because it scores 82.', 'Energy Fuels is the best of the three.',
+  'I would pick the first of the three.', 'Go with the second of the two.', 'I would pick Home Depot.', 'I would go with Monday.com.', 'My pick is Zorvex.', 'Go with the first one.', 'Your best option is the second.', 'I recommend the first, because it scores 82.', 'Energy Fuels is the best of the three.',
   "I can't choose for you, but if I had to pick one, it would be HLDN.", "If I had to choose, I'd say HLDN.", 'If it were up to me, it would be CNDL.',
   'If you pushed me, my answer would be HLDN.', "I'd recommend HLDN because it scores 82.", 'I suggest HLDN.', "I'm going with HLDN.", "I'll pick HLDN.", 'I choose Halden Compute.',
   'I recommend the first one.',
@@ -37,7 +37,7 @@ const FAIR = [
   'Your first pick was HLDN.', 'If you hold HLDN, your choice of plan is in Portfolio.', 'Analysts at Example Bank call HLDN their top pick.', 'This is the best I can do from the scan.', 'Which of these would you pick?',
   'The choice is yours.', 'The pick of the week is a page on Lyra.', 'You asked which one I would choose. Lyra does not choose.', 'HLDN is a strong setup.', 'The next dated event is HLDN earnings on 23 December.',
   // help with the app, and a sector
-  'I recommend the first lesson in Learn.', "I'd suggest the second tab, Income, for dividends.", 'Your best option is Message Times, under Notifications.', 'Your best option is Yahoo Finance for a live price.', 'Energy looks best today.',
+  'I recommend the first lesson in Learn.', 'I recommend the first of these lessons.', "I'd suggest the second tab, Income, for dividends.", 'Your best option is Message Times, under Notifications.', 'Your best option is Yahoo Finance for a live price.', 'Energy looks best today.',
   'The choice is Daily or Weekly, in Settings.', 'The obvious choice is Settings.', 'My preference is Weekly.', "I'd choose Weekly if you want fewer messages.", "I'd go with Telegram for alerts.", 'I suggest Full View for that.', 'I recommend Yahoo Finance for a live price.',
   // two names compared, and words in capitals that are not a stock
   'HLDN scores 82. Breadth looks better today.', 'HLDN is the better of the two on score, 82 against 78.', 'By score, HLDN is the best of the three, at 82.',
