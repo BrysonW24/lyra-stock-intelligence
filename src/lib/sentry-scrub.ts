@@ -43,8 +43,13 @@ export function cutAddress(address: string): string {
   }
 }
 
-/** The marks that end a sentence or a bracket, not the address in it. */
-const bare = (address: string) => address.replace(address.includes('[') ? /[),.;:!}]+$/ : /[)\],.;:!}]+$/, '');
+/** An address without the marks that end the sentence or bracket around it. No look-behind: every page loads this, and an older phone can't read one. */
+function bare(address: string): string {
+  const marks = address.includes('[') ? '),.;:!}' : ')],.;:!}';
+  let end = address.length;
+  while (end > 0 && marks.includes(address[end - 1]!)) end -= 1;
+  return address.slice(0, end);
+}
 
 /** Words with every address in them cut: 'GET /api/signals/NVDA' is 'GET /api/signals/[symbol]'. */
 export const cutWords = (words: string) =>

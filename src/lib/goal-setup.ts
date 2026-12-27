@@ -15,6 +15,16 @@ export interface GoalDraft {
   addMonthly: string;
 }
 
+/** Nothing typed yet. */
+export const EMPTY_DRAFT: GoalDraft = { kind: 'amount', target: '', by: '', haveNow: '', addMonthly: '' };
+
+/** What the boxes open on, and the small lines under them about the filled Have now. */
+export interface GoalStart {
+  initial: GoalDraft;
+  haveNowNote: string | null;
+  haveNowFrom: string | null;
+}
+
 export type DraftErrors = Partial<Record<'target' | 'by' | 'haveNow' | 'addMonthly', string>>;
 
 export type DraftRead =

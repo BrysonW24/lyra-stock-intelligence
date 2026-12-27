@@ -97,7 +97,7 @@ function BasicsRow({ onHide, ...marks }: { onHide: () => void; 'data-setup-if'?:
  * when the app starts or the tour closes. Until the browser has been read it is drawn for someone new, with marks that
  * hide it before the first paint for whoever put it away or finished it (lib/setup-first-draw).
  */
-export function GettingStartedBanner({ status = NOBODY, visitor = false, tour }: { status?: SetupStatus; /** The server saw a visitor on the tour. */ visitor?: boolean; /** Look around's Home, and what it opened on. */ tour?: TourShown }) {
+export function GettingStartedBanner({ status = NOBODY, visitor = false, tour, keepsGoal = false }: { status?: SetupStatus; /** An account would keep a goal for this visitor, so the one account line says so (first-goal-v3.html). */ keepsGoal?: boolean; /** The server saw a visitor on the tour. */ visitor?: boolean; /** Look around's Home, and what it opened on. */ tour?: TourShown }) {
   const demo = useDemoTour(visitor);
   const [reader, hide] = useReader(status.signedIn);
 
@@ -107,7 +107,10 @@ export function GettingStartedBanner({ status = NOBODY, visitor = false, tour }:
 
   const account = demo ? (
     <p className="flex flex-wrap items-center justify-between gap-x-3 border-t border-line/70 px-4 text-sm text-ink-2 first:border-t-0">
-      <span>{tour ? <TourAccountWords start={tour} /> : 'A free account keeps your setup.'}</span>
+      <span>
+        {tour ? <TourAccountWords start={tour} /> : keepsGoal ? 'A free account keeps your setup and a goal.' : 'A free account keeps your setup.'}
+        {tour && keepsGoal ? <span className="block">A free account keeps a goal too</span> : null}
+      </span>
       <span className="flex gap-x-4">
         <Link href="/auth/login" className="flex min-h-11 items-center font-medium text-ink-2">
           Sign in

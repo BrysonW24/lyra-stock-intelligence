@@ -16,12 +16,11 @@ import { installMemoryStorage } from '../../../tests/setup/memory-storage';
 interface Row { id: string; symbol: string; signal_status: string; return_5d: number | null; return_20d: number | null; signal_candle_time: string }
 type Failure = 'error' | 'throw' | 'no client' | 'no count' | 'rows missing' | 'hang' | null;
 
-const world = vi.hoisted(() => ({ rows: [] as unknown[], fail: null as string | null, data: null as unknown, constraints: null as unknown, goodClients: 0, asked: 0, status: 'strong_setup' }));
+const world = vi.hoisted(() => ({ rows: [] as unknown[], fail: null as string | null, data: null as unknown, constraints: null as unknown, asked: 0, status: 'strong_setup' }));
 
 vi.mock('@/lib/supabase/server', () => ({
   createSupabaseServerClient: async () => {
-    // The drawer's route opens the database twice: once to check the name, then for its past results.
-    if (world.fail === 'no client' && world.goodClients-- <= 0) throw new Error('the session could not be read');
+    if (world.fail === 'no client') throw new Error('the session could not be read');
     return { from: (table: string) => query(table) };
   },
 }));
@@ -86,7 +85,6 @@ const be = (reader: (typeof readers)[number]) => {
 const INVENTED = /illustrative|sample data|73\.9|\b74%|6\.4%|12\.7|7\.1%|cost-exceeds-edge|gross edge|Costs outweigh|negative-expectancy/i;
 
 const drawerReply = async () => {
-  world.goodClients = 1;
   const res = await GET(new NextRequest('http://localhost/api/signals/NVDA'), { params: Promise.resolve({ symbol: 'NVDA' }) });
   return (await res.json()) as { outcome: { summary: string; sampleSize: number | null; state: string } };
 };
@@ -109,7 +107,6 @@ const ask = async () => (await readTradePlan({ symbol: 'NVDA', stopPrice: 90 }))
 beforeEach(() => {
   installMemoryStorage();
   world.fail = null;
-  world.goodClients = 0;
   world.asked = 0;
   world.status = 'strong_setup';
   resetCacheForTests();
@@ -167,7 +164,7 @@ describe.each(readers)('%s', (reader) => {
     world.rows = history(measured, rose);
     // A count says whose prices it is on and its newest setup's day. With none counted there is nothing to credit.
     const from = measured > 0 ? 'Counted on Yahoo Finance prices, newest setup Tue 3 Nov' : '';
-    expect(await plan()).toBe(`Separate past setupsAfter costs, 20 days on${from}${short}`);
+    expect(await plan()).toBe(`Separate past setupsAfter costs, 20 days on${short}${from}`);
     expect(document.body.textContent).not.toMatch(INVENTED);
   });
 

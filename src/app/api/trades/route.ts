@@ -96,7 +96,8 @@ async function ensureTicker(symbol: string, quote: Awaited<ReturnType<typeof loo
       scan_enabled: false,
       updated_at: new Date().toISOString(),
     },
-    { onConflict: 'symbol' },
+    // One already on file is left as it is.
+    { onConflict: 'symbol', ignoreDuplicates: true },
   );
   if (error) return { ok: false, error: saveRefused(error, 'trades.ticker', `Lyra could not add ${symbol} to its list of stocks, so this trade was not logged.`) };
   return { ok: true };

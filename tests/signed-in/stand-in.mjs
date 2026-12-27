@@ -294,7 +294,7 @@ export function openScan(tables, scan, now) {
   for (const only_for of scan.only_for) {
     for (const [symbol, company, price, move, threeMonths] of scan.names) {
       tables.stock_tickers.push({
-        only_for, symbol, company_name: company, name: company, is_active: true, exchange: 'NYSE', currency: 'USD',
+        only_for, symbol, company_name: company, name: company, is_active: true, scan_enabled: true, exchange: 'NYSE', currency: 'USD',
         newest: [{ close: price }], older: threeMonths === null ? [] : [{ close: price / (1 + threeMonths / 100) }],
         stock_signals: [{
           symbol, timeframe: '1h', candle_time: ago(1 / 24), signal_score: 60, signal_type: 'Hourly scan', signal_status: 'watchlist', previous_signal_score: 58,

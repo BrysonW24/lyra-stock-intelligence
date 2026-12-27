@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 const signUp = vi.fn();
 const signInWithPassword = vi.fn();
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
+vi.mock('@/lib/auth/sign-in-return', async (original) => ({ ...(await original<typeof import('@/lib/auth/sign-in-return')>()), openSignedIn: vi.fn() }));
 vi.mock('@/lib/supabase/client', () => ({
   isSupabaseConfigured: () => true,
   createSupabaseBrowserClient: () => ({ auth: { signUp, signInWithPassword, getSession: async () => ({ data: { session: null } }) } }),

@@ -56,7 +56,10 @@ describe('everything you hold', () => {
     const long = held({ fall: fall(700, { 400: -30, 20: -5 }) });
     expect(fallCard(long, '6M', NONE, 'AUD')).toMatchObject({ label: 'Deepest fall in six months', value: '-5.0%' });
     expect(fallCard(long, 'Held', NONE, 'AUD')).toMatchObject({ label: 'Deepest fall since you bought', value: '-30.0%' });
-    expect(fallCard({ ...long, cutShort: true }, 'Held', NONE, 'AUD')!.label).toBe('Deepest fall in five years');
+    // Prices that start after the first purchase: five years only when there are five years of them, else the day they start.
+    expect(fallCard({ ...long, cutShort: true }, 'Held', NONE, 'AUD')!.label).toBe('Deepest fall since 23 Jan 2025');
+    expect(fallCard(held({ fall: fall(75, { 20: -5 }), cutShort: true }), 'Held', NONE, 'AUD')!.label).toBe('Deepest fall since 10 Oct');
+    expect(fallCard(held({ fall: fall(1810, { 400: -30 }), cutShort: true }), 'Held', NONE, 'AUD')!.label).toBe('Deepest fall in five years');
     // Held for four months, there is no year to speak of.
     expect(fallCard(held({ fall: fall(120, { 20: -5 }) }), '1Y', NONE, 'AUD')!.label).toBe('Deepest fall since you bought');
   });

@@ -195,7 +195,7 @@ describe('getDashboardData in live mode', () => {
   });
 
   it('leaves the move of a scanned signal that stored no day change not known, and keeps a stored flat day', async () => {
-    const row = (raw_payload: object) => ({ symbol: 'CBA.AX', company_name: 'CBA', is_active: true, scan_timeframe: '1h',
+    const row = (raw_payload: object) => ({ symbol: 'CBA.AX', company_name: 'CBA', is_active: true, scan_enabled: true, scan_timeframe: '1h',
       stock_signals: [{ symbol: 'CBA.AX', timeframe: '1h', candle_time: new Date().toISOString(), signal_score: 61, signal_type: 'momentum_recovery_v1', signal_status: 'watchlist_setup', raw_payload }] });
     tables.stock_tickers = { data: [row({ close: 120 })], error: null };
     expect((await getDashboardData()).signals.find((signal) => signal.symbol === 'CBA.AX')?.priceChange1d).toBeNaN();
@@ -232,7 +232,7 @@ describe('getDashboardData in live mode', () => {
 
   it("leaves out a daily score's change beside the scan's hourly score, and keeps one on the same prices", async () => {
     const now = new Date().toISOString();
-    tables.stock_tickers = { data: [{ symbol: 'CBA.AX', company_name: 'CBA', is_active: true, scan_timeframe: '1h', stock_signals: [{ symbol: 'CBA.AX', timeframe: '1h', candle_time: now, signal_score: 72, signal_score_delta: 5, signal_status: 'watchlist_setup', close: 130 }] }], error: null };
+    tables.stock_tickers = { data: [{ symbol: 'CBA.AX', company_name: 'CBA', is_active: true, scan_enabled: true, scan_timeframe: '1h', stock_signals: [{ symbol: 'CBA.AX', timeframe: '1h', candle_time: now, signal_score: 72, signal_score_delta: 5, signal_status: 'watchlist_setup', close: 130 }] }], error: null };
     tables.portfolio_positions = { data: [position], error: null };
     tables.portfolio_signal_overlay = { data: [scoredOverlay(now)], error: null };
     // Both from the hourly scan: the change is that score's own.
@@ -255,7 +255,7 @@ describe('getDashboardData in live mode', () => {
   it('keeps the account watch setup equal to its name page while naming a different alert scan score', async () => {
     const now = new Date().toISOString();
     recomputed.score = 73; // Daily-bar name-page recompute, separate from the worker's stored 1H score.
-    tables.stock_tickers = { data: [{ symbol: 'CBA.AX', company_name: 'CBA', is_active: true, scan_timeframe: '1h', stock_signals: [{ symbol: 'CBA.AX', timeframe: '1h', candle_time: now, signal_score: 61, signal_type: 'momentum_recovery_v1', signal_status: 'watchlist_setup', raw_payload: { close: 120 } }] }], error: null };
+    tables.stock_tickers = { data: [{ symbol: 'CBA.AX', company_name: 'CBA', is_active: true, scan_enabled: true, scan_timeframe: '1h', stock_signals: [{ symbol: 'CBA.AX', timeframe: '1h', candle_time: now, signal_score: 61, signal_type: 'momentum_recovery_v1', signal_status: 'watchlist_setup', raw_payload: { close: 120 } }] }], error: null };
     tables.watchlist_items = { data: [{ id: 'w1', symbol: 'CBA.AX', target_price: null, target_signal_score: 75, notes: null, is_active: true }], error: null };
     tables.watchlist_signal_overlay = { data: [{ ...scoredOverlay(now), signal_score: 88, watchlist_trigger_state: 'triggered', watchlist_item_id: 'w1' }], error: null };
     const data = await getDashboardData();
@@ -319,7 +319,7 @@ describe('getDashboardData in live mode', () => {
     const now = Date.now();
     const iso = (ms: number) => new Date(ms).toISOString();
     tables.stock_tickers = {
-      data: [{ symbol: 'CBA.AX', company_name: 'CBA', is_active: true, scan_timeframe: '1h', stock_signals: [{ symbol: 'CBA.AX', timeframe: '1h', candle_time: iso(now), signal_score: 70, signal_type: 'momentum_recovery_v1', signal_status: 'watchlist_setup', raw_payload: { close: 120 } }] }],
+      data: [{ symbol: 'CBA.AX', company_name: 'CBA', is_active: true, scan_enabled: true, scan_timeframe: '1h', stock_signals: [{ symbol: 'CBA.AX', timeframe: '1h', candle_time: iso(now), signal_score: 70, signal_type: 'momentum_recovery_v1', signal_status: 'watchlist_setup', raw_payload: { close: 120 } }] }],
       error: null,
     };
     lookupMarketQuote.mockResolvedValue({ valid: true, price: 120, currency: 'AUD' });
@@ -417,7 +417,9 @@ describe('a ticker Lyra has retired', () => {
   const tickerRow = (symbol: string, is_active: boolean) => ({
     symbol,
     company_name: symbol === 'ANSS' ? 'Ansys' : 'Nvidia',
+    category: 'software',
     is_active,
+    scan_enabled: is_active,
     scan_timeframe: '1h',
     stock_signals: [signalRow(symbol)],
   });

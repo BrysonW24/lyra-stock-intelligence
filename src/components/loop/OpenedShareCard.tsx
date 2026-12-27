@@ -52,7 +52,7 @@ export function OpenedShareCard({ share, trying, failed = false, cannotTry = nul
             symbol={symbol}
             company={share.company}
             value={price ? moneyNamed(price.value, price.currency) : undefined}
-            sub={price?.change != null ? `${signedPct(price.change)} on ${shortDay(price.source.on)}` : undefined}
+            sub={price?.change != null ? `${signedPct(price.change)} ${shortDay(price.source.on)}` : undefined}
             subTone={!price?.change ? 'flat' : price.change > 0 ? 'up' : 'down'}
           />
           {shown ? <Evidence evidence={evidence} /> : null}

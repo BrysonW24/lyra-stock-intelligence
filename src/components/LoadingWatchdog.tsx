@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { KeepBar } from '@/components/FrameBar';
 import { Notice } from '@/components/ScreenKit';
 
 /** How long the loading screen may stay up before it offers a reload. */
@@ -13,10 +14,11 @@ export function LoadingWatchdog() {
     const timer = window.setTimeout(() => setSlow(true), LOADING_PATIENCE_MS);
     return () => window.clearTimeout(timer);
   }, []);
-  if (!slow) return null;
+  if (!slow) return <KeepBar />;
   // As system-states.html: the two sentences as a blue notice, and Reload as the one button, full width.
   return (
     <div className="grid gap-[12px]">
+      <KeepBar />
       <Notice headline="Taking longer than usual." lines={['Lyra may have just been updated.']} />
       <button
         type="button"
