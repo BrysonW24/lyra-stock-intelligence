@@ -175,6 +175,23 @@ describe('connecting a delivery channel', () => {
     expect(sub.unsubscribe).toHaveBeenCalledOnce();
   });
 
+  it('never draws the phone switch as one this browser cannot use before it has looked', async () => {
+    serve(() => fixture);
+    // Runs straight after each drawing, which is when a quick tap lands.
+    const drawn = new Set<string>();
+    const watch = new MutationObserver(() => {
+      const toggle = document.querySelector('[role="switch"][aria-label="This phone"]');
+      if (toggle) drawn.add(toggle.getAttribute('aria-disabled') === 'true' ? 'blocked' : 'ready');
+    });
+    watch.observe(document.body, { childList: true, subtree: true, attributes: true });
+    render(<PushNotificationSetup />);
+    await screen.findByRole('switch', { name: 'This phone' });
+    await waitFor(() => expect(drawn.size).toBeGreaterThan(0));
+    watch.disconnect();
+    expect([...drawn]).toEqual(['ready']);
+    expect(screen.queryByText('This browser cannot receive push notifications.')).toBeNull();
+  });
+
   it('labels each delivery option once and loads the bundled brand artwork', async () => {
     serve(() => ({ ...fixture, channels: [verified] }));
     render(<PushNotificationSetup />);
