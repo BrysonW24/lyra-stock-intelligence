@@ -40,7 +40,12 @@ function GroupCard({ view, group, at }: { view: ShownView; group: RangeGroup; at
           if (line.state === 'none') return <p key={name} data-no-range className={`flex justify-between gap-[8px] ${SAYS}`}><span>{name}</span> <span>No range</span></p>;
           const place = name ? `${name}, ${line.place}` : `${line.place[0]!.toUpperCase()}${line.place.slice(1)}`;
           const figure = range(line);
-          return <BandBar key={name} from={at(line.low)} to={at(line.high)} marks={[at(price)]} head={{ name: place, figure }} label={`${place} ${figure}. ${subject} ${quote}.`} />;
+          // BandBar takes a single accessible name. Separate the range from the dated quote.
+          const spoken = [
+            `${place} ${figure}.`,
+            `${subject} ${quote}.`,
+          ];
+          return <BandBar key={name} from={at(line.low)} to={at(line.high)} marks={[at(price)]} head={{ name: place, figure }} label={spoken.join('\n\n')} />;
         })}
       </div>
       {missing.length ? <p className={SMALL}><Sentences plain headline={missing[0]} lines={missing.slice(1)} /></p> : null}
