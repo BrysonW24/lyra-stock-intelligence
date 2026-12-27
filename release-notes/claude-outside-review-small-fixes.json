@@ -1,0 +1,11 @@
+{
+  "title": "Five small mends from an outside review",
+  "highlights": [
+    "Messages asks you to sign in when you are signed out, where it used to say you had none.",
+    "Home leaves the S&P 500's day out when you hold no US shares, as your portfolio is not set against it.",
+    "Learn says what RSI really compares: recent rises against recent falls.",
+    "Model Lab calls Rising names by the name in the menu.",
+    "Closing the account menu with Escape puts the keyboard back on its button."
+  ],
+  "bump": "patch"
+}
