@@ -42,6 +42,7 @@ vi.mock('@/lib/goal-colour-read', () => ({ readGoalColour: async () => null }));
 
 import { AccountGoalRow } from '@/components/account/GoalRow';
 import { CommandLayout } from '@/components/CommandLayout';
+import { GettingStartedBanner } from '@/components/GettingStartedBanner';
 import { FirstGoalCard } from '@/components/goal/FirstGoalCard';
 import { TelegramOffer } from '@/components/simple/TelegramOffer';
 
@@ -72,6 +73,13 @@ interface Layout {
 }
 const layout = (tree: ReactNode) => find(tree, CommandLayout)!.props as Layout;
 const card = (tree: ReactNode) => find(tree, FirstGoalCard);
+/** What sits under Your portfolio, top to bottom: the way to a goal and the setup row. */
+const underBook = (tree: ReactNode) =>
+  ((layout(tree).afterBook as ReactElement).props as { children: ReactNode[] }).children
+    .filter((one): one is ReactElement => isValidElement(one))
+    .map((one) => (one.type === FirstGoalCard ? 'goal' : one.type === GettingStartedBanner ? 'setup' : 'other'));
+/** What Home hands the setup row. */
+const setupRow = (tree: ReactNode) => find(tree, GettingStartedBanner)!.props as { status: { goal?: string }; keepsGoal?: boolean };
 
 /** What was sent, in order: "PUT /api/account/goal". */
 const sent: Array<{ call: string; body: unknown }> = [];
@@ -102,9 +110,8 @@ afterEach(() => {
 describe('Home, for a reader with no goal', () => {
   it('has one card right under Your portfolio: one line and one button, to Set a goal', async () => {
     const tree = await home();
-    // First in the row under Your portfolio, above the setup steps.
-    const [first] = ((layout(tree).afterBook as ReactElement).props as { children: ReactNode[] }).children;
-    expect(isValidElement(first) && first.type === FirstGoalCard).toBe(true);
+    // First under Your portfolio, above the slim setup row.
+    expect(underBook(tree)).toEqual(['goal', 'setup']);
     render(card(tree)!);
     expect(text()).toBe('Set a goal and Lyra measures each day against itSet a goal');
     const button = screen.getByRole('link', { name: 'Set a goal' });
@@ -120,12 +127,23 @@ describe('Home, for a reader with no goal', () => {
     expect(isGradient(screen.getByRole('link', { name: 'Set a goal' }))).toBe(true);
   });
 
-  it('is quiet on a first day, when "Add what you own" keeps the bright button', async () => {
+  it('sits under the open setup row on a first day, quiet, since "Add what you own" keeps the bright button', async () => {
     at.setup = { ...RETURNING, hasPortfolio: false, hasWatchlist: false };
     const tree = await home();
     expect(layout(tree).gradientHolder).toBe('setup');
+    // home-v3.html, frame 3: "Finish setting up" stays first.
+    expect(underBook(tree)).toEqual(['setup', 'goal']);
     render(card(tree)!);
     expect(isGradient(screen.getByRole('link', { name: 'Set a goal' }))).toBe(false);
+  });
+
+  it('is the one place Home asks: the setup row leaves its goal step out while the card is there', async () => {
+    expect(setupRow(await home()).status.goal).toBeUndefined();
+    // A link that asked for the goal panel draws no card, so the step stays.
+    expect(setupRow(await home({ goal: '1' })).status.goal).toBe('none');
+    // Saved, the step is back, and ticked.
+    at.saved = { state: 'saved', goal };
+    expect(setupRow(await home()).status.goal).toBe('saved');
   });
 
   it('is there for an account that has answered nothing in setup', async () => {
@@ -171,16 +189,16 @@ describe('Home, where there is no goal to set', () => {
     expect(layout(tree).alsoOn).toEqual(['goal-cockpit']);
   });
 
-  it('tells someone signed out that a free account keeps it, with a quiet way to one', async () => {
+  it('asks someone signed out for an account once: no card, and the account line says an account keeps a goal', async () => {
     Object.assign(at, { saved: { state: 'signed_out' }, money: null, user: null, setup: { ...RETURNING, signedIn: false } });
     const tree = await home();
+    expect(card(tree)).toBeNull();
     expect(layout(tree).gradientHolder).not.toBe('goal');
-    render(card(tree)!);
-    expect(text()).toContain('Set a goal, and a free account keeps it');
-    const account = screen.getByRole('link', { name: 'Create a free account' });
-    expect(account.getAttribute('href')).toBe('/auth/signup');
-    expect(isGradient(account)).toBe(false);
-    expect(screen.queryByRole('link', { name: 'Set a goal' })).toBeNull();
+    expect(setupRow(tree).keepsGoal).toBe(true);
+  });
+
+  it('says nothing about an account to a signed-in reader', async () => {
+    expect(setupRow(await home()).keepsGoal).toBe(false);
   });
 
   it('shows nothing on Solo, which keeps no goal', async () => {

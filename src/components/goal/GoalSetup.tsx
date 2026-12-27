@@ -238,7 +238,10 @@ export function GoalSetup({ initial, currency, starts, today, additionDay, saved
           {/* The same question setup asks, so a first goal never means leaving this page. It goes once the currency is saved. */}
           {own === null ? (
             <div className="grid gap-[8px]">
-              <p className="text-sub text-ink-2">Your goal needs a currency, and Lyra does not guess one.</p>
+              <div className="grid gap-[2px] text-sub text-ink-2">
+                <p>Your goal needs a currency, and Lyra does not guess one.</p>
+                <p>It becomes your account&apos;s currency.</p>
+              </div>
               <Chips<Currency> label="Your currency" value={picked} onChange={pick} options={CURRENCIES.map((code) => ({ value: code, label: code }))} />
             </div>
           ) : null}

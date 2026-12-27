@@ -34,6 +34,7 @@ describe('/goal/set', () => {
     render(await SetGoalPage());
     // No trip to setup and back (first-goal-v3.html): the boxes are here, and wait for a currency.
     expect(text()).toContain('Your goal needs a currency, and Lyra does not guess one.');
+    expect(text()).toContain("It becomes your account's currency.");
     expect(text()).not.toContain('Choose it first');
     const boxes = () => screen.getByLabelText('Target').closest('fieldset')!;
     expect(boxes().disabled).toBe(true);

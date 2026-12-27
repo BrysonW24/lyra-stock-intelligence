@@ -212,8 +212,12 @@ export default async function OverviewPage({ searchParams }: { searchParams?: Pr
   // The same rule for the calendar: stored dates, or sample ones on the marked demo only. Null means it was not
   // read or holds no dates, and then no card says who reports today or that nobody does.
   const reportDates = calendar && !calendar.unavailable && calendar.events.length > 0 && (calendar.source === 'live' || data.mode === 'demo') ? calendar.events : null;
-  // The setup row lists the first goal among its steps, as the card under Your portfolio offers it.
-  const setupWithGoal = setupStatus.signedIn && !goalUnread && (savedGoal.state === 'none' || savedGoal.state === 'saved') ? { ...setupStatus, goal: savedGoal.state } : setupStatus;
+  // The way to a first goal, under Your portfolio until one is saved. Never where a goal could not be read, and not beside
+  // the goal panel a link asked for, which says the same. Someone signed out is told on Home's one account line.
+  const ownGoal = goalState({ saved: savedGoal, money: constraints, solo: soloMode }).state;
+  const firstGoal = data.mode === 'supabase' && !asked && (ownGoal === 'none' || ownGoal === 'signed_out') ? ownGoal : null;
+  // The setup row lists the goal among its steps, except where the card under Your portfolio offers it: Home asks once.
+  const setupWithGoal = setupStatus.signedIn && !goalUnread && firstGoal !== 'none' && (savedGoal.state === 'none' || savedGoal.state === 'saved') ? { ...setupStatus, goal: savedGoal.state } : setupStatus;
   const calm = new Map(
     homeWidgets({
       data,
@@ -243,11 +247,6 @@ export default async function OverviewPage({ searchParams }: { searchParams?: Pr
   // A scan that could not be read says nothing about whether it can be tried: the sheet asks again.
   const cannotTry = nextName && !data.unavailable ? whyNotTry(data.signals.find((row) => row.symbol === nextName), nextName, new Date()) : null;
   const goalMet = savedGoal.state === 'saved' && savedGoal.goal.kind === 'amount' && savedGoal.goal.currency === book.currency && !uncounted && equity >= savedGoal.goal.targetValue;
-
-  // The way to a first goal, under Your portfolio until one is saved. Never where a goal could not be read, and not beside
-  // the goal panel a link asked for, which says the same.
-  const ownGoal = goalState({ saved: savedGoal, money: constraints, solo: soloMode }).state;
-  const firstGoal = data.mode === 'supabase' && !asked && (ownGoal === 'none' || ownGoal === 'signed_out') ? ownGoal : null;
 
   // One gradient button on Home: the first day's setup row, else the first goal, else Connect Telegram while it is offered.
   const gradientHolder = homeGradientHolder(setupStatus, Boolean(user) && !soloMode && account.telegramConnected === false, firstGoal === 'none');
@@ -373,10 +372,12 @@ export default async function OverviewPage({ searchParams }: { searchParams?: Pr
     ),
     // The setup row sits under Your book, as the slim row it is.
     // Drawn here for everyone, and hidden before the first paint for whoever put it away or finished it.
+    // On a first day the open setup row stays first, with the way to a goal under it (home-v3.html, frame 3).
     afterBook: (
       <>
-        {firstGoal ? <FirstGoalCard signedOut={firstGoal === 'signed_out'} quiet={gradientHolder !== 'goal'} /> : null}
-        <GettingStartedBanner status={setupWithGoal} visitor={await onTourNow()} tour={sampleBook ? tour : undefined} />
+        {firstGoal === 'none' && gradientHolder !== 'setup' ? <FirstGoalCard /> : null}
+        <GettingStartedBanner status={setupWithGoal} visitor={await onTourNow()} tour={sampleBook ? tour : undefined} keepsGoal={firstGoal === 'signed_out'} />
+        {firstGoal === 'none' && gradientHolder === 'setup' ? <FirstGoalCard quiet /> : null}
       </>
     ),
   };
