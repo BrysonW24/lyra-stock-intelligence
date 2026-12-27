@@ -14,7 +14,7 @@ describe('market story news read failures', () => {
 
   it('names the news read as unavailable when storage is not configured', async () => {
     mocks.client.mockResolvedValue(null);
-    const response = await GET();
+    const response = await GET(new Request('http://localhost/api/market-story'));
     expect((await response.json()).newsNotes).toEqual([{ kind: 'all' }]);
   });
 
@@ -28,7 +28,7 @@ describe('market story news read failures', () => {
     mocks.client.mockResolvedValue({ from: () => query });
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
     try {
-      const response = await GET();
+      const response = await GET(new Request('http://localhost/api/market-story'));
       const body = await response.json();
       expect(body.headlines).toEqual([]);
       expect(body.newsNotes.length).toBeGreaterThan(0);

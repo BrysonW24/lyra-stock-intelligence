@@ -54,6 +54,8 @@ const rowOf = (symbol: string) => screen.getAllByRole('button').find((button) =>
 const ready = (groups: TrackRecordGroup[], measured = true): StatusRecord => ({ kind: 'ready', measured, groups, to: '2026-12-10' });
 
 let calls: string[] = [];
+/** Every read but the opened name's public daily closes, which its chart asks for (explore-radar-v3.html, frame 2). */
+const otherReads = () => calls.filter((url) => url !== '/api/holdings/closes');
 beforeEach(() => {
   installMemoryStorage();
   calls = [];
@@ -177,7 +179,7 @@ describe('a name opened on the radar', () => {
 
     fireEvent.click(rowOf('AMD'));
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('AMD');
-    expect(calls).toEqual(['/api/track-record']);
+    expect(otherReads()).toEqual(['/api/track-record']);
     // The phone's own Back does the same as the button.
     window.history.back();
     await waitFor(() => expect(screen.getByRole('heading', { level: 1 }).textContent).toBe("Today's scan"));
@@ -389,11 +391,11 @@ describe('guards on the opened name (#1107)', () => {
     expect(screen.queryByText('Last scan')).toBeNull();
   });
 
-  it('says Solo keeps no results, and reads nothing', () => {
+  it('says Solo keeps no results, and reads nothing but the name\'s public closes', () => {
     render(<RadarList signals={[signal]} groups={{}} portfolioSymbols={[]} watchlistSymbols={[]} solo readAt="2026-12-13T22:05:00Z" readToday />);
     fireEvent.click(rowOf('NVDA'));
     expect(screen.getByText('Solo keeps no results.')).toBeTruthy();
-    expect(calls).toEqual([]);
+    expect(otherReads()).toEqual([]);
   });
 
   it('says the results are past setups, not a forecast for the name', () => {
@@ -418,7 +420,7 @@ describe('guards on the opened name (#1107)', () => {
     fail = false;
     fireEvent.click(again);
     await screen.findByText('61 of 100 rose');
-    expect(calls).toEqual(['/api/track-record', '/api/track-record']);
+    expect(otherReads()).toEqual(['/api/track-record', '/api/track-record']);
   });
 });
 
