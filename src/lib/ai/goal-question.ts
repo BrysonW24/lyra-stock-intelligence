@@ -4,12 +4,25 @@
  * Only the way in is answered here. "How is my goal going?" is about their figures, and goes on to the model.
  */
 
-const VERB = '(?:set|add|make|create|start|put|enter|change|edit|update|find)\\w*';
+/** Verbs about the goal itself. "Make" and "create" are kept apart: "make my goal" means reach it. */
+const VERB = '(?:set|add|start|put|enter|change|edit|update|find)\\w*';
 const A_GOAL = '(?:(?:a|my|the|your|our)\\s+)?(?:money\\s+|first\\s+|new\\s+)?goals?\\b';
-/** "Where do I set my goal?", "How do I change my goal?": the verb is about the goal itself, with nothing between them. */
-const HOW_TO = new RegExp(`\\b(?:where|how)\\b[^.?!]{0,40}\\b${VERB}\\s+(?:up\\s+|in\\s+)?${A_GOAL}`, 'i');
-const WHERE_IS_IT = /\bwhere(?:\s+is|\s+are|'s|\u2019s)\s+(?:my|the|your)\s+(?:money\s+)?goals?\b/i;
-const PLAIN_ASK = new RegExp(`^\\s*(?:can i |i want to |i'd like to |let me )?(?:set|add|make|create)\\s+(?:up\\s+)?${A_GOAL}\\s*[.!?]*\\s*$`, 'i');
+const A_NEW_GOAL = 'a\\s+(?:money\\s+|first\\s+|new\\s+)?goal\\b';
+const THE_GOAL = `(?:${VERB}\\s+(?:up\\s+|in\\s+)?${A_GOAL}|(?:make|create)\\s+(?:up\\s+)?${A_NEW_GOAL})`;
+/** "How much", "how high", "how long" ask for a figure, never for the way in. */
+const HOW = 'how(?!\\s+(?:much|many|high|low|far|long|big|large|small|soon|fast|quickly|often|well|likely|close)\\b)';
+/** Who is asking, right before the verb: "how do I", "where can we", "how to". A few words may stand first ("How in Lyra do I"). */
+const ASKS = '(?:to|(?:[^.?!]{0,24}?\\s)?(?:do|can|could|should|would)\\s+(?:i|we|you))';
+/** The question stops at the goal, or names only which part of it or where: "my goal amount", "a goal in Lyra". */
+const ENDS = '(?:\\s+(?:amount|date|target|figure))?(?:\\s+(?:in|on|from|inside)\\s+(?:lyra|the\\s+app|this\\s+app|the\\s+site|here|home|my\\s+account|account|settings))?(?:,?\\s+(?:here|now|please|again))?\\s*(?:[.?!]|$)';
+/**
+ * "Where do I set my goal?", "How do I change my goal?": the asker, then the verb, then the goal, and there it stops.
+ * "How would selling NVDA change my goal?" and "How do I change my goal to reach it by 2030?" are about the reader's
+ * figures, so they go on to the model.
+ */
+const HOW_TO = new RegExp(`\\b(?:where|${HOW})\\s+${ASKS}\\s+${THE_GOAL}${ENDS}`, 'i');
+const WHERE_IS_IT = new RegExp(`\\bwhere(?:\\s+is|\\s+are|'s|\\u2019s)\\s+(?:my|the|your)\\s+(?:money\\s+)?goals?\\b${ENDS}`, 'i');
+const PLAIN_ASK = new RegExp(`^\\s*(?:can i |i want to |i'd like to |let me )?(?:(?:set|add)\\s+(?:up\\s+)?${A_GOAL}|(?:make|create)\\s+(?:up\\s+)?${A_NEW_GOAL})\\s*[.!?]*\\s*$`, 'i');
 
 /** Whether the message asks where, or how, a goal is set. */
 export function asksWhereGoalIsSet(message: string): boolean {

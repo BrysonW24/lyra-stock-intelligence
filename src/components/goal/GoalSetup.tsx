@@ -116,7 +116,8 @@ export function GoalSetup({ initial, currency, starts, today, additionDay, saved
   const [own, setOwn] = useState(currency);
   const [picked, setPicked] = useState<Currency | null>(null);
   const inUse = own ?? picked;
-  const start: GoalStart = (picked && starts?.[picked]) || { initial, haveNowNote, haveNowFrom };
+  // What the boxes were filled with, in the currency in use. It follows the account's own once that is found at the save.
+  const start: GoalStart = (currency === null && inUse && starts?.[inUse]) || { initial, haveNowNote, haveNowFrom };
   // A box says what is wrong once the reader leaves it, never halfway through a word.
   const [left, setLeft] = useState<Box[]>([]);
   const [busy, setBusy] = useState(false);
@@ -182,10 +183,18 @@ export function GoalSetup({ initial, currency, starts, today, additionDay, saved
       // Asked again at the save: the account may have been given one on another page since this one opened.
       const held = await heldCurrency();
       if (held && held !== inUse) {
+        // An amount is never moved to another currency by changing its letters. A box still as Lyra filled it takes
+        // what the account holds in its own currency, or is left empty. Only a figure the reader typed keeps its number.
+        const next = starts?.[held]?.initial;
         setOwn(held);
         setDraft((was) => {
           const inHeld = { ...was };
-          for (const name of BOXES) inHeld[name] = tidyBox(name, was, held);
+          for (const name of BOXES) {
+            if (was[name] !== start.initial[name]) inHeld[name] = tidyBox(name, was, held);
+            else if (next && (name !== 'target' || was.kind === next.kind)) inHeld[name] = next[name];
+            // A date and a yearly rate have no currency to get wrong.
+            else inHeld[name] = name === 'by' || (name === 'target' && was.kind === 'yearly_rate') ? was[name] : '';
+          }
           return inHeld;
         });
         setBusy(false);

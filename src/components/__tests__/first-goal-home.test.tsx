@@ -44,6 +44,8 @@ import { AccountGoalRow } from '@/components/account/GoalRow';
 import { CommandLayout } from '@/components/CommandLayout';
 import { GettingStartedBanner } from '@/components/GettingStartedBanner';
 import { FirstGoalCard } from '@/components/goal/FirstGoalCard';
+import { GoalSetup } from '@/components/goal/GoalSetup';
+import { EMPTY_DRAFT, amountTyped } from '@/lib/goal-setup';
 import { TelegramOffer } from '@/components/simple/TelegramOffer';
 
 const GRADIENT = 'bg-[image:var(--lyra-brand-gradient)]';
@@ -282,5 +284,42 @@ describe('from Home or Account to a saved goal, in three presses or fewer', () =
     expect(target).toMatch(/250,000$/);
     expect(target).not.toContain('A$');
     expect(screen.queryByRole('button', { name: 'AUD' })).toBeNull();
+  });
+
+  describe('where the account turns out to hold another currency', () => {
+    const filled = (haveNow: string) => ({ initial: { ...EMPTY_DRAFT, haveNow }, haveNowNote: null, haveNowFrom: null });
+    const box = (label: string) => (screen.getByLabelText(label) as HTMLInputElement).value;
+    /** The form for an account with no currency on the page, whose holdings add up to A$100,000. */
+    const open = (held: string, inHeld: string) => {
+      heldCurrency = held;
+      render(<GoalSetup initial={EMPTY_DRAFT} currency={null} starts={{ AUD: filled(amountTyped(100_000, 'AUD')), [held]: filled(inHeld) }} today="2026-12-27" additionDay={null} saved={false} />);
+      press(screen.getByRole('button', { name: 'AUD' }));
+      expect(box('Have now')).toBe(amountTyped(100_000, 'AUD'));
+      fireEvent.change(screen.getByLabelText('Target'), { target: { value: '250000' } });
+      fireEvent.change(screen.getByLabelText('Add each month'), { target: { value: '500' } });
+      press(screen.getByRole('button', { name: 'Save goal' }));
+    };
+
+    it('gives a filled amount the account’s own figure, never the same number under another sign', async () => {
+      open('USD', amountTyped(64_000, 'USD'));
+      await waitFor(() => expect(text()).toContain("Your account's currency is USD."));
+      expect(box('Have now')).toBe(amountTyped(64_000, 'USD'));
+      // What the reader typed keeps its number.
+      expect(box('Target')).toBe(amountTyped(250_000, 'USD'));
+      expect(box('Add each month')).toBe(amountTyped(500, 'USD'));
+      expect(sent.map((one) => one.call)).toEqual(['GET /api/account']);
+      // Checked, then saved: the goal goes in with the account's own figure, and its currency is not written.
+      press(screen.getByRole('button', { name: 'Save goal' }));
+      await waitFor(() => expect(push).toHaveBeenCalledWith('/?goal=1#goal'));
+      expect(sent.map((one) => one.call)).toEqual(['GET /api/account', 'PUT /api/account/goal']);
+      expect(sent.at(-1)!.body).toMatchObject({ targetValue: 250_000, startAmount: 64_000, monthlyAddition: 500 });
+    });
+
+    it('leaves a filled amount empty where there is no figure for it in that currency', async () => {
+      open('NZD', '');
+      await waitFor(() => expect(text()).toContain("Your account's currency is NZD."));
+      expect(box('Have now')).toBe('');
+      expect(box('Target')).toBe(amountTyped(250_000, 'NZD'));
+    });
   });
 });
