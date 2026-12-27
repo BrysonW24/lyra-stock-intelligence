@@ -102,8 +102,10 @@ const state = (name: string, account: Account, ready: string, next?: (page: Page
 });
 
 export const PRACTICE_ACCOUNT_STATES = [
-  state('practice-account', TRADED, 'Where it sits', async (page) => {
+  state('practice-account', TRADED, 'Where it sits', chartUp),
+  state('practice-account-commands', TRADED, 'Where it sits', async (page) => {
     await chartUp(page);
+    await page.locator('summary:visible').filter({ hasText: 'Command line' }).click();
     const pnl = page.getByRole('button', { name: 'pnl', exact: true });
     await expect(pnl).toBeVisible();
     expect((await pnl.boundingBox())!.width).toBeGreaterThanOrEqual(44);
