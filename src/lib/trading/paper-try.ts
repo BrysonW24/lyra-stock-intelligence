@@ -28,7 +28,7 @@ import { signClaim, verifyClaim, type IntentClaim } from './intent-signing';
 import { buildPaperOrderIntent } from './order-intent-builder';
 import { orderSaved } from './paper-account-repo';
 import { PAPER_BOT_MAX_SHARES } from './paper-bot-link';
-import { checkPracticeBuy, executeBotRun, NO_CURRENCY, readRoom, simulatePaperFill, snapshotOf, type BotRun, type PaperFill } from './paper-fills';
+import { checkPracticeBuy, executeBotRun, readRoom, simulatePaperFill, snapshotOf, type BotRun, type NoRoom, type PaperFill } from './paper-fills';
 import { indexFor, type PaperIdea } from './paper-idea';
 import { costIn, paperRates, shareOfAccount, type PracticeRoom } from './paper-money';
 import { readPaperRisk, type PaperRisk } from './paper-risk';
@@ -99,12 +99,9 @@ export interface PaperTryOffer {
   sizes: PaperTrySize[];
 }
 
-/** No offer, and why. `wait`: trying again now cannot help. `needsCurrency`: the person has to choose their currency first. */
-export interface PaperTryNoOffer {
+/** No offer, and why. */
+export interface PaperTryNoOffer extends NoRoom {
   ok: false;
-  reason: string;
-  wait?: true;
-  needsCurrency?: true;
 }
 
 /** When Lyra looks again, and what it sets the trade against. Null where the copy keeps no results. */
@@ -221,7 +218,7 @@ export async function offerPaperTry(input: { symbol: string; shares?: number; ca
     readRoom(intent.symbol),
     readPaperRisk({ symbol: intent.symbol, today: localDayIso(now, exchangeOf(intent.symbol) === 'ASX' ? MARKET_DAY_ZONE.au : MARKET_DAY_ZONE.us), checkDay: first, prices: built.prices }),
   ]);
-  if (typeof room === 'string') return { ok: false, reason: room, ...(room === NO_CURRENCY ? { needsCurrency: true as const } : {}) };
+  if ('reason' in room) return { ok: false, ...room };
   const used = (await paperRates([intent.symbol], room.currency)).used[0];
   const one = simulatePaperFill({ ...intent, quantity: 1 }, price, room.accountCurrency);
   return {
@@ -276,7 +273,7 @@ export async function fillPaperTry(input: { id: string; symbol: string; quantity
 
   if (input.upTo !== undefined) {
     const room = await readRoom(built.intent.symbol);
-    if (typeof room === 'string') return { ok: false, reason: room };
+    if ('reason' in room) return { ok: false, reason: room.reason };
     if (ownCost(simulatePaperFill(built.intent, built.price, room.accountCurrency)) - input.upTo >= 0.005) {
       return { ok: false, reason: 'Nothing was bought because the price has gone up since you checked.', checkAgain: true };
     }

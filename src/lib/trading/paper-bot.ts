@@ -48,7 +48,7 @@ export async function proposeBotRun(params: { symbol: string; quantity: number; 
   }
   // The practice account is read before a model is asked: an order that cannot be checked is not worth its cost.
   const room = await readRoom(signal.symbol);
-  if (typeof room === 'string') return { status: 'blocked_missing_evidence', verdict: { readiness: 'blocked_missing_evidence', reasons: [room], citations: [] } };
+  if ('reason' in room) return { status: 'blocked_missing_evidence', verdict: { readiness: 'blocked_missing_evidence', reasons: [[`${room.reason}${room.lines ? '.' : ''}`, ...(room.lines ?? [])].join(' ').replace('..', '.')], citations: [] } };
   const referencePrice = signal.close;
   const { stopPrice } = params;
   if (stopPrice !== undefined && stopPrice >= referencePrice) return { status: 'error', error: `Your stop needs to be below ${moneyNamed(referencePrice, tradingCurrency(signal.symbol))}, the price on Lyra's scan.` };

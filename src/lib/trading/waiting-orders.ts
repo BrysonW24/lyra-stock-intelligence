@@ -116,5 +116,5 @@ export interface FinishedLine {
   stays?: true;
 }
 
-/** The practice cash that is in no share and set aside for no order. */
-export const freeCash = (account: { equity: number; marketValue: number; setAside?: number }): number => account.equity - account.marketValue - (account.setAside ?? 0);
+/** The practice cash that is in no share, set aside for no order and behind no short. */
+export const freeCash = (account: { equity: number; marketValue: number; setAside?: number; behindShorts?: number }): number => account.equity - account.marketValue - (account.setAside ?? 0) - (account.behindShorts ?? 0);

@@ -8,7 +8,7 @@
  * Pure: no network, nothing saved, and the clock is passed in.
  */
 import { PAPER_SLIPPAGE_RATE } from '@/lib/edge/costs';
-import { exchangeOf, isTradingDayOn } from '@/lib/market-calendar';
+import { closeOn, exchangeOf, isTradingDayOn } from '@/lib/market-calendar';
 import type { DayBar } from '@/lib/market/day-bars';
 import { sessionDay } from '@/lib/saved-price-since';
 import { exchangeDay, plusDays } from './trade-splits';
@@ -77,6 +77,15 @@ export function orderDays(symbol: string, placedAt: string): OrderDays {
   let firstDay = plusDays(sessionDay(placedAt, symbol) ?? placedOn, 1);
   while (!isTradingDayOn(firstDay, exchange)) firstDay = plusDays(firstDay, 1);
   return { placedOn, firstDay, endsOn: plusDays(placedOn, ORDER_WAITS_DAYS) };
+}
+
+/** The moment trading ended there that day, so a saved time reads back as the same day. */
+export function closingOf(day: string, symbol: string): string {
+  if (exchangeOf(symbol) === 'US') return closeOn(day).toISOString();
+  // 4pm in Sydney is 5am UTC in summer and 6am in winter.
+  const [summer, winter] = ['05', '06'].map((hour) => new Date(`${day}T${hour}:00:00Z`)) as [Date, Date];
+  const hour = new Intl.DateTimeFormat('en-AU', { timeZone: 'Australia/Sydney', hour: '2-digit', hourCycle: 'h23' }).format(summer);
+  return (Number(hour) === 16 ? summer : winter).toISOString();
 }
 
 /** What filled a limit that day, or null when no price reached it. */

@@ -15,24 +15,28 @@
  */
 import { amountsIn, commissionFor } from '@/lib/edge/costs';
 import { tradingCurrency } from '@/lib/fx';
-import { closeOn, exchangeOf } from '@/lib/market-calendar';
+import { exchangeOf } from '@/lib/market-calendar';
 import { orderPriceFrom, type OrderPriceFrom } from '@/lib/mark-price';
 import { readDayBars, type DayBar } from '@/lib/market/day-bars';
 import { changesMoney } from '@/lib/symbols';
 import { buildPaperOrderIntent } from './order-intent-builder';
-import { orderDays, workOutOrder, type OrderAnswer, type OrderFill, type OrderRule } from './order-rules';
+import { readLastAccount } from './last-account';
+import { closingOf, orderDays, workOutOrder, type OrderAnswer, type OrderFill, type OrderRule } from './order-rules';
 import {
-  boughtBy, BUY_COLUMNS, getOrCreateAccount, getPaperAccountSummaryAuthAware, inTime, ORDER_COLUMNS, orderReason, orderRowOf, readAccount, readWaiting, resolveWriter, saveClose, saveFill,
+  boughtBy, BUY_COLUMNS, getOrCreateAccount, getPaperAccountSummaryAuthAware, inTime, ORDER_COLUMNS, orderReason, orderRowOf, readAccount, readPersistedSummary, readWaiting, resolveWriter, saveClose, saveFill,
   type LimitRow, type OrderRow, type PaperAccount, type PaperWriter, type SaleRow,
 } from './paper-account-repo';
 import type { PaperAccountSummary } from './paper-account-store';
-import { checkPracticeBuy, NO_CURRENCY, NO_RATE, type PaperFill } from './paper-fills';
+import { checkPracticeBuy, NO_CURRENCY, NO_RATE, whyNoBuy, type PaperFill } from './paper-fills';
 import { currencyCostOn, paperRates, practiceRoom, type PracticeRoom } from './paper-money';
 import { buildOrder, moveOf, type PaperTryNoOffer, type PaperTryOffer } from './paper-try';
+import { closeShort, keepCheckedTo, lossOf, readOpenShorts, workOut as workOutShort, type SavedShort, type WorkedShort } from './short-repo';
+import type { ShortClosing } from './short-rules';
 import { siteHasAccounts } from './site-accounts';
+import { isShort, readTrades } from './trade-sides';
 import { buyBecame, countedFrom, exchangeDay, plusDays, sharesBecame, type SavedBuy, type SplitsOf } from './trade-splits';
 import { readTradeSplits } from './trade-splits-read';
-import { limitWrong, MOST_WAITING, SELL_KINDS, setAsideFor, usesStop, type FinishedLine, type LimitMoney, type SellKind } from './waiting-orders';
+import { freeCash, limitWrong, MOST_WAITING, SELL_KINDS, setAsideFor, usesStop, type FinishedLine, type LimitMoney, type SellKind } from './waiting-orders';
 
 const round2 = (amount: number) => Math.round(amount * 100) / 100;
 
@@ -43,15 +47,6 @@ const ticketDay = (row: OrderRow) => {
   const said = [TICKET, SALE_TICKET].find((ticket) => row.reason_code?.startsWith(ticket));
   return countedFrom(said ? row.reason_code!.slice(said.length) : null, orderDays(row.symbol, row.created_at).placedOn);
 };
-
-/** The moment trading ended there that day, so a saved time reads back as the same day. */
-function closingOf(day: string, symbol: string): string {
-  if (exchangeOf(symbol) === 'US') return closeOn(day).toISOString();
-  // 4pm in Sydney is 5am UTC in summer and 6am in winter.
-  const [summer, winter] = ['05', '06'].map((hour) => new Date(`${day}T${hour}:00:00Z`)) as [Date, Date];
-  const hour = new Intl.DateTimeFormat('en-AU', { timeZone: 'Australia/Sydney', hour: '2-digit', hourCycle: 'h23' }).format(summer);
-  return (Number(hour) === 16 ? summer : winter).toISOString();
-}
 
 // ---- Working one out -------------------------------------------------------
 
@@ -154,7 +149,7 @@ async function buy(writer: PaperWriter, row: LimitRow, fill: OrderFill, splitsOf
     id: row.id, orderType: 'limit' as const, limitPrice: row.limit_price, quantity: bought.quantity, reasonCode: `order:${row.id}`,
   };
   const outcome = await saveFill(writer, simulated, intent, { cameFrom: 'own_idea' }, filledAt);
-  if (outcome === 'over_cash') return outcome;
+  if (outcome === 'over_cash' || outcome === 'below_nought') return 'over_cash';
   return typeof outcome === 'object' || outcome === 'already_filled';
 }
 
@@ -162,9 +157,11 @@ type HeldBuy = SavedBuy & { entry_price: number };
 
 /** Every pretend buy still held, or one share's. Null when they could not be read, which is never "none is". */
 async function heldBuys({ supabase }: PaperWriter, accountId: string, symbol?: string): Promise<HeldBuy[] | null> {
-  const read = supabase.from('paper_trades').select(`symbol, quantity, ${BUY_COLUMNS}`).eq('paper_account_id', accountId).is('exit_time', null);
-  const { data, error } = await (symbol ? read.eq('symbol', symbol) : read);
-  return error ? null : ((data ?? []) as unknown as HeldBuy[]);
+  const read = await readTrades<HeldBuy>((columns) => {
+    const open = supabase.from('paper_trades').select(columns).eq('paper_account_id', accountId).is('exit_time', null);
+    return symbol ? open.eq('symbol', symbol) : open;
+  }, `symbol, quantity, ${BUY_COLUMNS}`);
+  return read && read.rows.filter((row) => !isShort(row));
 }
 
 /** The shares an order was placed on that are still held. */
@@ -190,8 +187,11 @@ async function sell(writer: PaperWriter, row: SaleRow, fill: OrderFill, splitsOf
 /** No day that could fill it has come yet, so there is no price to read. */
 const tooSoon = (row: OrderRow, now: Date) => exchangeDay(now, exchangeOf(row.symbol)) < orderDays(row.symbol, row.created_at).firstDay;
 
-/** Bring one waiting order up to date. False: Lyra could not check it, so it waits as it was. */
-async function settleOne(writer: PaperWriter, row: OrderRow, now: Date, held: readonly HeldBuy[] | null): Promise<boolean> {
+/**
+ * Bring one waiting order up to date. False: Lyra could not check it, so it waits as it was. `upTo` leaves a buy whose
+ * price was reached after that day waiting, for a short that closed itself on it to be saved first.
+ */
+async function settleOne(writer: PaperWriter, row: OrderRow, now: Date, held: readonly HeldBuy[] | null, upTo?: string): Promise<boolean> {
   if (row.sells && !row.filled_at) {
     if (!held) return false;
     // Its shares were sold by hand, and the order was not cancelled with them.
@@ -210,6 +210,7 @@ async function settleOne(writer: PaperWriter, row: OrderRow, now: Date, held: re
   if (!answer || answer.state === 'unread') return false;
   if (answer.state === 'ended') return mark(writer, row.id, { status: 'ended', filled_at: null });
   if (answer.state === 'waiting') return row.filled_at ? mark(writer, row.id, { filled_at: null }) : true;
+  if (upTo && !row.sells && answer.fill.on > upTo) return true;
   const reachedAt = closingOf(answer.fill.on, row.symbol);
   // Cancelled a moment ago, or another visit is saving it.
   if (!row.filled_at && !(await mark(writer, row.id, { filled_at: reachedAt }, true))) return true;
@@ -224,10 +225,58 @@ async function settleOne(writer: PaperWriter, row: OrderRow, now: Date, held: re
 }
 
 /** An order no ticket can place, or a read that broke, is that order's own trouble and stops no other. */
-const settle = (writer: PaperWriter, row: OrderRow, now: Date, held: readonly HeldBuy[] | null) => settleOne(writer, row, now, held).catch(() => false);
+const settle = (writer: PaperWriter, row: OrderRow, now: Date, held: readonly HeldBuy[] | null, upTo?: string) => settleOne(writer, row, now, held, upTo).catch(() => false);
+
+/** Bring every order given up to date, one after another. The ids of those that could not be checked. */
+async function settleAll(writer: PaperWriter, accountId: string, rows: readonly OrderRow[], now: Date, upTo?: string): Promise<string[]> {
+  const held = rows.some((row) => row.sells) ? await heldBuys(writer, accountId) : [];
+  const notChecked: string[] = [];
+  for (const row of rows) if (!(await settle(writer, row, now, held, upTo))) notChecked.push(row.id);
+  return notChecked;
+}
+
+/**
+ * Save each short that has closed itself, oldest day first. Its loss comes out of what it set aside, then the free
+ * practice cash, then the cash waiting buys keep back, and only then goes below nought: so buys whose price had been
+ * reached by that day are made first, and when the free cash does not cover the rest the others are cancelled.
+ * The ids of shorts that could not be checked or saved. Null: which are open could not be read.
+ */
+async function settleShorts(writer: PaperWriter, account: PaperAccount, now: Date): Promise<string[] | null> {
+  const open = await readOpenShorts(writer, account.id);
+  if (!open) return null;
+  const notChecked: string[] = [];
+  const closed: Array<{ row: SavedShort; worked: WorkedShort; closing: ShortClosing }> = [];
+  for (const row of open) {
+    let worked = await workOutShort(row, account, now).catch(() => null);
+    if (worked?.answer?.state === 'closed') worked = await workOutShort(row, account, now, true).catch(() => null);
+    const answer = worked?.answer;
+    if (!worked || !answer || answer.state === 'unread') notChecked.push(row.id);
+    else if (answer.state === 'closed') closed.push({ row, worked, closing: answer.closing });
+    else await keepCheckedTo(writer, row, answer.checkedTo);
+  }
+  closed.sort((a, b) => a.closing.on.localeCompare(b.closing.on));
+  for (const { row, worked, closing } of closed) {
+    const rows = await readWaiting(writer.supabase, account.id);
+    if (!rows) return null;
+    await settleAll(writer, account.id, rows, now, closing.on);
+    if (!(await closeShort(writer, account, row, worked, { closing }, now))) {
+      notChecked.push(row.id);
+      continue;
+    }
+    if (!lossOf(worked.sale, closing.price).jumped) continue;
+    const summary = await readPersistedSummary(writer.supabase, writer.userId, account);
+    if (summary && freeCash(summary) <= -0.005) await cancelBuys(writer, account.id);
+  }
+  return notChecked;
+}
+
+/** Cancel every waiting buy whose price has not been reached. */
+async function cancelBuys({ supabase }: PaperWriter, accountId: string): Promise<void> {
+  await supabase.from('paper_orders').update({ status: 'cancelled', updated_at: new Date().toISOString() }).eq('paper_account_id', accountId).eq('side', 'buy').eq('status', 'open').is('filled_at', null);
+}
 
 interface Settled {
-  /** The orders still waiting that Lyra could not check. */
+  /** The orders still waiting, and the shorts still open, that Lyra could not check. */
   notChecked: string[];
   /** Null: which orders are over could not be read. */
   finished: FinishedLine[] | null;
@@ -255,8 +304,8 @@ async function stopsThatEnded(writer: PaperWriter, accountId: string): Promise<F
 }
 
 /**
- * Work out every waiting order of the signed-in reader and save what became of each. The saves go one after another,
- * so two buys of one share average in turn. Null: which orders are waiting could not be read. Never throws.
+ * Work out every open short and waiting order of the signed-in reader and save what became of each. The saves go one
+ * after another, so two buys of one share average in turn. Null: which there are could not be read. Never throws.
  */
 export async function settlePracticeOrders(now: Date = new Date()): Promise<Settled | null> {
   const none = { notChecked: [], finished: [] };
@@ -267,14 +316,14 @@ export async function settlePracticeOrders(now: Date = new Date()): Promise<Sett
     const { data: account, error } = await readAccount(writer.supabase, writer.userId);
     if (error) return null;
     if (!account) return none;
+    const shortsNotChecked = await settleShorts(writer, account as PaperAccount, now);
+    if (!shortsNotChecked) return null;
     const rows = await readWaiting(writer.supabase, (account as PaperAccount).id);
     if (!rows) return null;
     // Every share's prices are read at once and kept a while, so the turns below do not each wait for their own.
     await Promise.all(rows.filter((row) => !tooSoon(row, now)).map((row) => readDayBars(row.symbol, '1y').catch(() => null)));
     const { id: accountId } = account as PaperAccount;
-    const held = rows.some((row) => row.sells) ? await heldBuys(writer, accountId) : [];
-    const notChecked: string[] = [];
-    for (const row of rows) if (!(await settle(writer, row, now, held))) notChecked.push(row.id);
+    const notChecked = [...shortsNotChecked, ...(await settleAll(writer, accountId, rows, now))];
     const [{ data: over, error: overUnread }, stops] = await Promise.all([
       writer.supabase.from('paper_orders').select(ORDER_COLUMNS).eq('paper_account_id', accountId).in('order_type', SELL_KINDS)
         .in('status', ['filled', 'ended']).gte('updated_at', new Date(now.getTime() - FINISHED_DAYS * 86_400_000).toISOString()).order('updated_at', { ascending: false }).limit(MOST_WAITING),
@@ -305,7 +354,9 @@ export function readPracticeAccount(goOn: (work: Promise<unknown>) => void): Pro
     const marked = summary.waiting?.map((order) => (!notChecked || notChecked.includes(order.id) ? { ...order, notChecked: true as const } : order));
     // As drawn (W11): an order nobody is checking comes before those that are.
     const waiting = marked?.sort((a, b) => Number('notChecked' in b) - Number('notChecked' in a));
-    return { ...summary, ...(waiting ? { waiting } : {}), ...(finished === null ? { finishedNotRead: true as const } : finished.length ? { finished } : {}) };
+    const shorts = summary.shorts?.map((short) => (!notChecked || notChecked.includes(short.id) ? { ...short, notChecked: true as const } : short));
+    const last = summary.startedAgain ? await readLastAccount() : null;
+    return { ...summary, ...(waiting ? { waiting } : {}), ...(shorts ? { shorts } : {}), ...(last ? { last } : {}), ...(finished === null ? { finishedNotRead: true as const } : finished.length ? { finished } : {}) };
   };
   return inTime(read(), null);
 }
@@ -345,6 +396,8 @@ async function check(symbol: string, now: Date): Promise<Checked | PaperTryNoOff
   const summary = await getPaperAccountSummaryAuthAware();
   if (!summary) return { ok: false, reason: UNREAD };
   if (summary.needsCurrency) return { ok: false, reason: NO_CURRENCY, needsCurrency: true };
+  const stopped = whyNoBuy(summary, name);
+  if (stopped) return { ok: false, ...stopped };
   if ((summary.waiting?.length ?? 0) >= MOST_WAITING) return { ok: false, reason: TOO_MANY };
   const room = await practiceRoom(summary, name);
   if (!room) return { ok: false, reason: NO_RATE };
@@ -552,7 +605,8 @@ async function saleView(writer: PaperWriter, row: SaleRow, now: Date): Promise<P
   };
 }
 
-const barsTo = (days: readonly DayBar[], upTo: string): OrderBar[] => days.filter((day) => day.date <= upTo).slice(-BARS).map(({ date, range, close }) => ({ day: date, range, close }));
+/** The last finished days up to five, ending on `upTo`. */
+export const barsTo = (days: readonly DayBar[], upTo: string): OrderBar[] => days.filter((day) => day.date <= upTo).slice(-BARS).map(({ date, range, close }) => ({ day: date, range, close }));
 
 async function viewOf(writer: PaperWriter, row: LimitRow, now: Date): Promise<PracticeOrderView | 'unread'> {
   const [{ answer, days, became, splitsOf }, { data: account }] = await Promise.all([workOut(row, now), readAccount(writer.supabase, writer.userId)]);
@@ -610,8 +664,12 @@ async function openOrder(id: string, cancel: boolean, now: Date): Promise<OrderR
   if (!writer || writer === 'not_saved') return ORDER_UNREAD;
   let row = await readOrder(writer, id);
   if (row && row !== 'unread' && row.status === 'open') {
-    const { data: account } = row.sells ? await readAccount(writer.supabase, writer.userId) : { data: null };
-    await settle(writer, row, now, account ? await heldBuys(writer, (account as PaperAccount).id, row.symbol) : null);
+    const { data: account } = await readAccount(writer.supabase, writer.userId);
+    // A short that closed itself first can use up the cash a waiting buy keeps back.
+    if (account && !row.sells) await settleShorts(writer, account as PaperAccount, now);
+    const held = account && row.sells ? await heldBuys(writer, (account as PaperAccount).id, row.symbol) : null;
+    const still = row.sells ? row : await readOrder(writer, id);
+    if (still && still !== 'unread' && still.status === 'open') await settle(writer, still, now, held);
     // Cancelling needs no price, so an order Lyra cannot check can still be cancelled.
     if (cancel) await mark(writer, id, { status: 'cancelled' }, true);
     row = await readOrder(writer, id);
