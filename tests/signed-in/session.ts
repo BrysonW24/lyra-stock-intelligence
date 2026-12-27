@@ -11,7 +11,7 @@ export const reader = (email: string) => ROWS.users.find((user) => user.email ==
  * The made-up session, in the shape the stand-in reads it back (tests/signed-in/stand-in.mjs, tokenFor and
  * sessionFor): a token of three parts that nothing can verify, naming the sample reader.
  */
-function sessionFor(user: SampleUser) {
+export function sessionFor(user: SampleUser) {
   const part = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
   const access_token = `${part({ alg: 'none', typ: 'JWT' })}.${part({ sub: user.id, role: 'authenticated', aud: 'authenticated', exp: 4102444800 })}.sample`;
   return { access_token, token_type: 'bearer', expires_in: 31536000, expires_at: 4102444800, refresh_token: `refresh-${user.id}`, user };

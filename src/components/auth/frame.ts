@@ -1,0 +1,6 @@
+/**
+ * The frame of Sign in, Forgot your PIN and Choose a new PIN. On a phone it keeps 12px clear of the phone's own clock
+ * above and of its home bar below. From 640 up it is a card in the middle of the page.
+ */
+export const PIN_SCREEN =
+  'mx-auto flex w-full max-w-sm flex-1 flex-col gap-4 pb-[calc(12px+env(safe-area-inset-bottom))] pt-[calc(12px+env(safe-area-inset-top))] sm:flex-none sm:rounded-panel sm:border sm:border-line sm:bg-panel sm:p-6';

@@ -6,6 +6,7 @@ import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { useIsNativeShell } from '@/lib/native/platform';
 import { emailProblem } from '@/components/forms/checks';
 import { BrandLogo } from '@/components/BrandLogo';
+import { PIN_SCREEN } from '@/components/auth/frame';
 import { Action, EmptyState, ICON, Notice } from '@/components/ScreenKit';
 import { PageHeader, StepHeader, TextField } from '@/components/ScreenKitForms';
 import { askedAgainTooSoon, noteLinkAsked, notePinLinkAsked, plainPinError, sendWaitMs, takeForgotEmail } from '@/lib/auth/pin-link';
@@ -72,7 +73,7 @@ export function ForgotPinForm() {
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-sm flex-1 flex-col gap-4 py-3 sm:flex-none sm:rounded-panel sm:border sm:border-line sm:bg-panel sm:p-6">
+    <div className={PIN_SCREEN}>
       <PageHeader large title="Forgot your PIN" backHref="/auth/login" mark={<BrandLogo size={32} />} />
 
       {!supabase ? (

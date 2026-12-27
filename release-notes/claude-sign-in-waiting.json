@@ -1,0 +1,9 @@
+{
+  "title": "Sign in shows it is working until your page opens",
+  "highlights": [
+    "After you press Sign in, the screen says what is happening until the next page shows, and offers another try if it is slow.",
+    "The next page is asked for once. It was asked for twice before, which made the wait longer.",
+    "Sign in, Forgot your PIN and Choose a new PIN keep clear of the phone's clock and home bar."
+  ],
+  "bump": "patch"
+}
