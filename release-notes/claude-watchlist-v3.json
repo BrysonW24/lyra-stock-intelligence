@@ -1,0 +1,10 @@
+{
+  "title": "Watchlist shows a 30-day line by every name, and a chart with your level on it",
+  "highlights": [
+    "Every name on your Watchlist leads with its price and the day's move, with a small line of its last 30 days. The lines share one scale, and the card says which days they cover.",
+    "Open a name to see a month, three months or a year of its closes, with your level as a dashed line across the chart.",
+    "The setup score has moved from the row to the opened name, beside RSI, MACD Histogram and volume as three tiles.",
+    "A name close to your level says Near at the end of its bar."
+  ],
+  "bump": "patch"
+}

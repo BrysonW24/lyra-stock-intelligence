@@ -61,9 +61,10 @@ const pct = (n: number) => `${Math.max(0, Math.min(100, n)).toFixed(1)}%`;
  *
  * `short` is the Watchlist render's .lvl, with its 10px above for a row: an 8px track, the level as a
  * 2px mark, the price as a 12px blue dot, and one line, "2% above your $430 level", with no price and no date on it (the label
- * keeps both). Whole percents from 1% up, one decimal under it; a whole-dollar level drops its cents.
+ * keeps both). Whole percents from 1% up, one decimal under it; a whole-dollar level drops its cents. `end` is a short
+ * tag at the end of that line, as watchlist-v3.html draws the word Near on the bar.
  */
-export function LevelBar({ current, level, currency, asOf, distance: given, short = false }: { current: number | null; level: number | null; currency: string; asOf: string; distance?: number | null; short?: boolean }) {
+export function LevelBar({ current, level, currency, asOf, distance: given, short = false, end }: { current: number | null; level: number | null; currency: string; asOf: string; distance?: number | null; short?: boolean; end?: ReactNode }) {
   if (current == null || level == null || !Number.isFinite(current) || !Number.isFinite(level) || level <= 0) return <p className="text-sm text-ink-2">Set a level and read a price to see the distance.</p>;
   const low = Math.min(current, level) * 0.9;
   const high = Math.max(current, level) * 1.1;
@@ -80,7 +81,10 @@ export function LevelBar({ current, level, currency, asOf, distance: given, shor
         <span className="absolute -top-[3px] h-[14px] w-[2px] rounded-[2px] bg-ink" style={{ left: place(level) }} />
         <span className="absolute -top-[2px] -ml-[6px] h-[12px] w-[12px] rounded-full border-2 border-panel bg-blue" style={{ left: place(current) }} />
       </div>
-      <p className="mt-[8px] text-sub text-ink-2"><b className="text-ink">{words}</b> your {formatSharePrice(level, currency).replace(/\.00$/, '')} level</p>
+      <p className={`mt-[8px] text-sub text-ink-2${end ? ' flex items-center justify-between gap-[8px]' : ''}`}>
+        <span><b className="text-ink">{words}</b> your {formatSharePrice(level, currency).replace(/\.00$/, '')} level</span>
+        {end}
+      </p>
     </div>;
   }
   return <div className="space-y-2" aria-label={label}>
