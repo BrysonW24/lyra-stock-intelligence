@@ -1,0 +1,7 @@
+{
+  "title": "One bad saved row no longer stops the goal message",
+  "highlights": [
+    "When the saved accounts of a single company cannot be read, the goal message now leaves that company out and carries on. Before, no company would have been chosen for anyone that day. Saved accounts are still switched off."
+  ],
+  "bump": "patch"
+}

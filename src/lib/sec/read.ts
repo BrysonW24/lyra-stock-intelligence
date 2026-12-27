@@ -22,7 +22,7 @@ import { QUARTER_MAX_AGE_DAYS, quarterMoney, type Filing, type PerShare, type Qu
 import type { ProfitYear } from './profit-steps';
 import type { Quarter } from './quarters';
 import { MAX_AGE_DAYS, parseCompanyFacts, type AnnualFigures, type CompanyFacts } from './parse';
-import { savedAccountsOn, savedCompany, savedReadings } from './saved-accounts';
+import { savedAccountsOn, savedCompany, savedReadings, UnreadableRow } from './saved-accounts';
 
 const TICKERS_URL = 'https://www.sec.gov/files/company_tickers.json';
 const FACTS_URL = (cik: number) => `https://data.sec.gov/api/xbrl/companyfacts/CIK${String(cik).padStart(10, '0')}.json`;
@@ -109,9 +109,18 @@ export async function keptQuarters(symbol: string): Promise<CompanyQuarters | nu
   return quartersOf(symbol, cacheGet);
 }
 
-/** The same, but a store that cannot be read is a throw and not "none kept". */
+/**
+ * The same, but a store that cannot be read is a throw and not "none kept". One company's saved row that cannot be read is
+ * none kept for that company, and is written down: a caller that asks for many must not lose them all to it.
+ */
 export async function keptQuartersOrThrow(symbol: string): Promise<CompanyQuarters | null> {
-  return quartersOf(symbol, cacheGetOrThrow);
+  try {
+    return await quartersOf(symbol, cacheGetOrThrow);
+  } catch (error) {
+    if (!(error instanceof UnreadableRow)) throw error;
+    console.warn(JSON.stringify({ at: 'saved_accounts', event: 'row_unreadable', symbol }));
+    return null;
+  }
 }
 
 async function quartersOf(symbol: string, read: typeof cacheGet): Promise<CompanyQuarters | null> {
