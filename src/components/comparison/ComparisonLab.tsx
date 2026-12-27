@@ -179,7 +179,10 @@ export function ComparisonLab({ data }: { data: DashboardData }) {
   const figure = (m: Measure, s: SignalRow) => {
     const shown = cell(m, s);
     const session = m.name === MOVE && move.each && known(m.read(s)) ? sessionOf(s, now) : null;
-    return session ? { ...shown, text: `${shown.text} ${session}` } : shown;
+    // A change from part-way through the period says where it starts, so it is not read beside a full one.
+    const line = m.name === OVER ? over.get(s.symbol) : undefined;
+    const when = session ?? (line?.late ? `from ${noYear(line.from)}` : null);
+    return when ? { ...shown, text: `${shown.text} ${when}` } : shown;
   };
   const table = (measures: Measure[], what: string) => ({
     caption: `${ordered.map((s) => s.symbol).join(', ')}: ${what}${sort && measure ? `, ordered by ${headed(sort.measure).toLowerCase()}` : ''}`,
@@ -299,7 +302,7 @@ export function ComparisonLab({ data }: { data: DashboardData }) {
                   <LinesChart
                     lines={drawn.lines.map((line) => ({ name: line.symbol, points: line.points, slot: slotOf(line.symbol) }))}
                     days={compareFootDays(drawn.days)}
-                    label={`${list(drawn.lines.map((line) => line.symbol))} over ${SPAN_WORDS[span]}, each from its close on ${withWeekday(drawn.days[0]!)}: ${drawn.lines.map((line) => `${line.symbol} ${formatSignedPercent(line.changePct)}`).join(', ')}`}
+                    label={`${list(drawn.lines.map((line) => line.symbol))} over ${SPAN_WORDS[span]}, each from its close on ${withWeekday(drawn.days[0]!)}${drawn.lines.some((line) => line.late) ? ' or its first stored day after it' : ''}: ${drawn.lines.map((line) => `${line.symbol} ${formatSignedPercent(line.changePct)}${line.late ? ` from ${noYear(line.from)}` : ''}`).join(', ')}`}
                   />
                 </div>
               ) : null}
@@ -372,7 +375,9 @@ function OverTime({ span, lines, read, chosen }: { span: CompareSpan; lines: Ret
     );
   }
   const shown = (pct: number) => formatSignedPercent(pct);
-  const ranked = [...lines.lines].sort((a, b) => b.changePct - a.changePct || a.symbol.localeCompare(b.symbol));
+  // Only names with the whole period can be ahead or level: a change over four weeks is not a better year.
+  const whole = lines.lines.filter((line) => !line.late);
+  const ranked = [...(whole.length ? whole : lines.lines)].sort((a, b) => b.changePct - a.changePct || a.symbol.localeCompare(b.symbol));
   const top = ranked[0]!;
   const level = ranked.filter((line) => shown(line.changePct) === shown(top.changePct));
   // The others follow in the order they were chosen, the order of the rows above.
@@ -383,7 +388,7 @@ function OverTime({ span, lines, read, chosen }: { span: CompareSpan; lines: Ret
   return (
     <>
       {ranked.length === 1 ? (
-        <HeadlineFigure label={`Over ${words}`} value={`${top.symbol} ${shown(top.changePct)}`} />
+        <HeadlineFigure label={`Over ${words}`} value={`${top.symbol} ${shown(top.changePct)}`} note={others || undefined} />
       ) : level.length > 1 ? (
         <HeadlineFigure label={`Level over ${words}`} value={shown(top.changePct)} note={[list(lines.lines.filter((line) => level.includes(line)).map((line) => line.symbol)), others].filter(Boolean).join(' · ')} />
       ) : (

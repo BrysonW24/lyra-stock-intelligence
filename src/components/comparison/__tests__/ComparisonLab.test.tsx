@@ -217,7 +217,27 @@ describe('Compare names', () => {
       requestHoldingCloses.mockResolvedValue({ AAA: rising(0.25), BBB: rising(1), CCC: rising(1, 5) });
       render(<ComparisonLab data={data} />);
       await waitFor(() => expect(within(overTime()).getByText('CCC starts 17 Dec, its first stored day.')).toBeTruthy());
-      expect(within(within(figures()).getByRole('row', { name: /^3 months/ })).getAllByRole('cell')[2]!.textContent).toBe('+4.0%');
+      expect(within(within(figures()).getByRole('row', { name: /^3 months/ })).getAllByRole('cell')[2]!.textContent).toBe('+4.0% from 17 Dec');
+      expect(within(overTime()).getByRole('img').getAttribute('aria-label')).toMatch(/each from its close on Wed 23 Sep or its first stored day after it: .*CCC \+4\.0% from 17 Dec$/);
+    });
+
+    it('never names a short record ahead, however far it moved', async () => {
+      requestHoldingCloses.mockResolvedValue({ AAA: rising(0.25), BBB: rising(1), CCC: rising(50, 5) });
+      render(<ComparisonLab data={data} />);
+      await waitFor(() => expect(within(overTime()).getByText('Ahead over 3 months')).toBeTruthy());
+      expect(within(overTime()).getByText('BBB +48.5%')).toBeTruthy();
+      expect(within(overTime()).getByText(/^AAA \+15\.0% · CCC \+\d{3}\.\d%$/)).toBeTruthy();
+      expect(within(overTime()).getByText('CCC starts 17 Dec, its first stored day.')).toBeTruthy();
+    });
+
+    it('names no one ahead when only one name has the whole period', async () => {
+      holds('BBB', 'CCC');
+      requestHoldingCloses.mockResolvedValue({ BBB: rising(1), CCC: rising(50, 5) });
+      render(<ComparisonLab data={data} />);
+      await waitFor(() => expect(within(overTime()).getByText('Over 3 months')).toBeTruthy());
+      expect(within(overTime()).getByText('BBB +48.5%')).toBeTruthy();
+      expect(within(overTime()).getByText(/^CCC \+/)).toBeTruthy();
+      expect(document.body.textContent).not.toContain('Ahead over');
     });
 
     it('draws no line for a name with no daily prices, and says so', async () => {
