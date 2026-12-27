@@ -76,7 +76,10 @@ type RowFigures = { value?: string; sub?: string; subTone?: 'up' | 'down' | 'fla
 const dayNumber = (on: boolean, faint = false) =>
   `mx-auto my-[2px] h-[28px] w-[28px] rounded-full text-center font-mono text-body leading-[28px] ${on ? 'bg-blue-tint font-semibold text-blue-info' : faint ? 'text-ink-3' : 'font-semibold text-ink'}`;
 
-/** One dot a kind, in the colours the keys name. The day's button says "events" and the list under it says which. */
+/** A day's button, aloud: the day, then each kind its dots stand for. */
+const dayAloud = (day: string, events: readonly CalendarEvent[]) => [dayLabel(day), ...kindsOf(events).map((type) => MONTH_WORD[type])].join(', ');
+
+/** One dot a kind, in the colours the keys name. The day's button says the kinds aloud. */
 function DayDots({ events }: { events: readonly CalendarEvent[] }) {
   return <>{kindsOf(events).map((type) => <SeriesDot key={type} slot={KIND_SLOT[type]} />)}</>;
 }
@@ -112,7 +115,7 @@ function WeekStrip({ today, events, selected, onSelect }: {
               const hasEvents = dayEvents.length > 0;
               return (
                 <button key={day} type="button" aria-pressed={day === selected} aria-current={day === today ? 'date' : undefined}
-                  disabled={!hasEvents} aria-label={`${dayLabel(day)}${hasEvents ? ', events' : ''}`}
+                  disabled={!hasEvents} aria-label={dayAloud(day, dayEvents)}
                   onClick={() => onSelect(selected === day ? null : day)}
                   className="min-h-[58px] min-w-11 rounded-control py-[4px] text-center text-xs text-ink-3 enabled:hover:bg-panel">
                   <span className="block">{'MTWTFSS'[index]}</span>
@@ -470,7 +473,7 @@ function MonthCalendar({
                             {/* The whole day on a phone. Wider, its number, since each date under it opens on its own. */}
                             <button
                               type="button"
-                              aria-label={`${dayLabel(day)}, events`}
+                              aria-label={dayAloud(day, dayEvents)}
                               aria-pressed={selected === day}
                               onClick={() => onSelectDay(selected === day ? null : day)}
                               className="absolute inset-x-0 top-0 h-[32px] rounded-control max-md:h-full max-md:min-h-11"

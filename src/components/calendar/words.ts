@@ -3,6 +3,7 @@
  * ticker, "Adobe · Software" and "Earnings"; or the event's name and "Economy · Federal Reserve".
  * Words only: every date, time and title is the stored one, and a missing part is left out, never guessed.
  */
+import type { SeriesSlot } from '@/components/ScreenKitCharts';
 import { macroEventMeta, namesItsCompany, type CalendarEvent, type EventType } from '@/lib/calendar';
 import { companyLine } from '@/lib/group-names';
 import { dayLabel, localDayIso } from '@/lib/local-day';
@@ -25,8 +26,11 @@ export const KIND: Record<EventType, string> = {
 /** A market event's kind in a month cell, where a day is about 70px wide: the row's word, cut to fit. */
 export const MONTH_WORD: Record<EventType, string> = { ...KIND, product_launch: 'Launch', options_expiry: 'Options' };
 
-/** Each kind's colour on the page, in the kit's order: explore-calendar-v3.html gives earnings the first, the economy the second, options the fourth and a launch the seventh. */
-export const KIND_SLOT: Record<EventType, number> = { earnings: 0, macro: 1, ipo: 2, options_expiry: 3, conference: 4, investor_day: 5, product_launch: 6 };
+/**
+ * Each kind's colour on the page: explore-calendar-v3.html gives earnings, the economy, options and a launch theirs. A listing
+ * is pink, since green here means a price is up. A conference and an investor day share the grey, and the key names both.
+ */
+export const KIND_SLOT: Record<EventType, SeriesSlot> = { earnings: 0, macro: 1, options_expiry: 3, ipo: 4, product_launch: 6, conference: 'other', investor_day: 'other' };
 
 /** The kinds among these dates, each once, in the Show sheet's order. */
 export function kindsOf(events: ReadonlyArray<Pick<CalendarEvent, 'type'>>): EventType[] {

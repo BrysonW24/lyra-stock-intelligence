@@ -65,9 +65,9 @@ afterEach(() => {
 describe('the week', () => {
   it('has a dot a kind under each day, and says what each colour means', async () => {
     await draw();
-    expect(dotsIn(day('Tue 15 Dec, events'))).toEqual(['bg-series-1', 'bg-series-2']);
-    expect(dotsIn(day('Wed 16 Dec, events'))).toEqual(['bg-series-1']);
-    expect(dotsIn(day('Fri 18 Dec, events'))).toEqual(['bg-series-4']);
+    expect(dotsIn(day('Tue 15 Dec, Earnings, Economy'))).toEqual(['bg-series-1', 'bg-series-2']);
+    expect(dotsIn(day('Wed 16 Dec, Earnings'))).toEqual(['bg-series-1']);
+    expect(dotsIn(day('Fri 18 Dec, Options'))).toEqual(['bg-series-4']);
     expect(dotsIn(day('Mon 14 Dec'))).toEqual([]);
     expect(keys()).toEqual(['Earnings', 'Economy', 'Options', 'Listing']);
     // A kind with nothing on show has no key.
@@ -75,12 +75,21 @@ describe('the week', () => {
     expect(keys()).toEqual(['Economy']);
   });
 
+  it('gives a conference and an investor day the grey, each with its own key, and never uses the green of a price that is up', async () => {
+    const other = (id: string, type: CalendarEvent['type']): CalendarEvent => ({ id, date: '2026-12-17', type, ticker: 'ADBX', title: `Adbex ${id}`, importance: 'low' });
+    await draw({ events: [...EVENTS, other('forum', 'conference'), other('day', 'investor_day'), other('launch', 'product_launch')] });
+    const dots = [...day('Thu 17 Dec, Conference, Launch, Investor day').querySelectorAll('[data-series-dot]')].map((dot) => dot.className.match(/bg-(?:series-\d|ink-3)/)?.[0]);
+    expect(dots).toEqual(['bg-ink-3', 'bg-series-7', 'bg-ink-3']);
+    expect(keys()).toEqual(['Earnings', 'Economy', 'Conference', 'Launch', 'Investor day', 'Options', 'Listing']);
+    expect(document.querySelector('.bg-series-3')).toBeNull();
+  });
+
   it('rounds today, then the day chosen', async () => {
     await draw();
     const tinted = (name: string, number: string) => within(day(name)).getByText(number).className.includes('bg-blue-tint');
-    expect([tinted('Mon 14 Dec', '14'), tinted('Tue 15 Dec, events', '15')]).toEqual([true, false]);
-    fireEvent.click(day('Tue 15 Dec, events'));
-    expect([tinted('Mon 14 Dec', '14'), tinted('Tue 15 Dec, events', '15')]).toEqual([false, true]);
+    expect([tinted('Mon 14 Dec', '14'), tinted('Tue 15 Dec, Earnings, Economy', '15')]).toEqual([true, false]);
+    fireEvent.click(day('Tue 15 Dec, Earnings, Economy'));
+    expect([tinted('Mon 14 Dec', '14'), tinted('Tue 15 Dec, Earnings, Economy', '15')]).toEqual([false, true]);
   });
 });
 
@@ -171,7 +180,7 @@ describe('the month on a phone', () => {
     fireEvent.click(screen.getByRole('button', { name: 'More' }));
     fireEvent.click(screen.getByRole('button', { name: 'Month view' }));
     const month = screen.getByRole('table');
-    fireEvent.click(within(month).getByRole('button', { name: 'Tue 15 Dec, events' }));
+    fireEvent.click(within(month).getByRole('button', { name: 'Tue 15 Dec, Earnings, Economy' }));
     expect(screen.getByRole('region', { name: 'Tue 15 Dec' })).toBeTruthy();
     expect(screen.queryByRole('region', { name: 'Wed 16 Dec' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Show all dates' }));

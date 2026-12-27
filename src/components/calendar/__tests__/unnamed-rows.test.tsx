@@ -46,7 +46,7 @@ describe('/calendar keeps a company row only when Lyra can name the company', ()
     view();
     const monday = screen.getByRole('button', { name: 'Mon 21 Dec' });
     expect(monday.hasAttribute('disabled')).toBe(true);
-    expect(screen.getByRole('button', { name: 'Tue 22 Dec, events' }).hasAttribute('disabled')).toBe(false);
+    expect(screen.getByRole('button', { name: 'Tue 22 Dec, Earnings, Economy' }).hasAttribute('disabled')).toBe(false);
   });
 
   it('keeps them out under the Earnings filter too', () => {
