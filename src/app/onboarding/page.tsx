@@ -68,7 +68,7 @@ import { AlertPreferencePanel } from '@/components/onboarding/AlertPreferencePan
 import { SetupSummaryCard } from '@/components/onboarding/SetupSummaryCard';
 import { TickerConstellation } from '@/components/onboarding/TickerConstellation';
 import { GlassPortfolioStack } from '@/components/onboarding/GlassPortfolioStack';
-import { StrategyPicker, type StrategyValue } from '@/components/onboarding/StrategyPicker';
+import { StrategyPicker, StrategyReading, type StrategyValue } from '@/components/onboarding/StrategyPicker';
 import { SceneSlider } from '@/components/activation/SceneSlider';
 import { SetupCompleteBeat } from '@/components/activation/SetupCompleteBeat';
 import { AddToHomeScreenStep } from '@/components/onboarding/AddToHomeScreenStep';
@@ -291,10 +291,10 @@ export default function OnboardingPage() {
   const goToNotifications = useRef(() => router.replace('/account/notifications'));
   const [hydrated, setHydrated] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
-  /** Your money, opened on its own, did not save: the lines under "That did not save". */
-  const [moneyNotSaved, setMoneyNotSaved] = useState<string[] | null>(null);
-  /** Your money is opening and its saved answers are being read, so its outline is drawn. */
-  const [readingMoney, setReadingMoney] = useState(false);
+  /** Your money or the strategy, opened on its own, did not save: the lines under "That did not save". */
+  const [didNotSave, setDidNotSave] = useState<string[] | null>(null);
+  /** One of those two is opening and its saved answers are being read, so its outline is drawn. */
+  const [reading, setReading] = useState<'capital' | 'strategy' | null>(null);
   /** Names the watchlist turned down that the reader has been told about, so the next press goes on without them. */
   const saidLeftOut = useRef(new Set<string>());
   /**
@@ -420,7 +420,7 @@ export default function OnboardingPage() {
         setHydrated(true);
       };
       onlyThisBeat.current = params?.get('only') === '1';
-      setReadingMoney(beat === 'capital' && onlyThisBeat.current);
+      if (onlyThisBeat.current && (beat === 'capital' || beat === 'strategy')) setReading(beat);
       goesBackTo.current = onlyThisBeat.current && params?.get('then') === 'goal' ? '/goal/set' : '/';
       // The profile question opens on the saved answers, so Next cannot replace them unseen.
       if (beat === 'profile') {
@@ -546,7 +546,9 @@ export default function OnboardingPage() {
     return <ChangeSetupMenu soloMode={!isSupabaseConfigured()} />;
   }
   if (!hydrated || !state) {
-    return readingMoney ? <main><MoneyReading onClose={() => router.replace(goesBackTo.current)} /></main> : null;
+    if (!reading) return null;
+    const leave = () => router.replace(goesBackTo.current);
+    return <main>{reading === 'capital' ? <MoneyReading onClose={leave} /> : <StrategyReading onClose={leave} />}</main>;
   }
 
   if (phase === 'homescreen') {
@@ -728,9 +730,9 @@ export default function OnboardingPage() {
         setSaveError(notCleared(still, was.capital));
         return;
       }
-      if (beat === 'capital' && onlyThisBeat.current) {
+      if ((beat === 'capital' || beat === 'strategy') && onlyThisBeat.current) {
         // A figure cleared before the rest failed is a change, so "Nothing changed" is not said of it.
-        setMoneyNotSaved([...(cleared.length > 0 ? [] : ['Nothing changed.']), 'Your answers are still here.']);
+        setDidNotSave([...(cleared.length > 0 ? [] : ['Nothing changed.']), 'Your answers are still here.']);
         return;
       }
       setSaveError(`We could not save ${failed.join(', ')}. Your entries are kept - check your connection and tap Continue to retry.`);
@@ -893,7 +895,7 @@ export default function OnboardingPage() {
     if (isSaving) return;
     setIsSaving(true);
     setSaveError(null);
-    setMoneyNotSaved(null);
+    setDidNotSave(null);
 
     // Demo tour on a CONFIGURED deploy: the visitor has the lyra_demo cookie but NO session, so
     // every cloud save would 401 - which used to block Finish forever with a retry error. The
@@ -1216,6 +1218,9 @@ export default function OnboardingPage() {
     }
   };
 
+  /** Your money and the strategy say a failed save themselves, where the button to try again is. */
+  const failedSave = didNotSave ? { headline: 'That did not save', lines: didNotSave, again: true } : saveError ? { headline: saveError } : undefined;
+
   const renderStep = () => {
     switch (currentStep) {
       case 2: // Operator Profile
@@ -1250,8 +1255,14 @@ export default function OnboardingPage() {
             saving={isSaving}
             riskComfort={state.profile?.riskComfort}
             hold={holdTimeOf(state.profile)}
+            failed={failedSave}
             value={state.strategy! as StrategyValue}
-            onChange={(strategy) => setState({ ...state, strategy })}
+            onChange={(strategy) => {
+              // A failed save was of the answer before this one.
+              setDidNotSave(null);
+              setSaveError(null);
+              setState({ ...state, strategy });
+            }}
             onNext={handleNext}
             beginner={state.profile?.tradedBefore === 'no' || state.profile?.experienceLevel === 'beginner'}
           />
@@ -1290,7 +1301,7 @@ export default function OnboardingPage() {
             // Where nothing saved could be read, Continue points at "Try again" instead.
             needsCurrency={!unreadSaved && !state.capital?.baseCurrency && hasNewAmount(state.capital, singleBeat ? opened.current?.capital : undefined)}
             deviceOnly={!isSupabaseConfigured() || onDemoTour()}
-            failed={moneyNotSaved ? { headline: 'That did not save', lines: moneyNotSaved, again: true } : saveError ? { headline: saveError } : undefined}
+            failed={failedSave}
             capital={state.capital || {}}
             onChange={(capital) => setState({ ...state, capital })}
             onNext={handleNext}
@@ -1372,8 +1383,6 @@ export default function OnboardingPage() {
       <main>
         {unsavedNotice && <NotSignedInNotice />}
         {retry}
-        {/* Your money draws its own, over its cards. */}
-        {singleBeat === 'capital' ? null : error}
         <Fragment key={readAttempt}>{renderStep()}</Fragment>
       </main>
     );
