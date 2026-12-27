@@ -215,7 +215,7 @@ describe('a 30-day line on every row', () => {
 
 describe('the theme and the company', () => {
   const themes = { NWRX: { slug: 'robotics-automation', name: 'Robotics and Automation', label: 'Robotics' } };
-  const about = { text: 'Makes robots that move goods.', listed: "Listed in the US (source: Lyra's scan list)", source: 'Written from its annual report for the year to 31 Dec 2025', href: 'https://www.sec.gov/report' };
+  const about = { text: 'Makes robots that move goods.', listed: "Traded in the US (source: Lyra's scan list)", source: 'Written from its annual report for the year to 31 Dec 2025', href: 'https://www.sec.gov/report' };
   const answers = (body: unknown, status = 200) => {
     const asked = vi.fn(async (_url: string) => new Response(JSON.stringify(body), { status }));
     vi.stubGlobal('fetch', asked);

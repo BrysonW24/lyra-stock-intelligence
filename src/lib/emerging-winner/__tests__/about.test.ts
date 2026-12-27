@@ -18,11 +18,11 @@ beforeEach(() => {
 describe('what it does', () => {
   it('is the sentence from its annual report where one is stored, with that report', async () => {
     db.facts.mockResolvedValue({ facts: { does } });
-    expect(await readAbout('RKLB')).toEqual({ text: does.text, listed: 'Listed in the US (source: SEC ticker list)', source: 'Written from its annual report for the year to 31 Dec 2025', href: does.sourceUrl });
+    expect(await readAbout('RKLB')).toEqual({ text: does.text, listed: 'Traded in the US (source: SEC ticker list)', source: 'Written from its annual report for the year to 31 Dec 2025', href: does.sourceUrl });
   });
 
   it('is the theme research\'s own few words without one, or the link of the supply chain it sits on', async () => {
-    expect(await readAbout('VOYG')).toEqual({ text: 'Commercial space station (Starlab) and defence technology', listed: 'Listed in the US (source: SEC ticker list)', source: "From Lyra's research, June 2026" });
+    expect(await readAbout('VOYG')).toEqual({ text: 'Commercial space station (Starlab) and defence technology', listed: 'Traded in the US (source: SEC ticker list)', source: "From Lyra's research, June 2026" });
     expect(researchAbout('LUNR')?.text).toBe('In-space services');
   });
 
@@ -46,13 +46,13 @@ describe('what it does', () => {
 
 it('says where a name is listed by its ticker, and nothing for a market it has no words for', () => {
   expect(['RKLB', 'BRK-B', 'XRO.AX', '5801.T'].map((symbol) => listedWords(symbol))).toEqual([
-    'Listed in the US (source: SEC ticker list)', 'Listed in the US (source: SEC ticker list)', 'Listed on the ASX (source: FinanceDatabase)', null,
+    'Traded in the US (source: SEC ticker list)', 'Traded in the US (source: SEC ticker list)', 'Listed on the ASX (source: FinanceDatabase)', null,
   ]);
 });
 
 it('names Lyra\'s own scan list as the source for a name on Today\'s scan', async () => {
-  expect(['NVDA', 'XRO.AX', '5801.T'].map((symbol) => listedWords(symbol, 'scan'))).toEqual(["Listed in the US (source: Lyra's scan list)", "Listed on the ASX (source: Lyra's scan list)", null]);
-  expect(await readAbout('LUNR', 'scan')).toMatchObject({ text: 'In-space services', listed: "Listed in the US (source: Lyra's scan list)" });
+  expect(['NVDA', 'XRO.AX', '5801.T'].map((symbol) => listedWords(symbol, 'scan'))).toEqual(["Traded in the US (source: Lyra's scan list)", "Listed on the ASX (source: Lyra's scan list)", null]);
+  expect(await readAbout('LUNR', 'scan')).toMatchObject({ text: 'In-space services', listed: "Traded in the US (source: Lyra's scan list)" });
 });
 
 describe('the theme a name is in', () => {
