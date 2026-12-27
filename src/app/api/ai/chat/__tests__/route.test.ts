@@ -230,7 +230,8 @@ describe('POST /api/ai/chat with the free pool', () => {
     mocks.answerWith.mockResolvedValue({ ok: true, text: 'ABCD, SEED, ZZZZZ, ABCD.', provider: 'groq', model: 'test', via: 'free_pool' });
     const reply = await ask('Tell me about ABCD.');
     // The row carries the real name's own price and move, for the confirm card its Do step opens.
-    expect(reply.rows).toEqual([{ symbol: 'ABCD', company: 'Real Co', score: 78, price: priceWords(live) }]);
+    // Each row carries the scan's price and its own facts on the name, in the words Home uses under a name.
+    expect(reply.rows).toEqual([{ symbol: 'ABCD', company: 'Real Co', score: 78, price: priceWords(live), reasons: [{ short: 'Near its 60-day low', long: '4% above its 60-day low' }] }]);
   });
 
   it('says which day a score is from, by the row it came from', async () => {

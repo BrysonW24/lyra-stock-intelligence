@@ -28,6 +28,7 @@ import { listingProblem, NOT_COVERED } from '@/lib/request-quote';
 import { panelClass } from '@/lib/ui';
 import { Sentences } from '@/components/Sentences';
 import { AnswerCard, LineChart, NextSteps, type NextStep } from '@/components/ScreenKitCards';
+import { ProgressTrack } from '@/components/ScreenKitTracks';
 import { AskFeedback, OpenIssue, type FeedbackDraft } from '@/components/feedback/AskFeedback';
 import { useModalDialog } from '@/components/useModalDialog';
 import { askAgain, feedbackAsked } from '@/lib/feedback/asked';
@@ -54,6 +55,7 @@ import { figureStarters, pageStarters, starterQuestions } from '@/components/cha
 import { ASK_WAIT_MS, STATUS_WAIT_MS, askBody, failureLines, lostReason, refusedReason, type AskFailure } from '@/components/chat/ask-request';
 import { factsAsText } from '@/components/chat/card-facts';
 import { CompanyRows } from '@/components/chat/CompanyRows';
+import { AnswerOutline, AnswerRows, type PricedRow } from '@/components/chat/AnswerRows';
 import { CardLevel, CardName } from '@/components/chat/CardPrice';
 import { IdeaEvidence } from '@/components/chat/IdeaEvidence';
 import { priceLines, scoreDays, wordsBesideRows } from '@/components/chat/row-words';
@@ -164,15 +166,8 @@ const positiveDraft = (value?: string): number | null => {
   return Number.isFinite(n) && n > 0 ? n : null;
 };
 
-interface AnswerRow {
-  symbol: string;
-  company?: string;
-  score: number;
-  /** The day of the close the score is from. */
-  scoredDay?: string;
-  /** Its price and the day's move, from the scan: what a confirm card opened from this row leads with. */
-  price?: PriceWords;
-}
+/** One name under an answer: its score, with its price, the day's move and the scan's facts where the scan holds a row for it. */
+type AnswerRow = PricedRow;
 
 /** Which close the scores in an answer's rows are from. A small company's row says its own. */
 const daysUnder = ({ rows }: Pick<ChatMessage, 'rows'>) => scoreDays((rows ?? []).map(({ scoredDay }) => scoredDay));
@@ -1424,10 +1419,15 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
     // keeps its own drawing's way: both buttons dimmed, the words as they were.
     if (running && !level) {
       return (
-        <div data-card-saving aria-busy="true" className={`${panelClass} grid gap-2.5 !border-line-strong p-3.5`}>
-          <span aria-hidden className="block h-[20px] w-[20px] rounded-cell bg-well" />
-          <span aria-hidden className="block h-[16px] w-[70%] rounded-cell bg-well" />
-          <span aria-hidden className="block h-[16px] w-[40px] rounded-cell bg-well" />
+        <div data-card-saving aria-busy="true" className="space-y-[8px]">
+          {/* One row, in the shape of the done line it becomes: the mark, the words, Undo (ai-confirm-card-v3.html, frame 4). */}
+          <div aria-hidden data-saving-row className={`${panelClass} flex min-h-[52px] items-center gap-[12px] px-[16px]`}>
+            <span className="h-[20px] w-[20px] shrink-0 rounded-cell bg-well" />
+            <span className="min-w-0 flex-1">
+              <span className="block h-[16px] w-[70%] rounded-cell bg-well" />
+            </span>
+            <span className="h-[16px] w-[40px] shrink-0 rounded-cell bg-well" />
+          </div>
           {/* The conversation is read aloud as it changes, so this word needs no role of its own. */}
           <p className="text-xs text-ink-3">Saving</p>
         </div>
@@ -1723,9 +1723,14 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
                         : m.rows?.length || m.companies?.length ? (
                             <>
                               {m.companies && <CompanyRows companies={m.companies} />}
-                              {m.rows?.map(({ symbol, company, score, scoredDay }) => (
-                                <TickerRow key={symbol} symbol={symbol} company={company} score={score} word={false} sub={daysUnder(m).each?.(scoredDay)} />
-                              ))}
+                              {/* Led by price where the scan gave one (ask-v3.html, frame 4). A row kept from before that has its score alone. */}
+                              {m.rows && m.rows.some(({ price }) => price) ? (
+                                <AnswerRows rows={m.rows} dayOf={daysUnder(m).each} />
+                              ) : (
+                                m.rows?.map(({ symbol, company, score, scoredDay }) => (
+                                  <TickerRow key={symbol} symbol={symbol} company={company} score={score} word={false} sub={daysUnder(m).each?.(scoredDay)} />
+                                ))
+                              )}
                             </>
                           ) : undefined}
                       note={notesUnder(m)?.map((line) => <p key={line}>{line}</p>)}
@@ -1774,12 +1779,11 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
               )}
 
               {(reading || held) && !(queued && !held) && (
-                <div role="status" className={`${panelClass} space-y-2.5 p-4`}>
+                <div role="status" data-answering className="space-y-[8px]">
+                  {/* The answer's own shape in grey (ask-v3.html, frame 3), then what is being read. */}
+                  <AnswerOutline />
                   {/* A follow-up can be about anything, so only the card's own question says what is being read. */}
-                  <p className="text-base text-ink-2">{held ? 'Opening your chat' : onCard?.about && shown.length === 1 ? `Reading what is on record for ${onCard.about}` : "Reading Lyra's last scan"}</p>
-                  {['w-11/12', 'w-4/5', 'w-1/2'].map((w) => (
-                    <span key={w} aria-hidden className={`block h-3 rounded-full bg-well motion-safe:animate-pulse ${w}`} />
-                  ))}
+                  <p className="text-small text-ink-3">{held ? 'Opening your chat' : onCard?.about && shown.length === 1 ? `Reading what is on record for ${onCard.about}` : "Reading Lyra's last scan"}</p>
                 </div>
               )}
               {status === 'error' && !opening && !held &&
@@ -1791,6 +1795,16 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
                       lines={[`They come back at ${backAt} ${zone ? `${zonePlace(zone)} time` : 'your time'}.`]}
                       facts={['The allowance is shared by everyone using Lyra.']}
                     />
+                    {/* How much of the day's shared allowance is used: all of it (ask-v3.html, frame 10). */}
+                    <div data-allowance className={`${panelClass} p-[16px]`}>
+                      <ProgressTrack share={1} tone="accent" label="Today's shared allowance, all used" />
+                      <p className="mt-[8px] flex flex-wrap justify-between gap-x-[12px] gap-y-[4px] text-sub text-ink-2">
+                        <span>
+                          <b className="font-semibold text-ink">Today&apos;s shared allowance</b> all used
+                        </span>
+                        <span>{`Back at ${backAt}`}</span>
+                      </p>
+                    </div>
                     {ownKey}
                     {stillOpen}
                   </div>

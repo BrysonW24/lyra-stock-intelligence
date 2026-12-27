@@ -16,6 +16,7 @@ import { CHAT_ANSWER, readerSymbols, type ChatTurn } from '@/lib/ai/prompts/chat
 import { companyLine, groupsBySymbol } from '@/lib/group-names';
 import { namedIn, nextSteps, rowsNote, withoutListedNames } from '@/lib/ai/next-steps';
 import { isStrongSetup } from '@/lib/strong-setups';
+import { watchReasons } from '@/lib/watch-reasons';
 import { deviceBookNames, sanitiseSoloContext } from '@/lib/ai/solo-context';
 import { readerInterests } from '@/lib/ai/reader-interests';
 import { withoutTradeTurns } from '@/lib/ai/trade-turns';
@@ -156,11 +157,14 @@ function answerRows(
     .sort((a, b) => a.rank - b.rank || b.score - a.score || a.symbol.localeCompare(b.symbol));
   // Solo's own close scored its strong setups; every other score is the scan's, from the day on its row.
   const dayOf = (symbol: string) => (strong.has(symbol) ? close?.session : signals.get(symbol)?.scoredDay);
+  const solo = data.mode === 'solo';
   const rows = scored.slice(0, ROW_LIMIT).map(({ symbol, company, score }) => {
     const scoredDay = dayOf(symbol);
-    // The scan's price and the day's move, for the confirm card a row's "Add to my watchlist" opens.
+    // The scan's price and the day's move, which the row leads with and the confirm card it opens shows.
     const row = signals.get(symbol);
-    return { symbol, company, score, ...(row ? { price: priceWords(row) } : {}), ...(scoredDay ? { scoredDay } : {}) };
+    // The scan's own facts on the name, in the words Home uses under a name. A row read on hourly bars has none.
+    const reasons = row ? watchReasons(row, solo).map(({ short, long }) => ({ short, long })) : [];
+    return { symbol, company, score, ...(row ? { price: priceWords(row) } : {}), ...(reasons.length ? { reasons } : {}), ...(scoredDay ? { scoredDay } : {}) };
   });
   // The rows say each name and its score, so a list in the words that says only the same is not drawn twice.
   const words = withoutListedNames(text, new Map(scored.map(({ symbol, score }) => [symbol, { company: `${nameOf(symbol) ?? ''} ${groups[symbol] ?? ''}`, score }])));

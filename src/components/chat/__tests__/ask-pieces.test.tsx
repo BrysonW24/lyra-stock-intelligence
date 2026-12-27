@@ -138,6 +138,9 @@ describe('the confirm card names what it would change', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Confirm/ }));
     const saving = (await screen.findByText('Saving')).closest('[data-card-saving]') as HTMLElement;
     expect(saving.getAttribute('aria-busy')).toBe('true');
+    // Three shapes in one row, with the word under the card and not in it.
+    expect(saving.querySelector('[data-saving-row]')!.children).toHaveLength(3);
+    expect(saving.querySelector('[data-saving-row]')!.textContent).toBe('');
     expect(screen.queryByRole('button', { name: /Confirm/ })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Not now' })).toBeNull();
     finish();
