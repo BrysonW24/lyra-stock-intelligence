@@ -8,7 +8,7 @@ import { useEffect } from 'react';
  * <html>/<body> and use zero app imports (anything it imports can be the thing that crashed).
  * The only imports here are vendor (Sentry + React), never app code.
  *
- * Drawn as system-states.html's "Whole-app failure": light, the mark and the word Lyra, one line,
+ * Drawn as system-states-v3.html's "Whole-app failure": the mark and the word Lyra, one line,
  * one button. Colours are DELIBERATELY literal hexes, not Tailwind token classes or var(--lyra-*):
  * when the root layout crashed, globals.css / lyra-tokens.css may never have loaded. They are
  * copies of the kit tokens - light: ground #f4f7fa, panel #ffffff, ink #12222a, muted (ink-3) #4f5e66,
@@ -22,7 +22,7 @@ const missingFiles = (error: Error) => error.name === 'ChunkLoadError' || /Loadi
 
 const CSS = `
 .lyra-ge{margin:0;background:#f4f7fa;color:#12222a;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','SF Pro Display',system-ui,'Helvetica Neue',Arial,sans-serif}
-.lyra-ge-bar{display:flex;align-items:center;gap:12px;height:56px;padding:0 16px;border-bottom:1px solid #e2e8f0;background:#ffffff}
+.lyra-ge-bar{padding-top:env(safe-area-inset-top);border-bottom:1px solid #e2e8f0;background:#ffffff}
 .lyra-ge-card{background:#ffffff;border:1px solid #e2e8f0;border-radius:14px}
 .lyra-ge-muted{color:#4f5e66}
 .lyra-ge-tile{background:#e3ecff;color:#1d4ed8}
@@ -32,6 +32,26 @@ const CSS = `
 .lyra-ge-muted{color:#93a1b0}
 .lyra-ge-tile{background:#0e1e3a;color:#7fb0ff}
 }`;
+
+/** Lucide's triangle and turning arrow, as inline paths: an icon library is one more thing that can fail. */
+function Picture({ turning, size }: { turning: boolean; size: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      {turning ? (
+        <>
+          <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" />
+          <path d="M21 3v5h-5" />
+        </>
+      ) : (
+        <>
+          <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" />
+          <path d="M12 9v4" />
+          <path d="M12 17h.01" />
+        </>
+      )}
+    </svg>
+  );
+}
 
 export default function GlobalError({ error }: { error: Error & { digest?: string }; reset: () => void }) {
   const updated = missingFiles(error);
@@ -46,8 +66,8 @@ export default function GlobalError({ error }: { error: Error & { digest?: strin
         <style dangerouslySetInnerHTML={{ __html: CSS }} />
       </head>
       <body className="lyra-ge">
-        <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
-          <header className="lyra-ge-bar">
+        <header className="lyra-ge-bar">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12, height: 64, padding: '0 16px' }}>
             <svg width="32" height="32" viewBox="0 0 32 32" fill="none" aria-hidden="true">
               <defs>
                 <linearGradient id="lyra-ge-mark" x1="0" y1="32" x2="32" y2="0" gradientUnits="userSpaceOnUse">
@@ -60,47 +80,46 @@ export default function GlobalError({ error }: { error: Error & { digest?: strin
               <path d="M12 20 L20 12 M20 12 H13.5 M20 12 V18.5" stroke="#ffffff" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" fill="none" />
             </svg>
             <b style={{ fontSize: 16 }}>Lyra</b>
-          </header>
-          <main style={{ flex: 1, display: 'grid', placeItems: 'center', padding: '32px 16px' }}>
-            <div style={{ width: '100%', maxWidth: 420 }}>
-              <div className="lyra-ge-card" style={{ display: 'grid', justifyItems: 'center', gap: 12, padding: '32px 16px', textAlign: 'center' }}>
-                <span className="lyra-ge-tile" aria-hidden="true" style={{ width: 36, height: 36, borderRadius: 10, display: 'grid', placeItems: 'center' }}>
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M21 12a9 9 0 1 1-2.64-6.36" />
-                    <path d="M21 3v6h-6" />
-                  </svg>
-                </span>
-                <h1 style={{ fontSize: 16, fontWeight: 600, margin: 0 }}>{updated ? 'Lyra could not load part of this page' : 'Lyra could not start'}</h1>
-                <p className="lyra-ge-muted" style={{ fontSize: 12, margin: 0, maxWidth: '26ch' }}>
-                  {updated ? 'Lyra may have just been updated.' : 'Reloading usually fixes it.'}
-                </p>
-                <button
-                  type="button"
-                  onClick={() => window.location.reload()}
-                  style={{
-                    minHeight: 44,
-                    padding: '0 16px',
-                    fontSize: 16,
-                    fontWeight: 600,
-                    fontFamily: 'inherit',
-                    color: '#07090c',
-                    background: 'linear-gradient(90deg, #5b7cf0 0%, #43d18b 50%, #f3a33a 100%)',
-                    border: 0,
-                    borderRadius: 10,
-                    cursor: 'pointer',
-                  }}
-                >
-                  Reload Lyra
-                </button>
-              </div>
-              {error.digest ? (
-                <p className="lyra-ge-muted" style={{ fontSize: 12, textAlign: 'center', margin: '12px 0 0' }}>
-                  Reference {error.digest}
-                </p>
-              ) : null}
-            </div>
-          </main>
-        </div>
+          </div>
+        </header>
+        <main style={{ display: 'grid', gap: 12, boxSizing: 'content-box', maxWidth: 560, margin: '0 auto', padding: '12px 16px 24px' }}>
+          <div className="lyra-ge-card" style={{ display: 'grid', justifyItems: 'center', gap: 12, padding: '32px 16px', textAlign: 'center' }}>
+            <span className="lyra-ge-tile" aria-hidden="true" style={{ width: 36, height: 36, borderRadius: 10, display: 'grid', placeItems: 'center' }}>
+              <Picture turning={updated} size={20} />
+            </span>
+            <h1 style={{ fontSize: 16, fontWeight: 600, margin: 0 }}>{updated ? 'Lyra could not load part of this page' : 'Lyra could not start'}</h1>
+            <p className="lyra-ge-muted" style={{ fontSize: 12, margin: 0, maxWidth: '26ch' }}>
+              {updated ? 'Lyra may have just been updated.' : 'Reloading usually fixes it.'}
+            </p>
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+                minHeight: 44,
+                padding: '0 16px',
+                fontSize: 16,
+                fontWeight: 600,
+                fontFamily: 'inherit',
+                color: '#07090c',
+                background: 'linear-gradient(90deg, #5b7cf0 0%, #43d18b 50%, #f3a33a 100%)',
+                border: 0,
+                borderRadius: 10,
+                cursor: 'pointer',
+              }}
+            >
+              <Picture turning size={16} />
+              Reload Lyra
+            </button>
+          </div>
+          {error.digest ? (
+            <p className="lyra-ge-muted" style={{ fontSize: 12, lineHeight: 1.6, margin: 0 }}>
+              Reference {error.digest}
+            </p>
+          ) : null}
+        </main>
       </body>
     </html>
   );

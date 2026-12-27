@@ -847,7 +847,7 @@ function unavailableDashboard(): DashboardData {
  * The day's rate for a total across the two currencies: the European Central Bank's, the same one the portfolio frame
  * and every other total use. Null (the currencies stay apart) when it could not be read.
  */
-async function bookFxRates(): Promise<FxRates | null> {
+export async function bookFxRates(): Promise<FxRates | null> {
   // Asked for here and not at the top: the reader is marked server-only, and this file is also read by code tests.
   const rate = await import('@/lib/market/aud-per-usd-read').then(({ latestAudPerUsd }) => latestAudPerUsd({ forPage: true })).catch(() => null);
   if (!rate) return null;

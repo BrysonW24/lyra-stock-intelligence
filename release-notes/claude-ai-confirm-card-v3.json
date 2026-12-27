@@ -1,0 +1,9 @@
+{
+  "title": "Ask's confirm card leads with the price",
+  "highlights": [
+    "The card Ask shows before it changes anything now leads with the share's price and the day's move, with a small line of the last 30 days beside them.",
+    "A price alert is drawn as a dashed line on those 30 days, so you see how far away your level is before you confirm.",
+    "While a change saves the card shows that it is saving, and a card that could not be saved says so in red."
+  ],
+  "bump": "minor"
+}
