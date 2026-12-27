@@ -100,7 +100,8 @@ const MONITORED = [
   { table: 'filing_summaries', ageColumn: 'written_at', horizonDays: null, budgetMb: 5, prunedBy: 'keep', feeds: 'the opened filing on /filings - each line with the SEC passage it came from (~3 KB a row, 12 a night at most)' },
   // Two kinds of row (migration 025, in the database since then), both replaced in place each night. Each small company's SEC
   // filing list: 30 rows of about 1 KB. And, while ENABLE_SAVED_ACCOUNTS is on, each scanned company's accounts, large
-  // companies included: 99 rows of about 6 KB, never more than 12 KB (workers/company_value/accounts.py).
+  // companies included: 99 rows of about 6 KB, never more than 12 KB (workers/company_value/accounts.py), and the same for
+  // each US company people have added (workers/company_value/added.py; about four in December 2026).
   { table: 'small_cap_source_events', ageColumn: 'created_at', horizonDays: null, budgetMb: 2, prunedBy: 'keep (replaced in place)', feeds: 'the small company page - what it filed in the last 30 days, and when SEC was read; every page that shows a company\'s accounts, small or large' },
   // The stock page's company facts (migration 129, applied by hand): at most four rows a company, replaced in place.
   // At 700 companies it measured 1.74 MB and is 2.27 MB at the most (24 Dec 2026, lyra-architecture/

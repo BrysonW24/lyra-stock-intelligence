@@ -11,6 +11,7 @@
  */
 import { z } from 'zod';
 import { keptRead } from '@/lib/reads/kept-read';
+import { localDayIso, withWeekday } from '@/lib/local-day';
 import { createSupabasePublicClient } from '@/lib/supabase/server';
 import { days, MAX_AGE_DAYS, type AnnualFigures } from './parse';
 import type { CompanyQuarters, CompanyReading } from './read';
@@ -115,4 +116,27 @@ export async function savedReadings(tickers: readonly string[], nowMs = Date.now
   }, { now: nowMs, key: wanted.join(',') });
   if (answer.status === 'failed') throw new Error('the saved accounts were not read');
   return answer.value;
+}
+
+/** The morning job starts at 22:05 UTC, Monday to Friday, and saves accounts about 20 minutes in (nightly-maintenance.yml). */
+export const SAVES_AT = { hour: 22, minute: 5 };
+
+/** The day in Sydney the job next saves accounts, in words: "Tue 29 Dec". A run that has started may have passed a company added since. */
+export function nextSaveDay(now: Date): string {
+  const run = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), SAVES_AT.hour, SAVES_AT.minute));
+  if (now >= run) run.setUTCDate(run.getUTCDate() + 1);
+  while ([0, 6].includes(run.getUTCDay())) run.setUTCDate(run.getUTCDate() + 1);
+  return withWeekday(localDayIso(run));
+}
+
+/**
+ * Which of these companies the job will save, by the symbol asked about: the ones on Lyra's own list of tickers. A holding
+ * kept only on a reader's device never reaches that list, so none is promised for it.
+ */
+export async function willBeSaved(symbols: readonly string[]): Promise<ReadonlySet<string>> {
+  const client = createSupabasePublicClient();
+  if (!client || !symbols.length) return new Set();
+  const { data, error } = await client.from('stock_tickers').select('symbol').eq('is_active', true).in('symbol', [...symbols]).limit(symbols.length).abortSignal(AbortSignal.timeout(TRY_MS));
+  if (error) throw new Error('the list of tickers was not read');
+  return new Set((data as { symbol: string }[]).map((row) => row.symbol));
 }

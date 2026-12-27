@@ -816,7 +816,9 @@ SEC EDGAR company facts (no key, no table), at most once a day per name, kept in
 (`src/lib/sec/`). It is a read on demand, not a job: a view starts it and finishes it after
 answering. ENABLE_SAVED_ACCOUNTS ends that, and it is set in two places, in this order. As a repository variable it has
 the nightly Company values step save what the pages show, from the file it already reads
-(`workers/company_value/accounts.py`), one row a company in `small_cap_source_events`. Set on the app too, once a
+(`workers/company_value/accounts.py`), one row a company in `small_cap_source_events`. After those it reads and saves the
+accounts of the US companies people have added themselves, 40 a morning at most (`workers/company_value/added.py`); its log
+counts them and names none, and Portfolio's Company health card says which day a new one is due. Set on the app too, once a
 night's rows are there, every page that shows accounts reads those rows (`src/lib/sec/saved-accounts.ts`), says when
 SEC was read or that nothing is saved for the company, and asks SEC for no accounts at all.
 A small company's page never asks SEC. `filing-summaries.yml` has a second step, off until the variable
