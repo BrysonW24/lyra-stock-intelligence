@@ -147,6 +147,21 @@ const pairing = (lastsMs: number) => async (page: Page) => {
     route.fulfill({ json: { ok: true, url: 'https://t.me/sample_lyra_bot?start=sample-token', expiresAt: new Date(Date.now() + lastsMs).toISOString() } }));
   await page.addInitScript(() => { window.open = () => null; });
 };
+/** The same made-up link, then Telegram's yes: the page's next look at the account finds a chat, as it would for real. */
+const connects = async (page: Page) => {
+  let asked = false;
+  await page.route('**/api/notifications/telegram/pair', (route) => {
+    asked = true;
+    return route.fulfill({ json: { ok: true, url: 'https://t.me/sample_lyra_bot?start=sample-token', expiresAt: new Date(Date.now() + 600_000).toISOString() } });
+  });
+  await page.route('**/api/notifications', async (route) => {
+    const answer = await route.fetch();
+    const account = (await answer.json()) as Record<string, unknown>;
+    const chat = { channel_type: 'telegram', destination: 'sample-chat', is_active: true, is_verified: true, verified_at: '2026-12-01T00:00:00Z' };
+    await route.fulfill({ json: asked ? { ...account, channels: [chat] } : account });
+  });
+  await page.addInitScript(() => { window.open = () => null; });
+};
 /** The road is drawn from a library's own file, read by the build under test. When that is down the card says so, which is a screen too. */
 const ROAD_OR_FAILED = /^(Would have reached |Where those stretches ended$|The market history did not load)/;
 const toTheGoal = async (page: Page) => {
@@ -162,6 +177,13 @@ const CARD_STATES: (Screen & { user: SampleUser; before?: (page: Page) => Promis
     open: async (page) => {
       await page.getByRole('button', { name: 'Connect Telegram' }).click();
       await expect(page.getByText('Open Telegram and press Start')).toBeVisible();
+    },
+  },
+  {
+    name: 'telegram-just-connected', path: '/telegram', user: reader('new-reader@example.test'), before: connects,
+    open: async (page) => {
+      await page.getByRole('button', { name: 'Connect Telegram' }).click();
+      await expect(page.getByRole('region', { name: 'Telegram is on' })).toBeVisible({ timeout: 30_000 });
     },
   },
   {

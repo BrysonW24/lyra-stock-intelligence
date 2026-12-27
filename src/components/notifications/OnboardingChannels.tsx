@@ -44,7 +44,7 @@ export function OnboardingChannels({ onContinue, busy = false }: { onContinue: (
                 <IconTile icon={Smartphone} row />
                 <div className="min-w-0 flex-1">
                   <h2 className="text-body font-semibold text-ink">This phone</h2>
-                  <p className="text-sub text-ink-2">{phone.why ?? 'Alerts the moment something happens'}</p>
+                  <p className="text-sub text-ink-2">{phone.why ?? 'Alerts about your names'}</p>
                 </div>
                 {phone.enabled && <Tag kind="good">On</Tag>}
               </div>

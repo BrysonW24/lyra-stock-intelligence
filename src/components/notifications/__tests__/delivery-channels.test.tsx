@@ -55,7 +55,7 @@ describe('connecting a delivery channel', () => {
     expect(screen.getByText('Alerts on your names')).toBeTruthy();
     expect(screen.queryByText(/summary each morning/)).toBeNull();
     // The phone's line shows once this browser's support has been read, a moment after the account.
-    expect(await screen.findByText('Alerts the moment something happens')).toBeTruthy();
+    expect(await screen.findByText('Alerts about your names')).toBeTruthy();
     expect(screen.queryByText(/morning and evening read/i)).toBeNull();
     fireEvent.click(button('Not now'));
     expect(skip).toHaveBeenCalledOnce();

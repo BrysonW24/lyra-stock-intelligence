@@ -1,10 +1,8 @@
 'use client';
 
-import type { AlertStatusWord } from '@/lib/alert-status';
-import type { HomeAccount } from '@/lib/home-account';
 import { useState, useSyncExternalStore, type ReactNode } from 'react';
-import { OfferCard } from '@/components/ScreenKitCards';
-import { TELEGRAM_FREE, TelegramOnCard, TelegramSample } from '@/components/notifications/TelegramCard';
+import { OfferCard, StatusCard } from '@/components/ScreenKitCards';
+import { TELEGRAM_FREE, telegramOn, TelegramSample, type TelegramSummary } from '@/components/notifications/TelegramCard';
 import { TelegramLogo } from '@/components/TelegramLogo';
 
 /** Set on this device when the reader closes the card. Home and Updates both honour it. */
@@ -20,23 +18,6 @@ function readPutAway(): boolean {
 }
 
 /**
- * When the two summaries arrive, for a reader in Sydney: nightly-maintenance.yml sends them at 22:05 UTC,
- * Monday to Friday, and the weekly one on Friday. No clock time, because it moves with daylight saving
- * (Lyra-comms, 21 Dec). If reader guides are turned on (ENABLE_READER_GUIDE or ENABLE_SCHEDULED_UPDATES),
- * each reader's own days and times apply and these lines need to change.
- */
-const DAILY_WHEN = 'Mornings, Tuesday to Saturday';
-const WEEKLY_WHEN = 'Saturday morning';
-
-/** The word the header and Notifications give for the same settings, less the "Alerts" the row's name already says. */
-const ALERTS_VALUE: Record<AlertStatusWord, string> = {
-  'Alerts on': 'On',
-  'Alerts off': 'Off',
-  'Briefs only': 'Briefs only',
-  'Not set': 'Not set',
-};
-
-/**
  * "Get Lyra on Telegram" on Home and Updates, as telegram-connect-v3.html draws it: what it sends, the message
  * itself, one button. Connect opens the alert settings, where the button opens Telegram. The X hides it on this
  * device. A connected account gets its own settings instead of the invitation. The card promises alerts on your
@@ -50,7 +31,7 @@ export function TelegramOffer({ connected, sample = true, primary = true, summar
   /** The example message. Updates leaves it out on a day with no session. */
   sample?: boolean;
   primary?: boolean;
-  summary?: HomeAccount['telegramSummary'];
+  summary?: TelegramSummary;
 }) {
   // Null in the page the server sends, and while the app takes that page over.
   const kept = useSyncExternalStore(neverChanges, readPutAway, () => null);
@@ -59,21 +40,7 @@ export function TelegramOffer({ connected, sample = true, primary = true, summar
   if (connected === null || kept || putAway) return null;
   const inFirstDrawing = (card: ReactNode) => <div data-setup-unless={kept === null ? 'telegram-away' : undefined}>{card}</div>;
   if (connected) {
-    if (!summary) return null;
-    const alerts = summary.alerts ?? (summary.instant ? 'Alerts on' : 'Alerts off');
-    return inFirstDrawing(
-      <TelegramOnCard
-        icon={<TelegramLogo size={36} />}
-        line={summary.muted ? 'Messages are muted' : 'This is what reaches you'}
-        on={!summary.muted}
-        rows={[
-          { name: 'Alerts on your names', second: 'Your levels and holdings', value: ALERTS_VALUE[alerts] },
-          { name: 'Daily summary', second: DAILY_WHEN, value: summary.daily ? 'On' : 'Off' },
-          { name: 'Weekly review', second: WEEKLY_WHEN, value: summary.weekly ? 'On' : 'Off' },
-        ]}
-        manageHref="/account/notifications"
-      />,
-    );
+    return summary ? inFirstDrawing(<StatusCard {...telegramOn(summary)} />) : null;
   }
   const dismiss = () => {
     setPutAway(true);

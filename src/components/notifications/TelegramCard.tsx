@@ -1,7 +1,9 @@
-import type { ReactNode } from 'react';
-import { Action, Tag } from '@/components/ScreenKit';
-import { MessagePreview } from '@/components/ScreenKitCards';
+import { MessagePreview, OfferCard } from '@/components/ScreenKitCards';
 import { Sentences } from '@/components/Sentences';
+import { TelegramLogo } from '@/components/TelegramLogo';
+import type { AlertStatusWord } from '@/lib/alert-status';
+import { PROD_ORIGIN } from '@/lib/community-contract';
+import type { HomeAccount } from '@/lib/home-account';
 
 /**
  * The pieces of the Telegram card that telegram-connect-v3.html draws the same in every place it sits: Home,
@@ -12,15 +14,17 @@ import { Sentences } from '@/components/Sentences';
 export const TELEGRAM_FREE = <Sentences plain headline="Free." lines={['Two taps in Telegram.']} />;
 
 /**
- * The message the card shows (frame 1): a level alert in the approved shape, what happened, the company, then the
- * price beside its move. Every figure is made up, and a screen reader hears it as an example.
+ * The message the card shows (frame 1): a level alert, word for word as the bot writes it (levelCard in
+ * src/lib/notifications/telegram-cards.ts), less its last two lines. A test holds the two together. The drawing
+ * has a pin and a percent that the real message does not. The price is made up, and "Example" is printed over it.
  */
 export function TelegramSample() {
   return (
     <MessagePreview>
-      <b className="font-semibold">📍 Fell below your US$170 level</b>
-      {'\n'}Texas Instruments (TXN) · chips
-      {'\n'}🔻 US$168.40 (-2.1%)
+      <b className="font-semibold">Fell below your US$170 level</b>
+      {'\n'}
+      <b className="font-semibold">Texas Instruments</b> (TXN) · chips
+      {'\n'}🔻 <b className="font-semibold">US$168.40</b> at the hourly close, Wed 23 Dec
     </MessagePreview>
   );
 }
@@ -52,51 +56,64 @@ export function ConnectPath({ reached }: { reached: 1 | 2 | 3 }) {
   );
 }
 
-export type TelegramOnRow = { name: string; second: string; value: string };
-
 /**
- * "Telegram is on" (frames 3 and 20): the mark, one line, an On tag, a row for each kind of message and a quiet
- * Manage. The drawing gives each row a switch. Here a row says its setting as a word, because this card is drawn
- * from a summary and does not load the settings a switch would save: Manage opens the page that does.
+ * When the two summaries arrive, for a reader in Sydney: nightly-maintenance.yml sends them at 22:05 UTC,
+ * Monday to Friday, and the weekly one on Friday. No clock time, because it moves with daylight saving
+ * (Lyra-comms, 21 Dec). If reader guides are turned on (ENABLE_READER_GUIDE or ENABLE_SCHEDULED_UPDATES),
+ * each reader's own days and times apply and these lines need to change.
  */
-export function TelegramOnCard({ icon, line, on, rows, manageHref }: {
-  /** The brand's own mark, 36px. */
-  icon: ReactNode;
-  line: string;
-  /** False while messages are muted: the tag is left out, and `line` says so. */
-  on: boolean;
-  rows: TelegramOnRow[];
-  manageHref: string;
-}) {
+const DAILY_WHEN = 'Mornings, Tuesday to Saturday';
+const WEEKLY_WHEN = 'Saturday morning';
+
+/** The word the header and Notifications give for the same settings, less the "Alerts" the row's name already says. */
+const ALERTS_VALUE: Record<AlertStatusWord, string> = {
+  'Alerts on': 'On',
+  'Alerts off': 'Off',
+  'Briefs only': 'Briefs only',
+  'Not set': 'Not set',
+};
+
+export type TelegramSummary = NonNullable<HomeAccount['telegramSummary']>;
+
+/** The head and rows of "Telegram is on" (frames 3 and 20), for the kit's `StatusCard`: Home and /telegram say it the same. */
+export function telegramOn(summary: TelegramSummary) {
+  const alerts = summary.alerts ?? (summary.instant ? 'Alerts on' : 'Alerts off');
+  return {
+    icon: <TelegramLogo size={36} />,
+    title: 'Telegram is on',
+    line: summary.muted ? 'Messages are muted' : 'This is what reaches you',
+    // Muted is not on: the line says so and there is no tag.
+    tag: summary.muted ? undefined : { label: 'On', kind: 'good' as const },
+    rows: [
+      { name: 'Alerts on your names', second: 'Your levels and holdings', value: ALERTS_VALUE[alerts] },
+      { name: 'Daily summary', second: DAILY_WHEN, value: summary.daily ? 'On' : 'Off' },
+      { name: 'Weekly review', second: WEEKLY_WHEN, value: summary.weekly ? 'On' : 'Off' },
+    ],
+    link: { label: 'Manage', href: '/account/notifications' },
+  };
+}
+
+/** Signed out (frame 21). `quiet` where the page already has its one gradient button. */
+export function TelegramSignedOutCard({ quiet = false }: { quiet?: boolean }) {
   return (
-    <section aria-label="Telegram is on" className="terminal-panel rounded-card">
-      <div className="flex items-center gap-[12px] px-[16px] py-[12px]">
-        <span aria-hidden className="inline-flex shrink-0">
-          {icon}
-        </span>
-        <div className="min-w-0 flex-1">
-          <p className="text-body font-[650] leading-[1.4] text-ink">Telegram is on</p>
-          <p className="text-sub leading-[1.4] text-ink-2">{line}</p>
-        </div>
-        {on ? <Tag kind="good">On</Tag> : null}
-      </div>
-      <ul>
-        {rows.map((row) => (
-          <li key={row.name} className="flex min-h-[52px] items-center gap-[12px] border-t border-line px-[16px] py-[8px]">
-            {/* A name is never cut: on a narrow phone it takes a second line, and the row grows with it. */}
-            <span className="min-w-0 flex-1">
-              <span className="block break-words text-body font-semibold text-ink">{row.name}</span>
-              <span className="block break-words text-xs text-ink-3">{row.second}</span>
-            </span>
-            <span className="shrink-0 text-right text-body font-semibold text-ink">{row.value}</span>
-          </li>
-        ))}
-      </ul>
-      <div className="px-[16px] pb-[16px] pt-[4px]">
-        <Action href={manageHref} wide quiet>
-          Manage
-        </Action>
-      </div>
-    </section>
+    <OfferCard
+      icon={<TelegramLogo size={36} />}
+      title="Get Lyra on Telegram"
+      line="Sign in to connect it to your names"
+      action={{ label: 'Sign in', href: '/auth/login' }}
+      quiet={quiet}
+    />
+  );
+}
+
+/** Solo (frame 22), where a page offers alerts: they need an account, and Solo has none. The account is made on Lyra itself. */
+export function TelegramSoloCard() {
+  return (
+    <OfferCard
+      icon={<TelegramLogo size={36} />}
+      title="Telegram needs an account"
+      line="Solo keeps everything on this device and sends nothing"
+      action={{ label: 'Create a free account', href: `${PROD_ORIGIN}/auth/signup` }}
+    />
   );
 }

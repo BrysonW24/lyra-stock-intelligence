@@ -189,12 +189,13 @@ export function TelegramConnect({
     }
     try {
       const res = await fetch('/api/notifications/telegram/pair', { method: 'POST' });
-      const data = await res.json() as { ok?: boolean; url?: string; expiresAt?: string };
+      const data = await res.json() as { ok?: boolean; url?: string; expiresAt?: string; unavailable?: boolean };
       if (res.status === 429) {
         setError('Too many attempts - try again in a few minutes.');
         return;
       }
-      if (res.status === 503) {
+      // Only when this server says it cannot connect anyone. One failed check is tried again, so the button stays.
+      if (data.unavailable) {
         setError(NO_BOT);
         return;
       }
@@ -255,13 +256,13 @@ export function TelegramConnect({
       </section>
     );
   }
-  const button = <Action wide disabled={disabled || busy} onClick={connect}>{busy ? 'Opening Telegram…' : label}</Action>;
+  const opening = busy ? 'Opening Telegram…' : label;
   if (error === RAN_OUT) {
     // Frame 23.
     return (
       <div className="grid gap-[12px]">
         <Notice kind="trouble" icon={CircleAlert} headline="That link has run out" lines={['Links last 10 minutes.']} />
-        {button}
+        <Action wide disabled={disabled || busy} onClick={connect}>{opening}</Action>
       </div>
     );
   }
@@ -272,9 +273,9 @@ export function TelegramConnect({
         <div className="grid gap-[12px]">
           <ConnectPath reached={1} />
           <TelegramSample />
-          {button}
         </div>
       )}
+      action={{ label: opening, onClick: () => void connect(), disabled: disabled || busy }}
       under={error ? <span role="alert" className="text-negative-soft">{error}</span> : TELEGRAM_FREE} />
   );
 }

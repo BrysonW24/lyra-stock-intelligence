@@ -26,8 +26,8 @@ describe('Get Lyra on Telegram on Home', () => {
     const card = screen.getByRole('region', { name: 'Get Lyra on Telegram' });
     expect(within(card).getByText('Alerts on your names')).toBeTruthy();
     expect(card.textContent).not.toContain('summary each morning');
-    // What happened, the company, then the price beside its move, each on its own line.
-    expect(within(card).getByRole('group', { name: 'Example message' }).textContent).toBe('📍 Fell below your US$170 level\nTexas Instruments (TXN) · chips\n🔻 US$168.40 (-2.1%)');
+    // "Example" is printed over it: the company is real and the price is made up.
+    expect(within(card).getByRole('group', { name: 'Example message' }).textContent).toBe('ExampleFell below your US$170 level\nTexas Instruments (TXN) · chips\n🔻 US$168.40 at the hourly close, Wed 23 Dec');
   });
 
   it('leaves the example out where Updates asks, and can defer the gradient to another primary action', () => {

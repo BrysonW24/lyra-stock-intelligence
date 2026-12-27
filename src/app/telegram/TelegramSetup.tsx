@@ -7,7 +7,8 @@ import { ArrowRight, ChevronDown, ExternalLink, ShieldCheck } from 'lucide-react
 import { TelegramCommands } from './TelegramCommands';
 import { BrandLogo } from '@/components/BrandLogo';
 import { PROD_ORIGIN } from '@/lib/community-contract';
-import { TelegramSignInLine, TelegramStatusCard } from '@/components/notifications/TelegramStatusCard';
+import { TelegramSignedOutCard, TelegramSoloCard } from '@/components/notifications/TelegramCard';
+import { TelegramStatusCard } from '@/components/notifications/TelegramStatusCard';
 
 type Mode = 'commands' | 'basic' | 'alerts' | 'invite' | 'expired';
 type Setup = { mode: Mode; ticket?: string };
@@ -46,8 +47,8 @@ function Step({ number, title, children }: { number: number; title: string; chil
 
 /**
  * /telegram: one guide for everyone, with the reader's own connection on top. Signed in, the page sits in
- * the app frame and shows the Telegram card from Notifications; signed out, a line to sign in; on Solo,
- * why setup continues on Lyra. From 1024px the example of what reaches you sits beside the guide.
+ * the app frame and shows the Telegram card from Notifications; signed out, a card to sign in, quiet because
+ * Open Telegram is this page's one main action; on Solo, why setup continues on Lyra. From 1024px the example of what reaches you sits beside the guide.
  */
 export function TelegramSetup({ bot, solo, signedIn = false, framed = false, preview }: {
   bot: string | null;
@@ -70,7 +71,7 @@ export function TelegramSetup({ bot, solo, signedIn = false, framed = false, pre
   const expired = setup?.mode === 'expired';
   const url = bot ? `https://t.me/${bot}${invite ? `?start=c${setup?.ticket}` : ''}` : null;
   const destination = solo ? `${PROD_ORIGIN}/account/notifications` : '/account/notifications';
-  const stepButton = signedIn && !solo && !invite ? plain : primary;
+  const stepButton = (signedIn && !solo && !invite) || (solo && alerts) ? plain : primary;
   const beside = Boolean(preview && setup && !invite && !expired);
   const Root = framed ? 'div' : 'main';
   return (
@@ -96,7 +97,9 @@ export function TelegramSetup({ bot, solo, signedIn = false, framed = false, pre
               : alerts ? 'Connect your own Lyra account to get personal alerts.'
                 : signedIn ? 'Get your Lyra messages in a private chat.' : 'Get market updates in a private chat without a Lyra account.'}
           </p>
-          {!invite && !solo && (signedIn ? <TelegramStatusCard /> : <TelegramSignInLine />)}
+          {!invite && !solo && (signedIn ? <TelegramStatusCard /> : <div className="mt-4"><TelegramSignedOutCard quiet /></div>)}
+          {/* Only on Alerts: the Start path needs no account, so the card would be untrue over it. */}
+          {solo && alerts && <div className="mt-4"><TelegramSoloCard /></div>}
           {!invite && <nav aria-label="Setup type" className="mt-4 flex rounded-control border border-line bg-well p-1">
             {([['basic', 'Start'], ['alerts', 'Alerts'], ['commands', 'Commands']] as const).map(([mode, name]) => (
               <a key={mode} href={`#${mode}`} aria-current={mode === setup.mode ? 'page' : undefined}
