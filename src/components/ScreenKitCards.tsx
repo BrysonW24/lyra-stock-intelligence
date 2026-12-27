@@ -566,7 +566,7 @@ export function NextSteps({ steps, label = 'Next steps' }: { steps: NextStep[]; 
   );
 }
 
-const NEXT_STEP_DOT = { setup: 'bg-blue', look: 'bg-accent', failed: 'bg-negative', down: 'bg-negative' } as const;
+const NEXT_STEP_DOT = { setup: 'bg-blue', ask: 'bg-blue', look: 'bg-accent', failed: 'bg-negative', down: 'bg-negative' } as const;
 
 /**
  * One row of "Next for you", as ask-next-steps-v3.html draws it: a dot, one line of fact, one small line with
@@ -574,7 +574,7 @@ const NEXT_STEP_DOT = { setup: 'bg-blue', look: 'bg-accent', failed: 'bg-negativ
  * holding: the fact is Lyra's ("CBA.AX is 38% of your portfolio"), the button names a place or a set-up task
  * ("Open the trade check"). Not `NextSteps`, which is the row of chips under an answer in Ask.
  *
- * `kind` colours the dot and nothing else: `setup` (blue) to finish setting up, `look` (amber) for a fact about
+ * `kind` colours the dot and nothing else: `setup` (blue) to finish setting up, `ask` (blue) for a question, `look` (amber) for a fact about
  * a name, `failed` (red) for something that did not work, `down` (red) for a holding that fell. The words must
  * say it too. Words wrap and are never cut, and at 320 "Not now" drops under a long button. Goes in a `<ul>`, at
  * most three rows, and the card's one gradient, if it has one, is somewhere else. After "Not now" the caller

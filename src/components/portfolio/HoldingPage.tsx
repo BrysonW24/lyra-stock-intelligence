@@ -111,9 +111,12 @@ export function useOpenedHolding(): { openedKey: string | null; openHolding: (ke
     scrollPage(listTop.current);
   }, [openedKey]);
   const openHolding = useCallback((key: string) => {
-    listTop.current = document.documentElement.scrollTop;
-    const way = pressed.current?.dataset.openHolding === key ? pressed.current : null;
-    from.current = { way, tile: way?.closest('[data-holding-tiles]') != null, top: way && onScreen(way) ? way.getBoundingClientRect().top : null };
+    // A page opened from a holding's own page (its check-in) keeps the list's place and the row that led in.
+    if (shown.current === null) {
+      listTop.current = document.documentElement.scrollTop;
+      const way = pressed.current?.dataset.openHolding === key ? pressed.current : null;
+      from.current = { way, tile: way?.closest('[data-holding-tiles]') != null, top: way && onScreen(way) ? way.getBoundingClientRect().top : null };
+    }
     const state = window.history.state as Record<string, unknown> | null;
     window.history.pushState({ ...(state ?? {}), [VIEW]: key }, '', window.location.href);
     setOpenedKey(key);
@@ -165,6 +168,7 @@ export function HoldingPage({
   quiet,
   canOpen,
   noOpen,
+  checkIn,
   onBack,
   onLog,
   logHref,
@@ -193,6 +197,8 @@ export function HoldingPage({
   canOpen: boolean;
   /** Said in Open's place. Left out for a retired name, whose worth already says it is no longer covered. */
   noOpen?: string | null;
+  /** The way into "How confident are you today?" (`CheckInRow`), over the figures. Left out for the sample. */
+  checkIn?: ReactNode;
   onBack: () => void;
   onLog?: () => void;
   /** An account's trades are logged on the trade log page: its address. The name is handed over, never in the address. */
@@ -232,6 +238,8 @@ export function HoldingPage({
           {notice.source ? <SourceLink name={notice.source.name} href={notice.source.url} /> : null}
         </div>
       ) : null}
+
+      {checkIn}
 
       <ul className={CARD} aria-label={sample ? 'The sample holding' : 'What you hold'}>
         {figures.map(({ label, value, second }) => (

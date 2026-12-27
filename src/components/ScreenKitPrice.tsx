@@ -3,7 +3,7 @@
  * "Moves since you added it". `LineChart` has no prices and one level; `LinesChart` always starts at nought, which a
  * price does not. It has no side padding, so it sits flush in a `Sheet` as it is.
  */
-import { FootDays } from '@/components/ScreenKitCharts';
+import { FootDays, PinShape } from '@/components/ScreenKitCharts';
 
 /** One of the reader's levels. A `name` ("+5%", "Added", 8 letters at most) is printed at its line, in the margin. */
 export type PriceLevel = number | { price: number; name: string };
@@ -21,7 +21,7 @@ function apart(places: number[], gap: number): number[] {
   return out;
 }
 
-export function PriceChart({ points, marks, markWords, levels = [], alerts = [], days = [], label, short = false }: {
+export function PriceChart({ points, marks, markWords, levels = [], alerts = [], pins = [], days = [], label, short = false }: {
   /** Closes, oldest first. */
   points: number[];
   /**
@@ -38,6 +38,11 @@ export function PriceChart({ points, marks, markWords, levels = [], alerts = [],
   levels?: PriceLevel[];
   /** Where an alert fires, shaded blue, so a reader sees the line enter it. Say so in words above the chart. */
   alerts?: AlertArea[];
+  /**
+   * Places along the line to mark with a diamond, as holding-confidence-v3.html marks each check-in: 0 is the first
+   * close. Say what a mark is in a key under the chart: it is silent.
+   */
+  pins?: number[];
   days?: string[];
   /** What a screen reader hears for the chart. */
   label: string;
@@ -82,6 +87,11 @@ export function PriceChart({ points, marks, markWords, levels = [], alerts = [],
           <path data-line d={`M${line}`} fill="none" className={up ? 'stroke-positive' : 'stroke-negative'} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
         </svg>
         <span aria-hidden className={`absolute left-full h-[12px] w-[12px] -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-panel ${up ? 'bg-positive' : 'bg-negative'}`} style={{ top: `${y(last)}%` }} />
+        {pins.filter((place) => drawn[place] !== undefined).map((place) => (
+          <span key={`pin-${place}`} data-pin={place} aria-hidden className="absolute -translate-x-1/2 -translate-y-1/2" style={{ left: `${x(place)}%`, top: `${y(drawn[place]!)}%` }}>
+            <PinShape kind="results" />
+          </span>
+        ))}
         {named.map(({ price, name }, place) => (
           <span key={`${name}-${price}`} data-level-name aria-hidden className="absolute left-full -translate-y-1/2 whitespace-nowrap pl-[10px] text-small font-semibold tabular-nums text-ink-2" style={{ top: `${spots[place]!.toFixed(2)}%` }}>
             {name}

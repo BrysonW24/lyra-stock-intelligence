@@ -1,6 +1,7 @@
 'use client';
 
 import { HandsOver } from '@/components/HandsOver';
+import { takeHandOver } from '@/lib/hand-over';
 import { endedListing, holdingAdvice } from '@/lib/ended-listings';
 import { dayMove } from '@/lib/day-move';
 import { DAY_NOT_KNOWN, dayOfMove, moveDayWords, moveSession, moveWithDay } from '@/lib/home-words';
@@ -31,6 +32,7 @@ import { PortfolioFrame } from '@/components/portfolio/PortfolioFrame';
 import { AgainstIndexCard } from '@/components/portfolio/AgainstIndexCard';
 import { TogetherCards } from '@/components/portfolio/TogetherCards';
 import { FallCards, NameFallPage, fallKey, fallSymbol, type NameNow } from '@/components/portfolio/FallCards';
+import { CheckInRow, HoldingCheckInPage, checkInKey, checkInOf } from '@/components/portfolio/HoldingCheckIn';
 import { BookFigures } from '@/components/portfolio/BookFigures';
 import { HoldingTilesCard } from '@/components/portfolio/HoldingTilesCard';
 import { firstSpan } from '@/lib/portfolio-first-card';
@@ -255,6 +257,15 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
   // On a phone a tapped holding opens as a page of its own; on a wider screen it opens under its row.
   const phone = usePhone();
   const { openedKey, openHolding, closeHolding } = useOpenedHolding();
+  // Home's question hands the name over, never in the address. Its check-in opens once the holdings are here.
+  const askedOf = useRef<string | null | undefined>(undefined);
+  useEffect(() => {
+    if (askedOf.current === undefined) askedOf.current = takeHandOver('check-in');
+    const held = askedOf.current && !readOnly ? holdings.find((holding) => holding.symbol === askedOf.current && !holding.retired) : undefined;
+    if (!held) return;
+    askedOf.current = null;
+    openHolding(checkInKey(keyOf(held)));
+  }, [holdings, readOnly, openHolding]);
   // The charts' one period. Null until the reader picks one: the holdings can arrive after the page does.
   const [period, setPeriod] = useState<LineSpan | null>(null);
   const [lastTrade, setLastTrade] = useState('-');
@@ -657,6 +668,9 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
   // One name's fall opens over the page at any width, as a history entry of its own beside the holdings' keys.
   const fallOf = adding ? null : fallSymbol(openedKey);
   const fallHeld = fallOf ? holdings.find((holding) => holding.symbol === fallOf) : undefined;
+  // One holding's check-in opens over the page at any width too. The sample is nobody's own, so it has none.
+  const checkIn = adding || readOnly ? null : checkInOf(openedKey);
+  const checkInHeld = checkIn ? holdings.find((holding) => keyOf(holding) === checkIn.holdingKey) : undefined;
   /** One holding's move with its day, coloured only when the move is printed. */
   function placed(holding: PortfolioHolding, move: number): { text: string; tone: 'up' | 'down' | 'flat' } {
     const { text, known } = moveWithDay(formatSignedPercent(move), dayOfMove(moveSource(holding)));
@@ -721,6 +735,7 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
         quiet={planFor !== null || logFor !== null || alerts.sheetOpen}
         canOpen={openState(holding) === 'scanned'}
         noOpen={noOpenWords(holding)}
+        checkIn={readOnly || holding.retired ? undefined : <CheckInRow card symbol={symbol} holdingKey={keyOf(holding)} onOpen={openHolding} />}
         onBack={closeHolding}
         onLog={soloMode ? () => setLogFor(symbol) : undefined}
         logHref={!soloMode && !readOnly ? '/trades' : undefined}
@@ -758,8 +773,24 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
         onBack={closeHolding}
       />
     )}
-    {/* Kept in place under an opened fall, so Back finds the list as it was left. */}
-    <div hidden={Boolean(fallHeld)} className="mx-auto max-w-3xl space-y-[12px] pb-28 xl:max-w-none xl:pb-6">
+    {checkIn && checkInHeld && (
+      <HoldingCheckInPage
+        key={keyOf(checkInHeld)}
+        symbol={checkInHeld.symbol}
+        company={companies.get(checkInHeld.symbol)}
+        group={groups[checkInHeld.symbol]}
+        bell={alerts.bell(checkInHeld.symbol)}
+        account={salesKept}
+        view={checkIn.view}
+        holdingKey={checkIn.holdingKey}
+        backLabel={checkIn.view === 'past' ? 'Back to today' : 'Back'}
+        // One step back in history: today's question, the holding's own page, or the list when Home led straight here.
+        onBack={() => window.history.back()}
+        onOpen={openHolding}
+      />
+    )}
+    {/* Kept in place under an opened fall or check-in, so Back finds the list as it was left. */}
+    <div hidden={Boolean(fallHeld || checkInHeld)} className="mx-auto max-w-3xl space-y-[12px] pb-28 xl:max-w-none xl:pb-6">
     {pending && (
       <div
         role="status"
@@ -1253,6 +1284,9 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
                           {Number.isFinite(holding.currentPrice) && (
                             <PriceAsOf stamp={holding.priceAsOf} symbol={holding.symbol} sessionDate={holding.priceSessionDate} priceDay={holding.priceBarDay} priceFinal={holding.priceFinal} source={holding.priceSource} className="block" />
                           )}
+                          {!readOnly && !holding.retired && (
+                            <div className="md:max-w-[320px]"><CheckInRow symbol={holding.symbol} holdingKey={keyOf(holding)} onOpen={openHolding} /></div>
+                          )}
                           {flagged && holding.explanation.riskNotes[0] && <p>{holding.explanation.riskNotes[0]}</p>}
                           {(hasPlan || (!readOnly && planRead.state === 'unreadable')) && <p className={plan.due ? 'text-accent' : undefined}>{plan.text}</p>}
                           {holding.splitNote && <p className="text-ink-3" data-testid="split-note">{holding.splitNote}</p>}
@@ -1394,8 +1428,9 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
         {keptHere && !adding && !opened && <p className="text-xs leading-relaxed text-ink-3">Kept on this device, not in an account.</p>}
         <SourceLine words={adding ? 'Fees, date and a note are behind More.' : opened ? openedSource(opened) : `${sourceWords}.`} href={howItWorks('watchlistPortfolio')} />
       </div>
-      {alerts.sheet}
     </div>
+    {/* Outside the list, which is put away while a check-in is open: its bell opens the same sheet. */}
+    {alerts.sheet}
     </>
   );
 }

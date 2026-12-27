@@ -1,0 +1,10 @@
+{
+  "title": "How confident are you today? Check in on a holding",
+  "highlights": [
+    "Open a holding on Portfolio and say how confident you are in it today, from 1 to 5, with a reason in a line.",
+    "Lyra looks up your reason in what it already reads: company filings, insider trades, government contracts and the price. It shows what points for the company and what points against it, each with its source.",
+    "Your past check-ins sit on the price line, each beside what the price did over the next 20 trading days.",
+    "On a day a holding moves 5% or more, Home asks once. Tap Not now and it does not ask again that day.",
+    "Your check-ins are private to you, and no AI model is given your reason."
+  ]
+}
