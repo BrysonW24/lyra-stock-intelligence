@@ -98,10 +98,12 @@ const MONITORED = [
   // How the charts connect (migration 141, applied by hand): 49 rows of about 1 KB, replaced in place each weekday.
   { table: 'indicator_connections', ageColumn: 'as_of', horizonDays: null, budgetMb: 1, prunedBy: 'keep (replaced in place)', awaitingApply: true, feeds: 'nothing yet - How they connect and If this, then what, under The world today' },
   { table: 'filing_summaries', ageColumn: 'written_at', horizonDays: null, budgetMb: 5, prunedBy: 'keep', feeds: 'the opened filing on /filings - each line with the SEC passage it came from (~3 KB a row, 12 a night at most)' },
-  // Two kinds of row (migration 025, in the database since then), both replaced in place each night. Each small company's SEC
+  // Three kinds of row (migration 025, in the database since then), all replaced in place. Each small company's SEC
   // filing list: 30 rows of about 1 KB. And, while ENABLE_SAVED_ACCOUNTS is on, each scanned company's accounts, large
-  // companies included: 99 rows of about 6 KB, never more than 12 KB (workers/company_value/accounts.py).
-  { table: 'small_cap_source_events', ageColumn: 'created_at', horizonDays: null, budgetMb: 2, prunedBy: 'keep (replaced in place)', feeds: 'the small company page - what it filed in the last 30 days, and when SEC was read; every page that shows a company\'s accounts, small or large' },
+  // companies included: 99 rows of about 6 KB, never more than 12 KB (workers/company_value/accounts.py). And, while
+  // ENABLE_SAVED_FILING_LISTS is on, each scanned company's SEC filing list: 63 rows of about 5 KB, never more than 15 KB
+  // (workers/filing_summaries/saved_lists.py).
+  { table: 'small_cap_source_events', ageColumn: 'created_at', horizonDays: null, budgetMb: 2, prunedBy: 'keep (replaced in place)', feeds: 'the small company page - what it filed in the last 30 days, and when SEC was read; every page that shows a company\'s accounts, small or large; the filing lists on /filings, the stock page and in the timed messages' },
   // The stock page's company facts (migration 129, applied by hand): at most four rows a company, replaced in place.
   // At 700 companies it measured 1.74 MB and is 2.27 MB at the most (24 Dec 2026, lyra-architecture/
   // 2026-12-24-company-page-sources.md). Nothing trims it, so the budget sits above that most: 3 MB.

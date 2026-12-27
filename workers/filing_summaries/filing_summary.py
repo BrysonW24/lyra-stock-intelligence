@@ -13,6 +13,8 @@ Who writes: open models only (component `filing_summary` in src/lib/ai/ai-compon
 `open`). The chain is FILING_SUMMARY_CHAIN, else OPEN_MODEL_CHAIN (workers/stock_scanner/open_model.py).
 No key Lyra pays for is ever used.
 
+While ENABLE_SAVED_FILING_LISTS is 'true' it also saves each company's filing list for the pages, from the same reads (./saved_lists.py).
+
 How it stays to what the filing says:
   1. The writer is asked for 3 to 6 plain lines, each with the verbatim passage it came from.
   2. guard.py drops a line whose passage is not in the filing, whose numbers are not in its passage, or
@@ -284,8 +286,10 @@ def run(
     now: datetime | None = None,
     symbols: list[str] | None = None,
     refused: dict[str, int] | None = None,
+    lists: Any = None,
 ) -> dict[str, int]:
-    """The night's counts. `refused` is {accession: nights refused}: read for what to leave alone, and brought up to date."""
+    """The night's counts. `refused` is {accession: nights refused}: read for what to leave alone, and brought up to date.
+    `lists` (saved_lists.SavedLists) also saves each company's filing list for the pages, from the same reads."""
     refused = {} if refused is None else refused
     now = now or datetime.now(timezone.utc)
     stored_rows = client.table(TABLE).select("accession").gte("filed", (now.date() - timedelta(days=LOOKBACK_DAYS + 1)).isoformat()).execute().data or []
@@ -294,18 +298,26 @@ def run(
     since = now.date() - timedelta(days=LOOKBACK_DAYS if any_rows else FIRST_RUN_DAYS)
 
     counts: dict[str, int] = {"companies": 0, "unread": 0, "candidates": 0, "chosen": 0, "stored": 0}
-    ciks = cik_map(get)
+    listing = get(SEC_TICKERS)
+    ciks = cik_map(lambda _url: listing)
+    if lists:
+        lists.companies(json.loads(listing))
     candidates: list[Filing] = []
     for symbol in symbols if symbols is not None else scanned_symbols():
         cik = ciks.get(symbol.replace(".", "-"))
-        if not cik:
-            continue
-        counts["companies"] += 1
-        try:
-            candidates += recent_filings(symbol, cik, json.loads(get(SUBMISSIONS.format(cik=cik))), since)
-        except Exception as exc:  # noqa: BLE001 - one company failing must not stop the rest
-            LOGGER.warning("filing summaries: %s submissions unread (%s)", symbol, type(exc).__name__)
-            counts["unread"] += 1
+        submissions = None
+        if cik:
+            counts["companies"] += 1
+            try:
+                submissions = json.loads(get(SUBMISSIONS.format(cik=cik)))
+                candidates += recent_filings(symbol, cik, submissions, since)
+            except Exception as exc:  # noqa: BLE001 - one company failing must not stop the rest
+                LOGGER.warning("filing summaries: %s submissions unread (%s)", symbol, type(exc).__name__)
+                counts["unread"] += 1
+        if lists:
+            lists.heard(symbol, submissions, now)
+    if lists:
+        print(lists.write())
     counts["candidates"] = len(candidates)
     found = {filing.accession for filing in candidates}
     left_alone = {accession for accession, nights in refused.items() if nights >= REFUSED_TRIES}
@@ -358,6 +370,7 @@ def keep_record(repo: Any, status: str, counts: dict[str, int], refused: dict[st
 
 
 def main() -> None:
+    from workers.filing_summaries import saved_lists
     from workers.stock_scanner.config import load_settings
     from workers.stock_scanner.supabase_repo import SupabaseRepository
 
@@ -373,7 +386,7 @@ def main() -> None:
         print("::notice::filing summaries skipped: no open model chain is set (FILING_SUMMARY_CHAIN or OPEN_MODEL_CHAIN).")
         return
     refused = refused_before(repo.client)
-    counts = run(repo.client, chain, refused=refused)
+    counts = run(repo.client, chain, refused=refused, lists=saved_lists.SavedLists(repo.client) if saved_lists.switched_on() else None)
     LOGGER.info("Filing summaries: %s", counts)
     unread = bool(counts["companies"]) and counts["unread"] > counts["companies"] // 2
     keep_record(repo, "failed" if unread else "success", counts, refused)

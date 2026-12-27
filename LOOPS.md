@@ -824,6 +824,13 @@ ENABLE_SMALL_FILINGS is 'true', that saves the last 30 days' filing list of ever
 /small-caps/<symbol> (`workers/filing_summaries/small_companies.py`), one row a company in `small_cap_source_events`,
 replaced in place. The page reads that row (`src/lib/sec/company-filings.ts`) and says when SEC was read, or that
 nothing is saved yet. A failed read saves nothing, so the last good list stays with its own day.
+The filing lists of the scanned companies (/filings, /updates/read, the stock page, Ask and the timed messages) are
+still read from SEC by the app, each at most every twelve hours (`src/lib/sec/filings-live.ts`), until
+ENABLE_SAVED_FILING_LISTS ends that. As a repository variable it has two jobs save the lists they already read, one row
+a company in `small_cap_source_events` (`workers/filing_summaries/saved_lists.py`): the filing summaries each evening in
+Sydney, and the insider purchases each morning after a US session. Set on the app too, once a run has saved them, every
+one of those reads the rows (`src/lib/sec/saved-filings.ts`), says when SEC was read or that no list is saved, and asks
+SEC for no filing list. A list no job has read for seven days counts as not saved.
 
 ## 8. The AI copilot loop - grounded, budgeted, remembered
 
@@ -1291,7 +1298,7 @@ means no code reads it back. A pull request opened before this check is covered 
 | `sentiment_scores` | none | in the schema; no code reads or writes it |
 | `simulation_runs` | none | in the schema; no code reads or writes it |
 | `small_cap_research_scores` | none | in the schema; no code reads or writes it |
-| `small_cap_source_events` | 7 | nightly, only while the variable ENABLE_SMALL_FILINGS is 'true': `workers/filing_summaries/small_companies.py` saves each small company's SEC filing list of the last 30 days, one row a company, replaced in place; /small-caps/<symbol> reads it and says when SEC was read. The table holds large companies too: nightly, only while the variable ENABLE_SAVED_ACCOUNTS is 'true', `workers/company_value/accounts.py` saves each scanned company's accounts as the pages show them (`event_type` `company_accounts`, about 6 KB a row, about 99 rows, replaced in place); /fundamentals, the stock page, Portfolio and Ask read them while the app has the same switch on |
+| `small_cap_source_events` | 7 | nightly, only while the variable ENABLE_SMALL_FILINGS is 'true': `workers/filing_summaries/small_companies.py` saves each small company's SEC filing list of the last 30 days, one row a company, replaced in place; /small-caps/<symbol> reads it and says when SEC was read. The table holds large companies too: nightly, only while the variable ENABLE_SAVED_ACCOUNTS is 'true', `workers/company_value/accounts.py` saves each scanned company's accounts as the pages show them (`event_type` `company_accounts`, about 6 KB a row, about 99 rows, replaced in place); /fundamentals, the stock page, Portfolio and Ask read them while the app has the same switch on. And twice on most days, only while the variable ENABLE_SAVED_FILING_LISTS is 'true', `workers/filing_summaries/saved_lists.py` saves each scanned company's SEC filing list from the reads of `filing-summaries.yml` and `workers/insider_buys` (`event_type` `scanned_filing_list`, about 5 KB a row, about 63 rows, replaced in place); /filings, /updates/read, the stock page, Ask and the timed messages read them while the app has the same switch on |
 | `source_chunks` | none | in the schema; no code reads or writes it |
 | `source_documents` | none | in the schema; no code reads or writes it |
 | `stock_universe_members` | none | in the schema; no code reads or writes it |
