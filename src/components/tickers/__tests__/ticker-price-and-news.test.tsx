@@ -120,7 +120,10 @@ describe('the In the news card', () => {
     ];
     render(<TickerNews signal={signal} news={news} newsSource="live" pageMode="supabase" />);
     const card = screen.getByRole('region', { name: 'In the news' });
-    const rows = within(card).getAllByRole('listitem');
+    const every = within(card).getAllByRole('listitem');
+    // The last row opens the page that counts its stories by day.
+    expect(within(every.at(-1)!).getByRole('link', { name: 'How loud it is, day by day' }).getAttribute('href')).toBe('/tickers/NVDA/news');
+    const rows = every.slice(0, -1);
     // 19:20 UTC on 23 Dec is 2:20pm in New York, whatever zone the machine is in.
     expect(rows.map((row) => row.textContent)).toEqual([
       'Headline aReuters · 23 Dec, 2:20pm',
@@ -139,11 +142,11 @@ describe('the In the news card', () => {
   it('gives the day in New York, not the day in UTC', () => {
     // 03:30 UTC on 24 Dec is still 10:30pm on 23 Dec in New York.
     render(<TickerNews signal={signal} news={[story('late', '2026-12-24T03:30:00Z')]} newsSource="live" pageMode="supabase" />);
-    expect(screen.getByRole('listitem').textContent).toBe('Headline lateReuters · 23 Dec, 10:30pm');
+    expect(screen.getAllByRole('listitem')[0]!.textContent).toBe('Headline lateReuters · 23 Dec, 10:30pm');
     cleanup();
     // In July New York is four hours behind UTC, not five.
     render(<TickerNews signal={signal} news={[story('summer', '2026-07-01T13:30:00Z')]} newsSource="live" pageMode="supabase" />);
-    expect(screen.getByRole('listitem').textContent).toBe('Headline summerReuters · 1 Jul, 9:30am');
+    expect(screen.getAllByRole('listitem')[0]!.textContent).toBe('Headline summerReuters · 1 Jul, 9:30am');
   });
 
   it('never links to a stored value that is not a web address: that story opens Lyra\'s own story page', () => {
@@ -166,12 +169,12 @@ describe('the In the news card', () => {
     const news = [story('old', '2026-12-12T10:00:00Z'), story('newest', '2026-12-14T08:41:00Z'), story('oldest', '2026-12-10T10:00:00Z'), story('second', '2026-12-13T10:00:00Z')];
     render(<TickerNews signal={signal} news={news} newsSource="live" pageMode="supabase" />);
     const hrefs = within(screen.getByRole('region', { name: 'In the news' })).getAllByRole('link').map((link) => link.getAttribute('href'));
-    expect(hrefs).toEqual(['newest', 'second', 'old'].map((id) => `https://www.reuters.com/${id}`));
+    expect(hrefs).toEqual([...['newest', 'second', 'old'].map((id) => `https://www.reuters.com/${id}`), '/tickers/NVDA/news']);
   });
 
   it('leaves the time out, and keeps the outlet, for a story whose time cannot be read', () => {
     render(<TickerNews signal={signal} news={[story('a', 'not a time')]} newsSource="live" pageMode="supabase" />);
-    expect(screen.getByRole('listitem').textContent).toBe('Headline aReuters');
+    expect(screen.getAllByRole('listitem')[0]!.textContent).toBe('Headline aReuters');
   });
 
   it('is not drawn when nothing is tagged for the name, or a live page has only sample stories', () => {

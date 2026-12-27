@@ -10,6 +10,7 @@ import { AI_LOGO_STATES } from './ai-logo-states';
 import { ALERT_CHART_STATES } from './alert-chart-states';
 import { FALL_STATES } from './fall-states';
 import { INDEX_OR_STOCKS_STATES } from './index-or-stocks-states';
+import { IN_THE_NEWS_STATES } from './in-the-news-states';
 import { LEARN_ACCOUNT_STATES } from './learn-account-states';
 import { LEGAL_STATES } from './legal-states';
 import { LESSON_ORDERS_STATES } from './lesson-orders-states';
@@ -351,6 +352,8 @@ const CARD_STATES: (Screen & { user: SampleUser; before?: (page: Page) => Promis
   },
   // Privacy, Terms and Disclaimer, folded and with a section opened.
   ...LEGAL_STATES,
+  // One company's news page: a rise and its fall, one day picked, and a company never read.
+  ...IN_THE_NEWS_STATES,
   // The marks on your line and the list under it.
   ...LINE_STATES,
   // The one return on Portfolio, held and sold shares together.
