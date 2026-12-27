@@ -54,6 +54,10 @@ const STOP: PracticeSaleView = {
 };
 const JUMPED: PracticeSaleView = { ...STOP, held: 0, paid: null, bars: [...SALE_BARS, GAP], outcome: { state: 'filled', on: '2026-12-10', price: 125.87, made: -144.78, day: GAP.range } };
 const PAST_BOTH: PracticeSaleView = { ...STOP, sells: 'stop_limit', limit: 135, bars: [...SALE_BARS, GAP], outcome: { state: 'waiting', stopReachedOn: '2026-12-10' } };
+const PAST_BOTH_WEEK: PracticeSaleView = {
+  ...PAST_BOTH, today: '2026-12-18',
+  bars: [bar('2026-12-14', 128, 130, 127, 129), bar('2026-12-15', 129, 131, 128, 128.5), bar('2026-12-16', 128.5, 130, 126, 127), bar('2026-12-17', 127, 131.5, 126.5, 131), bar('2026-12-18', 131, 132, 129, 130)],
+};
 const STOP_ENDED: PracticeSaleView = { ...STOP, today: '2027-03-09', outcome: { state: 'ended', highs: [], unreadDay: null } };
 
 const HOLDING = {
@@ -128,6 +132,7 @@ export const PRACTICE_ORDER_STATES = [
   { ...at, name: 'practice-stop-waiting', before: answers(STOP), open: sale('US$7.00 above your stop') },
   { ...at, name: 'practice-stop-jumped', before: answers(JUMPED), open: sale('It opened at US$126.00, past your stop.') },
   { ...at, name: 'practice-stop-limit-past-both', before: answers(PAST_BOTH), open: sale('The price jumped past both.') },
+  { ...at, name: 'practice-stop-limit-week-on', before: answers(PAST_BOTH_WEEK), open: sale('That was on Thu 10 Dec.') },
   { ...at, name: 'practice-stop-ended', before: answers(STOP_ENDED), open: sale('Nothing sells for you now.') },
   {
     ...at, name: 'practice-order-cancelled',

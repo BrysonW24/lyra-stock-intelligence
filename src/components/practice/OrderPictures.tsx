@@ -144,7 +144,7 @@ function scaleOf(prices: number[], own: readonly OwnLine[]) {
 }
 
 /** The reader's prices no chart can hold, said in words. */
-const OffPicture = ({ missing }: { missing: string[] }) => missing.map((words) => <p key={words} className="text-small font-semibold text-blue-info">{words}</p>);
+const OffPicture = ({ missing }: { missing: string[] }) => missing.map((words) => <p key={words} className="text-small font-semibold text-ink-2">{words}</p>);
 
 /**
  * The frame every chart of an order shares: round prices down the right, days along the foot, and the reader's prices
@@ -155,8 +155,10 @@ function Frame({ height, marks, y, lines, between = false, from = 0, days, child
   height: string; marks: number[]; y: (price: number) => number; lines: readonly OwnLine[]; between?: boolean; from?: number; days?: string[]; children: ReactNode; foot?: ReactNode;
 }) {
   const [stop, limit] = [lines.find(({ tone }) => tone === 'red'), lines.find(({ tone }) => tone === 'blue')];
+  // The higher of two names stands over its line, so a line near the top needs room above the chart for it.
+  const room = lines.length > 1 && y(lines[0]!.price) < 20;
   return (
-    <div className={`${foot ? 'pb-[40px]' : 'pb-[24px]'} pr-[48px]`}>
+    <div data-name-room={room || undefined} className={`${room ? 'pt-[22px]' : ''} ${foot ? 'pb-[40px]' : 'pb-[24px]'} pr-[48px]`}>
       <div className={`relative ${height}`}>
         <svg aria-hidden viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 h-full w-full overflow-visible">
           {marks.map((mark) => <line key={mark} x1="0" x2="100" y1={y(mark).toFixed(2)} y2={y(mark).toFixed(2)} className="stroke-line" strokeWidth={1} vectorEffect="non-scaling-stroke" />)}

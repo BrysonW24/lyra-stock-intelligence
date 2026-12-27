@@ -115,7 +115,7 @@ export function PaperAccountPanel({ account, closing, loading, stale, onClosePos
     </div>
     <div className={`min-w-0 space-y-3 ${hasTrades || !account ? 'lg:col-start-2 lg:row-span-2 lg:row-start-1' : ''}`}>
     {finished.length > 0 && <ListCard title="Pretend orders that ended">
-      {finished.map(order => <PlainRow key={order.id} tall chevron lead={<TickerLogo symbol={order.symbol} size={20} />} name={order.symbol} second={finishedWords(order)} onClick={() => onOpenOrder?.(order.id)} />)}
+      {finished.map(order => <PlainRow key={order.id} tall chevron lead={<TickerLogo symbol={order.symbol} size={20} />} name={order.symbol} second={finishedWords(order)} secondStrong={order.stays} onClick={() => onOpenOrder?.(order.id)} />)}
     </ListCard>}
     {account && (hasTrades || waiting.length > 0) && !left && barKnown && <WhereItSits free={freeCash(account)} shares={account.marketValue} waiting={account.setAside} money={cash} />}
     {account && !hasTrades && waiting.length === 0 ? (
@@ -124,7 +124,7 @@ export function PaperAccountPanel({ account, closing, loading, stale, onClosePos
       </section>
     ) : propose}
     {waiting.length > 0 && <ListCard title="Pretend orders waiting">
-      {waiting.map(order => <PlainRow key={order.id} tall chevron lead={<TickerLogo symbol={order.symbol} size={20} />} name={order.symbol} value={order.notChecked ? undefined : `Ends ${dayAndMonth(order.endsOn)}`} second={waitingWords(order)} onClick={() => onOpenOrder?.(order.id)} />)}
+      {waiting.map(order => <PlainRow key={order.id} tall chevron lead={<TickerLogo symbol={order.symbol} size={20} />} name={order.symbol} value={order.notChecked ? undefined : `Ends ${dayAndMonth(order.endsOn)}`} second={waitingWords(order)} secondStrong={order.notChecked} onClick={() => onOpenOrder?.(order.id)} />)}
     </ListCard>}
     {account ? saleAnswer : null}
     {account && <PracticePositions account={account} held={typeof overTime.read === 'string' ? {} : overTime.read.held} reading={overTime.read === 'reading'} closing={closing} onClosePosition={onClosePosition} />}
