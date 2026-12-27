@@ -256,7 +256,7 @@ describe('/goal/pictures, what each limit means', () => {
     at.fall = { state: 'none' };
     render(await partOf(await open({ limit: 'fall' }), 'FallLimit'));
     expect(text()).toContain('Not set');
-    expect(hrefOf('Set my limit')).toBe('/portfolio');
+    expect(hrefOf('Set my limit')).toBe('/goal/limits');
     cleanup();
     at.fall = { state: 'unread' };
     render(await partOf(await open({ limit: 'fall' }), 'FallLimit'));
