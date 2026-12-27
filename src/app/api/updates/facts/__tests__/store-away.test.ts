@@ -21,6 +21,8 @@ const state = vi.hoisted(() => ({
   storeFacts: new Map<string, unknown>(),
   storeReads: new Map<string, unknown>(),
   db: 'ok' as 'ok' | 'unreadable' | 'refuses' | 'none',
+  /** The database gives the facts and then stops answering before it is asked for the read. */
+  readsDown: false,
   /** The database can be read but keeps nothing new. */
   readOnly: false,
   saveCalls: 0,
@@ -61,7 +63,8 @@ vi.mock('@/lib/updates/saved-facts', () => {
       const kept = await load(session);
       return kept === 'unreadable' ? null : kept;
     },
-    loadSavedReadFor: async (session: string) => (state.db === 'ok' ? (state.dbReads.get(session) ?? null) : null),
+    loadReadCopy: async (session: string) => (state.db === 'ok' && !state.readsDown ? (state.dbReads.get(session) ?? null) : 'unreadable'),
+    loadSavedReadFor: async (session: string) => (state.db === 'ok' && !state.readsDown ? (state.dbReads.get(session) ?? null) : null),
     // First one wins, as the table does.
     saveFactsCopy: async (kept: { session: string }) => {
       state.saveCalls += 1;
@@ -82,6 +85,7 @@ beforeEach(() => {
   state.computed = { ok: true, facts: facts('computed') };
   state.db = 'ok';
   state.readOnly = false;
+  state.readsDown = false;
   state.saveCalls = 0;
   for (const kept of [state.storeFacts, state.storeReads, state.dbFacts, state.dbReads]) kept.clear();
 });
@@ -152,6 +156,25 @@ describe('the facts with the shared store away', () => {
     const response = await get('?session=2026-12-22');
     expect(response.status).toBe(500);
     expect(await response.json()).toEqual({ ok: false, reason: 'error' });
+  });
+});
+
+describe('whether a session has its read, when the database stops answering part-way', () => {
+  it.each([['the newest session', ''], ['an earlier session', '?session=2026-12-23']])('is never "no" for %s with the store away', async (_, query) => {
+    state.dbFacts.set(SESSION, facts('saved'));
+    state.dbReads.set(SESSION, read('saved'));
+    state.readsDown = true;
+    const response = await get(query);
+    expect([response.status, await response.json()]).toEqual([500, { ok: false, reason: 'error' }]);
+    state.readsDown = false;
+    expect(await (await get(query)).json()).toMatchObject({ ok: true, published: true, hash: 'saved' });
+  });
+
+  it('does not hold up the newest session while the store answers', async () => {
+    state.away = false;
+    state.storeFacts.set(SESSION, facts('in the store'));
+    state.readsDown = true;
+    expect(await (await get()).json()).toMatchObject({ ok: true, published: false, hash: 'in the store' });
   });
 });
 
