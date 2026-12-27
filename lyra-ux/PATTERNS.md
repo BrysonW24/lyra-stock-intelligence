@@ -415,8 +415,9 @@ violet, Practice amber, Learn teal. A tile's colour is its group, never a status
   newest move; the price lines share one scale, named once. A figure that is not a price, as
   explore-economy-v3.html draws the cash rate: the name, the `figure`, a grey line (`plain`, also on
   `Spark`) on its own scale, then a few quiet words; one that was not read has no line and is not a link.
-  `picked` marks the tile whose chart shows beside the list, from 1280 only; `onOpen` makes the tile a
-  button that opens its chart in place. Build no second tile.
+  `picked` marks the tile whose chart shows beside the list, as a link or as a button: blue from 1280, and
+  `aria-current` for a screen reader, so the page passes it only where the chart really is beside the list.
+  `onOpen` makes the tile a button that opens its chart in place. Build no second tile.
   `DatesLine`: dates along one line, a
   dot each in its holding's colour, months under it; it shows WHEN only, so `ChartKeys` under it
   says which, what day and how much; two dates on one spot stack, the later one a dot up.

@@ -74,12 +74,23 @@ describe('SeriesTiles', () => {
     expect(screen.getByRole('link', { name: 'Example metal: US$4,545 per troy ounce at the close Wed 23 Dec' })).toBeTruthy();
   });
 
-  it('marks the tile whose chart is showing beside the list, from 1280 wide only', () => {
+  it('marks the tile whose chart is showing beside the list, from 1280 wide only, and says so to a screen reader', () => {
     render(<SeriesTiles label="Example materials" tiles={[{ ...up, picked: true }, down]} />);
     const [first, second] = items().map((item) => item.querySelector('a')!);
     expect(first!.getAttribute('data-picked')).toBe('true');
+    expect(first!.getAttribute('aria-current')).toBe('true');
     expect(first!.className).toContain('xl:bg-blue-tint');
     expect(first!.className).not.toMatch(/(^| )bg-blue-tint/);
+    expect(second!.hasAttribute('data-picked')).toBe(false);
+    expect(second!.hasAttribute('aria-current')).toBe(false);
+  });
+
+  it('marks a picked tile that is a button the same way', () => {
+    render(<SeriesTiles label="Example materials" tiles={[{ ...up, onOpen: () => undefined, picked: true }, { ...down, onOpen: () => undefined }]} />);
+    const [first, second] = items().map((item) => item.querySelector('button')!);
+    expect(first!.getAttribute('aria-current')).toBe('true');
+    expect(first!.getAttribute('data-picked')).toBe('true');
+    expect(second!.hasAttribute('aria-current')).toBe(false);
     expect(second!.hasAttribute('data-picked')).toBe(false);
   });
 

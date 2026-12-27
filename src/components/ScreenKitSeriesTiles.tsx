@@ -41,7 +41,10 @@ export type SeriesTile = {
   href?: string;
   /** Opens the tile's chart in place, as Charts puts the one pressed in the lead: the tile is then a button. Wins over `href`. */
   onOpen?: () => void;
-  /** What the tile opens is showing beside the list, which is only on a laptop. */
+  /**
+   * What the tile opens is showing beside the list. A screen reader hears it as the current one, so pass it only
+   * where the chart really is beside the list, which is from 1280: on a phone it would name a chart that is not there.
+   */
   picked?: boolean;
 };
 
@@ -75,11 +78,11 @@ export function SeriesTiles({ tiles, label }: { tiles: SeriesTile[]; label: stri
           return (
             <li key={name} className="flex min-w-0">
               {onOpen ? (
-                <button type="button" onClick={onOpen} aria-label={said} className={`${look} transition hover:bg-well`}>
+                <button type="button" onClick={onOpen} aria-label={said} aria-current={picked || undefined} data-picked={picked || undefined} className={`${look} transition hover:bg-well`}>
                   {inside}
                 </button>
               ) : href ? (
-                <Link href={href} prefetch={loadsAhead(href)} aria-label={said} data-picked={picked || undefined} className={`${look} transition hover:bg-well`}>
+                <Link href={href} prefetch={loadsAhead(href)} aria-label={said} aria-current={picked || undefined} data-picked={picked || undefined} className={`${look} transition hover:bg-well`}>
                   {inside}
                 </Link>
               ) : (
