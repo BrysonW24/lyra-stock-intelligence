@@ -50,7 +50,7 @@ export async function InTheNews({ symbol, pick, mine, risks, ask, now = new Date
   if (!counted || !read || read.status === 'never') {
     return (
       <div className={TWO}>
-        <div className="lg:col-span-7">
+        <div className="lg:col-span-8">
           <NewsCard title="How loud is it?">
             <Notice
               headline={counted ? `Lyra has not read any news about ${symbol} yet` : `Lyra does not count stories about ${symbol}`}
@@ -58,7 +58,7 @@ export async function InTheNews({ symbol, pick, mine, risks, ask, now = new Date
             />
           </NewsCard>
         </div>
-        <div className="lg:col-span-5">{forMe}</div>
+        <div className="lg:col-span-4">{forMe}</div>
         <div className="lg:col-span-12"><SourceLine /></div>
       </div>
     );
@@ -66,13 +66,13 @@ export async function InTheNews({ symbol, pick, mine, risks, ask, now = new Date
   if (read.status === 'unavailable') {
     return (
       <div className={TWO}>
-        <div className="lg:col-span-7">
+        <div className="lg:col-span-8">
           <NewsCard title="How loud is it?">
             <Notice kind="caution" headline="Stories could not be read" lines={['No old count is shown as new.']} />
             <TryAgain />
           </NewsCard>
         </div>
-        <div className="lg:col-span-5">{forMe}</div>
+        <div className="lg:col-span-4">{forMe}</div>
         <div className="lg:col-span-12"><SourceLine /></div>
       </div>
     );
@@ -85,12 +85,12 @@ export async function InTheNews({ symbol, pick, mine, risks, ask, now = new Date
   if (names.length < 2) {
     return (
       <div className={TWO}>
-        <div className="lg:col-span-7">
+        <div className="lg:col-span-8">
           <NewsCard title="How loud is it?">
             <Notice kind="caution" headline={`Stories were last read on ${dayWords(readDay)}`} lines={[`Lyra keeps a story for ${DAYS_KEPT} days, so too few are left to count.`]} />
           </NewsCard>
         </div>
-        <div className="lg:col-span-5">{forMe}</div>
+        <div className="lg:col-span-4">{forMe}</div>
         <div className="lg:col-span-12"><SourceLine /></div>
       </div>
     );
@@ -130,11 +130,11 @@ export async function InTheNews({ symbol, pick, mine, risks, ask, now = new Date
       {old ? <Notice kind="caution" headline={`Stories were last read on ${dayWords(readDay)}`} lines={['Nothing after that day is counted here.']} /> : null}
       <div className={TWO}>
         {/* The phone's order is the page's order; on a laptop the pictures pair up as drawn. */}
-        <div className="min-w-0 lg:col-span-7 lg:col-start-1 lg:row-start-1"><HowLoud symbol={symbol} days={days} peak={peak} numbers={numbers} picked={pickedDay} /></div>
-        {price ? <div className="min-w-0 lg:col-span-7 lg:col-start-1 lg:row-start-2"><DidThePriceCare symbol={symbol} days={names} price={price} picked={pickedDay} /></div> : null}
+        <div className="min-w-0 lg:col-span-8 lg:col-start-1 lg:row-start-1"><HowLoud symbol={symbol} days={days} peak={peak} numbers={numbers} picked={pickedDay} /></div>
+        {price ? <div className="min-w-0 lg:col-span-8 lg:col-start-1 lg:row-start-2"><DidThePriceCare symbol={symbol} days={names} price={price} numbers={numbers} picked={pickedDay} /></div> : null}
         {/* Beside the first two: whether it is fading, or who is saying it on a week with no rise to follow. */}
         {outlets.length > 0 ? (
-          <div className={`min-w-0 ${loud ? 'lg:col-span-5 lg:col-start-1 lg:row-start-3' : 'lg:col-span-5 lg:col-start-8 lg:row-span-2 lg:row-start-1'}`}><WhoIsSayingIt symbol={symbol} outlets={outlets} /></div>
+          <div className={`min-w-0 ${loud ? 'lg:col-span-5 lg:col-start-1 lg:row-start-3' : 'lg:col-span-4 lg:col-start-9 lg:row-span-2 lg:row-start-1'}`}><WhoIsSayingIt symbol={symbol} outlets={outlets} /></div>
         ) : null}
         {loud ? (
           <>
@@ -144,7 +144,7 @@ export async function InTheNews({ symbol, pick, mine, risks, ask, now = new Date
                 first={first && { outlet: first.source, day: first.day, when: newYorkTime(first.published_at) ?? dayWords(first.day) }}
               />
             </div>
-            <div className="min-w-0 lg:col-span-5 lg:col-start-8 lg:row-span-2 lg:row-start-1"><IsItFading peak={loud} fade={fadeOf(days, loud)} /></div>
+            <div className="min-w-0 lg:col-span-4 lg:col-start-9 lg:row-span-2 lg:row-start-1"><IsItFading peak={loud} fade={fadeOf(days, loud)} /></div>
           </>
         ) : null}
       </div>

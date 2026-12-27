@@ -81,7 +81,8 @@ describe('one company in the news', () => {
   it("marks a picked day on the price, gives that day's own move, and lists only its stories", async () => {
     await page({ pick: { day: '2026-12-17' } });
     const price = card('Did the price care?');
-    expect(price.querySelector('[data-picked-day]')).not.toBeNull();
+    // At the middle of the picked day's own bar: the second of eight.
+    expect(price.querySelector<HTMLElement>('[data-picked-day]')?.style.left).toBe('18.75%');
     expect(price.textContent).toContain('Thu 17 Dec: NVDA -10.0%, S&P 500 +1.0%.');
     const stories = card('What are they saying?');
     expect(stories.textContent).toContain('Thu 17 Dec: 20 stories, newest first');
@@ -115,6 +116,10 @@ describe('one company in the news', () => {
     expect(within(spread).getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual(['16', '17', '22'].map((date) => `/tickers/NVDA/news?day=2026-12-${date}#stories`));
     const dots = [...card('How loud is it?').querySelectorAll('[data-number-dot]')].map((dot) => dot.textContent);
     expect(dots).toEqual(['1', '2', '3']);
+    // The price line carries the same numbers on the same days, and says them.
+    const price = card('Did the price care?');
+    expect([...price.querySelectorAll<HTMLElement>('[data-pin]')].map((pin) => [pin.textContent, pin.style.left])).toEqual([['1', '6.3%'], ['2', '18.8%'], ['3', '81.3%']]);
+    expect(within(price).getByRole('img').getAttribute('aria-label')).toMatch(/, with 1 on Wed 16 Dec, 2 on Thu 17 Dec, 3 on Tue 22 Dec\.$/);
   });
 
   it('measures fading on the last full trading day', async () => {

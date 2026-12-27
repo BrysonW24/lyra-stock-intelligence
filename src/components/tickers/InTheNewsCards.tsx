@@ -10,8 +10,9 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { HeadlineRow, ListCard, PlainRow } from '@/components/ScreenKit';
-import { ChartKeys, ChartOutline, LinesChart, NumberDot, scaleFor } from '@/components/ScreenKitCharts';
+import { ChartKeys, ChartOutline, LinesChart, NumberDot } from '@/components/ScreenKitCharts';
 import { ColumnKeys, ColumnsChart, columnScale } from '@/components/ScreenKitColumns';
+import { SKELETON } from '@/components/phone/Figure';
 import { newsPageHref } from '@/components/tickers/news-page-href';
 import { formatPercent, formatSignedPercent } from '@/lib/format';
 import { dayWords, shortDayWords, storiesWords } from '@/lib/news/against-usual';
@@ -105,7 +106,7 @@ const lastOf = (line: Array<number | null> | null) => line?.filter((value) => va
 const percent = (value: number) => formatSignedPercent(value, 1);
 
 /** 2. Did the price care? The price and its index over the same days. The dates are shared; nothing says one moved the other. */
-export function DidThePriceCare({ symbol, days, price, picked }: { symbol: string; days: readonly string[]; price: PriceOver | 'unread' | null; picked: string | null }) {
+export function DidThePriceCare({ symbol, days, price, numbers, picked }: { symbol: string; days: readonly string[]; price: PriceOver | 'unread' | null; numbers: ReadonlyMap<string, number>; picked: string | null }) {
   const title = 'Did the price care?';
   if (price === 'unread') return <NewsCard title={title}><p className="text-sub text-ink-2">Its daily closes could not be read just now, so the chart is missing, not empty.</p></NewsCard>;
   if (!price) return null;
@@ -114,21 +115,25 @@ export function DidThePriceCare({ symbol, days, price, picked }: { symbol: strin
   // The line runs from the first day, so the last day with a figure is where it ends.
   const ended = days.filter((_, at) => price.own[at] !== null && price.own[at] !== undefined).at(-1)!;
   const place = picked ? days.indexOf(picked) : -1;
+  // The numbers are the bars' own, on the same days. A day with no close yet keeps its number on the bars alone.
+  const pins = days.flatMap((day, at) => (numbers.has(day) && typeof price.own[at] === 'number' ? [{ name: symbol, at, number: numbers.get(day)!, day }] : []));
   const words = `${percent(own)}${index === null ? '' : `, ${price.indexName} ${percent(index)}`}`;
   return (
     <NewsCard title={title} answer={<><Strong>{`${symbol} ${percent(own)}`}</Strong>{` to ${dayWords(ended)}, from the close before these days`}</>}>
       <div className="relative">
         {place >= 0 ? (
           <span aria-hidden className="absolute left-0 right-[48px] top-0" style={{ height: PLOT }}>
-            <span data-picked-day className="absolute inset-y-0 w-[12px] -translate-x-1/2 rounded-[3px] bg-blue-tint" style={{ left: `${(place / (days.length - 1)) * 100}%` }} />
+            <span data-picked-day className="absolute inset-y-0 w-[12px] -translate-x-1/2 rounded-[3px] bg-blue-tint" style={{ left: `${((place + 0.5) / days.length) * 100}%` }} />
           </span>
         ) : null}
         <div className="relative">
           <LinesChart
+            inColumns
+            pins={pins}
             lines={[{ name: symbol, slot: 0, points: price.own }]}
             index={price.index}
             days={[shortDayWords(days[0]!), shortDayWords(days.at(-1)!)]}
-            label={`${symbol} ${words}, from the close before ${dayWords(days[0]!)} to ${dayWords(ended)}.`}
+            label={`${symbol} ${words}, from the close before ${dayWords(days[0]!)} to ${dayWords(ended)}${pins.length > 0 ? `, with ${pins.map((pin) => `${pin.number} on ${dayWords(pin.day)}`).join(', ')}` : ''}.`}
           />
         </div>
       </div>
@@ -183,26 +188,17 @@ export function HowItSpread({ symbol, days, soFar, first, peak, second, numbers 
   numbers: ReadonlyMap<string, number>;
 }) {
   const all = soFar.at(-1) ?? 0;
-  const { top, bottom } = scaleFor(0, Math.max(1, all));
   const outlets = (count: number) => `${count} ${count === 1 ? 'outlet' : 'outlets'}`;
   return (
     <NewsCard title="How did it spread?" answer={<><Strong>{outlets(all)}</Strong> by {dayWords(days.at(-1)!.day)}, from {soFar[0] ?? 0} on the first day</>}>
       <p className="text-xs font-semibold uppercase tracking-[0.08em] text-ink-3">Outlets that ran it</p>
-      <div className="relative">
-        <LinesChart
-          lines={[{ name: 'Outlets', slot: 0, points: [...soFar] }]}
-          days={[shortDayWords(days[0]!.day), shortDayWords(days.at(-1)!.day)]}
-          format={String}
-          label={`Different outlets so far: ${days.map((day, at) => `${dayWords(day.day)} ${soFar[at] ?? 0}`).join(', ')}.`}
-        />
-        <span aria-hidden className="pointer-events-none absolute left-0 right-[48px] top-0" style={{ height: PLOT }}>
-          {days.map((day, at) => numbers.has(day.day) ? (
-            <span key={day.day} className="absolute -translate-x-1/2 -translate-y-1/2" style={{ left: `${(at / (days.length - 1)) * 100}%`, top: `${((top - (soFar[at] ?? 0)) / (top - bottom)) * 100}%` }}>
-              <NumberDot number={numbers.get(day.day)!} />
-            </span>
-          ) : null)}
-        </span>
-      </div>
+      <LinesChart
+        lines={[{ name: 'Outlets', slot: 0, points: [...soFar] }]}
+        pins={days.flatMap((day, at) => (numbers.has(day.day) ? [{ name: 'Outlets', at, number: numbers.get(day.day)! }] : []))}
+        days={[shortDayWords(days[0]!.day), shortDayWords(days.at(-1)!.day)]}
+        format={String}
+        label={`Different outlets so far: ${days.map((day, at) => `${dayWords(day.day)} ${soFar[at] ?? 0}`).join(', ')}.`}
+      />
       <ul className="border-t border-line">
         {first ? <HeadlineRow number={numbers.get(first.day) ?? null} title={`First: ${first.outlet}`} href={newsPageHref(symbol, { day: first.day })} meta={`${first.when} in New York, the first Lyra read in these days`} /> : null}
         <HeadlineRow number={numbers.get(peak.day) ?? null} title={`Peak: ${storiesWords(peak.stories)}`} href={newsPageHref(symbol, { day: peak.day })} meta={`${dayWords(peak.day)}${peak.soFar ? ' so far' : ''}, ${outlets(peak.outlets)}`} />
@@ -264,15 +260,17 @@ export function IsItFading({ peak, fade }: { peak: StoryDay; fade: Fade }) {
   );
 }
 
-/** The page's first two cards while the stories are read, as drawn: their questions, and the room their pictures take. */
+/** The page's first two cards while the stories are read, as drawn: their questions, and the room their answers and pictures take, where the page will put them. */
 export function InTheNewsLoading() {
   return (
-    <div aria-busy="true" data-testid="in-the-news-loading" className="grid gap-[12px] lg:grid-cols-2 lg:gap-x-[16px]">
-      {['How loud is it?', 'Did the price care?'].map((title) => (
-        <NewsCard key={title} title={title}>
-          <ChartOutline tall={PLOT} />
-        </NewsCard>
-      ))}
+    <div aria-busy="true" data-testid="in-the-news-loading" className="grid gap-[12px] lg:grid-cols-12 lg:gap-x-[16px]">
+      <div className="grid min-w-0 gap-[12px] lg:col-span-8">
+        {['How loud is it?', 'Did the price care?'].map((title) => (
+          <NewsCard key={title} title={title} answer={<span aria-hidden className={`my-[2px] block h-[1.2em] w-4/5 ${SKELETON}`} />}>
+            <ChartOutline tall={PLOT} />
+          </NewsCard>
+        ))}
+      </div>
     </div>
   );
 }
