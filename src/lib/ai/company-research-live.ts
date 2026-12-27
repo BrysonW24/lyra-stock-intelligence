@@ -1,7 +1,7 @@
 /** Optional sources for a company question: stored rows, and SEC's own accounts (kept for a day). No market or model calls here. */
 import { writtenDay } from '@/lib/local-day';
 import { readNewRows } from '@/components/tickers/read-new';
-import { givesOrders, reportsFirst } from '@/lib/ai/news-lines';
+import { isReport, newestFirst } from '@/lib/ai/news-lines';
 import { asksSinceResults, sinceResultsLine } from '@/lib/ai/since-results';
 import { getTickerFundamentals, type FundamentalsRead } from '@/lib/fundamentals-live';
 import { readNewContracts, type NewContractList } from '@/lib/ingestion/new-contracts';
@@ -109,8 +109,8 @@ export function storedLines(symbol: string, now: number, news?: Pick<Intelligenc
   });
   const item = news?.source === 'live' && news.feed
     .filter((story) => story.tickers.includes(symbol) && fromWeek(story.publishedAt, now) && original(story.sourceUrl)
-      && sourceText(story.headline, 220) && sourceText(story.sourceName, 72) && !givesOrders(story.headline))
-    .sort(reportsFirst)[0];
+      && sourceText(story.headline, 220) && sourceText(story.sourceName, 72) && isReport(story))
+    .sort(newestFirst)[0];
   if (item) lines.push({
     title: sourceText(item.sourceName, 72)! + ', ' + new Date(item.publishedAt).toISOString().slice(0, 10) + ' UTC',
     detail: sourceText(item.headline, 220)!,

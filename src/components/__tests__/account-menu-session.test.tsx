@@ -49,6 +49,22 @@ describe('account menu', () => {
   });
 });
 
+describe('the menu by keyboard', () => {
+  it('puts focus back on its button when Escape closes it, wherever in the menu the reader was', async () => {
+    session = { user: { id: 'u' } };
+    await open();
+    const row = screen.getByRole('menuitem', { name: 'Notifications' });
+    row.focus();
+    expect(document.activeElement).toBe(row);
+    // Another key leaves the menu and the focus alone.
+    fireEvent.keyDown(document, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(row);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Account menu' }));
+  });
+});
+
 describe('before the session read lands', () => {
   it('states nothing either way and keeps the account controls', async () => {
     session = { user: { id: 'u' } };
