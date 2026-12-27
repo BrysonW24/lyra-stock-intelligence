@@ -309,7 +309,8 @@ describe('from Home or Account to a saved goal, in three presses or fewer', () =
       expect(box('Add each month')).toBe(amountTyped(500, 'USD'));
       expect(sent.map((one) => one.call)).toEqual(['GET /api/account']);
       // Checked, then saved: the goal goes in with the account's own figure, and its currency is not written.
-      press(screen.getByRole('button', { name: 'Save goal' }));
+      // While a notice is up the button reads "Try again".
+      press(screen.getByRole('button', { name: 'Try again' }));
       await waitFor(() => expect(push).toHaveBeenCalledWith('/?goal=1#goal'));
       expect(sent.map((one) => one.call)).toEqual(['GET /api/account', 'PUT /api/account/goal']);
       expect(sent.at(-1)!.body).toMatchObject({ targetValue: 250_000, startAmount: 64_000, monthlyAddition: 500 });
