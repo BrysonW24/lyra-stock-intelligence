@@ -32,6 +32,8 @@ test('a tap low on Open opens a saved name, and never removes it', async ({ page
     }
   });
   await page.route('**/api/holdings/actions', (route) => route.fulfill({ json: { actions: {} } }));
+  // The opened name's chart keeps its room and never arrives, so nothing above the actions changes while they are measured.
+  await page.route('**/api/holdings/closes', () => new Promise<void>(() => {}));
   await page.goto('/saved');
   await page.getByRole('button', { name: 'NVDA details', exact: true }).click();
   const open = page.getByRole('link', { name: 'Open NVDA', exact: true });
