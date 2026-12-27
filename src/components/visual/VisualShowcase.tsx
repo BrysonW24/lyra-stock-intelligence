@@ -26,7 +26,7 @@ import { formatMove } from '@/lib/updates/flat-band';
 import { ColumnKeys, ColumnsChart } from '@/components/ScreenKitColumns';
 import { StepBars } from '@/components/charts/StepBars';
 import { PlanLine, RangeBar, RangeKey, SpanDashes } from '@/components/ScreenKitPlan';
-import { DayBar, DayHours, QuietDot } from '@/components/ScreenKitDay';
+import { ClockBar, ClockHours, QuietDot } from '@/components/ScreenKitDay';
 import { ProgressTrack, TrackKey, TradeBar } from '@/components/ScreenKitTracks';
 import { PixelChart } from '@/components/ScreenKitPixels';
 import { MarkedChart } from '@/components/ScreenKitMarked';
@@ -318,8 +318,8 @@ export function VisualShowcase() {
       ))}
       {frame('One day: when messages are sent, and the quiet hours', (
         <div className="grid gap-[6px]">
-          <DayBar quiet={{ from: '22:00', to: '07:00' }} sent={['09:00', '21:00']} />
-          <DayHours />
+          <ClockBar quiet={{ from: '22:00', to: '07:00' }} sent={['09:00', '21:00']} />
+          <ClockHours />
           <p className="flex min-h-[24px] items-center gap-[6px] text-small text-ink-2"><QuietDot />Quiet, alerts wait</p>
         </div>
       ))}

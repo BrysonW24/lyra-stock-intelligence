@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 /**
- * The day bar (ScreenKitDay.tsx): one day from midnight to midnight, shared by Account, Message times and
+ * The clock bar (ScreenKitDay.tsx): one day from midnight to midnight, shared by Account, Message times and
  * Notifications. Quiet hours are drawn where they are saved, and each mark is at its own time.
  */
 import { cleanup, render } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { DayBar, DayHours, quietParts, throughDay } from '@/components/ScreenKitDay';
+import { ClockBar, ClockHours, quietParts, throughDay } from '@/components/ScreenKitDay';
 
 afterEach(cleanup);
 
@@ -28,20 +28,20 @@ describe('where a time is on the day', () => {
 
 describe('the bar', () => {
   it('marks each time, twice when two are at one time, and is silent: the page says the times', () => {
-    const { container } = render(<DayBar quiet={{ from: '18:00', to: '06:00' }} sent={['06:00', '18:00', '18:00']} />);
+    const { container } = render(<ClockBar quiet={{ from: '18:00', to: '06:00' }} sent={['06:00', '18:00', '18:00']} />);
     expect(places(container, '[data-sent]')).toEqual([25, 75, 75]);
     expect(places(container, '[data-quiet]')).toEqual([0, 75]);
     expect(container.querySelector('[data-day-strip]')!.getAttribute('aria-hidden')).toBe('true');
   });
 
   it('stands with quiet hours alone, and as an empty track with neither', () => {
-    const { container } = render(<><DayBar quiet={{ from: '22:00', to: '07:00' }} /><DayBar quiet={null} /></>);
+    const { container } = render(<><ClockBar quiet={{ from: '22:00', to: '07:00' }} /><ClockBar quiet={null} /></>);
     const [alone, empty] = [...container.querySelectorAll<HTMLElement>('[data-day-strip]')];
     expect([alone!, empty!].map((bar) => [bar.querySelectorAll('[data-quiet]').length, bar.querySelectorAll('[data-sent]').length])).toEqual([[2, 0], [0, 0]]);
   });
 
   it('puts each hour under its own place, with the two midnights at the ends', () => {
-    const { container } = render(<DayHours />);
+    const { container } = render(<ClockHours />);
     const hours = [...container.querySelectorAll<HTMLElement>('[data-day-hours-line] > span')];
     expect(hours.map((hour) => hour.textContent)).toEqual(['12am', '6am', '12pm', '6pm', '12am']);
     expect(hours.slice(1, 4).map((hour) => Number.parseFloat(hour.style.left))).toEqual([25, 50, 75]);

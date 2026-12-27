@@ -1,8 +1,8 @@
 import { Moon, Sun } from "lucide-react";
 import { ICON } from "@/components/ScreenKit";
 import {
-  DayBar,
-  DayHours,
+  ClockBar,
+  ClockHours,
   QuietDot,
   quietParts,
   throughDay,
@@ -115,10 +115,10 @@ export function DayStrip({
           )}
         </div>
         <div className="mt-[8px]">
-          <DayBar quiet={quiet} sent={marks.map((mark) => mark.time)} />
+          <ClockBar quiet={quiet} sent={marks.map((mark) => mark.time)} />
         </div>
         <div className="mt-[8px]">
-          <DayHours />
+          <ClockHours />
         </div>
       </div>
       {quiet ? (

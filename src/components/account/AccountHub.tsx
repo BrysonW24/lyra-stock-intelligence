@@ -11,7 +11,7 @@ import { LogoTile } from '@/components/LogoTile';
 import { AI_COMPANIES, type AiCompany } from '@/lib/ai/companies';
 import { SKELETON } from '@/components/phone/Figure';
 import { Action, ICON, ListCard, Notice, PlainRow, SourceLine, Tag } from '@/components/ScreenKit';
-import { DayBar, type QuietSpan } from '@/components/ScreenKitDay';
+import { ClockBar, type QuietSpan } from '@/components/ScreenKitDay';
 import { PageHeader } from '@/components/ScreenKitForms';
 import { loadAi, loadProfile } from '@/lib/account';
 import { loadAlertPrefs } from '@/lib/alert-prefs';
@@ -209,7 +209,7 @@ export function AccountHub({ yourFeedback = false, viewMode, goal }: { /** Feedb
                 icon={Clock}
                 waiting={!knowsSession || !device}
                 value={soloMode ? device?.times || 'No times picked' : demoTour ? NOT_SET : unchecked ? 'Could not be read' : <Tag kind="caution">Not sending yet</Tag>}
-                under={soloMode && device?.times ? <span className="my-[4px] block min-w-0 flex-1"><DayBar {...device.day} /></span> : undefined}
+                under={soloMode && device?.times ? <span className="my-[4px] block min-w-0 flex-1"><ClockBar {...device.day} /></span> : undefined}
               />
               <SettingTile name="AI" href="/account/ai" icon={Sparkles} waiting={!device} value={device?.keyFrom ? 'Your key' : undefined} under={device?.keyFrom ? <><LogoTile company={device.keyFrom} size="small" /><span className="min-w-0">{AI_COMPANIES[device.keyFrom].name}</span></> : 'Explains only'} />
               <SettingTile
