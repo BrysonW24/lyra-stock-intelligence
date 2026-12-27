@@ -58,6 +58,7 @@
     "pr-ready": "node scripts/pr-ready.mjs",
     "test:slot": "node scripts/test-slot.mjs",
     "check:static-routes": "node scripts/check-static-routes.mjs",
+    "check:older-iphones": "node scripts/check-older-iphones.mjs",
     "check:app-columns": "node scripts/check-app-columns.mjs",
     "deploy:solo": "node scripts/deploy-solo.mjs",
     "test:e2e": "playwright test"

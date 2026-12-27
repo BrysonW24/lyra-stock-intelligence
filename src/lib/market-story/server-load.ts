@@ -6,7 +6,8 @@ import { createSupabaseServerClient } from '@/lib/supabase/server';
 import type { SupabaseLike } from '@/lib/subscribe-store';
 import type { NewsNote } from './build-facts';
 import { newsOfDay } from './day-news';
-import { fetchNewsByDay, headlinesForStory, newsSince, payloadForStory } from './load';
+import { fetchNewsByDay, headlinesForStory, newsSince } from './load';
+import { payloadForStory } from './payload';
 import { readCrossovers } from './crossovers';
 import { readWorldEventCandidates } from './world-event-cache';
 
