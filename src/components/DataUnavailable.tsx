@@ -54,10 +54,13 @@ export function NothingSyncedYet({
   );
 }
 
-/** Home and Radar handle failed reads inline. Small Caps keeps its written research when prices are unavailable. */
+/**
+ * Home and Radar handle failed reads inline. Small Caps keeps its written research when prices are unavailable, and
+ * Test a rule keeps its rule sets, which are code and not a read: it says the scan could not be read over them.
+ */
 const DATA_ROUTES = [
   '/portfolio', '/watchlist', '/wire', '/plan', '/trades', '/tickers', '/twin', '/charts',
-  '/comparison', '/simulation', '/strategy-lab', '/paper-bot', '/saved',
+  '/comparison', '/simulation', '/paper-bot', '/saved',
 ];
 
 export function needsLiveData(pathname: string): boolean {

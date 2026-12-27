@@ -286,7 +286,8 @@ describe('Money to invest, opened from "Change my setup"', () => {
     fireEvent.change(screen.getByLabelText('Added each month'), { target: { value: '500' } });
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
     fireEvent.click(screen.getByRole('button', { name: '10%' }));
-    fireEvent.click(screen.getByRole('radio', { name: 'Dividend income' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Income' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Dividends' }));
     fireEvent.click(screen.getByRole('switch', { name: 'Enable portfolio simulations' }));
     fireEvent.change(screen.getByLabelText('Default trade amount'), { target: { value: '-200' } });
     expect(screen.getByRole('button', { name: 'Done' }).hasAttribute('disabled')).toBe(true);
@@ -408,8 +409,21 @@ describe.each(['an account', 'a device'])('a saved figure blanked on %s', (where
     fails = 'currency';
     toLimits();
     done();
-    expect((await screen.findByRole('alert')).textContent).toMatch(/^We could not save your capital\./);
+    // The figures were cleared before the currency failed, so it does not say that nothing changed.
+    expect((await screen.findByRole('alert')).textContent).toMatch(/^That did not save\s*Your answers are still here\.$/);
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
     expect((await cashBox()).value).toBe('');
+  });
+
+  it.runIf(onAccount)('when only the currency does not save, new amounts are saved already, so it does not say that nothing changed', async () => {
+    open('capital');
+    fireEvent.change(await cashBox(), { target: { value: '30000' } });
+    fails = 'currency';
+    toLimits();
+    done();
+    expect((await screen.findByRole('alert')).textContent).toMatch(/^That did not save\s*Your answers are still here\.$/);
+    expect(replace).not.toHaveBeenCalled();
+    expect(savedNow()).toMatchObject({ cashAvailable: 30000 });
   });
 
   it.runIf(onAccount)('only the blanked figure is sent as cleared', async () => {

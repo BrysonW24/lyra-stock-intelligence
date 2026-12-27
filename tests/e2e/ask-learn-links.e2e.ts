@@ -11,10 +11,17 @@ const CASES = [
   {
     name: 'confirm-card',
     question: 'Add ADBE to my watchlist, and what is RSI?',
-    reply: { ok: true, text: 'I can add ADBE to your watchlist. RSI compares recent rises with recent falls.', suggestions: [], action: { type: 'add_watchlist', symbol: 'ADBE', company: 'Adobe · Software', score: 72 } },
+    reply: { ok: true, text: 'I can add ADBE to your watchlist. RSI compares recent rises with recent falls.', suggestions: [], action: { type: 'add_watchlist', symbol: 'ADBE', company: 'Adobe · Software', score: 72, price: { price: 'US$431.10', move: { text: '+0.6% today', tone: 'up' } } } },
     card: true,
   },
 ] as const;
+
+/** Made-up closes for the confirm card's small line: 22 trading days, rising. */
+const ADBE_CLOSES = {
+  dates: Array.from({ length: 22 }, (_, place) => `2026-12-${String(place + 1).padStart(2, '0')}`),
+  closes: Array.from({ length: 22 }, (_, place) => 405 + place * 1.2),
+  lastDayFinished: true,
+};
 
 for (const theme of ['light', 'dark'] as const) {
   for (const width of [320, 375]) {
@@ -30,6 +37,8 @@ for (const theme of ['light', 'dark'] as const) {
           route.fulfill({ json: { hostedOpenAi: false, hostedOpenAiModel: '', sharedGoogle: false, freeAvailable: true } }),
         );
         await page.route('**/api/ai/chat', (route) => route.fulfill({ json: reply }));
+        // The card's own read of the last 30 days, so its small line is drawn the same on every run.
+        await page.route('**/api/holdings/closes', (route) => route.fulfill({ json: { closes: { ADBE: ADBE_CLOSES } } }));
 
         await page.goto('/');
         const ask = page.locator('[data-count="ask-open"]').filter({ visible: true }).first();
