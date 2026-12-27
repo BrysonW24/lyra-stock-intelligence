@@ -186,7 +186,7 @@ export async function readWorldSnapshot(
   return { ...buildWorldSnapshot(bars, nowMs), recorded };
 }
 
-export function complete(snapshot: WorldSnapshot): boolean {
+export function boardIsWhole(snapshot: WorldSnapshot): boolean {
   const board = snapshot.moves.filter((move) => !move.themeOnly).length;
   return board >= Math.ceil(BOARD_INSTRUMENTS.length * COMPLETE_SHARE);
 }
@@ -194,7 +194,7 @@ export function complete(snapshot: WorldSnapshot): boolean {
 /** Still good to serve at `nowMs`: ten minutes for a complete board, one for a partial one. */
 function fresh(snapshot: WorldSnapshot, nowMs: number): boolean {
   const age = nowMs - Date.parse(snapshot.asOf);
-  return Number.isFinite(age) && age < (complete(snapshot) ? FRESH_SECONDS : DEGRADED_FRESH_SECONDS) * 1000;
+  return Number.isFinite(age) && age < (boardIsWhole(snapshot) ? FRESH_SECONDS : DEGRADED_FRESH_SECONDS) * 1000;
 }
 
 /**
@@ -203,7 +203,7 @@ function fresh(snapshot: WorldSnapshot, nowMs: number): boolean {
  */
 export function snapshotFreshUntil(snapshot: WorldSnapshot): string {
   const read = Date.parse(snapshot.asOf);
-  const seconds = complete(snapshot) ? FRESH_SECONDS : DEGRADED_FRESH_SECONDS;
+  const seconds = boardIsWhole(snapshot) ? FRESH_SECONDS : DEGRADED_FRESH_SECONDS;
   return new Date((Number.isFinite(read) ? read : 0) + seconds * 1000).toISOString();
 }
 
