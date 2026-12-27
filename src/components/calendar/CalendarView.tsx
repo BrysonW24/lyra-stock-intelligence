@@ -66,7 +66,7 @@ const chip = (on: boolean) => `inline-flex min-h-11 items-center rounded-full px
 const DAY = 86_400_000;
 /** The room a price keeps while it is read, so no row grows when it arrives. */
 const HELD_OPEN = '\u00a0';
-/** How many names the scan does not price are asked for at once: one read's worth. */
+/** How many names the scan does not price are asked for with every date on show: one read's worth. A chosen day asks for all of its own. */
 const OTHERS_READ = 30;
 
 /** What a company's row says of its price today. Empty for a name with none: the row then has its arrow alone. */
@@ -237,8 +237,10 @@ export function CalendarView({ signals, mode = 'supabase', lines, names, events:
     const signal = bySymbol.get(symbol);
     return signal && Number.isFinite(signal.close) && figuresShown(signal, mode) && !(live && signal.sample) ? signal : undefined;
   };
-  const asked = live ? tickers.filter((symbol) => !scanned(symbol)).slice(0, OTHERS_READ) : [];
+  const unscanned = live ? tickers.filter((symbol) => !scanned(symbol)) : [];
+  const asked = selectedDay ? unscanned : unscanned.slice(0, OTHERS_READ);
   const others = useRowCloses(asked);
+  const someNotAsked = unscanned.some((symbol) => !asked.includes(symbol) && !others.rows[symbol]);
   const scanLines = useScanLines(live ? lines : undefined);
   const drawn = new Map(live ? tickers.flatMap((symbol) => {
     const closes = scanLines[symbol]?.closes ?? others.rows[symbol]?.line;
@@ -347,6 +349,7 @@ export function CalendarView({ signals, mode = 'supabase', lines, names, events:
               {drawn.size ? `Lines show 30 days${range ? `, ${lineRangeWords(range)}` : ''}` : HELD_OPEN}
             </p>
           ) : null}
+          {someNotAsked && !pricesFailed ? <p className="text-small text-ink-3">Choose a day to see the rest of its prices.</p> : null}
         </div>
       </div>
       {/* Not in the render: which scored names have a date close by, one tap deeper. */}

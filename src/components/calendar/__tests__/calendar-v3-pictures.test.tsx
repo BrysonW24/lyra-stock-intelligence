@@ -137,6 +137,27 @@ describe('a company\'s date', () => {
     expect(words(container)).not.toContain('Yahoo');
   });
 
+  it('says where the rest of the prices are when there are more names than one read holds, and a chosen day reads its own', async () => {
+    closesRead.mockImplementation(async (key: string) => Object.fromEntries(key.split(',').map((symbol) => [symbol, weekdays()])));
+    const many = Array.from({ length: 30 }, (_, at): CalendarEvent => ({ id: `q${at}`, date: '2026-12-15', type: 'earnings', ticker: `Q${10 + at}`, title: `Q${10 + at} Earnings`, importance: 'low' }));
+    const names = { ...NAMES, ...Object.fromEntries(many.map(({ ticker }) => [ticker!, { company: `Company ${ticker}` }])) };
+    await draw({ events: [...many, KSLX], signals: [], names, lines: undefined });
+    const rest = 'Choose a day to see the rest of its prices.';
+    expect(words(rowOf('Q39'))).toContain('US$105.90');
+    expect(words(rowOf('KSLX'))).toBe('KSLXEarnings · Kestrel Launch');
+    expect(screen.getAllByText(rest)).toHaveLength(1);
+    fireEvent.click(day('Wed 16 Dec, Earnings'));
+    await act(async () => {});
+    expect(words(rowOf('KSLX'))).toContain('US$105.90');
+    expect(screen.queryByText(rest)).toBeNull();
+    // Back on every date, nothing is left to read.
+    fireEvent.click(screen.getByRole('button', { name: 'All' }));
+    await act(async () => {});
+    expect(words(rowOf('KSLX'))).toContain('US$105.90');
+    expect(screen.queryByText(rest)).toBeNull();
+    expect(closesRead.mock.calls.map(([key]) => (key as string).split(',').length)).toEqual([30, 1]);
+  });
+
   it('asks for no price for a made-up date', async () => {
     const { container } = await draw({ source: 'sample', signals: [], lines: undefined });
     expect(closesRead).not.toHaveBeenCalled();
@@ -162,10 +183,17 @@ describe('a date opened', () => {
   });
 
   it('takes a longer line for a later date, and none for one that is today', async () => {
+    await draw({ events: [{ ...ADBX, date: '2026-12-22' }] });
+    fireEvent.click(rowOf('ADBX').querySelector('button')!);
+    expect(line()).toEqual([['Today', '0%'], ['Adbex Works earnings', '61.5%']]);
+    for (const name of ['22 Dec', '27 Dec']) expect(within(opened()).getByText(name)).toBeTruthy();
+    cleanup();
+    // Near the end of the line there is room for one of the two names on a small phone: the date's own.
     await draw({ events: [{ ...ADBX, date: '2026-12-24' }] });
     fireEvent.click(rowOf('ADBX').querySelector('button')!);
     expect(line()).toEqual([['Today', '0%'], ['Adbex Works earnings', '76.9%']]);
-    for (const name of ['24 Dec', '27 Dec']) expect(within(opened()).getByText(name)).toBeTruthy();
+    expect(within(opened()).getByText('24 Dec')).toBeTruthy();
+    expect(within(opened()).queryByText('27 Dec')).toBeNull();
     cleanup();
     await draw({ events: [{ ...ADBX, date: TODAY }] });
     fireEvent.click(rowOf('ADBX').querySelector('button')!);

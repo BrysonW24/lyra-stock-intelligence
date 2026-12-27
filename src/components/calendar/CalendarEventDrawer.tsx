@@ -26,8 +26,8 @@ function onTheLine(date: string, days: number, today: Date): { at: number; ticks
   // "Tue 15" within the week, "15 Dec" past it.
   const named = (iso: string) => (span === 6 ? dayLabel(iso).split(' ').slice(0, 2).join(' ') : noYear(iso));
   const end = new Date(today.getTime() + span * 86_400_000).toISOString().slice(0, 10);
-  // Tomorrow's name stands a little past its dot, clear of "Today". Near the far end the event's own day is named in place of the end's.
-  return { at, ticks: [{ text: 'Today', at: 0 }, { text: named(date), at: Math.max(at, 0.2) }, ...(at > 0.8 ? [] : [{ text: named(end), at: 1 }])] };
+  // Tomorrow's name stands a little past its dot, clear of "Today" on a 320 phone. Near the far end the event's own day is named in place of the end's.
+  return { at, ticks: [{ text: 'Today', at: 0 }, { text: named(date), at: Math.max(at, 0.25) }, ...(at > 0.7 ? [] : [{ text: named(end), at: 1 }])] };
 }
 
 /** The price of the name the event belongs to, as its row on the list prints it, and its last 30 days. */
