@@ -54,7 +54,8 @@ export type Form4Read =
   | { status: 'unclear' }
   /** The morning job has saved none of the company's filings. That is not "no trades". */
   | { status: 'not-saved' }
-  | { status: 'unavailable' };
+  /** `saved`: it was Lyra's own saved read that did not load, and SEC was not asked. */
+  | { status: 'unavailable'; saved?: true };
 
 export interface Form4Options {
   nowMs?: number;
@@ -135,7 +136,7 @@ export async function keptForm4Read(symbol: string): Promise<Form4Read | null> {
 export async function readForm4FromSec(symbol: string, options: Form4Options = {}): Promise<Form4Read> {
   const ticker = secTicker(symbol);
   if (!ticker) return { status: 'not-us' };
-  if (savedTradesOn()) return savedTradesOf(ticker, options.nowMs).catch(() => ({ status: 'unavailable' as const }));
+  if (savedTradesOn()) return savedTradesOf(ticker, options.nowMs).catch(() => ({ status: 'unavailable' as const, saved: true as const }));
   const kept = await cacheGet<Form4Read>(READ_KEY(ticker));
   if (kept && kept.status !== 'unavailable') return kept;
 

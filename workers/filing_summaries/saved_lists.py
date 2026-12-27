@@ -88,6 +88,11 @@ def cut(submissions: dict[str, Any], today: date) -> dict[str, Any]:
     }
 
 
+def size_of(saved: dict[str, Any]) -> int:
+    """Bytes of a row's payload. A figure that is not a number raises: the database would refuse every company's row for it."""
+    return len(json.dumps(saved["payload"], separators=(",", ":"), allow_nan=False))
+
+
 class SavedLists:
     """Takes each company's list as its job reads it, then writes them in one request. Never raises: the job's own work comes first.
 
@@ -123,7 +128,8 @@ class SavedLists:
         except TooLarge:
             self.too_large.add(symbol)
         except Exception:  # noqa: BLE001 - an answer with no list in it is a list not read: the last good one stays
-            self.unread.add(symbol)
+            if symbol not in self.rows:
+                self.unread.add(symbol)
 
     def key(self, symbol: str) -> str:
         return f"{self.KEY}:{symbol}"
@@ -156,9 +162,11 @@ class SavedLists:
         # An answer about another company, or one that does not list this ticker, is never saved as this company's.
         if int(submissions["cik"]) != cik or own_ticker_state(symbol, submissions) == "other tickers only":
             return self.row(symbol, "unclear", read_at)
+        # Every company SEC lists has filed something. An empty list is an answer gone wrong, and would clear what is saved.
+        if not submissions["filings"]["recent"]["form"]:
+            raise ValueError("SEC's list is empty")
         saved = self.row(symbol, "listed", read_at, cik, self.held(symbol, submissions, cik, now))
-        # A figure that is not a number would have the database refuse every company's row, so it fails this one alone.
-        if len(json.dumps(saved["payload"], separators=(",", ":"), allow_nan=False)) > self.MOST_BYTES:
+        if size_of(saved) > self.MOST_BYTES:
             raise TooLarge(symbol)
         return saved
 
@@ -180,7 +188,7 @@ class SavedLists:
         except Exception as error:  # noqa: BLE001 - the last good lists stay, under their own day
             return f"::warning::{self.WHAT}: not saved ({describe_error(error)}). The last good ones are kept."
         states = Counter(saved["payload"]["state"] for saved in rows)
-        size = sum(len(json.dumps(saved["payload"], separators=(",", ":"))) for saved in rows)
+        size = sum(size_of(saved) for saved in rows)
         said = (
             f"{self.WHAT}: {len(rows)} of {len(self.wanted)} saved ({states['listed']} with a list, {states['not-listed']} SEC does not list, "
             f"{states['unclear']} not clearly one company), {size / 1000:.0f} KB in all"

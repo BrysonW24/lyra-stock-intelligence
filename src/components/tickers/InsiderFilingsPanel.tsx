@@ -24,7 +24,7 @@ export function InsiderFilingsPanel({ read }: { read: InsiderFilingsRead }) {
       ) : read.status === 'not-saved' ? (
         <p className="mt-2 text-xs text-ink-3">Lyra has not saved this company&apos;s insider trades yet, so none are shown. It saves them from the SEC the morning after each US trading day.</p>
       ) : read.status === 'unavailable' ? (
-        <p className="mt-2 text-xs text-ink-3">SEC EDGAR could not be read just now, so no Form 4 trades are shown. Nothing is filled in.</p>
+        <p className="mt-2 text-xs text-ink-3">{read.saved ? "Lyra's saved insider trades did not load, so none are shown. Try again in a minute." : 'SEC EDGAR could not be read just now, so no Form 4 trades are shown. Nothing is filled in.'}</p>
       ) : (
         <>
           <p className="mt-1 text-xs text-ink-3">

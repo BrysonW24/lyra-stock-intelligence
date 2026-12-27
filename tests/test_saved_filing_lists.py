@@ -90,7 +90,7 @@ def test_the_two_jobs_write_over_one_row_for_a_company():
     assert len(row["payload"]["recent"]["form"]) == len(ROW["payload"]["recent"]["form"]) - 1
 
 
-@pytest.mark.parametrize("answer", [None, [], {}, {"cik": CIK}, {"cik": CIK, "filings": {"recent": {}}}, {"cik": "none", "filings": {"recent": {"form": []}}}])
+@pytest.mark.parametrize("answer", [None, [], {}, {"cik": CIK}, {"cik": CIK, "filings": {"recent": {}}}, {"cik": "none", "filings": {"recent": {"form": []}}}, {"cik": CIK, "tickers": [NAME], "filings": {"recent": {column: [] for column in SEC["filings"]["recent"]}}}])
 def test_a_list_that_was_not_read_is_never_saved_as_an_empty_one(answer):
     client = Client()
     lists = saver(client)

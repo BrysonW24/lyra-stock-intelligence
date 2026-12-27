@@ -73,10 +73,6 @@ def _number(node: ET.Element | None) -> float | None:
         return None
 
 
-def _true(text: str | None) -> bool:
-    return (text or "").strip().lower() in ("1", "true")
-
-
 def parse_purchase(text: str) -> dict[str, Any] | None:
     """One Form 4 -> its open-market purchases added together, or None when it holds none or cannot be read."""
     try:
@@ -102,20 +98,13 @@ def parse_purchase(text: str) -> dict[str, Any] | None:
         return None
     # A joint filing names a person and their funds: the first owner stands for the one decision to buy.
     owner = (root.findtext("reportingOwner/reportingOwnerId/rptOwnerCik") or "").strip()
-    relation = root.find("reportingOwner/reportingOwnerRelationship")
-    role = "other"
-    if relation is not None:
-        for field, name in (("isOfficer", "officer"), ("isDirector", "director"), ("isTenPercentOwner", "large owner")):
-            if _true(relation.findtext(field)):
-                role = name
-                break
     return {
         "owner_cik": int(owner) if owner.isdigit() else None,
-        "role": role,
+        "role": saved_trades.role_in(root),
         "traded_on": max(days) if days else None,
         "shares": round(shares, 4),
         "value_usd": round(value),
-        "planned": _true(root.findtext("aff10b5One")),
+        "planned": saved_trades.planned_in(root),
     }
 
 
@@ -194,10 +183,12 @@ def read_missed(
     fetch: Callable[[str], str | None],
     pause: Callable[[], None],
     clock: Callable[[], float] = time.monotonic,
+    heard: Callable[[str], None] = lambda _symbol: None,
 ) -> tuple[dict[str, Any] | None, int]:
     """(what is still owed, purchases found). Only adds rows: a purchase already saved is left as it is. A company with a
     failed read stays owed, and three such companies in a row end it for the night: SEC is refusing. The companies not
-    reached go first the next night and the failed ones last, so three that always fail cannot hold up the others."""
+    reached go first the next night and the failed ones last, so three that always fail cannot hold up the others. `heard`
+    is told of each company once its purchases are saved."""
     stop_at = clock() + MISSED_SECONDS
     unreached: list[str] = []
     unread: list[str] = []
@@ -210,6 +201,7 @@ def read_missed(
         if rows:
             client.table("insider_buys").upsert(rows, on_conflict="accession", ignore_duplicates=True).execute()
             found += len(rows)
+        heard(symbol)
         refused = refused + 1 if failed else 0
         if failed:
             unread.append(symbol)
@@ -280,16 +272,24 @@ def main() -> None:
         if unique:
             repo.client.table("insider_buys").upsert(list(unique.values()), on_conflict="accession").execute()
         LOGGER.info("insider_buys: names=%s purchases=%s reads_failed=%s", len(names), len(unique), failed)
-        for saver in savers:
-            print(saver.write())
+        if lists:
+            print(lists.write())
         # A night when SEC refused most reads must not look like a night when nobody bought.
         status = "failed" if failed > len(names) / 2 else "success"
         payload: dict[str, Any] = {"names": len(names), "purchases": len(unique), "reads_failed": failed}
         missed = missed_after_a_stop(last, since, today, names) if status == "success" else None
         if missed:
-            owed, payload["missed_purchases"] = read_missed(repo.client, missed, ciks, fetch_submissions, fetch_text, pause)
+
+            def heard(symbol: str) -> None:
+                if trades and answer is not None:
+                    trades.heard(symbol, answer, now)
+
+            owed, payload["missed_purchases"] = read_missed(repo.client, missed, ciks, ask, fetch, pause, heard=heard)
             if owed:
                 payload["missed"] = owed
+        # Last, so the older forms a catch-up reads are saved with the week's.
+        if trades:
+            print(trades.write())
         repo.finish_run(run_id, status=status, payload=payload)
         if status == "failed":
             raise SystemExit(1)

@@ -42,7 +42,7 @@ class Client:
                 asked.only = values
                 return self
 
-            def upsert(self, rows, on_conflict):
+            def upsert(self, rows, on_conflict, ignore_duplicates=False):
                 asked.rows = {(name, row[on_conflict]): row for row in rows}
                 return self
 
@@ -128,6 +128,36 @@ def test_a_form_with_no_market_trade_counts_as_read():
     assert client.trades()[NAME]["filings"][0]["transactions"] == []
 
 
+def test_a_form_keeps_the_role_and_the_plan_and_never_who_it_was():
+    client = Client()
+    officer = form(trade(code="S", side="D"), relation="<isDirector>1</isDirector><isOfficer>true</isOfficer>", plan="<aff10b5One>1</aff10b5One>")
+    morning(client, filed(("2026-12-24", "n-1", "a.xml"), ("2026-12-23", "n-2", "b.xml")), {"a.xml": officer, "b.xml": form(relation="")})
+    assert [(filing["role"], filing["planned"]) for filing in client.trades()[NAME]["filings"]] == [("officer", True), ("other", False)]
+    assert "1234567" not in json.dumps(list(client.saved.values()))
+
+
+def busy(trades):
+    return form(*(trade(code="S", side="D", shares=str(1000 + number), price=f"{100 + number / 7:.4f}") for number in range(trades)))
+
+
+def test_a_row_too_big_leaves_out_its_oldest_forms_and_counts_them_as_not_read():
+    client = Client()
+    days = [(f"2026-12-{24 - number}", f"n-{number}", f"{number}.xml") for number in range(6)]
+    said = morning(client, filed(*days), {f"{number}.xml": busy(60) for number in range(6)})
+    row = client.trades()[NAME]
+    assert row["window"] == 6 and 1 < len(row["filings"]) < 6
+    assert numbers(client) == [number for _, number, _ in days][: len(row["filings"])]
+    assert len(json.dumps(row, separators=(",", ":"))) <= job.SavedTrades.MOST_BYTES
+    assert "1 of 1 saved" in said and "FAILED" not in said
+
+
+def test_a_newest_form_too_big_on_its_own_is_refused_and_the_last_row_stays():
+    client = Client()
+    morning(client, SEC, DOCUMENTS)
+    said = morning(client, filed(("2026-12-26", "n-1", "a.xml")), {"a.xml": busy(400)})
+    assert f"FAILED, over 20 KB, last good list kept: {NAME}" in said and list(client.saved.values()) == [ROW]
+
+
 def test_nothing_is_written_when_the_saved_forms_could_not_be_read_first():
     client = Client()
     morning(client, SEC, DOCUMENTS)
@@ -159,7 +189,10 @@ def test_another_companys_forms_are_never_carried_over():
     assert client.trades()[NAME]["cik"] == 12 and numbers(client) == []
 
 
-@pytest.mark.parametrize("answer", [None, {}, {"cik": CIK}, {"cik": CIK, "filings": {"recent": {}}}])
+EMPTY = {"cik": CIK, "tickers": [NAME], "filings": {"recent": {column: [] for column in SEC["filings"]["recent"]}}}
+
+
+@pytest.mark.parametrize("answer", [None, {}, {"cik": CIK}, {"cik": CIK, "filings": {"recent": {}}}, EMPTY])
 def test_a_list_that_was_not_read_leaves_the_row_as_it_was(answer):
     client = Client()
     morning(client, SEC, DOCUMENTS)
@@ -187,10 +220,9 @@ def test_a_share_class_is_saved_under_the_name_the_app_looks_up():
     assert job.SavedTrades(Client()).key("BRK.B") == "sec-insider-trades:BRK-B"
 
 
-@pytest.mark.parametrize("trades_on", [False, True])
-@pytest.mark.parametrize("lists_on", [False, True])
-def test_the_job_asks_sec_for_the_same_things_and_keeps_the_same_purchases(monkeypatch, capsys, trades_on, lists_on):
-    client, finished, asked = Client(), [], []
+def job_run(monkeypatch, client, *, trades_on=True, lists_on=False, last=None):
+    """The whole job once: (how it finished, what it asked SEC for). `last` is its last good run."""
+    finished, asked = [], []
     repo = SimpleNamespace(
         enabled=True, client=client, create_run=lambda *_: "run", finish_run=lambda _run, **what: finished.append(what),
         load_active_tickers=lambda: [SimpleNamespace(symbol=NAME), SimpleNamespace(symbol="BHP.AX")],
@@ -217,15 +249,50 @@ def test_the_job_asks_sec_for_the_same_things_and_keeps_the_same_purchases(monke
     monkeypatch.setenv(SWITCH, "true" if trades_on else "")
     monkeypatch.setenv("ENABLE_SAVED_FILING_LISTS", "true" if lists_on else "")
     monkeypatch.delenv("INSIDER_BUYS_LOOKBACK_DAYS", raising=False)
-    for name, value in (("load_settings", lambda: None), ("SupabaseRepository", lambda _settings: repo), ("cik_by_symbol", numbers_of), ("fetch_submissions", submissions), ("fetch_text", fetch), ("SPACING_SECONDS", 0), ("datetime", Clock)):
+    for name, value in (("load_settings", lambda: None), ("SupabaseRepository", lambda _settings: repo), ("cik_by_symbol", numbers_of), ("fetch_submissions", submissions), ("fetch_text", fetch), ("SPACING_SECONDS", 0), ("datetime", Clock), ("last_good_run", lambda _client: last)):
         monkeypatch.setattr(insiders, name, value)
     insiders.main()
+    return finished, asked
+
+
+def purchases(client):
+    return sorted(key for table, key in client.saved if table == "insider_buys")
+
+
+@pytest.mark.parametrize("trades_on", [False, True])
+@pytest.mark.parametrize("lists_on", [False, True])
+def test_the_job_asks_sec_for_the_same_things_and_keeps_the_same_purchases(monkeypatch, capsys, trades_on, lists_on):
+    client = Client()
+    finished, asked = job_run(monkeypatch, client, trades_on=trades_on, lists_on=lists_on)
     assert asked == [CIK, "nine.xml", "eight.xml", "six.xml"]
     assert [what["status"] for what in finished] == ["success"] and finished[0]["payload"]["purchases"] == 1
     # The two forms of the last seven days. Of the other four newest, none was read, and the row's count says so.
     assert {symbol: (payload["window"], len(payload["filings"])) for symbol, payload in client.trades().items()} == ({NAME: (7, 2)} if trades_on else {})
     said = capsys.readouterr().out
     assert ("Insider trades for the pages" in said) is trades_on and ("Filing lists for the pages" in said) is lists_on
+
+
+@pytest.mark.parametrize("trades_on", [False, True])
+def test_the_older_forms_read_after_a_stop_are_saved_with_the_weeks(monkeypatch, trades_on):
+    client = Client()
+    stopped = {"started_at": (NOW - timedelta(days=30)).isoformat(), "payload": {}}
+    finished, asked = job_run(monkeypatch, client, trades_on=trades_on, last=stopped)
+    # The week, then the days the stop missed. Saving asks SEC for nothing more.
+    assert asked == [CIK, "nine.xml", "eight.xml", "six.xml", CIK, "five.xml", "four.xml", "three.xml"]
+    # four.xml never answers, so the company is still owed; the forms that did answer are kept.
+    assert finished[0]["status"] == "success" and finished[0]["payload"]["missed"]["left"] == [NAME]
+    if trades_on:
+        assert [filing["url"].rsplit("/", 1)[1] for filing in client.trades()[NAME]["filings"]] == ["nine.xml", "six.xml", "five.xml", "three.xml"]
+        assert client.trades()[NAME]["window"] == 7
+    else:
+        assert client.trades() == {}
+
+
+def test_rows_that_could_not_be_saved_cost_no_purchase_and_do_not_count_as_failed_reads(monkeypatch, capsys):
+    client = Client(refuse="write")
+    finished, _ = job_run(monkeypatch, client)
+    assert "::warning::Insider trades for the pages: not saved" in capsys.readouterr().out
+    assert len(purchases(client)) == 1 and finished == [{"status": "success", "payload": {"names": 1, "purchases": 1, "reads_failed": 0}}]
 
 
 @pytest.mark.parametrize("value, on", [(None, False), ("", False), ("false", False), ("1", False), ("true", True), (" TRUE ", True)])

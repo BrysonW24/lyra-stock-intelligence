@@ -9,7 +9,9 @@ Off unless ENABLE_SAVED_INSIDER_TRADES is 'true': nothing is kept and nothing is
 
 One row a company in small_cap_source_events (migration 025), replaced in place by a fixed id. Each morning's forms join
 the ones already saved, and a form leaves when six newer ones are saved or its 90 days are up. A form with no market trade
-is kept with an empty list, so it counts as read. Until enough mornings have passed, some of the six will not have been
+is kept with an empty list, so it counts as read. Each form also keeps the person's role and whether the trades were planned
+ahead, never who they are: no page shows either yet, and a form is not read twice. After a stop, the older forms the job
+reads to catch up are saved as well. Until enough mornings have passed, some of the six will not have been
 read: the row says how many forms SEC lists for the 90 days, so the page can say how many were not. ./older_forms.py reads
 the older ones once, by hand, so that the first mornings need not say it.
 """
@@ -23,7 +25,7 @@ from typing import Any
 
 from workers.company_measure.main import sec_ticker
 from workers.emerging_winner.form4_source import FORM4_DOC_URL, parse_form4_xml
-from workers.filing_summaries.saved_lists import TABLE, SavedLists
+from workers.filing_summaries.saved_lists import TABLE, SavedLists, size_of
 from workers.stock_scanner.log_safety import describe_error
 
 #: As the page has them: WINDOW_DAYS and MAX_DOCS in src/lib/sec/form4.ts.
@@ -37,14 +39,34 @@ def switched_on() -> bool:
     return os.environ.get("ENABLE_SAVED_INSIDER_TRADES", "").strip().lower() == "true"
 
 
-def trades_in(text: str | None) -> list[dict[str, Any]] | None:
-    """The market purchases and sales in one Form 4, or None when this is not a Form 4 that can be read: it would
-    otherwise be saved for 90 days as a form with no trades."""
+def is_true(text: str | None) -> bool:
+    return (text or "").strip().lower() in ("1", "true")
+
+
+def role_in(root: ET.Element) -> str:
+    """What the person filing is to the company. A joint filing names a person and their funds: the first one stands for it."""
+    relation = root.find("reportingOwner/reportingOwnerRelationship")
+    for field, role in (("isOfficer", "officer"), ("isDirector", "director"), ("isTenPercentOwner", "large owner")):
+        if relation is not None and is_true(relation.findtext(field)):
+            return role
+    return "other"
+
+
+def planned_in(root: ET.Element) -> bool:
+    """Whether the form says its trades were made under a plan set in advance."""
+    return is_true(root.findtext("aff10b5One"))
+
+
+def read_form(text: str | None) -> dict[str, Any] | None:
+    """What is kept of one Form 4: the role, whether it was planned, and the market purchases and sales. None when this is
+    not a Form 4 that can be read: it would otherwise be saved for 90 days as a form with no trades."""
     try:
         root = ET.fromstring(re.sub(r'xmlns="[^"]+"', "", text or "", count=1))
     except ET.ParseError:
         return None
-    return parse_form4_xml(text or "")["transactions"] if root.tag == "ownershipDocument" else None
+    if root.tag != "ownershipDocument":
+        return None
+    return {"role": role_in(root), "planned": planned_in(root), "transactions": parse_form4_xml(text or "")["transactions"]}
 
 
 def in_window(submissions: dict[str, Any], today: date) -> list[dict[str, str]]:
@@ -65,7 +87,7 @@ class SavedTrades(SavedLists):
     EVENT_TYPE = "insider_trades"
     TITLE = "Market purchases and sales by insiders, as the stock page shows them"
     WHAT = "Insider trades for the pages"
-    #: Six forms of thirty trades each, the most a form holds, come to about 17 KB. Most companies are near 3 KB.
+    #: Six forms of thirty trades each come to about 17 KB. Most companies are near 3 KB. A row over this leaves out its oldest forms.
     MOST_BYTES = 20_000
 
     def __init__(self, client: Any) -> None:
@@ -101,6 +123,10 @@ class SavedTrades(SavedLists):
     def heard(self, symbol: str, submissions: Any, now: datetime) -> None:
         if self.last is not None:
             super().heard(symbol, submissions, now)
+            payload = self.rows[symbol]["payload"] if symbol in self.rows else {}
+            if "filings" in payload:
+                # The catch-up after a stop can come to the company again: what it finds joins these.
+                self.last[symbol] = {"cik": payload["cik"], "filings": payload["filings"]}
         self.opened = {}
 
     def row(self, symbol: str, state: str, read_at: str, cik: int | None = None, held: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -118,12 +144,16 @@ class SavedTrades(SavedLists):
         filings = []
         for filing in window[:MOST_FILINGS]:
             url = form_url(cik, filing)
-            trades = trades_in(self.opened.get(url))
-            if trades is not None:
-                filings.append({"accession": filing["accession"], "filed": filing["filed"], "url": url, "read_at": now.isoformat(timespec="seconds"), "transactions": trades})
+            form = read_form(self.opened.get(url))
+            if form is not None:
+                filings.append({"accession": filing["accession"], "filed": filing["filed"], "url": url, "read_at": now.isoformat(timespec="seconds"), **form})
             elif filing["accession"] in before:
                 filings.append(before[filing["accession"]])
-        return {"window": len(window), "filings": filings}
+        held = {"window": len(window), "filings": filings}
+        # A busy seller's row can be too big. Its oldest form goes, and counts as not read, so the newest are still shown.
+        while len(filings) > 1 and size_of(self.row(symbol, "listed", now.isoformat(timespec="seconds"), cik, held)) > self.MOST_BYTES:
+            filings.pop()
+        return held
 
     def write(self) -> str:
         if self.last is None:

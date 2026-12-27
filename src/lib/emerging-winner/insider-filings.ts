@@ -18,7 +18,8 @@ export type InsiderFilingsRead =
   | { status: 'not-us' }
   | { status: 'unclear' }
   | { status: 'not-saved' }
-  | { status: 'unavailable' };
+  /** `saved`: it was Lyra's own saved read that did not load, and SEC was not asked. */
+  | { status: 'unavailable'; saved?: true };
 
 /** The latest stored scan for this symbol, when it kept the filing details. Older payloads lack them. */
 async function storedRead(symbol: string): Promise<InsiderFilingsRead | null> {

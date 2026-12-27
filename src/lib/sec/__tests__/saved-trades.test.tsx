@@ -114,6 +114,17 @@ describe('with the switch on', () => {
     expect(db.asked).toBe(1);
   });
 
+  it('a row some days old still says which 90 days it covers and when SEC was read', async () => {
+    vi.setSystemTime(NOW + 5 * 86_400_000);
+    const read = await live.getInsiderFilings(NAME);
+    expect(read).toMatchObject({ status: 'available', predictedAt: SAVED_AT });
+    expect(insiderLine(read, { dated: true })).toBe('1 purchase and 3 sales in the 90 days to 27 Dec 2026, more not read');
+    const { container } = render(<InsiderFilingsPanel read={read} />);
+    expect(container.textContent).toContain('in the 90 days before they were read');
+    expect(container.querySelector('time')?.getAttribute('datetime')).toBe(SAVED_AT);
+    askedNobody();
+  });
+
   it.each([
     ['nothing saved for the company', () => { db.rows = []; }],
     ['filings listed and none of them saved', () => save({ filings: [] })],
@@ -151,12 +162,17 @@ describe('with the switch on', () => {
   it('a database that does not answer is a page that did not load, not a company with no trades', async () => {
     db.down = true;
     expect(await live.getInsiderFilingsKept(NAME)).toBeNull();
-    expect(insiderLine(await live.getInsiderFilings(NAME))).toBe('Did not load');
+    const read = await live.getInsiderFilings(NAME);
+    expect(insiderLine(read)).toBe('Did not load');
+    // The SEC was not asked, so it is not blamed.
+    const words = render(<InsiderFilingsPanel read={read} />).container.textContent;
+    expect(words).toContain("Lyra's saved insider trades did not load, so none are shown.");
+    expect(words).not.toContain('could not be read');
   });
 
   it('a row that is not what the job writes is not shown', async () => {
     save({ filings: [{ filed: '2026-12-24', url: 'https://example.com/x.xml', read_at: SAVED_AT, transactions: [] }] });
-    expect(await live.getInsiderFilings(NAME)).toEqual({ status: 'unavailable' });
+    expect(await live.getInsiderFilings(NAME)).toEqual({ status: 'unavailable', saved: true });
   });
 });
 
