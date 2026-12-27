@@ -233,6 +233,13 @@ export async function ignoredValue(walk: Walk, url: URL): Promise<string | null>
       await page.goto('about:blank');
       await page.goto(address);
       await settle(page);
+      if (url.pathname === '/portfolio' && url.hash === '#import' && address === url.href) {
+        // A fragment opens this panel after hydration. A title change alone cannot prove the file form opened.
+        const panel = page.locator('#portfolio-import');
+        if (!await panel.waitFor({ state: 'visible', timeout: 5_000 }).then(() => true, () => false)) {
+          return 'The portfolio file import panel did not open at #import';
+        }
+      }
       await page.waitForTimeout(500);
       readings.push(await page.evaluate(pageAsRead));
     }
@@ -385,7 +392,7 @@ async function walkInto(report: PageReport, page: Page, start: string, walk: Wal
     try {
       // The centre of an exposed backdrop is usually behind its own sheet.
       const position = control.closes ? control.backdrop : undefined;
-      await target.hover({ timeout: 3_000, position }).catch(() => undefined);
+      if (!control.clippedMotion) await target.hover({ timeout: 3_000, position }).catch(() => undefined);
       await page.evaluate(startWatching, 250);
       if (control.beside && !(await target.count())) {
         // A repaint between reading and pressing can discard the marker. Mark again only for an unambiguous
@@ -412,7 +419,8 @@ async function walkInto(report: PageReport, page: Page, start: string, walk: Wal
         // The box itself is often drawn by its label, which is what a finger lands on.
         await target.locator('xpath=ancestor::label[1]').click({ timeout: 3_000 });
       } else {
-        const still = await target.click({ timeout: 3_000, position }).then(() => true, (error: unknown) => {
+        // Go straight to the one-lap hit test when hovering would scroll a clipped row on the reader's behalf.
+        const still = !control.clippedMotion && await target.click({ timeout: 3_000, position }).then(() => true, (error: unknown) => {
           if (stoppedBy(error) !== NOT_STILL) throw error;
           return false;
         });

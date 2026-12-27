@@ -1,10 +1,10 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
 import { appRoutes, DYNAMIC } from '../e2e/routes';
-import { expect, stubTickerLookup, test } from '../e2e/support';
+import { expect, started, stubTickerLookup, test } from '../e2e/support';
 import { reader, signIn } from '../signed-in/session';
 import { PAGES_AT_LEAST } from './rules';
-import { stopWrites, walkPage, type Walk } from './walker';
+import { settle, stopWrites, walkPage, type Walk } from './walker';
 
 /**
  * Follows every link and presses every button, as a visitor who chose Look around and as a signed-in reader, at phone
@@ -66,3 +66,43 @@ for (const as of Object.keys(READERS) as (keyof typeof READERS)[]) {
     });
   }
 }
+
+// A separate visit at the exact breakpoint. Keep the ordinary walks above at every project's own size.
+test.describe('the open column at the laptop boundary', () => {
+  test.use({ viewport: { width: 1280, height: 640 }, isMobile: false, hasTouch: false });
+
+  for (const as of Object.keys(READERS) as (keyof typeof READERS)[]) {
+    test(`${as}: evidence and holdings stay open as the page scrolls`, async ({ page }) => {
+      await ready(page, as, []);
+      await page.goto('/findings');
+      const voice = page.getByRole('button', { name: /XVOX1/ });
+      await started(voice);
+      await voice.click();
+      const finding = page.getByRole('region', { name: 'Investigation detail' });
+      const evidence = finding.getByRole('button', { name: /Volume 2[.]3x/ });
+      await evidence.click();
+      await expect(finding.getByText('What it does not prove', { exact: true })).toBeVisible();
+      await finding.getByRole('button', { name: 'Back', exact: true }).click();
+      await expect(evidence).toBeVisible();
+      await finding.getByRole('button', { name: 'Back', exact: true }).click();
+      await expect(finding).toHaveCount(0);
+
+      await page.goto('/investors');
+      const manager = page.getByRole('region', { name: 'Managers' }).getByRole('button', { name: /Coatue Management/ });
+      await started(manager);
+      await manager.click();
+      const column = page.getByRole('region', { name: 'Coatue Management opened' });
+      const holdings = column.getByRole('radio', { name: 'Top holdings' });
+      await holdings.click();
+      await settle(page);
+      await expect(holdings).toHaveAttribute('aria-checked', 'true');
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await page.setViewportSize({ width: 1279, height: 640 });
+      await expect(page.getByRole('dialog').getByRole('radio', { name: 'Top holdings' })).toBeVisible();
+      await page.setViewportSize({ width: 1280, height: 640 });
+      await column.getByRole('button', { name: 'Back', exact: true }).click();
+      await expect(column).toHaveCount(0);
+      await expect(manager).toBeFocused();
+    });
+  }
+});

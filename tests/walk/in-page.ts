@@ -7,6 +7,8 @@ export type Seen = {
   role: string;
   /** Identifies the open detail column, and prevents a repaint from redirecting a press to a different row. */
   beside?: string;
+  /** A browser can scroll overflow:hidden to click a moving item that a reader could never reach. */
+  clippedMotion?: boolean;
   href?: string;
   newTab: boolean;
   disabled: boolean;
@@ -74,6 +76,17 @@ export function readControls(): Reading {
     }
     return covered ? null : undefined;
   };
+  const motions = document.getAnimations().map((a) => (a.effect as KeyframeEffect | null)?.target).filter(Boolean);
+  const clippedMotion = (element: Element) => {
+    if (!motions.some((moving) => moving?.contains(element))) return false;
+    const rect = element.getBoundingClientRect();
+    for (let at = element.parentElement; at && at !== document.body; at = at.parentElement) {
+      if (!/^(hidden|clip)$/.test(getComputedStyle(at).overflowX)) continue;
+      const clip = at.getBoundingClientRect();
+      if (rect.right <= clip.left || rect.left >= clip.right || at.scrollLeft !== 0) return true;
+    }
+    return false;
+  };
   const controls: Seen[] = [];
   for (const element of (dialog ?? document).querySelectorAll(PRESSABLE)) {
     if (!shown(element)) continue;
@@ -89,7 +102,7 @@ export function readControls(): Reading {
     element.setAttribute('data-walk', String(id));
     const href = tag === 'a' ? element.getAttribute('href')! : undefined;
     controls.push({
-      id, name, role, href, backdrop,
+      id, name, role, href, backdrop, clippedMotion: clippedMotion(element),
       newTab: element.getAttribute('target') === '_blank',
       disabled: element.matches(':disabled') || element.getAttribute('aria-disabled') === 'true',
       chosen:
