@@ -178,7 +178,10 @@ describe('a date opened', () => {
     expect(line()).toEqual([['Today', '0%'], ['Adbex Works earnings', '16.7%']]);
     for (const name of ['Today', 'Tue 15', 'Sun 20']) expect(within(opened()).getByText(name)).toBeTruthy();
     expect(text.indexOf('US$342.10')).toBeGreaterThan(text.indexOf('Tomorrow'));
-    expect(text).toContain('Line shows 30 days');
+    // The words about the line, and the line, both go on a phone too narrow for it.
+    const span = within(opened()).getByText('Line shows 30 days');
+    expect(span.closest('section')!.parentElement!.className).toContain('max-[359px]:[&>section>p]:hidden');
+    expect(opened().querySelector('[data-line-room]')!.className).toContain('max-[359px]:hidden');
     expect(text).toContain('Prices: Yahoo Finance · How it works');
   });
 

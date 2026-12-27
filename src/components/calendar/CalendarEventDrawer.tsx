@@ -102,10 +102,13 @@ export function CalendarEventDrawer({
         )}
       </section>
       {priced && (
-        <ListCard label={`${event.ticker} price`} foot={price.line ? ['Line shows 30 days'] : undefined}>
-          <TickerRow symbol={event.ticker!} company={company} value={price.value} sub={price.sub} subTone={price.subTone}
-            spark={price.line ? <LineRoom values={price.line} range={oneScale([price.line])} /> : undefined} />
-        </ListCard>
+        // Under 360px the line has no room and is not drawn, so the words about it go too, as on the list.
+        <div className="max-[359px]:[&>section>p]:hidden">
+          <ListCard label={`${event.ticker} price`} foot={price.line ? ['Line shows 30 days'] : undefined}>
+            <TickerRow symbol={event.ticker!} company={company} value={price.value} sub={price.sub} subTone={price.subTone}
+              spark={price.line ? <LineRoom values={price.line} range={oneScale([price.line])} /> : undefined} />
+          </ListCard>
+        </div>
       )}
       {(quarter || scored || held || watched) && (
         <ListCard label="About this name">
