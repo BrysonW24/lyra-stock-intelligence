@@ -13,11 +13,11 @@ import {
   getIpos,
   getIpoBySymbol,
   hydrateIpoSeed,
+  storedIpoStatus,
   withEffectiveStatus,
   type IpoCategory,
   type IpoCompany,
   type IpoSeed,
-  type IpoStatus,
 } from '@/lib/ipos';
 
 export type IpoSource = 'live' | 'stale' | 'sample' | 'unavailable';
@@ -40,6 +40,8 @@ interface IpoRow {
   exchange?: string;
   category?: string;
   status?: string;
+  /** The calendar's own word: expected, priced, filed, withdrawn. Null on a row last read before 17 December 2026. */
+  provider_status?: string | null;
   offer_price?: number | string;
   offer_price_high?: number | string | null;
   shares_offered_m?: number | string;
@@ -63,7 +65,6 @@ interface IpoRow {
   read_at?: string | null;
 }
 
-const STATUSES: ReadonlySet<string> = new Set(['upcoming', 'priced', 'recent', 'unconfirmed']);
 const CATEGORIES: ReadonlySet<string> = new Set([
   'mega_cap_platform', 'ai_infrastructure', 'semiconductor', 'software',
   'cloud_data', 'cybersecurity', 'consumer_internet', 'fintech_tech',
@@ -91,7 +92,8 @@ function posNum(v: number | string | null | undefined): number {
 export function mapIpoRow(row: IpoRow): IpoCompany | null {
   if (!row.symbol || !row.company_name || !row.ipo_date) return null;
   // A status Lyra does not know (withdrawn, postponed, a listing the provider no longer names) is left out: it must never read as a listing that is still coming.
-  if (row.status && !STATUSES.has(row.status)) return null;
+  const status = storedIpoStatus(row);
+  if (!status) return null;
   const offerPrice = posNum(row.offer_price);
 
   const seed: IpoSeed = {
@@ -102,7 +104,8 @@ export function mapIpoRow(row: IpoRow): IpoCompany | null {
     // Unknown live categories (the worker writes 'pending' - Finnhub has no sector)
     // render honestly as uncategorised, never asserted as Software (2026-08-14 audit).
     category: (CATEGORIES.has(row.category ?? '') ? row.category : 'uncategorised') as IpoCategory,
-    status: (STATUSES.has(row.status ?? '') ? row.status : 'upcoming') as IpoStatus,
+    status,
+    ...(status === 'unconfirmed' && !row.provider_status ? { dayUnnamed: true as const } : {}),
     offerPrice,
     offerPriceHigh: (() => { const high = posNum(row.offer_price_high); return Number.isFinite(high) && high > offerPrice ? high : undefined; })(),
     sharesOfferedM: posNum(row.shares_offered_m),
