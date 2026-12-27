@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { formatSharePrice, formatSignedPercent } from '@/lib/format';
 import type { DailyPriceSeries } from '@/lib/live-signals';
 import { noYear, withWeekday } from '@/lib/local-day';
@@ -45,16 +45,23 @@ export type RowClosesRead = { status: 'reading' | 'failed' | 'read'; rows: Recor
 /**
  * The price, the day's move and the 30-day line of each name on a list, for names Lyra's scan does not hold. One read
  * of public closes, asked for by ticker alone and shared with the rest of the page (lib/request-holding-closes.ts).
- * A name with no closes is not in `rows`. Names come and go with a filter: what was read stays until the next read is in.
+ * A name with no closes is not in `rows`. Names come and go with a filter: what was read stays, and only a name not read
+ * yet is asked for, so a failed read is never said over prices that are on the page.
  */
 export function useRowCloses(symbols: readonly string[]): RowClosesRead {
   const key = [...new Set(symbols)].sort().join(',');
   const [read, setRead] = useState<RowClosesRead>({ status: 'reading', rows: {} });
+  const held = useRef(new Set<string>());
   useEffect(() => {
     if (!key) return undefined;
+    const missing = key.split(',').filter((symbol) => !held.current.has(symbol)).join(',');
+    if (!missing) {
+      setRead((before) => ({ status: 'read', rows: before.rows }));
+      return undefined;
+    }
     let here = true;
     setRead((before) => ({ status: 'reading', rows: before.rows }));
-    void requestHoldingCloses(key, '1y').then((answer) => {
+    void requestHoldingCloses(missing, '1y').then((answer) => {
       if (!here) return;
       if (!answer) {
         setRead((before) => ({ status: 'failed', rows: before.rows }));
@@ -64,7 +71,9 @@ export function useRowCloses(symbols: readonly string[]): RowClosesRead {
       const rows: Record<string, RowCloses> = {};
       for (const [symbol, series] of Object.entries(answer)) {
         const row = series ? rowCloses(finishedCloses(symbol, series), now) : null;
-        if (row) rows[symbol] = row;
+        if (!row) continue;
+        rows[symbol] = row;
+        held.current.add(symbol);
       }
       setRead((before) => ({ status: 'read', rows: { ...before.rows, ...rows } }));
     });
