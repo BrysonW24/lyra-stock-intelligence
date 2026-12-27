@@ -40,6 +40,37 @@ const ideaState = (name: string, question: string, text: string, label: string, 
   },
 });
 
+const DATES = ['2026-11-24', '2026-12-01', '2026-12-08', '2026-12-15', '2026-12-24'];
+
+/** An answer with the parts code draws round it, on made-up figures: `then` waits for what the picture is of. */
+const drawnState = (name: string, question: string, answer: object, then: (sheet: ReturnType<Page['getByRole']>, page: Page) => Promise<void>) => ({
+  name, path: '/', user: reader('alerts-reader@example.test'), darkToo: true,
+  before: async (page: Page) => {
+    await page.route('**/api/ai/status', (route) => route.fulfill({ json: status }));
+    await page.route('**/api/holdings/closes', (route) => route.fulfill({ json: { closes: {
+      NVDA: { dates: DATES, closes: [100, 101, 103, 102, 106] }, 'BHP.AX': { dates: DATES, closes: [50, 49, 48, 47, 46] },
+      AMD: { dates: DATES, closes: [100, 99, 101, 102, 101] }, MSFT: { dates: DATES, closes: [100, 101, 102, 102, 103] },
+    } } }));
+    await page.route('**/api/portfolio/frame', (route) => route.fulfill({ json: { audPerUsd: 1.5, rateSession: null, indices: { USD: { dates: DATES, closes: [100, 101, 101, 102, 102] }, AUD: { dates: DATES, closes: [100, 100, 101, 101, 101] } } } }));
+    await page.route('**/api/ai/chat', (route) => route.fulfill({ json: { ok: true, suggestions: [], ...answer } }));
+  },
+  open: async (page: Page) => {
+    const ask = page.locator('[data-count="ask-open"]').filter({ visible: true }).first();
+    await started(ask);
+    await ask.click();
+    const sheet = (page.viewportSize()?.width ?? 0) < 1024 ? page.getByRole('main') : page.getByRole('dialog', { name: 'Ask Lyra' });
+    await sheet.getByLabel('Message to Lyra').fill(question);
+    await sheet.getByLabel('Message to Lyra').press('Enter');
+    await then(sheet, page);
+  },
+});
+
+const SCAN_SOURCES = [
+  { kind: 'scan', name: "Today's scan", said: "Today's scan, 9:41pm", detail: '62 names read \u00b7 9:41pm Sydney', href: '/radar' },
+  { kind: 'prices', name: 'Yahoo Finance prices', detail: 'Prices and daily closes \u00b7 Thu 24 Dec' },
+  { kind: 'score', name: 'How the score works', detail: 'Price and volume only', href: '/account/how-it-works#score' },
+];
+
 /** Ask opened from Ones to watch, on made-up names: a row for each fact with its source, and one for what could go wrong. */
 export const ASK_CARD_STATES = [
   {
@@ -80,4 +111,41 @@ export const ASK_CARD_STATES = [
     fall: { pct: 21, source: 'The worst of 212 setups like it, over 20 trading days.', dropPct: 1.1, limitPct: 20, limitUnread: false, path: 'That fall leaves you A$1,250 ahead of your path.' },
   }),
   ideaState('ask-new-idea', 'What is new on the radar today?', "NVDA is new and worth a look today.\nYou do not hold or watch it.", 'Test NVDA with pretend money', { suggestions: ['What could go wrong with NVDA?'] }, { symbols: ['AAA', 'BBB'], name: '3 more to watch', names: 'AAA, BBB and 1 more' }),
+  drawnState('ask-my-portfolio', 'How is my portfolio doing?', {
+    text: 'NVDA did most of the lifting today.', pulse: 'Pulse: up 0.7% on Thursday, 2.1 points ahead of the S&P 500',
+    book: {
+      bars: [{ name: 'NVDA', money: 410, text: '+A$410' }, { name: 'MSFT', money: 96, text: '+A$96' }, { name: 'AMD', money: -42, text: '-A$42' }, { name: 'BHP.AX', money: -115, text: '-A$115' }],
+      names: ['NVDA', 'BHP.AX', 'MSFT', 'AMD'], pages: ['NVDA', 'BHP.AX', 'MSFT', 'AMD'], notes: ['Rate of 24 Dec: European Central Bank', 'Worked out by Lyra from euro rates'],
+    },
+    sources: [{ kind: 'holdings', name: 'Your holdings', detail: '4 names', href: '/portfolio' }, { kind: 'prices', name: 'Yahoo Finance prices', said: 'Yahoo Finance prices, Thu 24 Dec close', detail: 'At the Thu 24 Dec close' }],
+    goStep: { label: 'Open my Portfolio', href: '/portfolio' },
+  }, async (sheet, page) => {
+    await expect(sheet.getByText('BHP.AX is down 8% over 30 days')).toBeVisible();
+    await phoneFit(page, sheet);
+  }),
+  drawnState('ask-company-accounts', "Are ADBE's accounts sound?", {
+    text: 'Most of its checks pass. Its long-term debt is the one that does not.', pulse: 'Pulse: 4 of 5 checks pass, 1 fails',
+    accounts: {
+      symbol: 'ADBE', fails: [{ name: 'Can cover its long-term debt', why: 'Debt is more than cash plus four years of free cash' }],
+      passes: ['Made a profit', 'Brought in more cash than it spent', 'Grew its sales', 'Kept its share count steady'], missing: [],
+      debt: { owed: 6.2e9, line: 5.1e9, owedWords: 'US$6.2bn', lineWords: 'US$5.1bn' },
+    },
+    sources: [{ kind: 'accounts', name: 'SEC annual accounts', said: 'SEC annual accounts, year to Nov 2025', detail: 'ADBE, year to 28 Nov 2025', href: 'https://www.sec.gov/edgar/browse/?CIK=796343' }],
+    goStep: { label: 'Open ADBE', href: '/tickers/ADBE' },
+  }, async (sheet, page) => {
+    await expect(sheet.getByText('Fails: can cover its long-term debt')).toBeVisible();
+    await phoneFit(page, sheet);
+  }),
+  drawnState('ask-where-it-came-from', 'Which names stand out?', {
+    text: 'Two names lead the scan.', pulse: 'Pulse: both names below rose on Thursday', sources: SCAN_SOURCES,
+    rows: [
+      { symbol: 'NVDA', company: 'NVIDIA \u00b7 Chips', score: 81, scoredDay: '2026-12-24', price: { price: 'US$182.40', move: { text: '+1.8% Thu', tone: 'up' } } },
+      { symbol: 'AMD', company: 'AMD \u00b7 Chips', score: 74, scoredDay: '2026-12-24', price: { price: 'US$148.60', move: { text: '+0.9% Thu', tone: 'up' } } },
+    ],
+  }, async (sheet, page) => {
+    await sheet.getByRole('button', { name: "Today's scan, 9:41pm" }).click();
+    const list = page.getByRole('dialog', { name: 'Where this came from' });
+    await expect(list.getByText('Price and volume only')).toBeVisible();
+    await phoneFit(page, list);
+  }),
 ];

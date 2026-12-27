@@ -1,0 +1,7 @@
+{
+  "title": "Ask keeps every line of a list",
+  "highlights": [
+    "Ask which names are strong setups and every name in the answer now shows, where a list could lose all but its last line."
+  ],
+  "bump": "patch"
+}

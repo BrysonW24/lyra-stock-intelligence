@@ -16,6 +16,7 @@ import { CHAT_ANSWER, readerSymbols, type ChatTurn } from '@/lib/ai/prompts/chat
 import { companyLine, groupsBySymbol } from '@/lib/group-names';
 import { namedIn, nextSteps, rowsNote, withoutListedNames } from '@/lib/ai/next-steps';
 import { isStrongSetup } from '@/lib/strong-setups';
+import { watchReasons } from '@/lib/watch-reasons';
 import { deviceBookNames, sanitiseSoloContext } from '@/lib/ai/solo-context';
 import { readerInterests } from '@/lib/ai/reader-interests';
 import { withoutTradeTurns } from '@/lib/ai/trade-turns';
@@ -42,6 +43,9 @@ import { freeDaySpent } from '@/lib/ai/free-pool';
 import { lookupPlan, LOOKUPS_UNREAD, shortlistNeeded } from '@/lib/ai/small-company-lookups';
 import { readLookups } from '@/lib/ai/small-company-lookups-live';
 import { companyRows } from '@/lib/ai/small-company-rows';
+import { accountsPicture, answerSources, asksAboutAccounts, asksHowBookWent, bookPicture, pulseLine, rowsPulse } from '@/lib/ai/answer-pictures';
+import { readSecCompany } from '@/lib/sec/read';
+import { priceWords, type PriceWords } from '@/lib/ai/price-words';
 import { askedNames } from '@/lib/ai/asked-names';
 import {
   buildGrounding,
@@ -157,9 +161,14 @@ function answerRows(
     .sort((a, b) => a.rank - b.rank || b.score - a.score || a.symbol.localeCompare(b.symbol));
   // Solo's own close scored its strong setups; every other score is the scan's, from the day on its row.
   const dayOf = (symbol: string) => (strong.has(symbol) ? close?.session : signals.get(symbol)?.scoredDay);
+  const solo = data.mode === 'solo';
   const rows = scored.slice(0, ROW_LIMIT).map(({ symbol, company, score }) => {
     const scoredDay = dayOf(symbol);
-    return { symbol, company, score, ...(scoredDay ? { scoredDay } : {}) };
+    // The scan's price and the day's move, which the row leads with and the confirm card it opens shows.
+    const row = signals.get(symbol);
+    // The scan's own facts on the name, in the words Home uses under a name. A row read on hourly bars has none.
+    const reasons = row ? watchReasons(row, solo).map(({ short, long }) => ({ short, long })) : [];
+    return { symbol, company, score, ...(row ? { price: priceWords(row) } : {}), ...(reasons.length ? { reasons } : {}), ...(scoredDay ? { scoredDay } : {}) };
   });
   // The rows say each name and its score, so a list in the words that says only the same is not drawn twice.
   const words = withoutListedNames(text, new Map(scored.map(({ symbol, score }) => [symbol, { company: `${nameOf(symbol) ?? ''} ${groups[symbol] ?? ''}`, score }])));
@@ -206,17 +215,18 @@ async function answerChart(row: { symbol: string; score: number } | undefined): 
 }
 
 /**
- * The confirm card's name row: company and industry from the shared lookup, and the scan's score.
- * A name the scan has not scored gets null, which the card says as "no score yet", never a 0 or "-".
+ * The confirm card's name row: company and industry from the shared lookup, and the scan's price and
+ * the day's move, which the card leads with (ai-confirm-card-v3.html). A name the scan does not hold
+ * has no price here, and the card then shows its name alone. The score is still sent for the answer rows.
  */
-async function cardName(symbol: string, given?: Awaited<ReturnType<typeof getDashboardData>>): Promise<{ company?: string; score: number | null; scoredDay?: string }> {
+async function cardName(symbol: string, given?: Awaited<ReturnType<typeof getDashboardData>>): Promise<{ company?: string; score: number | null; scoredDay?: string; price?: PriceWords }> {
   const data = given ?? (await getDashboardData().catch(() => null));
   if (!data) return { score: null };
   const signal = data.signals.find((row) => row.symbol === symbol && !row.sample);
   const name = signal?.companyName ?? data.tickers?.find((ticker) => ticker.symbol === symbol)?.companyName;
   const company = companyLine(name === symbol ? null : name, groupsBySymbol(data.tickers ?? [])[symbol]);
   const score = typeof signal?.score === 'number' && Number.isFinite(signal.score) ? signal.score : null;
-  return { ...(company ? { company } : {}), score, ...(score !== null && signal?.scoredDay ? { scoredDay: signal.scoredDay } : {}) };
+  return { ...(company ? { company } : {}), score, ...(score !== null && signal?.scoredDay ? { scoredDay: signal.scoredDay } : {}), ...(signal ? { price: priceWords(signal) } : {}) };
 }
 
 /**
@@ -237,6 +247,68 @@ function codeSteps(rows: { symbol: string }[] | undefined, watching: ReadonlySet
 /** An answer about one name, against the signed-in reader's own goal and limits. A read that throws leaves the answer as it was, and says so. */
 async function forTheReader(reply: IdeaReply, data: DashboardData, authenticated: boolean): Promise<IdeaReply> {
   return authenticated ? withGoal(reply, await readGoalFor(reply.idea.symbol, data).catch(() => 'unread' as const)) : reply;
+}
+
+/** How long an answer waits for a company's accounts. The answer's own read has just been kept, so they are usually to hand. */
+const ACCOUNTS_WAIT_MS = 1_200;
+
+/** The five checks on one company's accounts, when the question was about them. Null when they are not to hand: the words already say why. */
+async function accountsAsked(question: string, symbols: readonly string[]) {
+  const [symbol] = symbols;
+  if (!symbol || symbols.length !== 1 || !asksAboutAccounts(question)) return null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const company = async () => {
+    try {
+      return await readSecCompany(symbol);
+    } catch {
+      return null;
+    }
+  };
+  const read = await Promise.race([
+    company(),
+    new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), ACCOUNTS_WAIT_MS); }),
+  ]);
+  clearTimeout(timer);
+  return read?.state === 'ok' && read.symbol === symbol ? accountsPicture(symbol, read.figures, read.cik) : null;
+}
+
+/**
+ * What ask-v3.html draws round an answer's words, all by code: the pulse line, the portfolio's bars or a company's
+ * checks where the question was about them, and the sources. Nothing here is given to the model.
+ */
+async function answerPictures(input: {
+  question: string;
+  data: Awaited<ReturnType<typeof getDashboardData>>;
+  market: Awaited<ReturnType<typeof getMarketContextLive>> | null;
+  /** The account's own holdings may be drawn: signed in, no book from the device in their place, and the read of share splits came back. */
+  ownBook: boolean;
+  /** Companies the question named. */
+  asked: readonly string[];
+  rows: { symbol: string; price?: { from?: string } }[];
+  /** Small companies are drawn too. They have no move to count, so the line that counts "the names below" is left out. */
+  others: boolean;
+  /** A score is drawn on some row, these or a small company's. */
+  scored: boolean;
+  zone: string;
+  read?: Pick<Parameters<typeof answerSources>[0], 'guides' | 'calendar' | 'economy' | 'record' | 'notes'>;
+}) {
+  const { question, data, market, rows } = input;
+  const book = input.ownBook && asksHowBookWent(question) ? bookPicture(data, market) : null;
+  const accounts = book ? null : await accountsAsked(question, input.asked);
+  const drawn = rows.flatMap(({ symbol }) => data.signals.filter((signal) => signal.symbol === symbol && !signal.sample).slice(0, 1));
+  const pulse = pulseLine(book?.pulse ?? accounts?.pulse ?? (drawn.length === rows.length && !input.others ? rowsPulse(drawn) : null));
+  const sources = answerSources({
+    question, scanned: data.signals.filter((signal) => !signal.sample).length, scanAt: data.latestRun?.finishedAt, zone: input.zone,
+    priced: rows.flatMap(({ price }) => (price?.from ? [price.from] : [])), scored: input.scored && drawn.length > 0,
+    market: market?.source === 'live' ? market.capturedAt : null,
+    ...(book ? { book: book.sources } : {}), ...(accounts ? { accounts: accounts.sources } : {}), ...input.read,
+  });
+  return {
+    ...(pulse ? { pulse } : {}),
+    ...(book ? { book: book.book, goStep: { label: 'Open my Portfolio', href: '/portfolio' } } : {}),
+    ...(accounts ? { accounts: accounts.accounts, goStep: { label: `Open ${accounts.accounts.symbol}`, href: `/tickers/${accounts.accounts.symbol}` } } : {}),
+    sources,
+  };
 }
 
 function asksAboutDelivery(question: string): boolean {
@@ -444,6 +516,8 @@ export async function POST(request: NextRequest) {
       const named = answerRows(text, data);
       const research = researchFor(data, askedNames(data.signals, question, null)).filter((entry) => entry.lines.length);
       const watching = new Set([...data.watchlist.map((row) => row.symbol), ...(soloContext?.watchlist ?? []).map((row) => row.symbol)]);
+      // Read here only when the bars would be drawn: it says which holdings may not count a share split.
+      const own = authenticated && !soloContext && asksHowBookWent(question) ? await loadReaderCard(data.fx) : null;
       return NextResponse.json({
         ok: true,
         ...named,
@@ -452,6 +526,10 @@ export async function POST(request: NextRequest) {
         ...(await stepsAfter(data.signals.filter((signal) => !signal.sample).map((signal) => signal.symbol), { general: false, answered: text })),
         // The same Do and Go as a model's reply: a figures-only answer names stocks too.
         ...codeSteps(named.rows, watching, Boolean(agentActions)),
+        ...(await answerPictures({
+          question, data: withoutSplitDoubt(data, own), market, ownBook: Boolean(own?.holdings), asked: askedNames(data.signals, question, null),
+          rows: named.rows ?? [], others: false, scored: Boolean(named.rows?.length), zone: readerZone,
+        })),
         figuresOnly: true,
       });
     };
@@ -778,6 +856,19 @@ export async function POST(request: NextRequest) {
       ...next,
       // No Do step beside a card already on screen: one change offered at a time.
       ...codeSteps(named.rows ?? scoredCompanies, watching, Boolean(agentActions) && !action),
+      // Beside a confirm card the answer is about that one change, so nothing else is drawn.
+      ...(action ? {} : await answerPictures({
+        question: last?.role === 'user' ? last.content : '',
+        data: withoutSplitDoubt(data, card), market, ownBook: Boolean(card?.holdings), asked: current,
+        rows: rows ?? [], others: companies.length > 0, scored: Boolean(rows?.length || scoredCompanies.length), zone: readerZone,
+        read: {
+          guides: knowledgeBlock.length > 0,
+          calendar: !calendarRead.unavailable && calendarRead.source !== 'sample',
+          economy: Boolean(economyPage(screen)) && holdsEconomyFigures(screen, economyRead),
+          record: [...(historyGiven(history).trades === 'read' ? ['Your trade log'] : []), ...(historyGiven(history).alerts === 'read' ? ['Alerts sent to you'] : [])],
+          notes: lookups?.read ?? [],
+        },
+      })),
       action: action ? { ...action, ...(await cardName(action.symbol, data)) } : action,
       answeredBy: completion.via,
       // How it was made, for the fold under the answer: code's own account of what this request read.

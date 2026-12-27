@@ -1,4 +1,4 @@
-import { CalendarDays, GraduationCap, Newspaper, Radar, Rocket, Star, TrendingUp, Wallet, type LucideIcon } from 'lucide-react';
+import { BookOpen, CalendarDays, FlaskConical, GraduationCap, ListChecks, Newspaper, Radar, Rocket, Star, TrendingUp, Wallet, type LucideIcon } from 'lucide-react';
 
 export interface Starter {
   q: string;
@@ -39,5 +39,18 @@ export function figureStarters({ symbol, holds }: { symbol: string | null; holds
   return [
     ...(symbol ? [{ q: `How is ${symbol} doing?`, icon: TrendingUp, group: 'discover' as const }] : []),
     ...(holds ? [{ q: 'How are my holdings doing?', icon: Wallet, group: 'desk' as const }] : []),
+  ];
+}
+
+/**
+ * The four ways in where Ask was opened from Learn (learn-ai-v3.html, frame 1). `holds` is a reader whose holdings Lyra
+ * may read: with none to read, the first is not offered.
+ */
+export function learnStarters({ holds }: { holds: boolean }): Starter[] {
+  return [
+    ...(holds ? [{ q: 'Explain a lesson with my holdings', icon: BookOpen, group: 'learn' as const }] : []),
+    { q: 'Quiz me on what I have learned', icon: ListChecks, group: 'learn' },
+    { q: 'What should I learn next?', icon: GraduationCap, group: 'learn' },
+    { q: 'Trial an idea with pretend money', icon: FlaskConical, group: 'practice' },
   ];
 }

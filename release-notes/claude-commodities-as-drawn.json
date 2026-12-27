@@ -1,0 +1,9 @@
+{
+  "title": "Commodities shows each price as a small chart",
+  "highlights": [
+    "On Commodities, each material with a daily price is now a tile with its line for the last month, its price and its latest move.",
+    "Open a material to see its price over one month, three months or everything Lyra has recorded, with the dates along the bottom.",
+    "On a laptop, the chart sits beside the list."
+  ],
+  "bump": "minor"
+}

@@ -20,8 +20,16 @@ export function refusedReason(reason: unknown): AskFailure {
   return normaliseAiFailureReason(reason);
 }
 
+/** A route that answered and said no, thrown where the caller only waits for an answer. */
+export class AskRefused extends Error {
+  constructor(readonly reason: AskFailure) {
+    super(reason);
+  }
+}
+
 /** Why nothing came back. */
 export function lostReason(error: unknown): AskFailure {
+  if (error instanceof AskRefused) return error.reason;
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return 'offline';
   const name = (error as { name?: unknown } | null)?.name;
   return name === 'TimeoutError' || name === 'AbortError' ? 'too_slow' : 'provider_unavailable';

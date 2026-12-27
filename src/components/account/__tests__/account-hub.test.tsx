@@ -45,7 +45,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const SCREENS = ['/account/profile', '/account/notifications', '/account/schedule', '/account/ai', '/account/appearance', '/account/messages', '/account/knows', '/account/data', '/account/changes', '/account/advanced'];
+const SCREENS = ['/account/profile', '/account/notifications', '/account/schedule', '/account/ai', '/account/appearance', '/account/messages', '/account/knows', '/account/read', '/account/data', '/account/changes', '/account/advanced'];
 const listed = (container: HTMLElement) => [...container.querySelectorAll('section[aria-label] a')].map((link) => link.getAttribute('href'));
 
 describe('the Account list', () => {
@@ -55,6 +55,11 @@ describe('the Account list', () => {
     (await screen.findByRole('button', { name: 'Sign out' })).click();
     await vi.waitFor(() => expect(push).toHaveBeenCalledWith('/welcome'));
     expect(signOut).toHaveBeenCalledOnce();
+  });
+
+  it('says Your read is not in use yet, so nobody takes the reads they get today for ones built from it', () => {
+    render(<AccountHub />);
+    expect(screen.getByRole('link', { name: /Your read/ }).textContent).toContain('Not in use yet');
   });
 
   describe('who an account is', () => {

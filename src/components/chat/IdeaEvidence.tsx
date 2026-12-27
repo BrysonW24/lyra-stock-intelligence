@@ -4,9 +4,7 @@ import { GoalBars, LimitsRow } from '@/components/goal/GoalBars';
 import { TickerLogo } from '@/components/TickerLogo';
 import { GroupLabel, PlainRow, TickerRow } from '@/components/ScreenKit';
 import type { IdeaAnswer } from '@/lib/ai/idea-question';
-
-/** "+0.7% on Wednesday" as "+0.7% Wed": at 320 the long day left too little room for the ticker. An older day keeps its date. */
-const besideAName = (move: string) => move.replace(/ on (\w{3})\w*day$/, ' $1').replace(/ on /, ' ');
+import { besideAName } from '@/lib/home-words';
 
 /**
  * The rows of an answer about one name (mockups/v3-review/ai-and-loop, rows 3 and 5): the name with its price and move,

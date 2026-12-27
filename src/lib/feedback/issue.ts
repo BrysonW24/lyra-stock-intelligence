@@ -76,8 +76,14 @@ export function publicWords(message: string, tickers: readonly string[] = []): s
   return withoutPersonal(plainWords(message), tickers).words;
 }
 
+/** A letter on its own before a full stop: "U.S. ", "e.g. ". */
+const INITIAL = /(?:^|[\s.])\p{L}$/u;
+
 /** Where the first sentence ends: a new line, or `.`, `!` or `?` before a space, but not "U.S. " or "e.g. ". */
-const FIRST_END = /\n|(?:[!?]|(?<!(?:^|[\s.])\p{L})\.)(?=\s)/u;
+function firstEnd(words: string): RegExpExecArray | undefined {
+  // A letter is one or two units long, so three hold it and what stands before it.
+  return [...words.matchAll(/\n|[.!?](?=\s)/g)].find((end) => end[0] !== '.' || !INITIAL.test(words.slice(Math.max(0, end.index - 3), end.index)));
+}
 
 /**
  * A first sentence of 60 characters or fewer is the title, and the rest is the body, so nothing is said
@@ -86,7 +92,7 @@ const FIRST_END = /\n|(?:[!?]|(?<!(?:^|[\s.])\p{L})\.)(?=\s)/u;
  */
 function titleAndRest(message: string): { first: string; rest: string } {
   const words = publicWords(message);
-  const end = FIRST_END.exec(words);
+  const end = firstEnd(words);
   const sentence = end ? words.slice(0, end.index + (/[!?]/.test(end[0]) ? 1 : 0)) : words.replace(/\.$/, '');
   if (Array.from(sentence).length <= TITLE_WORDS && !sentence.includes('`')) {
     return { first: sentence, rest: end ? words.slice(end.index + 1).trim() : '' };
@@ -124,7 +130,7 @@ function leftAlone(text: string): string {
     .replace(/www(?=\.)/gi, `$&${JOINER}`)
     .replace(/\bgh-(?=\d)/gi, `$&${JOINER}`)
     .replace(/\/(issues|pull|discussions)\/(?=\d)/gi, `$&${JOINER}`)
-    .replace(/(?<![0-9a-z])[0-9a-f]{7,}(?![0-9a-z])/gi, (run) => run.replace(/.{6}(?=.)/g, `$&${JOINER}`));
+    .replace(/(^|[^0-9a-z])([0-9a-f]{7,})(?![0-9a-z])/gi, (_all, before: string, run: string) => before + run.replace(/.{6}(?=.)/g, `$&${JOINER}`));
 }
 
 /**

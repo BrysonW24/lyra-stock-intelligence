@@ -38,6 +38,9 @@ const OTHER = { bg: 'bg-ink-3', stroke: 'stroke-ink-3' } as const;
 
 const look = (slot: SeriesSlot) => (typeof slot === 'number' && Number.isInteger(slot) && slot >= 0 && slot < SERIES.length ? SERIES[slot]! : OTHER);
 
+/** A series colour as its two classes, for a kit piece in another file that draws one name in the colour it keeps on every picture. */
+export const seriesLook = look;
+
 /**
  * One colour a name, from the whole list in an order that does not change from screen to screen (the order
  * the holdings were added, say). The first `limit` names take the series colours in the kit's order and the
@@ -58,8 +61,11 @@ export function seriesSlots(names: string[], limit = 6): Map<string, SeriesSlot>
 /** One line of a `LinesChart`: its figures along the shared days, null where it has none yet. */
 export type ChartLine = { name: string; points: Array<number | null>; slot: SeriesSlot };
 
-/** One mark on a line of a `LinesChart`: the line's `name`, the mark's place in the shared days, and what it stands for. */
-export type LinePin = { name: string; at: number; kind: PinKind };
+/**
+ * One mark on a line of a `LinesChart`: the line's `name`, the mark's place in the shared days, and what it stands for: a
+ * `kind`, drawn as its shape, or a `number`, drawn as the dot that leads its row in a list (`NumberDot`).
+ */
+export type LinePin = { name: string; at: number } & ({ kind: PinKind; number?: undefined } | { number: number; kind?: undefined });
 
 const STEPS = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000];
 
@@ -123,6 +129,9 @@ const finite = (value: number | null | undefined): value is number => typeof val
  * holding's line starts. The shapes are the ones `AgainstIndexChart` draws, named under the chart by
  * `PinKeys`. They are silent, so `label` says them. A mark on a line that is not drawn, or on a day that line
  * has no figure for, is left out.
+ *
+ * `inColumns` puts each day at the middle of its own column, where `ColumnsChart` stands that day's bar, for a line drawn
+ * under bars of the same days. Off, the line runs from edge to edge.
  */
 export function LinesChart({
   lines,
@@ -131,6 +140,7 @@ export function LinesChart({
   label,
   format = signedPercent,
   pins = [],
+  inColumns = false,
 }: {
   lines: ChartLine[];
   index?: Array<number | null> | null;
@@ -138,6 +148,7 @@ export function LinesChart({
   label: string;
   format?: (value: number) => string;
   pins?: LinePin[];
+  inColumns?: boolean;
 }) {
   const kept = lines.filter((line) => line.points.filter(finite).length >= 2);
   if (kept.length === 0) return null;
@@ -149,7 +160,7 @@ export function LinesChart({
   const reference = given ? toEnd(given) : null;
   const every = [...drawn.flatMap((line) => line.points), ...(reference ?? [])].filter(finite);
   const { marks, top, bottom } = scaleFor(Math.min(...every), Math.max(...every));
-  const x = (position: number) => (length > 1 ? (position / (length - 1)) * 100 : 0);
+  const x = (position: number) => (inColumns ? ((position + 0.5) / length) * 100 : length > 1 ? (position / (length - 1)) * 100 : 0);
   const y = (value: number) => ((top - value) / (top - bottom || 1)) * 100;
   const path = (points: Array<number | null>) => {
     let open = false;
@@ -195,8 +206,8 @@ export function LinesChart({
           const value = drawn.find((line) => line.name === pin.name)?.points[pin.at];
           if (!finite(value)) return null;
           return (
-            <span key={`${pin.name}-${pin.kind}-${place}`} aria-hidden data-pin={pin.kind} data-pin-on={pin.name} className="absolute -translate-x-1/2 -translate-y-1/2" style={{ left: `${x(pin.at).toFixed(1)}%`, top: `${y(value).toFixed(1)}%` }}>
-              <PinShape kind={pin.kind} />
+            <span key={`${pin.name}-${pin.kind ?? pin.number}-${place}`} aria-hidden data-pin={pin.kind ?? pin.number} data-pin-on={pin.name} className="absolute -translate-x-1/2 -translate-y-1/2" style={{ left: `${x(pin.at).toFixed(1)}%`, top: `${y(value).toFixed(1)}%` }}>
+              {pin.kind ? <PinShape kind={pin.kind} /> : <NumberDot number={pin.number} />}
             </span>
           );
         })}
@@ -215,8 +226,10 @@ export function LinesChart({
  * One name in a chart's legend. `slot="index"` is the dashed index and `slot="own"` your own ink line in
  * `AgainstIndexChart` ("You +18.4%"); `value` is its figure, sign included ("+38%"). `slot="number"` is a
  * numbered dot and what it stands for ("Its row under What is new"): pass a `number` that is on the line.
+ * `slot="positive"`, `"accent"` and `"rest"` name the parts of a `SplitBar` split by status: the dot is the part's
+ * colour and the name is plain, as explore-radar-v3.html draws "Strong", "Forming" and "Neither".
  */
-export type ChartKey = { name: string; value?: string } & ({ slot: SeriesSlot | 'index' | 'own' } | { slot: 'number'; number: number });
+export type ChartKey = { name: string; value?: string } & ({ slot: SeriesSlot | StatusTone | 'index' | 'own' } | { slot: 'number'; number: number });
 
 /**
  * The legend under a chart, as the renders' `.keys` draw it: a dot in the line's colour (ink for your own
@@ -236,9 +249,9 @@ export function ChartKeys({ keys, label }: { keys: ChartKey[]; label: string }) 
           ) : slot === 'index' ? (
             <span aria-hidden className="w-[16px] shrink-0 border-t-2 border-dashed border-ink-3" />
           ) : (
-            <span aria-hidden className={`h-[10px] w-[10px] shrink-0 rounded-full ${key.slot === 'own' ? 'bg-ink' : look(key.slot as SeriesSlot).bg}`} />
+            <span aria-hidden className={`h-[10px] w-[10px] shrink-0 rounded-full ${key.slot === 'own' ? 'bg-ink' : isStatus(key.slot) ? STATUS[key.slot] : look(key.slot as SeriesSlot).bg}`} />
           )}
-          <span className={slot === 'index' || slot === 'number' ? undefined : 'font-semibold text-ink'}>{name}</span>
+          <span className={slot === 'index' || slot === 'number' || isStatus(slot) ? undefined : 'font-semibold text-ink'}>{name}</span>
           {value ? <span className="tabular-nums">{value}</span> : null}
         </li>
         );
@@ -262,9 +275,10 @@ export type MoveBar = { name: string; value: number; text: string; slot?: Series
  * name's own colour dot before it. The caller orders the rows and formats each figure. `label` names the
  * list for a screen reader. The name has 84px, enough for a symbol: pass the symbol, not the company. A
  * longer name is cut with its full words kept for a pointer and a screen reader. `words` gives it 96px, for
- * short names made of words ("China debt").
+ * short names made of words ("China debt"). `whole` wraps a longer name and never cuts it, for a name that holds a
+ * figure ("Bear -12.5%").
  */
-export function MoveBars({ rows, label, words = false }: { rows: MoveBar[]; label: string; words?: boolean }) {
+export function MoveBars({ rows, label, words = false, whole = false }: { rows: MoveBar[]; label: string; words?: boolean; whole?: boolean }) {
   const shown = rows.filter((row) => Number.isFinite(row.value));
   if (shown.length === 0) return null;
   const rise = Math.max(0, ...shown.map((row) => row.value));
@@ -280,7 +294,7 @@ export function MoveBars({ rows, label, words = false }: { rows: MoveBar[]; labe
           <li key={name} className="col-span-full grid min-h-[28px] grid-cols-subgrid items-center">
             <span className="inline-flex min-w-0 items-center gap-[6px] font-semibold text-ink">
               {slot === undefined ? null : <span aria-hidden className={`h-[10px] w-[10px] shrink-0 rounded-full ${look(slot).bg}`} />}
-              <span className="truncate" title={name}>{name}</span>
+              {whole ? <span className="min-w-0 break-words">{name}</span> : <span className="truncate" title={name}>{name}</span>}
             </span>
             <span aria-hidden className="relative block h-[12px]">
               <span className="absolute bottom-[-6px] top-[-6px] w-px bg-line-strong" style={{ left: `${nought}%` }} />
@@ -295,8 +309,17 @@ export function MoveBars({ rows, label, words = false }: { rows: MoveBar[]; labe
   );
 }
 
-/** One part of a `SplitBar`. `tone` is its series colour, `'positive'` for a part that passed, `'ink'` for a plain dark one, or `'off'` for a hollow one. */
-export type SplitPart = { name: string; share: number; tone: SeriesSlot | 'positive' | 'ink' | 'off' };
+/**
+ * One part of a `SplitBar`. `tone` is its series colour, `'positive'` for a part that passed, `'ink'` for a plain dark one, or `'off'` for a hollow one.
+ * `'accent'` and `'rest'` are for a bar split by status, as explore-radar-v3.html splits a scan: the score chip's
+ * own green and amber, then the quiet grey of everything else.
+ */
+export type SplitPart = { name: string; share: number; tone: SeriesSlot | StatusTone | 'ink' | 'off' };
+
+/** A status colour, not a series: the score chip's green and amber, and the quiet grey of the rest. */
+export type StatusTone = 'positive' | 'accent' | 'rest';
+const STATUS: Record<StatusTone, string> = { positive: 'bg-positive', accent: 'bg-accent', rest: 'bg-line-strong' };
+const isStatus = (tone: unknown): tone is StatusTone => tone === 'positive' || tone === 'accent' || tone === 'rest';
 
 const SPLIT = {
   thin: 'flex h-[8px] gap-[2px] overflow-hidden rounded-full',
@@ -320,7 +343,7 @@ export function SplitBar({ parts, label, size = 'thin' }: { parts: SplitPart[]; 
   return (
     <div role="img" aria-label={label} className={SPLIT[size]}>
       {shown.map(({ name, share, tone }) => {
-        const fill = tone === 'off' ? 'border-2 border-line-strong' : tone === 'positive' ? 'bg-positive' : tone === 'ink' ? 'bg-ink-2' : look(tone).bg;
+        const fill = tone === 'off' ? 'border-2 border-line-strong' : isStatus(tone) ? STATUS[tone] : tone === 'ink' ? 'bg-ink-2' : look(tone).bg;
         return <span key={name} data-part={name} className={`block ${size === 'upright' ? 'min-h-[2px]' : 'min-w-[2px]'} basis-0 ${fill}`} style={{ flexGrow: share }} />;
       })}
     </div>
@@ -387,8 +410,10 @@ export const lineRangeWords = ({ low, high }: LineRange) => `${signedPercent(low
  * dashed line sits at when that is not the first figure: nought for a line of gain since bought, so the
  * line is green above the price paid and red below it. The picture always holds that level. `range` draws the line
  * on the scale its card shares (`oneScale`): `values` are then percent changes, and the dashed line is 0%.
+ * `plain` draws the line in grey, for a figure that is not a price (a rate, a count): there a rise is not good news
+ * and a fall is not bad, so the line takes no side.
  */
-export function Spark({ values, wide = false, card = false, slot, start: from, range }: { values: Array<number | null>; wide?: boolean; card?: boolean; slot?: SeriesSlot; start?: number; range?: LineRange | null }) {
+export function Spark({ values, wide = false, card = false, slot, start: from, range, plain = false }: { values: Array<number | null>; wide?: boolean; card?: boolean; slot?: SeriesSlot; start?: number; range?: LineRange | null; plain?: boolean }) {
   const points = values.filter(finite);
   if (points.length < 2) return null;
   const start = range ? 0 : from !== undefined && Number.isFinite(from) ? from : points[0]!;
@@ -400,7 +425,7 @@ export function Spark({ values, wide = false, card = false, slot, start: from, r
   return (
     <svg aria-hidden viewBox="0 0 100 100" preserveAspectRatio="none" className={wide ? 'block h-[36px] w-full' : card ? 'h-[48px] w-[96px] shrink-0 max-[359px]:w-[72px]' : 'h-[24px] w-[44px] shrink-0 max-[359px]:hidden'}>
       <line data-start x1="0" x2="100" y1={y(start).toFixed(1)} y2={y(start).toFixed(1)} className="stroke-line-strong" strokeWidth={1} strokeDasharray="3 3" vectorEffect="non-scaling-stroke" />
-      <path data-line={slot === undefined ? (rose ? 'up' : 'down') : 'named'} d={pathOf(values, x, y)} fill="none" className={slot === undefined ? (rose ? 'stroke-positive' : 'stroke-negative') : look(slot).stroke} strokeWidth={1.75} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+      <path data-line={plain ? 'plain' : slot === undefined ? (rose ? 'up' : 'down') : 'named'} d={pathOf(values, x, y)} fill="none" className={plain ? 'stroke-ink-3' : slot === undefined ? (rose ? 'stroke-positive' : 'stroke-negative') : look(slot).stroke} strokeWidth={1.75} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
     </svg>
   );
 }
@@ -507,15 +532,15 @@ export function MarketTiles({ tiles, label }: { tiles: MarketTile[]; label: stri
 }
 
 /**
- * The grey shape a chart leaves while its figures load: as tall as the plot (`112` for `AgainstIndexChart`,
- * `176` for `LinesChart`) with the same room under it, so the card does not jump when the chart arrives. It
+ * The grey shape a chart leaves while its figures load: as tall as the plot (`96` for `PriceAroundLevel`,
+ * `112` for `AgainstIndexChart`, `176` for `LinesChart`) with the same room under it, so the card does not jump when the chart arrives. It
  * pulses twice and then holds still. It says nothing aloud: the caller's card carries `aria-busy` and one
  * line that says what is loading.
  */
-export function ChartOutline({ tall = 112 }: { tall?: 112 | 176 }) {
+export function ChartOutline({ tall = 112 }: { tall?: 96 | 112 | 176 }) {
   return (
     <div aria-hidden className="pb-[24px]">
-      <span data-skeleton className={`block ${tall === 176 ? 'h-[176px]' : 'h-[112px]'} ${SKELETON}`} />
+      <span data-skeleton className={`block ${tall === 176 ? 'h-[176px]' : tall === 96 ? 'h-[96px]' : 'h-[112px]'} ${SKELETON}`} />
     </div>
   );
 }
@@ -980,6 +1005,8 @@ export type HoldingTile = {
   dayTone?: keyof typeof MOVE_TEXT;
   /** Percent changes from where the line begins, or from the price paid: every tile's line is drawn on one scale. */
   values?: Array<number | null>;
+  /** Its line is still being read: grey keeps the room the line and its two days take, so nothing under the tiles moves when it comes. */
+  reading?: boolean;
   /** The level the dashed line sits at when that is not the first figure: 0 for a gain since bought, the price paid. */
   start?: number;
   /** The days of the line's first and last figure (YYYY-MM-DD), named under it (`LineDays`). Not drawn without a line. */
@@ -1008,9 +1035,10 @@ export function HoldingTiles({ tiles, label }: { tiles: HoldingTile[]; label: st
   if (tiles.length === 0) return null;
   const tileLook = 'grid w-full min-w-0 content-start gap-[6px] rounded-control border border-line p-[8px] text-left';
   const range = oneScale(tiles.map(({ values }) => values));
+  const waits = tiles.some(({ reading, values }) => reading && !values);
   const list = (
-    <ul aria-label={label} className="grid grid-cols-2 gap-[8px]">
-      {tiles.map(({ symbol, company, since, sinceTone, price, day, dayTone = 'flat', values, start, days, note, slot, href, onOpen, openKey }, place) => {
+    <ul aria-label={label} aria-busy={waits || undefined} className="grid grid-cols-2 gap-[8px]">
+      {tiles.map(({ symbol, company, since, sinceTone, price, day, dayTone = 'flat', values, reading = false, start, days, note, slot, href, onOpen, openKey }, place) => {
         const inside = (
           <>
             <span className="flex min-w-0 items-center gap-[8px]">
@@ -1020,7 +1048,12 @@ export function HoldingTiles({ tiles, label }: { tiles: HoldingTile[]; label: st
                 <span className={`block text-small tabular-nums ${MOVE_TEXT[sinceTone]}`}>{since}</span>
               </span>
             </span>
-            {values ? <Spark values={values} wide slot={slot} start={start} range={range} /> : null}
+            {values ? <Spark values={values} wide slot={slot} start={start} range={range} /> : reading ? (
+              <>
+                <span aria-hidden data-skeleton className={`block h-[36px] w-full ${SKELETON}`} />
+                <span aria-hidden data-skeleton className={`block text-small ${SKELETON}`}>&nbsp;</span>
+              </>
+            ) : null}
             {days && values && values.filter(finite).length > 1 ? <LineDays from={days.from} to={days.to} /> : null}
             {note ? <span className="block break-words text-small text-ink-3">{note}</span> : null}
             <span className="block text-small">
@@ -1052,6 +1085,11 @@ export function HoldingTiles({ tiles, label }: { tiles: HoldingTile[]; label: st
       {list}
       <p data-line-range className="mt-[8px] text-xs text-ink-3">Every chart runs from {lineRangeWords(range)}.</p>
     </>
+  ) : waits ? (
+    <>
+      {list}
+      <p aria-hidden data-skeleton className={`mt-[8px] w-2/3 text-xs ${SKELETON}`}>&nbsp;</p>
+    </>
   ) : list;
 }
 
@@ -1061,7 +1099,7 @@ const DATE_DOT_APART = 0.04;
 const DATE_DOT_STEP = 10;
 
 /** One date on a `DatesLine`: `at` is how far along the line it falls, 0 at the start to 1 at the end. */
-export type DateDot = { name: string; at: number; slot: SeriesSlot };
+export type DateDot = { name: string; at: number; /** `ink` is a date that belongs to no holding, as ai-changes-v3.html marks the days Lyra changed something. */ slot: SeriesSlot | 'ink' };
 
 /**
  * Dates along one line, as portfolio-v3.html draws the dividends coming: a dot for each date in its
@@ -1071,7 +1109,7 @@ export type DateDot = { name: string; at: number; slot: SeriesSlot };
  * caller's words ("Three dividends from January to April: ..."). A dot outside 0 to 1 is left out. Two
  * dates on one spot do not hide each other: the later one sits one dot up, so both can be counted.
  */
-export function DatesLine({ dots, ticks, label }: { dots: DateDot[]; ticks: Array<{ text: string; at: number }>; label: string }) {
+export function DatesLine({ dots, ticks, label }: { dots: DateDot[]; ticks: Array<{ text: string; at: number; /** Drawn only from 375px across, where words near the end of the line have room. */ wide?: boolean }>; label: string }) {
   const inside = (at: number) => Number.isFinite(at) && at >= 0 && at <= 1;
   const shown = dots.filter((dot) => inside(dot.at));
   if (shown.length === 0) return null;
@@ -1093,14 +1131,14 @@ export function DatesLine({ dots, ticks, label }: { dots: DateDot[]; ticks: Arra
             key={`${dot.name}-${place}`}
             data-date-dot={dot.name}
             data-level={levels[place]}
-            className={`absolute h-[12px] w-[12px] -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-panel ${look(dot.slot).bg}`}
+            className={`absolute h-[12px] w-[12px] -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-panel ${dot.slot === 'ink' ? 'bg-ink' : look(dot.slot).bg}`}
             style={{ left: `${(dot.at * 100).toFixed(1)}%`, top: `calc(50% - ${levels[place]! * DATE_DOT_STEP}px)` }}
           />
         ))}
         {ticks.filter((tick) => inside(tick.at)).map((tick, place) => {
           const lean = tick.at === 0 ? '' : tick.at === 1 ? '-translate-x-full' : '-translate-x-1/2';
           return (
-            <span key={`${tick.text}-${place}`} className={`absolute top-full mt-[10px] whitespace-nowrap text-small text-ink-3 ${lean}`} style={{ left: `${(tick.at * 100).toFixed(1)}%` }}>
+            <span key={`${tick.text}-${place}`} className={`absolute top-full mt-[10px] whitespace-nowrap text-small text-ink-3 ${lean}${tick.wide ? ' hidden min-[375px]:block' : ''}`} style={{ left: `${(tick.at * 100).toFixed(1)}%` }}>
               {tick.text}
             </span>
           );

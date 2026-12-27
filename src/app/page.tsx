@@ -390,7 +390,7 @@ export default async function OverviewPage({ searchParams }: { searchParams?: Pr
   return (
     <AppShell data={data}>
       {/* Outside the column: in it, the open tour counts as a card and its gap pushes the whole of Home down. */}
-      <ProductTour feedback={issuesOn} />
+      <ProductTour feedback={issuesOn} loaded={!data.unavailable} />
       <div className="mx-auto max-w-[1072px] space-y-[12px] pb-28 min-[1100px]:space-y-[16px] xl:pb-6">
         {soloMode ? (
           <SoloCommandLayout

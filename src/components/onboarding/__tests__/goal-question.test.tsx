@@ -66,20 +66,20 @@ const type = (label: string, value: string) => fireEvent.change(screen.getByLabe
 async function typeAGoal() {
   await screen.findByLabelText('Target');
   type('Target', '120000');
-  type('By', `Dec ${new Date().getFullYear() + 8}`);
+  type('By', `${new Date().getFullYear() + 8}-12-31`);
   type('Have now', '40000');
-  type('Add a month', '400');
+  type('Monthly (optional)', '400');
 }
 const sentTo = (url: string) => writes.filter((write) => write.url === url);
 
 describe('the goal question in setup', () => {
   it('opens with nothing typed for the reader, and no limit suggested', async () => {
     render(<GoalQuestion onNext={() => {}} />);
-    for (const label of ['Target', 'By', 'Have now', 'Add a month', 'Deepest fall you would sit through']) {
+    for (const label of ['Target', 'By', 'Have now', 'Monthly (optional)', 'Deepest fall you would sit through']) {
       expect(((await screen.findByLabelText(label)) as HTMLInputElement).value).toBe('');
     }
     expect(screen.queryByRole('group', { name: 'Your currency' })).toBeNull();
-    expect(screen.getByText('Type a target and a date to see what it needs')).toBeTruthy();
+    expect(screen.getByText('Enter a target and a date to see what it needs')).toBeTruthy();
     // The limit is measured from the peak, as Portfolio's fall chart measures it, never from today's value.
     expect(screen.getByText('Below your peak, like 20%')).toBeTruthy();
     expect(screen.queryByText(/today's value/)).toBeNull();
@@ -88,8 +88,8 @@ describe('the goal question in setup', () => {
   it('keeps the answer, the choice, the four boxes and the arithmetic in one card, with the limit in its own', async () => {
     render(<GoalQuestion onNext={() => {}} />);
     const card = within(await screen.findByRole('region', { name: 'Your goal' }));
-    expect(card.getByText('Type a target and a date to see what it needs')).toBeTruthy();
-    expect((card.getByLabelText('By') as HTMLInputElement).placeholder).toBe('e.g. Dec 2034');
+    expect(card.getByText('Enter a target and a date to see what it needs')).toBeTruthy();
+    expect((card.getByLabelText('By') as HTMLInputElement).type).toBe('date');
     expect(card.getAllByRole('radio').map((choice) => choice.textContent)).toEqual(['An amount', 'A rate a year']);
     expect(card.queryByLabelText('Deepest fall you would sit through')).toBeNull();
     // Nothing has been worked out yet, so there is no arithmetic to speak of.
@@ -98,7 +98,7 @@ describe('the goal question in setup', () => {
     expect(card.getByRole('region', { name: 'What it needs' })).toBeTruthy();
     expect(card.getByText('Arithmetic on your four answers.')).toBeTruthy();
     expect(card.getByText('Not a forecast.')).toBeTruthy();
-    expect(card.queryByText('Type a target and a date to see what it needs')).toBeNull();
+    expect(card.queryByText('Enter a target and a date to see what it needs')).toBeNull();
   });
 
   it('says "four answers" only once all four boxes are filled', async () => {
@@ -131,6 +131,17 @@ describe('the goal question in setup', () => {
     expect(screen.queryByRole('link')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Next' }));
     expect(onNext).toHaveBeenCalledTimes(1);
+  });
+
+  it('groups each amount as it is typed, and saves the plain numbers with no monthly amount', async () => {
+    render(<GoalQuestion onNext={() => {}} />);
+    await typeAGoal();
+    expect((screen.getByLabelText('Target') as HTMLInputElement).value).toBe('120,000');
+    expect((screen.getByLabelText('Have now') as HTMLInputElement).value).toBe('40,000');
+    type('Monthly (optional)', '');
+    fireEvent.click(screen.getByRole('button', { name: 'Save and go on' }));
+    expect(await screen.findByText('Goal saved')).toBeTruthy();
+    expect(sentTo('/api/account/goal')[0]?.body).toMatchObject({ targetValue: 120000, startAmount: 40000, monthlyAddition: 0 });
   });
 
   it('leaves the limit unset when the box is blank', async () => {
@@ -199,7 +210,7 @@ describe('the goal question in setup', () => {
     expect(await screen.findByText('Goal saved')).toBeTruthy();
     expect(screen.getByText(/120,000 by Dec 2034$/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Change it' }));
-    expect(((await screen.findByLabelText('By')) as HTMLInputElement).value).toBe('Dec 2034');
+    expect(((await screen.findByLabelText('By')) as HTMLInputElement).value).toBe('2034-12-31');
   });
 
   it('draws the market range with no way out of setup, even with nothing added each month', async () => {
@@ -210,7 +221,7 @@ describe('the goal question in setup', () => {
     expect(await screen.findByText('The past replayed.')).toBeTruthy();
     // The credit for the market figures opens in a new tab and stays. Nothing leads to another page of the app.
     expect(document.querySelector('a[href^="/"]')).toBeNull();
-    expect(screen.queryByText('Add a monthly amount')).toBeNull();
+    expect(screen.queryByText(/Add a monthly amount/)).toBeNull();
     // Where the range's figures are from is still said, as plain words.
     expect(document.body.textContent).toContain('US shares with dividends');
     expect(document.body.textContent?.replace(/\u00a0/g, ' ')).toContain('Research, not advice');

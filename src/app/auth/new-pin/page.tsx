@@ -12,7 +12,7 @@ export default async function NewPinPage() {
   const user = opened ? await getSessionUser() : null;
   return (
     <main className="flex min-h-[100dvh] flex-col bg-ground px-4 sm:justify-center">
-      <NewPinForm ready={Boolean(user)} />
+      <NewPinForm ready={Boolean(user)} email={user?.email} />
     </main>
   );
 }

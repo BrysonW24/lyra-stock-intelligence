@@ -18,6 +18,8 @@ async function editBeforePrices(page: Page, width: number) {
   }, NAMES);
   let land = () => {};
   const landed = new Promise<void>((resolve) => { land = resolve; });
+  // The opened name's chart stays as its outline, which is as tall as the chart: the prices alone are what lands.
+  await page.route('**/api/holdings/closes', () => new Promise<void>(() => {}));
   await page.route('**/api/holdings/actions', (route) => {
     const { symbols } = route.request().postDataJSON() as { symbols: string[] };
     return route.fulfill({ json: { actions: Object.fromEntries(symbols.map((symbol) => [symbol, { currency: 'USD', splits: [], dividends: [], closes: {} }])) } });

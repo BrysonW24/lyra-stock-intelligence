@@ -25,6 +25,10 @@ const OWN: Record<string, number> = {
   'app/tickers/[symbol]/more/page.tsx': 2,
   // Back on the full list of events returns to the name it is about.
   'app/tickers/[symbol]/events/page.tsx': 1,
+  // Back on a name's news returns to it.
+  'app/tickers/[symbol]/news/page.tsx': 1,
+  // The same Back while that page loads.
+  'components/tickers/InTheNewsHead.tsx': 1,
   // A story opened from the ticker page goes back to that name.
   'app/intelligence/[story]/page.tsx': 1,
   'components/TickerDetail.tsx': 1,
@@ -82,6 +86,8 @@ const OWN: Record<string, number> = {
   // Updates as one read: the one setup, and the reader's own names.
   'components/updates/OneRead.tsx': 1,
   'components/updates/YourNames.tsx': 1,
+  // The reader's own names on /story, each a row with its price and its 30 days.
+  'components/market-story/StoryCards.tsx': 1,
 };
 
 /** The same list for everyone, so a prefetch says nothing about the reader. */

@@ -1,0 +1,10 @@
+{
+  "title": "The quick tour points at what is on Home",
+  "highlights": [
+    "Each of the three cards now points at a picture already on your screen: your return against the index, Ones to watch, and Ask.",
+    "On a phone the card sits on the bottom bar; on a laptop it stands beside what it is about.",
+    "It waits until Home has loaded, and closing it leaves Home where you had it.",
+    "Over the sample portfolio, it says the figures are a sample."
+  ],
+  "bump": "patch"
+}

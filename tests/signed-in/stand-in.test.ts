@@ -13,6 +13,7 @@ import { readMarketMood, readMoodPast } from '@/lib/market-mood/read';
 import { rankThemes } from '@/lib/world/theme-ranks';
 import { daysOf, worldOf } from '@/lib/world-today/world';
 import { newsAgainstUsual } from '@/lib/news/against-usual';
+import { daysRead, LOUD_FROM, loudestDay, storyDays, type StoryTag } from '@/lib/news/story-days';
 import { readWeekContracts } from '@/lib/new-this-week';
 // @ts-expect-error a plain Node module, run as it is by the picture job
 import { STAND_IN_PORT, holds, read, startStandIn, tokenFor } from './stand-in.mjs';
@@ -241,6 +242,20 @@ describe('the stand-in for Supabase', () => {
     const named = (symbol: string) => as(ALERTS).from('scout_story_companies').select('story_id').contains('symbols', [symbol]);
     expect((await named('NVDA')).data).toHaveLength(9);
     expect((await named('MSFT')).data).toHaveLength(0);
+  });
+
+  it('holds eight days of stories about one company for its news page: a rise, a fall and a second rise', async () => {
+    const { data: read } = await as(ALERTS).from('hype_scores').select('computed_at').eq('ticker', 'AMD').limit(1);
+    const { data: tags } = await as(ALERTS).from('ticker_news_map').select('headline, source, published_at').eq('ticker', 'AMD').limit(1000);
+    const readAt = read![0]!.computed_at as string;
+    const days = storyDays(tags as StoryTag[], daysRead(readAt, new Date()));
+    // Late in New York's evening it is already tomorrow in UTC, so the read was asked from a day later and the first day's two are out.
+    expect([68, 69, 70]).toContain(days.reduce((sum, day) => sum + day.stories, 0));
+    const peak = loudestDay(days)!;
+    expect(peak.stories).toBeGreaterThanOrEqual(LOUD_FROM);
+    // The page finds each story's link by when it ran, so every tag has its story.
+    const { data: stories } = await as(ALERTS).from('news_items').select('headline, source, url').in('published_at', (tags as StoryTag[]).slice(0, 60).map((tag) => tag.published_at));
+    expect(stories).toHaveLength(60);
   });
 
   it("reads the nightly job's own question: the pretend buys still short of a result", () => {

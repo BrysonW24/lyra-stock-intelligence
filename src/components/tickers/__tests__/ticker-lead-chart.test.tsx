@@ -51,6 +51,19 @@ describe('the chart the stock page leads with', () => {
     expect(container.querySelector('[data-chart-lines]')?.textContent).toBe('You paidUS$166.00');
   });
 
+  it('draws one more named price for a page that opens the name, on the range that page asks for', () => {
+    const { container } = render(<TickerLeadChart symbol="NVDA" series={usd} marked={{ name: 'Saved at', value: 380 }} opensOn="3M" />);
+    expect(screen.getByRole('radio', { name: '3M' }).getAttribute('aria-checked')).toBe('true');
+    expect(levels(container)).toEqual([380]);
+    expect(container.querySelector('[data-chart-lines]')?.textContent).toBe('Saved atUS$380.00');
+    expect(screen.getByRole('img').getAttribute('aria-label')).toBe('NVDA daily closes over three months, from US$374.00 to US$465.00, with saved at US$380.00');
+    cleanup();
+    // A week is not one of this chart's ranges, and a price that is not one draws no line.
+    const other = render(<TickerLeadChart symbol="NVDA" series={usd} marked={{ name: 'Saved at', value: Number.NaN }} opensOn="1W" />).container;
+    expect(screen.getByRole('radio', { name: '1M' }).getAttribute('aria-checked')).toBe('true');
+    expect(other.querySelector('[data-chart-lines]')).toBeNull();
+  });
+
   it('names no line when the reader has none', () => {
     const { container } = render(<TickerLeadChart symbol="NVDA" series={usd} paid={null} />);
     expect(container.querySelector('[data-chart-lines]')).toBeNull();
