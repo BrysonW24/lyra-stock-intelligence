@@ -122,6 +122,8 @@ interface Context {
   pulse: Pulse | null;
   days: Map<string, NameDay>;
   session: string | null;
+  /** The scan's prices are that session's closes. */
+  closed: boolean;
   holdings: string[];
   watched: Array<{ symbol: string; level: number | null }>;
   /** Every headline of the last 30 hours, sent before or not. */
@@ -302,7 +304,8 @@ function yourLines(c: Context): Line[] {
     const close = c.days.get(w.symbol)?.close ?? null;
     if (w.level === null || close === null || w.level <= 0) continue;
     const gap = 100 * (close / w.level - 1);
-    if (Math.abs(gap) <= 5) items.push({ rank: 80, symbol: w.symbol, line: line(`• ${c.ticker(w.symbol)} is ${Math.abs(gap).toFixed(1)}% ${gap >= 0 ? 'above' : 'below'} your level of US$${w.level.toFixed(2)}`) });
+    const at = c.session && c.closed ? ` at the ${esc(sessionLabel(c.session).replace(',', ''))} close` : '';
+    if (Math.abs(gap) <= 5) items.push({ rank: 80, symbol: w.symbol, line: line(`• ${c.ticker(w.symbol)} is ${Math.abs(gap).toFixed(1)}% ${gap >= 0 ? 'above' : 'below'} your level of US$${w.level.toFixed(2)}${at}`) });
   }
   const up = moved.filter((n) => n > 0).length;
   const down = moved.filter((n) => n < 0).length;
@@ -438,7 +441,7 @@ export function forReader(raw: Inputs, ms: number): { input: Inputs; world: Worl
 export function composeRead(window: Window, ms: number, raw: Inputs, app: string): ComposedRead | null {
   const { input, world, allowed } = forReader(raw, ms);
   const { slot, date } = window;
-  const { days, session } = nameDays(input.scans, input.prior ?? []);
+  const { days, session, closed } = nameDays(input.scans, input.prior ?? []);
   const companies = new Map((input.companies ?? []).map((r) => [r.symbol, r]));
   const holdings = [...new Set((input.holdings ?? []).filter((s) => valid(s) && allowed(s)))];
   const watched = (input.watched ?? []).filter((w) => valid(w.symbol) && allowed(w.symbol)).map((w) => ({ symbol: w.symbol, level: finite(w.target_price) }));
@@ -459,6 +462,7 @@ export function composeRead(window: Window, ms: number, raw: Inputs, app: string
     pulse: board,
     days,
     session,
+    closed,
     holdings,
     watched,
     stories: articles({ ...input, previous: new Set() }, ms)

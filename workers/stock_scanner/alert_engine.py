@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from workers.stock_scanner.candle_persistence import exchange_zone
 from workers.stock_scanner.config import Settings
 from workers.stock_scanner.market_hours import follows
 from workers.stock_scanner.models import DEFAULT_MOVE_STEPS, PortfolioOverlay, SignalResult, WatchlistOverlay
@@ -67,6 +68,13 @@ def _price(value: float, symbol: str) -> str:
     return f"{prefix}{value:,.2f}"
 
 
+def _read_on(overlay: WatchlistOverlay) -> str:
+    """The day of the hour read, on the name's own exchange, as " on Wed 23 Dec". A message held overnight must
+    not read as today's, and a US price is from the day before in Sydney."""
+    day = overlay.candle_time.astimezone(exchange_zone(overlay.symbol))
+    return f" on {day:%a} {day.day} {day:%b}"
+
+
 def reader_level_decisions(
     overlays: list[WatchlistOverlay],
     previous_close: dict[str, float | None],
@@ -96,7 +104,7 @@ def reader_level_decisions(
                 symbol=overlay.symbol,
                 alert_type=f"reader_level_{side}",
                 channel="multi_channel",
-                reason=f"{overlay.symbol} closed the hour at {_price(now, overlay.symbol)}, {side} the {_price(level, overlay.symbol)} level you set{_set_on(overlay)}{overlay.explanation.get('level_note', '')}.",
+                reason=f"{overlay.symbol} closed the hour at {_price(now, overlay.symbol)}{_read_on(overlay)}, {side} the {_price(level, overlay.symbol)} level you set{_set_on(overlay)}{overlay.explanation.get('level_note', '')}.",
                 cooldown_hours=12,
                 payload={
                     "target_price": level,

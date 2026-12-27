@@ -66,6 +66,19 @@ describe('the morning read in full', () => {
     expect(words({ ...monday(), holdings: ['KSTL'], prices: open }, before + 2 * HOUR, '2026-12-19')).not.toContain('so far');
   });
 
+  it('says the day of the price beside a level, and calls it a close only when it is one', () => {
+    const near = (more: Partial<MorningInputs>, ms = MON) => part(words({ ...monday(), ...more }, ms), 'Needs you');
+    const priced = (more: Partial<InstrumentMove> = {}) => new Map([share('NVRB', 42.23, -2.3, 1, more)]);
+    expect(near({ prices: priced() })).toBe('✋ Needs you\n• NVRB is 3.0% from the level you set, at the Fri 18 Dec close.');
+    expect(near({ prices: priced({ session: '2026-12-17' }) })).toContain('at the Thu 17 Dec close.');
+    // The source still calls it open: the bell has rung, but this may be a price from just before it.
+    expect(near({ prices: priced({ trading: true }) })).toBe('✋ Needs you\n• NVRB is 3.0% from the level you set.');
+    // With no price of its own the scan's is used: its last hour of the day is the close, the hour before it is not.
+    expect(near({})).toContain('NVRB is 2.2% from the level you set, at the Fri 18 Dec close.');
+    const early = monday().scans.map((s) => ({ ...s, candle_time: '2026-12-18T19:30:00Z' }));
+    expect(near({ scans: early })).toMatch(/NVRB is 2\.2% from the level you set\.$/m);
+  });
+
   it('names the same three markets in Europe and in Asia every day, one a line', () => {
     // The biggest movers are others: a loud day in Milan or Mumbai does not change who is listed.
     const loud = board(FRI, { '^GDAXI': { session: '2026-12-17' } });

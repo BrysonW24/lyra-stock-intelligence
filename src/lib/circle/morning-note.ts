@@ -333,6 +333,8 @@ export interface Name {
   week: number | null;
   session: string | null;
   trading: boolean;
+  /** The price is that session's close, not one from the middle of it. */
+  closed: boolean;
   scan: NameDay | undefined;
 }
 
@@ -365,7 +367,7 @@ export function againstLevel(n: Watched): string {
 
 /** The reader's own names, each with one price, and the scan they are scored from. */
 export function readerNames(input: Inputs, world: WorldSnapshot | null, allowed: (symbol: string) => boolean, prices: MorningInputs['prices'], ms: number) {
-  const { days, session } = nameDays(input.scans, input.prior ?? []);
+  const { days, session, closed } = nameDays(input.scans, input.prior ?? []);
   const companies = new Map((input.companies ?? []).map((c) => [c.symbol, c]));
   const name = (symbol: string): Name => {
     const read = prices?.get(symbol) ?? world?.moves.find((m) => m.symbol === symbol);
@@ -374,8 +376,8 @@ export function readerNames(input: Inputs, world: WorldSnapshot | null, allowed:
     const known = { symbol, company: about?.company_name ?? (read && read.label !== symbol ? read.label : null), industry: about?.industry ?? null, scan };
     // The price, the move and the day come from one source, so they always belong together.
     return read
-      ? { ...known, last: read.last, change: read.change1d, week: read.change5d, session: read.session, trading: (read.trading && !bellRung(read, ms)) || unfinishedWords(read, new Date(ms)) !== null }
-      : { ...known, last: scan?.close ?? null, change: scan?.change ?? null, week: null, session: scan ? session : null, trading: false };
+      ? { ...known, last: read.last, change: read.change1d, week: read.change5d, session: read.session, trading: (read.trading && !bellRung(read, ms)) || unfinishedWords(read, new Date(ms)) !== null, closed: !read.trading && unfinishedWords(read, new Date(ms)) === null }
+      : { ...known, last: scan?.close ?? null, change: scan?.change ?? null, week: null, session: scan ? session : null, trading: false, closed };
   };
   const held = [...new Set((input.holdings ?? []).filter((s) => valid(s) && allowed(s)))].map(name);
   const watched: Watched[] = (input.watched ?? []).filter((w) => valid(w.symbol) && allowed(w.symbol) && !held.some((h) => h.symbol === w.symbol)).map((w) => ({ ...name(w.symbol), level: finite(w.target_price) }));
@@ -646,7 +648,7 @@ export function composeMorning(date: string, ms: number, raw: MorningInputs, app
         }
       : null,
     raw.lastThree ? howTheyDid(raw.lastThree, page, (symbol) => everyday(companies.get(symbol)?.company_name ?? '') || symbol) : null,
-    near.length ? { head: `✋ ${bold('Needs you')}`, lines: near.map((n) => `• ${esc(n.symbol)} is ${Math.abs(levelGap(n)!).toFixed(1)}% from the level you set.`) } : null,
+    near.length ? { head: `✋ ${bold('Needs you')}`, lines: near.map((n) => `• ${esc(n.symbol)} is ${Math.abs(levelGap(n)!).toFixed(1)}% from the level you set${n.session && n.closed ? `, at the ${dayLabel(n.session)} close` : ''}.`) } : null,
     comingUp(input, date, ms, mine, (s) => companies.get(s)?.company_name ?? s),
     economy(raw.economy),
     filed.length ? { head: `📄 ${bold('Filings')}`, lines: filed.map((r) => `• ${esc(companies.get(r.symbols[0]!)?.company_name ?? r.symbols[0]!)} ${esc(r.said)}, ${esc(stamp(r.at))} · ${link(r.key, 'SEC filing')}`), keys: filed.map((r) => r.key) } : null,
