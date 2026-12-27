@@ -168,12 +168,19 @@ function moveWhen(signal: StorySignal): string {
   const day = dayLabel(signal.move.day);
   return signal.move.open ? `in the ${day} session so far` : `on ${day}`;
 }
-/** While a session is open the score still counts to the close before it, so it says which. */
-const scoreWhen = (signal: StorySignal): string =>
-  signal.scoreDay && signal.move?.open && signal.scoreDay !== signal.move.day ? ` at the ${dayLabel(signal.scoreDay)} close` : '';
+/** While a session is open the score still counts to the close before it: that close's day, or null when the score needs none. */
+const scoreCloseDay = (signal: StorySignal): string | null =>
+  signal.scoreDay && signal.move?.open && signal.scoreDay !== signal.move.day ? signal.scoreDay : null;
+/** The same, in words that follow the score. */
+const scoreWhen = (signal: StorySignal): string => {
+  const day = scoreCloseDay(signal);
+  return day ? ` at the ${dayLabel(day)} close` : '';
+};
 const readOf = (signal: StorySignal): string => (signal.readAt === undefined ? signal.lastUpdated : (signal.readAt ?? ''));
 
 const REGIME_WORDS = { risk_on: 'risk-on', neutral: 'neutral', risk_off: 'risk-off' } as const;
+/** The 10-year yield as its sentence names it, and the key of its stored change. */
+export const YIELD_FIGURE = 'The 10-year yield';
 
 /** Beat 1: what moved. Index moves, the regime, and one cross-asset fact only when it is unusual. */
 function movedFacts(input: StoryInputs): Fact[] {
@@ -216,7 +223,7 @@ function movedFacts(input: StoryInputs): Fact[] {
   const unusual: Array<[string, number | null, number, StoryFigure]> = [
     ['VIX', snapshot.vixChangePct, 10, 'vix'],
     ['Oil', snapshot.oilChangePct, 3, 'oil'],
-    ['The 10-year yield', snapshot.yield10yChangePct, 3, 'yield_10y'],
+    [YIELD_FIGURE, snapshot.yield10yChangePct, 3, 'yield_10y'],
     ['Gold', snapshot.goldChangePct, 2, 'gold'],
   ];
   const biggest = unusual
@@ -332,6 +339,7 @@ function yoursFacts(input: StoryInputs): Fact[] {
   const facts: Fact[] = rows.map((r) => {
     const sym = r.symbol.toUpperCase();
     const held = upper(input.held).includes(sym);
+    const closeDay = isKnown(r.score) ? scoreCloseDay(r) : null;
     return {
       id: `name_read:${sym}:${r.lastUpdated}`,
       kind: 'name_read' as const,
@@ -341,6 +349,8 @@ function yoursFacts(input: StoryInputs): Fact[] {
         symbol: sym,
         score: isKnown(r.score) ? Math.round(r.score) : NO_SCORE_YET,
         scoreDelta: isKnown(r.scoreDelta) ? Math.round(r.scoreDelta) : changeText(r.scoreDelta, r.score),
+        // The close the score counts to, kept only where the sentence says it.
+        ...(closeDay ? { scoreDay: closeDay } : {}),
         ...(isKnown(r.priceChange1d) ? { change: r.priceChange1d } : {}),
       },
       observedAt: readOf(r),
