@@ -1,0 +1,40 @@
+name: Older Insider Forms
+
+# Run by hand, once, and only when Lyra-comms says so: before ENABLE_SAVED_INSIDER_TRADES is set, it saves the insider
+# forms of the last 90 days that the morning job, which reads seven days, would take weeks to gather. One request to SEC a
+# second, about 15 minutes. It only adds rows to small_cap_source_events: a company that has one is left as it is, so it
+# is safe to run twice, and a run that stopped carries on. Not between 8am and 10am Sydney, when the morning jobs ask SEC.
+# Logs are public: counts and a size, never a company. It is given no chat secret, so it cannot message anyone.
+
+on:
+  workflow_dispatch:
+    inputs:
+      save:
+        description: Add the rows. Unticked, it reads everything, says how many rows and megabytes it would add, and writes nothing
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: older-insider-forms
+  cancel-in-progress: false
+
+jobs:
+  read:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: Production
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: ./.github/actions/setup-worker
+
+      - name: Read the older insider forms (SEC Form 4 -> small_cap_source_events)
+        env:
+          SAVE_OLDER_FORMS: ${{ inputs.save }}
+        run: python -m workers.insider_buys.older_forms
