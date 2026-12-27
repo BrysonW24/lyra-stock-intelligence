@@ -33,10 +33,14 @@ const home = (url: URL) => url.pathname === '/' && url.origin !== STAND_IN;
 
 for (const width of [320, 375, 1280]) {
   for (const theme of ['light', 'dark'] as const) {
-    test(`sign in, from the form to Home, at ${width} in ${theme}`, async ({ page }, { project }) => {
+    test(`sign in, from the form to Home, at ${width} in ${theme}`, async ({ page, browserName }, { project }) => {
       const phone = width < 700;
+      // Only Chromium can pretend to have an iPhone's clock and home bar. Safari's engine is held to the same room without them.
+      const insets = phone && browserName === 'chromium';
+      const clock = insets ? CLOCK : 0;
+      const homeBar = insets ? HOME_BAR : 0;
       await page.setViewportSize({ width, height: phone ? 812 : 900 });
-      if (phone) await withClockAndHomeBar(page);
+      if (insets) await withClockAndHomeBar(page);
       await page.addInitScript((chosen) => {
         window.localStorage.setItem('lyra-theme', chosen);
         window.localStorage.setItem('lyra.tourSeen', 'true');
@@ -61,12 +65,12 @@ for (const width of [320, 375, 1280]) {
       await shot('1-form');
       if (phone) {
         const at = await drawn(page);
-        expect(at.first, 'the mark, under the clock').toBeGreaterThanOrEqual(CLOCK + 8);
+        expect(at.first, 'the mark, under the clock').toBeGreaterThanOrEqual(clock + 8);
         // The last line follows the buttons. It is not down at the foot of the phone.
         const last = (await page.getByRole('link', { name: 'How it works' }).boundingBox())!;
         const above = (await page.getByRole('link', { name: 'Create an account' }).boundingBox())!;
         expect(last.y - (above.y + above.height), 'from the last button to How it works').toBeLessThanOrEqual(40);
-        expect(812 - at.last, 'room under How it works').toBeGreaterThanOrEqual(HOME_BAR + 8);
+        expect(812 - at.last, 'room under How it works').toBeGreaterThanOrEqual(homeBar + 8);
         // The link has a line of its own, under the start of the sentence.
         const sentence = (await page.getByText('Your names and holdings are kept with your account').boundingBox())!;
         expect(last.x, 'How it works starts where its sentence starts').toBeLessThanOrEqual(sentence.x + 1);
@@ -172,7 +176,7 @@ for (const width of [320, 375, 1280]) {
       if (phone) {
         // At the foot of a phone, clear of its home bar.
         const at = (await again.boundingBox())!;
-        expect(812 - (at.y + at.height), 'room under Try again').toBeGreaterThanOrEqual(HOME_BAR + 8);
+        expect(812 - (at.y + at.height), 'room under Try again').toBeGreaterThanOrEqual(homeBar + 8);
         expect(at.height).toBeGreaterThanOrEqual(44);
       }
       await shot('6-slow');
