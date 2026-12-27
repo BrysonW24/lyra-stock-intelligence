@@ -171,12 +171,30 @@ describe('the names', () => {
     expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
   });
 
+  it('one name opened: says where the price in the heading is from while its past prices are read, and when they could not be', async () => {
+    let answer: (read: null) => void = () => undefined;
+    closes.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+    const mine = held('NWR', { currentPrice: 80, marketValue: 800, priceSource: 'EODHD', priceBarDay: '2026-11-16', priceFinal: true });
+    const page = (over: { price?: string | null; held?: PortfolioHolding | null } = {}) => <NameFallPage symbol="NWR" now={{ price: 'US$80.00', move: null, held: mine, ...over }} currency="USD" account onBack={vi.fn()} />;
+    const { rerender } = render(page());
+    expect(screen.getByText(/^Share prices: EODHD, Mon 16 Nov's close/)).toBeTruthy();
+    answer(null);
+    expect(await screen.findByText('No past prices were read for NWR.')).toBeTruthy();
+    expect(screen.getByText(/^Share prices: EODHD, Mon 16 Nov's close/)).toBeTruthy();
+    // No price in the heading, or a made-up one: there is nothing to credit.
+    rerender(page({ price: null }));
+    expect(screen.queryByText(/Share prices/)).toBeNull();
+    rerender(page({ held: null }));
+    expect(screen.queryByText(/Share prices/)).toBeNull();
+  });
+
   it('one name opened: where it is, its peak, the rise back, your note, and the way back', async () => {
     const onBack = vi.fn();
     saved = { ok: true, limitPct: 20 };
     closes.mockResolvedValue({ NWR: line(80, 70) });
     render(<NameFallPage symbol="NWR" now={{ company: 'Northwind Robotics', price: 'US$80.00', move: null }} currency="USD" account reason="Made-up reason" onBack={onBack} />);
     expect(await screen.findByText('-20.0%')).toBeTruthy();
+    expect(screen.queryByText(/Share prices/)).toBeNull();
     expect(screen.getByText(/^It went past 20% in /)).toBeTruthy();
     expect(screen.getByText('To get back there').closest('li')!.textContent).toContain('+25.0%');
     expect(screen.getByText('Made-up reason')).toBeTruthy();
