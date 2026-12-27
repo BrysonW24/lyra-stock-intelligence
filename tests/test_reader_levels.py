@@ -17,19 +17,28 @@ def overlay(price: float, level: float | None = 120.0, symbol: str = "NVDA"):
 
 def test_a_crossing_is_reported_once_in_the_readers_words():
     [decision] = reader_level_decisions([overlay(118.4)], {"NVDA": 121.0})
-    assert decision.reason == "NVDA closed the hour at US$118.40, below the US$120.00 level you set."
+    assert decision.reason == "NVDA closed the hour at US$118.40 on Mon 7 Dec, below the US$120.00 level you set."
     assert decision.payload["dedupe_key"] == "reader_level:NVDA:below:120.00:2026-12-07"
     assert reader_level_decisions([overlay(118.0)], {"NVDA": 118.4}) == []
 
 
 def test_the_price_carries_its_currency_only_where_the_symbol_says_it():
     [asx] = reader_level_decisions([overlay(41.2, 42.0, "BHP.AX")], {"BHP.AX": 42.5})
-    assert asx.reason == "BHP.AX closed the hour at A$41.20, below the A$42.00 level you set."
+    assert asx.reason == "BHP.AX closed the hour at A$41.20 on Tue 8 Dec, below the A$42.00 level you set."
     [us] = reader_level_decisions([overlay(1250.5, 1200.0, "BRK-B")], {"BRK-B": 1190.0})
-    assert us.reason == "BRK-B closed the hour at US$1,250.50, above the US$1,200.00 level you set."
+    assert us.reason == "BRK-B closed the hour at US$1,250.50 on Mon 7 Dec, above the US$1,200.00 level you set."
     # A London or Toronto listing's currency is not known from the symbol, so it keeps the bare sign.
     [london] = reader_level_decisions([overlay(4.1, 4.2, "VOD.L")], {"VOD.L": 4.3})
-    assert london.reason == "VOD.L closed the hour at $4.10, below the $4.20 level you set."
+    assert london.reason == "VOD.L closed the hour at $4.10 on Mon 7 Dec, below the $4.20 level you set."
+
+
+def test_the_day_said_is_the_exchanges_own():
+    """New York's afternoon is the next morning in Sydney, and the ASX opens on the evening before in New York."""
+    for symbol, hour, day in (("NVDA", 20, "Mon 21 Dec"), ("BHP.AX", 23, "Tue 22 Dec")):
+        one = overlay(118.4, symbol=symbol)
+        one.candle_time = datetime(2026, 12, 21, hour, 30, tzinfo=timezone.utc)
+        [decision] = reader_level_decisions([one], {symbol: 121.0})
+        assert f"118.40 on {day}, below" in decision.reason
 
 
 def test_above_and_no_level():

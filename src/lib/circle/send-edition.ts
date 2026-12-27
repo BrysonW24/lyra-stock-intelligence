@@ -7,12 +7,13 @@ import type { sendTelegramMessage } from '@/lib/notifications/telegram';
 import { visibleText } from '@/lib/notifications/telegram-templates';
 import type { EconomyIndicator } from '@/lib/economy/types';
 import type { SupabaseLike } from '@/lib/subscribe-store';
-import type { InstrumentMove } from '@/lib/world/compute';
+import type { DailyBars, InstrumentMove } from '@/lib/world/compute';
 import { currentEdition } from './briefing-edition';
-import { visibleLength } from './daily-read';
+import { notMuted, visibleLength } from './daily-read';
 import { composeDay } from './day-note';
-import { composeMorning, NOTE_CHARS } from './morning-note';
-import { companyInputs, marketInputs, ownNames, rows, scanInputs, type LiveSources } from './read-sources';
+import { lastThree } from './last-three';
+import { composeMorning, NOTE_CHARS, type Button } from './morning-note';
+import { companyInputs, listingInputs, marketInputs, ownNames, rows, scanInputs, type LiveSources } from './read-sources';
 
 /** Room for Telegram's own words on both tries, and no more. */
 const ERROR_CHARS = 500;
@@ -45,6 +46,8 @@ interface IO extends LiveSources {
   prices?: (symbols: string[]) => Promise<Array<InstrumentMove | null>>;
   /** The Australian figures, for the morning. Without it the read has no economy section. */
   economy?: () => Promise<readonly EconomyIndicator[]>;
+  /** One share's daily closes, for how the setups named before have done. Without it the morning has no such section. */
+  closes?: (symbol: string) => Promise<DailyBars | null>;
 }
 /** How long a read waits for the prices of the reader's names, and for the economy, before it goes without. */
 const EXTRAS_MS = 12_000;
@@ -64,6 +67,7 @@ interface Edition {
   label: string;
   messages: string[];
   keys: string[][];
+  buttons: Button[][][];
 }
 interface Reader {
   user_id: string;
@@ -221,7 +225,8 @@ export async function sendEdition(io: IO) {
   const recovery = recoveryOn();
   // The slot claim is never given back. The ten-past firing may adopt it once, only after a refusal.
   if (claimed && !(recovery && (await refusedOnce(client, claimed.id)))) return 'already_claimed';
-  const previous = new Set((await delivered(client, recent)).flatMap((r) => r.payload?.editionKeys ?? []));
+  const arrived = await delivered(client, recent);
+  const previous = new Set(arrived.flatMap((r) => r.payload?.editionKeys ?? []));
   // Only the morning has room for company moves and contracts, and they are its slowest read.
   const [market, scan, company, own, goalCompany] = await Promise.all([
     marketInputs(window.slot === 'morning' ? io : { ...io, pulse: undefined }, ms),
@@ -233,9 +238,11 @@ export async function sendEdition(io: IO) {
   const data = { ...market, ...scan, ...company, ...own };
   const morning = window.slot === 'morning';
   const symbols = [...new Set([...own.holdings, ...own.watched.map((w) => w.symbol)])];
-  const [priced, economy] = await Promise.all([
+  const [priced, economy, listings, did] = await Promise.all([
     symbols.length && io.prices ? within(io.prices(symbols), []) : [],
     morning && io.economy ? within(io.economy(), []) : [],
+    morning ? within(listingInputs(client, ms), { due: null, last: null }) : undefined,
+    morning && io.closes ? within(lastThree(arrived, ms, io.closes, notMuted({ mutedSymbols: reader.pref.muted_symbols ?? [], mutedThemes: reader.pref.muted_themes ?? [] })), null) : null,
   ]);
   const prices = new Map(priced.flatMap((move, i) => (move && symbols[i] ? [[symbols[i], move] as const] : [])));
   const confirmed = await optedIn(client, io.now());
@@ -250,7 +257,7 @@ export async function sendEdition(io: IO) {
   const shownToday = goalCompany.filter((symbol) => !symbols.includes(symbol));
   const personal = { ...data, previous, mutedSymbols: [...(confirmed.pref.muted_symbols ?? []), ...shownToday], mutedThemes: confirmed.pref.muted_themes ?? [] };
   const edition: Edition | null =
-    window.slot === 'morning' ? composeMorning(window.date, ms, { ...personal, prices, economy }, io.app) : composeDay(window.slot, window.date, ms, { ...personal, prices }, io.app);
+    window.slot === 'morning' ? composeMorning(window.date, ms, { ...personal, prices, economy, listings, lastThree: did }, io.app) : composeDay(window.slot, window.date, ms, { ...personal, prices }, io.app);
   if (!edition || edition.messages.some((html) => visibleLength(html) > NOTE_CHARS)) return 'unavailable';
 
   // The unique (user_id, dedupe_key) index is the cross-instance claim. Never
@@ -303,8 +310,9 @@ export async function sendEdition(io: IO) {
   return 'sent';
 }
 
-/** The buttons go under the read's last message. */
-const buttonsOn = (edition: Edition, part: number, replyMarkup: unknown) => (part === edition.messages.length - 1 ? { replyMarkup } : {});
+/** A message's own buttons, which every part of the morning has. The other reads have theirs under the last message. */
+const buttonsOn = (edition: Edition, part: number, replyMarkup: unknown) =>
+  edition.buttons[part]?.length ? { replyMarkup: { inline_keyboard: edition.buttons[part] } } : part === edition.messages.length - 1 ? { replyMarkup } : {};
 
 /**
  * The messages after the first, each with a delivery row of its own. One that timed out may have arrived,

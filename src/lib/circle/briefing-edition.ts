@@ -4,6 +4,7 @@ import type { Headline } from '@/lib/world/news';
 import { WORLD_INSTRUMENTS } from '@/lib/world/instruments';
 import { detectInjectionAttempt } from '@/lib/ai/guardrails/injection';
 import type { LiveFiling } from '@/lib/sec/filings-live';
+import { closeOn, isTradingDayOn } from '@/lib/market-calendar';
 import { SYDNEY } from '@/lib/notifications/briefing-mode';
 import type { PulseInputs } from './pulse-inputs';
 
@@ -158,7 +159,8 @@ export interface NameDay {
   volume: number | null;
 }
 
-export function nameDays(scans: Scan[], prior: Scan[]): { days: Map<string, NameDay>; session: string | null } {
+/** `closed`: the scan's newest hour ended its session, so its prices are that day's closes and not a price from the middle of it. */
+export function nameDays(scans: Scan[], prior: Scan[]): { days: Map<string, NameDay>; session: string | null; closed: boolean } {
   const last = scans.map((s) => s.candle_time).sort().at(-1);
   const before = new Map(prior.map((s) => [s.symbol, s]));
   const days = new Map<string, NameDay>();
@@ -179,7 +181,8 @@ export function nameDays(scans: Scan[], prior: Scan[]): { days: Map<string, Name
       volume: finite(s.raw_payload?.volume_ratio),
     });
   }
-  return { days, session: last ? new Date(last).toLocaleDateString('en-CA', { timeZone: 'America/New_York' }) : null };
+  const session = last ? new Date(last).toLocaleDateString('en-CA', { timeZone: 'America/New_York' }) : null;
+  return { days, session, closed: Boolean(last && session && isTradingDayOn(session, 'US') && Date.parse(last) + hour >= closeOn(session).getTime()) };
 }
 
 export function articles(input: Pick<Inputs, 'headlines' | 'previous'>, ms: number) {

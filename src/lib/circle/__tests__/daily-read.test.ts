@@ -240,6 +240,21 @@ describe('days the exchanges are shut', () => {
   });
 });
 
+describe('a price beside a level the reader set', () => {
+  const levels = (scans: Inputs['scans']) => text(MON, { ...monday(), headlines: [], scans });
+
+  it('says the day it closed, and no day when the scan stopped before the bell', () => {
+    expect(levels(monday().scans)).toMatch(/is 2\.2% above your level of US\$41\.00 at the Fri 18 Dec close$/m);
+    expect(levels(monday().scans.map((s) => ({ ...s, candle_time: '2026-12-18T19:30:00Z' })))).toMatch(/is 2\.2% above your level of US\$41\.00$/m);
+  });
+
+  it('knows the early bell of a half day', () => {
+    const on = (candle_time: string) => text(SAT, { ...monday(), headlines: [], scans: monday().scans.map((s) => ({ ...s, candle_time })) });
+    expect(on('2026-12-24T17:30:00Z')).toMatch(/US\$41\.00 at the Thu 24 Dec close$/m);
+    expect(on('2026-12-24T16:30:00Z')).toMatch(/US\$41\.00$/m);
+  });
+});
+
 describe('a quiet day', () => {
   it('is a short message that says so', () => {
     const { html } = read(MON, quiet({ ...board('2026-12-18'), themes: [] }))!;

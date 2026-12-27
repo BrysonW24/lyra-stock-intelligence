@@ -122,6 +122,8 @@ interface Context {
   pulse: Pulse | null;
   days: Map<string, NameDay>;
   session: string | null;
+  /** The scan's prices are that session's closes. */
+  closed: boolean;
   holdings: string[];
   watched: Array<{ symbol: string; level: number | null }>;
   /** Every headline of the last 30 hours, sent before or not. */
@@ -302,7 +304,8 @@ function yourLines(c: Context): Line[] {
     const close = c.days.get(w.symbol)?.close ?? null;
     if (w.level === null || close === null || w.level <= 0) continue;
     const gap = 100 * (close / w.level - 1);
-    if (Math.abs(gap) <= 5) items.push({ rank: 80, symbol: w.symbol, line: line(`• ${c.ticker(w.symbol)} is ${Math.abs(gap).toFixed(1)}% ${gap >= 0 ? 'above' : 'below'} your level of US$${w.level.toFixed(2)}`) });
+    const at = c.session && c.closed ? ` at the ${esc(sessionLabel(c.session).replace(',', ''))} close` : '';
+    if (Math.abs(gap) <= 5) items.push({ rank: 80, symbol: w.symbol, line: line(`• ${c.ticker(w.symbol)} is ${Math.abs(gap).toFixed(1)}% ${gap >= 0 ? 'above' : 'below'} your level of US$${w.level.toFixed(2)}${at}`) });
   }
   const up = moved.filter((n) => n > 0).length;
   const down = moved.filter((n) => n < 0).length;
@@ -404,14 +407,20 @@ export interface ComposedRead {
   keys: string[];
 }
 
+/** False for a share they muted, or one in a theme they muted. */
+export function notMuted({ mutedSymbols, mutedThemes }: Pick<Inputs, 'mutedSymbols' | 'mutedThemes'>): (symbol: string) => boolean {
+  const muted = new Set(mutedSymbols ?? []);
+  const topics = new Set((mutedThemes ?? []).map((t) => t.toLowerCase()));
+  return (symbol) => !muted.has(symbol) && !themeOf(symbol).some((id) => topics.has(id));
+}
+
 /**
  * What a read may show this reader: nothing they muted, no scanned small company they do not hold or watch, and no
  * market called open once its bell has rung.
  */
 export function forReader(raw: Inputs, ms: number): { input: Inputs; world: WorldSnapshot | null; allowed: (symbol: string) => boolean } {
-  const muted = new Set(raw.mutedSymbols ?? []);
   const topics = new Set((raw.mutedThemes ?? []).map((t) => t.toLowerCase()));
-  const allowed = (symbol: string) => !muted.has(symbol) && !themeOf(symbol).some((id) => topics.has(id));
+  const allowed = notMuted(raw);
   const named = mayName([...(raw.holdings ?? []), ...(raw.watched ?? []).map((w) => w.symbol)]);
   const scanned = (symbol: string) => allowed(symbol) && named(symbol);
   // A market the board's copy calls open has shut once its bell has rung: its figures are then that day's.
@@ -432,7 +441,7 @@ export function forReader(raw: Inputs, ms: number): { input: Inputs; world: Worl
 export function composeRead(window: Window, ms: number, raw: Inputs, app: string): ComposedRead | null {
   const { input, world, allowed } = forReader(raw, ms);
   const { slot, date } = window;
-  const { days, session } = nameDays(input.scans, input.prior ?? []);
+  const { days, session, closed } = nameDays(input.scans, input.prior ?? []);
   const companies = new Map((input.companies ?? []).map((r) => [r.symbol, r]));
   const holdings = [...new Set((input.holdings ?? []).filter((s) => valid(s) && allowed(s)))];
   const watched = (input.watched ?? []).filter((w) => valid(w.symbol) && allowed(w.symbol)).map((w) => ({ symbol: w.symbol, level: finite(w.target_price) }));
@@ -453,6 +462,7 @@ export function composeRead(window: Window, ms: number, raw: Inputs, app: string
     pulse: board,
     days,
     session,
+    closed,
     holdings,
     watched,
     stories: articles({ ...input, previous: new Set() }, ms)
