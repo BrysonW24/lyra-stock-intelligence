@@ -10,7 +10,7 @@ import { dateWords } from '@/lib/economy/release-dates';
  */
 export default function ChartPackLoading() {
   return (
-    <EconomyOutline testId="chart-pack-loading" title="Chart Pack" sub={`RBA · released ${dateWords(CHART_PACK_EDITION.released)}`}>
+    <EconomyOutline testId="chart-pack-loading" title="Chart Pack" sub={`RBA · released ${dateWords(CHART_PACK_EDITION.released)}`} backHref="/economy">
       <div className={OUTLINE_CARD}>
         <span className={`block h-[14px] w-2/5 ${SKELETON}`} />
         <span className={`block h-[38px] w-1/2 ${SKELETON}`} />

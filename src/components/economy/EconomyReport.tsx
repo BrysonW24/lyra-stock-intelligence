@@ -485,7 +485,7 @@ export function EconomyReport({ read, today }: { read: EconomyRead; today?: stri
   if (read.empty && !indicators.some(readable)) {
     return (
       <div className="mx-auto max-w-2xl space-y-[12px] pb-24 xl:pb-6">
-        <PageHeader title={ECONOMY_TITLE} sub="Official figures · ABS and RBA" />
+        <PageHeader title={ECONOMY_TITLE} sub="Official figures · ABS and RBA" backHref="/" />
         <NoFigures />
         <PackCard today={today} />
       </div>
@@ -494,7 +494,7 @@ export function EconomyReport({ read, today }: { read: EconomyRead; today?: stri
 
   return (
     <div className="mx-auto min-w-0 max-w-[1160px] space-y-[12px] pb-24 xl:pb-6">
-      <PageHeader title={ECONOMY_TITLE} sub={kept > 0 ? 'Official figures · ABS and RBA' : 'Latest official figures · ABS and RBA'} />
+      <PageHeader title={ECONOMY_TITLE} sub={kept > 0 ? 'Official figures · ABS and RBA' : 'Latest official figures · ABS and RBA'} backHref="/" />
       {unrefreshed > 0 && (
         <Notice
           headline={`${COUNT[unrefreshed] ?? unrefreshed} ${unrefreshed === 1 ? 'figure' : 'figures'} couldn't be refreshed.`}

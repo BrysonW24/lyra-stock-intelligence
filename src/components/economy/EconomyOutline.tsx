@@ -13,7 +13,7 @@ export const OUTLINE_CARD = 'terminal-panel grid min-w-0 gap-[12px] rounded-pane
  * draws the app's header, so this keeps only its height and the logo, as src/app/loading.tsx does. Two columns from 1280,
  * the wide one first.
  */
-export function EconomyOutline({ testId, title, sub, children }: { testId: string; title: string; sub: string; children: ReactNode }) {
+export function EconomyOutline({ testId, title, sub, backHref, children }: { testId: string; title: string; sub: string; backHref: string; children: ReactNode }) {
   return (
     <RailRoom testId={testId} className="min-h-screen bg-ground text-ink">
       <div className="glass-chrome sticky top-0 z-20 border-b border-line" style={{ paddingTop: 'env(safe-area-inset-top)' }}>
@@ -24,7 +24,7 @@ export function EconomyOutline({ testId, title, sub, children }: { testId: strin
       </div>
       <main aria-busy="true" className="mx-auto w-full max-w-[1120px] px-[16px] py-[12px] md:px-[24px] md:py-4">
         <div className="mx-auto max-w-[1160px] space-y-[12px]">
-          <PageHeader title={title} sub={sub} />
+          <PageHeader title={title} sub={sub} backHref={backHref} />
           <p role="status" className="sr-only">Loading the page</p>
           <div aria-hidden className="grid gap-[12px] xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] xl:items-start xl:gap-[16px]">
             {children}

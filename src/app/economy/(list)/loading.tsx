@@ -8,7 +8,7 @@ import { SKELETON } from '@/components/phone/Figure';
  */
 export default function EconomyLoading() {
   return (
-    <EconomyOutline testId="economy-loading" title="Australian Economy" sub="Official figures · ABS and RBA">
+    <EconomyOutline testId="economy-loading" title="Australian Economy" sub="Official figures · ABS and RBA" backHref="/">
       <div className={OUTLINE_CARD}>
         <span className={`block h-[20px] w-[70%] ${SKELETON}`} />
         <span className={`block h-[14px] w-1/2 ${SKELETON}`} />
