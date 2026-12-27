@@ -1,0 +1,200 @@
+import type { ReactNode } from 'react';
+import { Banknote, Calendar, ChartPie, Coins, Landmark, ShoppingCart, Wallet, type LucideIcon } from 'lucide-react';
+import { ICON, Notice, PlainRow, SourceLine } from '@/components/ScreenKit';
+import { BandBar, RangeKey } from '@/components/ScreenKitPlan';
+import { Sentences } from '@/components/Sentences';
+import type { PeerRow } from '@/lib/fair-value/estimate';
+import type { FairValueView } from '@/lib/fair-value/stored';
+import { noYear, writtenDay } from '@/lib/local-day';
+import { CompanyCard } from './CompanyCard';
+import { scaleOf } from './FairValueRanges';
+import {
+  ADVICE, CASES, companiesFoot, countWords, groupsOf, growthWords, isShown, missingFrom, noEstimateWords, NOT_ENOUGH, rangeWords, sharePrice, sharesWords, SHRINKING, TITLE,
+  type RangeGroup, type ShownView,
+} from './fair-value-words';
+import { moneyWords } from './money-words';
+
+const SAYS = 'text-sub text-ink-2';
+const SMALL = 'text-small leading-[1.5] text-ink-3';
+/** A row that reaches both edges of its card, with a line over it. */
+const ACROSS = '-mx-[16px] border-t border-line px-[16px]';
+
+const MEANS: Record<RangeGroup['key'], string> = {
+  past: 'What people have usually paid for each dollar of its sales, profit and free cash.',
+  similar: 'What people pay now for companies in the same line of business.',
+  flow: 'What its future cash could be worth today, in a poor case and a good case.',
+};
+
+/** One group of ranges: each on its own line with today's price marked, all cards on one scale. */
+function GroupCard({ view, group, at }: { view: ShownView; group: RangeGroup; at: (value: number) => number }) {
+  const price = view.value.price!;
+  const missing = missingFrom(view, group.key);
+  return (
+    <CompanyCard title={group.title}>
+      <p className={SAYS}>{MEANS[group.key]}</p>
+      <div className="grid gap-[12px]">
+        {group.rows.map(({ name, line }) => {
+          if (line.state === 'none') return <p key={name} data-no-range className={`flex justify-between gap-[8px] ${SAYS}`}><span>{name || 'Range'}</span> <span>No range</span></p>;
+          const place = name ? `${name}, ${line.place}` : `${line.place[0]!.toUpperCase()}${line.place.slice(1)}`;
+          return <BandBar key={name} from={at(line.low)} to={at(line.high)} marks={[at(price)]} head={{ name: place, figure: rangeWords(line, price) }} label={`${place} ${rangeWords(line, price)}, with today's price ${sharePrice(price, price)}`} />;
+        })}
+      </div>
+      {missing.length ? <p className={SMALL}><Sentences plain headline={missing[0]} lines={missing.slice(1)} /></p> : null}
+    </CompanyCard>
+  );
+}
+
+/** The cash-flow assumptions, a poor case beside a good one. */
+function AssumptionsCard() {
+  const cells = 'grid grid-cols-2 gap-x-[12px] gap-y-[4px] py-[12px]';
+  return (
+    <CompanyCard title="The assumptions">
+      <p className={SAYS}>The same for every company.</p>
+      <div>
+        <p aria-hidden className={`${ACROSS} grid grid-cols-2 gap-x-[12px] py-[8px] text-sub font-semibold text-ink`}><span>Poor case</span> <span>Good case</span></p>
+        <dl>
+          {CASES.map(({ name, poor, good }) => (
+            <div key={name} className={`${ACROSS} ${cells} text-sub text-ink-2`}>
+              <dt className="col-span-2 text-body font-semibold text-ink">{name}</dt>
+              <dd><span className="sr-only">Poor case: </span>{poor}</dd>
+              <dd><span className="sr-only">Good case: </span>{good}</dd>
+            </div>
+          ))}
+        </dl>
+        <p className={`${ACROSS} pt-[12px] ${SAYS}`}>{SHRINKING}</p>
+      </div>
+    </CompanyCard>
+  );
+}
+
+const mark = (Icon: LucideIcon) => <Icon aria-hidden size={ICON.body} strokeWidth={ICON.stroke} className="text-ink" />;
+
+/** The yearly figures the ranges were worked out from, and only those: one that was not used is not listed. */
+function FiguresCard({ view }: { view: ShownView }) {
+  const { newest, value, quarterShares } = view;
+  if (!newest) return null;
+  const flow = value.cashFlowInputs;
+  const rows: Array<{ name: string; icon: LucideIcon; second?: string; value: string } | null> = [
+    newest.sales === null ? null : { name: 'Sales', icon: ShoppingCart, second: flow ? growthWords(flow.salesGrowth) : undefined, value: moneyWords(newest.sales) },
+    newest.netIncome === null ? null : { name: 'Profit', icon: Coins, second: 'After tax', value: moneyWords(newest.netIncome) },
+    // A year that spent more than it took in has no free cash to divide the price by, so there is no figure to list.
+    newest.freeCash === null || newest.freeCash <= 0 ? null : { name: 'Free cash', icon: Banknote, second: 'Before pay given in shares', value: moneyWords(newest.freeCash) },
+    flow && { name: 'Free cash, three-year average', icon: Banknote, second: 'After pay given in shares', value: moneyWords(flow.startingCash) },
+    flow && { name: 'Cash', icon: Wallet, value: moneyWords(flow.cash) },
+    flow && { name: 'Debt', icon: Landmark, value: moneyWords(flow.debt) },
+    newest.dilutedShares === null ? null : { name: 'Shares', icon: ChartPie, second: `Average over ${quarterShares ? 'its newest quarter' : 'the year'}, with those it may still issue`, value: sharesWords(newest.dilutedShares) },
+  ];
+  return (
+    <CompanyCard title="The figures used">
+      <p className={SAYS}>{`Year to ${writtenDay(newest.periodEnd)}, filed ${writtenDay(value.filed ?? '')}, SEC EDGAR.`}</p>
+      <ul>{rows.flatMap((row) => (row ? [<PlainRow key={row.name} tall lead={mark(row.icon)} name={row.name} second={row.second} value={row.value} />] : []))}</ul>
+    </CompanyCard>
+  );
+}
+
+/** The close at the end of each year its own past was read from, newest first. */
+function PricesCard({ view }: { view: ShownView }) {
+  const { price, periodEnd, pastRatios } = view.value;
+  return (
+    <CompanyCard title="The prices used">
+      <p className={SAYS}>{`Yahoo Finance, last close of each year to ${noYear(periodEnd ?? '')}.`}</p>
+      <ul>{[...pastRatios].reverse().map((year) => <PlainRow key={year.periodEnd} tall lead={mark(Calendar)} name={year.periodEnd.slice(0, 4)} value={year.close === null ? 'Not known' : sharePrice(year.close, price!)} />)}</ul>
+    </CompanyCard>
+  );
+}
+
+const ratio = (value: number | null) => (value === null ? '-' : value.toFixed(1));
+
+/** The company beside the nearest of the similar ones: the price of each for a dollar of its sales and of its profit. */
+function CompaniesCard({ view }: { view: FairValueView }) {
+  const { own, named } = view.value.peers;
+  const foot = companiesFoot(view);
+  const row = (peer: PeerRow, name: string, mine = false) => (
+    <tr key={peer.symbol} className={`border-t border-line ${mine ? 'font-semibold' : ''}`}>
+      <th scope="row" className={`break-words py-[6px] pr-[8px] text-left ${mine ? 'font-semibold' : 'font-normal'}`}>{name}</th>
+      <td className="w-[64px] text-right tabular-nums">{ratio(peer.priceTo.sales)}</td>
+      <td className="w-[64px] text-right tabular-nums">{ratio(peer.priceTo.profit)}</td>
+    </tr>
+  );
+  return (
+    <CompanyCard title="The similar companies">
+      <p className={SAYS}>{"Today's price for each dollar of sales and of profit."}</p>
+      <table className="w-full border-collapse text-body text-ink">
+        <caption className="sr-only">Price for each dollar of sales and of profit</caption>
+        <thead>
+          <tr className="text-small text-ink-3"><td /><th scope="col" className="pb-[4px] text-right font-normal">Sales</th><th scope="col" className="pb-[4px] text-right font-normal">Profit</th></tr>
+        </thead>
+        <tbody>
+          {own ? row(own, view.name, true) : null}
+          {named.map((peer) => row(peer, peer.name))}
+        </tbody>
+      </table>
+      <p className={`${ACROSS} pt-[12px] ${SAYS}`}><Sentences plain headline={foot[0]} lines={foot.slice(1)} /></p>
+    </CompanyCard>
+  );
+}
+
+/** The two closing lines: what this is not, and where the figures came from. */
+const Closing = () => (
+  <div className="grid content-start gap-[12px]">
+    <p className={SAYS}><Sentences plain headline={ADVICE[0]} lines={[ADVICE[1]]} /></p>
+    <SourceLine source="SEC EDGAR and Yahoo Finance" />
+  </div>
+);
+
+const PAIR = 'grid gap-[12px] lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:items-start lg:gap-x-[16px]';
+/** One row of the laptop's two columns. On a phone its cards simply follow each other. */
+const Pair = ({ left, right }: { left: ReactNode; right: ReactNode }) => (
+  <div className={PAIR}>
+    <div className="grid min-w-0 gap-[12px]">{left}</div>
+    <div className="grid min-w-0 gap-[12px]">{right}</div>
+  </div>
+);
+
+/**
+ * "How this was worked out" (mockups/stock-fair-value-marks-v3.html, frames 2 to 2e and 4 to 4d): every range, every
+ * assumption, every figure with its date, and the companies beside it. What was not used is not shown, so a company whose
+ * cash flow has no range has no assumptions here.
+ */
+export function FairValueWorkings({ view }: { view: FairValueView }) {
+  const companies = view.value.peers.named.length > 0 ? <CompaniesCard view={view} /> : null;
+  const without = noEstimateWords(view);
+  if (without || !isShown(view)) {
+    const lost = view.value.state === 'none' && view.value.reason === 'loss';
+    return (
+      <div className="grid gap-[12px]">
+        <CompanyCard title={TITLE}><p className={SAYS}><Sentences headline={NOT_ENOUGH} headlineClassName="text-ink" lines={without ?? []} /></p></CompanyCard>
+        {lost ? companies : null}
+        <SourceLine source={lost && companies ? 'SEC EDGAR and Yahoo Finance' : undefined} />
+      </div>
+    );
+  }
+  const price = view.value.price!;
+  const { past, similar, flow } = groupsOf(view);
+  const { at } = scaleOf([past, similar, flow].flatMap((group) => group.rows.map((row) => row.line)), price);
+  const assumed = view.value.cashFlowInputs !== null;
+  const years = view.value.pastRatios.length > 1;
+  const check = "Check the company's health and why the price moved.";
+  return (
+    <div className="grid gap-[12px]">
+      <Pair
+        left={
+          <>
+            <p className="text-body font-semibold text-ink">{countWords(view.value.count, sharePrice(price, price))}</p>
+            <RangeKey fill={{ name: 'The range', tone: 'own' }} mark={`Today, ${sharePrice(price, price)}`} />
+            <GroupCard view={view} group={past} at={at} />
+          </>
+        }
+        right={<><GroupCard view={view} group={similar} at={at} /><GroupCard view={view} group={flow} at={at} /></>}
+      />
+      {/* In a phone's order. On a laptop the assumptions sit beside the prices, and the figures beside the companies. */}
+      <div className={PAIR}>
+        {assumed ? <div className="min-w-0 lg:col-start-1 lg:row-start-1"><AssumptionsCard /></div> : null}
+        <div className={`min-w-0 lg:col-start-1 ${assumed ? 'lg:row-start-2' : 'lg:row-start-1'}`}><FiguresCard view={view} /></div>
+        {years ? <div className="min-w-0 lg:col-start-2 lg:row-start-1"><PricesCard view={view} /></div> : null}
+        {companies ? <div className={`min-w-0 lg:col-start-2 ${years ? 'lg:row-start-2' : 'lg:row-start-1'}`}>{companies}</div> : null}
+      </div>
+      <Pair left={assumed ? <Notice headline="Small changes in the assumptions move it a long way." lines={[check]} /> : <Notice headline={check} />} right={<Closing />} />
+    </div>
+  );
+}

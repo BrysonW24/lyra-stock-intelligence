@@ -25,6 +25,9 @@ const OWN: Record<string, number> = {
   'app/tickers/[symbol]/more/page.tsx': 2,
   // Back on the full list of events returns to the name it is about.
   'app/tickers/[symbol]/events/page.tsx': 1,
+  // Back on how a fair-value estimate was worked out returns to the name it is about, and so does Back while it loads.
+  'app/tickers/[symbol]/fair-value/page.tsx': 1,
+  'components/tickers/FairValueHead.tsx': 1,
   // Back on a name's news returns to it.
   'app/tickers/[symbol]/news/page.tsx': 1,
   // The same Back while that page loads.

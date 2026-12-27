@@ -1,6 +1,6 @@
 # Fair-value estimate for US stocks (goal B5) - method
 
-Status: for the founder's yes. The calculation is built as a library with its tests (`src/lib/sec/history.ts`, `src/lib/fair-value/estimate.ts`). No screen uses it. Written 24 December 2026 against main v0.736.4.
+Status: for the founder's yes. The calculation is built as a library with its tests (`src/lib/sec/history.ts`, `src/lib/fair-value/estimate.ts`). One card and one page use it, both switched off (section 7). Written 24 December 2026 against main v0.736.4.
 
 **Proposal:** show price ranges per stock from three different methods, side by side with their inputs and dates. Never one number, never a blend, and nothing at all where the methods do not fit the company. No analyst forecasts are used, so every input is free.
 
@@ -123,6 +123,24 @@ Lyra says below, inside or above a range. It does not say cheap, undervalued, ba
 No new database table in the first build. The estimate is worked out on the server and kept in the shared cache, the way company accounts are today: one key per stock, about 1.5 KB, so 500 stocks is under 1 MB of cache and no database rows. Own-past and cash-flow ranges are reworked when a new annual report arrives; peer ranges weekly. The test list and the look-back results are files in the repo.
 
 If the founder later wants a range's history on screen, that is one small row per stock per annual report, about 500 rows a year, and it would need a migration number from Lyra-comms.
+
+## 7. The screen, and what it can show today (27 December 2026)
+
+The card is drawn on the stock page between Where it sits and How it makes money, and "How this was worked out" is its own page, `/tickers/<symbol>/fair-value` (`mockups/stock-fair-value-marks-v3.html`). Both are off unless `FAIR_VALUE_ENABLED` is exactly 1. Off, nothing is drawn, nothing is read and a kept address opens the stock page.
+
+It reads only what Lyra already keeps and never asks the SEC (`src/lib/fair-value/stored.ts`). That decides which ranges it has:
+
+| Range | Needs | Kept today |
+|---|---|---|
+| Its past five years, three ranges | Five years of sales, profit, free cash and share counts, and the close at each year's end | The newest year only, so "No range" |
+| Its cash flow, one range | Four years of sales, three years of free cash and of pay given in shares, and all debt | The newest year's sales, free cash and cash only, so "No range" |
+| Similar companies, three ranges | The newest year of each company, its share count, its SEC industry code and its price | Yes, for each company whose industry code has been read |
+
+So a company has at most three ranges until more years are kept, and none while fewer than three others share its industry code. The card says "Lyra has not kept those figures yet" for the first two rows. It does not say the company has too few years.
+
+Two things differ from the method above while this is so. The share count is the newest quarter's average, already in today's shares, and not the yearly report's. The free-cash test looks at one year and not three.
+
+Similar companies come from Lyra's built-in list only. A company a reader added is never one of them.
 
 ## Not in this proposal
 
