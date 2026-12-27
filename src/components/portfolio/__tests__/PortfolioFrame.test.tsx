@@ -58,6 +58,19 @@ describe('a figure that does not cover every holding', () => {
     expect(screen.getByText('Each part is of the rest')).toBeTruthy();
   });
 
+  it('counts a share with one part valued as in the total, and says part of it is not', async () => {
+    frame();
+    const { unmount } = render(<PortfolioFrame holdings={[holding('BHP.AX', 'AUD'), unpriced('BHP.AX')]} />);
+    expect((await screen.findByText(/^About/)).textContent).toMatch(/^About A?\$1,500/);
+    expect(screen.getByText('Not counted: part of BHP.AX')).toBeTruthy();
+    expect(screen.getByText('Each part is of the rest')).toBeTruthy();
+    unmount();
+    // Beside a share with no value at all, only that one is missing from the count.
+    render(<PortfolioFrame holdings={[holding('BHP.AX', 'AUD'), unpriced('BHP.AX'), holding('NVDA', 'USD'), unpriced('ZZZ.AX')]} />);
+    expect((await screen.findByText(/holdings, about/)).textContent).toMatch(/^2 of 3 holdings, about A?\$3,750/);
+    expect(screen.getByText('Not counted: part of BHP.AX, ZZZ.AX')).toBeTruthy();
+  });
+
   it('gives no count when every holding is in the total, and speaks of no parts when none is', async () => {
     frame();
     const { container } = render(<PortfolioFrame holdings={[holding('NVDA', 'USD'), holding('BHP.AX', 'AUD')]} />);

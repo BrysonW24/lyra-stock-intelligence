@@ -115,6 +115,31 @@ describe('the read follows the data - no stored opinion survives a change', () =
     expect(read.headline).toContain('it is getting bigger, not better off per person');
   });
 
+  it('says "not better off" only beside a figure in the same sentence that shows it', () => {
+    // Pay and income flat, and only output per hour fell, which the headline does not quote.
+    const hoursOnly = { gdp: { annual: 0.9 }, gdpPerCapita: { annual: 0.5 }, realWages: { value: 0 }, incomePerCapita: { annual: 0.1 } };
+    const read = readEconomy(withChanges(JUNE_2026, hoursOnly));
+    expect(read.livingStandards).toBe('under-pressure');
+    expect(read.headline).toBe('The economy grew 0.9% over the year to the June quarter 2026 and output per person grew 0.5%.');
+    // Each of these is quoted, and shows it: a flat share, less pay, less income.
+    const closing = 'it is getting bigger, not better off per person.';
+    expect(readEconomy(withChanges(JUNE_2026, { ...hoursOnly, gdpPerCapita: { annual: 0 } })).headline).toContain(`output per person was flat - ${closing}`);
+    expect(readEconomy(withChanges(JUNE_2026, { ...hoursOnly, realWages: { value: -0.6 } })).headline).toContain(`pay bought 0.6% less after inflation - ${closing}`);
+    expect(readEconomy(withChanges(JUNE_2026, { ...hoursOnly, incomePerCapita: { annual: -0.4 } })).headline).toContain(`real income per person fell 0.4% - ${closing}`);
+  });
+
+  it('calls a move that rounds to nought flat, never "fell 0.0%" or "grew only 0.0%"', () => {
+    for (const annual of [-0.04, 0, 0.04]) {
+      for (const total of [0.2, 2.14]) {
+        const read = readEconomy(withChanges(JUNE_2026, { gdp: { annual: total }, gdpPerCapita: { annual }, productivity: { annual }, hoursWorked: { annual } }));
+        expect(read.headline).toContain('output per person was flat');
+        expect(q(read, 'growth').answer).toContain('output per person was flat');
+        expect(q(read, 'living').answer).toContain('Output per hour worked was flat over the year.');
+        expect([read.headline, q(read, 'growth').answer, q(read, 'living').answer].join(' ')).not.toContain(' 0.0%');
+      }
+    }
+  });
+
   describe('when total output did not grow', () => {
     const GREW = /bigger|economy grew|growth is|gains per person|sharing in/;
     const said = (read: ReturnType<typeof readEconomy>) => [read.headline, q(read, 'growth').answer, q(read, 'living').answer].join('\n');
