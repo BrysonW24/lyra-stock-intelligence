@@ -175,11 +175,14 @@ export async function settle(page: Page): Promise<void> {
   }
 }
 
-/** What stopped a press, in the browser's words: what was over the control, or that it was moving, hidden or off the screen. */
+/**
+ * What stopped a press, in the browser's words: what was over the control, or that it was moving, hidden or off the screen.
+ * When it gave no such reason, the last line it wrote says how far the press got. The first says only that time ran out.
+ */
 export function stoppedBy(error: unknown): string {
-  const lines = String(error).replace(/\u001b\[[0-9;]*m/g, '').split('\n').map((line) => line.replace(/^[\s-]+/, '').trim());
+  const lines = String(error).replace(/\u001b\[[0-9;]*m/g, '').split('\n').map((line) => line.replace(/^[\s-]+/, '').trim()).filter(Boolean);
   const said = lines.filter((line) => /intercepts pointer events|is not (stable|visible|enabled)|outside of the viewport|was detached/.test(line));
-  return (said.at(-1) ?? lines[0]).slice(0, 240);
+  return (said.at(-1) ?? lines.at(-1) ?? '').slice(0, 240);
 }
 
 const NOT_STILL = 'element is not stable';
@@ -320,6 +323,21 @@ async function walkInto(report: PageReport, page: Page, start: string, walk: Wal
     }
     return { reading, now };
   };
+  // The opened column stays put as the list moves, and has a scroll of its own. Reveal its control before
+  // watching the effect of a press. The browser still has to hover and click it with nothing in the way.
+  const reveal = async (control: Seen) => {
+    if (!control.beside) return;
+    await page.evaluate((id) => {
+      const target = document.querySelector(`[data-walk="${id}"]`);
+      const panel = target?.closest('[data-beside] > :last-child');
+      if (!target || !panel) return;
+      const box = target.getBoundingClientRect();
+      const clip = panel.getBoundingClientRect();
+      if (box.top < Math.max(0, clip.top) || box.bottom > Math.min(innerHeight, clip.bottom)) {
+        target.scrollIntoView({ behavior: 'instant', block: 'center', inline: 'nearest' });
+      }
+    }, control.id);
+  };
   const open = async (steps: string[]) => {
     await page.goto(start);
     await settle(page);
@@ -327,6 +345,7 @@ async function walkInto(report: PageReport, page: Page, start: string, walk: Wal
     for (const step of steps) {
       const found = keyed(await read(page)).find(({ key }) => key === step);
       if (!found) return false;
+      await reveal(found.control);
       await page.locator(`[data-walk="${found.control.id}"]`).click({ timeout: 3_000 }).catch(() => undefined);
       await settle(page);
       opened = step;
@@ -350,8 +369,10 @@ async function walkInto(report: PageReport, page: Page, start: string, walk: Wal
     return { x: spot.x, y: spot.y };
   };
   /** Presses one control, already read as `id`. Returns what it did; empty is nothing; null is that it could not be pressed. */
-  const press = async (control: Seen): Promise<string[] | null> => {
-    const target = page.locator(`[data-walk="${control.id}"]`);
+  const press = async (seen: Seen): Promise<string[] | null> => {
+    let control = seen;
+    await reveal(control);
+    let target = page.locator(`[data-walk="${control.id}"]`);
     const did: string[] = [];
     const from = page.url();
     let wrote = walk.writes.length;
@@ -366,6 +387,17 @@ async function walkInto(report: PageReport, page: Page, start: string, walk: Wal
       const position = control.closes ? control.backdrop : undefined;
       await target.hover({ timeout: 3_000, position }).catch(() => undefined);
       await page.evaluate(startWatching, 250);
+      if (control.beside && !(await target.count())) {
+        // A repaint between reading and pressing can discard the marker. Mark again only for an unambiguous
+        // match in the very same column, address and position. Never press a replacement with another action.
+        const same = (await read(page)).controls.filter((item) => item.beside === control.beside &&
+          item.role === control.role && item.name === control.name && item.href === control.href && item.newTab === control.newTab);
+        if (same.length !== 1 || same[0].disabled || same[0].chosen !== control.chosen) {
+          throw new Error('The detail control disappeared or changed before the press');
+        }
+        control = same[0];
+        target = page.locator(`[data-walk="${control.id}"]`);
+      }
       pressedAt = Date.now();
       if (control.role === 'combobox') {
         const other = await target.evaluate((select) => [...(select as HTMLSelectElement).options].find((option) => !option.selected && !option.disabled)?.value).catch(() => undefined);
@@ -376,7 +408,7 @@ async function walkInto(report: PageReport, page: Page, start: string, walk: Wal
         await target.focus();
         await target.click({ trial: true, timeout: 3_000 }); // Only looks: a trial presses nothing.
         await page.keyboard.press('Enter');
-      } else if (/^(checkbox|radio)$/.test(control.role) && (await target.evaluate((box) => Boolean(box.closest('label'))))) {
+      } else if (/^(checkbox|radio)$/.test(control.role) && (await target.locator('xpath=ancestor::label[1]').count()) > 0) {
         // The box itself is often drawn by its label, which is what a finger lands on.
         await target.locator('xpath=ancestor::label[1]').click({ timeout: 3_000 });
       } else {

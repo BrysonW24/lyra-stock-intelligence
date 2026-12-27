@@ -5,6 +5,8 @@ export type Seen = {
   id: number;
   name: string;
   role: string;
+  /** Identifies the open detail column, and prevents a repaint from redirecting a press to a different row. */
+  beside?: string;
   href?: string;
   newTab: boolean;
   disabled: boolean;
@@ -81,6 +83,7 @@ export function readControls(): Reading {
     const tag = element.tagName.toLowerCase();
     const role = element.getAttribute('role') ?? (tag === 'a' ? 'link' : tag === 'input' ? (element as HTMLInputElement).type : tag === 'select' ? 'combobox' : tag === 'summary' ? 'summary' : 'button');
     const name = nameOf(element);
+    const column = !dialog && element.closest('[data-beside] > :last-child');
     const row = element.closest('li,tr,[role=row],[role=listitem],article');
     const id = controls.length + 1;
     element.setAttribute('data-walk', String(id));
@@ -93,6 +96,7 @@ export function readControls(): Reading {
         ['aria-selected', 'aria-checked', 'aria-pressed'].some((state) => element.getAttribute(state) === 'true') && role !== 'switch' && role !== 'checkbox' ||
         Boolean(element.getAttribute('aria-current') && element.getAttribute('aria-current') !== 'false') ||
         (element instanceof HTMLInputElement && element.type === 'radio' && element.checked),
+      beside: column ? JSON.stringify([location.href, column.getAttribute('aria-label'), [...column.querySelectorAll(PRESSABLE)].indexOf(element)]) : undefined,
       shared: !dialog && !element.closest('main') && Boolean(element.closest('header,nav,footer,aside')),
       row: row ? `${row.parentElement?.className ?? ''}|${String(element.className)}` : '',
       closes: Boolean(dialog) && /^(close|back|go back|done|cancel|not now|dismiss|skip|got it|maybe later|no thanks|x)\b/i.test(name),

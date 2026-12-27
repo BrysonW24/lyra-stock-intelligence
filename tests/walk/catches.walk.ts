@@ -204,3 +204,36 @@ test('a made-up server closing a quiet connection is not a fault, and a page tha
     server.close();
   }
 });
+
+test('a made-up scrolling detail column can repaint without losing the press or hiding faults', async ({ page: tab, problems, browser, baseURL }, info) => {
+  const path = `${HOME}/beside`;
+  const body = page(
+    `<div style="height:180px"></div><div data-beside="true" style="display:grid;grid-template-columns:1fr 1fr;align-items:start">
+      <div style="height:1800px">A long list</div>
+      <aside aria-label="Opened" style="position:sticky;top:76px;max-height:240px;overflow-y:auto">
+        <button onclick="this.disabled=true">Back</button><div style="height:440px"></div>
+        <button role="radio" aria-checked="false" onpointerenter="redraw(this)" onclick="this.setAttribute('aria-checked','true');sessionStorage.holdings=this.dataset.drawn">Top holdings</button>
+        <div style="height:440px"></div>
+        <button onpointerenter="redraw(this)" onclick="sessionStorage.evidence=this.dataset.drawn">Evidence</button>
+        <button>Dead detail</button>
+        <div style="position:relative"><button>Covered detail</button><div style="position:absolute;inset:0"></div></div>
+      </aside>
+    </div>`,
+    `function redraw(old) {
+      const fresh = old.cloneNode(true);
+      fresh.removeAttribute('data-walk');
+      fresh.removeAttribute('onpointerenter');
+      fresh.dataset.drawn = 'again';
+      old.replaceWith(fresh);
+    }`,
+  );
+  await tab.context().route((url) => url.pathname === path, (route) => route.fulfill({ contentType: 'text/html', body }));
+  const walk: Walk = { as: 'made up', width: info.project.name, origin: baseURL!, routes: [], problems, writes: [], browser, freshPage: async () => tab };
+  await stopWrites(tab, walk.writes);
+  const report = await walkPage(tab, path, walk);
+  expect(await tab.evaluate(() => [sessionStorage.holdings, sessionStorage.evidence])).toEqual(['again', 'again']);
+  expect(report.faults.map((one) => [one.what, one.path.at(-1)])).toEqual([
+    ['does nothing', 'Dead detail'],
+    ['cannot be pressed', 'Covered detail'],
+  ]);
+});
