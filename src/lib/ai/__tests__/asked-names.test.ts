@@ -34,6 +34,13 @@ describe('the score of a name outside the top eight', () => {
     expect(text).toMatch(/- NVDA: score 57 .*Points: RSI 20 of 25, MACD 20 of 30, Price location 0 of 15, Trend 12 of 15, Volume 5 of 15/);
   });
 
+  it('says how far the price is above its low, as the screens do, and nothing when that was not read', () => {
+    const about = (distanceFromLow: number) => buildGrounding({ ...data, signals: [...higher, { ...nvda, distanceFromLow }] }, NOW, undefined, { asked: ['NVDA'] }).split('\n').find((line) => line.startsWith('- NVDA: score'))!;
+    expect(about(5.84)).toMatch(/Volume 5 of 15\. 5\.8% above its 60-bar low \(within ~10% of the low\)\. /);
+    expect(about(18.6)).toMatch(/\. 18\.6% above its 60-bar low \(wants within ~10%\)\. /);
+    expect(about(Number.NaN)).not.toContain('60-bar low');
+  });
+
   it('reaches Ask for a name the scan covers and the built-in list does not', () => {
     expect(UNIVERSE_TICKERS.some((t) => t.symbol === 'DELL')).toBe(false);
     expect(given('Why does DELL score 44?')).toMatch(/- DELL: score 44/);
