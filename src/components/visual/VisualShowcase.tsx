@@ -356,6 +356,8 @@ export function VisualShowcase() {
             <PinKeys label="Example marks on the lines" kinds={['buy']} />
             <SplitBar label="Example: EXA 50%, EXB 30%, EXC 20%" parts={[{ name: 'EXA', share: 50, tone: slot.get('EXA')! }, { name: 'EXB', share: 30, tone: slot.get('EXB')! }, { name: 'EXC', share: 20, tone: slot.get('EXC')! }]} />
             <SplitBar label="Example: passes 4 of 5 checks" parts={[...[1, 2, 3, 4].map((check) => ({ name: `Check ${check}`, share: 1, tone: 'positive' as const })), { name: 'Check 5', share: 1, tone: 'off' as const }]} />
+            <SplitBar label="Example: 6 strong, 18 forming, 137 neither" parts={[{ name: 'Strong', share: 6, tone: 'positive' }, { name: 'Forming', share: 18, tone: 'accent' }, { name: 'Neither', share: 137, tone: 'rest' }]} />
+            <ChartKeys label="Example parts of the bar" keys={[{ name: 'Strong', slot: 'positive' }, { name: 'Forming', slot: 'accent' }, { name: 'Neither', slot: 'rest' }]} />
             <SplitBar size="tall" label="Example, tall: EXA 70%, EXB 30%" parts={[{ name: 'EXA', share: 70, tone: slot.get('EXA')! }, { name: 'EXB', share: 30, tone: slot.get('EXB')! }]} />
             <div className="h-[160px]"><SplitBar size="upright" label="Example, upright: EXA 70%, EXB 30%" parts={[{ name: 'EXA', share: 70, tone: slot.get('EXA')! }, { name: 'EXB', share: 30, tone: slot.get('EXB')! }]} /></div>
             <MoveBars label="Example: what moved today" rows={[{ name: 'EXA', value: 1410.5, text: '+US$1,410.50', slot: slot.get('EXA')! }, { name: 'EXB', value: 705.25, text: '+US$705', slot: slot.get('EXB')! }, { name: 'EXC', value: -115, text: '-US$115', slot: slot.get('EXC')! }]} />
