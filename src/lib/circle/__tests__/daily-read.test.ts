@@ -302,6 +302,40 @@ describe('a name’s move carries its day', () => {
   });
 });
 
+describe('a company whose saved filing list is older than its move', () => {
+  // Kestrel Micro moved in Friday's session, which closed at 8am on Saturday in Sydney.
+  const from = (listsReadAt: Inputs['listsReadAt']): Inputs => ({ ...monday(), headlines: [], holdings: [], watched: [{ symbol: 'KSTL', target_price: null }], listsReadAt });
+  const line = (words: string) => words.split('\n').find((row) => row.startsWith('• Kestrel Micro'));
+  const SATURDAY = eightAm('2026-12-19') + 0.75 * HOUR;
+  const saturday = (input: Inputs) => visibleText(composeRead({ slot: 'morning', date: '2026-12-19' }, SATURDAY, input, APP)!.html);
+
+  it.each([
+    ['read after the close', '2026-12-18T21:20:00Z', '• Kestrel Micro +6.5% on Friday: no news found'],
+    ['read at the bell', '2026-12-18T21:00:00Z', '• Kestrel Micro +6.5% on Friday: no news found'],
+    // What it filed during that session would not be on the list, so nothing is said of it.
+    ['read the evening before', '2026-12-18T11:50:00Z', '• Kestrel Micro +6.5% on Friday'],
+    ['never read', null, '• Kestrel Micro +6.5% on Friday'],
+  ])('%s', (_, readAt, said) => {
+    expect(line(saturday(from(new Map([['KSTL', readAt]]))))).toBe(said);
+  });
+
+  it('says no news found all weekend from the list read on Saturday', () => {
+    expect(line(text(MON, from(new Map([['KSTL', '2026-12-18T22:20:00Z']]))))).toBe('• Kestrel Micro +6.5% on Friday: no news found');
+  });
+
+  it('still gives what the old list does hold, and a headline', () => {
+    const filing = { symbol: 'KSTL', name: 'Kestrel Micro', form: '8-K', filed: '2026-12-18', covers: 'Current report: material agreement', url: 'https://www.sec.gov/Archives/edgar/data/1/2/a.htm', readAt: '2026-12-18T11:50:00Z' };
+    const old = new Map([['KSTL', '2026-12-18T11:50:00Z']]);
+    expect(saturday({ ...from(old), reports: [filing] })).toContain('• Kestrel Micro +6.5% on Friday · signed a material agreement (SEC filing');
+    expect(text(MON, { ...from(old), headlines: monday().headlines })).toContain('• Kestrel Micro +6.5% on Friday · In the news: ');
+  });
+
+  it('leaves a company the lists do not cover, and every read made without them, as they were', () => {
+    expect(text(MON, from(new Map([['NVRB', null]])))).toContain('• Kestrel Micro +6.5% on Friday: no news found');
+    expect(text(MON, from(undefined))).toContain('• Kestrel Micro +6.5% on Friday: no news found');
+  });
+});
+
 describe('a company move with no world pulse above it', () => {
   const { smallCaps, largeCaps, companies } = monday();
 

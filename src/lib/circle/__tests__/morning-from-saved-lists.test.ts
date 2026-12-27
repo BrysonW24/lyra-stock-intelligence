@@ -82,7 +82,7 @@ function world() {
 async function message() {
   // Each is a server that has just started, with nothing in its memory.
   vi.resetModules();
-  const [{ sendCircleRead }, { shortReadsIo }, { CircleStore }, { readSecFilings }] = await Promise.all([import('../broadcast'), import('../short-reads'), import('../store'), import('@/lib/sec/filings-live')]);
+  const [{ sendCircleRead }, { shortReadsIo }, { CircleStore }, { filingListsReadAt, readSecFilings }] = await Promise.all([import('../broadcast'), import('../short-reads'), import('../store'), import('@/lib/sec/filings-live')]);
   const store = new CircleStore(fakeRedis().redis);
   await store.saveMember({ chatId: '1001', name: 'Sam', role: 'member', joinedAt: '2026-11-17T00:00:00.000Z', topics: [], holdings: MINE, reads: { morning: true, evening: true }, paused: false });
   const sent: Array<{ chatId: string; text: string; options?: SendTelegramOptions }> = [];
@@ -97,7 +97,7 @@ async function message() {
     circleOn: true,
     groupChatId: null,
     updatesUrl: `${APP}/updates`,
-    short: shortReadsIo({ client: fakeSupabase(tables()) as never, app: APP, filings: async (ms) => (await readSecFilings({ nowMs: ms, budgetMs: 8_000 })).rows }),
+    short: shortReadsIo({ client: fakeSupabase(tables()) as never, app: APP, filings: async (ms) => (await readSecFilings({ nowMs: ms, budgetMs: 8_000 })).rows, listsReadAt: filingListsReadAt }),
   });
   expect(result).toMatchObject({ status: 'sent', delivered: 1, short: 1 });
   return sent;
@@ -144,11 +144,16 @@ it('goes out from the last good lists when the 8:20am read failed, and asks SEC 
   const words = visibleText((await message())[0]!.text);
   expect(words).toContain('signed a material agreement (SEC filing');
   expect(words).not.toContain('reported results');
+  // Its list was read before Wall Street closed, so the message does not say that nothing was found. It says no more than the move.
+  expect(words).toMatch(new RegExp(`• ${RESULTS} \\+7\\.0% on Wednesday$`, 'm'));
+  expect(words).not.toContain('no news found');
   expect(askSec).not.toHaveBeenCalled();
 });
 
 it('goes out when nothing at all is saved, and still asks SEC for nothing', async () => {
   vi.stubEnv('ENABLE_SAVED_FILING_LISTS', 'true');
-  expect(await message()).toHaveLength(1);
+  const [sent, ...more] = await message();
+  expect(more).toEqual([]);
+  expect(visibleText(sent!.text)).not.toContain('no news found');
   expect(askSec).not.toHaveBeenCalled();
 });

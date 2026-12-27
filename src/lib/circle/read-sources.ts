@@ -21,6 +21,8 @@ export interface LiveSources {
   headlines: (ms: number) => Promise<Headline[]>;
   world: (ms: number) => Promise<WorldSnapshot>;
   filings: (ms: number) => Promise<LiveFiling[]>;
+  /** When SEC was last read for each company `filings` covers. Left out, or null, when `filings` asks SEC itself. */
+  listsReadAt?: (ms: number) => Promise<ReadonlyMap<string, string | null> | null>;
   /** Company moves, government contracts and theme ranks. A read without them leaves those sections out. */
   pulse?: (ms: number) => Promise<PulseInputs>;
 }
@@ -169,7 +171,7 @@ async function storedNews(client: SupabaseLike | null, ms: number) {
 /** The board, the news and the calendars: the same for every reader. */
 export async function marketInputs(io: LiveSources, ms: number): Promise<Omit<Inputs, 'previous' | 'scans'>> {
   const { client } = io;
-  const [live, world, headlines, stored, tagged, reports, events, calendar, ipos] = await Promise.all([
+  const [live, world, headlines, stored, tagged, reports, listsReadAt, events, calendar, ipos] = await Promise.all([
     io.pulse ? io.pulse(ms).catch((): PulseInputs => ({})) : ({} as PulseInputs),
     io.world(ms).catch(() => null),
     io.headlines(ms).catch(() => []),
@@ -179,6 +181,7 @@ export async function marketInputs(io: LiveSources, ms: number): Promise<Omit<In
       db.from('news_tag_snapshot').select('articles').limit(1),
     ),
     io.filings(ms).catch(() => []),
+    io.listsReadAt?.(ms) ?? null,
     optional<NonNullable<Inputs['events']>[number]>(client, (db) =>
       db
         .from('market_events')
@@ -211,6 +214,7 @@ export async function marketInputs(io: LiveSources, ms: number): Promise<Omit<In
   return {
     world,
     reports,
+    ...(listsReadAt ? { listsReadAt } : {}),
     events,
     calendar: calendar.list,
     calendarUnread: calendar.unread,

@@ -144,12 +144,26 @@ const sent = (c: Context, item: { keys: string[] }) => item.keys.some((key) => c
 /** A headline that names a company which moved. That it caused the move is not known, so it is not said. */
 const inTheNews = (story: string) => ` · In the news: ${story}`;
 
-/** What follows a company's move: the newest thing on file about it from the last 24 hours, or that there is none. */
-function onFile(c: Context, symbol: string): Line {
+/**
+ * Whether the company's saved filing list is too old to say that nothing was found: it was read before the closing bell of
+ * the session the move is from, or never. What the company filed about that day may be missing from it.
+ */
+function listTooOld(c: Context, symbol: string, session: string | null): boolean {
+  const readAt = c.input.listsReadAt?.get(symbol);
+  if (readAt === undefined) return false;
+  return readAt === null || session === null || !bellRung({ symbol, session }, Date.parse(readAt));
+}
+
+/**
+ * What follows a company's move: the newest thing on file about it from the last 24 hours, or that there is none. Nothing
+ * at all when its filings were not read in time, since "no news found" would then not be known.
+ */
+function onFile(c: Context, symbol: string, session: string | null): Line {
   const story = c.stories.filter((s) => s.symbols.includes(symbol) && inPast(s.at, c.ms, day)).sort((a, b) => b.at.localeCompare(a.at))[0];
   if (story) return line(inTheNews(story.html), ...story.keys);
   const filing = companyReports({ reports: c.input.reports, previous: new Set() }, c.ms).find((r) => r.symbols.includes(symbol) && inPast(r.at, c.ms, 2 * day));
-  return filing ? line(` · ${filing.short}`, filing.key) : line(': no news found');
+  if (filing) return line(` · ${filing.short}`, filing.key);
+  return line(listTooOld(c, symbol, session) ? '' : ': no news found');
 }
 
 /** What came in since the last read. `told` is what the other sections of this one already say. */
@@ -190,7 +204,7 @@ function newLines(c: Context, told: Line[]): Line[] {
       // An index is in the pulse already.
       continue;
     } else if (valid(e.subject)) {
-      const news = onFile(c, e.subject);
+      const news = onFile(c, e.subject, e.session_date);
       if (sent(c, news)) continue;
       add('move', (news.keys.length ? 48 : 30) + size / 2, `${c.ticker(e.subject, board?.label)} ${change}${run}${news.html}`, `event/${e.id}`, ...news.keys);
     }
@@ -218,7 +232,7 @@ function capLines(c: Context, moves: CapMove[] | null | undefined): Line[] {
     const key = `cap/${m.symbol}/${m.session}`;
     const news = m.news && inPast(m.news.at, c.ms, day) && !detectInjectionAttempt(m.news.text) ? m.news : null;
     const url = news?.url ? https(news.url) : null;
-    const own = news ? null : onFile(c, m.symbol);
+    const own = news ? null : onFile(c, m.symbol, m.session);
     const told = own ? own.keys : url ? [url.origin + url.pathname + url.search] : [];
     const text = news
       ? inTheNews(`${url ? link(url.href, shorten(news.text)) : esc(shorten(news.text))} (${esc(news.source.slice(0, 48))})`)
@@ -293,7 +307,7 @@ function yourLines(c: Context): Line[] {
       // Whole or cut to its lead, the line says its own day. The section's first line gives a day too, but
       // that line can be dropped for room while this one is kept, so nothing here leans on it.
       const when = on === null ? '' : moveDay(on, c.ms, c.date, scanned === null && Boolean(listed?.trading), null);
-      const news = onFile(c, symbol);
+      const news = onFile(c, symbol, on);
       const lead = `• ${c.ticker(symbol)} ${signed(change)}${when}`;
       items.push({ rank: 60 + Math.abs(change), symbol, line: { ...line(`${lead}${news.html}`, ...news.keys), symbol, lead } });
     }

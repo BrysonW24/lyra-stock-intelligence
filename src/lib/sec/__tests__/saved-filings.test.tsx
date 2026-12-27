@@ -176,6 +176,21 @@ describe('with the switch on', () => {
     expect(await live.keptFilingsOf(NAME, at + week)).toBeNull();
   });
 
+  it('tells a message when each list was read, and which were not', async () => {
+    db.rows = [SAVED, without(ONE, 'not-listed'), without(TWO, 'unclear')];
+    const readAt = (await live.filingListsReadAt(NOW))!;
+    expect(readAt.size).toBe(SCANNED_NAMES.length);
+    expect([NAME, ONE, TWO, THREE].map((symbol) => readAt.get(symbol))).toEqual([SAVED_AT, SAVED_AT, null, null]);
+    vi.resetModules();
+    db.down = true;
+    const down = await (await import('../filings-live')).filingListsReadAt(NOW);
+    expect([...down!.values()].every((at) => at === null)).toBe(true);
+    // Off, the app asks SEC itself and the messages are as they were.
+    vi.stubEnv('ENABLE_SAVED_FILING_LISTS', '');
+    expect(await live.filingListsReadAt(NOW)).toBeNull();
+    askedNobody();
+  });
+
   it('leaves out one row it cannot read and keeps the rest', async () => {
     db.rows = [SAVED, save(ONE, { recent: { form: ['8-K'] } }), save(TWO, { cik: null })];
     const board = await live.readSecFilings({ nowMs: NOW });

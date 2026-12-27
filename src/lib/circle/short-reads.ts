@@ -20,7 +20,7 @@ import type { SupabaseLike } from '@/lib/subscribe-store';
 import type { WorldSnapshot } from '@/lib/world/compute';
 import type { Headline } from '@/lib/world/news';
 import { composeRead, READ_CHARS, visibleLength, type ComposedRead } from './daily-read';
-import { companyInputs, marketInputs, scanInputs } from './read-sources';
+import { companyInputs, marketInputs, scanInputs, type LiveSources } from './read-sources';
 import { sydneyReadGone } from './send-edition';
 import type { ShortReadRecord } from './store';
 
@@ -76,14 +76,14 @@ export function fullReadPage(address: string | null | undefined): string | null 
 export const sydneyDay = (ms: number): string => new Date(ms).toLocaleDateString('en-CA', { timeZone: SYDNEY });
 
 /** The senders' handle on the short reads, or nothing while they are switched off. `preview` is an owners' rehearsal that asked to see them. */
-export function shortReadsIo(deps: { client: SupabaseLike | null; app: string; filings: (ms: number) => Promise<LiveFiling[]> }, preview = false): ShortReadsIo | undefined {
+export function shortReadsIo(deps: { client: SupabaseLike | null; app: string; filings: (ms: number) => Promise<LiveFiling[]>; listsReadAt?: LiveSources['listsReadAt'] }, preview = false): ShortReadsIo | undefined {
   if (!shortReadsOn() && !preview) return undefined;
   const { client, app } = deps;
   return {
     async prepare(kind, ms, have) {
       try {
         // The board and the headlines are the ones the sender has already read: one firing, one view of the market.
-        const sources = { client, headlines: async () => have.headlines, world: async () => have.snapshot, filings: deps.filings };
+        const sources = { client, headlines: async () => have.headlines, world: async () => have.snapshot, filings: deps.filings, listsReadAt: deps.listsReadAt };
         const [market, scan, company] = await Promise.all([marketInputs(sources, ms), client ? scanInputs(client, ms) : { scans: [], prior: [] }, companyInputs(client, ms)]);
         const window = { slot: kind, date: sydneyDay(ms) };
         return {

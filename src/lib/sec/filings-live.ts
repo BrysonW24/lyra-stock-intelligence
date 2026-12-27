@@ -196,6 +196,16 @@ export async function keptRecentFilings(nowMs: number = Date.now()): Promise<Kep
   };
 }
 
+/**
+ * When SEC was last read for each scanned company, for a message about to say that nothing was found: null for one with no
+ * list saved, or none that is clearly its own. Null altogether while the app asks SEC itself.
+ */
+export async function filingListsReadAt(nowMs: number = Date.now()): Promise<ReadonlyMap<string, string | null> | null> {
+  if (!savedFilingsOn()) return null;
+  const saved = await savedCompanies(nowMs).catch((): Record<string, CompanyFilings> => ({}));
+  return new Map(SCANNED_NAMES.map(([symbol]) => [symbol, saved[symbol]?.unclear ? null : (saved[symbol]?.readAt ?? null)]));
+}
+
 export interface FilingsReadOptions {
   budgetMs?: number;
   nowMs?: number;
