@@ -9,16 +9,21 @@ import { AFTER_TAX_STATES } from './after-tax-states';
 import { AI_LOGO_STATES } from './ai-logo-states';
 import { ALERT_CHART_STATES } from './alert-chart-states';
 import { FALL_STATES, phoneFit } from './fall-states';
+import { GOAL_SIZE_STATES } from './goal-size-states';
+import { HOLDING_STATES } from './holding-states';
 import { INDEX_OR_STOCKS_STATES } from './index-or-stocks-states';
 import { IN_THE_NEWS_STATES } from './in-the-news-states';
 import { LEARN_ACCOUNT_STATES } from './learn-account-states';
+import { LEARN_NUDGES_STATES } from './learn-nudges-states';
 import { LEGAL_STATES } from './legal-states';
 import { LESSON_ORDERS_STATES } from './lesson-orders-states';
 import { LESSONS_LIST_STATES } from './lessons-list-states';
 import { LINE_STATES } from './line-states';
 import { RETURN_STATES } from './return-states';
+import { TALK_STATES } from './talk-states';
 import { MODEL_LAB_STATES } from './model-lab-states';
 import { MOOD_STATES } from './mood-states';
+import { NEWS_STATES } from './news-states';
 import { RULES_STATES } from './rules-states';
 import { SPAN_STATES } from './span-states';
 import { STORY_STATES } from './story-states';
@@ -336,7 +341,11 @@ const CARD_STATES: (Screen & { user: SampleUser; before?: (page: Page) => Promis
   { name: 'goal-pictures-long-run', path: '/goal/pictures?card=6', user: reader('goal-behind-reader@example.test') },
   { name: 'goal-pictures-one-share', path: '/goal/pictures?limit=one-share', user: reader('goal-behind-reader@example.test') },
   { name: 'goal-pictures-fall', path: '/goal/pictures?limit=fall', user: reader('goal-behind-reader@example.test') },
+  // What a share would mean for that goal, and both limits on one page.
+  ...GOAL_SIZE_STATES,
   { name: 'telegram-failed-send', path: '/telegram', user: reader('missed-reader@example.test') },
+  // News that matters, on made-up stories: the feed, the reader's own names, and a story opened.
+  ...NEWS_STATES,
   // Did stronger flags pay, from made-up flags: the chart, a bar pressed, how sure it is, and a band too small to draw.
   ...VERDICT_STATES,
   { name: 'stronger-flags', path: '/track-record', user: reader('missed-reader@example.test'), before: (page) => serveFlags(page, DRAWN) },
@@ -410,8 +419,12 @@ const CARD_STATES: (Screen & { user: SampleUser; before?: (page: Page) => Promis
   ...LEGAL_STATES,
   // One company's news page: a rise and its fall, one day picked, and a company never read.
   ...IN_THE_NEWS_STATES,
+  // How much a company is talked about: the stock page's card, All coverage, and the cards on Home and Portfolio.
+  ...TALK_STATES,
   // The marks on your line and the list under it.
   ...LINE_STATES,
+  // One holding opened: the price paid, none saved, and a level in the reader's plan.
+  ...HOLDING_STATES,
   // The one return on Portfolio, held and sold shares together.
   ...RETURN_STATES, ...AFTER_TAX_STATES,
   // Index fund or stocks, every state, from a visitor's own made-up book.
@@ -425,6 +438,8 @@ const CARD_STATES: (Screen & { user: SampleUser; before?: (page: Page) => Promis
   ...TOP_BAR_STATES,
   // Learn, Account, Support and Live trading as each page opens.
   ...LEARN_ACCOUNT_STATES,
+  // The day's lesson, the two rows on a stock, and the three steps in Ask.
+  ...LEARN_NUDGES_STATES,
   ...LESSON_ORDERS_STATES,
   // Every lesson as a tile led by its picture.
   ...LESSONS_LIST_STATES,

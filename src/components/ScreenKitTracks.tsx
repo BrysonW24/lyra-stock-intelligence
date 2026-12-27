@@ -1,7 +1,8 @@
 /**
  * The kit's 8px tracks. Two as mockups/practice-track-record-did-it-pay-v3.html draws them (the founder's yes, 25 Dec
- * 2026): a finished trade between its stop and its target, and how far along something is. One as desk-twin-b-v3.html
- * draws it: a scale of named steps with what was said and what is done marked on it. The caller formats every
+ * 2026): a finished trade between its stop and its target, and how far along something is. One is a price against the
+ * reader's own level (portfolio-holding-v3.html). One as desk-twin-b-v3.html draws it: a scale of named steps with
+ * what was said and what is done marked on it. The caller formats every
  * figure and says every day: these pieces place and colour. Each track is one image to a screen reader (`label`);
  * the words over and under it are plain text.
  */
@@ -116,6 +117,42 @@ export function TradeBar({ paid, stop, target, mark, notes = [], label }: {
           {notes.map((note) => <span key={note} data-trade-key className="inline-flex min-h-[24px] items-center">{note}</span>)}
         </p>
       ) : null}
+    </div>
+  );
+}
+
+/**
+ * How far a price is from the reader's own level, as portfolio-holding-v3.html draws a plan that is set: a fill in the
+ * first series colour between the two, a 2px ink line at the level, and both prices named under their own ends, each
+ * in the caller's words ("US$110 level", "US$182.40 now"). `head` is the distance over it ("Now, above your level by",
+ * "US$72.40"). Above a level is not good and below it is not bad, so the fill is never green or red: the words say
+ * which side. The two the same draw the line alone, in the middle. `label` is what a screen reader hears of the track.
+ * It draws nothing without both prices.
+ */
+export function LevelGap({ level, now, head, label }: {
+  level: PlanPrice;
+  now: PlanPrice;
+  head: { name: string; figure: string };
+  label: string;
+}) {
+  if (!usable(level.price) || !usable(now.price)) return null;
+  const least = Math.min(level.price, now.price);
+  const span = Math.abs(now.price - level.price);
+  const at = (price: number) => (span > 0 ? PAST + ((price - least) / span) * (1 - 2 * PAST) : 0.5);
+  const ends = now.price < level.price ? [now, level] : [level, now];
+  return (
+    <div data-level-gap>
+      <p className="flex flex-wrap items-baseline justify-between gap-x-[8px] text-sub text-ink-2">
+        {head.name} <b className="whitespace-nowrap font-semibold tabular-nums text-ink">{head.figure}</b>
+      </p>
+      <div role="img" aria-label={label} className={`mt-[10px] ${TRACK}`}>
+        {span > 0 ? <span data-level-fill className="absolute inset-y-0 min-w-[2px] rounded-full bg-series-1" style={{ left: percent(PAST), width: percent(1 - 2 * PAST) }} /> : null}
+        <span data-level-mark className="absolute bottom-[-5px] top-[-5px] ml-[-1px] w-[2px] bg-ink" style={{ left: percent(at(level.price)) }} />
+      </div>
+      <p className="mt-[10px] flex flex-wrap justify-between gap-x-[8px] text-sub tabular-nums text-ink-2">
+        <span className="whitespace-nowrap">{ends[0]!.text}</span>
+        <span className="ml-auto whitespace-nowrap">{ends[1]!.text}</span>
+      </p>
     </div>
   );
 }

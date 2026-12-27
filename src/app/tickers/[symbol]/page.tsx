@@ -1,13 +1,18 @@
+import { BookOpen } from 'lucide-react';
 import { ScanCoverageLine } from '@/components/ScanCoverageLine';
+import { PlainRow } from '@/components/ScreenKit';
 import { Suspense } from 'react';
 import { redirect } from 'next/navigation';
 import { AppShell } from '@/components/AppShell';
 import { TickerDetail } from '@/components/TickerDetail';
 import { TickerNotScanned } from '@/components/TickerNotScanned';
 import { AskStock, AskStockLoading } from '@/components/tickers/AskStock';
+import { ForYourGoal, ForYourGoalLoading, GoalNotRead, SetAGoalRow } from '@/components/goal/ForYourGoal';
 import { AheadOrBehind, AheadOrBehindLoading } from '@/components/tickers/AheadOrBehind';
 import { HowItIsDoing, HowItIsDoingLoading } from '@/components/tickers/HowItIsDoing';
 import { NewsAgainstUsual } from '@/components/tickers/NewsAgainstUsual';
+import { newsCountsOn } from '@/components/tickers/news-page-href';
+import { StockTalk } from '@/components/tickers/StockTalk';
 import { isCounted } from '@/lib/news/against-usual';
 import { YourBookOnName } from '@/components/YourBookOnName';
 import { WhatIsNew } from '@/components/tickers/WhatIsNew';
@@ -21,6 +26,7 @@ import { SourcedSourceLine } from '@/components/tickers/SourcedSourceLine';
 import { SourcedWatchTags } from '@/components/tickers/SourcedWatchTags';
 import { WatchTags } from '@/components/tickers/WhyOneToWatch';
 import { scanReasons } from '@/components/tickers/scan-reasons';
+import { readingNudge } from '@/lib/learn-nudges';
 import { NameFallCard } from '@/components/portfolio/FallCards';
 import { YourPositionCard } from '@/components/tickers/YourPositionCard';
 import { pricePaid } from '@/components/tickers/price-paid';
@@ -33,6 +39,8 @@ import type { DailyPriceSeries } from '@/lib/live-signals';
 import { getIntelligenceLive } from '@/lib/intelligence-live';
 import { readCompanyNews, withCompanyNews } from '@/lib/news/company-news';
 import { tradingCurrency } from '@/lib/fx';
+import { readSavedGoal } from '@/lib/goal-saved';
+import { readGoalSize } from '@/lib/goal-size-read';
 import { getAccountLimits } from '@/lib/next-reader';
 import { isRetired } from '@/lib/retired-symbols';
 import { EODHD_ASX_SOURCE } from '@/lib/market/eodhd-asx';
@@ -53,6 +61,10 @@ export async function generateMetadata({ params }: TickerPageProps) {
   return { title: decodeURIComponent(symbol).toUpperCase() };
 }
 
+async function GoalOnStock(asked: Parameters<typeof readGoalSize>[0]) {
+  return <ForYourGoal size={await readGoalSize(asked)} />;
+}
+
 export default async function TickerPage({ params, searchParams }: TickerPageProps) {
   const { symbol } = await params;
   const { view } = await searchParams;
@@ -60,10 +72,12 @@ export default async function TickerPage({ params, searchParams }: TickerPagePro
   if (view === 'setup') redirect(`/tickers/${encodeURIComponent(decodeURIComponent(symbol))}/more?view=setup`);
   // The engine's own year of daily closes for this name, from the same read that scores it: the price card's last month.
   const history: { series?: DailyPriceSeries } = {};
-  const [data, intel, companyNews] = await Promise.all([
+  const [data, intel, companyNews, savedGoal] = await Promise.all([
     getDashboardData({ symbol: symbol.toUpperCase(), receive: (series) => { history.series = series; } }),
     getIntelligenceLive().catch(() => null),
     readCompanyNews(symbol.toUpperCase()),
+    // Beside the page's own reads, so whether there is a goal is known before the page is drawn and nothing moves.
+    readSavedGoal(),
   ]);
   const signal = data.signals.find((candidate) => candidate.symbol.toLowerCase() === symbol.toLowerCase());
 
@@ -106,6 +120,7 @@ export default async function TickerPage({ params, searchParams }: TickerPagePro
 
   const watch = data.watchlist.find((row) => row.symbol.toUpperCase() === signal.symbol.toUpperCase());
   const scan = scanReasons(signal, data.mode === 'solo');
+  const reading = readingNudge(scan);
   const held = data.portfolio.filter((h) => h.symbol.toUpperCase() === signal.symbol.toUpperCase());
   // An account's holdings arrive priced, so the card can draw their figures. A browser with no database, and
   // a visitor's, keeps its lots on the device, unpriced and with their splits unread: it has the plain sentence for now.
@@ -123,9 +138,12 @@ export default async function TickerPage({ params, searchParams }: TickerPagePro
       })
     : undefined;
 
+  // "In the news" with its count, read before the page is drawn for the same reason. While it is switched off, or where a
+  // name is not counted, this is nothing and the page has the two cards it had: News this week and the headlines.
+  const newsTalk = newsCountsOn() && data.mode === 'supabase' && signal.sample !== true && tradingCurrency(signal.symbol) === 'USD' ? await StockTalk({ symbol: signal.symbol }) : null;
   // News this week is read before the page is drawn (one small read, kept for the request), so what is below it
   // never moves: a name with nothing counted has no card and no waiting shape. A sample row is not a real name's read.
-  const newsUsual = data.mode === 'supabase' && signal.sample !== true && isCounted(signal.symbol) ? await NewsAgainstUsual({ symbol: signal.symbol }) : undefined;
+  const newsUsual = !newsTalk && data.mode === 'supabase' && signal.sample !== true && isCounted(signal.symbol) ? await NewsAgainstUsual({ symbol: signal.symbol }) : undefined;
 
   return (
     <AppShell data={data}>
@@ -138,6 +156,18 @@ export default async function TickerPage({ params, searchParams }: TickerPagePro
           tradeCheck={data.mode === 'supabase' && data.lookAround !== true && data.portfolio.length > 0}
           series={history.series}
           risks={risks}
+          // A goal belongs to an account, and a made-up row means nothing for one.
+          goal={
+            !account || signal.sample === true || data.unavailable ? undefined : savedGoal.state === 'saved' ? (
+              <Suspense fallback={<ForYourGoalLoading />}>
+                <GoalOnStock symbol={signal.symbol} status={String(signal.status)} goal={savedGoal.goal} data={data} prices={history.series ?? null} />
+              </Suspense>
+            ) : savedGoal.state === 'none' ? (
+              <SetAGoalRow />
+            ) : savedGoal.state === 'unread' ? (
+              <GoalNotRead />
+            ) : undefined
+          }
           chartLevel={data.mode === 'supabase' && watch && !watch.levelUnchecked ? watch.targetBuyZone ?? undefined : undefined}
           paid={data.mode === 'supabase' ? pricePaid(held, signal.symbol, history.series?.currency) : null}
           // With a position the card says what is held, and the sentence under it is left to the watch rule.
@@ -198,6 +228,7 @@ export default async function TickerPage({ params, searchParams }: TickerPagePro
           }
           // Counted from the settled feeds' stored days, and read before the page is drawn: see `newsUsual` above.
           newsUsual={newsUsual}
+          newsTalk={newsTalk ?? undefined}
           // Read from the stored filings and awards once the page is open, so the page never waits on it. A sample
           // row is not a real name's read, and a copy with no database has nothing stored.
           whatIsNew={
@@ -208,6 +239,7 @@ export default async function TickerPage({ params, searchParams }: TickerPagePro
             ) : undefined
           }
           // The same read, once a page: the scan's own reasons show at once, and a contract or a purchase joins them.
+          lesson={reading ? <PlainRow icon={BookOpen} group="learn" chevron {...reading} /> : undefined}
           watchTags={
             data.mode === 'supabase' && scan.length > 0 ? (
               <Suspense fallback={<WatchTags scan={scan} />}>

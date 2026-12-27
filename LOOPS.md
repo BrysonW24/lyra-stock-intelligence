@@ -911,16 +911,18 @@ next proposals
 What closes it: the human approval IS the loop's hinge - the bot never trades unapproved, and
 the flag feed is per-user. (Active development lane - see CHANGELOG for current state.)
 
-A limit buy waits first, and nothing watches it:
+A limit buy, or a sale of shares held (a limit, a stop or a stop-limit), waits first, and nothing watches it:
 
 ```text
-reader places a limit buy -> one `open` row in paper_orders, its most cost set aside
+reader places one -> one `open` row in paper_orders. A buy's most cost is set aside; a sale keeps nothing back
   |
   v
 reader opens the practice account -> settle: finished days' open, high and low, splits
   |
-  +--> price reached: one pretend buy under the order's id, dated the day it was reached -> `filled`
-  +--> 90 days over: `ended`, the cash is free again
+  +--> a buy's price reached: one pretend buy under the order's id, dated the day it was reached -> `filled`
+  +--> a sale's price reached: the shares held when it was placed are closed that day, with the order's id as the reason -> `filled`
+  +--> its shares were sold by hand: `cancelled`
+  +--> 90 days over: `ended`, a buy's cash is free again, and a stop stays in the list while its shares are held
   +--> a day or the splits could not be read: it waits as it was, and the page says "not checked"
 ```
 
@@ -928,7 +930,7 @@ The account's line is not kept anywhere. Each time the page opens, and after a t
 works it out again from the reader's own `paper_trades` and the shares' daily closes.
 
 What closes it: the reader opening the account. No job runs, so a fill is found on the next visit
-and is the same whenever it is found. Code: `src/lib/trading/practice-orders.ts`.
+and is the same whenever it is found. Code: `src/lib/trading/practice-orders.ts`, and `practice-sales.ts` for a sale.
 
 ## 10. The data-economics loop - the database watches its own weight
 
@@ -1264,7 +1266,7 @@ means no code reads it back. A pull request opened before this check is covered 
 | `fundamental_snapshots` | 7 |  |
 | `hype_scores` | 7 | One row a scanned company: stories naming it in the 7 days read, 0 when it was read and none did. A stock page dates its "no story" line by it. |
 | `ipos` | 7 |  |
-| `company_story_days` | 7, 5b | how many stories named each US company on each day, and from how many outlets, counted after each news read while the variable ENABLE_COMPANY_STORY_DAYS is 'true', and kept when the stories go at 10 days; open half: a stock's news page reads it back once that page is built and switched on (migration 162, hand-applied) |
+| `company_story_days` | 7, 5b | how many stories named each US company on each day, and from how many outlets, counted after each news read while the variable ENABLE_COMPANY_STORY_DAYS is 'true', and kept when the stories go at 10 days; read back (`src/lib/news/read-usual-days.ts`) by a stock's news page, which works out its usual day, an unusual one, earlier rises and its group's week from it, and by the stock page's In the news card, All coverage (/tickers/NVDA/coverage), Home's Talked about more than usual and Portfolio's Your holdings in the news, each against that company's own usual. A usual shows once 12 weeks are saved, and a page says how many days there are until then. Both halves are switched off (migration 162, hand-applied; the screens are behind NEWS_COUNTS_ENABLED) |
 | `news_items` | 7 |  |
 | `ticker_news_map` | 7 | Every scanned company a stored story names (`company_names.py`). The Telegram reads take only stories naming the 15 in `contracts/message-news-names.json`. |
 | `news_tag_snapshot` | 7 | Singleton latest 120 articles and ticker tags, published atomically by the opt-in intelligence worker. |
@@ -1274,7 +1276,7 @@ means no code reads it back. A pull request opened before this check is covered 
 | `interaction_events` | 8, 5 | read by the twin reflection; recently opened and searched tickers via `recentTickers` (no screen or answer calls it yet), pruned to 100 and 90 days by migration 111 |
 | `paper_accounts` | 9 |  |
 | `paper_equity_snapshots` | 9 |  |
-| `paper_orders` | 9 | a limit buy waits here and is read each time the practice account opens; a market line is a record beside its trade |
+| `paper_orders` | 9 | a limit buy or a sale waits here and is read each time the practice account opens; a market line is a record beside its trade |
 | `paper_positions` | 9 |  |
 | `paper_trades` | 9 |  |
 | `emerging_winner_outcomes` | 13 |  |
@@ -1329,6 +1331,7 @@ means no code reads it back. A pull request opened before this check is covered 
 | `account_goals` | none | reader state: a reader's goal as a plan (a figure or a yearly rate, the date if there is one, the starting amount and day, the monthly addition), written and read back by /api/account/goal; a dollar figure is also written to operator_profiles.goal_target_amount, which Home and the goal_standing line still read; no job reads this table and nothing is sent from it (migration 132, hand-applied; one row an account, and it goes with the account) |
 | `account_deposits` | none | reader state: one row a month Lyra asked a reader about their own monthly amount, with the amount and day agreed and their answer, written and read back by /api/account/goal/deposits, where they can also delete it all; no job reads this table and nothing is sent from it (migration 133, hand-applied; at most twelve rows a person a year, and every row goes with the account) |
 | `account_fall_limits` | none | reader state: how far a reader said their holdings could fall before it was more than they would sit through, one whole percent an account, written, read back and deleted by /api/account/fall-limit; Portfolio and the stock page draw it; no job reads this table and nothing is sent from it (migration 143, hand-applied; one row an account, and it goes with the account) |
+| `holding_check_ins` | none | reader state: how confident a reader said they were in a holding on a day, 1 to 5, and why in a line, written and read back by /api/account/check-ins; Portfolio draws each beside what the price did over the next 20 trading days, and Home reads the days so it asks once a day at most; no job reads this table, nothing is sent from it and no AI model is given the reason (migration 161, hand-applied; one row a holding a day they answer, kept until the account is deleted) |
 | `paper_trade_ideas` | none | reader state: why a pretend buy was made (where the idea came from, the reader's own reason, stop and target), saved with the trade by `save_paper_fill`; the server fills the price, score and index at the buy, and the nightly outcome job fills the 5, 20 and 60 day price moves of the share and the index, and the day a stop or target was reached, up to the sale; the reader's own Track Record card shows them; nothing is sent from it (migration 134, hand-applied; one row a pretend buy, and it goes with the trade or the account) |
 | `indicator_days` | 14 | one row per chart per new bar (200 charts, 44 funds); the job keeps 35 days (migration 120, hand-applied) |
 | `indicator_summaries` | 14 | the day's compiled summary and its checked read; the job keeps 400 days (migration 120, hand-applied) |

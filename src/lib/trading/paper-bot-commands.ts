@@ -19,6 +19,7 @@ import { aiFailureMessage, normaliseAiFailureReason } from '@/lib/ai/failures';
 import { beforeCurrencyCostWords } from './currency-cost-words';
 import { realisedWords, whyNoTotal } from './no-total-words';
 import { proposeBotRun, executeBotRun, runClose, type PaperFill } from './paper-bot';
+import { settlePracticeOrders } from './practice-orders';
 import { getPaperAccountSummaryAuthAware as getPaperAccountSummary } from './paper-account-repo';
 import { listFlags } from './notifications-store';
 import { activeChannels } from './notify-delivery';
@@ -228,7 +229,7 @@ export async function runPaperBotCommand(rawLine: string, creds: AiCreds, identi
     case 'close': {
       const symbol = (args[0] ?? '').toUpperCase();
       if (!symbol) return { ok: false, kind: 'usage', lines: ['Usage: close <SYMBOL>   e.g. close NVDA'] };
-      const run = await runClose(symbol, flagOwner);
+      const run = await runClose(symbol, flagOwner, settlePracticeOrders);
       if (run.status === 'no_position') return { ok: false, kind: 'no_position', lines: [`No open ${symbol} position to close.`] };
       if (run.status === 'blocked_by_risk') return { ok: false, kind: 'blocked', lines: [`Close blocked by the risk gate for ${symbol}.`] };
       if (run.status !== 'closed' || !run.fill) return { ok: false, kind: 'error', lines: (run.error ?? `Could not close ${symbol}.`).split('\n') };

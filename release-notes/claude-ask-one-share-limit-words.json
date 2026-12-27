@@ -1,0 +1,7 @@
+{
+  "title": "Ask counts your one-share limit as Portfolio does",
+  "highlights": [
+    "Ask now treats the most you want in one share as a share of what you hold, as Portfolio does. It used to count it as a share of your cash."
+  ],
+  "bump": "patch"
+}

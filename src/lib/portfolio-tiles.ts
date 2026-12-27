@@ -17,7 +17,7 @@ import type { PortfolioHolding } from '@/types/scanner';
  * Under this many closes there is no line. A line on its own is stretched to the tile's height, so two closes a hair
  * apart would draw as a climb. A week has five closes at most, and three over Christmas.
  */
-const LEAST: Record<LineSpan, number> = { '1W': 3, '1M': 5, '1Y': 5, Bought: 5 };
+export const LEAST: Record<LineSpan, number> = { '1W': 3, '1M': 5, '1Y': 5, Bought: 5 };
 
 const OVER: Record<LineSpan, string> = { '1W': 'Over 1 week', '1M': 'Over 1 month', '1Y': 'Over 1 year', Bought: 'Since you bought' };
 const START: Partial<Record<LineSpan, string>> = { '1W': 'The dashed line is the price a week ago.', '1M': 'The dashed line is the price a month ago.', Bought: 'The dashed line is the price you paid.' };

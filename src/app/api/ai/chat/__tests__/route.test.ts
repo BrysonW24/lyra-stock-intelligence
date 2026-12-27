@@ -71,6 +71,7 @@ import { madeUpCard } from '@/lib/ai/__tests__/fixtures/context-card';
 import { FIGURES_ONLY_CLOSE, FIGURES_ONLY_LEADS } from '@/lib/ai/figures-answer';
 import { JUNE_2026 } from '@/lib/economy/__tests__/fixtures';
 import { readEconomy } from '@/lib/economy/read';
+import { lastFinishedSession } from '@/lib/price-as-of';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { CompanyHealth } from '@/components/tickers/CompanyHealth';
 import { companyHealth, healthWords } from '@/lib/sec/health';
@@ -95,6 +96,9 @@ interface Reply {
   action?: { type: string; symbol: string };
   doStep?: { type: string; symbol: string; label: string };
   goStep?: { label: string; href: string };
+  lessonStep?: { label: string; href: string };
+  tryStep?: { symbol: string; label: string };
+  suggestions?: string[];
   research?: Array<{ symbol: string; lines: Array<{ title: string; detail: string; url?: string }> }>;
   made?: { read: string[]; chose: string; filled: string; notChecked: string[] };
   pulse?: string;
@@ -276,6 +280,46 @@ describe('POST /api/ai/chat with the free pool', () => {
     const none = await ask('How often does the scan run?', { agentActions: true });
     expect(none.doStep).toBeUndefined();
     expect(none.goStep).toBeUndefined();
+  });
+
+  describe('the lesson, the pretend trade and the question under an answer about one name', () => {
+    const row = (symbol: string, over: Partial<SignalRow> = {}) => ({ ...demoDashboardData.signals[0]!, symbol, companyName: `${symbol} Co`, sample: false, score: 78, rsi: 44, close: 100, priceDay: lastFinishedSession(symbol, new Date()), ...over }) as SignalRow;
+    const says = (text: string) => mocks.answerWith.mockResolvedValue({ ok: true, text, provider: 'groq', model: 'test', via: 'free_pool' });
+    const lesson = { label: 'Lesson: RSI in plain words', href: '/education/lesson/lyra-itself/rsi-in-plain-words' };
+
+    beforeEach(() => {
+      mocks.data = { ...demoDashboardData, mode: 'solo', signals: [row('ABCD'), row('WXYZ')], watchlist: [], portfolio: [] } as DashboardData;
+      says('ABCD has an RSI of 44.');
+    });
+
+    it('names the lesson on the reading, and a name the reader watches to set it beside', async () => {
+      const reply = await ask('Tell me about ABCD.', { soloContext: { holdings: [], watchlist: [{ symbol: 'WXYZ' }] } });
+      expect(reply.lessonStep).toEqual(lesson);
+      expect(reply.tryStep).toEqual({ symbol: 'ABCD', label: 'Try ABCD with pretend money' });
+      expect(reply.suggestions?.[0]).toBe('Compare ABCD and WXYZ');
+      expect(reply.suggestions!.length).toBeLessThanOrEqual(3);
+    });
+
+    it('makes up no name to compare when the reader has no other', async () => {
+      const reply = await ask('Tell me about ABCD.');
+      expect(reply.lessonStep).toEqual(lesson);
+      expect(reply.suggestions?.join() ?? '').not.toContain('Compare ABCD');
+    });
+
+    it('offers no trade at an old price, and nothing of the three with no lesson, two names or a card to confirm', async () => {
+      mocks.data = { ...(mocks.data as DashboardData), signals: [row('ABCD', { priceDay: '2026-01-06' })] } as DashboardData;
+      const old = await ask('Tell me about ABCD.');
+      expect(old.lessonStep).toEqual(lesson);
+      expect(old.tryStep).toBeUndefined();
+
+      mocks.data = { ...(mocks.data as DashboardData), signals: [row('ABCD'), row('WXYZ')] } as DashboardData;
+      says('ABCD scores 78 on the scan.');
+      expect(await ask('Tell me about ABCD.')).not.toHaveProperty('lessonStep');
+      says('ABCD and WXYZ both have an RSI of 44.');
+      expect(await ask('Compare ABCD and WXYZ')).not.toHaveProperty('lessonStep');
+      says('ABCD has an RSI of 44.\nACTION: add_watchlist || ABCD');
+      expect(await ask('Add ABCD to my watchlist', { agentActions: true })).not.toHaveProperty('lessonStep');
+    });
   });
 
   it('gives a figures-only answer the same Do and Go steps when no model can answer', async () => {
@@ -990,6 +1034,18 @@ describe('Ask on Solo is given what the company page shows', () => {
     expect(reply.sources).toContainEqual(expect.objectContaining({ kind: 'accounts', said: 'SEC annual accounts, year to Jan 2026' }));
     expect(reply.goStep).toEqual({ label: 'Open NVDA', href: '/tickers/NVDA' });
     expect(shown()).not.toContain('Pulse:');
+  });
+
+  it('leads to the company when the answer draws its checks, and to the lesson when the same words draw none', async () => {
+    mocks.data = { ...solo(), signals: [{ ...nvda, rsi: 44 } as SignalRow] };
+    mocks.answerWith.mockResolvedValue({ ok: true, text: 'NVDA has an RSI of 44.', provider: 'groq', model: 'openai/gpt-oss-120b', usage: null, costUsd: 0, via: 'free_pool' });
+    const checks = await ask(QUESTION);
+    expect(checks.accounts).toBeDefined();
+    expect(checks.goStep).toEqual({ label: 'Open NVDA', href: '/tickers/NVDA' });
+    expect(checks).not.toHaveProperty('lessonStep');
+    const plain = await ask('Tell me about NVDA.');
+    expect(plain.accounts).toBeUndefined();
+    expect(plain.lessonStep).toEqual({ label: 'Lesson: RSI in plain words', href: '/education/lesson/lyra-itself/rsi-in-plain-words' });
   });
 
   it('still answers when SEC does not: the reader loses the accounts, not the answer, and is told they are missing', async () => {

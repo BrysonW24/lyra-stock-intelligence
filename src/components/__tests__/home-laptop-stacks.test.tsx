@@ -64,6 +64,17 @@ describe('Home on a laptop', () => {
     expect(off.pairs[0]).toEqual(['book', 'needs-you']);
   });
 
+  it('with Talked about more than usual after Ones to watch, the two head the two stacks side by side, and nothing else moves', () => {
+    const ORDER = ['book', 'needs-you', 'setups', 'talked-about', 'markets-tape', 'market-map', 'watching', 'telegram', 'movers', 'news-tape', 'coming-up', 'alerts', 'au-tape'];
+    const { lead, top, left, right, bottom } = homeStacks(ORDER);
+    expect({ lead, top, bottom }).toEqual({ lead: ['book', 'needs-you'], top: ['markets-tape', 'market-map'], bottom: ['news-tape', 'au-tape'] });
+    expect(left).toEqual(['setups', 'telegram', 'coming-up', 'alerts']);
+    expect(right).toEqual(['talked-about', 'watching', 'movers']);
+    expect(stacksThenRest(ORDER, ORDER)!.pairs).toEqual([]);
+    // With Next for you off, the two in the first row are Your portfolio and Ones to watch.
+    expect(homeStacks(ORDER.filter((id) => id !== 'needs-you'))).toMatchObject({ lead: ['book', 'setups'], top: ['markets-tape', 'market-map'] });
+  });
+
   it('before the app starts, Ones to watch is held from the first row, so it never takes half of Your portfolio\'s', () => {
     expect(heldFromFirstRow(['book', 'needs-you', 'setups', 'markets-tape', 'watching'])).toBe('setups');
     // A tape third runs across on its own, and with Next for you off the two that are left share the row.

@@ -28,6 +28,7 @@ export const KEPT_GROUPS: readonly KeptGroup[] = [
   { label: 'Your goal as a plan', tables: ['account_goals'], page: { href: '/goal', label: 'Your goal' } },
   { label: 'What you said about your monthly amount', tables: ['account_deposits'] },
   { label: 'How far a fall you would sit through', tables: ['account_fall_limits'] },
+  { label: 'How confident you were in a holding, and why', tables: ['holding_check_ins'], page: { href: '/portfolio', label: 'Portfolio' } },
   {
     label: 'Practice trades',
     tables: ['paper_accounts', 'paper_equity_snapshots', 'paper_positions', 'paper_trades', 'paper_trade_ideas'],

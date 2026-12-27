@@ -1,0 +1,10 @@
+{
+  "title": "Company filings lead with the company and its price",
+  "highlights": [
+    "One bar shows how the last 30 days split between results, quarterly reports, annual reports and the rest.",
+    "Each row starts with the company, its price and the day's move, then says what was filed.",
+    "On a laptop a filing opens beside the list, with what the price has done since that day.",
+    "A filing with a summary shows that price too, and each line opens the passage it came from."
+  ],
+  "bump": "minor"
+}

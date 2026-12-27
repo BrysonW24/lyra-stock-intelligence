@@ -11,6 +11,7 @@ import { DAYS_BACK, type StoryTag } from './story-days';
 
 /** A second share class of a company is counted under the first: SAME_COMPANY in workers/intelligence_worker/company_names.py. */
 const COUNTED_UNDER: Record<string, string> = { GOOG: 'GOOGL' };
+export const countedAs = (symbol: string) => COUNTED_UNDER[symbol] ?? symbol;
 /** Story times asked about at once, so no one address grows too long. */
 const TIMES_ASKED = 60;
 const DAY_MS = 86_400_000;
@@ -27,7 +28,7 @@ export const readStoryTags = cache(async (symbol: string): Promise<StoryRead | n
   try {
     const db = await createSupabaseServerClient();
     if (!db) return null;
-    const count = await db.from('hype_scores').select('computed_at').eq('ticker', COUNTED_UNDER[symbol] ?? symbol).limit(1);
+    const count = await db.from('hype_scores').select('computed_at').eq('ticker', countedAs(symbol)).limit(1);
     if (count.error) return { status: 'unavailable' };
     const readAt = count.data?.[0]?.computed_at as string | undefined;
     if (!readAt) return { status: 'never' };

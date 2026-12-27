@@ -563,7 +563,8 @@
         "src/lib/portfolio-figures.ts",
         "src/lib/portfolio-tiles.ts",
         "src/lib/portfolio-dividends.ts",
-        "src/lib/fair-value/"
+        "src/lib/fair-value/",
+        "src/lib/holding-line.ts"
       ],
       "chains": [
         "data-integrity"
@@ -820,6 +821,8 @@
         "src/lib/goal-colour-read.ts",
         "src/lib/goal-chart.ts",
         "src/lib/goal-now.ts",
+        "src/lib/goal-size.ts",
+        "src/lib/goal-size-read.ts",
         "src/lib/goal-saved.ts",
         "src/lib/goal-setup.ts",
         "src/lib/first-goal.ts",
@@ -827,6 +830,12 @@
         "src/lib/below-peak.ts",
         "src/lib/fall-card.ts",
         "src/lib/fall-limit.ts",
+        "src/lib/check-ins.ts",
+        "src/lib/device-check-ins.ts",
+        "src/lib/holding-evidence.ts",
+        "src/lib/holding-evidence-facts.ts",
+        "src/lib/holding-evidence-read.ts",
+        "src/lib/request-evidence.ts",
         "src/lib/portfolio-actions.ts",
         "src/lib/orientation.ts",
         "src/app/findings/",
@@ -1018,6 +1027,7 @@
         "src/lib/lesson-tiles.ts",
         "src/lib/glossary.ts",
         "src/lib/learn-progress.ts",
+        "src/lib/learn-nudges.ts",
         "src/lib/learn-level.ts",
         "src/lib/practice.ts",
         "src/lib/trade-reflections.ts",

@@ -21,7 +21,7 @@ import { cacheGet, cacheSet } from '@/lib/cache';
 import { createHold } from '@/lib/server-hold';
 import { absSeriesUrl, fetchAbsSeries, type FetchImpl } from './abs';
 import { yearEarlier, periodEndMonth } from './period';
-import { fetchRbaColumn, fetchRbaSeries, rbaTableUrl } from './rba';
+import { fetchRbaColumn, fetchRbaSeries, rbaTableUrl, withYearChange } from './rba';
 import { ABS_SWITCHED_OFF, absSwitchedOff, newerDueSince, nextAbsReleaseAt } from './release-dates';
 import { CONTEXT_SERIES, ECONOMY_SERIES, seriesKeyLabel, type EconomySeriesDef, type EconomySourceSpec } from './series';
 import { RBA_TABLES_PAGE, STAND_INS } from './stand-ins';
@@ -346,6 +346,22 @@ export function deriveRealWages(wages: EconomyIndicator | undefined, cpi: Econom
   };
 }
 
+/**
+ * The line a chart draws where the published series would not show the figure itself (`lineHistory` in types.ts), at most
+ * ten years of months. A year's change is worked out as `annual` is, from the same levels, matched by period.
+ */
+function lineHistoryOf(def: EconomySeriesDef, i: EconomyIndicator, series: EconomyObservation[], levels: EconomyObservation[]): EconomyObservation[] | undefined {
+  if (def.levels && Number.isFinite(i.annual)) {
+    const yearly = withYearChange(levels, { ...def.levels, yearChange: true });
+    // One point is the figure already printed, and a run that ends in another period is not that figure's.
+    return yearly.length > 1 && i.annualSpan.endsWith(i.period) ? yearly.slice(-121) : undefined;
+  }
+  if (def.source.agency === 'RBA' && def.source.frequency === 'daily') {
+    return series.filter((day, place) => day.period.slice(0, 7) !== series[place + 1]?.period.slice(0, 7)).slice(-121);
+  }
+  return undefined;
+}
+
 export interface EconomySnapshot {
   indicators: EconomyIndicator[];
   /** When this snapshot was assembled (ISO). Not the data's period - that is per indicator. */
@@ -383,6 +399,8 @@ export async function getEconomySnapshot(options: EconomySnapshotOptions = {}): 
       const readAt = kept ? olderRead(loadedSeries.readAt, loadedLevels.readAt) : undefined;
       const indicator = buildIndicator(def, series, levels, readAt);
       if (options.charts && series.length > indicator.history.length) indicator.chartHistory = series.slice(-121);
+      const line = options.charts ? lineHistoryOf(def, indicator, series, levels) : undefined;
+      if (line) indicator.lineHistory = line;
       return { indicator, series };
     }),
   );

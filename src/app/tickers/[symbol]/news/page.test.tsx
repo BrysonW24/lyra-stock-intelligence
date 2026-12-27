@@ -25,7 +25,7 @@ const real = demoDashboardData.signals.map((signal) => ({ ...signal, sample: und
 const holding = { ...demoDashboardData.portfolio[0]!, symbol: 'AMD', splitCheck: undefined, splitUnclear: undefined, retired: undefined };
 const open = async (query: Record<string, string | string[]> = {}, symbol = 'amd') =>
   render(await NewsPage({ params: Promise.resolve({ symbol }), searchParams: Promise.resolve(query) }));
-const shown = () => mocks.shown.mock.lastCall![0] as { symbol: string; pick: unknown; mine: unknown; risks: unknown[]; ask: { question: string } | null };
+const shown = () => mocks.shown.mock.lastCall![0] as { symbol: string; pick: unknown; mine: unknown; risks: unknown[]; ask: { question: string } | null; group: { name: string; symbols: string[] } | null };
 
 beforeEach(() => { vi.stubEnv('NEWS_COUNTS_ENABLED', '1'); mocks.data = { mode: 'supabase', signals: real, portfolio: [], watchlist: [] }; mocks.limits.mockResolvedValue(null); });
 afterEach(() => { cleanup(); vi.clearAllMocks(); vi.unstubAllEnvs(); });
@@ -74,6 +74,17 @@ describe('one company in the news, as a page', () => {
     mocks.data = { ...mocks.data, unavailable: false, lookAround: true };
     await open();
     expect(shown().mine).toBeNull();
+  });
+
+  it('sets it beside the US companies of its own group, and beside none when its group is not one Lyra names', async () => {
+    const [amd] = demoDashboardData.tickers.filter((row) => row.symbol === 'AMD');
+    const named = (symbol: string, category: string) => ({ ...amd!, symbol, category });
+    mocks.data = { ...mocks.data, tickers: [amd!, named('MU', amd!.category), named('BRN.AX', amd!.category), named('KO', 'software')] };
+    await open();
+    expect(shown().group).toEqual({ name: 'Semiconductors', symbols: ['AMD', 'MU'] });
+    mocks.data = { ...mocks.data, tickers: [named('AMD', 'unknown'), named('MU', 'unknown')] };
+    await open();
+    expect(shown().group).toBeNull();
   });
 
   it('counts nothing for an example, which has no kept stories', async () => {

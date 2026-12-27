@@ -1,10 +1,13 @@
 // @vitest-environment jsdom
 /** Audit V4-059: the awards page shows only live USAspending rows; with none, an honest empty state, never made-up examples. */
 import { cleanup, render } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
-import { GovAwardsView, isLiveAward } from '@/components/gov/GovAwardsView';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { isLiveAward } from '@/components/gov/award-figures';
+import { GovAwardsView } from '@/components/gov/GovAwardsView';
 import { listAwards, type GovAward } from '@/lib/gov-awards';
 import { resolveGovAwards, usaspendingWatchlist, type FetchImpl } from '@/lib/ingestion/usaspending';
+
+vi.mock('@/lib/request-holding-closes', () => ({ requestHoldingCloses: () => Promise.resolve(null) }));
 
 afterEach(cleanup);
 

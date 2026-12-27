@@ -22,18 +22,18 @@ export default async function GraphPage() {
 
   return (
     <AppShell data={data}>
-      {/* One reading column at 1280. */}
-      <div className="mx-auto max-w-3xl space-y-[12px] pb-28 xl:pb-6">
+      {/* One column on a phone. On a laptop the map has its names beside it (explore-graph-v3.html). */}
+      <div className={`mx-auto max-w-3xl space-y-[12px] pb-28 xl:pb-6 ${live.unavailable ? '' : 'xl:max-w-[1160px]'}`}>
         {live.unavailable ? (
           <>
-            <PageHeader title="Connections map" sub="Could not load" />
+            <PageHeader title="Connections map" sub="Could not load" backFallback="/" />
             <Notice kind="trouble" headline="This page did not load." lines={['Nothing is shown rather than something out of date.']} />
             <form action="/graph" method="get"><Action quiet wide type="submit">Try again</Action></form>
             <SourceLine words="Drawn from your findings, no earlier read kept" />
           </>
         ) : (
           // The map heads its own page: an opened name takes the title's place.
-          <Suspense fallback={<PageHeader title="Connections map" sub="How the names connect" />}>
+          <Suspense fallback={<PageHeader title="Connections map" sub="How the names connect" backFallback="/" />}>
             <InvestigationGraph findings={live.findings} industries={industries} />
           </Suspense>
         )}

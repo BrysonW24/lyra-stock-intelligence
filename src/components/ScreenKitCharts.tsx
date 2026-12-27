@@ -229,14 +229,24 @@ export function LinesChart({
 
 /**
  * One name in a chart's legend. `slot="index"` is the dashed index and `slot="own"` your own ink line in
- * `AgainstIndexChart` ("You +18.4%"); `value` is its figure, sign included ("+38%"). `slot="number"` is a
+ * `AgainstIndexChart` ("You +18.4%"), or an ink dot on a `DatesLine`, with `slot="ring"` its ink ring; `value` is its figure, sign included ("+38%"). `slot="number"` is a
  * numbered dot and what it stands for ("Its row under What is new"): pass a `number` that is on the line.
  * `slot="positive"`, `"accent"` and `"rest"` name the parts of a `SplitBar` split by status: the dot is the part's
  * colour and the name is plain, as explore-radar-v3.html draws "Strong", "Forming" and "Neither". `"negative"` is the
  * red beside green on a `DatesLine` or a `SplitBar`: up and down, bought and sold. `"ink"` is a plain
  * dark part, as explore-emerging-winners-v3.html draws "Ranked" beside "Not ranked".
+ * A `DayMark` names the days of a `DatesLine` ("Tonight", "An edition", "None").
  */
-export type ChartKey = { name: string; value?: string } & ({ slot: SeriesSlot | StatusTone | 'index' | 'own' } | { slot: 'number'; number: number });
+export type ChartKey = { name: string; value?: string } & ({ slot: SeriesSlot | StatusTone | DayMark | 'index' | 'own' | 'ring' } | { slot: 'number'; number: number });
+
+/**
+ * A day that stands for itself on a `DatesLine`, not for a holding, as explore-briefing-v3.html draws a week of
+ * editions: `now` is the newest in blue, `ink` a day that has one, `off` a day that has none. A day with none is
+ * hollow and never red: nothing went wrong.
+ */
+export type DayMark = 'now' | 'ink' | 'off';
+const DAY_MARK: Record<DayMark, string> = { now: 'bg-blue', ink: 'bg-ink-2', off: 'border-2 border-line-strong bg-panel' };
+const isDayMark = (slot: unknown): slot is DayMark => typeof slot === 'string' && Object.hasOwn(DAY_MARK, slot);
 
 /**
  * The legend under a chart, as the renders' `.keys` draw it: a dot in the line's colour (ink for your own
@@ -245,6 +255,8 @@ export type ChartKey = { name: string; value?: string } & ({ slot: SeriesSlot | 
  */
 export function ChartKeys({ keys, label }: { keys: ChartKey[]; label: string }) {
   if (keys.length === 0) return null;
+  // Beside a ring, your own dot is the ring's size, as both are on the line. Every other dot is 10px.
+  const ownDot = keys.some((key) => key.slot === 'ring') ? 'h-[12px] w-[12px]' : 'h-[10px] w-[10px]';
   return (
     <ul aria-label={label} className="flex flex-wrap gap-x-[12px] gap-y-[4px] text-small text-ink-2">
       {keys.map((key) => {
@@ -255,10 +267,12 @@ export function ChartKeys({ keys, label }: { keys: ChartKey[]; label: string }) 
             <NumberDot number={key.number} />
           ) : slot === 'index' ? (
             <span aria-hidden className="w-[16px] shrink-0 border-t-2 border-dashed border-ink-3" />
+          ) : slot === 'ring' ? (
+            <span aria-hidden data-key-ring className="h-[12px] w-[12px] shrink-0 rounded-full border-[3px] border-ink bg-panel" />
           ) : (
-            <span aria-hidden className={`h-[10px] w-[10px] shrink-0 rounded-full ${key.slot === 'own' ? 'bg-ink' : isStatus(key.slot) ? STATUS[key.slot] : look(key.slot as SeriesSlot).bg}`} />
+            <span aria-hidden className={`${key.slot === 'own' ? ownDot : 'h-[10px] w-[10px]'} shrink-0 rounded-full ${key.slot === 'own' ? 'bg-ink' : isStatus(key.slot) ? STATUS[key.slot] : isDayMark(key.slot) ? DAY_MARK[key.slot] : look(key.slot as SeriesSlot).bg}`} />
           )}
-          <span className={slot === 'index' || slot === 'number' || isStatus(slot) ? undefined : 'font-semibold text-ink'}>{name}</span>
+          <span className={slot === 'index' || slot === 'number' || isStatus(slot) || isDayMark(slot) ? undefined : 'font-semibold text-ink'}>{name}</span>
           {value ? <span className="tabular-nums">{value}</span> : null}
         </li>
         );
@@ -566,7 +580,7 @@ export function TilesOutline({ count = 4, lines = true }: { count?: number; line
   );
 }
 
-/** A numbered dot's press area: 22px either side of the dot (`--at`), or less where it meets a neighbour's (`--from`, `--to`). */
+/** A dot's press area: 22px either side of the dot (`--at`), or less where it meets a neighbour's (`--from`, `--to`). */
 const PRESS_AREA =
   'absolute z-10 -mt-[22px] h-[44px] rounded-control left-[max(calc(var(--at)-22px),var(--from))] right-[max(calc(100%-var(--at)-22px),calc(100%-var(--to)))] focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-focus';
 
@@ -1038,17 +1052,19 @@ export function PinShape({ kind }: { kind: PinKind }) {
 
 /**
  * The legend for marks on a line: each shape with its word, 12px, for the kinds this chart shows and no
- * others. Put it under the chart beside `ChartKeys`. `label` names the list ("Marks on the line").
+ * others. Put it under the chart beside `ChartKeys`. `label` names the list ("Marks on the line"). `words` says more
+ * than the kind's own word, as explore-flows-v3.html counts its marks ("87 bought", "18 sold"): the keys then come in
+ * the order `kinds` gives them.
  */
-export function PinKeys({ kinds, label }: { kinds: PinKind[]; label: string }) {
-  const shown = (Object.keys(PIN_WORD) as PinKind[]).filter((kind) => kinds.includes(kind));
+export function PinKeys({ kinds, label, words }: { kinds: PinKind[]; label: string; words?: Partial<Record<PinKind, string>> }) {
+  const shown = words ? [...new Set(kinds)] : (Object.keys(PIN_WORD) as PinKind[]).filter((kind) => kinds.includes(kind));
   if (shown.length === 0) return null;
   return (
     <ul aria-label={label} className="flex flex-wrap gap-x-[12px] gap-y-[4px] text-small text-ink-2">
       {shown.map((kind) => (
         <li key={kind} className="inline-flex min-h-[24px] items-center gap-[6px]">
           <PinShape kind={kind} />
-          {PIN_WORD[kind]}
+          {words?.[kind] ?? PIN_WORD[kind]}
         </li>
       ))}
     </ul>
@@ -1163,14 +1179,19 @@ export function HoldingTiles({ tiles, label }: { tiles: HoldingTile[]; label: st
 const DATE_DOT_APART = 0.04;
 /** How far a stepped-up date sits above the one under it, in px: most of a dot, so the two read as a pair. */
 const DATE_DOT_STEP = 10;
+/** The most room a pile takes over the line, in px. A taller one is drawn closer together, so every date still shows. */
+const DATE_PILE = 60;
 
 /**
  * One date on a `DatesLine`: `at` is how far along the line it falls, 0 at the start to 1 at the end. `slot` is its
  * holding's colour, or a status: `positive` and `negative` for what rose or fell since that date, as explore-ipos-v3.html
- * marks each listing, and `rest` where that is not known. `ink` is a date that belongs to no holding, as
- * ai-changes-v3.html marks the days Lyra changed something.
+ * marks each listing, and `rest` where that is not known. A `DayMark` is a day that stands for itself, and `own`, full
+ * ink, a date that belongs to no holding, as ai-changes-v3.html marks the days Lyra changed something. Two kinds of thing
+ * told apart by shape are `own` and `ring`, an ink ring (account-messages-v3.html). `onOpen` opens that day, with
+ * `openLabel` the words a screen reader hears ("Tue 22 Dec, 4 items"). In place of a `slot` it can be a mark by what
+ * happened that day (`pin`), as explore-flows-v3.html draws a day insiders bought and a day they sold. Never both.
  */
-export type DateDot = { name: string; at: number; slot: SeriesSlot | StatusTone };
+export type DateDot = { name: string; at: number } & ({ slot: SeriesSlot | StatusTone | DayMark | 'own' | 'ring'; pin?: undefined } | { pin: PinKind; slot?: undefined }) & ({ onOpen?: undefined; openLabel?: undefined } | { onOpen: () => void; openLabel: string });
 
 /**
  * Dates along one line, as portfolio-v3.html draws the dividends coming: a dot for each date in its
@@ -1181,6 +1202,11 @@ export type DateDot = { name: string; at: number; slot: SeriesSlot | StatusTone 
  * dates on one spot do not hide each other: the later one sits one dot up, so both can be counted. With no
  * date on the line it draws nothing. With `none` and no dates given at all, the empty line is the answer, as
  * explore-smart-money-v3.html draws a read that found no event.
+ * With a dot that opens its day the line is a group and that dot a button: 44px to tap, or halfway to the next dot that opens where
+ * they are closer. So only days that each stand alone open, never dates that pile up, and each one needs a full-width
+ * row of its own as well. A dot with nothing to open stays a mark, so `label` says what it means.
+ * A date with a `pin` is that kind's shape in place of a dot, and `PinKeys` names the shapes. Many things on one day are
+ * one mark, not a pile: count them in the key, and say "One mark for each day" by it.
  */
 export function DatesLine({ dots, ticks, label, none = false }: { dots: DateDot[]; ticks: Array<{ text: string; at: number; /** Drawn only from 375px across, where words near the end of the line have room. */ wide?: boolean }>; label: string; none?: boolean }) {
   const inside = (at: number) => Number.isFinite(at) && at >= 0 && at <= 1;
@@ -1197,22 +1223,49 @@ export function DatesLine({ dots, ticks, label, none = false }: { dots: DateDot[
     levels.push(level);
   });
   const top = Math.max(0, ...levels);
+  const step = Math.min(DATE_DOT_STEP, DATE_PILE / Math.max(1, top));
+  // Beside a ring, a full dot is the ring's size, as in its keys. Every other dot is 10px of colour.
+  const ringed = shown.some((dot) => dot.slot === 'ring');
+  const pressed = shown.filter((dot) => dot.onOpen).map((dot) => dot.at).sort((a, b) => a - b);
+  const opens = pressed.length > 0;
+  /** Halfway to the next dot that opens on each side, or well past the line where there is none. */
+  const pressArea = (at: number, top: string) => {
+    const before = pressed.filter((other) => other < at).at(-1);
+    const after = pressed.find((other) => other > at);
+    return {
+      '--at': `${(at * 100).toFixed(2)}%`,
+      '--from': before === undefined ? '-100%' : `${((before + at) * 50).toFixed(2)}%`,
+      '--to': after === undefined ? '200%' : `${((at + after) * 50).toFixed(2)}%`,
+      top,
+    } as CSSProperties;
+  };
   return (
-    <div role="img" aria-label={label} className="px-[8px] pb-[28px]" style={{ paddingTop: 12 + top * DATE_DOT_STEP }}>
+    <div role={opens ? 'group' : 'img'} aria-label={label} className="px-[8px] pb-[28px]" style={{ paddingTop: 12 + top * step }}>
       <div className="relative h-[2px] bg-line-strong">
-        {shown.map((dot, place) => (
-          <span
-            key={`${dot.name}-${place}`}
-            data-date-dot={dot.name}
-            data-level={levels[place]}
-            className={`absolute h-[12px] w-[12px] -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-panel ${dot.slot === 'ink' ? 'bg-ink' : isStatus(dot.slot) ? STATUS[dot.slot] : look(dot.slot).bg}`}
-            style={{ left: `${(dot.at * 100).toFixed(1)}%`, top: `calc(50% - ${levels[place]! * DATE_DOT_STEP}px)` }}
-          />
-        ))}
+        {shown.map((dot, place) => {
+          // The card-coloured edge is outside the dot, so a full dot and a hollow one are one size. A shape sits on a round of
+          // the card's own colour, so the marks of two days side by side do not run together.
+          const spot = 'absolute -translate-x-1/2 -translate-y-1/2 rounded-full';
+          const mark = dot.pin !== undefined
+            ? `${spot} grid h-[14px] w-[14px] place-items-center bg-panel`
+            : `${spot} ${ringed ? 'h-[12px] w-[12px]' : 'h-[10px] w-[10px]'} ring-2 ring-panel ${dot.slot === 'ring' ? 'border-[3px] border-ink bg-panel' : dot.slot === 'own' ? 'bg-ink' : isDayMark(dot.slot) ? DAY_MARK[dot.slot] : isStatus(dot.slot) ? STATUS[dot.slot] : look(dot.slot).bg}`;
+          const shape = dot.pin === undefined ? null : <PinShape kind={dot.pin} />;
+          // The line is 2px tall, so its middle is 1px down. In px, not calc: jsdom throws on a button placed by a calc with a % in it.
+          const top = `${1 - levels[place]! * step}px`;
+          const style = { left: `${(dot.at * 100).toFixed(1)}%`, top };
+          return dot.onOpen ? (
+            <Fragment key={`${dot.name}-${place}`}>
+              <button type="button" aria-label={dot.openLabel} data-date-dot={dot.name} data-level={levels[place]} onClick={dot.onOpen} className={PRESS_AREA} style={pressArea(dot.at, top)} />
+              <span aria-hidden data-date-mark={dot.name} className={mark} style={style}>{shape}</span>
+            </Fragment>
+          ) : (
+            <span key={`${dot.name}-${place}`} data-date-dot={dot.name} data-level={levels[place]} className={mark} style={style}>{shape}</span>
+          );
+        })}
         {ticks.filter((tick) => inside(tick.at)).map((tick, place) => {
           const lean = tick.at === 0 ? '' : tick.at === 1 ? '-translate-x-full' : '-translate-x-1/2';
           return (
-            <span key={`${tick.text}-${place}`} className={`absolute top-full mt-[10px] whitespace-nowrap text-small text-ink-3 ${lean}${tick.wide ? ' hidden min-[375px]:block' : ''}`} style={{ left: `${(tick.at * 100).toFixed(1)}%` }}>
+            <span key={`${tick.text}-${place}`} aria-hidden={opens || undefined} className={`absolute top-full mt-[10px] whitespace-nowrap text-small text-ink-3 ${lean}${tick.wide ? ' hidden min-[375px]:block' : ''}`} style={{ left: `${(tick.at * 100).toFixed(1)}%` }}>
               {tick.text}
             </span>
           );

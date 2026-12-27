@@ -77,6 +77,8 @@ echo "migrate-from-zero: asserting a monthly history is its owner's alone (scrip
 $PSQL -f scripts/account-deposits-owner-only.sql
 echo "migrate-from-zero: asserting a reader's own limit is theirs alone (scripts/account-fall-limits-owner-only.sql)"
 $PSQL -f scripts/account-fall-limits-owner-only.sql
+echo "migrate-from-zero: asserting a reader's own check-ins are theirs alone (scripts/holding-check-ins-owner-only.sql)"
+$PSQL -f scripts/holding-check-ins-owner-only.sql
 echo "migrate-from-zero: asserting a pretend trade is saved once, whole, and only by its owner (scripts/paper-trade-ideas-owner-only.sql)"
 $PSQL -f scripts/paper-trade-ideas-owner-only.sql
 echo "migrate-from-zero: asserting stories are counted by New York day, a missing company is never a quiet one, and no reader can read or run it (scripts/count-story-days.sql)"

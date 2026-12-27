@@ -52,6 +52,8 @@ export const PERSON_TABLES: readonly PersonTable[] = [
     'account_deposits',
     // Migration 143 (the fall a reader would sit through), applied by hand; a missing table is skipped.
     'account_fall_limits',
+    // Migration 161 (how confident a reader was in a holding), applied by hand; a missing table is skipped.
+    'holding_check_ins',
     // Migration 134 (why a pretend trade was made), applied by hand; a missing table is skipped.
     'paper_trade_ideas',
   ),
@@ -92,6 +94,7 @@ const ORDER_COLUMNS: Record<string, string[]> = {
   account_goals: ['user_id'],
   account_deposits: ['month'],
   account_fall_limits: ['user_id'],
+  holding_check_ins: ['symbol', 'day'],
   paper_trade_ideas: ['paper_trade_id'],
   holding_plans: ['symbol'],
   trade_reasons: ['trade_log_id'],

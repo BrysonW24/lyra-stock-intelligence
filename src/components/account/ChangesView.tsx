@@ -255,7 +255,7 @@ export function ChangesView({ names = {} }: { names?: Record<string, string> }) 
             <section aria-label="This month" className="terminal-panel rounded-panel px-4 pt-4 xl:col-start-1 xl:row-start-1">
               <HeadlineFigure label="This month" value={`${month.count} ${month.count === 1 ? 'change' : 'changes'}`} change="All confirmed by you first" />
               {/* The line brings its own 8px sides and the room for the day names under it. */}
-              <DatesLine dots={month.dots.map((dot) => ({ ...dot, slot: 'ink' as const }))} ticks={month.ticks} label={month.label} />
+              <DatesLine dots={month.dots.map((dot) => ({ ...dot, slot: 'own' as const }))} ticks={month.ticks} label={month.label} />
             </section>
           )}
           <section aria-label="Every change" className="terminal-panel rounded-panel px-4 xl:col-start-2 xl:row-span-2 xl:row-start-1">

@@ -139,6 +139,16 @@ describe('PriceChart', () => {
     expect(container.querySelector('[data-pin-label]')!.getAttribute('data-pin-label')).toBe('over');
   });
 
+  it('draws the named day as the mark of what happened where it has a kind, in place of the dot', () => {
+    const { container } = render(<PriceChart {...chart} points={[20, 26, 20]} pins={[{ at: 0, kind: 'insider' }]} event={{ at: 1, kind: 'insider', title: 'Bought', detail: '22 Dec' }} />);
+    const mark = container.querySelector<HTMLElement>('[data-event]')!;
+    expect(mark.getAttribute('data-event')).toBe('insider');
+    expect(mark.querySelector('[data-shape="insider"]')).toBeTruthy();
+    expect([mark.style.left, mark.style.top]).toEqual(['50%', '0%']);
+    expect(container.querySelector('[data-pin-label]')!.textContent).toBe('Bought22 Dec');
+    expect(container.querySelectorAll('[data-pin]')).toHaveLength(1);
+  });
+
   it('keeps the named day on its own close past a gap, and draws none where that close is missing or off the line', () => {
     const points = [20, Number.NaN, 22, 26, 24];
     const { container, rerender } = render(<PriceChart {...chart} points={points} event={{ at: 3, title: '11 Dec' }} />);

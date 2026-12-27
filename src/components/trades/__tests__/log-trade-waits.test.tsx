@@ -144,8 +144,9 @@ describe('the sheet opened from Portfolio', () => {
     const solo = { portfolio: [], signals: [], mode: 'solo', generatedFrom: 'demo', latestRun: { timeframe: '1h' } } as unknown as DashboardData;
     const { container } = render(<PortfolioView data={solo} />);
     await waitFor(() => expect(container.querySelector('[data-holding-trades="NVDA"]')).toBeTruthy());
-    const area = container.querySelector('[data-holding-trades="NVDA"]')!.parentElement as HTMLElement;
-    if (area.hidden) fireEvent.click(screen.getByRole('button', { name: 'NVDA details' }));
+    const row = screen.getByRole('button', { name: 'NVDA details' });
+    const area = document.getElementById(row.getAttribute('aria-controls')!)!;
+    if (area.hidden) fireEvent.click(row);
     fireEvent.click(within(area).getByRole('button', { name: 'Log a trade in NVDA' }));
     const sheet = await screen.findByRole('dialog', { name: 'Log a trade' });
     fill(sheet, '10', '100');

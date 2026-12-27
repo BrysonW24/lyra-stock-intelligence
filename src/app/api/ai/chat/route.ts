@@ -28,11 +28,15 @@ import { alertReply, alertRequest } from '@/lib/ai/alert-request';
 import { LEVEL_HELD } from '@/lib/alert-status';
 import { getLevelHold } from '@/lib/home-account';
 import { adviceRefusal, asksForAdvice } from '@/lib/ai/advice-question';
-import { buyReply, newIdeaReply, nothingNewReply, notScannedReply } from '@/lib/ai/idea-answer';
+import { buyReply, newIdeaReply, nothingNewReply, notScannedReply, withGoal, type IdeaReply } from '@/lib/ai/idea-answer';
+import { lessonFor } from '@/lib/learn-nudges';
+import { whyNotTry } from '@/lib/trading/can-try';
 import { readAskIdeas } from '@/lib/ai/idea-live';
 import { asksForIdeas, buyAsk, buyName, notScannedName } from '@/lib/ai/idea-question';
 import { buildDailyBrief } from '@/lib/daily-brief';
 import { getDashboardData } from '@/lib/data';
+import { readGoalFor } from '@/lib/goal-size-read';
+import type { DashboardData } from '@/types/scanner';
 import { buildScoreHistory, type ScoreDay } from '@/lib/live-signals';
 import { getMarketContextLive } from '@/lib/market-context-live';
 import { researchFor, researchText } from '@/lib/ai/company-research';
@@ -242,6 +246,39 @@ function codeSteps(rows: { symbol: string }[] | undefined, watching: ReadonlySet
   };
 }
 
+/**
+ * The lesson and the pretend trade under an answer about one name (learn-nudges-v3.html), and a question that sets it
+ * beside a name the reader holds or watches. The lesson is the one the question or the answer names a reading of; with
+ * none, nothing here is offered and the steps stay as they were. The trade is left out where it could only be refused.
+ */
+function lessonSteps({ rows, data, mine, asked, answer, asks }: {
+  /** Every name the answer is about, scored or not. */
+  rows: { symbol: string }[];
+  data: Awaited<ReturnType<typeof getDashboardData>>;
+  mine: readonly string[];
+  /** The reader's questions, the newest last. */
+  asked: readonly string[];
+  answer: string;
+  asks: string[];
+}) {
+  const subject = rows.length === 1 ? rows[0]!.symbol : undefined;
+  const lesson = subject ? lessonFor(asked.at(-1) ?? '', answer) : null;
+  if (!subject || !lesson) return {};
+  const signal = data.signals.find((row) => row.symbol === subject && !row.sample);
+  const beside = mine.find((symbol) => symbol !== subject && data.signals.some((row) => row.symbol === symbol && !row.sample));
+  const compare = beside ? `Compare ${subject} and ${beside}` : null;
+  return {
+    lessonStep: { label: `Lesson: ${lesson.title}`, href: lesson.href },
+    ...(whyNotTry(signal, subject, new Date()) === null ? { tryStep: { symbol: subject, label: `Try ${subject} with pretend money` } } : {}),
+    ...(compare && !asked.includes(compare) ? { suggestions: [compare, ...asks].slice(0, 3) } : {}),
+  };
+}
+
+/** An answer about one name, against the signed-in reader's own goal and limits. A read that throws leaves the answer as it was, and says so. */
+async function forTheReader(reply: IdeaReply, data: DashboardData, authenticated: boolean): Promise<IdeaReply> {
+  return authenticated ? withGoal(reply, await readGoalFor(reply.idea.symbol, data).catch(() => 'unread' as const)) : reply;
+}
+
 /** How long an answer waits for a company's accounts. The answer's own read has just been kept, so they are usually to hand. */
 const ACCOUNTS_WAIT_MS = 1_200;
 
@@ -379,7 +416,7 @@ export async function POST(request: NextRequest) {
       const symbol = data ? buyName(data.signals, turns, screen) : null;
       const reply = data && symbol ? await buyReply(buying, symbol, data) : null;
       if (data && reply) {
-        return NextResponse.json({ ok: true, ...reply, logStep: { symbol: reply.idea.symbol, ...(await cardName(reply.idea.symbol, data)) } });
+        return NextResponse.json({ ok: true, ...(await forTheReader(reply, data, authenticated)), logStep: { symbol: reply.idea.symbol, ...(await cardName(reply.idea.symbol, data)) } });
       }
       // A listed name the scan has no row for. Not said of a sample or a failed read, which are no scan at all.
       const listed = [...(data?.tickers ?? []), ...[...UNIVERSE_TICKERS, ...SEED_ASX_TICKERS].map((row) => ({ symbol: row.symbol, companyName: row.name }))];
@@ -398,8 +435,8 @@ export async function POST(request: NextRequest) {
       const now = new Date();
       const chosen = data?.mode === 'supabase' && !data.unavailable ? await readAskIdeas(authenticated, mine ?? [], now) : null;
       const reply = data ? (await newIdeaReply(data, mine, chosen, now)) ?? nothingNewReply(data, mine, chosen) : null;
-      if (reply) {
-        return NextResponse.json({ ok: true, ...reply });
+      if (data && reply) {
+        return NextResponse.json({ ok: true, ...('idea' in reply ? await forTheReader(reply, data, authenticated) : reply) });
       }
     }
 
@@ -836,6 +873,19 @@ export async function POST(request: NextRequest) {
     // again as an answer row above it.
     const rows = action ? named.rows?.filter((row) => row.symbol !== action.symbol) : named.rows;
     const scoredCompanies = companies.flatMap(({ symbol, score }) => (typeof score === 'number' ? [{ symbol, score }] : []));
+    // Beside a confirm card the answer is about that one change, so nothing else is drawn.
+    const pictures = action ? null : await answerPictures({
+      question: last?.role === 'user' ? last.content : '',
+      data: withoutSplitDoubt(data, card), market, ownBook: Boolean(card?.holdings), asked: current,
+      rows: rows ?? [], others: companies.length > 0, scored: Boolean(rows?.length || scoredCompanies.length), zone: readerZone,
+      read: {
+        guides: knowledgeBlock.length > 0,
+        calendar: !calendarRead.unavailable && calendarRead.source !== 'sample',
+        economy: Boolean(economyPage(screen)) && holdsEconomyFigures(screen, economyRead),
+        record: [...(historyGiven(history).trades === 'read' ? ['Your trade log'] : []), ...(historyGiven(history).alerts === 'read' ? ['Alerts sent to you'] : [])],
+        notes: lookups?.read ?? [],
+      },
+    });
     return NextResponse.json({
       ok: true,
       // Beside a confirm card the words stay whole: its name has no row to carry what a list said.
@@ -849,19 +899,16 @@ export async function POST(request: NextRequest) {
       ...next,
       // No Do step beside a card already on screen: one change offered at a time.
       ...codeSteps(named.rows ?? scoredCompanies, watching, Boolean(agentActions) && !action),
-      // Beside a confirm card the answer is about that one change, so nothing else is drawn.
-      ...(action ? {} : await answerPictures({
-        question: last?.role === 'user' ? last.content : '',
-        data: withoutSplitDoubt(data, card), market, ownBook: Boolean(card?.holdings), asked: current,
-        rows: rows ?? [], others: companies.length > 0, scored: Boolean(rows?.length || scoredCompanies.length), zone: readerZone,
-        read: {
-          guides: knowledgeBlock.length > 0,
-          calendar: !calendarRead.unavailable && calendarRead.source !== 'sample',
-          economy: Boolean(economyPage(screen)) && holdsEconomyFigures(screen, economyRead),
-          record: [...(historyGiven(history).trades === 'read' ? ['Your trade log'] : []), ...(historyGiven(history).alerts === 'read' ? ['Alerts sent to you'] : [])],
-          notes: lookups?.read ?? [],
-        },
+      // An answer that draws the portfolio's bars or a company's five checks leads to that page (ask-v3.html), so no lesson.
+      ...(action || pictures?.goStep || last?.role !== 'user' ? {} : lessonSteps({
+        rows: [...(named.rows ?? []), ...companies],
+        data,
+        mine: [...data.portfolio.map((row) => row.symbol), ...(soloContext?.holdings ?? []).map((row) => row.symbol), ...watching],
+        asked: messages.filter((m) => m.role === 'user').map((m) => m.content.trim()),
+        answer: finalText,
+        asks: next.suggestions,
       })),
+      ...pictures,
       action: action ? { ...action, ...(await cardName(action.symbol, data)) } : action,
       answeredBy: completion.via,
       // How it was made, for the fold under the answer: code's own account of what this request read.

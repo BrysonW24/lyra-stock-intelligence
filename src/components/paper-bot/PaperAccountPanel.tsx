@@ -48,14 +48,17 @@ interface PaperAccountPanelProps {
 /** "24 Dec" from a trading day. */
 const dayMonth = (session: string) => new Date(`${session}T00:00:00Z`).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 
-/** "Limit US$180: buy 5". Cents only where there are some. */
-const waitingWords = ({ limit, currency, quantity, notChecked }: WaitingLine) =>
-  `Limit ${priceWords(limit, currency ?? 'unknown').replace(/\.00$/, '')}: ${notChecked ? 'not checked' : `buy ${quantity.toLocaleString('en-AU')}`}`;
-const FINISHED: Record<FinishedLine['end'], (day: string) => string> = {
-  filled: (day) => `Limit bought ${day}`,
-  ended: (day) => `Limit ended ${day}: nothing bought`,
-  short: (day) => `Limit ended ${day}: not enough practice cash`,
-};
+const KIND = { limit: 'Limit', stop: 'Stop', stop_limit: 'Stop-limit' };
+/** "Limit US$180: buy 5", "Stop US$140: sell 6". Cents only where there are some. */
+const waitingWords = ({ limit, stop, sells, currency, quantity, notChecked }: WaitingLine) =>
+  `${KIND[sells ?? 'limit']} ${priceWords(stop ?? limit ?? 0, currency ?? 'unknown').replace(/\.00$/, '')}: ${notChecked ? 'not checked' : `${sells ? 'sell' : 'buy'} ${quantity.toLocaleString('en-AU')}`}`;
+/** "Stop ended 8 Mar: nothing sells now". The shares are still held, so a stop says it as a warning. */
+function finishedWords({ end, sells, on }: FinishedLine): string {
+  const [kind, day] = [KIND[sells ?? 'limit'], dayAndMonth(on)];
+  if (end === 'filled') return `${kind} ${sells ? 'sold' : 'bought'} ${day}`;
+  if (end === 'short') return `${kind} ended ${day}: not enough practice cash`;
+  return `${kind} ended ${day}: ${!sells ? 'nothing bought' : sells === 'limit' ? 'nothing sold' : 'nothing sells now'}`;
+}
 
 /** True once the account has an open position or a closed trade: until then the page is its empty state. */
 export const hasPaperTrades = (account: Account | null) => !!account && (account.openPositions > 0 || account.closedTrades > 0);
@@ -64,7 +67,7 @@ export function PaperAccountPanel({ account, closing, loading, stale, onClosePos
   const overTime = useAccountLine(account);
   const hasTrades = hasPaperTrades(account);
   const waiting = account?.waiting ?? [];
-  const finished = (account?.finished ?? []).filter(order => !opened.includes(order.id));
+  const finished = (account?.finished ?? []).filter(order => order.stays || !opened.includes(order.id));
   // With an order in no total, what is free is not known, so no part of the bar would be right.
   const barKnown = waiting.every(order => order.setAside !== null);
   const missing = account?.positions.some(p => p.priceMissing);
@@ -112,7 +115,7 @@ export function PaperAccountPanel({ account, closing, loading, stale, onClosePos
     </div>
     <div className={`min-w-0 space-y-3 ${hasTrades || !account ? 'lg:col-start-2 lg:row-span-2 lg:row-start-1' : ''}`}>
     {finished.length > 0 && <ListCard title="Pretend orders that ended">
-      {finished.map(order => <PlainRow key={order.id} tall chevron lead={<TickerLogo symbol={order.symbol} size={20} />} name={order.symbol} second={FINISHED[order.end](dayAndMonth(order.on))} onClick={() => onOpenOrder?.(order.id)} />)}
+      {finished.map(order => <PlainRow key={order.id} tall chevron lead={<TickerLogo symbol={order.symbol} size={20} />} name={order.symbol} second={finishedWords(order)} secondStrong={order.stays} onClick={() => onOpenOrder?.(order.id)} />)}
     </ListCard>}
     {account && (hasTrades || waiting.length > 0) && !left && barKnown && <WhereItSits free={freeCash(account)} shares={account.marketValue} waiting={account.setAside} money={cash} />}
     {account && !hasTrades && waiting.length === 0 ? (
@@ -121,7 +124,7 @@ export function PaperAccountPanel({ account, closing, loading, stale, onClosePos
       </section>
     ) : propose}
     {waiting.length > 0 && <ListCard title="Pretend orders waiting">
-      {waiting.map(order => <PlainRow key={order.id} tall chevron lead={<TickerLogo symbol={order.symbol} size={20} />} name={order.symbol} value={`Ends ${dayAndMonth(order.endsOn)}`} second={waitingWords(order)} onClick={() => onOpenOrder?.(order.id)} />)}
+      {waiting.map(order => <PlainRow key={order.id} tall chevron lead={<TickerLogo symbol={order.symbol} size={20} />} name={order.symbol} value={order.notChecked ? undefined : `Ends ${dayAndMonth(order.endsOn)}`} second={waitingWords(order)} secondStrong={order.notChecked} onClick={() => onOpenOrder?.(order.id)} />)}
     </ListCard>}
     {account ? saleAnswer : null}
     {account && <PracticePositions account={account} held={typeof overTime.read === 'string' ? {} : overTime.read.held} reading={overTime.read === 'reading'} closing={closing} onClosePosition={onClosePosition} />}

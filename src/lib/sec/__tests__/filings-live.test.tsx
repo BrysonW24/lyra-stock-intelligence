@@ -12,6 +12,10 @@ vi.mock('@/lib/cache', () => ({
   cacheSet: async (key: string, value: unknown) => void store.set(key, structuredClone(value)),
 }));
 
+vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(window.location.search) }));
+// A company the scan has no price for asks for its public closes: none answer here.
+vi.mock('@/lib/request-holding-closes', () => ({ requestHoldingCloses: async () => null }));
+
 import { filingCovers, readSecFilings, recentFilings } from '@/lib/sec/filings-live';
 import { SCANNED_NAMES } from '@/lib/sec/names';
 import { FilingsView } from '@/components/filings/FilingsView';
@@ -125,6 +129,18 @@ describe('the count between loads', () => {
   });
 });
 
+describe('a month with more filings than the newest sixty', () => {
+  it('keeps the rest after them, so the page can count every one by kind', async () => {
+    const readAt = new Date(NOW).toISOString();
+    const filings = Array.from({ length: 70 }, (_, i) => ({ symbol: 'NVDA', form: '8-K', filed: i < 65 ? '2026-12-10' : '2026-12-01', covers: 'Current report', url: `https://www.sec.gov/Archives/edgar/data/1045810/many-${i}.htm`, readAt }));
+    store.set('sec:filings:v1', Object.fromEntries(SCANNED_NAMES.map(([symbol]) => [symbol, { readAt, filings: symbol === 'NVDA' ? filings : [] }])));
+    const board = await readSecFilings({ nowMs: NOW, spacingMs: 0, fetchImpl: async () => { throw new Error('nothing is due'); } });
+    expect(board.rows).toHaveLength(60);
+    expect(board.older?.map((row) => row.filed)).toEqual([...Array(5).fill('2026-12-10'), ...Array(5).fill('2026-12-01')]);
+    expect(board.total).toBe(70);
+  });
+});
+
 describe('the /filings screen with a live read', () => {
   it('shows real filings with a link to each, and no sample label', () => {
     render(
@@ -138,10 +154,11 @@ describe('the /filings screen with a live read', () => {
       />,
     );
     // The row is the link: with no summary stored it opens the filing where it was published, in a new tab.
-    const row = screen.getByRole('link', { name: /^Results/ });
+    const row = screen.getByRole('link', { name: /Results/ });
     expect(row.getAttribute('href')).toBe('https://www.sec.gov/Archives/edgar/data/1045810/000104581026000200/nvda-20261210.htm');
     expect(row.getAttribute('target')).toBe('_blank');
-    expect(within(row).getByText('NVDA · NVIDIA')).toBeTruthy();
+    expect(within(row).getByText('NVDA')).toBeTruthy();
+    expect(within(row).getByText('NVIDIA')).toBeTruthy();
     expect(within(row).getByText('8-K')).toBeTruthy();
     expect(document.querySelector('[data-label="sample"]')).toBeNull();
   });
@@ -152,8 +169,8 @@ describe('the /filings screen with a live read', () => {
     const url = 'https://www.sec.gov/Archives/edgar/data/1652044/000165204426000100/goog-20261210.htm';
     const row = (symbol: string, name: string) => ({ symbol, name, form: '8-K', filed: '2026-12-10', covers: 'Current report: results of operations', url, readAt: '2026-12-13T00:00:00Z' });
     render(<FilingsView live={{ read: 2, pending: 0, unavailable: false, rows: [row('GOOGL', 'Alphabet Class A'), row('GOOG', 'Alphabet Class C')] }} />);
-    expect(screen.getByText('GOOGL · Alphabet Class A')).toBeTruthy();
-    expect(screen.getByText('GOOG · Alphabet Class C')).toBeTruthy();
+    expect(screen.getByRole('link', { name: /GOOGL.*Alphabet Class A/ })).toBeTruthy();
+    expect(screen.getByRole('link', { name: /GOOG.*Alphabet Class C/ })).toBeTruthy();
     const repeated = errors.mock.calls.filter((call) => /same key/i.test(String(call[0])));
     errors.mockRestore();
     expect(repeated).toEqual([]);
