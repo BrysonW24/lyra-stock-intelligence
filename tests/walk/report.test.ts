@@ -29,6 +29,12 @@ describe('the report', () => {
     expect(text).toContain('- Skip on /visual-library\n- Undo on /visual-library');
   });
 
+  it('says what was pressed while it moved, and for which reader and width', () => {
+    const text = reportOf([page('look around', 'phone', { moving: ['link "A headline" (/intelligence/one)'] }), page('look around', 'laptop')]);
+    expect(text).toContain('## Pressed while it moved: 1');
+    expect(text).toContain('- link "A headline" (/intelligence/one) on /radar (look around, phone)');
+  });
+
   it('says which part did not visit every page', () => {
     const pages = [page('look around', 'phone'), page('look around', 'phone', { page: '/' }), page('signed in', 'phone')];
     expect(missingPages(pages, 2)).toEqual(['signed in, phone: 1 of 2 pages were visited']);
