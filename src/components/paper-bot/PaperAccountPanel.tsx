@@ -38,6 +38,8 @@ interface PaperAccountPanelProps {
   onOpenOrder?: (id: string) => void;
   /** Read the account again, for the reader who asks after a price could not be read. */
   onReload?: () => void;
+  /** What became of the last sale. It sits over the positions, where the sale was made, and stays when none is left. */
+  saleAnswer?: ReactNode;
   /** Orders that are over and whose own screen the reader has opened: they have been told. */
   opened?: readonly string[];
   children?: ReactNode;
@@ -58,7 +60,7 @@ const FINISHED: Record<FinishedLine['end'], (day: string) => string> = {
 /** True once the account has an open position or a closed trade: until then the page is its empty state. */
 export const hasPaperTrades = (account: Account | null) => !!account && (account.openPositions > 0 || account.closedTrades > 0);
 
-export function PaperAccountPanel({ account, closing, loading, stale, onClosePosition, onPropose, onOpenOrder, onReload, opened = [], children }: PaperAccountPanelProps) {
+export function PaperAccountPanel({ account, closing, loading, stale, onClosePosition, onPropose, onOpenOrder, onReload, saleAnswer, opened = [], children }: PaperAccountPanelProps) {
   const overTime = useAccountLine(account);
   const hasTrades = hasPaperTrades(account);
   const waiting = account?.waiting ?? [];
@@ -93,7 +95,7 @@ export function PaperAccountPanel({ account, closing, loading, stale, onClosePos
         note={!account ? loading ? 'Reading your practice account…' : 'Could not read the practice account. Retrying…'
           : left ? `Lyra ${whyNoTotal(account)} right now, so nothing is added up.` : splitsUnread ? SPLITS_UNREAD_HELD : missing ? 'A price is missing. That position is valued at entry.' : hasTrades ? undefined : 'Nothing bought yet'}
         tone={left ? 'flat' : gain < 0 ? 'down' : gain > 0 ? 'up' : 'flat'}
-        change={hasTrades && !missing && !left ? `${signed(gain, 2)} (${signedPct((gain / account.startingEquity) * 100)}) since you started` : undefined} />
+        change={account && hasTrades && !missing && !left ? `${signed(gain, 2)} (${signedPct((gain / account.startingEquity) * 100)}) since you started` : undefined} />
     </div>
     {prices || account?.rates?.length ? <div data-practice-source className="px-[4px] text-xs text-ink-3">
       {prices ? <p>{prices}</p> : null}
@@ -121,7 +123,8 @@ export function PaperAccountPanel({ account, closing, loading, stale, onClosePos
     {waiting.length > 0 && <ListCard title="Pretend orders waiting">
       {waiting.map(order => <PlainRow key={order.id} tall chevron lead={<TickerLogo symbol={order.symbol} size={20} />} name={order.symbol} value={`Ends ${dayAndMonth(order.endsOn)}`} second={waitingWords(order)} onClick={() => onOpenOrder?.(order.id)} />)}
     </ListCard>}
-    {account && <PracticePositions account={account} held={typeof overTime.read === 'string' ? {} : overTime.read.held} closing={closing} onClosePosition={onClosePosition} />}
+    {account ? saleAnswer : null}
+    {account && <PracticePositions account={account} held={typeof overTime.read === 'string' ? {} : overTime.read.held} reading={overTime.read === 'reading'} closing={closing} onClosePosition={onClosePosition} />}
     {!account && loading ? <section aria-hidden className="terminal-panel rounded-panel p-4"><TilesOutline count={2} /></section> : null}
     </div>
     {/* Drawn only once there are trades: before that there is nothing to chart, close or alert on. */}

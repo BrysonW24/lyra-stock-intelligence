@@ -46,9 +46,11 @@ const when = ({ day, open }: { day: string; open: boolean }) => (open ? 'today' 
 export const heldAt = (position: AccountPosition) => `${position.quantity.toLocaleString('en-AU')} at ${sharePrice(position.avgEntryPrice, position.currency)}`;
 export const unpricedWords = (position: AccountPosition) => (position.splitsUnread ? 'Not known' : 'No price yet');
 
-export function positionTile(position: AccountPosition, { sessions, held, slot, onOpen }: {
+export function positionTile(position: AccountPosition, { sessions, held, reading = false, slot, onOpen }: {
   sessions: Account['priceSessions'];
   held: HeldLine | undefined;
+  /** The daily closes are still being read, so a line may yet come. */
+  reading?: boolean;
   slot: SeriesSlot;
   onOpen: () => void;
 }): HoldingTile {
@@ -65,7 +67,7 @@ export function positionTile(position: AccountPosition, { sessions, held, slot, 
     since: signedPct(since),
     sinceTone: tone(since),
     price: sharePrice(currentPrice, currency),
-    ...(line?.days && line.values.length >= LEAST ? { values: line.values, days: line.days } : line ? { note: 'Too recent for a line' } : {}),
+    ...(line?.days && line.values.length >= LEAST ? { values: line.values, days: line.days } : line ? { note: 'Too recent for a line' } : reading && on ? { reading } : {}),
     ...(move !== null && on ? { day: `${signedPct(move)} ${when(on)}`, dayTone: tone(move) } : on ? { day: on.open ? 'Price today' : `Price ${noYear(on.day)}` } : {}),
   };
 }
