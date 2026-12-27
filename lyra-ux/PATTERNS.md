@@ -516,10 +516,6 @@ violet, Practice amber, Learn teal. A tile's colour is its group, never a status
   track, the quiet hours in grey and a 2px ink mark at each time something is sent. `ClockHours` is the line of hours under
   it and `QuietDot` starts the words that name the grey part. The bar is silent, so the page says the times. Account,
   Message times and Notifications.
-- `MoveScale` (`src/components/ScreenKitMoves.tsx`, account-notifications-v3.html): the price moves that send an alert, on
-  one line from the price they start at. Hand it the signed list the alerts use: red dots for falls, green for rises,
-  each in its true place, and `start` names the tick in the middle. Only the two ends are named, so the row over it says
-  the sizes with `moveSizes`. Days in order take `DatesLine`.
 - `TapLine` (`src/components/TapLine.tsx`): the line between pages. 3px, `blue-info`, whole width along the top. It waits
   a tenth of a second, pulses twice as the grey outlines do, and is still under reduced motion. Never a bar that fills: a
   blue bar that fills is `ProgressTrack`, and nothing is measured here.
@@ -534,6 +530,10 @@ violet, Practice amber, Learn teal. A tile's colour is its group, never a status
   head, rows with their value ("On"), and Manage as the last row (16px at 600 and an arrow). `large`
   is telegram-connect.html's "Telegram is on" / "This phone is on": the icon centred, a 20px title, no
   line under the head, and Manage as a blue link at the foot. `link.row` moves Manage either way.
+- `MoveScale` (`src/components/ScreenKitMoves.tsx`, account-notifications-v3.html): the price moves that send an alert, on
+  one line from the price they start at. Hand it the signed list the alerts use: red dots for falls, green for rises,
+  each in its true place, and `start` names the tick in the middle. Only the two ends are named, so the row over it says
+  the sizes with `moveSizes`. Days in order take `DatesLine`.
 - The source link is blue, as drawn, and keeps its underline: the blue and the grey line around it
   are the same lightness, so colour alone would not mark it as a link (WCAG 1.4.1).
 - A class passed to `Action` that fights the kit's own (`px-3` against its `px-[16px]`) has no
