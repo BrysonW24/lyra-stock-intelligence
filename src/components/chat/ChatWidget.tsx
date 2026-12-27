@@ -28,6 +28,7 @@ import { listingProblem, NOT_COVERED } from '@/lib/request-quote';
 import { panelClass } from '@/lib/ui';
 import { Sentences } from '@/components/Sentences';
 import { AnswerCard, LineChart, NextSteps, type NextStep } from '@/components/ScreenKitCards';
+import { ProgressTrack } from '@/components/ScreenKitTracks';
 import { AskFeedback, OpenIssue, type FeedbackDraft } from '@/components/feedback/AskFeedback';
 import { useModalDialog } from '@/components/useModalDialog';
 import { askAgain, feedbackAsked } from '@/lib/feedback/asked';
@@ -54,9 +55,12 @@ import { figureStarters, pageStarters, starterQuestions } from '@/components/cha
 import { ASK_WAIT_MS, STATUS_WAIT_MS, askBody, failureLines, lostReason, refusedReason, type AskFailure } from '@/components/chat/ask-request';
 import { factsAsText } from '@/components/chat/card-facts';
 import { CompanyRows } from '@/components/chat/CompanyRows';
+import { AnswerOutline, AnswerRows, type PricedRow } from '@/components/chat/AnswerRows';
+import { CardLevel, CardName } from '@/components/chat/CardPrice';
 import { IdeaEvidence } from '@/components/chat/IdeaEvidence';
 import { priceLines, scoreDays, wordsBesideRows } from '@/components/chat/row-words';
 import type { CompanyRow } from '@/lib/ai/small-company-rows';
+import type { PriceWords } from '@/lib/ai/price-words';
 import { PretendTradeSheet } from '@/components/practice/PretendTradeSheet';
 import type { IdeaAnswer } from '@/lib/ai/idea-question';
 import type { CardAsk, CardFacts } from '@/lib/launcher-events';
@@ -74,6 +78,8 @@ interface ProposedAction {
   score?: number | null;
   /** The day of the close the score is from. */
   scoredDay?: string;
+  /** The scan's price and the day's move, which the card leads with. Left out for a name the scan does not hold. */
+  price?: PriceWords;
   /** 'sell': a sale the reader says they made. It always carries the typed shares and price. */
   side?: 'buy' | 'sell';
   notional?: number;
@@ -160,13 +166,8 @@ const positiveDraft = (value?: string): number | null => {
   return Number.isFinite(n) && n > 0 ? n : null;
 };
 
-interface AnswerRow {
-  symbol: string;
-  company?: string;
-  score: number;
-  /** The day of the close the score is from. */
-  scoredDay?: string;
-}
+/** One name under an answer: its score, with its price, the day's move and the scan's facts where the scan holds a row for it. */
+type AnswerRow = PricedRow;
 
 /** Which close the scores in an answer's rows are from. A small company's row says its own. */
 const daysUnder = ({ rows }: Pick<ChatMessage, 'rows'>) => scoreDays((rows ?? []).map(({ scoredDay }) => scoredDay));
@@ -187,7 +188,7 @@ export interface CodeNext {
   lessonStep?: { label: string; href: string };
   /** The pretend trade an answer about one name offers first, and the reader's own trade after it. */
   tryStep?: { symbol: string; label: string };
-  logStep?: { symbol: string; company?: string; score: number | null; scoredDay?: string };
+  logStep?: { symbol: string; company?: string; score: number | null; scoredDay?: string; price?: PriceWords };
 }
 
 /*
@@ -770,7 +771,7 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
       };
       if (data.ok && data.text) {
         // A watchlist kept on this device is often not sent, so the server cannot see the name is on it.
-        // Adding it again would replace its row, and the price level with it: say so, and offer no card.
+        // Adding it again would change nothing: say so, and offer no card.
         const watched = soloMode && data.action?.type === 'add_watchlist' && loadLocalWatchlist().some((item) => item.symbol === data.action?.symbol) ? data.action.symbol : null;
         const action =
           !watched && data.action && (data.action.type === 'add_watchlist' || data.action.type === 'add_portfolio' || data.action.type === 'log_trade' || (data.action.type === 'set_level' && typeof data.action.level === 'number' && data.action.level > 0))
@@ -959,12 +960,14 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
         if (type === 'add_watchlist') {
           // The device list checks only how a ticker is spelt, so a made-up name is stopped here, as the Watchlist's own form does.
           const refused = await listingProblem(symbol);
+          // Added elsewhere since the card was drawn: Undo would take it off with its level, so there is none.
+          const already = loadLocalWatchlist().some((item) => item.symbol === symbol);
           outcome = refused
             ? { actionStatus: 'failed', actionError: refused }
             : addLocalWatchItem({ symbol })
-            ? { actionStatus: 'done', undoId: `${LOCAL_TRADE_ID_PREFIX}${symbol}` }
+            ? { actionStatus: 'done', undoId: already ? undefined : `${LOCAL_TRADE_ID_PREFIX}${symbol}` }
             : { actionStatus: 'failed' };
-          if (outcome.actionStatus === 'done') noteLocalChange({ kind: type, symbol });
+          if (outcome.actionStatus === 'done' && !already) noteLocalChange({ kind: type, symbol });
         } else if (type === 'add_portfolio') {
           outcome = addLocalHolding({ symbol, quantity, averageBuyPrice })
             ? { actionStatus: 'done', undoId: `${LOCAL_TRADE_ID_PREFIX}${symbol}` }
@@ -1108,18 +1111,18 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
     setMessages((m) => [
       ...m,
       { role: 'user', content: step.label },
-      { role: 'assistant', content: offerText(action), action: { ...action, company: row?.company, score: row?.score ?? null, scoredDay: row?.scoredDay }, actionStatus: 'proposed' },
+      { role: 'assistant', content: offerText(action), action: { ...action, company: row?.company, score: row?.score ?? null, scoredDay: row?.scoredDay, price: row?.price }, actionStatus: 'proposed' },
     ]);
   };
   /** "Log a trade I made": the card a typed trade opens, with its shares and price left for the reader to fill in. */
-  const offerLog = ({ symbol, company, score, scoredDay }: NonNullable<CodeNext['logStep']>) => {
+  const offerLog = ({ symbol, company, score, scoredDay, price }: NonNullable<CodeNext['logStep']>) => {
     setSuggestions([]);
     // The pretend trade stays the first step while the card is open.
     setCodeNext(({ tryStep, goStep }) => ({ tryStep, goStep }));
     setMessages((m) => [
       ...m,
       { role: 'user', content: LOG_LABEL },
-      { role: 'assistant', content: `I can log a trade you have made in ${symbol}.\nEnter the shares and the price you paid, then confirm.`, action: { type: 'log_trade', side: 'buy', symbol, company, score, scoredDay }, actionStatus: 'proposed' },
+      { role: 'assistant', content: `I can log a trade you have made in ${symbol}.\nEnter the shares and the price you paid, then confirm.`, action: { type: 'log_trade', side: 'buy', symbol, company, score, scoredDay, price }, actionStatus: 'proposed' },
     ]);
   };
   // Up to three, in the render's order: Ask, then Do (or a second Ask), then Go. A Do step is left out
@@ -1328,7 +1331,7 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
       return (
         <div className="space-y-3">
           <Notice
-            kind={level ? 'trouble' : undefined}
+            kind="trouble"
             headline={type === 'log_trade' ? `Could not log the ${symbol} trade.` : level ? `Could not set the ${symbol} ${action.silent ? 'level' : 'alert'}.` : `Could not add ${symbol}.`}
             lines={['Nothing changed.', m.actionError ?? 'Try again.']}
           />
@@ -1397,10 +1400,11 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
       );
     }
     if (m.actionStatus === 'demo') {
+      // A notice and one quiet button, as ai-confirm-card-v3.html draws it (frame 7b), in the words the alert card settled.
       return (
-        <div className="text-xs leading-snug text-accent">
-          <p><Link href="/auth/login" className="underline">Sign in</Link> to save {symbol} to your {type === 'add_watchlist' || type === 'set_level' ? 'watchlist' : type === 'add_portfolio' ? 'portfolio' : 'trade log'}.</p>
-          <p>Nothing was saved.</p>
+        <div className="space-y-3">
+          <Notice kind="caution" headline={`Sign in to save ${symbol} to your ${type === 'add_watchlist' ? 'watchlist' : type === 'add_portfolio' ? 'portfolio' : 'trade log'}.`} lines={['Nothing was saved.']} />
+          <Action quiet wide href="/auth/login">Sign in</Action>
         </div>
       );
     }
@@ -1426,17 +1430,31 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
       : !priceDraft
         ? sale ? 'Enter the price you sold at.' : 'Enter the price you paid.'
         : trade && priceDraft > 100_000_000 ? 'Enter a price of at most $100,000,000.' : undefined;
+    // While it saves: grey shapes and one word, as ai-confirm-card-v3.html draws it (frame 4). The price alert card
+    // keeps its own drawing's way: both buttons dimmed, the words as they were.
+    if (running && !level) {
+      return (
+        <div data-card-saving aria-busy="true" className="space-y-[8px]">
+          {/* One row, in the shape of the done line it becomes: the mark, the words, Undo (ai-confirm-card-v3.html, frame 4). */}
+          <div aria-hidden data-saving-row className={`${panelClass} flex min-h-[52px] items-center gap-[12px] px-[16px]`}>
+            <span className="h-[20px] w-[20px] shrink-0 rounded-cell bg-well" />
+            <span className="min-w-0 flex-1">
+              <span className="block h-[16px] w-[70%] rounded-cell bg-well" />
+            </span>
+            <span className="h-[16px] w-[40px] shrink-0 rounded-cell bg-well" />
+          </div>
+          {/* The conversation is read aloud as it changes, so this word needs no role of its own. */}
+          <p className="text-xs text-ink-3">Saving</p>
+        </div>
+      );
+    }
     const card = (
       <div className={`${panelClass} grid gap-2.5 !border-line-strong p-3.5`}>
-        {/* The name row: logo, ticker, company and industry, and the scan's score, or "no score yet". */}
-        <ul data-card-name>
-          {typeof action.score === 'number' && Number.isFinite(action.score) ? (
-            <TickerRow symbol={symbol} company={action.company} score={action.score} word={false} below={<p className="text-xs text-ink-3">{scoreDays([action.scoredDay]).line}</p>} />
-          ) : (
-            <TickerRow symbol={symbol} company={action.company} note={<span className="block text-xs text-ink-3">no score yet</span>} />
-          )}
-        </ul>
+        {/* The name row leads with the price and the day's move, with the last 30 days beside them. */}
+        <CardName symbol={symbol} company={action.company} price={action.price} />
         <GroupLabel>{type === 'set_level' ? `${action.silent ? 'Save a price level' : ACTION_LABEL[type]} · ${levelIn(action.level ?? 0, tradeCurrency(symbol))}` : sale ? 'Log a trade · sold' : ACTION_LABEL[type]}</GroupLabel>
+        {/* A price level is drawn on the last 30 days, so the reader sees how far away it is. */}
+        {level && typeof action.level === 'number' ? <CardLevel symbol={symbol} level={action.level} /> : null}
         {asksFigures && (
           <div className="grid grid-cols-2 gap-2">
             <TextField
@@ -1473,8 +1491,8 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
               Confirm
             </Action>
           ) : (
-            <Action quiet={i !== openCard} onClick={() => runAction(i)} disabled={running || !ready}>
-              {running ? <Loader2 size={ICON.small} className="motion-safe:animate-spin" /> : <Check size={ICON.small} />} Confirm
+            <Action quiet={i !== openCard} onClick={() => runAction(i)} disabled={!ready}>
+              <Check size={ICON.small} /> Confirm
             </Action>
           )}
         </div>
@@ -1720,9 +1738,14 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
                         : m.rows?.length || m.companies?.length ? (
                             <>
                               {m.companies && <CompanyRows companies={m.companies} />}
-                              {m.rows?.map(({ symbol, company, score, scoredDay }) => (
-                                <TickerRow key={symbol} symbol={symbol} company={company} score={score} word={false} sub={daysUnder(m).each?.(scoredDay)} />
-                              ))}
+                              {/* Led by price where the scan gave one (ask-v3.html, frame 4). A row kept from before that has its score alone. */}
+                              {m.rows && m.rows.some(({ price }) => price) ? (
+                                <AnswerRows rows={m.rows} dayOf={daysUnder(m).each} />
+                              ) : (
+                                m.rows?.map(({ symbol, company, score, scoredDay }) => (
+                                  <TickerRow key={symbol} symbol={symbol} company={company} score={score} word={false} sub={daysUnder(m).each?.(scoredDay)} />
+                                ))
+                              )}
                             </>
                           ) : undefined}
                       note={notesUnder(m)?.map((line) => <p key={line}>{line}</p>)}
@@ -1771,12 +1794,11 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
               )}
 
               {(reading || held) && !(queued && !held) && (
-                <div role="status" className={`${panelClass} space-y-2.5 p-4`}>
+                <div role="status" data-answering className="space-y-[8px]">
+                  {/* The answer's own shape in grey (ask-v3.html, frame 3), then what is being read. */}
+                  <AnswerOutline />
                   {/* A follow-up can be about anything, so only the card's own question says what is being read. */}
-                  <p className="text-base text-ink-2">{held ? 'Opening your chat' : onCard?.about && shown.length === 1 ? `Reading what is on record for ${onCard.about}` : "Reading Lyra's last scan"}</p>
-                  {['w-11/12', 'w-4/5', 'w-1/2'].map((w) => (
-                    <span key={w} aria-hidden className={`block h-3 rounded-full bg-well motion-safe:animate-pulse ${w}`} />
-                  ))}
+                  <p className="text-small text-ink-3">{held ? 'Opening your chat' : onCard?.about && shown.length === 1 ? `Reading what is on record for ${onCard.about}` : "Reading Lyra's last scan"}</p>
                 </div>
               )}
               {status === 'error' && !opening && !held &&
@@ -1788,6 +1810,16 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
                       lines={[`They come back at ${backAt} ${zone ? `${zonePlace(zone)} time` : 'your time'}.`]}
                       facts={['The allowance is shared by everyone using Lyra.']}
                     />
+                    {/* How much of the day's shared allowance is used: all of it (ask-v3.html, frame 10). */}
+                    <div data-allowance className={`${panelClass} p-[16px]`}>
+                      <ProgressTrack share={1} tone="accent" label="Today's shared allowance, all used" />
+                      <p className="mt-[8px] flex flex-wrap justify-between gap-x-[12px] gap-y-[4px] text-sub text-ink-2">
+                        <span>
+                          <b className="font-semibold text-ink">Today&apos;s shared allowance</b> all used
+                        </span>
+                        <span>{`Back at ${backAt}`}</span>
+                      </p>
+                    </div>
                     {ownKey}
                     {stillOpen}
                   </div>

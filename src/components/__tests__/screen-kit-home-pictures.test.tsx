@@ -49,6 +49,31 @@ describe('TickerRow with a small line', () => {
     }
   });
 
+  it('puts the line at the end of the company line in a row that opens or has a bell, where a phone has no room beside the figure', () => {
+    const { container } = render(
+      <ul>
+        <TickerRow symbol="PLTR" company="Palantir" value="US$84.10" sub="+3.2% today" subTone="up" spark={<Spark values={[0, 1, 3]} />} />
+        <TickerRow symbol="WDS.AX" company="Woodside" value="A$27.45" sub="+1.8% on Wednesday" subTone="up" spark={<Spark values={[0, 2, 1]} />} opened={<p>Score 82</p>} />
+        <TickerRow symbol="CSL.AX" value="A$270.10" sub="-0.4% on Wednesday" subTone="down" spark={<Spark values={[0, 2, 1]} />} bell={<button type="button">Alerts</button>} />
+        <TickerRow symbol="BHP.AX" company="BHP Group" value="A$45.10" sub="+0.2% on Wednesday" subTone="up" bell={<button type="button">Alerts</button>} />
+      </ul>,
+    );
+    const [plain, opens, belled, unlined] = [...container.querySelectorAll('li')];
+    // A plain row keeps it before the figure, with no line of its own for the company.
+    expect(plain!.querySelector('[data-company]')).toBeNull();
+    expect(plain!.querySelector('svg path')).toBeTruthy();
+    // One line, in the company's line, which runs the row's width on a phone.
+    for (const row of [opens!, belled!]) {
+      expect(row.querySelectorAll('svg[viewBox="0 0 100 100"]')).toHaveLength(1);
+      expect(row.querySelector('[data-company] svg path')).toBeTruthy();
+      expect(row.querySelector('[data-company]')!.className).toContain('col-span-full');
+    }
+    // With no company the line still has its place, and a row without a line is as it was.
+    expect(belled!.querySelector('[data-company]')!.textContent).toBe('');
+    expect(unlined!.querySelector('[data-company]')!.className).not.toContain('flex');
+    expect(unlined!.querySelector('[data-company]')!.textContent).toBe('BHP Group');
+  });
+
   it('leaves a row without one as it was, and draws none beside a score chip', () => {
     const { container } = render(
       <ul>

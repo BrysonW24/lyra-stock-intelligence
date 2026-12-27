@@ -16,6 +16,7 @@ import { CHAT_ANSWER, readerSymbols, type ChatTurn } from '@/lib/ai/prompts/chat
 import { companyLine, groupsBySymbol } from '@/lib/group-names';
 import { namedIn, nextSteps, rowsNote, withoutListedNames } from '@/lib/ai/next-steps';
 import { isStrongSetup } from '@/lib/strong-setups';
+import { watchReasons } from '@/lib/watch-reasons';
 import { deviceBookNames, sanitiseSoloContext } from '@/lib/ai/solo-context';
 import { readerInterests } from '@/lib/ai/reader-interests';
 import { withoutTradeTurns } from '@/lib/ai/trade-turns';
@@ -42,6 +43,7 @@ import { freeDaySpent } from '@/lib/ai/free-pool';
 import { lookupPlan, LOOKUPS_UNREAD, shortlistNeeded } from '@/lib/ai/small-company-lookups';
 import { readLookups } from '@/lib/ai/small-company-lookups-live';
 import { companyRows } from '@/lib/ai/small-company-rows';
+import { priceWords, type PriceWords } from '@/lib/ai/price-words';
 import { askedNames } from '@/lib/ai/asked-names';
 import {
   buildGrounding,
@@ -157,9 +159,14 @@ function answerRows(
     .sort((a, b) => a.rank - b.rank || b.score - a.score || a.symbol.localeCompare(b.symbol));
   // Solo's own close scored its strong setups; every other score is the scan's, from the day on its row.
   const dayOf = (symbol: string) => (strong.has(symbol) ? close?.session : signals.get(symbol)?.scoredDay);
+  const solo = data.mode === 'solo';
   const rows = scored.slice(0, ROW_LIMIT).map(({ symbol, company, score }) => {
     const scoredDay = dayOf(symbol);
-    return { symbol, company, score, ...(scoredDay ? { scoredDay } : {}) };
+    // The scan's price and the day's move, which the row leads with and the confirm card it opens shows.
+    const row = signals.get(symbol);
+    // The scan's own facts on the name, in the words Home uses under a name. A row read on hourly bars has none.
+    const reasons = row ? watchReasons(row, solo).map(({ short, long }) => ({ short, long })) : [];
+    return { symbol, company, score, ...(row ? { price: priceWords(row) } : {}), ...(reasons.length ? { reasons } : {}), ...(scoredDay ? { scoredDay } : {}) };
   });
   // The rows say each name and its score, so a list in the words that says only the same is not drawn twice.
   const words = withoutListedNames(text, new Map(scored.map(({ symbol, score }) => [symbol, { company: `${nameOf(symbol) ?? ''} ${groups[symbol] ?? ''}`, score }])));
@@ -206,17 +213,18 @@ async function answerChart(row: { symbol: string; score: number } | undefined): 
 }
 
 /**
- * The confirm card's name row: company and industry from the shared lookup, and the scan's score.
- * A name the scan has not scored gets null, which the card says as "no score yet", never a 0 or "-".
+ * The confirm card's name row: company and industry from the shared lookup, and the scan's price and
+ * the day's move, which the card leads with (ai-confirm-card-v3.html). A name the scan does not hold
+ * has no price here, and the card then shows its name alone. The score is still sent for the answer rows.
  */
-async function cardName(symbol: string, given?: Awaited<ReturnType<typeof getDashboardData>>): Promise<{ company?: string; score: number | null; scoredDay?: string }> {
+async function cardName(symbol: string, given?: Awaited<ReturnType<typeof getDashboardData>>): Promise<{ company?: string; score: number | null; scoredDay?: string; price?: PriceWords }> {
   const data = given ?? (await getDashboardData().catch(() => null));
   if (!data) return { score: null };
   const signal = data.signals.find((row) => row.symbol === symbol && !row.sample);
   const name = signal?.companyName ?? data.tickers?.find((ticker) => ticker.symbol === symbol)?.companyName;
   const company = companyLine(name === symbol ? null : name, groupsBySymbol(data.tickers ?? [])[symbol]);
   const score = typeof signal?.score === 'number' && Number.isFinite(signal.score) ? signal.score : null;
-  return { ...(company ? { company } : {}), score, ...(score !== null && signal?.scoredDay ? { scoredDay: signal.scoredDay } : {}) };
+  return { ...(company ? { company } : {}), score, ...(score !== null && signal?.scoredDay ? { scoredDay: signal.scoredDay } : {}), ...(signal ? { price: priceWords(signal) } : {}) };
 }
 
 /**
