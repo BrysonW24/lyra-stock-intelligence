@@ -427,7 +427,9 @@ export function PaperBotView({ isTour, guest = false, start }: {
       </section>}
       <div role="status" aria-live="polite" className="space-y-3">
         {error && (run.reason === 'fill_unconfirmed'
-          ? <Notice kind="trouble" headline="Practice fill unconfirmed." lines={['Check the practice account before trying again.']} />
+          ? tour || unsaved
+            ? <Notice kind="trouble" headline={tour ? 'Could not show the example fill.' : 'Could not show the practice fill.'} lines={['Nothing was saved.', 'Check your connection and try again.']} />
+            : <Notice kind="trouble" headline="Practice fill unconfirmed." lines={['Check the practice account before trying again.']} />
           : run.reason === 'network'
             ? <Notice kind="trouble" headline={attempt ? "Could not confirm approval." : "Could not review this practice trade."} lines={['Check your connection and try again.']} />
             : <Notice kind="trouble" headline="Could not run." lines={[runErrorText(run.reason)]} />)}
