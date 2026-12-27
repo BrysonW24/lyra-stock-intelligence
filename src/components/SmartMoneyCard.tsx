@@ -41,8 +41,19 @@ const HELD_OPEN = '\u00a0';
 /** Events shown before "Show older". */
 const PAGE = 10;
 
-/** What names one event in the address: its ticker, the moment it surfaced and who backed it. */
-const eventKey = (item: SmartMoneyItem) => `${item.ticker}-${Math.floor(Date.parse(item.date) / 1000)}-${item.backer}`;
+/**
+ * What names each event in the address: its ticker, the moment it surfaced and who backed it. One headline can name two
+ * backers of a kind for one company, so from the second on they are numbered, and a tap opens the row it was on.
+ */
+function eventKeys(items: SmartMoneyItem[]): Map<SmartMoneyItem, string> {
+  const times = new Map<string, number>();
+  return new Map(items.map((item) => {
+    const key = `${item.ticker}-${Math.floor(Date.parse(item.date) / 1000)}-${item.backer}`;
+    const nth = (times.get(key) ?? 0) + 1;
+    times.set(key, nth);
+    return [item, nth > 1 ? `${key}-${nth}` : key] as const;
+  }));
+}
 
 const HOUR_MS = 3_600_000;
 /**
@@ -156,6 +167,8 @@ export function SmartMoneyCard({ items: given = EXAMPLE_ROWS, live = false, book
   readAt?: string;
 }) {
   const items = useMemo(() => tidy(given), [given]);
+  const keys = useMemo(() => eventKeys(items), [items]);
+  const eventKey = (item: SmartMoneyItem) => keys.get(item) ?? '';
   const about = (item: SmartMoneyItem) => [item.company, industries[item.ticker]].filter(Boolean).join(' · ');
   const [opened, setOpened] = useState<string | null>(null);
   useEffect(() => setOpened(new URLSearchParams(window.location.search).get('event')), []);

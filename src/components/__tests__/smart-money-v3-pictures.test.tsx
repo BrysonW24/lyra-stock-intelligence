@@ -171,6 +171,29 @@ describe('an event opened', () => {
     expect(document.querySelector<HTMLElement>('[data-event]')!.style.left).toBe('72.73%');
   });
 
+  it('opens the row tapped where one headline names two backers of a kind, and again from its address', async () => {
+    const both = [
+      event('AAA', 'government', '2026-12-18T21:00:00Z', { backerName: 'Space agency' }),
+      event('AAA', 'government', '2026-12-18T21:00:00Z', { backerName: 'Energy agency' }),
+    ];
+    const sheet = () => document.querySelector('[role="dialog"]')!.textContent;
+    const at = `?event=AAA-${Date.parse('2026-12-18T21:00:00Z') / 1000}-government`;
+    for (const [name, other, address] of [['Space agency', 'Energy agency', at], ['Energy agency', 'Space agency', `${at}-2`]] as const) {
+      await draw({ items: both });
+      fireEvent.click(within(list()).getByText(name));
+      await act(async () => {});
+      expect(sheet()).toContain(name);
+      expect(sheet()).not.toContain(other);
+      expect(window.location.search).toBe(address);
+      cleanup();
+      await draw({ items: both });
+      expect(sheet()).toContain(name);
+      expect(sheet()).not.toContain(other);
+      cleanup();
+      window.history.replaceState(null, '', '/smart-money');
+    }
+  });
+
   it('has no price card where the company is not confirmed', async () => {
     await draw();
     fireEvent.click(within(list()).getByText('CCC deal'));
