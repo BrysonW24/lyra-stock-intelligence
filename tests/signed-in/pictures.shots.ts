@@ -8,6 +8,8 @@ import { expect, expectNoCrash, test } from '../e2e/support';
 import { AFTER_TAX_STATES } from './after-tax-states';
 import { AI_LOGO_STATES } from './ai-logo-states';
 import { ALERT_CHART_STATES } from './alert-chart-states';
+import { DRAWN_ACCOUNT_STATES } from './drawn-account-states';
+import { DRAWN_LEARN_STATES } from './drawn-learn-states';
 import { FALL_STATES } from './fall-states';
 import { INDEX_OR_STOCKS_STATES } from './index-or-stocks-states';
 import { LEARN_ACCOUNT_STATES } from './learn-account-states';
@@ -23,6 +25,7 @@ import { SPAN_STATES } from './span-states';
 import { TILE_STATES } from './tile-states';
 import { reader, signIn, type SampleUser } from './session';
 import { HOW_IT_WORKS_STATES } from './how-it-works-states';
+import { expectOutlines } from './still-loading';
 import { smallTargets } from './tap-sizes';
 import { PRACTICE_ACCOUNT_STATES } from './practice-account-states';
 import { PRACTICE_STATES } from './practice-states';
@@ -63,7 +66,7 @@ const folderFor = (page: Page) => (safari(page) ? 'signed-in-pictures/safari' : 
 const dialog = (page: Page, name: string | RegExp) => page.getByRole('dialog', { name });
 
 /** A screen is an address and, for a sheet or a card state, the steps that reach it. `only` names the account states it exists in. */
-type Screen = { name: string; path: string; only?: string[]; /** Dark at every width, for a picture taken to judge colours in a small space. */ darkToo?: boolean; /** Dark at 320 as well, the narrowest phone, where a faint colour or a lost edge shows first. */ darkAt320?: boolean; open?: (page: Page) => Promise<void> };
+type Screen = { name: string; path: string; only?: string[]; /** Dark at every width, for a picture taken to judge colours in a small space. */ darkToo?: boolean; /** Dark at 320 as well, the narrowest phone, where a faint colour or a lost edge shows first. */ darkAt320?: boolean; /** The page is pictured while it loads, so it is asked for its outlines and not for words. */ loading?: true; open?: (page: Page) => Promise<void> };
 const SCREENS: Screen[] = [
   { name: 'account-notifications', path: '/account/notifications' },
   {
@@ -365,6 +368,9 @@ const CARD_STATES: (Screen & { user: SampleUser; before?: (page: Page) => Promis
   ...TILE_STATES,
   // Learn, Account, Support and Live trading as each page opens.
   ...LEARN_ACCOUNT_STATES,
+  // The same pages in their drawings' other frames: a row or a sheet opened, loading, signed out, and what could not be read or saved.
+  ...DRAWN_LEARN_STATES,
+  ...DRAWN_ACCOUNT_STATES,
   ...LESSON_ORDERS_STATES,
   // Every lesson as a tile led by its picture.
   ...LESSONS_LIST_STATES,
@@ -433,6 +439,13 @@ test('a blank page is not passed as a picture of a screen', async ({ page }) => 
   await expectAScreen(page, 1_000);
 });
 
+test('a blank page is not passed as a picture of a page that is loading', async ({ page }) => {
+  await page.setContent('<main><h1>Watchlist</h1><p>No names yet. Add one and Lyra tells you when it sets up.</p></main>');
+  await expect(expectOutlines(page, 1_000)).rejects.toThrow('the page shows no outlines while it loads');
+  await page.setContent(`<main><h1>AI</h1>${'<span class="animate-[pulse_2s_ease_2]" style="display:block;height:20px;width:80px"></span>'.repeat(3)}</main>`);
+  await expectOutlines(page, 1_000);
+});
+
 function picture(folder: string, user: SampleUser, screen: Screen, before?: (page: Page) => Promise<void>) {
   for (const width of WIDTHS) {
     for (const theme of screen.darkToo || (screen.darkAt320 && width === 320) ? (['light', 'dark'] as const) : themesAt(width)) {
@@ -456,7 +469,7 @@ function picture(folder: string, user: SampleUser, screen: Screen, before?: (pag
         // An iPhone lays its scroll bars over the page. Safari's engine on Linux draws ours instead, as bars that cover the edge.
         if (safari(page)) await page.addStyleTag({ content: '::-webkit-scrollbar { display: none; }' });
         await screen.open?.(page);
-        await expectAScreen(page);
+        await (screen.loading ? expectOutlines(page) : expectAScreen(page));
 
         const file = `${folderFor(page)}/${folder}/${screen.name}-${width}-${theme}`;
         await page.screenshot({ path: `${file}.png` });

@@ -14,6 +14,7 @@ import { rankThemes } from '@/lib/world/theme-ranks';
 import { daysOf, worldOf } from '@/lib/world-today/world';
 import { newsAgainstUsual } from '@/lib/news/against-usual';
 import { readWeekContracts } from '@/lib/new-this-week';
+import { readScanCoverage, scanCoverageLine } from '@/lib/scan-coverage';
 // @ts-expect-error a plain Node module, run as it is by the picture job
 import { STAND_IN_PORT, holds, read, startStandIn, tokenFor } from './stand-in.mjs';
 
@@ -199,6 +200,23 @@ describe('the stand-in for Supabase', () => {
     const filed = (await as(CHARTS).from('company_values').select('*')).data ?? [];
     expect(filed.find((row) => row.symbol === 'SNOW')).toMatchObject({ cover_shares: null, no_value_reason: 'foreign_accounts', profit_usd: -1e9 });
     expect(((await as(ALERTS).from('stock_tickers').select('*')).data ?? []).map((row) => row.symbol)).not.toContain('AVGO');
+  });
+
+  it('gives one reader a counted scan with four names on file, and refuses another reader the scan, and nobody else', async () => {
+    const COUNTED = '00000000-0000-4000-8000-0000000005ca';
+    const REFUSED = '00000000-0000-4000-8000-0000000005cf';
+    const names = (await as(COUNTED).from('stock_tickers').select('*')).data ?? [];
+    expect(names.filter((row) => row.scan_enabled !== false)).toHaveLength(38);
+    expect(names.filter((row) => row.scan_enabled === false).map((row) => row.symbol)).toEqual(['EL', 'F', 'T', 'VZ']);
+    const runsOf = (reader: string) => as(reader).from('stock_scanner_runs').select('*').eq('job_name', 'hourly_stock_scanner').order('started_at', { ascending: false }).limit(1);
+    const [run] = (await runsOf(COUNTED)).data ?? [];
+    expect(scanCoverageLine(readScanCoverage(run.status, run.payload))).toBe('All 38 scored on the last scan');
+    expect(await runsOf(REFUSED)).toMatchObject({ data: null, status: 500 });
+    expect((await as(REFUSED).from('stock_tickers').select('*')).error).toBeNull();
+    const others = await runsOf(ALERTS);
+    expect(others.error).toBeNull();
+    expect(others.data?.[0]?.payload?.scan_coverage).toBeUndefined();
+    expect(((await as(ALERTS).from('stock_tickers').select('*')).data ?? []).map((row) => row.symbol)).not.toContain('VZ');
   });
 
   it('gives the reader who tries an idea one priced company, so Plan opens on it, and the others NVDA', async () => {
