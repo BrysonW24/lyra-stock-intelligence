@@ -543,13 +543,12 @@ violet, Practice amber, Learn teal. A tile's colour is its group, never a status
   12px between, a 16px title at 650 and a 14px line beside the icon at the top. `large` is
   telegram-connect.html's head (20px bold, icon centred, line 2px lower, X in ink-3). `preview` sits
   between the words and the button; for the drawn sample pass `MessagePreview` (the well, a white
-  bubble, 14px words that keep the line breaks given, read as "Example message"). Leave out `action` for a card that
-  only says something ("Telegram is unavailable here"), and `icon` where the preview is the picture.
-- `StatusCard` says what is on, in the two drawings the offer card has. By default it is home.html's
-  "Telegram, connected": the icon at the top, a 16px title at 650, a 14px line, a line under the
-  head, rows with their value ("On"), and Manage as the last row (16px at 600 and an arrow). `large`
-  is telegram-connect.html's "Telegram is on" / "This phone is on": the icon centred, a 20px title, no
-  line under the head, and Manage as a blue link at the foot. `link.row` moves Manage either way.
+  bubble, 14px words that keep the line breaks given, with "Example" printed over it). An `action` that runs something
+  takes `disabled` while it runs. Leave out `action` for a card that only says something ("Telegram is unavailable here"), and `icon` where the preview is the picture.
+- `StatusCard` says what is on, as telegram-connect-v3.html draws it (frames 3, 20 and 26): the icon, a 16px title at
+  650 and a 14px line, a `tag` at the right ("On"; leave it out while muted), a row for each thing with its value as a
+  word, and a quiet Manage at the foot. `note` is a `Notice` under the head for what went wrong lately. The screen's
+  own controls go in as `children`, under the rows.
 - The source link is blue, as drawn, and keeps its underline: the blue and the grey line around it
   are the same lightness, so colour alone would not mark it as a link (WCAG 1.4.1).
 - A class passed to `Action` that fights the kit's own (`px-3` against its `px-[16px]`) has no

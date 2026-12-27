@@ -9,10 +9,16 @@ const TABLE = 'telegram_chat_proofs';
 
 export const CONNECT_UNAVAILABLE = 'Connecting Telegram is not available yet. Nothing is sent to a Telegram chat from an account until it is.';
 
-/** False until migration 071 is applied, or without the service key. */
-export async function chatProofAvailable(client: SupabaseLike): Promise<boolean> {
+/** `missing` until migration 071 is applied. `unread` when this one check failed, and another may not. */
+export async function chatProofState(client: SupabaseLike): Promise<'ready' | 'missing' | 'unread'> {
   const { error } = await client.from(TABLE).select('chat_id').limit(1);
-  return !error;
+  if (!error) return 'ready';
+  return ['PGRST205', '42P01'].includes((error as { code?: string }).code ?? '') ? 'missing' : 'unread';
+}
+
+/** False until migration 071 is applied, when it could not be read, or without the service key. */
+export async function chatProofAvailable(client: SupabaseLike): Promise<boolean> {
+  return (await chatProofState(client)) === 'ready';
 }
 
 /** The chats this account confirmed, or null when that could not be read. */
