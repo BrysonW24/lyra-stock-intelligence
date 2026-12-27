@@ -1,7 +1,7 @@
 {
-  "title": "Ask keeps an honest offer",
+  "title": "Ask checks what it says about your watchlist",
   "highlights": [
-    "An offer to add a name to your watchlist stays in the answer.",
-    "Ask no longer says your watchlist holds a name when it doesn't."
+    "An offer to add a name to your watchlist now stays in the answer.",
+    "Lyra checks an answer that says a name is on your watchlist against the list itself."
   ]
 }
