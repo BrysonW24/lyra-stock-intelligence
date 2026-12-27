@@ -121,7 +121,7 @@ function AskCard({ symbol, first, nowhere, onGive, onCancel }: {
       {nowhere ? <Notice headline="Check-ins cannot be saved yet" lines={['You can still see the evidence.']} /> : null}
       <form noValidate onSubmit={give} className={`${CARD} pb-[16px]`} aria-label={`How confident are you in ${symbol} today?`}>
         <h2 className={TITLE}>How confident are you in {symbol} today?</h2>
-        <p className="mt-[4px] text-sub text-ink-2">{nowhere ? 'Ten seconds.' : 'Saved for today only. Ten seconds.'}</p>
+        <p className="mt-[4px] text-sub text-ink-2">{nowhere || wrong === 'save' ? 'Ten seconds.' : 'Saved for today only. Ten seconds.'}</p>
         <div className="mt-[12px]">
           <SpanSwitch<string>
             label="How confident, from 1, very low, to 5, very high"
@@ -241,7 +241,8 @@ function PastCard({ symbol, mine, today }: { symbol: string; mine: CheckIn[]; to
             points={chart.closes}
             marks={marks}
             markWords={(mark) => markWords(mark, marks)}
-            pins={chart.pins.map((at) => ({ at, kind: 'results' as const }))}
+            // The round mark, as drawn. A diamond is a results day on every other chart.
+            pins={chart.pins.map((at) => ({ at, kind: 'dividend' as const }))}
             days={chart.feet}
             label={`The price of ${symbol} from ${checkInDay(chart.days[0]!, today)} to ${checkInDay(chart.to, today)}, with your check-ins marked on it.`}
           />
@@ -255,7 +256,7 @@ function PastCard({ symbol, mine, today }: { symbol: string; mine: CheckIn[]; to
       {chart ? (
         <ul aria-label="What the chart shows" className="mt-[8px] flex flex-wrap gap-x-[12px] gap-y-[4px] text-small text-ink-2">
           <li className="inline-flex min-h-[24px] items-center gap-[6px]"><Dot className={chart.up ? 'bg-positive' : 'bg-negative'} /><b className="font-semibold text-ink">{symbol}</b></li>
-          <li className="inline-flex min-h-[24px] items-center gap-[6px]"><PinShape kind="results" />A check-in</li>
+          <li className="inline-flex min-h-[24px] items-center gap-[6px]"><PinShape kind="dividend" />A check-in</li>
         </ul>
       ) : null}
       <ul aria-label={`Each check-in on ${symbol}`} className="mt-[4px]">
@@ -286,13 +287,13 @@ function PastCard({ symbol, mine, today }: { symbol: string; mine: CheckIn[]; to
 function PretendCard({ symbol, quiet }: { symbol: string; quiet: boolean }) {
   const [open, setOpen] = useState(false);
   return (
-    <section className={`${CARD} pb-[16px]`} aria-label="Test this view with pretend money">
-      <h2 className={TITLE}>Test this view with pretend money</h2>
-      <p className="mb-[12px] mt-[4px] text-small text-ink-3">A practice trade, checked on days 5, 20 and 60</p>
-      <Action wide quiet={quiet} onClick={() => setOpen(true)}>Test with pretend money</Action>
+    <>
+      <ListCard label="Test this view with pretend money" actions={<Action wide quiet={quiet} onClick={() => setOpen(true)}>Test with pretend money</Action>}>
+        <PlainRow name="Test this view with pretend money" second="A practice trade, checked on days 5, 20 and 60" lead={<Dot className="bg-blue" />} tall />
+      </ListCard>
       {/* Drawn at the page root: a frosted card would otherwise hold the fixed sheet inside itself. */}
       {open ? createPortal(<PretendTradeSheet symbol={symbol} cameFrom="own_idea" onClose={() => setOpen(false)} />, document.body) : null}
-    </section>
+    </>
   );
 }
 
