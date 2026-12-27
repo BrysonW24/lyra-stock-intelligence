@@ -13,7 +13,7 @@ import { wholeMoneyNamed } from '@/lib/money-named';
 import { PaperAccountPanel, cashText, hasPaperTrades, sharePrice } from './PaperAccountPanel';
 import { loadAi } from '@/lib/account';
 import { PracticeOrder } from '@/components/practice/PracticeOrder';
-import { PracticeTicket } from '@/components/practice/PracticeTicket';
+import { PracticeTicket, type TicketStart } from '@/components/practice/PracticeTicket';
 import { freeCash } from '@/lib/trading/waiting-orders';
 import { PaperTickerInput } from './PaperTickerInput';
 import { PracticeApprove, PracticeStopped, ReadLines } from './PracticeApprove';
@@ -117,7 +117,7 @@ export function PaperBotView({ isTour, guest = false, start }: {
   const [tour, setTour] = useState(false);
   const [form, setForm] = useState(Boolean(start));
   /** "Propose a practice trade" opens the ticket, which asks no AI. The form is for the tour and for a link that names a company. */
-  const [ticket, setTicket] = useState<{ symbol: string; limit: number } | boolean>(false);
+  const [ticket, setTicket] = useState<TicketStart | boolean>(false);
   /** The waiting or finished order whose own screen is up. */
   const [order, setOrder] = useState<string | null>(null);
   const [opened, setOpened] = useState<string[]>([]);
@@ -394,9 +394,9 @@ export function PaperBotView({ isTour, guest = false, start }: {
     void loadAccount();
   };
   if (order) {
-    return <div className="mx-auto max-w-xl pb-8"><PracticeOrder key={order} id={order} onClose={closeOrder} onAgain={(symbol, limit) => { setOrder(null); setTicket({ symbol, limit }); }} /></div>;
+    return <div className="mx-auto max-w-xl pb-8"><PracticeOrder key={order} id={order} onClose={closeOrder} onAgain={(start) => { setOrder(null); setTicket(start); void loadAccount(); }} /></div>;
   }
-  if (ticket) return <div className="mx-auto max-w-xl pb-8"><PracticeTicket start={ticket === true ? undefined : ticket} onPlaced={openOrder} onClose={closeTicket} onExample={startTour} signedOut={unsaved} needsCurrency={needsCurrency} /></div>;
+  if (ticket) return <div className="mx-auto max-w-xl pb-8"><PracticeTicket start={ticket === true ? undefined : ticket} held={account?.positions} onPlaced={openOrder} onClose={closeTicket} onExample={startTour} signedOut={unsaved} needsCurrency={needsCurrency} /></div>;
 
   // The account takes the width of a laptop once it has something for two columns. An order stays one narrow column.
   const wide = !form && !guest && !notTheirs && !needsCurrency && (!account || hasPaperTrades(account));
