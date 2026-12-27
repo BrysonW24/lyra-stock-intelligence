@@ -546,7 +546,7 @@ describe('private delivery', () => {
   });
 
   it('shows again what a read that failed to send held, and never what a delivered one held', async () => {
-    const { tables, io } = setup();
+    const { io } = setup();
     io.headlines.mockImplementation(quarry);
     const day = 24 * 3600_000;
     io.now = () => morning;
@@ -629,7 +629,7 @@ describe('private delivery', () => {
   });
 
   it('counts every earlier read as shown when the deliveries cannot be read', async () => {
-    const { tables, io } = setup();
+    const { io } = setup();
     io.headlines.mockImplementation(quarry);
     io.now = () => morning;
     expect(await sendEdition(io)).toBe('sent');
