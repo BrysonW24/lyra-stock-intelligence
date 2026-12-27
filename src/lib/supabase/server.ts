@@ -32,13 +32,12 @@ export async function createSupabaseServerClient() {
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   if (!url || !key) return null;
 
-  // Asked for every time, shared client or not: Next refuses it inside a read kept for everyone, and must go on doing so.
+  // Asked for before anything a page shares: Next refuses it inside a read kept for everyone, and must go on doing so.
   const cookieStore = await cookies();
 
-  const shared = onePage();
-  if (shared !== onePage()) return readersClient(url, key, cookieStore);
-  shared.client ??= askingOnce(readersClient(url, key, cookieStore));
-  return shared.client;
+  const client = readersClient(url, key, cookieStore);
+  const page = onePage();
+  return page === onePage() ? askingOnce(client, page) : client;
 }
 
 type ReadersClient = ReturnType<typeof readersClient>;
@@ -47,13 +46,32 @@ type ReadersClient = ReturnType<typeof readersClient>;
  * What one page shares while it is drawn. React gives a page the same object each time, and gives a route, an action or
  * a script a new one each time: those may sign someone in or out part way, so there nothing is shared.
  */
-const onePage = cache((): { client?: ReadersClient } => ({}));
+const onePage = cache((): PageShare => ({}));
 
-/** A page asks who is signed in about ten times over. The answer cannot change while it is drawn, so it is asked once. */
-function askingOnce(client: ReadersClient): ReadersClient {
+interface PageShare {
+  whoIsSignedIn?: ReturnType<ReadersClient['auth']['getUser']>;
+}
+
+/**
+ * A page asks who is signed in about ten times over. The answer cannot change while it is drawn, so it is asked once.
+ * Only the answer is shared: each part still reads with a client of its own.
+ */
+function askingOnce(client: ReadersClient, page: PageShare): ReadersClient {
   const ask = client.auth.getUser.bind(client.auth);
-  let answer: ReturnType<typeof ask> | undefined;
-  client.auth.getUser = (jwt?: string) => (jwt ? ask(jwt) : (answer ??= ask()));
+  client.auth.getUser = (jwt?: string) => {
+    if (jwt) return ask(jwt);
+    if (page.whoIsSignedIn) return page.whoIsSignedIn;
+    const asked = ask();
+    page.whoIsSignedIn = asked;
+    // One that failed is not the page's answer: the next part to ask asks again, as each part always did.
+    const forget = () => {
+      if (page.whoIsSignedIn === asked) page.whoIsSignedIn = undefined;
+    };
+    asked.then(({ error }) => {
+      if (error) forget();
+    }, forget);
+    return asked;
+  };
   return client;
 }
 

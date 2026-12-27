@@ -21,13 +21,13 @@ vi.mock('next/headers', () => ({
     return { getAll: () => [], set: () => undefined };
   },
 }));
-const auth = vi.hoisted(() => ({ asked: [] as (string | undefined)[], user: { id: 'u1' } as { id: string } | null }));
+const auth = vi.hoisted(() => ({ asked: [] as (string | undefined)[], user: { id: 'u1' } as { id: string } | null, down: false }));
 vi.mock('@supabase/ssr', () => ({
   createServerClient: () => ({
     auth: {
       getUser: async (jwt?: string) => {
         auth.asked.push(jwt);
-        return { data: { user: auth.user }, error: null };
+        return auth.down ? { data: { user: null }, error: new Error('no answer') } : { data: { user: auth.user }, error: null };
       },
     },
   }),
@@ -40,6 +40,7 @@ beforeEach(() => {
   request.insideKeptRead = false;
   auth.asked.length = 0;
   auth.user = { id: 'u1' };
+  auth.down = false;
   vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://db.example.test');
   vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', 'anon');
 });
@@ -70,6 +71,21 @@ describe('who is signed in', () => {
     expect((await client.auth.getUser()).data.user).toBeNull();
     expect(await getSessionUser()).toBeNull();
     expect(auth.asked).toHaveLength(3);
+  });
+
+  it('is asked again on the same page after no answer came, so one slip does not sign the whole page out', async () => {
+    page.kept = new Map();
+    auth.down = true;
+    expect(await getSessionUser()).toBeNull();
+    auth.down = false;
+    expect((await getSessionUser())?.id).toBe('u1');
+    expect((await getSessionUser())?.id).toBe('u1');
+    expect(auth.asked).toHaveLength(2);
+  });
+
+  it('is all that is shared: each part of the page still has a client of its own', async () => {
+    page.kept = new Map();
+    expect(await createSupabaseServerClient()).not.toBe(await createSupabaseServerClient());
   });
 
   it('asked about one sign-in by its own token, always asks', async () => {
