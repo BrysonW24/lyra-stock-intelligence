@@ -673,6 +673,7 @@
         "workers/dividends/",
         "supabase/migrations/094_dividends.sql",
         "supabase/migrations/160_next_results.sql",
+        "supabase/migrations/162_company_story_days.sql",
         "workers/crossover/",
         "supabase/migrations/101_crossover_signals.sql",
         "workers/small_contracts/",
