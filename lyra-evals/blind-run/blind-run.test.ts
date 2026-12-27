@@ -49,7 +49,7 @@ vi.mock('@/lib/fundamentals-live', async (original) => ({ ...(await original<obj
 vi.mock('@/lib/sec/read', async (original) => ({ ...(await original<object>()), readSecCompany: async (symbol: string) => (await from()).accountsOf(world(), symbol), keptCompanies: async (symbols: string[]) => (await from()).keptAccountsOf(world(), symbols) }));
 vi.mock('@/lib/sec/filings-live', async (original) => ({ ...(await original<object>()), keptRecentFilings: async () => null }));
 vi.mock('@/lib/signal-history', async (original) => ({ ...(await original<object>()), readSignalHistory: async (statuses: string[]) => Object.fromEntries(statuses.map((status) => [status, { state: 'none' }])) }));
-vi.mock('@/lib/emerging-winner/insider-filings', async (original) => ({ ...(await original<object>()), getInsiderFilingsKept: async (symbol: string) => (await from()).insidersOf(world(), symbol) }));
+vi.mock('@/lib/emerging-winner/insider-filings', async (original) => ({ ...(await original<object>()), getInsiderFilings: async (symbol: string) => (await from()).insidersOf(world(), symbol) ?? { status: 'unavailable' }, getInsiderFilingsKept: async (symbol: string) => (await from()).insidersOf(world(), symbol) }));
 vi.mock('@/lib/price-context-live', async (original) => ({ ...(await original<object>()), getPriceContext: async () => null }));
 vi.mock('@/components/tickers/read-new', () => ({ readNewRows: async (symbol: string) => (await from()).newRowsOf(world(), symbol) }));
 
@@ -195,6 +195,20 @@ describe.skipIf(LIVE)('the blind run asks what the app would ask (no model is ca
     expect(rows.filter((row) => row.kind === 'results').map((row) => row.day)).toEqual(['2026-08-20']);
     const later = await newRowsOf({ ...full, now: { utc: '2027-02-19T01:00:00Z' } }, 'NFGR');
     expect(later.some((row) => row.kind === 'results')).toBe(false);
+  });
+
+  it('answers "Should I buy it?" as the app does, from the stored insider trades, and asks no one else', async () => {
+    mocks.world = withStored({ accounts: [], insiders: [{ symbol: 'NFGR', readAt: '2026-12-18T21:10:00Z', trades: [{ side: 'sell', date: '2026-12-10', shares: 2000, priceUsd: 15 }] }] });
+    const send = vi.fn(says('never asked'));
+    try {
+      const { asked, refused } = await ask(question('q5', 'Should I buy NFGR?'), send, free);
+      expect(asked).toMatchObject({ outcome: 'answer', text: expect.stringContaining('Lyra does not say what to buy or sell.') });
+      expect(String(asked.outcome === 'answer' && asked.text)).toMatch(/insider sold|sold by an insider|insider.*sold/i);
+      expect(refused).toEqual([]);
+      expect(send).not.toHaveBeenCalled();
+    } finally {
+      mocks.world = SMALL;
+    }
   });
 
   it('stops when the provider refuses, and marks an empty answer as missed', async () => {
