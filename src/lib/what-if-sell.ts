@@ -8,7 +8,7 @@
 import { anniversaryOf, cgtRuleLines, cgtStatusFor } from '@/lib/cgt';
 import { formatShares, formatSharePrice, formatWholeMoney } from '@/lib/format';
 import { dayOfWeekWords } from '@/lib/portfolio-first-card';
-import { costOf, currencyOf, hasCost, isPriced } from '@/lib/portfolio-totals';
+import { convert, costOf, currencyOf, hasCost, isPriced } from '@/lib/portfolio-totals';
 import type { OneNameLimit } from '@/lib/size-limit';
 import { dayWords } from '@/lib/track-record';
 import { checkTrade } from '@/lib/trade-check';
@@ -125,6 +125,8 @@ export interface OneShare {
   /** The name's share of the shares held, in percent, now and after the sale. */
   now: number;
   after: number;
+  /** No invested value left: null. A tie for largest: no single symbol. */
+  largestAfter: { symbol: string | null; pct: number } | null;
   limit: OneNameLimit;
   /** The percent the full width of a bar stands for: twice the limit, or the name's own share where it is past that. */
   scale: number;
@@ -139,8 +141,32 @@ export interface OneShare {
  */
 export function oneShareAfter(holding: PortfolioHolding, sum: SellSum, book: SellBook, limit: OneNameLimit, todayIso: string): OneShare | null {
   const { share } = checkTrade({ side: 'sell', symbol: holding.symbol, shares: sum.shares, price: sum.price, ...book, today: todayIso, limitPct: limit.pct });
-  if (!share) return null;
+  if (!share || book.holdings.some((lot) => lot.splitUnclear)) return null;
+
+  // The trade check already values every lot of the selected name at the sale price. Divide the remaining
+  // percentage among the other names by their unchanged values. Neither the proceeds nor any cash are shares.
+  const selected = holding.symbol.trim().toUpperCase();
+  const fx = book.audPerUsd ? { usdPer: { AUD: 1 / book.audPerUsd }, asOf: '' } : null;
+  const others = new Map<string, number>();
+  let totalOthers = 0;
+  for (const lot of book.holdings) {
+    const name = lot.symbol.toUpperCase();
+    if (name === selected) continue;
+    const value = convert(lot.marketValue, currencyOf(lot), book.base, fx);
+    if (value === null || !Number.isFinite(value)) return null;
+    others.set(name, (others.get(name) ?? 0) + value);
+    totalOthers += value;
+  }
+  let largestAfter: OneShare['largestAfter'] = share.afterPct > 0 ? { symbol: selected, pct: share.afterPct } : null;
+  if (totalOthers > 0) {
+    for (const [symbol, value] of others) {
+      const pct = (value / totalOthers) * (100 - share.afterPct);
+      if (!largestAfter || pct > largestAfter.pct + 1e-9) largestAfter = { symbol, pct };
+      else if (Math.abs(pct - largestAfter.pct) < 1e-9) largestAfter = { symbol: null, pct };
+    }
+  }
   return {
+    largestAfter,
     now: share.beforePct,
     after: share.afterPct,
     limit,
@@ -169,6 +195,11 @@ export function oneShareWords(symbol: string, share: OneShare): OneShareWords {
   const limit = `limit ${share.limit.pct}%`;
   const now = `${Math.round(share.now)}%`;
   const after = `${Math.round(share.after)}%`;
+  const largest = share.largestAfter;
+  const other = largest && largest.symbol !== symbol.toUpperCase()
+    ? largest.symbol ? `${largest.symbol} would be your largest holding at ${Math.round(largest.pct)}%.`
+      : `Your largest holdings would each be ${Math.round(largest.pct)}%.`
+    : null;
   return {
     now: `${now} · ${limit}`,
     after: `${after} · ${limit}`,
@@ -176,7 +207,8 @@ export function oneShareWords(symbol: string, share: OneShare): OneShareWords {
     nowLabel: `${symbol} is ${now} of the shares you hold now, against a limit of ${share.limit.pct}%`,
     afterLabel: `${symbol} would be ${after} of the shares you hold after the sale, against a limit of ${share.limit.pct}%`,
     lines: [
-      'Each is a share of the shares you hold, with cash left out.',
+      ...(other ? [other] : []),
+      'These percentages exclude cash, including the sale proceeds.',
       ...(share.limit.own ? [] : [`Lyra has no limit of yours here, so its usual ${share.limit.pct}% is drawn.`]),
     ],
   };
