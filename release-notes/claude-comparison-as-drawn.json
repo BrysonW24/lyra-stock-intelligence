@@ -1,0 +1,10 @@
+{
+  "title": "Compare names shows which did better, as lines on one chart",
+  "highlights": [
+    "Compare names now leads with which name did better over one month, three months or a year, with every name as its own line from the same day.",
+    "Each chosen name shows its price and latest move, in the colour of its line.",
+    "The scores and signals are one tap down on a phone, and open beside the chart on a laptop.",
+    "The \"No holdings match\" notice goes once you add or remove a name."
+  ],
+  "bump": "minor"
+}

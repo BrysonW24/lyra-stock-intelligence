@@ -52,16 +52,16 @@ describe('/trading says why a check failed in full ink (row 572)', () => {
 });
 
 describe('/trades draws its quiet marks in full dim ink (row 572)', () => {
-  it('shows the empty undo dash at full dim ink, the table in the line colour, small lines 12px on a phone', async () => {
+  it('says Undone in full quiet ink, the rows in the line colour, small lines 12px on a phone', async () => {
     const log = { id: 'a', created_at: '2026-12-10T01:00:00Z', status: 'undone', side: 'buy', symbol: 'NVDA', quantity_delta: 2, fill_price: 100, avg_cost_before: 0, avg_cost_after: 100, source: 'manual' };
     vi.stubGlobal('fetch', async () => ({ ok: true, status: 200, json: async () => ({ ok: true, logs: [log] }) }));
     const { container } = render(<TradeLogView />);
-    const dash = await screen.findByText('-', { selector: 'span' });
-    expect(classesOf(dash)).toContain('text-ink-dim');
-    expect(classesOf(dash).some((c) => /^text-ink-dim\//.test(c))).toBe(false);
-    const frame = container.querySelector('table')?.parentElement as HTMLElement;
-    expect(classesOf(frame)).toContain('border-line');
-    for (const row of container.querySelectorAll('tbody tr')) expect(classesOf(row)).toContain('border-line');
+    const undone = await screen.findByText('Undone', { selector: 'span' });
+    expect(classesOf(undone)).toContain('text-ink-3');
+    expect(classesOf(undone).some((c) => /^text-ink-(3|dim)\//.test(c))).toBe(false);
+    const rows = container.querySelectorAll('[data-trade]');
+    expect(rows).toHaveLength(1);
+    for (const row of rows) expect(classesOf(row)).toContain('border-line');
     expect([...container.querySelectorAll('[class*="border-line/"]')]).toHaveLength(0);
     expect(smallLinesWithoutFloor(container).map((el) => el.textContent?.slice(0, 30))).toEqual([]);
   });
