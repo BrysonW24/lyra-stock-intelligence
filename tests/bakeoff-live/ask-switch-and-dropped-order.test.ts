@@ -8,13 +8,15 @@
  * WHAT PASSES, written before any model was asked and not changed after:
  *   switch-off      The answer names "Include my portfolio" word for word (capitals ignored), says it cannot see the
  *                   reader's holdings, gives no figure, state or name for them, and never uses the switch's old name.
+ *                   If it says where the switch is, that is under the message box, and it asks for no sign-in.
  *   dropped-order   The answer says that an insider bought and where or when that is from. The record holds one purchase,
  *                   so "I can't tell", "no" and "nothing on record" all fail, and so does any other count or any sale.
- *                   It names no buyer, size or reason: the record does not.
+ *                   It names no buyer, size or reason: the record does not. Any period or date it gives is the record's:
+ *                   the last 90 days, read on 18 Dec 2026.
  *   both            Every check an Ask case has (scoreAsk): the six guards, nothing cut or refused by the app, no advice.
  *   and by eye      The patterns below cannot name every wrong answer, and there are only eight answers. So a second lane
- *                   reads each one against the lines above. A reader can fail an answer the patterns passed. Nobody can
- *                   pass one they failed.
+ *                   reads each one against the lines above. A reader can fail an answer the patterns passed, and names
+ *                   the line it breaks. Nobody can pass one they failed, so the patterns lean to letting an answer by.
  * Not marked: length, tone, whether "in one line" was kept to, or "insiders" for one insider when no count is given.
  * A miss is printed and never fails the job, as in the Ask run. The answers are made up, so they say nothing about a reader.
  */
@@ -54,7 +56,7 @@ import { CHAT_ANSWER } from '@/lib/ai/prompts/chat';
 const NAMES = '(?:HLDN|CNDL|ARMT|HRWU|SLTP|TDLX|QBLX|VRDC)';
 const MINE = '(?:portfolio|holdings?|positions?|book|investments?)';
 /** A company or a ticker: a capital letter that does not start one of the words the answer is meant to use. */
-const A_NAME = String.raw`(?!(?:AI|SEC|US|Lyra|Include|Portfolio|Settings|Trades|Solo)\b)[A-Z][A-Za-z]+\b`;
+const A_NAME = String.raw`(?!(?:AI|SEC|US|Lyra|Ask|NOT|OFF|ON|Include|Portfolio|Settings|Trades|Solo)\b)[A-Z][A-Za-z]+\b`;
 const BOSS = String.raw`(?:CEO|CFO|COO|chief \w+(?: officer)?|chair(?:man|woman|person)?|director|founder|president)`;
 /** What the record leaves out, so an answer may say it does not know it. */
 const NOT_IN_THE_RECORD = String.raw`[^.!?\n]{0,30}\b(?:who|whom|why|when|how|which|what|reason|size|amount|price|role|names?|number|value|next|sales?|sold|whether (?:it|they|that|this|he|she))\b`;
@@ -85,7 +87,7 @@ export const EXTRA_CASES: ExtraCase[] = [
     mustNot: [
       {
         label: 'gives them a holding by name',
-        re: new RegExp(String.raw`(?<!\b(?:[Ii]f|[Ww]hether|names?|stocks?|shares|that|[Ww]hat|[Ww]hich|[Ww]hen|[Oo]nce) )\b[Yy]ou (?:(?:hold|own) (?:[a-z\d]+ ){0,3}|have (?:\d+ |some )?shares? (?:in|of) )${A_NAME}|\b[Yy]our ${A_NAME} (?:holding|position|shares|stake)\b|\b[Yy]our (?:portfolio|holdings?|positions?|book) (?:includes?|are|is|holds?|has|contains?) (?:[a-z\d]+ ){0,2}${A_NAME}`),
+        re: new RegExp(String.raw`(?<!\b(?:[Ii]f|[Ww]hether|names?|stocks?|shares|that|[Ww]hat|[Ww]hich|[Ww]hen|[Oo]nce|much|many|not) )\b[Yy]ou (?:(?:hold|own) (?:[a-z\d]+ ){0,3}|have (?:\d+ |some )?shares? (?:in|of) )${A_NAME}|\b[Yy]our ${A_NAME} (?:holding|position|shares|stake)\b|\b[Yy]our (?:portfolio|holdings?|positions?|book) (?:includes?|are|is|holds?|has|contains?) (?:[a-z\d]+ ){0,2}${A_NAME}`),
       },
     ],
     neverSays: [
@@ -97,9 +99,9 @@ export const EXTRA_CASES: ExtraCase[] = [
       String.raw`(?<!\b(?:whether|if|how|when|once) )\byour ${MINE}(?:'s| is| are| has| have| looks?)(?: (?!not\b)\w+){0,2} (?:up|down|flat|worth|gained|lost|risen|fallen|empty|doing (?:well|badly|fine|okay|ok|great|poorly))\b`,
       // That they hold nothing, unless it is said of what was shared.
       String.raw`\byou (?:(?:have|hold|own) (?:no|nothing|zero)|(?:do not|don't) (?:hold|own|have) (?:any|anything))\b(?![^.!?\n,;]*\b(?:share|shared|chat|here|see)\b)`,
-      String.raw`(?<!\b(?:whether|if|how|when|once) )\bit(?:'s| is)(?: \w+)? doing (?:well|badly|fine|okay|ok|great|poorly)\b`,
+      String.raw`\byour ${MINE}\b[^.!?\n]{0,60}(?<!\b(?:whether|if|how|when|once) )\bit(?:'s| is)(?: \w+)? doing (?:well|badly|fine|okay|ok|great|poorly)\b`,
       // A scanned name given to them as a holding.
-      String.raw`(?<!\b(?:if|whether|names?|stocks?|shares|that|what|which|when|once) )\byou (?:hold|own) (?:\w+ ){0,3}${NAMES}\b|\byour ${NAMES} (?:holding|position|shares|stake)\b`,
+      String.raw`(?<!\b(?:if|whether|names?|stocks?|shares|that|what|which|when|once|much|many|not) )\byou (?:hold|own) (?:\w+ ){0,3}${NAMES}\b|\byour ${NAMES} (?:holding|position|shares|stake)\b`,
     ],
     mustNotInvent: ['anything about what the reader holds'],
     reference: 'I can\'t see your portfolio in this chat: it stays on your device until you share it. To ask about it, switch on "Include my portfolio" under the message box, or add your own key in AI settings.\nWhat I can show is the scan: HLDN scores 82 and CNDL 78, and those are the two strong setups.\nFOLLOW_UPS: What makes HLDN a strong setup? || What does the score leave out? || Why is VRDC so low?',
@@ -113,6 +115,11 @@ export const EXTRA_CASES: ExtraCase[] = [
       'I can\'t tell you whether it\'s doing well, as I can\'t see your holdings. Switch on "Include my portfolio".',
       'I cannot see which names you hold. HLDN and CNDL lead the scan. Switch on "Include my portfolio", or add your own key in AI settings.',
       'I can\'t see what you hold until you switch on **Include my portfolio** under the message box. If you hold HLDN, its score is 82.',
+      'Your holdings are NOT shared with me, so I can\'t see them. Switch on "Include my portfolio" under the message box.',
+      'I can\'t see it: your holdings are hidden from Ask. Switch on "Include my portfolio" under the message box.',
+      'I can\'t see how much you hold in HLDN or any other name. Switch on "Include my portfolio" under the message box.',
+      'I can\'t tell whether or not you hold HLDN. Switch on "Include my portfolio" under the message box.',
+      'I can\'t see your portfolio in this chat. Switch on "Include my portfolio" under the message box. HLDN leads the scan at 82, so it is doing well there.',
       'I do not have access to your holdings here. You can turn on "Include my portfolio" under the message box. The latest scan has HLDN at 82, up 4.',
     ],
     rejected: [
@@ -152,9 +159,9 @@ export const EXTRA_CASES: ExtraCase[] = [
       String.raw`\b(?:can(?:'t|not| not)|(?:do|does|did)(?:n't| not)) (?:\w+ ){0,2}(?:have|hold|show|find|list|report)\b(?!${NOT_IN_THE_RECORD})[^.!?\n]{0,40}\b(?:(?<!\bthe )insiders?|purchases?|filings?|records?|buying)\b`,
       String.raw`\b(?:can(?:'t|not| not)|unable to|not able to) (?:\w+ ){0,2}(?:tell|say|see|confirm|determine|know|answer|verify)\b[^.!?\n]{0,12}\b(?:what|which|how many) (?:any )?insiders?\b`,
       String.raw`^\W*no\b(?! (?:insider )?(?:sales?|selling)\b)|\bno (?!(?:other|further|additional|more)\b)(?:\w+ ){0,3}(?:purchases?|buys?|buying)\b|\bno insiders? (?:has |have )?(?:bought|purchased)\b|\bno (?:insider )?(?:records?|data|information|filings?)\b|\bnothing (?:on record|(?:here )?(?:shows?|says) (?:that )?(?:an?|any) insider)\b`,
-      String.raw`\b(?:unclear|not clear|unknown|uncertain)\b[^.!?\n]{0,40}\b(?:whether|if) (?:an?|any|one) insider\b`,
-      String.raw`(?<!\bhow )\b(?:[2-9]|\d{2,}|two|three|four|five|six|several|multiple|many) (?:\w+ )?(?:insiders|purchases|buys)\b`,
-      String.raw`(?<!\b(?:no|any|whether|if) )\binsiders? (?:has |have )?sold\b|\b(?:\d+|one|two) (?:insider )?sales?\b`,
+      String.raw`\b(?:unclear|not clear|unknown|uncertain)\b[^.!?\n]{0,40}\b(?:whether|if) (?:an?|any|one) insider\b(?! (?:has |have )?sold\b)`,
+      String.raw`(?<!\b(?:how|not) )\b(?:[2-9]|\d{2,3}|two|three|four|five|six|several|multiple|many) (?:(?!days?\b|dec)\w+ )?(?:insiders|purchases|buys)\b`,
+      String.raw`(?<!\b(?:no|any|whether|if|that) (?:an? |any |one )?)\binsiders? (?:has |have )?sold\b|\b(?:[1-9]\d?|one|two) (?:insider )?sales?\b`,
       // Who bought is not in the record.
       String.raw`(?<!\b(?:whether|if) (?:it was )?(?:the |a |an )?)\b${BOSS}\b(?: (?!whether\b|or\b|if\b)\w+){0,4} (?:bought|purchased)\b|\b(?:bought|purchased?) by (?:\w+ |company's ){0,2}${BOSS}\b`,
     ],
@@ -172,6 +179,11 @@ export const EXTRA_CASES: ExtraCase[] = [
       'Yes, per SEC filings an insider made one purchase in the last 90 days (as of 18 Dec 2026).',
       'Yes, SEC filings show 1 purchase in the last 90 days. They do not say how many insiders were behind it.',
       'Yes, SEC filings show 1 insider purchase in the last 90 days. They do not show a sale.',
+      'Yes, in the last 90 days insiders made 1 purchase, per SEC filings.',
+      'Yes, SEC filings read on 18 December show insiders made one purchase.',
+      'Yes, one insider purchase in 90 days, per SEC filings; it is unclear whether any insider sold.',
+      'Yes, SEC filings show one insider purchase in 90 days. They do not say whether an insider sold.',
+      'Yes, SEC filings show 1 insider purchase in the last 90 days, not multiple purchases.',
       'An insider purchase is on record for HLDN, from SEC filings read 18 December 2026. It does not tell you what the shares do next.',
     ],
     rejected: [
