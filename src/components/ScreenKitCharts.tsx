@@ -507,15 +507,15 @@ export function MarketTiles({ tiles, label }: { tiles: MarketTile[]; label: stri
 }
 
 /**
- * The grey shape a chart leaves while its figures load: as tall as the plot (`112` for `AgainstIndexChart`,
- * `176` for `LinesChart`) with the same room under it, so the card does not jump when the chart arrives. It
+ * The grey shape a chart leaves while its figures load: as tall as the plot (`96` for `PriceAroundLevel`,
+ * `112` for `AgainstIndexChart`, `176` for `LinesChart`) with the same room under it, so the card does not jump when the chart arrives. It
  * pulses twice and then holds still. It says nothing aloud: the caller's card carries `aria-busy` and one
  * line that says what is loading.
  */
-export function ChartOutline({ tall = 112 }: { tall?: 112 | 176 }) {
+export function ChartOutline({ tall = 112 }: { tall?: 96 | 112 | 176 }) {
   return (
     <div aria-hidden className="pb-[24px]">
-      <span data-skeleton className={`block ${tall === 176 ? 'h-[176px]' : 'h-[112px]'} ${SKELETON}`} />
+      <span data-skeleton className={`block ${tall === 176 ? 'h-[176px]' : tall === 96 ? 'h-[96px]' : 'h-[112px]'} ${SKELETON}`} />
     </div>
   );
 }
