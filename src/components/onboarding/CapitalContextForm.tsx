@@ -9,7 +9,7 @@ import { currencySign } from '@/lib/format';
 import { heldAndCash } from '@/lib/held-and-cash';
 import { Chips, ChoiceList, Sheet, SwitchRow } from '@/components/ScreenKitForms';
 import { HeldAndCashCard, LargestAgainstLimit } from './MoneyPictures';
-import { AnswerRow } from './SetupAnswerFrame';
+import { AnswerRow } from './AnswerRow';
 import { SetupCard, SetupScreen, SetupTitle, useLaptop, useTitleFocus } from './SetupScreen';
 import { useHeldBook } from './use-held-book';
 import { Toggle } from '@/components/Toggle';

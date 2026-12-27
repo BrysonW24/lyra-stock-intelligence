@@ -8,10 +8,11 @@ import { forgetOwner } from '@/lib/device-owner';
 import { CircleAlert, Mail } from 'lucide-react';
 import { JoinLayout } from '@/components/onboarding/JoinLayout';
 import { WhatYouGet } from '@/components/onboarding/WhatYouGet';
-import { emailProblem } from '@/components/forms/checks';
+import { emailProblem, madeUpPassword, OWN_PIN } from '@/components/forms/checks';
 import { BrandLogo } from '@/components/BrandLogo';
 import { PIN_SCREEN } from '@/components/auth/frame';
-import { SignInWaiting, type SignInStage } from '@/components/auth/SignInWaiting';
+import { SignInSample } from '@/components/auth/SignInSample';
+import { SHORTEST_WAIT_MS, SignInWaiting, type Place, type SignInStage } from '@/components/auth/SignInWaiting';
 import { Action, Notice } from '@/components/ScreenKit';
 import { PageHeader, TextField } from '@/components/ScreenKitForms';
 import { comeAlongWords } from '@/lib/come-along';
@@ -58,10 +59,16 @@ export function AuthForm({ mode, linkProblem }: { mode: 'login' | 'signup'; /** 
   // Sign in, from the press until the next page shows. Null: the form waits for the reader.
   const [stage, setStage] = useState<SignInStage | null>(null);
   const [unanswered, setUnanswered] = useState(false);
-  /** Which try this is. An answer to an older one never takes the waiting screen down. */
+  /** How many tries the waiting screen has seen: each gets the whole wait before it is called slow. */
   const [tries, setTries] = useState(0);
+  /** Which try is the newest. An answer to an older one never takes the waiting screen down. */
   const newest = useRef(0);
+  /** The newest try when Back last brought this page up. An answer to that one, or to any before it, is too late. */
+  const left = useRef(0);
   const waiting = useRef(false);
+  /** The mark beside the back arrow, and where its middle was as Sign in was pressed: the waiting screen's mark leaves from there. */
+  const markAt = useRef<HTMLSpanElement>(null);
+  const [from, setFrom] = useState<Place | null>(null);
   /** The page being opened, once the PIN was right. */
   const next = useRef<string | null>(null);
   /** Where the reader carries on when the form comes back. */
@@ -86,7 +93,7 @@ export function AuthForm({ mode, linkProblem }: { mode: 'login' | 'signup'; /** 
   useEffect(() => {
     const back = (event: PageTransitionEvent) => {
       if (!event.persisted) return;
-      newest.current += 1;
+      left.current = newest.current += 1;
       next.current = null;
       waiting.current = false;
       setStage(null);
@@ -123,11 +130,22 @@ export function AuthForm({ mode, linkProblem }: { mode: 'login' | 'signup'; /** 
     if (!supabase) return;
     waiting.current = true;
     const mine = (newest.current += 1);
-    setTries(mine);
+    const began = Date.now();
+    const mark = markAt.current?.getBoundingClientRect();
+    setFrom(mark ? { x: mark.left + mark.width / 2, y: mark.top + mark.height / 2 } : null);
+    setTries((count) => count + 1);
     setStage('checking');
     const failed = await supabase.auth.signInWithPassword({ email, password: pin }).then(({ error: refused }) => refused, () => LOST);
+    // The reader has come Back since this try was sent: its answer opens nothing and changes nothing.
+    if (mine <= left.current) return;
+    // A right PIN never waits for the picture.
     if (!failed) return open();
     if (mine !== newest.current || next.current) return;
+    const early = SHORTEST_WAIT_MS - (Date.now() - began);
+    if (early > 0) {
+      await new Promise((done) => window.setTimeout(done, early));
+      if (mine !== newest.current || next.current) return;
+    }
     waiting.current = false;
     setStage(null);
     if (noAnswer(failed)) {
@@ -189,8 +207,12 @@ export function AuthForm({ mode, linkProblem }: { mode: 'login' | 'signup'; /** 
   }
 
   function changePin(typed: string) {
-    const digits = typed.replace(/\D/g, '').slice(0, 6);
-    pinNote.current = digits !== typed && /\D/.test(typed) ? 'Numbers only - 6 digits.' : '';
+    // Only on joining. Someone who joined before this could have a PIN cut from a made-up password, and what their browser
+    // saved is that password, so signing in cuts it the same way.
+    const madeUp = mode === 'signup' && madeUpPassword(typed);
+    const digits = madeUp ? '' : typed.replace(/\D/g, '').slice(0, 6);
+    if (madeUp) pinNote.current = OWN_PIN;
+    else pinNote.current = digits !== typed && /\D/.test(typed) ? 'Numbers only - 6 digits.' : '';
     setPin(digits);
     if (pinNote.current) setProblems((prev) => ({ ...prev, pin: pinNote.current }));
     else setProblems((prev) => ({ ...prev, pin: digits.length === 6 ? undefined : prev.pin }));
@@ -220,21 +242,31 @@ export function AuthForm({ mode, linkProblem }: { mode: 'login' | 'signup'; /** 
     <TextField
       label="Email"
       type="email"
+      inputMode="email"
       placeholder="name@example.com"
       value={email}
       onChange={setEmail}
       error={problems.email ?? (error?.box === 'email' ? error.text : undefined)}
-      input={{ name: 'email', autoComplete: 'email' }}
+      // "username" is what ties the email to the PIN in the phone's own saved passwords, on joining and on signing in.
+      input={{ name: 'email', autoComplete: 'username', autoCapitalize: 'none' }}
     />
   );
   /* Support answers how accounts work, a forgotten PIN included, and links to the privacy policy.
      The app's own How it works page needs a sign-in, so it cannot be the link here. */
-  const foot = (
-    <p className="text-xs leading-relaxed text-ink-3">
-      {signup ? 'Your names and holdings stay private to you' : 'Your names and holdings are kept with your account'} ·{' '}
-      <Link href="/support" className="inline-block py-[calc((44px-1lh)/2)] -my-[calc((44px-1lh)/2)] text-blue-info hover:underline">
-        How it works
-      </Link>
+  const how = (
+    <Link href="/support" className="inline-block py-[calc((44px-1lh)/2)] -my-[calc((44px-1lh)/2)] text-blue-info hover:underline">
+      How it works
+    </Link>
+  );
+  /* sign-in-waiting-v3.html, frame 1: on Sign in the link has a line of its own at every width. Beside the sentence it broke in two.
+     The drawing's 12px, 12px under the buttons: `text-xs` grows to 14 on a phone, where the sentence itself then took two lines. */
+  const foot = signup ? (
+    <p className="text-xs leading-relaxed text-ink-3">Your names and holdings stay private to you · {how}</p>
+  ) : (
+    <p className="-mt-[3px] text-small leading-[1.6] text-ink-3">
+      Your names and holdings are kept with your account
+      <br />
+      {how}
     </p>
   );
 
@@ -260,8 +292,8 @@ export function AuthForm({ mode, linkProblem }: { mode: 'login' | 'signup'; /** 
             <form ref={form} onSubmit={handleSubmit} noValidate className="grid gap-[12px]">
               <div className="terminal-panel grid gap-[12px] rounded-panel p-4">
                 <div className="grid grid-cols-2 items-start gap-2">
-                  <TextField label="First name" value={firstName} onChange={setFirstName} error={problems.firstName} input={{ name: 'firstName', autoComplete: 'given-name' }} />
-                  <TextField label="Last name" value={lastName} onChange={setLastName} error={problems.lastName} input={{ name: 'lastName', autoComplete: 'family-name' }} />
+                  <TextField label="First name" value={firstName} onChange={setFirstName} error={problems.firstName} input={{ name: 'firstName', autoComplete: 'given-name', autoCapitalize: 'words' }} />
+                  <TextField label="Last name" value={lastName} onChange={setLastName} error={problems.lastName} input={{ name: 'lastName', autoComplete: 'family-name', autoCapitalize: 'words' }} />
                 </div>
                 {typeEmail}
                 {typePin}
@@ -278,14 +310,17 @@ export function AuthForm({ mode, linkProblem }: { mode: 'login' | 'signup'; /** 
     );
   }
 
-  return (
-    <div className={`${PIN_SCREEN} sm:my-auto`}>
+  /** Sign in to an account: on a laptop a labelled sample sits beside the form. */
+  const beside = !demo && !signup;
+  // While the waiting screen is up the form is under it with everything typed, and cannot be reached.
+  const column = (
+    <div className={beside ? PIN_SCREEN : `${PIN_SCREEN} sm:my-auto`} inert={stage !== null}>
       {/* As the renders draw it: back and the mark in a row, the name on its own line at 34px. */}
-      <PageHeader large title={signup ? 'Create your account' : 'Sign in'} backHref="/welcome" mark={<BrandLogo size={32} />} />
+      <PageHeader large title={signup ? 'Create your account' : 'Sign in'} backHref="/welcome" mark={<span ref={markAt} className="inline-flex"><BrandLogo size={32} /></span>} />
 
       {showLinkProblem && linkProblem && <Notice kind="caution" headline={linkProblem[0]} lines={linkProblem.slice(1)} />}
       {/* auth-sign-in-v3.html, frame 6. */}
-      {unanswered && !stage && (
+      {unanswered && (
         <Notice kind="trouble" icon={CircleAlert} headline="Could not sign in just now." lines={['Your email and PIN were not checked.', 'Try again.']} />
       )}
 
@@ -297,8 +332,6 @@ export function AuthForm({ mode, linkProblem }: { mode: 'login' | 'signup'; /** 
             <Action block href="/onboarding">Continue without an account</Action>
           </div>
         </>
-      ) : stage ? (
-        <SignInWaiting key={tries} stage={stage} onTryAgain={tryAgain} />
       ) : (
         <form ref={form} onSubmit={handleSubmit} noValidate className="flex flex-col gap-3">
           {typeEmail}
@@ -316,7 +349,18 @@ export function AuthForm({ mode, linkProblem }: { mode: 'login' | 'signup'; /** 
         </form>
       )}
 
-      {demo || stage ? null : foot}
+      {demo ? null : foot}
+    </div>
+  );
+  if (!beside) return column;
+  // auth-sign-in-v3.html, the laptop: the form on the left, and a labelled sample of what Lyra draws on the right.
+  return (
+    <div className="mx-auto flex w-full flex-1 flex-col sm:my-auto sm:flex-none lg:grid lg:max-w-[960px] lg:grid-cols-[2fr_3fr] lg:items-start lg:gap-[16px]">
+      {column}
+      <div className="hidden min-w-0 lg:block">
+        <SignInSample />
+      </div>
+      <SignInWaiting stage={stage} tries={tries} from={from} onTryAgain={tryAgain} />
     </div>
   );
 }

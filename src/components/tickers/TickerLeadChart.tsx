@@ -24,16 +24,22 @@ function dayWords(date: string, newest: string): string {
  * side and three days along the foot, 1M / 3M / 1Y, and the reader's own level and the price they paid dashed
  * across it and named under it. A line outside the range drawn is named with its price and said to be off the
  * chart, never moved onto it. With too few closes for any range nothing is drawn: the price above stands alone.
+ * Another page that opens a name draws the same chart with one price of its own (`marked`): Saved dashes the
+ * price a name was saved at, and opens on the range that holds the day it was saved (`opensOn`).
  */
-export function TickerLeadChart({ symbol, series, solo = false, accountLevel, paid }: {
+export function TickerLeadChart({ symbol, series, solo = false, accountLevel, paid, marked, opensOn = OPENS_ON }: {
   symbol: string;
   series?: DailyPriceSeries;
   solo?: boolean;
   accountLevel?: number;
   /** What the reader paid a share, in the closes' currency (`pricePaid`). */
   paid?: number | null;
+  /** One more price dashed across the chart and named under it, in the closes' currency: "Saved at". */
+  marked?: { name: string; value: number } | null;
+  /** The range the chart opens on. One this chart does not offer opens a month. */
+  opensOn?: PriceRange;
 }) {
-  const [range, setRange] = useState<PriceRange>(OPENS_ON);
+  const [range, setRange] = useState<PriceRange>(LEAD_RANGES.some((option) => option.value === opensOn) ? opensOn : OPENS_ON);
   const { level } = useChartLevel({ symbol, series, solo, accountLevel });
   if (!series || !canDrawAnyRange(series)) return null;
   const chosen = LEAD_RANGES.find((option) => option.value === range) ?? LEAD_RANGES[0]!;
@@ -42,6 +48,7 @@ export function TickerLeadChart({ symbol, series, solo = false, accountLevel, pa
   const lines = [
     ...(level != null && Number.isFinite(level) && level > 0 ? [{ name: 'Your level', value: level }] : []),
     ...(paid != null && Number.isFinite(paid) && paid > 0 ? [{ name: 'You paid', value: paid }] : []),
+    ...(marked && Number.isFinite(marked.value) && marked.value > 0 ? [{ name: marked.name, value: marked.value }] : []),
   ];
   let chart = <p className="flex h-[120px] items-center text-sub text-ink-2">Too few closes to draw this range.</p>;
   let offChart: string[] = [];

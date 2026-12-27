@@ -113,6 +113,17 @@ describe('the Paper Bot opened from a link that names a company', () => {
     expect(screen.queryByRole('textbox', { name: 'Shares' })).toBeNull();
   });
 
+  it('says Ask filled it in, only where Ask did', () => {
+    const asked = serve();
+    render(<PaperBotView start={readPaperBotStart(paramsOf('/paper-bot?symbol=AMD&quantity=10&from=ask')) ?? undefined} />);
+    expect([field('Ticker').value, field('Shares').value]).toEqual(['AMD', '10']);
+    expect(screen.getByText('From Ask')).toBeTruthy();
+    expect(asked.filter((request) => request.url.startsWith('/api/trading/paper-bot'))).toEqual([]);
+    cleanup();
+    render(<PaperBotView start={{ symbol: 'AMD', quantity: 10 }} />);
+    expect(screen.queryByText('From Ask')).toBeNull();
+  });
+
   it('lets the person go back from a draft the link opened to their account', () => {
     serve();
     render(<PaperBotView start={{ symbol: 'AMD', quantity: 15 }} />);

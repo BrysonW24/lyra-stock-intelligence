@@ -30,6 +30,7 @@ describe('/comparison', () => {
     render(await ComparisonPage());
     expect(screen.getByText('Up to six names, side by side')).toBeTruthy();
     expect(screen.getByText('Pick two names to compare.')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Back' }).getAttribute('href')).toBe('/');
     expect(screen.getByLabelText('Add a name')).toBeTruthy();
   });
 
@@ -38,6 +39,7 @@ describe('/comparison', () => {
     vi.mocked(getDashboardData).mockResolvedValue(visitor({ signals: [], tickers: [], unavailable: true }));
     render(await ComparisonPage());
     expect(screen.getByText('Could not load')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Back' }).getAttribute('href')).toBe('/');
     expect(within(screen.getByRole('alert')).getByText('This page did not load.')).toBeTruthy();
     expect(within(screen.getByRole('alert')).getByText('Nothing is shown rather than something out of date.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();

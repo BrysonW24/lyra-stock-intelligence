@@ -13,7 +13,7 @@ import { openLauncher } from '@/lib/launcher-events';
 import { askOnRecord } from '@/components/chat/card-questions';
 import { STATE_WORD, type DrawerStackItem, type EvidenceSourceType, type Finding, type FindingState } from '@/lib/findings/types';
 import { loadAi } from '@/lib/account';
-import { buildAllowedMetrics, buildDefaultGenUIView, type GenUIView } from '@/lib/findings/genui';
+import { buildAllowedMetrics, buildDefaultGenUIView, type GenUIView } from '@/lib/findings/default-view';
 
 /**
  * The nested investigation drawer. Renders the TOP item of the stack as a right-side panel

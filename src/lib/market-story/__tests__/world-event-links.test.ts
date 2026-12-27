@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { collectWorldEventCandidates, gdeltLinks, publisherMetadata, wikipediaLinks } from '../world-event-links';
-import { ingestWorldEvents } from '../world-events';
+import { ingestWorldEvents } from '../world-events-server';
 
 const now = new Date('2026-12-13T02:00:00Z');
 const reuters = 'https://www.reuters.com/world/trade-pact';

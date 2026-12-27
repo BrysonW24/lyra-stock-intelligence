@@ -3,7 +3,7 @@
 import { cleanup, render } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { Sentences, SentencesText } from '@/components/Sentences';
-import { splitSentences } from '@/lib/sentences';
+import { splitAfterMarks, splitSentences } from '@/lib/sentences';
 import { joins } from '../../../scripts/check-sentence-lines.mjs';
 
 afterEach(cleanup);
@@ -34,6 +34,12 @@ describe('Sentences', () => {
     expect(line?.textContent).toBe('This is not an empty book.');
     expect(line?.childElementCount).toBe(0);
     expect(line?.classList.contains('text-pretty')).toBe(true);
+  });
+
+  it('splits after every mark with a space behind it, and keeps the mark', () => {
+    expect(splitAfterMarks('One. two?  Three!\nFour 5.5 x.com')).toEqual(['One.', 'two?', 'Three!', 'Four 5.5 x.com']);
+    expect(splitAfterMarks('Wait... what?! . End. ')).toEqual(['Wait...', 'what?!', '.', 'End.', '']);
+    expect(splitAfterMarks('')).toEqual(['']);
   });
 
   it('breaks where the source scan counts a join', () => {

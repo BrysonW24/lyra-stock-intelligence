@@ -141,6 +141,8 @@ jobs:
           NODE_OPTIONS: '--max-old-space-size=6144'
       - name: Static routes stayed static (public pages are served from the edge, not a function)
         run: npm run check:static-routes
+      - name: Older iPhones can read every script file (no look-behind reaches a browser)
+        run: npm run check:older-iphones
       - if: github.ref == 'refs/heads/main'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:

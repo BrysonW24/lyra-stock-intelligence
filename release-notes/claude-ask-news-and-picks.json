@@ -1,0 +1,8 @@
+{
+  "title": "Ask leaves forum posts out of the news and checks for stock picks",
+  "highlights": [
+    "Ask now gives only news reports on a company. Posts from forums and social sites are left out, because anybody can write one.",
+    "Lyra now checks each answer for a favourite stock, and stops the ones it finds."
+  ],
+  "bump": "patch"
+}

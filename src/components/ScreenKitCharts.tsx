@@ -38,6 +38,9 @@ const OTHER = { bg: 'bg-ink-3', stroke: 'stroke-ink-3' } as const;
 
 const look = (slot: SeriesSlot) => (typeof slot === 'number' && Number.isInteger(slot) && slot >= 0 && slot < SERIES.length ? SERIES[slot]! : OTHER);
 
+/** A series colour as its two classes, for a kit piece in another file that draws one name in the colour it keeps on every picture. */
+export const seriesLook = look;
+
 /**
  * One colour a name, from the whole list in an order that does not change from screen to screen (the order
  * the holdings were added, say). The first `limit` names take the series colours in the kit's order and the
@@ -1002,6 +1005,8 @@ export type HoldingTile = {
   dayTone?: keyof typeof MOVE_TEXT;
   /** Percent changes from where the line begins, or from the price paid: every tile's line is drawn on one scale. */
   values?: Array<number | null>;
+  /** Its line is still being read: grey keeps the room the line and its two days take, so nothing under the tiles moves when it comes. */
+  reading?: boolean;
   /** The level the dashed line sits at when that is not the first figure: 0 for a gain since bought, the price paid. */
   start?: number;
   /** The days of the line's first and last figure (YYYY-MM-DD), named under it (`LineDays`). Not drawn without a line. */
@@ -1030,9 +1035,10 @@ export function HoldingTiles({ tiles, label }: { tiles: HoldingTile[]; label: st
   if (tiles.length === 0) return null;
   const tileLook = 'grid w-full min-w-0 content-start gap-[6px] rounded-control border border-line p-[8px] text-left';
   const range = oneScale(tiles.map(({ values }) => values));
+  const waits = tiles.some(({ reading, values }) => reading && !values);
   const list = (
-    <ul aria-label={label} className="grid grid-cols-2 gap-[8px]">
-      {tiles.map(({ symbol, company, since, sinceTone, price, day, dayTone = 'flat', values, start, days, note, slot, href, onOpen, openKey }, place) => {
+    <ul aria-label={label} aria-busy={waits || undefined} className="grid grid-cols-2 gap-[8px]">
+      {tiles.map(({ symbol, company, since, sinceTone, price, day, dayTone = 'flat', values, reading = false, start, days, note, slot, href, onOpen, openKey }, place) => {
         const inside = (
           <>
             <span className="flex min-w-0 items-center gap-[8px]">
@@ -1042,7 +1048,12 @@ export function HoldingTiles({ tiles, label }: { tiles: HoldingTile[]; label: st
                 <span className={`block text-small tabular-nums ${MOVE_TEXT[sinceTone]}`}>{since}</span>
               </span>
             </span>
-            {values ? <Spark values={values} wide slot={slot} start={start} range={range} /> : null}
+            {values ? <Spark values={values} wide slot={slot} start={start} range={range} /> : reading ? (
+              <>
+                <span aria-hidden data-skeleton className={`block h-[36px] w-full ${SKELETON}`} />
+                <span aria-hidden data-skeleton className={`block text-small ${SKELETON}`}>&nbsp;</span>
+              </>
+            ) : null}
             {days && values && values.filter(finite).length > 1 ? <LineDays from={days.from} to={days.to} /> : null}
             {note ? <span className="block break-words text-small text-ink-3">{note}</span> : null}
             <span className="block text-small">
@@ -1073,6 +1084,11 @@ export function HoldingTiles({ tiles, label }: { tiles: HoldingTile[]; label: st
     <>
       {list}
       <p data-line-range className="mt-[8px] text-xs text-ink-3">Every chart runs from {lineRangeWords(range)}.</p>
+    </>
+  ) : waits ? (
+    <>
+      {list}
+      <p aria-hidden data-skeleton className={`mt-[8px] w-2/3 text-xs ${SKELETON}`}>&nbsp;</p>
     </>
   ) : list;
 }

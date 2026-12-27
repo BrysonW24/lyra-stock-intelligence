@@ -17,6 +17,24 @@ export function markPrice(signal: { close?: number | null; sample?: boolean } | 
 }
 
 /**
+ * The trading day a mark is from when it is old: more than one trading day behind its exchange's own day now, the
+ * rule a row's price already goes by (price-as-of.ts). Null for a price from the last session or this one, for a name
+ * with no price, and for a row that carries no day. A sale at an old mark says its day.
+ */
+export function oldPriceDay(signal: { symbol: string; close?: number | null; sample?: boolean; priceDay?: string | null; lastUpdated?: string | null } | undefined, now: Date = new Date()): string | null {
+  if (!signal || !markPrice(signal)) return null;
+  const day = priceDayOf(signal);
+  return day && priceAsOf(`${day}T12:00:00Z`, signal.symbol, now)?.stale ? day : null;
+}
+
+/** "26 Oct": the day an old price is from, as a sale says it. */
+export const oldPriceDayWords = (day: string) => new Date(`${day}T00:00:00Z`).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+
+/** After a pretend sale at an old price: "7 NWR sold with pretend money, at the 26 Oct price". */
+export const soldAtOldPriceWords = (sold: { symbol: string; quantity: number; oldPriceDay: string }) =>
+  `${sold.quantity.toLocaleString('en-AU')} ${sold.symbol} sold with pretend money, at the ${oldPriceDayWords(sold.oldPriceDay)} price`;
+
+/**
  * An exchange's session, with the day of the oldest marked price when its marked prices are not all from one day, and
  * `undated` when one of them carries no day at all (`day` is then '' if none does).
  */
