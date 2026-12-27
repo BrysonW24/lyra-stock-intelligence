@@ -12,15 +12,15 @@ export default async function ComparisonPage() {
 
   return (
     <AppShell data={data}>
-      {/* explore-comparison.html: one reading column, so the table stays close to its names at 1280. */}
-      <div className="mx-auto max-w-3xl space-y-[12px] pb-28 xl:pb-6">
+      {/* explore-comparison-v3.html: one column on a phone; from 1280 the names and the chart with both tables beside them. */}
+      <div className="mx-auto max-w-3xl space-y-[12px] pb-28 xl:max-w-[1160px] xl:pb-6">
         <PageHeader title="Compare names" sub={data.unavailable ? 'Could not load' : 'Up to six names, side by side'} />
         {data.unavailable ? (
           // The render's third frame: one red notice, Try again, and no field to search a scan that was not read.
           <>
             <Notice kind="trouble" headline="This page did not load." lines={['Nothing is shown rather than something out of date.']} />
             <TryAgain />
-            <SourceLine words="From the latest scan only" />
+            <SourceLine source="Scores: the latest scan" />
           </>
         ) : (
           <ComparisonLab data={data} />
