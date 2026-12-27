@@ -39,11 +39,12 @@ test('desktop setup has the words and buttons on the left and the picture on the
   await expect(button('Open Home')).toBeInViewport({ ratio: 1 });
 });
 
-test('desktop money setup keeps an invalid amount and its error above Continue', async ({ page }) => {
+test('desktop money setup has both screens at once, and keeps an invalid amount and its error above Done', async ({ page }) => {
   await page.goto('/onboarding?beat=capital&only=1');
   const main = page.getByRole('main');
   const cash = main.getByRole('textbox', { name: 'Cash available' });
-  const action = main.getByRole('button', { name: 'Continue' });
+  const action = main.getByRole('button', { name: 'Done' });
+  await expect(main.getByRole('heading', { name: /The most in one holding/ })).toBeVisible();
   await cash.fill('-5');
   const error = main.getByText('An amount cannot be negative.');
   await expect(error).toBeVisible();
@@ -57,5 +58,5 @@ test('desktop money setup keeps an invalid amount and its error above Continue',
   await cash.fill('5000');
   await expect(error).toHaveCount(0);
   await action.click();
-  await expect(main.getByRole('heading', { name: /The most in one holding/ })).toBeVisible();
+  await expect(page).toHaveURL(/localhost:\d+\/$/);
 });

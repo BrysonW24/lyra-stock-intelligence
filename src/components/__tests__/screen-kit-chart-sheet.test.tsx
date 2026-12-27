@@ -152,6 +152,18 @@ describe('PriceChart', () => {
     }
   });
 
+  it('marks each purchase on the line at its own price, and lets marks that would touch share one', () => {
+    const { rerender } = render(<PriceChart points={[25, 22, 20, 24, 27, 30]} marks={[30, 25, 20]} markWords={(mark) => `$${mark}`} buys={[0, 1, 2, 3, 4, 5, 9, -1, 1.5]} label="Six purchases" />);
+    const marks = () => Array.from(document.querySelectorAll<HTMLElement>('[data-buy]'), (mark) => [mark.dataset.buy, parseFloat(mark.style.left), parseFloat(mark.style.top)]);
+    // A place off the line, or between two closes, has no mark.
+    expect(marks()).toEqual([['0', 0, 50], ['1', 20, 80], ['2', 40, 100], ['3', 60, 60], ['4', 80, 30], ['5', 100, 0]]);
+    expect(document.querySelectorAll('[data-buy] [data-shape="buy"]')).toHaveLength(6);
+    // 101 closes, a purchase on each: under 4% of the width apart, the first stands for the next three.
+    const closes = Array.from({ length: 101 }, (_, place) => 20 + place / 10);
+    rerender(<PriceChart points={closes} marks={[30, 25, 20]} markWords={(mark) => `$${mark}`} buys={closes.map((_, place) => place)} label="Many purchases" />);
+    expect(marks().map(([place]) => place)).toEqual(Array.from({ length: 26 }, (_, mark) => String(mark * 4)));
+  });
+
   it('draws nothing from one price', () => {
     const { container } = render(<PriceChart {...chart} points={[21, Number.NaN]} />);
     expect(container.innerHTML).toBe('');

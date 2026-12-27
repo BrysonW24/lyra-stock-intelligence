@@ -132,6 +132,13 @@ describe('MoveBars', () => {
     { name: 'BHP.AX', value: -100, text: '-A$100', slot: 3 },
   ];
 
+  it('wraps a name and never cuts it when told to keep it whole', () => {
+    render(<MoveBars whole words label="Outcomes" rows={[{ name: 'Bear -12.5%', value: -2, text: '-$146' }]} />);
+    const name = screen.getByText('Bear -12.5%');
+    expect(name.className).toContain('break-words');
+    expect(name.className).not.toContain('truncate');
+  });
+
   it('keeps the full words of a name too long for its 84px', () => {
     render(<MoveBars label="Moves" rows={[{ name: 'Northwind Robotics Holdings', value: 2, text: '+2%' }]} />);
     expect(screen.getByText('Northwind Robotics Holdings').getAttribute('title')).toBe('Northwind Robotics Holdings');
