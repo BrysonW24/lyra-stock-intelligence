@@ -24,7 +24,7 @@ import {
 } from '@/lib/updates/store';
 import type { SessionFacts } from '@/lib/updates/facts';
 import { loadBriefingCopy, saveBriefingCopy } from '@/lib/updates/saved-briefing';
-import { loadFactsCopy, loadSavedReadFor, saveFactsCopy, savedFacts } from '@/lib/updates/saved-facts';
+import { loadFactsCopy, loadReadCopy, loadSavedReadFor, saveFactsCopy, savedFacts } from '@/lib/updates/saved-facts';
 import { saveReadCopy } from '@/lib/updates/saved-read';
 
 export const dynamic = 'force-dynamic';
@@ -148,6 +148,8 @@ interface Held {
   /** The recomputed facts, when this publish is the one rewrite from the final volume. */
   rewrite: SessionFacts | null;
   existing: PublishedRead | null;
+  /** The facts `existing` quotes, when only the database holds that read: both go back into the store. */
+  putBack: SessionFacts | null;
   away: boolean;
 }
 
@@ -156,14 +158,45 @@ async function heldInStore(session: string, factsHash: string): Promise<Held> {
   const facts = (await loadFacts(session)) ?? (await savedFacts(session));
   const final = await loadFinalFacts(session);
   const rewrite = final && final.hash === factsHash && !(await loadRefreshed(session)) ? final : null;
-  return { facts, rewrite, existing: await loadRead(session), away: false };
+  const inStore = await loadRead(session);
+  const copy = inStore ? null : await publishedWhileAway(session, facts);
+  return { facts, rewrite, existing: inStore ?? copy?.read ?? null, putBack: copy?.quoted ?? null, away: false };
+}
+
+/**
+ * A read published while the store was away is only in the database until it is put back. It counts as long as the
+ * facts it quotes are still held: without them it cannot be put back, and the session is still owed its read. A
+ * database that cannot say does not hold up a publish the store can vouch for.
+ */
+async function publishedWhileAway(session: string, facts: SessionFacts | null): Promise<{ read: PublishedRead; quoted: SessionFacts } | null> {
+  const read = await loadSavedReadFor(session);
+  if (!read) return null;
+  const quoted = facts?.hash === read.factsHash ? facts : await savedFacts(session);
+  return quoted?.hash === read.factsHash ? { read, quoted } : null;
+}
+
+/**
+ * The pages read only the store while it answers, so a read that only the database holds is on no page until it is back
+ * there. The facts go first, so the read always has its figures. A store that refuses changes nothing for the caller:
+ * the session has its read, and the pages take it from the database while the store is away.
+ */
+async function putBackInStore(read: PublishedRead, quoted: SessionFacts): Promise<void> {
+  try {
+    await saveFacts(quoted);
+    await saveRead(read);
+  } catch {
+    // The facts route puts it back on the next ask.
+  }
 }
 
 /** Null when the database cannot vouch for the session's facts either. */
 async function heldInDatabase(session: string): Promise<Held | null> {
   const facts = await loadFactsCopy(session);
   if (!facts || facts === 'unreadable') return null;
-  return { facts, rewrite: null, existing: await loadSavedReadFor(session), away: true };
+  const existing = await loadReadCopy(session);
+  // Not known is not "none": this publish could write over a read that readers already have.
+  if (existing === 'unreadable') return null;
+  return { facts, rewrite: null, existing, putBack: null, away: true };
 }
 
 async function publishRead(parsed: z.infer<typeof MarketRead>) {
@@ -182,6 +215,7 @@ async function publishRead(parsed: z.infer<typeof MarketRead>) {
 
   const rehearsal = parsed.rehearsal === true;
   if (!rehearsal && !parsed.replace && !rewrite && existing) {
+    if (held.putBack) await putBackInStore(existing, held.putBack);
     return NextResponse.json({ ok: true, session: parsed.session, already: true });
   }
 

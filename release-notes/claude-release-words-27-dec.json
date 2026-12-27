@@ -1,0 +1,7 @@
+{
+  "title": "Work behind the scenes",
+  "highlights": [
+    "This update also has work you will not see: Lyra's own checks, the parts its pages are built from, and fixes to things that are new in the same update. They are not listed one by one."
+  ],
+  "bump": "patch"
+}

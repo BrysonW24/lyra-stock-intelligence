@@ -1,0 +1,7 @@
+{
+  "title": "A market read you have seen is not written twice",
+  "highlights": [
+    "If Lyra's store or database drops out for a moment, a market read that is already on the Updates page is now left as it is. Before, a second version could take its place."
+  ],
+  "bump": "patch"
+}

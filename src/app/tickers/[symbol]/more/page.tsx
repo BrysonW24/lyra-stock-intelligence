@@ -1,6 +1,7 @@
 import { priceDayOf } from '@/lib/price-as-of';
 import { Suspense } from 'react';
 import { AppShell } from '@/components/AppShell';
+import { ScanCoverageLine } from '@/components/ScanCoverageLine';
 import { ListCard, Notice, PlainRow, SourceLine } from '@/components/ScreenKit';
 import { LinkChips, PageHeader } from '@/components/ScreenKitForms';
 import { SaveButton } from '@/components/research/SaveButton';
@@ -29,7 +30,6 @@ import { isRetired } from '@/lib/retired-symbols';
 import { EODHD_ASX_SOURCE, readAsxFundamentals } from '@/lib/market/eodhd-asx';
 import { listedByNameOnly } from '@/lib/market/listed-company';
 import { lookupMarketQuote } from '@/lib/market/quote';
-import { ofListed } from '@/lib/scan-coverage';
 import { isKnown, NO_SCORE_YET } from '@/lib/score-words';
 import { dayWords } from '@/lib/track-record';
 import { didNotLoadHeadline, figuresLine, insiderLine, openPanels } from '@/lib/ticker-more';
@@ -103,9 +103,11 @@ export default async function TickerMorePage({ params, searchParams }: MorePageP
               <li className="pb-[12px]">
                 <LinkChips label="Names Lyra scores now" items={names.map((s) => ({ label: s.symbol, href: `/tickers/${encodeURIComponent(s.symbol)}` }))} />
               </li>
-              <PlainRow tall name="See the full radar" second={scored != null && listed ? ofListed(scored, listed) : undefined} href="/radar" chevron />
+              <PlainRow tall name="See the full radar" href="/radar" chevron />
             </ListCard>
           ) : null}
+          {/* How many names have a score, said once: of which scan, and when it finished. */}
+          {names.length > 0 && scored != null && listed ? <ScanCoverageLine data={data} /> : null}
           <SourceLine source={basics ? `Company basics: EODHD, ASX, read ${dayWords(localDayIso(new Date(basics.readAt)))}` : undefined} />
         </div>
       </AppShell>
