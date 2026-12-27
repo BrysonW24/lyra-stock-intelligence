@@ -55,8 +55,9 @@ export function FellGrid({ days, names, deepest, onDay }: { days: WorstDay[]; na
   }
   return (
     <div className="relative" data-fell-grid>
-      <div className="grid items-center gap-[3px]" style={{ gridTemplateColumns: `57px repeat(${days.length}, minmax(0, 1fr))` }}>
-        <span className="self-start text-small font-semibold text-ink">You</span>
+      {/* 57px as drawn. A name in wider letters takes what it needs, to 64px, so it is not cut. */}
+      <div className="relative grid items-center gap-[3px]" style={{ gridTemplateColumns: `fit-content(64px) repeat(${days.length}, minmax(0, 1fr))` }}>
+        <span className="min-w-[57px] self-start text-small font-semibold text-ink">You</span>
         {days.map(({ day, pct }, at) => (
           <span key={day} role="img" aria-label={`You, ${shortDay(day)}, fell ${sizeWords(pct)}`} className="relative block h-[88px] border-t border-line-strong">
             <span data-bar className="block min-h-[2px] rounded-b-[4px] bg-negative" style={{ height: `${((Math.abs(pct) / most) * DEEPEST).toFixed(1)}px` }} />
@@ -72,9 +73,9 @@ export function FellGrid({ days, names, deepest, onDay }: { days: WorstDay[]; na
             {named(at) ? <span data-day-name className={`absolute top-[2px] whitespace-nowrap text-small ${place(at)} ${at === deepest ? 'font-semibold text-ink' : 'text-ink-3'}`}>{shortDay(day)}</span> : null}
           </span>
         ))}
+        {/* One press area over the days, so no square has to be 44 wide. The row under the picture is the way in without a pointer. */}
+        <button type="button" aria-hidden tabIndex={-1} data-grid-press onClick={press} style={{ gridColumn: '2 / -1' }} className="absolute left-0 top-0 h-full w-full cursor-pointer" />
       </div>
-      {/* One press area over the days, so no square has to be 44 wide. The row under the picture is the way in without a pointer. */}
-      <button type="button" aria-hidden tabIndex={-1} data-grid-press onClick={press} className="absolute inset-y-0 left-[60px] right-0 cursor-pointer" />
     </div>
   );
 }

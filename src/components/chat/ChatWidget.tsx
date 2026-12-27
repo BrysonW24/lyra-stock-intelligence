@@ -1676,9 +1676,10 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
                       aria-expanded={openAsked === i}
                       className="ml-auto flex min-h-11 max-w-[85%] items-center justify-end text-left"
                     >
-                      {/* A next step can carry the same words, so a screen reader hears which one was the question. */}
-                      <span className="sr-only">You asked: </span>
                       <span className="block min-w-0 rounded-2xl rounded-br bg-[image:var(--lyra-brand-gradient)] px-3.5 py-2.5 text-base font-medium leading-snug text-[color:var(--lyra-on-brand)] [overflow-wrap:anywhere]">
+                        {/* A next step can carry the same words, so a screen reader hears which one was the question. Inside the
+                            bubble: beside it, against the right edge, it made the page 1px too wide. */}
+                        <span className="sr-only">You asked: </span>
                         {m.content}
                       </span>
                     </button>
