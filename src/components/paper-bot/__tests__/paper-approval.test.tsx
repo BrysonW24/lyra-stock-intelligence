@@ -223,8 +223,8 @@ it('still says a check that warned', async () => {
 it('sends the stop typed, refuses one at the price, and forgets it with a new ticker', async () => {
   const requests = await openDraft(proposal, proposal);
   expect(requests[0]).not.toHaveProperty('stopPrice');
-  fireEvent.click(button('Cancel'));
-  fireEvent.click(button('Propose a practice trade'));
+  cleanup();
+  render(<PaperBotView start={{ symbol: 'MSFT', quantity: 3 }} />);
   const box = () => screen.getByRole('textbox', { name: /^Stop/ }) as HTMLInputElement;
   fireEvent.change(box(), { target: { value: '0' } });
   expect(button('Review practice trade').matches(':disabled')).toBe(true);

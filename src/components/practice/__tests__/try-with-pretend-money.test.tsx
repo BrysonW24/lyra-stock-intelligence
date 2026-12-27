@@ -226,7 +226,7 @@ describe('the second tap', () => {
       fireEvent.click(buyButton(sheet)!);
       close(sheet);
       const again = await openAgain();
-      expect(again.getByText(LOST)).toBeTruthy();
+      expect(await again.findByText(LOST)).toBeTruthy();
       expect(buyButton(again)).toBeNull();
       expect(actions()).toEqual(['offer', 'buy']);
       await act(async () => answer({ body: BOUGHT }));
@@ -240,7 +240,7 @@ describe('the second tap', () => {
       await lose();
       later(10);
       const again = await openAgain();
-      expect(again.getByText(LOST)).toBeTruthy();
+      expect(await again.findByText(LOST)).toBeTruthy();
       expect(buyButton(again)).toBeNull();
       expect(actions()).toEqual(['offer', 'buy']);
     });
@@ -257,7 +257,7 @@ describe('the second tap', () => {
       close(sheet);
       later(10);
       const again = await openAgain();
-      expect(again.getByText(LOST)).toBeTruthy();
+      expect(await again.findByText(LOST)).toBeTruthy();
       expect(actions()).toEqual(['offer', 'buy']);
       expect(buyButton(again)).toBeNull();
     });

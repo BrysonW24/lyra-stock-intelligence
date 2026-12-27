@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { cacheGet } = vi.hoisted(() => ({ cacheGet: vi.fn() }));
 vi.mock('@/lib/cache', () => ({ cacheGet, cacheSet: vi.fn() }));
-vi.mock('@/lib/supabase/admin', () => ({ createSupabaseAdminClient: () => null }));
+vi.mock('@/lib/supabase/admin', () => ({ createSupabaseAdminClient: () => ({}) }));
 
 import { retiredAmong } from '@/lib/retired-symbols';
 
