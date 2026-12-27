@@ -332,7 +332,7 @@ BUILD    DATE        FEATURE THEME
 0.1187.0  2026-12-28  Stored data says how fresh it is, at a glance
 0.1186.0  2026-12-28  What is usual for a company in the news: built, not switched on yet
 0.1185.0  2026-12-28  A short lesson beside what you are reading
-0.1184.0  2026-12-28  News that matters shows what the news did to its names
+0.1184.0  2026-12-28  News that matters shows how companies in a story moved
 0.1183.0  2026-12-28  How much a company is talked about, against its own usual: built, not switched on yet
 0.1182.0  2026-12-28  An opened holding shows its own line against the price you paid
 0.1181.0  2026-12-28  How confident are you today? Check in on a holding

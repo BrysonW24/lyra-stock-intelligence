@@ -104,12 +104,12 @@ A short lesson beside what you are reading.
 
 ## [0.1184.0] - 2026-12-28
 
-News that matters shows what the news did to its names.
+News that matters shows how companies in a story moved.
 
 ### Changed
 
 - Each of the most talked about companies has its price and a bar for how many stories name it.
-- Every story says how many of its companies rose and fell, as a green and red bar.
+- For stories about several companies, a bar shows how many rose, fell or stayed flat where prices are available.
 - Open a story to see each company's price, its move and its last 30 days.
 
 ## [0.1183.0] - 2026-12-28
