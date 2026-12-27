@@ -126,6 +126,32 @@ describe('PriceChart', () => {
     expect(container.querySelector('[data-wash]')).toBeTruthy();
   });
 
+  it('marks one named day on the line, with its words on the side with more room', () => {
+    const dot = (container: HTMLElement) => container.querySelector<HTMLElement>('[data-event]')?.style;
+    const { container, rerender } = render(<PriceChart {...chart} points={[20, 26, 20]} event={{ at: 1, title: '11 Dec', detail: 'Contract' }} />);
+    expect([dot(container)?.left, dot(container)?.top]).toEqual(['50%', '0%']);
+    const words = container.querySelector('[data-pin-label]')!;
+    expect(words.getAttribute('data-pin-label')).toBe('under');
+    expect(words.textContent).toBe('11 DecContract');
+    // The chart's own label says the day, so the words beside the dot are drawn only.
+    expect(words.closest('[aria-hidden]')).toBeTruthy();
+    rerender(<PriceChart {...chart} points={[20, 26, 20]} event={{ at: 2, title: '14 Dec' }} />);
+    expect(container.querySelector('[data-pin-label]')!.getAttribute('data-pin-label')).toBe('over');
+  });
+
+  it('keeps the named day on its own close past a gap, and draws none where that close is missing or off the line', () => {
+    const points = [20, Number.NaN, 22, 26, 24];
+    const { container, rerender } = render(<PriceChart {...chart} points={points} event={{ at: 3, title: '11 Dec' }} />);
+    // Four closes are drawn, and the day's is the third of them, at $26.
+    expect(container.querySelector<HTMLElement>('[data-event]')!.style.left).toBe('66.67%');
+    expect(container.querySelector<HTMLElement>('[data-event]')!.style.top).toBe('0%');
+    for (const at of [1, 5, -1]) {
+      rerender(<PriceChart {...chart} points={points} event={{ at, title: '11 Dec' }} />);
+      expect(container.querySelector('[data-event]')).toBeNull();
+      expect(container.querySelector('[data-pin-label]')).toBeNull();
+    }
+  });
+
   it('marks each purchase on the line at its own price, and lets marks that would touch share one', () => {
     const { rerender } = render(<PriceChart points={[25, 22, 20, 24, 27, 30]} marks={[30, 25, 20]} markWords={(mark) => `$${mark}`} buys={[0, 1, 2, 3, 4, 5, 9, -1, 1.5]} label="Six purchases" />);
     const marks = () => Array.from(document.querySelectorAll<HTMLElement>('[data-buy]'), (mark) => [mark.dataset.buy, parseFloat(mark.style.left), parseFloat(mark.style.top)]);

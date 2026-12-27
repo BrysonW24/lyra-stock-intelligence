@@ -54,8 +54,8 @@ const rowOf = (symbol: string) => screen.getAllByRole('button').find((button) =>
 const ready = (groups: TrackRecordGroup[], measured = true): StatusRecord => ({ kind: 'ready', measured, groups, to: '2026-12-10' });
 
 let calls: string[] = [];
-/** Every read but the opened name's public daily closes, which its chart asks for (explore-radar-v3.html, frame 2). */
-const otherReads = () => calls.filter((url) => url !== '/api/holdings/closes');
+/** Every read but the opened name's own public ones: its daily closes, for its chart (explore-radar-v3.html, frame 2), and what the company does. */
+const otherReads = () => calls.filter((url) => url !== '/api/holdings/closes' && !url.startsWith('/api/company-about'));
 beforeEach(() => {
   installMemoryStorage();
   calls = [];

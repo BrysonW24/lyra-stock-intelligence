@@ -2,7 +2,7 @@
 /** Portfolio's kit pictures (portfolio-v3.html): marks on your line, their legend, a tile a holding, dates along a line, and a dot a check. */
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { AgainstIndexChart, CheckDots, DatesLine, HoldingTiles, NumberDot, PinKeys, Spark, ThemeMap, type ChartPin } from '@/components/ScreenKitCharts';
+import { AgainstIndexChart, ChartKeys, CheckDots, DatesLine, HoldingTiles, NumberDot, PinKeys, Spark, ThemeMap, type ChartPin } from '@/components/ScreenKitCharts';
 
 afterEach(cleanup);
 
@@ -212,6 +212,19 @@ describe('HoldingTiles', () => {
 });
 
 describe('DatesLine', () => {
+  it('marks what rose, what fell and what is not known since each date, with a key in the same colours', () => {
+    const { container } = render(
+      <>
+        <DatesLine label="Three listings" dots={[{ name: 'UPP', at: 0.1, slot: 'positive' }, { name: 'DWN', at: 0.5, slot: 'negative' }, { name: 'NEW', at: 0.9, slot: 'rest' }]} ticks={[]} />
+        <ChartKeys label="What the dots mean" keys={[{ name: 'Up', slot: 'positive' }, { name: 'Down', slot: 'negative' }, { name: 'No price', slot: 'rest' }]} />
+      </>,
+    );
+    const colour = (el: Element) => classOf(el).split(' ').find((name) => name.startsWith('bg-'));
+    const dots = [...container.querySelectorAll('[data-date-dot]')].map(colour);
+    expect(dots).toEqual(['bg-positive', 'bg-negative', 'bg-line-strong']);
+    expect([...container.querySelectorAll('li > span[aria-hidden]')].map(colour)).toEqual(dots);
+  });
+
   it('puts each date on its true place along the line in its holding\'s colour, with the months under it', () => {
     const { container } = render(
       <DatesLine
@@ -243,6 +256,16 @@ describe('DatesLine', () => {
     expect([...container.querySelectorAll('[data-date-dot]')].map((dot) => dot.getAttribute('data-date-dot'))).toEqual(['B']);
     rerender(<DatesLine label="Dates" dots={[{ name: 'A', at: Number.NaN, slot: 0 }]} ticks={[{ text: 'Jan', at: 0 }]} />);
     expect(container.firstChild).toBeNull();
+  });
+
+  it('keeps the empty line and its days where none is the answer', () => {
+    const { container } = render(<DatesLine none label="No events from 24 Nov to 23 Dec" dots={[]} ticks={[{ text: '24 Nov', at: 0 }, { text: '23 Dec', at: 1 }]} />);
+    expect(screen.getByRole('img', { name: 'No events from 24 Nov to 23 Dec' })).toBeTruthy();
+    expect(container.querySelector('[data-date-dot]')).toBeNull();
+    expect(screen.getByText('23 Dec')).toBeTruthy();
+    cleanup();
+    // Dates it was given and could not place are not none.
+    expect(render(<DatesLine none label="Dates" dots={[{ name: 'A', at: 1.4, slot: 0 }]} ticks={[]} />).container.firstChild).toBeNull();
   });
 
   it('steps a second date on the same day up, so the two do not sit on one spot', () => {

@@ -1,10 +1,16 @@
 // @vitest-environment jsdom
 /** The positions are typed in by hand, and the tiles must count what is actually listed. */
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+// No price is read here: with closes, the rows are in investors-v3-pictures.test.tsx.
+vi.mock('@/lib/request-holding-closes', () => ({ requestHoldingCloses: () => new Promise(() => {}) }));
+
 import { InvestorRadar } from '@/components/investors/InvestorRadar';
 import { getInvestors, type Investor } from '@/lib/world-radar';
 
+// What is open is kept in the address, so each test starts with nothing open.
+beforeEach(() => window.history.replaceState(null, '', '/investors'));
 afterEach(cleanup);
 
 const manager = (id: string, moves: Investor['moves']): Investor => ({
@@ -20,6 +26,8 @@ const read = (id: string, moves: Investor['moves'], periodEnd = '2026-09-30'): I
 
 /** The one count line under the notices: "2 filings read · 1 new position · 1 small cap held". */
 const counts = () => screen.getByTestId('filing-counts').textContent;
+/** A name's row in an opened manager's moves: the bars above name it too. */
+const nameToday = (symbol: string) => within(screen.getByRole('region', { name: 'The names today' })).getByText(symbol).closest('li')!;
 /** A manager is opened in a sheet: open it by name before reading its moves. */
 const open = (name: RegExp | string) => fireEvent.click(screen.getByRole('button', { name: new RegExp(typeof name === 'string' ? name : name.source) }));
 /** An opened manager shows its moves first: this turns to everything it holds. */
@@ -45,7 +53,7 @@ describe('InvestorRadar', () => {
     render(<InvestorRadar investors={investors} themesBySlug={{}} smallCapSymbols={['BBB']} />);
     expect(counts()).toBe('2 filings read · 1 new position · 1 small cap held');
     expect(screen.getByText('2 of 2')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Held by several' })).toBeTruthy();
+    expect(screen.getByRole('radio', { name: 'Held by several' })).toBeTruthy();
     open('Manager a');
     topHoldings();
     expect(screen.getAllByText('Small cap')).toHaveLength(1);
@@ -90,7 +98,7 @@ describe('InvestorRadar - read from the filing', () => {
     ];
     render(<InvestorRadar investors={investors} themesBySlug={{}} smallCapSymbols={[]} />);
     open('Manager c');
-    const row = (symbol: string) => screen.getByText(symbol).closest('li')!;
+    const row = nameToday;
     expect(row('BE').textContent).toContain('Sold');
     const line = screen.getByText('Shares sold; calls and puts still held.');
     expect(row('BE').contains(line)).toBe(true);
@@ -111,8 +119,8 @@ describe('InvestorRadar - a row opens the stock it names', () => {
 
   it('in Held by several, for a name with a page and no other', () => {
     render(<InvestorRadar investors={both} themesBySlug={{}} smallCapSymbols={[]} opens={['AAA']} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Held by several' }));
-    const list = screen.getByRole('region', { name: 'Held by several managers' });
+    fireEvent.click(screen.getByRole('radio', { name: 'Held by several' }));
+    const list = screen.getByRole('region', { name: 'Held by several' });
     expect(links(list)).toEqual(['/tickers/AAA']);
     expect(within(list).getByText('BBB').closest('a')).toBeNull();
   });
@@ -239,7 +247,7 @@ describe('InvestorRadar - an opened manager', () => {
     open('Manager a');
     const sheet = within(screen.getByRole('dialog'));
     const row = (symbol: string) => sheet.getByText(symbol).closest('li')!.textContent;
-    expect(row('AAA')).toContain('New2.1% of book');
+    expect(nameToday('AAA').textContent).toContain('New, 2.1% of book');
     // Unchanged is not a move: it is under Top holdings, with its weight.
     expect(sheet.queryByText('BBB')).toBeNull();
     topHoldings();
@@ -257,9 +265,10 @@ describe('InvestorRadar as explore-investors.html draws it', () => {
   const show = (investors: Investor[], props: Partial<Parameters<typeof InvestorRadar>[0]> = {}) => render(<InvestorRadar investors={investors} themesBySlug={{}} smallCapSymbols={[]} {...props} />);
   const row = (name: RegExp) => wordsOf(screen.getByRole('button', { name }));
 
-  it('leads each row with the firm, then its style and person, and ends on its moves and quarter end', () => {
+  it('leads each row with the firm, then its style and person, and ends on its moves, with the quarter said once', () => {
     show([coatue([{ symbol: 'NVDA', name: 'Nvidia', action: 'increase' }, { symbol: 'SHOP', name: 'Shopify', action: 'exit' }, { symbol: 'META', name: 'Meta', action: 'hold' }])]);
-    expect(row(/Coatue/)).toBe('Coatue ManagementTechnology · Philippe Laffont2 movesto 30 Sep');
+    expect(row(/Coatue/)).toBe('Coatue ManagementTechnology · Philippe Laffont2 moves');
+    expect(screen.getByText('What changed in the quarter to 30 Sep 2026')).toBeTruthy();
   });
 
   it('says how many are listed, never "0 moves", when there was no earlier filing to compare with', () => {
@@ -285,14 +294,16 @@ describe('InvestorRadar as explore-investors.html draws it', () => {
       { symbol: 'SHOP', name: 'Shopify', action: 'exit', weightPct: 0 },
     ])], { companies: { NVDA: 'Nvidia' }, groups: { NVDA: 'Semiconductors' } });
     open('Coatue');
-    const text = (symbol: string) => wordsOf(screen.getByText(symbol).closest('li')!);
-    expect(text('NVDA')).toBe('NVDANvidia · SemiconductorsAdded+18%');
-    expect(text('CRWV')).toBe('CRWVCoreweaveNew2.1% of book');
-    expect(text('META')).toBe('METAMetaTrimmed-9%');
-    expect(text('SHOP')).toBe('SHOPShopifySold');
+    // The price is still being read: the room it will take is blank.
+    const text = (symbol: string) => wordsOf(nameToday(symbol)).trim();
+    expect(text('NVDA')).toBe('NVDAAdded 18% · Nvidia');
+    expect(text('CRWV')).toBe('CRWVNew, 2.1% of book · Coreweave');
+    expect(text('META')).toBe('METATrimmed 9% · Meta');
+    expect(text('SHOP')).toBe('SHOPSold · Shopify');
     // What was sold is not a holding.
     topHoldings();
     expect(screen.queryByText('SHOP')).toBeNull();
+    expect(wordsOf(screen.getByText('NVDA').closest('li')!)).toContain('Nvidia · Semiconductors');
   });
 
   it('opens on the firm, with when it filed and what the filing leaves out', () => {
@@ -306,14 +317,14 @@ describe('InvestorRadar as explore-investors.html draws it', () => {
 
   it('writes the year on a filing from another year', () => {
     show([coatue([]), read('b', []), { ...read('c', [], '2025-09-30'), firm: 'Old Fund' }]);
-    expect(row(/Coatue/)).toMatch(/to 30 Sep$/);
+    expect(row(/Coatue/)).toMatch(/None listed$/);
     expect(row(/Old Fund/)).toMatch(/to 30 Sep 2025$/);
   });
 
   it('counts only who still holds a name, and a sale is never hidden behind the buys', () => {
     const holds = (id: string, moves: [string, Investor['moves'][number]['action']][]) => read(id, moves.map(([symbol, action]) => ({ symbol, name: `${symbol} Corp`, action })));
     show([holds('a', [['NVDA', 'increase'], ['META', 'increase']]), holds('b', [['NVDA', 'increase'], ['META', 'increase']]), holds('c', [['NVDA', 'reduce'], ['META', 'exit']])]);
-    const list = screen.getByRole('region', { name: 'Held by several managers', hidden: true });
+    const list = screen.getByRole('region', { name: 'Held by several', hidden: true });
     const text = (symbol: string) => wordsOf(within(list).getByText(symbol).closest('li')!);
     expect(text('NVDA')).toMatch(/3 of 32 added$/);
     expect(text('META')).toMatch(/2 of 31 sold$/);
@@ -338,15 +349,15 @@ describe('InvestorRadar - the frame explore-investors.html draws', () => {
   /** The view a reader sees: the other one stays in the page, hidden. */
   const shownPanel = () => [...document.querySelectorAll('div[hidden]')].length;
 
-  it('switches Managers and Held by several with chips, the chosen one pressed', () => {
+  it('switches Managers and Held by several with the two-part switch explore-investors-v3.html draws', () => {
     render(<InvestorRadar investors={two()} themesBySlug={{}} smallCapSymbols={[]} />);
-    const chips = screen.getByRole('group', { name: 'View filings' });
-    expect(within(chips).getByRole('button', { name: 'Managers' }).getAttribute('aria-pressed')).toBe('true');
+    const parts = within(screen.getByRole('radiogroup', { name: 'View filings' }));
+    expect(parts.getByRole('radio', { name: 'Managers' }).getAttribute('aria-checked')).toBe('true');
     expect(screen.getByRole('region', { name: 'Managers' })).toBeTruthy();
-    expect(screen.queryByRole('region', { name: 'Held by several managers' })).toBeNull();
-    fireEvent.click(within(chips).getByRole('button', { name: 'Held by several' }));
-    expect(within(chips).getByRole('button', { name: 'Held by several' }).getAttribute('aria-pressed')).toBe('true');
-    expect(screen.getByRole('region', { name: 'Held by several managers' })).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'Held by several' })).toBeNull();
+    fireEvent.click(parts.getByRole('radio', { name: 'Held by several' }));
+    expect(parts.getByRole('radio', { name: 'Held by several' }).getAttribute('aria-checked')).toBe('true');
+    expect(screen.getByRole('region', { name: 'Held by several' })).toBeTruthy();
     expect(screen.queryByRole('region', { name: 'Managers' })).toBeNull();
     expect(shownPanel()).toBe(1);
   });

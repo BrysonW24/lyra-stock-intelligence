@@ -6,7 +6,7 @@
  */
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { AlertBell, ReasonTags, REASONS_SHOWN, Tag, TickerRow } from '@/components/ScreenKit';
+import { AlertBell, PlainRow, ReasonTags, REASONS_SHOWN, Tag, TickerRow } from '@/components/ScreenKit';
 
 afterEach(cleanup);
 
@@ -22,6 +22,13 @@ describe('the plain tag', () => {
 });
 
 describe('ReasonTags', () => {
+  it('puts a dot in the picture\'s colour before the words of a reason that has one, and none before the rest', () => {
+    const { container } = render(<ReasonTags reasons={[{ short: 'Launch contract', long: 'Launch contract', slot: 1 }, '11 Dec']} />);
+    const tags = [...container.querySelectorAll('li')];
+    expect(tags.map((tag) => tag.textContent)).toEqual(['Launch contract', '11 Dec']);
+    expect(tags.map((tag) => tag.querySelector('[data-series-dot]')?.className.match(/bg-series-\d/)?.[0])).toEqual(['bg-series-2', undefined]);
+  });
+
   it('lists each reason once, in the order given, under a name a screen reader hears', () => {
     render(<ReasonTags label="Why NWR is one to watch" reasons={['Volume 2x usual', 'Above its 50-day average', 'Volume 2x usual']} />);
     const list = screen.getByRole('list', { name: 'Why NWR is one to watch' });
@@ -50,6 +57,18 @@ describe('ReasonTags', () => {
   it('counts a reason by its short words, so one said twice is drawn once', () => {
     render(<ReasonTags reasons={[{ short: 'One', long: 'One in full' }, { short: 'One', long: 'One, another way' }, { short: ' ', long: 'No chip' }]} />);
     expect(screen.getAllByRole('listitem')).toHaveLength(1);
+  });
+
+  it('colours a status that leads the reasons, and keeps every one after it grey', () => {
+    render(<ReasonTags reasons={[{ short: 'New', long: 'New', kind: 'info' }, { short: 'Risk', long: 'Risk', kind: 'caution' }, 'Big contract', 'A fourth']} />);
+    expect(screen.getByText('New').className).toContain('text-blue-info');
+    expect(screen.getByText('Risk').className).toContain('text-ink-2');
+    expect(screen.getByText('Risk').className).not.toContain('text-accent');
+    // The status counts as one of the three.
+    expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual(['New', 'Risk', 'Big contract']);
+    cleanup();
+    render(<ReasonTags reasons={['', { short: 'Risk', long: 'Risk, a falling score', kind: 'caution' }]} />);
+    expect(screen.getByText('Risk').className).toContain('text-accent');
   });
 
   it('draws nothing when there is no reason, so a card never shows an empty line', () => {
@@ -132,5 +151,34 @@ describe('a row with its reasons', () => {
     expect(reasons?.querySelector('button, a')).toBeNull();
     expect(reasons?.closest('.z-10')).toBeNull();
     expect(screen.getByRole('button', { name: 'NVDA details' })).toBeTruthy();
+  });
+});
+
+describe('a row tied to a picture by its dot', () => {
+  const dot = (el: Element) => el.querySelector('[data-series-dot]')?.className.match(/bg-series-\d/)?.[0];
+
+  it('starts the second line with the dot, and the words stay as they were', () => {
+    const { container } = render(
+      <ul>
+        <TickerRow symbol="KSL" company="Earnings · Kestrel" value="US$31.20" sub="+1.2% today" subTone="up" slot={0} onOpen={() => {}} />
+        <PlainRow name="CPI, November" second="Economy" value="12:30am" valueNote="Sydney" slot={1} onClick={() => {}} />
+        <PlainRow name="Options expiry" second="Options" slot={3} onClick={() => {}} />
+      </ul>,
+    );
+    const rows = [...container.querySelectorAll('button')];
+    expect(rows.map(dot)).toEqual(['bg-series-1', 'bg-series-2', 'bg-series-4']);
+    expect(rows[0]!.textContent).toBe('KSLEarnings · KestrelUS$31.20+1.2% today');
+    // The dot says nothing aloud: the words beside it do.
+    for (const row of rows) expect(row.querySelector('[data-series-dot]')!.getAttribute('aria-hidden')).toBe('true');
+  });
+
+  it('draws none without a slot', () => {
+    const { container } = render(
+      <ul>
+        <TickerRow symbol="KSL" company="Kestrel" value="US$31.20" onOpen={() => {}} />
+        <PlainRow name="CPI, November" second="Economy" onClick={() => {}} />
+      </ul>,
+    );
+    expect(container.querySelector('[data-series-dot]')).toBeNull();
   });
 });

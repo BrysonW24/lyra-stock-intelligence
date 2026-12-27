@@ -8,6 +8,9 @@ import { buildSmallCapsView, type SmallCapsView } from '@/lib/small-caps-view';
 
 export const metadata = { title: 'Small companies' };
 
+// The list keeps its choices in the address and reads them back, so the page is drawn for each request.
+export const dynamic = 'force-dynamic';
+
 /**
  * The written research is compiled into the app, so it is read here, on the server. A failed read of
  * today's scan does not hide it: only the price momentum part of a score comes from the scan.

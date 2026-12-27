@@ -584,6 +584,7 @@
       "section": "Data API routes",
       "paths": [
         "src/lib/latest-day-anywhere.ts",
+        "src/app/api/company-about/",
         "src/app/api/portfolio/",
         "src/app/api/trades/",
         "src/app/api/trading/",

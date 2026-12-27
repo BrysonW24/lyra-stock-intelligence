@@ -69,8 +69,8 @@ def fetch_submissions(cik: int, *, timeout: int = 30, ua: Optional[str] = None) 
 
 
 def compact_submissions(subs: Optional[dict]) -> dict:
-    """Extract ONLY what the domains need from a submissions payload (which can be ~1MB): the SIC
-    identity and the Form 4 filing index [(filingDate, accessionNumber)]."""
+    """Extract ONLY what is used from a submissions payload (which can be ~1MB): who the company is (its
+    name, SIC industry and exchange) and the Form 4 filing index [(filingDate, accessionNumber)]."""
     if not subs:
         return {}
     out: dict = {}
@@ -80,6 +80,9 @@ def compact_submissions(subs: Optional[dict]) -> dict:
     except ValueError:
         out["sic"] = None
     out["sic_description"] = subs.get("sicDescription") or None
+    out["name"] = subs.get("name") or None
+    # Two lists side by side: each share class of the company, and the exchange that one is on.
+    out["exchanges"] = {str(t).upper(): str(e) for t, e in zip(subs.get("tickers") or [], subs.get("exchanges") or []) if t and e}
     recent = subs.get("filings", {}).get("recent", {})
     forms = recent.get("form") or []
     dates = recent.get("filingDate") or []
@@ -120,6 +123,20 @@ def load_submissions_bundle(cik: int, cache_dir: str, *, timeout: int = 30,
     except Exception:  # noqa: BLE001 - cache is best-effort
         pass
     return bundle or None
+
+
+def company_identity(symbol: str, bundle: Optional[dict]) -> Optional[dict]:
+    """Pure: the company as the SEC has it on file, for the page to name: {"name", "sic", "industry", "exchange"}.
+    Only what the file holds is given, and a bundle with none of it is None. It is never scored."""
+    if not bundle:
+        return None
+    said = {
+        "name": bundle.get("name"),
+        "sic": bundle.get("sic"),
+        "industry": bundle.get("sic_description"),
+        "exchange": (bundle.get("exchanges") or {}).get(symbol.upper()),
+    }
+    return {key: value for key, value in said.items() if value} or None
 
 
 def theme_context_from_sic(sic: Optional[int], sic_description: Optional[str] = None) -> Optional[dict]:

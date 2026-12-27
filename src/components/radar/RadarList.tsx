@@ -1,6 +1,9 @@
 'use client';
 
+import { AskedAbout } from '@/components/emerging-winner/AskedAbout';
 import { MoversStrip } from '@/components/radar/MoversStrip';
+import { Beside, OPENED_COLUMN, useBeside } from '@/components/radar/Beside';
+import { LineRoom, LinedList } from '@/components/radar/LinedList';
 import { scanReasons } from '@/components/radar/scan-reasons';
 import { useScanLines } from '@/components/radar/useScanLines';
 import { ScanCard, ScanCardPending, type ScanGroup, type ScanView } from '@/components/radar/ScanDots';
@@ -14,7 +17,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { CircleAlert, FlaskConical, RotateCw, Search, SlidersHorizontal } from 'lucide-react';
 import { Action, EmptyState, GroupLabel, HeadlineFigure, ICON, Notice, SourceLine, TickerRow } from '@/components/ScreenKit';
-import { ChartKeys, Spark, SplitBar, lineRangeWords, oneScale, percentFromStart } from '@/components/ScreenKitCharts';
+import { ChartKeys, SplitBar, oneScale, percentFromStart } from '@/components/ScreenKitCharts';
 import { ChoiceList, Chips, PageHeader, Sheet, SwitchRow } from '@/components/ScreenKitForms';
 import { HourlyBarsMark } from '@/components/HourlyBarsMark';
 import { DataMark } from '@/components/phone/DataLabel';
@@ -36,6 +39,8 @@ import type { SignalRow } from '@/types/scanner';
 import { byChangeDesc, byScoreDesc, isKnown, NO_SCORE_YET } from '@/lib/score-words';
 import { parseScoreBand, scoreBandEdge, scoreBandOf, type BandEdges, type ScoreBand } from '@/lib/score-bands';
 import { ScoreLabel } from '@/components/track-record/ScoreLabel';
+import { themeMark } from '@/components/themes/theme-icons';
+import type { EWTheme } from '@/lib/emerging-winner/types';
 
 /**
  * Today's scan (/radar), drawn to its render (mockups/explore-radar.html): every scanned name by score,
@@ -118,23 +123,6 @@ const ORDER: Record<Sort, string> = {
 
 /** What the first screen shows before Show all. */
 const TOP = 6;
-
-/** From this width the opened name sits beside the list, as the drawing's laptop frame has it. */
-const BESIDE = '(min-width: 1280px)';
-
-/** Whether the screen is wide enough for that. Narrow on the first paint and where the browser cannot say. */
-function useBeside(): boolean {
-  const [beside, setBeside] = useState(false);
-  useEffect(() => {
-    const query = window.matchMedia?.(BESIDE);
-    if (!query) return undefined;
-    const read = () => setBeside(query.matches);
-    read();
-    query.addEventListener('change', read);
-    return () => query.removeEventListener('change', read);
-  }, []);
-  return beside;
-}
 
 /** The opened name is in the address (/radar?name=NVDA), so a link to the list itself, the menu's included, closes it. */
 const NAME = 'name';
@@ -246,6 +234,7 @@ export function RadarList({
   topEight,
   lines,
   groups,
+  themes = {},
   portfolioSymbols,
   watchlistSymbols,
   solo,
@@ -266,6 +255,8 @@ export function RadarList({
   lines?: Promise<ScanLines>;
   /** Each scanned name's group from the scan list, by its group name. A name without one shows its company alone. */
   groups: Record<string, string>;
+  /** The Lyra theme of each name that is in one. */
+  themes?: Record<string, EWTheme>;
   portfolioSymbols: string[];
   watchlistSymbols: string[];
   /** No account: Your list and Portfolio are this device's lists. */
@@ -533,6 +524,7 @@ export function RadarList({
           solo={solo}
           mode={mode}
           example={examples || openedSignal.sample === true}
+          about={examples || openedSignal.sample === true ? undefined : <AskedAbout key={openedSignal.symbol} symbol={openedSignal.symbol} theme={themes[openedSignal.symbol]} />}
           zone={zone}
           onRetry={() => readRecord(true)}
           onBack={backToList}
@@ -544,15 +536,7 @@ export function RadarList({
   const page = (body: ReactNode) => (
     <div className="mx-auto max-w-3xl space-y-3 pb-28 xl:max-w-none xl:pb-6">
       {header}
-      {openedSignal ? (
-        <div className="grid grid-cols-[minmax(0,3fr)_minmax(0,2fr)] items-start gap-[16px]">
-          <div className="min-w-0 space-y-3">{body}</div>
-          {/* Under the app's bar as the list scrolls; a long name scrolls inside its own column. */}
-          {openedView('sticky top-[76px] max-h-[calc(100dvh-88px)] min-w-0 space-y-3 overflow-y-auto outline-none')}
-        </div>
-      ) : (
-        body
-      )}
+      <Beside opened={openedSignal ? openedView(`${OPENED_COLUMN} space-y-3`) : null}>{body}</Beside>
     </div>
   );
   const strong = real.filter((signal) => signal.status === 'strong_setup').length;
@@ -677,55 +661,34 @@ export function RadarList({
           ) : (
             <>
               <div ref={list}>
-                <section aria-label={ORDER[sort]} className="terminal-panel rounded-panel px-4">
-                  <h2 className="pt-[12px] text-body font-[650] text-ink">{ORDER[sort]}</h2>
-                  {/* As on the scan list in Settings: a row of its own, kept while there is no line, so nothing moves when
-                      the lines arrive. The kit drops the small line under 360px wide, and these words go with it. */}
-                  {examples ? null : (
-                    <p data-lines-span aria-hidden={drawn.size > 0 ? undefined : true} className="text-xs text-ink-3 first-letter:uppercase max-[359px]:hidden">
-                      {drawn.size > 0 ? (
-                        <>
-                          <span className="max-[374px]:hidden">lines show </span>30 days{range ? <span data-lines-range>{`, ${lineRangeWords(range)}`}</span> : null}
-                        </>
-                      ) : (
-                        '\u00a0'
-                      )}
-                    </p>
-                  )}
-                  <ul className="[&>li:last-child]:rounded-b-panel">
-                    {visible.map((signal, row) => {
-                      // Price over the day's move, a 30-day line, then why. The score is on the opened name.
-                      const move = rowMove(signal, mode);
-                      const line = drawn.get(signal.symbol);
-                      return (
-                        <TickerRow
-                          key={signal.symbol}
-                          symbol={signal.symbol}
-                          company={groups[signal.symbol] ? `${signal.companyName} · ${groups[signal.symbol]}` : signal.companyName}
-                          value={priceText(signal, mode)}
-                          sub={move?.text}
-                          subTone={move?.tone ?? 'flat'}
-                          onOpen={() => openName(signal.symbol, row)}
-                          picked={signal.symbol === openedSignal?.symbol}
-                          reasons={scanReasons(signal, mode, solo)}
-                          spark={
-                            examples ? undefined : (
-                              <span data-line-room className="flex h-[24px] w-[44px] shrink-0 max-[359px]:hidden">
-                                {line ? <Spark values={line} range={range} /> : null}
-                              </span>
-                            )
-                          }
-                          note={
-                            <>
-                              {!examples && signal.sample ? <DataMark kind="sample" /> : isStoredRead(signal, solo) ? <HourlyBarsMark /> : null}
-                              {chosenSizes.includes('penny') && isPennyPrice(signal.symbol, signal.close, usdPer) ? <span className="text-xs font-medium text-ink-2">Under US$5</span> : null}
-                            </>
-                          }
-                        />
-                      );
-                    })}
-                  </ul>
-                </section>
+                <LinedList title={ORDER[sort]} lines={!examples} drawn={drawn.size > 0} range={range}>
+                  {visible.map((signal, row) => {
+                    // Price over the day's move, a 30-day line, then why. The score is on the opened name.
+                    const move = rowMove(signal, mode);
+                    const theme = themes[signal.symbol];
+                    return (
+                      <TickerRow
+                        key={signal.symbol}
+                        symbol={signal.symbol}
+                        company={groups[signal.symbol] ? `${signal.companyName} · ${groups[signal.symbol]}` : signal.companyName}
+                        value={priceText(signal, mode)}
+                        sub={move?.text}
+                        subTone={move?.tone ?? 'flat'}
+                        onOpen={() => openName(signal.symbol, row)}
+                        picked={signal.symbol === openedSignal?.symbol}
+                        // The theme takes the first of the row's three places, as on Rising names.
+                        reasons={[...(theme ? [themeMark(theme)] : []), ...scanReasons(signal, mode, solo)]}
+                        spark={examples ? undefined : <LineRoom values={drawn.get(signal.symbol)} range={range} />}
+                        note={
+                          <>
+                            {!examples && signal.sample ? <DataMark kind="sample" /> : isStoredRead(signal, solo) ? <HourlyBarsMark /> : null}
+                            {chosenSizes.includes('penny') && isPennyPrice(signal.symbol, signal.close, usdPer) ? <span className="text-xs font-medium text-ink-2">Under US$5</span> : null}
+                          </>
+                        }
+                      />
+                    );
+                  })}
+                </LinedList>
               </div>
               {/* Side by side, as drawn; Filter and sort keeps the width when the whole list is out. */}
               <div className={more ? 'grid grid-cols-2 gap-2' : undefined}>

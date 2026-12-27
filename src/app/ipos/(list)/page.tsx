@@ -20,7 +20,7 @@ export default async function IposPage() {
     <AppShell data={data}>
       <div className="space-y-3 pb-28 xl:pb-6">
         {(ipoData.source === 'unavailable' || !ipoData.ipos.length) && (
-          <PageHeader title="New listings" sub="Recent and coming listings" />
+          <PageHeader title="New listings" sub="Recent and coming listings" backHref="/" />
         )}
         {ipoData.source === 'unavailable' ? (
           // The render's failed frame, in its words: what could not be read, and that nothing stands in for it.

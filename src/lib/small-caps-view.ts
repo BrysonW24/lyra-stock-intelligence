@@ -56,6 +56,8 @@ export type SmallCapDetail = {
   why: string;
   evidence: SmallCapLine[];
   sources: SmallCapSource[];
+  /** Its step in its theme's value chain. Missing when the chain does not place it. */
+  place?: { theme: string; step: string; at: number; of: number };
   /** Set when the last scan covered it and could not score it. */
   noScore?: NoScore;
 };
@@ -233,9 +235,6 @@ export function buildSmallCapDetail(symbol: string, signals: MomentumRow[], scan
     }
     evidence.push({ name: 'Stage', value: LIFECYCLE_LABEL[life.stage] });
   }
-  if (position && step >= 0) {
-    evidence.push({ name: 'Value chain', second: `${position.node.name} · step ${step + 1} of ${tiers.length}` });
-  }
   // The penalty is taken off the total; it is listed only when it takes something off.
   if (score.riskPenalty >= 1) {
     evidence.push({ name: 'Risk taken off', second: company.risks[0], value: `-${score.riskPenalty}` });
@@ -258,6 +257,7 @@ export function buildSmallCapDetail(symbol: string, signals: MomentumRow[], scan
     why: company.whyItMatters,
     evidence,
     sources,
+    place: position && step >= 0 ? { theme: themeName, step: position.node.name, at: step + 1, of: tiers.length } : undefined,
     noScore,
   };
 }

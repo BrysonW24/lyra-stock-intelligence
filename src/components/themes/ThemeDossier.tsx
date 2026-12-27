@@ -1,16 +1,19 @@
 'use client';
 
-import { Action, KeyValueLine, ListCard, Notice, PlainRow, ScoreChip } from '@/components/ScreenKit';
-import { FactorMeters } from '@/components/ScreenKitCards';
+import { Action, KeyValueLine, ListCard, Notice, PlainRow } from '@/components/ScreenKit';
+import { oneScale, percentFromStart } from '@/components/ScreenKitCharts';
 import { DataUnavailable } from '@/components/DataUnavailable';
 import { OpeningRow, PageHeader } from '@/components/ScreenKitForms';
-import { HelpDrawer, type HelpTerm } from '@/components/education/HelpDrawer';
+import { LineRoom, LinedList } from '@/components/radar/LinedList';
+import type { RowCloses } from '@/components/radar/useRowCloses';
+import { useSmallCapCloses } from '@/components/smallcaps/useSmallCapCloses';
+import { ThemeScores } from '@/components/themes/ThemeScores';
+import { ThemeToday } from '@/components/themes/ThemeToday';
 import { useState } from 'react';
 import { useKeptOpen } from '@/components/themes/use-kept-open';
 import { ArrowUpRight, ChevronDown } from 'lucide-react';
 import { ScoreLabel } from '@/components/track-record/ScoreLabel';
 import { TickerLogo } from '@/components/TickerLogo';
-import { RESEARCH_AS_OF } from '@/lib/research-as-of';
 import { writtenDay } from '@/lib/local-day';
 import { noScoreReading, type NoScore } from '@/lib/no-score';
 import { noTickerPageWords, type TickerPageState } from '@/lib/scan-coverage';
@@ -31,8 +34,6 @@ import {
   capitalAmount,
   capitalEventSource,
   capitalEventWords,
-  crowdingWord,
-  newsWord,
   scoreParts,
 } from '@/lib/world-radar';
 
@@ -56,36 +57,10 @@ interface ThemeDossierProps {
   scanFailed?: boolean;
 }
 
-/** What a manager's filing shows they did - past tense, so it never reads as a step for the reader. */
-/**
- * What each stage word means, in the words the page shows under a theme's name (Early, Scaling, Mature).
- * The research's own word for the stage is one tap deeper, under More about the idea.
- */
-const THEME_STAGES: HelpTerm[] = [
-  { term: 'Early', what: 'The theme is taking shape: the first signs of adoption or investment are visible, and evidence is still limited.' },
-  { term: 'Scaling', what: 'Evidence of adoption and investment is building.' },
-  { term: 'Mature', what: 'Many investors already favour the theme, leaving it more exposed if sentiment turns.' },
-  { term: 'Bubble risk', what: 'Expectations may have run ahead of the evidence.' },
-  { term: 'Cooling', what: 'Interest and investment are slowing.' },
-];
-
 /** The research's own stage word as a label: "accelerating" as "Accelerating", "bubble-risk" as "Bubble risk". */
 const researchStage = (maturity: ThemeMaturity) => maturity.charAt(0).toUpperCase() + maturity.slice(1).replace(/-/g, ' ');
 
-/** What each score means, one sentence each. On the theme list's head until its render left the "?" off; here they sit by the six readings. */
-const TERMS: HelpTerm[] = [
-  { term: 'Confidence', what: 'How convincing the written case for a theme was, and the figure Highest score sorts the themes by.' },
-  { term: 'Price momentum', what: 'How strongly prices and participation were building across the companies.' },
-  { term: 'Capital going in', what: 'How much money was moving into the theme through funds, investment and deals.' },
-  { term: 'Policy support', what: 'How much government funding or regulation helped the theme.' },
-  { term: 'Room for small companies', what: 'How much of the opportunity was still open to smaller companies.', moduleId: 'market-cap' },
-  { term: 'Crowding', what: 'How widely the same view was shared: Low at 40 or under, High at 70 or over, and Least crowded puts the lowest first.' },
-  { term: 'News', what: 'How fast coverage of the theme was growing: Quiet at 40 or under, Rising at 70 or over.' },
-  { term: 'Stage', what: 'Where the theme was in its development when the research was written.' },
-  ...THEME_STAGES,
-  { term: 'Bottlenecks', what: 'Inputs or suppliers that are hard to replace and could slow down the whole supply chain.' },
-];
-
+/** What a manager's filing shows they did - past tense, so it never reads as a step for the reader. */
 const MOVE_WORD: Record<InvestorAction, string> = { new: 'new', increase: 'added', hold: 'held', reduce: 'trimmed', exit: 'exited', sold_options: 'shares sold, options held', listed: 'listed' };
 
 const MOVE_TONE: Record<InvestorAction, string> = {
@@ -180,10 +155,10 @@ function RiskList({ risks }: { risks: string[] }) {
 }
 
 /**
- * Full theme dossier, as explore-themes.html opens a theme: the idea, the six readings, the bottlenecks,
- * the top companies (each opening to its full deterministic breakdown) and the way on to the supply map.
- * Why now, the falsifier, the supply chain, capital news, investor activity, the risks and the places to
- * read each wait one tap deeper in a row that opens. Research surface only - every number is a
+ * Full theme dossier, as explore-themes-v3.html opens a theme: its companies' average move over a dated chart, the
+ * idea, the six readings, the bottlenecks, the top companies (each opening to its full deterministic breakdown) and the
+ * way on to the supply map. Why now, the falsifier, the supply chain, capital news, investor activity, the risks and
+ * the places to read each wait one tap deeper in a row that opens. Research surface only - every score is a
  * deterministic ranking.
  */
 /** "Q4 2025" for a period ending 2025-12-31. */
@@ -195,6 +170,21 @@ function quarterOf(periodEnd: string | undefined): string | null {
 /** How many companies show before Show all, as the render keeps the list short. */
 const TOP_COMPANIES = 5;
 
+/** Keeps a figure's line open while it is read, so nothing moves when it arrives. */
+const HELD_OPEN = '\u00a0';
+const MOVE_COLOUR = { up: 'text-positive', down: 'text-negative-soft', flat: 'text-ink-2' } as const;
+
+/** A company's last close over that day's move, at the end of its row. One with no close says so. */
+function RowFigure({ closes, reading }: { closes?: RowCloses; reading: boolean }) {
+  if (!closes && !reading) return <span className="shrink-0 text-right text-sub text-ink-3">Price not read</span>;
+  return (
+    <span className="shrink-0 text-right font-mono tabular-nums">
+      <span className="block text-body font-semibold text-ink">{closes?.price.value ?? HELD_OPEN}</span>{' '}
+      <span className={`block text-sub font-semibold ${MOVE_COLOUR[closes?.price.tone ?? 'flat']}`}>{closes ? closes.price.sub : HELD_OPEN}</span>
+    </span>
+  );
+}
+
 export function ThemeDossier({ theme, backHref = '/themes', nodes, companies, events, tickerPages = {}, noScores = {}, investors: allInvestors, investorsFailed = false, filingsConnected = true, scanFailed = false }: ThemeDossierProps) {
   // Only managers whose filing is stored are shown, each with its quarter. A hand-typed list is never passed off as a filing.
   const investors = allInvestors.filter((i) => i.source === 'sec');
@@ -205,21 +195,20 @@ export function ThemeDossier({ theme, backHref = '/themes', nodes, companies, ev
   const sortedEvents = [...events].sort((a, b) => b.date.localeCompare(a.date));
   const themeSymbols = new Set(companies.map((c) => c.symbol));
   const shownCompanies = allCompanies ? companies : companies.slice(0, TOP_COMPANIES);
-  // What a company does, as the render's second line: its own words from the research, else the first link of the supply chain it sits on.
-  const nodeName = (company: ScoredCompany) => company.whatItDoes ?? nodes.find((n) => n.id === company.nodes[0])?.name;
+  // What a company does: its own words from the research, else the first link of the supply chain it sits on.
+  const whatItDoes = (company: ScoredCompany) => company.whatItDoes ?? nodes.find((n) => n.id === company.nodes[0])?.name;
+  const symbols = companies.map((company) => company.symbol);
+  const read = useSmallCapCloses(symbols);
+  // Every line on the list shares one scale, so a longer rise is drawn taller.
+  const drawn = new Map(shownCompanies.flatMap(({ symbol }) => (read.rows[symbol] ? [[symbol, percentFromStart(read.rows[symbol]!.line)] as const] : [])));
+  const range = oneScale([...drawn.values()]);
+  const lines = read.status !== 'failed';
 
-  const readings: { label: string; value: number; word?: string }[] = [
-    { label: 'Price momentum', value: theme.momentum },
-    { label: 'Capital going in', value: theme.capitalFlow },
-    { label: 'Policy support', value: theme.policySupport },
-    { label: 'Room for small companies', value: theme.smallCapOpportunity },
-    { label: 'Crowding', value: theme.crowdingRisk, word: crowdingWord(theme.crowdingRisk) },
-    { label: 'News', value: theme.newsVelocity, word: newsWord(theme.newsVelocity) },
-  ];
   return (
     <div className="min-w-0 space-y-[12px]">
       {/* The render writes the stage into the sub ("Early · 16 companies"), in the same words as the theme list. */}
       <PageHeader title={theme.name} sub={themeStageLine(theme.maturity, companies.length)} backHref={backHref} />
+      {companies.length > 0 ? <ThemeToday name={theme.name} companies={symbols} read={read} /> : null}
       <section className="terminal-panel rounded-card p-[16px]">
         <h2 className="text-body font-semibold text-ink">The idea</h2>
         <p className="mt-1 text-sub text-ink-2">{theme.thesis}</p>
@@ -234,17 +223,7 @@ export function ThemeDossier({ theme, backHref = '/themes', nodes, companies, ev
           </div>
         </details>
       </section>
-      {/* The render's card (.fac): each reading's name with its figure beside it, and a bar under them, one to a row. */}
-      <section aria-label="How it scores" className="terminal-panel rounded-panel">
-        <div className="flex items-center justify-between gap-3 px-[16px] pt-[12px]">
-          <h2 className="text-body font-[650] text-ink">How it scores</h2>
-          <HelpDrawer title="What the scores mean" ariaLabel="What the theme scores mean" terms={TERMS}
-            intro={`These research scores run from 0 to 100 and were written up to ${RESEARCH_AS_OF}.`}
-            footnote="Only the momentum part of a company score comes from the scanner." />
-        </div>
-        {/* Crowding and News read in words, as drawn; the bar keeps the level, in the kit's one colour, so Crowding is not drawn as a score. */}
-        <FactorMeters label="The six readings" factors={readings.map(({ label, value, word }) => ({ name: label, reading: word ?? String(value), share: value / 100 }))} />
-      </section>
+      <ThemeScores theme={theme} />
       {theme.bottlenecks.length > 0 && (
         <ListCard title="Bottlenecks">
           {/* The render's row: the bottleneck's name in the row's own weight. The wait it draws beside each is not in the research, so none is shown. */}
@@ -252,12 +231,13 @@ export function ThemeDossier({ theme, backHref = '/themes', nodes, companies, ev
         </ListCard>
       )}
 
-      {/* The render's rows: the logo, the ticker, the company and what it does, its score. The rest opens under it. */}
-      <ListCard title="Top companies">
+      {/* The drawing's rows: the logo, the ticker over the company, its 30 days, its price and the day's move. What it does, its score and the rest open under it. */}
+      <LinedList title="Top companies" lines={lines && companies.length > 0} drawn={drawn.size > 0} range={range}>
         {companies.length === 0 && <li className="py-3 text-sub text-ink-3">No companies mapped to this theme yet.</li>}
         {shownCompanies.map((company) => {
           const open = openCompany === company.symbol;
-          const what = nodeName(company);
+          const what = whatItDoes(company);
+          const closes = read.rows[company.symbol];
           const tickerPage = tickerPages[company.symbol] ?? 'unread';
           const noScore = noScores[company.symbol];
           return (
@@ -269,11 +249,12 @@ export function ThemeDossier({ theme, backHref = '/themes', nodes, companies, ev
                 className="flex min-h-[52px] w-full items-center gap-[12px] py-[10px] text-left"
               >
                 <TickerLogo symbol={company.symbol} companyName={company.name} size={36} drawn />
-                <span className="flex min-w-0 flex-1 items-baseline gap-x-1.5 max-md:flex-wrap">
-                  <span className="shrink-0 text-body font-semibold text-ink">{company.symbol}</span>
-                  <span className="min-w-0 break-words text-xs text-ink-3 max-md:basis-full">{what ? `${company.name} · ${what}` : company.name}</span>
-                </span>
-                <ScoreChip score={company.score.total} />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-body font-semibold text-ink">{company.symbol}</span>{' '}
+                  <span data-company className="block break-words text-xs text-ink-3">{company.name}</span>
+                </span>{' '}
+                {lines ? <LineRoom values={drawn.get(company.symbol)} range={range} /> : null}
+                <RowFigure closes={closes} reading={read.status === 'reading'} />
               </button>
               {open && (
                 <div className="mb-3 space-y-2 rounded-control bg-ground p-[12px]">
@@ -281,6 +262,7 @@ export function ThemeDossier({ theme, backHref = '/themes', nodes, companies, ev
                     <KeyValueLine label="Company size" value={SIZE_WORDS[company.sizeBucket]} />
                     <KeyValueLine label="Tie to the theme" value={EXPOSURE_WORDS[company.exposure]} />
                   </div>
+                  {what ? <DetailBlock label="What it does" body={what} /> : null}
                   <DetailBlock label="The research so far" body={STATE_WORDS[company.score.state]} />
                   {/* A button must lead somewhere: the stock page only for a name the scan carries, and otherwise the words that say why not. */}
                   {tickerPage === 'scanned' ? (
@@ -291,7 +273,8 @@ export function ThemeDossier({ theme, backHref = '/themes', nodes, companies, ev
                   <DetailBlock label="Why it matters" body={company.whyItMatters} tone="text-pending" />
                   <DetailBlock label="Evidence" body={company.evidenceSummary} tone="text-positive" />
                   <div>
-                    <p className="text-xs font-semibold uppercase tracking-[0.12em] text-ink-3">The main parts of its score, each out of 100</p>
+                    <KeyValueLine label="Research score" value={`${company.score.total} of 100`} />
+                    <p className="mt-1 text-xs font-semibold uppercase tracking-[0.12em] text-ink-3">The main parts of its score, each out of 100</p>
                     <div className="mt-1 space-y-1 text-sub">
                       {scoreParts(company.score, scanFailed, noScore && noScoreReading(noScore)).map(({ label, value }) => <KeyValueLine key={label} label={label} value={value} />)}
                     </div>
@@ -309,10 +292,9 @@ export function ThemeDossier({ theme, backHref = '/themes', nodes, companies, ev
             </li>
           );
         })}
-      </ListCard>
-      {companies.length > shownCompanies.length && <Action quiet wide onClick={() => keepOpen({ all: true })}>{`Show all ${companies.length}`}</Action>}
-
-      <Action quiet wide href={`/supply-chain?theme=${theme.slug}`}>See who supplies whom</Action>
+        {companies.length > shownCompanies.length ? <PlainRow tall chevron name={`Show all ${companies.length}`} onClick={() => keepOpen({ all: true })} /> : null}
+        <PlainRow tall chevron name="See who supplies whom" href={`/supply-chain?theme=${theme.slug}`} />
+      </LinedList>
 
       {/* The render stops at See who supplies whom. The rest of the dossier waits one tap deeper, a row each. */}
       <ListCard label="More about this theme">

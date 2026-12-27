@@ -1,0 +1,10 @@
+{
+  "title": "New listings: a small chart of each company since it listed",
+  "highlights": [
+    "Each new company shows its change since its first close, its last price and a line, with the best first.",
+    "A line of dates shows when each one listed, green for up since then and red for down.",
+    "An opened listing starts with a dated chart, with its first close as a dashed line.",
+    "On a laptop a listing opens beside the charts."
+  ],
+  "bump": "minor"
+}

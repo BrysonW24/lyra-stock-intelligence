@@ -1615,16 +1615,20 @@
    "id": "C17",
    "screen": "/wire",
    "component": "src/components/LiveWire.tsx via src/lib/feed.ts buildLiveWire",
-   "loader_or_api": "getIntelligenceLive, getCalendarEventsLive, data.signalChanges",
+   "loader_or_api": "getIntelligenceLive, getCalendarEventsLive, data.signalChanges, data.signals (price and move), POST /api/signals/history (an opened change)",
    "writer": "scanner signal events; intelligence worker; calendar",
-   "outside_source": "Finnhub news; calendar provider",
+   "outside_source": "Finnhub news; calendar provider; Yahoo Finance prices",
    "unit_currency": "timestamps relative to request clock",
-   "max_age_and_labelled": "Per-item \"sample\" tag; sample rows only on demo tour (wire/page.tsx:20-23)",
+   "max_age_and_labelled": "Per-item \"sample\" tag; sample rows only on demo tour (wire/page.tsx)",
    "missing_stale_failed_behaviour": "unavailable source -> DataUnavailable banner + unread kinds",
    "status": "READ-ONLY-CHECKED",
    "evidence": "Calendar items time = date at 00:00 UTC (feed.ts:108), so a US event day is placed at 10-11am Sydney the same date; not labelled as a date-only time.",
    "files": [
     "src/components/LiveWire.tsx",
+    "src/components/wire/TodayCard.tsx",
+    "src/components/wire/WireRow.tsx",
+    "src/components/wire/ScoreLine.tsx",
+    "src/app/api/signals/history/route.ts",
     "src/lib/feed.ts"
    ]
   },
@@ -1737,24 +1741,24 @@
   {
    "id": "C24",
    "screen": "/themes",
-   "component": "src/components/themes/ThemeRadar.tsx:55 (theme Momentum)",
+   "component": "src/components/themes/ThemeScores.tsx (theme Price momentum, on an opened theme)",
    "loader_or_api": "getThemes() static src/lib/generated/themes.json",
    "writer": "hand-authored research",
    "outside_source": "none",
    "unit_currency": "0-100 analyst score",
-   "max_age_and_labelled": "\"written up to June 2026\" SampleNote (themes/page.tsx:34-37)",
+   "max_age_and_labelled": "\"written up to June 2026\"; since the version 3 list no theme score is on a tile, and How it scores on an opened theme says \"Research scores, written June 2026\" (src/components/themes/ThemeScores.tsx)",
    "missing_stale_failed_behaviour": "static, never missing",
    "status": "READ-ONLY-CHECKED",
    "evidence": "AGI Infrastructure momentum 90 is authored, not scanner. Same word \"Momentum\" as the scanner-fed company momentum on /themes/[slug]; the page note says momentum comes from the scanner.",
    "files": [
-    "src/components/themes/ThemeRadar.tsx",
+    "src/components/themes/ThemeScores.tsx",
     "src/lib/generated/themes.json"
    ]
   },
   {
    "id": "C25",
    "screen": "/themes and /themes/[slug]",
-   "component": "src/components/themes/ThemeDossier.tsx:292 (company Momentum) and themes/page.tsx:20 top-3 totals",
+   "component": "src/components/themes/ThemeDossier.tsx:292 (company Momentum) and the list page's top-3 totals (src/app/themes/(list)/page.tsx)",
    "loader_or_api": "scoreThemeCompanies(slug, momentumBySymbol)",
    "writer": "theme-companies.json + scanner",
    "outside_source": "yfinance",
