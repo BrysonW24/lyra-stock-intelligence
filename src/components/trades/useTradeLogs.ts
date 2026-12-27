@@ -7,7 +7,7 @@
  */
 import { useEffect, useState } from 'react';
 import { savedDayWords } from '@/components/trades/trade-day';
-import { formatNumber, formatSharePrice, formatShares } from '@/lib/format';
+import { formatNumber, formatSharePrice, formatShares, formatWholeMoney } from '@/lib/format';
 import { dayLabel } from '@/lib/local-day';
 import { loadLocalTradeLogs, TRADES_CHANGED_EVENT } from '@/lib/local-trades';
 import { tradeCurrency } from '@/lib/symbols';
@@ -57,6 +57,12 @@ export function useTradeLogs(solo: boolean, wanted: boolean): TradeLogRead {
     };
   }, [solo, wanted]);
   return read;
+}
+
+/** Cash as the render writes it, "-US$2,404": no ".00" on a whole amount, and the cents kept when there are any (a fee, part shares). */
+export function cashAmount(amount: number, code: string): string {
+  if (!/^[A-Z]{3}$/.test(code)) return `${formatNumber(amount, 2)} (currency unknown)`;
+  return Math.round(amount * 100) % 100 === 0 ? formatWholeMoney(amount, code) : formatSharePrice(amount, code);
 }
 
 /** What one share was bought or sold at, in the trade's own currency. */

@@ -154,6 +154,21 @@ describe('long text with no spaces, such as a pasted log', () => {
     expect(performance.now() - start).toBeLessThan(2_000);
   });
 
+  // What stands in front decides whether a part may start there. Each line has one that may and one that may not.
+  it.each([
+    ['a letter before an amount\'s letters', 'AUS$5 and US$5', `AUS${A} and ${A}`],
+    ['a letter before a currency', 'XAUD 5 and (AUD 5', `XAUD 5 and (${A}`],
+    ['a comma or a point before a number', ',5k .5k _5k x5k -5k', `,5k .5k _5k x5k -${A}`],
+    ['the same before a count of shares', ',5 shares .5 shares +5 shares', `,5 shares .5 shares +${A}`],
+    ['the same before a count of a ticker', ',5 NVDA shares /5 NVDA shares', `,5 ${T} shares /${A} ${T} shares`],
+    ['a word before www', 'xwww.a .www.a /www.a', `xwww.a .www.a /${L}`],
+    ['a dash before a bare address', '-a.com +a.com', `-a.com +${L}`],
+    ['a dot, a dash or a plus before an address', '.@a.b -@a.b +@a.b', `${E} ${E} ${E}`],
+    ['a dollar sign, a dot or a letter before a ticker', '$$NVDA .NVDA xNVDA _NVDA -NVDA', `$$NVDA .NVDA xNVDA _NVDA -${T}`],
+  ])('is read by what stands in front of it: %s', (_what, typed, shown) => {
+    expect(out(typed, OWN)).toBe(shown);
+  });
+
   it('is read at once when a link ends in a run of full stops', () => {
     const start = performance.now();
     expect(out(`https://x${'.'.repeat(40_000)}a`)).toBe(L);
