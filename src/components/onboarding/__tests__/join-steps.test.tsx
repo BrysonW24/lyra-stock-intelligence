@@ -10,7 +10,7 @@ import { NO_SHARE_COUNT } from '@/lib/onboarding-save';
 import type { PortfolioHolding } from '@/types/scanner';
 import { installMemoryStorage } from '../../../../tests/setup/memory-storage';
 
-const prices = vi.hoisted(() => ({ of: {} as Record<string, number> }));
+const prices = vi.hoisted(() => ({ of: {} as Record<string, number>, from: {} as Record<string, { source: string; sessionDate: string }> }));
 vi.mock('next/link', () => ({
   default: ({ href, children, prefetch: _prefetch, ...rest }: { href: string; children: ReactNode; prefetch?: boolean }) => <a href={href} {...rest}>{children}</a>,
 }));
@@ -25,7 +25,7 @@ vi.mock('@/lib/use-solo-quotes', async () => {
   const { buildLocalPortfolioHoldings } = await vi.importActual<typeof import('@/lib/local-dashboard')>('@/lib/local-dashboard');
   return {
     readHoldings: async (lots: LocalHolding[]) => {
-      const quotes = Object.fromEntries(Object.entries(prices.of).map(([symbol, price]) => [symbol, { price, currency: symbol.endsWith('.AX') ? 'AUD' : 'USD' }]));
+      const quotes = Object.fromEntries(Object.entries(prices.of).map(([symbol, price]) => [symbol, { price, currency: symbol.endsWith('.AX') ? 'AUD' : 'USD', ...prices.from[symbol] }]));
       return { rows: buildLocalPortfolioHoldings(lots, [], quotes), quotes };
     },
   };
@@ -67,6 +67,7 @@ let now: OnboardingState;
 beforeEach(() => {
   installMemoryStorage();
   prices.of = { NVDA: 182.4 };
+  prices.from = {};
   posted = [];
   answer = { ok: true, held: [], failed: [] };
   for (const spy of [saveHoldings, fileSaved, finish]) spy.mockClear();
@@ -320,6 +321,15 @@ describe('the last screen', () => {
     expect(card.textContent?.replace(/\u00a0/g, ' ')).toMatch(/Prices: Yahoo Finance, .+\.$/);
     press(/Add the day you bought/);
     expect(finish.mock.calls[0][0]).toBe('/holdings');
+  });
+
+  it("credits the prices to their own source and day, not to one that is typed in", async () => {
+    prices.of = { 'CBA.AX': 150 };
+    prices.from = { 'CBA.AX': { source: 'EODHD · ASX', sessionDate: '2026-03-04' } };
+    last([{ symbol: 'CBA.AX', quantity: 10, averageBuyPrice: 120 }]);
+    const card = await screen.findByRole('region', { name: 'You so far' });
+    expect(card.textContent?.replace(/\u00a0/g, ' ')).toMatch(/Prices: EODHD · ASX, .*4 Mar.* close\.$/);
+    expect(card.textContent).not.toContain('Yahoo');
   });
 
   it('with a price missing draws no line and no total, and names the holding', async () => {

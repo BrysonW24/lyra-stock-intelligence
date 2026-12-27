@@ -291,12 +291,13 @@ export function SimulationLab({ portfolio, signals, soloMode = false, baseCurren
   const heldHere = activePortfolio.find((h) => h.symbol === symbol);
   const dayOf = (stamp: PriceStamp) => {
     const close = sharedCloseDay([stamp]);
-    return close ? `, ${close} close` : ` ${priceDaysWords([stamp])}`;
+    // "dated", as the words before it can already say "from" a source.
+    return close ? `, ${close} close` : ` ${priceDaysWords([stamp])?.replace(/^from /, 'dated ')}`;
   };
   // Whose price was filled in and its day: the scan's, else the reader's own holding's, else what they paid. A sample is nobody's.
   const filled = !(entryPrice > 0) || signals.some((signal) => signal.sample) ? ''
     : entryPrice === scan?.close ? ` and Yahoo Finance's ${symbol} price${dayOf({ symbol, stamp: scan.lastUpdated, priceDay: scan.priceDay, priceFinal: scan.priceFinal })}`
-    : entryPrice === heldHere?.currentPrice ? ` and ${priceSources([heldHere])}'s ${symbol} price${dayOf(priceStampOf(heldHere))}`
+    : entryPrice === heldHere?.currentPrice ? ` and the ${symbol} price from ${priceSources([heldHere])}${dayOf(priceStampOf(heldHere))}`
     : entryPrice === heldHere?.averagePrice ? ` and what you paid for ${symbol}`
     : '';
   const pricedIn = tradeCurrency(symbol, heldHere?.currency);

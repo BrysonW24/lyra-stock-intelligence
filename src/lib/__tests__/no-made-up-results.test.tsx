@@ -167,7 +167,7 @@ describe.each(readers)('%s', (reader) => {
     world.rows = history(measured, rose);
     // A count says whose prices it is on and its newest setup's day. With none counted there is nothing to credit.
     const from = measured > 0 ? 'Counted on Yahoo Finance prices, newest setup Tue 3 Nov' : '';
-    expect(await plan()).toBe(`Separate past setupsAfter costs, 20 days on${from}${short}`);
+    expect(await plan()).toBe(`Separate past setupsAfter costs, 20 days on${short}${from}`);
     expect(document.body.textContent).not.toMatch(INVENTED);
   });
 
