@@ -42,7 +42,7 @@ it('reads the first-run risk for the match, and a tap in All seven uses that set
   });
   render(<OnboardingPage />);
   const months = await screen.findByRole('button', { name: /^A few months/ });
-  expect(screen.getByText('Question 1 of 2', { exact: false })).toBeTruthy();
+  expect(screen.getByText('1 of 2')).toBeTruthy();
   fireEvent.click(months);
   // Risk is not asked twice: the first-run answer (Experimental, read as Aggressive) feeds the match.
   expect(screen.queryByRole('button', { name: 'Aggressive' })).toBeNull();
@@ -74,9 +74,9 @@ describe('two questions, one at a time', () => {
   it('counts two, never writes an unanswered question, and saves exactly the two taps', async () => {
     render(<OnboardingPage />);
     await screen.findByRole('button', { name: /^A few months/ });
-    expect(screen.getByText('Question 1 of 2', { exact: false })).toBeTruthy();
+    expect(screen.getByText('1 of 2')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /^A few months/ }));
-    expect(screen.getByText('Question 2 of 2', { exact: false })).toBeTruthy();
+    expect(screen.getByText('2 of 2')).toBeTruthy();
     // Risk is asked in the first run only, so there is no risk question here.
     for (const name of ['Cautious', 'Balanced', 'Aggressive']) expect(screen.queryByRole('button', { name })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Some' }));
