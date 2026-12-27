@@ -17,6 +17,7 @@
  * while the others wait for its copy - or, if none comes, serve the last one.
  */
 import { cacheGet, cacheSet, sharedStoreConfigured, storePrefix, upstashCommand } from '@/lib/cache';
+import { keptForEveryone } from '@/lib/kept-reads';
 import { chartAddress } from '@/lib/market/chart-address';
 import { chartIsForAnotherCompany } from '@/lib/market/same-company';
 import { isRetired } from '@/lib/retired-symbols';
@@ -303,6 +304,13 @@ export async function getWorldSnapshot(nowMs: number = Date.now(), fetchImpl: ty
   }
   return inFlight;
 }
+
+/**
+ * The board for a page: the last one at once, up to the half hour the store keeps one for, and read again behind the
+ * page once its ten minutes are over. A message is sent once and cannot catch up, so it asks getWorldSnapshot itself.
+ */
+export const worldSnapshotForPage = (): Promise<WorldSnapshot> =>
+  keptForEveryone('world-board', () => getWorldSnapshot(), { fresh: FRESH_SECONDS, most: KEEP_SECONDS, worthKeeping: complete });
 
 /** Yahoo suffix -> where a typed ticker trades, for the wording of a holding's line. */
 const SUFFIX_MARKET: Record<string, { region: WorldInstrument['region']; market: string }> = {

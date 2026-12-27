@@ -8,8 +8,10 @@
  * configured it never stands in - a failed read is 'unavailable', and empty tables are a
  * live feed with nothing in it. Never a throw to the page.
  */
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { keptForEveryone } from '@/lib/kept-reads';
 import { fetchAllRows } from '@/lib/supabase/paging';
-import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { createSupabasePublicClient, createSupabaseServerClient } from '@/lib/supabase/server';
 import {
   demoIntelligenceFeed,
   demoTickerHypeMap,
@@ -182,7 +184,14 @@ const TIMES_ASKED = 60;
 export async function getIntelligenceLive(): Promise<IntelligenceDataset> {
   const supabase = await createSupabaseServerClient();
   if (!supabase) return SAMPLE();
+  // Public stories about the companies Lyra scans, the same for every reader.
+  return keptForEveryone('news', async () => {
+    const open = createSupabasePublicClient();
+    return open ? readStories(open) : noRows('unavailable');
+  }, { fresh: 600, most: 3_600, worthKeeping: (read) => read.source === 'live', instead: () => readStories(supabase) });
+}
 
+async function readStories(supabase: Pick<SupabaseClient, 'from'>): Promise<IntelligenceDataset> {
   try {
     const [snapshot, hype] = await Promise.all([
       supabase.from('news_tag_snapshot').select('articles').maybeSingle(),
