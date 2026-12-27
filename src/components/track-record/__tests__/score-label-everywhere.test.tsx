@@ -303,6 +303,8 @@ const asked = () => vi.mocked(fetch).mock.calls.map(([url]) => String(url));
 const labels = (container: HTMLElement) => [...container.querySelectorAll<HTMLElement>('[data-score-label]')];
 
 beforeEach(() => {
+  // A screen keeps what is open in the address, so each one starts at an address with nothing open.
+  window.history.replaceState(null, '', '/');
   installMemoryStorage();
   forgetMarkRead();
   vi.useFakeTimers({ now: new Date('2026-12-14T02:00:00Z'), toFake: ['Date'] });
