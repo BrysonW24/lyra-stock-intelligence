@@ -8,6 +8,7 @@ import { ListCard, TickerRow } from '@/components/ScreenKit';
 import { CheckDots, DatesLine, MoveBars, Spark, oneScale, percentFromStart, seriesSlots, type DateDot } from '@/components/ScreenKitCharts';
 import { Outline } from '@/components/updates/OneRead';
 import { dayLabel } from '@/lib/local-day';
+import { YIELD_FIGURE } from '@/lib/market-story/build-facts';
 import { yieldHasLine, yieldText, yieldWords, type StoryPictures, type StoryYield } from '@/lib/market-story/pictures';
 import type { Fact, FactSource, StoryBeat } from '@/lib/market-story/types';
 import { formatInZone } from '@/lib/market-story/zone';
@@ -108,11 +109,13 @@ export function FactRow({ fact, timeZone, lead }: { fact: Fact; timeZone: string
   );
 }
 
-/** The newest of some read times, in the reader's zone; empty when none is a time. */
-function newestRead(times: Array<string | null | undefined>, timeZone: string): string {
-  const read = times.filter((at): at is string => Boolean(at) && Number.isFinite(Date.parse(at ?? ''))).sort((a, b) => Date.parse(a) - Date.parse(b));
-  const newest = read[read.length - 1];
-  return newest ? formatInZone(newest, timeZone) : '';
+/**
+ * The oldest of some read times, in the reader's zone; empty when none is a time. One time stands for
+ * several figures, so it is the oldest: no figure under it is older than it says.
+ */
+function oldestRead(times: Array<string | null | undefined>, timeZone: string): string {
+  const [oldest] = times.filter((at): at is string => Boolean(at) && Number.isFinite(Date.parse(at ?? ''))).sort((a, b) => Date.parse(a) - Date.parse(b));
+  return oldest ? formatInZone(oldest, timeZone) : '';
 }
 
 function YieldRow({ yield10y, now }: { yield10y: StoryYield; now: Date }) {
@@ -140,13 +143,17 @@ function YieldRow({ yield10y, now }: { yield10y: StoryYield; now: Date }) {
  * and the 10-year yield with its 30 days. The stored facts follow, each with its own source. A part that
  * was not read is not drawn: one bar where one group is held, the yield's figure alone where it has no line.
  */
-export function MovedCard({ facts, pictures, timeZone, now, empty }: { facts: Fact[]; pictures?: StoryPictures; timeZone: string; now: Date; empty: string }) {
+export function MovedCard({ facts, pictures, timeZone, now, empty, headingDay }: { facts: Fact[]; pictures?: StoryPictures; timeZone: string; now: Date; empty: string; headingDay: string | null }) {
   const session = pictures?.session ?? null;
   const pulse = session ? pulseLines(session) : [];
   const groups = session?.groups ?? [];
   const yield10y = pictures?.yield10y ?? null;
   const pictured = pulse.length > 0 || groups.length > 0 || yield10y !== null;
-  const read = newestRead([session && (pulse.length > 0 || groups.length > 0) ? session.readAt : null, yield10y?.readAt], timeZone);
+  // The pulse and the bars are the last published session's. Where the page is headed with another day, or with none, they say their own.
+  const ownDay = session && (pulse.length > 0 || groups.length > 0) && session.day !== headingDay ? dayLabel(session.day) : null;
+  // The row gives the yield and which way it went, so its sentence is not said again under it.
+  const told = yield10y ? facts.filter((fact) => !(fact.kind === 'cross_asset' && YIELD_FIGURE in fact.values)) : facts;
+  const read = oldestRead([session && (pulse.length > 0 || groups.length > 0) ? session.readAt : null, yield10y?.readAt], timeZone);
   const source = [session && (pulse.length > 0 || groups.length > 0) ? `Closes to ${dayLabel(session.day)}` : '', 'Yahoo Finance', read ? `read ${read}` : ''].filter(Boolean).join(' \u00b7 ');
   return (
     <section aria-label="What moved" className={`${panelClass} px-4`}>
@@ -154,9 +161,11 @@ export function MovedCard({ facts, pictures, timeZone, now, empty }: { facts: Fa
       {pulse.length > 0 ? (
         <p data-pulse className="pb-[8px] pt-[4px] text-body font-semibold leading-snug text-ink">
           {pulse.map((line, place) => (
-            <span key={line} className="block text-pretty">{place === 0 ? `Pulse: ${line}` : line}</span>
+            <span key={line} className="block text-pretty">{place === 0 ? `Pulse${ownDay ? `, ${ownDay}` : ''}: ${line}` : line}</span>
           ))}
         </p>
+      ) : ownDay ? (
+        <p data-bars-day className="pb-[4px] pt-[4px] text-xs text-ink-3">{ownDay}</p>
       ) : null}
       {groups.length > 0 ? (
         <div className="pb-[4px]">
@@ -169,9 +178,9 @@ export function MovedCard({ facts, pictures, timeZone, now, empty }: { facts: Fa
         </ul>
       ) : null}
       {pictured ? <p data-picture-source className={SOURCE}>{source}</p> : null}
-      {facts.length > 0 ? (
+      {told.length > 0 ? (
         <ul className={pictured ? 'border-t border-line' : undefined}>
-          {facts.map((fact) => (
+          {told.map((fact) => (
             <FactRow key={fact.id} fact={fact} timeZone={timeZone} />
           ))}
         </ul>
@@ -195,20 +204,29 @@ export function FactsCard({ title, facts, timeZone, empty }: { title: string; fa
 const sourceNames = (fact: Fact): string[] => [...new Set([fact.source, ...(fact.moreSources ?? [])].map((source) => source.name).filter(Boolean))];
 
 /**
+ * How many sources a fact counts: the figure its own sentence prints, kept with it. A fact's links can be
+ * more than that (each news item is a link of its own), so the dots are never counted from the links.
+ */
+function sourceCount(fact: Fact): number {
+  const stored = fact.kind === 'world_event' ? fact.values.sourceCount : fact.values.count;
+  return typeof stored === 'number' && stored > 0 ? stored : sourceNames(fact).length;
+}
+
+/**
  * Where sources agree: a filled dot a source before the fact, and each source as its own link under it.
  * `looked` is false when the read behind the card did not answer: the card then says that, never "none".
  */
 export function AgreeCard({ beat, timeZone, looked }: { beat: StoryBeat; timeZone: string; looked: boolean }) {
   const only = beat.facts.length === 1 ? beat.facts[0] : undefined;
   // Outlets that report one event do say the same. Sources active on one name are counted by their dots alone.
-  const same = only && only.kind === 'world_event' ? sourceNames(only).length : 0;
+  const same = only && only.kind === 'world_event' ? sourceCount(only) : 0;
   return (
     <ListCard title="Where sources agree" sub={same > 1 ? `${same} sources say the same` : undefined}>
       {beat.facts.length === 0 ? (
         <li className={EMPTY}>{looked ? 'Nothing several sources agree on yet' : beat.emptyNote}</li>
       ) : (
         beat.facts.map((fact) => {
-          const count = sourceNames(fact).length;
+          const count = sourceCount(fact);
           return <FactRow key={fact.id} fact={fact} timeZone={timeZone} lead={<CheckDots passed={count} total={count} quiet />} />;
         })
       )}
@@ -216,12 +234,16 @@ export function AgreeCard({ beat, timeZone, looked }: { beat: StoryBeat; timeZon
   );
 }
 
-/** "Score 70 (+2)", "Score 70 (no change)" or "No score yet", from the fact's own stored values. */
+/**
+ * "Score 70 (+2)", "Score 70 (no change)" or "No score yet", from the fact's own stored values. While a
+ * session is open the score counts to the close before it, and says which: "Score 70 (+2) at the Wed 23 Dec close".
+ */
 export function scoreLine(fact: Fact): string | null {
-  const { score, scoreDelta } = fact.values;
+  const { score, scoreDelta, scoreDay } = fact.values;
   if (typeof score !== 'number') return score === NO_SCORE_YET ? 'No score yet' : null;
   const change = typeof scoreDelta === 'number' ? (scoreDelta === 0 ? NO_CHANGE : scoreDelta > 0 ? `+${scoreDelta}` : `-${Math.abs(scoreDelta)}`) : scoreDelta;
-  return change ? `Score ${score} (${change})` : `Score ${score}`;
+  const when = typeof scoreDay === 'string' ? ` at the ${dayLabel(scoreDay)} close` : '';
+  return `Score ${score}${change ? ` (${change})` : ''}${when}`;
 }
 
 /**
@@ -239,7 +261,7 @@ export function YoursCard({ beat, pictures, timeZone, held, hasBook }: { beat: S
   });
   const priced = rows.filter((row) => row.quote);
   const range = oneScale(priced.map((row) => row.line ?? undefined));
-  const read = newestRead(priced.map((row) => row.fact.observedAt), timeZone);
+  const read = oldestRead(priced.map((row) => row.fact.observedAt), timeZone);
   const source = [...new Set(priced.map((row) => row.fact.source.name)), read ? `read ${read}` : ''].filter(Boolean).join(' \u00b7 ');
   return (
     <ListCard title="Your names" foot={priced.length > 0 && source ? [source] : undefined}>

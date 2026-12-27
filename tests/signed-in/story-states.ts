@@ -8,7 +8,8 @@ import { reader } from './session';
  * the drawing has is on the screen whatever the day's stored data holds: the pulse line, a bar a group, the
  * 10-year yield with its 30 days, a name with its price and line, three outlets that agree, and the next two
  * weeks. Then each other frame: the checked explanation, no explanation, a thin day, the read that failed, and
- * the page while it is read. Every figure here is invented.
+ * the page while it is read. The yield moves enough to be the day's unusual figure, so the picture shows it is
+ * said once, in its row. Every figure here is invented.
  */
 const user = reader('alerts-reader@example.test');
 const HOUR = 3_600_000;
@@ -36,7 +37,7 @@ function drawn(): StoryPayload {
   return {
     now: iso(now),
     mode: 'supabase',
-    snapshot: { capturedAt: iso(close + 5 * 60_000), source: 'live', regime: 'risk_off', sp500ChangePct: -0.8, nasdaqChangePct: -1.4, dowChangePct: -0.2, vixPrice: 19.4, vixChangePct: 6.1, oilChangePct: null, yield10yChangePct: null, goldChangePct: null },
+    snapshot: { capturedAt: iso(close + 5 * 60_000), source: 'live', regime: 'risk_off', sp500ChangePct: -0.8, nasdaqChangePct: -1.4, dowChangePct: -0.2, vixPrice: 19.4, vixChangePct: 6.1, oilChangePct: null, yield10yChangePct: 3.4, goldChangePct: null, days: { sp500: session, nasdaq: session, dow: session, yield_10y: session } },
     signals: [
       { symbol: 'NVDA', companyName: 'NVIDIA', score: 78, scoreDelta: 3, status: 'strong_setup', priceChange1d: -2.4, lastUpdated: iso(close), dataSource: 'live' },
       { symbol: 'AMD', companyName: 'Advanced Micro Devices', score: 64, scoreDelta: 0, status: 'watchlist_setup', priceChange1d: 1.1, lastUpdated: iso(close), dataSource: 'live' },
@@ -52,7 +53,7 @@ function drawn(): StoryPayload {
     previousCloseAt: iso(close - DAY),
     pictures: {
       session: { day: session, up: 12, down: 25, flat: 3, groups: [{ name: 'Banks', mean: 0.3 }, { name: 'Software', mean: -0.6 }, { name: 'Semiconductors', mean: -2.1 }], readAt: iso(close + 40 * 60_000) },
-      yield10y: { level: 4.31, changePct: 0.8, day: session, readAt: iso(close + 5 * 60_000), closes: run(4.12, 4.31), from: dayOf(close - 29 * DAY), to: session },
+      yield10y: { level: 4.31, changePct: 3.4, day: session, readAt: iso(close + 5 * 60_000), closes: run(4.12, 4.31), from: dayOf(close - 29 * DAY), to: session },
       quotes: {
         NVDA: { company: 'NVIDIA', price: 'US$168.40', move: -2.4, moveText: '-2.4% today' },
         AMD: { company: 'Advanced Micro Devices', price: 'US$142.10', move: 1.1, moveText: '+1.1% today' },

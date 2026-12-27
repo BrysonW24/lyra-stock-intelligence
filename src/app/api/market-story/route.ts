@@ -7,7 +7,7 @@ export const dynamic = 'force-dynamic';
 const PICTURES_HEADER = 'x-story-pictures';
 
 /** The browser still composes the default, model-free story in its own time zone. */
-export async function GET(request?: Request) {
-  const pictures = request?.headers.get(PICTURES_HEADER) === '1';
+export async function GET(request: Request) {
+  const pictures = request.headers.get(PICTURES_HEADER) === '1';
   return NextResponse.json(await loadStoryPayload({ pictures }), { headers: { 'Cache-Control': 'no-store' } });
 }

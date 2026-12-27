@@ -21,7 +21,7 @@ const EMPTY_MOVED = 'No market snapshot read yet.';
 const EMPTY_WHY = 'No company events read yet.';
 
 /** One column on a phone. On a laptop two fixed stacks side by side, as market-story-v3.html draws them. */
-const COLUMNS = 'grid grid-cols-[minmax(0,1fr)] items-start gap-[12px] xl:grid-cols-2';
+const COLUMNS = 'grid grid-cols-[minmax(0,1fr)] items-start gap-[12px] xl:grid-cols-2 xl:gap-x-[16px]';
 const STACK = 'grid grid-cols-[minmax(0,1fr)] gap-[12px]';
 
 /** Lines of the story on Home: the first in the story's own order, the rest on /story. */
@@ -148,7 +148,7 @@ export function MarketStoryCard({ full = false }: { full?: boolean }) {
             {!story.enough && <Notice headline="Not enough is stored yet to tell the day" lines={['Here is what there is.']} />}
             <div data-story-columns className={COLUMNS}>
               <div data-stack="left" className={STACK}>
-                <MovedCard facts={beat('moved').facts} pictures={pictures} timeZone={story.timeZone} now={new Date(loaded.payload.now)} empty={EMPTY_MOVED} />
+                <MovedCard facts={beat('moved').facts} pictures={pictures} timeZone={story.timeZone} now={new Date(loaded.payload.now)} empty={EMPTY_MOVED} headingDay={figuresSession(loaded.payload.snapshot)?.date ?? null} />
                 <FactsCard title="Why" facts={beat('why').facts} timeZone={story.timeZone} empty={EMPTY_WHY} />
                 {/* A read that did not answer keeps its own words: "could not look" is never "there is none". */}
                 <AgreeCard beat={beat('agree')} timeZone={story.timeZone} looked={(loaded.payload.crossoverStatus ?? 'available') === 'available'} />
