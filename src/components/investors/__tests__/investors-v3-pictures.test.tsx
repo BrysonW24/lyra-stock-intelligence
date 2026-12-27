@@ -92,7 +92,9 @@ describe('a manager opened', () => {
     });
     // The bond is named as filed: its ticker is the issuer's.
     expect(bars).toEqual([['NVDA+18%', 'up', '9%'], ['CRWVNew', 'up', '50%'], ['META-9%', 'down', '4.5%'], ['SHOPSold', 'down', '50%'], ['BND CorpNew', 'up', '50%']]);
-    expect(card.getByText('1 more has no bar: the filing does not give a size Lyra can trust.')).toBeTruthy();
+    expect(card.getByText('A whole bar is a new holding or a full sale.')).toBeTruthy();
+    expect(card.getByText('No bar: BIG.')).toBeTruthy();
+    expect(card.getByText('Lyra has no size for it.')).toBeTruthy();
   });
 
   it('says what each name does today, with its line, and gives a bond no share price', async () => {
@@ -103,8 +105,8 @@ describe('a manager opened', () => {
     expect(today('NVDA').querySelector('[data-line]')!.getAttribute('data-line')).toBe('up');
     expect(today('CRWV').querySelector('[data-line]')!.getAttribute('data-line')).toBe('down');
     expect(today('NVDA').querySelector('a')!.getAttribute('href')).toBe('/tickers/NVDA');
-    // No closes: the words stand alone.
-    expect(words(today('SHOP'))).toBe('SHOPSold · SHOP Corp');
+    // No closes: the row says so, in the room the price would have.
+    expect(words(today('SHOP'))).toBe('SHOPSold · SHOP CorpPrice not read');
     expect(today('BND').querySelector('[data-line]')).toBeNull();
     expect(words(today('BND'))).not.toContain('US$');
     expect(screen.getByText('Daily closes: Yahoo Finance, to Thu 24 Dec')).toBeTruthy();
@@ -125,6 +127,79 @@ describe('a manager opened', () => {
   });
 });
 
+describe('what a reader is told about the bars', () => {
+  const said = () => document.body.textContent!.replace(/\u00a0/g, ' ');
+
+  it('says what a whole bar is only where one is drawn, and names only that kind', async () => {
+    // With neither a new holding nor a sale, 7% fills its side and is not a whole bar.
+    await draw([manager('quiet', [move('NVDA', 'increase', { changePct: 6, weightPct: 9 }), move('META', 'reduce', { changePct: -7, weightPct: 5 })])]);
+    await open('Fund quiet');
+    expect(said()).toContain('+6%');
+    expect(said()).not.toContain('A whole bar is');
+    cleanup();
+    await draw([manager('buyer', [move('NVDA', 'increase', { changePct: 6 }), move('CRWV', 'new')])]);
+    await open('Fund buyer');
+    expect(said()).toContain('A whole bar is a new holding.');
+    cleanup();
+    await draw([manager('seller', [move('NVDA', 'increase', { changePct: 6 }), move('SHOP', 'exit')])]);
+    await open('Fund seller');
+    expect(said()).toContain('A whole bar is a full sale.');
+  });
+
+  it('names the moves too large for a bar, and gives the true reason', async () => {
+    await draw([manager('big', [
+      move('NVDA', 'increase', { changePct: 6 }),
+      move('MU', 'increase', { shares: 3000, sharesBefore: 1000, weightPct: 6.1 }),
+      move('AMD', 'reduce', { shares: 400, sharesBefore: 1000, weightPct: 2 }),
+    ])]);
+    await open('Fund big');
+    expect(said()).toContain('No bar: MU and AMD.');
+    expect(said()).toContain('Their share count at least doubled or halved, which a share split can also do.');
+    // What is held after the move, never read as the size of it.
+    expect(words(today('MU'))).toContain('Added, now 6.1% of book');
+    expect(words(today('AMD'))).toContain('Trimmed, now 2.0% of book');
+  });
+
+  it('does not blame the filing for a size nobody typed', async () => {
+    await draw([manager('typed', [move('NVDA', 'increase'), move('CRWV', 'new')], { source: 'hand-typed', periodEnd: '2026-03-31' })]);
+    await open('Fund typed');
+    expect(said()).toContain('No bar: NVDA.');
+    expect(said()).toContain('It was typed by hand with no size.');
+    expect(said()).not.toContain('doubled or halved');
+  });
+
+  it('keeps two lines of one issuer apart, a bond beside a bond', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await draw([manager('bonds', [move('MSTR', 'new', { name: 'STRATEGY INC', shareClass: 'a bond or note' }), move('MSTR', 'exit', { name: 'STRATEGY INC', shareClass: 'a bond or note' })])]);
+    await open('Fund bonds');
+    expect(within(screen.getByRole('list', { name: 'Change in shares held' })).getAllByText(/STRATEGY INC/).map((name) => name.textContent)).toEqual(['STRATEGY INC', 'STRATEGY INC (2)']);
+    expect(errors.mock.calls.map((call) => String(call[0])).filter((text) => text.includes('same key'))).toEqual([]);
+    errors.mockRestore();
+  });
+
+  it('does not put two quarters of changes under one quarter: a manager with a filing missing says since when', async () => {
+    await draw([TALLIS, manager('gap', [move('NVDA', 'increase', { changePct: 5 })], { comparedWithPeriod: '2026-03-31' })]);
+    expect(said()).toContain('What changed in the quarter to 30 Sep 2026');
+    expect(words(row('Fund gap'))).toMatch(/since 31 Mar/);
+    expect(words(row('Fund tallis'))).not.toMatch(/since/);
+  });
+
+  it('keeps each price\'s room while it is read, so no row grows', async () => {
+    const answers: Array<(closes: unknown) => void> = [];
+    read.closes = new Promise((answer) => answers.push(answer));
+    await draw();
+    await open('Fund tallis');
+    // The line's room, and the two lines the price and its move are printed on.
+    const parts = (symbol: string) => [today(symbol).querySelectorAll('[data-line-room]').length, today(symbol).querySelectorAll('.text-right > .text-body, .text-right > .text-sub').length];
+    const before = ['NVDA', 'SHOP'].map(parts);
+    expect(before).toEqual([[1, 2], [1, 2]]);
+    expect(words(today('NVDA'))).not.toContain('US$');
+    await act(async () => answers.forEach((answer) => answer({ NVDA: closes(2) })));
+    expect(words(today('NVDA'))).toContain('US$51.00');
+    expect(['NVDA', 'SHOP'].map(parts)).toEqual(before);
+  });
+});
+
 describe('the names several hold', () => {
   const FIVE = ['a', 'b', 'c', 'd', 'e'].map((id, at) => manager(id, at < 3 ? [move('NVDA', 'increase'), move('META', at < 2 ? 'reduce' : 'exit')] : [move(`ONLY${id.toUpperCase()}`, 'new')]));
 
@@ -142,6 +217,13 @@ describe('the names several hold', () => {
     expect(words(of('NVDA'))).toMatch(/US\$51\.00\+2\.0% Thu3 of 53 added$/);
     expect(words(of('META'))).toMatch(/2 of 51 sold$/);
     expect(of('NVDA').querySelector('[data-line]')).toBeTruthy();
+  });
+
+  it('says both sides of a tie', async () => {
+    await draw([manager('a', [move('AMD', 'increase')]), manager('b', [move('AMD', 'reduce')])]);
+    fireEvent.click(screen.getByRole('radio', { name: 'Held by several' }));
+    await act(async () => {});
+    expect(words(within(screen.getByRole('region', { name: 'Held by several' })).getByText('AMD').closest('li')!)).toMatch(/2 of 21 added, 1 trimmed$/);
   });
 });
 

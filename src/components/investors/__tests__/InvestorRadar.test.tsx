@@ -294,7 +294,8 @@ describe('InvestorRadar as explore-investors.html draws it', () => {
       { symbol: 'SHOP', name: 'Shopify', action: 'exit', weightPct: 0 },
     ])], { companies: { NVDA: 'Nvidia' }, groups: { NVDA: 'Semiconductors' } });
     open('Coatue');
-    const text = (symbol: string) => wordsOf(nameToday(symbol));
+    // The price is still being read: the room it will take is blank.
+    const text = (symbol: string) => wordsOf(nameToday(symbol)).trim();
     expect(text('NVDA')).toBe('NVDAAdded 18% · Nvidia');
     expect(text('CRWV')).toBe('CRWVNew, 2.1% of book · Coreweave');
     expect(text('META')).toBe('METATrimmed 9% · Meta');

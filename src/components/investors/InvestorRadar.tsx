@@ -1,7 +1,7 @@
 'use client';
 
 import { Clock } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { OpeningRow, PageHeader, Segmented, Sheet } from '@/components/ScreenKitForms';
 import { Action, ListCard, Notice, PlainRow, SourceLine, Tag, TickerRow } from '@/components/ScreenKit';
 import { ChartKeys, CheckDots, MoveBars, SplitBar, oneScale, percentFromStart, type LineRange } from '@/components/ScreenKitCharts';
@@ -9,7 +9,7 @@ import { SampleNote } from '@/components/SampleNote';
 import { MostHeld } from '@/components/investors/MostHeld';
 import { Beside, OPENED_COLUMN, useBeside, useCursorBeside } from '@/components/radar/Beside';
 import { LineRoom, LinedList } from '@/components/radar/LinedList';
-import { useRowCloses, type RowCloses } from '@/components/radar/useRowCloses';
+import { useRowCloses, type RowCloses, type RowClosesRead } from '@/components/radar/useRowCloses';
 import { companyLine } from '@/lib/group-names';
 import { withWeekday } from '@/lib/local-day';
 import { FILING_CAVEAT, type Investor, type InvestorAction, type InvestorMove } from '@/lib/world-radar';
@@ -78,15 +78,25 @@ const stockPage = (symbol: string, opens: readonly string[]) => (opens.includes(
 
 /** "18%": how far a holding was added to or trimmed. Absent where the filing cannot say (shareChangePct in lib/investor-filings.ts). */
 const sizeOf = (move: InvestorMove) => (move.changePct ? `${Math.abs(move.changePct)}%` : null);
-/** What was done, in the drawing's words: "Added 18%", "New, 2.1% of book", "Sold". */
+/** What was done, in the drawing's words: "Added 18%", "New, 2.1% of book", "Sold". With no size, what is held after it: "Added, now 6.1% of book". */
 function didWords(move: InvestorMove): string {
   const { word } = ACTION[move.action];
   if (sizeOf(move)) return `${word} ${sizeOf(move)}`;
-  return move.weightPct !== undefined && stillHolds(move) ? `${word}, ${weightWords(move.weightPct)} of book` : word;
+  return move.weightPct !== undefined && stillHolds(move) ? `${word}, ${move.action === 'new' ? '' : 'now '}${weightWords(move.weightPct)} of book` : word;
+}
+
+/** The room a price keeps while it is read, so no row grows when it arrives. */
+const HELD_OPEN = '\u00a0';
+/** A row's price, the day's move and its line: held open while they are read, and said once they cannot be. Nothing where the whole read failed: the page says so once. */
+function priceOf(read: RowClosesRead['status'], closes: RowCloses | undefined, values: Array<number | null> | undefined, range: LineRange | null) {
+  if (closes) return { value: closes.price.value, sub: closes.price.sub, subTone: closes.price.tone, spark: <LineRoom values={values} range={range} /> };
+  if (read === 'failed') return {};
+  const reading = read === 'reading';
+  return { value: reading ? HELD_OPEN : '', sub: reading ? HELD_OPEN : 'Price not read', subTone: 'flat' as const, spark: <LineRoom values={undefined} range={range} /> };
 }
 
 /** One listed position: what the manager did with it beside what the stock does today (Moves), or how much of the book it is (Top holdings). */
-function PositionRow({ move, view, smallCap, names, closes, values, range }: { move: InvestorMove; view: 'moves' | 'holdings'; smallCap: boolean; names: Names; closes?: RowCloses; values?: number[]; range: LineRange | null }) {
+function PositionRow({ move, view, smallCap, names, price }: { move: InvestorMove; view: 'moves' | 'holdings'; smallCap: boolean; names: Names; price?: ReturnType<typeof priceOf> }) {
   const weight = move.weightPct !== undefined && stillHolds(move) ? weightWords(move.weightPct) : null;
   const holding = { value: weight ?? 'Not given', sub: weight ? 'of book' : undefined };
   const extras = [
@@ -104,7 +114,7 @@ function PositionRow({ move, view, smallCap, names, closes, values, range }: { m
   const figures =
     view === 'holdings'
       ? { company: companyLine(company, names.groups[move.symbol]), ...holding }
-      : { company: `${didWords(move)} · ${company}`, value: closes?.price.value, sub: closes?.price.sub, subTone: closes?.price.tone, spark: closes ? <LineRoom values={values} range={range} /> : undefined };
+      : { company: `${didWords(move)} · ${company}`, ...price };
   return (
     <TickerRow
       symbol={move.symbol}
@@ -131,6 +141,24 @@ function barOf(move: InvestorMove): { value: number; text: string } | null {
   return move.changePct ? { value: move.changePct, text: `${move.changePct > 0 ? '+' : ''}${move.changePct}%` } : null;
 }
 
+const listed = (names: string[]) => new Intl.ListFormat('en-AU', { type: 'conjunction' }).format(names);
+/** "A whole bar is a new holding", naming only what this filing has. With neither, the largest change fills the card and no bar is whole. */
+function wholeBarWords(moves: InvestorMove[]): string | null {
+  const kinds = [moves.some((move) => move.action === 'new') ? 'a new holding' : '', moves.some((move) => !stillHolds(move)) ? 'a full sale' : ''].filter(Boolean);
+  return kinds.length ? `A whole bar is ${kinds.join(' or ')}.` : null;
+}
+/** Why a move has no bar: the count at least doubled or halved, which a share split can also do; nobody typed a size; or Lyra has none. */
+function noBarReason(move: InvestorMove, typed: boolean): 'jumped' | 'typed' | 'none' {
+  if (typed) return 'typed';
+  const times = move.shares && move.sharesBefore ? move.shares / move.sharesBefore : null;
+  return times !== null && (times >= 2 || times <= 0.5) ? 'jumped' : 'none';
+}
+const NO_BAR = {
+  jumped: ['Its share count at least doubled or halved, which a share split can also do.', 'Their share count at least doubled or halved, which a share split can also do.'],
+  typed: ['It was typed by hand with no size.', 'They were typed by hand with no size.'],
+  none: ['Lyra has no size for it.', 'Lyra has no size for them.'],
+} as const;
+
 /** The moves of one filing as bars, then the same names with what each does today (explore-investors-v3.html, frame 2). */
 function ManagerMoves({ inv, moves, year, smallCapSet, names }: { inv: Investor; moves: InvestorMove[]; year: string; smallCapSet: Set<string>; names: Names }) {
   // A bond or a preferred share has its issuer's ticker and not its price.
@@ -138,16 +166,19 @@ function ManagerMoves({ inv, moves, year, smallCapSet, names }: { inv: Investor;
   const closes = useRowCloses(priced);
   const drawn = new Map(priced.flatMap((symbol) => (closes.rows[symbol] ? [[symbol, percentFromStart(closes.rows[symbol].line)] as const] : [])));
   const range = oneScale([...drawn.values()]);
-  const named = new Set<string>();
-  const bars = moves.flatMap((move) => {
-    const bar = barOf(move);
-    if (!bar) return [];
-    // Two lines of one issuer each keep a name of their own.
+  const named = new Map<string, number>();
+  const lines = moves.map((move) => {
+    // Two lines of one issuer each keep a name of their own, and a second bond of one issuer its number.
     const name = move.symbol && !named.has(move.symbol) && !move.shareClass ? move.symbol : move.name;
-    named.add(name);
-    return [{ name, ...bar }];
+    const times = (named.get(name) ?? 0) + 1;
+    named.set(name, times);
+    return { move, name: times > 1 ? `${name} (${times})` : name, bar: barOf(move) };
   });
-  const unsized = moves.length - bars.length;
+  const bars = lines.flatMap(({ name, bar }) => (bar ? [{ name, ...bar }] : []));
+  const unsized = (['jumped', 'typed', 'none'] as const)
+    .map((reason) => ({ reason, names: lines.filter(({ move, bar }) => !bar && noBarReason(move, inv.source !== 'sec') === reason).map(({ name }) => name) }))
+    .filter(({ names: without }) => without.length > 0);
+  const whole = wholeBarWords(moves);
   const since = inv.comparedWithPeriod ? `since ${dayShort(inv.comparedWithPeriod, year)}` : `quarter to ${dayShort(inv.periodEnd, year)}`;
   const newest = priced.map((symbol) => closes.rows[symbol]?.to ?? '').sort().at(-1);
   return (
@@ -158,14 +189,27 @@ function ManagerMoves({ inv, moves, year, smallCapSet, names }: { inv: Investor;
           <p className="pb-[8px] text-xs text-ink-3">{`Change in shares held, ${since}`}</p>
           <MoveBars words rows={bars} label="Change in shares held" />
           <div className="pt-[8px] text-xs text-ink-3">
-            <p>A whole bar is a new holding or a full sale.</p>
-            {unsized > 0 ? <p>{`${unsized} more ${unsized === 1 ? 'has' : 'have'} no bar: the filing does not give a size Lyra can trust.`}</p> : null}
+            {whole ? <p>{whole}</p> : null}
+            {unsized.map(({ reason, names: without }) => (
+              <Fragment key={reason}>
+                <p>{`No bar: ${listed(without)}.`}</p>
+                <p>{NO_BAR[reason][without.length === 1 ? 0 : 1]}</p>
+              </Fragment>
+            ))}
           </div>
         </section>
       ) : null}
       <LinedList title="The names today" lines={priced.length > 0 && closes.status !== 'failed'} drawn={drawn.size > 0} range={range}>
         {moves.map((move, i) => (
-          <PositionRow key={`${move.symbol}-${move.action}-${i}`} move={move} view="moves" smallCap={smallCapSet.has(move.symbol)} names={names} closes={move.shareClass ? undefined : closes.rows[move.symbol]} values={drawn.get(move.symbol)} range={range} />
+          <PositionRow
+            key={`${move.symbol}-${move.action}-${i}`}
+            move={move}
+            view="moves"
+            smallCap={smallCapSet.has(move.symbol)}
+            names={names}
+            // A bond or a preferred share has no share price to wait for.
+            price={move.shareClass ? undefined : priceOf(closes.status, closes.rows[move.symbol], drawn.get(move.symbol), range)}
+          />
         ))}
       </LinedList>
       {newest || closes.status === 'failed' ? (
@@ -199,7 +243,7 @@ function ManagerOpened({ inv, year, themesBySlug, smallCapSet, names, beside }: 
         <ManagerMoves inv={inv} moves={moves} year={year} smallCapSet={smallCapSet} names={names} />
       ) : rows.length > 0 ? (
         <ListCard label="Top holdings" foot={sec ? ['Of book means of the US shares in this filing.'] : undefined}>
-          {rows.map((move, i) => <PositionRow key={`${move.symbol}-${move.action}-${i}`} move={move} view={view} smallCap={smallCapSet.has(move.symbol)} names={names} range={null} />)}
+          {rows.map((move, i) => <PositionRow key={`${move.symbol}-${move.action}-${i}`} move={move} view={view} smallCap={smallCapSet.has(move.symbol)} names={names} />)}
         </ListCard>
       ) : inv.moves.length === 0 ? (
         <Notice headline="No positions listed" lines={['This filing listed no positions to show.']} />
@@ -278,8 +322,10 @@ function whatTheyDid(symbol: string, investors: Investor[]): string | undefined 
   const did = (...actions: InvestorAction[]) => investors.filter((inv) => inv.moves.some((move) => move.symbol === symbol && actions.includes(move.action))).length;
   const sold = did('exit', 'sold_options');
   if (sold) return `${sold} sold`;
-  const [most] = [{ n: did('increase'), word: 'added' }, { n: did('new'), word: 'new' }, { n: did('reduce'), word: 'trimmed' }].sort((a, b) => b.n - a.n);
-  return most!.n ? `${most!.n} ${most!.word}` : undefined;
+  const counts = [{ n: did('increase'), word: 'added' }, { n: did('new'), word: 'new' }, { n: did('reduce'), word: 'trimmed' }];
+  const most = Math.max(...counts.map(({ n }) => n));
+  // A tie says both sides: one that added and one that trimmed is not "1 added".
+  return most ? counts.filter(({ n }) => n === most).map(({ n, word }) => `${n} ${word}`).join(', ') : undefined;
 }
 
 /** How many of each manager's holdings the job stores: TOP_POSITIONS in workers/investor_filings/parse.py. */
@@ -421,7 +467,8 @@ export function InvestorRadar({ investors, themesBySlug, smallCapSymbols, filing
                   <QuarterBar inv={inv} />
                   <span className="min-w-[44px] shrink-0 text-right text-body font-semibold tabular-nums text-ink">
                     {movesCount(inv)[0]} <span className="block text-xs font-normal text-ink-3">{movesCount(inv)[1]}</span>
-                    {/* The card names the quarter once. A filing for another one says so itself. */}
+                    {/* The card names the quarter once. A filing for another one, or measured from an earlier one, says so itself. */}
+                    {inv.comparedWithPeriod ? <span className="block whitespace-nowrap text-xs font-normal text-ink-3">since {dayShort(inv.comparedWithPeriod, year)}</span> : null}
                     {quarter && inv.periodEnd !== quarter ? <span className="block text-xs font-normal text-ink-3">to {dayShort(inv.periodEnd, year)}</span> : null}
                   </span>
                 </button>
@@ -455,16 +502,12 @@ export function InvestorRadar({ investors, themesBySlug, smallCapSymbols, filing
               head={<p className="text-xs text-ink-3">{`Counts each manager's ${HOLDINGS_READ} largest holdings only${quarter ? `, for the quarter to ${dayWritten(quarter)}` : ''}.`}</p>}
             >
               {convergence.map(({ symbol, count, name, did }) => {
-                const row = closes.rows[symbol];
                 return (
                   <TickerRow
                     key={symbol}
                     symbol={symbol}
                     company={companyLine(name, groups[symbol])}
-                    value={row?.price.value}
-                    sub={row?.price.sub}
-                    subTone={row?.price.tone}
-                    spark={row ? <LineRoom values={drawn.get(symbol)} range={range} /> : undefined}
+                    {...priceOf(view === 'shared' ? closes.status : 'reading', closes.rows[symbol], drawn.get(symbol), range)}
                     href={stockPage(symbol, opens)}
                     prefetch={false}
                     below={
