@@ -64,6 +64,7 @@ export function insiderLine(read: InsiderFilingsRead | null, { dated = false }: 
   if (read.status === 'unavailable') return 'Did not load';
   if (read.status === 'not-us') return 'None: Form 4 is a US filing';
   if (read.status === 'unclear') return 'None: the SEC does not tie this ticker to one company';
+  if (read.status === 'not-saved') return 'Not saved yet';
   const span = dated && Number.isFinite(Date.parse(read.predictedAt)) ? `the 90 days to ${writtenDay(localDayIso(new Date(read.predictedAt)))}` : 'the last 90 days';
   const trades = read.filings.flatMap((filing) => filing.transactions);
   const bought = trades.filter((trade) => trade.side === 'buy').length;

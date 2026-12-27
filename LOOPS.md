@@ -831,6 +831,12 @@ a company in `small_cap_source_events` (`workers/filing_summaries/saved_lists.py
 Sydney, and the insider purchases each morning after a US session. Set on the app too, once a run has saved them, every
 one of those reads the rows (`src/lib/sec/saved-filings.ts`), says when SEC was read or that no list is saved, and asks
 SEC for no filing list. A list no job has read for seven days counts as not saved.
+The insider trades on the stock page's More page (Form 4) are the last thing the app asks SEC for
+(`src/lib/sec/form4.ts`), until ENABLE_SAVED_INSIDER_TRADES ends that the same way: as a repository variable it has the
+insider purchases job save each company's purchases and sales from the documents it reads anyway, one row a company in
+`small_cap_source_events` (`workers/insider_buys/saved_trades.py`), and on the app it has the pages read them
+(`src/lib/sec/saved-trades.ts`). Each morning's forms join the ones saved before, so for the first weeks a page says how
+many of the last 90 days' forms were not read.
 
 ## 8. The AI copilot loop - grounded, budgeted, remembered
 
@@ -1298,7 +1304,7 @@ means no code reads it back. A pull request opened before this check is covered 
 | `sentiment_scores` | none | in the schema; no code reads or writes it |
 | `simulation_runs` | none | in the schema; no code reads or writes it |
 | `small_cap_research_scores` | none | in the schema; no code reads or writes it |
-| `small_cap_source_events` | 7 | nightly, only while the variable ENABLE_SMALL_FILINGS is 'true': `workers/filing_summaries/small_companies.py` saves each small company's SEC filing list of the last 30 days, one row a company, replaced in place; /small-caps/<symbol> reads it and says when SEC was read. The table holds large companies too: nightly, only while the variable ENABLE_SAVED_ACCOUNTS is 'true', `workers/company_value/accounts.py` saves each scanned company's accounts as the pages show them (`event_type` `company_accounts`, about 6 KB a row, about 99 rows, replaced in place); /fundamentals, the stock page, Portfolio and Ask read them while the app has the same switch on. And twice on most days, only while the variable ENABLE_SAVED_FILING_LISTS is 'true', `workers/filing_summaries/saved_lists.py` saves each scanned company's SEC filing list from the reads of `filing-summaries.yml` and `workers/insider_buys` (`event_type` `scanned_filing_list`, about 5 KB a row, about 63 rows, replaced in place); /filings, /updates/read, the stock page, Ask and the timed messages read them while the app has the same switch on |
+| `small_cap_source_events` | 7 | nightly, only while the variable ENABLE_SMALL_FILINGS is 'true': `workers/filing_summaries/small_companies.py` saves each small company's SEC filing list of the last 30 days, one row a company, replaced in place; /small-caps/<symbol> reads it and says when SEC was read. The table holds large companies too: nightly, only while the variable ENABLE_SAVED_ACCOUNTS is 'true', `workers/company_value/accounts.py` saves each scanned company's accounts as the pages show them (`event_type` `company_accounts`, about 6 KB a row, about 99 rows, replaced in place); /fundamentals, the stock page, Portfolio and Ask read them while the app has the same switch on. And twice on most days, only while the variable ENABLE_SAVED_FILING_LISTS is 'true', `workers/filing_summaries/saved_lists.py` saves each scanned company's SEC filing list from the reads of `filing-summaries.yml` and `workers/insider_buys` (`event_type` `scanned_filing_list`, about 5 KB a row, about 63 rows, replaced in place); /filings, /updates/read, the stock page, Ask and the timed messages read them while the app has the same switch on. And each morning after a US session, only while the variable ENABLE_SAVED_INSIDER_TRADES is 'true', `workers/insider_buys/saved_trades.py` saves each scanned company's insider purchases and sales (`event_type` `insider_trades`, about 3 KB a row, about 99 rows, replaced in place); the More page, Ask and the practice trade's risk line read them while the app has the same switch on |
 | `source_chunks` | none | in the schema; no code reads or writes it |
 | `source_documents` | none | in the schema; no code reads or writes it |
 | `stock_universe_members` | none | in the schema; no code reads or writes it |
