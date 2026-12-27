@@ -21,7 +21,7 @@ on:
       - 'lyra-research/**/*.md'
       - 'lyra-strategy/**/*.md'
   pull_request:
-    branches: [main]
+    branches: [main, claude/throwaway-ci-notes-base]
 
 # Least privilege: every job here only reads the repository.
 permissions:
