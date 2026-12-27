@@ -18,7 +18,6 @@ it('is once under an answer that says a score or names a strong setup', () => {
     { content: 'The two highest:', rows: [{ score: 81 }, { score: 72 }] },
     { content: 'Its last month:', chart: { scores: [62, 80] } },
     { content: 'On record:', facts: { pulse: 'Pulse: AAA scans as a strong setup, with 2 facts on record' } },
-    { content: 'I can add AAA to your watchlist.', action: { score: 72 }, actionStatus: 'proposed' },
     // The reply no model wrote.
     { content: `${FIGURES_ONLY_LEADS.used_up}\n- AAA: score 81 (+3), watchlist setup, +1.2% on the day, RSI 58` },
     { content: '- On the scan now: 61 names - 3 strong setups, 12 watchlist setups.' },
@@ -49,6 +48,8 @@ it('is absent under an answer with no score in it', () => {
     { content: 'The score rose 1.2% this week.' },
     { content: 'The score fell 12.5 points.' },
     { content: 'No score for BHP.AX. RSI 58.' },
+    // The confirm card leads with the price and draws no score, so a card alone never calls for the line.
+    { content: 'I can add AAA to your watchlist.', action: { score: 72 }, actionStatus: 'proposed' },
     { content: 'I can add ZZZZ to your watchlist.', action: { score: null }, actionStatus: 'proposed' },
     { content: 'Nothing was changed.', action: { score: 72 }, actionStatus: 'dismissed' },
     { content: 'Results are due on 27 Jan.', rows: [] },
