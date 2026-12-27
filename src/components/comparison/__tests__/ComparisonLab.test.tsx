@@ -74,8 +74,9 @@ describe('Compare names', () => {
     expect(heads(scores())).toEqual(['Score', 'Change in score', 'Momentum (RSI)', 'Trend (MACD)']);
     // Nothing is sorted until a figure is tapped: a column is its name's row, in the same order.
     expect(document.querySelector('[aria-sort]')).toBeNull();
-    // The chosen names keep the reader's order, with company and industry where the scan knows it.
-    expect(chosen()[1]).toContain('BBB Corp · Networking');
+    // The chosen names keep the reader's order. Each has its company alone: the industry is for the names to add.
+    expect(chosen()[1]).toContain('BBB Corp');
+    expect(chosen()[1]).not.toContain('Networking');
     expect(document.body.textContent).not.toContain('No history is kept');
   });
 
