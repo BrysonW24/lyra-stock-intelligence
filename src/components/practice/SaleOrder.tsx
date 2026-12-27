@@ -40,7 +40,7 @@ const Worked = () => <p className="text-center text-xs text-ink-3">Worked out af
 export function SaleOrder({ order, share, cancelling, trouble, onCancel, onRetry, onClose, onAgain }: {
   order: PracticeSaleView; share: (value: number) => string; cancelling: boolean; trouble: string; onCancel: () => void; onRetry: () => void; onClose: () => void; onAgain: (start: SaleStart) => void;
 }) {
-  const { outcome, bars, sells, stop, limit, held, paid, quantity, firstDay, endsOn, today, currency } = order;
+  const { outcome, bars, sells, stop, limit, held, paid, firstDay, endsOn, today, currency } = order;
   const name = sells === 'limit' ? 'order' : sells === 'stop' ? 'stop' : 'stop-limit';
   const last = bars[bars.length - 1];
   const own: OwnLine[] = [...(stop === null ? [] : [yourStop(stop)]), ...(limit === null ? [] : [sells === 'limit' ? yourPrice(limit) : yourLimit(limit)])];
