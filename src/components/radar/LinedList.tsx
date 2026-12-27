@@ -7,7 +7,7 @@ import { Spark, lineRangeWords, type LineRange } from '@/components/ScreenKitCha
  * no line, so nothing moves when the lines arrive. The kit drops the small line under 360px wide, and these words go
  * with it. `lines` is false for a list that will never have any.
  */
-export function LinedList({ title, label, lines, drawn, range, children }: { title: string; /** The list's own name for a screen reader, where the title says only its order. */ label?: string; lines: boolean; /** At least one line has arrived. */ drawn: boolean; range: LineRange | null; children: ReactNode }) {
+export function LinedList({ title, label, lines, drawn, range, head, children }: { title: string; /** The list's own name for a screen reader, where the title says only its order. */ label?: string; lines: boolean; /** At least one line has arrived. */ drawn: boolean; range: LineRange | null; /** What orders the list, between its name and its rows. */ head?: ReactNode; children: ReactNode }) {
   return (
     <section aria-label={title} className="terminal-panel rounded-panel px-4">
       <h2 className="pt-[12px] text-body font-[650] text-ink">{title}</h2>
@@ -22,6 +22,7 @@ export function LinedList({ title, label, lines, drawn, range, children }: { tit
           )}
         </p>
       ) : null}
+      {head ? <div className="pb-[4px] pt-[8px]">{head}</div> : null}
       <ul aria-label={label} className="[&>li:last-child]:rounded-b-panel">{children}</ul>
     </section>
   );

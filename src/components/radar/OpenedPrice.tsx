@@ -8,12 +8,13 @@ import { SKELETON } from '@/components/phone/Figure';
 import { finishedCloses } from '@/components/radar/useRowCloses';
 import { MOVE_NOT_READ, rowMove } from '@/components/radar/words';
 import { markWords, priceMarks } from '@/components/tickers/candles';
-import { formatSharePrice, formatSignedPercent } from '@/lib/format';
+import { formatSharePrice } from '@/lib/format';
 import type { DailyPriceSeries } from '@/lib/live-signals';
 import { noYear, withWeekday, writtenDay } from '@/lib/local-day';
 import { PRICE_RANGES, rangeRead, type PriceRange } from '@/lib/price-range';
 import { requestHoldingCloses } from '@/lib/request-holding-closes';
 import { figuresShown, priceText, type TickerPageMode } from '@/lib/ticker-screen';
+import { formatMove, moveSide } from '@/lib/updates/flat-band';
 import type { SignalRow } from '@/types/scanner';
 
 /** The ranges the drawing offers: a month, three months and a year. */
@@ -57,7 +58,7 @@ export function useCloses(symbol: string, wanted: boolean): Closes {
 }
 
 /** "24 Nov", or "24 Nov 2025" when the year is not the newest close's year. */
-const footDay = (date: string, newest: string) => (date.slice(0, 4) === newest.slice(0, 4) ? noYear(date) : writtenDay(date));
+export const footDay = (date: string, newest: string) => (date.slice(0, 4) === newest.slice(0, 4) ? noYear(date) : writtenDay(date));
 
 /** The shortest range that holds the marked day, so the chart opens with its dot on it. A month without one. */
 function opensOn(closes: Closes, day: MarkedDay | undefined): PriceRange {
@@ -118,7 +119,7 @@ export function lastCloseFigure({ currency, points }: DailyPriceSeries): PriceFi
   return {
     label: 'Last close',
     value: formatSharePrice(last.value, currency),
-    lines: move === null ? [] : [{ figure: formatSignedPercent(move), words: withWeekday(last.date), tone: move > 0 ? 'up' : move < 0 ? 'down' : 'flat' }],
+    lines: move === null ? [] : [{ figure: formatMove(move), words: withWeekday(last.date), tone: moveSide(move) }],
   };
 }
 

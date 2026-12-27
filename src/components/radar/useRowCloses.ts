@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
-import { formatSharePrice, formatSignedPercent } from '@/lib/format';
+import { formatSharePrice } from '@/lib/format';
 import type { DailyPriceSeries } from '@/lib/live-signals';
 import { noYear, withWeekday } from '@/lib/local-day';
 import { pointsWithin } from '@/lib/price-range';
 import { requestHoldingCloses } from '@/lib/request-holding-closes';
 import { tradeCurrency } from '@/lib/symbols';
+import { formatMove, moveSide } from '@/lib/updates/flat-band';
 
 /** A row's price and the day's move, both as printed. */
 export type RowPrice = { value: string; sub?: string; tone: 'up' | 'down' | 'flat' };
@@ -34,7 +35,7 @@ export function rowCloses({ currency, points }: DailyPriceSeries, nowMs: number)
   const move = before ? (last.value / before.value - 1) * 100 : null;
   const day = nowMs - Date.parse(last.date) < WEEK * 86_400_000 ? withWeekday(last.date).slice(0, 3) : noYear(last.date);
   return {
-    price: { value: formatSharePrice(last.value, currency), sub: move === null ? day : `${formatSignedPercent(move)} ${day}`, tone: move === null || move === 0 ? 'flat' : move > 0 ? 'up' : 'down' },
+    price: { value: formatSharePrice(last.value, currency), sub: move === null ? day : `${formatMove(move)} ${day}`, tone: move === null ? 'flat' : moveSide(move) },
     line: pointsWithin(points, LINE_DAYS).map((point) => point.value),
     to: last.date,
   };
