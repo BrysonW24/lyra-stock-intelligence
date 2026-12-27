@@ -63,13 +63,13 @@ function OpenedPosition({ position: p, account, held, closing, onClose }: { posi
  * its price and its change without them, and its line once they are in. With no price for any share there is nothing to
  * chart, so each is a row (frame 7).
  */
-export function PracticePositions({ account, held, closing, onClosePosition }: { account: Account; held: Record<string, HeldLine>; closing: string | null; onClosePosition: (symbol: string) => void }) {
+export function PracticePositions({ account, held, reading = false, closing, onClosePosition }: { account: Account; held: Record<string, HeldLine>; /** Those closes have not come yet, so each tile keeps the room for its line. */ reading?: boolean; closing: string | null; onClosePosition: (symbol: string) => void }) {
   const [open, setOpen] = useState<string | null>(null);
   const { positions } = account;
   if (positions.length === 0) return null;
   const opened = positions.find(({ symbol }) => symbol === open);
   const slots = seriesSlots([...positions].sort((a, b) => b.marketValue - a.marketValue).map(({ symbol }) => symbol));
-  const tiles = positions.map((position) => positionTile(position, { sessions: account.priceSessions, held: held[position.symbol], slot: slots.get(position.symbol) ?? 'other', onOpen: () => setOpen(position.symbol) }));
+  const tiles = positions.map((position) => positionTile(position, { sessions: account.priceSessions, held: held[position.symbol], reading, slot: slots.get(position.symbol) ?? 'other', onOpen: () => setOpen(position.symbol) }));
   return (
     <>
       {positions.every(({ priceMissing }) => priceMissing) ? (
@@ -82,7 +82,7 @@ export function PracticePositions({ account, held, closing, onClosePosition }: {
         <section aria-label="Open positions" className="terminal-panel rounded-panel p-4">
           <h2 className="text-body font-[650] text-ink">Open positions</h2>
           <p className="mt-[2px] text-xs text-ink-3">
-            <Sentences plain headline="Since each fill, before fees." lines={tiles.some(({ values }) => values) ? ['The dashed line is your fill price.'] : []} />
+            <Sentences plain headline="Since each fill, before fees." lines={tiles.some(({ values, reading: waits }) => values || waits) ? ['The dashed line is your fill price.'] : []} />
           </p>
           <div className="mt-[12px]">
             <HoldingTiles tiles={tiles} label="Open positions, a small chart for each" />

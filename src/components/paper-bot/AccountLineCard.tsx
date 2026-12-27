@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import { Action, Notice } from '@/components/ScreenKit';
-import { AgainstIndexChart, ChartKeys, ChartOutline, PinKeys, scaleFor } from '@/components/ScreenKitCharts';
+import { AgainstIndexChart, ChartKeys, ChartOutline, PinKeys, scaleFor, type PinKind } from '@/components/ScreenKitCharts';
 import { SpanSwitch } from '@/components/ScreenKitForms';
 import { Sentences } from '@/components/Sentences';
 import { SKELETON } from '@/components/phone/Figure';
@@ -48,11 +48,6 @@ function Line({ account, reply }: { account: Account; reply: AccountLineReply })
   const last = shown.change[shown.change.length - 1]!;
   const moved = period === 'All' ? last : last - shown.change[0]!;
   const onScale = scaleMoney(account.startingEquity, scaleFor(Math.min(...shown.change), Math.max(...shown.change)).marks, account.currency);
-  const facts = [
-    'Daily closes: Yahoo Finance.',
-    account.rates?.length ? "Every day is at today's exchange rate." : null,
-    crowded ? 'Some trades have no mark, because another mark is too close.' : null,
-  ].filter((fact): fact is string => fact !== null);
   return (
     <>
       {spans.length > 1 ? <SpanSwitch label="Period" value={period} onChange={setSpan} options={spans.map((value) => ({ value, label: value }))} /> : null}
@@ -69,19 +64,34 @@ function Line({ account, reply }: { account: Account; reply: AccountLineReply })
           onPin={(place) => setPin(place === null ? null : { span: period, place })}
         />
       </div>
-      <div className="flex flex-wrap gap-x-[12px]">
-        <PinKeys label="Marks on the line" kinds={pins.flatMap(({ kind }) => (kind ? [kind] : []))} />
-        <ChartKeys
-          label="The lines in the chart"
-          keys={[
-            { name: 'Your account', value: signedMoney(moved, 2, account.currency), slot: 'own' },
-            { name: 'What you started with', value: cashText(account.startingEquity, account.currency), slot: 'index' },
-          ]}
-        />
-      </div>
-      <p className="mt-[8px] text-xs text-ink-3"><Sentences plain headline={facts[0]!} lines={facts.slice(1)} /></p>
+      <Keys account={account} kinds={pins.flatMap(({ kind }) => (kind ? [kind] : []))} moved={moved} />
+      <SmallPrint account={account} crowded={crowded} />
     </>
   );
+}
+
+/** The marks this period has, then the two lines with their figures. */
+function Keys({ account, kinds, moved }: { account?: Account; kinds: PinKind[]; moved: number }) {
+  return (
+    <div className="flex flex-wrap gap-x-[12px]">
+      <PinKeys label="Marks on the line" kinds={kinds} />
+      <ChartKeys
+        label="The lines in the chart"
+        keys={[
+          { name: 'Your account', value: signedMoney(moved, 2, account?.currency), slot: 'own' },
+          { name: 'What you started with', value: cashText(account?.startingEquity ?? 0, account?.currency), slot: 'index' },
+        ]}
+      />
+    </div>
+  );
+}
+
+function SmallPrint({ account, crowded = false }: { account?: Account; crowded?: boolean }) {
+  const facts = [
+    account?.rates?.length ? "Every day is at today's exchange rate." : null,
+    crowded ? 'Some trades have no mark, because another mark is too close.' : null,
+  ].filter((fact): fact is string => fact !== null);
+  return <p className="mt-[8px] text-xs text-ink-3"><Sentences plain headline="Daily closes: Yahoo Finance." lines={facts} /></p>;
 }
 
 /**
@@ -105,18 +115,26 @@ export function AccountLineCard({ account, read, onAgain }: { account: Account; 
   }
   return (
     <section aria-label="Your practice account over time" aria-busy={reply ? undefined : true} className="terminal-panel rounded-panel p-4">
-      {reply ? <Line account={account} reply={reply} /> : <LineOutline />}
+      {reply ? <Line account={account} reply={reply} /> : <LineOutline account={account} />}
     </section>
   );
 }
 
-/** The room the switch, the chart and its keys take, while they are read. */
-export function LineOutline() {
+/**
+ * The room the switch, the chart, its keys and its small print take, while they are read. The keys and the small print
+ * are laid out as they will be and not seen, so the grey is their own height at every width.
+ */
+export function LineOutline({ account }: { account?: Account }) {
   return (
     <>
       <span aria-hidden className={`mb-[12px] block h-[44px] w-[150px] ${SKELETON}`} />
       <ChartOutline tall={112} />
-      <span aria-hidden className={`block h-[20px] w-[180px] max-w-full ${SKELETON}`} />
+      <div aria-hidden data-keys-outline className={SKELETON}>
+        <div className="invisible">
+          <Keys account={account} kinds={account?.closedTrades ? ['buy', 'sell'] : ['buy']} moved={account ? account.equity - account.startingEquity : 0} />
+          <SmallPrint account={account} />
+        </div>
+      </div>
       <span className="sr-only">Reading the daily prices</span>
     </>
   );

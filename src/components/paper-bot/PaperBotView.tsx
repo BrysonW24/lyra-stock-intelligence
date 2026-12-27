@@ -130,6 +130,11 @@ export function PaperBotView({ isTour, guest = false, start }: {
   const [closeError, setCloseError] = useState('');
   // What a sale at an old price sold, and the day its price is from.
   const [soldOld, setSoldOld] = useState('');
+  // The sheet a sale is made in closes over the positions, so its answer is brought into view there.
+  const saleAnswer = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (closeError || soldOld) saleAnswer.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [closeError, soldOld]);
   const [details, setDetails] = useState(false);
   const [attempt, setAttempt] = useState(false);
   const [run, setRun] = useState<BotRun | null>(null);
@@ -467,11 +472,10 @@ export function PaperBotView({ isTour, guest = false, start }: {
         <Action block onClick={resetProposal}>Change the order</Action>)}
       {!filled && <Action block quiet onClick={exit} disabled={!!busy}>Cancel</Action>}
     </> : <>
-      {closeError && <Notice kind="trouble" headline={closeError} />}
-      {soldOld && <Notice kind="good" headline={soldOld} />}
       {guest && <Notice headline={VISITOR.headline} lines={VISITOR.lines} link={VISITOR.link} />}
       {ended && <Notice kind="caution" headline={SIGNED_OUT.headline} lines={[notTheirs ? 'Sign in to see your practice account.' : 'These figures are from the last reading.']} link={SIGNED_OUT.link} />}
-      {notTheirs ? <Action wide onClick={() => setTicket(true)}>Propose a practice trade</Action> : <PaperAccountPanel account={account} loading={loading} stale={stale} onPropose={() => setTicket(true)} onOpenOrder={openOrder} onReload={() => void loadAccount()} opened={opened} closing={closing} onClosePosition={closePosition}>
+      {notTheirs ? <Action wide onClick={() => setTicket(true)}>Propose a practice trade</Action> : <PaperAccountPanel account={account} loading={loading} stale={stale} onPropose={() => setTicket(true)} onOpenOrder={openOrder} onReload={() => void loadAccount()} opened={opened} closing={closing}
+        saleAnswer={closeError || soldOld ? <div ref={saleAnswer} className="scroll-mb-[96px] scroll-mt-[76px]">{closeError ? <Notice kind="trouble" headline={closeError} /> : <Notice kind="good" headline={soldOld} />}</div> : undefined} onClosePosition={closePosition}>
         <OpeningRow name="Position alerts" icon={Bell} group="practice" second={alertsOn ? 'On' : 'Off'}>
           <FlagsPanel flags={flags} channels={channels} alertsOn={alertsOn} onToggleAlerts={() => setAlertsOn(a => !a)} />
         </OpeningRow>

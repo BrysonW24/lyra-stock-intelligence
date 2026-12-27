@@ -118,11 +118,11 @@ describe('after a sale at an old price', () => {
     expect(soldAtOldPriceWords({ symbol: 'HLG.AX', quantity: 1600, oldPriceDay: '2026-01-02' })).toBe('1,600 HLG.AX sold with pretend money, at the 2 Jan price');
   });
 
-  const page = (reply: object) => {
+  const page = (reply: object, after = withPosition(old)) => {
     const sent: string[] = [];
     vi.stubGlobal('fetch', vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
       const url = String(input);
-      if (url === '/api/trading/paper-account') return Response.json(withPosition(old));
+      if (url === '/api/trading/paper-account') return Response.json(sent.length ? after : withPosition(old));
       if (url === '/api/trading/notifications') return Response.json({ flags: [], channels: [] });
       if (url === '/api/trading/paper-bot/command') {
         sent.push(String(init?.body ?? ''));
@@ -143,6 +143,29 @@ describe('after a sale at an old price', () => {
     expect(line.closest('[role="status"]')).toBeTruthy();
     expect(sent).toHaveLength(1);
     expect(JSON.parse(sent[0]!).line).toBe('close NWR');
+  });
+
+  /** `first` comes before `then` on the page. */
+  const before = (first: Element, then: Element) => Boolean(first.compareDocumentPosition(then) & Node.DOCUMENT_POSITION_FOLLOWING);
+  const sell = async () => {
+    await screen.findByText('US$10,040.30');
+    fireEvent.click(row().getByRole('button', { name: 'Close practice trade in NWR' }));
+    fireEvent.click(row().getByRole('button', { name: 'Close 7 shares at the 26 Oct price' }));
+  };
+
+  it('says a sale that failed right over the positions, where it was pressed', async () => {
+    page({ ok: false, kind: 'error', lines: ['No'] });
+    await sell();
+    const said = await screen.findByText(/^Could not close that practice position/);
+    expect(before(screen.getByRole('button', { name: 'Propose a practice trade' }), said)).toBe(true);
+    expect(before(said, screen.getByRole('region', { name: 'Open positions' }))).toBe(true);
+  });
+
+  it('still says what was sold when no position is left', async () => {
+    page({ ok: true, kind: 'closed', lines: ['Closed 7 NWR'], sold: { symbol: 'NWR', quantity: 7, oldPriceDay: '2026-10-26' } }, { ...withPosition(old), positions: [], openPositions: 0, closedTrades: 1, marketValue: 0 });
+    await sell();
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Open positions' })).toBeNull());
+    expect(screen.getByText('7 NWR sold with pretend money, at the 26 Oct price')).toBeTruthy();
   });
 
   it('says nothing of a day when the sale was at a newer price', async () => {

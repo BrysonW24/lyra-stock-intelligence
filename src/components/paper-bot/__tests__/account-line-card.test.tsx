@@ -148,6 +148,32 @@ describe('the open positions', () => {
     expect(sheet).toContain('+US$180.00 unrealised, +2.9% after fees');
   });
 
+  it('keeps the room for each line, and for the keys under the account, while they are read', async () => {
+    let give = (_: Response) => {};
+    answer(() => new Promise<Response>((done) => { give = done; }));
+    const { container } = render(panel());
+    const tile = () => container.querySelector('[data-open-holding="NVDA"]')!;
+    expect(tile().querySelectorAll('[data-skeleton]')).toHaveLength(2);
+    expect(tile().querySelector('svg')).toBeNull();
+    // Its price and its change are there already, and the line that names the dashes takes its room.
+    expect(words(tile())).toContain('+3.1%');
+    expect(words(screen.getByRole('region', { name: 'Open positions' }))).toContain('The dashed line is your fill price.');
+    // The outline is laid out with the keys' own words, which nobody is read.
+    expect(words(container.querySelector('[data-keys-outline]'))).toContain('What you started withUS$100,000Daily closes: Yahoo Finance.');
+    expect(screen.queryByRole('list', { name: 'The lines in the chart' })).toBeNull();
+    give(Response.json(reply));
+    await chart();
+    expect(container.querySelector('[data-skeleton], [data-keys-outline]')).toBeNull();
+    expect(tile().querySelector('svg')).toBeTruthy();
+  });
+
+  it('keeps no room for a line that could not be read', async () => {
+    answer(() => new Response(null, { status: 503 }));
+    const { container } = render(panel());
+    await screen.findByText('Prices could not be read just now.');
+    expect(container.querySelector('[data-open-holding="NVDA"] [data-skeleton]')).toBeNull();
+  });
+
   it('lists each buy when there was more than one', async () => {
     const twice: AccountLineReply = { ...reply, held: { NVDA: { ...reply.held.NVDA!, buys: [{ day: '2026-11-03', quantity: 20, price: 175 }, { day: '2026-11-10', quantity: 15, price: 179.43 }] } } };
     answer(() => Response.json(twice));
