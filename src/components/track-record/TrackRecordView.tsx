@@ -417,17 +417,19 @@ export function TrackRecordView({ mine = false }: { mine?: boolean } = {}) {
   const pretendTrades = <PretendTradesCard read={pretend.read} onRetry={pretend.retry} mine={mine} />;
 
   return (
-    <div className={`mx-auto max-w-3xl space-y-[12px] pb-28 xl:pb-6 ${test ? 'xl:max-w-none' : ''}`}>
+    <div className={`mx-auto max-w-3xl space-y-[12px] pb-28 xl:pb-6 ${test || state === 'loading' ? 'xl:max-w-none' : ''}`}>
       <PageHeader title={TITLE} sub={calibration ? flagsWhen(calibration) : UNDER_TITLE} />
 
       {state === 'loading' && (
         // The shape the verdict card will take, so the page does not jump when it arrives.
-        <section aria-busy="true" aria-label="Does the score beat simply holding?" className="terminal-panel rounded-panel px-4 pt-4">
-          <p role="status" className="pb-[12px] text-sub text-ink-3">
-            Measuring the record...
-          </p>
-          <ChartOutline />
-        </section>
+        <div className="xl:grid xl:grid-cols-[2fr_3fr] xl:gap-[16px]">
+          <section aria-busy="true" aria-label="Does the score beat simply holding?" className="terminal-panel rounded-panel px-4 pt-4">
+            <p role="status" className="pb-[12px] text-sub text-ink-3">
+              Measuring the record...
+            </p>
+            <ChartOutline />
+          </section>
+        </div>
       )}
 
       {state === 'error' && (
