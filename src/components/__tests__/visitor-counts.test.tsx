@@ -25,6 +25,18 @@ import type { DashboardData, WatchlistRow } from '@/types/scanner';
 import { installMemoryStorage } from '../../../tests/setup/memory-storage';
 
 const nav = vi.hoisted(() => ({ path: '/', params: {} as Record<string, string> }));
+/**
+ * Nothing in a report is left to chance. A random number once held 43210, the made-up amount, and an id or a time could too.
+ * Set before Sentry loads, because it draws its first ones then.
+ */
+const chance = vi.hoisted(() => {
+  let ids = 0;
+  return {
+    now: Date.parse('2026-12-27T00:00:00Z'),
+    number: vi.spyOn(Math, 'random').mockReturnValue(0.5),
+    id: vi.spyOn(crypto, 'randomUUID').mockImplementation(() => `00000000-0000-4000-8000-${String((ids += 1)).padStart(12, '0')}`),
+  };
+});
 vi.mock('next/navigation', async (importOriginal) => ({
   ...(await importOriginal<typeof import('next/navigation')>()),
   usePathname: () => nav.path,
@@ -99,6 +111,8 @@ beforeAll(() => {
 afterAll(async () => {
   await Sentry.close();
   globalThis.fetch = realFetch;
+  chance.number.mockRestore();
+  chance.id.mockRestore();
 });
 
 function visit(address: string, page: string, params: Record<string, string> = {}) {
@@ -216,6 +230,9 @@ async function breakAndReport(pressed: HTMLElement) {
   expect(all).toContain(broke);
   expect(all).toContain('"type":"transaction"');
   expect(all).toContain('ui.interaction.click');
+  // The numbers, ids and times are the ones set here, so an amount found below was really sent.
+  const drawn = [...all.matchAll(/"(?:sample_rand|sent_at|(?:start_)?timestamp|(?:event|trace|segment|(?:parent_)?span)_id)":"?([^",}]+)/g)].map(([, value]) => value!);
+  expect(drawn.filter((value) => !/^(?:0\.5|1798329600|2026-12-27T00:00:00\.000Z|(?:0{12}4000)?8000\d{12})$/.test(value))).toEqual([]);
   expect(all).not.toMatch(PRIVATE);
   expect(all).not.toContain('"category":"ui.');
   expect(all).toContain('"infer_ip":"never"');
@@ -251,6 +268,16 @@ async function open(page: string, screenShown: ReactElement, ready: () => unknow
 }
 
 describe('a press', () => {
+  // The clock stands still, or the decimals of a time could hold the amount.
+  beforeEach(() => {
+    vi.setSystemTime(chance.now);
+    vi.spyOn(performance, 'now').mockReturnValue(chance.now - performance.timeOrigin);
+  });
+  afterEach(() => {
+    vi.mocked(performance.now).mockRestore();
+    vi.useRealTimers();
+  });
+
   it.each([
     ['a Trade log row', '/trades', <TradeLogView key="t" />, () => expect(shown().some((el) => /BUY QZXW 1,234 shares/.test(words(el)))).toBe(true)],
     ['a holding', '/portfolio', <PortfolioView key="p" data={data} />, () => expect(shown().some((el) => /QZXW details/.test(words(el)))).toBe(true)],
