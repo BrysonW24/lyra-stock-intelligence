@@ -183,7 +183,8 @@ describe('the week strip and local announcement times', () => {
     const fed = { ...events[1], id: 'fomc-decision-2026-12-15', title: 'Fed decision (2:00pm ET)' };
     // NVDA is a name the scan carries, with no setup: its row is named and raises no risk alert.
     render(<CalendarView zone="Australia/Sydney" signals={[{ symbol: 'NVDA', status: 'no_signal' }] as unknown as SignalRow[]} events={[events[0], fed]} source="live" todayIso="2026-12-10" />);
-    expect(screen.getByText('6:00am Sydney')).toBeTruthy();
+    expect(screen.getByText('6:00am')).toBeTruthy();
+    expect(screen.getByText('Sydney')).toBeTruthy();
     expect(screen.getByText('Wed 16 Dec')).toBeTruthy();
     expect(screen.getByText('Fri 11 Dec')).toBeTruthy();
     expect(screen.queryByText('Tue 15 Dec')).toBeNull();

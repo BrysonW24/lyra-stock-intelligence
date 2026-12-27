@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { CalendarDays, CalendarX, ChevronLeft, ChevronRight, HeartPulse } from 'lucide-react';
 import type { SignalRow } from '@/types/scanner';
 import {
@@ -16,11 +16,18 @@ import {
   type EventType,
 } from '@/lib/calendar';
 import { CalendarEventDrawer } from '@/components/calendar/CalendarEventDrawer';
-import { Action, GroupLabel, ListCard, Notice, PlainRow, SourceLine, TickerRow, kitChipClass, kitChipOnClass } from '@/components/ScreenKit';
+import { Action, ListCard, Notice, PlainRow, SourceLine, TickerRow, kitChipClass, kitChipOnClass } from '@/components/ScreenKit';
+import { ChartKeys, SeriesDot, lineRangeWords, oneScale, percentFromStart } from '@/components/ScreenKitCharts';
 import { ChoiceList, OpeningRow, Sheet } from '@/components/ScreenKitForms';
+import { LineRoom } from '@/components/radar/LinedList';
+import { useRowCloses } from '@/components/radar/useRowCloses';
+import { useScanLines } from '@/components/radar/useScanLines';
+import { rowMove } from '@/components/radar/words';
 import { dayLabel, DEFAULT_DAY_ZONE } from '@/lib/local-day';
+import { figuresShown, priceText, type TickerPageMode } from '@/lib/ticker-screen';
+import type { ScanLines } from '@/lib/watch-lines';
 import { eventInZone } from './event-time';
-import { KIND, MONTH_WORD, SHEET_ORDER, TYPES, companyRowLine, marketRowLine, readWords, type CalendarNames } from './words';
+import { KIND_SLOT, MONTH_WORD, SHEET_ORDER, TYPES, companyKindLine, kindsOf, marketRowLine, readWords, timeAndPlace, type CalendarNames } from './words';
 import { DataMark } from '@/components/phone/DataLabel';
 
 import { loadLocalHoldings, PORTFOLIO_CHANGED_EVENT } from '@/lib/local-portfolio';
@@ -33,6 +40,9 @@ interface CalendarViewProps {
   ownSymbols?: string[];
   solo?: boolean;
   signals: SignalRow[];
+  mode?: TickerPageMode;
+  /** The last 30 days of closes of each scanned name with a date, still being read when the page is drawn. */
+  lines?: Promise<ScanLines>;
   /** Each scanned name's company and group, for the line under its ticker. */
   names?: CalendarNames;
   /** Server-fetched set: the synced tables when configured, re-anchored sample otherwise. */
@@ -53,6 +63,32 @@ interface CalendarViewProps {
 /** The kit's chip. These are not the kit's `Chips`, which presses one at a time: My names holds beside a kind. */
 const chip = (on: boolean) => `inline-flex min-h-11 items-center rounded-full px-4 text-sm max-md:min-h-11 ${on ? kitChipOnClass : kitChipClass}`;
 
+const DAY = 86_400_000;
+/** The room a price keeps while it is read, so no row grows when it arrives. */
+const HELD_OPEN = '\u00a0';
+/** How many names the scan does not price are asked for at once: one read's worth. */
+const OTHERS_READ = 30;
+
+/** What a company's row says of its price today. Empty for a name with none: the row then has its arrow alone. */
+type RowFigures = { value?: string; sub?: string; subTone?: 'up' | 'down' | 'flat' };
+
+/** A day's number in the week and the month: today's, or the chosen day's, in a round tint. */
+const dayNumber = (on: boolean, faint = false) =>
+  `mx-auto my-[2px] h-[28px] w-[28px] rounded-full text-center font-mono text-body leading-[28px] ${on ? 'bg-blue-tint font-semibold text-blue-info' : faint ? 'text-ink-3' : 'font-semibold text-ink'}`;
+
+/** One dot a kind, in the colours the keys name. The day's button says "events" and the list under it says which. */
+function DayDots({ events }: { events: readonly CalendarEvent[] }) {
+  return <>{kindsOf(events).map((type) => <SeriesDot key={type} slot={KIND_SLOT[type]} />)}</>;
+}
+
+/** What each colour means, for the kinds on show. */
+function KindKeys({ events }: { events: readonly CalendarEvent[] }) {
+  const kinds = kindsOf(events);
+  return kinds.length ? <ChartKeys label="What each dot means" keys={kinds.map((type) => ({ name: MONTH_WORD[type], slot: KIND_SLOT[type] }))} /> : null;
+}
+
+const CARD_LINK = 'inline-flex min-h-11 items-center text-sub text-blue-info underline-offset-2 hover:underline';
+
 /** A swipe lands on the next Monday. Days without an event have no action. */
 function WeekStrip({ today, events, selected, onSelect }: {
   today: string;
@@ -62,35 +98,41 @@ function WeekStrip({ today, events, selected, onSelect }: {
 }) {
   const start = Date.parse(today);
   const before = (new Date(start).getUTCDay() + 6) % 7;
-  const days = new Set(events.map((event) => event.date));
   return (
-    // One week in a card, as the render draws it, swiped to the next. On a very narrow screen the card gives up its sides, so seven 44px days still fit.
-    <div aria-label="Weeks with upcoming events" role="group"
-      className="terminal-panel no-scrollbar flex min-w-0 snap-x snap-mandatory overflow-x-auto overscroll-x-contain rounded-panel py-[8px] max-[344px]:-mx-[12px] xl:hidden">
-      {Array.from({ length: Math.ceil((30 + before) / 7) }, (_, week) => (
-        <div key={week} className="grid w-full min-w-[308px] shrink-0 snap-start snap-always grid-cols-7 min-[360px]:px-[8px]">
-          {Array.from({ length: 7 }, (_, index) => {
-            const day = new Date(start + (week * 7 + index - before) * 86400000).toISOString().slice(0, 10);
-            const on = (selected ?? today) === day;
-            const hasEvents = days.has(day);
-            return (
-              <button key={day} type="button" aria-pressed={day === selected} aria-current={day === today ? 'date' : undefined}
-                disabled={!hasEvents} aria-label={`${dayLabel(day)}${hasEvents ? ', events' : ''}`}
-                onClick={() => onSelect(selected === day ? null : day)}
-                className={`grid min-h-[58px] min-w-11 justify-items-center gap-[2px] rounded-control py-[5px] text-xs ${on ? 'bg-blue-tint font-semibold text-blue-info' : 'text-ink-3 enabled:hover:bg-panel'}`}>
-                <span>{'MTWTFSS'[index]}</span>
-                <span className={`font-mono text-body font-semibold leading-none ${on ? '' : 'text-ink'}`}>{Number(day.slice(-2))}</span>
-                <span className={`h-[6px] w-[6px] rounded-full ${hasEvents ? 'bg-accent' : ''}`} />
-              </button>
-            );
-          })}
-        </div>
-      ))}
+    // One week in a card, as explore-calendar-v3.html draws it, swiped to the next: a dot a kind under each day, and what the colours mean.
+    // On a very narrow screen the card gives up its sides, so seven 44px days still fit.
+    <div data-week-card className="terminal-panel min-w-0 rounded-panel pb-[8px] max-[344px]:-mx-[12px] xl:hidden">
+      <div aria-label="Weeks with upcoming events" role="group"
+        className="no-scrollbar flex min-w-0 snap-x snap-mandatory overflow-x-auto overscroll-x-contain py-[8px]">
+        {Array.from({ length: Math.ceil((30 + before) / 7) }, (_, week) => (
+          <div key={week} className="grid w-full min-w-[308px] shrink-0 snap-start snap-always grid-cols-7 min-[360px]:px-[8px]">
+            {Array.from({ length: 7 }, (_, index) => {
+              const day = new Date(start + (week * 7 + index - before) * DAY).toISOString().slice(0, 10);
+              const dayEvents = events.filter((event) => event.date === day);
+              const hasEvents = dayEvents.length > 0;
+              return (
+                <button key={day} type="button" aria-pressed={day === selected} aria-current={day === today ? 'date' : undefined}
+                  disabled={!hasEvents} aria-label={`${dayLabel(day)}${hasEvents ? ', events' : ''}`}
+                  onClick={() => onSelect(selected === day ? null : day)}
+                  className="min-h-[58px] min-w-11 rounded-control py-[4px] text-center text-xs text-ink-3 enabled:hover:bg-panel">
+                  <span className="block">{'MTWTFSS'[index]}</span>
+                  <span className={`block ${dayNumber((selected ?? today) === day)}`}>{Number(day.slice(-2))}</span>
+                  <span className="flex min-h-[12px] flex-wrap content-start justify-center gap-[2px]"><DayDots events={dayEvents} /></span>
+                </button>
+              );
+            })}
+          </div>
+        ))}
+      </div>
+      <div className="px-[16px]">
+        <KindKeys events={events} />
+        {selected && <button type="button" onClick={() => onSelect(null)} className={CARD_LINK}>Show all dates</button>}
+      </div>
     </div>
   );
 }
 
-export function CalendarView({ signals, names, events: allEvents, source, updatedAt, todayIso, marketToday, ownSymbols, solo, zone, holdingSymbols, watchSymbols, partial = false, economyCovered = true }: CalendarViewProps) {
+export function CalendarView({ signals, mode = 'supabase', lines, names, events: allEvents, source, updatedAt, todayIso, marketToday, ownSymbols, solo, zone, holdingSymbols, watchSymbols, partial = false, economyCovered = true }: CalendarViewProps) {
   const [month, setMonth] = useState(false);
   const [typesOpen, setTypesOpen] = useState(false);
   const [filterType, setFilterType] = useState<string>('');
@@ -184,6 +226,38 @@ export function CalendarView({ signals, names, events: allEvents, source, update
     const next = shown.find((event) => event.ticker === signal.symbol && event.importance === (risk === 'elevated' ? 'high' : 'medium'));
     return next ? [{ symbol: signal.symbol, risk, days: daysUntil(next.date, today) }] : [];
   }).sort((a, b) => a.risk.localeCompare(b.risk) || a.days - b.days);
+  // Each company row's price: the scan's where it holds the name, else the last close. A listing has none before its first day.
+  const live = source === 'live';
+  const bySymbol = useMemo(() => new Map(signals.map((signal) => [signal.symbol, signal])), [signals]);
+  const tickers = [...new Set(shown.flatMap((event) => (event.ticker && event.type !== 'ipo' ? [event.ticker] : [])))];
+  const scanned = (symbol: string) => {
+    const signal = bySymbol.get(symbol);
+    return signal && Number.isFinite(signal.close) && figuresShown(signal, mode) && !(live && signal.sample) ? signal : undefined;
+  };
+  const asked = live ? tickers.filter((symbol) => !scanned(symbol)).slice(0, OTHERS_READ) : [];
+  const others = useRowCloses(asked);
+  const scanLines = useScanLines(live ? lines : undefined);
+  const drawn = new Map(live ? tickers.flatMap((symbol) => {
+    const closes = scanLines[symbol]?.closes ?? others.rows[symbol]?.line;
+    return closes ? [[symbol, percentFromStart(closes)] as const] : [];
+  }) : []);
+  // Percent changes on one scale for the rows on show, as on Today's scan.
+  const range = oneScale([...drawn.values()]);
+  const figuresOf = (event: CalendarEvent): RowFigures => {
+    if (!event.ticker || event.type === 'ipo') return {};
+    const signal = scanned(event.ticker);
+    if (signal) {
+      const move = rowMove(signal, mode);
+      return { value: priceText(signal, mode), sub: move?.text, subTone: move?.tone ?? 'flat' };
+    }
+    const close = others.rows[event.ticker]?.price;
+    if (close) return { value: close.value, sub: close.sub, subTone: close.tone };
+    if (!asked.includes(event.ticker) || others.status === 'failed') return {};
+    return others.status === 'reading' ? { value: HELD_OPEN, sub: HELD_OPEN, subTone: 'flat' } : { value: '', sub: 'Price not read', subTone: 'flat' };
+  };
+  const lineOf = (event: CalendarEvent, figures: RowFigures): ReactNode => (live && event.ticker && figures.value !== undefined ? <LineRoom values={drawn.get(event.ticker)} range={range} /> : undefined);
+  const priced = live && tickers.some((symbol) => scanned(symbol) || others.rows[symbol]);
+  const pricesFailed = asked.length > 0 && others.status === 'failed' && !asked.some((symbol) => others.rows[symbol]);
   function choose(type: string) {
     setFilterType(type);
     setSelectedDay(null);
@@ -226,13 +300,11 @@ export function CalendarView({ signals, names, events: allEvents, source, update
         </div>
       </Sheet>
       {!month && <WeekStrip today={todayIso} events={filtered} selected={selectedDay} onSelect={setSelectedDay} />}
-      {selectedDay && <button type="button" onClick={() => setSelectedDay(null)} className="min-h-11 justify-self-start text-sub text-blue-info">Show all dates</button>}
-      {month && <button type="button" onClick={() => setMonth(false)} className="min-h-11 justify-self-start text-sub text-blue-info xl:hidden">Back to the week view</button>}
       {/* The demo tour's dates are made up: said once above them, and again on every row. */}
       {source === 'sample' && <p className="flex"><DataMark kind="sample" /></p>}
       <div className={`grid min-w-0 items-start gap-[12px] ${month ? 'xl:grid-cols-[minmax(560px,1.25fr)_minmax(0,1fr)]' : ''}`}>
-        {month && <MonthCalendar events={filtered} source={source} todayIso={todayIso} onSelectEvent={setSelectedEvent} />}
-        <div className={`min-w-0 space-y-[12px] ${month ? 'max-xl:hidden' : ''}`}>
+        {month && <MonthCalendar events={filtered} source={source} todayIso={todayIso} selected={selectedDay} onSelectDay={setSelectedDay} onSelectEvent={setSelectedEvent} onWeek={() => setMonth(false)} />}
+        <div className="min-w-0 space-y-[12px]">
           {!shown.length && (
             <>
               <Notice icon={CalendarX} headline={emptyLine} lines={emptySecond ? [emptySecond] : undefined} />
@@ -243,25 +315,35 @@ export function CalendarView({ signals, names, events: allEvents, source, update
             </>
           )}
           {groupEventsByDate(shown).map(({ date, events: dayEvents }) => (
-            // The day's name above its card, as the render draws it, with 8px more over each day after the first.
-            <div key={date} className="space-y-[12px] [&:not(:first-child)]:pt-[8px]">
-              <GroupLabel>{dayLabel(date)}</GroupLabel>
-              <ListCard label={dayLabel(date)}>
-                {dayEvents.map((event) => {
-                  const time = times.get(event.id) ?? undefined;
-                  const open = () => setSelectedEvent(event);
-                  const sample = source === 'sample';
-                  return event.ticker ? (
-                    <TickerRow key={event.id} symbol={event.ticker} company={companyRowLine(event, companies)} value={KIND[event.type]} sub={time} onOpen={open}
-                      note={sample ? <DataMark kind="sample" /> : undefined} />
-                  ) : (
-                    <PlainRow key={event.id} name={event.title} second={`${sample ? 'Sample · ' : ''}${marketRowLine(event)}`} value={time ?? (event.type === 'options_expiry' ? 'All day' : undefined)}
-                      icon={event.type === 'macro' ? HeartPulse : CalendarDays} group={event.type === 'macro' ? 'research' : 'discover'} onClick={open} />
+            // The day's name inside its card, as explore-calendar-v3.html draws it.
+            <ListCard key={date} title={dayLabel(date)}>
+              {dayEvents.map((event) => {
+                const open = () => setSelectedEvent(event);
+                const sample = source === 'sample';
+                if (event.ticker) {
+                  const figures = figuresOf(event);
+                  return (
+                    <TickerRow key={event.id} symbol={event.ticker} company={companyKindLine(event, companies)} slot={KIND_SLOT[event.type]} {...figures} spark={lineOf(event, figures)}
+                      onOpen={open} note={sample ? <DataMark kind="sample" /> : undefined} />
                   );
-                })}
-              </ListCard>
-            </div>
+                }
+                const { clock, place } = timeAndPlace(times.get(event.id));
+                return (
+                  <PlainRow key={event.id} name={event.title} second={`${sample ? 'Sample · ' : ''}${marketRowLine(event)}`} slot={KIND_SLOT[event.type]}
+                    value={clock ?? (event.type === 'options_expiry' ? 'All day' : undefined)} valueNote={place}
+                    icon={event.type === 'macro' ? HeartPulse : CalendarDays} group={event.type === 'macro' ? 'research' : 'discover'} onClick={open} />
+                );
+              })}
+            </ListCard>
           ))}
+          {/* Said once for every card. The words keep a row of their own while there is no line, so nothing moves when the lines arrive. */}
+          {pricesFailed ? (
+            <p data-price-source className="text-small text-ink-3">The prices could not be read just now.</p>
+          ) : live && tickers.length > 0 ? (
+            <p data-lines-span aria-hidden={drawn.size ? undefined : true} className="text-small text-ink-3 max-[359px]:hidden">
+              {drawn.size ? `Lines show 30 days${range ? `, ${lineRangeWords(range)}` : ''}` : HELD_OPEN}
+            </p>
+          ) : null}
         </div>
       </div>
       {/* Not in the render: which scored names have a date close by, one tap deeper. */}
@@ -279,8 +361,9 @@ export function CalendarView({ signals, names, events: allEvents, source, update
           </OpeningRow>
         </ListCard>
       )}
-      <SourceLine words={source === 'sample' ? 'Sample set - not live events' : readWords(shown, updatedAt, zone ?? DEFAULT_DAY_ZONE)} />
+      <SourceLine words={source === 'sample' ? 'Sample set - not live events' : [readWords(shown, updatedAt, zone ?? DEFAULT_DAY_ZONE), priced ? 'Prices: Yahoo Finance' : ''].filter(Boolean).join(' · ')} />
       <CalendarEventDrawer event={selectedEvent} names={companies} signals={signals} events={events} source={source} todayIso={todayIso} marketToday={marketToday}
+        price={selectedEvent ? { ...figuresOf(selectedEvent), line: selectedEvent.ticker ? drawn.get(selectedEvent.ticker) : undefined } : undefined}
         time={selectedEvent && times.get(selectedEvent.id)} held={!!active && held.includes(active)} watched={!!active && watched.includes(active)}
         onClose={() => setSelectedEvent(null)} />
     </div>
@@ -290,61 +373,48 @@ export function CalendarView({ signals, names, events: allEvents, source, update
 const WEEK_DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] as const;
 
 /**
- * Simple month grid with event dots.
+ * A month of the week strip's parts, as explore-calendar-v3.html draws it: the day's number, today or the chosen day in
+ * the round tint, a dot a kind, and what the colours mean. The days either side of the month are there, in quieter ink.
+ * On a phone a day is one button that shows that day's dates under the month. Wider, each date is named under its day.
  */
 function MonthCalendar({
   events,
   source,
   todayIso,
+  selected,
+  onSelectDay,
   onSelectEvent,
+  onWeek,
 }: {
   events: CalendarEvent[];
   source: 'live' | 'sample';
   todayIso: string;
+  selected: string | null;
+  onSelectDay: (day: string | null) => void;
   onSelectEvent: (event: CalendarEvent) => void;
+  onWeek: () => void;
 }) {
   const MIN_OFFSET = 0;
-  const last = new Date(Date.parse(todayIso) + 29 * 86400000);
+  const last = new Date(Date.parse(todayIso) + 29 * DAY);
   const MAX_OFFSET = (last.getUTCFullYear() - Number(todayIso.slice(0, 4))) * 12 + last.getUTCMonth() + 1 - Number(todayIso.slice(5, 7));
   const [monthOffset, setMonthOffset] = useState(0);
   // A day shows two events; "+N more" opens the rest of that day in its cell.
   const [openDay, setOpenDay] = useState<string | null>(null);
 
-  // Parse the ISO day into LOCAL year/month/day components: local getters on a
-  // UTC-midnight instant put the today-highlight on yesterday's cell for every user
-  // west of UTC, contradicting the agenda's 'Today' label on the same page.
-  const [todayYear, todayMonthOneBased, todayDay] = todayIso.split('-').map(Number);
-  const viewDate = new Date(todayYear, todayMonthOneBased - 1 + monthOffset, 1);
-  const currentMonth = viewDate.getMonth();
-  const currentYear = viewDate.getFullYear();
-
-  // Get all days in the displayed month
-  const daysInMonth = new Date(currentYear, currentMonth + 1, 0).getDate();
+  // Every day here is an ISO day counted in UTC, so no cell depends on the browser's own zone.
+  const first = Date.UTC(Number(todayIso.slice(0, 4)), Number(todayIso.slice(5, 7)) - 1 + monthOffset, 1);
+  const shownMonth = new Date(first).toISOString().slice(0, 7);
+  const monthLabel = new Date(first).toLocaleDateString('en-AU', { month: 'long', year: 'numeric', timeZone: 'UTC' });
   // The week starts on Monday, as the week strip's does.
-  const firstDayOfMonth = (new Date(currentYear, currentMonth, 1).getDay() + 6) % 7;
+  const before = (new Date(first).getUTCDay() + 6) % 7;
+  const daysInMonth = new Date(Date.UTC(new Date(first).getUTCFullYear(), new Date(first).getUTCMonth() + 1, 0)).getUTCDate();
+  const weeks = Array.from({ length: Math.ceil((before + daysInMonth) / 7) }, (_, week) =>
+    Array.from({ length: 7 }, (_, index) => new Date(first + (week * 7 + index - before) * DAY).toISOString().slice(0, 10)));
 
-  // Create event map by date
-  const eventsByDate = new Map<string, typeof events>();
-  for (const event of events) {
-    const key = event.date;
-    if (!eventsByDate.has(key)) {
-      eventsByDate.set(key, []);
-    }
-    eventsByDate.get(key)!.push(event);
-  }
-
-  const monthLabel = new Date(currentYear, currentMonth, 1).toLocaleDateString('en-AU', {
-    month: 'long',
-    year: 'numeric',
-  });
-
-  const days: (number | null)[] = Array(firstDayOfMonth).fill(null);
-  for (let i = 1; i <= daysInMonth; i++) {
-    days.push(i);
-  }
+  const eventsByDate = new Map<string, CalendarEvent[]>();
+  for (const event of events) eventsByDate.set(event.date, [...(eventsByDate.get(event.date) ?? []), event]);
 
   return (
-    // The week strip's parts, a month of them: the day's number, today in the blue tint, the amber dot on an event.
     <section aria-label={`${monthLabel}, by day`} className="terminal-panel min-w-0 overflow-hidden rounded-panel">
       <div className="flex items-center justify-between gap-2 px-[14px] pt-[8px]">
         <h2 className="flex min-w-0 items-center gap-2 text-body font-semibold text-ink">
@@ -375,8 +445,8 @@ function MonthCalendar({
         </div>
       </div>
 
-      <div className="overflow-x-auto px-[8px] pb-[8px]">
-        <table className="w-full min-w-[560px] table-fixed text-xs xl:min-w-0">
+      <div className="overflow-x-auto px-[8px]">
+        <table className="w-full table-fixed text-xs md:min-w-[560px] xl:min-w-0">
           <thead className="text-ink-3">
             <tr>
               {WEEK_DAYS.map((day) => (
@@ -386,61 +456,64 @@ function MonthCalendar({
             </tr>
           </thead>
           <tbody>
-            {Array(Math.ceil(days.length / 7))
-              .fill(null)
-              .map((_, weekIndex) => (
-                <tr key={weekIndex}>
-                  {days.slice(weekIndex * 7, (weekIndex + 1) * 7).map((day, dayIndex) => {
-                    const dateStr =
-                      day === null
-                        ? null
-                        : `${currentYear}-${String(currentMonth + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-                    const dayEvents = dateStr ? eventsByDate.get(dateStr) : undefined;
-                    const isToday =
-                      day === todayDay && currentMonth === todayMonthOneBased - 1 && currentYear === todayYear;
-
-                    return (
-                      <td key={dayIndex} aria-current={isToday ? 'date' : undefined} className="border-t border-line p-[1px] align-top">
-                        {day && (
-                          <div className={`min-h-[58px] rounded-control px-[1px] py-[5px] ${isToday ? 'bg-blue-tint' : ''}`}>
-                            <div className={`px-[6px] font-mono text-body font-semibold leading-none ${isToday ? 'text-blue-info' : 'text-ink'}`}>
-                              {day}
+            {weeks.map((week) => (
+              <tr key={week[0]}>
+                {week.map((day) => {
+                  const dayEvents = eventsByDate.get(day) ?? [];
+                  return (
+                    <td key={day} aria-current={day === todayIso ? 'date' : undefined} className="p-[1px] align-top">
+                      <div className="relative min-h-[52px] pb-[4px]">
+                        <div className={dayNumber((selected ?? todayIso) === day, !day.startsWith(shownMonth))}>{Number(day.slice(-2))}</div>
+                        {dayEvents.length > 0 && (
+                          <>
+                            <span className="flex min-h-[12px] flex-wrap content-start justify-center gap-[2px] md:hidden"><DayDots events={dayEvents} /></span>
+                            {/* The whole day on a phone. Wider, its number, since each date under it opens on its own. */}
+                            <button
+                              type="button"
+                              aria-label={`${dayLabel(day)}, events`}
+                              aria-pressed={selected === day}
+                              onClick={() => onSelectDay(selected === day ? null : day)}
+                              className="absolute inset-x-0 top-0 h-[32px] rounded-control max-md:h-full max-md:min-h-11"
+                            />
+                            <div className="mt-1 space-y-[2px] max-md:hidden">
+                              {(openDay === day ? dayEvents : dayEvents.slice(0, 2)).map((event) => (
+                                <button
+                                  type="button"
+                                  key={event.id}
+                                  onClick={() => onSelectEvent(event)}
+                                  className="flex min-h-7 w-full min-w-0 items-center gap-1 rounded-control px-1 py-0.5 text-left text-xs font-semibold text-ink transition hover:bg-panel max-md:min-h-11 max-md:px-2 max-md:text-xs pointer-coarse:min-h-11"
+                                  title={`${event.title} - ${eventTypeLabel(event.type)}`}
+                                >
+                                  <SeriesDot slot={KIND_SLOT[event.type]} />
+                                  <span className="truncate">{event.ticker ?? MONTH_WORD[event.type]}</span>
+                                </button>
+                              ))}
+                              {dayEvents.length > 2 && (
+                                <button
+                                  type="button"
+                                  aria-expanded={openDay === day}
+                                  onClick={() => setOpenDay(openDay === day ? null : day)}
+                                  className="flex min-h-7 w-full items-center rounded-control px-1 text-left text-xs text-ink-3 transition hover:text-ink max-md:min-h-11 max-md:px-2 max-md:text-xs pointer-coarse:min-h-11"
+                                >
+                                  {openDay === day ? 'Show fewer' : `+${dayEvents.length - 2} more`}
+                                </button>
+                              )}
                             </div>
-                            {dayEvents && dayEvents.length > 0 && (
-                              <div className="mt-1 space-y-[2px]">
-                                {(openDay === dateStr ? dayEvents : dayEvents.slice(0, 2)).map((event) => (
-                                  <button
-                                    type="button"
-                                    key={event.id}
-                                    onClick={() => onSelectEvent(event)}
-                                    className="flex min-h-7 w-full min-w-0 items-center gap-1 rounded-control px-1 py-0.5 text-left text-xs font-semibold text-ink transition hover:bg-panel max-md:min-h-11 max-md:px-2 max-md:text-xs pointer-coarse:min-h-11"
-                                    title={`${event.title} - ${eventTypeLabel(event.type)}`}
-                                  >
-                                    <span className="h-[6px] w-[6px] shrink-0 rounded-full bg-accent" />
-                                    <span className="truncate">{event.ticker ?? MONTH_WORD[event.type]}</span>
-                                  </button>
-                                ))}
-                                {dayEvents.length > 2 && (
-                                  <button
-                                    type="button"
-                                    aria-expanded={openDay === dateStr}
-                                    onClick={() => setOpenDay(openDay === dateStr ? null : dateStr)}
-                                    className="flex min-h-7 w-full items-center rounded-control px-1 text-left text-xs text-ink-3 transition hover:text-ink max-md:min-h-11 max-md:px-2 max-md:text-xs pointer-coarse:min-h-11"
-                                  >
-                                    {openDay === dateStr ? 'Show fewer' : `+${dayEvents.length - 2} more`}
-                                  </button>
-                                )}
-                              </div>
-                            )}
-                          </div>
+                          </>
                         )}
-                      </td>
-                    );
-                  })}
-                </tr>
-              ))}
+                      </div>
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
           </tbody>
         </table>
+      </div>
+      <div className="flex flex-wrap items-center gap-x-[16px] px-[16px] pb-[8px] pt-[4px]">
+        <KindKeys events={weeks.flat().flatMap((day) => eventsByDate.get(day) ?? [])} />
+        {selected && <button type="button" onClick={() => onSelectDay(null)} className={CARD_LINK}>Show all dates</button>}
+        <button type="button" onClick={onWeek} className={`${CARD_LINK} xl:hidden`}>Back to the week view</button>
       </div>
     </section>
   );

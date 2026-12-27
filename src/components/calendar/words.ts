@@ -25,6 +25,15 @@ export const KIND: Record<EventType, string> = {
 /** A market event's kind in a month cell, where a day is about 70px wide: the row's word, cut to fit. */
 export const MONTH_WORD: Record<EventType, string> = { ...KIND, product_launch: 'Launch', options_expiry: 'Options' };
 
+/** Each kind's colour on the page, in the kit's order: explore-calendar-v3.html gives earnings the first, the economy the second, options the fourth and a launch the seventh. */
+export const KIND_SLOT: Record<EventType, number> = { earnings: 0, macro: 1, ipo: 2, options_expiry: 3, conference: 4, investor_day: 5, product_launch: 6 };
+
+/** The kinds among these dates, each once, in the Show sheet's order. */
+export function kindsOf(events: ReadonlyArray<Pick<CalendarEvent, 'type'>>): EventType[] {
+  const held = new Set(events.map(({ type }) => type));
+  return SHEET_ORDER.filter((type) => held.has(type));
+}
+
 /** Each name the scan carries, with its company and group ("Adobe", "Software"). */
 export type CalendarNames = Readonly<Record<string, { company?: string | null; group?: string | null }>>;
 
@@ -46,10 +55,28 @@ export function companyRowLine(event: Named, names: CalendarNames): string | und
   return line ?? (namesItsCompany(event, NOBODY) ? event.title : undefined);
 }
 
+/**
+ * A company row's second line, its kind first as explore-calendar-v3.html writes it: "Earnings · Adobe". A title that
+ * already names its company and kind ("Nvidia Q1 FY2027 Earnings") stands alone.
+ */
+export function companyKindLine(event: Named, names: CalendarNames): string {
+  const kind = KIND[event.type];
+  if (event.type !== 'earnings' && event.type !== 'ipo') return `${kind} · ${event.title}`;
+  const company = companyOf(event, names);
+  if (company) return `${kind} · ${company}`;
+  return namesItsCompany(event, NOBODY) ? event.title : kind;
+}
+
+/** "6:00am" over "Sydney": a time as printed, with its place on the line under it. */
+export function timeAndPlace(time: string | null | undefined): { clock?: string; place?: string } {
+  const parts = /^(\S+) (.+)$/.exec(time ?? '');
+  return parts ? { clock: parts[1], place: parts[2] } : { clock: time ?? undefined };
+}
+
 /** The line under a date that belongs to no company: "Economy · Federal Reserve". */
 export function marketRowLine(event: CalendarEvent): string {
   if (event.type === 'macro') return ['Economy', macroEventMeta(event)?.who].filter(Boolean).join(' · ');
-  return event.type === 'options_expiry' ? 'Markets' : KIND[event.type];
+  return MONTH_WORD[event.type];
 }
 
 /** The quarter a report covers, only when its stored title says so: "Q2 FY2026". */

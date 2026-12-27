@@ -36,7 +36,7 @@ describe('/calendar keeps a company row only when Lyra can name the company', ()
     expect(row('AIMUF')).toBeNull();
     expect(row('BRDCY')).toBeNull();
     expect(row('NVDA')).toBeTruthy();
-    expect(screen.getByText('Nvidia')).toBeTruthy();
+    expect(screen.getByText('Earnings · Nvidia')).toBeTruthy();
     expect(row('HOLDF')).toBeTruthy();
     expect(row('FIG')?.textContent).toContain('Figma');
     expect(screen.getByText('RBA Board Minutes (11:30am Sydney)')).toBeTruthy();
