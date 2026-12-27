@@ -91,6 +91,13 @@ describe('a finding is a stock row', () => {
     expect(screen.getByRole('link', { name: 'How it works' }).closest('p')!.textContent).toBe('Built from your alerts. Prices: Yahoo Finance. How it works');
   });
 
+  it("marks the company's theme after the status, by that theme's icon, and leaves a name in none as it was", () => {
+    render(<FindingsFeed findings={FINDINGS} signals={SIGNALS} mode="supabase" themes={{ XQTM: { slug: 'space-economy', name: 'Space Economy', label: 'Space' } }} />);
+    expect(tagsOf('XQTM')).toEqual(['Not reviewed', 'SpaceTheme: Space Economy', 'Strong setup']);
+    expect(rowOf('XQTM').querySelector('[data-reasons] svg.lucide-rocket')).not.toBeNull();
+    expect(tagsOf('XNWR')).toEqual(['Not reviewed', 'Your level']);
+  });
+
   it("gives a name today's scan does not hold its own last close and line, and never an example's price", async () => {
     render(<FindingsFeed findings={FINDINGS} signals={[...SIGNALS, scanned('XOUT', { sample: true, close: 12 })]} mode="supabase" />);
     expect(rowOf('XOUT').textContent).not.toMatch(/US\$|%/);

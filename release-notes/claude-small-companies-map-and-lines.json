@@ -1,0 +1,10 @@
+{
+  "title": "Small companies: a map of the themes, and a 30-day line on every name",
+  "highlights": [
+    "The page opens on how the small companies did on their last trading day, beside the S&P 500.",
+    "A map shows each theme by size and colour, and a box opens its names.",
+    "Every name has its last close, that day's move and a 30-day line, with the biggest movers first.",
+    "An opened name starts with its price, and shows where it sits in its value chain."
+  ],
+  "bump": "minor"
+}

@@ -10,8 +10,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEMO_QUEUE } from '@/lib/emerging-winner/demo';
 import type { EmergingWinnerQueue } from '@/lib/emerging-winner/types';
 
-const q = vi.hoisted(() => ({ value: {} as unknown, push: vi.fn() }));
-vi.mock('@/lib/emerging-winner/load', () => ({ loadEmergingWinnerQueue: async () => q.value }));
+const q = vi.hoisted(() => ({ value: {} as unknown, about: null as unknown, push: vi.fn() }));
+vi.mock('@/lib/emerging-winner/load', () => ({ loadEmergingWinnerName: async () => q.value }));
+vi.mock('@/lib/emerging-winner/about', () => ({ readAbout: async () => q.about }));
 vi.mock('@/lib/data', () => ({ getDashboardData: async () => ({ signals: [], tickers: [{ symbol: DEMO_QUEUE.queue[0]!.symbol, companyName: 'Example Co', category: 'Space' }] }) }));
 vi.mock('@/components/AppShell', () => ({ AppShell: ({ children }: { children: ReactNode }) => <>{children}</> }));
 vi.mock('next/navigation', () => ({
@@ -24,7 +25,10 @@ vi.mock('next/link', () => ({ default: ({ href, children, prefetch: _p, ...rest 
 
 import Page from '@/app/emerging-winners/[symbol]/page';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  q.about = null;
+});
 
 const live: EmergingWinnerQueue = { ...DEMO_QUEUE, demo: false, generated_at: '2026-12-01T20:00:00Z', engine_version: 'ew-test' };
 const first = live.queue[0]!;
@@ -47,7 +51,7 @@ describe('/emerging-winners/[symbol], a name opened', () => {
   it.each(live.queue.map((r) => [r.symbol, r] as const))('leads %s with its likeness and the areas that drove it: how strong each is, and which way it moved the likeness', async (symbol, result) => {
     q.value = worked;
     await open(symbol);
-    const head = screen.getByRole('region', { name: 'Likeness to past winners' });
+    const head = screen.getByRole('region', { name: 'What drove it' });
     expect(head.textContent).toContain(String(Math.round(result.winner_similarity)));
     const rows = within(within(head).getByRole('list', { name: 'What drove the score' })).getAllByRole('listitem');
     expect(rows.length).toBe(Math.min(4, result.contributions.length));
@@ -63,7 +67,7 @@ describe('/emerging-winners/[symbol], a name opened', () => {
   it.each(live.queue.map((r) => [r.symbol, r] as const))('shows no direction for %s from a run that could have them backwards, and says so', async (symbol, result) => {
     q.value = live;
     const { container } = await open(symbol);
-    const head = screen.getByRole('region', { name: 'Likeness to past winners' });
+    const head = screen.getByRole('region', { name: 'What drove it' });
     expect(within(head).getByText(String(Math.round(result.winner_similarity)))).toBeTruthy();
     expect(within(head).getAllByRole('listitem')).toHaveLength(Math.min(4, result.contributions.length));
     // Nowhere on the page, the full scorecard included.
@@ -79,8 +83,12 @@ describe('/emerging-winners/[symbol], a name opened', () => {
     const contributions = [{ domain: 'data_coverage', label: 'How much data is in', contribution: -12.4 }, first.contributions[0]!];
     q.value = { ...worked, queue: [{ ...worked.queue[0]!, contributions }] };
     await open(first.symbol);
-    const row = screen.getByText('How much data is in').closest('li')!;
-    expect(wordsOf(row)).toBe('How much data is inTakes 12 off the likeness');
+    const head = screen.getByRole('region', { name: 'What drove it' });
+    expect(wordsOf(head.querySelector('[data-besides]')!)).toBe('How much data is inTakes 12 off the likeness');
+    // Under the reasons and counted as none of them: the first four are areas, and the button counts the ten.
+    expect(within(head).getAllByRole('listitem').map((item) => item.querySelector('[data-range-bar]') !== null)).toEqual([true]);
+    expect(within(head).getByRole('button', { name: `Show all ${first.domains.length} reasons` })).toBeTruthy();
+    expect(first.domains).toHaveLength(10);
   });
 
   it.each(live.queue.map((r) => [r.symbol] as const))('says what the model lacks for %s in plain words, never the engine\'s label or its data pipelines', async (symbol) => {
@@ -94,6 +102,47 @@ describe('/emerging-winners/[symbol], a name opened', () => {
     expect(wordsOf(screen.getByRole('region', { name: 'Looks like' }))).toContain('separately from the likeness score');
   });
 
+  it('says what kind of company it is from its file with the SEC when no other words are stored', async () => {
+    q.value = { ...worked, queue: [{ ...first, symbol: 'XNWR', company: { name: 'NORTHWIND ROBOTICS CORP', sic: 3674, industry: 'Semiconductors & Related Devices', exchange: 'Nasdaq' } }] };
+    await open('xnwr');
+    expect(screen.getByText(/^Northwind Robotics Corp/)).toBeTruthy();
+    expect(wordsOf(screen.getByRole('region', { name: 'What it does' }))).toBe('What it doesSemiconductors and related devicesListed on Nasdaq (source: SEC, read 2 Dec)Its industry on file with the SEC, read 2 Dec');
+  });
+
+  it('says what the company does and where it is listed, each with its source, then its theme, before what drove it', async () => {
+    q.value = { ...worked, queue: [{ ...first, symbol: 'LUNR' }] };
+    q.about = { text: 'Builds landers for the Moon.', listed: 'Traded in the US (source: SEC ticker list)', source: 'Written from its annual report, filed 12 Feb 2026', href: 'https://www.sec.gov/report' };
+    await open('lunr');
+    const card = screen.getByRole('region', { name: 'What it does' });
+    expect(wordsOf(card)).toContain('Builds landers for the Moon.Traded in the US (source: SEC ticker list)');
+    expect(within(card).getByRole('link', { name: 'Written from its annual report, filed 12 Feb 2026' }).getAttribute('href')).toBe('https://www.sec.gov/report');
+    expect(within(card).getByText('Space Economy').closest('a')!.getAttribute('href')).toBe('/themes/space-economy');
+    expect(screen.getByText(/^Intuitive Machines/)).toBeTruthy();
+    expect(card.compareDocumentPosition(screen.getByRole('region', { name: 'What drove it' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('has no such card for a name with no stored words, and says so when they could not be read', async () => {
+    q.value = live;
+    await open(first.symbol);
+    expect(screen.queryByRole('region', { name: 'What it does' })).toBeNull();
+    cleanup();
+    q.about = 'unread';
+    await open(first.symbol);
+    expect(within(screen.getByRole('region', { name: 'What it does' })).getByText('Data unavailable just now.')).toBeTruthy();
+  });
+
+  it.each(live.queue.map((r) => [r.symbol, r] as const))('gives every area of %s when asked, each with where its figures are from and the day, or that there are none', async (symbol, result) => {
+    q.value = { ...worked, queue: worked.queue.map((r) => ({ ...r, generated_at: '2026-12-01T20:00:00Z' })) };
+    await open(symbol);
+    const head = screen.getByRole('region', { name: 'What drove it' });
+    fireEvent.click(within(head).getByRole('button', { name: /^Show all \d+ reasons$/ }));
+    const areas = within(head).getAllByRole('listitem').filter((row) => row.querySelector('[data-range-bar]'));
+    expect(areas).toHaveLength(result.domains.length);
+    for (const row of areas) expect(row.querySelector('[data-reason-source]')!.textContent).toMatch(/, read 2 Dec$|^No figures read for this name$|^Lyra has no source for this yet$/);
+    fireEvent.click(within(head).getByRole('button', { name: /^Show the first \d$/ }));
+    expect(within(head).getAllByRole('listitem')).toHaveLength(Math.min(4, result.contributions.length));
+  });
+
   it('says what it looks like and how far to trust it, then one gradient Open to the ticker', async () => {
     q.value = live;
     const { container } = await open(first.symbol);
@@ -101,11 +150,23 @@ describe('/emerging-winners/[symbol], a name opened', () => {
     expect(within(looks).getByText('Closest winners')).toBeTruthy();
     expect(looks.textContent).toContain(`${Math.round(first.analogues.nearest_winners[0]!.similarity)} alike`);
     const trust = screen.getByRole('region', { name: 'How far to trust it' });
-    for (const name of ['Names like this, later', 'How sure the model is', 'Data the model reads']) expect(within(trust).getByText(name)).toBeTruthy();
+    for (const name of ['Its top names, within 12 months', 'Every name in the test', 'Backtest', 'How sure the model is', 'Data the model reads']) expect(within(trust).getByText(name)).toBeTruthy();
     const gradients = container.querySelectorAll('[class*="lyra-brand-gradient"]');
     expect(gradients).toHaveLength(1);
     expect(gradients[0]!.textContent).toBe(`Open ${first.symbol}`);
     expect(gradients[0]!.getAttribute('href')).toBe(`/tickers/${first.symbol}`);
+  });
+
+  it("gives the model's type under Full scorecard, where a company's name has taken its place on the page's own line", async () => {
+    const typeOf = () => wordsOf(screen.getByText('Type').closest('p')!);
+    q.value = { ...live, queue: [{ ...first, symbol: 'XNWR', archetype: 'Speculative narrative', company: { name: 'NORTHWIND ROBOTICS CORP' } }] };
+    await open('xnwr');
+    expect(screen.getByText('Northwind Robotics Corp')).toBeTruthy();
+    expect(typeOf()).toBe('TypeSpeculative narrative');
+    cleanup();
+    q.value = { ...live, queue: [{ ...first, archetype: 'Unclassified (no type)' }] };
+    await open(first.symbol);
+    expect(typeOf()).toBe('TypeNone found');
   });
 
   it('keeps the risks, the full scorecard and the rough scenarios one tap deeper, after Open', async () => {

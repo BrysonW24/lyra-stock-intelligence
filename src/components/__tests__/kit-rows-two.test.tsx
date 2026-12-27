@@ -132,6 +132,14 @@ describe('HoldingTiles, a tile that opens in place', () => {
     expect(onOpen).toHaveBeenCalledTimes(1);
   });
 
+  it('draws its line in the holding\'s colour, and green or red by its own direction without one', () => {
+    const line = (slot?: number, values = [0, 4]) => {
+      const { container } = render(<HoldingTiles label="Your holdings" tiles={[{ ...tile, slot, values }]} />);
+      return container.querySelector('[data-line]')!.getAttribute('data-line');
+    };
+    expect([line(0), line(undefined), line(undefined, [0, -4])]).toEqual(['named', 'up', 'down']);
+  });
+
   it('opens in place when given both, with no link', () => {
     const { container } = render(<HoldingTiles label="Your holdings" tiles={[{ ...tile, href: '/portfolio/NWR', onOpen: () => {} }]} />);
     expect(container.querySelector('a')).toBeNull();

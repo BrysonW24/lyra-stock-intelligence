@@ -8,7 +8,7 @@ import { Sentences } from '@/components/Sentences';
 import { loadsAhead } from '@/components/kitLink';
 import { LogoTile } from '@/components/LogoTile';
 import { safeSourceUrl } from '@/components/SourceLink';
-import { NumberDot } from '@/components/ScreenKitCharts';
+import { NumberDot, SeriesDot, type SeriesSlot } from '@/components/ScreenKitCharts';
 import type { AiCompany } from '@/lib/ai/companies';
 
 /**
@@ -206,6 +206,7 @@ export function PlainRow({
   strong = false,
   mark,
   picked = false,
+  slot,
 }: {
   name: string;
   /** Leave out for a menu row, which names a place and has no value. */
@@ -216,6 +217,8 @@ export function PlainRow({
    * name, beside it. Drawn only with a value.
    */
   valueNote?: string;
+  /** The dot before the second line, in the row's colour in a picture on the same screen. See `TickerRow`. */
+  slot?: SeriesSlot;
   /** What the row opens is showing beside the list. See `TickerRow`. */
   picked?: boolean;
   /** Green or red for a note that is itself a move, as chart-candles-v3.html draws "+2.5% on the day" under a close. Quiet without it. */
@@ -295,7 +298,7 @@ export function PlainRow({
         <span data-value-column className={`flex justify-between gap-3 ${mark ? 'items-center' : 'items-baseline'}`}>
           <span className="min-w-0">
             <span className={`block break-words font-semibold text-ink ${big ? 'text-[16px] leading-6' : 'text-sm'}`}>{name}</span>
-            {second ? <span className="mt-0.5 block text-xs text-ink-3">{second}</span> : null}
+            {second ? <SecondLine slot={slot} look="mt-0.5 text-xs text-ink-3">{second}</SecondLine> : null}
           </span>
           <span className="flex shrink-0 items-center gap-[10px]">
             {mark}
@@ -312,7 +315,7 @@ export function PlainRow({
             <span className={`min-w-0 break-words font-semibold text-ink ${big ? 'text-[16px] leading-6' : 'text-sm'}`}>{name}</span>
             {value ? <span className={`shrink-0 ${figure}`}>{value}</span> : null}
           </span>
-          {second ? <span className="mt-0.5 block text-xs text-ink-3">{second}</span> : null}
+          {second ? <SecondLine slot={slot} look="mt-0.5 text-xs text-ink-3">{second}</SecondLine> : null}
         </>
       )}
       {progress !== undefined ? (
@@ -591,8 +594,18 @@ const TAG = {
 export type TagKind = keyof typeof TAG;
 
 /** A short label, never a sentence. */
-export function Tag({ children, kind = 'info' }: { children: string; kind?: keyof typeof TAG }) {
-  return <span className={`inline-block rounded-full px-[10px] py-[2px] text-xs font-semibold ${TAG[kind]}`}>{children}</span>;
+export function Tag({ children, kind = 'info', slot, icon: Icon }: { children: string; kind?: keyof typeof TAG; /** A dot in a picture's colour before the words, as explore-smart-money-v3.html ties an event to its dot on the line. */ slot?: SeriesSlot; /** A small icon there instead, in the words' own colour, as explore-emerging-winners-b-v3.html marks a name's theme. */ icon?: LucideIcon }) {
+  const look = `rounded-full px-[10px] py-[2px] text-xs font-semibold ${TAG[kind]}`;
+  if (slot === undefined && !Icon) return <span className={`inline-block ${look}`}>{children}</span>;
+  return (
+    // Level with the first line where the words take two.
+    <span className={`inline-flex items-start gap-[6px] ${look}`}>
+      <span className="flex h-[1lh] shrink-0 items-center">
+        {Icon ? <Icon aria-hidden size={14} strokeWidth={ICON.stroke} /> : slot === undefined ? null : <SeriesDot slot={slot} />}
+      </span>
+      {children}
+    </span>
+  );
 }
 
 /** Under either of these the news is as usual: one more story than none is not "3 times". */
@@ -644,10 +657,12 @@ export const REASONS_SHOWN = 3;
 /**
  * A reason as its chip, or as its chip with the longer words a screen reader is given in its place. `kind` is for a
  * status that leads the reasons, as explore-findings-v3.html leads a finding with New in blue or Risk in amber. It
- * colours the first chip only: every one after it is evidence, and evidence is grey.
+ * colours the first chip only: every one after it is evidence, and evidence is grey. `slot` puts a dot before the
+ * words, in the colour the same thing has in the picture above the list. `icon` puts a small
+ * icon there, for what the thing is known by elsewhere, as explore-emerging-winners-b-v3.html marks a name's theme.
  */
-export type Reason = string | { short: string; long: string; kind?: 'info' | 'caution' };
-type ShownReason = { short: string; long: string; kind?: 'info' | 'caution' };
+export type Reason = string | { short: string; long: string; kind?: 'info' | 'caution'; slot?: SeriesSlot; icon?: LucideIcon };
+type ShownReason = { short: string; long: string; kind?: 'info' | 'caution'; slot?: SeriesSlot; icon?: LucideIcon };
 
 /** The reasons a piece draws: no empty one, none twice, three at most, in the caller's order. */
 function shownReasons(reasons: Reason[] | undefined): ShownReason[] {
@@ -656,20 +671,22 @@ function shownReasons(reasons: Reason[] | undefined): ShownReason[] {
     const short = (typeof reason === 'string' ? reason : reason.short).trim();
     const long = typeof reason === 'string' ? short : reason.long.trim() || short;
     const kind = seen.size === 0 && typeof reason !== 'string' ? reason.kind : undefined;
-    if (short && !seen.has(short)) seen.set(short, { short, long, kind });
+    const slot = typeof reason === 'string' ? undefined : reason.slot;
+    const icon = typeof reason === 'string' ? undefined : reason.icon;
+    if (short && !seen.has(short)) seen.set(short, { short, long, kind, slot, icon });
   }
   return [...seen.values()].slice(0, REASONS_SHOWN);
 }
 
 /** One reason's chip. Where it has a longer form, a screen reader is given that and not the short words too. */
-function ReasonTag({ short, long, kind: lead }: ShownReason) {
+function ReasonTag({ short, long, kind: lead, slot, icon }: ShownReason) {
   // A reason with no status of its own is plain grey.
   const kind: TagKind = lead ?? 'plain';
-  if (short === long) return <Tag kind={kind}>{short}</Tag>;
+  if (short === long) return <Tag kind={kind} slot={slot} icon={icon}>{short}</Tag>;
   return (
     <span className="relative inline-flex">
       <span aria-hidden className="inline-flex">
-        <Tag kind={kind}>{short}</Tag>
+        <Tag kind={kind} slot={slot} icon={icon}>{short}</Tag>
       </span>
       <span className="sr-only">{long}</span>
     </span>
@@ -857,6 +874,22 @@ export function AlertsLine({ line, action, onOpen }: { line: string; action?: Te
 }
 
 /**
+ * A row's second line. With `slot` it starts with the dot that ties the row to its colour in a picture on the same
+ * screen, as explore-calendar-v3.html marks each date with its kind.
+ */
+function SecondLine({ slot, look, children }: { slot?: SeriesSlot; look: string; children: ReactNode }) {
+  if (slot === undefined) return <span className={`block ${look}`}>{children}</span>;
+  return (
+    <span className={`flex items-start gap-[6px] ${look}`}>
+      <span className="flex h-[1lh] shrink-0 items-center">
+        <SeriesDot slot={slot} />
+      </span>
+      <span className="min-w-0 break-words">{children}</span>
+    </span>
+  );
+}
+
+/**
  * A company in a list: logo, symbol, company name, then one value or a score chip.
  *
  * A row that opens something (`href` or `onOpen`) and has neither figure nor chip ends in the arrow,
@@ -870,6 +903,8 @@ export function AlertsLine({ line, action, onOpen }: { line: string; action?: Te
 type TickerRowBase = {
   symbol: string;
   company?: string;
+  /** The dot before the company's line, in the row's colour in a picture on the same screen: a date's kind, as explore-calendar-v3.html draws it. */
+  slot?: SeriesSlot;
   value?: string;
   sub?: string;
   tone?: keyof typeof TONE;
@@ -989,6 +1024,7 @@ export function TickerRow({
   openLabel,
   onOpen,
   picked = false,
+  slot,
 }: TickerRowProps) {
   const why = shownReasons(reasons);
   // A row with only a figure beside its symbol: the symbol keeps its whole width, and where both do not fit the day of
@@ -1058,7 +1094,7 @@ export function TickerRow({
           </span>
         ) : named ? (
           <span data-company className={beside ? 'col-start-2 row-start-2 min-w-0 self-start' : `${across} row-start-2 mt-[4px] sm:col-span-1 sm:col-start-2 sm:mt-0 sm:w-auto sm:min-w-0 sm:self-start`}>
-            {company ? <span className="block break-words text-xs text-ink-3">{company}</span> : null}
+            {company ? <SecondLine slot={slot} look="break-words text-xs text-ink-3">{company}</SecondLine> : null}
             {note}
           </span>
         ) : null}
@@ -1096,7 +1132,7 @@ export function TickerRow({
       <LogoTile symbol={symbol} name={company} />
       <span className={`flex-1 ${symbolWhole ? 'min-w-min' : 'min-w-0'}`}>
         <span className="block truncate text-body font-semibold text-ink">{symbol}</span>
-        {company ? <span className="block break-words text-xs text-ink-3">{company}</span> : null}
+        {company ? <SecondLine slot={slot} look="break-words text-xs text-ink-3">{company}</SecondLine> : null}
         {note}
       </span>
       {(onOpen || href) && !value && !sub && score === undefined ? (
@@ -1128,7 +1164,7 @@ export function TickerRow({
         {company || note || (spark && score === undefined) ? (
           <span data-company className="col-span-full row-start-2 flex min-h-[24px] min-w-0 items-center gap-[12px] sm:col-span-1 sm:col-start-2">
             <span className="min-w-0 flex-1 text-xs text-ink-3">
-              {company ? <span className="block break-words">{company}</span> : null}
+              {company ? <SecondLine slot={slot} look="break-words">{company}</SecondLine> : null}
               {note}
             </span>
             {score === undefined ? spark : null}

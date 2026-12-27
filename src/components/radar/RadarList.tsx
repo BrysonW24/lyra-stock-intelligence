@@ -1,5 +1,6 @@
 'use client';
 
+import { AskedAbout } from '@/components/emerging-winner/AskedAbout';
 import { MoversStrip } from '@/components/radar/MoversStrip';
 import { Beside, OPENED_COLUMN, useBeside } from '@/components/radar/Beside';
 import { LineRoom, LinedList } from '@/components/radar/LinedList';
@@ -38,6 +39,8 @@ import type { SignalRow } from '@/types/scanner';
 import { byChangeDesc, byScoreDesc, isKnown, NO_SCORE_YET } from '@/lib/score-words';
 import { parseScoreBand, scoreBandEdge, scoreBandOf, type BandEdges, type ScoreBand } from '@/lib/score-bands';
 import { ScoreLabel } from '@/components/track-record/ScoreLabel';
+import { themeMark } from '@/components/themes/theme-icons';
+import type { EWTheme } from '@/lib/emerging-winner/types';
 
 /**
  * Today's scan (/radar), drawn to its render (mockups/explore-radar.html): every scanned name by score,
@@ -231,6 +234,7 @@ export function RadarList({
   topEight,
   lines,
   groups,
+  themes = {},
   portfolioSymbols,
   watchlistSymbols,
   solo,
@@ -251,6 +255,8 @@ export function RadarList({
   lines?: Promise<ScanLines>;
   /** Each scanned name's group from the scan list, by its group name. A name without one shows its company alone. */
   groups: Record<string, string>;
+  /** The Lyra theme of each name that is in one. */
+  themes?: Record<string, EWTheme>;
   portfolioSymbols: string[];
   watchlistSymbols: string[];
   /** No account: Your list and Portfolio are this device's lists. */
@@ -518,6 +524,7 @@ export function RadarList({
           solo={solo}
           mode={mode}
           example={examples || openedSignal.sample === true}
+          about={examples || openedSignal.sample === true ? undefined : <AskedAbout key={openedSignal.symbol} symbol={openedSignal.symbol} theme={themes[openedSignal.symbol]} />}
           zone={zone}
           onRetry={() => readRecord(true)}
           onBack={backToList}
@@ -658,6 +665,7 @@ export function RadarList({
                   {visible.map((signal, row) => {
                     // Price over the day's move, a 30-day line, then why. The score is on the opened name.
                     const move = rowMove(signal, mode);
+                    const theme = themes[signal.symbol];
                     return (
                       <TickerRow
                         key={signal.symbol}
@@ -668,7 +676,8 @@ export function RadarList({
                         subTone={move?.tone ?? 'flat'}
                         onOpen={() => openName(signal.symbol, row)}
                         picked={signal.symbol === openedSignal?.symbol}
-                        reasons={scanReasons(signal, mode, solo)}
+                        // The theme takes the first of the row's three places, as on Rising names.
+                        reasons={[...(theme ? [themeMark(theme)] : []), ...scanReasons(signal, mode, solo)]}
                         spark={examples ? undefined : <LineRoom values={drawn.get(signal.symbol)} range={range} />}
                         note={
                           <>

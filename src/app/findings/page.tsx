@@ -5,6 +5,7 @@ import { AppShell } from '@/components/AppShell';
 import { DataUnavailable } from '@/components/DataUnavailable';
 import { FindingsFeed } from '@/components/findings/FindingsFeed';
 import { getDashboardData } from '@/lib/data';
+import { themesOf } from '@/lib/emerging-winner/themes';
 import { getLiveFindings } from '@/lib/findings/server';
 import { readScanLines } from '@/lib/watch-lines';
 
@@ -22,7 +23,7 @@ export default async function FindingsPage() {
   return (
     <AppShell data={data}>
       <div className="space-y-3 pb-28 xl:pb-6">
-        <PageHeader title="What Lyra found" sub="Setups written up, with their evidence" />
+        <PageHeader title="What Lyra found" sub="Setups written up, with their evidence" backHref="/" />
         {live.unavailable ? (
           <DataUnavailable what="your findings" />
         ) : (
@@ -32,6 +33,7 @@ export default async function FindingsPage() {
               findings={live.findings}
               statusesUnavailable={live.statusesUnavailable}
               signals={signals}
+              themes={themesOf([...named])}
               mode={data.mode}
               lines={signals.length ? readScanLines({ ...data, signals }) : undefined}
             />

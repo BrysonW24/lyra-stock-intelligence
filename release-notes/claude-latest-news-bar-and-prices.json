@@ -1,0 +1,10 @@
+{
+  "title": "Latest news: what is new today, and each company's price on its row",
+  "highlights": [
+    "The page opens on how many items are new today, split into signals, news and events, and how many are on your names.",
+    "Each row has the company's price and its move that day, over what happened.",
+    "An opened signal change shows the score at each close over a month or three, then the price and the day's headlines.",
+    "On a laptop an opened signal change sits beside the list."
+  ],
+  "bump": "minor"
+}

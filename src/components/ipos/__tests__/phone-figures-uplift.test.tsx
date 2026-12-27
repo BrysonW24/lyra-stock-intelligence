@@ -3,6 +3,9 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+// No daily close can be read here, so a listing is a row. With closes: new-listings-v3-pictures.test.tsx.
+vi.mock('@/components/ipos/useListingRuns', () => ({ useListingRuns: () => ({ status: 'failed', runs: {} }) }));
+
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }), usePathname: () => '/ipos' }));
 
 import { IpoExplorer } from '@/components/ipos/IpoExplorer';
@@ -90,10 +93,10 @@ describe('phone tabs and sort', () => {
     const { container } = view([a, b]);
     const order = () => [...container.querySelectorAll('.md\\:hidden a')].map((n) => (n.textContent?.includes('Aaa') ? 'A' : 'B')).join('');
     fireEvent.click(screen.getByRole('button', { name: 'Sort' }));
-    fireEvent.click(screen.getByLabelText('Valuation'));
+    fireEvent.click(screen.getByLabelText('Value at listing'));
     expect(order()).toBe('BA');
     fireEvent.click(screen.getByRole('button', { name: 'Sort' }));
-    fireEvent.click(screen.getByLabelText('Raised'));
+    fireEvent.click(screen.getByLabelText('Amount raised'));
     expect(order()).toBe('AB');
   });
 });

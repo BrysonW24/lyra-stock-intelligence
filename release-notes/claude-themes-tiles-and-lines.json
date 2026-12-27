@@ -1,0 +1,10 @@
+{
+  "title": "Themes: how each one moved today, with its last 30 days as a line",
+  "highlights": [
+    "The page opens on how many themes rose on the last trading day.",
+    "Each theme is a tile with its move and a 30-day line, the plain average of its US-listed companies.",
+    "An opened theme starts with its own chart over a month, three months or a year, and each company shows its price and 30 days.",
+    "On a laptop a theme opens beside the list."
+  ],
+  "bump": "minor"
+}
