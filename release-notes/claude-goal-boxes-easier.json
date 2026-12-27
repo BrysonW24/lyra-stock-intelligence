@@ -1,9 +1,0 @@
-{
-  "title": "Setting a goal is easier to fill in",
-  "highlights": [
-    "Amounts show their commas while you type, so 1000000 reads as 1,000,000.",
-    "The date comes from a calendar: pick the month and the day.",
-    "The monthly amount says it is optional, and you can leave it empty."
-  ],
-  "bump": "patch"
-}

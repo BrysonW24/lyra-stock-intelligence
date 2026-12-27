@@ -1,7 +1,0 @@
-{
-  "title": "A small chart tile for the screen kit",
-  "highlights": [
-    "The screen kit has a small chart tile for things with no logo, such as a material or an economy figure. Commodities, Charts and Australian Economy use it next."
-  ],
-  "bump": "patch"
-}

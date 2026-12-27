@@ -1,8 +1,0 @@
-{
-  "title": "Compare names shows each company whole on a small phone",
-  "highlights": [
-    "On a small phone, each name you compare has room for its company, its price and the day of its move.",
-    "On a material's page, the companies that use it show their move in green or red and their price in ink."
-  ],
-  "bump": "patch"
-}

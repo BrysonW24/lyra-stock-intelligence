@@ -322,6 +322,53 @@ Generated from [release entries](src/lib/version.ts). See the [changelog](CHANGE
 ```text
 BUILD    DATE        FEATURE THEME
 -------  ----------  ----------------------------------------------------------------------
+0.1159.1  2026-12-27  Compare names shows each company whole on a small phone
+0.1159.0  2026-12-27  How loud the news on a company is: built, not switched on yet
+0.1158.0  2026-12-27  Ask's answers open with one line and end with their sources
+0.1157.1  2026-12-27  The briefing sign-up shows what you get
+0.1157.0  2026-12-27  A calmer top bar, and a bell for your alerts
+0.1156.0  2026-12-27  How you trade leads with the gap as a picture
+0.1155.0  2026-12-27  Plan a trade leads each name with its price and its last 30 days
+0.1154.2  2026-12-27  Small corrections to the desk and practice screens
+0.1154.1  2026-12-27  The quick tour points at what is on Home
+0.1154.0  2026-12-27  Lyra can keep how many stories each company gets a day
+0.1153.2  2026-12-27  Ask can teach you with what you hold
+0.1153.1  2026-12-27  Your phone can fill in your name, email and PIN
+0.1153.0  2026-12-27  What if you sold some? See it before you decide
+0.1152.2  2026-12-27  Your read: choose what a read is built around
+0.1152.1  2026-12-27  Ask keeps every line of a list
+0.1152.0  2026-12-27  A pretend sale at an old price says the day
+0.1151.0  2026-12-27  Your practice account has a line
+0.1150.1  2026-12-27  Saved shows a 30-day line by every name, and a chart with the price you saved it at
+0.1150.0  2026-12-27  Commodities shows each price as a small chart
+0.1149.5  2026-12-27  Setting a goal is easier to fill in
+0.1149.4  2026-12-27  The Telegram card shows an example alert and where connecting stands
+0.1149.3  2026-12-27  Sign in moves while you wait, and shows a sample on a laptop
+0.1149.2  2026-12-27  Pick a strategy by its shape
+0.1149.1  2026-12-27  Pages send no code older iPhones can't read
+0.1149.0  2026-12-27  Compare names shows which did better, as lines on one chart
+0.1148.0  2026-12-27  The Trade log marks your trades on your own line
+0.1147.8  2026-12-27  Small mends from an outside review
+0.1147.7  2026-12-27  Ask leaves forum posts out of the news and checks for stock picks
+0.1147.6  2026-12-27  Adding a watched stock again keeps the level you saved
+0.1147.5  2026-12-27  Your money, drawn beside what you hold
+0.1147.4  2026-12-27  Not found, error, offline and loading screens, redrawn
+0.1147.3  2026-12-27  Rules and checks for Lyra's AI, with the answer first
+0.1147.2  2026-12-27  Message times shows your day as one strip
+0.1147.1  2026-12-27  Watchlist shows a 30-day line by every name, and a chart with your level on it
+0.1147.0  2026-12-27  Each calculator draws its answer
+0.1146.0  2026-12-27  Test a rule draws its rules as bands
+0.1145.0  2026-12-27  What-if tests draw the trade as a picture
+0.1144.0  2026-12-27  Changes Lyra made opens with the month
+0.1143.0  2026-12-27  Ask's answers lead each name with its price
+0.1142.0  2026-12-27  Ask's confirm card leads with the price
+0.1141.1  2026-12-27  A small chart tile for the screen kit
+0.1141.0  2026-12-27  Today's scan: the scan as a bar, a 30-day line on every row
+0.1140.1  2026-12-27  Today in the market leads with the pulse and shows the day as pictures
+0.1140.0  2026-12-27  Explore: every page is a tile
+0.1139.0  2026-12-27  The day a company next reports, on its page
+0.1138.8  2026-12-27  Headlines that say what their figures say
+0.1138.7  2026-12-27  The stock list holds what Lyra scans and your own names
 0.1138.6  2026-12-27  Sign in shows it is working until your page opens
 0.1138.5  2026-12-27  The bottom bar stays while a page loads
 0.1138.4  2026-12-27  Routine clean-up
@@ -2164,7 +2211,7 @@ BUILD    DATE        FEATURE THEME
 0.2.0    2026-06-12  Thematic intelligence + research platform
 0.1.0    2026-06-08  Initial release
 
-(1841 builds - full per-build highlights in CHANGELOG.md and in-app /whats-new)
+(1888 builds - full per-build highlights in CHANGELOG.md and in-app /whats-new)
 ```
 <!-- BUILD-HISTORY:END -->
 
