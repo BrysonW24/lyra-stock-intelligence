@@ -2,10 +2,30 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { loadAlertPrefs, saveAlertPrefsOnDevice } from '@/lib/alert-prefs';
-import { AccountMenu } from '../AccountMenu';
+import { AlertsBell } from '../AlertsBell';
 
 vi.mock('next/navigation', () => ({ usePathname: () => '/', useRouter: () => ({ push() {}, refresh() {} }) }));
-vi.mock('@/lib/supabase/client', () => ({ isSupabaseConfigured: () => true, createSupabaseBrowserClient: () => null }));
+const client = { auth: { getSession: async () => ({ data: { session: { user: { id: 'u1' } } } }) } };
+vi.mock('@/lib/supabase/client', () => ({ isSupabaseConfigured: () => true, createSupabaseBrowserClient: () => client }));
+
+let patches: Array<Record<string, unknown>> = [];
+/** What the account answers, and a note of everything saved to it. */
+function account(reply: Record<string, unknown>) {
+  patches = [];
+  vi.stubGlobal('fetch', async (_url: string, init?: RequestInit) => {
+    if (init?.method === 'PATCH') {
+      patches.push((JSON.parse(init.body as string) as { preferences: Record<string, unknown> }).preferences);
+      return new Response('{"ok":true}');
+    }
+    return new Response(JSON.stringify({ ok: true, snoozedUntil: null, ...reply }));
+  });
+}
+const says = () => screen.getByRole('status').textContent;
+const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+async function open(name: RegExp) {
+  render(<AlertsBell />);
+  fireEvent.click(await screen.findByRole('button', { name }));
+}
 
 beforeEach(() => {
   const stored = new Map<string, string>();
@@ -20,40 +40,80 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('choosing in the account menu\'s Alerts control during a snooze', () => {
-  it('keeps a snooze set on another device and says when it ends', async () => {
+describe('choosing under the bell during a timed mute', () => {
+  it('Quiet hours keeps a mute set on another device, and saves quiet hours alone', async () => {
     const until = new Date(Date.now() + 3_600_000).toISOString();
-    const patches: Array<Record<string, unknown>> = [];
-    vi.stubGlobal('fetch', async (_url: string, init?: RequestInit) => {
-      if (init?.method === 'PATCH') {
-        patches.push((JSON.parse(init.body as string) as { preferences: Record<string, unknown> }).preferences);
-        return new Response('{"ok":true}');
-      }
-      return new Response(JSON.stringify({ ok: true, snoozedUntil: until }));
-    });
+    account({ snoozedUntil: until });
+    await open(/^Alerts: Muted until/);
 
-    render(<AccountMenu />);
-    fireEvent.click(screen.getByRole('button', { name: 'Account menu' }));
-    await screen.findByText(/Snoozed until/);
-    // This device starts at Quiet hours (the default), so On is a change: quiet hours off, unmuted.
-    fireEvent.click(screen.getByRole('button', { name: 'On' }));
+    // This device starts with quiet hours on (the default), so this turns them off.
+    fireEvent.click(screen.getByRole('switch', { name: 'Quiet hours' }));
 
     await waitFor(() => expect(patches).toHaveLength(1));
-    expect(patches[0]).toMatchObject({ alertMode: 'live', muteAll: false, quietHoursEnabled: false });
-    expect(patches[0]).not.toHaveProperty('mutedUntil');
+    expect(patches[0]).toMatchObject({ quietHoursEnabled: false, quietStart: '22:00', quietEnd: '07:00' });
+    // Neither the mute nor whether stock alerts are on: the switch says quiet hours and nothing else.
+    for (const other of ['mutedUntil', 'muteAll', 'alertMode']) expect(patches[0]).not.toHaveProperty(other);
     expect(loadAlertPrefs()).toMatchObject({ mode: 'live', quietHoursEnabled: false, mutedUntil: Date.parse(until) });
-    expect(screen.getByRole('button', { name: 'On' }).getAttribute('aria-pressed')).toBe('true');
-    expect(screen.getByText(/Snoozed until/)).toBeTruthy();
+    expect(says()).toMatch(/^Muted until/);
   });
 
-  it('drops a snooze this device still holds once the account says there is none', async () => {
-    vi.stubGlobal('fetch', async () => new Response('{"ok":true,"snoozedUntil":null}'));
+  it('Muted, then Turn back on, keeps it too, and Unmute ends it', async () => {
+    const until = new Date(Date.now() + 3_600_000).toISOString();
+    account({ snoozedUntil: until });
+    await open(/^Alerts: Muted until/);
+
+    fireEvent.click(screen.getByText('Mute'));
+    press('Until I turn it back on');
+    expect(says()).toBe('MutedYour alerts and briefs are stopped.');
+    press('Turn back on');
+    expect(says()).toMatch(/^Muted until/);
+    press('Unmute');
+    expect(says()).toMatch(/^Alerts on/);
+
+    await waitFor(() => expect(patches).toHaveLength(3));
+    expect(patches[0]).toMatchObject({ alertMode: 'muted', muteAll: true });
+    expect(patches[1]).toMatchObject({ alertMode: 'live', muteAll: false });
+    for (const choice of patches.slice(0, 2)) expect(choice).not.toHaveProperty('mutedUntil');
+    expect(patches[2]).toMatchObject({ mutedUntil: null });
+    // Quiet hours have their own switch, so none of the three names them.
+    for (const choice of patches) expect(choice).not.toHaveProperty('quietHoursEnabled');
+  });
+
+  it('drops a mute this device still holds once the account says there is none', async () => {
+    account({});
     saveAlertPrefsOnDevice({ mutedUntil: Date.now() + 3_600_000 });
+    await open(/^Alerts on$/);
+    expect(loadAlertPrefs().mutedUntil).toBeNull();
+    expect(says()).not.toMatch(/Muted until/);
+  });
+});
 
-    render(<AccountMenu />);
-    fireEvent.click(screen.getByRole('button', { name: 'Account menu' }));
+describe('the mutes', () => {
+  it.each([['15 minutes', 15], ['1 hour', 60], ['4 hours', 240]])('%s saves its end and folds away', async (name, minutes) => {
+    account({});
+    await open(/^Alerts on$/);
+    expect(screen.queryByRole('button', { name })).toBeNull();
+    fireEvent.click(screen.getByText('Mute'));
+    const before = Date.now();
+    press(name);
+    await waitFor(() => expect(patches).toHaveLength(1));
+    const ends = Date.parse(patches[0].mutedUntil as string);
+    expect(Math.abs(ends - before - minutes * 60_000)).toBeLessThan(5_000);
+    expect(patches[0]).not.toHaveProperty('alertMode');
+    expect(screen.queryByRole('button', { name })).toBeNull();
+    // The choice that had the focus is gone, so the focus is back on its row.
+    expect(document.activeElement?.textContent).toMatch(/^Mute/);
+    expect(says()).toMatch(/^Muted until/);
+  });
 
-    await waitFor(() => expect(loadAlertPrefs().mutedUntil).toBeNull());
-    expect(screen.queryByText(/Snoozed until/)).toBeNull();
+  it('Turn on, for an account that never chose, keeps its quiet hours as they were', async () => {
+    account({ preferences: { perStockPings: false, alertMode: 'live', timezone: 'Australia/Sydney', quietHoursEnabled: true, quietStart: '23:00', quietEnd: '06:00' } });
+    await open(/^Alerts: Not set$/);
+    expect(says()).toBe('Not setAlerts about a single stock are off.Levels you set yourself still arrive.');
+    patches = [];
+    press('Turn on');
+    await waitFor(() => expect(patches.some((saved) => saved.alertMode === 'live')).toBe(true));
+    expect(patches.every((saved) => !('quietHoursEnabled' in saved))).toBe(true);
+    expect(says()).toBe('Alerts onQuiet from 23:00 to 06:00.');
   });
 });

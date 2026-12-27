@@ -15,7 +15,7 @@ vi.mock('next/navigation', () => ({ usePathname: () => pathname, useRouter: () =
 vi.mock('@/lib/supabase/client', () => ({ isSupabaseConfigured: () => false, createSupabaseBrowserClient: () => null }));
 vi.mock('@/components/DualLauncher', () => ({ DualLauncher: () => null }));
 vi.mock('@/components/RatingPrompt', () => ({ RatingPrompt: () => null }));
-vi.mock('@/components/AlertStatusBadge', () => ({ AlertStatusBadge: () => null }));
+vi.mock('@/components/AlertsBell', () => ({ AlertsBell: () => null }));
 vi.mock('@/components/AccountMenu', () => ({ AccountMenu: () => null }));
 vi.mock('@/components/TickerQuickSearch', () => ({ TickerQuickSearch: () => null }));
 vi.mock('@/components/simple/ViewModeToggle', () => ({ ViewModeToggle: () => null }));

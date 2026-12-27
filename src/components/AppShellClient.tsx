@@ -2,8 +2,6 @@
 import { Sentences } from '@/components/Sentences';
 import { TAP } from '@/lib/tap';
 
-import { ACCOUNT_BARS_NOTE } from '@/lib/format';
-
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { AskTab } from '@/components/AskTab';
@@ -15,11 +13,8 @@ import { RatingPrompt } from '@/components/RatingPrompt';
 import { DemoConversionCta } from '@/components/DemoConversionCta';
 import { SetupReconfirm } from '@/components/onboarding/SetupReconfirm';
 import {
-  Bell,
   House,
-  Megaphone,
   Pin,
-  Wand2,
   LayoutGrid,
   X,
   TrendingUp,
@@ -27,18 +22,16 @@ import {
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { DashboardData } from '@/types/scanner';
 import { LegalLinks } from '@/components/LegalLinks';
-import { useRelativeTime } from '@/lib/use-relative-time';
-import { scanFreshness, STALE_AFTER_HOURS, type ScanAge } from '@/lib/scan-freshness';
+import type { ScanAge } from '@/lib/scan-freshness';
 import { ScanAgeStrip } from '@/components/ScanAgeStrip';
+import { ScanWords } from '@/components/ScanWords';
 import { APP_VERSION } from '@/lib/version';
-import { DataMark } from '@/components/phone/DataLabel';
 import { BrandLogo } from '@/components/BrandLogo';
 import { DataUnavailable, needsLiveData } from '@/components/DataUnavailable';
-import { AlertStatusBadge } from '@/components/AlertStatusBadge';
+import { AlertsBell } from '@/components/AlertsBell';
 import { OfflineBanner } from '@/components/OfflineBanner';
 import { AccountMenu } from '@/components/AccountMenu';
 import { useModalDialog } from '@/components/useModalDialog';
-import { CHANGE_SETUP_HREF } from '@/lib/onboarding-beat';
 import { TickerQuickSearch } from '@/components/TickerQuickSearch';
 import { captureInteraction } from '@/lib/twin/capture';
 import { SIGN_IN, keepSignInReturn } from '@/lib/auth/sign-in-return';
@@ -46,8 +39,7 @@ import { NavCustomizer } from '@/components/NavCustomizer';
 import { getPrimaryHrefs, setPrimaryHrefs, clearPrimaryHrefs, sanitizePrimaries } from '@/lib/nav-prefs';
 import { ExploreMenu } from '@/components/ExploreMenu';
 import { GOAL_PAGE, menuPages, NAV_BUCKETS, NAV_ITEMS, type NavItem } from '@/lib/nav-pages';
-import { ViewModeToggle } from '@/components/simple/ViewModeToggle';
-import { DEFAULT_VIEW_MODE, SHORT_NAV_HREFS, VIEW_HINT_SLOT_ID, SHORT_NAV_NAMES, SIMPLE_NAV_HREFS, SIMPLE_NAV_NAMES, type ViewMode } from '@/lib/view-mode';
+import { DEFAULT_VIEW_MODE, SHORT_NAV_HREFS, SHORT_NAV_NAMES, SIMPLE_NAV_HREFS, SIMPLE_NAV_NAMES, type ViewMode } from '@/lib/view-mode';
 import type { LookingAround } from '@/lib/looking-around';
 import { isSupabaseConfigured } from '@/lib/supabase/client';
 import { openLauncher } from '@/lib/launcher-events';
@@ -129,7 +121,6 @@ export interface AppShellProps {
  * resolves the view mode; import this directly only where there is no request to read (tests).
  */
 export function AppShellClient({ data, children, viewMode = DEFAULT_VIEW_MODE, shortNav = false, signedOut = false, showBriefingInExplore = true, showYourFeedback = false, pageFigures = false, lookingAround = null, scanAgeAtStart = null }: AppShellProps) {
-  const ago = useRelativeTime();
   const pathname = usePathname();
   const router = useRouter();
   // Any Sign in link in the app, wherever it is drawn: the page it was pressed on is kept, to come back to.
@@ -323,7 +314,7 @@ export function AppShellClient({ data, children, viewMode = DEFAULT_VIEW_MODE, s
       </a>
       {!daily && (
         <aside className="glass-chrome fixed bottom-0 left-0 top-0 z-30 hidden w-[72px] flex-col border-r border-line xl:flex">
-          <Link href="/" aria-label="Lyra home" tabIndex={-1} className="grid h-14 shrink-0 place-items-center border-b border-line">
+          <Link href="/" aria-label="Lyra home" className="grid h-[60px] shrink-0 place-items-center border-b border-line">
             <BrandLogo size={30} />
           </Link>
           {/* Slim rail: the daily-drivers, then one Explore door to everything else. The 30 research
@@ -385,15 +376,12 @@ export function AppShellClient({ data, children, viewMode = DEFAULT_VIEW_MODE, s
           className="glass-chrome sticky top-0 z-20 border-b border-line [html[data-asking]_&]:hidden"
           style={{ paddingTop: 'env(safe-area-inset-top)' }}
         >
-          {/* Up to 1024px the header is tight: a tablet (768) left the search 1px wide (row 641), so the
-                compact logo, a smaller gap and the time alone in the scan chip make room for it. The
-                smaller gap starts at 640: signed in with touch, 640-767 had no room to spare. */}
-          <div className={`flex h-[64px] items-center gap-[12px] px-[16px] sm:h-14 sm:gap-3 sm:px-3 md:px-5 sm:max-lg:gap-2 ${daily ? 'lg:h-[64px] lg:gap-[12px] lg:px-[16px]' : ''}`}>
-            <Link href="/" aria-label="Lyra home" className={`hidden min-w-[150px] items-center ${daily ? '' : 'lg:flex'} ${TAP}`}>
-              <BrandLogo size={26} showWordmark />
-            </Link>
-            <Link href="/" aria-label="Lyra home" className={`flex min-h-11 min-w-11 shrink-0 items-center justify-center max-sm:-mx-[6px] ${daily ? 'lg:-mx-[6px]' : 'lg:hidden'}`}>
-              <BrandLogo size={32} className="sm:max-lg:[&_svg]:size-[24px]" />
+          {/* Four things and one line of text (mockups/top-bar-v3.html): logo, search, how fresh the data is, the bell and
+              the account's picture. What is set once, or read once, is behind the picture. */}
+          <div className="flex h-[64px] items-center gap-[12px] px-[16px] sm:h-[60px] sm:px-[20px]">
+            {/* From 1280 Full view and the short menu have the logo at the top of the side rail, so the bar does not repeat it. */}
+            <Link href="/" aria-label="Lyra home" className={`-mx-[6px] flex min-h-11 min-w-11 shrink-0 items-center justify-center ${daily ? '' : 'xl:hidden'}`}>
+              <BrandLogo size={32} />
             </Link>
             <TickerQuickSearch daily={daily} />
             {daily && (
@@ -410,143 +398,17 @@ export function AppShellClient({ data, children, viewMode = DEFAULT_VIEW_MODE, s
               </nav>
             )}
 
-            {/* Market status: honest about demo vs live vs stale. Green pulse when the scan is
-                live and fresh; amber static DEMO chip on sample data; amber/red "Stale" chip
-                when the last scan failed/skipped or is older than ~2x the scan cadence, so a
-                dead cron never keeps a confident green badge. */}
-            {signedOut ? null : data.generatedFrom === 'demo' && soloMode ? null : data.generatedFrom === 'demo' ? (
-              <span
-                title="Demo data - illustrative sample signals, not a live market scan"
-                className="hidden items-center gap-1.5 rounded-cell border border-accent-border/60 bg-accent-tint px-2 py-1.5 text-xs font-medium text-accent sm:flex"
-              >
-                <span className="inline-flex h-2 w-2 rounded-full bg-accent" />
-                DEMO <DataMark kind="sample" />
-              </span>
-            ) : data.unavailable ? (
-              <span
-                title="Live data could not be loaded"
-                className="hidden items-center gap-1.5 rounded-cell border border-negative/40 bg-negative/10 px-2 py-1.5 text-xs font-medium text-negative sm:flex"
-              >
-                <span className="inline-flex h-2 w-2 rounded-full bg-negative" />
-                Unavailable
-              </span>
-            ) : (() => {
-              const runFailed = data.latestRun.status === 'failed' || data.latestRun.status === 'skipped';
-              const { stale, hoursAgo } = scanFreshness(data.latestRun.finishedAt);
-              if (runFailed || stale) {
-                const failed = runFailed;
-                return (
-                  <span
-                    title={
-                      failed
-                        ? `Last scan ${data.latestRun.status} - data may be incomplete (${ago(data.latestRun.finishedAt)})`
-                        : `Stale - last scan ${ago(data.latestRun.finishedAt)}, older than the ${STALE_AFTER_HOURS}h freshness window`
-                    }
-                    className={`hidden items-center gap-1.5 rounded-cell border px-2 py-1.5 text-xs font-medium sm:flex ${
-                      failed
-                        ? 'border-negative/40 bg-negative/10 text-negative'
-                        : 'border-accent-border/60 bg-accent-tint text-accent'
-                    }`}
-                  >
-                    <span className={`inline-flex h-2 w-2 rounded-full ${failed ? 'bg-negative' : 'bg-accent'}`} />
-                    {!failed && data.latestRun.finishedAt ? <DataMark kind="stale" /> : null}
-                    {!data.latestRun.finishedAt
-                      ? 'No scan yet'
-                      : failed
-                      ? `Scan ${data.latestRun.status.toUpperCase()}`
-                      : `${hoursAgo >= 24 ? `${Math.round(hoursAgo / 24)}d` : `${Math.round(hoursAgo)}h`} ago`}
-                  </span>
-                );
-              }
-              return (
-                <span
-                  title={`Alert scan finished ${ago(data.latestRun.finishedAt)}. Prices show their own source read times. ${ACCOUNT_BARS_NOTE} Scans about every 30 minutes.`}
-                  className="hidden items-center gap-1.5 rounded-cell border border-positive/40 bg-positive-tint px-2 py-1.5 text-xs font-medium text-positive sm:flex"
-                >
-                  <span className="inline-flex h-2 w-2 rounded-full bg-positive" />
-                  <span className="sm:max-lg:hidden">Scanned</span>
-                  {/* Held width: the time arrives after load and must not push the header along. */}
-                  <span className="inline-block min-w-[5.25rem] whitespace-nowrap">{ago(data.latestRun.finishedAt)}</span>
-                </span>
-              );
-            })()}
-
-            {/* The one switch between the calm front door and the full desk. Hidden on the
-                narrowest screens where the header has no room - Settings carries it there. */}
-            <span className={`hidden sm:inline-flex ${daily ? 'lg:hidden' : ''}`}>
-              <ViewModeToggle mode={viewMode} />
-            </span>
-
-            {/* Row 520, A8: a phone bar is logo, search and account. Below 640px the alert pill and the
-                Live Wire bell step out of the bar; the account menu carries both (its button opens on
-                the alert mode, and it lists Live Wire). */}
-            {!signedOut && (
-              <span className={`hidden sm:contents ${daily ? 'lg:hidden' : ''}`}>
-            <AlertStatusBadge />
-
-            {/* Live Wire shortcut - the feed is one tap from anywhere. The icon has no
-                status dot: a green dot looked like another unread notice on a phone. From 640 to
-                767 it stays in the account menu instead: signed in, with the scan pill at its
-                longest and touch-sized buttons, the bar ran 31px past the screen there. */}
-            <Link
-              href="/wire"
-              title="Latest news - the live signal feed"
-              aria-label="Latest news"
-              className={`relative hidden h-11 w-11 shrink-0 place-items-center rounded-cell border border-line-strong bg-panel text-ink-2 transition hover:border-positive/40 md:grid hover:text-positive sm:h-9 sm:w-9 ${TAP}`}
-            >
-              <Bell size={16} />
-            </Link>
-              </span>
+            {/* On demo data Solo says nothing here: the strip under the bar does. */}
+            {soloMode && data.generatedFrom === 'demo' ? null : (
+              <ScanWords run={data.latestRun} start={scanAgeAtStart} demo={data.generatedFrom === 'demo'} unavailable={Boolean(data.unavailable)} />
             )}
-
-            {/* Megaphone -> in-product changelog (Wiz pattern). Amber dot = an UNSEEN release.
-                Not on a phone: the bar has no room for it there (it cut the search box to
-                "Search a"), and the account menu already carries "What's new" - with this dot on
-                its button there, so an unseen release is still signalled. Shown from 1024, but not in
-                the daily view, whose bar has no room for it at any width: at 768
-                to 1023 with touch it and Change my setup pushed the bar past the screen, and the
-                account menu carries both. */}
-            <Link
-              href="/whats-new"
-              title="What's new"
-              aria-label="What's new"
-              className={`relative hidden h-9 w-9 shrink-0 place-items-center rounded-cell border border-line-strong bg-panel text-ink-2 transition hover:text-ink ${daily ? '' : 'lg:grid'} ${TAP}`}
-            >
-              <Megaphone size={16} />
-              {hasUnseenRelease && (
-                <span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-accent ring-2 ring-panel" />
-              )}
-            </Link>
-
-            {signedOut ? (
-              <Link
-                href="/auth/login"
-                className={`inline-flex min-h-[44px] items-center rounded-cell border border-line-strong bg-panel px-3 text-sm font-medium text-ink transition hover:text-accent sm:min-h-9 ${TAP}`}
-              >
-                Sign in
-              </Link>
-            ) : (
-              <>
-            {/* Plain /onboarding sends a visitor who has finished setup straight back home, so
-                this button did nothing. The replay address opens it on their own answers. */}
-            <Link
-              href={CHANGE_SETUP_HREF}
-              title="Change my setup"
-              aria-label="Change my setup"
-              className={`hidden h-9 w-9 shrink-0 place-items-center rounded-cell border border-line-strong bg-panel text-ink-2 transition hover:text-ink ${daily ? '' : 'lg:grid'} ${TAP}`}
-            >
-              <Wand2 size={16} />
-            </Link>
-
-            <AccountMenu unseenRelease={hasUnseenRelease} daily={daily} />
-              </>
-            )}
+            <div className="ml-auto flex shrink-0 items-center gap-[4px]">
+              {/* A phone's bar is logo, search and account: there the menu carries Alerts and Latest news. */}
+              <span className="hidden sm:contents"><AlertsBell /></span>
+              <AccountMenu unseenRelease={hasUnseenRelease} viewMode={viewMode} />
+            </div>
           </div>
         </header>
-
-        {/* The Simple / Full note opens here, in the page's flow, so it never covers the page.
-            Hidden below 640 with the switch itself. */}
-        <div id={VIEW_HINT_SLOT_ID} className={`hidden px-3 sm:block md:px-5 ${daily ? 'lg:hidden' : ''}`} />
 
         {data.generatedFrom === 'demo' && (
           <div className="flex items-center justify-center gap-1.5 border-b border-accent-border/50 bg-accent-tint/60 px-3 py-1.5 text-center text-xs text-accent md:px-5">

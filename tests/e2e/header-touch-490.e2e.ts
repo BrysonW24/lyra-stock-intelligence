@@ -30,7 +30,7 @@ test('phone and tablet top bar keep their search and 44px touch controls', async
   }
 });
 
-test('Full desktop keeps compact controls and the full search hint', async ({ browser, baseURL }) => {
+test('Full desktop has the full search hint, room to type, and 44px controls with a mouse too', async ({ browser, baseURL }) => {
   const context = await browser.newContext({ baseURL, viewport: { width: 1280, height: 800 }, hasTouch: false });
   try {
     await context.addCookies([
@@ -41,8 +41,25 @@ test('Full desktop keeps compact controls and the full search hint', async ({ br
     await page.goto('/');
     await expect(page.getByRole('textbox', { name: 'Search a ticker' })).toHaveAttribute('placeholder', 'Search a ticker - e.g. NVDA');
     expect(await page.evaluate(() => matchMedia('(pointer: fine)').matches)).toBe(true);
-    const wire = await page.getByRole('link', { name: 'Latest news' }).boundingBox();
-    expect(wire?.height).toBeLessThan(44);
+    // One logo at this width, at the top of the side rail, so the bar starts at its search.
+    const header = page.locator('header').first();
+    await expect(header.getByRole('link', { name: 'Lyra home' })).toBeHidden();
+    await expect(page.locator('aside').getByRole('link', { name: 'Lyra home' })).toBeVisible();
+    for (const name of ['Alerts', 'Account menu']) {
+      const box = await header.getByRole('button', { name, exact: true }).boundingBox();
+      expect(box?.height, name).toBeGreaterThanOrEqual(44);
+      expect(box?.width, name).toBeGreaterThanOrEqual(44);
+    }
+    // The bell opens its panel under it, on the screen, with Latest news inside.
+    await header.getByRole('button', { name: 'Alerts', exact: true }).click();
+    const panel = page.getByRole('dialog', { name: 'Alerts' });
+    await expect(panel.getByRole('link', { name: 'Latest news' })).toHaveAttribute('href', '/wire');
+    const placed = (await panel.boundingBox())!;
+    expect(placed.x).toBeGreaterThanOrEqual(0);
+    expect(placed.x + placed.width).toBeLessThanOrEqual(1280);
+    await page.keyboard.press('Escape');
+    await expect(panel).toBeHidden();
+    await expect(header.getByRole('button', { name: 'Alerts', exact: true })).toBeFocused();
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
   } finally {
     await context.close();
@@ -65,9 +82,13 @@ test('Simple desktop keeps the six daily destinations, search and account contro
     return { top, width, height };
   }));
   expect(boxes.every(({ top, width, height }) => top === boxes[0].top && width >= 44 && height >= 44)).toBe(true);
-  await header.getByRole('button', { name: 'Account menu' }).click({ timeout: 8000 });
-  await expect(page.getByRole('menuitem', { name: 'Latest news' })).toHaveAttribute('href', '/wire');
-  await expect(page.getByRole('button', { name: 'Full', exact: true })).toBeVisible();
+  await header.getByRole('button', { name: 'Alerts', exact: true }).click({ timeout: 8000 });
+  await expect(page.getByRole('dialog', { name: 'Alerts' }).getByRole('link', { name: 'Latest news' })).toHaveAttribute('href', '/wire');
+  await header.getByRole('button', { name: 'Account menu' }).click();
+  const menu = page.getByRole('dialog', { name: 'Account menu' });
+  await expect(menu.getByRole('link', { name: 'Change my setup' })).toBeVisible();
+  await expect(menu.getByRole('link', { name: 'Latest news' })).toHaveCount(0);
+  await expect(page.getByRole('radio', { name: 'Full', exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
 });
 

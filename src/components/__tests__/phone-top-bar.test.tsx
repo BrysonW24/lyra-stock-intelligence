@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 /**
  * The top bar on a phone (audit V4-011, V4-012, V4-016; board row 465). Renders the real shell,
- * badge, search box and account menu and reads the rendered nodes.
+ * bell, search box and account menu and reads the rendered nodes.
  */
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AccountMenu } from '@/components/AccountMenu';
-import { AlertStatusBadge } from '@/components/AlertStatusBadge';
+import { AlertsBell } from '@/components/AlertsBell';
 import { AppShellClient } from '@/components/AppShellClient';
 import { DemoConversionCta } from '@/components/DemoConversionCta';
 import { GettingStartedBanner, WhenNoTopRow } from '@/components/GettingStartedBanner';
@@ -17,7 +17,7 @@ import type { DashboardData } from '@/types/scanner';
 let configured = true;
 let pathname = '/';
 vi.mock('next/navigation', () => ({ usePathname: () => pathname, useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
-/** The browser client; null for most tests. The alert pill waits on its session read before it names a mode. */
+/** The browser client; null for most tests. The bell waits on its session read before it names a mode. */
 let client: { auth: { getSession: () => Promise<{ data: { session: null } }> } } | null = null;
 vi.mock('@/lib/supabase/client', () => ({ isSupabaseConfigured: () => configured, createSupabaseBrowserClient: () => client }));
 vi.mock('@/components/DualLauncher', () => ({ DualLauncher: () => null }));
@@ -57,25 +57,23 @@ afterEach(() => {
 const byLabel = (label: string) => document.querySelector<HTMLElement>(`[aria-label="${label}"]`)!;
 
 describe('the top bar on a phone', () => {
-  it('gives the search box room: What\'s new leaves the bar, and the logo and avatar are 44px', () => {
+  it('gives the search box room: only the logo, the search and the account picture are in the bar, each 44px', () => {
     render(
       <AppShellClient data={data} viewMode="simple" shortNav={false}>
         <p>page</p>
       </AppShellClient>,
     );
-    // Never in the daily bar, whose sections are words from 1024: the account menu carries it. Full view has it from 1024
-    // (row 641: from 640 it squeezed the search out, and from 768 with touch it pushed the signed-in bar past the screen).
-    expect(byLabel("What's new").className).toMatch(/(^| )hidden( |$)/);
-    expect(byLabel("What's new").className).not.toMatch(/:grid/);
-    const logos = [...document.querySelectorAll<HTMLElement>('[aria-label="Lyra home"]')];
-    const [wordmark, logo] = logos;
-    // The wide logo with its word stays out of the daily bar at every width.
-    expect(wordmark.className).toMatch(/^hidden /);
-    expect(wordmark.className).not.toMatch(/:flex/);
-    expect(logo.className).toContain('min-w-11');
-    expect(logo.className).toContain('min-h-11');
+    const header = document.querySelector('header')!;
+    // What is set once, or read once, is behind the picture at every width.
+    for (const gone of ["What's new", 'Change my setup', 'Latest news']) expect(header.querySelector(`[aria-label="${gone}"]`), gone).toBeNull();
+    // One logo, not the mark beside the mark and its word.
+    const logos = [...header.querySelectorAll<HTMLElement>('[aria-label="Lyra home"]')];
+    expect(logos).toHaveLength(1);
+    expect(logos[0].className).toContain('min-w-11');
+    expect(logos[0].className).toContain('min-h-11');
     expect(byLabel('Account menu').className).toMatch(/(^| )h-11 w-11( |$)/);
-    expect(byLabel('Latest news').querySelector('.bg-positive')).toBeNull();
+    // The bell is there from 640px.
+    expect(byLabel('Alerts').closest('.hidden')!.className.split(' ')).toContain('sm:contents');
   });
 
   it('"Guided setup" is now "Change my setup" and opens the replay address, not a dead link', () => {
@@ -85,7 +83,8 @@ describe('the top bar on a phone', () => {
       </AppShellClient>,
     );
     expect(document.querySelector('[aria-label="Guided setup"]')).toBeNull();
-    expect(byLabel('Change my setup').getAttribute('href')).toBe('/onboarding?replay=1');
+    fireEvent.click(byLabel('Account menu'));
+    expect(screen.getByRole('link', { name: 'Change my setup' }).getAttribute('href')).toBe('/onboarding?replay=1');
   });
 
   it('the search hint fits the box at each width and keeps its example from 640px up', () => {
@@ -98,8 +97,8 @@ describe('the top bar on a phone', () => {
   });
 });
 
-describe('the unseen-release dot on a phone', () => {
-  it('moves to the account button, since the megaphone is hidden there', async () => {
+describe('the unseen-release dot', () => {
+  it('is on the account picture at every width, and on the row it is about', async () => {
     window.localStorage.setItem('lyra.seenVersion', '0.0.1');
     render(
       <AppShellClient data={data} viewMode="simple" shortNav={false}>
@@ -109,10 +108,9 @@ describe('the unseen-release dot on a phone', () => {
     const dot = await screen.findByTestId('unseen-release-dot');
     expect(byLabel('Account menu').contains(dot)).toBe(true);
     expect(screen.getByRole('button', { name: 'Account menu', description: /New release notes/ })).toBeTruthy();
-    // Phone only: from 640px the megaphone carries its own dot.
-    expect(dot.className).toContain('sm:hidden');
+    expect(dot.className).not.toMatch(/hidden/);
     fireEvent.click(byLabel('Account menu'));
-    expect(screen.getByRole('menuitem', { name: /What's new/ }).querySelector('[data-testid="unseen-release-row-dot"]')).toBeTruthy();
+    expect(screen.getByRole('link', { name: /What's new/ }).querySelector('[data-testid="unseen-release-row-dot"]')).toBeTruthy();
   });
 
   it('shows no dot once this version has been seen', () => {
@@ -121,72 +119,92 @@ describe('the unseen-release dot on a phone', () => {
   });
 });
 
-describe('the alert pill', () => {
-  // The pill names a mode only once the signed-in account has answered (PR #349). Signed out, still
-  // checking or after a failed read it stays a neutral "Alerts", whatever this device last saved.
+describe('the bell, and Alerts on a phone', () => {
+  // A mode is named only once the signed-in account has answered (PR #349). Signed out, still
+  // checking or after a failed read it stays a plain "Alerts", whatever this device last saved.
   type Session = { user: { id: string } } | null;
   const browser = (session: Session) => ({ auth: { getSession: async () => ({ data: { session } }) } }) as unknown as typeof client;
+  const reads = vi.fn();
   const accountAnswers = (alertMode: string, perStockPings: boolean, snoozedUntil: string | null = null) =>
-    vi.stubGlobal('fetch', async () => ({ json: async () => ({ snoozedUntil, preferences: { perStockPings, alertMode, timezone: 'Australia/Sydney' } }) }));
+    vi.stubGlobal('fetch', async () => {
+      reads();
+      return { json: async () => ({ snoozedUntil, preferences: { perStockPings, alertMode, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, quietHoursEnabled: false } }) };
+    });
+  const crossed = (bell: HTMLElement) => bell.querySelector('svg.lucide-bell-off') !== null;
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 30));
+  beforeEach(() => {
+    reads.mockClear();
+    viewport(1280);
+  });
 
-  it('says "Alerts off" in neutral grey, with no red, once the account says alerts are muted', async () => {
+  it('is crossed out, with no red, once the account says alerts are muted', async () => {
     client = browser({ user: { id: 'u1' } });
     accountAnswers('muted', false);
-    render(<AlertStatusBadge />);
-    const pill = await screen.findByRole('button', { name: 'Alerts off' });
-    expect(pill.className).toContain('text-ink-2');
-    expect(pill.className).not.toMatch(/#f0758a|#7a2630|#260f12/);
-    expect(pill.innerHTML).not.toContain('rgb(240, 117, 138)');
-    expect(pill.getAttribute('title')).toBe('Alerts off - tap to turn them on');
-    expect(pill.className).toContain('max-sm:min-h-11');
-    expect(pill.className).toContain('text-xs');
-    expect(screen.queryByText('Muted')).toBeNull();
+    render(<AlertsBell />);
+    const bell = await screen.findByRole('button', { name: 'Alerts: Muted' });
+    expect(crossed(bell)).toBe(true);
+    expect(bell.className).toContain('text-ink-2');
+    expect(bell.outerHTML).not.toMatch(/negative|#f0758a|#7a2630|#260f12/);
   });
 
-  it('keeps the time left on a snooze: "Alerts off" with the minutes after it', async () => {
+  it('says when a timed mute ends', async () => {
     client = browser({ user: { id: 'u1' } });
     accountAnswers('live', true, new Date(Date.now() + 12 * 60_000).toISOString());
-    render(<AlertStatusBadge />);
-    const pill = await screen.findByRole('button', { name: /^Alerts off \d+m$/ });
-    expect(pill.className).toContain('text-ink-2');
+    render(<AlertsBell />);
+    expect(crossed(await screen.findByRole('button', { name: /^Alerts: Muted until .*\d/ }))).toBe(true);
   });
 
-  it('never says "Alerts off" for a signed-out visitor whose device last saved muted', async () => {
+  it('never says Muted for a signed-out visitor whose device last saved muted', async () => {
     client = browser(null);
     saveAlertPrefsOnDevice({ mode: 'muted' });
-    render(<AlertStatusBadge />);
-    await new Promise((resolve) => setTimeout(resolve, 30));
-    expect(screen.getByRole('button', { name: 'Alerts' })).toBeTruthy();
-    expect(screen.queryByText(/Alerts off/)).toBeNull();
+    render(<AlertsBell />);
+    await settle();
+    expect(crossed(screen.getByRole('button', { name: 'Alerts' }))).toBe(false);
   });
 
-  it('never says "Alerts off" after a failed account read, and a tap says why instead of opening the menu', async () => {
+  it('never says Muted after a failed account read, and a press says why', async () => {
     client = browser({ user: { id: 'u1' } });
     saveAlertPrefsOnDevice({ mode: 'muted' });
     vi.stubGlobal('fetch', async () => Promise.reject(new Error('offline')));
-    const opened = vi.fn();
-    window.addEventListener('lyra:account-menu-open', opened);
-    render(<AlertStatusBadge />);
-    await new Promise((resolve) => setTimeout(resolve, 30));
-    const pill = screen.getByRole('button', { name: 'Alerts' });
-    expect(screen.queryByText(/Alerts off/)).toBeNull();
-
-    fireEvent.click(pill);
-    expect(screen.getByRole('status').textContent).toBe('Could not read your alert settings. Tap to retry.');
-    expect(opened).not.toHaveBeenCalled();
-    window.removeEventListener('lyra:account-menu-open', opened);
+    render(<AlertsBell />);
+    await settle();
+    const bell = screen.getByRole('button', { name: 'Alerts' });
+    expect(crossed(bell)).toBe(false);
+    fireEvent.click(bell);
+    expect(screen.getByRole('status').textContent).toBe('AlertsCould not read your alert settings.');
   });
 
-  it('still shows alerts that are on in their own colour', async () => {
+  it('has no colour of its own while alerts are on: good news does not need one', async () => {
     client = browser({ user: { id: 'u1' } });
     accountAnswers('live', true);
-    render(<AlertStatusBadge />);
-    expect((await screen.findByRole('button', { name: 'Alerts on' })).className).toContain('#43d18b');
+    render(<AlertsBell />);
+    const bell = await screen.findByRole('button', { name: 'Alerts on' });
+    expect(crossed(bell)).toBe(false);
+    expect(bell.outerHTML).not.toMatch(/positive|#43d18b/);
   });
 
-  it('is a 44px target on a phone while the account is still being read', () => {
-    render(<AlertStatusBadge />);
-    expect(screen.getByRole('button', { name: 'Alerts' }).className).toContain('max-sm:min-h-11');
+  it('on a phone the account is read when the menu opens, and its Alerts row says the state', async () => {
+    viewport(375);
+    client = browser({ user: { id: 'u1' } });
+    accountAnswers('live', true);
+    render(<><AlertsBell /><AccountMenu /></>);
+    await settle();
+    expect(reads).not.toHaveBeenCalled();
+
+    fireEvent.click(byLabel('Account menu'));
+    const row = await screen.findByRole('button', { name: /^Alerts ?On$/ });
+    expect(reads).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('link', { name: 'Latest news' }).getAttribute('href')).toBe('/wire');
+
+    // One step in: the bell's own panel, with the way back first. Latest news is one step back.
+    fireEvent.click(row);
+    expect(screen.getByRole('status').textContent).toBe('Alerts on');
+    expect(screen.getByRole('switch', { name: 'Quiet hours' })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Latest news' })).toBeNull();
+    const back = screen.getByRole('button', { name: 'Back to Menu' });
+    expect(document.activeElement).toBe(back);
+    fireEvent.click(back);
+    expect(document.activeElement).toBe(screen.getByTestId('menu-alerts'));
   });
 });
 
@@ -194,13 +212,11 @@ describe('the account menu', () => {
   it('carries "Change my setup" in words, as a 44px row', () => {
     render(<AccountMenu />);
     fireEvent.click(screen.getByRole('button', { name: 'Account menu' }));
-    const item = screen.getByRole('menuitem', { name: 'Change my setup' });
+    const item = screen.getByRole('link', { name: 'Change my setup' });
     expect(item.getAttribute('href')).toBe('/onboarding?replay=1');
+    // 44px at every width, with a mouse as well.
     expect(item.className).toContain('min-h-11');
-    // 44px on a phone and with touch at every width, 28px or more with a mouse.
-    expect(screen.getByRole('menuitem', { name: /What's new/ }).className.split(' ')).toEqual(
-      expect.arrayContaining(['min-h-11', 'md:min-h-7', 'md:[@media(pointer:coarse)]:min-h-11']),
-    );
+    expect(screen.getByRole('link', { name: /What's new/ }).className.split(' ')).toContain('min-h-11');
   });
 });
 

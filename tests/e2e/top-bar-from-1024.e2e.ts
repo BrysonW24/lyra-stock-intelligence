@@ -3,9 +3,9 @@ import { asReturningVisitor, expect, test } from './support';
 /**
  * The daily (Simple) view has one laptop bar, with its sections as words, from 1024 up. It used to change at 1280, so
  * a laptop window under that got an older bar and the phone's bottom menu. Run in Chrome's engine and in Safari's
- * (playwright.config.ts), with touch, and with the scan mark at its widest.
+ * (playwright.config.ts), with touch, and with the line about how fresh the data is at its widest.
  */
-const LONGEST_MARKS = ['Scanned 59 minutes ago', 'Scan SKIPPED'];
+const LONGEST_MARKS = ['Scanned 59 min ago', 'Data is 23 hours old'];
 
 for (const width of [1024, 1180, 1279]) {
   test(`at ${width} the bar has its words, fits, and the bottom menu is gone`, async ({ page }) => {
@@ -21,11 +21,12 @@ for (const width of [1024, 1180, 1279]) {
       const at = await header.evaluate((root, mark) => {
         const row = root.querySelector('input')!.closest('.relative.flex')!.parentElement!;
         root.querySelector('[data-test-mark]')?.remove();
-        const pill = document.createElement('span');
-        pill.dataset.testMark = '';
-        pill.className = 'hidden items-center gap-1.5 whitespace-nowrap rounded-cell border border-positive/40 px-2 py-1.5 text-xs font-medium sm:flex';
-        pill.innerHTML = `<span class="inline-flex h-2 w-2 rounded-full bg-positive"></span><span>${mark}</span>`;
-        root.querySelector('nav')!.after(pill);
+        // Solo on demo data says nothing here, so the line goes in with ScanWords' own classes, in its heavier weight.
+        const line = document.createElement('span');
+        line.dataset.testMark = '';
+        line.className = 'hidden shrink-0 items-center gap-[6px] whitespace-nowrap text-sub sm:inline-flex font-semibold text-accent';
+        line.innerHTML = `<span class="h-[7px] w-[7px] shrink-0 rounded-full bg-accent"></span>${mark}`;
+        root.querySelector('nav')!.after(line);
         const pressed = [...root.querySelectorAll<HTMLElement>('a[href], button')].map((el) => el.getBoundingClientRect()).filter((box) => box.width > 0);
         return {
           row: row.scrollWidth - row.clientWidth,
@@ -40,10 +41,9 @@ for (const width of [1024, 1180, 1279]) {
       expect(at.small, 'press areas under 44').toBe(0);
     }
 
-    // The way to Full leaves the bar, so the account menu carries it.
+    // The way to Full is in the account menu, at every width.
     await header.getByRole('button', { name: 'Account menu' }).click();
-    // Its button, not the word: the first-visit note says "Full" too, and is hidden with the bar's own switch.
-    const full = page.getByRole('button', { name: 'Full', exact: true });
+    const full = page.getByRole('radio', { name: 'Full', exact: true });
     await expect(full).toHaveCount(1);
     await expect(full).toBeVisible();
   });

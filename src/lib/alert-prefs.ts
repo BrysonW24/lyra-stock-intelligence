@@ -1,7 +1,6 @@
 'use client';
 
 import { accountSave } from '@/lib/account-save';
-import { alertsChoice, alertsChoiceLabel, onlyImportant } from '@/lib/alerts-control';
 import { deviceTimezone } from '@/lib/timezone';
 import { useEffect, useState } from 'react';
 
@@ -52,7 +51,7 @@ export interface AlertPrefs {
   mutedUntil: number | null;
   /**
    * False when the account has never been given a mode by the reader: it gets no single-stock
-   * pings, so the badge must not say "Live" from the device default. Set from the account read.
+   * pings, so the bell must not say "Alerts on" from the device default. Set from the account read.
    */
   modeChosen: boolean;
   /** The account's delivery is briefings only: no stock alerts, only the scheduled briefs. From the account read. */
@@ -131,7 +130,7 @@ function commitAlertPrefs(patch: Partial<AlertPrefs>, sync = true): { prefs: Ale
       if ('mutedUntil' in patch) preferences.mutedUntil = next.mutedUntil !== null ? new Date(next.mutedUntil).toISOString() : null;
     }
     if (touchesQuiet) {
-      // Same columns the notifications page writes and the router reads - the AccountMenu quiet
+      // Same columns the notifications page writes and the router reads - the bell's quiet
       // hours are now real, not a localStorage-only ghost (audit V6 split-brain fix).
       preferences.quietHoursEnabled = next.quietHoursEnabled;
       preferences.quietStart = next.quietStart;
@@ -217,7 +216,7 @@ export async function readAccountSnooze(): Promise<boolean> {
       // The account's own test: a mode counts once chosen, and Muted is a choice.
       const chosen = account.perStockPings === true || account.alertMode === 'muted';
       if (loadAlertPrefs().modeChosen !== chosen) saveAlertPrefsOnDevice({ modeChosen: chosen });
-      // A chosen mode is the account's: this device shows it, so the badge never says Alerts on for an
+      // A chosen mode is the account's: this device shows it, so the bell never says Alerts on for an
       // account that is muted. A mute with no end time is Muted whatever mode it sits over, as the
       // dispatcher reads it (muteAll also counts a running snooze, which is not Muted).
       // Left alone if the reader changed it here meanwhile.
@@ -237,7 +236,7 @@ export async function readAccountSnooze(): Promise<boolean> {
         };
         if (sameQuietHours(here, quietBefore) && !sameQuietHours(here, theirs)) saveAlertPrefsOnDevice(theirs);
       }
-      // Briefings only and the alerts switch decide the header's word (src/lib/alert-status.ts), so it
+      // Briefings only and the alerts switch decide the bell's word (src/lib/alert-status.ts), so it
       // says what Home and Notifications say. Only the account sets them; this device never does.
       const delivery = { briefsOnly: state.briefingsOnly === true, stockAlertsOff: account.instantAlerts === false };
       const held = loadAlertPrefs();
@@ -256,7 +255,7 @@ export async function readAccountSnooze(): Promise<boolean> {
   }
 }
 
-/** Shared alert-prefs state: read, update, and the derived status used by the header badge. */
+/** Shared alert-prefs state: read, update and mute. What it says to a reader is src/lib/alerts-head.ts. */
 export function useAlertPrefs() {
   const [prefs, setPrefs] = useState<AlertPrefs>(ALERT_DEFAULTS);
   const [now, setNow] = useState(() => Date.now());
@@ -282,8 +281,6 @@ export function useAlertPrefs() {
   };
 
   const tempMuted = prefs.mutedUntil !== null && prefs.mutedUntil > now;
-  const isMuted = prefs.mode === 'muted' || tempMuted;
-  const activeMode: AlertMode = tempMuted ? 'muted' : prefs.mode;
 
   const muteFor = (ms: number | 'tomorrow') => {
     if (ms === 'tomorrow') {
@@ -295,16 +292,5 @@ export function useAlertPrefs() {
     }
   };
 
-  // The Alerts control's words (src/lib/alerts-control.ts), so the badge says what the menu and
-  // Notifications say: On, Quiet hours or Muted.
-  const choice = alertsChoice(prefs);
-  const statusLabel = isMuted
-    ? tempMuted
-      ? `Muted ${Math.max(1, Math.round((prefs.mutedUntil! - now) / 60000))}m`
-      : 'Muted'
-    : choice === null
-      ? 'Not set'
-      : alertsChoiceLabel(choice);
-
-  return { prefs, update, now, tempMuted, isMuted, activeMode, choice, important: onlyImportant(prefs), muteFor, statusLabel };
+  return { prefs, update, now, tempMuted, muteFor };
 }

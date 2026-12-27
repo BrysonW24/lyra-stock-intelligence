@@ -1,20 +1,22 @@
 // @vitest-environment jsdom
 /**
  * Lyra-comms Q1 and N1: every alert setting an account already holds shows the right Alerts control
- * state on the Notifications page and in the account menu, and nothing is written until a tap, so
+ * state on the Notifications page and under the bell, and nothing is written until a tap, so
  * each one keeps sending exactly what it sent (src/lib/__tests__/alerts-control.test.ts runs the router).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { DEFAULT_NOTIFICATION_PREFERENCES, type NotificationPreferences } from '@/lib/notifications/types';
-import { AccountMenu } from '@/components/AccountMenu';
+import { AlertsBell } from '@/components/AlertsBell';
 import { PushNotificationSetup } from '../PushNotificationSetup';
 
 vi.mock('next/navigation', () => ({ usePathname: () => '/', useRouter: () => ({ push() {}, refresh() {} }) }));
+/** Set for the bell, which reads an account only for somebody signed in. */
+let client: { auth: { getSession: () => Promise<{ data: { session: { user: { id: string } } } }> } } | null = null;
 vi.mock('@/lib/supabase/client', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/supabase/client')>()),
   isSupabaseConfigured: () => true,
-  createSupabaseBrowserClient: () => null,
+  createSupabaseBrowserClient: () => client,
 }));
 
 beforeEach(() => {
@@ -96,16 +98,26 @@ describe('each stored alert setting on the Notifications page', () => {
   });
 });
 
-describe('each stored alert setting in the account menu', () => {
+describe('each stored alert setting under the bell', () => {
+  beforeEach(() => {
+    client = { auth: { getSession: async () => ({ data: { session: { user: { id: 'u1' } } } }) } };
+  });
+  afterEach(() => {
+    client = null;
+  });
+
   it.each(STORED)('$name shows $shows and writes nothing', async (row) => {
     const patches = serve(row);
-    render(<AccountMenu />);
-    fireEvent.click(screen.getByRole('button', { name: 'Account menu' }));
+    render(<AlertsBell />);
+    const word = row.snooze ? /^Alerts: Muted until / : row.shows === 'Muted' ? 'Alerts: Muted' : row.shows === null ? 'Alerts: Not set' : 'Alerts on';
+    fireEvent.click(await screen.findByRole('button', { name: word }));
 
-    // The menu reads the account when it opens; this device then shows what the account holds.
-    expect(CHOICES.every((label) => screen.getByRole('button', { name: label }))).toBe(true);
-    await waitFor(() => expect(pressedChoice()).toEqual(row.shows ? [row.shows] : []));
-    expect(Boolean(screen.queryByText(/Snoozed until/))).toBe(row.snooze);
+    // Quiet hours is a switch of its own, said whatever else is set; the Mute row says whether one is running.
+    expect(screen.getByRole('switch', { name: 'Quiet hours' }).getAttribute('aria-checked')).toBe(String(row.account.quietHoursEnabled));
+    const mute = screen.getByRole('button', { name: /^Mute/ }).textContent;
+    if (row.snooze) expect(mute).toMatch(/^MuteUntil /);
+    else expect(mute).toBe(row.shows === 'Muted' ? 'MuteOn' : 'MuteOff');
+    expect(screen.getByRole('status').textContent!.includes('Only the important ones.')).toBe(row.important);
     expect(patches).toEqual([]);
   });
 });
