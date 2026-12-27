@@ -53,6 +53,15 @@ function saysCompany(line: string[], company: string, shouted: boolean): boolean
   return Boolean(name[0] && name[0].length > 2 && !(name.length > 1 && GENERAL.has(name[0].toLowerCase())) && has(name.slice(0, 1)));
 }
 
+/** What people write for a company: its whole name, the name without "Inc" or "Holdings", and the short form when it can only mean the company. */
+export function writtenNames(company: string): string[] {
+  const name = company.replace(LEGAL_WORDS, ' ').replace(/[^\w\s&.'-]/g, ' ').replace(/\s+/g, ' ').trim();
+  const parts = name.split(' ');
+  const first = parts[0]!;
+  const short = parts.length > 1 && first.length > 2 && !GENERAL.has(first.toLowerCase()) && !EVERYDAY.has(first.toLowerCase());
+  return [...new Set([company, name, ...(parts.length > 2 ? [parts.slice(0, 2).join(' ')] : []), ...(short ? [first] : [])])].filter((written) => written.length > 1);
+}
+
 /** A stock's page, the pages under it, and its page in Rising names, Small Caps or New listings. */
 const STOCK_PAGE = /^\/(?:tickers\/([A-Za-z0-9.-]{1,12})(?:\/(?:more|events))?|(?:emerging-winners|small-caps|ipos)\/([A-Za-z0-9.-]{1,12}))$/;
 
