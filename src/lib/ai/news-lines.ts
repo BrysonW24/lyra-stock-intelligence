@@ -25,8 +25,8 @@ const ORDERS: readonly RegExp[] = [
 /** True when a line gives an order, or tells a reader to buy or sell. It is not news, whoever ran it. */
 export const givesOrders = (line: string): boolean => ORDERS.some((order) => order.test(line.replace(/\s+/g, ' ').trim()));
 
-const POST_SITE = /(?:^|\.)(?:reddit|stocktwits|hotcopper|investorshub|quora|discord|facebook|threads|twitter|x|bsky|youtube|tiktok)\.[a-z.]+$|^(?:forums?|boards?|community|discuss|discussions?)\./i;
-const POST_NAME = /\b(?:message boards?|reddit|stocktwits|hotcopper|hacker news|investorshub|discord|telegram|twitter)\b|\bforums?$|^r\//i;
+const POST_SITE = /(?:^|\.)(?:reddit|stocktwits|hotcopper|investorshub|quora|discord|facebook|threads|twitter|x|bsky|youtube|tiktok|linkedin)\.[a-z.]+$|^(?:forums?|boards?|community|discuss|discussions?)\./i;
+const POST_NAME = /\b(?:message boards?|reddit|stocktwits|hotcopper|hacker news|investorshub|discord|telegram|twitter)\b|\bforums?$|^r\/|^(?:youtube|facebook|instagram|linkedin|quora|tiktok|threads|bluesky|x)(?:\.com)?$/i;
 
 /** True for a post on a forum or a social site. "World Economic Forum" is not one. */
 export function isPost(story: Pick<IntelligenceItem, 'sourceName' | 'sourceUrl'>): boolean {
@@ -35,6 +35,7 @@ export function isPost(story: Pick<IntelligenceItem, 'sourceName' | 'sourceUrl'>
   return POST_SITE.test(host) || (POST_NAME.test(story.sourceName.trim()) && !/\beconomic forum$/i.test(story.sourceName.trim()));
 }
 
-/** Reports first, newest first, then posts. A post never takes a report's place, however new it is. */
-export const reportsFirst = (a: IntelligenceItem, b: IntelligenceItem): number =>
-  Number(isPost(a)) - Number(isPost(b)) || Date.parse(b.publishedAt) - Date.parse(a.publishedAt);
+/** True for a line Ask may give as news. A post is never one, however it is worded: anybody can write it. */
+export const isReport = (story: Pick<IntelligenceItem, 'headline' | 'sourceName' | 'sourceUrl'>): boolean => !isPost(story) && !givesOrders(story.headline);
+
+export const newestFirst = (a: Pick<IntelligenceItem, 'publishedAt'>, b: Pick<IntelligenceItem, 'publishedAt'>): number => Date.parse(b.publishedAt) - Date.parse(a.publishedAt);

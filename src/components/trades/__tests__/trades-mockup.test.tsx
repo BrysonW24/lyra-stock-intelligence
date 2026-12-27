@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 /**
- * The Trade log mockup: the Solo empty state (one line, one more line, one button), each trade's cash,
- * company and day, and the reason prompt in an opened trade ("Why did you buy it?"). Undo's confirm and
- * the Log a trade sheet are covered in trade-log-undo-648.
+ * The Trade log mockup: the Solo empty state (one line, one more line, one button), each trade's cash and
+ * day, and the reason prompt in an opened trade ("Why did you buy it?"). Undo's confirm and the Log a trade
+ * sheet are covered in trade-log-undo-648, the chart card and the small lines in trades-log-v3.
  */
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -64,29 +64,35 @@ describe('the Trade log, as drawn', () => {
       expect(screen.getAllByText('US$120.20')).toHaveLength(2);
     });
 
-    it('says the company and the day given, the year only for an older trade, and that no day was given where none was', () => {
+    it('says the day given, the year only for an older trade, and that no day was given where none was', () => {
       const { container } = show(trade({ id: 'local-1', traded_on: '2026-12-08' }), trade({ id: 'local-2', traded_on: '2025-03-10' }), trade({ id: 'local-3' }));
-      expect(container.textContent).toContain('NVIDIA · Semiconductors · Tue 8 Dec');
-      expect(container.textContent).toContain('NVIDIA · Semiconductors · 10 Mar 2025');
-      expect(container.textContent).toContain('NVIDIA · Semiconductors · day not given');
+      expect([...container.querySelectorAll('[data-trade-words]')].map((words) => words.textContent).sort()).toEqual([
+        'Bought 20 at US$120.20, 10 Mar 2025',
+        'Bought 20 at US$120.20, Tue 8 Dec',
+        'Bought 20 at US$120.20, day not given',
+      ]);
+      // The company is named in the opened trade.
+      expect(container.textContent).not.toContain('NVIDIA · Semiconductors');
+      fireEvent.click(screen.getAllByRole('button', { name: /^BUY NVDA/ })[0]!);
+      expect(container.textContent).toContain('NVIDIA · Semiconductors');
     });
 
     it('names the day in the Undo sheet, and the time it was logged in the opened row', async () => {
       show(trade({ traded_on: '2026-12-08' }));
       fireEvent.click(screen.getByRole('button', { name: /^BUY NVDA/ }));
       expect(await screen.findByText(/^Logged on 8 Dec at \d{1,2}:\d{2} [ap]m\.$/)).toBeTruthy();
-      fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Undo trade' }));
       // The sheet joins a sentence's last two words with a no-break space (keepLastWords); read here as a plain one.
       const sheet = (screen.getByRole('dialog', { name: 'Undo this trade?' }).textContent ?? '').replace(/\s+/g, ' ');
-      expect(sheet).toContain('Bought 20 NVDA at US$120.20 on Tue 8 Dec.');
+      expect(sheet).toContain('NVDABought 20 at US$120.20, Tue 8 Dec');
     });
 
     it('does not say a day in the Undo sheet that was never given', () => {
       show(trade({}));
       fireEvent.click(screen.getByRole('button', { name: /^BUY NVDA.*day not given, logged Tue 8 Dec/ }));
-      fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Undo trade' }));
       const sheet = (screen.getByRole('dialog', { name: 'Undo this trade?' }).textContent ?? '').replace(/\s+/g, ' ');
-      expect(sheet).toContain('Bought 20 NVDA at US$120.20, day not given.');
+      expect(sheet).toContain('NVDABought 20 at US$120.20, day not given');
     });
   });
 
@@ -167,6 +173,7 @@ describe('the Trade log, as drawn', () => {
     render(<TradeLogView />);
     await logBuy('1');
     await screen.findByText(/Logged: bought 1 NVDA/);
+    fireEvent.click(screen.getByRole('button', { name: /^BUY NVDA/ }));
     expect(screen.getByText('A$231.60 of your cash, at 1.544 AUD per USD (Yahoo Finance, Fri 17 Jul)')).toBeTruthy();
   });
 
@@ -176,6 +183,7 @@ describe('the Trade log, as drawn', () => {
     render(<TradeLogView />);
     await logBuy('1');
     await screen.findByText(/Logged: bought 1 NVDA/);
+    fireEvent.click(screen.getByRole('button', { name: /^BUY NVDA/ }));
     expect(screen.getByText('A$231.60 of your cash, at 1.544 AUD per USD (European Central Bank, Fri 17 Jul)')).toBeTruthy();
     expect(screen.queryByText(/Yahoo Finance, Fri 17 Jul/)).toBeNull();
   });
@@ -186,6 +194,7 @@ describe('the Trade log, as drawn', () => {
     render(<TradeLogView />);
     await logBuy('1');
     expect(await screen.findByText(/Lyra could not convert USD to AUD, so your cash was not changed\./)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /^BUY NVDA/ }));
     expect(screen.getByText('Your saved cash was not changed, since Lyra could not read a USD to AUD rate')).toBeTruthy();
   });
 
@@ -212,14 +221,15 @@ describe('the Trade log, as drawn', () => {
     expect(loadLocalTradeLogs()).toHaveLength(1);
   });
 
-  it('keeps the first undo\'s message for a double tap on Undo trade, never "Already undone."', async () => {
+  it('keeps the first undo\'s message for a double tap on Undo, never "Already undone."', async () => {
     withRate(null);
     render(<TradeLogView />);
     await logBuy('1');
     await screen.findByText(/Logged: bought 1 NVDA/);
-    const row = screen.getByRole('button', { name: /BUY NVDA/ }).closest('tr')!;
-    fireEvent.click(within(row).getByRole('button', { name: 'Undo' }));
-    const confirm = screen.getByRole('button', { name: 'Undo trade' });
+    const opener = screen.getByRole('button', { name: /BUY NVDA/ });
+    fireEvent.click(opener);
+    fireEvent.click(within(opener.closest('li')!).getByRole('button', { name: 'Undo trade' }));
+    const confirm = screen.getByRole('button', { name: 'Undo' });
     fireEvent.click(confirm);
     fireEvent.click(confirm);
     await screen.findByText(/Trade undone for NVDA/);

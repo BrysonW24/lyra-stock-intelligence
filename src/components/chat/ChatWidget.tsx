@@ -768,7 +768,7 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
       };
       if (data.ok && data.text) {
         // A watchlist kept on this device is often not sent, so the server cannot see the name is on it.
-        // Adding it again would replace its row, and the price level with it: say so, and offer no card.
+        // Adding it again would change nothing: say so, and offer no card.
         const watched = soloMode && data.action?.type === 'add_watchlist' && loadLocalWatchlist().some((item) => item.symbol === data.action?.symbol) ? data.action.symbol : null;
         const action =
           !watched && data.action && (data.action.type === 'add_watchlist' || data.action.type === 'add_portfolio' || data.action.type === 'log_trade' || (data.action.type === 'set_level' && typeof data.action.level === 'number' && data.action.level > 0))
@@ -956,12 +956,14 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
         if (type === 'add_watchlist') {
           // The device list checks only how a ticker is spelt, so a made-up name is stopped here, as the Watchlist's own form does.
           const refused = await listingProblem(symbol);
+          // Added elsewhere since the card was drawn: Undo would take it off with its level, so there is none.
+          const already = loadLocalWatchlist().some((item) => item.symbol === symbol);
           outcome = refused
             ? { actionStatus: 'failed', actionError: refused }
             : addLocalWatchItem({ symbol })
-            ? { actionStatus: 'done', undoId: `${LOCAL_TRADE_ID_PREFIX}${symbol}` }
+            ? { actionStatus: 'done', undoId: already ? undefined : `${LOCAL_TRADE_ID_PREFIX}${symbol}` }
             : { actionStatus: 'failed' };
-          if (outcome.actionStatus === 'done') noteLocalChange({ kind: type, symbol });
+          if (outcome.actionStatus === 'done' && !already) noteLocalChange({ kind: type, symbol });
         } else if (type === 'add_portfolio') {
           outcome = addLocalHolding({ symbol, quantity, averageBuyPrice })
             ? { actionStatus: 'done', undoId: `${LOCAL_TRADE_ID_PREFIX}${symbol}` }
