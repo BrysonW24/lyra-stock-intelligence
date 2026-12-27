@@ -83,8 +83,12 @@ describe('/emerging-winners/[symbol], a name opened', () => {
     const contributions = [{ domain: 'data_coverage', label: 'How much data is in', contribution: -12.4 }, first.contributions[0]!];
     q.value = { ...worked, queue: [{ ...worked.queue[0]!, contributions }] };
     await open(first.symbol);
-    const row = screen.getByText('How much data is in').closest('li')!;
-    expect(wordsOf(row)).toBe('How much data is inTakes 12 off the likeness');
+    const head = screen.getByRole('region', { name: 'What drove it' });
+    expect(wordsOf(head.querySelector('[data-besides]')!)).toBe('How much data is inTakes 12 off the likeness');
+    // Under the reasons and counted as none of them: the first four are areas, and the button counts the ten.
+    expect(within(head).getAllByRole('listitem').map((item) => item.querySelector('[data-range-bar]') !== null)).toEqual([true]);
+    expect(within(head).getByRole('button', { name: `Show all ${first.domains.length} reasons` })).toBeTruthy();
+    expect(first.domains).toHaveLength(10);
   });
 
   it.each(live.queue.map((r) => [r.symbol] as const))('says what the model lacks for %s in plain words, never the engine\'s label or its data pipelines', async (symbol) => {
@@ -151,6 +155,18 @@ describe('/emerging-winners/[symbol], a name opened', () => {
     expect(gradients).toHaveLength(1);
     expect(gradients[0]!.textContent).toBe(`Open ${first.symbol}`);
     expect(gradients[0]!.getAttribute('href')).toBe(`/tickers/${first.symbol}`);
+  });
+
+  it("gives the model's type under Full scorecard, where a company's name has taken its place on the page's own line", async () => {
+    const typeOf = () => wordsOf(screen.getByText('Type').closest('p')!);
+    q.value = { ...live, queue: [{ ...first, symbol: 'XNWR', archetype: 'Speculative narrative', company: { name: 'NORTHWIND ROBOTICS CORP' } }] };
+    await open('xnwr');
+    expect(screen.getByText('Northwind Robotics Corp')).toBeTruthy();
+    expect(typeOf()).toBe('TypeSpeculative narrative');
+    cleanup();
+    q.value = { ...live, queue: [{ ...first, archetype: 'Unclassified (no type)' }] };
+    await open(first.symbol);
+    expect(typeOf()).toBe('TypeNone found');
   });
 
   it('keeps the risks, the full scorecard and the rough scenarios one tap deeper, after Open', async () => {

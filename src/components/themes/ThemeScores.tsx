@@ -31,15 +31,17 @@ const TERMS: HelpTerm[] = [
   { term: 'Bottlenecks', what: 'Inputs or suppliers that are hard to replace and could slow down the whole supply chain.' },
 ];
 
-/** How a theme scores: its six readings, one bar each, on its own page and beside the list of themes on a laptop. */
+/** How a theme scores: four readings as bars and two as words, on its own page and beside the list of themes on a laptop. */
 export function ThemeScores({ theme }: { theme: Theme }) {
-  const readings: { label: string; value: number; word?: string }[] = [
-    { label: 'Price momentum', value: theme.momentum },
-    { label: 'Capital going in', value: theme.capitalFlow },
-    { label: 'Policy support', value: theme.policySupport },
-    { label: 'Room for small companies', value: theme.smallCapOpportunity },
-    { label: 'Crowding', value: theme.crowdingRisk, word: crowdingWord(theme.crowdingRisk) },
-    { label: 'News', value: theme.newsVelocity, word: newsWord(theme.newsVelocity) },
+  const bars = [
+    { name: 'Price momentum', value: theme.momentum },
+    { name: 'Capital going in', value: theme.capitalFlow },
+    { name: 'Policy support', value: theme.policySupport },
+    { name: 'Room for small companies', value: theme.smallCapOpportunity },
+  ];
+  const words = [
+    { name: 'Crowding', word: crowdingWord(theme.crowdingRisk) },
+    { name: 'News', word: newsWord(theme.newsVelocity) },
   ];
   // The render's card (.fac): each reading's name with its figure beside it, and a bar under them, one to a row.
   return (
@@ -50,8 +52,16 @@ export function ThemeScores({ theme }: { theme: Theme }) {
           intro={`These research scores run from 0 to 100 and were written up to ${RESEARCH_AS_OF}.`}
           footnote="Only the momentum part of a company score comes from the scanner." />
       </div>
-      {/* Crowding and News read in words, as drawn; the bar keeps the level, in the kit's one colour, so Crowding is not drawn as a score. */}
-      <FactorMeters label="The six readings" factors={readings.map(({ label, value, word }) => ({ name: label, reading: word ?? String(value), share: value / 100 }))} />
+      <FactorMeters label="Its scores" factors={bars.map(({ name, value }) => ({ name, reading: String(value), share: value / 100 }))} />
+      {/* Words with no bar, as drawn: a full bar reads as a good score, and a crowded theme is not one. */}
+      <dl className="grid grid-cols-2 gap-[8px] px-[16px] pb-[12px]">
+        {words.map(({ name, word }) => (
+          <div key={name} className="flex min-w-0 flex-wrap items-center justify-between gap-x-[8px] rounded-card border border-line p-[12px]">
+            <dt className="text-small text-ink-3">{name}</dt>
+            <dd className="text-body font-bold text-ink">{word}</dd>
+          </div>
+        ))}
+      </dl>
       <p className="px-[16px] pb-[12px] text-xs text-ink-3">{`Research scores, written ${RESEARCH_AS_OF}`}</p>
     </section>
   );

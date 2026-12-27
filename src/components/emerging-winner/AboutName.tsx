@@ -1,7 +1,29 @@
 import { ArrowUpRight } from 'lucide-react';
 import { ICON, ListCard, NOTICE_LINK, PlainRow } from '@/components/ScreenKit';
+import { SKELETON } from '@/components/phone/Figure';
 import { themeIcon } from '@/components/themes/theme-icons';
 import type { EWAbout, EWTheme } from '@/lib/emerging-winner/types';
+
+const TITLE = 'What it does';
+
+/** The theme a name is in, by its icon and colour on Themes. */
+function ThemeRow({ theme }: { theme: EWTheme }) {
+  return <PlainRow name={theme.name} second="The Lyra theme it is in" icon={themeIcon(theme.slug)} group="discover" chevron href={`/themes/${theme.slug}`} />;
+}
+
+/** The card's place while its words are read. The theme is known before them, so its row is there from the start. */
+export function AboutReading({ theme }: { theme?: EWTheme }) {
+  return (
+    <ListCard title={TITLE}>
+      <li aria-busy="true" className="grid gap-[8px] border-b border-line pb-[12px] last:border-b-0">
+        <span className="sr-only">Reading what it does</span>
+        <span aria-hidden data-skeleton className={`block h-[44px] ${SKELETON}`} />
+        <span aria-hidden data-skeleton className={`block h-[34px] w-[80%] ${SKELETON}`} />
+      </li>
+      {theme ? <ThemeRow theme={theme} /> : null}
+    </ListCard>
+  );
+}
 
 /**
  * What an opened name's company does and where it is listed, each with its source, then the theme it is in
@@ -10,7 +32,7 @@ import type { EWAbout, EWTheme } from '@/lib/emerging-winner/types';
 export function AboutName({ about, theme }: { about?: EWAbout | 'unread' | null; theme?: EWTheme }) {
   if (!about) return null;
   return (
-    <ListCard title="What it does">
+    <ListCard title={TITLE}>
       <li className="border-b border-line pb-[12px] last:border-b-0">
         {about === 'unread' ? (
           <p className="text-sub text-ink-2">Data unavailable just now.</p>
@@ -31,7 +53,7 @@ export function AboutName({ about, theme }: { about?: EWAbout | 'unread' | null;
           </>
         )}
       </li>
-      {theme ? <PlainRow name={theme.name} second="The Lyra theme it is in" icon={themeIcon(theme.slug)} group="research" chevron href={`/themes/${theme.slug}`} /> : null}
+      {theme ? <ThemeRow theme={theme} /> : null}
     </ListCard>
   );
 }

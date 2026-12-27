@@ -7,7 +7,7 @@ import { Action, HeadlineFigure, KeyValueLine, ListCard, Notice, PlainRow, Score
 import { ChartKeys, CheckDots, SplitBar, oneScale, percentFromStart, type LineRange } from '@/components/ScreenKitCharts';
 import { Chips, OpeningRow, PageHeader } from '@/components/ScreenKitForms';
 import { SeriesTiles } from '@/components/ScreenKitSeriesTiles';
-import { AboutName } from '@/components/emerging-winner/AboutName';
+import { AboutName, AboutReading } from '@/components/emerging-winner/AboutName';
 import { kindMark } from '@/components/emerging-winner/kind-mark';
 import { DataMark } from '@/components/phone/DataLabel';
 import { SKELETON } from '@/components/phone/Figure';
@@ -24,7 +24,7 @@ import { directionsKnown } from '@/lib/emerging-winner/explanation';
 import { rankedByTheme, rowOf, type EmergingWinnerList, type EWListRow } from '@/lib/emerging-winner/list';
 import { requestEmergingName, type NameAnswer } from '@/lib/emerging-winner/request-name';
 import { runDay, runTime } from '@/lib/emerging-winner/run-time';
-import { areaSourceWords, areaWords, effectWords, labelWords, missingAreas, strengthWord } from '@/lib/emerging-winner/words';
+import { areaSourceWords, areaWords, effectWords, isUnclassified, labelWords, missingAreas, strengthWord } from '@/lib/emerging-winner/words';
 import { RESEARCH_AS_OF } from '@/lib/research-as-of';
 
 /**
@@ -274,7 +274,7 @@ function OpenPage({ symbol }: { symbol: string }) {
  * The model's read of a name opened beside the list. The list is sent each name's words alone, so this is asked for
  * when the name opens, from the run the list is of.
  */
-function AskedRead({ symbol, runAt, demo, theme }: { symbol: string; runAt: string | null; demo: boolean; theme?: EWTheme }) {
+function AskedRead({ symbol, runAt, demo, theme, filed }: { symbol: string; runAt: string | null; demo: boolean; theme?: EWTheme; /** It has an industry on file, so there will be words for what it does. */ filed: boolean }) {
   const [answer, setAnswer] = useState<NameAnswer | null>(null);
   const [asks, setAsks] = useState(0);
   useEffect(() => {
@@ -289,13 +289,16 @@ function AskedRead({ symbol, runAt, demo, theme }: { symbol: string; runAt: stri
   if (answer?.status === 'read') return <ModelRead result={answer.result} demo={demo} about={answer.about} theme={theme} />;
   if (!answer) {
     return (
-      <section aria-label="What drove it" aria-busy="true" className="terminal-panel rounded-panel px-4 pb-[16px]">
-        <h2 className="pt-[12px] text-body font-[650] text-ink">What drove it</h2>
-        <span className="sr-only">Reading what the model found</span>
-        {['w-1/2', 'w-full', 'w-full', 'w-3/4'].map((width, at) => (
-          <span key={at} aria-hidden data-skeleton className={`mt-[16px] block h-[20px] ${width} ${SKELETON}`} />
-        ))}
-      </section>
+      <>
+        {theme || filed ? <AboutReading theme={theme} /> : null}
+        <section aria-label="What drove it" aria-busy="true" className="terminal-panel rounded-panel px-4 pb-[16px]">
+          <h2 className="pt-[12px] text-body font-[650] text-ink">What drove it</h2>
+          <span className="sr-only">Reading what the model found</span>
+          {['w-1/2', 'w-full', 'w-full', 'w-3/4'].map((width, at) => (
+            <span key={at} aria-hidden data-skeleton className={`mt-[16px] block h-[20px] ${width} ${SKELETON}`} />
+          ))}
+        </section>
+      </>
     );
   }
   if (answer.status === 'newer-run') {
@@ -333,14 +336,14 @@ function ModelRead({ result: d, demo, about, theme }: { result: EmergingWinnerRe
   const dist = d.outcome_distribution;
   const directed = directionsKnown(d);
   // Every area the model has, the ones that moved the likeness first, so none is left out for having no figures.
-  const reasons: { key: string; name: string; domain?: EWDomain; contribution?: number }[] = [
-    ...d.contributions.map((c) => {
-      const domain = d.domains.find((dom) => dom.key === c.domain);
-      return { key: c.domain, name: areaWords(c.domain, domain?.label ?? c.label), domain, contribution: c.contribution };
-    }),
-    ...d.domains.filter(({ key }) => !d.contributions.some((c) => c.domain === key)).map((domain) => ({ key: domain.key, name: areaWords(domain.key, domain.label), domain })),
-  ];
-  const first = Math.min(REASONS_FIRST, d.contributions.length);
+  const moved = d.contributions.flatMap(({ domain: key, contribution }) => {
+    const domain = d.domains.find((dom) => dom.key === key);
+    return domain ? [{ domain, contribution }] : [];
+  });
+  const reasons: { domain: EWDomain; contribution?: number }[] = [...moved, ...d.domains.filter(({ key }) => !d.contributions.some((c) => c.domain === key)).map((domain) => ({ domain }))];
+  // How much data is in moves the likeness too, but it is no area: it has no strength to draw and no source of its own.
+  const besides = directed ? d.contributions.filter((c) => !d.domains.some(({ key }) => key === c.domain)) : [];
+  const first = Math.min(REASONS_FIRST, moved.length);
   const drivers = everyReason ? reasons : reasons.slice(0, first);
   const effect = new Map(d.contributions.map((c) => [c.domain, c.contribution]));
   const missing = missingAreas(d.missing_domains, d.domains);
@@ -361,14 +364,23 @@ function ModelRead({ result: d, demo, about, theme }: { result: EmergingWinnerRe
         {/* The areas that moved the likeness most: how strong each scored, which way it moved the likeness, and where its figures are from. */}
         {drivers.length > 0 ? (
           <ul aria-label="What drove the score" className="mt-[4px] pb-[4px]">
-            {drivers.map(({ key, name, domain, contribution }) => {
-              const under = directed && contribution !== undefined ? effectWords(contribution) : undefined;
-              // How much data is in moves the likeness too, but it is not one of the areas, so it has no strength to draw.
-              if (!domain) return <li key={key} className="py-[8px] text-sub text-ink-2">{name}{under ? <span className="block text-small text-ink-3">{under}</span> : null}</li>;
-              return <Reading key={key} name={name} words={strengthWord(domain.score)} share={domain.score === null ? null : domain.score / 100} under={under} from={demo ? undefined : areaSourceWords(domain, d.generated_at, d.symbol)} />;
-            })}
+            {drivers.map(({ domain, contribution }) => (
+              <Reading
+                key={domain.key}
+                name={areaWords(domain.key, domain.label)}
+                words={strengthWord(domain.score)}
+                share={domain.score === null ? null : domain.score / 100}
+                under={directed && contribution !== undefined ? effectWords(contribution) : undefined}
+                from={demo ? undefined : areaSourceWords(domain, d.generated_at, d.symbol)}
+              />
+            ))}
           </ul>
         ) : null}
+        {besides.map((c) => (
+          <div key={c.domain} data-besides className="pb-[12px] pt-[4px] text-sub">
+            <KeyValueLine label={areaWords(c.domain, c.label)} value={effectWords(c.contribution)} />
+          </div>
+        ))}
         {drivers.length > 0 && !directed ? <p className="pb-[12px] pt-[6px] text-xs text-ink-3">This run cannot say which way each area moved the score.</p> : null}
         {first > 0 && reasons.length > first ? (
           <div className="pb-[16px] pt-[4px]">
@@ -408,6 +420,7 @@ function ModelRead({ result: d, demo, about, theme }: { result: EmergingWinnerRe
           {demo ? null : <p className="mt-2 text-xs text-ink-3">The gates check the figures the areas are scored from, read {runDay(d.generated_at)}.</p>}
         </OpeningRow>
         <OpeningRow name="Full scorecard" second={`${d.domains.length} areas · ${ACTION_LABEL[d.action] ?? d.action}`}>
+          <KeyValueLine label="Type" value={isUnclassified(d.archetype) ? 'None found' : d.archetype} />
           <KeyValueLine label="Stage" value={capital(d.stage_label)} />
           <div className="mb-1 mt-2 text-xs text-ink-3">
             <Explain label="Data completeness">
@@ -447,7 +460,7 @@ function ModelRead({ result: d, demo, about, theme }: { result: EmergingWinnerRe
   );
 }
 
-const UNTYPED_WORDS = "Where no type is shown, Lyra's rules didn't find one.";
+const UNTYPED_WORDS = "Where a name has nothing under it, Lyra's rules found no type for it.";
 
 /** Keeps a row's two lines of figures open while they are read, so nothing moves when they arrive. */
 const HELD_OPEN = '\u00a0';
@@ -681,14 +694,14 @@ export function EmergingWinnerView({ list: run }: { list: EmergingWinnerList }) 
 
   return (
     <div className="mx-auto max-w-3xl space-y-3 pb-28 xl:max-w-none xl:pb-6">
-      <PageHeader title="Rising names" sub={theme ? `${theme.name} · ${rankedCount(byTheme.get(theme.slug) ?? 0)} ranked` : 'Small companies that resemble past winners'} backHref="/" />
+      <PageHeader title="Rising names" sub={theme ? `${theme.name} · ${rankedCount(byTheme.get(theme.slug) ?? 0)} ranked` : 'Small companies that resemble past winners'} {...(theme ? { onBack: () => pickTheme(EVERY) } : { backHref: '/' })} />
       <Beside
         opened={
           opened ? (
             <section ref={column} tabIndex={-1} aria-label={`${opened.symbol} opened`} className={`${OPENED_COLUMN} space-y-[16px]`}>
               <PageHeader title={opened.symbol} sub={opened.line ?? undefined} onBack={() => open(null)} />
               <Opened row={opened} demo={run.demo}>
-                <AskedRead key={opened.symbol} symbol={opened.symbol} runAt={run.generated_at} demo={run.demo} theme={themeAtRow(opened)} />
+                <AskedRead key={opened.symbol} symbol={opened.symbol} runAt={run.generated_at} demo={run.demo} theme={themeAtRow(opened)} filed={opened.kind !== null} />
               </Opened>
             </section>
           ) : null
@@ -760,7 +773,14 @@ export function EmergingWinnerView({ list: run }: { list: EmergingWinnerList }) 
 
           <div ref={list} className="space-y-3 empty:hidden">
             {surfaced.length > 0 && (
-              <LinedList title={theme ? `${theme.label}, highest ranked first` : 'Highest ranked first'} label="Ranked names" lines={!run.demo} drawn={drawn.size > 0} range={range}>
+              <LinedList
+                title={theme ? `${theme.label}, highest ranked first` : 'Highest ranked first'}
+                label="Ranked names"
+                lines={!run.demo}
+                drawn={drawn.size > 0}
+                range={range}
+                more={theme ? <PlainRow name={`Open the ${theme.name} theme`} chevron href={`/themes/${theme.slug}`} /> : undefined}
+              >
                 {surfaced.map(row)}
               </LinedList>
             )}
@@ -779,12 +799,6 @@ export function EmergingWinnerView({ list: run }: { list: EmergingWinnerList }) 
               Show all {ranked.length}
             </Action>
           )}
-
-          {theme ? (
-            <ListCard label="More about this theme">
-              <PlainRow name={`Open the ${theme.name} theme`} second="Its companies, prices and research" href={`/themes/${theme.slug}`} />
-            </ListCard>
-          ) : null}
 
           {/* Not in the render: how the list is ranked and what the model learned from, one tap deeper. */}
           <ListCard label="More about this list">

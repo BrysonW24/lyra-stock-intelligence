@@ -58,7 +58,22 @@ it('lists a theme\'s names when its tile is pressed, keeps it in the address, an
   expect(screen.queryByRole('region', { name: 'This run' })).toBeNull();
   expect(screen.queryByRole('group', { name: 'Groups' })).toBeNull();
   expect(document.activeElement).toBe(screen.getByRole('group', { name: 'Choose a theme' }));
-  expect(screen.getByText('Open the Space Economy theme').closest('a')!.getAttribute('href')).toBe('/themes/space-economy');
+  // The way to the theme's own page is the last row of the list's card, and not one of its names.
+  const way = screen.getByText('Open the Space Economy theme').closest('a')!;
+  expect(way.getAttribute('href')).toBe('/themes/space-economy');
+  expect(way.closest('section')).toBe(screen.getByRole('list', { name: 'Ranked names' }).closest('section'));
+});
+
+it("goes back from a theme to the whole list by the page's own Back, which leaves the page only from there", () => {
+  show();
+  expect(screen.getByRole('link', { name: 'Back' }).getAttribute('href')).toBe('/');
+  fireEvent.click(screen.getByRole('button', { name: /^Space Economy/ }));
+  expect(screen.queryByRole('link', { name: 'Back' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+  expect(names()).toHaveLength(6);
+  expect(window.location.search).toBe('');
+  expect(document.activeElement).toBe(screen.getByRole('group', { name: 'Choose a theme' }));
+  expect(screen.getByRole('link', { name: 'Back' })).toBeTruthy();
 });
 
 it('goes from one theme to another by its chip, which keeps the keyboard, and back to every name', () => {
@@ -106,6 +121,13 @@ it('marks a name in no theme with its industry, and lists the names of an indust
   expect(window.location.search).toBe('?group=Medicines');
 });
 
+it('keeps the chips to industries once the run has them: a name with none, such as one on the ASX, is under All', () => {
+  show({ ...RUN, queue: [{ ...passed, symbol: 'XMED', company: { sic: 2834 } }, { ...passed, symbol: 'XSOF', company: { sic: 7372 } }, { ...held, symbol: 'XAU.AX', archetype: 'Speculative narrative' }] });
+  const groups = within(screen.getByRole('group', { name: 'Groups' }));
+  expect(groups.getAllByRole('button').map((chip) => chip.textContent)).toEqual(['All', 'Medicines', 'Software']);
+  expect(rowOf('XAU.AX').textContent).toContain('Speculative narrative');
+});
+
 it('marks no industry and names no such source for a run from before the job kept them', () => {
   show();
   expect(document.body.textContent).not.toContain('Industry:');
@@ -117,6 +139,23 @@ it.each(['railways', 'defence-drones'])('shows every name for %s, a theme with n
   show();
   expect(names()).toHaveLength(6);
   expect(screen.getByRole('region', { name: 'By theme' })).toBeTruthy();
+});
+
+it('holds the place of What it does while an opened name is read on a laptop, with its theme, and only where there will be words', () => {
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(min-width: 1280px)', addEventListener: () => {}, removeEventListener: () => {} }));
+  vi.stubGlobal('fetch', () => new Promise(() => {}));
+  // First, so that it is one of the six names the list shows.
+  show({ ...RUN, queue: [{ ...passed, symbol: 'XMED', company: { sic: 2834 } }, ...RUN.queue] });
+  const open = (symbol: string) => {
+    fireEvent.click(rowOf(symbol).querySelector('button')!);
+    return within(screen.getByRole('region', { name: `${symbol} opened` }));
+  };
+  const card = within(open('LUNR').getByRole('region', { name: 'What it does' }));
+  expect(card.getByText('Reading what it does')).toBeTruthy();
+  expect(card.getByText('Space Economy').closest('a')!.getAttribute('href')).toBe('/themes/space-economy');
+  expect(open('XMED').getByText('Reading what it does')).toBeTruthy();
+  expect(open('XNON').queryByRole('region', { name: 'What it does' })).toBeNull();
+  vi.unstubAllGlobals();
 });
 
 it('has no card of themes when no ranked name is in one', () => {

@@ -1,9 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { ListCard } from '@/components/ScreenKit';
-import { AboutName } from '@/components/emerging-winner/AboutName';
-import { SKELETON } from '@/components/phone/Figure';
+import { AboutName, AboutReading } from '@/components/emerging-winner/AboutName';
 import type { EWAbout, EWTheme } from '@/lib/emerging-winner/types';
 
 const WAIT_MS = 12_000;
@@ -35,13 +33,5 @@ export function AskedAbout({ symbol, theme }: { symbol: string; theme?: EWTheme 
     };
   }, [symbol]);
   if (about !== undefined) return <AboutName about={about} theme={theme} />;
-  return (
-    <ListCard title="What it does">
-      <li aria-busy="true" className="grid gap-[8px] pb-[12px]">
-        <span className="sr-only">Reading what it does</span>
-        <span aria-hidden data-skeleton className={`block h-[44px] ${SKELETON}`} />
-        <span aria-hidden data-skeleton className={`block h-[34px] w-[80%] ${SKELETON}`} />
-      </li>
-    </ListCard>
-  );
+  return <AboutReading theme={theme} />;
 }

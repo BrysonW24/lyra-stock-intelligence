@@ -4,7 +4,6 @@
  * (request-name.ts). Words only: every number and the order are the engine's.
  */
 import { nameCase } from '@/components/simple/award-text';
-import { companyLine } from '@/lib/group-names';
 import { kindBySlug, kindOfCode } from './industries';
 import type { ThemedNames } from './themes';
 import type { EmergingWinnerQueue, EmergingWinnerResult, EWGate, EWTheme } from './types';
@@ -15,11 +14,14 @@ export interface EWListRow {
   /** It passed the risk gates, so it is ranked. */
   surfaced: boolean;
   /**
-   * "Company · group" when the scan list knows it, "Company · type" when a theme's research or the SEC's file does,
-   * otherwise the model's type, when it has one.
+   * "Company · group" when the scan list knows it, the company alone when a theme's research or the SEC's file does,
+   * otherwise the model's type, when it has one. An opened name has its type under Full scorecard.
    */
   line: string | null;
-  /** What the chips go by: the industry the SEC has it filed under, as its mark says, then the scan's group, then the model's type. */
+  /**
+   * What the chips go by: the industry the SEC has it filed under, as its mark says. In a run from before the job kept
+   * industries, the scan's group, then the model's type.
+   */
   group: string | null;
   /** The area that did most for a ranked name: "Cash to last: medium". */
   driver: string | null;
@@ -38,7 +40,7 @@ export interface EmergingWinnerList extends Pick<EmergingWinnerQueue, 'generated
   rankedBy: string;
   /** The Lyra themes a name of this run is in, the one with most ranked names first. A theme can hold only names a gate held back. */
   themes: EWTheme[];
-  /** The model gave some name no type, which the page says once. */
+  /** Some row has nothing under its name, neither a company nor a type, which the page says once. */
   someUntyped: boolean;
 }
 
@@ -69,12 +71,12 @@ function filedName(name: string | undefined): string | undefined {
 /** One company as its row draws it. `name` is the scan list's own line for it, `group` the scan's group, and `themed` its theme with the company's name there. */
 export function rowOf(d: EmergingWinnerResult, name?: string, group?: string, themed?: { theme: string; company: string }): EWListRow {
   const type = isUnclassified(d.archetype) ? null : d.archetype;
-  const company = themed?.company ?? filedName(d.company?.name);
+  const company = name ?? themed?.company ?? filedName(d.company?.name);
   const kind = kindOfCode(d.company?.sic);
   return {
     symbol: d.symbol,
     surfaced: d.surfaced,
-    line: nameLine(d.archetype, name ?? (company && companyLine(company, type))) ?? null,
+    line: nameLine(d.archetype, company) ?? null,
     group: kindBySlug(kind)?.label ?? group ?? type,
     driver: d.surfaced ? topDriver(d) : null,
     gate: d.surfaced ? null : (firstFailedGate(d)?.label ?? null),
@@ -93,7 +95,9 @@ export function rankedByTheme(rows: ReadonlyArray<Pick<EWListRow, 'surfaced' | '
 /** The list of a run. `names` and `groups` are the scan's and `themed` the research's, by ticker: what they hold of other companies stays here. */
 export function listOf(run: EmergingWinnerQueue, names: Record<string, string> = {}, groups: Record<string, string> = {}, themed: ThemedNames = { themes: [], names: {} }): EmergingWinnerList {
   const { queue, generated_at, engine_version, demo, passedOver } = run;
-  const rows = [...queue.filter((r) => r.surfaced), ...queue.filter((r) => !r.surfaced)].map((r) => rowOf(r, names[r.symbol], groups[r.symbol], themed.names[r.symbol]));
+  const all = [...queue.filter((r) => r.surfaced), ...queue.filter((r) => !r.surfaced)].map((r) => rowOf(r, names[r.symbol], groups[r.symbol], themed.names[r.symbol]));
+  // Once a run has industries the chips are industries alone: a name with none, such as one on the ASX, is under All.
+  const rows = all.some(({ kind }) => kind) ? all.map((row) => (row.kind ? row : { ...row, group: null })) : all;
   const ranked = rankedByTheme(rows);
   const held = new Set(rows.map(({ theme }) => theme));
   return {
@@ -105,6 +109,6 @@ export function listOf(run: EmergingWinnerQueue, names: Record<string, string> =
     // Array.sort keeps the research's order between two themes with the same count.
     themes: themed.themes.filter(({ slug }) => held.has(slug)).sort((a, b) => (ranked.get(b.slug) ?? 0) - (ranked.get(a.slug) ?? 0)),
     rankedBy: rankedByWords(queue),
-    someUntyped: queue.some((r) => isUnclassified(r.archetype)),
+    someUntyped: rows.some(({ line }) => line === null),
   };
 }

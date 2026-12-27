@@ -147,7 +147,10 @@ describe('the list', () => {
     await list(new Promise((resolve) => { arrive = resolve; }));
     expect(tiles()).toHaveLength(THEMES.length);
     expect(tiles()[0]!.querySelectorAll('[data-skeleton]')).toHaveLength(2);
-    expect(within(screen.getByRole('region', { name: 'Themes, the day' })).getByText('Reading the prices')).toBeTruthy();
+    const day = screen.getByRole('region', { name: 'Themes, the day' });
+    expect(within(day).getByText('Reading the prices')).toBeTruthy();
+    // The loading frame's three shapes: the day, the count and the bar.
+    expect(day.querySelectorAll('[data-skeleton]')).toHaveLength(3);
     fireEvent.click(screen.getByRole('button', { name: 'Least crowded' }));
     const order = () => [...document.querySelectorAll('a[href^="/themes/"]')].map((link) => link.getAttribute('href'));
     const before = order();

@@ -59,11 +59,15 @@ describe('the list of a run', () => {
     ]), { SCANNED: 'Known Co · AI infrastructure' }, { SCANNED: 'AI infrastructure' }, { themes: [{ slug: 'power', name: 'Power', label: 'Power' }], names: { THEMED: { theme: 'power', company: 'Themed Grid' } } });
     expect(list.rows.map(({ line, group, kind }) => [line, group, kind])).toEqual([
       ['Northwind Robotics Corp', 'Semiconductors', 'semiconductors'],
-      ['AlphaTide Holdings, Inc. · Robotics Platform', 'Software', 'software'],
+      ['AlphaTide Holdings, Inc.', 'Software', 'software'],
       ['Known Co · AI infrastructure', 'Medicines', 'medicines'],
       ['Themed Grid', 'Utilities', 'utilities'],
-      ['D-Odd Ltd', null, null], [null, null, null], ['Robotics Platform', 'Robotics Platform', null],
+      // A name with no industry has no chip of its own among them, not even its type.
+      ['D-Odd Ltd', null, null], [null, null, null], ['Robotics Platform', null, null],
     ]);
+    expect(list.someUntyped).toBe(true);
+    // Named by the company, a name with no type has nothing left to explain.
+    expect(listOf(run([filed('SHOUTS', { name: 'NORTHWIND ROBOTICS CORP', sic: 3674 })])).someUntyped).toBe(false);
   });
 
   it('gives each name the theme the research files it under, and the themes in the run by how many ranked names they hold', () => {
@@ -75,7 +79,7 @@ describe('the list of a run', () => {
     const queue = ['THREE', 'ONE', 'NONE', 'TWO'].map((symbol) => ({ ...passed, symbol, archetype: 'Robotics Platform' }));
     const list = listOf(run([...queue, { ...held, symbol: 'HELD', archetype: 'Unclassified (no type)' }]), { TWO: 'Two Rockets · Software' }, {}, { themes, names });
     expect(list.rows.map(({ symbol, theme, line }) => [symbol, theme, line])).toEqual([
-      ['THREE', 'power', 'Three Grid · Robotics Platform'], ['ONE', 'space', 'One Rockets · Robotics Platform'], ['NONE', null, 'Robotics Platform'],
+      ['THREE', 'power', 'Three Grid'], ['ONE', 'space', 'One Rockets'], ['NONE', null, 'Robotics Platform'],
       ['TWO', 'space', 'Two Rockets · Software'], ['HELD', 'chips', 'Held Chips'],
     ]);
     expect(list.themes.map(({ slug }) => slug)).toEqual(['space', 'power', 'chips']);

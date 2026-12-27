@@ -176,9 +176,13 @@ describe('an opened name', () => {
   it('leaves the track empty for an area with no score, and draws no bar for what is not an area', () => {
     const contributions = [{ domain: 'capital', label: 'Capital / survivability', contribution: 6 }, { domain: 'data_coverage', label: 'Data coverage', contribution: 3 }];
     render(<OpenedName result={company('XQTM', { domains: [area('capital', 'Capital / survivability', null)], contributions })} demo={false} />);
-    const [unscored, coverage] = within(screen.getByRole('region', { name: 'What drove it' })).getAllByRole('listitem') as [HTMLElement, HTMLElement];
-    expect(within(unscored).getByRole('img', { name: 'Cash to last: Not assessed' }).children).toHaveLength(0);
-    expect(within(coverage).queryByRole('img')).toBeNull();
+    const drove = screen.getByRole('region', { name: 'What drove it' });
+    const areas = within(drove).getAllByRole('listitem');
+    expect(areas).toHaveLength(1);
+    expect(within(areas[0]!).getByRole('img', { name: 'Cash to last: Not assessed' }).children).toHaveLength(0);
+    const besides = drove.querySelector('[data-besides]')!;
+    expect(besides.textContent).toContain('Adds 3 to the likeness');
+    expect(besides.querySelector('[role="img"]')).toBeNull();
   });
 
   it('fills a dot for each profile it looks like, and says where that starts', () => {

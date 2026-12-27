@@ -37,7 +37,7 @@ describe('Rising names ranking', () => {
   it('says an unassigned type once, not on every row', () => {
     const { container } = render(<EmergingWinnerView list={listOf(queue)} />);
     expect(container.textContent).not.toContain('Unclassified');
-    expect(screen.getAllByText("Where no type is shown, Lyra's rules didn't find one.")).toHaveLength(1);
+    expect(screen.getAllByText("Where a name has nothing under it, Lyra's rules found no type for it.")).toHaveLength(1);
   });
   it('names only the signals the run had', () => {
     const withBoth = [{ ...base, ranking_signals: { catalyst_freshness: 60, portfolio_relevance: 40 } }] as never;

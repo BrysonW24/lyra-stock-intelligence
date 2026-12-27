@@ -33,7 +33,7 @@ export function ThemeToday({ name, companies, read: { status, closes: all } }: {
       <section aria-label={`${name}, the day`} aria-busy className={look}>
         <span className="sr-only">Reading the prices</span>
         <span aria-hidden data-skeleton className={`block h-[72px] w-[60%] ${SKELETON}`} />
-        <span aria-hidden data-skeleton className={`block h-[192px] ${SKELETON}`} />
+        <span aria-hidden data-skeleton className={`block h-[240px] ${SKELETON}`} />
       </section>
     );
   }
