@@ -6,7 +6,7 @@ import { RunUnread } from '@/components/emerging-winner/NoRun';
 import { OpenedName } from '@/components/emerging-winner/EmergingWinnerView';
 import { NoRun } from '@/components/emerging-winner/NoRun';
 import { getDashboardData } from '@/lib/data';
-import { loadEmergingWinnerQueue } from '@/lib/emerging-winner/load';
+import { loadEmergingWinnerName } from '@/lib/emerging-winner/load';
 import { emergingNames } from '@/lib/emerging-winner/names';
 import { runDay, runTime } from '@/lib/emerging-winner/run-time';
 import { nameLine } from '@/lib/emerging-winner/words';
@@ -28,7 +28,7 @@ export async function generateMetadata({ params }: { params: Promise<{ symbol: s
 export default async function EmergingWinnerNamePage({ params }: { params: Promise<{ symbol: string }> }) {
   const { symbol: raw } = await params;
   const symbol = decodeURIComponent(raw).toUpperCase();
-  const [data, queue] = await Promise.all([getDashboardData(), loadEmergingWinnerQueue()]);
+  const [data, queue] = await Promise.all([getDashboardData(), loadEmergingWinnerName(symbol)]);
   const back = <PageHeader title={symbol} backFallback="/emerging-winners" />;
 
   if (queue.unavailable) {

@@ -11,7 +11,7 @@ import { DEMO_QUEUE } from '@/lib/emerging-winner/demo';
 import type { EmergingWinnerQueue } from '@/lib/emerging-winner/types';
 
 const q = vi.hoisted(() => ({ value: {} as unknown, push: vi.fn() }));
-vi.mock('@/lib/emerging-winner/load', () => ({ loadEmergingWinnerQueue: async () => q.value }));
+vi.mock('@/lib/emerging-winner/load', () => ({ loadEmergingWinnerName: async () => q.value }));
 vi.mock('@/lib/data', () => ({ getDashboardData: async () => ({ signals: [], tickers: [{ symbol: DEMO_QUEUE.queue[0]!.symbol, companyName: 'Example Co', category: 'Space' }] }) }));
 vi.mock('@/components/AppShell', () => ({ AppShell: ({ children }: { children: ReactNode }) => <>{children}</> }));
 vi.mock('next/navigation', () => ({

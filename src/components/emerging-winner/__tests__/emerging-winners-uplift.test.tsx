@@ -13,6 +13,7 @@ vi.mock('next/link', () => ({
 }));
 
 import { EmergingWinnerView, OpenedName } from '@/components/emerging-winner/EmergingWinnerView';
+import { listOf } from '@/lib/emerging-winner/list';
 import { DEMO_QUEUE } from '@/lib/emerging-winner/demo';
 import { championCautionLine } from '@/lib/models/champion';
 import type { EmergingWinnerQueue } from '@/lib/emerging-winner/types';
@@ -29,7 +30,7 @@ const live = (overrides: Partial<EmergingWinnerQueue> = {}): EmergingWinnerQueue
 
 describe('Emerging Winners, as drawn', () => {
   it('puts the test-run notice first, dated, says runs are on weekday nights, and never says the model is off', () => {
-    const { container } = render(<EmergingWinnerView queue={live()} />);
+    const { container } = render(<EmergingWinnerView list={listOf(live())} />);
     const notice = (screen.getByText('A test run').closest('[role="status"]')!.textContent ?? '').replace(/\s+/g, ' ');
     expect(notice).toContain('The model scores small companies on weekday nights while it is still being tested.');
     expect(notice).not.toMatch(/each night/);
@@ -39,19 +40,19 @@ describe('Emerging Winners, as drawn', () => {
   });
 
   it('says when a newer run had no complete result and this is the one before it', () => {
-    render(<EmergingWinnerView queue={live({ passedOver: { runAt: '2026-12-02T20:00:00Z' } })} />);
+    render(<EmergingWinnerView list={listOf(live({ passedOver: { runAt: '2026-12-02T20:00:00Z' } }))} />);
     const notice = (screen.getByText('A test run').closest('[role="status"]')!.textContent ?? '').replace(/\s+/g, ' ');
     expect(notice).toMatch(/A newer run, started 3 Dec 2026.{1,6}7:00.am Sydney, has no complete result yet\./);
     expect(notice).toContain('This is the one before it.');
     cleanup();
-    render(<EmergingWinnerView queue={live()} />);
+    render(<EmergingWinnerView list={listOf(live())} />);
     expect(screen.queryByText(/A newer run/)).toBeNull();
   });
 
   it('counts the names that were ranked, and says how many companies the run scored', () => {
     const queue = live();
     const passed = queue.queue.filter((r) => r.surfaced).length;
-    render(<EmergingWinnerView queue={queue} />);
+    render(<EmergingWinnerView list={listOf(queue)} />);
     const figure = screen.getByText('Ranked in this run').parentElement!;
     expect(figure.textContent).toContain(String(passed));
     expect(figure.textContent).toContain(`from ${queue.queue.length} small companies`);
@@ -61,7 +62,7 @@ describe('Emerging Winners, as drawn', () => {
   it('draws each name as a compact row with its company or archetype, and no score of its own', () => {
     const queue = live();
     const first = queue.queue.filter((r) => r.surfaced)[0]!;
-    render(<EmergingWinnerView queue={queue} names={{ [first.symbol]: 'Example Co · Space' }} />);
+    render(<EmergingWinnerView list={listOf(queue, { [first.symbol]: 'Example Co · Space' })} />);
     const row = within(screen.getByRole('list', { name: 'Ranked names' })).getAllByRole('link')[0]!;
     expect(row.getAttribute('href')).toBe(`/emerging-winners/${first.symbol}`);
     expect(row.textContent).toContain(first.symbol);
@@ -84,7 +85,7 @@ describe('Emerging Winners, as drawn', () => {
   });
 
   it('marks illustrative names as samples on every row', () => {
-    const { container } = render(<EmergingWinnerView queue={DEMO_QUEUE} />);
+    const { container } = render(<EmergingWinnerView list={listOf(DEMO_QUEUE)} />);
     expect(screen.getByText('Illustrative examples')).toBeTruthy();
     const rows = container.querySelectorAll('ul[aria-label="Ranked names"] > li, ul[aria-label="Held back by the risk gates"] > li');
     expect(rows.length).toBe(DEMO_QUEUE.queue.length);
@@ -93,7 +94,7 @@ describe('Emerging Winners, as drawn', () => {
 
   it('keeps every line at 12px or more, on the list and on a name with its rows open', () => {
     const queue = live();
-    const { container } = render(<><EmergingWinnerView queue={queue} /><OpenedName result={queue.queue[0]!} demo={false} /></>);
+    const { container } = render(<><EmergingWinnerView list={listOf(queue)} /><OpenedName result={queue.queue[0]!} demo={false} /></>);
     for (const details of container.querySelectorAll('details')) (details as HTMLDetailsElement).open = true;
     const small = [...container.querySelectorAll('*')].filter((el) => /(^|\s)text-\[(9|10|10\.5|11)px\]/.test(el.getAttribute('class') ?? ''));
     expect(small.map((el) => el.textContent)).toEqual([]);
@@ -103,7 +104,7 @@ describe('Emerging Winners, as drawn', () => {
     const queue = live();
     const held = queue.queue.find((r) => !r.surfaced)!;
     const gate = held.risk.gates.find((g) => g.verdict === 'block')!;
-    render(<EmergingWinnerView queue={queue} />);
+    render(<EmergingWinnerView list={listOf(queue)} />);
     const list = screen.getByRole('list', { name: 'Held back by the risk gates' });
     const row = within(list).getAllByRole('link').find((b) => b.textContent?.includes(held.symbol))!;
     expect(row.textContent).toContain(`Failed the ${gate.label} gate`);
@@ -114,7 +115,7 @@ describe('Emerging Winners, as drawn', () => {
 
 describe('The ranked list as explore-emerging-winners.html draws it', () => {
   it('says the test run and the model caution in one notice, above the figure', () => {
-    const { container } = render(<EmergingWinnerView queue={live()} />);
+    const { container } = render(<EmergingWinnerView list={listOf(live())} />);
     expect(screen.getAllByRole('status')).toHaveLength(1);
     expect(screen.queryByText('How far to trust this list')).toBeNull();
     const notice = (screen.getByText('A test run').closest('[role="status"]')!.textContent ?? '').replace(/\s+/g, ' ');
@@ -125,7 +126,7 @@ describe('The ranked list as explore-emerging-winners.html draws it', () => {
   });
 
   it('goes from the figure straight to the rows, with how the list is ranked and what the model learned from one tap deeper', () => {
-    const { container } = render(<EmergingWinnerView queue={live()} />);
+    const { container } = render(<EmergingWinnerView list={listOf(live())} />);
     const text = container.textContent!;
     const firstRow = within(screen.getByRole('list', { name: 'Ranked names' })).getAllByRole('link')[0]!.textContent!;
     expect(text.slice(text.indexOf('Ranked in this run'), text.indexOf(firstRow))).not.toMatch(/Ranked by|Where no type/);
@@ -143,7 +144,7 @@ describe('The ranked list as explore-emerging-winners.html draws it', () => {
 
   it('keeps the model\'s own order, and leaves the score to the opened name', () => {
     const queue = live();
-    render(<EmergingWinnerView queue={queue} />);
+    render(<EmergingWinnerView list={listOf(queue)} />);
     const rows = within(screen.getByRole('list', { name: 'Ranked names' })).getAllByRole('link');
     const surfaced = queue.queue.filter((r) => r.surfaced);
     expect(rows.map((row) => row.querySelector('.truncate')!.textContent)).toEqual(surfaced.map((r) => r.symbol));

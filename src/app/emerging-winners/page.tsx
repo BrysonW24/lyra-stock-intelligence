@@ -3,6 +3,7 @@ import { AppShell } from '@/components/AppShell';
 import { EmergingWinnerView } from '@/components/emerging-winner/EmergingWinnerView';
 import { NoRun, RunUnread } from '@/components/emerging-winner/NoRun';
 import { getDashboardData } from '@/lib/data';
+import { listOf } from '@/lib/emerging-winner/list';
 import { loadEmergingWinnerQueue } from '@/lib/emerging-winner/load';
 import { emergingNames } from '@/lib/emerging-winner/names';
 import { groupsBySymbol } from '@/lib/group-names';
@@ -17,8 +18,6 @@ export const dynamic = 'force-dynamic';
 
 export default async function EmergingWinnersPage() {
   const [data, queue] = await Promise.all([getDashboardData(), loadEmergingWinnerQueue()]);
-  // "Company · industry" for the names the scan list knows; the rest show the model's own archetype.
-  const names = emergingNames(data.signals ?? [], data.tickers ?? []);
   return (
     <AppShell data={data}>
       {queue.unavailable ? (
@@ -31,7 +30,10 @@ export default async function EmergingWinnersPage() {
           <PageHeader title="Rising names" sub="Small companies that resemble past winners" backHref="/" />
           <NoRun queue={queue} />
         </div>
-      ) : <EmergingWinnerView queue={queue} names={names} groups={groupsBySymbol(data.tickers ?? [])} />}
+      ) : (
+        // "Company · industry" for the names the scan list knows; the rest show the model's own archetype.
+        <EmergingWinnerView list={listOf(queue, emergingNames(data.signals ?? [], data.tickers ?? []), groupsBySymbol(data.tickers ?? []))} />
+      )}
     </AppShell>
   );
 }

@@ -5,7 +5,7 @@
  * as bars, a dot for each profile it looks like, and what the model's own test found. On a laptop the name opens
  * beside the list.
  */
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { AnchorHTMLAttributes } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -15,8 +15,11 @@ vi.mock('next/link', () => ({
 vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(window.location.search) }));
 const closesRead = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/request-holding-closes', () => ({ requestHoldingCloses: closesRead }));
+const nameRead = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/emerging-winner/request-name', () => ({ requestEmergingName: nameRead }));
 
 import { EmergingWinnerView, OpenedName } from '@/components/emerging-winner/EmergingWinnerView';
+import { listOf } from '@/lib/emerging-winner/list';
 import { DEMO_QUEUE } from '@/lib/emerging-winner/demo';
 import { topDriver } from '@/lib/emerging-winner/words';
 import { championBacktest } from '@/lib/models/champion';
@@ -62,6 +65,8 @@ beforeEach(() => {
   window.history.replaceState(null, '', '/emerging-winners');
   closesRead.mockReset();
   closesRead.mockImplementation(async (key: string) => Object.fromEntries(key.split(',').map((symbol) => [symbol, symbol === 'XNWR' ? year(80, -0.5) : year(100, 0.5)])));
+  nameRead.mockReset();
+  nameRead.mockImplementation(async (symbol: string) => ({ status: 'read', result: RUN.queue.find((company) => company.symbol === symbol)! }));
 });
 afterEach(() => {
   cleanup();
@@ -70,12 +75,12 @@ afterEach(() => {
 
 describe('the run as one bar', () => {
   it('is under a head with a way back to Explore', () => {
-    render(<EmergingWinnerView queue={RUN} />);
+    render(<EmergingWinnerView list={listOf(RUN)} />);
     expect(screen.getByRole('link', { name: 'Back' }).getAttribute('href')).toBe('/');
   });
 
   it('counts the ranked names out of every company scored, to scale, with a key for each part', () => {
-    render(<EmergingWinnerView queue={RUN} />);
+    render(<EmergingWinnerView list={listOf(RUN)} />);
     const card = screen.getByRole('region', { name: 'This run' });
     expect(within(card).getByText('2')).toBeTruthy();
     expect(within(card).getByText('from 3 small companies')).toBeTruthy();
@@ -87,7 +92,7 @@ describe('the run as one bar', () => {
 
 describe('a ranked name', () => {
   it('has its last close with that day\'s move, a 30-day line, and the one area that did most for it', async () => {
-    render(<EmergingWinnerView queue={RUN} />);
+    render(<EmergingWinnerView list={listOf(RUN)} />);
     expect(await within(rowOf('XQTM')).findByText('US$119.50')).toBeTruthy();
     expect(within(rowOf('XQTM')).getByText(/^\+0\.4% /)).toBeTruthy();
     expect(rowOf('XQTM').querySelector('svg [data-line="up"]')).not.toBeNull();
@@ -102,14 +107,14 @@ describe('a ranked name', () => {
 
   it('says the prices are unavailable when they cannot be read, and keeps the names', async () => {
     closesRead.mockResolvedValue(null);
-    render(<EmergingWinnerView queue={RUN} />);
+    render(<EmergingWinnerView list={listOf(RUN)} />);
     expect(await screen.findByText('Prices: data unavailable just now.')).toBeTruthy();
     expect(rowOf('XQTM').textContent).not.toMatch(/US\$|%/);
     expect(document.body.textContent).not.toContain('Yahoo Finance');
   });
 
   it('asks for no price for a made-up name', () => {
-    render(<EmergingWinnerView queue={DEMO_QUEUE} />);
+    render(<EmergingWinnerView list={listOf(DEMO_QUEUE)} />);
     expect(closesRead).not.toHaveBeenCalled();
     expect(document.querySelector('[data-line-room]')).toBeNull();
   });
@@ -127,7 +132,7 @@ describe('a ranked name', () => {
 
 describe('the group chips', () => {
   it('keep the names of one group, by the words on the row, and leave the bar alone', () => {
-    render(<EmergingWinnerView queue={RUN} names={{ XQTM: 'Quantum Example · Software' }} groups={{ XQTM: 'Software' }} />);
+    render(<EmergingWinnerView list={listOf(RUN, { XQTM: 'Quantum Example · Software' }, { XQTM: 'Software' })} />);
     const chips = screen.getByRole('group', { name: 'Groups' });
     expect(within(chips).getAllByRole('button').map((chip) => chip.textContent)).toEqual(['All', 'Robotics Platform', 'Software', 'Space / Defence Supplier']);
     fireEvent.click(within(chips).getByRole('button', { name: 'Software' }));
@@ -137,7 +142,7 @@ describe('the group chips', () => {
   });
 
   it('ask for no price already on the page, so a later read that fails is not said over it', async () => {
-    render(<EmergingWinnerView queue={RUN} groups={{ XQTM: 'Software' }} />);
+    render(<EmergingWinnerView list={listOf(RUN, {}, { XQTM: 'Software' })} />);
     expect(await within(rowOf('XQTM')).findByText('US$119.50')).toBeTruthy();
     closesRead.mockResolvedValue(null);
     fireEvent.click(within(screen.getByRole('group', { name: 'Groups' })).getByRole('button', { name: 'Software' }));
@@ -148,7 +153,7 @@ describe('the group chips', () => {
   });
 
   it('are not drawn for one group', () => {
-    render(<EmergingWinnerView queue={{ ...RUN, queue: [company('XQTM'), held] }} />);
+    render(<EmergingWinnerView list={listOf({ ...RUN, queue: [company('XQTM'), held] })} />);
     expect(screen.queryByRole('group', { name: 'Groups' })).toBeNull();
   });
 });
@@ -220,12 +225,12 @@ describe('on a laptop', () => {
     vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(min-width: 1280px)', addEventListener: () => {}, removeEventListener: () => {} }));
   });
 
-  it('opens a name beside the list, marks its row, keeps it in the address, and closes it', () => {
-    render(<EmergingWinnerView queue={RUN} />);
+  it('opens a name beside the list, marks its row, keeps it in the address, and closes it', async () => {
+    render(<EmergingWinnerView list={listOf(RUN)} />);
     fireEvent.click(rowOf('XNWR').querySelector('button')!);
     const opened = screen.getByRole('region', { name: 'XNWR opened' });
     expect(within(opened).getByRole('heading', { level: 1, name: 'XNWR' })).toBeTruthy();
-    expect(within(opened).getByRole('link', { name: 'Open XNWR' })).toBeTruthy();
+    expect(await within(opened).findByRole('link', { name: 'Open XNWR' })).toBeTruthy();
     expect(rowOf('XNWR').hasAttribute('data-picked')).toBe(true);
     expect(rowOf('XQTM').hasAttribute('data-picked')).toBe(false);
     expect(window.location.search).toBe('?name=XNWR');
@@ -242,21 +247,77 @@ describe('on a laptop', () => {
     expect(window.location.search).toBe('');
   });
 
+  it('asks for the opened name alone, from the run the list is of, and shows its price while that is read', async () => {
+    nameRead.mockReturnValue(new Promise(() => {}));
+    render(<EmergingWinnerView list={listOf(RUN)} />);
+    expect(nameRead).not.toHaveBeenCalled();
+    fireEvent.click(rowOf('XNWR').querySelector('button')!);
+    const opened = screen.getByRole('region', { name: 'XNWR opened' });
+    expect(nameRead.mock.calls).toEqual([['XNWR', RUN.generated_at]]);
+    expect(within(opened).getByRole('region', { name: 'What drove it' }).getAttribute('aria-busy')).toBe('true');
+    const price = within(opened).getByRole('region', { name: 'Price' });
+    expect(await within(price).findByText('US$60.50')).toBeTruthy();
+    expect(within(opened).queryByRole('link', { name: 'Open XNWR' })).toBeNull();
+  });
+
+  it('says at once that a gate held the name back, before the model\'s read of it arrives', () => {
+    nameRead.mockReturnValue(new Promise(() => {}));
+    render(<EmergingWinnerView list={listOf(RUN)} />);
+    fireEvent.click(rowOf('XHLD').querySelector('button')!);
+    expect(within(screen.getByRole('region', { name: 'XHLD opened' })).getByText('It failed the Hype gate.')).toBeTruthy();
+  });
+
+  it('says the model\'s read could not be had, keeps the way to the name, and asks again', async () => {
+    nameRead.mockResolvedValueOnce({ status: 'failed' });
+    render(<EmergingWinnerView list={listOf(RUN)} />);
+    fireEvent.click(rowOf('XNWR').querySelector('button')!);
+    const opened = screen.getByRole('region', { name: 'XNWR opened' });
+    expect(await within(opened).findByText('Data unavailable')).toBeTruthy();
+    expect(within(opened).getByRole('link', { name: 'Open XNWR' }).getAttribute('href')).toBe('/tickers/XNWR');
+    expect(within(opened).queryByText('Likeness to past winners, out of 100')).toBeNull();
+    fireEvent.click(within(opened).getByRole('button', { name: 'Try again' }));
+    expect(await within(opened).findByText('Likeness to past winners, out of 100')).toBeTruthy();
+    expect(within(opened).queryByText('Data unavailable')).toBeNull();
+  });
+
+  it('never puts a newer run\'s figures beside this list: it says one is in', async () => {
+    nameRead.mockResolvedValue({ status: 'newer-run' });
+    render(<EmergingWinnerView list={listOf(RUN)} />);
+    fireEvent.click(rowOf('XNWR').querySelector('button')!);
+    const opened = screen.getByRole('region', { name: 'XNWR opened' });
+    expect(await within(opened).findByText('A newer run is in')).toBeTruthy();
+    expect(within(opened).getByRole('button', { name: 'Show the new run' })).toBeTruthy();
+    expect(within(opened).queryByText('Likeness to past winners, out of 100')).toBeNull();
+  });
+
+  it('drops an answer for a name no longer open', async () => {
+    let late: (answer: unknown) => void = () => {};
+    nameRead.mockImplementationOnce(() => new Promise((resolve) => { late = resolve; }));
+    render(<EmergingWinnerView list={listOf(RUN)} />);
+    fireEvent.click(rowOf('XNWR').querySelector('button')!);
+    fireEvent.click(rowOf('XQTM').querySelector('button')!);
+    const second = screen.getByRole('region', { name: 'XQTM opened' });
+    expect(await within(second).findByRole('link', { name: 'Open XQTM' })).toBeTruthy();
+    await act(async () => late({ status: 'read', result: RUN.queue[1]! }));
+    expect(within(second).getByRole('link', { name: 'Open XQTM' })).toBeTruthy();
+    expect(within(second).queryByRole('link', { name: 'Open XNWR' })).toBeNull();
+  });
+
   it('keeps the group and the open name in the address, so a way back finds both', () => {
     const groups = { XQTM: 'Software' };
-    const first = render(<EmergingWinnerView queue={RUN} groups={groups} />);
+    const first = render(<EmergingWinnerView list={listOf(RUN, {}, groups)} />);
     fireEvent.click(rowOf('XNWR').querySelector('button')!);
     fireEvent.click(within(screen.getByRole('group', { name: 'Groups' })).getByRole('button', { name: 'Software' }));
     expect(window.location.search).toBe('?group=Software&name=XNWR');
     first.unmount();
-    render(<EmergingWinnerView queue={RUN} groups={groups} />);
+    render(<EmergingWinnerView list={listOf(RUN, {}, groups)} />);
     expect(screen.getByRole('region', { name: 'XNWR opened' })).toBeTruthy();
     expect(within(screen.getByRole('list', { name: 'Ranked names' })).getAllByRole('listitem')).toHaveLength(1);
   });
 
   it('shows every group for one the run does not have', () => {
     window.history.replaceState(null, '', '/emerging-winners?group=Railways');
-    render(<EmergingWinnerView queue={RUN} />);
+    render(<EmergingWinnerView list={listOf(RUN)} />);
     expect(within(screen.getByRole('list', { name: 'Ranked names' })).getAllByRole('listitem')).toHaveLength(2);
   });
 });

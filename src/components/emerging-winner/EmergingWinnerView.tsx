@@ -1,28 +1,26 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Action, HeadlineFigure, KeyValueLine, ListCard, Notice, PlainRow, ScoreChip, SourceLine, Tag, TickerRow } from '@/components/ScreenKit';
 import { ChartKeys, CheckDots, SplitBar, oneScale, percentFromStart, type LineRange } from '@/components/ScreenKitCharts';
 import { Chips, OpeningRow, PageHeader } from '@/components/ScreenKitForms';
 import { DataMark } from '@/components/phone/DataLabel';
+import { SKELETON } from '@/components/phone/Figure';
 import { RangeBar } from '@/components/ScreenKitPlan';
 import { Beside, OPENED_COLUMN, useBeside, useCursorBeside } from '@/components/radar/Beside';
 import { LineRoom, LinedList } from '@/components/radar/LinedList';
 import { ClosesPrice } from '@/components/radar/OpenedPrice';
 import { useRowCloses, type RowCloses } from '@/components/radar/useRowCloses';
 import { Info, FlaskConical, ArrowRight } from 'lucide-react';
-import type {
-  EmergingWinnerQueue,
-  EmergingWinnerResult,
-  EWDomain,
-  EWGate,
-} from '@/lib/emerging-winner/types';
+import type { EmergingWinnerResult, EWDomain, EWGate } from '@/lib/emerging-winner/types';
 import { championBacktest, championCautionLine } from '@/lib/models/champion';
 import { directionsKnown } from '@/lib/emerging-winner/explanation';
+import { rowOf, type EmergingWinnerList, type EWListRow } from '@/lib/emerging-winner/list';
+import { requestEmergingName, type NameAnswer } from '@/lib/emerging-winner/request-name';
 import { runDay, runTime } from '@/lib/emerging-winner/run-time';
-import { areaWords, effectWords, isUnclassified, labelWords, missingAreas, nameLine, strengthWord, topDriver } from '@/lib/emerging-winner/words';
+import { areaWords, effectWords, labelWords, missingAreas, strengthWord } from '@/lib/emerging-winner/words';
 
 
 /**
@@ -241,7 +239,88 @@ function BacktestRows() {
  * to past winners, what it looks like, how far to trust it, then Open. The risks, the full scorecard and the rough
  * scenarios wait one tap deeper, a closed row each.
  */
-export function OpenedName({ result: d, demo }: { result: EmergingWinnerResult; demo: boolean }) {
+export function OpenedName({ result, demo }: { result: EmergingWinnerResult; demo: boolean }) {
+  return (
+    <Opened row={rowOf(result)} demo={demo}>
+      <ModelRead result={result} demo={demo} />
+    </Opened>
+  );
+}
+
+/** The top of an opened name, which its row on the list already holds: whether the gates held it back, then its price. */
+function Opened({ row, demo, children }: { row: EWListRow; demo: boolean; children: ReactNode }) {
+  return (
+    <div className="space-y-[16px]">
+      {/* The list says this beside the name; on its own page it has to be said first, not only in a closed row. */}
+      {!row.surfaced ? <Notice kind="caution" headline="Held back by the risk gates" lines={row.gate ? [`It failed the ${row.gate} gate.`] : []} /> : null}
+      {/* A made-up name has no price to read. */}
+      {demo ? null : <ClosesPrice symbol={row.symbol} />}
+      {children}
+    </div>
+  );
+}
+
+/** The way on from an opened name: its own ticker page. */
+function OpenPage({ symbol }: { symbol: string }) {
+  return <Action wide href={`/tickers/${symbol}`}>Open {symbol}</Action>;
+}
+
+/**
+ * The model's read of a name opened beside the list. The list is sent each name's words alone, so this is asked for
+ * when the name opens, from the run the list is of.
+ */
+function AskedRead({ symbol, runAt, demo }: { symbol: string; runAt: string | null; demo: boolean }) {
+  const [answer, setAnswer] = useState<NameAnswer | null>(null);
+  const [asks, setAsks] = useState(0);
+  useEffect(() => {
+    let here = true;
+    void requestEmergingName(symbol, runAt).then((next) => {
+      if (here) setAnswer(next);
+    });
+    return () => {
+      here = false;
+    };
+  }, [symbol, runAt, asks]);
+  if (answer?.status === 'read') return <ModelRead result={answer.result} demo={demo} />;
+  if (!answer) {
+    return (
+      <section aria-label="What drove it" aria-busy="true" className="terminal-panel rounded-panel px-4 pb-[16px]">
+        <h2 className="pt-[12px] text-body font-[650] text-ink">What drove it</h2>
+        <span className="sr-only">Reading what the model found</span>
+        {['w-1/2', 'w-full', 'w-full', 'w-3/4'].map((width, at) => (
+          <span key={at} aria-hidden data-skeleton className={`mt-[16px] block h-[20px] ${width} ${SKELETON}`} />
+        ))}
+      </section>
+    );
+  }
+  if (answer.status === 'newer-run') {
+    return (
+      <>
+        <Notice kind="info" headline="A newer run is in" lines={['This list is from the run before it.']} />
+        <Action quiet wide onClick={() => window.location.reload()}>Show the new run</Action>
+      </>
+    );
+  }
+  return (
+    <>
+      <Notice kind="trouble" headline="Data unavailable" lines={[`Lyra could not read what the model found for ${symbol}.`, 'Nothing is shown in its place.']} />
+      <Action
+        quiet
+        wide
+        onClick={() => {
+          setAnswer(null);
+          setAsks(asks + 1);
+        }}
+      >
+        Try again
+      </Action>
+      <OpenPage symbol={symbol} />
+    </>
+  );
+}
+
+/** What drove the likeness, what the name looks like, how far to trust it, then Open, with the rest one tap deeper. */
+function ModelRead({ result: d, demo }: { result: EmergingWinnerResult; demo: boolean }) {
   const dist = d.outcome_distribution;
   const directed = directionsKnown(d);
   const drivers = d.contributions.slice(0, 4).map((c) => ({ c, domain: d.domains.find((dom) => dom.key === c.domain) }));
@@ -251,13 +330,8 @@ export function OpenedName({ result: d, demo }: { result: EmergingWinnerResult; 
   // Only the names the page prints: with none alike there is no name to explain.
   const references = [winners, failures].some((matches) => alike(matches) > 0 && /\(ref\)/.test(closest(matches)));
   const riskWord = RISK_WORD[d.risk.verdict] ?? d.risk.verdict;
-  const gate = d.surfaced ? null : firstFailedGate(d);
   return (
-    <div className="space-y-[16px]">
-      {/* The list says this beside the name; on its own page it has to be said first, not only in a closed row. */}
-      {!d.surfaced ? <Notice kind="caution" headline="Held back by the risk gates" lines={gate ? [`It failed the ${gate.label} gate.`] : []} /> : null}
-      {/* A made-up name has no price to read. */}
-      {demo ? null : <ClosesPrice symbol={d.symbol} />}
+    <>
       <section aria-label="What drove it" className="terminal-panel rounded-panel px-4">
         <h2 className="pt-[12px] text-body font-[650] text-ink">What drove it</h2>
         <p className="flex flex-wrap items-center gap-x-[12px] gap-y-[4px] pt-[8px]">
@@ -294,7 +368,7 @@ export function OpenedName({ result: d, demo }: { result: EmergingWinnerResult; 
         {missing.length > 0 ? <PlainRow name="No data yet for this name" second={missing.join(', ')} /> : null}
       </ListCard>
 
-      <Action wide href={`/tickers/${d.symbol}`}>Open {d.symbol}</Action>
+      <OpenPage symbol={d.symbol} />
 
       {/* Not in the render: the rest of what the model holds about the name, one tap deeper. */}
       <ListCard label="More about this name">
@@ -344,26 +418,10 @@ export function OpenedName({ result: d, demo }: { result: EmergingWinnerResult; 
           <p className="mt-1 text-xs text-ink-3">{d.analogues.provenance}</p>
         </OpeningRow>
       </ListCard>
-    </div>
+    </>
   );
 }
 
-/** The first gate that held a name back: a block is what keeps it out of the queue; with none, the first gate it did not pass. */
-export function firstFailedGate(d: EmergingWinnerResult): EWGate | null {
-  const gates = d.risk?.gates ?? [];
-  return gates.find((g) => g.verdict === 'block') ?? gates.find((g) => g.verdict !== 'pass') ?? null;
-}
-
-/** What the ranking takes into account, named from the signals the run actually had: one that is "unavailable" is not used, so it is not claimed. */
-export function rankedByWords(rows: EmergingWinnerResult[]): string {
-  const has = (key: string) => rows.some((r) => typeof r.ranking_signals?.[key] === 'number');
-  const parts = ['how close the name is to past winners', 'how sure the model is'];
-  if (has('catalyst_freshness')) parts.push('how fresh its catalyst is');
-  if (has('portfolio_relevance')) parts.push("its place in your book");
-  parts.push('its risk checks');
-  const last = parts.pop();
-  return `Ranked by ${parts.join(', ')} and ${last}.`;
-}
 const UNTYPED_WORDS = "Where no type is shown, Lyra's rules didn't find one.";
 
 /** Keeps a row's two lines of figures open while they are read, so nothing moves when they arrive. */
@@ -374,33 +432,31 @@ const HELD_OPEN = '\u00a0';
  * most for it. A name the gates held back says that in place of a price. A row opens the name's own page, or on a
  * laptop (`onOpen`) the name beside the list.
  */
-function NameRow({ result: d, name, demo, closes, values, range, picked, onOpen }: { result: EmergingWinnerResult; name?: string; demo: boolean; closes?: RowCloses; values?: Array<number | null>; range: LineRange | null; picked: boolean; onOpen?: () => void }) {
-  const gate = d.surfaced ? null : firstFailedGate(d);
-  const driver = d.surfaced ? topDriver(d) : null;
-  const priced = d.surfaced && !demo;
+function NameRow({ row: r, demo, closes, values, range, picked, onOpen }: { row: EWListRow; demo: boolean; closes?: RowCloses; values?: Array<number | null>; range: LineRange | null; picked: boolean; onOpen?: () => void }) {
+  const priced = r.surfaced && !demo;
   const row = {
-    symbol: d.symbol,
-    company: nameLine(d.archetype, name),
+    symbol: r.symbol,
+    company: r.line ?? undefined,
     value: priced ? (closes?.price.value ?? HELD_OPEN) : undefined,
     sub: priced ? (closes?.price.sub ?? HELD_OPEN) : undefined,
     subTone: priced ? (closes?.price.tone ?? ('flat' as const)) : undefined,
     spark: priced ? <LineRoom values={values} range={range} /> : undefined,
-    reasons: driver ? [driver] : undefined,
+    reasons: r.driver ? [r.driver] : undefined,
     picked,
     note:
-      !d.surfaced || demo ? (
+      !r.surfaced || demo ? (
         <>
-          {gate ? <span className="block break-words text-xs text-ink-2">Failed the {gate.label} gate</span> : null}
+          {r.gate ? <span className="block break-words text-xs text-ink-2">Failed the {r.gate} gate</span> : null}
           <span className="mt-1 flex flex-wrap gap-1">
-            {!d.surfaced ? <Tag kind="caution">Held back</Tag> : null}
+            {!r.surfaced ? <Tag kind="caution">Held back</Tag> : null}
             {demo ? <DataMark kind="sample" /> : null}
           </span>
         </>
       ) : undefined,
   };
   if (onOpen) return <TickerRow {...row} onOpen={onOpen} />;
-  // Up to 200 rows, each a page that reads the whole run: nothing is fetched before the reader chooses.
-  return <TickerRow {...row} href={`/emerging-winners/${encodeURIComponent(d.symbol)}`} prefetch={false} />;
+  // Some 300 rows, each a page of its own: nothing is fetched before the reader chooses.
+  return <TickerRow {...row} href={`/emerging-winners/${encodeURIComponent(r.symbol)}`} prefetch={false} />;
 }
 
 function OutlookStat({ title, sub, value, danger }: { title: string; sub: string; value: string; danger?: boolean }) {
@@ -471,9 +527,9 @@ function keepInAddress(all: boolean, name: string | null, group: string) {
   window.history.replaceState(null, '', `/emerging-winners${words ? `?${words}` : ''}`);
 }
 
-export function EmergingWinnerView({ queue, names = {}, groups = {} }: { queue: EmergingWinnerQueue; names?: Record<string, string>; /** The scan's own group for a name it lists ("Software"). */ groups?: Record<string, string> }) {
+export function EmergingWinnerView({ list: run }: { list: EmergingWinnerList }) {
   const params = useSearchParams();
-  const everyone = useMemo(() => [...queue.queue.filter((r) => r.surfaced), ...queue.queue.filter((r) => !r.surfaced)], [queue]);
+  const everyone = run.rows;
   // Kept in the address, so Back from a name's page returns to the whole list, not to its first six.
   const [all, setAll] = useState(params?.get('all') === '1');
   const [picked, setPicked] = useState(params?.get('group') ?? EVERY);
@@ -493,17 +549,12 @@ export function EmergingWinnerView({ queue, names = {}, groups = {} }: { queue: 
     setPicked(next);
     keepInAddress(all, name, next);
   };
-  // The group a row's own second line names: the scan's, or the model's type where the scan does not list it.
-  const groupOf = (r: EmergingWinnerResult) => groups[r.symbol] ?? (isUnclassified(r.archetype) ? undefined : r.archetype);
   const counts = new Map<string, number>();
-  for (const r of everyone) {
-    const its = groupOf(r);
-    if (its) counts.set(its, (counts.get(its) ?? 0) + 1);
-  }
+  for (const { group: its } of everyone) if (its) counts.set(its, (counts.get(its) ?? 0) + 1);
   const chips = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([value]) => ({ value, label: value }));
   // A group from the address that this run does not have is every group.
   const group = counts.has(picked) ? picked : EVERY;
-  const ranked = group === EVERY ? everyone : everyone.filter((r) => groupOf(r) === group);
+  const ranked = group === EVERY ? everyone : everyone.filter((r) => r.group === group);
   // The names the risk gates held back come after every ranked name, so they show only when the whole list does:
   // the heading then counts all of them, never just the few that fit.
   const passed = ranked.filter((r) => r.surfaced).length;
@@ -517,16 +568,15 @@ export function EmergingWinnerView({ queue, names = {}, groups = {} }: { queue: 
   const past = everyone.filter((r) => r.surfaced).length;
   const heldBack = everyone.length - past;
   // A run has no prices, so each ranked name on screen is asked for by its ticker. A made-up name has none to read.
-  const closes = useRowCloses(queue.demo ? [] : surfaced.map((r) => r.symbol));
+  const closes = useRowCloses(run.demo ? [] : surfaced.map((r) => r.symbol));
   const drawn = new Map(surfaced.flatMap(({ symbol }) => (closes.rows[symbol] ? [[symbol, percentFromStart(closes.rows[symbol].line)] as const] : [])));
   const range = oneScale([...drawn.values()]);
-  const when = queue.generated_at ? runTime(queue.generated_at) : null;
-  const row = (r: EmergingWinnerResult) => (
+  const when = run.generated_at ? runTime(run.generated_at) : null;
+  const row = (r: EWListRow) => (
     <NameRow
       key={r.symbol}
-      result={r}
-      name={names[r.symbol]}
-      demo={queue.demo}
+      row={r}
+      demo={run.demo}
       closes={closes.rows[r.symbol]}
       values={drawn.get(r.symbol)}
       range={range}
@@ -534,7 +584,7 @@ export function EmergingWinnerView({ queue, names = {}, groups = {} }: { queue: 
       onOpen={beside ? () => open(r.symbol) : undefined}
     />
   );
-  const source = queue.demo ? 'Emerging Winner model, sample output' : `Emerging Winner model, test run${queue.generated_at ? ` ${runDay(queue.generated_at)}` : ''}`;
+  const source = run.demo ? 'Emerging Winner model, sample output' : `Emerging Winner model, test run${run.generated_at ? ` ${runDay(run.generated_at)}` : ''}`;
 
   return (
     <div className="mx-auto max-w-3xl space-y-3 pb-28 xl:max-w-none xl:pb-6">
@@ -543,15 +593,17 @@ export function EmergingWinnerView({ queue, names = {}, groups = {} }: { queue: 
         opened={
           opened ? (
             <section ref={column} tabIndex={-1} aria-label={`${opened.symbol} opened`} className={`${OPENED_COLUMN} space-y-[16px]`}>
-              <PageHeader title={opened.symbol} sub={nameLine(opened.archetype, names[opened.symbol])} onBack={() => open(null)} />
-              <OpenedName result={opened} demo={queue.demo} />
+              <PageHeader title={opened.symbol} sub={opened.line ?? undefined} onBack={() => open(null)} />
+              <Opened row={opened} demo={run.demo}>
+                <AskedRead key={opened.symbol} symbol={opened.symbol} runAt={run.generated_at} demo={run.demo} />
+              </Opened>
             </section>
           ) : null
         }
       >
         <div className="space-y-3">
           {/* First on the screen, until the model has earned more: this is a model under test, not a live pick list. */}
-          {queue.demo ? (
+          {run.demo ? (
             <Notice kind="caution" icon={FlaskConical} headline="Illustrative examples" lines={['These names are sample output from the engine, not a live run.']} />
           ) : (
             // runTime names its zone and locale, so the server and the browser print the same date.
@@ -563,8 +615,8 @@ export function EmergingWinnerView({ queue, names = {}, groups = {} }: { queue: 
                 'The model scores small companies on weekday nights while it is still being tested.',
                 when ? `This list is its run of ${when}.` : 'This list is its latest run.',
                 // A newer run had no complete result, so this is the whole run before it.
-                ...(queue.passedOver
-                  ? [`A newer run, started ${runTime(queue.passedOver.runAt)}, has no complete result yet.`, 'This is the one before it.']
+                ...(run.passedOver
+                  ? [`A newer run, started ${runTime(run.passedOver.runAt)}, has no complete result yet.`, 'This is the one before it.']
                   : []),
                 // Read from the model's own file, so it changes when the model does. Above the ranking, in sight.
                 ...(everyone.length > 0 ? [championCautionLine()] : []),
@@ -605,7 +657,7 @@ export function EmergingWinnerView({ queue, names = {}, groups = {} }: { queue: 
 
           <div ref={list} className="space-y-3 empty:hidden">
             {surfaced.length > 0 && (
-              <LinedList title="Highest ranked first" label="Ranked names" lines={!queue.demo} drawn={drawn.size > 0} range={range}>
+              <LinedList title="Highest ranked first" label="Ranked names" lines={!run.demo} drawn={drawn.size > 0} range={range}>
                 {surfaced.map(row)}
               </LinedList>
             )}
@@ -630,18 +682,18 @@ export function EmergingWinnerView({ queue, names = {}, groups = {} }: { queue: 
             {everyone.length > 0 ? (
               <OpeningRow name="How the list is ranked">
                 <div className="space-y-1 text-sub text-ink-2">
-                  <p>{rankedByWords(everyone)}</p>
-                  {everyone.some((r) => isUnclassified(r.archetype)) ? <p>{UNTYPED_WORDS}</p> : null}
+                  <p>{run.rankedBy}</p>
+                  {run.someUntyped ? <p>{UNTYPED_WORDS}</p> : null}
                 </div>
               </OpeningRow>
             ) : null}
             <OpeningRow name="What the model is trained on">
-              <TrainedOnWords demo={queue.demo} />
+              <TrainedOnWords demo={run.demo} />
             </OpeningRow>
           </ListCard>
 
           {/* Plain words only: the engine's version id ("emerging-winner-engine-v1-shadow-live") is for the run log, not the page. */}
-          {queue.engine_version && <SourceLine words={drawn.size > 0 ? `${source}. Prices: Yahoo Finance.` : source} href="/models" />}
+          {run.engine_version && <SourceLine words={drawn.size > 0 ? `${source}. Prices: Yahoo Finance.` : source} href="/models" />}
         </div>
       </Beside>
     </div>

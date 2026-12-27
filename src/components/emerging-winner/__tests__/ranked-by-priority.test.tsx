@@ -8,7 +8,8 @@ vi.mock('next/link', () => ({
   default: ({ href, children, prefetch: _prefetch, ...rest }: AnchorHTMLAttributes<HTMLAnchorElement> & { href: string; prefetch?: boolean }) => <a href={href} {...rest}>{children}</a>,
 }));
 
-import { EmergingWinnerView, rankedByWords } from '@/components/emerging-winner/EmergingWinnerView';
+import { EmergingWinnerView } from '@/components/emerging-winner/EmergingWinnerView';
+import { listOf, rankedByWords } from '@/lib/emerging-winner/list';
 import { championCautionLine } from '@/lib/models/champion';
 import { DEMO_QUEUE } from '@/lib/emerging-winner/demo';
 import type { EmergingWinnerQueue } from '@/lib/emerging-winner/types';
@@ -25,7 +26,7 @@ const queue: EmergingWinnerQueue = {
 
 describe('Rising names ranking', () => {
   it('keeps the priority order it is given, says how the list is ranked, and leaves every score to the opened name', () => {
-    const { container } = render(<EmergingWinnerView queue={queue} />);
+    const { container } = render(<EmergingWinnerView list={listOf(queue)} />);
     const text = container.textContent ?? '';
     expect(text.indexOf('PNFP')).toBeLessThan(text.indexOf('QNT'));
     expect(text.indexOf('QNT')).toBeLessThan(text.indexOf('MAIR'));
@@ -34,7 +35,7 @@ describe('Rising names ranking', () => {
     expect(screen.getByText('Ranked by how close the name is to past winners, how sure the model is and its risk checks.')).toBeTruthy();
   });
   it('says an unassigned type once, not on every row', () => {
-    const { container } = render(<EmergingWinnerView queue={queue} />);
+    const { container } = render(<EmergingWinnerView list={listOf(queue)} />);
     expect(container.textContent).not.toContain('Unclassified');
     expect(screen.getAllByText("Where no type is shown, Lyra's rules didn't find one.")).toHaveLength(1);
   });
@@ -45,7 +46,7 @@ describe('Rising names ranking', () => {
     expect(rankedByWords(none)).toBe('Ranked by how close the name is to past winners, how sure the model is and its risk checks.');
   });
   it('puts the model caution above the ranking, in sight', () => {
-    const { container } = render(<EmergingWinnerView queue={queue} />);
+    const { container } = render(<EmergingWinnerView list={listOf(queue)} />);
     const text = container.textContent ?? '';
     // The notice may add its own punctuation, so match the line's opening words, which come from the model's file.
     const opening = championCautionLine().slice(0, 40);
@@ -58,7 +59,7 @@ describe('Rising names ranking', () => {
 describe('a held-back name', () => {
   it('says it is held back, never the 0 the engine stores for it', () => {
     const held = { ...row('HELD', 0, 52), surfaced: false };
-    render(<EmergingWinnerView queue={{ ...queue, queue: [...queue.queue, held] }} />);
+    render(<EmergingWinnerView list={listOf({ ...queue, queue: [...queue.queue, held] })} />);
     const item = within(screen.getByRole('list', { name: 'Held back by the risk gates' })).getByText('HELD').closest('li')!;
     expect(item.textContent).toContain('Held back');
     expect(item.textContent).not.toMatch(/priority|not ranked|\b0\b/i);
