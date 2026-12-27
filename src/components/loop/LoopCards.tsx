@@ -27,7 +27,7 @@ const PAD = 'grid gap-[12px] px-[16px] pb-[16px]';
 const dayRange = (from: string, to: string): string => (from === to ? shortDay(to) : `${shortDay(from)} to ${shortDay(to)}`);
 
 /** Where a card's figures come from and their day, one short line each, under the figures they are for. */
-function Sources({ lines }: { lines: string[] }) {
+export function Sources({ lines }: { lines: string[] }) {
   if (!lines.length) return null;
   return (
     <ul data-loop-sources className="grid gap-[2px] text-small text-ink-3">

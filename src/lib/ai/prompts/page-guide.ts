@@ -50,7 +50,7 @@ export function pageGuide(path: string, reader: PageReader): [label: string, fac
     case '/goal/set':
       return ['Set a goal', 'Four boxes: a dollar target or a growth rate, a date, what they have now and what they add each month. The answer is arithmetic on those four, never a forecast. Never say a goal is good or bad, or what to buy to reach it.'];
     case '/test-an-idea':
-      return ['Test an idea', "Four cards on one page: the reader's real goal against its path, today's idea with what past setups like it did one by one, their pretend trades under way, and whether the newest one beat its index fund; the goal is real money and the trades are pretend money, so never mix the two, never turn the counts into a rate or a chance, and never tell the reader to buy or sell."];
+      return ['Test an idea', "Four cards on one page: the reader's real goal against its path, today's idea with what past setups like it did one by one (or, from a link in a message, one named share with its evidence and what could go wrong), their pretend trades under way, and whether the newest one beat its index fund; the goal is real money and the trades are pretend money, so never mix the two, never turn the counts into a rate or a chance, and never tell the reader to buy or sell."];
     case '/goal/message':
       return ['Goal message', "One goal message as it was sent, and what its company's price did after it. The price, the reasons and the risks are the message's own, for the day they were said, and are not today's. The past setups are a count with its limit, never a chance or a forecast. A move since then is before dividends and costs. Never say the idea was right or wrong, or what to buy or sell."];
     case '/goal/why':
