@@ -30,10 +30,11 @@ async function openDraft(...responses: (BotRun | Promise<Response>)[]) {
   return openInMode({}, ...responses);
 }
 
-async function openInMode(props: { isTour?: boolean; guest?: boolean }, ...responses: (BotRun | Promise<Response>)[]) {
+async function openInMode({ expireAfterFill, ...props }: { isTour?: boolean; guest?: boolean; expireAfterFill?: boolean }, ...responses: (BotRun | Promise<Response>)[]) {
   const requests: Array<{ action: string; intent?: Intent; token?: string }> = [];
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     if (url === '/api/trading/paper-account') {
+      if (expireAfterFill && requests.some((r) => r.action === 'execute')) return Response.json({ signedOut: true });
       return Response.json({ positions: [], equity: 500, startingEquity: 500, marketValue: 0, openPositions: 0, closedTrades: 0 });
     }
     if (url === '/api/trading/notifications') return Response.json({ flags: [], channels: [] });
@@ -317,4 +318,14 @@ it.each([
   expect(screen.getByText('Nothing was saved.')).toBeTruthy();
   expect(screen.queryByText(/Check the practice account before trying again/)).toBeNull();
   expect(requests.map((request) => request.action)).toEqual(['propose', 'approve', 'execute']);
+});
+
+it('keeps an unknown signed-in result unconfirmed if the next account read is signed out', async () => {
+  await openInMode({ expireAfterFill: true }, proposal, {
+    ok: true, status: 'approved', intent: { ...pending, status: 'approved' }, token: 'approved',
+  }, Promise.resolve(Response.error()));
+  fireEvent.click(button(approve));
+  await screen.findByText('You are not signed in.');
+  expect(screen.getByText('Check the practice account before trying again.')).toBeTruthy();
+  expect(screen.queryByText('Nothing was saved.')).toBeNull();
 });
