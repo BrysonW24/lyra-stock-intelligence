@@ -182,11 +182,15 @@ function QuestionFunnel({ config, data, model }: { config: LabConfig; data: RunD
   return <Funnel title={title} counts={funnelCounts(model.family, summary, () => true)} source={summary.source} />;
 }
 
+/** The Run button while the latest run's companies are on their way. */
+export const GETTING_RUN = 'Getting the latest run';
+
 export function ConfigurePanel({
   config,
   data,
   onChange,
   onRun,
+  asking = false,
   changing,
   onChanging,
   engineRan = false,
@@ -195,6 +199,8 @@ export function ConfigurePanel({
   data: RunData;
   onChange: (patch: Partial<LabConfig>) => void;
   onRun: () => void;
+  /** A run was asked for and its companies are on their way, so the button waits. */
+  asking?: boolean;
   /** The question's rows are open. The page holds this, so they are as they were left after a run. */
   changing: boolean;
   onChanging: (open: boolean) => void;
@@ -331,9 +337,9 @@ export function ConfigurePanel({
 
       {/* The one primary action, 44px as the render's .btn. Sticky above the phone's tab bar so it never scrolls away. */}
       <div className="sticky bottom-[calc(env(safe-area-inset-bottom)+4.75rem)] z-10 lg:static">
-        <Action wide onClick={onRun} disabled={!canRun} className={canRun ? '' : 'cursor-not-allowed opacity-60'}>
+        <Action wide onClick={onRun} disabled={!canRun || asking} className={canRun ? '' : 'cursor-not-allowed opacity-60'}>
           {canRun ? <Play aria-hidden size={ICON.small} strokeWidth={ICON.stroke} className="shrink-0" /> : null}
-          {outcome.runnable ? model.cta : 'Planned - not yet buildable'}
+          {asking ? GETTING_RUN : outcome.runnable ? model.cta : 'Planned - not yet buildable'}
         </Action>
       </div>
 

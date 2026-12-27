@@ -103,17 +103,40 @@ export async function loadEmergingWinnerQueue(): Promise<EmergingWinnerQueue> {
     if (found.status === 'unavailable') return UNAVAILABLE;
     if (found.status === 'none') return nothingToShow(found.empty);
     const { run, count, newest } = found;
-    const queue = await readRun(supabase, run.id);
+    const rows = await readRun<{ payload: EmergingWinnerResult }>(supabase, run.id, 'payload');
     // One failed page, or a count that moved under the read, fails the whole read: a part of a run is never shown.
-    if (!queue || queue.length !== count) return UNAVAILABLE;
-    return {
-      queue,
-      generated_at: run.started_at,
-      engine_version: run.engine_version,
-      demo: false,
-      note: SHADOW_NOTE,
-      ...(run.id !== newest.id ? { passedOver: { runAt: newest.started_at } } : {}),
-    };
+    if (!rows || rows.length !== count) return UNAVAILABLE;
+    return { queue: rows.map((row) => row.payload), ...aboutRun(run, newest) };
+  } catch {
+    return UNAVAILABLE;
+  }
+}
+
+const aboutRun = (run: RunRow, newest: RunRow) => ({
+  generated_at: run.started_at,
+  engine_version: run.engine_version,
+  demo: false,
+  note: SHADOW_NOTE,
+  ...(run.id !== newest.id ? { passedOver: { runAt: newest.started_at } } : {}),
+});
+
+/**
+ * The same run for the Model Lab's page, without its companies. They come to over 2 MB, and the page shows none of
+ * them until a run starts, so they stay here till then (`waiting`). With no finished run, the illustrative set.
+ */
+export async function loadLabQueue(): Promise<EmergingWinnerQueue> {
+  const supabase = await createSupabaseServerClient();
+  if (!supabase) return DEMO_QUEUE;
+  try {
+    const found = await newestFinishedRun(supabase);
+    if (found.status === 'unavailable') return UNAVAILABLE;
+    if (found.status === 'none') return queueForLab(nothingToShow(found.empty));
+    const { run, count, newest } = found;
+    const rows = await readRun<{ archetype: string | null }>(supabase, run.id, 'archetype:payload->>archetype');
+    if (!rows || rows.length !== count) return UNAVAILABLE;
+    const archetypes: Record<string, number> = {};
+    for (const { archetype } of rows) archetypes[archetype ?? ''] = (archetypes[archetype ?? ''] ?? 0) + 1;
+    return { queue: [], ...aboutRun(run, newest), waiting: { archetypes } };
   } catch {
     return UNAVAILABLE;
   }
@@ -154,23 +177,20 @@ export async function engineRunState(): Promise<EngineRunState> {
 }
 
 /** Every row of one run, page by page, or null if any page fails or the read never ends. */
-async function readRun(
-  supabase: Client,
-  runId: string,
-): Promise<EmergingWinnerResult[] | null> {
-  const queue: EmergingWinnerResult[] = [];
+async function readRun<Row>(supabase: Client, runId: string, columns: string): Promise<Row[] | null> {
+  const rows: Row[] = [];
   for (let page = 0; page < MAX_PAGES; page += 1) {
     const { data: preds, error: predErr } = await supabase
       .from('emerging_winner_predictions')
-      .select('payload')
+      .select(columns)
       .eq('run_id', runId)
       .order('surfaced', { ascending: false })
       .order('priority_score', { ascending: false })
       .order('id', { ascending: true })
       .range(page * PAGE, page * PAGE + PAGE - 1);
     if (predErr || !preds) return null;
-    for (const p of preds) queue.push((p as { payload: EmergingWinnerResult }).payload);
-    if (preds.length < PAGE) return queue;
+    rows.push(...(preds as unknown as Row[]));
+    if (preds.length < PAGE) return rows;
   }
   return null;
 }

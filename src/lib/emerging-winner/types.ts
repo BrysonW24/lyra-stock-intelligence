@@ -150,5 +150,10 @@ export interface EmergingWinnerQueue {
   empty?: { reason: 'no_run' } | { reason: 'unfinished'; runAt: string };
   /** Live mode only: a newer run (started `runAt`) had no complete result, so this queue is the finished run before it. */
   passedOver?: { runAt: string };
+  /**
+   * The Model Lab's page only: this run's companies are still on the server, so `queue` is empty, and these are how
+   * many of them there are of each archetype. They are asked for when a run starts. Never read as a run of nobody.
+   */
+  waiting?: { archetypes: Record<string, number> };
   note: string;
 }

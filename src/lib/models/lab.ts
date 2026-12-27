@@ -1031,7 +1031,10 @@ export function modelOn(model: LabModel, ew: EmergingWinnerQueue): LabModel {
 /** Build a full, honest run from a config. Pure - deterministic given the same data. Throws `RunStopped` when a step cannot be worked out. */
 export function buildRun(config: LabConfig, data: RunData): RunResult {
   const model = getModel(config.modelKey);
-  return model.family === 'radar' ? buildRadarRun(config, data) : buildEwRun(config, data);
+  if (model.family === 'radar') return buildRadarRun(config, data);
+  // Without its companies this would read as a run that found nobody.
+  if (data.ew.waiting) throw new Error('The run was started before its companies were asked for');
+  return buildEwRun(config, data);
 }
 
 /** The data sources actually available for a model, with honest states. */
@@ -1045,9 +1048,11 @@ export function verticalOptions(
   data: RunData,
 ): { label: string; count: number }[] {
   if (model.family === 'ew') {
+    // A run whose companies are still on the server comes with its counts.
+    const held: [string, number][] = data.ew.waiting ? Object.entries(data.ew.waiting.archetypes) : data.ew.queue.map((r) => [r.archetype, 1]);
     return EW_VERTICALS.map((v) => ({
       label: v.label,
-      count: data.ew.queue.filter((r) => r.archetype.toLowerCase().includes(v.match)).length,
+      count: held.reduce((sum, [archetype, companies]) => sum + (archetype.toLowerCase().includes(v.match) ? companies : 0), 0),
     }));
   }
   // radar -> sectors present in the tracked universe
