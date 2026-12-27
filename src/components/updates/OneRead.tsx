@@ -23,6 +23,13 @@ export function Outline({ className = '' }: { className?: string }) {
 export function PulseCard({ view }: { view: SessionView }) {
   const lines = pulseLines(view);
   if (view.middle === null || lines.length === 0) return null;
+  // Names with no comparable close must never look like a flat move.
+  const missing = view.names - view.up - view.down - view.flat;
+  const summary = [
+    `${view.names} ${view.names === 1 ? 'name' : 'names'} read`,
+    view.flat > 0 && `${view.flat} flat`,
+    missing > 0 && `${missing} without a move reading`,
+  ].filter(Boolean).join(' · ');
   const keys = [
     { figure: String(view.up), label: 'higher' },
     { figure: String(view.down), label: 'lower' },
@@ -38,10 +45,11 @@ export function PulseCard({ view }: { view: SessionView }) {
       </p>
       <div className="mt-[12px]">
         <SplitBar
-          label={`${view.up} higher, ${view.down} lower`}
+          label={`${view.up} higher, ${view.down} lower, ${view.flat} flat`}
           parts={[
             { name: 'Higher', share: view.up, tone: 'positive' },
             { name: 'Lower', share: view.down, tone: 'off' },
+            { name: 'Flat', share: view.flat, tone: 'rest' },
           ]}
         />
       </div>
@@ -53,7 +61,7 @@ export function PulseCard({ view }: { view: SessionView }) {
           </div>
         ))}
       </dl>
-      <p className="mt-[8px] text-xs text-ink-3">{`${view.names} ${view.names === 1 ? 'name' : 'names'} read`}</p>
+      <p className="mt-[8px] text-xs text-ink-3">{summary}</p>
     </section>
   );
 }

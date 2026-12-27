@@ -90,7 +90,7 @@ export default async function UpdatesPage() {
           name="Evening briefing"
           icon={Sunrise}
           group="research"
-          second={briefing ? `None since ${briefingDayLabel(briefing.date)}` : 'None published yet'}
+          second={briefing ? `Last available · ${briefingDayLabel(briefing.date)}` : 'None published yet'}
           href="/briefing"
           chevron
         />

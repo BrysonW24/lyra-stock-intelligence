@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MarketReadView } from '../MarketReadView';
-import { WorthALook } from '../OneRead';
+import { PulseCard, WorthALook } from '../OneRead';
 import { BriefingPreview } from '../BriefingPreview';
 import type { PublishedRead } from '@/lib/updates/store';
 import type { SessionView } from '@/lib/updates/session-view';
@@ -38,7 +38,21 @@ describe('Updates as one read (updates-one-read-b-v3.html)', () => {
     expect([...pulse.querySelectorAll('p > span.block')].map((line) => line.textContent)).toEqual(['More fell than rose.', 'Cloud led lower.']);
     expect([...pulse.querySelectorAll('dd')].map((figure) => figure.textContent)).toEqual(['26', '35', '-0.5%']);
     expect([...pulse.querySelectorAll('dt')].map((label) => label.textContent)).toEqual(['higher', 'lower', 'Middle move']);
-    expect(pulse.textContent).toContain('62 names read');
+    expect(pulse.textContent).toContain('62 names read · 1 flat');
+    expect(within(pulse).getByRole('img', { name: '26 higher, 35 lower, 1 flat' })).toBeTruthy();
+  });
+
+  it('distinguishes flat prices from names without a comparable close', () => {
+    render(<PulseCard view={{ ...view, names: 5, up: 1, down: 2, flat: 1 }} />);
+    expect(screen.getByText('5 names read · 1 flat · 1 without a move reading')).toBeTruthy();
+    const bar = screen.getByRole('img', { name: '1 higher, 2 lower, 1 flat' });
+    expect(Array.from(bar.children, (part) => (part as HTMLElement).style.flexGrow)).toEqual(['1', '2', '1']);
+  });
+
+  it('makes a flat session visible even when no names rose or fell', () => {
+    render(<PulseCard view={{ ...view, names: 2, up: 0, down: 0, flat: 2, middle: 0 }} />);
+    expect(screen.getByText('All measured moves were flat.')).toBeTruthy();
+    expect(screen.getByRole('img', { name: '0 higher, 0 lower, 2 flat' })).toBeTruthy();
   });
 
   it('puts the cards in the order of a read: pulse, worth a look, by group, then the earlier rows', () => {
