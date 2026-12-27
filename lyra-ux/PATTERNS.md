@@ -368,6 +368,9 @@ violet, Practice amber, Learn teal. A tile's colour is its group, never a status
   tall as +2%. `HoldingTiles` does it itself and names the scale under the tiles. In rows, turn the closes into percent
   with `percentFromStart`, pass `oneScale(lines)` to each `Spark` as `range`, and print the ends once with
   `lineRangeWords`, in a row that is there before the lines are read. A line on its own keeps its own height. `MarketTiles` still draws each line to its own height.
+  Lines the server is still reading reach a list as a promise: `useScanLines` (`src/components/scan-lines.ts`) gives none
+  until they arrive, so the list opens at once. `ListCard sub` takes a node for words that leave a narrow screen with
+  their lines, as Settings and Plan a trade do under 360px.
   `ThemeMap`: one block a theme, its area by how many names Lyra scans in it, pale under 1% and
   solid from 1%. `tall` is 288px high, for blocks that open a page: at 120 the smallest cannot be
   pressed on a 320 phone. A tall map of up to six themes keeps every block wide enough for its name and

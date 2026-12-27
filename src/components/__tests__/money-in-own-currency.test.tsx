@@ -27,7 +27,7 @@ describe('trade plan for a signed-in reader', () => {
     plan('AUD');
     await waitFor(() => expect(vi.mocked(fetch)).toHaveBeenCalled());
     expect((screen.getByRole('textbox', { name: /^Price you would buy at/ }) as HTMLInputElement).value).toBe('');
-    expect(screen.getByText('Enter a buy price in AUD: no exchange rate was available.')).toBeTruthy();
+    expect((await screen.findByText('No exchange rate was available.')).closest('[role="status"]')?.textContent).toContain('Enter a buy price in AUD.');
   });
 
   it('converts the USD close with a dated rate before sizing in AUD', async () => {
