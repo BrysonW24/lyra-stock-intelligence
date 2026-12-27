@@ -187,7 +187,8 @@ describe('when they listed', () => {
     // 28 Sep to 27 Dec: 1 Oct is three days along ninety.
     expect(document.querySelector<HTMLElement>('[data-date-dot="DWN"]')!.style.left).toBe('3.3%');
     expect(card.getByRole('img').getAttribute('aria-label')).toMatch(/^First closes from 28 Sep to 27 Dec: .*DWN 1 Oct, down since/);
-    expect(within(card.getByRole('list', { name: 'What the dots mean' })).getAllByRole('listitem').map((key) => key.textContent)).toEqual(['Up since its first close3', 'Down1', 'No change1']);
+    // UPP, TOP, NEW and the shell rose. With the one that has no dot, the keys add up to the 7 above.
+    expect(within(card.getByRole('list', { name: 'What the dots mean' })).getAllByRole('listitem').map((key) => key.textContent)).toEqual(['Up since its first close4', 'Down1', 'No change1']);
     expect(document.querySelector('[data-date-dot="NIL"]')).toBeNull();
     expect(card.getByText('1 cannot be measured from its listing day, so no dot.')).toBeTruthy();
   });
