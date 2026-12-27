@@ -33,7 +33,7 @@ type State = {
   user?: SampleUser;
   /** How far the page gets before it is looked at. One that waits for its own reads never gets to the end. */
   until?: 'its first words' | 'its reads are asked for';
-  before?: (page: Page) => Promise<void>;
+  before?: (page: Page) => Promise<unknown>;
   /** The steps to the state, ending on something only that state shows. */
   open: (page: Page) => Promise<void>;
 };
