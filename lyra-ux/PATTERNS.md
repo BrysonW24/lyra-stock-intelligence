@@ -373,9 +373,10 @@ violet, Practice amber, Learn teal. A tile's colour is its group, never a status
   `lineRangeWords`, in a row that is there before the lines are read. A line on its own keeps its own height. `MarketTiles` still draws each line to its own height.
   `ThemeMap`: one block a theme, its area by how many names Lyra scans in it, pale under 1% and
   solid from 1%. `tall` is 288px high, for blocks that open a page: at 120 the smallest cannot be
-  pressed on a 320 phone. A tall map of up to six themes keeps every block wide enough for its name and
+  pressed on a 320 phone. A tall map of up to twelve themes keeps every block wide enough for its name and
   high enough to press, and a bigger one always holds more: where the true sizes do not allow both, they
-  are brought closer together just far enough. Here green and red do mean a rise and a fall, and every piece prints the figure.
+  are brought closer together just far enough. From seven themes the blocks are in rows. `href` opens a page;
+  `onPress` makes the block a button, for a map that chooses what the same page shows. Here green and red do mean a rise and a fall, and every piece prints the figure.
 - The parts of the chart sheet (kit-charts-lyra-draw-1-v3.html, the founder's yes, 25 Dec 2026). The seven charts
   on it are not kit pieces yet: each comes with the screen that uses it.
   `PixelChart` (`src/components/ScreenKitPixels.tsx`): the frame for a chart with words or dots among its marks. It

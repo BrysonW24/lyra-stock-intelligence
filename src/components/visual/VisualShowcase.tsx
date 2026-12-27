@@ -250,6 +250,8 @@ export function VisualShowcase() {
           {[[61, 45, 40, 35, 11], [77, 9, 7, 5, 3], [72, 55, 52, 45, 39, 16]].map((counts, order) => (
             <ThemeMap key={order} tall label={`Example map ${order + 1}`} blocks={counts.map((weight, place) => ({ name: ['One', 'Two', 'Three', 'Four', 'Five', 'Quantum'][place]!, weight, move: 1.2 - place, text: `${place > 1 ? '' : '+'}${(1.2 - place).toFixed(1)}%`, href: '/visual-library' }))} />
           ))}
+          {/* Ten, in rows, each a button that chooses what the page shows. */}
+          <ThemeMap tall label="Example map of ten" blocks={[5, 5, 4, 3, 3, 3, 2, 2, 2, 1].map((weight, place) => ({ name: ['One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Quantum', 'Ten'][place]!, weight, move: 1.2 - place / 3, text: `${place > 3 ? '' : '+'}${(1.2 - place / 3).toFixed(1)}%`, onPress: () => undefined }))} />
         </div>
       ))}
       {frame('Heat map, being read, and not read', (
