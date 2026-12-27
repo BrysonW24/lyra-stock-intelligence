@@ -8,6 +8,7 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { EmergingWinnerView } from '@/components/emerging-winner/EmergingWinnerView';
+import { listOf } from '@/lib/emerging-winner/list';
 import { DEMO_QUEUE } from '@/lib/emerging-winner/demo';
 
 afterEach(cleanup);
@@ -19,7 +20,7 @@ const classesOf = (el: Element) => (el.getAttribute('class') ?? '').split(/\s+/)
 describe('/emerging-winners held-back cards read at full strength (row 572)', () => {
   it('draws no row faded and marks the held-back ones with a dashed edge', () => {
     expect(DEMO_QUEUE.queue.some((r) => !r.surfaced)).toBe(true);
-    const { container } = render(<EmergingWinnerView queue={DEMO_QUEUE} />);
+    const { container } = render(<EmergingWinnerView list={listOf(DEMO_QUEUE)} />);
     const rows = [...container.querySelectorAll(ROWS)];
     expect(rows.length).toBe(DEMO_QUEUE.queue.length);
     for (const row of rows) {
@@ -34,7 +35,7 @@ describe('/emerging-winners held-back cards read at full strength (row 572)', ()
   });
 
   it('gives the small lines in each card row 12px on a phone', () => {
-    const { container } = render(<EmergingWinnerView queue={DEMO_QUEUE} />);
+    const { container } = render(<EmergingWinnerView list={listOf(DEMO_QUEUE)} />);
     for (const row of container.querySelectorAll(ROWS)) {
       for (const el of row.querySelectorAll('*')) {
         const cls = classesOf(el);

@@ -1,0 +1,48 @@
+/** The Rising names page is sent each row's words, never the stored companies: a run of 300 comes to over 2 MB. */
+import { describe, expect, it } from 'vitest';
+import { DEMO_QUEUE } from '@/lib/emerging-winner/demo';
+import { listOf } from '@/lib/emerging-winner/list';
+import type { EmergingWinnerQueue, EmergingWinnerResult } from '@/lib/emerging-winner/types';
+
+const passed = DEMO_QUEUE.queue.find((r) => r.surfaced)!;
+const held = DEMO_QUEUE.queue.find((r) => !r.surfaced)!;
+const run = (queue: EmergingWinnerResult[]): EmergingWinnerQueue => ({ ...DEMO_QUEUE, demo: false, generated_at: '2026-12-22T20:00:00Z', engine_version: 'ew-test', queue });
+
+describe('the list of a run', () => {
+  it('is a small part of the run behind it, and holds nothing of a company but its row', () => {
+    const whole = run(Array.from({ length: 300 }, (_, i) => ({ ...(i % 3 ? passed : held), symbol: `T${i}` })));
+    const list = listOf(whole);
+    expect(list.rows).toHaveLength(300);
+    expect(JSON.stringify(whole).length).toBeGreaterThan(2_000_000);
+    expect(JSON.stringify(list).length).toBeLessThan(60_000);
+    for (const row of list.rows) expect(Object.keys(row).sort()).toEqual(['driver', 'gate', 'group', 'line', 'surfaced', 'symbol']);
+  });
+
+  it('keeps the engine\'s order, with the names a gate held back after every ranked one', () => {
+    const list = listOf(run([{ ...held, symbol: 'HELD' }, { ...passed, symbol: 'ONE' }, { ...passed, symbol: 'TWO' }]));
+    expect(list.rows.map(({ symbol, surfaced }) => [symbol, surfaced])).toEqual([['ONE', true], ['TWO', true], ['HELD', false]]);
+  });
+
+  it('gives a held-back name the gate that blocked it, or the first it did not pass, and never a reason to like it', () => {
+    const gate = (label: string, verdict: 'pass' | 'review' | 'block') => ({ key: label, label, verdict, penalty: 0, reasons: [] });
+    const gated = (symbol: string, gates: ReturnType<typeof gate>[]) => ({ ...held, symbol, risk: { ...held.risk, gates } });
+    const list = listOf(run([
+      gated('BLOCKED', [gate('Cash', 'review'), gate('Hype', 'block')]),
+      gated('REVIEWED', [gate('Trading', 'pass'), gate('Cash', 'review')]),
+      gated('UNSAID', []),
+    ]));
+    expect(list.rows.map(({ gate: which, driver }) => [which, driver])).toEqual([['Hype', null], ['Cash', null], [null, null]]);
+  });
+
+  it('names a company by the scan\'s line and group, then by the model\'s type, and says when some have neither', () => {
+    const list = listOf(run([
+      { ...passed, symbol: 'KNOWN', archetype: 'Robotics Platform' },
+      { ...passed, symbol: 'TYPED', archetype: 'Robotics Platform' },
+      { ...passed, symbol: 'NEITHER', archetype: 'Unclassified (learned archetype model not yet trained)' },
+    ]), { KNOWN: 'Known Co · Software', OTHER: 'Not in this run' }, { KNOWN: 'Software', OTHER: 'Banks' });
+    expect(list.rows.map(({ line, group }) => [line, group])).toEqual([['Known Co · Software', 'Software'], ['Robotics Platform', 'Robotics Platform'], [null, null]]);
+    expect(list.someUntyped).toBe(true);
+    expect(JSON.stringify(list)).not.toMatch(/Not in this run|Banks/);
+    expect(listOf(run([{ ...passed, archetype: 'Robotics Platform' }])).someUntyped).toBe(false);
+  });
+});

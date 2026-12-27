@@ -7,6 +7,7 @@ import { renderToString } from 'react-dom/server';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { EmergingWinnerView } from '@/components/emerging-winner/EmergingWinnerView';
+import { listOf } from '@/lib/emerging-winner/list';
 import { LiveWire } from '@/components/LiveWire';
 import { DEMO_QUEUE } from '@/lib/emerging-winner/demo';
 import type { EmergingWinnerQueue, EmergingWinnerResult } from '@/lib/emerging-winner/types';
@@ -83,7 +84,7 @@ describe('Emerging Winners', () => {
 
   it('opens on the first six ranked names, holds the gated group back, and counts all of it once shown', () => {
     const queue = [...Array.from({ length: 10 }, (_, i) => result(`AAA${i}`, true)), result('BLOCK1', false), result('BLOCK2', false), result('BLOCK3', false)];
-    const { container } = render(<EmergingWinnerView queue={none(queue)} />);
+    const { container } = render(<EmergingWinnerView list={listOf(none(queue))} />);
     expect(screen.getByRole('button', { name: 'Show all 13' })).toBeTruthy();
     expect(container.textContent).toContain('AAA5');
     expect(container.textContent).not.toContain('AAA6');
@@ -95,7 +96,7 @@ describe('Emerging Winners', () => {
 
   it('says so plainly when names were ranked but none passed, and shows the held-back group at once', () => {
     const queue = Array.from({ length: 8 }, (_, i) => result(`HELD${i}`, false));
-    const { container } = render(<EmergingWinnerView queue={none(queue)} />);
+    const { container } = render(<EmergingWinnerView list={listOf(none(queue))} />);
     expect(container.textContent).not.toContain('No candidates in the current run');
     expect(container.textContent).toContain('No name passed the risk gates in this run.');
     expect(container.textContent).toContain('The 8 names held back are below.');
@@ -105,7 +106,7 @@ describe('Emerging Winners', () => {
   });
 
   it('says No candidates only when nothing was ranked at all', () => {
-    const { container } = render(<EmergingWinnerView queue={none([])} />);
+    const { container } = render(<EmergingWinnerView list={listOf(none([]))} />);
     expect(container.textContent).toContain('No candidates in the current run.');
   });
 });

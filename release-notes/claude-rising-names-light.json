@@ -1,0 +1,8 @@
+{
+  "title": "Rising names opens faster",
+  "highlights": [
+    "Rising names now sends your phone only what the list shows, not the full detail behind all 300 or so companies.",
+    "On a laptop, a name you open shows its price straight away, and the model's detail follows a moment later."
+  ],
+  "bump": "patch"
+}
