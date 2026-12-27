@@ -8,7 +8,7 @@
 import { extractSymbols } from '@/lib/ai/question-signals';
 
 /** The switch, by the name on the screen. A test holds it to the switch itself and to what a model is told. */
-export const SHARE_SWITCH = 'Include my book';
+export const SHARE_SWITCH = 'Include my portfolio';
 
 const BOOK = String.raw`(?:portfolio|holdings?|positions?|book|investments?|stocks|shares)`;
 const MONEY = String.raw`(?:profits?|gains?|loss(?:es)?|returns?|p&l|cash(?: balance)?)`;
