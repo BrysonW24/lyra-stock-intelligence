@@ -43,6 +43,7 @@ export function PhoneBar({ bar, pathname, pageFigures = false, scrollRef, onExpl
         paddingRight: 'env(safe-area-inset-right)',
       }}
       aria-label="Primary"
+      data-phone-bar
     >
       <div ref={scrollRef} className="flex items-stretch px-[2px] pt-[6px]">
         {bar.items.map((item) => (

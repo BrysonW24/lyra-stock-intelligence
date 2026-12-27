@@ -129,7 +129,7 @@ export function PortfolioAgainstIndex({ name = 'Your portfolio', sample = false,
   const why = drawn && 'why' in drawn ? [drawn.why] : card && !card.chart ? card.facts : [];
 
   return (
-    <section className="terminal-panel overflow-hidden rounded-panel" aria-busy={!head || (holdings !== null && charted && !read) || undefined} data-home-portfolio>
+    <section className="terminal-panel overflow-hidden rounded-panel" aria-busy={!head || (holdings !== null && charted && !read) || undefined} data-home-portfolio data-sample={sample || undefined}>
       <h2 className="sr-only">{name}</h2>
       {waiting ? <p role="status" className="sr-only">{waiting}</p> : null}
       {/* On the smallest phone the label's letters sit closer: "Your portfolio, latest session", said when New York and Sydney
