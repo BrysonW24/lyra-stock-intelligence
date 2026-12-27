@@ -86,8 +86,7 @@ describe('each stored alert setting on the Notifications page', () => {
     // Said once, and never as set hours while they are off.
     const quiet = screen.getAllByText(/quiet/i);
     expect(quiet.map((one) => one.textContent)).toEqual([row.account.quietHoursEnabled ? 'Quiet from 10pm to 7am' : 'Quiet hours are off']);
-    fireEvent.click(screen.getByRole('button', { name: 'How alerts work' }));
-    fireEvent.click(screen.getByRole('button', { name: 'More alerts' }));
+    fireEvent.click(screen.getByRole('button', { name: /^More alerts/ }));
     const toggle = screen.getByRole('switch', { name: 'Only the important ones' });
     expect(toggle.getAttribute('aria-checked')).toBe(String(row.important));
     expect(toggle.hasAttribute('disabled')).toBe(row.shows === 'Muted');

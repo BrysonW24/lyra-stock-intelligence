@@ -23,6 +23,8 @@ const fixture = {
 const verified = { channel_type: 'telegram', is_verified: true, destination: 'verified' };
 const url = 'https://t.me/ExampleBot?start=pTEST';
 const button = (name: string | RegExp) => screen.getByRole('button', { name });
+/** One place under Send to: its name, what it is set to and its control. */
+const tile = (name: string) => within(screen.getByRole('region', { name: 'Send to' })).getByText(name).closest('li')!;
 const writes: { path: string; method: string; body?: unknown }[] = [];
 
 function serve(read: () => unknown, write: (path: string) => unknown = () => ({ ok: true })) {
@@ -79,8 +81,11 @@ describe('connecting a delivery channel', () => {
     render(<PushNotificationSetup />);
     await screen.findByText('A morning and evening read, and alerts on your names');
     const holdings = screen.getByRole('switch', { name: 'My holdings' });
-    expect(within(screen.getByRole('list', { name: /Holding moves/ })).getAllByRole('listitem').map((item) => item.textContent)).toEqual(['5%', '10%', '15%', '20%']);
+    // The sizes are said in words on the row, and drawn under it for as long as its switch is on.
+    expect(within(holdings.closest('li')!).getByText('5, 10, 15 and 20% from what you paid')).toBeTruthy();
+    expect(screen.getByRole('img', { name: /counted from what you paid$/ })).toBeTruthy();
     fireEvent.click(holdings);
+    expect(screen.queryByRole('img', { name: /counted from what you paid$/ })).toBeNull();
     fireEvent.click(button('Connect Telegram'));
     const link = await screen.findByRole('link', { name: /Open Telegram/ });
     expect(link.getAttribute('href')).toBe(url);
@@ -139,7 +144,9 @@ describe('connecting a delivery channel', () => {
     expect(writes).toEqual([]);
     fireEvent.click(button('Save and verify'));
     expect(await screen.findByText('No delivery yet')).toBeTruthy();
-    expect(screen.getByText('Unverified')).toBeTruthy();
+    expect(tile('WhatsApp').textContent).toBe('WhatsAppUnverifiedEdit number');
+    // The place nobody set up says Off, not nothing.
+    expect(tile('Slack').textContent).toBe('SlackOffAdd webhook');
     expect(writes).toEqual([{ path: '/api/notifications', method: 'POST', body: { channelType: 'whatsapp', destination: '+61000000000' } }]);
   });
 
@@ -173,6 +180,29 @@ describe('connecting a delivery channel', () => {
       expect(logo?.getAttribute('alt')).toBe('');
     }
     expect(writes).toEqual([]);
+  });
+
+  it('keeps every choice when a save does not go through, and sends the same ones on Try again', async () => {
+    let up = false;
+    serve(() => ({ ...fixture, channels: [verified] }), () => ({ ok: up }));
+    render(<PushNotificationSetup />);
+    const levels = await screen.findByRole('switch', { name: 'Price levels I set' });
+    const before = levels.getAttribute('aria-checked');
+    fireEvent.click(levels);
+    fireEvent.click(button('Save preferences'));
+    const words = (await screen.findByRole('alert')).textContent;
+    expect(words).toContain('Not saved');
+    expect(words?.replaceAll('\u00a0', ' ')).toContain('Check your connection and try again.');
+    expect(screen.getByText('Nothing was changed.')).toBeTruthy();
+    expect(levels.getAttribute('aria-checked')).not.toBe(before);
+
+    up = true;
+    fireEvent.click(button('Try again'));
+    await screen.findByText('Preferences saved.');
+    expect(writes).toHaveLength(2);
+    expect(writes[1]).toEqual(writes[0]);
+    expect(screen.queryByText('Nothing was changed.')).toBeNull();
+    expect(button('Save preferences')).toBeTruthy();
   });
 
   it('renders the actual voice preview in a sheet and saves one selection without a channel write', async () => {

@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { saveAlertPrefs } from '@/lib/alert-prefs';
+import { alertStatus } from '@/lib/alert-status';
 import { AlertModeChoice, ImportantAlerts, quietWords } from '../AlertModeChoice';
 
 const hoisted = vi.hoisted(() => ({ account: true }));
@@ -14,6 +15,11 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
 });
+
+/** The answer at the top of the card, its small label and its word. */
+const answer = () => screen.getByRole('region', { name: 'Alerts' }).querySelector('h2 + *')!.textContent;
+/** Where the quiet hours are on the day, in percent, and how wide each part is. */
+const quietDrawn = (box: HTMLElement) => [...box.querySelectorAll<HTMLElement>('[data-quiet]')].map((part) => [part.style.left, part.style.width]);
 
 // The two choices; the switch is a switch, not a button.
 const pressed = () => screen.getAllByRole('button').map((button) => button.getAttribute('aria-pressed'));
@@ -34,11 +40,41 @@ describe('the Alerts control on the Notifications page', () => {
     render(<AlertModeChoice choice="quiet-hours" busy={false} onChoose={() => {}} />);
     // Quiet hours, chosen in the account menu: alerts are on, so On is the one pressed.
     expect(pressed()).toEqual(['true', 'false']);
-    expect(screen.queryByText(/Your alerts are muted/)).toBeNull();
+    expect(answer()).toBe('Alerts areOn');
+    expect(screen.queryByText('Tap On to turn them back on.')).toBeNull();
     cleanup();
     render(<AlertModeChoice choice="muted" busy={false} onChoose={() => {}} />);
     expect(pressed()).toEqual(['false', 'true']);
-    expect(screen.getByText('Your alerts are muted.')).toBeTruthy();
+    // The answer at the top says it, so the line under the buttons only says what to do.
+    expect(answer()).toBe('Alerts areMuted');
+    expect(screen.getByText('Tap On to turn them back on.')).toBeTruthy();
+  });
+
+  it('draws the saved quiet hours on one day, and leaves the day out when they are off or hold nothing back', () => {
+    const show = (quiet?: { quietHoursEnabled: boolean; quietStart: string; quietEnd: string }) => {
+      cleanup();
+      return render(<AlertModeChoice choice="on" busy={false} onChoose={() => {}} quiet={quiet} />).container;
+    };
+    expect(quietDrawn(show({ quietHoursEnabled: true, quietStart: '18:00', quietEnd: '06:00' }))).toEqual([['0%', '25%'], ['75%', '25%']]);
+    // This page is about quiet hours alone: no read is marked on its day.
+    expect(document.querySelectorAll('[data-sent]')).toHaveLength(0);
+    for (const empty of [undefined, { quietHoursEnabled: false, quietStart: '18:00', quietEnd: '06:00' }, { quietHoursEnabled: true, quietStart: '22:00', quietEnd: '22:00' }]) {
+      expect(show(empty).querySelector('[data-day-strip]')).toBeNull();
+    }
+  });
+
+  it('answers in the word the rest of the app uses, whichever button is pressed', () => {
+    const facts = { briefsOnly: false, muted: false, stockAlertsOff: false, modeChosen: true, quietHoursEnabled: false, quietStart: '22:00', quietEnd: '07:00' };
+    const show = (props: Partial<Parameters<typeof AlertModeChoice>[0]>) => {
+      cleanup();
+      render(<AlertModeChoice choice="on" busy={false} onChoose={() => {}} {...props} />);
+      return answer();
+    };
+    expect(show({ status: alertStatus(facts) })).toBe('Alerts areOn');
+    expect(show({ choice: null, status: alertStatus({ ...facts, modeChosen: false }) })).toBe('Alerts areNot set');
+    expect(show({ status: alertStatus({ ...facts, stockAlertsOff: true }) })).toBe('Alerts areOff');
+    expect(show({ status: alertStatus({ ...facts, briefsOnly: true }) })).toBe('AlertsBriefs only');
+    expect(show({ snoozedUntil: new Date(Date.now() + 3_600_000).toISOString() })).toBe('Alerts areSnoozed');
   });
 
   it('says quiet hours once, as a line that opens Message times', () => {

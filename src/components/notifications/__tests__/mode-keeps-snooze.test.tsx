@@ -77,13 +77,13 @@ describe('choosing in the Alerts control on the notification screen', () => {
     saveAlertPrefsOnDevice({ mode: 'muted' });
 
     render(<PushNotificationSetup />);
-    await screen.findByText(/Your alerts are muted/);
+    await screen.findByText('Tap On to turn them back on.');
     await chooseOn();
 
     expect(patches[0]).toMatchObject({ alertMode: 'live', muteAll: false });
     expect(patches[0]).not.toHaveProperty('quietHoursEnabled');
     expect(screen.getByText('Quiet from 10pm to 7am')).toBeTruthy();
-    expect(screen.queryByText(/Your alerts are muted/)).toBeNull();
+    expect(screen.queryByText('Tap On to turn them back on.')).toBeNull();
     expect(loadAlertPrefs()).toMatchObject({ mode: 'live', mutedUntil: null });
   });
 

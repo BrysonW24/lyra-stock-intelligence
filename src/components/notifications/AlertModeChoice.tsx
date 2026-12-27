@@ -6,7 +6,9 @@ import { ALERTS_CHOICES, ONLY_IMPORTANT, type AlertsChoice, type OnOrMuted } fro
 import { shortClock, type QuietHours } from '@/lib/preferences/schedule-settings';
 
 import type { AlertStatus } from '@/lib/alert-status';
-import { kitLabelClass, PlainRow } from '@/components/ScreenKit';
+import { HeadlineFigure, PlainRow } from '@/components/ScreenKit';
+import { ClockBar, ClockHours, QuietDot, quietParts } from '@/components/ScreenKitDay';
+import { segmentClass, segmentedClass } from '@/components/ScreenKitForms';
 
 /** The menu's own words, without Quiet hours: here that is the line under the two buttons. */
 const ON_OR_MUTED = ALERTS_CHOICES.flatMap(({ value, label }) => (value === 'quiet-hours' ? [] : [{ value, label }]));
@@ -28,7 +30,11 @@ export function quietWords(quiet: QuietHours, sending: 'alerts' | 'briefs' | nul
   return { name, second: `Alerts wait until ${morning ? 'morning' : shortClock(quiet.quietEnd)}` };
 }
 
-/** On or Muted, and the quiet hours under them. It preserves a timed snooze and never changes the hours. */
+/**
+ * The answer first, as account-notifications-v3.html draws it: "Alerts are On", then On or Muted, then the day as one
+ * strip with the quiet hours in grey, and one line that says them and opens Message times. It preserves a timed snooze
+ * and never changes the hours.
+ */
 export function AlertModeChoice({
   choice,
   snoozedUntil,
@@ -59,28 +65,33 @@ export function AlertModeChoice({
   const held = !briefsOnly && status?.word === 'Alerts off' && !muted && !snoozeEnds;
   const pressed = held ? null : choice === 'quiet-hours' ? 'on' : choice;
   const sending = muted || held || snoozeEnds ? null : briefsOnly ? 'briefs' : choice === null ? null : 'alerts';
-  // One sentence a line.
+  // The word at the top. Under briefs only On is still pressed, so the word is the state and not "Off".
+  const word = muted ? 'Muted' : snoozeEnds ? 'Snoozed' : held ? 'Off' : briefsOnly ? 'Briefs only' : choice === null ? 'Not set' : 'On';
+  const strip = quiet?.quietHoursEnabled ? { from: quiet.quietStart, to: quiet.quietEnd } : null;
+  const hasQuiet = quietParts(strip).length > 0;
+  // What the word leaves out, one sentence a line.
   const lines = briefsOnly && muted
     ? ['Your alerts are muted, and your scheduled briefs are stopped too.', 'Tap On to get your briefs again.']
     : briefsOnly && snoozeEnds
       ? [`Snoozed until ${snoozeEnds}.`, 'Your scheduled briefs are not sent until then.', 'Your choice here keeps the snooze.']
       : briefsOnly
-        ? ['Briefs only.', 'Your scheduled briefs arrive, with no alerts about a single stock.', 'On keeps your briefs coming, and does not start stock alerts.']
+        ? ['Your scheduled briefs arrive, with no alerts about a single stock.', 'On keeps your briefs coming, and does not start stock alerts.']
         : held
-          ? ['Alerts off.', 'Alerts about a single stock are switched off for your account.', 'Turn on Instant alerts in How alerts work, under More alerts, to get them again.']
+          ? ['Alerts about a single stock are switched off for your account.', 'Turn on Instant alerts in More alerts to get them again.']
           : snoozeEnds
             ? [`Snoozed until ${snoozeEnds}.`, 'Your choice here keeps the snooze.']
             : muted
-              ? ['Your alerts are muted.', 'Tap On to turn them back on.']
+              ? ['Tap On to turn them back on.']
               : choice === null
                 ? ['Alerts about a single stock are off until you choose On.', 'Levels you set yourself still arrive.']
                 : [];
   return (
-    <section className="terminal-panel space-y-2 rounded-panel px-4 py-3" aria-labelledby="alert-mode-heading">
-      <h2 id="alert-mode-heading" className={kitLabelClass}>
+    <section className={`terminal-panel rounded-panel px-4 pt-[16px] ${quiet ? '' : 'pb-[16px]'}`} aria-labelledby="alert-mode-heading">
+      <h2 id="alert-mode-heading" className="sr-only">
         Alerts
       </h2>
-      <div role="group" aria-labelledby="alert-mode-heading" className="flex flex-wrap gap-2">
+      <HeadlineFigure label={word === 'Briefs only' ? 'Alerts' : 'Alerts are'} value={word} />
+      <div role="group" aria-labelledby="alert-mode-heading" className={`mt-[8px] ${segmentedClass}`}>
         {ON_OR_MUTED.map((entry) => (
           <button
             key={entry.value}
@@ -88,16 +99,14 @@ export function AlertModeChoice({
             aria-pressed={pressed === entry.value}
             disabled={busy}
             onClick={() => onChoose(entry.value)}
-            className={`min-h-11 rounded-full border px-4 py-2 text-sub max-[375px]:px-3 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-focus disabled:opacity-40 ${
-              pressed === entry.value ? 'border-transparent bg-blue-tint font-semibold text-blue-info' : 'border-line-strong text-ink-2 hover:bg-well'
-            }`}
+            className={`${segmentClass(pressed === entry.value)} focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-focus disabled:opacity-40`}
           >
             {entry.label}
           </button>
         ))}
       </div>
       {lines.length > 0 && (
-        <p className="text-sm leading-relaxed text-ink-2">
+        <p className="mt-[12px] text-sm leading-relaxed text-ink-2">
           {lines.map((sentence) => (
             <span key={sentence} className="block">
               {sentence}
@@ -105,10 +114,16 @@ export function AlertModeChoice({
           ))}
         </p>
       )}
-      {/* The row ends at the card's edge, as the rows of the cards under it do. */}
+      {hasQuiet ? (
+        <div className="grid gap-[6px] pt-[16px]">
+          <ClockBar quiet={strip} />
+          <ClockHours />
+        </div>
+      ) : null}
+      {/* The strip's words, said once. The row ends at the card's edge, as the rows of the cards under it do. */}
       {quiet && (
-        <ul className="!-mb-3 border-t border-line">
-          <PlainRow {...quietWords(quiet, sending)} href="/account/schedule" chevron tall />
+        <ul className={hasQuiet ? '' : 'mt-[12px] border-t border-line'}>
+          <PlainRow {...quietWords(quiet, sending)} lead={hasQuiet ? <QuietDot /> : undefined} href="/account/schedule" chevron tall />
         </ul>
       )}
     </section>

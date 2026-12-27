@@ -1,0 +1,10 @@
+{
+  "title": "Notifications in pictures",
+  "highlights": [
+    "Notifications starts with one answer, such as Alerts are On, with your quiet hours drawn on the day under it",
+    "The places Lyra writes to sit side by side, and the moves that send an alert on a holding are drawn on one line around the price you paid",
+    "If your settings cannot be read or saved, the page says that nothing was changed and offers Try again",
+    "On a laptop the page uses two columns"
+  ],
+  "bump": "patch"
+}
