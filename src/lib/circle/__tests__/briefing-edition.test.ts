@@ -594,14 +594,14 @@ describe('private delivery', () => {
     expect(closes).not.toHaveBeenCalled();
     expect(await at(1)).not.toContain('How the last');
     const told = await at(2);
-    expect(told).toContain('How the last three did');
+    expect(told).toContain('How the last three did · shown Wed 16 Dec');
     expect(told).toContain('🔴 Kestrel Micro -4.0%');
-    expect(told).toContain('Since you first saw them.\nS&P 500 +1.0%.');
+    expect(told).toContain('From the first close after you saw them.\nS&P 500 +1.0%.');
     // No market has closed since, so the same result is not told again.
     expect(await at(3)).not.toContain('How the last');
   });
 
-  it('leaves the result out when the reader has since muted one of its names, and never tells the others alone', async () => {
+  it('leaves a share the reader has since muted out of the result', async () => {
     const { tables, io } = setup();
     const closes = async () => ({ closes: [100, 103], times: ['2026-12-16', '2026-12-17'].map((day) => Date.parse(`${day}T14:30:00Z`) / 1000), timezone: 'America/New_York', period: null });
     io.now = () => morning;
@@ -609,7 +609,8 @@ describe('private delivery', () => {
     tables.user_alert_preferences![0]!.muted_symbols = ['KSTL'];
     io.send.mockClear();
     expect(await sendEdition({ ...io, closes, now: () => morning + 48 * 3600_000 })).toBe('sent');
-    expect(everyWord(io)).not.toContain('How the last');
+    expect(everyWord(io)).toContain('How the last two did');
+    expect(everyWord(io)).not.toContain('Kestrel Micro</a></b> +3.0%');
   });
 
   it('asks the listings calendar for every day ahead, and names only one that listed as the last one', async () => {

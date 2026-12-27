@@ -242,7 +242,7 @@ export async function sendEdition(io: IO) {
     symbols.length && io.prices ? within(io.prices(symbols), []) : [],
     morning && io.economy ? within(io.economy(), []) : [],
     morning ? within(listingInputs(client, ms), { due: null, last: null }) : undefined,
-    morning && io.closes ? within(lastThree(arrived, ms, io.closes), null) : null,
+    morning && io.closes ? within(lastThree(arrived, ms, io.closes, reader.pref.muted_symbols ?? []), null) : null,
   ]);
   const prices = new Map(priced.flatMap((move, i) => (move && symbols[i] ? [[symbols[i], move] as const] : [])));
   const confirmed = await optedIn(client, io.now());
@@ -256,10 +256,8 @@ export async function sendEdition(io: IO) {
   // Shown to them once today already. A name they have since bought or started to watch is theirs, and stays.
   const shownToday = goalCompany.filter((symbol) => !symbols.includes(symbol));
   const personal = { ...data, previous, mutedSymbols: [...(confirmed.pref.muted_symbols ?? []), ...shownToday], mutedThemes: confirmed.pref.muted_themes ?? [] };
-  // All of them or none: with one they have since muted, the result is left out and not told short.
-  const heard = did?.shares.every((share) => !confirmed.pref.muted_symbols?.includes(share.symbol));
   const edition: Edition | null =
-    window.slot === 'morning' ? composeMorning(window.date, ms, { ...personal, prices, economy, listings, lastThree: heard ? did : null }, io.app) : composeDay(window.slot, window.date, ms, { ...personal, prices }, io.app);
+    window.slot === 'morning' ? composeMorning(window.date, ms, { ...personal, prices, economy, listings, lastThree: did }, io.app) : composeDay(window.slot, window.date, ms, { ...personal, prices }, io.app);
   if (!edition || edition.messages.some((html) => visibleLength(html) > NOTE_CHARS)) return 'unavailable';
 
   // The unique (user_id, dedupe_key) index is the cross-instance claim. Never

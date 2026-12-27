@@ -216,15 +216,19 @@ describe('the morning read in full', () => {
     });
   });
 
-  it('tells how the last three did under the setups, the falls too, beside the S&P 500', () => {
-    const lastThree = { shares: [{ symbol: 'KSTL', change: 2.14 }, { symbol: 'NVRB', change: -1.4 }, { symbol: 'ORDV', change: 0.01 }], market: 0.62, key: 'did/2026-12-18' };
+  it('tells how the last three did under the setups, the falls too, with the day they were shown', () => {
+    const shown = '2026-12-17';
+    const lastThree = { shares: [{ symbol: 'KSTL', change: 2.14, shown }, { symbol: 'NVRB', change: -1.4, shown }, { symbol: 'ORDV', change: 0.01, shown }], market: 0.62, key: 'did/2026-12-18' };
+    const did = (more: object = {}) => part(words({ ...monday(), lastThree: { ...lastThree, ...more } }), '🔁');
+    expect(did()).toBe('🔁 How the last three did · shown Thu 17 Dec\n🟢 Kestrel Micro +2.1%\n🔴 Norvale Robotics -1.4%\n➖ Orrin Devices 0.0%\nFrom the first close after you saw them.\nS&P 500 +0.6%.');
+    // From two mornings, each row has its day, and the market only when they cover the same ones.
+    const two = [lastThree.shares[0], { ...lastThree.shares[1], shown: '2026-12-16' }];
+    expect(did({ shares: two, market: null })).toBe('🔁 How the last two did\n🟢 Kestrel Micro +2.1%, shown Thu 17 Dec\n🔴 Norvale Robotics -1.4%, shown Wed 16 Dec\nFrom the first close after you saw them.');
+    expect(did({ shares: lastThree.shares.slice(0, 1) })).toBe('🔁 How the last one did · shown Thu 17 Dec\n🟢 Kestrel Micro +2.1%\nFrom the first close after you saw it.\nS&P 500 +0.6%.');
     const told = note({ ...monday(), lastThree });
-    const text = visibleText(told.messages.join('\n\n'));
-    expect(part(text, '🔁')).toBe('🔁 How the last three did\n🟢 Kestrel Micro +2.1%\n🔴 Norvale Robotics -1.4%\n➖ Orrin Devices 0.0%\nSince you first saw them.\nS&P 500 +0.6%.');
-    expect(markers(text).indexOf('🔁')).toBe(markers(text).indexOf('🎯') + 1);
+    const order = markers(visibleText(told.messages.join('\n\n')));
+    expect(order.indexOf('🔁')).toBe(order.indexOf('🎯') + 1);
     expect(told.keys.flat()).toContain('did/2026-12-18');
-    const one = words({ ...monday(), lastThree: { ...lastThree, shares: lastThree.shares.slice(0, 1) } });
-    expect(part(one, '🔁')).toBe('🔁 How the last one did\n🟢 Kestrel Micro +2.1%\nSince you first saw it.\nS&P 500 +0.6%.');
     expect(words(monday())).not.toContain('🔁');
   });
 

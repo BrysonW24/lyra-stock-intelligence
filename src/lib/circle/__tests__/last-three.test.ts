@@ -21,38 +21,62 @@ const PRICES: Record<string, DailyBars> = {
   CCC: bars({ '2026-12-15': 50, '2026-12-16': 100, '2026-12-17': 100 }),
 };
 const closes = (prices = PRICES) => async (symbol: string) => prices[symbol] ?? null;
-const rounded = (found: Awaited<ReturnType<typeof lastThree>>) => found && { ...found, market: +found.market.toFixed(1), shares: found.shares.map((s) => [s.symbol, +s.change.toFixed(1)]) };
+const row = (s: { symbol: string; change: number; shown: string }) => [s.symbol, +s.change.toFixed(1), s.shown];
+const told = async (reads: Parameters<typeof lastThree>[0], now = eightAm('2026-12-18'), prices = PRICES, muted: string[] = []) => {
+  const found = await lastThree(reads, now, closes(prices), muted);
+  return found && { ...found, market: found.market === null ? null : +found.market.toFixed(1), shares: found.shares.map(row) };
+};
 
 describe('how the last three did', () => {
   it('starts at the first close after the message, so a rise before it is never counted, and tells the falls too', async () => {
     // The message of Wed 16 Dec went at Tuesday's bell. Each share doubled on the Wednesday, before anyone could have acted at a close.
-    const found = await lastThree([read('2026-12-16', ['AAA', 'BBB', 'CCC'])], eightAm('2026-12-18'), closes());
-    expect(rounded(found)).toEqual({ shares: [['AAA', 10], ['BBB', -10], ['CCC', 0]], market: 0.5, key: 'did/2026-12-17' });
+    expect(await told([read('2026-12-16', ['AAA', 'BBB', 'CCC'])])).toEqual({
+      shares: [['AAA', 10, '2026-12-16'], ['BBB', -10, '2026-12-16'], ['CCC', 0, '2026-12-16']],
+      market: 0.5,
+      key: 'did/2026-12-17',
+    });
   });
 
   it('says nothing the morning after, when there is one close and nothing to measure it against', async () => {
-    expect(await lastThree([read('2026-12-17', ['AAA'])], eightAm('2026-12-18'), closes())).toBeNull();
+    expect(await told([read('2026-12-17', ['AAA'])])).toBeNull();
   });
 
-  it('takes the newest message that has a later close', async () => {
-    const found = await lastThree([read('2026-12-18', ['CCC']), read('2026-12-17', ['BBB']), read('2026-12-16', ['AAA']), read('2026-12-15', ['CCC'])], eightAm('2026-12-18'), closes());
-    expect(found?.shares.map((s) => s.symbol)).toEqual(['AAA']);
+  it('takes the newest three that have a later close, from more than one morning when it must, and then gives no figure for the market', async () => {
+    const reads = [read('2026-12-18', ['DDD']), read('2026-12-17', ['EEE']), read('2026-12-16', ['BBB']), read('2026-12-15', ['AAA', 'CCC', 'DDD'])];
+    expect(await told(reads)).toEqual({ shares: [['BBB', -10, '2026-12-16'], ['AAA', 120, '2026-12-15'], ['CCC', 100, '2026-12-15']], market: null, key: 'did/2026-12-17' });
+  });
+
+  it('tells a share named on two mornings once, from the later one', async () => {
+    expect((await told([read('2026-12-16', ['AAA']), read('2026-12-15', ['AAA', 'BBB'])]))?.shares).toEqual([['AAA', 10, '2026-12-16'], ['BBB', 80, '2026-12-15']]);
+  });
+
+  it('compares with the market when two mornings lead to the same first close', async () => {
+    // Nothing trades between Saturday's message and Sunday's.
+    const prices = Object.fromEntries(Object.entries(PRICES).map(([symbol]) => [symbol, bars({ '2026-12-18': 100, '2026-12-21': 100, '2026-12-22': 110 })]));
+    expect(await told([read('2026-12-20', ['AAA']), read('2026-12-19', ['BBB'])], eightAm('2026-12-23'), prices)).toMatchObject({ market: 10, shares: [['AAA', 10, '2026-12-20'], ['BBB', 10, '2026-12-19']] });
   });
 
   it('tells one result once, so a weekend does not repeat it', async () => {
-    const reads = [read('2026-12-18', ['CCC'], ['did/2026-12-17']), read('2026-12-16', ['AAA'])];
-    expect(await lastThree(reads, eightAm('2026-12-19') - 3_600_000, closes())).toBeNull();
+    expect(await told([read('2026-12-18', ['CCC'], ['did/2026-12-17']), read('2026-12-16', ['AAA'])])).toBeNull();
   });
 
   it('counts no day that is still trading', async () => {
     const before = Date.parse('2026-12-17T20:30:00Z');
-    expect(await lastThree([read('2026-12-16', ['AAA'])], before, closes())).toBeNull();
-    expect(await lastThree([read('2026-12-16', ['AAA'])], before + 30 * 60_000, closes())).not.toBeNull();
+    expect(await told([read('2026-12-16', ['AAA'])], before)).toBeNull();
+    expect(await told([read('2026-12-16', ['AAA'])], before + 30 * 60_000)).not.toBeNull();
   });
 
-  it.each(['BBB', '^GSPC'])('says nothing at all when %s could not be priced: never two of the three, and never without the market', async (missing) => {
-    const rest = Object.fromEntries(Object.entries(PRICES).filter(([symbol]) => symbol !== missing));
-    expect(await lastThree([read('2026-12-16', ['AAA', 'BBB', 'CCC'])], eightAm('2026-12-18'), closes(rest))).toBeNull();
+  it('shows only those it can measure, takes the next one named in place of one it cannot, and says nothing when there is none', async () => {
+    const { AAA, CCC, '^GSPC': market } = PRICES;
+    const some = { AAA: AAA!, CCC: CCC!, '^GSPC': market! };
+    expect((await told([read('2026-12-16', ['AAA', 'BBB'])], undefined, some))?.shares).toEqual([['AAA', 10, '2026-12-16']]);
+    expect((await told([read('2026-12-16', ['BBB', 'AAA']), read('2026-12-15', ['CCC'])], undefined, some))?.shares).toEqual([['AAA', 10, '2026-12-16'], ['CCC', 100, '2026-12-15']]);
+    expect(await told([read('2026-12-16', ['BBB'])], undefined, some)).toBeNull();
+    expect(await told([read('2026-12-16', ['AAA'])], undefined, { AAA: AAA! })).toBeNull();
+  });
+
+  it('leaves out a share the reader has since muted', async () => {
+    expect((await told([read('2026-12-16', ['AAA', 'BBB', 'CCC'])], undefined, undefined, ['BBB']))?.shares.map(([symbol]) => symbol)).toEqual(['AAA', 'CCC']);
   });
 
   it('asks for no price when no message has named a setup', async () => {

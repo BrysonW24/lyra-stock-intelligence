@@ -87,8 +87,8 @@ describe('the midday read', () => {
 
   it('gives each name its price, and says which moves are today’s', () => {
     const text = words('noon', noon());
-    expect(part(text, 'Your names')).toBe('💼 Your names\n🔺 HQB.AX\nA$38.72 · +0.3% so far today · 5 sessions +1.5%\n🔺 Kestrel Micro (KSTL)\nUS$52.40 · +6.5% (Fri 18 Dec) · score 71, a watch setup · new headline below\n🔻 Brightwater Cloud (BWCL)\nUS$118.20 · -0.8% (Fri 18 Dec) · score 41, no setup');
-    expect(part(text, 'Names you watch')).toBe('👀 Names you watch\n🔻 Norvale Robotics (NVRB)\nUS$42.72 · -3.4% (Fri 18 Dec) · 4.2% above the level you set, US$41.00\nUS scores change again after Wall Street opens.');
+    expect(part(text, 'Your names')).toBe('💼 Your names\n🟢 HQB.AX\nA$38.72 · +0.3% so far today · 5 sessions +1.5%\n🟢 Kestrel Micro (KSTL)\nUS$52.40 · +6.5% (Fri 18 Dec) · score 71, a watch setup · new headline below\n🔴 Brightwater Cloud (BWCL)\nUS$118.20 · -0.8% (Fri 18 Dec) · score 41, no setup');
+    expect(part(text, 'Names you watch')).toBe('👀 Names you watch\n🔴 Norvale Robotics (NVRB)\nUS$42.72 · -3.4% (Fri 18 Dec) · 4.2% above the level you set, US$41.00\nUS scores change again after Wall Street opens.');
   });
 
   it('lists the setups within 5% of their low, and no other name', () => {
@@ -119,7 +119,7 @@ describe('the evening read', () => {
   it('goes in the drawing’s order', () => {
     const world = { ...evening().world!, notable: [{ ...chipShare('6857.T', 'Kaito Precision', -1.2), change5d: -7.5, flags: ['correction' as const] }] };
     expect(heads(words('evening', { ...evening(), world }))).toEqual([
-      '🔻 Tech pulse, Asia: weak', '🌏 Asia - Mon 21 Dec close', '🇦🇺 Australia - Mon 21 Dec close', '🌍 Europe - Fri 18 Dec close, usually opens at 7pm', '🌎 United States tonight - opens at 1:30am', '🧭 Macro now',
+      '🔴 Tech pulse, Asia: weak', '🌏 Asia - Mon 21 Dec close', '🇦🇺 Australia - Mon 21 Dec close', '🌍 Europe - Fri 18 Dec close, usually opens at 7pm', '🌎 United States tonight - opens at 1:30am', '🧭 Macro now',
       '💼 Your names', '👀 Names you watch', '💡 Worth knowing', '📰 Since midday', '🗓️ Coming up', HOURLY.split('\n')[0], '🔗 Open the full read',
     ]);
   });
@@ -128,7 +128,7 @@ describe('the evening read', () => {
     const text = words('evening', evening());
     expect(part(text, 'Asia - ')).toBe('🌏 Asia - Mon 21 Dec close\nNikkei 225 100.00 (+1.1%) · KOSPI 100.00 (+0.6%) · Taiex 100.00 (+0.8%) · Shanghai 100.00 (-0.1%)\nHang Seng 100.00 (-0.6%, now)\nTech: Share 0 -2.6% · Share 1 -1.9% · Share 2 -1.2% · Share 5 +1.2%');
     expect(text).not.toContain('Tencent');
-    expect(part(text, 'Tech pulse')).toBe('🔻 Tech pulse, Asia: weak\n5 of 6 tech names are down today (average -1.0%).\n🔻 Biggest falls: Share 0 -2.6% · Share 1 -1.9% · Share 2 -1.2%\n🔺 Biggest gain: Share 5 +1.2%');
+    expect(part(text, 'Tech pulse')).toBe('🔴 Tech pulse, Asia: weak\n5 of 6 tech names are down today (average -1.0%).\n🔴 Biggest falls: Share 0 -2.6% · Share 1 -1.9% · Share 2 -1.2%\n🟢 Biggest gain: Share 5 +1.2%');
     expect(part(text, 'tonight')).toContain('Futures now: S&P 500 +0.2% · Nasdaq 100 +0.3%');
     expect(part(text, 'Macro now')).toBe('🧭 Macro now\nAUD/USD 0.6519 (+0.1%)\nGold 4,195 (+0.2%)\nVIX 15.20 (-6.1%, Fri 18 Dec) · US 10-year yield 4.31% (+0.04 pts, Fri 18 Dec)');
   });

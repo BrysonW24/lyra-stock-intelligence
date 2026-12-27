@@ -1,9 +1,10 @@
 {
   "title": "The morning read says how its last setups did",
   "highlights": [
-    "The morning message now says how the setups it named before have done since, the falls too, beside the S&P 500.",
+    "The morning message now says how the last three setups it named did, the falls too, with the day they were shown.",
     "Its buttons open a share's evidence, a try with pretend money, every name, or Lyra itself.",
-    "IPOs are always there. When no US listing has a date yet, the message says so and names the last one that listed."
+    "IPOs are always there. When no US listing has a date yet, the message says so and names the last one that listed.",
+    "The midday and evening messages now use the green and red dots too."
   ],
   "bump": "patch"
 }

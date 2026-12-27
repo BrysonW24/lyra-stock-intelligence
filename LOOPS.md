@@ -582,9 +582,10 @@ filings and 13F positions, new listings, coming up). It reads the same stored in
 names, the day's setups and the names under US$5 are read for each signed-in visit and never cached.
 
 The morning also closes its own loop (`last-three.ts`): the setups it names are kept in the same `editionKeys`, and a
-later morning reads them back and says how all of them did, from the first US close after that message to the latest,
-beside the S&P 500 over the same days. The morning after has one close and nothing to measure, so it is told from the
-second morning on, once for each new close. One price missing, or one name since muted, and none is told.
+later morning reads them back and says how the last three did, with the day they were shown: from the first US close
+after that message to the latest, beside the S&P 500 when all of them cover the same days. The morning after has one
+close and nothing to measure, so it is told from the second morning on, once for each new close. A share with no price
+is left out, and the next one named takes its place.
 
 What closes it: the event's `editionKeys` are read back for seven days, so a later read does not repeat an
 article, filing or event. The message history shows the read. A read that fails keeps its claim, so

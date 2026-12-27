@@ -76,9 +76,8 @@ const FOOTER = '<i>Research, not financial advice.</i>';
 export const formatChange = (...move: Parameters<typeof signedChange>) => signedChange(...move).replace(/^[+-](?=0\.0+(%| pts)$)/, '');
 /** 'Fri 18 Dec', as the drawing writes a day. */
 export const dayLabel = (session: string | null) => withComma(session).replace(',', '');
-export const arrow = (n: number | null) => (n === null || Math.abs(n) < 0.05 ? '➖' : n > 0 ? '🔺' : '🔻');
-/** The same three in this read: a dot in the colour of the move, which a red triangle on a rise is not. */
-const mark = (n: number | null) => (n === null || Math.abs(n) < 0.05 ? '➖' : n > 0 ? '🟢' : '🔴');
+/** A dot in the colour of the move: a red triangle on a rise is not. */
+export const mark = (n: number | null) => (n === null || Math.abs(n) < 0.05 ? '➖' : n > 0 ? '🟢' : '🔴');
 /** "Arista, Nebius, Broadcom and 2 others". */
 const some = (names: string[], most: number) => {
   const left = names.length - most;
@@ -257,19 +256,17 @@ function macro(world: WorldSnapshot, ms: number): Section | null {
 
 export const TECH: Record<Exclude<TechPulse['level'], 'unknown'>, [string, string]> = {
   selloff: ['⚠️', 'selling off'],
-  weak: ['🔻', 'weak'],
+  weak: ['🔴', 'weak'],
   steady: ['➖', 'steady'],
-  firm: ['🔺', 'firm'],
-  rally: ['🔺', 'rallying'],
+  firm: ['🟢', 'firm'],
+  rally: ['🟢', 'rallying'],
 };
-
-const PULSE_MARK: Record<keyof typeof TECH, string> = { selloff: '⚠️', weak: '🔴', steady: '➖', firm: '🟢', rally: '🟢' };
 
 /** The Tech pulse part of the morning note. Exported so its words can be checked on their own. */
 export function tech(world: WorldSnapshot, allowed: (symbol: string) => boolean): Section | null {
   const read = world.techPulse;
   if (!read?.level || read.level === 'unknown') return null;
-  const [, word] = TECH[read.level];
+  const [emoji, word] = TECH[read.level];
   // The day, or days, the five sessions end on, from the names the pulse counts. Where those days differ, each
   // fall and gain says its own; on one day they take the sentence's.
   const counted = pulseMoves(world);
@@ -279,7 +276,7 @@ export function tech(world: WorldSnapshot, allowed: (symbol: string) => boolean)
   const falls = week(read.worst, false);
   const gains = week(read.best, true);
   return {
-    head: `${PULSE_MARK[read.level]} ${bold(`Tech pulse: ${word}`)}`,
+    head: `${emoji} ${bold(`Tech pulse: ${word}`)}`,
     lines: [
       `${read.down5d} of ${read.count} tech names and gauges are down over ${over} (average ${formatChange(read.avg5d)}).`,
       falls && `🔴 Biggest falls: ${falls}`,
@@ -515,6 +512,21 @@ const feet = (sections: Section[]) => sections.flatMap((s) => s.foot ?? []);
 const LONGEST_ON_A_BUTTON = 12;
 const openLyra = (app: string): Button => ({ text: 'Open Lyra', url: `${app}/` });
 
+/** How the last setups named did. The day they were shown is in the heading, or on each row when it is not the same for all. */
+function howTheyDid({ shares, market, key }: LastThree, page: (symbol: string) => string, called: (symbol: string) => string): Section {
+  const together = shares.every((s) => s.shown === shares[0]!.shown);
+  const shown = (s: LastThree['shares'][number]) => `shown ${esc(dayLabel(s.shown))}`;
+  return {
+    head: `🔁 ${bold(`How the last ${['one', 'two', 'three'][shares.length - 1]} did`)}${together ? ` · ${shown(shares[0]!)}` : ''}`,
+    lines: [
+      ...shares.map((s) => `${mark(s.change)} <b>${link(page(s.symbol), called(s.symbol))}</b> ${formatChange(s.change)}${together ? '' : `, ${shown(s)}`}`),
+      `From the first close after you saw ${shares.length > 1 ? 'them' : 'it'}.`,
+      ...(market === null ? [] : [`S&amp;P 500 ${formatChange(market)}.`]),
+    ],
+    keys: [key],
+  };
+}
+
 /** Always there, so that an empty calendar is told and never looks like a part that went missing. */
 function ipos(listings: Listings | undefined, app: string): Section {
   const named = (r: Listing) => link(r.symbol ? `${app}/ipos/${encodeURIComponent(r.symbol)}` : `${app}/ipos`, shortName(r.name).slice(0, 50));
@@ -586,7 +598,6 @@ export function composeMorning(date: string, ms: number, raw: MorningInputs, app
   const compared = setups.some((d) => d.priorStatus !== undefined);
   const page = (symbol: string) => `${app}/tickers/${encodeURIComponent(symbol)}`;
   const first = turning[0];
-  const did = raw.lastThree;
   // A setup is told at the scan's own close, which its score was worked from.
   const row = (d: NameDay) =>
     `${mark(d.change)} ${[`<b>${link(page(d.symbol), called(d))}</b>`, d.close !== null && price(d.symbol, d.close), d.change !== null && formatChange(d.change)].filter(Boolean).join(' ')}\n   Score ${Math.round(d.priorScore!)} to ${Math.round(d.score!)}`;
@@ -626,17 +637,7 @@ export function composeMorning(date: string, ms: number, raw: MorningInputs, app
           ],
         }
       : null,
-    did
-      ? {
-          head: `🔁 ${bold(`How the last ${['one', 'two', 'three'][did.shares.length - 1]} did`)}`,
-          lines: [
-            ...did.shares.map((s) => `${mark(s.change)} <b>${link(page(s.symbol), everyday(companies.get(s.symbol)?.company_name ?? '') || s.symbol)}</b> ${formatChange(s.change)}`),
-            `Since you first saw ${did.shares.length > 1 ? 'them' : 'it'}.`,
-            `S&amp;P 500 ${formatChange(did.market)}.`,
-          ],
-          keys: [did.key],
-        }
-      : null,
+    raw.lastThree ? howTheyDid(raw.lastThree, page, (symbol) => everyday(companies.get(symbol)?.company_name ?? '') || symbol) : null,
     near.length ? { head: `✋ ${bold('Needs you')}`, lines: near.map((n) => `• ${esc(n.symbol)} is ${Math.abs(levelGap(n)!).toFixed(1)}% from the level you set.`) } : null,
     comingUp(input, date, ms, mine, (s) => companies.get(s)?.company_name ?? s),
     economy(raw.economy),
