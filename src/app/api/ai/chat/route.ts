@@ -29,6 +29,8 @@ import { LEVEL_HELD } from '@/lib/alert-status';
 import { getLevelHold } from '@/lib/home-account';
 import { adviceRefusal, asksForAdvice } from '@/lib/ai/advice-question';
 import { buyReply, newIdeaReply, nothingNewReply, notScannedReply } from '@/lib/ai/idea-answer';
+import { lessonFor } from '@/lib/learn-nudges';
+import { whyNotTry } from '@/lib/trading/can-try';
 import { readAskIdeas } from '@/lib/ai/idea-live';
 import { asksForIdeas, buyAsk, buyName, notScannedName } from '@/lib/ai/idea-question';
 import { buildDailyBrief } from '@/lib/daily-brief';
@@ -237,6 +239,34 @@ function codeSteps(rows: { symbol: string }[] | undefined, watching: ReadonlySet
   return {
     ...(actionsOn && !watching.has(subject) ? { doStep: { type: 'add_watchlist' as const, symbol: subject, label: `Add ${subject} to my watchlist` } } : {}),
     goStep: { label: `Open ${subject}`, href: `/tickers/${subject}` },
+  };
+}
+
+/**
+ * The lesson and the pretend trade under an answer about one name (learn-nudges-v3.html), and a question that sets it
+ * beside a name the reader holds or watches. The lesson is the one the question or the answer names a reading of; with
+ * none, nothing here is offered and the steps stay as they were. The trade is left out where it could only be refused.
+ */
+function lessonSteps({ rows, data, mine, asked, answer, asks }: {
+  /** Every name the answer is about, scored or not. */
+  rows: { symbol: string }[];
+  data: Awaited<ReturnType<typeof getDashboardData>>;
+  mine: readonly string[];
+  /** The reader's questions, the newest last. */
+  asked: readonly string[];
+  answer: string;
+  asks: string[];
+}) {
+  const subject = rows.length === 1 ? rows[0]!.symbol : undefined;
+  const lesson = subject ? lessonFor(asked.at(-1) ?? '', answer) : null;
+  if (!subject || !lesson) return {};
+  const signal = data.signals.find((row) => row.symbol === subject && !row.sample);
+  const beside = mine.find((symbol) => symbol !== subject && data.signals.some((row) => row.symbol === symbol && !row.sample));
+  const compare = beside ? `Compare ${subject} and ${beside}` : null;
+  return {
+    lessonStep: { label: `Lesson: ${lesson.title}`, href: lesson.href },
+    ...(whyNotTry(signal, subject, new Date()) === null ? { tryStep: { symbol: subject, label: `Try ${subject} with pretend money` } } : {}),
+    ...(compare && !asked.includes(compare) ? { suggestions: [compare, ...asks].slice(0, 3) } : {}),
   };
 }
 
@@ -779,6 +809,14 @@ export async function POST(request: NextRequest) {
       ...next,
       // No Do step beside a card already on screen: one change offered at a time.
       ...codeSteps(named.rows ?? scoredCompanies, watching, Boolean(agentActions) && !action),
+      ...(action || last?.role !== 'user' ? {} : lessonSteps({
+        rows: [...(named.rows ?? []), ...companies],
+        data,
+        mine: [...data.portfolio.map((row) => row.symbol), ...(soloContext?.holdings ?? []).map((row) => row.symbol), ...watching],
+        asked: messages.filter((m) => m.role === 'user').map((m) => m.content.trim()),
+        answer: finalText,
+        asks: next.suggestions,
+      })),
       action: action ? { ...action, ...(await cardName(action.symbol, data)) } : action,
       answeredBy: completion.via,
       // How it was made, for the fold under the answer: code's own account of what this request read.

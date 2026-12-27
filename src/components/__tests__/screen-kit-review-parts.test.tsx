@@ -34,6 +34,13 @@ describe('StepStrip', () => {
     expect(container.textContent).toBe('Step 2 of 5');
   });
 
+  it('counts lessons with no word after the figures', () => {
+    render(<StepStrip bare done={2} of={6} label="Lessons done in Lyra itself" />);
+    expect(states().filter((state) => state === 'done')).toHaveLength(2);
+    expect(screen.getByRole('progressbar', { name: 'Lessons done in Lyra itself' }).getAttribute('aria-valuetext')).toBe('2 of 6');
+    expect(screen.getByText('2 of 6')).toBeTruthy();
+  });
+
   it('never says a finished run stopped', () => {
     render(<StepStrip done={4} of={4} stopped label="Steps done" />);
     expect(states()).toEqual(['done', 'done', 'done', 'done']);

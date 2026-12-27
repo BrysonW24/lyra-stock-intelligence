@@ -11,7 +11,7 @@ import { createPortal, flushSync } from 'react-dom';
 import { accountSave } from '@/lib/account-save';
 import { bumpAiUsage } from '@/lib/usage-store';
 import Link from 'next/link';
-import { X, ArrowUp, ArrowUpRight, Check, ChevronRight, FlaskConical, KeyRound, Loader2, Newspaper, NotebookPen, RotateCcw, SquarePen, Star, TrendingUp, Undo2 } from 'lucide-react';
+import { X, ArrowUp, ArrowUpRight, BookOpen, Check, ChevronRight, FlaskConical, KeyRound, Loader2, Newspaper, NotebookPen, RotateCcw, SquarePen, Star, TrendingUp, Undo2 } from 'lucide-react';
 import { MarkedText } from '@/components/MarkedText';
 import { BrandLogo } from '@/components/BrandLogo';
 import { Action, GroupLabel, ICON, IconTile, ListCard, Notice, PlainRow, TextAction, TickerRow, kitLabelClass } from '@/components/ScreenKit';
@@ -184,6 +184,8 @@ function notesUnder(m: ChatMessage): string[] | undefined {
 export interface CodeNext {
   doStep?: { type: 'add_watchlist'; symbol: string; label: string };
   goStep?: { label: string; href: string };
+  /** The lesson on what an answer about one name is about (learn-nudges-v3.html): first, with the pretend trade after it. */
+  lessonStep?: { label: string; href: string };
   /** The pretend trade an answer about one name offers first, and the reader's own trade after it. */
   tryStep?: { symbol: string; label: string };
   logStep?: { symbol: string; company?: string; score: number | null; scoredDay?: string; price?: PriceWords };
@@ -199,7 +201,7 @@ export interface CodeNext {
  * The Learn links load with the first answer, not with every page: they bring the lessons and topics with
  * them. A load that fails (offline, or an old tab after a release) draws nothing and leaves the chat as it is.
  */
-const LearnLinks = lazy(async (): Promise<{ default: ComponentType<{ question: string | null | undefined }> }> => {
+const LearnLinks = lazy(async (): Promise<{ default: ComponentType<{ question: string | null | undefined; offered?: string }> }> => {
   try {
     return { default: (await import('@/components/chat/LearnLinks')).LearnLinks };
   } catch {
@@ -762,6 +764,7 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
         pageFigures?: boolean;
         doStep?: CodeNext['doStep'];
         goStep?: CodeNext['goStep'];
+        lessonStep?: CodeNext['lessonStep'];
         tryStep?: CodeNext['tryStep'];
         logStep?: CodeNext['logStep'];
         idea?: IdeaAnswer;
@@ -801,6 +804,7 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
         const steps: CodeNext = {
           ...(data.doStep?.type === 'add_watchlist' ? { doStep: data.doStep } : {}),
           ...(data.goStep?.href?.startsWith('/tickers/') ? { goStep: data.goStep } : {}),
+          ...(data.lessonStep?.href?.startsWith('/education/') ? { lessonStep: data.lessonStep } : {}),
           ...(data.tryStep ? { tryStep: data.tryStep } : {}),
           ...(data.logStep ? { logStep: data.logStep } : {}),
         };
@@ -1132,14 +1136,23 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
   // A page the reply points to wins: it is the one step that helps (Set your currency on a declined trade).
   const goStep = nextLink ?? codeNext.goStep;
   const asks: NextStep[] = suggestions.map((label) => ({ kind: 'ask', label, onClick: () => void send(label) }));
-  const { tryStep, logStep } = codeNext;
+  const { lessonStep, tryStep, logStep } = codeNext;
+  // An answer about one name that a lesson explains (learn-nudges-v3.html): the lesson, then the pretend trade, or the
+  // watchlist for a name it would refuse, then a question. A page the reply points to still wins.
+  const lessonSteps: (NextStep | undefined)[] | null = lessonStep && !nextLink ? [
+    { kind: 'go', label: lessonStep.label, icon: BookOpen, href: lessonStep.href },
+    tryStep
+      ? { kind: 'do', label: tryStep.label, icon: FlaskConical, onClick: () => setTrying(tryStep.symbol) }
+      : doStep && { kind: 'do', label: doStep.label, icon: Star, onClick: () => offerDo(doStep) },
+    asks[0],
+  ] : null;
   // An answer about one name puts the pretend trade first, then the reader's own trade or a question, then its page.
-  const ideaSteps: (NextStep | undefined)[] | null = tryStep || logStep ? [
+  const ideaSteps: (NextStep | undefined)[] | null = !lessonStep && (tryStep || logStep) ? [
     tryStep && { kind: 'do', label: tryStep.label, icon: FlaskConical, onClick: () => setTrying(tryStep.symbol) },
     logStep && openCard < 0 ? { kind: 'do', label: LOG_LABEL, icon: NotebookPen, onClick: () => offerLog(logStep) } : asks[0],
     codeNext.goStep && { kind: 'go', label: codeNext.goStep.label, icon: ArrowUpRight, href: codeNext.goStep.href },
   ] : null;
-  const nextSteps = (ideaSteps ?? [
+  const nextSteps = (lessonSteps ?? ideaSteps ?? [
     asks[0],
     doStep ? ({ kind: 'do', label: doStep.label, icon: Star, onClick: () => offerDo(doStep) } satisfies NextStep) : asks[1],
     // Go: the page the reply points to, else the name's page.
@@ -1764,7 +1777,7 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
                     {/* Under the confirm card, never above it: the links load a moment after the answer, and Confirm must not move. */}
                     {!m.feedback && !m.commandGuide && (
                       <Suspense fallback={null}>
-                        <LearnLinks question={[...shown.slice(0, i)].reverse().find((q) => q.role === 'user')?.content} />
+                        <LearnLinks question={[...shown.slice(0, i)].reverse().find((q) => q.role === 'user')?.content} offered={lessonSteps && i === shown.length - 1 ? lessonStep?.href : undefined} />
                       </Suspense>
                     )}
                     {m.feedback && (

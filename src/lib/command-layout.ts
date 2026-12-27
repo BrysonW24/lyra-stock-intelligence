@@ -72,7 +72,8 @@ export const HOME_WIDGETS: Record<string, HomeWidgetMeta> = {
   scores: { label: 'Scores at a glance', group: 'setups', wide: true },
   signals: { label: 'Recent setup changes', group: 'setups', wide: true },
   catalysts: { label: 'Events that could move a name', group: 'setups', wide: true },
-  insight: { label: 'Tip of the day', group: 'setups', wide: true },
+  // The lesson until it is done, then the fact (learn-nudges-v3.html). Beside the portfolio on a laptop.
+  insight: { label: "Today's lesson", group: 'setups', side: 'right' },
   'paper-bot': { label: 'Practice trading', group: 'setups', wide: true },
   setup: { label: 'Finish setting up', group: 'setups' },
   prime: { label: 'Prime setups', group: 'setups', wide: true },
