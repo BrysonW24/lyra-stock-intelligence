@@ -413,10 +413,11 @@ violet, Practice amber, Learn teal. A tile's colour is its group, never a status
   by its words and the open one shows them above it; the caller keeps which is open and thins marks
   that would sit closer than 44px. The open words are held to the room the plot has on that side,
   so a long line wraps inside the card at 320 wide. `HoldingTiles`: a small chart a holding, two
-  across, its line in the colour that holding keeps everywhere (`Spark slot`), with its return,
+  across, its line in the colour that holding keeps everywhere (`Spark slot`; without one, green or red by its own direction), with its return,
   price and today's move; a symbol given twice gets two tiles. `DatesLine`: dates along one line, a
   dot each in its holding's colour, months under it; it shows WHEN only, so `ChartKeys` under it
-  says which, what day and how much; two dates on one spot stack, the later one a dot up.
+  says which, what day and how much; two dates on one spot stack, the later one a dot up. A dot can be
+  `positive`, `negative` or `rest` instead, for what rose or fell since its date or has no price.
   `CheckDots`: a dot a check, filled for a pass and hollow for one that did not, never red, and
   nothing at all for a count that is not a number. The money map is `ThemeMap` with a
   block a holding and `weight` the money held. A mark can carry a `number` in place of a kind

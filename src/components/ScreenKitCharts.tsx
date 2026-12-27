@@ -216,7 +216,8 @@ export function LinesChart({
  * `AgainstIndexChart` ("You +18.4%"); `value` is its figure, sign included ("+38%"). `slot="number"` is a
  * numbered dot and what it stands for ("Its row under What is new"): pass a `number` that is on the line.
  * `slot="positive"`, `"accent"` and `"rest"` name the parts of a `SplitBar` split by status: the dot is the part's
- * colour and the name is plain, as explore-radar-v3.html draws "Strong", "Forming" and "Neither". `"ink"` is a plain
+ * colour and the name is plain, as explore-radar-v3.html draws "Strong", "Forming" and "Neither". `"negative"` is the
+ * red beside green on a `DatesLine` or a `SplitBar`: up and down, bought and sold. `"ink"` is a plain
  * dark part, as explore-emerging-winners-v3.html draws "Ranked" beside "Not ranked".
  */
 export type ChartKey = { name: string; value?: string } & ({ slot: SeriesSlot | StatusTone | 'index' | 'own' } | { slot: 'number'; number: number });
@@ -305,9 +306,9 @@ export function MoveBars({ rows, label, words = false }: { rows: MoveBar[]; labe
  */
 export type SplitPart = { name: string; share: number; tone: SeriesSlot | StatusTone | 'off' };
 
-/** A status colour, not a series: the score chip's green and amber, a plain dark part, and the quiet grey of the rest. */
-export type StatusTone = 'positive' | 'accent' | 'ink' | 'rest';
-const STATUS: Record<StatusTone, string> = { positive: 'bg-positive', accent: 'bg-accent', ink: 'bg-ink-2', rest: 'bg-line-strong' };
+/** A status colour, not a series: the score chip's green and amber, red beside green for a fall, a plain dark part, and the quiet grey of the rest. */
+export type StatusTone = 'positive' | 'negative' | 'accent' | 'ink' | 'rest';
+const STATUS: Record<StatusTone, string> = { positive: 'bg-positive', negative: 'bg-negative', accent: 'bg-accent', ink: 'bg-ink-2', rest: 'bg-line-strong' };
 const isStatus = (tone: unknown): tone is StatusTone => typeof tone === 'string' && Object.hasOwn(STATUS, tone);
 
 const SPLIT = {
@@ -1049,7 +1050,8 @@ export type HoldingTile = {
   days?: { from: string; to: string };
   /** A few quiet words under the line, such as "Bought 12 Jun". They wrap and are never cut. */
   note?: string;
-  slot: SeriesSlot;
+  /** The holding's own colour. Left out, the line is green above its dashed line and red below it, as `Spark` draws it. */
+  slot?: SeriesSlot;
   href?: string;
   /**
    * Opens the holding in place (a sheet), in place of a page: the tile is then a button named by its
@@ -1123,8 +1125,12 @@ const DATE_DOT_APART = 0.04;
 /** How far a stepped-up date sits above the one under it, in px: most of a dot, so the two read as a pair. */
 const DATE_DOT_STEP = 10;
 
-/** One date on a `DatesLine`: `at` is how far along the line it falls, 0 at the start to 1 at the end. */
-export type DateDot = { name: string; at: number; slot: SeriesSlot };
+/**
+ * One date on a `DatesLine`: `at` is how far along the line it falls, 0 at the start to 1 at the end. `slot` is its
+ * holding's colour, or a status: `positive` and `negative` for what rose or fell since that date, as explore-ipos-v3.html
+ * marks each listing, and `rest` where that is not known.
+ */
+export type DateDot = { name: string; at: number; slot: SeriesSlot | StatusTone };
 
 /**
  * Dates along one line, as portfolio-v3.html draws the dividends coming: a dot for each date in its
@@ -1156,7 +1162,7 @@ export function DatesLine({ dots, ticks, label }: { dots: DateDot[]; ticks: Arra
             key={`${dot.name}-${place}`}
             data-date-dot={dot.name}
             data-level={levels[place]}
-            className={`absolute h-[12px] w-[12px] -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-panel ${look(dot.slot).bg}`}
+            className={`absolute h-[12px] w-[12px] -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-panel ${isStatus(dot.slot) ? STATUS[dot.slot] : look(dot.slot).bg}`}
             style={{ left: `${(dot.at * 100).toFixed(1)}%`, top: `calc(50% - ${levels[place]! * DATE_DOT_STEP}px)` }}
           />
         ))}
