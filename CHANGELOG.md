@@ -6,6 +6,477 @@ All notable changes to Lyra are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.1189.5] - 2026-12-28
+
+Two easier taps in Ask and Paper Bot.
+
+### Changed
+
+- How it works has more room under an Ask answer. Paper Bot’s short pnl button has a wider touch area.
+
+## [0.1189.4] - 2026-12-28
+
+More room for news dates and a better fit on Home.
+
+### Changed
+
+- When news counts are available, the days open from larger tiles on a phone. On a wide chart you can still pick a day from its bar.
+- Home balances the two laptop columns when news counts and regional markets appear together. Your phone order stays the same.
+
+## [0.1189.3] - 2026-12-28
+
+Easier access to sources under an Ask answer.
+
+### Changed
+
+- Each source has its own tap area, even when the names wrap onto separate lines on a small phone.
+
+## [0.1189.2] - 2026-12-28
+
+A clearer market read and better order on a phone.
+
+### Changed
+
+- Updates shows a quiet note when its saved read covers the latest US close. An older read still carries a warning.
+- Updates counts the same sources as the market story, shows each upcoming date once and keeps individual headlines in the full story.
+- On a phone, the stock page shows the reasons before the card about your goal.
+
+## [0.1189.1] - 2026-12-28
+
+Every group name on Updates is shown whole.
+
+### Changed
+
+- Under By group on Updates, long group names were cut off with dots. They now have short names that fit, such as Cyber and AI infra.
+
+## [0.1189.0] - 2026-12-28
+
+Sell what your practice account holds.
+
+### Changed
+
+- The practice ticket has a switch: Buying or Selling.
+- Close the pretend shares you hold at the latest price, or wait for a price of your own.
+- A limit waits for a higher price, and a stop sells after a fall.
+- A stop-limit never sells below your limit, so it may not sell at all.
+- When a price jumps past your stop overnight, the order's own screen shows the gap and what it cost.
+- A stop that has ended says so, for as long as you still hold the shares.
+
+## [0.1188.0] - 2026-12-28
+
+Who supplies whom: who sits at the tightest link, with prices.
+
+### Changed
+
+- The tightest link in a chain is named first, over a bar for every link.
+- The companies at that link show their price, the day's move and a 30-day line.
+- An opened link sets its score beside the chain's average, and gives each company its price.
+
+## [0.1187.0] - 2026-12-28
+
+Stored data says how fresh it is, at a glance.
+
+### Changed
+
+- One line of days shows when each of the four tables last had something new.
+- Each row is its own bar, so the biggest move of the day is the longest one.
+- Open a row to see the price with that day marked, every stored figure and its source.
+
+## [0.1186.0] - 2026-12-28
+
+What is usual for a company in the news: built, not switched on yet.
+
+### Changed
+
+- The page about one company in the news now says whether a day is unusual for it, sets it beside its group and shows what its price did after earlier rises.
+- It needs 12 weeks of daily counts first, and says which day it is up to until then.
+- The page and the daily count are both still off, so nothing changes on a stock page today.
+
+## [0.1185.0] - 2026-12-28
+
+A short lesson beside what you are reading.
+
+### Changed
+
+- Home has a card for today's lesson, with how far you are. Once a lesson is done it shows a sourced fact. Add it in Customise.
+- On a stock with reasons to watch it, one tap opens the lesson on the first reason. The trial with pretend money sits under it.
+- In Ask, an answer about one stock's readings offers the lesson, a pretend trade and a stock of yours to compare.
+
+## [0.1184.0] - 2026-12-28
+
+News that matters shows how companies in a story moved.
+
+### Changed
+
+- Each of the most talked about companies has its price and a bar for how many stories name it.
+- For stories about several companies, a bar shows how many rose, fell or stayed flat where prices are available.
+- Open a story to see each company's price, its move and its last 30 days.
+
+## [0.1183.0] - 2026-12-28
+
+How much a company is talked about, against its own usual: built, not switched on yet.
+
+### Changed
+
+- A stock page shows the stories about it on each day for 3 months, marks the unusual days, and opens the headlines behind them.
+- All coverage puts those days under the price, says who is talking, and gives the company's share of the stories in its group.
+- Home names the companies talked about more than usual, and Portfolio does the same for your own holdings.
+- It counts stories and never calls one good or bad. It stays off until the terms of the news source are settled, so nothing changes today.
+
+## [0.1182.0] - 2026-12-28
+
+An opened holding shows its own line against the price you paid.
+
+### Changed
+
+- Open a holding on Portfolio and it now draws the share's own price, in the colour that holding has on the rest of the page.
+- The price you paid is a dashed line across it, with the space between washed green where the share is above it and red where it is below.
+- Marks show the day you bought and your dividends' ex-dates, and where some have no room the card says how many.
+- You can switch between a week, a month, a year and since you bought.
+- A plan with one price level now draws how far the price is from that level.
+- On a laptop an opened row is two columns: what it is worth over its line, then the figures, your plan, dividends and trades.
+
+## [0.1181.0] - 2026-12-28
+
+How confident are you today? Check in on a holding.
+
+### Changed
+
+- Open a holding on Portfolio and say how confident you are in it today, from 1 to 5, with a reason in a line.
+- Lyra looks up your reason in what it already reads: company filings, insider trades, the week's largest government contracts and the price. It shows what points for the company and what points against it, each with its source.
+- Your past check-ins sit on the price line, each beside what the price did over the next 20 trading days.
+- On a day a holding moves 5% or more, Home asks once. Tap Not now and it does not ask again that day.
+- Your check-ins are private to you, and no AI model is given your reason.
+
+## [0.1180.0] - 2026-12-28
+
+What a share means for your goal.
+
+### Changed
+
+- With a goal saved, a stock page shows how much of what you have your cash in it would be, what a past fall would take off the whole, and where that leaves you on your path.
+- Your limits is one page now: the most in one share and the deepest fall, each beside where you are today.
+- Ask says the same when you ask about one name, and Ones to watch says once how your cash sits against your own limit.
+
+## [0.1179.0] - 2026-12-28
+
+Insiders and expansion: 30 days in one picture, and each trade on its price.
+
+### Changed
+
+- The page opens on the last 30 days: what insiders bought against what they sold, and a mark for each day a trade was filed.
+- Each trade is now a stock row, with the price, the day's move, a 30-day line and what was bought or sold.
+- Open a trade to see its day marked on the price, who filed it, and the form itself.
+- Several filings by one company within a week are one row.
+
+## [0.1178.0] - 2026-12-28
+
+Company filings lead with the company and its price.
+
+### Changed
+
+- One bar shows how the last 30 days split between results, quarterly reports, annual reports and the rest.
+- Each row starts with the company, its price and the day's move, then says what was filed.
+- On a laptop a filing opens beside the list, with what the price has done since that day.
+- A filing with a summary shows that price too, and each line opens the passage it came from.
+
+## [0.1177.0] - 2026-12-28
+
+Australian Economy opens on a chart, with a line on every figure.
+
+### Changed
+
+- Australian Economy now opens on how much the country produced, with output and output per person drawn as two lines. Choose 1, 3 or 10 years, or all of it.
+- Each figure is a tile with its own small line for the last three years. What it moved by and what it means are one tap down.
+- Growth is drawn as the year's change at every quarter, so the line matches the figure above it.
+- What changed since the last figures shows what each one was, what it is now and how far apart they are.
+- On a laptop, the cards sit side by side.
+
+## [0.1176.0] - 2026-12-28
+
+Connections map: every name in its own colour, with prices.
+
+### Changed
+
+- Each name on the map is a tag in the colour of its kind, with a key under the map.
+- Tap a name to see what it touches. Companies show their price and the day's move.
+- An opened company shows its price line above its links, and a laptop shows the map and the names side by side.
+
+## [0.1175.0] - 2026-12-28
+
+Company figures you can rank at a glance.
+
+### Changed
+
+- Each company has a bar, so you see who earns the most before you read a number.
+- Rank by revenue, growth, margin or quality, and the bars follow.
+- Open a company for its price, this year against the year before, and what it keeps of each dollar.
+
+## [0.1174.0] - 2026-12-28
+
+Charts leads with one chart and shows the rest as small ones.
+
+### Changed
+
+- On Charts, each tab now leads with one chart, with its figure, its scale and its dates, and shows every other series as a small chart you can tap to bring to the top.
+- One period switch sets the period for the whole tab.
+- Your book leads with your portfolio against the S&P 500 and a small chart for each holding.
+- On a laptop, the small charts sit beside the main one.
+
+## [0.1173.0] - 2026-12-28
+
+The Chart Pack shows a figure and a line for every section.
+
+### Changed
+
+- The Chart Pack opens on how many of the RBA's charts Lyra draws, over one bar.
+- Each section Lyra draws has its main figure and up to three years of it as a small line.
+- Open a section for two charts in full with one period switch, then a row for each other figure.
+- Charts Lyra cannot draw say whose data they use, and link to that section on the RBA's site.
+
+## [0.1172.0] - 2026-12-28
+
+AI Briefing, one item at a time.
+
+### Changed
+
+- AI Briefing shows each evening's items as short rows with the company's price and that day's move. Press a logo for the stock's page, or the rest of the row for what happened, why it matters, the risks and the source.
+- Earlier editions are a week of dots: press one to open that evening. A hollow dot means there was no edition.
+
+## [0.1171.0] - 2026-12-28
+
+Government contracts: who is winning them, with every price.
+
+### Changed
+
+- Government contracts opens on the money on record, with a dot for each contract on the day its work starts.
+- Each company winning them shows its price, its last move and a 30-day line, and opens its own contracts.
+- An opened contract is set against a year of its company's sales, where Lyra holds its filed accounts.
+- Choose the largest or the newest, or one theme. A theme with none says so.
+- On a laptop the companies sit beside the list.
+
+## [0.1170.3] - 2026-12-28
+
+Ask catches one more way of picking a stock.
+
+### Changed
+
+- An answer that picks "the first of the three" is now stopped too.
+
+## [0.1170.2] - 2026-12-28
+
+Ask counts your one-share limit as Portfolio does.
+
+### Changed
+
+- Ask now treats the most you want in one share as a share of what you hold, as Portfolio does. It used to count it as a share of your cash.
+
+## [0.1170.1] - 2026-12-28
+
+Messages, with your week on one line.
+
+### Changed
+
+- Messages starts with the last seven days on one line, with a mark at the hour each message was sent
+- Each message says when it came and why in a few quiet words, with the logo of the channel it came by
+- A message that was not delivered says so first
+- Signed out, Messages asks you to sign in, where it used to say there were none
+- On a laptop the week stands beside the list
+
+## [0.1170.0] - 2026-12-28
+
+More figures say whose they are and which day they are from.
+
+### Changed
+
+- Compare names, Saved, the scan list and the names you type when you subscribe now say which close their prices or scores are from.
+- The card Ask shows before it saves something, your names in Today in the market, and Your money in setup now say whose prices they use.
+- The Trade log says the last day its lines run to, and commodities priced by the month show the year.
+
+## [0.1169.0] - 2026-12-28
+
+Themes: how each one moved today, with its last 30 days as a line.
+
+### Changed
+
+- The page opens on how many themes rose on the last trading day.
+- Each theme is a tile with its move and a 30-day line, the plain average of its US-listed companies.
+- An opened theme starts with its own chart over a month, three months or a year, and each company shows its price and 30 days.
+- On a laptop a theme opens beside the list.
+
+## [0.1168.1] - 2026-12-28
+
+Today's scan and What Lyra found mark each company's theme.
+
+### Changed
+
+- A company in a Lyra theme carries that theme's own icon and name on its row.
+- A name opened on Today's scan says what the company does and where it is listed, with the source.
+
+## [0.1168.0] - 2026-12-28
+
+Smart Money: when each event surfaced on a line, with a price and a 30-day line on each name.
+
+### Changed
+
+- A dot for each backing event shows when it surfaced, in the colour of who is behind it: government, big tech or big AI.
+- Each name has its last close, that day's move and a 30-day line, where Lyra is sure it has the right company.
+- An opened event leads with its price, with the day the news surfaced marked on the line once that day has closed.
+- On a laptop an event opens beside the list, and stays open after a reload.
+
+## [0.1167.0] - 2026-12-28
+
+Small companies: a map of the themes, and a 30-day line on every name.
+
+### Changed
+
+- The page opens on how the small companies did on their last trading day, beside the S&P 500.
+- A map shows each theme by size and colour, and a box opens its names.
+- Every name has its last close, that day's move and a 30-day line, with the biggest movers first.
+- An opened name starts with its price, and shows where it sits in its value chain.
+
+## [0.1166.0] - 2026-12-28
+
+Rising names shows its themes, what each company does, and where every reason is from.
+
+### Changed
+
+- The themes with a ranked name are tiles at the top, and pressing one lists its names.
+- Each name in a Lyra theme carries that theme's own icon.
+- An opened name says what the company does and where it is listed, where Lyra has the words stored.
+- Every reason on an opened name now says where its figures are from and the day they were read.
+
+## [0.1165.2] - 2026-12-28
+
+Rising names opens faster.
+
+### Changed
+
+- Rising names now sends your phone only what the list shows, not the full detail behind all 300 or so companies.
+- On a laptop, a name you open shows its price straight away, and the model's detail follows a moment later.
+
+## [0.1165.1] - 2026-12-28
+
+Rising names says what kind of company each name is.
+
+### Changed
+
+- Every US name shows its company name and carries its industry's icon when it is in no Lyra theme.
+- The chips over the list go by industry, so you can see the medicines, software or banks on their own.
+- An opened name says its industry and exchange as filed with the SEC, with the day Lyra read them.
+- On Themes, the newest capital news shows when each piece happened on one line, and How it scores says Crowding and News in words.
+
+## [0.1165.0] - 2026-12-28
+
+Rising names: the run as a bar, and a 30-day line on every ranked name.
+
+### Changed
+
+- The page opens on one bar, with how many small companies the model ranked and how many it did not.
+- Each ranked name has its last close, that day's move, a 30-day line and what did most for it.
+- An opened name shows its price over a chart, its areas as bars, and what the model's own test found.
+- On a laptop a name opens beside the list.
+
+## [0.1164.0] - 2026-12-28
+
+New listings: a small chart of each company since it listed.
+
+### Changed
+
+- Each new company shows its change since its first close, its last price and a line, with the best first.
+- A line of dates shows when each one listed, green for up since then and red for down.
+- An opened listing starts with a dated chart, with its first close as a dashed line.
+- On a laptop a listing opens beside the charts.
+
+## [0.1163.1] - 2026-12-28
+
+Rising names, Small companies and New listings show their own outline while they load.
+
+### Changed
+
+- Each of the three pages keeps its name and Back from the first moment, over a grey outline of what is coming.
+
+## [0.1163.0] - 2026-12-28
+
+Latest news: what is new today, and each company's price on its row.
+
+### Changed
+
+- The page opens on how many items are new today, split into signals, news and events, and how many are on your names.
+- Each row has the company's price and its move that day, over what happened.
+- An opened signal change shows the score at each close over a month or three, then the price and the day's headlines.
+- On a laptop an opened signal change sits beside the list.
+
+## [0.1162.0] - 2026-12-28
+
+Well-known investors: each quarter as a bar, and what the names do today.
+
+### Changed
+
+- Each manager has a small bar: green for names bought or added, red for names trimmed or sold.
+- An opened manager shows its moves as bars, then each name with its last close, that day's move and a 30-day line.
+- A name several managers hold has a dot for each manager, beside its price.
+- On a laptop a manager opens beside the list.
+
+## [0.1161.0] - 2026-12-28
+
+What Lyra found: a price and a 30-day line on every finding.
+
+### Changed
+
+- Each finding is now a stock row, with its price, the day's move and a 30-day line.
+- What was found sits under the name as short tags, with its status first.
+- An opened finding shows its price over a chart, with a dot on the day it was found.
+
+## [0.1160.1] - 2026-12-28
+
+Explore pages keep their shape while they load.
+
+### Changed
+
+- Today's scan, What Lyra found, Smart Money, Well-known investors and the Calendar show their own name at once, over grey outlines of what is coming.
+
+## [0.1160.0] - 2026-12-28
+
+Calendar: the week as dots, and each company with its price.
+
+### Changed
+
+- Each day has a dot for each kind of date, with what each colour means under the week.
+- A company's date shows its price, the day's move and a 30-day line.
+- An opened date starts with how near it is, on a line from today, then the company's price.
+- In the month view on a phone, tapping a day shows its dates under the month.
+
+## [0.1159.4] - 2026-12-28
+
+A short trade fills its row on a small phone.
+
+### Changed
+
+- On a small phone, a trade whose words fit on one line now takes the full height of its row in the Trade log. Pressing anywhere on the row still opens it.
+
+## [0.1159.3] - 2026-12-28
+
+Notifications as one plain list.
+
+### Changed
+
+- Notifications is now one plain list of settings, a line for each, with a switch or what it is set to at the right
+- Alerts is one switch: off mutes them, and grey means nothing is sent just now, with the reason under it
+- Telegram, WhatsApp and Slack each show their own logo, and open their settings with one tap
+- The moves that send an alert on a holding are drawn on one line in How alerts work
+- If your settings cannot be read or saved, the page says that nothing was changed and offers Try again
+- On a laptop the page uses two columns
+
+## [0.1159.2] - 2026-12-28
+
+What's New says what you will see today.
+
+### Changed
+
+- The words about the briefing sign-up match the page as it is now.
+- The words about the day a company next reports say when it first shows.
+
 ## [0.1159.1] - 2026-12-27
 
 Compare names shows each company whole on a small phone.
@@ -18621,7 +19092,53 @@ technology stocks. Runs on built-in demo data with zero setup.
 
 - Research software, not financial advice. See [`DISCLAIMER.md`](DISCLAIMER.md).
 
-[Unreleased]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1159.1...HEAD
+[Unreleased]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1189.5...HEAD
+[0.1189.5]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1189.4...v0.1189.5
+[0.1189.4]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1189.3...v0.1189.4
+[0.1189.3]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1189.2...v0.1189.3
+[0.1189.2]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1189.1...v0.1189.2
+[0.1189.1]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1189.0...v0.1189.1
+[0.1189.0]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1188.0...v0.1189.0
+[0.1188.0]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1187.0...v0.1188.0
+[0.1187.0]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1186.0...v0.1187.0
+[0.1186.0]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1185.0...v0.1186.0
+[0.1185.0]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1184.0...v0.1185.0
+[0.1184.0]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1183.0...v0.1184.0
+[0.1183.0]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1182.0...v0.1183.0
+[0.1182.0]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1181.0...v0.1182.0
+[0.1181.0]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1180.0...v0.1181.0
+[0.1180.0]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1179.0...v0.1180.0
+[0.1179.0]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1178.0...v0.1179.0
+[0.1178.0]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1177.0...v0.1178.0
+[0.1177.0]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1176.0...v0.1177.0
+[0.1176.0]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1175.0...v0.1176.0
+[0.1175.0]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1174.0...v0.1175.0
+[0.1174.0]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1173.0...v0.1174.0
+[0.1173.0]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1172.0...v0.1173.0
+[0.1172.0]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1171.0...v0.1172.0
+[0.1171.0]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1170.3...v0.1171.0
+[0.1170.3]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1170.2...v0.1170.3
+[0.1170.2]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1170.1...v0.1170.2
+[0.1170.1]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1170.0...v0.1170.1
+[0.1170.0]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1169.0...v0.1170.0
+[0.1169.0]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1168.1...v0.1169.0
+[0.1168.1]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1168.0...v0.1168.1
+[0.1168.0]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1167.0...v0.1168.0
+[0.1167.0]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1166.0...v0.1167.0
+[0.1166.0]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1165.2...v0.1166.0
+[0.1165.2]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1165.1...v0.1165.2
+[0.1165.1]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1165.0...v0.1165.1
+[0.1165.0]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1164.0...v0.1165.0
+[0.1164.0]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1163.1...v0.1164.0
+[0.1163.1]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1163.0...v0.1163.1
+[0.1163.0]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1162.0...v0.1163.0
+[0.1162.0]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1161.0...v0.1162.0
+[0.1161.0]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1160.1...v0.1161.0
+[0.1160.1]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1160.0...v0.1160.1
+[0.1160.0]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1159.4...v0.1160.0
+[0.1159.4]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1159.3...v0.1159.4
+[0.1159.3]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1159.2...v0.1159.3
+[0.1159.2]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1159.1...v0.1159.2
 [0.1159.1]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1159.0...v0.1159.1
 [0.1159.0]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1158.0...v0.1159.0
 [0.1158.0]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1157.1...v0.1158.0
