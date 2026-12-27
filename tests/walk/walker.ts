@@ -403,7 +403,23 @@ async function walkInto(report: PageReport, page: Page, start: string, walk: Wal
     try {
       // The centre of an exposed backdrop is usually behind its own sheet.
       const position = control.closes ? control.backdrop : undefined;
-      if (!control.clippedMotion) await target.hover({ timeout: 3_000, position }).catch(() => undefined);
+      if (!control.clippedMotion) {
+        await target.hover({ timeout: 3_000, position }).catch(() => undefined);
+        // WebKit can restore a scroll position with the next link directly beneath the sticky
+        // search bar. Scroll the document as a reader can. Never dismiss a sheet or force a click.
+        if (!control.closes && !control.shared && !control.beside) {
+          await page.evaluate((id) => {
+            const el = document.querySelector(`[data-walk="${id}"]`);
+            if (!el || el.closest('header,dialog,[role="dialog"]')) return;
+            const box = el.getBoundingClientRect();
+            const middle = box.top + box.height / 2;
+            const bar = document.elementFromPoint(box.left + box.width / 2, middle)?.closest('header');
+            if (bar && getComputedStyle(bar).position === 'sticky' && bar.getBoundingClientRect().top <= 1) {
+              window.scrollBy({ top: middle - innerHeight / 2, behavior: 'instant' });
+            }
+          }, control.id);
+        }
+      }
       await page.evaluate(startWatching, 250);
       if ((control.beside || control.holding) && !(await target.count())) {
         // A repaint between reading and pressing can discard the marker. Mark again only for an unambiguous

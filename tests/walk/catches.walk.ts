@@ -241,12 +241,16 @@ test('a made-up scrolling detail column can repaint without losing the press or 
 test('made-up holding rows can repaint but a changed holding and a covered opener still fail', async ({ page: tab, problems, browser, baseURL }, info) => {
   const path = HOME + '/holdings';
   const body = page(
-    `<div data-holdings-list><ul data-view="list">
+    `<header style="position:sticky;top:0;z-index:2;height:60px;background:white">Search</header>
+      <div style="height:500px"></div>
+      <button id="back" onclick="sessionStorage.backPressed='yes';this.disabled=true">Back</button>
+      <div data-holdings-list><ul data-view="list">
       <li><button data-open-holding="a" onpointerenter="swap(this, 'a')" onclick="sessionStorage.opened=this.dataset.openHolding;this.disabled=true">Right details</button></li>
       <li><button data-open-holding="b" onpointerenter="swap(this, 'c')" onclick="sessionStorage.wrong='yes'">Other details</button></li>
       <li style="position:relative"><button class="covered" data-open-holding="d">Covered details</button><div style="position:absolute;inset:0"></div></li>
-    </ul></div>`,
-    `function swap(old, key) {
+    </ul></div><div style="height:1600px"></div>`,
+    `document.getElementById("back").scrollIntoView();
+    function swap(old, key) {
       if (!old.hasAttribute('data-walk')) return;
       const fresh = old.cloneNode(true);
       fresh.removeAttribute('data-walk');
@@ -259,6 +263,7 @@ test('made-up holding rows can repaint but a changed holding and a covered opene
   const walk: Walk = { as: 'made up', width: info.project.name, origin: baseURL!, routes: [], problems, writes: [], browser, freshPage: async () => tab };
   await stopWrites(tab, walk.writes);
   const report = await walkPage(tab, path, walk);
+  expect(await tab.evaluate(() => sessionStorage.getItem('backPressed'))).toBe('yes');
   expect(await tab.evaluate(() => [sessionStorage.getItem('opened'), sessionStorage.getItem('wrong')])).toEqual(['a', null]);
   expect(report.faults.map((one) => [one.what, one.path.at(-1)])).toEqual([
     ['cannot be pressed', 'Other details'],
