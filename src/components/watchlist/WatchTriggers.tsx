@@ -62,6 +62,7 @@ function Card({ children, closeDay, from, soloMode, news, names }: { children: R
       <section className="overflow-hidden rounded-panel border border-line bg-panel">
         {names ? <NamesHead {...names} /> : null}
         {children}
+        {names ? <LinesFoot {...names} /> : null}
       </section>
       <WatchlistSource closeDay={closeDay} from={from} soloMode={soloMode} news={news} />
     </>
@@ -79,19 +80,31 @@ interface NamesKey {
 }
 
 /**
- * The card's title and its second line, as watchlist-v3.html draws them ("30-day lines, mark is your level"). The
- * line about the small lines keeps its room before they are read, so the rows under it do not move when they come in,
- * and it goes where the lines go: under 360px wide a row drops its line.
+ * The card's title with the drawing's key beside it ("30-day lines, mark is your level"). Both are on one line, so the
+ * first name still starts in the top half of a phone (tests/e2e/watchlist-names-first.e2e.ts). Each half of the key goes
+ * where its picture goes: under 360px wide a row drops its line.
  */
 function NamesHead({ lines, bars, rowsOnly }: NamesKey) {
   return (
-    <>
-      <h2 className="px-[16px] pb-[4px] pt-[12px] text-body font-[650] text-ink">Your names</h2>
-      <p data-names-key className={`px-[16px] pb-[4px] text-xs text-ink-3${rowsOnly ? '' : ' md:hidden'}`}>
-        <span data-lines-span aria-hidden={lines ? undefined : true} className="block max-[359px]:hidden">{lines ? `Lines show ${lines}` : '\u00a0'}</span>
-        {bars ? <span className="block">The mark on each bar is your level</span> : null}
+    <div className="flex items-baseline justify-between gap-[12px] px-[16px] pb-[4px] pt-[12px]">
+      <h2 className="shrink-0 text-body font-[650] text-ink">Your names</h2>
+      <p data-names-key className={`min-w-0 text-right text-xs text-ink-3 first-letter:uppercase${rowsOnly ? '' : ' md:hidden'}`}>
+        {lines ? <span className="max-[359px]:hidden">30-day lines{bars ? ', ' : ''}</span> : null}
+        {bars ? 'mark is your level' : null}
       </p>
-    </>
+    </div>
+  );
+}
+
+/**
+ * The days and the one scale the rows' lines share, said once under the last row. It keeps its room before the lines are
+ * read, so what is under the card does not move when they come in.
+ */
+function LinesFoot({ lines, rowsOnly }: NamesKey) {
+  return (
+    <p data-lines-span aria-hidden={lines ? undefined : true} className={`px-[16px] pb-[12px] pt-[6px] text-xs text-ink-3 max-[359px]:hidden${rowsOnly ? '' : ' md:hidden'}`}>
+      {lines ? `Lines show ${lines}` : '\u00a0'}
+    </p>
   );
 }
 

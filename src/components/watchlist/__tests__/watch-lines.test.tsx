@@ -135,8 +135,21 @@ describe('the row leads with the price and the move, and the bar says Near', () 
     expect(bbb!.querySelector('[data-level-gap]')!.textContent).toBe('19% below your US$210 level');
     // A score-only rule has no bar.
     expect(ccc!.querySelector('div[data-level-gap]')).toBeNull();
-    expect(container.querySelector('[data-names-key]')!.textContent).toContain('The mark on each bar is your level');
+    expect(container.querySelector('[data-names-key]')!.textContent).toBe('mark is your level');
     await waitFor(() => expect(container.querySelectorAll('[data-line-room] svg')).toHaveLength(2));
+    expect(container.querySelector('[data-names-key]')!.textContent).toBe('30-day lines, mark is your level');
+  });
+
+  it('has only the title and its key over the first name, and the days and the scale under the last', async () => {
+    const container = draw();
+    await waitFor(() => expect(linesSpan(container).getAttribute('aria-hidden')).toBeNull());
+    const names = container.querySelector('[data-watch-list]')!;
+    const head = within(container).getByRole('heading', { name: 'Your names' }).parentElement!;
+    expect(head.contains(container.querySelector('[data-names-key]'))).toBe(true);
+    // Two lines of small print here pushed the first name into the lower half of a phone.
+    expect(head.textContent).toBe('Your names30-day lines, mark is your level');
+    expect(head.compareDocumentPosition(names) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(names.compareDocumentPosition(linesSpan(container)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });
 
