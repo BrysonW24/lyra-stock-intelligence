@@ -102,7 +102,7 @@ it('uses the replacement review for approval and waits for the approved intent a
   });
   await screen.findByRole('heading', { name: 'Practice trade filled' });
   expect(requests).toHaveLength(4);
-  expect(requests[3]).toEqual({ action: 'execute', tour: false, intent: approved, token: 'approved-two' });
+  expect(requests[3]).toEqual({ action: 'execute', tour: false, intent: approved, token: 'approved-two', idea: { cameFrom: 'own_idea' } });
   expect(screen.queryByRole('button', { name: approve })).toBeNull();
 });
 

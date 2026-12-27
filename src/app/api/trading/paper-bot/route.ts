@@ -11,6 +11,8 @@ import { dispatchNotificationEvent } from '@/lib/notifications/dispatch';
 import { buildPaperOrderIntent } from '@/lib/trading/order-intent-builder';
 import { claimFor, signClaim, verifyClaim } from '@/lib/trading/intent-signing';
 import { alertOwner, SIGN_IN_UNREAD } from '@/lib/trading/paper-account-repo';
+import { PaperIdeaInput } from '@/lib/trading/paper-idea';
+import { buyFromForm } from '@/lib/trading/practice-form';
 
 interface PaperBotRequest {
   action: 'propose' | 'approve' | 'execute';
@@ -19,6 +21,8 @@ interface PaperBotRequest {
   /** The reader's own stop. Only for the loss shown before they approve: nothing is sold at it. */
   stopPrice?: unknown;
   intent?: OrderIntent;
+  /** Where the idea came from, sent with `execute` and kept with a signed-in reader's trade, so Track Record can follow it. */
+  idea?: unknown;
   /** Server-signed capability from the previous step (proposed -> approve, approved -> execute). */
   token?: unknown;
   ai?: { provider: AiProvider; apiKey: string; model?: string };
@@ -201,7 +205,10 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ ok: true, ...run });
       }
 
-      const run = await executeBotRun(intent, flagOwner);
+      const idea = guard.body.idea === undefined ? null : PaperIdeaInput.safeParse(guard.body.idea);
+      if (idea && !idea.success) return NextResponse.json({ ok: false, reason: 'bad_request' });
+      // An idea is only kept in an account, so a visitor's order fills for the page alone, as before.
+      const run = idea && guard.authenticated ? await buyFromForm(intent, flagOwner, idea.data) : await executeBotRun(intent, flagOwner);
       // The account did not keep it: say so in words, with no fill to show and no message sent.
       if (run.status === 'error') return NextResponse.json({ ok: false, reason: run.error ?? 'error' });
       await dispatchPaperBotNotification({ action: 'execute', symbol: intent.symbol, run });

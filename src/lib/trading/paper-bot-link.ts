@@ -8,7 +8,7 @@
 
 /** The most shares an address may put in the draft. The form itself still takes any whole number typed in. */
 export const PAPER_BOT_MAX_SHARES = 10_000;
-/** The draft's shares when an address names a company and gives no usable number. */
+/** The draft's shares when an address names a company and gives no usable number, and the most it then opens on. */
 export const PAPER_BOT_DEFAULT_SHARES = 10;
 
 /** A ticker's shape, not proof it exists: NVDA, BRK.B, CBA.AX, BF-B, 3IN.L. The page looks the name up after. */
@@ -46,6 +46,9 @@ export function paperBotHref(symbol: string, quantity?: number): string {
   return `/paper-bot?symbol=${encodeURIComponent(name)}${shares === null ? '' : `&quantity=${shares}`}`;
 }
 
+/** The shares an address itself gives. Null when it gives none, or no usable number: the page then works out how many fit (practice-form.ts). */
+export const sharesNamed = (params: { quantity?: AddressValue } | null | undefined): number | null => sharesFrom(params?.quantity);
+
 /**
  * What the Paper Bot page starts its draft with, read from its address. Null when the address names no
  * company (or a name given twice, or not a ticker's shape): the page then opens as it always has.
@@ -53,5 +56,5 @@ export function paperBotHref(symbol: string, quantity?: number): string {
 export function readPaperBotStart(params: { symbol?: AddressValue; quantity?: AddressValue } | null | undefined): PaperBotStart | null {
   const symbol = tickerFrom(params?.symbol);
   if (!symbol) return null;
-  return { symbol, quantity: sharesFrom(params?.quantity) ?? PAPER_BOT_DEFAULT_SHARES };
+  return { symbol, quantity: sharesNamed(params) ?? PAPER_BOT_DEFAULT_SHARES };
 }
