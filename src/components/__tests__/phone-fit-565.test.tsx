@@ -111,8 +111,9 @@ describe('44px targets on a phone', () => {
     expect(cutShort(full.container)).toEqual([]);
     full.unmount();
     const none = render(<EconomyReport read={readEconomy([])} />);
-    // The two agencies' own pages, and the Chart Pack card, which is links only and so still stands.
-    expect([...none.container.querySelectorAll('a[href]')].map(words)).toEqual(['ABS economy statistics', 'RBA statistics', 'Read in Lyra', 'RBA PDF']);
+    // The way back on the page's head, an arrow named for a screen reader. Then the two agencies' own pages, and the Chart
+    // Pack card, which is links only and so still stands.
+    expect([...none.container.querySelectorAll('a[href]')].map((link) => words(link) || link.getAttribute('aria-label'))).toEqual(['Back', 'ABS economy statistics', 'RBA statistics', 'Read in Lyra', 'RBA PDF']);
     expect(smallTargets(none.container)).toEqual([]);
   });
 
