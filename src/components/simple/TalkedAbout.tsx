@@ -31,7 +31,7 @@ export function TalkedAbout({ talked, data }: { talked: TalkedToday | null; data
           <TickerRow key={symbol} symbol={symbol} company={company(symbol)} value={storiesWords(stories)} sub={usualWords(stories, usual)} href={`/tickers/${encodeURIComponent(symbol)}`} prefetch={false} spark={<Spark plain values={line} />} />
         ))}
         {shown.length === 0
-          ? <PlainRow tall chevron name="No name today" second={`Each of the ${counted} is near its own usual`} href="/radar" />
+          ? <PlainRow tall chevron name="No name today" second={`None of the ${counted} had an unusual day`} href="/radar" />
           : <PlainRow tall chevron name="Open radar" second="Every name Lyra counts" href="/radar" />}
       </ul>
       <div className="pb-[12px] pt-[8px] text-xs text-ink-3">

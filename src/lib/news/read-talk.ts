@@ -39,8 +39,8 @@ const STALE_AFTER_DAYS = 2;
 
 /**
  * One small read of the last day finds the names with enough stories to be unusual, and only theirs are read back 90 days.
- * Null when nothing is counted, when the count is days old, and until a usual can show: with none, "each is near its own
- * usual" would not be true.
+ * Null when nothing is counted, when the count is days old, and until a usual can show: with none, "none had an unusual
+ * day" would not be known.
  */
 async function findTalked(now: Date): Promise<TalkedToday | null> {
   const db = createSupabaseServiceClient();
@@ -54,7 +54,7 @@ async function findTalked(now: Date): Promise<TalkedToday | null> {
   if (today.error || !today.data?.length) return null;
   const names = today.data.map((row) => ({ symbol: String(row.symbol), stories: Number(row.stories) }));
   const loud = names.filter(({ stories }) => stories >= LOUD_FROM);
-  // On a day with no such name one is still read, to know there is a usual to be near.
+  // On a day with no such name one is still read, to know that a usual can show yet.
   const read = await readDayCounts((loud.length > 0 ? loud : names.slice(0, 1)).map(({ symbol }) => symbol), daysAsked(USUAL_OVER_DAYS + STALE_AFTER_DAYS), now);
   if (read.status !== 'read' || ![...read.counts.values()].some((saved) => usualBefore(day, saved) !== null)) return null;
   return { day, counted: names.length, names: talkedAbout(read.counts, day) };

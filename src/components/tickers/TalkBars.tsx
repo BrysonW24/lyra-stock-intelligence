@@ -88,7 +88,7 @@ export function TalkBars({ bars, stops, at, onChoose, usual, label, tall = false
   };
   return (
     <div className={`pb-[24px] pr-[44px] ${whole ? 'pt-[24px]' : 'pt-[8px]'}`}>
-      <div className={`relative ${tall ? 'h-[96px] lg:h-[130px]' : 'h-[72px]'}`} data-talk-bars={bars.length}>
+      <div className={`relative ${tall ? 'h-[96px] lg:h-[130px]' : 'h-[72px] lg:h-[110px]'}`} data-talk-bars={bars.length}>
         <svg role="img" aria-label={label} viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 h-full w-full overflow-visible">
           {gapsOf(bars).map(({ from, count }) => (
             <rect key={from} data-not-read={count} x={((from / bars.length) * 100).toFixed(2)} y="0" width={((count / bars.length) * 100).toFixed(2)} height="100" className="fill-well" />
@@ -161,7 +161,8 @@ export function PriceOverBars({ bars, closes, label }: { bars: readonly TalkBar[
   const [top, bottom] = [marks[0]!, marks.at(-1)!];
   const x = (place: number) => spot(place, bars.length);
   const y = (price: number) => ((top - price) / (top - bottom || 1)) * 100;
-  const line = closes.flatMap((close, place) => (close === null ? [] : [`${x(place).toFixed(2)} ${y(close).toFixed(2)}`])).join(' L');
+  const points = closes.flatMap((close, place) => (close === null ? [] : [[x(place).toFixed(2), y(close).toFixed(2)] as const]));
+  const line = points.map((point) => point.join(' ')).join(' L');
   return (
     <div className="pb-[12px] pr-[44px] pt-[8px]">
       <div className="relative h-[104px] lg:h-[150px]" data-talk-price>
@@ -169,13 +170,14 @@ export function PriceOverBars({ bars, closes, label }: { bars: readonly TalkBar[
           {marks.map((mark) => (
             <line key={mark} x1="0" x2="100" y1={y(mark).toFixed(2)} y2={y(mark).toFixed(2)} className="stroke-line" strokeWidth={1} vectorEffect="non-scaling-stroke" />
           ))}
+          <path data-under d={`M${points[0]![0]} 100 L${line} L${points.at(-1)![0]} 100 Z`} className="fill-ink-3" opacity={0.1} />
           <path data-line d={`M${line}`} fill="none" className="stroke-ink" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
         </svg>
         {marks.map((mark) => (
           <span key={mark} aria-hidden className="absolute left-full -translate-y-1/2 whitespace-nowrap pl-[10px] text-small tabular-nums text-ink-3" style={{ top: `${y(mark).toFixed(1)}%` }}>{markWords(mark, marks)}</span>
         ))}
         {bars.map((bar, place) => (bar.loud && closes[place] != null ? (
-          <span key={bar.from} aria-hidden data-dot={bar.from} className="absolute h-[10px] w-[10px] -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-panel bg-series-1" style={{ left: `${x(place).toFixed(2)}%`, top: `${y(closes[place]!).toFixed(1)}%` }} />
+          <span key={bar.from} aria-hidden data-dot={bar.from} className="absolute h-[12px] w-[12px] -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-panel bg-series-1" style={{ left: `${x(place).toFixed(2)}%`, top: `${y(closes[place]!).toFixed(1)}%` }} />
         ) : null))}
       </div>
     </div>

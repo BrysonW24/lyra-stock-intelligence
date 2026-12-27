@@ -5,6 +5,8 @@
  * names of news-rows.mjs, whose own pictures are drawn from what is counted for them there.
  */
 
+import { PRESS_READER } from './news-rows.mjs';
+
 /** The company whose All coverage the pictures draw. */
 export const TALK_NAME = 'AVGO';
 const DAYS_BACK = 455;
@@ -33,7 +35,8 @@ function ordinary(day, base) {
 export function talkRows(now) {
   const last = before(dayOf(now), 1);
   const days = Array.from({ length: DAYS_BACK }, (_, ago) => ({ ago, day: before(last, ago) }));
-  const row = (symbol, day, stories) => ({ symbol, day, stories, outlets: Math.min(stories, OUTLETS.length), rule: 1 });
+  // The other page's reader reads every saved count, so these are kept out of that one reader's sight. The app reads them by name, as the server.
+  const row = (symbol, day, stories) => ({ not_for: PRESS_READER, symbol, day, stories, outlets: Math.min(stories, OUTLETS.length), rule: 1 });
 
   const own = days.filter(({ ago }) => !UNREAD.includes(ago)).map(({ ago, day }) => row(TALK_NAME, day, LOUD[ago] ?? ordinary(day, 3)));
   const others = Object.entries(OTHERS).flatMap(([symbol, base]) => days.map(({ ago, day }) => row(symbol, day, (ago === 0 && ALSO_LOUD[symbol]) || ordinary(day, base))));

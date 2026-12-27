@@ -33,7 +33,7 @@ describe('the names talked about more than usual', () => {
 
   it('says so on a quiet day, and draws nothing while nothing is counted', () => {
     render(<TalkedAbout talked={talked([])} data={demoDashboardData} />);
-    expect(rows()).toEqual(['No name todayEach of the 99 is near its own usual']);
+    expect(rows()).toEqual(['No name todayNone of the 99 had an unusual day']);
     cleanup();
     expect(render(<TalkedAbout talked={null} data={demoDashboardData} />).container.innerHTML).toBe('');
   });

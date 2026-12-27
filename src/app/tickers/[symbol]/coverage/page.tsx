@@ -25,7 +25,7 @@ export async function generateMetadata(props: CoveragePageProps) {
 export default async function CoveragePage(props: CoveragePageProps) {
   const symbol = await nameOf(props);
   if (!newsCountsOn()) redirect(`/tickers/${encodeURIComponent(symbol)}`);
-  const data = await getDashboardData({ symbol });
+  const data = await getDashboardData();
   const signal = data.signals.find((row) => row.symbol.toUpperCase() === symbol);
   const company = signal?.companyName ?? data.tickers.find((row) => row.symbol.toUpperCase() === symbol)?.companyName;
   return (
