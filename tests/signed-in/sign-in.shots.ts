@@ -124,7 +124,8 @@ for (const width of [320, 375, 1280]) {
       const flight = await wait.getByTestId('sign-in-waiting-mark').evaluate((box: HTMLElement) => ({
         dx: parseFloat(box.style.getPropertyValue('--dx')),
         dy: parseFloat(box.style.getPropertyValue('--dy')),
-        x: box.offsetLeft + box.offsetWidth / 2,
+        // To the part of a pixel: the middle of 375 is 187.5, and offsetLeft can only say 187 or 188.
+        x: box.getBoundingClientRect().left + box.getBoundingClientRect().width / 2,
         y: box.offsetTop + box.offsetHeight / 2,
         wide: box.offsetWidth,
       }));

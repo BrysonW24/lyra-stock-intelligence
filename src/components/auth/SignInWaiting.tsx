@@ -67,8 +67,10 @@ export function SignInWaiting({ stage, tries, from, onTryAgain }: {
   useLayoutEffect(() => {
     const box = mark.current;
     if (!up || !from || !box) return;
-    box.style.setProperty('--dx', `${from.x - box.offsetLeft - box.offsetWidth / 2}px`);
-    box.style.setProperty('--dy', `${from.y - box.offsetTop - box.offsetHeight / 2}px`);
+    // Its middle is at `left` and `top`, to the part of a pixel. offsetLeft is a whole number, half a pixel out at 375.
+    const { left, top } = getComputedStyle(box);
+    box.style.setProperty('--dx', `${from.x - (parseFloat(left) || 0)}px`);
+    box.style.setProperty('--dy', `${from.y - (parseFloat(top) || 0)}px`);
   }, [up, from]);
 
   const part = stage ?? drawn;
