@@ -47,6 +47,8 @@ it('says whose prices the past setups were counted on, and the newest one\'s day
   const row = screen.getByRole('link', { name: /^Separate past setups/ }).textContent;
   expect(row).toContain('41 of 58 rose');
   expect(row).toContain('Counted on Yahoo Finance prices, newest setup Tue 1 Dec');
+  // Under the row at its full width, not beside the count.
+  expect(screen.getByText(/^Counted on Yahoo Finance prices/).parentElement?.tagName).toBe('A');
 });
 
 describe('the symbol list', () => {
