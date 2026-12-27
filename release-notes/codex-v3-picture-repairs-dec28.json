@@ -1,8 +1,0 @@
-{
-  "title": "More room for news dates and a better fit on Home",
-  "highlights": [
-    "When news counts are available, the days open from larger tiles on a phone. On a wide chart you can still pick a day from its bar.",
-    "Home balances the two laptop columns when news counts and regional markets appear together. Your phone order stays the same."
-  ],
-  "bump": "patch"
-}
