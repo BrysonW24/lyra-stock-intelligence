@@ -4,7 +4,8 @@
  * wrong count that led to it came in an answer to "How is my portfolio doing?" (27 December 2026).
  *
  * It reads only a sentence that counts the whole scan: "There are four watchlist setups", "four more are watchlist
- * setups", "Watchlist setups: 4". A count of a part ("two watchlist setups in uranium") or of another day is left alone.
+ * setups", "Watchlist setups: 4". A count of a part ("two watchlist setups in uranium", "Uranium has one watchlist setup")
+ * or of another day is left alone. When it is not clear whose count it is, the sentence stays: a true line must not be lost.
  */
 import { strongSetupsFromGrounding } from '@/lib/ai/strong-setup-claims';
 
@@ -14,7 +15,8 @@ export function watchlistSetupsFromGrounding(system: string): number | null {
   return line ? Number(line[1]) : null;
 }
 
-const WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
+const WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve',
+  'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty'];
 const NUMBER = String.raw`(?<count>\d{1,3}|no|${WORDS.join('|')})`;
 const KIND = String.raw`watch[- ]?list setup`;
 const NAMES = String.raw`(?:names?|stocks?|companies)`;
@@ -30,10 +32,31 @@ const COUNTS: readonly RegExp[] = [
 ];
 
 /** Said of the whole scan, so it does not make the count a part of it. */
-const OF_THE_WHOLE = new RegExp(String.raw`\b(?:on|in|from|across) ${SCAN}\b|\b(?:right now|today|in total|in all|as well|too|now)\b`, 'gi');
+const OF_THE_WHOLE = new RegExp(String.raw`\b(?:on|in|at|from|across) ${SCAN}\b(?!'s)|\b(?:right now|today|in total|in all|as well|too|now)\b`, 'gi');
 /** An opening that makes the count a part, or another day's: "In uranium, ...", "Last week there were ...". */
-const OPENS_NARROWER = /^\W*(?:in|among|within|across|for|from|of|under|over|outside|last|yesterday|earlier|on)\b/i;
+const OPENS_NARROWER = /^\W*(?:in|among|within|across|for|from|of|under|over|outside|last|yesterday|earlier|on|looking at|as for|when it comes to)\b/i;
 const NOT_THE_SCAN = /\b(?:your|my|our|prime|was|were|had)\b/i;
+
+/** The verbs that give a count to what stands before them: "Uranium has one". */
+const OWNS = String.raw`(?:has|have|holds?|shows?|lists?|counts?|flags?|see)`;
+/** The scan, or Lyra reading it, as that owner. "The uranium part of the scan" and "the scan of uranium names" are not. */
+const SCAN_OWNS = new RegExp(String.raw`(?:^\W*|(?<!\b(?:of|in|on|from|within|for|under|outside) (?:the |today's |this |lyra's )?(?:latest |current |whole )?)\b(?:scan|radar|engine)(?: of (?:all )?\d+(?: ${NAMES})?)?|\b(?:lyra|i|we)(?: can|'ll| will)?|\byou(?: can|'ll| will)(?= see$))(?: (?:itself|also|still|only|just|currently))* ?${OWNS}$`, 'i');
+/** A label right before the count: "Uranium: there is one". One about the scan or the setups names no part. */
+const LABEL = /(?:^|[.!?])\W*((?:[\w&'-]+ ?){1,4})(?::| [-\u2013])\s*$/;
+const SCAN_LABEL = /\b(?:scan|radar|lyra|signals?|setups?|counts?|total|summary|overall|short|here|see|answer)\b/i;
+
+/** True when the words before the count give it to something other than the scan. */
+function countsAPart(before: string, said: string): boolean {
+  const label = LABEL.exec(before)?.[1];
+  if (label && !SCAN_LABEL.test(label)) return true;
+  // "Uranium watchlist setups: 1", "ASX watchlist setups (1)"
+  if (/^watch/i.test(said)) return !/(?:^|[^\w\s]\s*|\b(?:and|of|total|(?:scan|radar|lyra)'s)\s+)$/i.test(before);
+  if (/^there\b/i.test(said)) return false;
+  // The nearest verb says whose it is: "Rates have risen, and the scan has four".
+  const upTo = before + said;
+  const verb = [...upTo.matchAll(new RegExp(String.raw`\b${OWNS}\b`, 'gi'))].filter(({ index }) => index <= before.length).at(-1);
+  return verb !== undefined && !SCAN_OWNS.test(upTo.slice(0, verb.index + verb[0].length).replace(OF_THE_WHOLE, ' ').replace(/\s+/g, ' '));
+}
 
 const numberOf = (count: string): number => {
   const word = count.toLowerCase();
@@ -49,6 +72,8 @@ function miscounts(part: string, truth: number): boolean {
     const { count = '', more, plural, after = '' } = said.groups;
     const before = part.slice(0, said.index).replace(OF_THE_WHOLE, ' ');
     if (OPENS_NARROWER.test(before) || NOT_THE_SCAN.test(part)) return false;
+    // "Four more" is wrong of any part when the whole scan has three.
+    if (!more && countsAPart(before, said[0])) return false;
     // Whatever else follows the count says which of them it means: "with improving scores", "in uranium", "that rose".
     if (!/^\s*(?:(?:and|but|so|while)\b.*)?$/i.test(after.replace(OF_THE_WHOLE, ' '))) return false;
     // "HLDN has no watchlist setup" is about one stock.
