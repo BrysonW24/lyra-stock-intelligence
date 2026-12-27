@@ -14,7 +14,6 @@ import { useKeptOpen } from '@/components/themes/use-kept-open';
 import { ArrowUpRight, ChevronDown } from 'lucide-react';
 import { ScoreLabel } from '@/components/track-record/ScoreLabel';
 import { TickerLogo } from '@/components/TickerLogo';
-import { RESEARCH_AS_OF } from '@/lib/research-as-of';
 import { writtenDay } from '@/lib/local-day';
 import { noScoreReading, type NoScore } from '@/lib/no-score';
 import { noTickerPageWords, type TickerPageState } from '@/lib/scan-coverage';
