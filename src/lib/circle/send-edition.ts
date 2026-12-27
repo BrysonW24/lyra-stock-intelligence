@@ -9,7 +9,7 @@ import type { EconomyIndicator } from '@/lib/economy/types';
 import type { SupabaseLike } from '@/lib/subscribe-store';
 import type { DailyBars, InstrumentMove } from '@/lib/world/compute';
 import { currentEdition } from './briefing-edition';
-import { visibleLength } from './daily-read';
+import { notMuted, visibleLength } from './daily-read';
 import { composeDay } from './day-note';
 import { lastThree } from './last-three';
 import { composeMorning, NOTE_CHARS, type Button } from './morning-note';
@@ -242,7 +242,7 @@ export async function sendEdition(io: IO) {
     symbols.length && io.prices ? within(io.prices(symbols), []) : [],
     morning && io.economy ? within(io.economy(), []) : [],
     morning ? within(listingInputs(client, ms), { due: null, last: null }) : undefined,
-    morning && io.closes ? within(lastThree(arrived, ms, io.closes, reader.pref.muted_symbols ?? []), null) : null,
+    morning && io.closes ? within(lastThree(arrived, ms, io.closes, notMuted({ mutedSymbols: reader.pref.muted_symbols ?? [], mutedThemes: reader.pref.muted_themes ?? [] })), null) : null,
   ]);
   const prices = new Map(priced.flatMap((move, i) => (move && symbols[i] ? [[symbols[i], move] as const] : [])));
   const confirmed = await optedIn(client, io.now());

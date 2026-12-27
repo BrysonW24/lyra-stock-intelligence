@@ -23,7 +23,7 @@ const PRICES: Record<string, DailyBars> = {
 const closes = (prices = PRICES) => async (symbol: string) => prices[symbol] ?? null;
 const row = (s: { symbol: string; change: number; shown: string }) => [s.symbol, +s.change.toFixed(1), s.shown];
 const told = async (reads: Parameters<typeof lastThree>[0], now = eightAm('2026-12-18'), prices = PRICES, muted: string[] = []) => {
-  const found = await lastThree(reads, now, closes(prices), muted);
+  const found = await lastThree(reads, now, closes(prices), (symbol) => !muted.includes(symbol));
   return found && { ...found, market: found.market === null ? null : +found.market.toFixed(1), shares: found.shares.map(row) };
 };
 

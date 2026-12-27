@@ -404,14 +404,20 @@ export interface ComposedRead {
   keys: string[];
 }
 
+/** False for a share they muted, or one in a theme they muted. */
+export function notMuted({ mutedSymbols, mutedThemes }: Pick<Inputs, 'mutedSymbols' | 'mutedThemes'>): (symbol: string) => boolean {
+  const muted = new Set(mutedSymbols ?? []);
+  const topics = new Set((mutedThemes ?? []).map((t) => t.toLowerCase()));
+  return (symbol) => !muted.has(symbol) && !themeOf(symbol).some((id) => topics.has(id));
+}
+
 /**
  * What a read may show this reader: nothing they muted, no scanned small company they do not hold or watch, and no
  * market called open once its bell has rung.
  */
 export function forReader(raw: Inputs, ms: number): { input: Inputs; world: WorldSnapshot | null; allowed: (symbol: string) => boolean } {
-  const muted = new Set(raw.mutedSymbols ?? []);
   const topics = new Set((raw.mutedThemes ?? []).map((t) => t.toLowerCase()));
-  const allowed = (symbol: string) => !muted.has(symbol) && !themeOf(symbol).some((id) => topics.has(id));
+  const allowed = notMuted(raw);
   const named = mayName([...(raw.holdings ?? []), ...(raw.watched ?? []).map((w) => w.symbol)]);
   const scanned = (symbol: string) => allowed(symbol) && named(symbol);
   // A market the board's copy calls open has shut once its bell has rung: its figures are then that day's.

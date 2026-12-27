@@ -1,0 +1,7 @@
+{
+  "title": "The last setups' results leave out a theme you muted",
+  "highlights": [
+    "When the morning message says how its last three setups did, it now leaves out shares in a theme you muted. It already left out shares you muted."
+  ],
+  "bump": "patch"
+}

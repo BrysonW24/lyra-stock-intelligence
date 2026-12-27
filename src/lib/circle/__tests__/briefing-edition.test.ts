@@ -6,7 +6,7 @@ import { fakeTelegram } from '@/lib/notifications/__tests__/fake-telegram';
 import { sendTelegramMessage } from '@/lib/notifications/telegram';
 import { disconnectChat } from '@/lib/notifications/telegram-pairing';
 import { visibleText } from '@/lib/notifications/telegram-templates';
-import { currentEdition, type Inputs, type Scan } from '../briefing-edition';
+import { currentEdition, themeOf, type Inputs, type Scan } from '../briefing-edition';
 import { NOTE_CHARS } from '../morning-note';
 import { sendEdition, readWait } from '../send-edition';
 import { loadAccountReaders } from '../account-reads';
@@ -611,6 +611,24 @@ describe('private delivery', () => {
     expect(await sendEdition({ ...io, closes, now: () => morning + 48 * 3600_000 })).toBe('sent');
     expect(everyWord(io)).toContain('How the last two did');
     expect(everyWord(io)).not.toContain('Kestrel Micro</a></b> +3.0%');
+  });
+
+  it('leaves a share whose theme the reader has since muted out of the result', async () => {
+    const { tables, io } = setup();
+    const closes = async () => ({ closes: [100, 103], times: ['2026-12-16', '2026-12-17'].map((day) => Date.parse(`${day}T14:30:00Z`) / 1000), timezone: 'America/New_York', period: null });
+    io.now = () => morning;
+    expect(await sendEdition({ ...io, closes })).toBe('sent');
+    (tables.notification_events![0]!.payload as { editionKeys: string[] }).editionKeys.unshift('setup/NVDA');
+    const later = async (hours: number) => {
+      io.send.mockClear();
+      expect(await sendEdition({ ...io, closes, now: () => morning + hours * 3600_000 })).toBe('sent');
+      return everyWord(io).split('How the last')[1]!.split('From the first close')[0]!;
+    };
+    expect(await later(48)).toContain('/tickers/NVDA');
+    // The same result on another day, with the theme muted and nothing told in between.
+    tables.notification_events!.splice(1);
+    tables.user_alert_preferences![0]!.muted_themes = [themeOf('NVDA')[0]!];
+    expect(await later(72)).not.toContain('/tickers/NVDA');
   });
 
   it('asks the listings calendar for every day ahead, and names only one that listed as the last one', async () => {

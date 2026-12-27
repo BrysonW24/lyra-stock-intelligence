@@ -31,13 +31,13 @@ interface Told {
 }
 
 /** `reads` newest first. Null when no share named has a close to measure to yet, or none could be priced. */
-export async function lastThree(reads: readonly Told[], ms: number, closes: (symbol: string) => Promise<DailyBars | null>, muted: readonly string[] = []): Promise<LastThree | null> {
+export async function lastThree(reads: readonly Told[], ms: number, closes: (symbol: string) => Promise<DailyBars | null>, allowed: (symbol: string) => boolean = () => true): Promise<LastThree | null> {
   const named = reads.flatMap(({ created_at: at, payload }) =>
     at
       ? (payload?.editionKeys ?? [])
           .filter((key) => key.startsWith(setupKey('')))
           .map((key) => ({ symbol: key.slice(setupKey('').length), shown: dayIn(at, SYDNEY), after: dayIn(at, 'America/New_York') }))
-          .filter(({ symbol }) => !muted.includes(symbol))
+          .filter(({ symbol }) => allowed(symbol))
       : [],
   );
   if (!named.length) return null;
