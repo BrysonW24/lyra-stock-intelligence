@@ -102,11 +102,24 @@ describe('More about a name', () => {
   it('says more were not read when the scan cut its insider read short, shut and open', async () => {
     mocks.insiderKept.mockResolvedValue({ ...TWO_SALES, notRead: 3 });
     await open();
-    expect(row('insider').textContent).toContain('2 sales in the 90 days to 12 Dec 2026, more not read');
+    expect(row('insider').textContent).toContain('2 sales found in the 90 days to 12 Dec 2026. Lyra did not check 3 Form 4 filings');
     cleanup();
     mocks.insider.mockResolvedValue({ ...TWO_SALES, notRead: 3 });
     await open({ open: 'insider' });
     expect(row('insider').textContent).toContain('3 more Form 4 filings in the window were not read.');
+  });
+
+  it('does not rule out insider trades when the filings checked show none', async () => {
+    const partial = { ...TWO_SALES, filings: [], notRead: 1 };
+    mocks.insiderKept.mockResolvedValue(partial);
+    await open();
+    expect(row('insider').textContent).toContain('Incomplete history for the 90 days to 12 Dec 2026. Lyra did not check 1 Form 4 filing');
+    expect(row('insider').textContent).not.toContain('No open-market trades');
+    cleanup();
+    mocks.insider.mockResolvedValue(partial);
+    await open({ open: 'insider' });
+    expect(within(row('insider')).getByText('The filings Lyra checked show no open-market trades.')).toBeTruthy();
+    expect(row('insider').textContent).not.toContain('No open-market Form 4 trades were recorded');
   });
 
   it('draws the head row: the name once, the company under it, and Back to the ticker page', async () => {
