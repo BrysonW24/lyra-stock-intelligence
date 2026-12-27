@@ -207,9 +207,11 @@ export function AuthForm({ mode, linkProblem }: { mode: 'login' | 'signup'; /** 
   }
 
   function changePin(typed: string) {
-    const madeUp = madeUpPassword(typed);
+    // Only on joining. Someone who joined before this could have a PIN cut from a made-up password, and what their browser
+    // saved is that password, so signing in cuts it the same way.
+    const madeUp = mode === 'signup' && madeUpPassword(typed);
     const digits = madeUp ? '' : typed.replace(/\D/g, '').slice(0, 6);
-    if (madeUp) pinNote.current = mode === 'signup' ? 'Choose 6 digits of your own, not the suggested password.' : 'Your PIN is 6 digits, numbers only.';
+    if (madeUp) pinNote.current = 'Choose 6 digits of your own, not the suggested password.';
     else pinNote.current = digits !== typed && /\D/.test(typed) ? 'Numbers only - 6 digits.' : '';
     setPin(digits);
     if (pinNote.current) setProblems((prev) => ({ ...prev, pin: pinNote.current }));

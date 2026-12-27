@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-/** What a phone goes by to fill in a name, an email and a PIN, and to offer to save them. Lyra itself keeps none of it in the browser. */
+/** What a phone goes by to fill in a name, an email and a PIN, and to offer to save them. Lyra itself never keeps the PIN in the browser. */
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -90,13 +90,21 @@ describe('a long password the phone made up', () => {
     expect(signUp).not.toHaveBeenCalled();
   });
 
-  it('is not sent as a PIN on signing in', async () => {
+  it('is known by a short one too, and a PIN pasted with its words is still taken', () => {
+    render(<AuthForm mode="signup" />);
+    type(/^PIN/, 'a1b2c3d4e5f6g7');
+    expect(box(/^PIN/).value).toBe('');
+    type(/^PIN/, 'Your PIN is 246810');
+    expect(box(/^PIN/).value).toBe('246810');
+  });
+
+  it('still signs in someone whose PIN was cut from it when they joined', async () => {
+    signInWithPassword.mockResolvedValue({ error: null });
     render(<AuthForm mode="login" />);
     type('Email', EMAIL);
     type(/^PIN/, MADE_UP);
     fireEvent.submit(document.querySelector('form')!);
-    expect(await screen.findByText('Your PIN is 6 digits, numbers only.')).toBeTruthy();
-    expect(signInWithPassword).not.toHaveBeenCalled();
+    await waitFor(() => expect(signInWithPassword).toHaveBeenCalledWith(expect.objectContaining({ email: EMAIL, password: '123456' })));
   });
 
   it('is not saved as a new PIN', () => {
@@ -109,7 +117,7 @@ describe('a long password the phone made up', () => {
   });
 });
 
-it('keeps the email and the PIN out of this browser after signing in', async () => {
+it('keeps the PIN out of this browser after signing in', async () => {
   signInWithPassword.mockResolvedValue({ error: null });
   render(<AuthForm mode="login" />);
   type('Email', EMAIL);
@@ -117,6 +125,5 @@ it('keeps the email and the PIN out of this browser after signing in', async () 
   fireEvent.submit(document.querySelector('form')!);
   await waitFor(() => expect(openSignedIn).toHaveBeenCalled());
   const kept = JSON.stringify([{ ...window.localStorage }, { ...window.sessionStorage }, document.cookie]);
-  expect(kept).not.toContain(EMAIL);
   expect(kept).not.toContain('246810');
 });
