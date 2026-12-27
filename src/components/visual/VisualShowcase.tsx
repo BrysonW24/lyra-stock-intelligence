@@ -130,6 +130,7 @@ export function VisualShowcase() {
   const [day, setDay] = useState('');
   const [idea, setIdea] = useState('Example: show the price before the market opens.');
   const [wideOpen, setWideOpen] = useState(false);
+  const [exampleDetail, setExampleDetail] = useState<{ title: string; words: string } | null>(null);
   const [asking, setAsking] = useState(false);
   const [voice, setVoice] = useState('analyst');
   const [sortBy, setSortBy] = useState('score');
@@ -163,6 +164,9 @@ export function VisualShowcase() {
     : kind === 'stale' ? { kind, updatedAt: '2026-12-04T00:00:00Z' } : { kind };
   const frame = (title: string, body: React.ReactNode) => <StateFrame title={title} state={state}>{body}</StateFrame>;
   return <main className="mx-auto max-w-4xl space-y-5 px-3 py-6 text-ink">
+    <Sheet open={exampleDetail !== null} title={exampleDetail?.title ?? ''} onClose={() => setExampleDetail(null)}>
+      <p className="text-body text-ink">{exampleDetail?.words}</p>
+    </Sheet>
     <header className="space-y-2"><h1 className="text-2xl font-semibold">Visual library</h1><div className="flex items-center gap-2"><DataMark kind="example" /><p className="text-sm text-ink-2">All numbers and names on this page are fabricated component examples.</p></div></header>
     <div className="flex flex-wrap gap-3"><fieldset className="flex flex-wrap gap-1"><legend className="text-xs text-ink-2">Theme</legend>{(['dark', 'light'] as const).map((value) => <button key={value} type="button" aria-pressed={theme === value} onClick={() => setTheme(value)} className="min-h-11 rounded border border-line px-3 text-sm aria-pressed:bg-blue-tint">{value}</button>)}</fieldset><fieldset className="flex flex-wrap gap-1"><legend className="text-xs text-ink-2">State on every component</legend>{states.map((value) => <button key={value} type="button" aria-pressed={kind === value} onClick={() => setKind(value)} className="min-h-11 rounded border border-line px-3 text-sm aria-pressed:bg-blue-tint">{value}</button>)}</fieldset></div>
     <div className="grid gap-3 md:grid-cols-2">
@@ -207,7 +211,14 @@ export function VisualShowcase() {
       {frame('Biggest moves, ending with its question', <SimpleBiggestMoves moves={EXAMPLE_MOVES} ask={{ question: 'What moved the market today?', card: 'Biggest moves', about: 'the market' }} />)}
       {frame('A sample page, an answer with its sources, an action card', <div className="grid gap-3"><PageHeader title="Example page" sub="Thursday 24 Dec" sample /><AnswerSources sources={[{ of: 'Contract', from: 'an award record, 15 Dec' }, { of: 'Insider', from: 'a filing, 14 Oct', href: 'https://www.sec.gov' }, { of: 'Price', from: 'Wed 23 Dec close' }]} /><ActionCard title="Example: set a price alert on NWR" line="Lyra tells you if it closes below US$78" action={{ label: 'Set alert', onClick: () => undefined }} onNotNow={() => undefined} quiet /></div>)}
       {frame('Headline rows', <div className="grid gap-2"><GroupLabel>Today</GroupLabel><ul><HeadlineRow title="Example: supplier lifts its outlook for next year after a quarter of record orders" meta="Example source · 2 hours ago" href="/welcome" /><HeadlineRow title="Example: earnings date set" meta="Example source · yesterday" /></ul></div>)}
-      {frame('Headline rows with a price: the logo opens the stock, the rest opens the item', <ul><HeadlineRow whole title="Example: export rules ease" meta="EXA · Example group" symbol="EXA" symbolHref="/visual-library" value="$182.40" valueNote="+1.2%" valueNoteTone="up" onOpen={() => undefined} opensView /><HeadlineRow whole title="Example: a plant opens a year late, after a second delay" meta="EXB · Example group" symbol="EXB" symbolHref="/visual-library" value="$74.20" valueNote="-2.1%" valueNoteTone="down" onOpen={() => undefined} opensView /></ul>)}
+      {frame('Headline rows with a price and a separate logo link', (
+        <ul>
+          <HeadlineRow whole title="Example: export rules ease" meta="EXA · Example group" symbol="EXA" symbolHref="/visual-library" value="$182.40" valueNote="+1.2%" valueNoteTone="up"
+            onOpen={() => setExampleDetail({ title: 'Example update for EXA', words: 'In this example, EXA can ship its products to more countries.' })} />
+          <HeadlineRow whole title="Example: a plant opens a year late, after a second delay" meta="EXB · Example group" symbol="EXB" symbolHref="/visual-library" value="$74.20" valueNote="-2.1%" valueNoteTone="down"
+            onOpen={() => setExampleDetail({ title: 'Example update for EXB', words: 'In this example, EXB has opened the plant a year after its original date.' })} />
+        </ul>
+      ))}
       {frame('Headline row with a second action', <ul>{['Example: show the price before the market opens', 'Example: a dark mode'].map((title) => <HeadlineRow key={title} icon={PenLine} group="practice" title={title} meta="Example #12" href="https://github.com" external under={{ label: 'Remove from this list', ariaLabel: `Remove from this list: ${title}`, onClick: () => undefined }} />)}</ul>)}
       {frame('Figures side by side', <div className="grid gap-3"><StatTiles tiles={[{ label: 'Example free', figure: '$88,400' }, { label: 'Example held', figure: '$12,840' }, { label: 'Example open', figure: '2' }]} /><StatTiles tiles={[{ label: 'Example: at the target', figure: '+$400', second: '4.0% of cash', tone: 'up' }, { label: 'Example: at the stop', figure: '-$160', second: '1.6% of cash', tone: 'down' }]} /><StatTiles tiles={[{ label: 'Example long free', figure: '$1,288,400' }, { label: 'Example long held', figure: '$1,012,840' }, { label: 'Example long open', figure: '12' }]} /></div>)}
       <div className="md:col-span-2">{frame('How something works', <div className="grid gap-5">
@@ -260,7 +271,15 @@ export function VisualShowcase() {
       ))}
       {/* Ten, in rows, each a button that chooses what the page shows. The names are as long as Small companies has them. */}
       {frame('A theme map of ten, each a button', (
-        <ThemeMap tall label="Example map of ten" blocks={[5, 5, 4, 3, 3, 3, 2, 2, 2, 1].map((weight, place) => ({ name: ['One', 'Critical minerals', 'Three', 'Power grid', 'Five', 'Six', 'AGI infrastructure', 'Semiconductors', 'Quantum', 'Cybersecurity'][place]!, weight, move: 1.2 - place / 3, text: `${place > 3 ? '' : '+'}${(1.2 - place / 3).toFixed(1)}%`, onPress: () => undefined }))} />
+        <ThemeMap tall label="Example map of ten" blocks={[5, 5, 4, 3, 3, 3, 2, 2, 2, 1].map((weight, place) => {
+          const name = ['One', 'Critical minerals', 'Three', 'Power grid', 'Five', 'Six', 'AGI infrastructure', 'Semiconductors', 'Quantum', 'Cybersecurity'][place]!;
+          const move = 1.2 - place / 3;
+          const text = `${move > 0 ? '+' : ''}${move.toFixed(1)}%`;
+          return { name, weight, move, text, onPress: () => setExampleDetail({
+            title: `Example theme · ${name}`,
+            words: `This example group moved ${text} across ${weight} ${weight === 1 ? 'company' : 'companies'}.`,
+          }) };
+        })} />
       ))}
       {frame('Heat map, being read, and not read', (
         <div data-heat-states className="grid gap-3">
@@ -300,7 +319,14 @@ export function VisualShowcase() {
           <SeriesTiles label="Example themes" tiles={[{ name: 'Example theme with a long name', icon: Compass, figure: '+1.6%', figureTone: 'up', values: [0, 0.8, 0.4, 2.1, 3.2], note: '14 companies', noteSlot: 6, href: '/visual-library' }, { name: 'Example theme', icon: Star, figure: '-0.8%', figureTone: 'down', values: [0, 0.5, -0.6, -1.8, -1.2], note: '9 companies', noteSlot: 0, href: '/visual-library' }]} />
           <DatesLine label="Example: three dividends between January and April" dots={[{ name: 'EXA', at: 0.27, slot: 0 }, { name: 'EXB', at: 0.46, slot: 1 }, { name: 'EXC', at: 0.71, slot: 2 }]} ticks={[{ text: 'Jan', at: 0 }, { text: 'Feb', at: 1 / 3 }, { text: 'Mar', at: 2 / 3 }, { text: 'Apr', at: 1 }]} />
           <ChartKeys label="Example dividends" keys={[{ name: 'EXA', value: '19 Feb', slot: 0 }, { name: 'EXB', value: '12 Mar', slot: 1 }, { name: 'EXC', value: '3 Apr', slot: 2 }]} />
-          <DatesLine label="Example: the four evenings to 23 Dec, three with an edition, none on Sun 20 Dec" dots={[{ name: 'Sun 20 Dec', at: 0, slot: 'off' }, { name: 'Mon 21 Dec', at: 1 / 3, slot: 'ink', onOpen: () => undefined, openLabel: 'Example: Mon 21 Dec, 4 items' }, { name: 'Tue 22 Dec', at: 2 / 3, slot: 'ink', onOpen: () => undefined, openLabel: 'Example: Tue 22 Dec, 3 items' }, { name: 'Wed 23 Dec', at: 1, slot: 'now' }]} ticks={[{ text: '20 Dec', at: 0 }, { text: '23 Dec', at: 1 }]} />
+          <DatesLine label="Example: the four evenings to 23 Dec, three with an edition, none on Sun 20 Dec" dots={[
+            { name: 'Sun 20 Dec', at: 0, slot: 'off' },
+            { name: 'Mon 21 Dec', at: 1 / 3, slot: 'ink', openLabel: 'Example: Mon 21 Dec, 4 items',
+              onOpen: () => setExampleDetail({ title: 'Example edition · Mon 21 Dec', words: '4 example items on prices, earnings, dividends and exports.' }) },
+            { name: 'Tue 22 Dec', at: 2 / 3, slot: 'ink', openLabel: 'Example: Tue 22 Dec, 3 items',
+              onOpen: () => setExampleDetail({ title: 'Example edition · Tue 22 Dec', words: '3 example items on prices, earnings and company news.' }) },
+            { name: 'Wed 23 Dec', at: 1, slot: 'now' },
+          ]} ticks={[{ text: '20 Dec', at: 0 }, { text: '23 Dec', at: 1 }]} />
           <ChartKeys label="Example evenings" keys={[{ name: 'Example: tonight', slot: 'now' }, { name: 'An edition', slot: 'ink' }, { name: 'None', slot: 'off' }]} />
           <DatesLine label="Example: three messages in a week, one alert and two scheduled reads" dots={[{ name: 'Example alert', at: 0.44, slot: 'own' }, { name: 'Example read', at: 0.19, slot: 'ring' }, { name: 'Example read', at: 0.82, slot: 'ring' }]} ticks={[{ text: '18 Dec', at: 0 }, { text: 'Today', at: 1 }]} />
           <ChartKeys label="Example messages" keys={[{ name: 'Example alert', value: '1', slot: 'own' }, { name: 'Example read', value: '2', slot: 'ring' }]} />

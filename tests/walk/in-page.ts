@@ -16,6 +16,8 @@ export type Seen = {
   row: string;
   /** Closes the sheet or dialog it is in. */
   closes: boolean;
+  /** A point a reader can press outside a sheet whose middle covers the backdrop button. */
+  backdrop?: { x: number; y: number };
 };
 
 export type Reading = { controls: Seen[]; dialog: string | null };
@@ -49,18 +51,32 @@ export function readControls(): Reading {
   const dialog = dialogs.at(-1) ?? null;
   // Pressing outside a sheet is often a button the size of the screen, behind it. On a phone the sheet can cover the whole
   // screen, and then there is no outside: nobody can see that button or touch it. One spot of it showing is enough to count.
-  const behindItsSheet = (element: Element) => {
+  // null only when the sheet covers the whole control. Undefined takes the normal press, including any obstruction.
+  const exposed = (element: Element): Seen['backdrop'] | null => {
     const box = element.getBoundingClientRect();
-    if (!dialog || box.left > 1 || box.top > 1 || box.right < window.innerWidth - 1 || box.bottom < window.innerHeight - 1) return false;
+    if (!dialog || box.left > 1 || box.top > 1 || box.right < window.innerWidth - 1 || box.bottom < window.innerHeight - 1) return undefined;
     const spots = Array.from({ length: 20 }, (_, i) => (i + 0.5) / 20);
-    return spots.every((x) => spots.every((y) => {
-      const top = document.elementFromPoint(x * window.innerWidth, y * window.innerHeight);
-      return top !== null && top !== element && !element.contains(top) && dialog.contains(top);
-    }));
+    let covered = true;
+    for (const across of spots) {
+      for (const down of spots) {
+        const x = across * window.innerWidth;
+        const y = down * window.innerHeight;
+        const top = document.elementFromPoint(x, y);
+        if (top === element || element.contains(top)) {
+          // Only a full-screen click-away button gets an edge press. Playwright still checks the hit target.
+          if (!(element instanceof HTMLButtonElement) || element.tabIndex !== -1) return undefined;
+          return { x: x - box.left - element.clientLeft, y: y - box.top - element.clientTop };
+        }
+        if (!top || !dialog.contains(top)) covered = false;
+      }
+    }
+    return covered ? null : undefined;
   };
   const controls: Seen[] = [];
   for (const element of (dialog ?? document).querySelectorAll(PRESSABLE)) {
-    if (!shown(element) || behindItsSheet(element)) continue;
+    if (!shown(element)) continue;
+    const backdrop = exposed(element);
+    if (backdrop === null) continue;
     // A control inside another (an icon button in a row link) is its own control; a wrapper's label is not.
     const tag = element.tagName.toLowerCase();
     const role = element.getAttribute('role') ?? (tag === 'a' ? 'link' : tag === 'input' ? (element as HTMLInputElement).type : tag === 'select' ? 'combobox' : tag === 'summary' ? 'summary' : 'button');
@@ -70,7 +86,7 @@ export function readControls(): Reading {
     element.setAttribute('data-walk', String(id));
     const href = tag === 'a' ? element.getAttribute('href')! : undefined;
     controls.push({
-      id, name, role, href,
+      id, name, role, href, backdrop,
       newTab: element.getAttribute('target') === '_blank',
       disabled: element.matches(':disabled') || element.getAttribute('aria-disabled') === 'true',
       chosen:

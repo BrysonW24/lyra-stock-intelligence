@@ -362,7 +362,9 @@ async function walkInto(report: PageReport, page: Page, start: string, walk: Wal
     const file = () => did.push('gave a file');
     page.on('popup', popup).on('dialog', native).on('download', file).on('filechooser', file);
     try {
-      await target.hover({ timeout: 3_000 }).catch(() => undefined);
+      // The centre of an exposed backdrop is usually behind its own sheet.
+      const position = control.closes ? control.backdrop : undefined;
+      await target.hover({ timeout: 3_000, position }).catch(() => undefined);
       await page.evaluate(startWatching, 250);
       pressedAt = Date.now();
       if (control.role === 'combobox') {
@@ -378,7 +380,7 @@ async function walkInto(report: PageReport, page: Page, start: string, walk: Wal
         // The box itself is often drawn by its label, which is what a finger lands on.
         await target.locator('xpath=ancestor::label[1]').click({ timeout: 3_000 });
       } else {
-        const still = await target.click({ timeout: 3_000 }).then(() => true, (error: unknown) => {
+        const still = await target.click({ timeout: 3_000, position }).then(() => true, (error: unknown) => {
           if (stoppedBy(error) !== NOT_STILL) throw error;
           return false;
         });

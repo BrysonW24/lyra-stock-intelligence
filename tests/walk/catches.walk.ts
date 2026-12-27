@@ -56,6 +56,8 @@ const PAGES: Record<string, string> = {
      <button onclick="document.querySelector('#good').hidden=false">Open a good sheet</button>
      <button onclick="document.querySelector('#bad').hidden=false">Open a stuck sheet</button>
      <button onclick="document.querySelector('#full').hidden=false">Open a sheet over the whole screen</button>
+     <button onclick="document.querySelector('#edge').hidden=false">Open a sheet with an edge</button>
+     <button onclick="document.querySelector('#deadEdge').hidden=false">Open a sheet with a dead edge</button>
      <button onclick="fetch('${HOME}/slow', { headers: { RSC: '1' } }).then(() => { document.querySelector('#out').textContent='Arrived' })">Waits for its page</button>
      <a href="${HOME}/sound">A sound page</a>
      <a href="${HOME}/missing">A page that is not there</a>
@@ -66,6 +68,12 @@ const PAGES: Record<string, string> = {
      <a href="https://example.com/">Somewhere else</a>
      <div role="dialog" aria-label="Good sheet" id="good" hidden><p>Hello</p><button onclick="this.parentElement.hidden=true">Close</button><button>Done</button></div>
      <div role="dialog" aria-label="Stuck sheet" id="bad" hidden><p>Hello</p><button>Close</button></div>
+     <div role="dialog" aria-label="Edge" id="edge" hidden style="position:fixed;inset:0">
+       <button tabindex="-1" aria-label="Close at the edge" style="position:absolute;inset:0;width:100%;height:100%" onclick="this.parentElement.hidden=true"></button>
+       <div style="position:absolute;inset:0 4%;background:#fff"><button onclick="document.querySelector('#edge').hidden=true">Close</button></div></div>
+     <div role="dialog" aria-label="Dead edge" id="deadEdge" hidden style="position:fixed;inset:0">
+       <button tabindex="-1" aria-label="Close at the edge" style="position:absolute;inset:0;width:100%;height:100%"></button>
+       <div style="position:absolute;inset:0 4%;background:#fff"><button onclick="document.querySelector('#deadEdge').hidden=true">Close</button></div></div>
      <div role="dialog" aria-label="Whole screen" id="full" hidden style="position:fixed;inset:0">
        <button aria-label="Close from outside" style="position:absolute;inset:0;width:100%;height:100%" onclick="this.parentElement.hidden=true"></button>
        <div style="position:absolute;inset:0;background:#fff"><p>Hello</p><button onclick="document.querySelector('#full').hidden=true">Close</button>
@@ -122,6 +130,7 @@ test('the walk names every kind of fault on a made-up page, and nothing that is 
     'does nothing: Dead list',
     'does nothing: Dead tick',
     'does nothing: Open a good sheet > Done',
+    'does nothing: Open a sheet with a dead edge > Close at the edge',
     'cannot be pressed: Open a sheet over the whole screen > Dismiss',
     'error: Reads from what is down',
     'no way back: A page that forgets the way back',
@@ -136,6 +145,8 @@ test('the walk names every kind of fault on a made-up page, and nothing that is 
   // It says what was in the way, so a red can be placed without running the walk again.
   expect(report.faults.find((one) => one.path.at(-1) === 'Covered button')?.waiting).toContain('intercepts pointer events');
   expect(report.followed).toContain(`${HOME}#content`);
+  expect(report.pressed).toContain('button "Close at the edge" in "Edge"');
+  expect(report.pressed).toContain('button "Close" in "Edge"');
   expect(report.samples).toEqual(['Sample button']);
   const phone = info.project.use.hasTouch === true;
   expect(writes.filter((one) => one !== 'POST /api/walk-touch')).toEqual(['POST /api/walk-check']);
