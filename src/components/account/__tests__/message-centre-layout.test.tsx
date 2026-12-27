@@ -62,7 +62,11 @@ describe('Messages layout', () => {
     expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
   });
 
-  it.each([['Solo', false, 200], ['signed out', true, 401], ['signed in', true, 200]] as const)('empty, %s: one line, the one gradient button and the why link', async (_name, withAccounts, status) => {
+  it.each([
+    ['Solo', false, 200, 'No messages yet', ['Turn on alerts', '/account/notifications']],
+    ['signed out', true, 401, 'Sign in to see your messages', ['Sign in', '/auth/login']],
+    ['signed in', true, 200, 'No messages yet', ['Turn on alerts', '/account/notifications']],
+  ] as const)('empty, %s: one line, the one gradient button and the why link', async (_name, withAccounts, status, words, button) => {
     if (withAccounts) accounts();
     else {
       vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', '');
@@ -70,11 +74,11 @@ describe('Messages layout', () => {
     }
     vi.stubGlobal('fetch', async () => new Response(JSON.stringify(status === 200 ? { ok: true, messages: [] } : { ok: false }), { status }));
     const { container } = render(<MessageCentre />);
-    const line = await screen.findByText('No messages yet');
-    expect(line.parentElement?.textContent).toBe('No messages yet');
+    const line = await screen.findByText(words);
+    expect(line.parentElement?.textContent).toBe(words);
     const links = screen.getAllByRole('link').filter((link) => link.getAttribute('href') !== '/account');
     expect(links.map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
-      ['Turn on alerts', '/account/notifications'],
+      [...button],
       ['Why you get a message', '/account/how-it-works#what-gets-sent'],
     ]);
     expect(links[0].className).toContain('lyra-brand-gradient');
