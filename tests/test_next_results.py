@@ -80,6 +80,23 @@ def test_nothing_is_written_when_every_read_fails():
     assert client.writes == []
 
 
+@pytest.mark.parametrize("empty", [{}, {"longName": "Bbb Corp"}, {"longName": "Bbb Corp", "exchangeTimezoneName": ""}])
+def test_an_answer_with_no_quote_is_a_failed_read_so_the_kept_day_stays(empty):
+    client = _Client()
+    answers = {"AAA": info(longName="Aaa Corp"), "BBB": empty}
+    assert record(client, {"AAA": "Aaa Corp", "BBB": "Bbb Corp"}, fetch=answers.__getitem__, now=NOW) == (1, 1, ["BBB"], 0)
+    [(rows, _)] = client.writes
+    # No row for BBB at all: a row with no day would write over the day it has.
+    assert [row["symbol"] for row in rows] == ["AAA"]
+
+
+def test_no_day_for_any_company_writes_nothing():
+    client = _Client()
+    answers = {"AAA": info(longName="Aaa Corp", earningsTimestampStart=None), "BBB": info(longName="Bbb Corp", earningsTimestampStart=None)}
+    assert record(client, {"AAA": "Aaa Corp", "BBB": "Bbb Corp"}, fetch=answers.__getitem__, now=NOW) == (0, 0, [], 0)
+    assert client.writes == []
+
+
 class _Repo:
     enabled = True
 
@@ -124,6 +141,23 @@ def test_the_provider_being_down_fails_the_run(monkeypatch):
     with pytest.raises(SystemExit):
         next_results.main()
     assert repo.finished[0][1]["status"] == "failed"
+
+
+def test_no_day_for_any_company_fails_the_run(monkeypatch):
+    # A field Yahoo has renamed reads as "no day" for every name. Each answer is a good one, so no read failed.
+    repo, _ = run(monkeypatch, ["NVDA", "AMD"], fetch=lambda symbol: info(earningsTimestampStart=None))
+    with pytest.raises(SystemExit):
+        next_results.main()
+    assert repo.client.writes == []
+    assert (repo.finished[0][1]["status"], repo.finished[0][1]["payload"]["failed"]) == ("failed", [])
+
+
+def test_an_empty_answer_for_every_company_fails_the_run_and_writes_nothing(monkeypatch):
+    repo, _ = run(monkeypatch, ["NVDA", "AMD"], fetch=lambda symbol: {})
+    with pytest.raises(SystemExit):
+        next_results.main()
+    assert repo.client.writes == []
+    assert (repo.finished[0][1]["status"], repo.finished[0][1]["payload"]["failed"]) == ("failed", ["NVDA", "AMD"])
 
 
 @pytest.mark.parametrize("fault", [SystemExit(1), RuntimeError("no table")])
