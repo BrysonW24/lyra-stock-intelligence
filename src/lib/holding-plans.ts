@@ -137,6 +137,43 @@ export function planRowWords(plan: HoldingPlan, status: { text: string; due: boo
   return [review, stands].filter(Boolean).join(' · ') || 'Plan saved';
 }
 
+export interface PlanLevelGap {
+  /** The level in today's shares, and the price it is set against. */
+  level: number;
+  price: number;
+  /** Over the bar: "Now, above your level by" and "US$72.40". At the level there is no figure. */
+  head: string;
+  figure: string;
+  /** Under the bar's ends: "US$110 level" and "US$182.40 now". */
+  levelText: string;
+  nowText: string;
+  /** What a screen reader hears for the bar. */
+  label: string;
+}
+
+/**
+ * How far the price is from a plan's one level, for the bar on an opened holding (portfolio-holding-v3.html). Null
+ * with no plan or no level, with a range (its two ends are said in words), with no price, and while the level is not
+ * checked across share splits. It gives the distance and which side, and never says what to do about either.
+ */
+export function planLevelGap(plan: HoldingPlan | undefined, price: number, currency: string, todayIso: string, history?: SplitHistory): PlanLevelGap | null {
+  if (!plan || plan.level === null || plan.levelTo || !Number.isFinite(price) || !(price > 0)) return null;
+  const { level } = readLevel(plan.symbol, plan.level, plan.levelSetAt, history, todayIso || undefined);
+  if (level === null || !(level > 0)) return null;
+  const side = price > level ? 'above' : price < level ? 'below' : null;
+  const gap = formatSharePrice(Math.abs(price - level), currency);
+  const now = formatSharePrice(price, currency);
+  return {
+    level,
+    price,
+    head: side ? `Now, ${side} your level by` : 'Now, at your level',
+    figure: side ? gap : '',
+    levelText: `${tagMoney(level, currency)} level`,
+    nowText: `${now} now`,
+    label: side ? `${plan.symbol} at ${now} is ${gap} ${side} your level of ${tagMoney(level, currency)}` : `${plan.symbol} at ${now} is at your level`,
+  };
+}
+
 /**
  * Where a holding stands against the reader's own plan, review first. It reports the two things the
  * plan holds - a date and one price level - and never says what to do about either.

@@ -1,0 +1,10 @@
+{
+  "title": "An opened holding shows its own line against the price you paid",
+  "highlights": [
+    "Open a holding on Portfolio and it now draws the share's own price, in the colour that holding has on the rest of the page.",
+    "The price you paid is a dashed line across it, with the space between washed green where the share is above it and red where it is below.",
+    "A mark shows the day you bought and each dividend's ex-date, and you can switch between a week, a month, a year and since you bought.",
+    "A plan with one price level now draws how far the price is from that level.",
+    "On a laptop the line is read only when you open the row."
+  ]
+}

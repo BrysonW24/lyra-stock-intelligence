@@ -20,7 +20,7 @@ import { StatusBadge } from '@/components/StatusBadge';
 import { AddHoldingForm } from '@/components/portfolio/AddHoldingForm';
 import { ImportHoldings } from '@/components/portfolio/ImportHoldings';
 import { HoldingPlans } from '@/components/portfolio/HoldingPlans';
-import { planRowWords, planStatus, planTag, type PlanRead } from '@/lib/holding-plans';
+import { planLevelGap, planRowWords, planStatus, planTag, type PlanLevelGap, type PlanRead } from '@/lib/holding-plans';
 import { holdInView } from '@/components/hold-in-view';
 import { HoldingPage, OpenHoldingButton, useOpenedHolding, usePhone, type HoldingFigure } from '@/components/portfolio/HoldingPage';
 import { companyLine, groupsBySymbol } from '@/lib/group-names';
@@ -76,6 +76,8 @@ import { isSupabaseConfigured } from '@/lib/supabase/client';
 import { AllColumnsButton, FIT_BOX, LIST_UNTIL, TABLE_FROM, hiddenColumns, showFrom, useAllColumns, useBoxRem, FIXED_KEY_HEAD, FIXED_KEY_CELL, FIXED_ACTION_HEAD, FIXED_ACTION_CELL, type ShowFrom } from '@/components/tables/fit';
 import { TableHeading, sortedTableRows, useTableSort } from '@/components/tables/heading';
 import { HoldingTrades } from '@/components/portfolio/HoldingTrades';
+import { HoldingLine } from '@/components/portfolio/HoldingLine';
+import { LevelGap } from '@/components/ScreenKitTracks';
 import { LogTradeForm } from '@/components/trades/LogTradeForm';
 import { useTradeLogs } from '@/components/trades/useTradeLogs';
 import { noScoreFrom } from '@/lib/no-score';
@@ -133,6 +135,11 @@ export function cgtWords(cgt: { state: 'eligible' | 'approaching' | 'building'; 
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 /** Format an ISO YYYY-MM-DD purchase date as a short "5 Jun" label. */
+/** The bar from the price to the level of the reader's own plan, on an opened holding. */
+function LevelBar({ gap }: { gap: PlanLevelGap }) {
+  return <LevelGap level={{ price: gap.level, text: gap.levelText }} now={{ price: gap.price, text: gap.nowText }} head={{ name: gap.head, figure: gap.figure }} label={gap.label} />;
+}
+
 function formatShortDate(iso: string): string {
   const [, m, d] = iso.split('-');
   if (!m || !d) return iso;
@@ -688,6 +695,7 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
     }
     const note = holding.explanation.riskNotes[0];
     const ended = holding.retired ? endedListing(holding.symbol) : null;
+    const levelGap = readOnly ? null : planLevelGap(saved, holding.currentPrice, currencyOf(holding), todayIso, splitHistory(symbol));
     return (
       <HoldingPage
         key={keyOf(holding)}
@@ -701,6 +709,7 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
           lines: worthMoves(holding, dayMove),
           reading: waitingFor(holding) ? <div><p className={kitLabelClass}>Worth</p><div className="mt-1 min-h-10">{readingPrices}</div></div> : undefined,
         }}
+        line={<HoldingLine holding={holding} book={holdings} account={data.mode === 'supabase'} canEdit={!readOnly} sample={readOnly} />}
         // What a split did to the figures comes before the scan's state, which the list still tags.
         notice={
           holding.splitNote ? { headline: holding.splitUnclear ? 'Share count unclear' : splitSince, lines: [holding.splitNote], split: true }
@@ -714,6 +723,7 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
           second: saved ? planRowWords(saved, status) : planRead.state === 'ready' ? null : status.text,
           due: Boolean(saved) && status.due,
           onOpen: planRead.state === 'ready' && !readOnly ? () => openPlan(symbol) : undefined,
+          under: levelGap ? <LevelBar gap={levelGap} /> : undefined,
         }}
         trades={tradeRead}
         tradesNote={cgt ? cgtWords(cgt) : null}
@@ -1193,6 +1203,7 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
                   // Plans, tax dates and trades are the reader's own, so none is drawn on the sample.
                   const tag = readOnly ? null : planTag(planRead, holding.symbol, currencyOf(holding), todayIso, splitHistory(holding.symbol));
                   const hasPlan = !readOnly && planRead.state === 'ready' && planRead.plans.has(holding.symbol);
+                  const levelGap = hasPlan ? planLevelGap(planRead.plans.get(holding.symbol), holding.currentPrice, currencyOf(holding), todayIso, splitHistory(holding.symbol)) : null;
                   const flagged = isFlagged(holding);
                   const cgt = cgtStatusFor(holding.purchaseDate, todayIso);
                   const words = cgt && !readOnly ? cgtWords(cgt) : null;
@@ -1248,6 +1259,10 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
                       }
                       opened={phone ? undefined : (
                         <>
+                          {/* The share's own line against the price paid, read when the row is first opened. Capped, so it is not stretched across a 1280 card. */}
+                          <div className="mb-[6px] md:max-w-[680px]">
+                            <HoldingLine holding={holding} book={holdings} account={data.mode === 'supabase'} canEdit={!readOnly} sample={readOnly} />
+                          </div>
                           {worthLines.map(([label, value]) => <KeyValueLine key={label} label={label} value={value} />)}
                           {lotWords(holding) && <p className="text-ink-3" data-lot-words>{lotWords(holding)}</p>}
                           {Number.isFinite(holding.currentPrice) && (
@@ -1255,6 +1270,7 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
                           )}
                           {flagged && holding.explanation.riskNotes[0] && <p>{holding.explanation.riskNotes[0]}</p>}
                           {(hasPlan || (!readOnly && planRead.state === 'unreadable')) && <p className={plan.due ? 'text-accent' : undefined}>{plan.text}</p>}
+                          {levelGap && <div className="mb-[6px] md:max-w-[360px]"><LevelBar gap={levelGap} /></div>}
                           {holding.splitNote && <p className="text-ink-3" data-testid="split-note">{holding.splitNote}</p>}
                           {words && <p data-cgt-words className="text-ink-3">{words}</p>}
                           {!holding.retired && holding.scanned === false && <p className="text-ink-3">priced, not scored</p>}
