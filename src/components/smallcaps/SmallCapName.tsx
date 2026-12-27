@@ -57,7 +57,7 @@ export function SmallCapName({ detail, tickerPage, news = [], coverage, latest, 
   const stored = typeof latest === 'object' && latest.close && latest.currency ? { close: latest.close, currency: latest.currency, day: latest.day } : undefined;
   return (
     <div className="space-y-3 pb-28 xl:pb-6">
-      <PageHeader title={detail.symbol} sub={detail.sub} backHref="/small-caps" />
+      <PageHeader title={detail.symbol} sub={detail.sub} backFallback="/small-caps" />
       <SmallCapPrice symbol={detail.symbol} stored={stored} />
       <FactorCard title="Lyra's research" label="Research score" head={{ value: detail.score, line: scanned ? `Research to ${RESEARCH_AS_OF}, ${typeof latest === 'object' ? 'price read once a day' : 'price from the scan'}` : `Research score · ${RESEARCH_AS_OF}` }} factors={detail.parts} />
       {latest ? <LatestReadCard read={latest} /> : null}
@@ -90,7 +90,7 @@ export function SmallCapName({ detail, tickerPage, news = [], coverage, latest, 
         <section aria-labelledby="where-it-sits" className="terminal-panel rounded-panel p-[16px]">
           <h2 id="where-it-sits" className="text-body font-[650] text-ink">Where it sits</h2>
           <p className="mb-[12px] mt-[4px] text-sub text-ink-2">{`${detail.place.theme} · ${detail.place.step}`}</p>
-          <StepStrip label="Its step in the value chain" done={detail.place.at} of={detail.place.of} />
+          <StepStrip label="Its step in the value chain" done={detail.place.at} of={detail.place.of} says={`Step ${detail.place.at} of ${detail.place.of}`} />
         </section>
       ) : null}
       {/* A button must lead somewhere: the ticker page only for a name the scan carries. */}
