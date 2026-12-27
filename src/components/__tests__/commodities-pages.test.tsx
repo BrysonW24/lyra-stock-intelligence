@@ -78,6 +78,7 @@ describe('/commodities', () => {
     serve(visitor([]), { status: 'none' });
     const { container } = render(await CommoditiesPage());
     expect(screen.getByRole('heading', { name: 'No price yet' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Back' }).getAttribute('href')).toBe('/');
     expect(screen.getByText('Copper')).toBeTruthy();
     expect(container.textContent).not.toMatch(FIGURE);
   });

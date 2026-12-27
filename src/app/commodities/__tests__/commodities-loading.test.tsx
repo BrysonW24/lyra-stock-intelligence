@@ -14,6 +14,7 @@ describe('Commodities while it loads', () => {
     render(<CommoditiesLoading />);
     expect(screen.getByRole('heading', { name: 'Commodities' })).toBeTruthy();
     expect(screen.getByText('The raw materials behind the build-out')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Back' }).getAttribute('href')).toBe('/');
     expect(screen.getByText('Loading the page').getAttribute('role')).toBe('status');
     expect(screen.getByRole('main').getAttribute('aria-busy')).toBe('true');
   });
