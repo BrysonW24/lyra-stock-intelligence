@@ -85,12 +85,13 @@ function SettingTile({ name, href, icon: Icon, value, under, waiting = false }: 
 const NOT_SET = <span className="font-normal text-ink-3">Not set</span>;
 
 /**
- * What the account button opens (account-hub-v3.html): who you are, which opens Profile, then the four
+ * What the account button opens (account-hub-v3.html): who you are, which opens Profile, then the goal's row
+ * (first-goal-v3.html), then the four
  * settings changed most as tiles, then the rest as a list. A tile says what it is set to only when this
  * device or the page already holds it: opening Account asks for the session and, for an account whose name
  * this device does not have, the name. Notifications and an account's own times are read on their screens.
  */
-export function AccountHub({ yourFeedback = false, viewMode }: { /** Feedback becomes a GitHub issue here, so there is a list of the reader's own. */ yourFeedback?: boolean; /** The view the page's cookie holds. */ viewMode?: ViewMode } = {}) {
+export function AccountHub({ yourFeedback = false, viewMode, goal }: { /** Feedback becomes a GitHub issue here, so there is a list of the reader's own. */ yourFeedback?: boolean; /** The view the page's cookie holds. */ viewMode?: ViewMode; /** The goal's row, read on the server (GoalRow). Left out on Solo, which keeps no goal. */ goal?: ReactNode } = {}) {
   const router = useRouter();
   const soloMode = !isSupabaseConfigured();
   // What this device holds: null until it is read, so a default is never shown as the reader's own.
@@ -217,6 +218,7 @@ export function AccountHub({ yourFeedback = false, viewMode }: { /** Feedback be
               </Action>
             </>
           ) : null}
+          {goal}
           <section aria-label="Your settings" className="terminal-panel rounded-panel">
             <h2 className="px-[16px] pb-[4px] pt-[12px] text-body font-[650] text-ink">Your settings</h2>
             <ul className="grid grid-cols-2 gap-[8px] px-[16px] pb-[16px] pt-[8px]">

@@ -43,7 +43,7 @@ import { SIGN_IN, keepSignInReturn } from '@/lib/auth/sign-in-return';
 import { NavCustomizer } from '@/components/NavCustomizer';
 import { getPrimaryHrefs, setPrimaryHrefs, clearPrimaryHrefs, sanitizePrimaries } from '@/lib/nav-prefs';
 import { ExploreMenu } from '@/components/ExploreMenu';
-import { menuPages, NAV_BUCKETS, NAV_ITEMS, type NavItem } from '@/lib/nav-pages';
+import { GOAL_PAGE, menuPages, NAV_BUCKETS, NAV_ITEMS, type NavItem } from '@/lib/nav-pages';
 import { ViewModeToggle } from '@/components/simple/ViewModeToggle';
 import { DEFAULT_VIEW_MODE, SHORT_NAV_HREFS, VIEW_HINT_SLOT_ID, SHORT_NAV_NAMES, SIMPLE_NAV_HREFS, SIMPLE_NAV_NAMES, type ViewMode } from '@/lib/view-mode';
 import type { LookingAround } from '@/lib/looking-around';
@@ -188,9 +188,9 @@ export function AppShellClient({ data, children, viewMode = DEFAULT_VIEW_MODE, s
     return item.href === '/briefing' ? { ...item, label: briefingNavLabel(showBriefingInExplore) } : item;
   };
   const exploreName = short ? 'Research' : 'Explore';
-  const exploreItems = showBriefingInExplore ? NAV_ITEMS : NAV_ITEMS.filter(({ href }) => href !== '/briefing');
+  const exploreItems = NAV_ITEMS.filter(({ href }) => (showBriefingInExplore || href !== '/briefing') && !(soloMode && href === GOAL_PAGE));
   // The menu is the same in Simple and Full view: every page, under its plain name.
-  const menuItems = menuPages(showBriefingInExplore).map(named);
+  const menuItems = menuPages(showBriefingInExplore, soloMode).map(named);
   const primaryItems = primaryHrefs.map((href) => NAV_BY_HREF.get(href)).filter((i): i is NavItem => Boolean(i)).map(named);
 
   const phoneHrefs = short ? primaryHrefs : !isSimple && customPrimaries ? customPrimaries : PHONE_NAV_HREFS;
