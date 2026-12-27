@@ -147,7 +147,11 @@ export function homeStacks(shown: string[]): HomeStacks {
       (narrowSeen ? stacks.bottom : stacks.top).push(id);
       continue;
     }
-    stacks[meta.side ?? (stacks.left.length <= stacks.right.length ? 'left' : 'right')].push(id);
+    // With both the news counts and regional markets on the right, Biggest moves fits under Telegram
+    // on the left. Place it in phone order here so nothing has to move after the page is drawn.
+    const balanceNews = id === 'movers' && stacks.right.includes('talked-about') && stacks.right.includes('world');
+    const side = balanceNews ? 'left' : meta.side ?? (stacks.left.length <= stacks.right.length ? 'left' : 'right');
+    stacks[side].push(id);
   }
   return stacks;
 }
