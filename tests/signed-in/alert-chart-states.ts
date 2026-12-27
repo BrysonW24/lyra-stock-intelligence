@@ -39,6 +39,8 @@ const openSheet = (says: string, symbol = 'NVDA') => async (page: Page) => {
   await page.getByRole('button', { name: `Alerts for ${symbol}` }).filter({ visible: true }).first().click({ timeout: 45_000 });
   const sheet = page.getByRole('dialog', { name: /Alert me about/ });
   await expect(sheet.getByText(says)).toBeVisible({ timeout: 45_000 });
+  // The words under the chart are there while its prices load, and are drawn again when they arrive.
+  await expect(sheet.locator('[aria-busy="true"]')).toHaveCount(0);
   await sheet.getByText(says).scrollIntoViewIfNeeded();
   await phoneFit(page, sheet.locator('[data-alert-chart]'));
 };
