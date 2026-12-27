@@ -44,7 +44,7 @@ const CAME_FROM: Record<string, string> = {
   radar: 'the radar',
   small_caps: 'small caps',
   ask: 'Ask',
-  // The names mislead: 'message' is the Test an idea page itself, 'message_link' a link in a message (practice-form.ts).
+  // The names mislead: 'message' is the Test an idea page itself, 'message_link' a link in a message (paper-idea.ts).
   message: 'Test an idea',
   message_link: 'a message',
   plan: 'your plan',
