@@ -27,7 +27,6 @@ import { localDayIso } from '@/lib/local-day';
 import { isRetired } from '@/lib/retired-symbols';
 import { EODHD_ASX_SOURCE, readAsxFundamentals } from '@/lib/market/eodhd-asx';
 import { lookupMarketQuote } from '@/lib/market/quote';
-import { ofListed } from '@/lib/scan-coverage';
 import { isKnown, NO_SCORE_YET } from '@/lib/score-words';
 import { dayWords } from '@/lib/track-record';
 import { didNotLoadHeadline, figuresLine, insiderLine, openPanels } from '@/lib/ticker-more';
@@ -99,10 +98,10 @@ export default async function TickerMorePage({ params, searchParams }: MorePageP
               <li className="pb-[12px]">
                 <LinkChips label="Names Lyra scores now" items={names.map((s) => ({ label: s.symbol, href: `/tickers/${encodeURIComponent(s.symbol)}` }))} />
               </li>
-              <PlainRow tall name="See the full radar" second={scored != null && listed ? ofListed(scored, listed) : undefined} href="/radar" chevron />
+              <PlainRow tall name="See the full radar" href="/radar" chevron />
             </ListCard>
           ) : null}
-          {/* Which scan "9 of the 62 names" is counted from, and when it finished. */}
+          {/* How many names have a score, said once: of which scan, and when it finished. */}
           {names.length > 0 && scored != null && listed ? <ScanCoverageLine data={data} /> : null}
           <SourceLine source={basics ? `Company basics: EODHD, ASX, read ${dayWords(localDayIso(new Date(basics.readAt)))}` : undefined} />
         </div>
