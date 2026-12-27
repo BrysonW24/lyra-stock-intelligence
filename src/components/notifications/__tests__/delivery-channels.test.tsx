@@ -51,7 +51,11 @@ describe('connecting a delivery channel', () => {
     serve(() => fixture);
     render(<OnboardingChannels onContinue={skip} />);
     await screen.findByText('Telegram');
-    expect(screen.getByText('Alerts on your names, and a summary each morning')).toBeTruthy();
+    // telegram-connect-v3.html: alerts are what reaches every account, so the summary is not promised here.
+    expect(screen.getByText('Alerts on your names')).toBeTruthy();
+    expect(screen.queryByText(/summary each morning/)).toBeNull();
+    // The phone's line shows once this browser's support has been read, a moment after the account.
+    expect(await screen.findByText('Alerts the moment something happens')).toBeTruthy();
     expect(screen.queryByText(/morning and evening read/i)).toBeNull();
     fireEvent.click(button('Not now'));
     expect(skip).toHaveBeenCalledOnce();

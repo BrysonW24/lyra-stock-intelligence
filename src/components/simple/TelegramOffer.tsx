@@ -1,10 +1,10 @@
 'use client';
 
-import { Sentences } from '@/components/Sentences';
 import type { AlertStatusWord } from '@/lib/alert-status';
 import type { HomeAccount } from '@/lib/home-account';
 import { useState, useSyncExternalStore, type ReactNode } from 'react';
-import { OfferCard, StatusCard } from '@/components/ScreenKitCards';
+import { OfferCard } from '@/components/ScreenKitCards';
+import { TELEGRAM_FREE, TelegramOnCard, TelegramSample } from '@/components/notifications/TelegramCard';
 import { TelegramLogo } from '@/components/TelegramLogo';
 
 /** Set on this device when the reader closes the card. Home and Updates both honour it. */
@@ -25,7 +25,7 @@ function readPutAway(): boolean {
  * (Lyra-comms, 21 Dec). If reader guides are turned on (ENABLE_READER_GUIDE or ENABLE_SCHEDULED_UPDATES),
  * each reader's own days and times apply and these lines need to change.
  */
-const DAILY_WHEN = 'Tuesday to Saturday mornings';
+const DAILY_WHEN = 'Mornings, Tuesday to Saturday';
 const WEEKLY_WHEN = 'Saturday morning';
 
 /** The word the header and Notifications give for the same settings, less the "Alerts" the row's name already says. */
@@ -37,16 +37,18 @@ const ALERTS_VALUE: Record<AlertStatusWord, string> = {
 };
 
 /**
- * "Get Lyra on Telegram" on Home. Connect opens the alert settings, where the one-tap Telegram link
- * is. The X hides it on this device. A connected account gets its actual preferences on Home
- * instead of the invitation. Updates can add a sample message to its invitation.
+ * "Get Lyra on Telegram" on Home and Updates, as telegram-connect-v3.html draws it: what it sends, the message
+ * itself, one button. Connect opens the alert settings, where the button opens Telegram. The X hides it on this
+ * device. A connected account gets its own settings instead of the invitation. The card promises alerts on your
+ * names and nothing more, because that is what reaches every connected account today.
  *
  * The card is in the page the server sends, so nothing under it moves when the app starts. For someone who has put it
  * away, the early script (lib/setup-first-draw) hides that first drawing, and the app then draws nothing.
  */
-export function TelegramOffer({ connected, preview, primary = true, summary }: {
+export function TelegramOffer({ connected, sample = true, primary = true, summary }: {
   connected: boolean | null;
-  preview?: ReactNode;
+  /** The example message. Updates leaves it out on a day with no session. */
+  sample?: boolean;
   primary?: boolean;
   summary?: HomeAccount['telegramSummary'];
 }) {
@@ -60,16 +62,16 @@ export function TelegramOffer({ connected, preview, primary = true, summary }: {
     if (!summary) return null;
     const alerts = summary.alerts ?? (summary.instant ? 'Alerts on' : 'Alerts off');
     return inFirstDrawing(
-      <StatusCard
+      <TelegramOnCard
         icon={<TelegramLogo size={36} />}
-        title="Telegram is on"
-        line={summary.muted ? 'Messages are muted' : 'Connected to your account'}
+        line={summary.muted ? 'Messages are muted' : 'This is what reaches you'}
+        on={!summary.muted}
         rows={[
           { name: 'Alerts on your names', second: 'Your levels and holdings', value: ALERTS_VALUE[alerts] },
           { name: 'Daily summary', second: DAILY_WHEN, value: summary.daily ? 'On' : 'Off' },
           { name: 'Weekly review', second: WEEKLY_WHEN, value: summary.weekly ? 'On' : 'Off' },
         ]}
-        link={{ label: 'Manage', href: '/account/notifications' }}
+        manageHref="/account/notifications"
       />,
     );
   }
@@ -85,10 +87,10 @@ export function TelegramOffer({ connected, preview, primary = true, summary }: {
     <OfferCard
       icon={<TelegramLogo size={36} />}
       title="Get Lyra on Telegram"
-      line="Alerts on your names, and a summary each morning"
+      line="Alerts on your names"
       action={{ label: 'Connect Telegram', href: '/account/notifications' }}
-      under={<Sentences plain headline="Free." lines={['Two taps in Telegram.']} />}
-      preview={preview}
+      under={TELEGRAM_FREE}
+      preview={sample ? <TelegramSample /> : undefined}
       onDismiss={dismiss}
       quiet={!primary}
     />,

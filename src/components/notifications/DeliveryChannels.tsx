@@ -2,9 +2,10 @@
 
 import { ChannelLogo } from '@/components/notifications/ChannelLogo';
 import { useEffect, useId, useRef, useState } from 'react';
-import { Smartphone } from 'lucide-react';
-import { Action, IconTile, PlainRow, Tag } from '@/components/ScreenKit';
+import { CircleAlert, Send, Smartphone } from 'lucide-react';
+import { Action, IconTile, Notice, PlainRow } from '@/components/ScreenKit';
 import { OfferCard } from '@/components/ScreenKitCards';
+import { ConnectPath, TELEGRAM_FREE, TelegramSample } from '@/components/notifications/TelegramCard';
 import { SwitchRow } from '@/components/ScreenKitForms';
 import { saveNotificationPreferences } from '@/lib/notifications/preferences';
 import { useIsNativeShell } from '@/lib/native/platform';
@@ -53,9 +54,12 @@ export function WaitingButton({ label, reason, name }: { label: string; reason: 
   );
 }
 
+/**
+ * What the card promises (telegram-connect-v3.html, frames 1 and 2): alerts on your names, which is what reaches
+ * every connected account today. The read is named only on an account it is being sent to.
+ */
 export function telegramOfferLine(account: NotificationApiState) {
-  if (account.marketReads?.on) return 'A morning and evening read, and alerts on your names';
-  return account.preferences?.dailyDigest ? 'Alerts on your names, and a summary each morning' : 'Alerts on your names';
+  return account.marketReads?.on ? 'A morning and evening read, and alerts on your names' : 'Alerts on your names';
 }
 
 /** Turn the morning and evening read on or off. True only when the server saved it. */
@@ -101,6 +105,11 @@ export function TelegramConnectedControls({
 }
 
 type PairLink = { url: string; until: number };
+
+/** What the small Connect in a sheet or a row says when the link's ten minutes pass. The card draws a notice. */
+const RAN_OUT = 'That 10-minute link has run out.';
+/** The server's answer when it has no bot to pair with. */
+const NO_BOT = 'Telegram is unavailable here.';
 
 /** Pairing is scoped to this button. Poll ONLY for a newly verified chat. An unrelated edit
  * (for instance, an unsaved change to the voice) must survive the background reads. */
@@ -155,7 +164,7 @@ export function TelegramConnect({
     const expiry = window.setTimeout(() => {
       abort.abort();
       setLink(null);
-      setError('That 10-minute link has run out.');
+      setError(RAN_OUT);
     }, Math.max(0, link.until - Date.now()));
     window.addEventListener('focus', poll);
     return () => {
@@ -186,7 +195,7 @@ export function TelegramConnect({
         return;
       }
       if (res.status === 503) {
-        setError('Telegram is unavailable here.');
+        setError(NO_BOT);
         return;
       }
       if (!res.ok || !data.ok || !data.url || !/^https:\/\/t\.me\/\w+\?start=[\w-]+$/.test(data.url)) throw new Error();
@@ -228,24 +237,45 @@ export function TelegramConnect({
   if (compact || reconnect) {
     return <>{content}{error && <p role="alert" className="text-sub text-negative-soft">{error}</p>}</>;
   }
-  if (!link && available && !busy && !disabled) {
+  // The card, each state as telegram-connect-v3.html draws it.
+  if (!available || error === NO_BOT) {
+    return <Notice kind="caution" headline="Telegram is unavailable here" lines={['Nothing to do on your side.']} />;
+  }
+  if (link) {
+    // Frame 12. The page is still checking for the confirm tap, every 3 seconds and on focus.
     return (
-      <OfferCard icon={<ChannelLogo channel="telegram" />} title="Get Lyra on Telegram" line={line}
-        action={{ label, onClick: connect }}
-        under={error ? <span role="alert" className="text-negative-soft">{error}</span> : 'The link lasts 10 minutes.'} />
+      <section aria-label="Connecting Telegram" className="terminal-panel grid gap-[12px] rounded-card p-[16px]">
+        <div className="flex items-center gap-[12px]">
+          <ChannelLogo channel="telegram" />
+          <h2 className="min-w-0 flex-1 text-body font-[650] text-ink">Telegram</h2>
+        </div>
+        <ConnectPath reached={2} />
+        <Notice icon={Send} headline="Open Telegram and press Start" lines={['This page updates by itself.', 'Only confirm if you started this connection.']} />
+        <a href={link.url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center justify-self-start text-body font-semibold text-blue-info hover:underline">Open Telegram</a>
+      </section>
     );
   }
-  return (
-    <section className="terminal-panel space-y-3 rounded-panel p-4">
-      <div className="flex items-center gap-3">
-        <ChannelLogo channel="telegram" />
-        <h2 className="min-w-0 flex-1 text-body font-semibold text-ink">{link ? 'Finish in Telegram' : 'Get Lyra on Telegram'}</h2>
-        {/* The page is still checking for the confirm tap, every 3 seconds and on focus. */}
-        {link && <Tag kind="caution">Waiting</Tag>}
+  const button = <Action wide disabled={disabled || busy} onClick={connect}>{busy ? 'Opening Telegram…' : label}</Action>;
+  if (error === RAN_OUT) {
+    // Frame 23.
+    return (
+      <div className="grid gap-[12px]">
+        <Notice kind="trouble" icon={CircleAlert} headline="That link has run out" lines={['Links last 10 minutes.']} />
+        {button}
       </div>
-      {content}
-      {error && <p role="alert" className="text-sub text-negative-soft">{error}</p>}
-    </section>
+    );
+  }
+  // Frame 16: the path, the message it will send, then the one button, which opens Telegram itself.
+  return (
+    <OfferCard icon={<ChannelLogo channel="telegram" />} title="Get Lyra on Telegram" line={line}
+      preview={(
+        <div className="grid gap-[12px]">
+          <ConnectPath reached={1} />
+          <TelegramSample />
+          {button}
+        </div>
+      )}
+      under={error ? <span role="alert" className="text-negative-soft">{error}</span> : TELEGRAM_FREE} />
   );
 }
 

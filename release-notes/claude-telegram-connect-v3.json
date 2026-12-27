@@ -1,0 +1,10 @@
+{
+  "title": "The Telegram card shows the message it sends and where connecting stands",
+  "highlights": [
+    "Get Lyra on Telegram now shows an example alert on Home, Updates and Notifications, and promises only what reaches every account today: alerts on your names.",
+    "Connecting shows three steps, Lyra, Telegram, Connected, so you know you come back to Lyra.",
+    "While Lyra waits for Telegram it says the page updates by itself. A link that ran out, and a server with no Telegram, each get a plain notice.",
+    "On Home, a connected account sees Telegram is on, what reaches it, and a Manage button."
+  ],
+  "bump": "patch"
+}

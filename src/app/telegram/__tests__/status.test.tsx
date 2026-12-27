@@ -58,29 +58,40 @@ describe('signed in, not connected', () => {
     serve({ 'GET /api/notifications': { body: account } });
     open();
     const card = await screen.findByRole('region', { name: 'Get Lyra on Telegram' });
-    expect(card.textContent).toContain('Alerts on your names, and a summary each morning');
+    // telegram-connect-v3.html, frame 1: the card promises alerts only, though this account has its daily summary on.
+    expect(card.textContent).toContain('Alerts on your names');
+    expect(card.textContent).not.toContain('summary each morning');
     expect(within(card).getByRole('button', { name: 'Connect Telegram' })).toBeTruthy();
-    expect(card.textContent).toContain('The link lasts 10 minutes.');
+    // Frame 16: where connecting stands, then the message it will send.
+    expect(within(card).getByRole('list', { name: 'Where connecting stands' }).querySelector('[aria-current="step"]')?.textContent).toBe('Lyra');
+    expect(within(card).getByRole('group', { name: 'Example message' }).textContent).toContain('Fell below your US$170 level');
+    expect(card.textContent).toContain('Two taps in Telegram.');
+    expect(card.textContent).not.toContain('The link lasts 10 minutes.');
     // The guide is still there, under the card.
     expect(screen.getByRole('navigation', { name: 'Setup type' })).toBeTruthy();
     expect(card.compareDocumentPosition(screen.getByRole('navigation', { name: 'Setup type' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(requests.map((r) => r.path)).toEqual(['/api/notifications']);
   });
 
-  it('waits in Telegram with the 10-minute link, then says when it ran out', async () => {
+  it('waits for Telegram with the 10-minute link, then says when it ran out', async () => {
     serve({
       'GET /api/notifications': { body: account },
       'POST /api/notifications/telegram/pair': () => ({ body: { ok: true, url: 'https://t.me/lyra_test_bot?start=pTEST', expiresAt: new Date(Date.now() + 400).toISOString() } }),
     });
     open();
     fireEvent.click(await screen.findByRole('button', { name: 'Connect Telegram' }));
-    const link = await screen.findByRole('link', { name: 'Open Telegram and press Start' });
-    expect(link.getAttribute('href')).toBe('https://t.me/lyra_test_bot?start=pTEST');
-    expect(screen.getByText('Finish in Telegram')).toBeTruthy();
-    expect(screen.getByText('Waiting')).toBeTruthy();
-    expect(screen.getByText('Only confirm if you started this connection.')).toBeTruthy();
-    expect(await screen.findByText('That 10-minute link has run out.', {}, { timeout: 2000 })).toBeTruthy();
-    expect(screen.queryByText('Waiting')).toBeNull();
+    // Frame 12: the page waits, and says it will change by itself. The guide below has its own Open Telegram.
+    const waiting = await screen.findByRole('region', { name: 'Connecting Telegram' });
+    expect(within(waiting).getByRole('link', { name: 'Open Telegram' }).getAttribute('href')).toBe('https://t.me/lyra_test_bot?start=pTEST');
+    expect(within(waiting).getByText('Open Telegram and press Start')).toBeTruthy();
+    expect(within(waiting).getByText('This page updates by itself.')).toBeTruthy();
+    expect(within(waiting).getByText('Only confirm if you started this connection.')).toBeTruthy();
+    expect(within(waiting).getByRole('list', { name: 'Where connecting stands' }).querySelector('[aria-current="step"]')?.textContent).toBe('Telegram');
+    // Frame 23: said at once, with the one button to start again.
+    const ranOut = await screen.findByRole('alert', {}, { timeout: 2000 });
+    expect(within(ranOut).getByText('That link has run out')).toBeTruthy();
+    expect(within(ranOut).getByText('Links last 10 minutes.')).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'Connecting Telegram' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Connect Telegram' })).toBeTruthy();
   });
 
@@ -93,7 +104,7 @@ describe('signed in, not connected', () => {
     });
     open();
     fireEvent.click(await screen.findByRole('button', { name: 'Connect Telegram' }));
-    await screen.findByText('Waiting');
+    await screen.findByRole('region', { name: 'Connecting Telegram' });
     paired = true;
     await waitFor(() => {
       fireEvent.focus(window);
@@ -249,6 +260,15 @@ describe('signed out, Solo and a failed read', () => {
     expect(screen.getByRole('link', { name: 'Continue on Lyra' }).getAttribute('href')).toBe('https://lyra.vivacityai.com.au/telegram');
     expect(screen.queryByText('Have a Lyra account?')).toBeNull();
     expect(requests).toEqual([]);
+  });
+
+  it('says Telegram is unavailable when this server has no bot, with nothing to press', async () => {
+    // Frame 24.
+    serve({ 'GET /api/notifications': { body: { ...account, telegramConnect: false } } });
+    open();
+    expect(await screen.findByText('Telegram is unavailable here')).toBeTruthy();
+    expect(screen.getByText('Nothing to do on your side.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Connect Telegram' })).toBeNull();
   });
 
   it('says when the connection could not be read, instead of offering to connect', async () => {

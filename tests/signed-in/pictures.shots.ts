@@ -161,14 +161,14 @@ const CARD_STATES: (Screen & { user: SampleUser; before?: (page: Page) => Promis
     name: 'telegram-link-waiting', path: '/telegram', user: reader('new-reader@example.test'), before: pairing(600_000),
     open: async (page) => {
       await page.getByRole('button', { name: 'Connect Telegram' }).click();
-      await expect(page.getByText('Finish in Telegram')).toBeVisible();
+      await expect(page.getByText('Open Telegram and press Start')).toBeVisible();
     },
   },
   {
     name: 'telegram-link-ran-out', path: '/telegram', user: reader('new-reader@example.test'), before: pairing(2_000),
     open: async (page) => {
       await page.getByRole('button', { name: 'Connect Telegram' }).click();
-      await expect(page.getByText('That 10-minute link has run out.')).toBeVisible({ timeout: 30_000 });
+      await expect(page.getByText('That link has run out')).toBeVisible({ timeout: 30_000 });
     },
   },
   {
