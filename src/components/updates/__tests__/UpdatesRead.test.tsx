@@ -110,6 +110,12 @@ describe('Updates as one read (updates-one-read-b-v3.html)', () => {
     expect(card.textContent).not.toContain('Semiconductors');
   });
 
+  it('shortens a group too wide for its bar there, and names it whole in the pulse', () => {
+    render(<MarketReadView read={read} available now={close} view={{ ...view, up: 41, down: 20, groups: [{ name: 'AI infrastructure', mean: 3.4 }, { name: 'Cybersecurity', mean: 0.4 }, { name: 'Mega-cap platforms', mean: -1.2 }] }} />);
+    expect(within(region('By group')).getAllByRole('listitem').map((row) => row.textContent)).toEqual(['AI infra+3.4%', 'Cyber+0.4%', 'Mega-cap-1.2%']);
+    expect(region('Pulse').textContent).toContain('AI infrastructure led higher.');
+  });
+
   it('keeps Biggest moves as a row that opens, further down', () => {
     render(<MarketReadView read={read} available now={close} view={view} />);
     expect(screen.getByText('Up to +8.7% · down to -8.8%')).toBeTruthy();

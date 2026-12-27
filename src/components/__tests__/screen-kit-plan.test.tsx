@@ -6,7 +6,8 @@
  */
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { BandBar, PlanLine, RangeBar, RangeKey, SpanDashes } from '@/components/ScreenKitPlan';
+import { PlainRow, TickerRow } from '@/components/ScreenKit';
+import { BandBar, PlanLine, RangeBar, RangeKey, RowBar, SpanDashes } from '@/components/ScreenKitPlan';
 
 afterEach(cleanup);
 
@@ -230,6 +231,40 @@ describe('RangeBar', () => {
     render(<><RangeBar fills={[{ name: 'What happened', share: 0.4, tone: 'own' }]} mark={{ at: 0.5 }} label="You added" /><RangeKey fill={{ name: 'What happened', tone: 'own' }} mark="What the path assumed" /></>);
     expect(bar().querySelector('p')).toBeNull();
     expect(document.querySelector('[data-range-key]')?.textContent).toBe('What happenedWhat the path assumed');
+  });
+});
+
+describe('RowBar', () => {
+  const fill = (row: Element) => row.querySelector<HTMLElement>('[data-range-fill]');
+
+  it('is one silent fill on the kit track: its share of the longest, and a colour that says which way', () => {
+    const { container } = render(<><RowBar share={1} tone="positive" /><RowBar share={0.25} tone="negative" /><RowBar share={0.5} tone="own" /></>);
+    const bars = [...container.querySelectorAll('[data-range-bar]')];
+    expect(bars.map((bar) => fill(bar)!.style.width)).toEqual(['100%', '25%', '50%']);
+    expect(bars.map((bar) => fill(bar)!.className.match(/bg-[\w-]+/)![0])).toEqual(['bg-positive', 'bg-negative', 'bg-series-1']);
+    expect(screen.queryByRole('img')).toBeNull();
+    expect(container.textContent).toBe('');
+  });
+
+  it('draws the empty track for no change', () => {
+    const { container } = render(<RowBar share={0} tone="quiet" />);
+    expect(container.querySelector('[data-range-bar]')).toBeTruthy();
+    expect(fill(container)).toBeNull();
+  });
+
+  it('runs the whole row under a company and under a plain row alike, outside what is pressed', () => {
+    const { container } = render(
+      <ul>
+        <TickerRow symbol="EXA" onOpen={() => {}} below={<RowBar share={0.58} tone="positive" />} />
+        <PlainRow tall chevron name="Example theme" onClick={() => {}} below={<RowBar share={0.58} tone="positive" />} />
+      </ul>,
+    );
+    const rows = [...container.querySelectorAll('li')];
+    expect(rows).toHaveLength(2);
+    for (const row of rows) {
+      expect(row.querySelector('button [data-range-bar]')).toBeNull();
+      expect(fill(row)!.style.width).toBe('58%');
+    }
   });
 });
 

@@ -1,0 +1,8 @@
+{
+  "title": "AI Briefing, one item at a time",
+  "highlights": [
+    "AI Briefing shows each evening's items as short rows with the company's price and that day's move. Press a logo for the stock's page, or the rest of the row for what happened, why it matters, the risks and the source.",
+    "Earlier editions are a week of dots: press one to open that evening. A hollow dot means there was no edition."
+  ],
+  "bump": "minor"
+}

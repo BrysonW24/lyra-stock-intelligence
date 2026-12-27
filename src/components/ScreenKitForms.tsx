@@ -206,6 +206,8 @@ type SwitchEnd =
       disabled?: boolean;
       /** On, but doing nothing just now (alerts are paused): grey in place of blue. It still turns on and off. */
       quiet?: boolean;
+      /** Why it cannot be turned on here yet, said in place of `second`. A tap does nothing, and the keyboard still reaches it to hear why. Where a tap could put it right, use `action`. */
+      needs?: string;
     }
   | {
       /** A word in place of the switch, as the alerts sheet's "Connect" on a Telegram not yet joined. */
@@ -214,22 +216,25 @@ type SwitchEnd =
 
 /**
  * A setting that is on or off: its name, at most one muted line (it wraps where it does not fit, never cut), and the switch. Blue when on: green
- * means up. As the renders' .srow: 52px high, the name 16px medium, the muted line 12px. `icon` puts a
+ * means up. As the renders' .srow: 52px high, the name 16px semibold, the muted line 12px. `icon` puts a
  * 36px tile first. Use `mark` for custom artwork and `action` for a word in place of the switch.
  */
 export function SwitchRow(props: { name: string; second?: string; icon?: LucideIcon; mark?: ReactNode; group?: TileGroup } & SwitchEnd) {
-  const { name, second, icon, mark, group } = props;
+  const { name, icon, mark, group } = props;
+  const needs = 'action' in props ? undefined : props.needs;
+  const second = needs ?? props.second;
+  const secondId = useId();
   return (
     <li className="flex min-h-[52px] items-center gap-[12px] border-b border-line py-1.5 last:border-b-0">
       {mark ?? (icon ? <IconTile icon={icon} group={group} row /> : null)}
       <span className="min-w-0 flex-1">
-        <span className="block text-body font-medium text-ink">{name}</span>
-        {second ? <span className="block break-words text-xs text-ink-3">{second}</span> : null}
+        <span className="block text-body font-semibold text-ink">{name}</span>
+        {second ? <span id={secondId} className="block break-words text-xs text-ink-3">{second}</span> : null}
       </span>
       {'action' in props ? (
         <TextAction label={props.action.label} href={props.action.href} onClick={props.action.onClick} />
       ) : (
-        <Toggle checked={props.checked} onChange={props.onChange} label={name} disabled={props.disabled} largeTarget onClassName={props.quiet ? 'bg-ink-3' : 'bg-blue'} offClassName="bg-line-strong" />
+        <Toggle checked={props.checked} onChange={props.onChange} label={name} disabled={props.disabled} describedBy={second ? secondId : undefined} blocked={needs !== undefined} largeTarget onClassName={props.quiet ? 'bg-ink-3/75' : 'bg-blue'} offClassName="bg-line-strong" />
       )}
     </li>
   );
@@ -1147,13 +1152,15 @@ export function LessonAnswers<T extends string>({
  * "2 of 6 steps" beside it. `stopped` is a run that failed on the next step: that step is red and the words say
  * "Stopped at 3 of 6" (learn-model-lab-failed-run-v3.html), so it never rests on the colour. For a run, not for the
  * reader's own place in setup, which is `StepHeader`. `says` takes the place of both the printed and the spoken words
- * where the strip shows a place and not a run: "Step 2 of 5" (explore-small-caps-v3.html).
+ * where the strip shows a place and not a run: "Step 2 of 5" (explore-small-caps-v3.html). `bare` leaves the word out,
+ * as learn-nudges-v3.html counts lessons: "2 of 6".
  */
-export function StepStrip({ done, of, stopped = false, label, says }: {
+export function StepStrip({ done, of, stopped = false, bare = false, label, says }: {
   /** Steps finished. */
   done: number;
   of: number;
   stopped?: boolean;
+  bare?: boolean;
   /** Names the strip for a screen reader ("Steps done"). */
   label: string;
   says?: string;
@@ -1161,7 +1168,7 @@ export function StepStrip({ done, of, stopped = false, label, says }: {
   const total = Math.max(1, Math.round(of));
   const finished = Math.min(Math.max(Math.round(done), 0), total);
   const failed = stopped && finished < total ? finished : null;
-  const words = says ?? (failed === null ? `${finished} of ${total} steps` : `Stopped at ${failed + 1} of ${total}`);
+  const words = says ?? (failed === null ? `${finished} of ${total}${bare ? '' : ' steps'}` : `Stopped at ${failed + 1} of ${total}`);
   return (
     <div className="flex items-center gap-[8px]">
       <span role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={total} aria-valuenow={finished} aria-valuetext={words} className="flex min-w-0 flex-1 gap-[8px]">

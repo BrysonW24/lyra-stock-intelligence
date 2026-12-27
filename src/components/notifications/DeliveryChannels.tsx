@@ -1,7 +1,7 @@
 'use client';
 
 import { ChannelLogo } from '@/components/notifications/ChannelLogo';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { CircleAlert, Send, Smartphone } from 'lucide-react';
 import { Action, IconTile, Notice, PlainRow } from '@/components/ScreenKit';
 import { OfferCard } from '@/components/ScreenKitCards';
@@ -41,12 +41,12 @@ export function verifiedDestination(data: NotificationApiState, channel: Channel
 export const focusButton = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-focus';
 
 /** A channel that cannot be enabled still explains why to a keyboard or screen reader user. */
-export function WaitingButton({ label, reason, name }: { label: string; reason: string; name?: string }) {
+export function WaitingButton({ label, reason, name, plain = false }: { label: string; reason: string; name?: string; /** Words alone, where the button it stands in for is a text one. */ plain?: boolean }) {
   const id = useId();
   return (
-    <div className="space-y-1">
+    <div className={plain ? 'text-center' : 'space-y-1'}>
       <button type="button" aria-disabled="true" aria-label={name} aria-describedby={id}
-        className={`w-full min-h-11 rounded-control border border-line-strong bg-well px-3 text-body text-ink-2 ${focusButton}`}>
+        className={`min-h-11 ${plain ? 'text-sub font-medium text-ink-3' : 'w-full rounded-control border border-line-strong bg-well px-3 text-body text-ink-2'} ${focusButton}`}>
         {label}
       </button>
       <p id={id} className="text-xs text-ink-2">{reason}</p>
@@ -288,17 +288,18 @@ export function usePhonePush(account: NotificationApiState, active: boolean) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const saved = !!account.preferences?.pushEnabled && !!account.push?.activeSubscriptions;
+  // Read before the screen is first drawn with this account. Read any later, the switch was drawn for a moment as one
+  // this browser cannot use, and a tap in that moment was lost.
+  useLayoutEffect(() => {
+    if (active) setSupport(getPushSupportStatus());
+  }, [active]);
   useEffect(() => {
-    if (!active) return;
-    let live = true;
-    const status = getPushSupportStatus();
-    setSupport(status);
     // Permission can be granted without an active subscription on this device.
-    if (saved && status.permission === 'granted') {
-      getExistingPushSubscription().then((sub) => {
-        if (live) setEnabled(!!sub);
-      }).catch(() => { if (live) setError('Could not check this phone.'); });
-    }
+    if (!active || !saved || getPushSupportStatus().permission !== 'granted') return;
+    let live = true;
+    getExistingPushSubscription().then((sub) => {
+      if (live) setEnabled(!!sub);
+    }).catch(() => { if (live) setError('Could not check this phone.'); });
     return () => { live = false; };
   }, [active, saved]);
 

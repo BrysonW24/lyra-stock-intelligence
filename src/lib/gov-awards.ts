@@ -39,6 +39,9 @@ export interface GovAward {
 
 export const GOV_AWARDS_SAMPLE = true;
 
+/** How many of each company's contracts are kept, its largest (lib/ingestion/usaspending.ts). A total of them says so. */
+export const AWARDS_KEPT_EACH = 3;
+
 const AUSTENDER: AwardSource = { name: 'AusTender', domain: 'tenders.gov.au', url: 'https://www.tenders.gov.au/' };
 const GRANTCONNECT: AwardSource = { name: 'GrantConnect', domain: 'grants.gov.au', url: 'https://www.grants.gov.au/' };
 const ARENA: AwardSource = { name: 'ARENA', domain: 'arena.gov.au', url: 'https://arena.gov.au/' };

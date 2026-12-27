@@ -11,6 +11,7 @@ import { fetchLiveSmartMoney } from '@/lib/smart-money-live';
 import { aboutBacking, eventDay, sameCompany } from '@/lib/smart-money';
 import { groupsBySymbol } from '@/lib/group-names';
 import { clockIn } from '@/lib/timezone';
+import { getThemeCompanies } from '@/lib/world-radar';
 
 export const metadata = { title: 'Smart Money' };
 
@@ -26,9 +27,13 @@ export default async function SmartMoneyPage() {
   const groups: Record<string, string> = {};
   const scores: Record<string, number> = {};
   const scoredDays: Record<string, string> = {};
+  // A price is shown only for a ticker whose company, in the scan list or in Lyra's own research, is the one the event names.
+  const priced: string[] = [];
   for (const { ticker, company } of items) {
     const signal = data.signals.find((s) => s.symbol === ticker);
-    if (!sameCompany(company, signal?.companyName ?? data.tickers.find((t) => t.symbol === ticker)?.companyName)) continue;
+    const scanned = signal?.companyName ?? data.tickers.find((t) => t.symbol === ticker)?.companyName;
+    if (sameCompany(company, scanned ?? getThemeCompanies().find((c) => c.symbol === ticker)?.name)) priced.push(ticker);
+    if (!sameCompany(company, scanned)) continue;
     if (listed[ticker]) groups[ticker] = listed[ticker];
     if (signal?.score != null && data.mode !== 'demo') {
       scores[ticker] = signal.score;
@@ -38,8 +43,8 @@ export default async function SmartMoneyPage() {
   return (
     <AppShell data={data}>
       <div className="space-y-3 pb-28 xl:pb-6">
-        <PageHeader title="Smart Money" sub="Government and big-tech money into small companies" />
-        {read.status === 'extracted' && <SmartMoneyCard items={items} live book={bookFor(data)} groups={groups} scores={scores} scoredDays={scoredDays} readClock={readClock} />}
+        <PageHeader title="Smart Money" sub="Government and big-tech money into small companies" backHref="/" />
+        {read.status === 'extracted' && <SmartMoneyCard items={items} live book={bookFor(data)} groups={groups} scores={scores} scoredDays={scoredDays} priced={priced} readClock={readClock} readFrom={read.since} readAt={read.readAt} />}
         {read.status === 'headlines' && (
           <>
             {read.headlines.length === 0 ? (

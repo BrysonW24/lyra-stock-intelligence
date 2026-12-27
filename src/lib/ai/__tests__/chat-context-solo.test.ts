@@ -81,7 +81,7 @@ describe('Solo device grounding', () => {
     expect(result).toContain('WATCHLIST (device-local)');
     expect(result).toContain('target $190.00');
     expect(result).toContain('cash $10,000.00');
-    expect(result).toContain('max position 10%');
+    expect(result).toContain('max position 10% of the value of all holdings (not of cash)');
   });
 
   it('never adds Australian and US dollars into one total', () => {

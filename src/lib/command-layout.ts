@@ -48,6 +48,7 @@ export const HOME_WIDGETS: Record<string, HomeWidgetMeta> = {
   // On the left since 25 Dec: with it on the right that stack ran about 650px past the other on a laptop.
   telegram: { label: 'Lyra on Telegram', group: 'money', on: true, side: 'left' },
   setups: { label: 'Ones to watch', group: 'setups', on: true, side: 'left' },
+  'talked-about': { label: 'Talked about more than usual', group: 'setups', on: true, side: 'right' },
   world: { label: 'Markets', hint: 'By region', group: 'markets', on: true },
   movers: { label: 'Biggest moves', group: 'markets', on: true, side: 'right' },
   'themes-week': { label: 'Themes this week', group: 'markets', on: true, wide: true },
@@ -72,7 +73,8 @@ export const HOME_WIDGETS: Record<string, HomeWidgetMeta> = {
   scores: { label: 'Scores at a glance', group: 'setups', wide: true },
   signals: { label: 'Recent setup changes', group: 'setups', wide: true },
   catalysts: { label: 'Events that could move a name', group: 'setups', wide: true },
-  insight: { label: 'Tip of the day', group: 'setups', wide: true },
+  // The lesson until it is done, then the fact (learn-nudges-v3.html). Beside the portfolio on a laptop.
+  insight: { label: "Today's lesson", group: 'setups', side: 'right' },
   'paper-bot': { label: 'Practice trading', group: 'setups', wide: true },
   setup: { label: 'Finish setting up', group: 'setups' },
   prime: { label: 'Prime setups', group: 'setups', wide: true },
@@ -126,13 +128,16 @@ export function homeStacks(shown: string[]): HomeStacks {
   // Ones to watch is third, ahead of the tapes (25 Dec). With one narrow card between the first two and the first wide
   // one, the first row is still those two: the third waits until the wide cards after it are across the top, then heads
   // its stack. Without this the tapes would follow a narrow card and drop to the foot of the page.
-  const lead = firstWide === 1 || firstWide === 2 ? shown.slice(0, firstWide) : firstWide === 3 ? shown.slice(0, 2) : [];
+  // Talked about more than usual stands beside it, so the two wait together and each heads a stack.
+  const waiting = firstWide === 3 ? 1 : firstWide === 4 && shown[3] === 'talked-about' ? 2 : 0;
+  const lead = firstWide === 1 || firstWide === 2 ? shown.slice(0, firstWide) : waiting ? shown.slice(0, 2) : [];
   let after = shown.slice(lead.length);
-  if (firstWide === 3) {
-    const [held, ...others] = after;
+  if (waiting) {
+    const held = after.slice(0, waiting);
+    const others = after.slice(waiting);
     const narrowAt = others.findIndex((id) => !isWide(id));
     const at = narrowAt === -1 ? others.length : narrowAt;
-    after = [...others.slice(0, at), held!, ...others.slice(at)];
+    after = [...others.slice(0, at), ...held, ...others.slice(at)];
   }
   const stacks: HomeStacks = { lead, top: [], left: [], right: [], bottom: [] };
   for (const id of after) {

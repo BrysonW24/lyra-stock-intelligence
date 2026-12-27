@@ -14,7 +14,7 @@ import { sinceTrade, tradeDayOf } from '@/components/trades/trade-lines';
 import { cashAmount } from '@/components/trades/useTradeLogs';
 import { formatShares } from '@/lib/format';
 import { takeHandOver } from '@/lib/hand-over';
-import { localDayIso } from '@/lib/local-day';
+import { localDayIso, withWeekday } from '@/lib/local-day';
 import {
   loadLocalTradeLogs,
   undoLocalTradeLog,
@@ -224,6 +224,9 @@ export function TradeLogView({ solo = false, names = {}, data }: { solo?: boolea
   }, [closes, logs]);
   const range = useMemo(() => oneScale([...since.values()].map((line) => line?.points)), [since]);
   const drawn = [...since.values()].some(Boolean);
+  // The latest close each line runs to. New York and Sydney can close on different days, so both ends are named then.
+  const ends = [...new Set([...since.values()].flatMap((line) => (line ? [line.to] : [])))].sort();
+  const endWords = ends.length > 1 ? `ending ${withWeekday(ends[0]!)} to ${withWeekday(ends.at(-1)!)}` : ends.length > 0 ? `to ${withWeekday(ends[0]!)}` : '';
 
   const ordered = useMemo(() => {
     const list = [...(logs ?? [])];
@@ -286,6 +289,7 @@ export function TradeLogView({ solo = false, names = {}, data }: { solo?: boolea
     <details data-solo-more={demo || undefined} className="text-xs leading-relaxed text-ink-3">
       <summary className="min-h-11 cursor-pointer list-none py-3 [&::-webkit-details-marker]:hidden">
         {drawn && !notSaved ? `Lines run from the trade to the latest close${range ? `, ${lineRangeWords(range)}` : ''}. ` : ''}
+        {drawn && !notSaved ? `Daily closes: Yahoo Finance, ${endWords}. ` : ''}
         {demo ? 'Saved on this device. ' : ''}A record only, not a broker. <span className="text-blue-info underline underline-offset-2">How it works</span>
       </summary>
       <div className="space-y-2">

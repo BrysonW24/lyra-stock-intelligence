@@ -45,6 +45,7 @@ export const DYNAMIC: Record<string, string> = {
   '/tickers/[symbol]/fair-value': '/tickers/NVDA/fair-value',
   '/tickers/[symbol]/more': '/tickers/NVDA/more',
   '/tickers/[symbol]/news': '/tickers/NVDA/news',
+  '/tickers/[symbol]/coverage': '/tickers/NVDA/coverage',
 };
 
 /** Read the page list from the app itself, so a new page is covered the day it lands. */

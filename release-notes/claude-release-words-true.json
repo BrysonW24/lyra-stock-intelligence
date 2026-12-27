@@ -1,0 +1,8 @@
+{
+  "title": "What's New says what you will see today",
+  "highlights": [
+    "The words about the briefing sign-up match the page as it is now.",
+    "The words about the day a company next reports say when it first shows."
+  ],
+  "bump": "patch"
+}

@@ -6,7 +6,9 @@ import { Spark, lineRangeWords, oneScale, percentFromStart } from '@/components/
 import { formatSharePrice, formatSignedPercent } from '@/lib/format';
 import { dayOfMove, moveWithDay } from '@/lib/home-words';
 import { lineSpanWords } from '@/lib/local-day';
+import { pricedRowWords, type PricedRow } from '@/lib/mark-price';
 import type { ClosesBySymbol } from '@/lib/portfolio-lines';
+import { priceSources } from '@/lib/price-as-of';
 import { pointsWithin } from '@/lib/price-range';
 import { requestHoldingCloses } from '@/lib/request-holding-closes';
 import { NOT_COVERED, requestTickerLookup } from '@/lib/request-quote';
@@ -20,7 +22,7 @@ const LINE_DAYS = 30;
 /** One typed name: on its way, priced, or a few words on why it has no price. */
 type TypedName =
   | { state: 'reading' }
-  | { state: 'priced'; symbol: string; company?: string; price: string; move?: string; tone: 'up' | 'down' | 'flat' }
+  | { state: 'priced'; symbol: string; company?: string; price: string; move?: string; tone: 'up' | 'down' | 'flat'; /** The move beside the price says its day. */ dayed: boolean; from: PricedRow }
   | { state: 'none'; words: string }
   | { state: 'unread' };
 
@@ -35,6 +37,7 @@ interface Lookup {
   changePercent?: number | null;
   asOf?: string | null;
   sessionDate?: string;
+  source?: string;
   notFound?: boolean;
   retired?: boolean;
 }
@@ -63,6 +66,8 @@ async function readName(typed: string): Promise<TypedName> {
       price: formatSharePrice(quote.price, quote.currency),
       ...(placed ? { move: placed.text } : {}),
       tone: pct === null || !placed?.known || pct === 0 ? 'flat' : pct > 0 ? 'up' : 'down',
+      dayed: placed?.known === true,
+      from: { symbol, priceAsOf: quote.asOf, priceSessionDate: quote.sessionDate, priceSource: quote.source },
     };
   } catch {
     return { state: 'unread' };
@@ -134,6 +139,10 @@ export function TypedNames({ symbols, read: { names, closes } }: { symbols: read
   if (rows.length === 0) return null;
   const priced = rows.flatMap(({ name }) => (name.state === 'priced' ? [name.symbol] : []));
   const { lines, range, words } = monthLines(priced, closes);
+  // Each price's day is in its move. Where one has no move to say it, the credit names the closes instead.
+  const read = rows.flatMap(({ name }) => (name.state === 'priced' ? [name] : []));
+  const froms = read.map((name) => name.from);
+  const credit = read.every((name) => name.dayed) ? null : pricedRowWords(froms, undefined, 'Prices');
   const waiting = rows.some(({ name }) => name.state === 'reading') || priced.some((symbol) => closes[symbol] === undefined);
   return (
     <section aria-label="Names you typed" aria-busy={waiting || undefined} className="terminal-panel rounded-panel px-[16px]">
@@ -158,7 +167,7 @@ export function TypedNames({ symbols, read: { names, closes } }: { symbols: read
           );
         })}
       </ul>
-      {priced.length > 0 ? <p className="pb-[12px] text-small text-ink-3">Prices: Yahoo Finance</p> : null}
+      {priced.length > 0 ? <p className="pb-[12px] text-small text-ink-3">{credit ?? `Prices: ${priceSources(froms)}`}</p> : null}
     </section>
   );
 }

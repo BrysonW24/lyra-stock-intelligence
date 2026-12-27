@@ -56,13 +56,13 @@ describe('the month beside the list at laptop width', () => {
     view();
     expect(columns().map((column) => column.getAttribute('aria-label'))).toEqual(['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']);
     expect(columns().map((column) => column.textContent)).toEqual(['M', 'T', 'W', 'T', 'F', 'S', 'S']);
-    // 1 December 2026 is a Tuesday: one empty day before it, and the 7th starts the next week.
-    expect(weeks()[0].slice(0, 3)).toEqual(['', '1', '2']);
+    // 1 December 2026 is a Tuesday: the last day of November before it, and the 7th starts the next week.
+    expect(weeks()[0].slice(0, 3)).toEqual(['30', '1', '2']);
     expect(weeks()[1][0]).toBe('7');
     // 1 January 2027 is a Friday.
     fireEvent.click(screen.getByRole('button', { name: 'Next month' }));
     expect(screen.getByRole('heading', { name: 'January 2027' })).toBeTruthy();
-    expect(weeks()[0].slice(3, 6)).toEqual(['', '1', '2']);
+    expect(weeks()[0].slice(3, 6)).toEqual(['31', '1', '2']);
   });
 
   it('names each day of the week on the column itself, with no hidden words inside the month', () => {

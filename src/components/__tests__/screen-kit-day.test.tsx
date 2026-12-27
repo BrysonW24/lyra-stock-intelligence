@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 /**
- * The clock bar (ScreenKitDay.tsx): one day from midnight to midnight, shared by Account, Message times and
- * Notifications. Quiet hours are drawn where they are saved, and each mark is at its own time.
+ * The clock bar (ScreenKitDay.tsx): one day from midnight to midnight, shared by Account and Message times. Quiet hours are drawn where they are saved, and each mark is at its own time.
  */
 import { cleanup, render } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';

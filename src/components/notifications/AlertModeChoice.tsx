@@ -1,34 +1,33 @@
 'use client';
 
-import { Toggle } from '@/components/Toggle';
 import { snoozeEndLabel } from '@/lib/alert-prefs';
-import { ALERTS_CHOICES, ONLY_IMPORTANT, type AlertsChoice, type OnOrMuted } from '@/lib/alerts-control';
+import { ONLY_IMPORTANT, type AlertsChoice, type OnOrMuted } from '@/lib/alerts-control';
 import { shortClock, type QuietHours } from '@/lib/preferences/schedule-settings';
 
 import type { AlertStatus } from '@/lib/alert-status';
-import { kitLabelClass, PlainRow } from '@/components/ScreenKit';
-
-/** The menu's own words, without Quiet hours: here that is the line under the two buttons. */
-const ON_OR_MUTED = ALERTS_CHOICES.flatMap(({ value, label }) => (value === 'quiet-hours' ? [] : [{ value, label }]));
+import { ListCard } from '@/components/ScreenKit';
+import { SwitchRow } from '@/components/ScreenKitForms';
+import { SettingRow } from '@/components/notifications/SettingRow';
 
 /**
  * Quiet hours in words, said once on this page. `sending` is whether anything can arrive at all: while it
- * cannot, the line says the hours and claims nothing about an alert. From and Until at the same time hold
+ * cannot, the row says the hours and claims nothing about an alert. From and Until at the same time hold
  * nothing back (inQuietHours), so that reads as off.
  */
-export function quietWords(quiet: QuietHours, sending: 'alerts' | 'briefs' | null): { name: string; second?: string } {
-  if (!quiet.quietHoursEnabled || quiet.quietStart === quiet.quietEnd) {
-    return { name: 'Quiet hours are off', second: sending === 'alerts' ? 'Alerts can come at any time' : undefined };
-  }
-  const name = `Quiet from ${shortClock(quiet.quietStart)} to ${shortClock(quiet.quietEnd)}`;
-  if (sending === 'briefs') return { name, second: 'Briefs are skipped in these hours' };
-  if (sending === null) return { name };
+export function quietWords(quiet: QuietHours, sending: 'alerts' | 'briefs' | null): { value: string; second?: string } {
+  if (!quiet.quietHoursEnabled || quiet.quietStart === quiet.quietEnd) return { value: 'Off' };
+  const value = `${shortClock(quiet.quietStart)} to ${shortClock(quiet.quietEnd)}`;
+  if (sending === 'briefs') return { value, second: 'Briefs are skipped in these hours' };
+  if (sending === null) return { value };
   // "Until morning" only when that is when they end.
   const morning = quiet.quietEnd >= '04:00' && quiet.quietEnd < '12:00';
-  return { name, second: `Alerts wait until ${morning ? 'morning' : shortClock(quiet.quietEnd)}` };
+  return { value, second: `Alerts wait until ${morning ? 'morning' : shortClock(quiet.quietEnd)}` };
 }
 
-/** On or Muted, and the quiet hours under them. It preserves a timed snooze and never changes the hours. */
+/**
+ * Two rows, as account-notifications-b-v3.html draws them: Alerts with its switch, and Quiet hours, which opens Message
+ * times. Off is the account's Muted. The switch preserves a timed snooze and never changes the hours.
+ */
 export function AlertModeChoice({
   choice,
   snoozedUntil,
@@ -37,15 +36,14 @@ export function AlertModeChoice({
   status,
   quiet,
 }: {
-  /** What the account holds. Quiet hours presses On here: alerts are on, and the line says when they wait. */
+  /** What the account holds. Quiet hours is on here: alerts are on, and the row under it says when they wait. */
   choice: AlertsChoice | null;
-  /** The saved quiet hours. Left out, the line is not drawn. */
+  /** The saved quiet hours. Left out, their row is not drawn. */
   quiet?: QuietHours;
   /**
-   * The shared word (src/lib/alert-status.ts). An account whose alerts switch is off sends no stock
-   * alert whatever the choice, so no choice shows as pressed and the line names the switch that does.
-   * Under briefs only the choice still applies to the briefs (send-edition reads the mute and quiet
-   * hours), so it stays pressed and the line says it never starts stock alerts.
+   * The shared word (src/lib/alert-status.ts). An account whose alerts switch is off sends no stock alert whatever the
+   * choice, so the switch is grey and its line says where they are turned on again. Under briefs only the choice still
+   * applies to the briefs (send-edition reads the mute and quiet hours), so the line says it never starts stock alerts.
    */
   status?: AlertStatus;
   /** When a running snooze ends. A choice leaves it running. */
@@ -57,77 +55,32 @@ export function AlertModeChoice({
   const muted = choice === 'muted';
   const briefsOnly = status?.briefsOnly === true;
   const held = !briefsOnly && status?.word === 'Alerts off' && !muted && !snoozeEnds;
-  const pressed = held ? null : choice === 'quiet-hours' ? 'on' : choice;
-  const sending = muted || held || snoozeEnds ? null : briefsOnly ? 'briefs' : choice === null ? null : 'alerts';
-  // One sentence a line.
-  const lines = briefsOnly && muted
-    ? ['Your alerts are muted, and your scheduled briefs are stopped too.', 'Tap On to get your briefs again.']
-    : briefsOnly && snoozeEnds
-      ? [`Snoozed until ${snoozeEnds}.`, 'Your scheduled briefs are not sent until then.', 'Your choice here keeps the snooze.']
+  // Briefs come to an account that never chose, so there the switch is on until it is muted.
+  const on = !muted && (choice !== null || briefsOnly);
+  const sending = !on || held || snoozeEnds ? null : briefsOnly ? 'briefs' : 'alerts';
+  const second = muted
+    ? briefsOnly ? 'Muted, and your briefs are stopped too' : 'Muted until you turn them on'
+    : snoozeEnds
+      ? `Snoozed until ${snoozeEnds}${briefsOnly ? ', with no briefs until then' : ''}`
       : briefsOnly
-        ? ['Briefs only.', 'Your scheduled briefs arrive, with no alerts about a single stock.', 'On keeps your briefs coming, and does not start stock alerts.']
+        ? 'Three briefs a day, no stock alerts'
         : held
-          ? ['Alerts off.', 'Alerts about a single stock are switched off for your account.', 'Turn on Instant alerts in How alerts work, under More alerts, to get them again.']
-          : snoozeEnds
-            ? [`Snoozed until ${snoozeEnds}.`, 'Your choice here keeps the snooze.']
-            : muted
-              ? ['Your alerts are muted.', 'Tap On to turn them back on.']
-              : choice === null
-                ? ['Alerts about a single stock are off until you choose On.', 'Levels you set yourself still arrive.']
-                : [];
+          ? 'Stock alerts are off in More alerts'
+          : on ? undefined : 'Levels you set still arrive';
   return (
-    <section className="terminal-panel space-y-2 rounded-panel px-4 py-3" aria-labelledby="alert-mode-heading">
-      <h2 id="alert-mode-heading" className={kitLabelClass}>
-        Alerts
-      </h2>
-      <div role="group" aria-labelledby="alert-mode-heading" className="flex flex-wrap gap-2">
-        {ON_OR_MUTED.map((entry) => (
-          <button
-            key={entry.value}
-            type="button"
-            aria-pressed={pressed === entry.value}
-            disabled={busy}
-            onClick={() => onChoose(entry.value)}
-            className={`min-h-11 rounded-full border px-4 py-2 text-sub max-[375px]:px-3 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-focus disabled:opacity-40 ${
-              pressed === entry.value ? 'border-transparent bg-blue-tint font-semibold text-blue-info' : 'border-line-strong text-ink-2 hover:bg-well'
-            }`}
-          >
-            {entry.label}
-          </button>
-        ))}
-      </div>
-      {lines.length > 0 && (
-        <p className="text-sm leading-relaxed text-ink-2">
-          {lines.map((sentence) => (
-            <span key={sentence} className="block">
-              {sentence}
-            </span>
-          ))}
-        </p>
-      )}
-      {/* The row ends at the card's edge, as the rows of the cards under it do. */}
-      {quiet && (
-        <ul className="!-mb-3 border-t border-line">
-          <PlainRow {...quietWords(quiet, sending)} href="/account/schedule" chevron tall />
-        </ul>
-      )}
-    </section>
+    <ListCard label="Alerts">
+      <SwitchRow name="Alerts" second={second} checked={on} quiet={sending === null} disabled={busy} onChange={(next) => onChoose(next ? 'on' : 'muted')} />
+      {quiet ? <SettingRow name="Quiet hours" {...quietWords(quiet, sending)} href="/account/schedule" /> : null}
+    </ListCard>
   );
 }
 
+/** The first switch in the More alerts sheet. It waits while alerts are muted. */
 export function ImportantAlerts({ important, muted, busy, onImportant }: {
   important: boolean;
   muted: boolean;
   busy: boolean;
   onImportant: (on: boolean) => void;
 }) {
-  return (
-    <li className="flex min-h-[52px] items-center justify-between gap-3 border-b border-line py-2">
-      <span className="min-w-0">
-        <span className="block text-body font-medium text-ink">{ONLY_IMPORTANT.label}</span>
-        <span className="block text-xs text-ink-3">{ONLY_IMPORTANT.line}</span>
-      </span>
-      <Toggle checked={important} onChange={onImportant} label={ONLY_IMPORTANT.label} disabled={busy || muted} largeTarget onClassName="bg-blue" offClassName="bg-line-strong" />
-    </li>
-  );
+  return <SwitchRow name={ONLY_IMPORTANT.label} second={ONLY_IMPORTANT.line} checked={important} onChange={onImportant} disabled={busy || muted} />;
 }

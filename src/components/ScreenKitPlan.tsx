@@ -153,7 +153,8 @@ export function PlanLine({
 /**
  * One fill of a `RangeBar`: its share of the track (0 to 1) and its look. `quiet` is what is already there, `accent` what
  * is being added, `blue` how far along, and `own` the first series colour (what happened, against a mark for what was
- * expected). `positive` and `negative` are a gain and a loss, whose words beside the bar say which.
+ * expected). `positive` and `negative` are a gain and a loss, whose words beside the bar say which. `ink` is a plain reading
+ * with no side to it, as explore-emerging-winners-v3.html draws how strong each area scored.
  */
 export type RangeFill = {
   name: string;
@@ -163,7 +164,7 @@ export type RangeFill = {
   figure?: string;
 };
 
-const FILL = { quiet: 'bg-ink-3', accent: 'bg-accent', blue: 'bg-blue', own: 'bg-series-1', positive: 'bg-positive', negative: 'bg-negative' } as const;
+const FILL = { quiet: 'bg-ink-3', accent: 'bg-accent', blue: 'bg-blue', own: 'bg-series-1', positive: 'bg-positive', negative: 'bg-negative', ink: 'bg-ink-2' } as const;
 const RANGE_KEYS = 'flex flex-wrap gap-x-[12px] gap-y-[4px] text-small text-ink-2';
 
 /** One entry of a bar's key: the fill's colour, or the mark's line when there is no `tone`. */
@@ -191,7 +192,8 @@ function RangeEntry({ name, figure, tone }: { name: string; figure?: string; ton
 export function RangeBar({ fills, mark, label, bare = false, head }: {
   fills: RangeFill[];
   mark?: { at: number; name?: string; figure?: string; known?: boolean } | null;
-  label: string;
+  /** Left out where the words beside the bar say it all: the track is then silent. */
+  label?: string;
   bare?: boolean;
   head?: { name: string; figure: string };
 }) {
@@ -211,7 +213,7 @@ export function RangeBar({ fills, mark, label, bare = false, head }: {
           {head.name} <span className="font-semibold tabular-nums text-ink">{head.figure}</span>
         </p>
       ) : null}
-      <div role="img" aria-label={label} className="relative h-[8px] rounded-full bg-track">
+      <div {...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true })} className="relative h-[8px] rounded-full bg-track">
         {placed.map((fill, order) => (
           <span
             key={fill.name}
@@ -230,6 +232,17 @@ export function RangeBar({ fills, mark, label, bare = false, head }: {
       ) : null}
     </div>
   );
+}
+
+/**
+ * The bar under a row, which makes a list its own bar chart, as explore-data-v3.html and explore-fundamentals-v3.html draw
+ * it: a `RangeBar` with one fill and no words. `share` is the row's figure against the largest in its own card, 0 to 1,
+ * so a card added later never changes the bars above it. `positive` and `negative` are a rise and a fall, `quiet` is no
+ * change, and `own` is a size, which has no side. The row says the figure, so the bar is silent. Pass it as `below` to
+ * `TickerRow` and `PlainRow` alike, so every bar in the list is one width. A figure that was not read has no bar.
+ */
+export function RowBar({ share, tone }: { share: number; tone: 'positive' | 'negative' | 'quiet' | 'own' }) {
+  return <RangeBar bare fills={[{ name: 'row', share, tone }]} />;
 }
 
 /**

@@ -313,6 +313,24 @@ describe('trying it with pretend money', () => {
     expect(tries()).toEqual([{ action: 'offer', symbol: 'NVDA' }]);
   });
 
+  it('sits in the card under the reasons for a name with some, once, with the lesson on them above it', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => answer({ ok: false, reason: 'Sign in to keep a pretend trade.', signIn: true }, 401)));
+    const strong: SignalRow = { ...read, score: 82, status: 'strong_setup', priceVsSma50: 4 };
+    expect(shown(strong, { lesson: <li>Moving averages</li> })).toBeNull();
+    const card = screen.getByRole('region', { name: 'Why it is one to watch' });
+    const row = within(card).getByRole('button', { name: /^Try it with pretend money/ });
+    expect(row.textContent).toContain('A practice trade in NVDA, nothing bought');
+    expect(within(card).getByText('Moving averages').compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getAllByText(TRY)).toHaveLength(1);
+    fireEvent.click(row);
+    expect(await screen.findByRole('dialog', { name: TRY })).toBeTruthy();
+  });
+
+  it('gives no lesson to a name with no reasons', () => {
+    expect(shown(read, { lesson: <li>Moving averages</li> })).toBeTruthy();
+    expect(screen.queryByText('Moving averages')).toBeNull();
+  });
+
   it('says a buy came from the stock page', async () => {
     const size = { amount: 1000, shares: 3, cost: 850, costOwn: 552, currencyCost: 5.52, cashLeft: 9150, accountShare: 8.5, mostShares: false, token: 't' };
     const offer: PaperTryOffer = {

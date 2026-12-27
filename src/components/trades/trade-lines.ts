@@ -36,6 +36,8 @@ export interface SinceTrade {
   /** Percent from the close on the trade's day, oldest first, the last one the figure beside it. */
   points: number[];
   changePct: number;
+  /** The day of the last close in it (YYYY-MM-DD). */
+  to: string;
 }
 
 /**
@@ -55,7 +57,7 @@ export function sinceTrade(day: string | null, series: ClosesBySymbol[string], t
   const every = series.closes.slice(start, last + 1).map((close) => (close / from - 1) * 100);
   const step = Math.max(1, (every.length - 1) / (POINTS - 1));
   const points = Array.from({ length: Math.min(every.length, POINTS) }, (_, place) => every[Math.round(place * step)]!);
-  return { points, changePct: every[every.length - 1]! };
+  return { points, changePct: every[every.length - 1]!, to: series.dates[last]! };
 }
 
 export interface TradeLine extends MarkedLine {

@@ -12,6 +12,7 @@ import { exchangeOf, isTradingDayOn } from '@/lib/market-calendar';
 import type { DayBar } from '@/lib/market/day-bars';
 import { sessionDay } from '@/lib/saved-price-since';
 import { exchangeDay, plusDays } from './trade-splits';
+import { roundedPrice as rounded } from './waiting-orders';
 
 /** Prices as the person typed them. Named as paper_orders names them. A stop only sells: no other one is drawn. */
 export type OrderRule =
@@ -90,9 +91,6 @@ function stopOn(stop: number, day: Range): Pick<OrderFill, 'at' | 'dayPrice'> | 
   if (day.open <= stop) return { at: 'open', dayPrice: day.open };
   return day.low <= stop ? { at: 'stop', dayPrice: stop } : null;
 }
-
-/** Cents, or a hundredth of a cent for a share under a dollar, where a cent is a large part of the price. */
-const rounded = (price: number) => Number(price.toFixed(price < 1 ? 4 : 2));
 
 /**
  * The usual 0.1% against the person, but never past their limit, nor past the lowest or highest price of the day.

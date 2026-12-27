@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { heldPriceWords } from '@/lib/mark-price';
 import { namesBySize } from '@/lib/portfolio-lines';
 import { convert, currencyOf, isPriced, onePerName, sharesOfAll, type FxRates } from '@/lib/portfolio-totals';
 import { shareBeside } from '@/lib/size-limit';
@@ -14,6 +15,8 @@ export const HeldBookSchema = z.object({
   /** The largest name and its share of what is held, in percent. Null where there is nothing to compare it with. */
   largest: z.object({ symbol: z.string(), share: z.number() }).nullable(),
   fx: z.object({ asOf: z.string(), usdPer: z.record(z.string(), z.number()), source: z.string().optional() }).nullable(),
+  /** "Prices: Yahoo Finance, Wednesday's close": whose prices the worth is at, and which close. */
+  prices: z.string().nullable().optional(),
 });
 export type HeldBook = z.infer<typeof HeldBookSchema>;
 
@@ -33,7 +36,7 @@ export function heldBook(holdings: PortfolioHolding[], fx: FxRates | null): Held
   });
   const [top, next] = onePerName(sharesOfAll(holdings, fx) ?? []).sort((a, b) => b.portfolioWeight - a.portfolioWeight);
   // One name is 100% of what is held by arithmetic, and Lyra does not flag it.
-  return { parts, largest: top && next && top.portfolioWeight > 0 ? { symbol: top.symbol, share: top.portfolioWeight } : null, fx };
+  return { parts, largest: top && next && top.portfolioWeight > 0 ? { symbol: top.symbol, share: top.portfolioWeight } : null, fx, prices: heldPriceWords(holdings, undefined, 'Prices') };
 }
 
 export interface HeldAndCash {

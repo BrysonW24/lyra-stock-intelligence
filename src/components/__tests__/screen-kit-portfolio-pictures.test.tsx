@@ -2,7 +2,7 @@
 /** Portfolio's kit pictures (portfolio-v3.html): marks on your line, their legend, a tile a holding, dates along a line, and a dot a check. */
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { AgainstIndexChart, CheckDots, DatesLine, HoldingTiles, NumberDot, PinKeys, Spark, ThemeMap, type ChartPin } from '@/components/ScreenKitCharts';
+import { AgainstIndexChart, ChartKeys, CheckDots, DatesLine, HoldingTiles, NumberDot, PinKeys, Spark, ThemeMap, type ChartPin } from '@/components/ScreenKitCharts';
 
 afterEach(cleanup);
 
@@ -134,6 +134,13 @@ describe('PinKeys', () => {
     for (const item of within(list).getAllByRole('listitem')) expect(item.querySelector('svg')).toBeTruthy();
   });
 
+  it('counts them in its own words, in the order given, where the page passes words', () => {
+    render(<PinKeys label="By the day filed" kinds={['insider', 'sell', 'insider']} words={{ insider: '87 bought', sell: '18 sold' }} />);
+    const items = within(screen.getByRole('list', { name: 'By the day filed' })).getAllByRole('listitem');
+    expect(items.map((item) => item.textContent)).toEqual(['87 bought', '18 sold']);
+    expect(items.map((item) => item.querySelector('[data-shape]')?.getAttribute('data-shape'))).toEqual(['insider', 'sell']);
+  });
+
   it('draws nothing with no kinds', () => {
     const { container } = render(<PinKeys label="Marks" kinds={[]} />);
     expect(container.firstChild).toBeNull();
@@ -212,6 +219,19 @@ describe('HoldingTiles', () => {
 });
 
 describe('DatesLine', () => {
+  it('marks what rose, what fell and what is not known since each date, with a key in the same colours', () => {
+    const { container } = render(
+      <>
+        <DatesLine label="Three listings" dots={[{ name: 'UPP', at: 0.1, slot: 'positive' }, { name: 'DWN', at: 0.5, slot: 'negative' }, { name: 'NEW', at: 0.9, slot: 'rest' }]} ticks={[]} />
+        <ChartKeys label="What the dots mean" keys={[{ name: 'Up', slot: 'positive' }, { name: 'Down', slot: 'negative' }, { name: 'No price', slot: 'rest' }]} />
+      </>,
+    );
+    const colour = (el: Element) => classOf(el).split(' ').find((name) => name.startsWith('bg-'));
+    const dots = [...container.querySelectorAll('[data-date-dot]')].map(colour);
+    expect(dots).toEqual(['bg-positive', 'bg-negative', 'bg-line-strong']);
+    expect([...container.querySelectorAll('li > span[aria-hidden]')].map(colour)).toEqual(dots);
+  });
+
   it('puts each date on its true place along the line in its holding\'s colour, with the months under it', () => {
     const { container } = render(
       <DatesLine
@@ -231,11 +251,24 @@ describe('DatesLine', () => {
 
   it('draws a date that belongs to no holding in ink, and keeps words near the end for a screen with room', () => {
     const { container } = render(
-      <DatesLine label="Two changes this month" dots={[{ name: '8 Dec', at: 0.23, slot: 'ink' }, { name: '24 Dec', at: 0.77, slot: 'ink' }]} ticks={[{ text: '1 Dec', at: 0 }, { text: '24 Dec', at: 0.77, wide: true }, { text: '31 Dec', at: 1 }]} />,
+      <DatesLine label="Two changes this month" dots={[{ name: '8 Dec', at: 0.23, slot: 'own' }, { name: '24 Dec', at: 0.77, slot: 'own' }]} ticks={[{ text: '1 Dec', at: 0 }, { text: '24 Dec', at: 0.77, wide: true }, { text: '31 Dec', at: 1 }]} />,
     );
     expect([...container.querySelectorAll('[data-date-dot]')].map((dot) => /\bbg-ink(?!-)/.test(classOf(dot)))).toEqual([true, true]);
     expect(classOf(screen.getByText('24 Dec'))).toContain('hidden min-[375px]:block');
     expect(classOf(screen.getByText('1 Dec'))).not.toContain('hidden');
+  });
+
+  it('draws a date as the mark of what happened, on a round of the card\'s own colour, and steps it up as a dot is', () => {
+    const { container } = render(
+      <DatesLine label="Two buys and a sale" ticks={[]} dots={[{ name: 'Buy, 2 Dec', at: 0.5, pin: 'insider' }, { name: 'Sale, 3 Dec', at: 0.53, pin: 'sell' }, { name: 'Dividend', at: 0.9, slot: 0 }]} />,
+    );
+    const marks = [...container.querySelectorAll<HTMLElement>('[data-date-dot]')];
+    expect(marks.map((mark) => mark.querySelector('[data-shape]')?.getAttribute('data-shape') ?? null)).toEqual(['insider', 'sell', null]);
+    expect(marks.map((mark) => mark.getAttribute('data-level'))).toEqual(['0', '1', '0']);
+    // Without the round two rings a day apart would run together.
+    expect(classOf(marks[0]!)).toContain('bg-panel');
+    expect(classOf(marks[0]!)).not.toMatch(/bg-series-/);
+    expect(classOf(marks[2]!)).toMatch(/bg-series-1/);
   });
 
   it('leaves out a date that falls outside the line, and draws nothing with none inside it', () => {
@@ -243,6 +276,16 @@ describe('DatesLine', () => {
     expect([...container.querySelectorAll('[data-date-dot]')].map((dot) => dot.getAttribute('data-date-dot'))).toEqual(['B']);
     rerender(<DatesLine label="Dates" dots={[{ name: 'A', at: Number.NaN, slot: 0 }]} ticks={[{ text: 'Jan', at: 0 }]} />);
     expect(container.firstChild).toBeNull();
+  });
+
+  it('keeps the empty line and its days where none is the answer', () => {
+    const { container } = render(<DatesLine none label="No events from 24 Nov to 23 Dec" dots={[]} ticks={[{ text: '24 Nov', at: 0 }, { text: '23 Dec', at: 1 }]} />);
+    expect(screen.getByRole('img', { name: 'No events from 24 Nov to 23 Dec' })).toBeTruthy();
+    expect(container.querySelector('[data-date-dot]')).toBeNull();
+    expect(screen.getByText('23 Dec')).toBeTruthy();
+    cleanup();
+    // Dates it was given and could not place are not none.
+    expect(render(<DatesLine none label="Dates" dots={[{ name: 'A', at: 1.4, slot: 0 }]} ticks={[]} />).container.firstChild).toBeNull();
   });
 
   it('steps a second date on the same day up, so the two do not sit on one spot', () => {
@@ -261,9 +304,75 @@ describe('DatesLine', () => {
     expect(dots[0]!.style.top).toBe(dots[3]!.style.top);
   });
 
+  it('tells two kinds of thing apart by shape, on the line and in its keys: a filled dot and a ring', () => {
+    const { container } = render(
+      <>
+        <DatesLine label="Two messages" ticks={[]} dots={[{ name: 'Alert', at: 0.2, slot: 'own' }, { name: 'Scheduled', at: 0.6, slot: 'ring' }]} />
+        <ChartKeys label="Marks" keys={[{ name: 'Alert', value: '1', slot: 'own' }, { name: 'Scheduled', value: '1', slot: 'ring' }]} />
+      </>,
+    );
+    const marks = [...container.querySelectorAll('[data-date-dot]')].map(classOf);
+    const keys = within(screen.getByRole('list', { name: 'Marks' })).getAllByRole('listitem').map((key) => classOf(key.firstElementChild!));
+    for (const [filled, ring] of [marks, keys]) {
+      expect(filled).toMatch(/(^| )bg-ink( |$)/);
+      expect(ring).toMatch(/border-ink/);
+      expect(ring).toMatch(/bg-panel/);
+    }
+  });
+
+  it('draws a tall pile closer together, so a busy hour keeps every dot and the card stays its size', () => {
+    const { container } = render(<DatesLine label="A busy hour" ticks={[]} dots={Array.from({ length: 31 }, (_, place) => ({ name: `M${place}`, at: 0.5, slot: 'own' as const }))} />);
+    const tops = [...container.querySelectorAll<HTMLElement>('[data-date-dot]')].map((dot) => dot.style.top);
+    expect(new Set(tops).size).toBe(31);
+    expect((container.firstChild as HTMLElement).style.paddingTop).toBe('72px');
+  });
+
   it('keeps every date on the line when none are close together', () => {
     const { container } = render(<DatesLine label="Two dividends" ticks={[]} dots={[{ name: 'CBA.AX', at: 0.2, slot: 0 }, { name: 'BHP.AX', at: 0.6, slot: 1 }]} />);
     expect([...container.querySelectorAll('[data-date-dot]')].map((dot) => dot.getAttribute('data-level'))).toEqual(['0', '0']);
+  });
+
+  it('opens a day on a press, named by its words, and leaves a day with nothing to open a mark', () => {
+    const onOpen = vi.fn();
+    const { container } = render(
+      <DatesLine
+        label="Three evenings, two with an edition"
+        ticks={[{ text: '21 Dec', at: 0 }]}
+        dots={[{ name: 'Mon 21 Dec', at: 0, slot: 'off' }, { name: 'Tue 22 Dec', at: 0.5, slot: 'ink', onOpen, openLabel: 'Tue 22 Dec, 4 items' }, { name: 'Wed 23 Dec', at: 1, slot: 'now' }]}
+      />,
+    );
+    // A picture hides what is inside it from a screen reader, so a line with a button in it is a group.
+    const line = screen.getByRole('group', { name: 'Three evenings, two with an edition' });
+    const [day, ...more] = within(line).getAllByRole('button');
+    expect(more).toEqual([]);
+    expect(day!.getAttribute('aria-label')).toBe('Tue 22 Dec, 4 items');
+    expect(classOf(day!)).toContain('h-[44px]');
+    fireEvent.click(day!);
+    expect(onOpen).toHaveBeenCalledTimes(1);
+    // A day with none is hollow, never red.
+    const none = container.querySelector('[data-date-dot="Mon 21 Dec"]')!;
+    expect(classOf(none)).toContain('bg-panel');
+    expect(classOf(none)).not.toMatch(/negative|red/);
+  });
+
+  it('draws a full dot and a hollow one at one size, whatever they stand for', () => {
+    const { container } = render(<DatesLine label="Four dates" ticks={[]} dots={[{ name: 'A', at: 0, slot: 'off' }, { name: 'B', at: 0.3, slot: 'ink' }, { name: 'C', at: 0.6, slot: 'now' }, { name: 'D', at: 1, slot: 2 }]} />);
+    for (const dot of container.querySelectorAll('[data-date-dot]')) expect(classOf(dot)).toMatch(/h-\[10px\] w-\[10px\].*ring-2 ring-panel/);
+  });
+
+  it('stops each press halfway to the next day that opens, and passes over one that does not', () => {
+    const press = { onOpen: vi.fn(), openLabel: 'Open' };
+    const { container } = render(<DatesLine label="Four evenings" ticks={[]} dots={[{ name: 'A', at: 0, slot: 'ink', ...press }, { name: 'B', at: 0.25, slot: 'off' }, { name: 'C', at: 0.5, slot: 'ink', ...press }, { name: 'D', at: 0.75, slot: 'ink', ...press }]} />);
+    const ends = [...container.querySelectorAll<HTMLElement>('button')].map((day) => ['--from', '--at', '--to'].map((end) => day.style.getPropertyValue(end)));
+    expect(ends).toEqual([['-100%', '0.00%', '25.00%'], ['25.00%', '50.00%', '62.50%'], ['62.50%', '75.00%', '200%']]);
+  });
+
+  it('keys the same three days in words', () => {
+    render(<ChartKeys label="What the dots mean" keys={[{ name: 'Tonight', slot: 'now' }, { name: 'An edition', slot: 'ink' }, { name: 'None', slot: 'off' }]} />);
+    const dots = within(screen.getByRole('list', { name: 'What the dots mean' })).getAllByRole('listitem').map((key) => [key.textContent, classOf(key.querySelector('span'))]);
+    expect(dots.map(([name]) => name)).toEqual(['Tonight', 'An edition', 'None']);
+    expect(new Set(dots.map(([, look]) => look)).size).toBe(3);
+    expect(dots[2]![1]).not.toMatch(/negative|red/);
   });
 });
 

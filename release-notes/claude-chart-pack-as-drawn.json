@@ -1,0 +1,10 @@
+{
+  "title": "The Chart Pack shows a figure and a line for every section",
+  "highlights": [
+    "The Chart Pack opens on how many of the RBA's charts Lyra draws, over one bar.",
+    "Each section Lyra draws has its main figure and up to three years of it as a small line.",
+    "Open a section for two charts in full with one period switch, then a row for each other figure.",
+    "Charts Lyra cannot draw say whose data they use, and link to that section on the RBA's site."
+  ],
+  "bump": "minor"
+}

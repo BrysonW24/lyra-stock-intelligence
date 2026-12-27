@@ -46,9 +46,10 @@ export function newYorkDay(stamp: string): string | null {
 }
 
 const DAY_MS = 86_400_000;
-const nextDay = (day: string, by = 1) => new Date(Date.parse(`${day}T00:00:00Z`) + by * DAY_MS).toISOString().slice(0, 10);
+/** The day after, or `by` days after: before it with a minus. */
+export const nextDay = (day: string, by = 1) => new Date(Date.parse(`${day}T00:00:00Z`) + by * DAY_MS).toISOString().slice(0, 10);
 /** A weekend or a US market holiday: quiet for every company, so never a sign that one's stories fell. */
-const isQuiet = (day: string) => !isTradingDayOn(day, 'US');
+export const isQuiet = (day: string) => !isTradingDayOn(day, 'US');
 
 /**
  * The days one read covers and Lyra still holds, oldest first. Finnhub is asked from a day in UTC, which starts the
@@ -142,16 +143,17 @@ export function fadeOf(days: readonly StoryDay[], peak: StoryDay): Fade {
 
 /**
  * A price or an index over the same days, in percent from its last close before them. A day the market was shut keeps
- * the close before it. A day after the last finished close is null, so the line ends where the closes do.
+ * the close before it. A day after the last finished close is null, so the line ends where the closes do. `from` is the
+ * day whose close before it is nought, where that is not the first day.
  */
-export function changeOver(days: readonly string[], read: Closes | null): Array<number | null> | null {
-  if (!read || days.length === 0) return null;
+export function changeOver(days: readonly string[], read: Closes | null, from = days[0]): Array<number | null> | null {
+  if (!read || !from) return null;
   const { dates, closes } = finished(read);
-  const before = placeAt(dates, nextDay(days[0]!, -1));
+  const before = placeAt(dates, nextDay(from, -1));
   const start = closes[before];
   const last = dates.at(-1);
   if (!start || !last) return null;
-  const line = days.map((day) => (day > last ? null : (closes[placeAt(dates, day)]! / start - 1) * 100));
+  const line = days.map((day) => { const close = day > last ? undefined : closes[placeAt(dates, day)]; return close ? (close / start - 1) * 100 : null; });
   return line.filter((value) => value !== null).length >= 2 ? line : null;
 }
 

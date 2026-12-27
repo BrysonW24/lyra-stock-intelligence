@@ -93,31 +93,30 @@ describe.each(CASES)('briefs only with $name', (c) => {
 
   it('Notifications says what reaches the reader, from the account it loaded', async () => {
     const { container } = render(<PushNotificationSetup />);
-    const group = await screen.findByRole('group', { name: 'Alerts' });
+    const alerts = await screen.findByRole('switch', { name: 'Alerts' });
     await waitFor(() => expect(container.textContent).not.toContain('Loading'));
-    const pressed = [...group.querySelectorAll('[aria-pressed="true"]')].map((b) => b.textContent);
+    const on = alerts.getAttribute('aria-checked') === 'true';
     const text = container.textContent ?? '';
     if (c.snoozed) {
-      expect(text).toContain('Your scheduled briefs are not sent until then.');
-      expect(pressed).toHaveLength(1);
+      expect(text).toMatch(/Snoozed until .+, with no briefs until then/);
+      expect(on).toBe(true);
     } else if (c.word === 'Alerts off') {
-      expect(pressed).toEqual(['Muted']);
-      expect(text).toContain('Your alerts are muted, and your scheduled briefs are stopped too.');
+      expect(on).toBe(false);
+      expect(text).toContain('Muted, and your briefs are stopped too');
     } else {
-      expect(pressed).toHaveLength(1);
-      expect(text).toContain('Your scheduled briefs arrive, with no alerts about a single stock.');
-      expect(text).toContain('On keeps your briefs coming, and does not start stock alerts.');
+      expect(on).toBe(true);
+      expect(text).toContain('Three briefs a day, no stock alerts');
     }
-    expect(text).not.toContain(c.word === 'Briefs only' ? 'stopped too' : 'Your scheduled briefs arrive');
+    expect(text).not.toContain(c.word === 'Briefs only' ? 'stopped too' : 'Three briefs a day');
   });
 });
 
 describe('the choice under briefs only', () => {
-  it('a lasting mute presses Muted and never says the briefs arrive', () => {
+  it('a lasting mute turns the switch off and never says the briefs arrive', () => {
     const status = alertStatus({ briefsOnly: true, muted: true, stockAlertsOff: false, modeChosen: true, quietHoursEnabled: false, quietStart: '23:00', quietEnd: '06:00' });
     expect(status).toMatchObject({ word: 'Alerts off', title: 'Alerts off, briefs stopped too' });
     const html = renderToStaticMarkup(<AlertModeChoice choice="muted" busy={false} onChoose={() => {}} status={status} />);
-    expect(html).toContain('aria-pressed="true"');
-    expect(html).not.toContain('Your scheduled briefs arrive');
+    expect(html).toContain('aria-checked="false"');
+    expect(html).not.toContain('Three briefs a day');
   });
 });

@@ -1,0 +1,9 @@
+{
+  "title": "A clearer market read and better order on a phone",
+  "highlights": [
+    "Updates shows a quiet note when its saved read covers the latest US close. An older read still carries a warning.",
+    "Updates counts the same sources as the market story, shows each upcoming date once and keeps individual headlines in the full story.",
+    "On a phone, the stock page shows the reasons before the card about your goal."
+  ],
+  "bump": "patch"
+}

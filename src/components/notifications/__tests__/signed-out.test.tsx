@@ -35,10 +35,12 @@ describe('notification settings, signed out', () => {
     // The notice sits before the settings in the page, not after them.
     expect(notice.compareDocumentPosition(settings) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getAllByText(/Sign in to set up notifications/).length).toBe(1);
+    // The card offers what the messages carry: no summary each morning, which an account does not start with.
+    expect(within(screen.getByRole('region', { name: 'Get Lyra on Telegram' })).getByText('Alerts on your names')).toBeTruthy();
     // How alerts work opens for anyone; signed out it offers no switch and no More alerts.
     fireEvent.click(screen.getByRole('button', { name: 'How alerts work' }));
     const sheet = screen.getByRole('dialog', { name: 'How alerts work' });
-    expect(within(sheet).queryByRole('button', { name: 'More alerts' })).toBeNull();
+    expect(within(sheet).queryByRole('button', { name: /More alerts/ })).toBeNull();
     expect(within(sheet).queryByRole('switch')).toBeNull();
     expect(screen.getAllByText(/Sign in to set up notifications/).length).toBe(1);
   });
@@ -69,7 +71,7 @@ describe('notification settings, signed out', () => {
     expect(switches.map((toggle) => toggle.getAttribute('aria-label'))).toEqual(['This phone', 'My holdings', 'My watchlist', 'Price levels I set', 'Practice trades']);
     // The scanner sends no watchlist moves or score rules, so the switch says so.
     expect(within(screen.getByRole('switch', { name: 'My watchlist' }).closest('li')!).getByText('Moves and score rules, not sent yet')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'More alerts' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /More alerts/ })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Voice' }));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(switches.every((control) => control.getAttribute('aria-checked') === 'false')).toBe(true);
@@ -99,7 +101,7 @@ describe('notification settings, signed out, what the notice says', () => {
 });
 
 describe('notification settings, before the first load has answered', () => {
-  it('shows loading rows and no guessed controls, then the settings when they arrive', async () => {
+  it('shows grey outlines and no guessed controls, then the settings when they arrive', async () => {
     let answer: (response: Response) => void = () => {};
     vi.stubGlobal('fetch', () => new Promise<Response>((resolve) => (answer = resolve)));
     const { container } = render(<PushNotificationSetup />);
@@ -114,23 +116,31 @@ describe('notification settings, before the first load has answered', () => {
     const settings = (await screen.findByRole('group', { name: 'Notification settings' })) as HTMLFieldSetElement;
     await waitFor(() => expect(settings.disabled).toBe(false));
     expect(screen.getByRole('button', { name: 'Connect Telegram' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'How alerts work' }));
-    fireEvent.click(screen.getByRole('button', { name: 'More alerts' }));
+    fireEvent.click(screen.getByRole('button', { name: /^More alerts/ }));
     expect(screen.getByRole('switch', { name: 'Instant alerts' }).getAttribute('aria-checked')).toBe('true');
   });
 
-  it('keeps the controls off when the settings cannot be loaded, and says so at the top', async () => {
+  it('shows no settings when they cannot be read, says nothing was changed, and reads them again on Try again', async () => {
+    let reads = 0;
     vi.stubGlobal('fetch', async () => {
-      throw new Error('offline');
+      reads += 1;
+      if (reads === 1) throw new Error('offline');
+      return new Response(JSON.stringify({ ok: true, preferences: DEFAULT_NOTIFICATION_PREFERENCES, channels: [] }));
     });
-    render(<PushNotificationSetup />);
-    const alert = await screen.findByRole('alert');
-    expect(alert.textContent?.replaceAll('\u00a0', ' ')).toContain('could not be loaded');
-    expect(alert.textContent?.replaceAll('\u00a0', ' ')).toContain('Reload the page to try again.');
-    const settings = screen.getByRole('group', { name: 'Notification settings' }) as HTMLFieldSetElement;
-    expect(settings.disabled).toBe(true);
-    expect(alert.compareDocumentPosition(settings) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const { container } = render(<PushNotificationSetup />);
+    const words = (await screen.findByRole('alert')).textContent?.replaceAll('\u00a0', ' ');
+    for (const line of ['Your alert settings could not be read.', 'Nothing was changed.', 'Alerts keep arriving as they were set.']) expect(words).toContain(line);
+    // No switch, on or off: either would be a guess about what is saved.
+    expect(screen.queryByRole('group', { name: 'Notification settings' })).toBeNull();
+    expect(screen.queryAllByRole('switch')).toEqual([]);
     expect(screen.queryByRole('link', { name: 'Sign in' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(container.querySelector('[aria-busy="true"]')).not.toBeNull();
+    const settings = (await screen.findByRole('group', { name: 'Notification settings' })) as HTMLFieldSetElement;
+    expect(settings.disabled).toBe(false);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(reads).toBe(2);
   });
 });
 
@@ -157,8 +167,7 @@ describe('notification settings, signed in', () => {
     await waitFor(() => expect((save as HTMLButtonElement).disabled).toBe(false));
     expect(screen.queryByRole('status')).toBeNull();
     expect((screen.getByRole('group', { name: 'Notification settings' }) as HTMLFieldSetElement).disabled).toBe(false);
-    fireEvent.click(screen.getByRole('button', { name: 'How alerts work' }));
-    fireEvent.click(screen.getByRole('button', { name: 'More alerts' }));
+    fireEvent.click(screen.getByRole('button', { name: /^More alerts/ }));
     expect(screen.getByRole('switch', { name: 'Instant alerts' }).getAttribute('aria-checked')).toBe('true');
   });
 });

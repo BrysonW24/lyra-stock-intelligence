@@ -1,0 +1,9 @@
+{
+  "title": "What Lyra found: a price and a 30-day line on every finding",
+  "highlights": [
+    "Each finding is now a stock row, with its price, the day's move and a 30-day line.",
+    "What was found sits under the name as short tags, with its status first.",
+    "An opened finding shows its price over a chart, with a dot on the day it was found."
+  ],
+  "bump": "minor"
+}

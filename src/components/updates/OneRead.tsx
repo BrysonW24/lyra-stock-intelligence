@@ -3,7 +3,7 @@ import { kitLabelClass, ListCard, PlainRow, TickerRow } from '@/components/Scree
 import { MoveBars, Spark, SplitBar } from '@/components/ScreenKitCharts';
 import type { DatedClose } from '@/lib/live-signals';
 import { formatMove } from '@/lib/updates/flat-band';
-import { pulseLines, setupRisk, shortGroup } from '@/lib/updates/pulse';
+import { barGroup, pulseLines, setupRisk } from '@/lib/updates/pulse';
 import type { SessionView } from '@/lib/updates/session-view';
 import { sideOf, type NameQuote } from '@/lib/updates/your-names';
 import { panelClass } from '@/lib/ui';
@@ -65,7 +65,7 @@ export function GroupBars({ view }: { view: SessionView }) {
     <section aria-label="By group" className={`${panelClass} px-[16px] pb-[12px]`}>
       <h2 className="pb-[2px] pt-[12px] text-body font-[650] text-ink">By group</h2>
       <p className="pb-[8px] text-xs text-ink-3">Average move</p>
-      <MoveBars words label="Average move by group" rows={view.groups.map((group) => ({ name: shortGroup(group.name), value: group.mean, text: formatMove(group.mean) }))} />
+      <MoveBars words label="Average move by group" rows={view.groups.map((group) => ({ name: barGroup(group.name), value: group.mean, text: formatMove(group.mean) }))} />
     </section>
   );
 }
@@ -127,7 +127,7 @@ export function WorthALook({ view, quote, closes, label }: WorthALookProps) {
           )}
         </li>
       ) : null}
-      <PlainRow tall chevron name="Open radar" second={`All ${view.strong.length} strong ${view.strong.length === 1 ? 'setup' : 'setups'}`} href="/radar" />
+      <PlainRow tall chevron name="Open radar" second={view.strong.length === 1 ? '1 strong setup' : `All ${view.strong.length} strong setups`} href="/radar" />
     </ListCard>
   );
 }

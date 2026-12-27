@@ -291,11 +291,17 @@ export interface CloseRun {
  * CLOSE a full position at the market (a risk-reducing sell). One step: the explicit command/click IS
  * the approval. Re-runs the risk gate, simulates the sell fill, books realised P/L (in-memory + durable),
  * and removes the position. Returns no_position when there is nothing to close.
+ *
+ * `settle` brings the waiting orders up to date. It is called only when one waits to sell these shares: a stop or a
+ * limit already reached sold them on its own day, so that is saved before a sale at today's price.
  */
-export async function runClose(symbol: string, owner: string | null): Promise<CloseRun> {
+export async function runClose(symbol: string, owner: string | null, settle?: () => Promise<unknown>): Promise<CloseRun> {
   const sym = symbol.toUpperCase();
   const data = await getDashboardData();
-  const summary = await getPaperAccountSummaryAuthAware(sym);
+  let summary = await getPaperAccountSummaryAuthAware(sym);
+  if (settle && summary?.waiting?.some((order) => order.sells && order.symbol === sym)) {
+    summary = (await settle()) ? await getPaperAccountSummaryAuthAware(sym) : null;
+  }
   // Signed in when the request began and not now: their account was not read, which is not "no position".
   if (!summary || (summary.signedOut && owner !== null)) return { status: 'error', symbol: sym, error: 'Nothing was sold because Lyra could not read your practice account, so try again.' };
   const pos = summary.positions.find((p) => p.symbol === sym);

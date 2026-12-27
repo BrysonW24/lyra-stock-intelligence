@@ -1,0 +1,10 @@
+{
+  "title": "Charts leads with one chart and shows the rest as small ones",
+  "highlights": [
+    "On Charts, each tab now leads with one chart, with its figure, its scale and its dates, and shows every other series as a small chart you can tap to bring to the top.",
+    "One period switch sets the period for the whole tab.",
+    "Your book leads with your portfolio against the S&P 500 and a small chart for each holding.",
+    "On a laptop, the small charts sit beside the main one."
+  ],
+  "bump": "minor"
+}

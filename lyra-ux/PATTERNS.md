@@ -45,9 +45,17 @@ Fewer words first; then these pieces (`src/components/ScreenKit.tsx`), from an a
 - `HeadlineFigure`: label, big number, `sub` (what it means, 16px at 600 in ink-2, as `.hero .sub`), change, one muted line.
 - `PlainRow` (in a `ul`): name left, value or state right, at most one muted line. Movers, what changed.
   `valueNote` is a small quiet line under the value ("12:30am" over "Sydney"); `mark` is a small picture
-  before it (`Spark`, `CheckDots`). Both need a value.
+  before it (`Spark`, `CheckDots`). A note needs a value; a picture with none stands alone at the right, as
+  economy-chart-pack-v3.html draws a figure's line with the figure under its name.
   `tall` is the renders' plain row with no tile (.rows li): 52px with a 16px name, as /trading,
   /transparency and More about draw it. Without it, a row with no tile is the denser 44px row.
+  `external` is a row on another site: a new tab, with the arrow out where the chevron would be. An address that is not
+  a web address is never linked, so the row then has no arrow. `below` puts something under the row across its whole
+  width, as in `TickerRow`.
+- A list that is its own bar chart (27 Dec, explore-data-v3.html): `RowBar` (`ScreenKitPlan.tsx`) as `below` on every row,
+  `TickerRow` and `PlainRow` alike, so all its bars are one width. The longest bar is the largest figure in its own card.
+  Green is a rise, red a fall, `quiet` no change, and `own` a size with no side. The row says the figure and the card's
+  `sub` says what the bars show. A figure that was not read has no bar.
 - `TickerRow` (in a `ul`): any list of companies: logo, symbol, company name, one value or a score chip.
   `strongAt` and `watchAt` colour the chip on a list's own bands (Small caps: 72 and 58).
   A row that opens something (`href` or `onOpen`) and has neither ends in a 16px arrow in ink-3, drawn by
@@ -71,14 +79,21 @@ Fewer words first; then these pieces (`src/components/ScreenKit.tsx`), from an a
   plain tags, three at most, each a fact the caller holds with its number where there is one; a reason
   with no true fact is left out, never filled. Give a reason as `{ short, long }` and the chip shows the
   short words while a screen reader hears the long ones, which name the span and the number
-  (`watchReasons` in `src/lib/watch-reasons.ts` writes both). Blue stays for what can be tapped, so a reason is never
-  blue. Under a row use `TickerRow reasons`: the tags sit inside the row's own link or button, so the
+  (`watchReasons` in `src/lib/watch-reasons.ts` writes both). Blue stays for what can be tapped, so evidence is never
+  blue. One status may lead the reasons in its own colour (`kind: 'info'` for New, `'caution'` for Risk,
+  explore-findings-v3.html): it counts as one of the three, and the kit draws every later one grey. `pin`, on a reason
+  or a `Tag`, puts a chart's own mark before the words, so "Bought US$1.2M" in a row is tied to its ring in the picture
+  above the list (explore-flows-v3.html). Under a row use `TickerRow reasons`: the tags sit inside the row's own link or button, so the
   whole row is one tap. On a card use `ReasonTags`.
 - `IconTile`: an icon in a soft tile, coloured by group.
 - `AppHeader`: the Lyra mark, search ticker, profile. Nothing else; settings live in Account.
 - `HeadlineRow` (in a `ul`): a news headline, to two lines, source and age below. `value` is a figure
   before the arrow, with `valueNote` small under it. `under` adds a quiet
   action below the words, outside the row's link (feedback.html's "Remove from this list").
+  An item about a company (explore-briefing-v3.html) leads with its price: `valueNoteTone` makes the
+  note that day's move, green or red, and the row then has no arrow, as `TickerRow` has none.
+  `symbolHref` makes the logo a link of its own to the stock's page, 44px to tap, while the rest of the
+  row opens the item. `opensView` is for an `onOpen` that opens a view of its own, not a sheet.
   `GroupLabel`: a day or section name above a card.
 - `AskRow` (ask-next-steps-v3.html): the last row of a card, "Ask about this" with the question written
   out under it, the whole row one button. `onAsk` gets the question as shown and opens Ask with it
@@ -189,7 +204,9 @@ violet, Practice amber, Learn teal. A tile's colour is its group, never a status
   one is blue text, with no ring or fill. On a phone every page keeps the bar, inner pages too, with
   the tab it belongs to lit; Account lights none. It is hidden only during first setup and behind an
   open sheet. From 1024 wide the six move into the header.
-- Switch: blue when on, the border grey when off. Never green.
+- Switch: blue when on, the border grey when off. Never green. A darker grey (`quiet`) is on with nothing
+  sent just now, and the line under its name says why. A switch that saves at once and fails says so in a
+  red notice right under its card, and stays where it was.
 - Sheet: card corners, a grab handle on a phone, a dim backdrop, full-width buttons (`Action wide`).
 - Two or three choices are `Segmented`. The time a chart covers is `SpanSwitch`, over the chart.
   `Chips` are for filters and days.
@@ -302,7 +319,7 @@ violet, Practice amber, Learn teal. A tile's colour is its group, never a status
   Telegram messages' own, for the same things; a new subject takes its emoji from there first. Only a
   label carries one, hidden from screen readers. A short answer and a refusal carry none. It only
   arranges: apart from the label, no word or figure is added or changed.
-- `SwitchRow` is the renders' .srow: the name 16px medium, the muted line cut to one line. `icon`
+- `SwitchRow` is the renders' .srow: the name 16px semibold, the muted line wrapping where it must. `icon`
   puts a 36px tile first, as the alerts sheet's "Send to" rows; `action` puts a word ("Connect")
   where the switch goes.
 - `WhoCard` is the top card of the Account pages (account-hub.html): the reader's icon in a 56px
@@ -347,9 +364,15 @@ violet, Practice amber, Learn teal. A tile's colour is its group, never a status
   five or fewer, up to 20 columns without. `level` is a dashed limit across, and what is over it turns amber. `tip` is
   dark words on one column: an average along the foot is a column, never a line across. `ColumnKeys` under it says
   what each colour means. `label` carries the figures. A figure that is not known leaves its place empty.
+  For days beside their usual (holding-bad-press-v4-pictures.html, 27 Dec 2026): `soft` is the first blue at half
+  strength, for the ordinary days; `unread` on a day with no value is a grey band the plot's height, never a short bar; a
+  `level` with `inKey` has its name in `ColumnKeys` (tone `level`), where 30 columns leave no room for it on the chart.
+  `shade` in `ColumnKeys` is a soft square, for days shaded behind a line.
 - `SplitBar`: one 8px bar in named parts. A book by holding takes each holding's colour; health
   checks take `positive` for a pass and `off`, a hollow part, for one that did not pass. A part
-  that did not pass differs by shape, never by red (the founder, 24 Dec 2026).
+  that did not pass differs by shape, never by red (the founder, 24 Dec 2026). A list cut by a plain fact with no side
+  to it takes `ink` for the part it is about and `rest` for the others ("Ranked", "Not ranked"), and `ChartKeys` takes
+  the same two words as its slots (explore-emerging-winners-v3.html).
   `size` is for a card whose picture is the bar itself: `tall` is 32px high, `upright` is 72px wide with its first
   part at the top and fills its parent, so the screen gives it a height (portfolio-move-together-v3.html).
 - Home's pictures (home-v3.html), same file. `AgainstIndexChart`: your line in ink against the
@@ -380,9 +403,12 @@ violet, Practice amber, Learn teal. A tile's colour is its group, never a status
   Where a tile's figures come before its line, `reading` on a `HoldingTiles` tile keeps the line's room in grey.
   `ThemeMap`: one block a theme, its area by how many names Lyra scans in it, pale under 1% and
   solid from 1%. `tall` is 288px high, for blocks that open a page: at 120 the smallest cannot be
-  pressed on a 320 phone. A tall map of up to six themes keeps every block wide enough for its name and
+  pressed on a 320 phone. A tall map of up to twelve themes keeps every block wide enough for its name and
   high enough to press, and a bigger one always holds more: where the true sizes do not allow both, they
-  are brought closer together just far enough. Here green and red do mean a rise and a fall, and every piece prints the figure.
+  are brought closer together just far enough. From seven themes the blocks are in rows. A name of two words takes
+  two lines where its block is high enough, and a long word that is wider than its block breaks with a hyphen
+  ("Semicon-ductors"): add a new theme's long word to `LONG_WORD`. `href` opens a page;
+  `onPress` makes the block a button, for a map that chooses what the same page shows. Here green and red do mean a rise and a fall, and every piece prints the figure.
 - The parts of the chart sheet (kit-charts-lyra-draw-1-v3.html, the founder's yes, 25 Dec 2026). The seven charts
   on it are not kit pieces yet: each comes with the screen that uses it.
   `PixelChart` (`src/components/ScreenKitPixels.tsx`): the frame for a chart with words or dots among its marks. It
@@ -392,13 +418,24 @@ violet, Practice amber, Learn teal. A tile's colour is its group, never a status
   (`priceMarks`). Draw only the levels that are switched on. A level given a `name` ("+5%", "Added", 8 letters at
   most) has it in the margin at its line; without one, the rows under the chart name it. `alerts` shades the prices
   an alert covers, so the reader sees the line enter it: say "You hear when the line enters a shaded part" above the
-  chart. `buys` marks each purchase on the line with the kit's buy shape (practice-calculators-b-v3.html,
+  chart. `event` marks the one day a page is about, a dot on the first close on or after it with the true day beside it
+  (explore-findings-v3.html): leave it out for a day outside the span shown, and say the day in `label`. With a `kind` it is
+  that shape in place of the dot (explore-flows-v3.html rings the day an insider bought): leave that day out of `pins`.
+  `buys` marks each purchase on the line with the kit's buy shape (practice-calculators-b-v3.html,
   dollar-cost averaging): name the shape in a key under the chart. `LineChart` stays the small line with one level.
+  For one holding (portfolio-holding-v3.html, 27 Dec 2026) `PriceChart` also takes: `slot`, the colour that name has
+  elsewhere on the page, or `own` for ink where the line is one company's own and no other is drawn; `against`, the one
+  price it is measured from, dashed as a level is, with the space between washed green above and red below, never with
+  `alerts`; `pins`, a mark on a day, each kind named in the key under the chart. Say how many have no room, as a pin
+  too close to another is left out. `tall` is 112 or 176, and with none it is the 200px it was. The line is green or
+  red only when it has no `slot`.
   `CompareTable tight`: columns no wider than their figures, so four time spans show at once at 320.
   `CompareTable tinted`: a green or red cell with the figure in ink, for New or lasting. Only for a price that rose
   or fell, and every figure keeps its sign: the tint says which way, never how far, and never buy or sell.
   `TickerRow picked` and `PlainRow picked`: the row whose view is open, tinted blue to the card's edges. One a
   list, at every width: on a phone the sheet opens at half height with the list still in view.
+  `PlainRow secondStrong`: the second line in ink and semibold, for the one row whose second line is the reader's
+  only warning ("Stop US$140: not checked"). Never red, which is a fall.
   `PayoffChart` (`src/components/ScreenKitShaded.tsx`, kit-charts-payoff-and-band-lyra-draw-7-v3.html, 25 Dec 2026):
   what a trade makes or loses at each price a share could end on. Give it the line's corners; it works out the
   break-even itself. Use it when the result depends on where a price ends, never for a price over time.
@@ -415,26 +452,51 @@ violet, Practice amber, Learn teal. A tile's colour is its group, never a status
 - Portfolio's pictures (portfolio-v3.html), same file. Marks on your line: `AgainstIndexChart pins`,
   each on the day it happened, told apart by shape and never by colour (a triangle up for a buy,
   down for a sale, a dot for a dividend, a diamond for results day, a ring for insider buying);
-  `PinKeys` under the chart names the shapes it shows. With `onPin` a mark is a 44px button named
+  `PinKeys` under the chart names the shapes it shows, and with `words` counts them ("87 bought", "18 sold"), in the
+  order they are given. An insider's sale takes the sold triangle, never on a chart that also marks the reader's own
+  buys and sales. With `onPin` a mark is a 44px button named
   by its words and the open one shows them above it; the caller keeps which is open and thins marks
   that would sit closer than 44px. The open words are held to the room the plot has on that side,
   so a long line wraps inside the card at 320 wide. `withRoom` (`src/lib/line-marks.ts`) does the thinning, first in
   the list wins, and the card says how many have no mark. The Trade log marks its trades the same way
   (`trades/trade-lines.ts`). In its rows a line runs from the trade's day to the latest close, for a share bought and
   still in the log: a sold or undone trade has none, and no room is kept for one. `HoldingTiles`: a small chart a holding, two
-  across, its line in the colour that holding keeps everywhere (`Spark slot`), with its return,
+  across, its line in the colour that holding keeps everywhere (`Spark slot`; without one, green or red by its own direction), with its return,
   price and today's move; a symbol given twice gets two tiles. `SeriesTiles` (`ScreenKitSeriesTiles.tsx`)
   is the same tile for a thing with no logo, in two shapes. A price, as explore-commodities-v3.html draws
   gold and crude oil: the name with the change over the line beside it, the line, then the price with the
   newest move; the price lines share one scale, named once. A figure that is not a price, as
   explore-economy-v3.html draws the cash rate: the name, the `figure`, a grey line (`plain`, also on
-  `Spark`) on its own scale, then a few quiet words; one that was not read has no line and is not a link.
+  `Spark`) on its own scale, then a few quiet words; one that was not read has no line, and is a link only
+  where its page still has something to say. `note` takes a list where a tile has more than one thing to add
+  ("Year to Oct", then "Read 25 Dec"): each goes on a line of its own, none has a full stop, and what every
+  tile in the card would repeat is said once by a notice over them. `prefetch={false}` waits for the tap.
+  `reading` is for a figure still being asked for: grey shapes hold the figure's room and the line's, so the tile
+  keeps its height. Its name, its note and its link are there from the start, and the link must be the same element when
+  the figure arrives, so keep the list outside any Suspense and change only the figures.
   `picked` marks the tile whose chart shows beside the list, as a link or as a button: blue from 1280, and
   `aria-current` for a screen reader, so the page passes it only where the chart really is beside the list.
-  `onOpen` makes the tile a button that opens its chart in place. Build no second tile.
+  `onOpen` makes the tile a button that opens its chart in place. A theme, as explore-themes-v3.html draws one, is a
+  figure tile with an `icon`, a `figureTone` where the figure is itself a move, and a `noteSlot`: a dot before the
+  last words in a colour a `ChartKeys` over the tiles names. `reading` holds the room of a figure and a line that are
+  still being read. Build no second tile.
   `DatesLine`: dates along one line, a
   dot each in its holding's colour, months under it; it shows WHEN only, so `ChartKeys` under it
-  says which, what day and how much; two dates on one spot stack, the later one a dot up.
+  says which, what day and how much; two dates on one spot stack, the later one a dot up. A dot can be
+  `positive`, `negative` or `rest` instead, for what rose or fell since its date or has no price. With `none` the
+  empty line stays, where none is the answer. A row ties itself to its dot with `slot` on a reason or a `Tag`,
+  or with `slot` on `TickerRow` or `PlainRow`, which starts the second line with it ("Earnings · Adobe"). A reason or a
+  `Tag` takes an `icon` there instead, for a thing known by one elsewhere: a theme's, from `themes/theme-icons.ts`.
+  For days that stand for themselves (explore-briefing-v3.html, a week of editions) the slot is a `DayMark`: `now` blue,
+  `ink` dark, `off` hollow and never red, the same three in `ChartKeys`. `own` is full ink, for a date that
+  belongs to no holding. Two kinds of thing that are not holdings take `slot="own"`, a filled ink dot, and `slot="ring"`,
+  an ink ring, on the line and in its keys (the week on Messages: alerts and scheduled reads). A dot with `onOpen` is a button named by
+  its `openLabel`, 44px or halfway to the next one that opens, and the line is then a group, not a picture. Only for
+  days that each stand alone, never dates that pile up, and each day keeps a full-width row as well. A hollow dot says
+  nothing aloud, so `label` names those days. Leave the line out where a day may not have been read.
+  A date with a `pin` is
+  that shape in place of a dot, and `PinKeys` names it (explore-flows-v3.html, the days insiders bought and sold): one
+  mark a day, never a pile, with "One mark for each day" beside the count. A date has a `slot` or a `pin`, never both.
   `CheckDots`: a dot a check, filled for a pass and hollow for one that did not, never red, and
   nothing at all for a count that is not a number. The money map is `ThemeMap` with a
   block a holding and `weight` the money held. A mark can carry a `number` in place of a kind
@@ -483,7 +545,8 @@ violet, Practice amber, Learn teal. A tile's colour is its group, never a status
   the card. `MarkedChart` (`src/components/ScreenKitMarked.tsx`) draws a made-up shape with its parts named on it: at most
   three labels, one shaded part, no scale down the side. Words about a point take its real value, with `side` to go over
   or under it. Real figures need a scale, so they never use it. `RangeBar`
-  takes `positive` and `negative` fills, and `bare` when several bars share one key. An idea no chart can show is a
+  takes `positive` and `negative` fills, and `bare` when several bars share one key. Its `ink` fill is a plain reading
+  with no side to it, with the reading in words over its right end through `head` (explore-emerging-winners-v3.html). An idea no chart can show is a
   `sketch` in the lesson's entry, drawn by `LessonSketch`: lessons only. A short list under the reading is the entry's
   `rows`: one under another when each has a small picture (`art`), two across when it is words alone.
 - Check yourself answered with pictures (25 Dec, learn-lessons-new-instruments-b-v3.html): `LessonPictureAnswers`
@@ -551,10 +614,15 @@ violet, Practice amber, Learn teal. A tile's colour is its group, never a status
 - `ProgressTrack` (same file): how far along something is, blue on an 8px track with a 2px tick at each day that
   matters. It has no words, so print "Day 2 of 60" beside it, and one `TrackKey` ("Days 5, 20") under the last bar.
   `tone="accent"` in a Practice card. A score takes `ScoreMeter`.
+- `LevelGap` (same file, portfolio-holding-v3.html, 27 Dec 2026): how far a price is from the reader's own level, with
+  both prices under their own ends. Never green or red: above a level is not good and below it is not bad. The bar
+  says where the price stands, so the row over it does not say it again. A range has two ends, so it stays in words.
+- `useRowOpen()` (`src/components/ScreenKitOpen.tsx`): whether the row a piece sits in is open, true outside a row. A
+  chart under a row in a long list asks for its prices when its own row is opened, and keeps them when it is closed.
 - `ClockBar` (`src/components/ScreenKitDay.tsx`, account-schedule-v3.html): one day from midnight to midnight on an 8px
   track, the quiet hours in grey and a 2px ink mark at each time something is sent. `ClockHours` is the line of hours under
-  it and `QuietDot` starts the words that name the grey part. The bar is silent, so the page says the times. Account,
-  Message times and Notifications.
+  it and `QuietDot` starts the words that name the grey part. The bar is silent, so the page says the times. Account
+  and Message times.
 - `TapLine` (`src/components/TapLine.tsx`): the line between pages. 3px, `blue-info`, whole width along the top. It waits
   a tenth of a second, pulses twice as the grey outlines do, and is still under reduced motion. Never a bar that fills: a
   blue bar that fills is `ProgressTrack`, and nothing is measured here.
@@ -568,10 +636,24 @@ violet, Practice amber, Learn teal. A tile's colour is its group, never a status
   650 and a 14px line, a `tag` at the right ("On"; leave it out while muted), a row for each thing with its value as a
   word, and a quiet Manage at the foot. `note` is a `Notice` under the head for what went wrong lately. The screen's
   own controls go in as `children`, under the rows.
+- A settings list (account-notifications-b-v3.html): one line a setting, 52px, the name at the left at 16px semibold, a thin
+  line between rows, no tile, no pill and no button in a row. On or off is `SwitchRow`; anything else is `SettingRow`
+  (`src/components/notifications/SettingRow.tsx`), with what it is set to in quiet words and an arrow. A company's row has
+  its own logo (`ChannelLogo`), never an emoji. `SwitchRow quiet` is on with nothing sent just now, and its second line
+  says why; `SwitchRow needs` cannot be turned on here yet, says why, and stays in reach of the keyboard.
+- `MoveScale` (`src/components/ScreenKitMoves.tsx`, account-notifications-b-v3.html): the price moves that send an alert, on
+  one line from the price they start at. Hand it the signed list the alerts use: red dots for falls, green for rises,
+  each in its true place, and `start` names the tick in the middle. Only the two ends are named, so the row over it says
+  the sizes with `moveSizes`. Days in order take `DatesLine`.
 - The source link is blue, as drawn, and keeps its underline: the blue and the grey line around it
   are the same lightness, so colour alone would not mark it as a link (WCAG 1.4.1).
 - A class passed to `Action` that fights the kit's own (`px-3` against its `px-[16px]`) has no
   dependable winner in the stylesheet. Leave padding and size to the kit.
+- A name on the connections map (`findings/NameMap.tsx`) is a tag drawn in the map: the tag's round shape at 12px
+  semibold, in its kind's colour (`nodeTag` in `findings/graph.ts`): company blue, theme violet, bottleneck teal, and
+  plain with a ring for the rest. Amber stays a caution and green stays good, so no kind takes either. The chosen name has
+  a 2px blue ring, and a tag never lets a line show through. `KindDot` is the same colour as a dot, for the key under the
+  map and the start of a link's row. The tap area is the name's whole cell, 44px or more.
 - Not built yet: the bottom bar, option card, step progress and Lyra's answer bubble are drawn in
   the mockup `kit.html` and have no component.
 

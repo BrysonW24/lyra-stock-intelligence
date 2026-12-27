@@ -15,7 +15,8 @@ import { formatInZone } from '@/lib/market-story/zone';
 import { NO_CHANGE, NO_SCORE_YET } from '@/lib/score-words';
 import { panelClass } from '@/lib/ui';
 import { formatMove } from '@/lib/updates/flat-band';
-import { pulseLines, shortGroup } from '@/lib/updates/pulse';
+import { sourceCount } from '@/lib/market-story/source-count';
+import { pulseLines, barGroup } from '@/lib/updates/pulse';
 import { sideOf } from '@/lib/updates/your-names';
 
 /**
@@ -169,7 +170,7 @@ export function MovedCard({ facts, pictures, timeZone, now, empty, headingDay }:
       ) : null}
       {groups.length > 0 ? (
         <div className="pb-[4px]">
-          <MoveBars words label="Average move by group" rows={groups.map((group) => ({ name: shortGroup(group.name), value: group.mean, text: formatMove(group.mean) }))} />
+          <MoveBars words label="Average move by group" rows={groups.map((group) => ({ name: barGroup(group.name), value: group.mean, text: formatMove(group.mean) }))} />
         </div>
       ) : null}
       {yield10y ? (
@@ -200,17 +201,7 @@ export function FactsCard({ title, facts, timeZone, empty }: { title: string; fa
   );
 }
 
-/** Every source behind a fact, once each. */
-const sourceNames = (fact: Fact): string[] => [...new Set([fact.source, ...(fact.moreSources ?? [])].map((source) => source.name).filter(Boolean))];
-
-/**
- * How many sources a fact counts: the figure its own sentence prints, kept with it. A fact's links can be
- * more than that (each news item is a link of its own), so the dots are never counted from the links.
- */
-function sourceCount(fact: Fact): number {
-  const stored = fact.kind === 'world_event' ? fact.values.sourceCount : fact.values.count;
-  return typeof stored === 'number' && stored > 0 ? stored : sourceNames(fact).length;
-}
+export { sourceNames } from '@/lib/market-story/source-count';
 
 /**
  * Where sources agree: a filled dot a source before the fact, and each source as its own link under it.
@@ -262,7 +253,9 @@ export function YoursCard({ beat, pictures, timeZone, held, hasBook }: { beat: S
   const priced = rows.filter((row) => row.quote);
   const range = oneScale(priced.map((row) => row.line ?? undefined));
   const read = oldestRead(priced.map((row) => row.fact.observedAt), timeZone);
-  const source = [...new Set(priced.map((row) => row.fact.source.name)), read ? `read ${read}` : ''].filter(Boolean).join(' \u00b7 ');
+  // The price, the move and the line are Yahoo Finance's. The story's own source is the scan that scored the name.
+  const from = [...new Set(priced.map((row) => row.fact.source.name))];
+  const source = [from.some((name) => name.startsWith('Yahoo Finance')) ? '' : 'Prices: Yahoo Finance', ...from, read ? `read ${read}` : ''].filter(Boolean).join(' \u00b7 ');
   return (
     <ListCard title="Your names" foot={priced.length > 0 && source ? [source] : undefined}>
       {/* The small line is dropped under 360px wide (Spark), so the words that name its span go with it. */}

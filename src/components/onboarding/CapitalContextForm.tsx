@@ -268,7 +268,7 @@ export function CapitalContextForm(props: CapitalContextFormProps) {
                     <AnswerRow key={code} name={code} second={name} picked={currency === code} onClick={() => pick(code)} />)}
                 </ul>
               </Sheet>
-              <HeldAndCashCard sum={amountsWrong ? null : heldAndCash(book, currency, capital.cashAvailable)} currency={currency} cash={capital.cashAvailable ?? 0} />
+              <HeldAndCashCard sum={amountsWrong ? null : heldAndCash(book, currency, capital.cashAvailable)} currency={currency} cash={capital.cashAvailable ?? 0} prices={book?.prices} />
               {last ? null : button}
               {/* Drawn on the first screen alone. */}
               {limits && !sideBySide ? null : <SourceLine words={`Lyra never moves money · ${props.deviceOnly ? 'Saved on this device' : 'Saved to your account'}`} />}
@@ -282,7 +282,7 @@ export function CapitalContextForm(props: CapitalContextFormProps) {
                   <Chips label="Maximum position size" value={String(capital.maxPositionSizePct ?? '')}
                     options={[5, 10, 15, 20].map((pct) => ({ value: String(pct), label: `${pct}%` }))}
                     onChange={(pct) => handleChange('maxPositionSizePct', capital.maxPositionSizePct === Number(pct) ? undefined : Number(pct))} />
-                  <LargestAgainstLimit largest={book?.largest ?? null} limit={capital.maxPositionSizePct ?? undefined} />
+                  <LargestAgainstLimit largest={book?.largest ?? null} limit={capital.maxPositionSizePct ?? undefined} prices={book?.prices} />
                 </div>
               </SetupCard>
               <SetupCard title="What you want most" titleId={outcomeHeading}

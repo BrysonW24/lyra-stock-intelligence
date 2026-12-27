@@ -11,8 +11,11 @@ import { formatNumber } from './format';
 import { dayInWords } from './local-day';
 
 export type SignalHistory =
-  /** Past setups of the same status with a 20-day result, each stock once in a four-week stretch, and how many rose by more than the cost of trading. */
-  | { state: 'counted'; measured: number; rose: number; median: number; mean: number; newest: string | null }
+  /**
+   * Past setups of the same status with a 20-day result, each stock once in a four-week stretch, and how many rose by more than the cost of trading.
+   * `worst` is the lowest of those results, in percent. Left out where only a count was kept.
+   */
+  | { state: 'counted'; measured: number; rose: number; median: number; mean: number; newest: string | null; worst?: number }
   /** Read in full, and no setup has a 20-day result yet. */
   | { state: 'none' }
   /** The read failed or was cut short. Nothing is known, which is not the same as none. */

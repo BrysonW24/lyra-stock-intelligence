@@ -81,10 +81,10 @@ describe('picking a company', () => {
     expect(tries()).toEqual([]);
   });
 
-  it('shows nothing that does not work yet: no Sell, no Short and no stop', async () => {
+  it('shows nothing that does not work yet: no Short, and no stop on a buy', async () => {
     const none = () => {
       for (const name of [/sell/i, /short/i, /stop/i]) expect(button(name)).toBeNull();
-      expect(screen.queryByRole('radio', { name: /sell|short/i })).toBeNull();
+      expect(screen.queryByRole('radio', { name: /short/i })).toBeNull();
     };
     await pick({ body: OFFER });
     none();

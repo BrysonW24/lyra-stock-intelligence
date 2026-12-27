@@ -19,6 +19,7 @@ import { loadLocalHoldings } from '@/lib/local-portfolio';
 import { besideAName, moveSession, moveWithDay } from '@/lib/home-words';
 import { dayLabel, localDayIso, noYear, sessionDayWords, withWeekday } from '@/lib/local-day';
 import type { ClosesBySymbol } from '@/lib/portfolio-lines';
+import { scoreDayWords } from '@/lib/mark-price';
 import { listingOf, priceDaysWords, sharedCloseDay } from '@/lib/price-as-of';
 import { formatListingPrice, formatNumber, formatSignedNumber, formatSignedPercent } from '@/lib/format';
 import { holdingsKey } from '@/lib/request-holding-actions';
@@ -246,6 +247,8 @@ export function ComparisonLab({ data }: { data: DashboardData }) {
     return { text: besideAName(said.text), tone: said.known ? signedTone(change) : 'flat' };
   };
   const unscored = chosen.filter((s) => shownScore(s) === null).map((s) => s.symbol);
+  // A score counts to a close of its own, which can be the one before the price: it says which, or that it was not kept.
+  const scored = unscored.length < chosen.length ? scoreDayWords(chosen) ?? 'Scores: Lyra, not every close was recorded' : null;
 
   return (
     <div className="space-y-[12px]">
@@ -345,7 +348,7 @@ export function ComparisonLab({ data }: { data: DashboardData }) {
       <Action quiet={chosen.length > 0} wide onClick={usePortfolio}>
         Use my portfolio
       </Action>
-      {priced ? <SourceLine lines={[{ text: priced }, { text: 'Scores: the latest scan' }]} /> : <SourceLine source="Scores: the latest scan" />}
+      {priced ? <SourceLine lines={[{ text: priced }, ...(scored ? [{ text: scored }] : [])]} /> : <SourceLine source="Scores: the latest scan" />}
     </div>
   );
 }

@@ -1,16 +1,24 @@
 import { notFound } from 'next/navigation';
+import { ChevronRight } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
-import { Action, GroupLabel, Notice, SourceLine, Tag } from '@/components/ScreenKit';
+import { LogoTile } from '@/components/LogoTile';
+import { Action, ICON, ListCard, Notice, SourceLine } from '@/components/ScreenKit';
 import { PageHeader } from '@/components/ScreenKitForms';
+import { FiledPrice } from '@/components/filings/OpenedFiling';
+import { COUNTED_FROM } from '@/components/filings/filed-figure';
+import { filingTitle } from '@/components/filings/filings-words';
 import { getDashboardData } from '@/lib/data';
-import { FORM_WORDS } from '@/lib/sec/filings-live';
+import { companyLine, groupsBySymbol } from '@/lib/group-names';
+import { FORM_WORDS, keptFilingsOf } from '@/lib/sec/filings-live';
 import { SCANNED_NAMES } from '@/lib/sec/names';
-import { checkWords, isAccession, readFilingSummary, readMinutes } from '@/lib/sec/filing-summaries';
+import { accessionFromUrl, checkWords, isAccession, readFilingSummary, readMinutes } from '@/lib/sec/filing-summaries';
 
 export const metadata = { title: 'Filing summary' };
 export const revalidate = 3600;
 
 const day = new Intl.DateTimeFormat('en-AU', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+
+/** One filing with a stored summary, as explore-filings-v3.html's frame 1b draws it: what the price has done since, then what the filing says. */
 export default async function FilingSummaryPage({ params }: { params: Promise<{ accession: string }> }) {
   const { accession } = await params;
   if (!isAccession(accession)) notFound();
@@ -28,44 +36,37 @@ export default async function FilingSummaryPage({ params }: { params: Promise<{ 
     );
   }
 
+  // The summary keeps the form alone. The list Lyra has already read says what a current report covers ("Results").
+  const listed = await keptFilingsOf(summary.symbol).catch(() => null);
+  const covers = listed?.filings.find((filing) => accessionFromUrl(filing.url) === accession)?.covers ?? FORM_WORDS[summary.form] ?? summary.form;
   const name = SCANNED_NAMES.find(([symbol]) => symbol === summary.symbol)?.[1];
-  const title = FORM_WORDS[summary.form] ?? summary.form;
+  const about = companyLine(name, groupsBySymbol(data.tickers ?? [])[summary.symbol]);
   return (
     <AppShell data={data}>
-      <div className="mb-3"><PageHeader title={title} sub={name ? `${summary.symbol} · ${name}` : summary.symbol} backHref="/filings" /></div>
-      <article className="mx-auto max-w-3xl space-y-4 pb-28 xl:pb-6">
-        <div className="terminal-panel space-y-2 rounded-panel px-4 py-4">
-          <div className="flex flex-wrap items-center gap-2">
-            <Tag>AI summary</Tag>
-            <span className="text-xs text-ink-3">{readMinutes(summary)} min read</span>
-          </div>
-          <p className="text-sub text-ink-2">Filed {day.format(new Date(`${summary.filed}T12:00:00Z`))} · Form {summary.form}</p>
-        </div>
-
-        <section aria-label="What the filing says">
-          <div className="mb-2"><GroupLabel>What the filing says</GroupLabel></div>
-          <ul className="terminal-panel divide-y divide-line rounded-panel px-4">
-            {summary.lines.map((line) => (
-              <li key={line.quote}>
-                <details className="group">
-                  <summary className="flex min-h-11 cursor-pointer list-none items-start gap-2 py-3 text-body leading-snug text-ink [&::-webkit-details-marker]:hidden">
-                    {line.text}
-                  </summary>
-                  <blockquote className="mb-3 border-l-2 border-line-strong pl-3 text-sub text-ink-2">
-                    <span className="mb-1 block text-xs font-semibold text-ink-3">From the filing</span>
-                    {line.quote}
-                  </blockquote>
-                </details>
-              </li>
-            ))}
-          </ul>
-          <p className="mt-2 text-xs text-ink-3">Each line opens the passage it came from.</p>
-        </section>
-
+      <div className="mb-3">
+        <PageHeader title={filingTitle(summary.form, covers)} sub={[summary.symbol, about].filter(Boolean).join(' · ')} mark={<LogoTile symbol={summary.symbol} name={name} />} backHref="/filings" />
+      </div>
+      <article className="mx-auto max-w-3xl space-y-3 pb-28 xl:pb-6">
+        <FiledPrice symbol={summary.symbol} form={summary.form} filed={summary.filed} covers={covers} />
+        <ListCard title="What the filing says" sub={`AI summary · ${readMinutes(summary)} min read`} foot={['Each line opens the passage it came from.']}>
+          {summary.lines.map((line) => (
+            <li key={line.quote} className="border-b border-line last:border-b-0">
+              <details className="group/line">
+                <summary className="flex min-h-[52px] cursor-pointer list-none items-center gap-[12px] py-[12px] text-body font-semibold leading-snug text-ink [&::-webkit-details-marker]:hidden">
+                  <span className="min-w-0 flex-1 break-words">{line.text}</span>
+                  <ChevronRight aria-hidden size={ICON.small} strokeWidth={ICON.stroke} className="shrink-0 text-ink-3 transition-transform group-open/line:rotate-90" />
+                </summary>
+                <blockquote className="mb-3 border-l-2 border-line-strong pl-3 text-sub text-ink-2">
+                  <span className="mb-1 block text-xs font-semibold text-ink-3">From the filing</span>
+                  {line.quote}
+                </blockquote>
+              </details>
+            </li>
+          ))}
+        </ListCard>
         <Action wide external href={summary.edgarUrl}>Open on SEC EDGAR</Action>
-
-        <p className="text-xs leading-relaxed text-ink-3">{checkWords(summary).map((words) => <span key={words} className="block">{words}</span>)}</p>
-        <SourceLine source={`Filing: SEC EDGAR, read ${day.format(new Date(summary.readAt))} · summary written ${day.format(new Date(summary.writtenAt))}`} />
+        <p className="text-xs leading-relaxed text-ink-3">{[...checkWords(summary), `${COUNTED_FROM}.`].map((words) => <span key={words} className="block">{words}</span>)}</p>
+        <SourceLine source={`Filing: SEC EDGAR, read ${day.format(new Date(summary.readAt))} · summary written ${day.format(new Date(summary.writtenAt))} · Prices: Yahoo Finance`} />
       </article>
     </AppShell>
   );

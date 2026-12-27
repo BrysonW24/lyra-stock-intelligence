@@ -319,7 +319,7 @@ export function buildSoloDeviceGrounding(context: SoloDeviceContext, data: Dashb
         ? `monthly contribution ${money(context.capital.monthlyContribution)}`
         : null,
       typeof context.capital.maxPositionSizePct === 'number'
-        ? `max position ${context.capital.maxPositionSizePct}%`
+        ? `max position ${context.capital.maxPositionSizePct}% of the value of all holdings (not of cash)`
         : null,
       context.capital.primaryOutcome ? `outcome ${context.capital.primaryOutcome}` : null,
     ].filter(Boolean);

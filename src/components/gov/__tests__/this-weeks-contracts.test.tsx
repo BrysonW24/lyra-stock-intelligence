@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
 /** The contracts Home counted this week, shown and marked on the page its tile opens (marks-from-home-v3.html, frames 1 to 5). */
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GovAwardsView } from '@/components/gov/GovAwardsView';
 import type { GovAward } from '@/lib/gov-awards';
 import type { WeekContract, WeekContracts } from '@/lib/new-this-week';
+
+vi.mock('@/lib/request-holding-closes', () => ({ requestHoldingCloses: () => Promise.resolve(null) }));
 
 afterEach(() => {
   cleanup();
@@ -61,12 +63,12 @@ describe("this week's contracts", () => {
   it('marks the same contract in the older list, by its record and never by the front page', () => {
     const front = 'https://www.usaspending.gov/';
     render(<GovAwardsView awards={[award('A', record('A')), award('2', front)]} readStatus="complete" week={week([contract('A', 'AAA', '2026-12-22'), contract('F', 'BBB', '2026-12-21', { sourceUrl: front })])} />);
-    const list = within(screen.getByRole('region', { name: 'US government awards' })).getAllByRole('button');
+    const list = within(screen.getByRole('region', { name: 'Every contract' })).getAllByRole('button');
     const marked = list.filter((row) => row.querySelector('[data-day-mark]'));
     expect(marked.map((row) => row.dataset.award)).toEqual(['usa-A']);
     expect(marked[0]!.textContent).toContain('New · 22 Dec');
     // It is still one of the older list's count.
-    expect(screen.getByText('On record, small companies').parentElement!.textContent).toContain('2');
+    expect(screen.getByText('2 contracts · 1 company')).toBeTruthy();
   });
 
   it('says none only when it looked, and marks nothing', () => {

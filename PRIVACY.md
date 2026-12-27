@@ -23,9 +23,11 @@ page at `/privacy`.
   with your account and in your data export; without an account, only in your browser.
 - **Data you enter:** your portfolio holdings and watchlist items, including the date you set a price level on one,
   and, if you write them, your plan
-  for a holding (reason, price level, review date) and your reason for a trade. Those notes are kept
+  for a holding (reason, price level, review date), your reason for a trade, and your check-ins on a holding
+  (how confident you said you were from 1 to 5, the day, and why). Those notes are kept
   in your account where that is switched on, and otherwise only on your device. Other users cannot read them.
-  The people who run Lyra can read the ones kept in your account, to run the service.
+  The people who run Lyra can read the ones kept in your account, to run the service. Your reason in a check-in
+  is matched to company facts in your browser, and is not sent to an AI model.
 - **Pretend trades, if you make one:** the share, how many, the price, the fee, the time, your stop
   and target, your reason if you type one, which screen you came from, what Lyra's reading of the
   share was, and how it did in the weeks after. They are kept in your account until you delete it,
