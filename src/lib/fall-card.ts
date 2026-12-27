@@ -136,6 +136,8 @@ export interface FallCard {
   spoken: string[];
 }
 
+/** Lyra reads five years of closes at most. A month short still counts, as the first day can be a holiday or a week's end. */
+const isFiveYears = (from: string, to: string) => Date.parse(to) - Date.parse(from) >= (5 * 365 - 31) * 86_400_000;
 const DEEPEST_IN: Record<FallSpan, string> = {
   '6M': 'Deepest fall in six months',
   '1Y': 'Deepest fall in a year',
@@ -209,7 +211,9 @@ export function fallCard(held: HoldingsFall, span: FallSpan, limit: LimitRead, c
   const deepest = deepestSince(fall, start);
   // A book bought four months ago has no year to look back on, and one older than the prices read has no "since you bought".
   const whole = start === fall.days[0];
-  const label = DEEPEST_IN[whole ? (held.cutShort ? '5Y' : 'Held') : span];
+  // Prices that start after the first purchase can be five years of them, or far less: then the day they start is said.
+  const from = fall.days[0]!;
+  const label = whole && held.cutShort && !isFiveYears(from, last) ? `Deepest fall since ${dayOf(from, last)}` : DEEPEST_IN[whole ? (held.cutShort ? '5Y' : 'Held') : span];
   const value = fallPct(deepest?.pct ?? 0);
   const now = fall.now === 0 ? 'Now at its peak' : `Now ${downWords(fall.now)} below its peak of ${dayOf(fall.peakDay, last)}`;
   return {

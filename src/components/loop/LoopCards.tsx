@@ -156,7 +156,7 @@ export function LoopIdeaCard({ read, trying, action }: { read: TodaysIdea; tryin
           value={idea.price ? moneyNamed(idea.price.value, idea.price.currency) : undefined}
           // The move is the last session's, which on a Monday in Sydney is Friday's: it is said with its day, never as today.
           sub={idea.price?.change != null && idea.priced ? `${signedPct(idea.price.change)} on ${shortDay(idea.priced.on)}` : undefined}
-          tone={idea.price?.change == null || idea.price.change === 0 ? 'flat' : idea.price.change > 0 ? 'up' : 'down'}
+          subTone={idea.price?.change == null || idea.price.change === 0 ? 'flat' : idea.price.change > 0 ? 'up' : 'down'}
         />
       </ul>
       {trying ? (

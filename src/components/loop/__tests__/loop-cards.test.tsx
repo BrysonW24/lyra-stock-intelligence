@@ -75,6 +75,9 @@ describe("today's idea", () => {
     // The move is the last session's, so it carries that session's day and never the word today.
     expect(words(idea)).toContain('+1.8% on 22 Dec');
     expect(words(idea)).not.toContain('today');
+    // The move is coloured, and the price is not.
+    expect(within(idea).getByText('+1.8% on 22 Dec').className).toContain('text-positive');
+    expect(within(idea).getByText('US$118.40').className).not.toContain('text-positive');
     expect(words(idea)).toContain('6 of 9 rose');
     expect(words(idea)).toContain('In 20 trading days');
     expect(within(idea).getByRole('img', { name: /The 9 past setups, worst to best: -18\.0%, .*\+20\.0%$/ })).toBeTruthy();
