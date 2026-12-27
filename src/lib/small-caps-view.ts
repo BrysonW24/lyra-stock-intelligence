@@ -96,18 +96,22 @@ export function marketMomentum(signals: MomentumRow[]): Record<string, number> {
 }
 
 /**
- * The scan behind the price part of some research scores: "the Thu 24 Dec scan", or "the latest scan" when the rows
- * carry no shared day. Undefined when none of them has a price part, so the scores are the written research alone.
+ * The scan behind the price part of some research scores: "the Thu 24 Dec scan", or "scans to Thu 24 Dec" when the rows
+ * are from different days. A day that was not recorded is said. Undefined when none of them has a price part, so the
+ * scores are the written research alone.
  */
 export function scanBehind(companies: ScoredCompany[], signals: MomentumRow[]): string | undefined {
   const measured = new Set(companies.filter((company) => company.score.momentumMeasured).map((company) => company.symbol));
   if (!measured.size) return undefined;
   const behind = signals.filter((signal) => !signal.sample && measured.has(signal.symbol));
-  const days = new Set(behind.map((signal) => signal.scoredDay ?? null));
-  const [day] = days;
-  if (behind.length > 0 && behind.every((signal) => signal.onceADay)) return days.size === 1 && day ? `the once-a-day read of hourly prices, ${dayLabel(day)}` : 'the latest once-a-day read of hourly prices';
-  if (behind.some((signal) => signal.onceADay)) return 'the latest scan and once-a-day read';
-  return days.size === 1 && day ? `the ${dayLabel(day)} scan` : 'the latest scan';
+  const days = behind.map((signal) => signal.scoredDay ?? '').sort();
+  const [oldest, newest] = [days[0], days[days.length - 1]];
+  const once = behind.filter((signal) => signal.onceADay).length;
+  const mixed = once > 0 && once < behind.length;
+  if (newest && oldest === newest && !mixed) return once ? `the once-a-day read of hourly prices, ${dayLabel(newest)}` : `the ${dayLabel(newest)} scan`;
+  const reads = mixed ? 'scans and once-a-day reads' : once ? 'once-a-day reads of hourly prices' : 'scans';
+  if (!newest) return `${reads} with no day recorded`;
+  return `${reads} to ${dayLabel(newest)}${oldest ? '' : ', some with no day recorded'}`;
 }
 
 function smallCompanies(momentum: Record<string, number>): ScoredCompany[] {
