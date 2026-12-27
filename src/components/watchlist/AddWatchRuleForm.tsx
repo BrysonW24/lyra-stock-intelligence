@@ -2,7 +2,7 @@
 
 import { WATCH_SCORE } from '@/lib/score-bands';
 import { currencyLabel } from '@/lib/money-named';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { accountSave } from '@/lib/account-save';
 import { takeHandOver } from '@/lib/hand-over';
@@ -12,7 +12,7 @@ import { TextField } from '@/components/ScreenKitForms';
 import { outsideScan as outsideList, SOLO_NOT_SCORED_SHORT } from '@/lib/solo-not-scored';
 import { SuggestionNote } from '@/components/SuggestionNote';
 import { useUniverseSearch } from '@/lib/use-universe-search';
-import { addLocalWatchItem, loadLocalWatchlist, WATCHLIST_EDIT_EVENT, type LocalWatchItem } from '@/lib/local-watchlist';
+import { addLocalWatchItem, editLocalWatchItem, loadLocalWatchlist, WATCHLIST_EDIT_EVENT, type LocalWatchItem } from '@/lib/local-watchlist';
 import { TickerLogo } from '@/components/TickerLogo';
 import { checkListing } from '@/lib/listing-check';
 import { watchNumber, watchPrice } from '@/lib/watchlist-rule';
@@ -59,8 +59,10 @@ export function AddWatchRuleForm({ scored, watched, onTour = false }: { scored?:
   const [status, setStatus] = useState<{ type: 'idle' | 'loading' | 'success' | 'error'; message?: string }>({
     type: 'idle',
   });
-  // Edit level on an account row saves to that row; typing another ticker makes it an add again.
-  const [editing, setEditing] = useState<{ id: string; symbol: string } | null>(null);
+  // Edit level saves to the row it was asked for, on an account by its id; typing another ticker makes it an add again.
+  const [editing, setEditing] = useState<{ id: string | null; symbol: string } | null>(null);
+  // The score box opens on 60. Only a score the reader typed is saved over one a watched name already has.
+  const scoreTyped = useRef(false);
   const [focused, setFocused] = useState(false);
   const [more, setMore] = useState(false);
   // How many edits were asked for: each one brings the form into view, the same name twice included.
@@ -77,7 +79,8 @@ export function AddWatchRuleForm({ scored, watched, onTour = false }: { scored?:
   const [errors, setErrors] = useState<{ symbol?: string; targetPrice?: string; targetSignalScore?: string }>({});
 
   const openOn = useCallback((item: LocalWatchItem & { id?: string }) => {
-    setEditing(item.id ? { id: item.id, symbol: item.symbol } : null);
+    setEditing({ id: item.id ?? null, symbol: item.symbol });
+    scoreTyped.current = false;
     setFormData((current) => ({ ...current, symbol: item.symbol, targetPrice: item.targetBuyPrice?.toString() ?? '', targetSignalScore: item.targetSignalScore?.toString() ?? '60', notes: item.notes ?? '' }));
     // A saved score or note is behind "More": open it so an edit shows everything that is saved.
     if (item.notes || (item.targetSignalScore != null && item.targetSignalScore !== WATCH_SCORE)) setMore(true);
@@ -114,7 +117,8 @@ export function AddWatchRuleForm({ scored, watched, onTour = false }: { scored?:
   }, [edits]);
 
   const query = formData.symbol.trim().toUpperCase();
-  const editingId = editing && editing.symbol === query ? editing.id : null;
+  const isEdit = editing !== null && editing.symbol === query;
+  const editingId = isEdit ? editing.id : null;
   const suggestions = useUniverseSearch(query).slice(0, 5);
   // The price the app already reads for this name, shown beside the level field (V4-108).
   const [quote, setQuote] = useState<{ symbol: string; price: number | null; currency: string | null; asOf?: string | null; sessionDate?: string; source?: string } | null>(null);
@@ -188,7 +192,9 @@ export function AddWatchRuleForm({ scored, watched, onTour = false }: { scored?:
     setErrors(next);
     if (next.targetSignalScore) setMore(true);
     if (Object.keys(next).length > 0) return;
-    const replaced = (onTour || !isSupabaseConfigured()) && loadLocalWatchlist().some((w) => w.symbol === formData.symbol.trim().toUpperCase());
+    const replaced = (onTour || !isSupabaseConfigured()) && loadLocalWatchlist().some((w) => w.symbol === query);
+    // A watched name typed again with nothing beside it: its rule is kept, and the message says so.
+    const unchanged = replaced && !isEdit && price === '' && formData.notes === '' && !(scoreTyped.current && score !== '');
     setStatus({ type: 'loading' });
 
     try {
@@ -223,12 +229,12 @@ export function AddWatchRuleForm({ scored, watched, onTour = false }: { scored?:
           setStatus({ type: 'error', message: 'This ticker was not saved.' });
           return;
         }
-        const saved = addLocalWatchItem({
+        const saved = (isEdit ? editLocalWatchItem : addLocalWatchItem)({
           symbol: formData.symbol,
           targetBuyPrice: Number(formData.targetPrice) || undefined,
           // Persist the user's threshold - dropping it made the trigger board narrate a
           // "your 70 target" the user never set (2026-08-11 audit finding).
-          targetSignalScore: Number(formData.targetSignalScore) || undefined,
+          targetSignalScore: replaced && !isEdit && !scoreTyped.current ? undefined : Number(formData.targetSignalScore) || undefined,
           notes: formData.notes || undefined,
         });
         if (!saved) {
@@ -240,7 +246,9 @@ export function AddWatchRuleForm({ scored, watched, onTour = false }: { scored?:
         }
         setStatus({
           type: 'success',
-          message: `${replaced ? `Replaced your earlier rule for ${formData.symbol.trim().toUpperCase()} - saved on this device` : `Watching ${formData.symbol} - saved on this device`}${outsideScan(formData.symbol) ? `. ${SOLO_NOT_SCORED_SHORT}` : ''}`,
+          message: unchanged
+            ? `${query} is already on your watchlist, so nothing was changed.`
+            : `${replaced ? `Replaced your earlier rule for ${query} - saved on this device` : `Watching ${formData.symbol} - saved on this device`}${outsideScan(formData.symbol) ? `. ${SOLO_NOT_SCORED_SHORT}` : ''}`,
         });
       } else if (!result.ok) {
         setStatus({
@@ -256,6 +264,7 @@ export function AddWatchRuleForm({ scored, watched, onTour = false }: { scored?:
       }
 
       setEditing(null);
+      scoreTyped.current = false;
       // Reset form (back to the same stated default the form opens with)
       setFormData({
         symbol: '',
@@ -366,7 +375,10 @@ export function AddWatchRuleForm({ scored, watched, onTour = false }: { scored?:
           hint={WATCHLIST_ALERTS_SENT ? undefined : 'No alert is sent for this yet.'}
           error={errors.targetSignalScore}
           value={formData.targetSignalScore}
-          onChange={(targetSignalScore) => setFormData((prev) => ({ ...prev, targetSignalScore }))}
+          onChange={(targetSignalScore) => {
+            scoreTyped.current = true;
+            setFormData((prev) => ({ ...prev, targetSignalScore }));
+          }}
         />
         <TextField
           label="Note"

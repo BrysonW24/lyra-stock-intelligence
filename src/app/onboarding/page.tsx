@@ -1039,17 +1039,22 @@ export default function OnboardingPage() {
       // this, /api/watchlist answered {demo:true} and DROPPED every item while the banner
       // showed "Watchlist done". Live mode ignores it: the DB rows above are the truth.
       // Added to the saved list in the same way, for the same reason.
-      // Setup never asks for a score trigger, so one already set on this device for the same name is kept:
-      // the row written here replaces the device's row.
-      const scoreOnDevice = new Map(loadLocalWatchlist().map((item) => [item.symbol.toUpperCase().trim(), item.targetSignalScore]));
+      // The row written here replaces the device's row, so what setup did not show is kept: always the score,
+      // and on Solo the level and note too. Look around opens on the saved list, so an emptied box there clears one.
+      const onDevice = new Map(loadLocalWatchlist().map((item) => [item.symbol, item]));
+      const listShown = isSupabaseConfigured();
       const typedWatchlist = [
-        ...state.watchlist.map((item) => ({
-          symbol: item.symbol,
-          targetBuyPrice: item.targetBuyPrice,
-          targetSignalScore: item.targetSignalScore ?? scoreOnDevice.get(item.symbol.toUpperCase().trim()),
-          notes: item.notes,
-        })),
-        ...dedupedCustomTickers.map((symbol) => ({ symbol, targetSignalScore: scoreOnDevice.get(symbol.toUpperCase().trim()) })),
+        ...state.watchlist.map((item) => {
+          const saved = onDevice.get(item.symbol.toUpperCase().trim());
+          return {
+            symbol: item.symbol,
+            targetBuyPrice: item.targetBuyPrice ?? (listShown ? undefined : saved?.targetBuyPrice),
+            targetSignalScore: item.targetSignalScore ?? saved?.targetSignalScore,
+            notes: item.notes ?? (listShown ? undefined : saved?.notes),
+          };
+        }),
+        // A bare ticker typed in the markets step adds a name and changes no saved one.
+        ...dedupedCustomTickers.map((symbol) => onDevice.get(symbol) ?? { symbol }),
       ];
       if (localMode && typedWatchlist.length > 0 && !saveLocalWatchlist(merged(loadLocalWatchlist(), typedWatchlist))) {
         realFailures.push('your watchlist on this device');
