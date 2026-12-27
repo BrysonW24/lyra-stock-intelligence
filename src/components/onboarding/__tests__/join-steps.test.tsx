@@ -3,6 +3,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { HoldingSplit } from '@/lib/holding-splits';
 import type { LocalHolding } from '@/lib/local-portfolio';
 import { createInitialOnboardingState, type OnboardingState } from '@/lib/onboarding';
 import { GOAL_AT, LAST_AT, OWN_AT } from '@/lib/onboarding-beat';
@@ -10,7 +11,7 @@ import { NO_SHARE_COUNT } from '@/lib/onboarding-save';
 import type { PortfolioHolding } from '@/types/scanner';
 import { installMemoryStorage } from '../../../../tests/setup/memory-storage';
 
-const prices = vi.hoisted(() => ({ of: {} as Record<string, number>, from: {} as Record<string, { source: string; sessionDate: string }> }));
+const prices = vi.hoisted(() => ({ of: {} as Record<string, number>, from: {} as Record<string, { source: string; sessionDate: string; split?: HoldingSplit }> }));
 vi.mock('next/link', () => ({
   default: ({ href, children, prefetch: _prefetch, ...rest }: { href: string; children: ReactNode; prefetch?: boolean }) => <a href={href} {...rest}>{children}</a>,
 }));
@@ -330,6 +331,22 @@ describe('the last screen', () => {
     const card = await screen.findByRole('region', { name: 'You so far' });
     expect(card.textContent?.replace(/\u00a0/g, ' ')).toMatch(/Prices: EODHD · ASX, .*4 Mar.* close\.$/);
     expect(card.textContent).not.toContain('Yahoo');
+  });
+
+  it('credits a price whose shares cannot be counted after a split, alone and beside another', async () => {
+    const said = async () => (await screen.findByRole('region', { name: 'You so far' })).textContent?.replace(/\u00a0/g, ' ');
+    prices.of = { NVDA: 182.4, 'CBA.AX': 150 };
+    prices.from = {
+      NVDA: { source: 'Yahoo Finance', sessionDate: '2026-03-03', split: { state: 'unknown', factor: 10, splits: [{ date: '2024-06-10', factor: 10, label: '10-for-1' }] } },
+      'CBA.AX': { source: 'EODHD · ASX', sessionDate: '2026-03-04' },
+    };
+    last([{ symbol: 'NVDA', quantity: 10, averageBuyPrice: 120 }]);
+    expect(await said()).toContain('Price now');
+    expect(await said()).toMatch(/Prices: Yahoo Finance, .*3 Mar.* close\.$/);
+    cleanup();
+    last([{ symbol: 'NVDA', quantity: 10, averageBuyPrice: 120 }, { symbol: 'CBA.AX', quantity: 10, averageBuyPrice: 120 }]);
+    expect(await said()).toMatch(/Prices: Yahoo Finance and EODHD · ASX, /);
+    for (const day of [/US .*3 Mar/, /ASX .*4 Mar/]) expect(await said()).toMatch(day);
   });
 
   it('with a price missing draws no line and no total, and names the holding', async () => {
