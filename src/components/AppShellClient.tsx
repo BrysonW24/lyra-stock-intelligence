@@ -27,6 +27,7 @@ import { ScanAgeStrip } from '@/components/ScanAgeStrip';
 import { ScanWords } from '@/components/ScanWords';
 import { APP_VERSION } from '@/lib/version';
 import { BrandLogo } from '@/components/BrandLogo';
+import { BAR_ROW } from '@/components/bar-row';
 import { DataUnavailable, needsLiveData } from '@/components/DataUnavailable';
 import { AlertsBell } from '@/components/AlertsBell';
 import { OfflineBanner } from '@/components/OfflineBanner';
@@ -49,7 +50,8 @@ import { dataSourceWords } from '@/lib/data-source-words';
 
 // The daily destinations on the phone bar and the standard Simple desktop header.
 function desktopTab(current: boolean) {
-  return `inline-flex min-h-11 min-w-11 items-center justify-center rounded-control px-[12px] text-sub ${current ? 'font-semibold text-blue-info' : 'text-ink-2 hover:bg-well hover:text-ink'}`;
+  // Closer together under 1180px, so the search keeps room to type in beside them.
+  return `inline-flex min-h-11 min-w-11 items-center justify-center rounded-control px-[12px] text-sub max-[1179px]:px-[8px] ${current ? 'font-semibold text-blue-info' : 'text-ink-2 hover:bg-well hover:text-ink'}`;
 }
 
 const PHONE_NAV_HREFS = ['/', '/watchlist', '/portfolio', '/updates'];
@@ -106,7 +108,7 @@ export interface AppShellProps {
   viewMode?: ViewMode;
   /** The reader's "Short navigation" setting. Off unless they turned it on; Simple view only. */
   shortNav?: boolean;
-  /** A visitor with no account on a public page (/updates, /whats-new): no Live chip, alert badge, bell or avatar - a Sign in link instead. */
+  /** A visitor with no account on a public page (/updates, /whats-new): no scan line, bell or account picture - a Sign in link instead. */
   signedOut?: boolean;
   /** This page's own figures are among what Ask answers from (the economy pages), so Ask's source line names them. */
   pageFigures?: boolean;
@@ -237,8 +239,8 @@ export function AppShellClient({ data, children, viewMode = DEFAULT_VIEW_MODE, s
     captureInteraction({ eventType: 'session_open' });
   }, []);
 
-  // What's New dot: only when THIS version has not been seen. A hardcoded always-on badge
-  // trains users to ignore it - the whole point of the megaphone. Visiting /whats-new
+  // What's New dot: only when THIS version has not been seen. A dot that is always on
+  // teaches people to ignore it. Visiting /whats-new
   // stamps the version; state starts false so SSR and first client paint agree.
   const [hasUnseenRelease, setHasUnseenRelease] = useState(false);
   useEffect(() => {
@@ -378,14 +380,14 @@ export function AppShellClient({ data, children, viewMode = DEFAULT_VIEW_MODE, s
         >
           {/* Four things and one line of text (mockups/top-bar-v3.html): logo, search, how fresh the data is, the bell and
               the account's picture. What is set once, or read once, is behind the picture. */}
-          <div className="flex h-[64px] items-center gap-[12px] px-[16px] sm:h-[60px] sm:px-[20px]">
+          <div className={BAR_ROW}>
             {/* From 1280 Full view and the short menu have the logo at the top of the side rail, so the bar does not repeat it. */}
             <Link href="/" aria-label="Lyra home" className={`-mx-[6px] flex min-h-11 min-w-11 shrink-0 items-center justify-center ${daily ? '' : 'xl:hidden'}`}>
               <BrandLogo size={32} />
             </Link>
             <TickerQuickSearch daily={daily} />
             {daily && (
-              <nav aria-label="Sections" className="mx-[4px] hidden flex-1 items-center lg:flex">
+              <nav aria-label="Sections" className="hidden flex-1 items-center lg:flex min-[1180px]:mx-[4px]">
                 {phoneItems.map((item) => (
                   <Link key={item.href} href={item.href} aria-current={isActive(item.href) ? 'page' : undefined} className={desktopTab(isActive(item.href))}>
                     {item.short}
@@ -398,14 +400,17 @@ export function AppShellClient({ data, children, viewMode = DEFAULT_VIEW_MODE, s
               </nav>
             )}
 
-            {/* On demo data Solo says nothing here: the strip under the bar does. */}
-            {soloMode && data.generatedFrom === 'demo' ? null : (
-              <ScanWords run={data.latestRun} start={scanAgeAtStart} demo={data.generatedFrom === 'demo'} unavailable={Boolean(data.unavailable)} />
-            )}
-            <div className="ml-auto flex shrink-0 items-center gap-[4px]">
-              {/* A phone's bar is logo, search and account: there the menu carries Alerts and Latest news. */}
-              <span className="hidden sm:contents"><AlertsBell /></span>
-              <AccountMenu unseenRelease={hasUnseenRelease} viewMode={viewMode} />
+            {/* One group at the right edge: how fresh the data is, then the two buttons. */}
+            <div data-bar-end className="ml-auto flex shrink-0 items-center gap-[12px]">
+              {/* On demo data Solo says nothing here: the strip under the bar does. */}
+              {soloMode && data.generatedFrom === 'demo' ? null : (
+                <ScanWords run={data.latestRun} start={scanAgeAtStart} demo={data.generatedFrom === 'demo'} unavailable={Boolean(data.unavailable)} />
+              )}
+              <div className="flex items-center gap-[4px]">
+                {/* A phone's bar is logo, search and account: there the menu carries Alerts and Latest news. */}
+                <span className="hidden sm:contents"><AlertsBell /></span>
+                <AccountMenu unseenRelease={hasUnseenRelease} viewMode={viewMode} />
+              </div>
             </div>
           </div>
         </header>

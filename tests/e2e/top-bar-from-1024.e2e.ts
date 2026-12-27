@@ -22,11 +22,12 @@ for (const width of [1024, 1180, 1279]) {
         const row = root.querySelector('input')!.closest('.relative.flex')!.parentElement!;
         root.querySelector('[data-test-mark]')?.remove();
         // Solo on demo data says nothing here, so the line goes in with ScanWords' own classes, in its heavier weight.
+        // It goes where the shell puts it: first in the group at the right edge.
         const line = document.createElement('span');
         line.dataset.testMark = '';
         line.className = 'hidden shrink-0 items-center gap-[6px] whitespace-nowrap text-sub sm:inline-flex font-semibold text-accent';
         line.innerHTML = `<span class="h-[7px] w-[7px] shrink-0 rounded-full bg-accent"></span>${mark}`;
-        root.querySelector('nav')!.after(line);
+        root.querySelector('[data-bar-end]')!.prepend(line);
         const pressed = [...root.querySelectorAll<HTMLElement>('a[href], button')].map((el) => el.getBoundingClientRect()).filter((box) => box.width > 0);
         return {
           row: row.scrollWidth - row.clientWidth,

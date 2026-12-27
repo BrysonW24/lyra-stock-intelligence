@@ -50,7 +50,9 @@ export function alertsHead({ solo, read, prefs, now }: { solo: boolean; read: Al
   });
   if (word === 'Briefs only') return { word, lines: ['Your scheduled briefs arrive.', 'No alerts about a single stock.'] };
   if (word === 'Alerts off') return { word, lines: ['Alerts about a single stock are switched off for your account.'], does: 'settings', crossed: true };
-  if (word === 'Not set') return { word, lines: ['Alerts about a single stock are off.', 'Levels you set yourself still arrive.'], does: 'turn-on' };
+  if (word === 'Not set') {
+    return { word, lines: ['Alerts about a single stock are off.', ...(prefs.levelAlertsOff ? [] : ['Levels you set yourself still arrive.'])], does: 'turn-on' };
+  }
   return {
     word,
     lines: [

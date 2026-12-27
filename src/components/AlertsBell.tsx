@@ -20,18 +20,23 @@ export function AlertsBell() {
   const around = useRef<HTMLDivElement>(null);
   const close = useCallback(() => setOpen(false), []);
   useClosesOutside(open, around, close);
-  // A phone does not show the bell: there the account menu reads the account, and only when it is opened.
-  const { read, retry } = useAccountAlerts(useOnPhone() === false);
+  // A phone does not show the bell: there the account menu reads the account.
+  const { read, retry, refresh } = useAccountAlerts(useOnPhone() === false);
   const { prefs, now } = useAlertPrefs();
   const solo = !isSupabaseConfigured();
   const { word, crossed } = alertsHead({ solo, read, prefs, now });
   const name = solo || read !== 'ok' ? 'Alerts' : word.startsWith('Alerts') ? word : `Alerts: ${word}`;
   const Icon = crossed ? BellOff : Bell;
+  const press = () => {
+    // Another device may have changed the alerts since the page opened, and the panel says what they are.
+    if (!open) refresh();
+    setOpen(!open);
+  };
   return (
     <div className="relative" ref={around}>
       <button
-        type="button" aria-label={name} title={name} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen((was) => !was)}
-        className="grid h-11 w-11 place-items-center rounded-control text-ink-2 transition hover:bg-well hover:text-ink"
+        type="button" aria-label={name} title={name} aria-haspopup="dialog" aria-expanded={open} onClick={press}
+        className="grid h-11 w-11 place-items-center rounded-control text-ink-2 transition hover:bg-well hover:text-ink aria-expanded:bg-blue-tint"
       >
         <Icon aria-hidden size={ICON.body} strokeWidth={ICON.stroke} />
       </button>

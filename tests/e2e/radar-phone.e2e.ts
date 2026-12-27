@@ -153,7 +153,8 @@ test("/radar with a name open, the menu's Today's scan leads back to the list", 
   // The opened name is in the address, so a link to this page is a move and not a tap that does nothing.
   await expect.poll(() => new URL(page.url()).searchParams.get('name')).toBe(symbol);
 
-  await page.locator('button[aria-haspopup="dialog"][aria-expanded]:visible').first().click();
+  // By its own name: the account picture in the top bar opens a dialog as well, and comes first.
+  await page.locator('[data-count="explore-open"]:visible').first().click();
   const menu = page.getByRole('dialog', { name: /Explore|Research/ });
   await menu.getByPlaceholder('Search pages').fill("Today's scan");
   await menu.getByRole('link', { name: /Today's scan/ }).first().click();

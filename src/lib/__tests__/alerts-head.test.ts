@@ -16,6 +16,7 @@ describe('what the top of the bell says', () => {
     ['briefs only', { briefsOnly: true }, { word: 'Briefs only', lines: ['Your scheduled briefs arrive.', 'No alerts about a single stock.'] }],
     ['muted', { mode: 'muted' }, { word: 'Muted', lines: ['Your alerts and briefs are stopped.'], does: 'turn-back-on', crossed: true }],
     ['never chosen', { modeChosen: false }, { word: 'Not set', lines: ['Alerts about a single stock are off.', 'Levels you set yourself still arrive.'], does: 'turn-on' }],
+    ['never chosen, with their own levels off', { modeChosen: false, levelAlertsOff: true }, { word: 'Not set', lines: ['Alerts about a single stock are off.'], does: 'turn-on' }],
     ['switched off', { stockAlertsOff: true }, { word: 'Alerts off', lines: ['Alerts about a single stock are switched off for your account.'], does: 'settings', crossed: true }],
   ])('%s', (_name, patch, words) => expect(head(patch)).toEqual(words));
 

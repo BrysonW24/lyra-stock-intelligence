@@ -27,7 +27,7 @@ const bellNow = (name: string) => screen.queryByRole('button', { name });
 const says = () => screen.getByRole('status').textContent;
 
 const calls: { url: string; method?: string; body?: string }[] = [];
-let account: { perStockPings: boolean; alertMode: string; timezone: string; quietHoursEnabled?: boolean } = { perStockPings: false, alertMode: 'live', timezone: 'Australia/Sydney' };
+let account: { perStockPings: boolean; alertMode: string; timezone: string; quietHoursEnabled?: boolean; levelAlerts?: boolean } = { perStockPings: false, alertMode: 'live', timezone: 'Australia/Sydney' };
 
 beforeEach(() => {
   calls.length = 0;
@@ -96,6 +96,45 @@ describe('alert badge on a fresh load', () => {
     fireEvent.click(bell(label));
     expect(says()).toBe(words);
     expect(bellNow('Alerts: Not set')).toBeNull();
+  });
+
+  it('reads again as it opens, so a change made on another device shows at once', async () => {
+    account = { perStockPings: true, alertMode: 'live', timezone: 'America/New_York', quietHoursEnabled: false };
+    render(<AlertsBell />);
+    await waitFor(() => expect(bell('Alerts on')).toBeTruthy());
+    account = { ...account, alertMode: 'muted' };
+    fireEvent.click(bell('Alerts on'));
+    // What it said stays until the account answers: no "Checking" in between.
+    expect(says()).toBe('Alerts on');
+    await waitFor(() => expect(says()).toBe('MutedYour alerts and briefs are stopped.'));
+  });
+
+  it('keeps Turn on when it is pressed while the account is still being read', async () => {
+    render(<AlertsBell />);
+    await waitFor(() => expect(bell('Alerts: Not set')).toBeTruthy());
+    let answer = () => {};
+    vi.stubGlobal('fetch', vi.fn((_url: string, init?: RequestInit) =>
+      init?.method === 'PATCH'
+        ? Promise.resolve({ ok: true, json: async () => ({ ok: true }) })
+        : new Promise((resolve) => { answer = () => resolve({ json: async () => ({ snoozedUntil: null, preferences: account }) }); })));
+    fireEvent.click(bell('Alerts: Not set'));
+    await waitFor(() => expect(fetch).toHaveBeenCalled());
+    fireEvent.click(screen.getByRole('button', { name: 'Turn on' }));
+    // The answer was on its way before the press, so it still says the account never chose.
+    await act(async () => {
+      answer();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(loadAlertPrefs().modeChosen).toBe(true);
+    expect(bellNow('Alerts: Not set')).toBeNull();
+  });
+
+  it('does not promise the levels a reader set once they have switched those off', async () => {
+    account = { perStockPings: false, alertMode: 'live', timezone: 'America/New_York', levelAlerts: false };
+    render(<AlertsBell />);
+    await waitFor(() => expect(bell('Alerts: Not set')).toBeTruthy());
+    fireEvent.click(bell('Alerts: Not set'));
+    expect(says()).toBe('Not setAlerts about a single stock are off.');
   });
 
   it('asks the server nothing for a signed-out visitor', async () => {
@@ -195,9 +234,11 @@ describe('a neutral badge recovers and explains itself', () => {
     failing();
     render(<AlertsBell />);
     await new Promise((r) => setTimeout(r, 20));
-    const before = (fetch as unknown as { mock: { calls: unknown[] } }).mock.calls.length;
     fireEvent.click(bell('Alerts'));
+    // Opening reads once more by itself, so the count starts after that.
+    await new Promise((r) => setTimeout(r, 20));
     expect(says()).toBe('AlertsCould not read your alert settings.');
+    const before = (fetch as unknown as { mock: { calls: unknown[] } }).mock.calls.length;
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     await waitFor(() => expect((fetch as unknown as { mock: { calls: unknown[] } }).mock.calls.length).toBeGreaterThan(before));
   });

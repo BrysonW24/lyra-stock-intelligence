@@ -58,6 +58,8 @@ export interface AlertPrefs {
   briefsOnly?: boolean;
   /** The account's alerts switch is off. From the account read. */
   stockAlertsOff?: boolean;
+  /** The reader switched off the price levels they set. From the account read. */
+  levelAlertsOff?: boolean;
 }
 
 export const ALERT_DEFAULTS: AlertPrefs = {
@@ -193,6 +195,7 @@ const sameQuietHours = (a: QuietHours, b: QuietHours) =>
 export async function readAccountSnooze(): Promise<boolean> {
   const before = loadAlertPrefs().mutedUntil;
   const modeBefore = loadAlertPrefs().mode;
+  const chosenBefore = loadAlertPrefs().modeChosen;
   const quietBefore = quietHoursOf(loadAlertPrefs());
   try {
     const state = (await (await fetch('/api/notifications', { cache: 'no-store' })).json()) as {
@@ -200,6 +203,7 @@ export async function readAccountSnooze(): Promise<boolean> {
       briefingsOnly?: boolean;
       preferences?: {
         instantAlerts?: boolean;
+        levelAlerts?: boolean;
         perStockPings?: boolean;
         alertMode?: string;
         muteAll?: boolean;
@@ -215,7 +219,8 @@ export async function readAccountSnooze(): Promise<boolean> {
     if (account) {
       // The account's own test: a mode counts once chosen, and Muted is a choice.
       const chosen = account.perStockPings === true || account.alertMode === 'muted';
-      if (loadAlertPrefs().modeChosen !== chosen) saveAlertPrefsOnDevice({ modeChosen: chosen });
+      // Left alone if the reader pressed Turn on while the account was being read.
+      if (loadAlertPrefs().modeChosen === chosenBefore && chosenBefore !== chosen) saveAlertPrefsOnDevice({ modeChosen: chosen });
       // A chosen mode is the account's: this device shows it, so the bell never says Alerts on for an
       // account that is muted. A mute with no end time is Muted whatever mode it sits over, as the
       // dispatcher reads it (muteAll also counts a running snooze, which is not Muted).
@@ -238,9 +243,13 @@ export async function readAccountSnooze(): Promise<boolean> {
       }
       // Briefings only and the alerts switch decide the bell's word (src/lib/alert-status.ts), so it
       // says what Home and Notifications say. Only the account sets them; this device never does.
-      const delivery = { briefsOnly: state.briefingsOnly === true, stockAlertsOff: account.instantAlerts === false };
+      const delivery = {
+        briefsOnly: state.briefingsOnly === true,
+        stockAlertsOff: account.instantAlerts === false,
+        levelAlertsOff: account.levelAlerts === false,
+      };
       const held = loadAlertPrefs();
-      if (Boolean(held.briefsOnly) !== delivery.briefsOnly || Boolean(held.stockAlertsOff) !== delivery.stockAlertsOff) saveAlertPrefsOnDevice(delivery);
+      if ((Object.keys(delivery) as (keyof typeof delivery)[]).some((name) => Boolean(held[name]) !== delivery[name])) saveAlertPrefsOnDevice(delivery);
       // Quiet hours run on the stored zone, which only a save used to write.
       const zone = deviceTimezone();
       if (zone && account.timezone !== zone) await syncTimezone(zone);

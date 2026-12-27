@@ -24,7 +24,7 @@ for (const width of [640, 767, 768, 1023, 1024]) {
           const line = document.createElement('span');
           line.className = 'hidden shrink-0 items-center gap-[6px] whitespace-nowrap text-sub sm:inline-flex font-semibold text-accent';
           line.innerHTML = '<span class="h-[7px] w-[7px] shrink-0 rounded-full bg-accent"></span>Data is 23 hours old';
-          search.after(line);
+          root.querySelector('[data-bar-end]')!.prepend(line);
         }
         return {
           rowWidth: row.clientWidth,

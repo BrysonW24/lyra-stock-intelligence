@@ -1,7 +1,7 @@
 'use client';
 
 import { BellOff, Moon, Rss, Settings } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { MenuLine, MenuRow } from '@/components/BarMenu';
 import { Action } from '@/components/ScreenKit';
 import { Chips, SwitchRow } from '@/components/ScreenKitForms';
@@ -32,7 +32,8 @@ const DOES: Record<AlertsDoes, string> = {
  * (mockups/top-bar-v3.html). It says the state first. Quiet hours is a switch and the mutes fold into one row.
  *
  * Every press saves the setting its old button did. The switch saves quiet hours alone, so it never starts alerts
- * about a stock, and a timed mute keeps running.
+ * about a stock, and a timed mute keeps running. While alerts are muted with no end, Mute is not a row: the button at
+ * the top is the one way out of it.
  */
 export function AlertsPanel({ read, onRetry, onLeave, news = false }: {
   read: AlertsRead;
@@ -44,7 +45,9 @@ export function AlertsPanel({ read, onRetry, onLeave, news = false }: {
 }) {
   const { prefs, update, muteFor, now, tempMuted } = useAlertPrefs();
   const [choosing, setChoosing] = useState(false);
+  const top = useRef<HTMLDivElement>(null);
   const mutes = useRef<HTMLDivElement>(null);
+  const justMuted = useRef(false);
   const solo = !isSupabaseConfigured();
   const head = alertsHead({ solo, read, prefs, now });
   // Quiet hours and mutes are the account's, so they wait for its answer. Solo sends nothing to hold back.
@@ -65,10 +68,20 @@ export function AlertsPanel({ read, onRetry, onLeave, news = false }: {
   };
   const next = head.does ? does[head.does] : null;
 
+  // Muted with no end takes the Mute row away with it, so the focus goes to the button that undoes it.
+  useEffect(() => {
+    if (muted && justMuted.current) top.current?.querySelector('button')?.focus();
+    justMuted.current = false;
+  }, [muted]);
+
   const mute = (choice: (typeof MUTES)[number]['value']) => {
-    if (choice === 'on') update(alertsChoicePatch('muted', prefs));
-    else muteFor(Number(choice) * MINUTE);
     setChoosing(false);
+    if (choice === 'on') {
+      justMuted.current = true;
+      update(alertsChoicePatch('muted', prefs));
+      return;
+    }
+    muteFor(Number(choice) * MINUTE);
     // The choices are gone, so the focus goes back to the row they came from.
     mutes.current?.querySelector('button')?.focus();
   };
@@ -76,7 +89,7 @@ export function AlertsPanel({ read, onRetry, onLeave, news = false }: {
   return (
     <div data-alerts-panel>
       {/* Two lines of room, so a state with one line does not move the rows under it. */}
-      <div className="min-h-[72px] px-[12px] pb-[12px] pt-[8px]">
+      <div ref={top} className="min-h-[72px] px-[12px] pb-[12px] pt-[8px]">
         <p role="status" className="text-sub text-ink-2">
           <b className="block text-title font-bold tracking-[-0.01em] text-ink">{head.word}</b>
           {head.lines.map((line) => <span key={line} className="block">{line}</span>)}
@@ -97,17 +110,19 @@ export function AlertsPanel({ read, onRetry, onLeave, news = false }: {
               checked={prefs.quietHoursEnabled} onChange={(on) => update({ quietHoursEnabled: on })}
             />
           </ul>
-          <div ref={mutes}>
-            <MenuRow
-              icon={BellOff} name={choosing ? 'Mute for' : 'Mute'} open={choosing} onClick={() => setChoosing((was) => !was)}
-              value={choosing ? undefined : muted ? 'On' : tempMuted ? `Until ${mutedUntilWords(prefs.mutedUntil!, now)}` : 'Off'}
-            />
-          </div>
-          {choosing ? (
-            <div className="px-[12px] pb-[12px] pt-[4px]">
-              <Chips label="Mute for" value={muted ? 'on' : null} onChange={mute} options={[...MUTES]} />
+          {muted ? null : (
+            <div ref={mutes}>
+              <MenuRow
+                icon={BellOff} name={choosing ? 'Mute for' : 'Mute'} open={choosing} onClick={() => setChoosing((was) => !was)}
+                value={choosing ? undefined : tempMuted ? `Until ${mutedUntilWords(prefs.mutedUntil!, now)}` : 'Off'}
+              />
+              {choosing ? (
+                <div className="px-[12px] pb-[12px] pt-[4px]">
+                  <Chips label="Mute for" value={null} onChange={mute} options={[...MUTES]} />
+                </div>
+              ) : null}
             </div>
-          ) : null}
+          )}
         </>
       ) : null}
       {news || toSettings ? <MenuLine /> : null}

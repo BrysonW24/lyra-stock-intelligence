@@ -183,27 +183,34 @@ describe('the bell, and Alerts on a phone', () => {
     expect(bell.outerHTML).not.toMatch(/positive|#43d18b/);
   });
 
-  it('on a phone the account is read when the menu opens, and its Alerts row says the state', async () => {
+  it('on a phone the account is read once as the page opens and again with the menu, and its Alerts row says the state', async () => {
     viewport(375);
     client = browser({ user: { id: 'u1' } });
     accountAnswers('live', true);
     render(<><AlertsBell /><AccountMenu /></>);
     await settle();
-    expect(reads).not.toHaveBeenCalled();
-
-    fireEvent.click(byLabel('Account menu'));
-    const row = await screen.findByRole('button', { name: /^Alerts ?On$/ });
+    // Once, from the menu alone: the bell is not on a phone.
     expect(reads).toHaveBeenCalledTimes(1);
+
+    // Another device mutes the account. The menu says so when it opens, with no wait for the 30 seconds between reads.
+    accountAnswers('muted', false);
+    fireEvent.click(byLabel('Account menu'));
+    const row = await screen.findByRole('button', { name: /^Alerts ?Muted$/ });
+    expect(reads).toHaveBeenCalledTimes(2);
     expect(screen.getByRole('link', { name: 'Latest news' }).getAttribute('href')).toBe('/wire');
 
-    // One step in: the bell's own panel, with the way back first. Latest news is one step back.
+    // One step in: the bell's own panel, with the way back in the sheet's head. Latest news is one step back.
     fireEvent.click(row);
-    expect(screen.getByRole('status').textContent).toBe('Alerts on');
+    expect(screen.getByRole('dialog', { name: 'Alerts' })).toBeTruthy();
+    expect(screen.getByRole('status').textContent).toBe('MutedYour alerts and briefs are stopped.');
     expect(screen.getByRole('switch', { name: 'Quiet hours' })).toBeTruthy();
     expect(screen.queryByRole('link', { name: 'Latest news' })).toBeNull();
-    const back = screen.getByRole('button', { name: 'Back to Menu' });
+    const back = screen.getByRole('button', { name: 'Back' });
+    expect(back.className.split(' ')).toEqual(expect.arrayContaining(['h-11', 'w-11']));
     expect(document.activeElement).toBe(back);
     fireEvent.click(back);
+    expect(screen.getByRole('dialog', { name: 'Menu' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Back' })).toBeNull();
     expect(document.activeElement).toBe(screen.getByTestId('menu-alerts'));
   });
 });

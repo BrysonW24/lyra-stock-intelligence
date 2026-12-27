@@ -38,6 +38,8 @@ test('Full desktop has the full search hint, room to type, and 44px controls wit
       { name: 'lyra_view', value: 'full', domain: 'localhost', path: '/' },
     ]);
     const page = await context.newPage();
+    // Seen before, as in the Simple test below: on a first visit the Quick tour lies over the page and takes the press.
+    await page.addInitScript(() => localStorage.setItem('lyra.tourSeen', 'true'));
     await page.goto('/');
     await expect(page.getByRole('textbox', { name: 'Search a ticker' })).toHaveAttribute('placeholder', 'Search a ticker - e.g. NVDA');
     expect(await page.evaluate(() => matchMedia('(pointer: fine)').matches)).toBe(true);

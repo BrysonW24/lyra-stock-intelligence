@@ -7,7 +7,7 @@ import { createPortal } from 'react-dom';
 import { AlertsPanel } from '@/components/AlertsPanel';
 import { BarPanel, MenuLine, MenuRow, useClosesOutside, useOnPhone } from '@/components/BarMenu';
 import { Action, IconTile } from '@/components/ScreenKit';
-import { BackRow, Sheet } from '@/components/ScreenKitForms';
+import { Sheet } from '@/components/ScreenKitForms';
 import { usePathname, useRouter } from 'next/navigation';
 import { Activity, Bell, BrainCircuit, ChevronRight, Compass, LogOut, Play, Rss, Sparkles, Target, User, Wand2 } from 'lucide-react';
 import { loadProfile } from '@/lib/account';
@@ -48,8 +48,8 @@ export function AccountMenu({ unseenRelease = false, viewMode = DEFAULT_VIEW_MOD
 
   const soloMode = !isSupabaseConfigured();
   const demoTour = !soloMode && session === 'out';
-  // The bell reads the account from 640px, so this reads it only for a phone, and only once its menu is opened.
-  const { read, retry } = useAccountAlerts(open && phone === true && !demoTour);
+  // The bell reads the account from 640px. A phone has no bell, so there this does: as the page opens, and as the menu does.
+  const { read, retry, refresh } = useAccountAlerts(phone === true && !demoTour);
   const { prefs, now } = useAlertPrefs();
   const close = useCallback(() => {
     setOpen(false);
@@ -57,9 +57,9 @@ export function AccountMenu({ unseenRelease = false, viewMode = DEFAULT_VIEW_MOD
   }, []);
   useClosesOutside(open && !demoTour && !phone, ref, close);
 
-  // The row that was pressed goes as the sheet changes, so the focus moves with it: to the way back, or to Alerts again.
+  // One step in, the sheet puts the focus on its way back. Coming out of it, the focus goes to the row that led there.
   useEffect(() => {
-    sheet.current?.querySelector<HTMLElement>(inAlerts ? 'button' : '[data-testid="menu-alerts"]')?.focus();
+    if (!inAlerts) sheet.current?.querySelector<HTMLElement>('[data-testid="menu-alerts"]')?.focus();
   }, [inAlerts]);
 
   useEffect(() => {
@@ -86,6 +86,12 @@ export function AccountMenu({ unseenRelease = false, viewMode = DEFAULT_VIEW_MOD
     window.addEventListener('storage', readProfile);
     return () => window.removeEventListener('storage', readProfile);
   }, []);
+
+  function openMenu() {
+    setOpen(true);
+    // Another device may have changed the alerts since the page opened, and the menu says what they are.
+    if (phone && !demoTour) refresh();
+  }
 
   function signOut() {
     const supabase = createSupabaseBrowserClient();
@@ -153,12 +159,12 @@ export function AccountMenu({ unseenRelease = false, viewMode = DEFAULT_VIEW_MOD
     <div className="relative" ref={ref}>
       <button
         type="button"
-        onClick={() => (open ? close() : setOpen(true))}
+        onClick={() => (open ? close() : openMenu())}
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-label="Account menu"
         aria-describedby={unseenRelease ? releaseDescription : undefined}
-        className="relative grid h-11 w-11 place-items-center rounded-full border border-line-strong bg-panel text-title leading-none transition hover:border-ink-3"
+        className="relative grid h-11 w-11 place-items-center rounded-full border border-line-strong bg-panel text-title leading-none transition hover:border-ink-3 aria-expanded:ring-2 aria-expanded:ring-blue"
       >
         <User aria-hidden size={20} strokeWidth={1.75} className="text-ink-2 sm:hidden" />
         <span aria-hidden className="hidden sm:inline">{avatar}</span>
@@ -172,15 +178,10 @@ export function AccountMenu({ unseenRelease = false, viewMode = DEFAULT_VIEW_MOD
       {/* On the page itself, not in the bar: the bar's glass would hold a fixed sheet inside it. */}
       {open && demoTour && createPortal(<GuestMenu viewMode={viewMode} onClose={close} onTour={takeTour} unseenRelease={unseenRelease} />, document.body)}
       {open && !demoTour && phone && createPortal(
-        <Sheet open title={inAlerts ? 'Alerts' : 'Menu'} onClose={close}>
+        <Sheet open title={inAlerts ? 'Alerts' : 'Menu'} onClose={close} onBack={inAlerts ? () => setInAlerts(false) : undefined}>
           {/* The rows have 12px at each side of their own, so they line up with the sheet's title. */}
           <div ref={sheet} className="-mx-[12px]">
-            {inAlerts ? (
-              <>
-                <div className="px-[12px]"><BackRow label="Menu" onBack={() => setInAlerts(false)} /></div>
-                <AlertsPanel read={read} onRetry={retry} onLeave={close} />
-              </>
-            ) : menu}
+            {inAlerts ? <AlertsPanel read={read} onRetry={retry} onLeave={close} /> : menu}
           </div>
         </Sheet>,
         document.body,

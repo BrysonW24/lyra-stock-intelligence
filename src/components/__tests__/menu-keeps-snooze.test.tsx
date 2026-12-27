@@ -65,7 +65,11 @@ describe('choosing under the bell during a timed mute', () => {
     fireEvent.click(screen.getByText('Mute'));
     press('Until I turn it back on');
     expect(says()).toBe('MutedYour alerts and briefs are stopped.');
+    // One way out of it, and the focus is on it: a timed mute means nothing while everything is muted.
+    expect(screen.queryByText('Mute')).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Turn back on' }));
     press('Turn back on');
+    expect(screen.getByText('Mute')).toBeTruthy();
     expect(says()).toMatch(/^Muted until/);
     press('Unmute');
     expect(says()).toMatch(/^Alerts on/);

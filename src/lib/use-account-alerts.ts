@@ -9,14 +9,15 @@ import { createSupabaseBrowserClient, isSupabaseConfigured } from '@/lib/supabas
 const READ_EVERY_MS = 30_000;
 
 /**
- * Reads the account's alert settings onto this device and says how far that got. The bell reads them as the page
- * opens; a phone, which has no bell, reads them when its menu opens (`active`).
+ * Reads the account's alert settings onto this device and says how far that got: as the page opens, and again with
+ * `refresh` as the bell or a phone's menu opens, since another device may have changed them. `active` is for the one of
+ * the two this width shows.
  *
  * Until the account answers, the device's own copy is a guess and may be another account's, so nothing is said from
  * it. 'signed-out' and 'failed' can both change without a reload: signing in, coming back to the tab, or the network
  * returning.
  */
-export function useAccountAlerts(active = true): { read: AlertsRead; retry: () => void } {
+export function useAccountAlerts(active = true): { read: AlertsRead; retry: () => void; refresh: () => void } {
   const solo = !isSupabaseConfigured();
   const [read, setRead] = useState<AlertsRead>(solo ? 'ok' : 'checking');
   const lastRead = useRef(0);
@@ -26,7 +27,7 @@ export function useAccountAlerts(active = true): { read: AlertsRead; retry: () =
   readRef.current = read;
 
   const check = useCallback(async (force = false) => {
-    // Every focus and auth event lands here: at most one read every 30 seconds (a press of Try again is forced).
+    // Every focus and auth event lands here: at most one read every 30 seconds (Try again, and opening the bell, are forced).
     const now = Date.now();
     if (!force && now - lastRead.current < READ_EVERY_MS) return;
     lastRead.current = now;
@@ -90,5 +91,7 @@ export function useAccountAlerts(active = true): { read: AlertsRead; retry: () =
     setRead('checking');
     void check(true);
   }, [check]);
-  return { read, retry };
+  // Quietly: what is on screen stays until the account answers, and stays if it does not.
+  const refresh = useCallback(() => void check(true), [check]);
+  return { read, retry, refresh };
 }
