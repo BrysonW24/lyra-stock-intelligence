@@ -1,0 +1,8 @@
+{
+  "title": "Charts say whose closes they draw and which day",
+  "highlights": [
+    "Your book on Charts now names each exchange's close when your prices are from different days, and the close its scores count to.",
+    "The market and commodity charts say their closes are Yahoo Finance's, recorded by Lyra."
+  ],
+  "bump": "patch"
+}
