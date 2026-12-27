@@ -64,6 +64,12 @@ describe('the first tap', () => {
     expect(buyButton(sheet)?.textContent).toBe('Buy 7 with pretend money');
   });
 
+  it('says the practice cash there is before the trade, which after the first one is not what it opened with', async () => {
+    expect((await open()).getByText('From A$10,000, after the price and its costs')).toBeTruthy();
+    cleanup();
+    expect((await open({ ...OFFER, account: 'USD', rate: null, cash: 4055.2 })).getByText('From US$4,055, after the price and its costs')).toBeTruthy();
+  });
+
   it('gives the cost of changing money its own line, and none when no money is changed', async () => {
     const sheet = await open({ ...OFFER, sizes: [size(1000, 7, 911.19, { currencyCost: 1.82 })] });
     expect(sheet.getByText('Currency cost').closest('li, div')!.parentElement!.textContent).toContain('A$1.82');
