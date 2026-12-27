@@ -357,18 +357,25 @@ export function RadarList({
   const besideNow = useRef(beside);
   besideNow.current = beside;
   const closes = useScanLines(lines);
+  // The name last open and the names on screen: the cursor goes back to that name's row, wherever a new sort put it.
+  const lastOpened = useRef<string | null>(null);
+  const shownNames = useRef<string[]>([]);
   useEffect(() => {
     if (opened) {
       // Beside the list the name stays in view as the page scrolls, so the list keeps its place.
       if (!besideNow.current) scrollPage(0);
+      // A second name starts at its top, not where the last one was scrolled to.
+      if (view.current) view.current.scrollTop = 0;
+      lastOpened.current = opened;
       view.current?.focus({ preventScroll: true });
       return;
     }
     if (!from.current) return;
     scrollPage(from.current.top);
-    list.current?.querySelectorAll<HTMLButtonElement>('li > button')[from.current.row]?.focus({ preventScroll: true });
+    const at = shownNames.current.indexOf(lastOpened.current ?? '');
+    list.current?.querySelectorAll<HTMLButtonElement>('li > button')[at === -1 ? from.current.row : at]?.focus({ preventScroll: true });
     from.current = null;
-  }, [opened]);
+  }, [opened, beside]);
   // Back from the ticker page draws this list afresh. The entry it lands on still carries the choices the reader
   // had made and the row they opened, so the next Back returns to the list as they left it. This runs after the
   // effect above, which would otherwise spend the place before the name is drawn.
@@ -396,10 +403,11 @@ export function RadarList({
   }, [bandEdges]);
   // The list's own entry carries the choices too, so leaving for another page and pressing Back returns to the
   // list as it was, not only after a name was opened. It waits for the restore above, so a return is never
-  // overwritten by the choices the list starts with, and it leaves a name's entry as it was opened. It looks
+  // overwritten by the choices the list starts with. A name's entry keeps the choices it was opened with, but beside
+  // the list on a laptop the choices can still change, so there it is kept up to date as well. It looks
   // after every draw and writes only on a difference, because a refresh of the page drops what an entry carried.
   useEffect(() => {
-    if (!canKeep || opened || nameInAddress()) return;
+    if (!canKeep || (!beside && (opened || nameInAddress()))) return;
     const radarList: Choices = { show, only, prime, setupsFromHome, sort, band, all, view: scanView, dot };
     const kept = choicesIn(window.history.state);
     if (kept && CHOICES.every((choice) => kept[choice] === radarList[choice])) return;
@@ -551,6 +559,7 @@ export function RadarList({
   const forming = real.filter((signal) => signal.status === 'watchlist_setup').length;
   const neither = real.length - strong - forming;
   const visible = all ? rows : rows.slice(0, TOP);
+  shownNames.current = visible.map((signal) => signal.symbol);
   // Percent changes on one scale for the rows on screen, so a name that went twice as far is drawn twice as tall.
   const drawn = new Map(visible.filter((signal) => !signal.sample && closes[signal.symbol]).map(({ symbol }) => [symbol, percentFromStart(closes[symbol]!.closes)] as const));
   const range = oneScale([...drawn.values()]);
