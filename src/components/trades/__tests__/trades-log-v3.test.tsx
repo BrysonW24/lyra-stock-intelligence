@@ -84,6 +84,7 @@ describe('the first card', () => {
     expect(card().textContent).toContain('1 logged');
     expect(row(1).querySelector('[data-since]')).toBeNull();
     expect(document.body.textContent).not.toContain('Lines run from the trade');
+    expect(document.querySelector('summary')!.textContent).not.toContain('Yahoo Finance');
   });
 
   it('keeps to its figure where the page itself could not be read', () => {
@@ -102,6 +103,19 @@ describe('each trade', () => {
     // Only the bought share's closes are asked for, for as long as a trade is likely to have been held.
     expect(hoisted.closes.mock.calls.every(([key, range]) => key === 'NVDA' && range === '5y')).toBe(true);
     expect(document.body.textContent).toContain('Lines run from the trade to the latest close');
+    expect(document.querySelector('summary')!.textContent).toContain('Daily closes: Yahoo Finance, to Fri 18 Dec.');
+  });
+
+  it('names the last close a line runs to, and both where two shares end on different days', async () => {
+    const bhp = log(4, 'BHP.AX', 10, 45, '2026-11-09');
+    // New York's Friday has not closed, so its line ends on Thursday. Sydney's has.
+    hoisted.closes.mockResolvedValue({ NVDA: { ...RISING.NVDA!, lastDayFinished: false } });
+    const { unmount } = show([BOUGHT]);
+    await waitFor(() => expect(document.querySelector('summary')!.textContent).toContain('Daily closes: Yahoo Finance, to Thu 17 Dec.'));
+    unmount();
+    hoisted.closes.mockResolvedValue({ NVDA: { ...RISING.NVDA!, lastDayFinished: false }, 'BHP.AX': RISING.NVDA! });
+    show([BOUGHT, bhp]);
+    await waitFor(() => expect(document.querySelector('summary')!.textContent).toContain('Daily closes: Yahoo Finance, ending Thu 17 Dec to Fri 18 Dec.'));
   });
 
   it('does not say what a share did after it was sold, or was undone', async () => {

@@ -107,7 +107,13 @@ describe('Compare names', () => {
         cleanup();
         return lines;
       };
-      expect(words(signal('AAA', 40, 70, at('2026-12-11')), signal('BBB', 90, 30, at('2026-12-11')))).toEqual(['Prices: Yahoo Finance, to Fri 11 Dec', 'Scores: the latest scan']);
+      const both = (extra: Partial<SignalRow>) => words(signal('AAA', 40, 70, at('2026-12-11', extra)), signal('BBB', 90, 30, at('2026-12-11', extra)));
+      expect(both({ scoredDay: '2026-12-11' })).toEqual(['Prices: Yahoo Finance, to Fri 11 Dec', "Scores: Lyra, Friday's close"]);
+      // A score can count to the close before the price: it says its own.
+      expect(both({ scoredDay: '2026-12-10' })[1]).toBe("Scores: Lyra, Thursday's close");
+      // With no close kept for a score, none is claimed. With no score on the page there is none to credit.
+      expect(both({ scoredDay: null })[1]).toBe('Scores: Lyra, not every close was recorded');
+      expect(both({ scoredDay: '2026-12-11', score: Number.NaN })).toEqual(['Prices: Yahoo Finance, to Fri 11 Dec']);
       expect(words(signal('AAA', 40, 70, at('2026-12-11')), signal('BBB', 90, 30, at('2026-12-10')))[0]).toBe('Prices: Yahoo Finance, between Thu 10 Dec and Fri 11 Dec');
       expect(words(signal('AAA', 40, 70, at('2026-12-11', { priceFinal: false })), signal('BBB', 90, 30, at('2026-12-11')))[0]).toBe('Prices: Yahoo Finance, from Fri 11 Dec');
       expect(words(signal('AAA', 40, 70, { priceDay: undefined, lastUpdated: '' }), signal('BBB', 90, 30, at('2026-12-11')))[0]).toBe('Prices: Yahoo Finance, with no day on some of them');

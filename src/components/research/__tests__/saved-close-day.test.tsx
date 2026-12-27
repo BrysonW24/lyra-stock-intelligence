@@ -41,10 +41,10 @@ describe('/saved close day', () => {
   it('says Wed 16 Dec on the row when another name is not at a finished close', async () => {
     keep('AAA');
     keep('BBB');
-    // BBB's session is still open, so the two names share no close for the line under the list.
-    const two = { ...read, BBB: { ...read.AAA!, companyName: 'Triple B', priceFinal: false } };
+    // BBB's session is still open, so the two names share no close for the line under the list. Its score counts to the day before.
+    const two = { AAA: { ...read.AAA!, scoreDay: '2026-12-16' }, BBB: { ...read.AAA!, companyName: 'Triple B', priceFinal: false, scoreDay: '2026-12-15' } };
     const { container } = render(<ResearchQueueView current={two} watchlist={[]} mode="solo" />);
-    await waitFor(() => expect(container.textContent).toContain('Scores from the latest available scan of Yahoo Finance prices.'));
+    await waitFor(() => expect(container.textContent).toContain('Prices: Yahoo Finance, session open. Scores: Lyra, closes from Tuesday to Wednesday.'));
     expect(screen.getByText('Now, Wed 16 Dec')).toBeTruthy();
     // The open session's price says its own time, never Now.
     expect(screen.getByText('16:30 New York')).toBeTruthy();
@@ -52,23 +52,58 @@ describe('/saved close day', () => {
     expect(container.textContent).not.toMatch(/17 Dec/);
   });
 
+  it('while the session is open, gives the scores the close before it, as the opened row does', async () => {
+    keep('AAA');
+    const open = { ...read.AAA!, priceFinal: false, scoreDay: '2026-12-15' };
+    const { container } = render(<ResearchQueueView current={{ AAA: open }} watchlist={[]} mode="solo" />);
+    await waitFor(() => expect(container.textContent).toContain("Saved on this device. Prices: Yahoo Finance, session open. Scores: Lyra, Tuesday's close. How it works"));
+    expect(container.textContent).toContain('score 72 (Tue 15 Dec close)');
+  });
+
+  it('names no day for the scores when one came without it, and no scores where no name has one', async () => {
+    keep('AAA');
+    const open = { ...read.AAA!, priceFinal: false };
+    const { container, rerender } = render(<ResearchQueueView current={{ AAA: open }} watchlist={[]} mode="solo" />);
+    await waitFor(() => expect(container.textContent).toContain('Prices: Yahoo Finance, session open. Scores: Lyra, not every close was recorded.'));
+    rerender(<ResearchQueueView current={{ AAA: { ...open, score: null } }} watchlist={[]} mode="solo" />);
+    expect(container.textContent).toContain('Saved on this device. Prices: Yahoo Finance, session open. How it works');
+    // A name the scan does not hold has neither, so nothing is claimed for it.
+    rerender(<ResearchQueueView current={{}} watchlist={[]} mode="solo" />);
+    expect(container.textContent).toContain('Saved on this device. How it works');
+  });
+
   it('never calls a price Now when the name\'s scan has stopped: it gives the old close its day', async () => {
     keep('AAA');
     keep('BBB');
     // BBB was last scanned on Fri 4 Dec; AAA is at Wednesday's close. They share no close.
-    const two = { ...read, BBB: { ...read.AAA!, companyName: 'Triple B', closeAt: '2026-12-04T21:00:00Z', priceDay: '2026-12-04' } };
+    const two = {
+      AAA: { ...read.AAA!, scoreDay: '2026-12-16' },
+      BBB: { ...read.AAA!, companyName: 'Triple B', closeAt: '2026-12-04T21:00:00Z', priceDay: '2026-12-04', scoreDay: '2026-12-04' },
+    };
     const { container } = render(<ResearchQueueView current={two} watchlist={[]} mode="solo" />);
-    await waitFor(() => expect(container.textContent).toContain('Scores from the latest available scan of Yahoo Finance prices.'));
+    await waitFor(() => expect(container.textContent).toContain('Prices: Yahoo Finance, closes from Fri 4 Dec to Wednesday. Scores: Lyra, closes from Fri 4 Dec to Wednesday.'));
     expect(screen.getByText('Now, Wed 16 Dec')).toBeTruthy();
     expect(screen.getByText('Fri 4 Dec close')).toBeTruthy();
     expect(screen.queryByText('Now')).toBeNull();
   });
 
+  it('says under the list when a price came with no day, so none is taken for the last close', async () => {
+    keep('AAA');
+    keep('BBB');
+    // BBB has a price whose move and day were not read: its row alone cannot say how old it is.
+    const two = {
+      AAA: { ...read.AAA!, priceFinal: false },
+      BBB: { ...read.AAA!, companyName: 'Triple B', closeAt: undefined, priceDay: null, priceFinal: undefined, dayChangePct: null },
+    };
+    const { container } = render(<ResearchQueueView current={two} watchlist={[]} mode="solo" />);
+    await waitFor(() => expect(container.textContent).toContain('Prices: Yahoo Finance, the day was not read for every price.'));
+  });
+
   it('a list of one stale name does not say Now either', async () => {
     keep('AAA');
-    const old = { AAA: { ...read.AAA!, closeAt: '2026-12-04T21:00:00Z', priceDay: '2026-12-04' } };
+    const old = { AAA: { ...read.AAA!, closeAt: '2026-12-04T21:00:00Z', priceDay: '2026-12-04', scoreDay: '2026-12-04' } };
     const { container } = render(<ResearchQueueView current={old} watchlist={[]} mode="solo" />);
-    await waitFor(() => expect(container.textContent).toContain('Scores from the latest available scan of Yahoo Finance prices.'));
+    await waitFor(() => expect(container.textContent).toContain("Prices: Yahoo Finance, Fri 4 Dec's close. Scores: Lyra, Fri 4 Dec's close."));
     expect(screen.getByText('Fri 4 Dec close')).toBeTruthy();
     expect(screen.queryByText(/^Now/)).toBeNull();
   });

@@ -50,7 +50,8 @@ describe("Today's market story on Home", () => {
     expect(container.querySelectorAll('[data-story-line]')).toHaveLength(STORY_LINES_ON_HOME);
     // The day is the figures' own, Thursday's close in New York.
     expect(screen.getByText('Thu 10 Dec')).toBeTruthy();
-    // The line under each fact (its source, a link and when it was read) is on /story, one tap away.
+    // Whose figures they are is said once under the lines. Each fact's own link and when it was read are on /story, one tap away.
+    expect(container.querySelector('[data-story-from]')?.textContent).toBe('Source: Lyra market snapshot');
     expect(container.textContent).not.toMatch(/\bRead \w{3}\b/);
     expect([...container.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual(['/story']);
     expect(screen.getByRole('link', { name: 'Open the full story' }).getAttribute('href')).toBe('/story');
@@ -83,7 +84,21 @@ describe("Today's market story on Home", () => {
     const { container } = render(<MarketStoryCard />);
     expect(await screen.findByText('No story yet today')).toBeTruthy();
     expect(container.querySelectorAll('[data-story-line]')).toHaveLength(0);
+    // With no line there is no source to name.
+    expect(container.querySelector('[data-story-from]')).toBeNull();
     expect(screen.getByRole('link', { name: 'Open the full story' }).getAttribute('href')).toBe('/story');
+  });
+
+  it('names every source of a line that several reported', async () => {
+    const told = { headline: 'Country signs new trade pact', publishedAt: '2026-12-10T21:00:00Z', readAt: '2026-12-10T22:00:00Z' };
+    const origins = [
+      { ...told, publisherId: 'reuters', publisherGroup: 'thomson-reuters', publisherName: 'Reuters', originalUrl: 'https://www.reuters.com/world/sample-event' },
+      { ...told, publisherId: 'ap', publisherGroup: 'associated-press', publisherName: 'Associated Press', originalUrl: 'https://apnews.com/article/sample-event' },
+    ];
+    serve({ ...enough, snapshot: null, headlines: [], worldEvents: [{ headline: told.headline, origins }] });
+    const { container } = render(<MarketStoryCard />);
+    await screen.findByText(/^2 independent sources reported/);
+    expect(container.querySelector('[data-story-from]')?.textContent).toBe('Sources: Lyra scan, Reuters, Associated Press');
   });
 
   it('keeps a gap in what was read in sight', async () => {

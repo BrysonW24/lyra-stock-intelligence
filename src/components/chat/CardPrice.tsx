@@ -25,6 +25,7 @@ type Close = { date: string; value: number };
 type Read = { points: Close[]; finished: boolean } | 'reading' | 'none';
 /** How far the first close may sit inside the 30 days and the chart still be called 30 days: weekends and holidays. */
 const SLACK_DAYS = 7;
+const DAILY_CLOSES = 'Daily closes: Yahoo Finance';
 
 const dayWords = (date: string) =>
   new Date(`${date}T00:00:00Z`).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', timeZone: 'UTC' });
@@ -49,7 +50,8 @@ function useCardCloses(symbol: string): Read {
 
 /**
  * The card's name row: logo, ticker, company and industry, then the price with the day's move under it. A name the
- * scan does not hold has no price, and the row is then its name alone: never a 0 and never a dash.
+ * scan does not hold has no price, and the row is then its name alone: never a 0 and never a dash. Whose price it is and
+ * its day sit under the row, or whose closes the small line is where there is no price.
  */
 export function CardName({ symbol, company, price }: { symbol: string; company?: string; price?: PriceWords }) {
   const read = useCardCloses(symbol);
@@ -58,10 +60,14 @@ export function CardName({ symbol, company, price }: { symbol: string; company?:
     : read === 'reading'
       ? <span aria-hidden data-outline className="block h-[24px] w-[44px] shrink-0 rounded-[4px] bg-line max-[359px]:hidden" />
       : <Spark values={read.points.map(({ value }) => value)} />;
+  const from = price?.from ? `Price: ${price.from}` : typeof read === 'object' ? DAILY_CLOSES : null;
   return (
-    <ul data-card-name>
-      <TickerRow symbol={symbol} company={company} value={price?.price} sub={price?.move.text} subTone={price?.move.tone} spark={spark} />
-    </ul>
+    <div className="min-w-0">
+      <ul data-card-name>
+        <TickerRow symbol={symbol} company={company} value={price?.price} sub={price?.move.text} subTone={price?.move.tone} spark={spark} />
+      </ul>
+      {from ? <p data-card-from className="text-xs text-ink-3">{from}</p> : null}
+    </div>
   );
 }
 
@@ -101,6 +107,7 @@ export function CardLevel({ symbol, level }: { symbol: string; level: number }) 
         label={`${symbol} daily closes from Yahoo Finance${finished ? '' : ', and the price so far on the last day'}, ${first} to ${last}, from ${money(closes[0]!)} to ${money(closes.at(-1)!)}, with your level at ${levelWords}`}
       />
       <ChartKeys keys={keys} label="In the chart" />
+      <p data-level-from className="text-xs text-ink-3">{DAILY_CLOSES}</p>
     </div>
   );
 }
