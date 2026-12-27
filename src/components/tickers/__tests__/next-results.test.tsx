@@ -71,6 +71,7 @@ describe('the read', () => {
     expect(await read(answer(200, []))).toBeUndefined();
     // Before the table is there, the row is left out and not called a fault.
     expect(await read(answer(404, { code: 'PGRST205' }))).toBeUndefined();
+    expect(await read(answer(404, { message: 'no such path' }))).toBeNull();
     expect(await read(answer(500))).toBeNull();
     expect(await read(vi.fn(async () => { throw new Error('no answer'); }) as unknown as typeof fetch)).toBeNull();
   });

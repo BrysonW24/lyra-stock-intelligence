@@ -1,8 +1,8 @@
 /**
  * The Next results row of "How it makes money" (mockups/ticker-v3.html, frame 1d): the day the company next reports,
- * as Yahoo Finance has it, kept each night by workers/dividends/next_results.py. The day is New York's: results after
- * the close there come out the next morning in Sydney. An estimated day says "About" and whose estimate it is.
- * With no day ahead known the row is left out, as the drawing's notes ask.
+ * as Yahoo Finance has it, kept each night by workers/dividends/next_results.py (migration 160). The day is New
+ * York's: results after the close there come out the next morning in Sydney. An estimated day says "About" and whose
+ * estimate it is. With no day ahead known the row is left out, as the drawing's notes ask.
  */
 import { env } from '@/lib/env';
 import { dayLabel, localDayIso, noYear } from '@/lib/local-day';
@@ -63,6 +63,8 @@ export function nextResultsRow(stored: StoredResults | null | undefined, quarter
 
 /** How long the card's own figures may wait for this one row. */
 const WAIT_MS = 1_500;
+/** PostgREST's word for a table that is not there: migration 160 is applied by hand, so that is "none yet". */
+const NO_TABLE = 'PGRST205';
 
 /** Null when the read failed. Undefined when there is no database, no table yet, or no row for the name. */
 export async function readNextResults(
@@ -78,8 +80,7 @@ export async function readNextResults(
       cache: 'no-store',
       signal: AbortSignal.timeout(WAIT_MS),
     });
-    if (res.status === 404) return undefined; // the table is not there yet
-    if (!res.ok) return null;
+    if (!res.ok) return ((await res.json()) as { code?: string }).code === NO_TABLE ? undefined : null;
     return ((await res.json()) as StoredResults[])[0];
   } catch {
     return null;

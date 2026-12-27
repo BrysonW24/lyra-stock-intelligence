@@ -1,6 +1,6 @@
 """The day each US company on Lyra's list next reports, from Yahoo Finance, which its prices and dividends come from.
 
-One row a company in `next_results`, written over each night. Yahoo says whether a day is its own estimate, and that
+One row a company in `next_results` (migration 160), written over each night. Yahoo says whether a day is its own estimate, and that
 is kept, so no screen can show an estimate as settled. A day is the one at the share's own exchange: results after the
 close in New York are already the next day in Sydney. A company Yahoo names no day ahead for gets a row with no day,
 so an old one never stays up. ASX names are left out, as no screen draws the row for them.
@@ -110,7 +110,7 @@ def main() -> None:
         LOGGER.info("Supabase not configured - nothing to store")
         return
     if table_missing(repo.client):
-        print("::notice::next_results does not exist yet (its migration is not applied), so nothing was recorded.")
+        print("::notice::next_results does not exist yet (migration 160 not applied), so nothing was recorded.")
         return
     companies = {ticker.symbol: ticker.company_name or "" for ticker in repo.load_active_tickers() if "." not in ticker.symbol}
     if not companies:
