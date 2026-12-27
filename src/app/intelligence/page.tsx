@@ -26,7 +26,6 @@ export default async function IntelligencePage({ searchParams }: { searchParams?
     savedZone(),
     searchParams ?? Promise.resolve<{ name?: string | string[] }>({}),
   ]);
-  const unread = intel.source === 'unavailable';
   const signals = data.signals ?? [];
   const bySymbol = new Map(signals.map((signal) => [signal.symbol, signal]));
   // Only the names whose own price or move is printed: the ones talked about most, and the one name of a story about one.
@@ -35,8 +34,8 @@ export default async function IntelligencePage({ searchParams }: { searchParams?
   return (
     <AppShell data={data}>
       <div className="mx-auto max-w-3xl space-y-[12px] pb-28 xl:max-w-none xl:pb-6">
-        <PageHeader title="News that matters" sub={unread ? 'Could not load' : 'On the names Lyra scans'} backHref="/" />
-        {unread ? (
+        <PageHeader title="News that matters" sub={intel.source === 'unavailable' ? 'Could not load' : 'On the names Lyra scans'} backHref="/" />
+        {intel.source === 'unavailable' ? (
           // Try again on one name's stories comes back to that name.
           <NewsNotRead action="/intelligence" fields={{ name: oneName(query.name) }} />
         ) : intel.feed.length === 0 ? (
