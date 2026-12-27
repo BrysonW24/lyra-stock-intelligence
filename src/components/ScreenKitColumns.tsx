@@ -171,15 +171,16 @@ export function ColumnsChart({ columns, label, format = String, foot = 'each', m
 
 /**
  * What each colour in a `ColumnsChart` means, under it: a dot, a figure in bold where there is one, then the words ("26
- * years fell"). `level` is the chart's dashed line ("Its usual, 3").
+ * years fell"). `level` is the chart's dashed line ("Its usual, 3"), and `shade` the soft square for days shaded behind a
+ * line, so a shaded day never has the mark of a half-strength column.
  */
-export function ColumnKeys({ keys, label }: { keys: Array<{ tone: ColumnTone | 'level'; says: string; figure?: string }>; label: string }) {
+export function ColumnKeys({ keys, label }: { keys: Array<{ tone: ColumnTone | 'level' | 'shade'; says: string; figure?: string }>; label: string }) {
   if (keys.length === 0) return null;
   return (
     <ul aria-label={label} className="flex flex-wrap gap-x-[12px] gap-y-[4px] text-small text-ink-2">
       {keys.map(({ tone, says, figure }) => (
         <li key={says} className="inline-flex min-h-[24px] items-center gap-[6px]">
-          {tone === 'level' ? <span aria-hidden className="w-[16px] shrink-0 border-t-2 border-dashed border-ink" /> : <span aria-hidden className={`h-[10px] w-[10px] shrink-0 ${tone === 'unread' ? 'rounded-[2px]' : 'rounded-full'} ${FILL[tone]}`} />}
+          {tone === 'level' ? <span aria-hidden className="w-[16px] shrink-0 border-t-2 border-dashed border-ink" /> : <span aria-hidden className={`h-[10px] w-[10px] shrink-0 ${tone === 'unread' || tone === 'shade' ? 'rounded-[2px]' : 'rounded-full'} ${tone === 'shade' ? 'bg-series-1/20' : FILL[tone]}`} />}
           <span>{figure ? <b className="font-semibold tabular-nums text-ink">{figure}</b> : null}{figure ? ' ' : null}{says}</span>
         </li>
       ))}

@@ -343,6 +343,7 @@ export function VisualShowcase() {
             columns={[3, 4, 1, 2, 0, 1, 3, 3, 5, 2, 3, null, null, 3, 12, 38, 52, 31, 9, 6, 24, 19, 28, 17, 13, 4, 2, 11, 8, 9].map((value, at) => ({ name: `Day ${at + 1}`, value, tone: value === null ? 'unread' as const : value >= 9 ? 'plain' as const : 'soft' as const }))}
           />
           <ColumnKeys label="What the example bars mean" keys={[{ tone: 'plain', says: 'Unusual day' }, { tone: 'soft', says: 'Usual day' }, { tone: 'unread', says: 'Not read' }, { tone: 'level', says: 'Its usual, 3' }]} />
+          <ColumnKeys label="What an example shade means" keys={[{ tone: 'shade', says: 'Shaded day' }]} />
         </div>
       ))}
       {frame('Bars and a line on the same days, each day at one place in both', (
