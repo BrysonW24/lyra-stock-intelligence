@@ -54,6 +54,16 @@ describe('Simulation lab honesty', () => {
     expect(words).not.toContain('50%');
   });
 
+  it('says the day the rate was measured, or that it is not known', async () => {
+    answer({ ...record(411, 1200), measuredAt: '2026-12-24T22:00:00Z' });
+    openLab();
+    expect(await note()).toMatch(/after 20 days\. ?Measured (Thu 24|Fri 25) Dec\./);
+    cleanup();
+    answer(record(411, 1200));
+    openLab();
+    expect(await note()).toContain('The day it was measured is not known.');
+  });
+
   it('flags a guess above the measured rate only', async () => {
     answer(record(60, 100));
     openLab();
