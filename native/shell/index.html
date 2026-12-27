@@ -3,47 +3,104 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
     <title>Lyra</title>
+    <!-- The installed app opened with no connection, as system-states-v3.html draws it (picture 6). It is bundled in the
+         app, so a change here reaches a phone with the next native build, not with a web deploy. Nothing can be fetched,
+         so every colour and size is a literal copy of the kit's tokens, the same set as src/app/global-error.tsx. The
+         theme follows the device: this page cannot read the reader's setting. -->
     <style>
+      :root { color-scheme: light dark; }
       body {
         margin: 0;
-        min-height: 100vh;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        background: #09090b;
-        color: #e4e4e7;
+        background: #f4f7fa;
+        color: #12222a;
         font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', system-ui, 'Helvetica Neue', Arial, sans-serif;
-        text-align: center;
       }
-      .card { padding: 2rem; }
-      .bolt { font-size: 3rem; }
-      h1 { font-size: 1.25rem; margin: 0.75rem 0 0.25rem; }
-      p { font-size: 0.875rem; color: #a1a1aa; margin: 0; }
+      header { padding-top: env(safe-area-inset-top); border-bottom: 1px solid #e2e8f0; background: #ffffff; }
+      header div { display: flex; align-items: center; gap: 12px; height: 64px; padding: 0 16px; }
+      header b { font-size: 16px; }
+      main { max-width: 560px; margin: 0 auto; padding: 12px 16px 24px; }
+      .card {
+        display: grid;
+        justify-items: center;
+        gap: 12px;
+        padding: 32px 16px;
+        text-align: center;
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 14px;
+      }
+      .tile { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: #e3ecff; color: #1d4ed8; }
+      h1 { font-size: 16px; font-weight: 600; margin: 0; }
+      p { max-width: 26ch; font-size: 12px; color: #4f5e66; margin: 0; }
       button {
-        margin-top: 1.25rem;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
         min-height: 44px;
-        padding: 0 1.5rem;
-        font-size: 0.9375rem;
+        padding: 0 16px;
+        font-family: inherit;
+        font-size: 16px;
         font-weight: 600;
-        color: #e4e4e7;
-        background: #1e63ff;
-        border: none;
-        border-radius: 12px;
+        color: #07090c;
+        background: linear-gradient(90deg, #5b7cf0 0%, #43d18b 50%, #f3a33a 100%);
+        border: 0;
+        border-radius: 10px;
         cursor: pointer;
         -webkit-tap-highlight-color: transparent;
       }
       button:active { opacity: 0.85; }
+      @media (prefers-color-scheme: dark) {
+        body { background: #07090c; color: #eef3f8; }
+        header, .card { background: #0d141c; border-color: #1b2530; }
+        .tile { background: #0e1e3a; color: #7fb0ff; }
+        p { color: #93a1b0; }
+      }
     </style>
   </head>
   <body>
-    <div class="card">
-      <div class="bolt">&#9889;</div>
-      <h1>Lyra is offline</h1>
-      <p>Lyra needs a connection to load.</p>
-      <!-- Audit V14: a Try again affordance so a transient offline cold-start recovers without a
-           force-quit. Navigates straight back to prod - the remote shell reloads from there. -->
-      <button type="button" onclick="location.assign('https://lyra.vivacityai.com.au')">Try again</button>
-    </div>
+    <header>
+      <div>
+        <svg width="32" height="32" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+          <defs>
+            <linearGradient id="mark" x1="0" y1="32" x2="32" y2="0" gradientUnits="userSpaceOnUse">
+              <stop stop-color="#3b5bdb" />
+              <stop offset="0.55" stop-color="#43d18b" />
+              <stop offset="1" stop-color="#f3a33a" />
+            </linearGradient>
+          </defs>
+          <rect x="0.5" y="0.5" width="31" height="31" rx="7.5" fill="url(#mark)" />
+          <path d="M12 20 L20 12 M20 12 H13.5 M20 12 V18.5" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+        <b>Lyra</b>
+      </div>
+    </header>
+    <main>
+      <div class="card">
+        <span class="tile" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 20h.01" />
+            <path d="M8.5 16.429a5 5 0 0 1 7 0" />
+            <path d="M5 12.859a10 10 0 0 1 5.17-2.69" />
+            <path d="M19 12.859a10 10 0 0 0-2.007-1.523" />
+            <path d="M2 8.82a15 15 0 0 1 4.177-2.643" />
+            <path d="M22 8.82a15 15 0 0 0-11.288-3.764" />
+            <path d="m2 2 20 20" />
+          </svg>
+        </span>
+        <h1>Lyra is offline</h1>
+        <p>Lyra needs a connection to load.</p>
+        <!-- Audit V14: a Try again affordance so a transient offline cold-start recovers without a
+             force-quit. Navigates straight back to prod - the remote shell reloads from there. -->
+        <button type="button" onclick="location.assign('https://lyra.vivacityai.com.au')">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" />
+            <path d="M21 3v5h-5" />
+          </svg>
+          Try again
+        </button>
+      </div>
+    </main>
   </body>
 </html>

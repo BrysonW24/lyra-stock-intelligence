@@ -5,11 +5,13 @@ import { Action, ListCard, PlainRow, SourceLine } from '@/components/ScreenKit';
 import { FactorCard, ScoreHead, type Factor } from '@/components/ScreenKitCards';
 import { OpeningRow, PageHeader } from '@/components/ScreenKitForms';
 import { DataLabel } from '@/components/phone/DataLabel';
+import { OpenedPrice } from '@/components/radar/OpenedPrice';
 import { scannedWords } from '@/components/radar/words';
 import { formatNumber } from '@/lib/format';
 import { DEFAULT_DAY_ZONE, dayLabel } from '@/lib/local-day';
 import { NEAR_LOW_PCT, RSI_BAND } from '@/lib/reading-words';
 import { buildScoreBreakdown } from '@/lib/score-breakdown';
+import type { TickerPageMode } from '@/lib/ticker-screen';
 import { MIN_SAMPLE_FOR_CONFIDENCE, WIN_THRESHOLD_PCT, dateWithAge, roseCount, type TrackRecordGroup } from '@/lib/track-record';
 import type { ScoreBreakdown, SignalRow, SignalStatus } from '@/types/scanner';
 import { FIRST_SCAN, isKnown, NO_CHANGE, STATUS_WORD } from '@/lib/score-words';
@@ -175,15 +177,16 @@ function readWords(signal: SignalRow, zone: string): string {
 }
 
 /**
- * A name opened on Today's scan (explore-radar.html, "A name opened: why it scored"): the score and its
- * status over the engine's five parts, how names with the same status did before, and Open. Every figure
- * is the engine's own; this only lays them out.
+ * A name opened on Today's scan (explore-radar-v3.html, "One tap down"): the price over its dated chart, then
+ * the score and its status over the engine's five parts, how names with the same status did before, and Open.
+ * Every figure is the engine's own; this only lays them out.
  */
 export function WhyItScored({
   signal,
   group,
   record,
   solo = false,
+  mode = solo ? 'solo' : 'supabase',
   example = false,
   zone = DEFAULT_DAY_ZONE,
   onRetry = () => {},
@@ -195,6 +198,8 @@ export function WhyItScored({
   record: StatusRecord | null;
   /** No account: Lyra keeps no outcomes here. */
   solo?: boolean;
+  /** The dashboard's own mode, as the list has it: an example shows its made-up price only in 'demo'. */
+  mode?: TickerPageMode;
   /** A built-in example row: its figures are made up. */
   example?: boolean;
   /** The reader's own time zone. */
@@ -209,6 +214,7 @@ export function WhyItScored({
     <>
       <PageHeader title={signal.symbol} sub={[signal.companyName, group].filter(Boolean).join(' · ')} onBack={onBack} />
       {example ? <DataLabel kind="example" phrase="Made-up figures, not today's scan." /> : null}
+      <OpenedPrice signal={signal} mode={mode} example={example} />
       {scored && partsAddUp(signal) ? (
         <FactorCard label="Why it scored" head={{ value: Math.round(signal.score!), line }} factors={factorsOf(signal)} />
       ) : (

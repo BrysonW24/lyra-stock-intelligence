@@ -11,7 +11,7 @@ const accounts = Boolean(env.NEXT_PUBLIC_SUPABASE_URL && env.NEXT_PUBLIC_SUPABAS
 const bar = (size: string) => <span className={`block ${size} ${SKELETON}`} />;
 
 /**
- * Settings while it loads, as learn-settings-v3.html draws it: its name from the first moment, over grey
+ * The Scan list while it loads, as learn-settings-v3.html draws it: its name from the first moment, over grey
  * outlines of the count and the list. The page draws the app's header, so this keeps only its height and
  * the logo, as src/app/loading.tsx does.
  */
@@ -25,7 +25,7 @@ export default function SettingsLoading() {
         </div>
       </div>
       <main aria-busy="true" className="mx-auto w-full max-w-[1120px] px-[16px] py-[12px] md:px-[24px] md:py-4">
-        <PageHeader backHref="/account/advanced" title={accounts ? 'Settings' : 'Scan list'} sub={accounts ? 'What Lyra scans' : undefined} />
+        <PageHeader backHref="/account/advanced" title="Scan list" sub={accounts ? 'What Lyra scans' : undefined} />
         <p role="status" className="sr-only">Loading the page</p>
         <div aria-hidden className="mx-auto grid max-w-xl gap-[12px] xl:max-w-[1160px] xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] xl:items-start xl:gap-x-[16px]">
           <div className={`${CARD} xl:order-2`}>

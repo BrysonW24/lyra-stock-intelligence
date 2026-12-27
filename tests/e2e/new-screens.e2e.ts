@@ -135,6 +135,10 @@ test.describe('new screens on a phone', () => {
       if (route.request().method() !== 'GET') saved.push([route.request().method(), route.request().postDataJSON()]);
       return route.fulfill({ json: { ok: true, data: { id: 'w1' } } });
     });
+    // Made-up closes for the card's chart: 22 trading days, so the level is drawn the same on every run.
+    const days = Array.from({ length: 22 }, (_, place) => `2026-12-${String(place + 1).padStart(2, '0')}`);
+    await page.route('**/api/holdings/closes', (route) =>
+      route.fulfill({ json: { closes: { NVDA: { dates: days, closes: days.map((_, place) => 164 + (place % 5) + place * 0.3), lastDayFinished: true } } } }));
     await page.goto('/');
     const ask = page.locator('[data-count="ask-open"]').filter({ visible: true }).first();
     await started(ask);
@@ -143,6 +147,9 @@ test.describe('new screens on a phone', () => {
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     const log = page.getByRole('log', { name: 'Conversation with Lyra' });
     await expect(page.getByText('Set a price alert · US$150')).toBeVisible();
+    // The level is drawn on the last 30 days of the price, with its key under it.
+    await expect(log.getByRole('img', { name: /NVDA daily closes from Yahoo Finance, 1 Dec to 22 Dec/ })).toBeVisible();
+    await expect(log.getByText('Your level, US$150')).toBeVisible();
     await shot(page, '4-typed-alert');
     expect(saved).toEqual([]);
     await page.getByRole('button', { name: 'Confirm', exact: true }).click();

@@ -112,11 +112,15 @@ describe('each stored alert setting under the bell', () => {
     const word = row.snooze ? /^Alerts: Muted until / : row.shows === 'Muted' ? 'Alerts: Muted' : row.shows === null ? 'Alerts: Not set' : 'Alerts on';
     fireEvent.click(await screen.findByRole('button', { name: word }));
 
-    // Quiet hours is a switch of its own, said whatever else is set; the Mute row says whether one is running.
+    // Quiet hours is a switch of its own, said whatever else is set. The Mute row says whether one is running, and muted
+    // with no end there is no such row: the button that undoes it stands at the top.
     expect(screen.getByRole('switch', { name: 'Quiet hours' }).getAttribute('aria-checked')).toBe(String(row.account.quietHoursEnabled));
-    const mute = screen.getByRole('button', { name: /^Mute/ }).textContent;
-    if (row.snooze) expect(mute).toMatch(/^MuteUntil /);
-    else expect(mute).toBe(row.shows === 'Muted' ? 'MuteOn' : 'MuteOff');
+    const mute = screen.queryByRole('button', { name: /^Mute/ });
+    if (row.shows === 'Muted') {
+      expect(mute).toBeNull();
+      expect(screen.getByRole('button', { name: 'Turn back on' })).toBeTruthy();
+    } else if (row.snooze) expect(mute!.textContent).toMatch(/^MuteUntil /);
+    else expect(mute!.textContent).toBe('MuteOff');
     expect(screen.getByRole('status').textContent!.includes('Only the important ones.')).toBe(row.important);
     expect(patches).toEqual([]);
   });

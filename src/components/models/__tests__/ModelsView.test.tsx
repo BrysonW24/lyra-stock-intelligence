@@ -48,7 +48,9 @@ describe('ModelsView (Models & methods catalogue)', () => {
     // Expanding an EW model reveals its Open-surface link.
     fireEvent.click(screen.getByText('Model 1 - Domain Score Engine'));
     const links = screen.getAllByRole('link');
-    expect(links.some((a) => a.getAttribute('href') === '/emerging-winners')).toBe(true);
+    const page = links.find((a) => a.getAttribute('href') === '/emerging-winners');
+    // Said as the menu names the page.
+    expect(page?.textContent).toBe('Open Rising names \u2192');
   });
 
   it('keeps the research-not-advice framing on the page', () => {

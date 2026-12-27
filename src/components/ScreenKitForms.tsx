@@ -110,7 +110,8 @@ export function BackRow({ label, href, onBack }: { label: string } & ({ href: st
  * `large` puts the name on its own line under the back arrow and the mark, at 34px: the renders' .q, for sign
  * in, create account and the setup steps. `onBack` is a back button for a step inside one page (a form's
  * second state), in place of a link. `sample` puts the Sample tag after the name, on a page that shows the
- * sample and not the reader's own.
+ * sample and not the reader's own. `tag` puts another caution there, such as "Example" on a form that opens on
+ * example figures.
  */
 export function PageHeader({
   title,
@@ -122,10 +123,13 @@ export function PageHeader({
   mark,
   large = false,
   sample = false,
+  tag,
 }: {
   title: string;
   /** A node is for a line that says more where there is room for it. */
   sub?: ReactNode;
+  /** One caution word beside the name ("Example"). `sample` wins where both are given. */
+  tag?: string;
   /** The page shows the sample portfolio: "Sample" beside its name. */
   sample?: boolean;
   backHref?: string;
@@ -157,10 +161,10 @@ export function PageHeader({
   ) : null;
   /** The tag sits after the name and drops under a long one. It is outside the h1, so the page's name stays its name. */
   const name = (look: string, above = '') =>
-    sample ? (
+    sample || tag ? (
       <div className={`flex flex-wrap items-center gap-x-[8px] gap-y-[4px] ${above}`}>
         <h1 className={look}>{title}</h1>
-        <SampleTag />
+        {sample ? <SampleTag /> : <Tag kind="caution">{tag!}</Tag>}
       </div>
     ) : (
       <h1 className={`${above} ${look}`}>{title}</h1>

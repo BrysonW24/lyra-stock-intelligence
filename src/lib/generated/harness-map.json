@@ -387,6 +387,7 @@
         "src/lib/onboarding-summary.ts",
         "src/lib/saved-profile.ts",
         "src/lib/money-currency.ts",
+        "src/lib/held-and-cash.ts",
         "src/lib/solo-currency.ts",
         "src/lib/sync-onboarding.ts",
         "src/lib/setup-status.ts",
