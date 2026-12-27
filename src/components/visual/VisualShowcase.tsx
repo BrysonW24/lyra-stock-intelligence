@@ -26,7 +26,7 @@ import { treeMap } from '@/lib/tree-map';
 import { formatMove } from '@/lib/updates/flat-band';
 import { ColumnKeys, ColumnsChart } from '@/components/ScreenKitColumns';
 import { StepBars } from '@/components/charts/StepBars';
-import { PlanLine, RangeBar, RangeKey, SpanDashes } from '@/components/ScreenKitPlan';
+import { PlanLine, RangeBar, RangeKey, RowBar, SpanDashes } from '@/components/ScreenKitPlan';
 import { ProgressTrack, TrackKey, TradeBar } from '@/components/ScreenKitTracks';
 import { PixelChart } from '@/components/ScreenKitPixels';
 import { MarkedChart } from '@/components/ScreenKitMarked';
@@ -308,6 +308,16 @@ export function VisualShowcase() {
           <RangeBar label="Example: 40 done, where the plan has 60" head={{ name: 'Example: since 1 Jan', figure: '40 of 60' }} fills={[{ name: 'What happened', share: 0.4, tone: 'own' }]} mark={{ at: 0.6 }} />
           <RangeKey fill={{ name: 'Example: what happened', tone: 'own' }} mark="Example: what was expected" />
           <RangeBar label="Example: price trend, 82 of 100" head={{ name: 'Example: price trend', figure: 'Strong' }} fills={[{ name: 'Price trend', share: 0.82, tone: 'ink' }]} />
+        </div>
+      ))}
+      {frame('A list that is its own bar chart, and a row on another site', (
+        <div className="grid gap-3">
+          <ListCard title="Example moves, Tue 22 Dec" sub="Example: bars show the move that day">
+            <TickerRow symbol="EXA" note={<span className="block text-xs text-ink-3">Example: rose 7.2%</span>} value="US$103.40" sub="+7.2%" subTone="up" below={<RowBar share={1} tone="positive" />} href="/visual-library" />
+            <TickerRow symbol="EXB" note={<span className="block text-xs text-ink-3">Example: fell 5.4%</span>} value="US$41.80" sub="-5.4%" subTone="down" below={<RowBar share={0.75} tone="negative" />} href="/visual-library" />
+            <PlainRow tall chevron name="Example theme" second="Theme · rose 4.2%" below={<RowBar share={0.58} tone="positive" />} href="/visual-library" />
+          </ListCard>
+          <ListCard label="Example facts"><PlainRow tall external name="Source" second="Example prices" href="https://github.com" /></ListCard>
         </div>
       ))}
       {frame('A trade between its stop and its target, and a day count', (
