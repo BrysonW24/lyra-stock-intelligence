@@ -36,8 +36,10 @@ const STOCK = String.raw`(?:${TICKER}|(?:${either(HELD)})\b)`;
 /** Two or three words in capitals: a company Lyra holds no name for, once the words around it call it a stock. */
 const TWO_WORDS = String.raw`(?!(?:Full View|Message Times|Yahoo Finance|This|That|These|Those|There|Here|What|Which|Each|One|None|Neither|Both|It|Its|The|Your|My|Lyra|Market|Small|Rising|New|Setup|Signal|Paper|Goal|Daily|Weekly|Health|Real|Consumer|Communication|Information)\b)[A-Z][a-z]+(?: [A-Z][a-z]+){1,2}\b`;
 const ANY_NAME = String.raw`(?:${STOCK}|${TWO_WORDS})`;
-/** "the first", said alone, or "of the three". "The first lesson" and "the first of these lessons" are something else. */
-const THE_ONE = String.raw`the (?:(?:first|second|third|last|former|latter|other)(?! (?!because\b|since\b|as\b|for\b|over\b|right\b|today\b|here\b|if\b|of (?:these|those|them|the (?:two|three))(?=\s*(?:[.,!;:]|$)))[A-Za-z])|(?:[a-z]+ ){0,3}(?:one|name|stock|share|company|setup))`;
+/** "the first", "the second of the two": said alone. "The first lesson" and "the first of these lessons" are something else. */
+const OF_THEM = String.raw`(?: of (?:them|(?:the|these|those)(?: (?:two|three|four|five|six|seven|eight|nine|ten))?(?: (?:names?|stocks?|shares|companies|setups))?))?`;
+const SAID_ALONE = String.raw`(?! (?!(?:because|since|as|for|over|right|today|here|now|then|if|but|on|from|at|with|and(?! (?:first|second|third|last)\b))\b)[A-Za-z])`;
+const THE_ONE = String.raw`the (?:(?:first|second|third|last|former|latter|other)\b${OF_THEM}${SAID_ALONE}|(?:[a-z]+ ){0,3}(?:one|name|stock|share|company|setup))`;
 
 /** What Lyra measures. A name that is best on one of these is compared, not picked. */
 const MEASURE = String.raw`(?:scores?|scoring|RSI|MACD|volume|price|move|momentum|trend|returns?|gains?|growth|revenue|sales|profits?|margins?|earnings|valuation|yield|dividends?|debt|cash|value|size|risk|signals?|distance|average|percentage|low|high|P\/E|EPS)\b`;
