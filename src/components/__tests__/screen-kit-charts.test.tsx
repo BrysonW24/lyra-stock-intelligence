@@ -109,6 +109,16 @@ describe('ChartKeys', () => {
     expect(classOf(screen.getByText('NVDA'))).toContain('text-ink');
   });
 
+  it('gives a plain dark part and the rest their own colours on the bar and beside it, with the names plain', () => {
+    const { container } = render(<><SplitBar label="48 ranked, 113 not" parts={[{ name: 'Ranked', share: 48, tone: 'ink' }, { name: 'Not ranked', share: 113, tone: 'rest' }]} /><ChartKeys label="Ranked or not" keys={[{ name: 'Ranked', slot: 'ink' }, { name: 'Not ranked', slot: 'rest' }]} /></>);
+    const items = within(screen.getByRole('list', { name: 'Ranked or not' })).getAllByRole('listitem');
+    for (const [place, colour] of ['bg-ink-2', 'bg-line-strong'].entries()) {
+      expect(classOf(container.querySelectorAll('[data-part]')[place])).toContain(colour);
+      expect(classOf(items[place]?.firstElementChild)).toContain(colour);
+    }
+    expect(classOf(screen.getByText('Ranked'))).not.toContain('font-semibold');
+  });
+
   it('draws nothing with no names', () => {
     const { container } = render(<ChartKeys label="None" keys={[]} />);
     expect(container.firstChild).toBeNull();
