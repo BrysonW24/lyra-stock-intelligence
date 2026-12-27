@@ -6,6 +6,7 @@ import { DataUnavailable } from '@/components/DataUnavailable';
 import { FindingsFeed } from '@/components/findings/FindingsFeed';
 import { getDashboardData } from '@/lib/data';
 import { getLiveFindings } from '@/lib/findings/server';
+import { readScanLines } from '@/lib/watch-lines';
 
 export const metadata = { title: 'What Lyra found' };
 
@@ -14,6 +15,9 @@ export const dynamic = 'force-dynamic';
 
 export default async function FindingsPage() {
   const [data, live] = await Promise.all([getDashboardData(), getLiveFindings()]);
+  // Prices, moves and 30-day lines for the names in the findings alone, from the scan the reader already has.
+  const named = new Set(live.findings.map((finding) => finding.symbol));
+  const signals = data.unavailable ? [] : data.signals.filter((signal) => !signal.sample && named.has(signal.symbol));
 
   return (
     <AppShell data={data}>
@@ -23,7 +27,14 @@ export default async function FindingsPage() {
           <DataUnavailable what="your findings" />
         ) : (
           <Suspense fallback={<p className="text-xs text-ink-3">Loading findings...</p>}>
-            <FindingsFeed book={bookFor(data)} findings={live.findings} statusesUnavailable={live.statusesUnavailable} />
+            <FindingsFeed
+              book={bookFor(data)}
+              findings={live.findings}
+              statusesUnavailable={live.statusesUnavailable}
+              signals={signals}
+              mode={data.mode}
+              lines={signals.length ? readScanLines({ ...data, signals }) : undefined}
+            />
           </Suspense>
         )}
       </div>
