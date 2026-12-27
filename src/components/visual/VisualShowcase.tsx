@@ -26,7 +26,7 @@ import { formatMove } from '@/lib/updates/flat-band';
 import { ColumnKeys, ColumnsChart } from '@/components/ScreenKitColumns';
 import { StepBars } from '@/components/charts/StepBars';
 import { PlanLine, RangeBar, RangeKey, SpanDashes } from '@/components/ScreenKitPlan';
-import { ProgressTrack, TrackKey, TradeBar } from '@/components/ScreenKitTracks';
+import { LevelGap, ProgressTrack, TrackKey, TradeBar } from '@/components/ScreenKitTracks';
 import { PixelChart } from '@/components/ScreenKitPixels';
 import { MarkedChart } from '@/components/ScreenKitMarked';
 import { PriceChart } from '@/components/ScreenKitPrice';
@@ -461,6 +461,21 @@ export function VisualShowcase() {
               </>
             )}
           </PixelChart>
+        </div>
+      </div>)}
+      {frame('One holding: its line against the price paid, a line in ink, a price against your level', <div className="grid gap-3">
+        <div className="terminal-panel rounded-panel p-4">
+          <PriceChart tall={176} slot={0} against={150} points={[150, 146, 141, 149, 158, 166, 161, 172, 182]} marks={[190, 170, 150, 130]} markWords={(mark) => `$${mark}`} pins={[{ at: 0, kind: 'buy' }, { at: 4, kind: 'dividend' }, { at: 7, kind: 'dividend' }]} days={['3 Nov', '23 Dec']} label="Example price from $150 to $182, against the $150 paid, with a buy and two dividends" />
+          <ChartKeys label="Example line and level" keys={[{ name: 'EXA', slot: 0 }, { name: 'Price paid, $150', slot: 'index' }]} />
+          <PinKeys label="Example marks on one line" kinds={['buy', 'dividend']} />
+        </div>
+        <div className="terminal-panel rounded-panel p-4">
+          <PriceChart tall={112} slot="own" points={[4.1, 4.1, 3.85, 3.85, 3.6, 3.6]} marks={[4.5, 4, 3.5]} markWords={(mark) => `${mark}%`} days={['Jan', 'Dec']} label="Example rate from 4.1% to 3.6%, in ink" />
+        </div>
+        <div className="terminal-panel grid gap-[20px] rounded-panel p-4">
+          <LevelGap level={{ price: 110, text: '$110 level' }} now={{ price: 182.4, text: '$182.40 now' }} head={{ name: 'Now, above your level by', figure: '$72.40' }} label="Example: $182.40 now is $72.40 above your level of $110" />
+          <LevelGap level={{ price: 110, text: '$110 level' }} now={{ price: 95, text: '$95.00 now' }} head={{ name: 'Now, below your level by', figure: '$15.00' }} label="Example: $95.00 now is $15.00 below your level of $110" />
+          <LevelGap level={{ price: 110, text: '$110 level' }} now={{ price: 110, text: '$110.00 now' }} head={{ name: 'Now, at your level', figure: '$110' }} label="Example: the price now is your level of $110" />
         </div>
       </div>)}
       {frame('What could go wrong, alerts shaded on a price, an RSI reading, a run that stopped, news against usual', <div className="grid gap-3">

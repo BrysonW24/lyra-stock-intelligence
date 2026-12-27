@@ -387,6 +387,12 @@ violet, Practice amber, Learn teal. A tile's colour is its group, never a status
   an alert covers, so the reader sees the line enter it: say "You hear when the line enters a shaded part" above the
   chart. `event` marks the one day a page is about, a dot on the first close on or after it with the true day beside it
   (explore-findings-v3.html): leave it out for a day outside the span shown, and say the day in `label`. `LineChart` stays the small line with one level.
+  For one holding (portfolio-holding-v3.html, 27 Dec 2026) `PriceChart` also takes: `slot`, the colour that name has
+  elsewhere on the page, or `own` for ink where the line is one company's own and no other is drawn; `against`, the one
+  price it is measured from, dashed as a level is, with the space between washed green above and red below, never with
+  `alerts`; `pins`, a mark on a day, each kind named in the key under the chart. Say how many have no room, as a pin
+  too close to another is left out. `tall` is 112 or 176, and with none it is the 200px it was. The line is green or
+  red only when it has no `slot`.
   `CompareTable tight`: columns no wider than their figures, so four time spans show at once at 320.
   `CompareTable tinted`: a green or red cell with the figure in ink, for New or lasting. Only for a price that rose
   or fell, and every figure keeps its sign: the tint says which way, never how far, and never buy or sell.
@@ -517,6 +523,11 @@ violet, Practice amber, Learn teal. A tile's colour is its group, never a status
 - `ProgressTrack` (same file): how far along something is, blue on an 8px track with a 2px tick at each day that
   matters. It has no words, so print "Day 2 of 60" beside it, and one `TrackKey` ("Days 5, 20") under the last bar.
   `tone="accent"` in a Practice card. A score takes `ScoreMeter`.
+- `LevelGap` (same file, portfolio-holding-v3.html, 27 Dec 2026): how far a price is from the reader's own level, with
+  both prices under their own ends. Never green or red: above a level is not good and below it is not bad. The bar
+  says where the price stands, so the row over it does not say it again. A range has two ends, so it stays in words.
+- `useRowOpen()` (`src/components/ScreenKitOpen.tsx`): whether the row a piece sits in is open, true outside a row. A
+  chart under a row in a long list asks for its prices when its own row is opened, and keeps them when it is closed.
 - `TapLine` (`src/components/TapLine.tsx`): the line between pages. 3px, `blue-info`, whole width along the top. It waits
   a tenth of a second, pulses twice as the grey outlines do, and is still under reduced motion. Never a bar that fills: a
   blue bar that fills is `ProgressTrack`, and nothing is measured here.
