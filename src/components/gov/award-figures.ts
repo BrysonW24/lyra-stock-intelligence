@@ -1,0 +1,140 @@
+/** The figures Government contracts prints, worked out from the contracts it lists - pure. */
+import { awardDate } from '@/components/simple/award-text';
+import { monthWords } from '@/lib/goal-chart';
+import type { GovAward } from '@/lib/gov-awards';
+import { noYear } from '@/lib/local-day';
+
+const DAY_MS = 86_400_000;
+const dayAt = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+
+/** Only an actual USAspending result can name a company beside a dollar amount. */
+export function isLiveAward(award: Pick<GovAward, 'id'>): boolean {
+  return award.id.startsWith('usa-');
+}
+
+export function amountWithCode(award: GovAward): string {
+  if (award.amountUsd === null) return 'Not reported';
+  if (award.amountUsd != null && award.amountUsd < 0) return `-US$${Math.abs(award.amountUsd).toLocaleString('en-US')}`;
+  const amount = award.amount.trim();
+  if (amount.startsWith('$')) return `${award.region === 'AU' ? 'A' : 'US'}${amount}`;
+  return amount;
+}
+
+/** Its dollars, for ordering and adding up. Older six-hour cache entries only carry the compact string. */
+export function dollars(award: GovAward): number {
+  if (award.amountUsd !== undefined) return award.amountUsd ?? -Infinity;
+  const match = award.amount.replaceAll(',', '').match(/^(?:US)?\$([\d.]+)([KMB]?)$/i);
+  if (!match) return -Infinity;
+  const scale: Record<string, number> = { K: 1e3, M: 1e6, B: 1e9 };
+  return Number(match[1]) * (scale[match[2].toUpperCase()] ?? 1);
+}
+
+/** Several contracts added up. One with no amount adds nothing, and null is a sum with no amount in it at all. */
+export function totalOf(awards: GovAward[]): number | null {
+  const known = awards.map(dollars).filter(Number.isFinite);
+  return known.length ? known.reduce((sum, amount) => sum + amount, 0) : null;
+}
+
+const UNITS = [[1e9, 'B'], [1e6, 'M'], [1e3, 'K']] as const;
+
+/** "US$5.3M", "US$42M", "US$314K", "US$500": one place under ten million or billion, where a whole number would hide too much. */
+export function usd(amount: number): string {
+  const size = Math.abs(amount);
+  const sign = amount < 0 ? '-' : '';
+  // A unit starts where the one below it would print as 1,000.
+  const unit = UNITS.find(([scale]) => size >= scale * 0.9995);
+  if (!unit) return `${sign}US$${Math.round(size)}`;
+  const of = size / unit[0];
+  return `${sign}US$${of < 9.95 && unit[1] !== 'K' ? of.toFixed(1) : Math.round(of)}${unit[1]}`;
+}
+
+/** The day its work starts (YYYY-MM-DD), or null: 1970 is the ingest's missing-date sentinel. */
+export function startDay(award: Pick<GovAward, 'date'>): string | null {
+  return /^\d{4}-\d{2}-\d{2}$/.test(award.date) && award.date !== '1970-01-01' ? award.date : null;
+}
+
+/** USAspending gives the day work starts, not the day it was signed, so every date says so. */
+export function startWords(award: Pick<GovAward, 'date'>): string {
+  const day = startDay(award);
+  return day ? `Work from ${awardDate(day)}` : 'Start date unavailable';
+}
+
+export function countOf(count: number, one: string, many = `${one}s`): string {
+  return `${count.toLocaleString('en-AU')} ${count === 1 ? one : many}`;
+}
+
+/** One company's contracts, the largest first. */
+export interface Winner {
+  symbol: string;
+  awards: GovAward[];
+  total: number | null;
+  /** The theme its largest contract feeds. */
+  theme: string;
+}
+
+/** Each company the contracts name by ticker, the largest total first. */
+export function winnersOf(awards: GovAward[]): Winner[] {
+  const by = new Map<string, GovAward[]>();
+  for (const award of awards) {
+    const symbol = award.tickers[0];
+    if (symbol) by.set(symbol, [...(by.get(symbol) ?? []), award]);
+  }
+  return [...by]
+    .map(([symbol, own]) => {
+      const largest = [...own].sort((a, b) => dollars(b) - dollars(a));
+      return { symbol, awards: largest, total: totalOf(own), theme: largest[0]!.theme };
+    })
+    .sort((a, b) => (b.total ?? -Infinity) - (a.total ?? -Infinity) || a.symbol.localeCompare(b.symbol));
+}
+
+/** How many companies the contracts went to, counting one Lyra has no ticker for by its own name. */
+export function companiesIn(awards: GovAward[]): number {
+  return new Set(awards.map((award) => award.tickers[0] ?? award.recipient)).size;
+}
+
+/** The line the dots sit on: from the first day work starts to the day the records were read, or past it for work still to start. */
+export interface ContractLine {
+  dots: { name: string; at: number }[];
+  ticks: { text: string; at: number }[];
+  /** For a screen reader. */
+  said: string;
+}
+
+/** Under this many days the ends would name one month twice, so they name days. */
+const SHORT_LINE = 90;
+/** One contract that starts on the day it was read still needs a line to sit on. */
+const LEAST_LINE = 30;
+
+export function contractLine(awards: GovAward[], readAt?: string): ContractLine | null {
+  const days = awards
+    .map((award) => ({ name: award.tickers[0] ?? award.recipient, day: startDay(award) }))
+    .filter((one): one is { name: string; day: string } => one.day !== null)
+    .sort((a, b) => a.day.localeCompare(b.day));
+  if (days.length === 0) return null;
+  const read = readAt && !Number.isNaN(Date.parse(readAt)) ? readAt.slice(0, 10) : '';
+  const newest = days[days.length - 1]!.day;
+  const to = Date.parse(read > newest ? read : newest);
+  const from = Math.min(Date.parse(days[0]!.day), to - LEAST_LINE * DAY_MS);
+  const inDays = (to - from) / DAY_MS < SHORT_LINE;
+  const words = (ms: number) => (inDays ? noYear(dayAt(ms)) : monthWords(dayAt(ms)));
+  return {
+    dots: days.map(({ name, day }) => ({ name, at: (Date.parse(day) - from) / (to - from) })),
+    ticks: [{ text: words(from), at: 0 }, { text: words((from + to) / 2), at: 0.5 }, { text: words(to), at: 1 }],
+    said: `${countOf(days.length, 'contract')} by the day work starts: ${days.map(({ name, day }) => `${name} ${awardDate(day)}`).join(', ')}`,
+  };
+}
+
+/** A company's sales for its last full year, from its own filed accounts. */
+export interface YearSales {
+  usd: number;
+  /** The year's last day, YYYY-MM-DD. */
+  yearTo: string;
+}
+
+/** "2% of US$223M", and how much of the bar that fills. Null with no sales to set it against. */
+export function againstSales(award: GovAward, sales: YearSales | undefined): { words: string; share: number } | null {
+  const amount = dollars(award);
+  if (!sales || !(sales.usd > 0) || !(amount > 0) || !Number.isFinite(amount)) return null;
+  const share = amount / sales.usd;
+  return { words: `${share < 0.01 ? 'Under 1' : Math.round(share * 100).toLocaleString('en-AU')}% of ${usd(sales.usd)}`, share };
+}
