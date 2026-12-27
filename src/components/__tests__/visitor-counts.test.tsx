@@ -27,8 +27,7 @@ import { installMemoryStorage } from '../../../tests/setup/memory-storage';
 const nav = vi.hoisted(() => ({ path: '/', params: {} as Record<string, string> }));
 /**
  * Nothing in a report is left to chance. A random number once held 43210, the made-up amount, and an id or a time could too.
- * Set before Sentry loads and kept for the whole file: it reads when the page began once, and times its page load from then
- * until it is sent, which can be during any test here.
+ * Set before Sentry loads and kept for the whole file, as Sentry reads when the page began only once.
  */
 vi.hoisted(() => {
   const now = Date.parse('2026-12-27T00:00:00Z');
@@ -109,6 +108,9 @@ beforeAll(() => {
       return { statusCode: 200 };
     }),
   });
+  // Left alone, Sentry ends its page load after a second of real time and stamps it a second late, inside whichever test
+  // is running by then. Ended here, a slow run and a quick one send the same reports.
+  Sentry.getActiveSpan()!.end();
 });
 afterAll(async () => {
   await Sentry.close();
@@ -391,6 +393,7 @@ describe('a press', () => {
   });
 });
 
+// Keep this one last: it puts the real clock back, so a test under it would not have the day set at the top.
 describe('time on a page', () => {
   it('is sent with the kind of page', () => {
     vi.useFakeTimers();
