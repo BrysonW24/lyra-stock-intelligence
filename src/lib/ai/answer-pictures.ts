@@ -284,8 +284,6 @@ export function answerSources(input: AnswerSourcesInput, now: Date = new Date())
   const scan = readAt(input.scanAt, zone, now);
   const market = input.market && MARKET.test(question) ? readAt(input.market, zone, now) : null;
   const elsewhere = [
-    ...(input.book ?? []),
-    ...(input.accounts ?? []),
     ...(input.calendar && CALENDAR.test(question) ? [{ kind: 'calendar' as const, name: "Lyra's calendar", detail: 'Dated events on file', href: '/calendar' }] : []),
     ...(market ? [{ kind: 'market' as const, name: 'Market snapshot', said: `Market snapshot, ${market.short}`, detail: `Index and price moves, ${market.full}` }] : []),
     ...(input.economy ? [{ kind: 'economy' as const, name: 'ABS and RBA figures', detail: "The economy page's own", href: '/economy' }] : []),
@@ -296,6 +294,9 @@ export function answerSources(input: AnswerSourcesInput, now: Date = new Date())
   const days = [...new Set(input.priced)];
   const [source, day] = (days.length === 1 ? days[0] ?? '' : '').split(', ');
   return [
+    // What the picture is drawn from comes first, before the scan's own rows on the names in the words.
+    ...(input.book ?? []),
+    ...(input.accounts ?? []),
     ...(input.scanned > 0 && (input.scored || SCAN.test(question)) ? [{
       kind: 'scan' as const,
       name: scan?.today ? "Today's scan" : "Lyra's last scan",

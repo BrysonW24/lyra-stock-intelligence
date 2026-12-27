@@ -162,6 +162,11 @@ describe('where an answer came from', () => {
     expect(said({ priced: [], scored: false, question: 'Are there any strong setups?' })).toEqual(["Today's scan, 12:41pm"]);
     expect(said({ priced: [], scored: true, scanned: 0 })[0]).not.toContain('scan');
   });
+  it('puts what the picture is drawn from first, before the scan a named holding brings', () => {
+    const book = [{ kind: 'holdings' as const, name: 'Your holdings' }, { kind: 'prices' as const, name: 'Yahoo Finance prices' }];
+    expect(said({ book })).toEqual(['Your holdings', 'Yahoo Finance prices', "Today's scan, 12:41pm", 'How the score works']);
+    expect(said({ accounts: [{ kind: 'accounts', name: 'SEC annual accounts' }] })[0]).toBe('SEC annual accounts');
+  });
   it('names the market snapshot only for a question about the market', () => {
     expect(said({ priced: [], scored: false, market: '2026-12-25T01:00:00Z', question: 'What moved the market today?' })).toEqual(['Market snapshot, 12pm']);
     expect(said({ priced: [], scored: false, market: '2026-12-25T01:00:00Z', question: 'What is NVDA?' })).toEqual([]);
