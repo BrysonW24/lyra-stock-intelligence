@@ -9,6 +9,7 @@ import { AFTER_TAX_STATES } from './after-tax-states';
 import { AI_LOGO_STATES } from './ai-logo-states';
 import { ALERT_CHART_STATES } from './alert-chart-states';
 import { FALL_STATES } from './fall-states';
+import { GOAL_SIZE_STATES } from './goal-size-states';
 import { INDEX_OR_STOCKS_STATES } from './index-or-stocks-states';
 import { LEARN_ACCOUNT_STATES } from './learn-account-states';
 import { LEGAL_STATES } from './legal-states';
@@ -279,6 +280,8 @@ const CARD_STATES: (Screen & { user: SampleUser; before?: (page: Page) => Promis
   { name: 'goal-pictures-long-run', path: '/goal/pictures?card=6', user: reader('goal-behind-reader@example.test') },
   { name: 'goal-pictures-one-share', path: '/goal/pictures?limit=one-share', user: reader('goal-behind-reader@example.test') },
   { name: 'goal-pictures-fall', path: '/goal/pictures?limit=fall', user: reader('goal-behind-reader@example.test') },
+  // What a share would mean for that goal, and both limits on one page.
+  ...GOAL_SIZE_STATES,
   { name: 'telegram-failed-send', path: '/telegram', user: reader('missed-reader@example.test') },
   // Did stronger flags pay, from made-up flags: the chart, a bar pressed, how sure it is, and a band too small to draw.
   ...VERDICT_STATES,

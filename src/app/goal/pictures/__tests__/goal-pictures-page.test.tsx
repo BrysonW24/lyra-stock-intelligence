@@ -154,7 +154,7 @@ describe('/goal/pictures, what each limit means', () => {
     expect(text()).toContain('What it means');
     expect(text()).toContain('Your limit');
     expect(text()).toContain('25%');
-    expect(hrefOf('Change my limit')).toBe('/onboarding?beat=capital&only=1');
+    expect(hrefOf('Change my limit')).toBe('/goal/limits');
   });
 
   it('settings that were not read give no limit and no figure', async () => {
@@ -251,7 +251,7 @@ describe('/goal/pictures, what each limit means', () => {
     at.fall = { state: 'set', pct: 25 };
     render(await partOf(await open({ limit: 'fall' }), 'FallLimit'));
     expect(text()).toContain('25%');
-    expect(hrefOf('Change my limit')).toBe('/portfolio');
+    expect(hrefOf('Change my limit')).toBe('/goal/limits');
     cleanup();
     at.fall = { state: 'none' };
     render(await partOf(await open({ limit: 'fall' }), 'FallLimit'));

@@ -302,13 +302,33 @@
     "onboarded": true
    },
    "identities": []
+  },
+  {
+   "id": "00000000-0000-4000-8000-0000000905f2",
+   "aud": "authenticated",
+   "role": "authenticated",
+   "email": "goal-size-reader@example.test",
+   "email_confirmed_at": "2026-01-05T00:00:00Z",
+   "created_at": "2026-01-05T00:00:00Z",
+   "updated_at": "2026-01-05T00:00:00Z",
+   "app_metadata": {
+    "provider": "email",
+    "providers": [
+     "email"
+    ]
+   },
+   "user_metadata": {
+    "onboarded": true
+   },
+   "identities": []
   }
  ],
  "rpc": {},
  "scan": {
   "only_for": [
    "00000000-0000-4000-8000-00000000c4a7",
-   "00000000-0000-4000-8000-0000000001e1"
+   "00000000-0000-4000-8000-0000000001e1",
+   "00000000-0000-4000-8000-0000000905f2"
   ],
   "columns": [
    "symbol",

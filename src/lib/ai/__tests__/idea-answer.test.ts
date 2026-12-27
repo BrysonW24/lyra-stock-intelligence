@@ -4,7 +4,7 @@ import type { DashboardData, SignalRow } from '@/types/scanner';
 const got = vi.hoisted(() => ({ evidence: vi.fn() }));
 vi.mock('@/lib/trading/practice-evidence', () => ({ readPracticeEvidence: got.evidence }));
 
-import { buyReply, newIdeaReply, nothingNewReply, notScannedReply } from '@/lib/ai/idea-answer';
+import { buyReply, newIdeaReply, nothingNewReply, notScannedReply, withGoal } from '@/lib/ai/idea-answer';
 import { pickIdeas, type Idea } from '@/lib/circle/goal-note';
 import { demoDashboardData } from '@/lib/demo-data';
 import { cardIdea, type ChosenIdeas } from '@/lib/loop/read-idea';
@@ -201,5 +201,30 @@ describe('the idea the shared rule chose, the one Home shows', () => {
     expect(nothingNewReply(scan, null, { state: 'weekend' })?.text).toBe('No new idea at the weekend.\nLyra looks again on Monday.');
     expect(await newIdeaReply(scan, null, { state: 'failed' })).toBeNull();
     expect(nothingNewReply(scan, null, { state: 'failed' })?.text).toBe("Today's idea could not be read just now.");
+  });
+});
+
+describe("the same answer against the reader's own goal", () => {
+  const size = {
+    symbol: 'NVDA', cash: 5_000, currency: 'AUD', sharePct: 5.47, holds: false, limit: { pct: 15, own: true },
+    fall: { pct: 21, as: 'as the worst of 212 setups like it did in 20 trading days', dropPct: 1.1, limitPct: 20, limitUnread: false, path: 'That fall leaves you A$1,250 ahead of your path.' },
+  };
+
+  it('carries the sums to the card, and to what a follow-up question sends', async () => {
+    const plain = (await buyReply('question', 'NVDA', data([row({})])))!;
+    const reply = withGoal(plain, size);
+    expect(reply.idea.goal).toEqual(size);
+    expect(reply.said).toContain('For your goal:');
+    expect(reply.said).toContain('- Your A$5,000 cash in this share: 5.5% of everything you have, against your limit of 15%.');
+    expect(reply.said).toContain('- That fall leaves you A$1,250 ahead of your path.');
+    // The evidence and the steps are as they were.
+    expect(reply).toMatchObject({ text: plain.text, tryStep: plain.tryStep, goStep: plain.goStep, idea: { groups: plain.idea.groups } });
+  });
+
+  it('says why when the sums could not be made, and is unchanged with no goal', async () => {
+    const plain = (await buyReply('question', 'NVDA', data([row({})])))!;
+    expect(withGoal(plain, 'no_cash').idea.note).toContain('No cash is saved, so this is not checked against your goal.');
+    expect(withGoal(plain, 'unread').said).toContain('could not be read, so this is not checked against them.');
+    expect(withGoal(plain, null)).toBe(plain);
   });
 });

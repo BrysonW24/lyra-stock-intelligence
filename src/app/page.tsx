@@ -206,6 +206,10 @@ export default async function OverviewPage({ searchParams }: { searchParams?: Pr
   const intelIsLive = intel?.source === 'live';
   const orientationNews = intelIsLive || data.mode === 'demo' ? (intel?.feed ?? []) : [];
   const uncounted = noneCounted(data.portfolio, book);
+  // Ones to watch against the reader's own limit: only for a goal of their own, and never on a total that leaves something out.
+  const ownSize = data.mode === 'supabase' && !data.unavailable && savedGoal.state === 'saved' && inBase
+    ? watchSize({ cash: cashAvailable, total: equity, currency: book.currency, whole: book.whole ?? !book.note, maxPositionPct: constraints?.maxPositionSizePct ?? null })
+    : null;
   const cockpitEmpty = data.portfolio.length === 0 && cashAvailable <= 0;
   // The reader's own plan. A goal that could not be read leaves the card as it was, never "no goal".
   const goalPlan = goalCardPlan({ saved: savedGoal, live: data.mode === 'supabase' && !data.unavailable, baseCurrency, bookCurrency: book.currency, equity: cockpitEmpty ? null : equity, note: book.note, whole: book.whole, uncounted, today: localDayIso(new Date()), months: goalMonths, colour: goalColour });
@@ -233,8 +237,8 @@ export default async function OverviewPage({ searchParams }: { searchParams?: Pr
       comingUpSlot: <SimpleComingUp data={data} events={calendar?.events ?? []} source={calendar?.source ?? 'sample'} unavailable={!calendar || Boolean(calendar.unavailable)} />,
       // The card is drawn at once without its small lines; they join it when the 30 days of closes are read.
       setupsSlot: (
-        <Suspense fallback={<SimpleSetups data={data} sourced={watchReasons.bySymbol} />}>
-          <SimpleSetupsLines data={data} sourced={watchReasons.bySymbol} />
+        <Suspense fallback={<SimpleSetups data={data} sourced={watchReasons.bySymbol} size={ownSize} />}>
+          <SimpleSetupsLines data={data} sourced={watchReasons.bySymbol} size={ownSize} />
         </Suspense>
       ),
     }).map((widget) => [widget.id, widget]),

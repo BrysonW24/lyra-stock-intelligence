@@ -7,6 +7,7 @@
  */
 import { asksForAdvice } from '@/lib/ai/advice-question';
 import { askedNames } from '@/lib/ai/asked-names';
+import { sizeWords, type GoalSize } from '@/lib/goal-size';
 import type { SignalRow } from '@/types/scanner';
 
 export interface IdeaLine {
@@ -21,6 +22,8 @@ export interface IdeaAnswer {
   move: { text: string; tone: 'up' | 'down' | 'flat' };
   /** For, Against, and how past strong setups turned out. A group with no line is left out. */
   groups: { label: string; lines: IdeaLine[] }[];
+  /** What it would mean for a signed-in reader's own goal, as the stock page draws it. Left out with no goal. */
+  goal?: GoalSize;
   /** The other names on the same list: the logos to draw, how many there are, and the names. */
   others?: { symbols: string[]; name: string; names: string };
   /** Where the price is from, and what was not read. */
@@ -93,12 +96,18 @@ export function asksForIdeas(message: string): boolean {
   return ASKS_FOR_IDEAS.some((pattern) => pattern.test(asked));
 }
 
+function forTheGoal(size: GoalSize): string[] {
+  const { share, drop } = sizeWords(size);
+  return ['For your goal:', ...[share.said, drop?.said, size.fall?.path].flatMap((line) => (line ? [`- ${line}`] : []))];
+}
+
 /** The same answer as plain text: what a follow-up question sends, so the model knows what the reader was shown. */
 export const ideaAsText = (text: string, idea: IdeaAnswer): string =>
   [
     text,
     `${idea.symbol} (${idea.company}) ${idea.price}, ${idea.move.text}`,
     ...idea.groups.flatMap(({ label, lines }) => [`${label}:`, ...lines.map(({ fact, source }) => `- ${fact} (${source})`)]),
+    ...(idea.goal ? forTheGoal(idea.goal) : []),
     ...(idea.others ? [`Also on the list: ${idea.others.names}.`] : []),
     ...idea.note,
   ].join('\n');

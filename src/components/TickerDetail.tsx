@@ -42,6 +42,8 @@ interface TickerDetailProps {
   series?: DailyPriceSeries;
   /** "What could go wrong", under the price (v3 review, money screens, 1); absent for a sample row, which has no real closes. */
   risks?: Risk[];
+  /** "For your goal" (goal-everything-v3.html), under the buttons: what this share would mean for a signed-in reader's goal. */
+  goal?: ReactNode;
   /** What the company does (ticker-v3.html), read by the page; absent for a sample row. */
   whatItDoes?: ReactNode;
   /** The "Who runs it" and "How it makes money" cards. On a phone they follow what the company does; on a laptop they are in the right column. */
@@ -67,7 +69,7 @@ interface TickerDetailProps {
   sourceLine?: ReactNode;
 }
 
-export function TickerDetail({ signal, intel, book, watching = false, tradeCheck = false, now, series, chartLevel, paid, risks = [], whatItDoes, whoRunsIt, whereItSits, money, doing, newsUsual, whatIsNew, watchTags, ask, sourceLine }: TickerDetailProps) {
+export function TickerDetail({ signal, intel, book, watching = false, tradeCheck = false, now, series, chartLevel, paid, risks = [], goal, whatItDoes, whoRunsIt, whereItSits, money, doing, newsUsual, whatIsNew, watchTags, ask, sourceLine }: TickerDetailProps) {
   const mode = intel.pageMode;
   const unread = unreadPrice(signal, mode);
   const change = unread ? null : dayChangeLine(signal, mode);
@@ -116,6 +118,7 @@ export function TickerDetail({ signal, intel, book, watching = false, tradeCheck
         <div className="grid min-w-0 gap-[8px] lg:col-start-2 lg:row-start-2" data-testid="ticker-buttons">
           <TickerActions symbol={signal.symbol} watching={watching} mode={mode} check={tradeCheck} />
           {!notTried ? <TryWithPretendMoney key={signal.symbol} symbol={signal.symbol} cameFrom="stock_page" /> : signal.sample ? null : <CannotTry why={notTried} />}
+          {goal ? <div className="mt-[4px] min-w-0" data-testid="ticker-goal">{goal}</div> : null}
         </div>
         <div className="grid min-w-0 gap-[12px] lg:col-start-1 lg:row-start-4" data-testid="ticker-reading">
           <div data-testid="ticker-score" className="min-w-0">

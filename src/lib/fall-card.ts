@@ -27,7 +27,7 @@ const backWords = (pct: number) => `+${pct.toFixed(1)}%`;
 
 const yearOf = (day: string) => day.slice(0, 4);
 /** "12 Dec", with its year when that is not the last day's own. */
-const dayOf = (day: string, last: string) => (yearOf(day) === yearOf(last) ? dayWords(day).replace(/ \d{4}$/, '') : dayWords(day));
+export const dayOf = (day: string, last: string) => (yearOf(day) === yearOf(last) ? dayWords(day).replace(/ \d{4}$/, '') : dayWords(day));
 /** "Aug", with its year when that is not the last day's own. */
 const monthOf = (day: string, last: string) => dayOf(day, last).replace(/^\d+ /, '');
 

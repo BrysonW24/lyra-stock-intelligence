@@ -44,14 +44,14 @@ interface Scene {
 }
 const TWENTY = { ok: true, limitPct: 20 };
 
-const answers = ({ shape = GENTLE, days = 1825, limit = TWENTY, unread = false }: Scene) => async (page: Page) => {
+export const answers = ({ shape = GENTLE, days = 1825, limit = TWENTY, unread = false }: Scene) => async (page: Page) => {
   const index = closes(GENTLE, 600, 0.5, days);
   await page.route('**/api/portfolio/frame', (route) =>
     route.fulfill({ json: { audPerUsd: 1.5, rateSession: iso(Date.now() - DAY), indices: { USD: index, AUD: index } } }));
   await page.route('**/api/holdings/closes', (route) =>
     unread
       ? route.fulfill({ status: 503, json: {} })
-      : route.fulfill({ json: { closes: { NVDA: closes(shape, 190, 1.25, days), MSFT: closes(shape, 480, 0.6, days), 'CBA.AX': closes(shape, 170, 0.95, days) } } }));
+      : route.fulfill({ json: { closes: { NVDA: closes(shape, 190, 1.25, days), MSFT: closes(shape, 480, 0.6, days), AAPL: closes(shape, 246, 0.7, days), 'CBA.AX': closes(shape, 170, 0.95, days) } } }));
   await page.route('**/api/account/fall-limit', (route) => route.fulfill({ json: limit }));
 };
 

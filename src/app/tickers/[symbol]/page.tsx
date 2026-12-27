@@ -5,6 +5,7 @@ import { AppShell } from '@/components/AppShell';
 import { TickerDetail } from '@/components/TickerDetail';
 import { TickerNotScanned } from '@/components/TickerNotScanned';
 import { AskStock, AskStockLoading } from '@/components/tickers/AskStock';
+import { ForYourGoal, ForYourGoalLoading, GoalNotRead, SetAGoalRow } from '@/components/goal/ForYourGoal';
 import { AheadOrBehind, AheadOrBehindLoading } from '@/components/tickers/AheadOrBehind';
 import { HowItIsDoing, HowItIsDoingLoading } from '@/components/tickers/HowItIsDoing';
 import { NewsAgainstUsual } from '@/components/tickers/NewsAgainstUsual';
@@ -33,6 +34,8 @@ import type { DailyPriceSeries } from '@/lib/live-signals';
 import { getIntelligenceLive } from '@/lib/intelligence-live';
 import { readCompanyNews, withCompanyNews } from '@/lib/news/company-news';
 import { tradingCurrency } from '@/lib/fx';
+import { readSavedGoal } from '@/lib/goal-saved';
+import { readGoalSize } from '@/lib/goal-size-read';
 import { getAccountLimits } from '@/lib/next-reader';
 import { isRetired } from '@/lib/retired-symbols';
 import { EODHD_ASX_SOURCE } from '@/lib/market/eodhd-asx';
@@ -53,6 +56,10 @@ export async function generateMetadata({ params }: TickerPageProps) {
   return { title: decodeURIComponent(symbol).toUpperCase() };
 }
 
+async function GoalOnStock(asked: Parameters<typeof readGoalSize>[0]) {
+  return <ForYourGoal size={await readGoalSize(asked)} />;
+}
+
 export default async function TickerPage({ params, searchParams }: TickerPageProps) {
   const { symbol } = await params;
   const { view } = await searchParams;
@@ -60,10 +67,12 @@ export default async function TickerPage({ params, searchParams }: TickerPagePro
   if (view === 'setup') redirect(`/tickers/${encodeURIComponent(decodeURIComponent(symbol))}/more?view=setup`);
   // The engine's own year of daily closes for this name, from the same read that scores it: the price card's last month.
   const history: { series?: DailyPriceSeries } = {};
-  const [data, intel, companyNews] = await Promise.all([
+  const [data, intel, companyNews, savedGoal] = await Promise.all([
     getDashboardData({ symbol: symbol.toUpperCase(), receive: (series) => { history.series = series; } }),
     getIntelligenceLive().catch(() => null),
     readCompanyNews(symbol.toUpperCase()),
+    // Beside the page's own reads, so whether there is a goal is known before the page is drawn and nothing moves.
+    readSavedGoal(),
   ]);
   const signal = data.signals.find((candidate) => candidate.symbol.toLowerCase() === symbol.toLowerCase());
 
@@ -138,6 +147,18 @@ export default async function TickerPage({ params, searchParams }: TickerPagePro
           tradeCheck={data.mode === 'supabase' && data.lookAround !== true && data.portfolio.length > 0}
           series={history.series}
           risks={risks}
+          // A goal belongs to an account, and a made-up row means nothing for one.
+          goal={
+            !account || signal.sample === true || data.unavailable ? undefined : savedGoal.state === 'saved' ? (
+              <Suspense fallback={<ForYourGoalLoading />}>
+                <GoalOnStock symbol={signal.symbol} status={String(signal.status)} goal={savedGoal.goal} data={data} prices={history.series ?? null} />
+              </Suspense>
+            ) : savedGoal.state === 'none' ? (
+              <SetAGoalRow />
+            ) : savedGoal.state === 'unread' ? (
+              <GoalNotRead />
+            ) : undefined
+          }
           chartLevel={data.mode === 'supabase' && watch && !watch.levelUnchecked ? watch.targetBuyZone ?? undefined : undefined}
           paid={data.mode === 'supabase' ? pricePaid(held, signal.symbol, history.series?.currency) : null}
           // With a position the card says what is held, and the sentence under it is left to the watch rule.
