@@ -137,7 +137,10 @@ describe('MarketStoryCard', () => {
     render(<MarketStoryCard full />);
     fireEvent.click(await screen.findByRole('button', { name: 'Explain these facts' }));
     expect(await screen.findByText('Checked explanation')).toBeTruthy();
-    expect(screen.getByRole('region', { name: 'Checked model explanation' }).querySelector('a')?.getAttribute('href')).toBe('/economy');
+    const source = screen.getByRole('region', { name: 'Checked model explanation' }).querySelector('a');
+    expect(source?.getAttribute('href')).toBe('/economy');
+    // Each explained line says when it was read, as the story's own lines do.
+    expect(source?.textContent).toMatch(/^Lyra market snapshot \u00b7 Read .*11 Dec/);
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });

@@ -224,10 +224,10 @@ export function MarketStoryCard({ full = false }: { full?: boolean }) {
                       <p className="text-body leading-snug text-ink">{fact.text}</p>
                       {fact.source.url ? (
                         <Link href={fact.source.url} className="inline-flex min-h-[44px] items-center text-xs text-ink-3 underline underline-offset-2">
-                          {fact.source.name}
+                          {sourceWords(fact.source, fact, explained.timeZone)}
                         </Link>
                       ) : (
-                        <p className="text-xs text-ink-3">{fact.source.name}</p>
+                        <p className="text-xs text-ink-3">{sourceWords(fact.source, fact, explained.timeZone)}</p>
                       )}
                     </li>
                   ))}
