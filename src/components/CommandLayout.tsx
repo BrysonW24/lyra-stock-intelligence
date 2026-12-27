@@ -190,7 +190,8 @@ export function CommandLayout({ sections, leading, afterHeader, afterBook, asked
   };
   const askedHere = asked && byId.get(asked.id) && (!shown.includes(asked.id) || addedInPlace === asked.id) ? asked.id : null;
   // Drawn once: a card held at the top is not drawn again in its own place.
-  const inPlace = shown.filter((id) => id !== askedHere);
+  // Keep a reader's news preference, but don't balance the stacks around a count that couldn't be read.
+  const inPlace = shown.filter((id) => id !== askedHere && (id !== 'talked-about' || byId.get(id) != null));
   // Asked for but unable to draw (its read failed): say so, never show nothing where the link pointed.
   const askedMissing = asked && byId.has(asked.id) && !byId.get(asked.id) ? asked.missing : null;
   const wide = laptop ? stacksThenRest(inPlace, knownIds) : null;

@@ -112,6 +112,21 @@ describe('Home on a laptop', () => {
     });
   });
 
+  it('balances the full laptop stacks only while the extra news card has a count to show', async () => {
+    screenWidth(true);
+    const order = ['book', 'needs-you', 'setups', 'talked-about', 'markets-tape', 'market-map', 'moved', 'watching', 'telegram', 'world', 'movers', 'new-this-week', 'themes-week', 'news-tape', 'coming-up', 'alerts', 'au-tape'];
+    const cards = (counted: boolean) => order.map((id) => ({ id, node: id === 'talked-about' && !counted ? null : <p>{id}</p> }));
+    const { rerender } = render(<CommandLayout sections={cards(true)} />);
+    const left = () => ids('[data-home-stack="left"] > [data-widget]');
+    const right = () => ids('[data-home-stack="right"] > [data-widget]');
+    await waitFor(() => expect(left()).toEqual(['setups', 'moved', 'telegram', 'movers', 'coming-up', 'alerts']));
+    expect(right()).toEqual(['talked-about', 'watching', 'world', 'new-this-week']);
+
+    rerender(<CommandLayout sections={cards(false)} />);
+    expect(left()).toEqual(['setups', 'moved', 'telegram', 'coming-up', 'alerts']);
+    expect(right()).toEqual(['watching', 'world', 'movers', 'new-this-week']);
+  });
+
   it('sends a widget with no side of its own to the shorter stack, and a wide one after the stacks to the foot', () => {
     expect(homeStacks(['news-tape', 'book', 'market-story', 'economy', 'daily-brief', 'unknown-board'])).toEqual({
       lead: [],
