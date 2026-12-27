@@ -5,6 +5,7 @@ import { CheckDots } from '@/components/ScreenKitCharts';
 import { PlainRow } from '@/components/ScreenKit';
 import { Sentences } from '@/components/Sentences';
 import type { DividendRow } from '@/components/tickers/dividend-row';
+import type { NextResultsRow } from '@/components/tickers/next-results';
 import { shareWords } from '@/components/tickers/share-words';
 import { edgarFilingUrl } from '@/lib/investor-filings';
 import { writtenDay } from '@/lib/local-day';
@@ -115,7 +116,7 @@ function Card({ children }: { children: ReactNode }) {
 const Said = ({ children }: { children: ReactNode }) => <p className="text-sub text-ink-3">{children}</p>;
 
 /** The card for a read that has already happened (pure, so it can be tested). */
-export function CompanyMoneyCard({ read, dividend }: { read: Read; dividend?: DividendRow }) {
+export function CompanyMoneyCard({ read, dividend, results }: { read: Read; dividend?: DividendRow; results?: NextResultsRow }) {
   if (read.state !== 'ok') {
     return (
       <Card>
@@ -187,6 +188,7 @@ export function CompanyMoneyCard({ read, dividend }: { read: Read; dividend?: Di
       )}
 
       <ul className="border-t border-line">
+        {results ? <PlainRow tall name="Next results" second={results.second} value={results.value} /> : null}
         {dividend ? <PlainRow tall name="Dividend" second={dividend.second} value={dividend.yearly} valueNote={dividend.yearly ? 'last 12 months' : undefined} /> : null}
         <OpeningRow name="Health checks" second={`${healthWords(health)}, year to ${writtenDay(figures.periodEnd)}`} secondStays preview={health.known >= MIN_KNOWN ? <CheckDots quiet passed={health.passed} total={health.known} /> : undefined}>
           <div className="grid gap-[8px]">
@@ -223,6 +225,7 @@ export function CompanyMoneyCard({ read, dividend }: { read: Read; dividend?: Di
         ) : null}
       </ul>
       <p className="text-xs text-ink-3">US dollars, from the company&apos;s filings with the SEC.</p>
+      {results?.source ? <p className="text-xs text-ink-3">{results.source}</p> : null}
       {dividend?.source ? <p className="text-xs text-ink-3">{dividend.source}</p> : null}
     </Card>
   );

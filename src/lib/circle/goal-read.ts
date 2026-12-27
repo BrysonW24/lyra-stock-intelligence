@@ -110,7 +110,7 @@ export async function readGoalIdeaRows(client: SupabaseLike, ms: number, date: s
   const [recent, priceSource, companies, insiders, outcomes, labelled] = await Promise.all([
     orNull(recentScan(client, ms)),
     orNull(priceSourceOf(client)),
-    orNull(every<Company>(() => client.from('stock_tickers').select('symbol,company_name,industry').eq('is_active', true).order('symbol'))),
+    orNull(every<Company>(() => client.from('stock_tickers').select('symbol,company_name,industry,scan_enabled').eq('is_active', true).order('symbol'))),
     // Planned purchases too: a correction can be the filing that says a purchase was planned.
     orNull(
       every<InsiderRow>(() =>

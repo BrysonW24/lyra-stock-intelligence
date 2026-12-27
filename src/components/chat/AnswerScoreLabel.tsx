@@ -9,6 +9,7 @@ interface Answer {
   facts?: { pulse: string };
   /** One name with its evidence, which says whether it is a strong setup. */
   idea?: { symbol: string };
+  /** The confirm card. It leads with the price and draws no score (ai-confirm-card-v3.html), so it never calls for the line. */
   action?: { score?: number | null };
   actionStatus?: string;
 }
@@ -29,10 +30,9 @@ const SAYS_ONE = new RegExp(
   'i',
 );
 
-export function saysScore({ content, rows, companies, chart, facts, idea, action, actionStatus }: Answer): boolean {
+export function saysScore({ content, rows, companies, chart, facts, idea }: Answer): boolean {
   if (rows?.length || chart || facts || idea) return true;
   if (companies?.some(({ score }) => typeof score === 'number')) return true;
-  if (typeof action?.score === 'number' && actionStatus !== 'dismissed') return true;
   return SAYS_ONE.test(content);
 }
 

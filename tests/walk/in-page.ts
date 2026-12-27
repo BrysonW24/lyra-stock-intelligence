@@ -87,9 +87,10 @@ export function readControls(): Reading {
 
 /**
  * Starts watching for anything a press could do on the page itself. What moves with nobody touching it (a tape, a
- * clock) is learned first, for `learnMs`, and does not count.
+ * clock) is learned first, for `learnMs`, and does not count. With null it learns until stopLearning is called: whatever
+ * happens before that, however late, is not the press.
  */
-export async function startWatching(learnMs: number): Promise<void> {
+export async function startWatching(learnMs: number | null): Promise<void> {
   const w = window as unknown as { walk?: { stop: () => void; seen: string[] } };
   w.walk?.stop();
   const restless = new Set<Node>();
@@ -110,10 +111,9 @@ export async function startWatching(learnMs: number): Promise<void> {
     }
   });
   observer.observe(document.documentElement, { attributes: true, childList: true, characterData: true, subtree: true });
-  const focused = document.activeElement;
-  const [x, y] = [window.scrollX, window.scrollY];
-  const stores = () => JSON.stringify([{ ...localStorage }, { ...sessionStorage }, document.cookie]);
-  const stored = stores();
+  const stores = (): Record<string, string | undefined> => Object.fromEntries([
+    ...Object.entries(localStorage).map(([key, value]) => [`local ${key}`, value]), ...Object.entries(sessionStorage).map(([key, value]) => [`session ${key}`, value]), ['cookie', document.cookie],
+  ]);
   type Field = HTMLInputElement;
   // A tick box or a list changes its own value when it is pressed, whether or not anything listens to it. That counts
   // only when something does: a handler on it or around it (React keeps them on the element), or a form that sends it.
@@ -130,29 +130,78 @@ export async function startWatching(learnMs: number): Promise<void> {
     [...document.querySelectorAll<Field>('input,textarea,select')]
       .filter((field) => field !== pressed || listens(field))
       .map((field) => `${field.value}${field.checked ?? ''}`).join('|');
-  const values = new Map([...document.querySelectorAll<Field>('input,textarea,select')].map((field) => [field as Element, typed(field)]));
-  const all = typed(null);
   const open = () => document.querySelectorAll('details[open]').length;
-  const opened = open();
+  const reading = () => ({
+    focused: document.activeElement, x: window.scrollX, y: window.scrollY, stored: stores(), all: typed(null), opened: open(),
+    values: new Map([...document.querySelectorAll<Field>('input,textarea,select')].map((field) => [field as Element, typed(field)])),
+  });
+  // Before a touch, and with stopLearning during it. A thing counts when it is unlike both: a touch can change it, and
+  // letting go can change it back, and neither is the press.
+  const before = [reading()];
   Object.assign(window, {
     walk: {
       seen,
       stop: () => observer.disconnect(),
+      learned: () => {
+        before.push(reading());
+        learning = false;
+      },
       also: (pressed: Element | null) => {
         const more: string[] = [];
         const now = document.activeElement;
         // Pressing a button gives it the focus. That is the browser, not the button, doing something.
-        if (now !== focused && now !== document.body && now !== pressed && !pressed?.contains(now)) more.push('focus moved');
-        if (Math.abs(window.scrollX - x) + Math.abs(window.scrollY - y) > 4) more.push('scrolled');
-        if (stores() !== stored) more.push('stored something');
-        if (typed(pressed) !== ((pressed && values.get(pressed)) ?? all)) more.push('a field changed');
-        if (open() !== opened) more.push('opened or closed');
+        if (before.every(({ focused }) => now !== focused) && now !== document.body && now !== pressed && !pressed?.contains(now)) more.push('focus moved');
+        if (before.every(({ x, y }) => Math.abs(window.scrollX - x) + Math.abs(window.scrollY - y) > 4)) more.push('scrolled');
+        const kept = stores();
+        const keys = new Set([kept, ...before.map(({ stored }) => stored)].flatMap(Object.keys));
+        if ([...keys].some((key) => before.every(({ stored }) => kept[key] !== stored[key]))) more.push('stored something');
+        if (before.every(({ values, all }) => typed(pressed) !== ((pressed && values.get(pressed)) ?? all))) more.push('a field changed');
+        if (before.every(({ opened }) => open() !== opened)) more.push('opened or closed');
         return more;
       },
     },
   });
+  if (learnMs === null) return;
   await new Promise((resolve) => setTimeout(resolve, learnMs));
   learning = false;
+}
+
+/** Ends the learning that startWatching(null) began. From here on, what happens is the press. */
+export function stopLearning(): void {
+  (window as unknown as { walk?: { learned: () => void } }).walk?.learned();
+}
+
+/**
+ * For a control that moves: the first spot of it that a person could touch, with nothing over it, and with `finger` the
+ * touch itself. Null when no such moment comes. Waiting for a tape to come round takes minutes, so its own clock is moved
+ * on instead, a quarter of a second at a time and for one lap at most.
+ */
+export function touchAsItPasses({ id, finger }: { id: number; finger: boolean }): { x: number; y: number; left: number; top: number } | null {
+  const element = document.querySelector<HTMLElement>(`[data-walk="${id}"]`);
+  if (!element) return null;
+  element.scrollIntoView({ block: 'center', behavior: 'instant' });
+  // A browser can be told to scroll a row that is cut off at its edges, and has been by now. A person cannot, so it goes back.
+  for (let at = element.parentElement; at && at !== document.body; at = at.parentElement) if (/hidden|clip/.test(getComputedStyle(at).overflowX)) at.scrollLeft = 0;
+  const spot = () => {
+    const box = element.getBoundingClientRect();
+    for (const across of [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8, 0.1, 0.9]) {
+      const [left, top] = [box.left + box.width * across, box.top + box.height / 2];
+      const there = document.elementFromPoint(left, top);
+      if (there && element.contains(there)) return { there, left, top, x: left - box.left - element.clientLeft, y: top - box.top - element.clientTop };
+    }
+    return null;
+  };
+  const clocks = document.getAnimations().filter((one) => typeof one.currentTime === 'number' && (one.effect as KeyframeEffect | null)?.target?.contains(element));
+  const lap = Math.max(0, ...clocks.map((one) => Number(one.effect?.getComputedTiming().duration)).filter(Number.isFinite));
+  let found = spot();
+  for (let gone = 0; !found && gone < lap; gone += 250) {
+    for (const clock of clocks) clock.currentTime = Number(clock.currentTime) + 250;
+    found = spot();
+  }
+  if (!found) return null;
+  const { there, left, top, x, y } = found;
+  if (finger) there.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, composed: true, pointerType: 'touch', isPrimary: true, clientX: left, clientY: top }));
+  return { x, y, left, top };
 }
 
 /** What has happened on the page since startWatching. */

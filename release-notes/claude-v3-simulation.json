@@ -1,0 +1,10 @@
+{
+  "title": "What-if tests draw the trade as a picture",
+  "highlights": [
+    "The stop, the buy and the target sit on one price line, with the loss in red and the gain in green.",
+    "Three outcomes are bars, and the bear case ends at your stop.",
+    "The win rate a trade needs is a bar with your own marked on it.",
+    "Compounding is a chart with its months and its scale."
+  ],
+  "bump": "minor"
+}

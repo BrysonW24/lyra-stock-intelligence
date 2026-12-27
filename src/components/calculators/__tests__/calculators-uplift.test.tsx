@@ -24,7 +24,7 @@ const SIX: Array<[string, string]> = [
   ['Dividends', 'Income, with or without reinvesting'],
   ['Position size', 'Shares for the risk you set'],
   ['Growth rate and Rule of 72', 'Yearly rate and doubling time'],
-  ['Dollar-cost averaging', 'Buying the same amount each period'],
+  ['Dollar-cost averaging', 'The same amount each period'],
   ['Profit target', 'Risk against reward'],
 ];
 
@@ -35,6 +35,7 @@ describe('Calculators uplift', () => {
   it('opens on the list of six, each saying what it works out, with no calculator drawn yet', () => {
     render(<CalculatorsView />);
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Calculators');
+    expect(screen.getByText('Six sums with pretend figures')).toBeTruthy();
     const rows = within(screen.getByRole('list', { name: 'The six calculators' })).getAllByRole('button');
     expect(rows.map((row) => row.textContent?.replace(/\s/g, ' '))).toEqual(SIX.map(([name, says]) => `${name}${says}`));
     for (const row of rows) {
@@ -43,9 +44,11 @@ describe('Calculators uplift', () => {
       const icons = [...row.querySelectorAll('svg')];
       expect(icons.length).toBe(2);
       for (const icon of icons) expect(icon.closest('[aria-hidden="true"]')).toBeTruthy();
+      // Every tile is in the Practice group's amber.
+      expect(row.querySelector('.bg-accent-tint')).toBeTruthy();
     }
     expect(document.querySelectorAll('input').length).toBe(0);
-    expect(screen.getByText(/Estimates from what you type\./)).toBeTruthy();
+    expect(screen.getByText(/^Estimates from what you type · Research, not advice/)).toBeTruthy();
   });
 
   it('opens a calculator on its own step at the same address, and Back returns to the list', async () => {
@@ -56,7 +59,7 @@ describe('Calculators uplift', () => {
     expect(window.history.state?.calculator).toBe('position');
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Position size');
     expect(screen.queryByRole('list', { name: 'The six calculators' })).toBeNull();
-    expect(screen.getByText(/^An estimate from what you typed, not advice\./)).toBeTruthy();
+    expect(screen.getByText(/^An estimate from what you typed · Research, not advice/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Back to Calculators' }));
     await waitFor(() => expect(screen.getByRole('list', { name: 'The six calculators' })).toBeTruthy());
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Calculators');
@@ -93,7 +96,7 @@ describe('Calculators uplift', () => {
     for (const [name] of SIX) {
       if (screen.queryByRole('button', { name: 'Back to Calculators' })) fireEvent.popState(window, { state: null });
       open(name);
-      const lines = screen.getAllByText(/^An estimate from what you typed, not advice\./);
+      const lines = screen.getAllByText(/^An estimate from what you typed · Research, not advice/);
       expect(lines, name).toHaveLength(1);
       // After the answer, in the same column.
       expect(screen.getByRole('region', { name: 'Answer' }).compareDocumentPosition(lines[0]) & Node.DOCUMENT_POSITION_FOLLOWING, name).toBeTruthy();
@@ -138,7 +141,7 @@ describe('Calculators uplift', () => {
 
   it('keeps the list its own source line, with How it works', () => {
     render(<CalculatorsView />);
-    expect(within(screen.getByText(/Estimates from what you type\./)).getByRole('link', { name: 'How it works' }).getAttribute('href')).toBe('/account/how-it-works');
+    expect(within(screen.getByText(/^Estimates from what you type · /)).getByRole('link', { name: 'How it works' }).getAttribute('href')).toBe('/account/how-it-works');
   });
 
   it('draws what is wrong as one line across the form, under every box, with the box marked', () => {
