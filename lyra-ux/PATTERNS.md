@@ -48,6 +48,13 @@ Fewer words first; then these pieces (`src/components/ScreenKit.tsx`), from an a
   before it (`Spark`, `CheckDots`). Both need a value.
   `tall` is the renders' plain row with no tile (.rows li): 52px with a 16px name, as /trading,
   /transparency and More about draw it. Without it, a row with no tile is the denser 44px row.
+  `external` is a row on another site: a new tab, with the arrow out where the chevron would be. An address that is not
+  a web address is never linked, so the row then has no arrow. `below` puts something under the row across its whole
+  width, as in `TickerRow`.
+- A list that is its own bar chart (27 Dec, explore-data-v3.html): `RowBar` (`ScreenKitPlan.tsx`) as `below` on every row,
+  `TickerRow` and `PlainRow` alike, so all its bars are one width. The longest bar is the largest figure in its own card.
+  Green is a rise, red a fall, `quiet` no change, and `own` a size with no side. The row says the figure and the card's
+  `sub` says what the bars show. A figure that was not read has no bar.
 - `TickerRow` (in a `ul`): any list of companies: logo, symbol, company name, one value or a score chip.
   `strongAt` and `watchAt` colour the chip on a list's own bands (Small caps: 72 and 58).
   A row that opens something (`href` or `onOpen`) and has neither ends in a 16px arrow in ink-3, drawn by

@@ -1,9 +1,15 @@
 // @vitest-environment jsdom
 /** Stored data shows no figure it does not hold, and names whose figures it shows. */
-import { cleanup, render } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/lib/supabase/client', () => ({ isSupabaseConfigured: () => true }));
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: () => {}, refresh: () => {}, replace: () => {} }),
+  usePathname: () => '/data',
+  useSearchParams: () => new URLSearchParams(),
+}));
+vi.mock('@/lib/request-holding-closes', () => ({ requestHoldingCloses: () => Promise.resolve(null) }));
 
 import { StoredDataView } from '@/components/data/StoredDataView';
 import { STORED_TABLES, type StoredTableData } from '@/lib/stored-tables';
@@ -14,19 +20,23 @@ const empty = (spec: StoredTableData['spec']): StoredTableData => ({ spec, rows:
 const event = (extra: Record<string, unknown>) => ({ session_date: '2026-12-11', subject: 'NAMEA', region: 'US', direction: 'up', kind: 'name_move', move_pct: 2, detected_at: '2026-12-11T01:00:00Z', ...extra });
 
 describe('Market events', () => {
-  it('shows a dash, not 0%, for a coming date, which has no move stored', () => {
+  it('shows no figure and no bar, not 0%, for a coming date, which has no move stored', () => {
     const tables = [{ spec: events!, rows: [event({ subject: 'NAMEB', kind: 'scheduled', move_pct: null, session_date: '2027-01-20' })], readAt: null, unavailable: false }, empty(risks!), empty(fundamentals!), empty(valuation!)];
     const { container } = render(<StoredDataView tables={tables} zone="UTC" />);
     expect(container.textContent).not.toContain('0%');
-    expect(container.querySelector('li button .font-mono')?.textContent).toBe('-');
+    const row = screen.getByRole('region', { name: 'Market events, coming dates' }).querySelector('li')!;
+    expect(row.textContent).toBe('NAMEBComing date · Wed 20 Jan');
+    expect(row.querySelector('[data-range-bar]')).toBeNull();
   });
 
   it('names the newest day something happened, never a coming date stored under a future day', () => {
     const tables = [{ spec: events!, rows: [event({}), event({ subject: 'NAMEB', kind: 'scheduled', move_pct: null, session_date: '2027-01-20' })], readAt: null, unavailable: false }, empty(risks!), empty(fundamentals!), empty(valuation!)];
     const { container } = render(<StoredDataView tables={tables} zone="UTC" />);
-    const card = container.querySelector('section.terminal-panel')!;
-    expect(card.textContent).toContain('11 Dec');
-    expect(card.textContent).not.toContain('20 Jan');
+    const fresh = screen.getByRole('region', { name: 'The newest row in each table' });
+    expect(fresh.textContent).toContain('11 Dec');
+    expect(fresh.textContent).not.toContain('20 Jan');
+    // The day that happened leads the list, and what is coming follows it.
+    expect([...container.querySelectorAll('h2')].map((head) => head.textContent).slice(-2)).toEqual(['Market events, Fri 11 Dec', 'Market events, coming dates']);
   });
 });
 
