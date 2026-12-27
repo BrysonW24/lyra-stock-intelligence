@@ -1629,7 +1629,7 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
                       <Action quiet href="/auth/login">Sign in</Action>
                     </div>
                   )}
-                  {bookChoice && <ListCard label="Your book">{bookSwitch}</ListCard>}
+                  {bookChoice && <ListCard label="Your portfolio">{bookSwitch}</ListCard>}
                 </>
               )}
               {fromBefore && !held && !empty && (
@@ -1662,7 +1662,7 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
                       </Link>
                     </p>
                   )}
-                  {bookChoice && <ListCard label="Your book">{bookSwitch}</ListCard>}
+                  {bookChoice && <ListCard label="Your portfolio">{bookSwitch}</ListCard>}
                 </div>
               )}
 
