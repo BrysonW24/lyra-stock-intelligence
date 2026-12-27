@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TradeJournal } from '@/components/trades/TradeJournal';
 
@@ -28,11 +28,44 @@ describe('the journal on a device', () => {
     render(<TradeJournal trades={[{ id: 'local-1', symbol: 'NVDA', created_at: new Date().toISOString() }]} />);
     fireEvent.change(await screen.findByLabelText('Your reason for the NVDA trade'), { target: { value: 'Pullback to my level' } });
     fireEvent.click(screen.getByText('Save'));
-    expect(await screen.findByText('Pullback to my level')).toBeTruthy();
-    expect(screen.getByText('Engine when you wrote it: score 64, watchlist setup.')).toBeTruthy();
+    // Kept in its own box, to read or change, with Lyra's reading under it.
+    expect(await screen.findByText("Lyra's reading when you wrote it: score 64, watchlist setup.")).toBeTruthy();
+    expect((screen.getByLabelText('Your reason for the NVDA trade') as HTMLTextAreaElement).value).toBe('Pullback to my level');
+    expect(screen.getByRole('button', { name: 'Remove reason' })).toBeTruthy();
     // Nothing to report before 30 days, and Solo's page says where the log is kept.
     expect(screen.queryByText(/days on:/)).toBeNull();
     expect(screen.queryByText(/Saved on this device only/)).toBeNull();
+  });
+
+  it('writes a changed reason again, and says so first: today is then the day it was written', async () => {
+    window.localStorage.setItem('lyra.trade.reasons', JSON.stringify([{ tradeLogId: 'local-1', reason: 'First words', engineScore: 61, engineStatus: 'watch', createdAt: '2026-01-05T00:00:00Z' }]));
+    render(<TradeJournal trades={[{ id: 'local-1', symbol: 'NVDA', created_at: '2026-01-05T00:00:00Z' }]} />);
+    const box = (await screen.findByLabelText('Your reason for the NVDA trade')) as HTMLTextAreaElement;
+    expect(box.value).toBe('First words');
+    const kept = () => JSON.parse(window.localStorage.getItem('lyra.trade.reasons')!) as { reason: string; engineScore: number | null; createdAt: string }[];
+    // Save on the words already kept writes nothing, so the day and the reading stay.
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(screen.getByText('Your reason is saved.')).toBeTruthy();
+    expect(kept()[0]).toMatchObject({ engineScore: 61, createdAt: '2026-01-05T00:00:00Z' });
+    fireEvent.change(box, { target: { value: 'Better words' } });
+    expect(screen.getByText('Saving this makes today the day you wrote it.')).toBeTruthy();
+    expect(screen.getByText("Lyra's earlier reading is not kept.")).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(kept()).toHaveLength(1));
+    await waitFor(() => expect(kept()[0]!.reason).toBe('Better words'));
+    expect(kept()[0]!.engineScore).toBeNull();
+    expect(kept()[0]!.createdAt.slice(0, 10)).not.toBe('2026-01-05');
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove reason' }));
+    await waitFor(() => expect(box.value).toBe(''));
+    expect(kept()).toEqual([]);
+  });
+
+  it('keeps the way to undo the trade while the reasons are read, and when they cannot be', async () => {
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ ok: false, error: 'Could not load your saved reasons.' })));
+    render(<TradeJournal trades={[{ id: 'local-1', symbol: 'NVDA', created_at: new Date().toISOString() }]} undo={<button type="button">Undo trade</button>} />);
+    expect(screen.getByRole('button', { name: 'Undo trade' })).toBeTruthy();
+    expect((await screen.findByRole('alert')).textContent).toBe('Could not load your saved reasons.');
+    expect(screen.getAllByRole('button', { name: 'Undo trade' })).toHaveLength(1);
   });
 
   it('shows how the price moved once 30 days have passed', async () => {
@@ -87,8 +120,8 @@ describe('the journal keeps tickers out of web addresses', () => {
     render(<TradeJournal trades={[{ id: 'local-old', symbol: 'AVGO', created_at: day(40) }, { id: 'local-new', symbol: 'NVDA', created_at: day(0) }]} />);
     for (const symbol of ['AVGO', 'NVDA']) {
       fireEvent.change(await screen.findByLabelText(`Your reason for the ${symbol} trade`), { target: { value: `Why ${symbol}` } });
-      fireEvent.click(screen.getAllByText('Save')[0]);
-      await screen.findByText(`Why ${symbol}`);
+      fireEvent.click(within(screen.getByLabelText(`Your reason for the ${symbol} trade`).closest('li')!).getByText('Save'));
+      await waitFor(() => expect(screen.getAllByRole('button', { name: 'Remove reason' })).toHaveLength(symbol === 'AVGO' ? 1 : 2));
     }
     const calls = vi.mocked(fetch).mock.calls as unknown as [string, RequestInit?][];
     await waitFor(() => expect(calls.some(([url]) => url === '/api/trades/prices')).toBe(true));

@@ -1,6 +1,7 @@
 import { formatDay, monthsBetween, readGoal, type GoalPlan } from '@/lib/goal';
 import { goalOutcomes, type GoalOutcomes, type RestsOn } from '@/lib/goal-outcomes';
 import { INFLATION_BESIDE_YEARS, LONGEST_RANGE_YEARS, SHORTEST_RANGE_YEARS, type MarketHistory, type PriceHistory } from '@/lib/goal-range';
+import { ADD_MONTHLY } from '@/lib/goal-road';
 
 /**
  * The Made-up view of a goal, as goal-range-of-outcomes-v3.html draws it: the sums of goal-outcomes.ts for the reader's
@@ -42,7 +43,7 @@ export function madeUpFor(
   if (targetDate === null) return nothing('Add a date', 'Add a date to see a range.', 'How long you have changes how wide it is.');
   const goalAmount = readGoal(plan).endAmount ?? (plan.kind === 'amount' ? plan.targetValue : null);
   if (goalAmount === null) return { status: 'unreadable' };
-  if (amountNow <= 0 && monthlyAmount <= 0) return nothing('Add a monthly amount', 'With nothing saved and nothing added each month, there is no range to draw.');
+  if (amountNow <= 0 && monthlyAmount <= 0) return nothing(ADD_MONTHLY, 'With nothing saved and nothing added each month, there is no range to draw.');
 
   const run = { amountNow, monthlyAmount, goalAmount, yearlyFeePct, today, targetDate };
   // The same rule as the road, so the two views count in the same money: today's money only from this many years on.

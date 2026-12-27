@@ -3,17 +3,18 @@
 import { useEffect, useState } from 'react';
 import { Bookmark } from 'lucide-react';
 import { loadQueue, QUEUE_EVENT, removeSaved, updateNote, type SavedItem } from '@/lib/research-queue';
-import { Action, HeadlineFigure, IconTile, ListCard, RowActions, SourceLine, Tag, TextAction, TickerRow } from '@/components/ScreenKit';
+import { Action, IconTile, ListCard, Notice, RowActions, SourceLine, TextAction, TickerRow, kitChipClass, kitChipOnClass, type Reason } from '@/components/ScreenKit';
 import { compactFieldClass, fieldLabelClass } from '@/components/ScreenKitForms';
+import { RowLine, SavedChart, savedLines, useSavedCloses } from '@/components/research/SavedLines';
 import { companyLine } from '@/lib/group-names';
 import { tradeCurrency } from '@/lib/symbols';
-import { priceSinceSaved, splitSinceSaved } from '@/lib/saved-price-since';
+import { priceSinceSaved, sessionDay, splitSinceSaved } from '@/lib/saved-price-since';
 import { dayLabel } from '@/lib/local-day';
 import { sharedCloseDay, sourceTimeWords } from '@/lib/price-as-of';
 import { moveDayWords } from '@/lib/home-words';
 import type { Split } from '@/lib/holding-splits';
 import type { DashboardData } from '@/types/scanner';
-import { formatSharePrice, formatSignedNumber, formatSignedPercent, toneClass } from '@/lib/format';
+import { formatSharePrice, formatSignedPercent, toneClass } from '@/lib/format';
 import { howItWorks } from '@/lib/how-it-works-links';
 import { isKnown } from '@/lib/score-words';
 import { useWatchlistAdd } from '@/lib/use-watchlist-add';
@@ -39,13 +40,21 @@ export interface CurrentSnapshot {
   status: string;
 }
 
+/** A count as the drawing draws it: a pill 44px high that is read and never tapped. The first is the list's own. */
+const COUNT = 'inline-flex min-h-11 items-center rounded-full px-[16px] text-sub';
+/** A note this short is a tag beside the change; a longer one is a line of words under them. */
+const NOTE_TAG_LETTERS = 32;
+
 /**
- * Research queue - the saved-dossier list. Reads saved items from localStorage and merges
- * them with the current signal snapshot passed from the server to show "what changed since
- * you saved it" (score + price deltas). Each item is editable (note) and removable. `watchlist` is
- * the names on the account's own list, so a row knows whether it still has one to add.
+ * Research queue - the saved-dossier list, as saved-v3.html draws it. Reads saved items from localStorage and
+ * merges them with the current signal snapshot passed from the server. A row leads with the price and the day's
+ * move beside a 30-day line, and says the price change since the name was saved with its date; the scores when
+ * saved and now are on the opened name, under a chart with the saved price dashed across it. Each item is editable
+ * (note) and removable. `watchlist` is the names on the account's own list, so a row knows whether it still has one
+ * to add. With `unavailable` the page's prices could not be read: the saved names still show, with their dates and
+ * no figures.
  */
-export function ResearchQueueView({ current, watchlist, mode }: { current: Record<string, CurrentSnapshot>; watchlist: string[]; mode: DashboardData['mode'] }) {
+export function ResearchQueueView({ current, watchlist, mode, unavailable = false }: { current: Record<string, CurrentSnapshot>; watchlist: string[]; mode: DashboardData['mode']; unavailable?: boolean }) {
   const [items, setItems] = useState<SavedItem[] | null>(null);
   // Split history for the saved names, read once the list is known. Until it is, no price change is
   // shown. A name whose history could not be read is absent from the record once the read has ended.
@@ -59,7 +68,11 @@ export function ResearchQueueView({ current, watchlist, mode }: { current: Recor
     return () => window.removeEventListener(QUEUE_EVENT, sync);
   }, []);
 
-  const symbolKey = items ? [...new Set(items.filter((item) => item.savedPrice).map((item) => item.symbol))].sort().join(',') : null;
+  // One read for every saved name, after the rows are drawn: their 30-day lines and the opened name's chart.
+  const saved = useSavedCloses(items?.map((item) => item.symbol) ?? [], unavailable);
+
+  // With no prices to set a saved one against, no split history is asked for.
+  const symbolKey = items && !unavailable ? [...new Set(items.filter((item) => item.savedPrice).map((item) => item.symbol))].sort().join(',') : null;
   useEffect(() => {
     if (symbolKey === null) return;
     if (!symbolKey) {
@@ -89,7 +102,23 @@ export function ResearchQueueView({ current, watchlist, mode }: { current: Recor
     };
   }, [symbolKey]);
 
-  if (items === null) return <div className="terminal-panel h-32 animate-pulse rounded-panel" aria-hidden />;
+  if (items === null) {
+    // Grey outlines in the final shape: the two counts, then the card's title and three rows.
+    return (
+      <div aria-hidden data-saved-outline className="space-y-3">
+        <div className="flex gap-[8px]">
+          <span className="h-[44px] w-[24%] rounded-control bg-well" />
+          <span className="h-[44px] w-[30%] rounded-control bg-well" />
+        </div>
+        <div className="terminal-panel grid gap-[12px] rounded-panel p-[16px]">
+          <span className="h-[20px] w-[40%] rounded-control bg-well" />
+          <span className="h-[52px] rounded-control bg-well" />
+          <span className="h-[52px] rounded-control bg-well" />
+          <span className="h-[52px] rounded-control bg-well" />
+        </div>
+      </div>
+    );
+  }
 
   if (items.length === 0) {
     return (
@@ -106,7 +135,7 @@ export function ResearchQueueView({ current, watchlist, mode }: { current: Recor
   }
 
   const rows = items.map((item) => {
-    const cur = current[item.symbol];
+    const cur = unavailable ? undefined : current[item.symbol];
     // Only a score read on daily prices names its close. One with a day and one without may be on different prices.
     // Every Solo score is daily, so a save from before the day was kept still has its change there.
     const samePrices = mode === 'solo' || Boolean(cur?.scoreDay) === Boolean(item.savedScoreDay);
@@ -118,21 +147,40 @@ export function ResearchQueueView({ current, watchlist, mode }: { current: Recor
   // The scores shown come from one scan; the source line names its close when every shown name shares it.
   const closeDay = sharedCloseDay(rows.filter(({ cur }) => cur?.closeAt).map(({ item, cur }) => ({ stamp: cur?.closeAt, symbol: item.symbol, priceDay: cur?.priceDay, priceFinal: cur?.priceFinal })));
   // Never advertise a partial count when a saved score or the corresponding scan is missing.
-  const improved = rows.every(({ scoreSince }) => scoreSince !== null)
+  const higher = rows.every(({ scoreSince }) => scoreSince !== null)
     ? rows.filter(({ scoreSince }) => scoreSince !== null && scoreSince > 0).length
     : null;
 
+  const { lines, range, words: lineWords } = savedLines(saved.closes, items.map((item) => item.symbol));
+
   return (
     <>
-      <HeadlineFigure value={String(items.length)} unit="saved" tags={improved === null ? null : <Tag kind={improved ? 'good' : 'info'}>{`${improved} improved`}</Tag>} />
-      <ListCard label="Saved names">
-        {rows.map(({ item, cur, scoreSince }) => {
+      <ul aria-label="Saved in numbers" data-saved-counts className="flex flex-wrap gap-[8px]">
+        <li className={`${COUNT} ${kitChipOnClass}`}>{`${items.length} saved`}</li>
+        {higher === null ? null : <li className={`${COUNT} ${kitChipClass}`}>{`${higher} scoring higher`}</li>}
+      </ul>
+      {unavailable ? <Notice kind="caution" headline="Prices could not be read just now." lines={['Your saved names are still here.']} /> : null}
+      <ListCard title="Your saved names">
+        {/* What the rows' small lines show, said once. It keeps its room before they are read, and goes where they go: under 360px a row drops its line. */}
+        {unavailable ? null : (
+          <li data-lines-span aria-hidden={lineWords ? undefined : true} className="pb-[4px] text-xs text-ink-3 max-[359px]:hidden">
+            {lineWords ? `Lines show ${lineWords}` : '\u00a0'}
+          </li>
+        )}
+        {rows.map(({ item, cur }) => {
           const history = splits?.[item.symbol] ?? null;
           const priceSince = cur && item.savedPrice ? priceSinceSaved(item.symbol, cur.close, item.savedPrice, item.savedAt, history, cur.closeAt) : null;
           const priceNotChecked = Boolean(cur && item.savedPrice) && splitReadEnded && history === null;
           const day = shortDay(item.savedAt);
           const company = cur?.companyName || item.label;
           const head = cur ? rowHead(item.symbol, cur) : null;
+          const note = item.note?.trim() ?? '';
+          // The change since the save, with its day; then why there is none; then the reader's own note.
+          const tags: Reason[] = [priceSince != null ? `${formatSignedPercent(priceSince)} since saved, ${day}` : `Saved ${day}`];
+          if (priceNotChecked) tags.push({ short: 'Price change not checked', long: 'Price change not checked, because Lyra could not read the share-split history of this name' });
+          if (note && note.length <= NOTE_TAG_LETTERS) tags.push(`Note: ${note}`);
+          // The saved price is dashed on the chart only where it is in the shares the closes are in: the split history was read, and no split came after the save.
+          const lineAt = item.savedPrice && item.savedPrice > 0 && history !== null && !splitSinceSaved(item.symbol, item.savedAt, history) ? item.savedPrice : null;
           return (
             <TickerRow
               key={item.symbol}
@@ -144,21 +192,18 @@ export function ResearchQueueView({ current, watchlist, mode }: { current: Recor
               value={head?.price}
               sub={head?.move.text}
               subTone={head?.move.tone}
-              below={
-                <>
-                  <p className="mt-[8px] text-sub text-ink-2">
-                    Since you saved it:{' '}
-                    {scoreSince != null ? <span className={toneClass(scoreSince)}>score {formatSignedNumber(scoreSince, 0)}</span> : 'score n/a'}
-                    {priceSince != null && <> · <span className={toneClass(priceSince)}>price {formatSignedPercent(priceSince)}</span></>}
-                    {priceNotChecked && <> · <span className="text-ink-3" title="Lyra could not read this name's share-split history, so the price change is hidden.">price not checked</span></>}
-                  </p>
-                  <p className="mt-[2px] break-words text-xs text-ink-3">Saved {day}{item.note && ` · “${item.note}”`}</p>
-                </>
-              }
+              spark={unavailable ? undefined : <RowLine line={lines.get(item.symbol)} range={range} />}
+              reasons={tags}
+              below={note.length > NOTE_TAG_LETTERS ? <p data-saved-note className="mt-[6px] break-words text-xs text-ink-3">{`Note: ${note}`}</p> : undefined}
               opened={
                 <>
+                  {unavailable ? null : (
+                    <SavedChart symbol={item.symbol} closes={saved.closes} reading={saved.reading} savedAt={lineAt} savedDay={item.savedPriceDay ?? sessionDay(item.savedAt, item.symbol)} />
+                  )}
                   <Snapshot label={savedLabel(item)} symbol={item.symbol} score={item.savedScore} price={item.savedPrice} scoreDay={otherDay(item.savedScoreDay, item.savedPriceFinal)} />
-                  <Snapshot label={nowLabel(item.symbol, cur, closeDay)} symbol={item.symbol} score={cur?.score ?? undefined} price={cur?.close} scoreDay={otherDay(cur?.scoreDay, cur?.priceFinal)} />
+                  {unavailable ? null : (
+                    <Snapshot label={nowLabel(item.symbol, cur, closeDay)} symbol={item.symbol} score={cur?.score ?? undefined} price={cur?.close} scoreDay={otherDay(cur?.scoreDay, cur?.priceFinal)} change={priceSince} />
+                  )}
                   {priceSince != null && splitSinceSaved(item.symbol, item.savedAt, history, cur?.closeAt) && (
                     <p className="text-xs text-ink-3">A share split since then is counted in the change, not in these two prices.</p>
                   )}
@@ -171,7 +216,7 @@ export function ResearchQueueView({ current, watchlist, mode }: { current: Recor
                       className={compactFieldClass}
                     />
                   </label>
-                  <SavedActions symbol={item.symbol} watching={watchlist.includes(item.symbol.toUpperCase())} mode={mode} />
+                  <SavedActions symbol={item.symbol} watching={watchlist.includes(item.symbol.toUpperCase())} mode={mode} canAdd={!unavailable} />
                 </>
               }
             />
@@ -180,7 +225,10 @@ export function ResearchQueueView({ current, watchlist, mode }: { current: Recor
       </ListCard>
       {/* An opened row shows the score when saved and now. Said once for the list, never on each row. */}
       {items.some((item) => Number.isFinite(item.savedScore) || Number.isFinite(current[item.symbol]?.score)) && <ScoreLabel />}
-      <SourceLine words={`${ON_THIS_DEVICE} ${closeDay ? `Scores at the last close, ${closeDay}, from Yahoo Finance prices.` : 'Scores from the latest available scan of Yahoo Finance prices.'}`} href={howItWorks('watchlistPortfolio')} />
+      <SourceLine
+        words={unavailable ? ON_THIS_DEVICE : `${ON_THIS_DEVICE} ${closeDay ? `Scores at the last close, ${closeDay}, from Yahoo Finance prices.` : 'Scores from the latest available scan of Yahoo Finance prices.'}`}
+        href={howItWorks('watchlistPortfolio')}
+      />
     </>
   );
 }
@@ -232,15 +280,18 @@ function savedLabel(item: SavedItem): string {
 /** The score's own close, said only beside a price from a session still open: a finished one is the score's too. */
 const otherDay = (scoreDay: string | null | undefined, priceFinal: boolean | undefined) => (priceFinal === false && scoreDay ? scoreDay : undefined);
 
-/** Open, Add to Watchlist and Remove. A name already on the list links to it instead. */
-function SavedActions({ symbol, watching: onAccountList, mode }: { symbol: string; watching: boolean; mode: DashboardData['mode'] }) {
+/**
+ * Open, Add to Watchlist and Remove. A name already on the list links to it instead. Without `canAdd` the reader's
+ * list could not be read, so nothing says whether the name is on it: there is no add and no link.
+ */
+function SavedActions({ symbol, watching: onAccountList, mode, canAdd = true }: { symbol: string; watching: boolean; mode: DashboardData['mode']; canAdd?: boolean }) {
   const { watching, busy, problem, add, place, said } = useWatchlistAdd(symbol, onAccountList, mode);
   return (
     // No box of its own: it only marks where the add's button and link are, for focus to follow.
     <div ref={place} className="contents">
       <RowActions>
         <TextAction label={`Open ${symbol}`} href={`/tickers/${symbol}/more?view=setup`} />
-        {watching ? <TextAction label="On Watchlist" href="/watchlist" /> : <TextAction label="Add to Watchlist" onClick={add} disabled={busy} />}
+        {!canAdd ? null : watching ? <TextAction label="On Watchlist" href="/watchlist" /> : <TextAction label="Add to Watchlist" onClick={add} disabled={busy} />}
         <TextAction label="Remove" ariaLabel={`Remove ${symbol}`} danger onClick={() => removeSaved(symbol)} />
       </RowActions>
       {problem && <p role="alert" className="text-sm text-negative">{problem}</p>}
@@ -256,7 +307,8 @@ function shortDay(stamp: string) {
     : 'date unavailable';
 }
 
-function Snapshot({ label, symbol, score, price, scoreDay }: { label: string; symbol: string; score?: number; price?: number; scoreDay?: string }) {
+/** One line of the opened name: when, then the score and the price. `change` is the price change since the save, on the line for now. */
+function Snapshot({ label, symbol, score, price, scoreDay, change }: { label: string; symbol: string; score?: number; price?: number; scoreDay?: string; change?: number | null }) {
   const figures = [
     Number.isFinite(score) ? `score ${score}${scoreDay ? ` (${dayLabel(scoreDay)} close)` : ''}` : null,
     price && price > 0 ? formatSharePrice(price, tradeCurrency(symbol)) : null,
@@ -264,7 +316,15 @@ function Snapshot({ label, symbol, score, price, scoreDay }: { label: string; sy
   return (
     <p className="flex flex-wrap items-baseline justify-between gap-x-3">
       <span className="text-ink-3">{label}</span>
-      <b className="break-words tabular-nums">{figures.join(' · ') || 'Unavailable'}</b>
+      <span className="min-w-0 text-right">
+        <b className="break-words tabular-nums">{figures.join(' · ') || 'Unavailable'}</b>
+        {change != null ? (
+          <>
+            {' '}
+            <span data-since className={`tabular-nums ${toneClass(change)}`}>{formatSignedPercent(change)}</span>
+          </>
+        ) : null}
+      </span>
     </p>
   );
 }

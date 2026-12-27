@@ -22,12 +22,13 @@ import { DataMark } from '@/components/phone/DataLabel';
 import { useGoalTarget } from '@/components/GoalTargetEditor';
 import { formatWholeMoney } from '@/lib/format';
 import { currencyWord, moneyNamed } from '@/lib/money-named';
+import { splitAfterMarks } from '@/lib/sentences';
 
 const PROTECT = new Set(['exit', 'urgent']);
 
 /** A line of words, one sentence to a line on the screen. */
 function sentences(text: string): string[] {
-  return text.split(/(?<=[.!?])\s+/).filter(Boolean);
+  return splitAfterMarks(text).filter(Boolean);
 }
 
 /** Rows in sight before the rest of the opportunity flags fold under "N more". */

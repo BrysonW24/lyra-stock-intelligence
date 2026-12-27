@@ -489,6 +489,7 @@
         "src/lib/solo-prices-reading.ts",
         "src/lib/bar-basis.ts",
         "src/lib/portfolio-lines.ts",
+        "src/lib/comparison-lines.ts",
         "src/lib/steps.ts",
         "src/lib/day-steps.ts"
       ],
@@ -962,7 +963,8 @@
         "src/app/disclaimer/",
         "src/app/data/",
         "src/lib/stored-tables.ts",
-        "src/lib/stored-subject.ts"
+        "src/lib/stored-subject.ts",
+        "src/lib/open-beside.ts"
       ],
       "chains": [
         "ux-surface"

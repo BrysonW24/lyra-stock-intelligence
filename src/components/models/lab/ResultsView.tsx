@@ -756,7 +756,7 @@ function EwDetail({ r, focus }: { r: EmergingWinnerResult; focus: string[] }) {
           {r.engine_version} · {sydneyDayTime(r.generated_at)}
         </p>
         <Link href="/emerging-winners" className="mt-1.5 inline-flex min-h-11 items-center gap-1 text-xs text-blue-info hover:underline">
-          Open the full card in Emerging Winners <ArrowRight size={12} />
+          Open the full card in Rising names <ArrowRight size={12} />
         </Link>
       </Section>
     </>

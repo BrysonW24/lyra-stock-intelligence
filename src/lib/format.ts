@@ -28,6 +28,39 @@ export function formatShares(value: number): string {
   return value.toLocaleString('en-US', { maximumFractionDigits: 4 });
 }
 
+/** A comma that does not group thousands, as in "350,50". */
+const STRAY_COMMA = /,(?!\d{3}(?:\D|$))/;
+export const hasStrayComma = (typed: string): boolean => STRAY_COMMA.test(typed);
+
+/** What was put in between two versions of a box: the part of the new one that they do not share at either end. */
+function putIn(before: string, typed: string): string {
+  const most = Math.min(before.length, typed.length);
+  let start = 0;
+  while (start < most && before[start] === typed[start]) start += 1;
+  let end = 0;
+  while (end < most - start && before[before.length - 1 - end] === typed[typed.length - 1 - end]) end += 1;
+  return typed.slice(start, typed.length - end);
+}
+
+/**
+ * An amount with its thousands grouped as it is typed ("1000000" is "1,000,000"), and the caret kept by the same digit.
+ * Words that are not an amount are left alone. So is a comma the reader put in that groups nothing: "350,50" may mean
+ * cents, so it is never turned into 35,050. `forward` is the Delete key, which steps over a comma where Backspace stops at it.
+ */
+export function groupTyped(before: string, typed: string, caret: number, forward = false): { text: string; caret: number } {
+  const amount = /^(\s*[A-Za-z]{0,3}\s?[$£€¥]?\s*)([\d,]+)((?:\.\d*)?\s*)$/.exec(typed);
+  const added = putIn(before, typed);
+  if (!amount || (hasStrayComma(typed) && (hasStrayComma(before) || added.includes(',')))) return { text: typed, caret };
+  // A 5 typed after a 0 is 5. The noughts of 1,000 stay while its 1 is taken out to be typed again.
+  const whole = amount[2]!.replace(/,/g, '');
+  const digits = added ? whole.replace(/^0+(?=\d)/, '') : whole;
+  const text = `${amount[1]}${digits.replace(/\B(?=(?:\d{3})+$)/g, ',')}${amount[3]}`;
+  const without = (part: string) => part.replace(/,/g, '').length;
+  let at = text.length;
+  while (at > 0 && without(text.slice(at)) < without(typed.slice(caret))) at -= 1;
+  return { text, caret: !forward && text[at - 1] === ',' ? at - 1 : at };
+}
+
 export function formatPercent(value: number, digits = 1): string {
   // '-' not '-%': unmeasured reads as missing, never as a unit with no number.
   if (!Number.isFinite(value)) return '-';

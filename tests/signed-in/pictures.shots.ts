@@ -22,6 +22,7 @@ import { RULES_STATES } from './rules-states';
 import { SPAN_STATES } from './span-states';
 import { STORY_STATES } from './story-states';
 import { TILE_STATES } from './tile-states';
+import { TRADE_LOG_STATES } from './trade-log-states';
 import { reader, signIn, type SampleUser } from './session';
 import { HOW_IT_WORKS_STATES } from './how-it-works-states';
 import { smallTargets } from './tap-sizes';
@@ -148,6 +149,21 @@ const pairing = (lastsMs: number) => async (page: Page) => {
     route.fulfill({ json: { ok: true, url: 'https://t.me/sample_lyra_bot?start=sample-token', expiresAt: new Date(Date.now() + lastsMs).toISOString() } }));
   await page.addInitScript(() => { window.open = () => null; });
 };
+/** The same made-up link, then Telegram's yes: the page's next look at the account finds a chat, as it would for real. */
+const connects = async (page: Page) => {
+  let asked = false;
+  await page.route('**/api/notifications/telegram/pair', (route) => {
+    asked = true;
+    return route.fulfill({ json: { ok: true, url: 'https://t.me/sample_lyra_bot?start=sample-token', expiresAt: new Date(Date.now() + 600_000).toISOString() } });
+  });
+  await page.route('**/api/notifications', async (route) => {
+    const answer = await route.fetch();
+    const account = (await answer.json()) as Record<string, unknown>;
+    const chat = { channel_type: 'telegram', destination: 'sample-chat', is_active: true, is_verified: true, verified_at: '2026-12-01T00:00:00Z' };
+    await route.fulfill({ json: asked ? { ...account, channels: [chat] } : account });
+  });
+  await page.addInitScript(() => { window.open = () => null; });
+};
 /** The road is drawn from a library's own file, read by the build under test. When that is down the card says so, which is a screen too. */
 const ROAD_OR_FAILED = /^(Would have reached |Where those stretches ended$|The market history did not load)/;
 const toTheGoal = async (page: Page) => {
@@ -162,14 +178,21 @@ const CARD_STATES: (Screen & { user: SampleUser; before?: (page: Page) => Promis
     name: 'telegram-link-waiting', path: '/telegram', user: reader('new-reader@example.test'), before: pairing(600_000),
     open: async (page) => {
       await page.getByRole('button', { name: 'Connect Telegram' }).click();
-      await expect(page.getByText('Finish in Telegram')).toBeVisible();
+      await expect(page.getByText('Open Telegram and press Start')).toBeVisible();
+    },
+  },
+  {
+    name: 'telegram-just-connected', path: '/telegram', user: reader('new-reader@example.test'), before: connects,
+    open: async (page) => {
+      await page.getByRole('button', { name: 'Connect Telegram' }).click();
+      await expect(page.getByRole('region', { name: 'Telegram is on' })).toBeVisible({ timeout: 30_000 });
     },
   },
   {
     name: 'telegram-link-ran-out', path: '/telegram', user: reader('new-reader@example.test'), before: pairing(2_000),
     open: async (page) => {
       await page.getByRole('button', { name: 'Connect Telegram' }).click();
-      await expect(page.getByText('That 10-minute link has run out.')).toBeVisible({ timeout: 30_000 });
+      await expect(page.getByText('That link has run out')).toBeVisible({ timeout: 30_000 });
     },
   },
   {
@@ -411,6 +434,8 @@ const CARD_STATES: (Screen & { user: SampleUser; before?: (page: Page) => Promis
   ...PRACTICE_TICKET_STATES,
   ...PRACTICE_ORDER_STATES,
   ...PRACTICE_ACCOUNT_STATES,
+  // The Trade log: the marked line, an opened trade, the form, the undo, and each way it can be empty or fail.
+  ...TRADE_LOG_STATES,
 ];
 
 /** A finger needs 44px. */

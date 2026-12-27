@@ -40,7 +40,7 @@ describe('the Made-up view', () => {
     expect(answer.status === 'nothing' && answer.lines[0]).toBe(line);
   });
   it('says so when there is nothing to grow, and when the history is too short', () => {
-    expect(range({ monthlyAddition: 0 }, { amountNow: 0 })).toMatchObject({ status: 'nothing', button: 'Add a monthly amount' });
+    expect(range({ monthlyAddition: 0 }, { amountNow: 0 })).toMatchObject({ status: 'nothing', button: 'Add a monthly amount (optional)' });
     const short = { ...history, moves: history.moves.slice(0, 200) };
     expect(madeUpFor({ plan: plan(), amountNow: 30_000, today: '2026-12-26', yearlyFeePct: 0 }, short, null)).toMatchObject({ status: 'nothing', lines: ['Not enough history for this long.', expect.any(String)] });
   });

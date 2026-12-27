@@ -65,6 +65,28 @@ it('keeps a blocked review on screen and only sends the proposal', async () => {
   expect(requests.map((request) => request.action)).toEqual(['propose']);
 });
 
+it('shows how far a stopped order is over the free cash', async () => {
+  await openDraft({
+    ok: true, status: 'blocked_by_risk', intent: { ...pending, notionalValue: 950, status: 'blocked' },
+    report: { passed: false, requiresApproval: false, blocking: [
+      { id: 'cash', label: 'Cash check', detail: 'Insufficient practice cash.', passed: false, severity: 'error' },
+    ] },
+  });
+  expect(screen.getByText('190%')).toBeTruthy();
+  expect(screen.getByRole('img', { name: /^This order is (US)?\$950, and your free cash is \$500$/ })).toBeTruthy();
+  expect(document.querySelector<HTMLElement>('[data-range-mark]')?.style.left).toBe('52.6%');
+  expect(screen.getByText('Nothing was filled.').closest('p, div[role]')?.textContent).toMatch(/^Blocked\. Nothing was filled\. Lower the shares to try\sagain\.$/);
+});
+
+it('draws no bar for an order the cash does cover', async () => {
+  await openDraft({
+    ok: true, status: 'blocked_by_risk', intent: { ...pending, status: 'blocked' },
+    report: { passed: false, requiresApproval: false, blocking: [{ id: 'size', label: 'Size check', detail: 'Over your own limit.', passed: false, severity: 'error' }] },
+  });
+  expect(screen.getByText('Over your own limit.')).toBeTruthy();
+  expect(document.querySelector('[data-range-bar]')).toBeNull();
+});
+
 it('uses the replacement review for approval and waits for the approved intent and token before execution', async () => {
   const revised = { ...pending, id: 'draft-2', quantity: 4, notionalValue: 80 };
   const approved = { ...revised, status: 'approved' };

@@ -126,7 +126,8 @@ Controls and page furniture (`src/components/ScreenKitForms.tsx`):
   Close, on the page's ground with 12px between blocks (an event on the calendar, a backing event). A
   sheet of choices (Sort, Show) and an explainer keep a title and Close.
 - `SwitchRow` (in a `ul`): a setting that is on or off.
-- `TextField`, `SelectField`: label above, one control, at most one hint.
+- `TextField`, `SelectField`: label above, one control, at most one hint. `TextField money` groups an
+  amount's thousands as it is typed. `DayField`: a day from the phone's or laptop's own calendar.
 - `SpanSwitch`: the time a chart covers (1W, 1M, 1Y), a quiet row over the chart with the chosen
   one on a well. Only spans the data can fill.
 - `Segmented`: two or three choices, one always chosen. `Chips`: filters and days, one row.
@@ -372,6 +373,7 @@ violet, Practice amber, Learn teal. A tile's colour is its group, never a status
   Lines the server is still reading reach a list as a promise: `useScanLines` (`src/components/radar/useScanLines.ts`) gives none
   until they arrive, so the list opens at once. `ListCard sub` takes a node for words that leave a narrow screen with
   their lines, as Settings and Plan a trade do under 360px.
+  Where a tile's figures come before its line, `reading` on a `HoldingTiles` tile keeps the line's room in grey.
   `ThemeMap`: one block a theme, its area by how many names Lyra scans in it, pale under 1% and
   solid from 1%. `tall` is 288px high, for blocks that open a page: at 120 the smallest cannot be
   pressed on a 320 phone. A tall map of up to six themes keeps every block wide enough for its name and
@@ -412,7 +414,10 @@ violet, Practice amber, Learn teal. A tile's colour is its group, never a status
   `PinKeys` under the chart names the shapes it shows. With `onPin` a mark is a 44px button named
   by its words and the open one shows them above it; the caller keeps which is open and thins marks
   that would sit closer than 44px. The open words are held to the room the plot has on that side,
-  so a long line wraps inside the card at 320 wide. `HoldingTiles`: a small chart a holding, two
+  so a long line wraps inside the card at 320 wide. `withRoom` (`src/lib/line-marks.ts`) does the thinning, first in
+  the list wins, and the card says how many have no mark. The Trade log marks its trades the same way
+  (`trades/trade-lines.ts`). In its rows a line runs from the trade's day to the latest close, for a share bought and
+  still in the log: a sold or undone trade has none, and no room is kept for one. `HoldingTiles`: a small chart a holding, two
   across, its line in the colour that holding keeps everywhere (`Spark slot`), with its return,
   price and today's move; a symbol given twice gets two tiles. `SeriesTiles` (`ScreenKitSeriesTiles.tsx`)
   is the same tile for a thing with no logo, in two shapes. A price, as explore-commodities-v3.html draws
@@ -436,6 +441,12 @@ violet, Practice amber, Learn teal. A tile's colour is its group, never a status
   two or three figures side by side, each in its own card: a 12px label, the figure at 20px, at most
   one 12px line under it. Green and red only for a gain or a loss. Widths are equal while the figures
   fit; a figure never splits or shrinks, so past that the last tile takes a row of its own.
+- The practice account (27 Dec, practice-paper-bot-b-v3.html) draws its worth with `AgainstIndexChart`: the
+  money it started with is the dashed line, so the space over it is green and under it red. The line is
+  worked out from the saved trades and daily closes (`src/lib/trading/account-line.ts`) and ends on the worth
+  printed over it. One price, split or rate that was not read draws no line, and the card names the share.
+  The figures beside the line have 54px: `scaleMoney` prints the worth where that is short ("US$101k") and
+  the change where it is not ("+US$500").
 - Feedback (21 Dec, feedback.html): `FlowSteps` shows how something works as pictures. Each step is a
   44px round icon, a few words, and the reader's words in a bubble (`says`) or a `picture`. It runs down
   the card, or across it once the card itself is 35rem wide (525px), so a sheet on a laptop keeps it down.
@@ -547,13 +558,12 @@ violet, Practice amber, Learn teal. A tile's colour is its group, never a status
   12px between, a 16px title at 650 and a 14px line beside the icon at the top. `large` is
   telegram-connect.html's head (20px bold, icon centred, line 2px lower, X in ink-3). `preview` sits
   between the words and the button; for the drawn sample pass `MessagePreview` (the well, a white
-  bubble, 14px words that keep the line breaks given, read as "Example message"). Leave out `action` for a card that
-  only says something ("Telegram is unavailable here"), and `icon` where the preview is the picture.
-- `StatusCard` says what is on, in the two drawings the offer card has. By default it is home.html's
-  "Telegram, connected": the icon at the top, a 16px title at 650, a 14px line, a line under the
-  head, rows with their value ("On"), and Manage as the last row (16px at 600 and an arrow). `large`
-  is telegram-connect.html's "Telegram is on" / "This phone is on": the icon centred, a 20px title, no
-  line under the head, and Manage as a blue link at the foot. `link.row` moves Manage either way.
+  bubble, 14px words that keep the line breaks given, with "Example" printed over it). An `action` that runs something
+  takes `disabled` while it runs. Leave out `action` for a card that only says something ("Telegram is unavailable here"), and `icon` where the preview is the picture.
+- `StatusCard` says what is on, as telegram-connect-v3.html draws it (frames 3, 20 and 26): the icon, a 16px title at
+  650 and a 14px line, a `tag` at the right ("On"; leave it out while muted), a row for each thing with its value as a
+  word, and a quiet Manage at the foot. `note` is a `Notice` under the head for what went wrong lately. The screen's
+  own controls go in as `children`, under the rows.
 - The source link is blue, as drawn, and keeps its underline: the blue and the grey line around it
   are the same lightness, so colour alone would not mark it as a link (WCAG 1.4.1).
 - A class passed to `Action` that fights the kit's own (`px-3` against its `px-[16px]`) has no
@@ -617,6 +627,19 @@ counts them, with its own shrinking list (`tests/builder-talk.json`).
   still line, scrolled by hand. Under reduced motion nothing moves.
 - News carries the newest 12 headlines of 110 characters or fewer. A longer one is left out, never cut.
 - Figures in a tile do not roll or flip: show them all, standing still.
+
+## The sign-in wait (`src/components/auth/SignInWaiting.tsx`)
+
+- The one screen that moves by design, as `sign-in-waiting-v3.html` draws it. The founder asked for it on
+  27 Dec 2026, for this one wait. No other screen copies it: the rest of the app holds still.
+- Whole boxes move, with `transform` alone, so a phone keeps them going while the next page loads. Only the
+  mark's arrow and the first run of the line use anything else, and both are over in 1.3 seconds.
+- Under reduced motion the mark and its line are drawn in full and hold still. The words still change.
+- It covers the form and never takes it away: the form is under it, `inert`, with everything typed, so a
+  refused PIN goes back to the same boxes. It stays up for 0.7 seconds at least, so a quick no does not
+  flash. A right PIN never waits for it.
+- Its line is a drawing and not a price: no figure, no scale, no company, and it ends as high as it began.
+  Screen readers skip it and read the words, which are a status.
 
 ## Honesty rules (design-level, non-negotiable)
 
