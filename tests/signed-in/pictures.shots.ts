@@ -8,7 +8,7 @@ import { expect, expectNoCrash, test } from '../e2e/support';
 import { AFTER_TAX_STATES } from './after-tax-states';
 import { AI_LOGO_STATES } from './ai-logo-states';
 import { ALERT_CHART_STATES } from './alert-chart-states';
-import { FALL_STATES } from './fall-states';
+import { FALL_STATES, phoneFit } from './fall-states';
 import { INDEX_OR_STOCKS_STATES } from './index-or-stocks-states';
 import { LEARN_ACCOUNT_STATES } from './learn-account-states';
 import { LEGAL_STATES } from './legal-states';
@@ -255,6 +255,35 @@ const CARD_STATES: (Screen & { user: SampleUser; before?: (page: Page) => Promis
       const line = page.getByRole('region', { name: 'Plan figures' });
       await expect(line.getByText(/1,234\.50/).first()).toBeVisible();
       await line.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    },
+  },
+  {
+    // One share past the limit: no size, and the bar that says how far past it is.
+    name: 'plan-no-size', path: '/plan', user: reader('trying-reader@example.test'), darkToo: true,
+    open: async (page) => {
+      const buyAt = page.getByLabel('Price you would buy at');
+      await expect(buyAt).toHaveValue(/\d/, { timeout: 45_000 });
+      await page.getByRole('button', { name: /^Your limits/ }).click();
+      await dialog(page, 'Your limits').getByLabel('Account size').fill('20000');
+      await page.keyboard.press('Escape');
+      await expect(dialog(page, 'Your limits')).toBeHidden();
+      await buyAt.fill('4870');
+      await expect(page.getByRole('region', { name: 'One share, against your limit' }).getByText('24.4%')).toBeVisible();
+      await phoneFit(page, page.locator('main').first());
+    },
+  },
+  {
+    // More, opened: the cost as one bar in its three parts, and Copy these numbers under the figures it copies.
+    name: 'plan-more', path: '/plan', user: reader('trying-reader@example.test'), darkToo: true,
+    open: async (page) => {
+      const buyAt = page.getByLabel('Price you would buy at');
+      await expect(buyAt).toHaveValue(/\d/, { timeout: 45_000 });
+      await page.getByLabel('Get out at (stop)').fill((Number(await buyAt.inputValue()) * 0.95).toFixed(2));
+      const figures = page.getByRole('region', { name: 'Plan figures' });
+      await figures.locator('summary').click();
+      await expect(figures.getByRole('button', { name: 'Copy these numbers' })).toBeVisible();
+      await phoneFit(page, page.locator('main').first());
+      await figures.evaluate((el) => el.scrollIntoView({ block: 'start' }));
     },
   },
   // The goal's three readers: set today, behind its path, ahead of it. A reader with no goal is in every Home above.

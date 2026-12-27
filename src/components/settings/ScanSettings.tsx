@@ -7,6 +7,7 @@ import { LocalTime } from '@/components/LocalTime';
 import { Action, EmptyState, HeadlineFigure, ListCard, Notice, PlainRow, SourceLine, TickerRow } from '@/components/ScreenKit';
 import { Spark, SplitBar, lineRangeWords, oneScale, percentFromStart } from '@/components/ScreenKitCharts';
 import { TryAgain } from '@/components/TryAgain';
+import { useScanLines } from '@/components/scan-lines';
 import { known, useScanSort } from '@/components/settings/ScanSort';
 import { formatSessionDay, formatSignedPercent } from '@/lib/format';
 import { sharedSession } from '@/lib/home-words';
@@ -29,17 +30,6 @@ function Key({ filled, words }: { filled: boolean; words: string }) {
       {words}
     </li>
   );
-}
-
-/** The lines once they are read. Until then, and when they cannot be, there are none and the rows stand without. */
-function useLines(lines: Promise<ScanLines>): ScanLines {
-  const [read, setRead] = useState<ScanLines>({});
-  useEffect(() => {
-    let here = true;
-    lines.then((arrived) => { if (here) setRead(arrived); }, () => undefined);
-    return () => { here = false; };
-  }, [lines]);
-  return read;
 }
 
 /** What day the moves are from, said once for the list: a closed market's move is not today's. */
@@ -141,7 +131,7 @@ function Names({ data, lines }: { data: DashboardData; lines: Promise<ScanLines>
   const [openAll, setOpenAll] = useState(false);
   const { tickers } = data;
   const { sorted, button, sheet, manySectors } = useScanSort(tickers);
-  const closes = useLines(lines);
+  const closes = useScanLines(lines);
   const signals = new Map(data.signals.filter((signal) => !signal.sample).map((signal) => [signal.symbol, signal]));
 
   const needle = query.trim().toLowerCase();

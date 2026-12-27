@@ -19,15 +19,16 @@ export interface PlanToTry {
  * "Try it with pretend money", the first step any idea offers. This is the first of its two taps: it opens the
  * sheet, and the second tap buys. Place it on its own line under a screen's other buttons. No name goes in an
  * address, and nothing is asked of the server until it is pressed. On Home the page holds the sheet, so it stays open
- * when Home changes between one column and two (PretendTradeHost).
+ * when Home changes between one column and two (PretendTradeHost). `main` makes it the screen's one gradient button,
+ * where trying it is the next step the screen leads to (desk-plan-b-v3.html).
  */
-export function TryWithPretendMoney({ symbol, cameFrom, plan }: { symbol: string; cameFrom: PaperIdea['cameFrom']; plan?: PlanToTry }) {
+export function TryWithPretendMoney({ symbol, cameFrom, plan, main = false }: { symbol: string; cameFrom: PaperIdea['cameFrom']; plan?: PlanToTry; main?: boolean }) {
   const [open, setOpen] = useState(false);
   const openOnPage = usePretendTradeHost();
   return (
     <>
       <div data-try-pretend={symbol} className="grid">
-        <Action quiet wide onClick={() => (openOnPage ? openOnPage({ symbol, cameFrom, plan }) : setOpen(true))}>
+        <Action quiet={!main} wide onClick={() => (openOnPage ? openOnPage({ symbol, cameFrom, plan }) : setOpen(true))}>
           Try it with pretend money
         </Action>
       </div>

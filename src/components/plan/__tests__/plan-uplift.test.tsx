@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /** The Plan a trade mockup's words: what "Nothing fits" says and does next, and "warning" counted right. */
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TradePlanCard, type PlanSymbolContext } from '@/components/plan/TradePlanCard';
 import { installMemoryStorage } from '../../../../tests/setup/memory-storage';
@@ -27,16 +27,22 @@ const card = (accountSize: number) =>
 const pick = (symbol = 'ADBE') => fireEvent.click(screen.getByRole('button', { name: new RegExp('^' + symbol) }));
 
 describe('the plan, as drawn', () => {
-  it('Nothing fits: says one share is past the limits and what to change, in three lines', () => {
+  it('Nothing fits: says so and what to change, then draws one share against the limit', () => {
     card(1000);
     pick();
     // One sentence a line, as the kit's notice sets them (its last two words kept together).
     const note = screen.getByText('No whole share fits.').closest('[role="status"]');
     expect(Array.from(note?.querySelectorAll('.block') ?? [], (line) => line.textContent?.replace(/\s+/g, ' '))).toEqual([
       'No whole share fits.',
-      'At US$420.00 a share, one share is past your limits.',
       'Raise a limit, or allow part shares.',
     ]);
+    // One $420 share is 42% of the $1,000 account, past the 20% limit in the middle of the track, so it fills the track.
+    const bar = within(screen.getByRole('region', { name: 'One share, against your limit' }));
+    expect(bar.getByText('ADBE in your US$1,000').nextElementSibling?.textContent).toBe('42.0%');
+    expect(bar.getByRole('img').getAttribute('aria-label')).toBe('One share of ADBE in your US$1,000: 42.0%, your limit 20%');
+    expect(bar.getByText('Limit 20%')).toBeTruthy();
+    expect(document.querySelector<HTMLElement>('[data-range-fill="One share"]')?.style.width).toBe('100%');
+    expect(document.querySelector<HTMLElement>('[data-range-mark]')?.style.left).toBe('50%');
   });
 
   it('Nothing fits goes once part shares are allowed, as its last line says', () => {
@@ -46,6 +52,7 @@ describe('the plan, as drawn', () => {
     fireEvent.click(screen.getByLabelText(/Whole shares only/));
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));
     expect(screen.queryByText(/share fits/)).toBeNull();
+    expect(screen.queryByRole('region', { name: 'One share, against your limit' })).toBeNull();
   });
 
   it('counts warnings in More as "1 more warning" and "2 more warnings"', () => {
