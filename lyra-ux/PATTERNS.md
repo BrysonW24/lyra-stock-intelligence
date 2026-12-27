@@ -516,6 +516,10 @@ violet, Practice amber, Learn teal. A tile's colour is its group, never a status
   wide enough for every name, so no mark is moved to fit (`src/components/strategy/rule-bands.ts`). A rule that
   is only a direction keeps its words and gains a small line; a count for each of several things is a bar as
   long as its share of the largest, and the row it sits in opens that thing.
+- `StepScale` (`src/components/ScreenKitTracks.tsx`, desk-twin-b-v3.html): a scale of named steps with two marks,
+  what was said in grey and what is done in ink, and the gap between them filled: amber when it runs past what
+  was said, blue when it stops short, nothing on one step. `fill={false}` keeps the marks for a read too early to
+  call. Under it, a `TrackKey` for each mark: `quiet` is the grey one, and `figure` is the step it stands at.
 - `ProgressTrack` (same file): how far along something is, blue on an 8px track with a 2px tick at each day that
   matters. It has no words, so print "Day 2 of 60" beside it, and one `TrackKey` ("Days 5, 20") under the last bar.
   `tone="accent"` in a Practice card. A score takes `ScoreMeter`.
