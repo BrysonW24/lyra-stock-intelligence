@@ -13,6 +13,7 @@ describe('Australian Economy while it loads', () => {
   it('names the page and says it is loading, once', () => {
     render(<EconomyLoading />);
     expect(screen.getByRole('heading', { name: 'Australian Economy' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Back' }).getAttribute('href')).toBe('/');
     expect(screen.getByText('Loading the page').getAttribute('role')).toBe('status');
     expect(screen.getByRole('main').getAttribute('aria-busy')).toBe('true');
   });

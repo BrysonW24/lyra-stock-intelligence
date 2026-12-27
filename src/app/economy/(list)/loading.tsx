@@ -24,7 +24,7 @@ export default function EconomyLoading() {
       </div>
       <main aria-busy="true" className="mx-auto w-full max-w-[1120px] px-[16px] py-[12px] md:px-[24px] md:py-4">
         <div className="mx-auto max-w-[1160px] space-y-[12px]">
-          <PageHeader title="Australian Economy" sub="Official figures · ABS and RBA" />
+          <PageHeader title="Australian Economy" sub="Official figures · ABS and RBA" backHref="/" />
           <p role="status" className="sr-only">Loading the page</p>
           <div aria-hidden className="grid gap-[12px] xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] xl:items-start xl:gap-[16px]">
             <div className={CARD}>
