@@ -75,6 +75,15 @@ describe('Your limits', () => {
     await waitFor(() => expect(chosen(fall())).toEqual(['30%']));
   });
 
+  it('takes no choice of fall before the saved one is read', async () => {
+    let read = (_answer: Response) => {};
+    answer = (_url, method) => (method === 'GET' ? new Promise<Response>((done) => { read = done; }) : Response.json({ ok: true, limitPct: 30 }));
+    open();
+    expect(within(fall()).queryAllByRole('radio')).toEqual([]);
+    read(Response.json({ ok: true, limitPct: 20 }));
+    await waitFor(() => expect(chosen(fall())).toEqual(['20%']));
+  });
+
   it('goes back to what is saved when a press did not save, and says so', async () => {
     answer = (_url, method) => (method === 'GET' ? Response.json({ ok: true, limitPct: 20 }) : Response.json({ ok: false }, { status: 500 }));
     open();

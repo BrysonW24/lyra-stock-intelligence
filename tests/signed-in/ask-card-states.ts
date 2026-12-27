@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import type { GoalSize } from '../../src/lib/goal-size';
 import { expect, started } from '../e2e/support';
 import { phoneFit } from './fall-states';
 import { reader } from './session';
@@ -6,7 +7,7 @@ import { reader } from './session';
 const status = { hostedOpenAi: false, hostedOpenAiModel: '', sharedGoogle: false, freeAvailable: true, authenticated: true };
 
 /** An answer about one name, on made-up figures: "Should I buy?" and a new idea. */
-const ideaState = (name: string, question: string, text: string, label: string, more: object, others?: object, goal?: object) => ({
+const ideaState = (name: string, question: string, text: string, label: string, more: object, others?: object, goal?: GoalSize) => ({
   name, path: '/', user: reader('alerts-reader@example.test'), darkToo: true,
   before: async (page: Page) => {
     await page.route('**/api/ai/status', (route) => route.fulfill({ json: status }));
@@ -76,7 +77,7 @@ export const ASK_CARD_STATES = [
   // The same answer for a reader with a goal and both limits.
   ideaState('ask-for-your-goal', 'Should I buy NVDA?', 'Lyra does not say what to buy or sell. Here is what is on record.', 'Try it with pretend money', {}, undefined, {
     symbol: 'NVDA', cash: 5_000, currency: 'AUD', sharePct: 5.47, holds: false, limit: { pct: 15, own: true },
-    fall: { pct: 21, as: 'as the worst of 212 setups like it did in 20 trading days', dropPct: 1.1, limitPct: 20, limitUnread: false, path: 'That fall leaves you A$1,250 ahead of your path.' },
+    fall: { pct: 21, source: 'The worst of 212 setups like it, over 20 trading days.', dropPct: 1.1, limitPct: 20, limitUnread: false, path: 'That fall leaves you A$1,250 ahead of your path.' },
   }),
   ideaState('ask-new-idea', 'What is new on the radar today?', "NVDA is new and worth a look today.\nYou do not hold or watch it.", 'Test NVDA with pretend money', { suggestions: ['What could go wrong with NVDA?'] }, { symbols: ['AAA', 'BBB'], name: '3 more to watch', names: 'AAA, BBB and 1 more' }),
 ];

@@ -56,6 +56,9 @@ export function sizePct(pct: number): string {
   return shown === 0 && pct > 0 ? 'under 0.1%' : `${formatNumber(shown, Number.isInteger(shown) ? 0 : 1)}%`;
 }
 
+/** Over a limit as the two figures are written: 15.04% prints as 15%, so it is not over a limit of 15%. */
+export const overLimit = (pct: number, limitPct: number): boolean => Number(pct.toFixed(1)) > Number(limitPct.toFixed(1));
+
 function afterTheFall(goal: SavedGoal, now: GoalNow, left: number, today: string): string | null {
   if (goal.currency !== now.currency) return null;
   const { status, difference } = standingOn(goal, today, left);
@@ -125,6 +128,6 @@ export function watchSize({ cash, total, currency, whole, maxPositionPct }: { ca
   const pct = (cash / total) * 100;
   return [
     `Your ${formatWholeMoney(cash, currency)} cash in any one of these would be ${sizePct(pct)} of what you have.`,
-    pct > limit.pct ? `That is over your ${sizePct(limit.pct)} limit.` : `That is inside your ${sizePct(limit.pct)} limit.`,
+    overLimit(pct, limit.pct) ? `That is over your ${sizePct(limit.pct)} limit.` : `That is inside your ${sizePct(limit.pct)} limit.`,
   ];
 }

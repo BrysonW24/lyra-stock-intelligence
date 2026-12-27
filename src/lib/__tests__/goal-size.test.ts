@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { alongBar, goalSize, LIMIT_AT, sizePct, sizeWords, watchSize, type GoalSize } from '@/lib/goal-size';
+import { alongBar, goalSize, LIMIT_AT, overLimit, sizePct, sizeWords, watchSize, type GoalSize } from '@/lib/goal-size';
 import type { SavedGoal } from '@/lib/goal-input';
 
 /** A path that grows by what is added each month and nothing else: A$89,100 on 25 Dec 2026. */
@@ -68,6 +68,10 @@ describe('a bar with its limit half way', () => {
     expect(alongBar(80, 15)).toBe(1);
   });
 
+  it('is over its limit only where the figures printed say so', () => {
+    expect([[15, 15], [15.04, 15], [15.06, 15], [14.9, 15]].map(([pct, limit]) => overLimit(pct!, limit!))).toEqual([false, false, true, false]);
+  });
+
   it('never writes a share above nothing as 0%', () => {
     expect([0, 0.02, 5.47, 15, 100].map(sizePct)).toEqual(['0%', 'under 0.1%', '5.5%', '15%', '100%']);
   });
@@ -79,6 +83,8 @@ describe('Ones to watch against their own limit', () => {
   it('says it once, inside the limit and over it', () => {
     expect(watchSize(book)).toEqual(['Your A$5,000 cash in any one of these would be 5.5% of what you have.', 'That is inside your 15% limit.']);
     expect(watchSize({ ...book, cash: 50_000 })?.[1]).toBe('That is over your 15% limit.');
+    // 15.04% is written as 15%, so it does not read as over a limit of 15%.
+    expect(watchSize({ ...book, cash: 13_750 })).toEqual(['Your A$13,750 cash in any one of these would be 15% of what you have.', 'That is inside your 15% limit.']);
   });
 
   it('says nothing without a limit of their own, cash, or a whole total', () => {

@@ -15,7 +15,7 @@ import { deepestSince, holdingsFall } from '@/lib/below-peak';
 import { dayOf } from '@/lib/fall-card';
 import { displaySymbol } from '@/lib/format';
 import type { NameShare } from '@/lib/goal-pictures';
-import { alongBar, LIMIT_AT, sizePct } from '@/lib/goal-size';
+import { alongBar, LIMIT_AT, overLimit, sizePct } from '@/lib/goal-size';
 import { holdingsKey } from '@/lib/request-holding-actions';
 import { requestHoldingCloses } from '@/lib/request-holding-closes';
 import { requestPortfolioFrame } from '@/lib/request-portfolio-frame';
@@ -87,7 +87,7 @@ function ShareLimit({ limit, biggest, none, children }: { limit: OneNameLimit; b
           <RangeBar
             bare
             head={{ name: `${displaySymbol(biggest.symbol)} today`, figure: sizePct(biggest.pct) }}
-            fills={[{ name: displaySymbol(biggest.symbol), share: biggest.pct / 100, tone: biggest.pct > now.pct ? 'accent' : 'quiet' }]}
+            fills={[{ name: displaySymbol(biggest.symbol), share: biggest.pct / 100, tone: overLimit(biggest.pct, now.pct) ? 'accent' : 'quiet' }]}
             mark={{ at: now.pct / 100 }}
             label={`${displaySymbol(biggest.symbol)}, your largest holding, is ${sizePct(biggest.pct)} of what you hold, against ${now.own ? 'your' : "Lyra's"} limit of ${sizePct(now.pct)}.`}
           />
@@ -162,7 +162,7 @@ function FallLimit({ holdings, currency, since }: { holdings: PortfolioHolding[]
           <RangeBar
             bare
             head={{ name: `Deepest since ${deepest.since}`, figure: words }}
-            fills={[{ name: 'Deepest fall', share: pct === null ? deepest.pct / 100 : alongBar(deepest.pct, pct), tone: pct !== null && deepest.pct > pct ? 'accent' : 'quiet' }]}
+            fills={[{ name: 'Deepest fall', share: pct === null ? deepest.pct / 100 : alongBar(deepest.pct, pct), tone: pct !== null && overLimit(deepest.pct, pct) ? 'accent' : 'quiet' }]}
             mark={pct === null ? null : { at: LIMIT_AT, known: true }}
             label={`Deepest fall since ${deepest.since}: ${words}${pct === null ? '' : `, against your limit of ${sizePct(pct)}`}.`}
           />
@@ -176,7 +176,10 @@ function FallLimit({ holdings, currency, since }: { holdings: PortfolioHolding[]
       ) : deepest.state === 'unread' ? (
         <p className="flex flex-wrap items-center justify-between gap-x-[12px] text-sub text-ink-2">Past prices could not be read just now. <TextAction label="Try again" onClick={again} /></p>
       ) : <p className="text-sub text-ink-2">{holdings.length > 0 ? 'No prices yet since you bought.' : 'You hold no shares yet.'}</p>}
-      <Segmented label={title} value={pct === null ? '' : String(pct)} options={optionsOf(FALLS)} onChange={(next) => choose(Number(next))} />
+      {/* Not before the saved limit is read: an answer that came after a press would draw the old figure over the new one. */}
+      {limit
+        ? <Segmented label={title} value={pct === null ? '' : String(pct)} options={optionsOf(FALLS)} onChange={(next) => choose(Number(next))} />
+        : <span aria-hidden className={`block h-[calc(2.75rem+8px)] ${SKELETON}`} />}
       <NotSaved wrong={wrong} />
     </section>
   );

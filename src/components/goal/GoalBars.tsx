@@ -1,7 +1,7 @@
 import { PlainRow } from '@/components/ScreenKit';
 import { Sentences } from '@/components/Sentences';
 import { RangeBar, RangeKey } from '@/components/ScreenKitPlan';
-import { alongBar, LIMIT_AT, NO_PAST_FALL, sizePct, sizeWords, type GoalSize } from '@/lib/goal-size';
+import { alongBar, LIMIT_AT, NO_PAST_FALL, overLimit, sizePct, sizeWords, type GoalSize } from '@/lib/goal-size';
 
 /** Past a limit the bar is amber, as a passed limit is on Portfolio. Inside it, it is plain. */
 const toneOf = (past: boolean) => (past ? 'accent' : 'quiet') as 'accent' | 'quiet';
@@ -21,7 +21,7 @@ export function GoalBars({ size }: { size: GoalSize }) {
         <RangeBar
           bare
           head={{ name: share.name, figure: share.figure }}
-          fills={[{ name: 'In this share', share: alongBar(size.sharePct, limit.pct), tone: toneOf(size.sharePct > limit.pct) }]}
+          fills={[{ name: 'In this share', share: alongBar(size.sharePct, limit.pct), tone: toneOf(overLimit(size.sharePct, limit.pct)) }]}
           mark={{ at: LIMIT_AT }}
           label={share.said}
         />
@@ -32,7 +32,7 @@ export function GoalBars({ size }: { size: GoalSize }) {
           <RangeBar
             bare
             head={{ name: drop.name, figure: drop.figure }}
-            fills={[{ name: 'Off everything you have', share: alongBar(fall.dropPct, fall.limitPct ?? limit.pct), tone: toneOf(fall.limitPct !== null && fall.dropPct > fall.limitPct) }]}
+            fills={[{ name: 'Off everything you have', share: alongBar(fall.dropPct, fall.limitPct ?? limit.pct), tone: toneOf(fall.limitPct !== null && overLimit(fall.dropPct, fall.limitPct)) }]}
             mark={fall.limitPct === null ? null : { at: LIMIT_AT }}
             label={drop.said}
           />
