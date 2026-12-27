@@ -80,7 +80,8 @@ it('goes from one theme to another by its chip, which keeps the keyboard, and ba
   window.history.replaceState(null, '', '/emerging-winners?theme=space-economy');
   show();
   const chips = screen.getByRole('group', { name: 'Themes' });
-  expect(within(chips).getAllByRole('button').map((chip) => chip.textContent)).toEqual(['All', 'Space', 'Nuclear']);
+  // The chosen chip is drawn first, as in every row of chips that scrolls.
+  expect(within(chips).getAllByRole('button').map((chip) => chip.textContent)).toEqual(['Space', 'All', 'Nuclear']);
   const nuclear = within(chips).getByRole('button', { name: 'Nuclear' });
   nuclear.focus();
   fireEvent.click(nuclear);
