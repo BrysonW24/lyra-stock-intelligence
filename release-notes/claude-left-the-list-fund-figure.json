@@ -1,7 +1,0 @@
-{
-  "title": "Every new result has its fund beside it",
-  "highlights": [
-    "If a stock has left Lyra's list when a result comes in, that result is now compared with the index fund too. Older results stay as they were."
-  ],
-  "bump": "patch"
-}
