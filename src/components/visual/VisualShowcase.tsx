@@ -5,7 +5,7 @@ import { Suspense, useEffect, useState } from 'react';
 import { BookOpen, Briefcase, Compass, Eye, GraduationCap, Link2, PenLine, Smartphone, Sparkles, Star, TrendingUp } from 'lucide-react';
 import { openLauncher } from '@/lib/launcher-events';
 import { Action, AlertBell, AlertsLine, AppHeader, AskRow, CompareTable, EmptyState, EndsLine, GroupLabel, HeadlineFigure, HeadlineRow, IconTile, KeyValueLine, KeyValueRow, ListCard, NewsTag, Notice, PlainRow, ReasonTags, RowActions, ScoreChip, ScoreMeter, SourceLine, Tag, TextAction, TickerRow, BrandBar } from '@/components/ScreenKit';
-import { BackRow, ChipLinks, Chips, ChoiceList, ConfirmSheet, DoneLine, FileDrop, LessonAnswers, LinkChips, OpeningRow, PageHeader, Segmented, SelectField, Sheet, SheetHead, SpanSwitch, StaticChips, StepHeader, StepStrip, SwitchRow, TextArea, TextField, TickRow, Trail } from '@/components/ScreenKitForms';
+import { BackRow, ChipLinks, Chips, ChoiceList, ConfirmSheet, DayField, DoneLine, FileDrop, LessonAnswers, LinkChips, OpeningRow, PageHeader, Segmented, SelectField, Sheet, SheetHead, SpanSwitch, StaticChips, StepHeader, StepStrip, SwitchRow, TextArea, TextField, TickRow, Trail } from '@/components/ScreenKitForms';
 import { BrandLogo } from '@/components/BrandLogo';
 import { SimpleBiggestMoves } from '@/components/simple/SimpleBiggestMoves';
 import { demoDashboardData } from '@/lib/demo-data';
@@ -122,7 +122,8 @@ export function VisualShowcase() {
   const [aim, setAim] = useState('amount');
   const [side, setSide] = useState('sector');
   const [tickerTyped, setTickerTyped] = useState('');
-  const [cash, setCash] = useState('10000');
+  const [cash, setCash] = useState('10,000');
+  const [day, setDay] = useState('');
   const [idea, setIdea] = useState('Example: show the price before the market opens.');
   const [wideOpen, setWideOpen] = useState(false);
   const [asking, setAsking] = useState(false);
@@ -193,7 +194,7 @@ export function VisualShowcase() {
       {frame('Page header', <PageHeader title="Small caps" sub="Example: 42 names in the scan" backHref="/welcome" />)}
       {frame('Head of an opened item', <SheetHead title="Example earnings" sub="EXMP · Example company · Software" onBack={() => undefined} />)}
       {frame('Switch and opening rows', <ul><SwitchRow name="Evening briefing" second="Example setting" checked={on} onChange={setOn} /><OpeningRow name="Why the score fell">Example: RSI rose out of the reset band.</OpeningRow><OpeningRow name="Example: is Lyra free?" openGroup="gallery-one-open">Example: opening this closes the row below.</OpeningRow><OpeningRow name="Example: where do prices come from?" openGroup="gallery-one-open">Example: opening this closes the row above.</OpeningRow></ul>)}
-      {frame('Fields', <div className="grid gap-3"><TextField label="Starting cash" value={cash} onChange={setCash} inputMode="decimal" hint="Example field" /><SelectField label="Text size" value={size} onChange={setSize} options={sizes} /></div>)}
+      {frame('Fields', <div className="grid gap-3"><TextField label="Starting cash" value={cash} onChange={setCash} inputMode="decimal" money hint="Example field" /><DayField label="Example: a day" value={day} onChange={setDay} /><SelectField label="Text size" value={size} onChange={setSize} options={sizes} /></div>)}
       {frame('Back with its word, and rows that open a view', <div className="grid gap-3"><BackRow label="Portfolio" href="/visual-library" /><ListCard label="Example holdings"><TickerRow symbol="NVDA" company="Example: tap to open" onOpen={() => undefined} /><TickerRow symbol="AMD" company="Example: tap to open" onOpen={() => undefined} /><TickerRow symbol="MSFT" company="Example: tap to open" value="$2,551" bell={<AlertBell on label="Alerts on for MSFT" onClick={() => undefined} />} onOpen={() => undefined} /></ListCard></div>)}
       {frame('Sign in pieces', <div className="grid gap-3"><PageHeader large title="Sign in" backHref="/visual-library" mark={<BrandLogo size={32} />} /><TextField label="Email" value="sam@example.com" onChange={() => undefined} /><TextField label="PIN" value="" onChange={() => undefined} error="Example: that email and PIN do not match." /><Notice kind="good" headline="Example: check your email." lines={['We sent a link to sam@example.com.']} /><Action block>Sign in</Action><Action block quiet>Create an account</Action></div>)}
       {frame('Segmented, the time a chart covers, and chips', <div className="grid gap-3"><Segmented label="Text size" value={size} onChange={setSize} options={sizes} /><Segmented label="Example: long names" value={aim} onChange={setAim} options={aims} /><Segmented label="Example: a long word" value={side} onChange={setSide} options={sides} /><SpanSwitch label="Example: time shown" value={size} onChange={setSize} options={sizes} /><Chips label="Show" value={size} onChange={setSize} options={sizes} /></div>)}
