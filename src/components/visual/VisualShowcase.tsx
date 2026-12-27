@@ -346,6 +346,18 @@ export function VisualShowcase() {
         <ColumnsChart label="Example: four names against a limit of 20%, two past it" level={{ value: 20, name: 'Your limit' }} format={(value) => `${value}%`} columns={[{ name: 'EXA', value: 38, text: '38%' }, { name: 'EXB', value: 27, text: '27%' }, { name: 'EXC', value: 20 }, { name: 'EXD', value: 15 }]} />
         <ColumnKeys label="Example colours, limit" keys={[{ tone: 'past', says: 'Past your limit' }, { tone: 'plain', says: 'Inside it' }]} />
       </div>)}
+      {frame('Bars and a line on the same days, each day at one place in both', (
+        <div className="grid gap-3">
+          <ColumnsChart label="Example: made-up counts over eight days, the most on the third" foot="ends" columns={[2, 3, 26, 14, 6, 4, 12, 3].map((value, at) => ({ name: `Day ${at + 1}`, value }))} />
+          <LinesChart
+            inColumns
+            label="Example: a made-up line over the same eight days, with 1 on the third day and 2 on the seventh"
+            days={['Day 1', 'Day 8']}
+            lines={[{ name: 'EXA', slot: 0, points: [0.4, 0.9, -2.1, -3.4, -3, -2.2, -4.1, -3.6] }]}
+            pins={[{ name: 'EXA', at: 2, number: 1 }, { name: 'EXA', at: 6, number: 2 }]}
+          />
+        </div>
+      ))}
       {frame('Lines against an index, their legend, a split bar and up and down bars', (() => {
         const slot = seriesSlots(['EXA', 'EXB', 'EXC']);
         return (

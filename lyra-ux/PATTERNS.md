@@ -335,7 +335,9 @@ violet, Practice amber, Learn teal. A tile's colour is its group, never a status
   period's start. 176px, gridlines with their figures down the right, days along the foot, a dot
   where each line ends. Never a second axis. Put `ChartKeys` under it: a dot, the name in bold ink,
   its figure. Every list ends on the same last day: a shorter one started later and is drawn up
-  against the right edge. `LineChart` stays the bare single line.
+  against the right edge. `LineChart` stays the bare single line. `pins` are marks on the lines: a `kind` for a buy or a
+  sale, or a `number` that leads its row in a list under the chart. `inColumns` puts each day at the middle of its column,
+  for a line under a `ColumnsChart` of the same days.
 - `MoveBars`: up and down bars from one line ("What moved your portfolio today", "Biggest moves"),
   green right and red left, the figure at the row's end. The name has 84px: pass the symbol. The caller orders the rows and formats
   each figure. `whole` wraps a name and never cuts it, for one that holds a figure ("Bear -12.5%").
