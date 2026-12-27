@@ -57,7 +57,7 @@ describe('the wire carries each row\'s stored source', () => {
     // When it was read is said once, at the foot of the wire.
     expect(container.textContent).toContain('Headlines: Finnhub, read 8:05pm');
     // An event opens its calendar entry, which links to the original.
-    fireEvent.click(screen.getByRole('button', { name: new RegExp(EVENT.title) }));
+    fireEvent.click(screen.getByRole('button', { name: /^MSFT Quarterly results/ }));
     // By its words: jsdom cannot work out roles inside the open drawer.
     const finnhub = screen.getByText('Source: Finnhub earnings calendar').closest('a');
     expect(finnhub?.getAttribute('href')).toBe('https://finnhub.io/docs/api/earnings-calendar');

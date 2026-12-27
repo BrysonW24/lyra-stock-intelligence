@@ -49,10 +49,12 @@ describe('wire score rows', () => {
       false,
     );
     render(<LiveWire items={items} />);
-    const row = screen.getByRole('button', { name: /^MU score rose to 55/ });
-    expect(row.textContent).toContain('score rose to 55 since the previous trading day - not yet a setup (+42)');
+    // The ticker is the row's first line, so what happened starts its own.
+    const row = screen.getByRole('button', { name: /^MU Score rose to 55/ });
+    expect(row.textContent).toContain('Score rose to 55 since the previous trading day - not yet a setup (+42)');
     fireEvent.click(row);
-    expect(screen.getByRole('link', { name: 'Open MU' }).getAttribute('href')).toBe('/tickers/MU');
+    // By its words: jsdom cannot work out roles inside the open drawer.
+    expect(screen.getByText('Open MU').closest('a')?.getAttribute('href')).toBe('/tickers/MU');
   });
 });
 
