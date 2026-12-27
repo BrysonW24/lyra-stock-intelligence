@@ -18,6 +18,7 @@ from workers.stock_scanner.notification_dispatch import (
     DispatchResult,
     classify_dispatch,
     log_dispatch_outcome,
+    log_dispatch_skip,
 )
 
 NOW = datetime(2026, 12, 10, 1, 0, tzinfo=timezone.utc)
@@ -47,11 +48,22 @@ def test_classify_dispatch(name):
 def test_log_line_has_flags_and_never_message_text_or_email(caplog):
     logger = logging.getLogger("t")
     with caplog.at_level("INFO", logger="t"):
-        kind = log_dispatch_outcome(logger, "x", "user-123", OUTCOMES["failed"], band="30d")
+        kind = log_dispatch_outcome(logger, "x", "user-123", OUTCOMES["failed"], kind_of="earnings_t1")
     assert kind == "failed"
-    assert "user=user-123 band=30d outcome=failed ok=False" in caplog.text
+    assert "user=user-123 kind_of=earnings_t1 outcome=failed ok=False" in caplog.text
     assert "dispatch http 500" in caplog.text
     assert "@" not in caplog.text
+
+
+@pytest.mark.parametrize("label", ["symbol", "ticker", "band", "company", "quantity"])
+def test_a_label_that_is_not_on_the_list_is_left_out_and_the_line_is_still_written(caplog, label):
+    logger = logging.getLogger("t")
+    with caplog.at_level("INFO", logger="t"):
+        assert log_dispatch_outcome(logger, "x", "u1", OUTCOMES["reached"], **{label: "NVDA"}, kind_of="a") == "reached"
+        assert log_dispatch_skip(logger, "x", "u1", "slot_taken", **{label: "NVDA"}, period="2026-12") == "skipped:slot_taken"
+    assert "x dispatch: user=u1 kind_of=a outcome=reached" in caplog.text
+    assert "x dispatch: user=u1 period=2026-12 outcome=skipped reason=slot_taken" in caplog.text
+    assert "NVDA" not in caplog.text and label not in caplog.text
 
 
 def _settings():
@@ -79,14 +91,14 @@ def _wire(monkeypatch, module, result):
 def _setup_macro(monkeypatch):
     comp = SimpleNamespace(kind="fed_morning", title=SECRET_TITLE, body=SECRET_BODY, url="/calendar")
     monkeypatch.setattr(macro_calendar, "macro_companions_for", lambda *_a: [comp])
-    return macro_calendar.send_macro_companions, "macro calendar", "kind=fed_morning"
+    return macro_calendar.send_macro_companions, "macro calendar", " kind=fed_morning"
 
 
 def _setup_cgt(monkeypatch):
     notice = SimpleNamespace(symbol="NVDA", band="30d", position_id="p1", anniversary=date(2027, 1, 1), days_left=30, gain_pct=12.0)
     monkeypatch.setattr(cgt_radar, "cgt_notices_for", lambda *_a: [notice])
     monkeypatch.setattr(cgt_radar, "compose_cgt_notice", lambda _n: (SECRET_TITLE, SECRET_BODY))
-    return cgt_radar.send_cgt_notices, "CGT radar", "band=30d"
+    return cgt_radar.send_cgt_notices, "CGT radar", ""
 
 
 def _setup_event(monkeypatch):
@@ -94,7 +106,7 @@ def _setup_event(monkeypatch):
     monkeypatch.setattr(event_radar, "earnings_notices", lambda *_a: [notice])
     monkeypatch.setattr(event_radar, "ipo_notices", lambda *_a: [])
     monkeypatch.setattr(event_radar, "evening_calendar_names", lambda *_a: set())
-    return event_radar.send_event_notices, "event radar", "kind_of=earnings_t1"
+    return event_radar.send_event_notices, "event radar", " kind_of=earnings_t1"
 
 
 MODULES = {"macro": (macro_calendar, _setup_macro), "cgt": (cgt_radar, _setup_cgt), "event": (event_radar, _setup_event)}
@@ -109,7 +121,7 @@ def test_each_job_logs_the_outcome_and_still_returns_cleanly(monkeypatch, caplog
     with caplog.at_level("INFO"):
         sent = fn(_repo(), _settings(), now=NOW)  # must not raise: nobody reached is normal here
     assert sent == (1 if name == "reached" else 0)
-    assert f"{label} dispatch: user=u1 {labels} outcome=" in caplog.text
-    assert "NVDA" not in caplog.text
+    assert f"{label} dispatch: user=u1{labels} outcome=" in caplog.text
+    assert "NVDA" not in caplog.text and "30d" not in caplog.text
     assert f"outcome={name}" in caplog.text
     assert SECRET_TITLE not in caplog.text and SECRET_BODY not in caplog.text

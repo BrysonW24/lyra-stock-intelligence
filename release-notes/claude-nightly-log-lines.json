@@ -1,7 +1,7 @@
 {
-  "title": "Shorter lines in three nightly logs",
+  "title": "Logs say less",
   "highlights": [
-    "Three steps of the nightly job now log counts and kinds in place of longer lines. Nothing in the app or in any message changes."
+    "Several lines in the nightly job's log are shorter. Nothing in the app or in any message changes."
   ],
   "bump": "patch"
 }
