@@ -45,7 +45,7 @@ describe('what it does', () => {
 });
 
 it('says where a name is listed by its ticker, and nothing for a market it has no words for', () => {
-  expect(['RKLB', 'BRK-B', 'XRO.AX', '5801.T'].map(listedWords)).toEqual([
+  expect(['RKLB', 'BRK-B', 'XRO.AX', '5801.T'].map((symbol) => listedWords(symbol))).toEqual([
     'Listed in the US (source: SEC ticker list)', 'Listed in the US (source: SEC ticker list)', 'Listed on the ASX (source: FinanceDatabase)', null,
   ]);
 });
