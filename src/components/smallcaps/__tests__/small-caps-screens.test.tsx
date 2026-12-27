@@ -119,8 +119,9 @@ describe('the small company research, picked out for the screens', () => {
     const one = notice([scanned('POWL', '2026-12-11'), scanned('NVDA', '2026-12-10')]);
     expect(one).toContain('Only the price part of a score is from the Fri 11 Dec scan.');
     expect(one).not.toContain(none);
-    expect(notice([scanned('POWL', '2026-12-11'), scanned('LUNR', '2026-12-10')])).toContain('from the latest scan.');
-    expect(notice([scanned('POWL')])).toContain('from the latest scan.');
+    expect(notice([scanned('POWL', '2026-12-11'), scanned('LUNR', '2026-12-10')])).toContain('from scans to Fri 11 Dec.');
+    expect(notice([scanned('POWL', '2026-12-11'), scanned('LUNR')])).toContain('from scans to Fri 11 Dec, some with no day recorded.');
+    expect(notice([scanned('POWL')])).toContain('from scans with no day recorded.');
   });
 
   it("gives the month to the written research alone when an opened name's score has a price part", () => {
