@@ -252,11 +252,12 @@ export function AuthForm({ mode, linkProblem }: { mode: 'login' | 'signup'; /** 
       How it works
     </Link>
   );
-  /* sign-in-waiting-v3.html, frame 1: on Sign in the link has a line of its own at every width. Beside the sentence it broke in two. */
+  /* sign-in-waiting-v3.html, frame 1: on Sign in the link has a line of its own at every width. Beside the sentence it broke in two.
+     The drawing's 12px, 12px under the buttons: `text-xs` grows to 14 on a phone, where the sentence itself then took two lines. */
   const foot = signup ? (
     <p className="text-xs leading-relaxed text-ink-3">Your names and holdings stay private to you · {how}</p>
   ) : (
-    <p className="text-xs leading-[1.6] text-ink-3">
+    <p className="-mt-[3px] text-small leading-[1.6] text-ink-3">
       Your names and holdings are kept with your account
       <br />
       {how}
