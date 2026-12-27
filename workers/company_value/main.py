@@ -6,6 +6,8 @@ Runs as the last step of Nightly Maintenance, after the digest. One SEC read a s
 it stops itself after seven and a half minutes: what is left is first in line tomorrow. SEC refusing once (403 or 429)
 ends the night's reads. A failed read only moves "when tried", so the last good figures stay under their own dates.
 
+While ENABLE_SAVED_ACCOUNTS is 'true' it also saves each company's accounts for the pages, from the same read (./accounts.py).
+
 Nothing here can fail the nightly run: whatever goes wrong is one plain line in the log. That log is public, so it holds
 counts and tickers only.
 
@@ -24,6 +26,7 @@ from typing import Any, Callable
 
 from workers.company_measure.main import sec_ticker, ticker_claims
 from workers.company_value import rules
+from workers.company_value.accounts import NOT_READ, SavedAccounts, switched_on
 from workers.emerging_winner.edgar_source import COMPANY_FACTS_URL
 from workers.emerging_winner.universe_source import DEFAULT_UA, SEC_TICKERS_URL
 from workers.stock_scanner.config import load_settings
@@ -123,8 +126,9 @@ def refresh(
     now: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
     clock: Callable[[], float] = time.monotonic,
     sleep: Callable[[float], None] = time.sleep,
+    accounts: SavedAccounts | None = None,
 ) -> list[str]:
-    """Reads what it can inside the time limit and returns the lines for the log."""
+    """Reads what it can inside the time limit and returns the lines for the log. `accounts` also saves what the pages show."""
     started = clock()
     splits_of = splits_of or YahooSplits(saved_names(client)).splits
     prices, unpriced = names_with_prices(client)
@@ -133,12 +137,15 @@ def refresh(
     good = failed = 0
     ended = ""
     last_read = float("-inf")
+    # SEC's last answer: for a company, its accounts file. One at a time, since each is several megabytes.
+    answer: Any = NOT_READ
 
     def paced(url: str) -> Any | None:
-        nonlocal last_read
+        nonlocal last_read, answer
         sleep(max(0.0, SPACING_SECONDS - (clock() - last_read)))
         last_read = clock()
-        return read(url)
+        answer = read(url)
+        return answer
 
     try:
         claims = ticker_claims(paced(SEC_TICKERS_URL))
@@ -149,8 +156,10 @@ def refresh(
                 ended = "stopped at its time limit"
                 break
             tried_at = now().isoformat()
+            answer = NOT_READ
+            ciks = claims.get(sec_ticker(symbol), set())
             try:
-                row = {"read_at": tried_at, "price_at_read": prices[symbol], **figures(symbol, claims.get(sec_ticker(symbol), set()), paced, splits_of, tried_at[:10])}
+                row = {"read_at": tried_at, "price_at_read": prices[symbol], **figures(symbol, ciks, paced, splits_of, tried_at[:10])}
                 good += 1
             except Refused:
                 client.table(TABLE).upsert({"symbol": symbol, "tried_at": tried_at}, on_conflict="symbol").execute()
@@ -162,13 +171,15 @@ def refresh(
                 failed += 1
             client.table(TABLE).upsert({"symbol": symbol, "tried_at": tried_at, **row}, on_conflict="symbol").execute()
             kept[symbol] = {**(kept.get(symbol) or {}), "symbol": symbol, **row}
+            if accounts:
+                accounts.save(symbol, ciks, answer, now())
     except Refused:
         ended = "SEC refused, so no more reads tonight"
     left = len(due) - good - failed
     first = f"SEC company values: {good} read, {failed} failed, {left} left for the next run" + (f"; {ended}" if ended else "")
     if unpriced:
         first += f"; no stored price, so not read: {', '.join(unpriced)}"
-    return [first, coverage_line([kept.get(symbol) or {} for symbol in sorted(prices)], sorted(prices))]
+    return [first, coverage_line([kept.get(symbol) or {} for symbol in sorted(prices)], sorted(prices)), *([accounts.line()] if accounts else [])]
 
 
 def coverage_line(rows: list[dict[str, Any]], symbols: list[str]) -> str:
@@ -201,7 +212,7 @@ def main() -> None:
         if not repo.enabled:
             print("SEC company values: no database is configured, so nothing was read.")
             return
-        for line in refresh(repo.client):
+        for line in refresh(repo.client, accounts=SavedAccounts(repo.client) if switched_on() else None):
             print(line)
     except Exception as error:  # noqa: BLE001 - this step never fails the nightly run; it says what happened
         if getattr(error, "code", "") == "PGRST205":

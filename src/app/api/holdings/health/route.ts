@@ -5,6 +5,7 @@ import { holdingHealth } from '@/lib/sec/holding-health';
 import { rateLimitShared } from '@/lib/ratelimit';
 import { isRetired } from '@/lib/retired-symbols';
 import { keptCompanies, refreshCompanies } from '@/lib/sec/read';
+import { savedAccountsOn } from '@/lib/sec/saved-accounts';
 
 /** The read after the answer may meet four slow companies in a row. */
 export const maxDuration = 60;
@@ -13,6 +14,7 @@ export const maxDuration = 60;
  * The yearly health checks by ticker: `POST { symbols: ["NVDA", "CBA.AX"] }`. Public company accounts only. Symbols
  * travel in the body, not the address, and nothing else is read from the request. It answers from what Lyra has kept,
  * then reads a few of the missing ones for the next view. A retired symbol may now be another company, so it is left out.
+ * While the accounts are the ones saved each morning (lib/sec/saved-accounts.ts) it asks the SEC for nothing.
  */
 export async function POST(request: NextRequest) {
   const rl = await rateLimitShared(`ip:${clientIp(request)}`, { scope: 'holding-health', capacity: 20, windowMs: 60_000 });
@@ -23,7 +25,9 @@ export async function POST(request: NextRequest) {
 
   const retired = await Promise.all(symbols.map(isRetired));
   const asked = symbols.filter((_, index) => !retired[index]);
-  const kept = await keptCompanies(asked);
-  after(() => refreshCompanies(asked).catch(() => undefined));
-  return NextResponse.json({ health: Object.fromEntries(asked.map((symbol) => [symbol, holdingHealth(symbol, kept[symbol])])) }, { headers: { 'cache-control': 'private, no-store' } });
+  const saved = savedAccountsOn();
+  const kept = await keptCompanies(asked).catch(() => null);
+  if (!kept) return NextResponse.json({ error: 'The accounts did not load. Try again in a minute.' }, { status: 503, headers: { 'cache-control': 'no-store' } });
+  if (!saved) after(() => refreshCompanies(asked).catch(() => undefined));
+  return NextResponse.json({ health: Object.fromEntries(asked.map((symbol) => [symbol, holdingHealth(symbol, kept[symbol], saved)])) }, { headers: { 'cache-control': 'private, no-store' } });
 }

@@ -7,7 +7,7 @@ import { Sentences } from '@/components/Sentences';
 import type { DividendRow } from '@/components/tickers/dividend-row';
 import { shareWords } from '@/components/tickers/share-words';
 import { edgarFilingUrl } from '@/lib/investor-filings';
-import { writtenDay } from '@/lib/local-day';
+import { localDayIso, writtenDay } from '@/lib/local-day';
 import { companyHealth, healthWords, MIN_KNOWN } from '@/lib/sec/health';
 import type { SalesYear } from '@/lib/sec/history';
 import type { AgainstYearEarlier, Filing } from '@/lib/sec/money';
@@ -24,6 +24,8 @@ const NO_READ: Record<Exclude<Read['state'], 'ok'>, string[]> = {
   unclear: ["The SEC's records do not point to one company for this ticker, so its accounts are not shown."],
   failed: ['The SEC did not answer just now, so its accounts have not been read.', 'Try again in a few minutes.'],
   elsewhere: ['Not read.', 'Lyra reads accounts from the SEC, which covers companies listed in the US.'],
+  'not-saved': ["Lyra has not saved this company's accounts, so there is nothing to show here."],
+  'not-loaded': ['The accounts Lyra saved did not load just now.', 'Try again in a few minutes.'],
 };
 
 /** "US$412m", "US$1.5bn", "US$1.05tn", never a sign: the words beside it say a loss. */
@@ -222,7 +224,7 @@ export function CompanyMoneyCard({ read, dividend }: { read: Read; dividend?: Di
           </OpeningRow>
         ) : null}
       </ul>
-      <p className="text-xs text-ink-3">US dollars, from the company&apos;s filings with the SEC.</p>
+      <p className="text-xs text-ink-3">US dollars, from the company&apos;s filings with the SEC{read.saved ? `, read ${writtenDay(localDayIso(new Date(read.readAt)))}` : ''}.</p>
       {dividend?.source ? <p className="text-xs text-ink-3">{dividend.source}</p> : null}
     </Card>
   );
