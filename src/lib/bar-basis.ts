@@ -29,3 +29,8 @@ export const MESSAGE_SCORE_LINE = 'Alerts and daily messages use hourly prices, 
 export const TESTED_SCORE_LINE = 'Track Record tests the hourly one.';
 /** On a screen whose scores are the scan's own (the full read behind a Telegram message). */
 export const HOURLY_SCREEN_LINES = ['Scores here use hourly prices.', 'Most other screens use daily prices, so they can differ.'];
+/**
+ * Whose prices the once-a-day scores are worked out on. The row keeps no source, and needs none: one job writes them
+ * (workers/daily_scores), it asks for hourly prices, and Yahoo is the only feed Lyra has that gives those.
+ */
+export const ONCE_A_DAY_PRICES = 'Yahoo Finance';

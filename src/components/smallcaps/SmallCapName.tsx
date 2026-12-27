@@ -5,6 +5,7 @@ import { PageHeader } from '@/components/ScreenKitForms';
 import { SourceLink } from '@/components/SourceLink';
 import { WhatIsNewCard } from '@/components/tickers/WhatIsNew';
 import { sourcesOf, type NewItem } from '@/components/tickers/what-is-new';
+import { ONCE_A_DAY_PRICES } from '@/lib/bar-basis';
 import { DAILY_SCORE_DAYS, type DailyScore } from '@/lib/daily-scores';
 import { formatSharePrice, statusLabel } from '@/lib/format';
 import { dayInWords } from '@/lib/local-day';
@@ -91,7 +92,7 @@ export function SmallCapName({ detail, tickerPage, news = [], coverage, latest, 
       ) : (
         <p className="text-sub text-ink-2">{noTickerPageWords(detail.symbol, tickerPage, detail.noScore)}</p>
       )}
-      <SourceLine words={[`Lyra research, written ${RESEARCH_AS_OF}`, ...sourcesOf(news)].join(' · ')} />
+      <SourceLine words={[`Lyra research, written ${RESEARCH_AS_OF}`, ...(typeof latest === 'object' ? [`Prices: ${ONCE_A_DAY_PRICES}`] : []), ...sourcesOf(news)].join(' · ')} />
     </div>
   );
 }
