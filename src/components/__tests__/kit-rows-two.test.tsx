@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 /** The kit's second round of row props, each asked for by a screen's lane on 24 Dec 2026. */
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { Smartphone } from 'lucide-react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { HeadlineRow, PlainRow, TickerRow } from '@/components/ScreenKit';
 import { CheckDots, HoldingTiles } from '@/components/ScreenKitCharts';
@@ -57,6 +58,28 @@ describe('PlainRow, a note under the value and a picture before it', () => {
     expect(bare.container.querySelector('[data-value-column]')).toBeNull();
     expect(screen.queryByText('Sydney')).toBeNull();
     expect(screen.queryByTestId('mark')).toBeNull();
+  });
+
+  it('puts the value mid-row between a tile and an arrow, and says name, second line, value', () => {
+    const { container } = render(<ul><PlainRow name="Example choice" second="Example line" value="Off" icon={Smartphone} chevron onClick={() => undefined} /></ul>);
+    const column = container.querySelector('[data-value-column]')!;
+    expect(column.className).toContain('items-center');
+    const [left, right] = Array.from(column.children);
+    expect(left.textContent).toBe('Example choiceExample line');
+    expect(right.textContent).toBe('Off');
+    expect(screen.getByRole('button').textContent).toBe('Example choiceExample lineOff');
+  });
+
+  it('keeps the value on the name line with a tile and no arrow, an arrow and no tile, or no second line', () => {
+    for (const row of [
+      <PlainRow key="tile" name="Example row" second="Example line" value="41" icon={Smartphone} />,
+      <PlainRow key="arrow" name="Example row" second="Example line" value="41" chevron onClick={() => undefined} />,
+      <PlainRow key="bare" name="Example row" value="41" icon={Smartphone} chevron onClick={() => undefined} />,
+    ]) {
+      const { container } = render(<ul>{row}</ul>);
+      expect(container.querySelector('[data-value-column]')).toBeNull();
+      cleanup();
+    }
   });
 });
 

@@ -207,7 +207,7 @@ type SwitchEnd =
 
 /**
  * A setting that is on or off: its name, at most one muted line (it wraps where it does not fit, never cut), and the switch. Blue when on: green
- * means up. As the renders' .srow: 52px high, the name 16px medium, the muted line 12px. `icon` puts a
+ * means up. As the v3 renders' .rows: 52px high, the name 16px semibold, the muted line 12px. `icon` puts a
  * 36px tile first. Use `mark` for custom artwork and `action` for a word in place of the switch.
  */
 export function SwitchRow(props: { name: string; second?: string; icon?: LucideIcon; mark?: ReactNode; group?: TileGroup } & SwitchEnd) {
@@ -216,7 +216,7 @@ export function SwitchRow(props: { name: string; second?: string; icon?: LucideI
     <li className="flex min-h-[52px] items-center gap-[12px] border-b border-line py-1.5 last:border-b-0">
       {mark ?? (icon ? <IconTile icon={icon} group={group} row /> : null)}
       <span className="min-w-0 flex-1">
-        <span className="block text-body font-medium text-ink">{name}</span>
+        <span className="block text-body font-semibold text-ink">{name}</span>
         {second ? <span className="block break-words text-xs text-ink-3">{second}</span> : null}
       </span>
       {'action' in props ? (

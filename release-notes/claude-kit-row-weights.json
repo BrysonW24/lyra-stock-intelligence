@@ -1,0 +1,9 @@
+{
+  "title": "Setting names are easier to read",
+  "highlights": [
+    "A setting's name beside its switch is now bolder on every screen.",
+    "In Data and privacy, Clear this device and Delete my account are bolder.",
+    "In AI, Off now lines up with the middle of its row."
+  ],
+  "bump": "patch"
+}

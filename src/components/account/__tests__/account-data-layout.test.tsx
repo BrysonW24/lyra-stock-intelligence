@@ -209,6 +209,11 @@ describe('Data and privacy layout', () => {
     const remove = await screen.findByRole('region', { name: 'Remove' });
     expect(await within(remove).findByRole('button', { name: 'Delete my account' })).toBeTruthy();
     expect(saidWith(within(remove).getByRole('button', { name: 'Clear this device' }))).toBe('Your account is not touched');
+    // Both names are drawn semibold at 16px, in rows 52px or taller.
+    for (const name of ['Clear this device', 'Delete my account']) {
+      expect(within(remove).getByText(name).className).toContain('text-[16px] font-semibold');
+      expect(within(remove).getByRole('button', { name }).className).toContain('min-h-[52px]');
+    }
     expect(within(screen.getByRole('region', { name: 'Your data' })).getByRole('link', { name: 'Download a copy' }).getAttribute('href')).toBe('/api/account/export');
     expect(within(screen.getByRole('region', { name: 'Suggestions' })).getByRole('switch', { name: 'Keep what I open, search and ask' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'How Lyra handles your data' }).closest('p')?.textContent).toBe('Private to you. How Lyra handles your data');
