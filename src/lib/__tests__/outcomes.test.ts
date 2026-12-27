@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatMeasuredOutcome, historyShort, historyWords, type SignalHistory } from '../outcomes';
+import { formatMeasuredOutcome, historyFrom, historyShort, historyWords, type SignalHistory } from '../outcomes';
 
 const counted = (measured: number, rose: number): SignalHistory => ({ state: 'counted', measured, rose, median: 1, mean: 1, newest: '2026-11-03' });
 
@@ -18,6 +18,12 @@ describe('how past setups turned out, in words', () => {
     expect(historyWords(history)).toBe(words);
     expect(historyShort(history)).toBe(short);
     expect(words + short).not.toContain('%');
+  });
+
+  it('says whose prices a count is on and its newest day, and nothing where there is no count', () => {
+    expect(historyFrom(counted(58, 41))).toBe('Counted on Yahoo Finance prices, newest setup Tue 3 Nov');
+    expect(historyFrom({ state: 'counted', measured: 58, rose: 41, median: 1, mean: 1, newest: null })).toBe('Counted on Yahoo Finance prices, newest day not known');
+    for (const history of [undefined, counted(0, 0), { state: 'none' }, { state: 'unread' }, { state: 'not_kept' }, { state: 'not_counted' }] as const) expect(historyFrom(history)).toBeNull();
   });
 
   it('a failed read never reads as nought or as none', () => {
