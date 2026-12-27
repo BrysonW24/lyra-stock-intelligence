@@ -1,0 +1,9 @@
+{
+  "title": "Message times shows your day as one strip",
+  "highlights": [
+    "Message times starts with your day: a sun at the morning read, a moon at the evening read, and your quiet hours in grey. It moves as you change a time.",
+    "Quiet hours, From and Until are now one card, and the seven days sit in one row on most phones.",
+    "On a laptop your day and quiet hours are on the left, and the two reads are on the right."
+  ],
+  "bump": "patch"
+}
