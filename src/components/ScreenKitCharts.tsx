@@ -38,6 +38,11 @@ const OTHER = { bg: 'bg-ink-3', stroke: 'stroke-ink-3' } as const;
 
 const look = (slot: SeriesSlot) => (typeof slot === 'number' && Number.isInteger(slot) && slot >= 0 && slot < SERIES.length ? SERIES[slot]! : OTHER);
 
+/** The dot that ties a row or a tag to its colour in a picture above it. The words beside it say what it means. */
+export function SeriesDot({ slot }: { slot: SeriesSlot }) {
+  return <span aria-hidden data-series-dot className={`h-[10px] w-[10px] shrink-0 rounded-full ${look(slot).bg}`} />;
+}
+
 /**
  * One colour a name, from the whole list in an order that does not change from screen to screen (the order
  * the holdings were added, say). The first `limit` names take the series colours in the kit's order and the
@@ -1138,12 +1143,14 @@ export type DateDot = { name: string; at: number; slot: SeriesSlot | StatusTone 
  * picture of WHEN only: put `ChartKeys` under it to say which holding, what day and how much. `ticks` are
  * the words under the line and where they sit (0 to 1). `label` is what a screen reader hears, in the
  * caller's words ("Three dividends from January to April: ..."). A dot outside 0 to 1 is left out. Two
- * dates on one spot do not hide each other: the later one sits one dot up, so both can be counted.
+ * dates on one spot do not hide each other: the later one sits one dot up, so both can be counted. With no
+ * date it draws nothing, unless `none` is set: then the empty line is the answer, as explore-smart-money-v3.html
+ * draws a read that found no event.
  */
-export function DatesLine({ dots, ticks, label }: { dots: DateDot[]; ticks: Array<{ text: string; at: number }>; label: string }) {
+export function DatesLine({ dots, ticks, label, none = false }: { dots: DateDot[]; ticks: Array<{ text: string; at: number }>; label: string; none?: boolean }) {
   const inside = (at: number) => Number.isFinite(at) && at >= 0 && at <= 1;
   const shown = dots.filter((dot) => inside(dot.at));
-  if (shown.length === 0) return null;
+  if (shown.length === 0 && !none) return null;
   // Two dates on one day, or days apart by less than a dot, would sit on one spot and read as one. Each
   // takes the lowest level no nearby earlier date holds: the first on the line, the next one dot up.
   const levels: number[] = [];
@@ -1153,7 +1160,7 @@ export function DatesLine({ dots, ticks, label }: { dots: DateDot[]; ticks: Arra
     while (taken.has(level)) level += 1;
     levels.push(level);
   });
-  const top = Math.max(...levels);
+  const top = Math.max(0, ...levels);
   return (
     <div role="img" aria-label={label} className="px-[8px] pb-[28px]" style={{ paddingTop: 12 + top * DATE_DOT_STEP }}>
       <div className="relative h-[2px] bg-line-strong">

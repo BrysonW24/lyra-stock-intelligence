@@ -7,7 +7,7 @@ import { RowButton, RowOpener } from '@/components/ScreenKitOpen';
 import { Sentences } from '@/components/Sentences';
 import { loadsAhead } from '@/components/kitLink';
 import { LogoTile } from '@/components/LogoTile';
-import { NumberDot } from '@/components/ScreenKitCharts';
+import { NumberDot, SeriesDot, type SeriesSlot } from '@/components/ScreenKitCharts';
 import type { AiCompany } from '@/lib/ai/companies';
 
 /**
@@ -572,8 +572,15 @@ const TAG = {
 export type TagKind = keyof typeof TAG;
 
 /** A short label, never a sentence. */
-export function Tag({ children, kind = 'info' }: { children: string; kind?: keyof typeof TAG }) {
-  return <span className={`inline-block rounded-full px-[10px] py-[2px] text-xs font-semibold ${TAG[kind]}`}>{children}</span>;
+export function Tag({ children, kind = 'info', slot }: { children: string; kind?: keyof typeof TAG; /** A dot in a picture's colour before the words, as explore-smart-money-v3.html ties an event to its dot on the line. */ slot?: SeriesSlot }) {
+  const look = `rounded-full px-[10px] py-[2px] text-xs font-semibold ${TAG[kind]}`;
+  if (slot === undefined) return <span className={`inline-block ${look}`}>{children}</span>;
+  return (
+    <span className={`inline-flex items-center gap-[6px] ${look}`}>
+      <SeriesDot slot={slot} />
+      {children}
+    </span>
+  );
 }
 
 /** Under either of these the news is as usual: one more story than none is not "3 times". */
@@ -625,10 +632,11 @@ export const REASONS_SHOWN = 3;
 /**
  * A reason as its chip, or as its chip with the longer words a screen reader is given in its place. `kind` is for a
  * status that leads the reasons, as explore-findings-v3.html leads a finding with New in blue or Risk in amber. It
- * colours the first chip only: every one after it is evidence, and evidence is grey.
+ * colours the first chip only: every one after it is evidence, and evidence is grey. `slot` puts a dot before the
+ * words, in the colour the same thing has in the picture above the list.
  */
-export type Reason = string | { short: string; long: string; kind?: 'info' | 'caution' };
-type ShownReason = { short: string; long: string; kind?: 'info' | 'caution' };
+export type Reason = string | { short: string; long: string; kind?: 'info' | 'caution'; slot?: SeriesSlot };
+type ShownReason = { short: string; long: string; kind?: 'info' | 'caution'; slot?: SeriesSlot };
 
 /** The reasons a piece draws: no empty one, none twice, three at most, in the caller's order. */
 function shownReasons(reasons: Reason[] | undefined): ShownReason[] {
@@ -637,20 +645,21 @@ function shownReasons(reasons: Reason[] | undefined): ShownReason[] {
     const short = (typeof reason === 'string' ? reason : reason.short).trim();
     const long = typeof reason === 'string' ? short : reason.long.trim() || short;
     const kind = seen.size === 0 && typeof reason !== 'string' ? reason.kind : undefined;
-    if (short && !seen.has(short)) seen.set(short, { short, long, kind });
+    const slot = typeof reason === 'string' ? undefined : reason.slot;
+    if (short && !seen.has(short)) seen.set(short, { short, long, kind, slot });
   }
   return [...seen.values()].slice(0, REASONS_SHOWN);
 }
 
 /** One reason's chip. Where it has a longer form, a screen reader is given that and not the short words too. */
-function ReasonTag({ short, long, kind: lead }: ShownReason) {
+function ReasonTag({ short, long, kind: lead, slot }: ShownReason) {
   // A reason with no status of its own is plain grey.
   const kind: TagKind = lead ?? 'plain';
-  if (short === long) return <Tag kind={kind}>{short}</Tag>;
+  if (short === long) return <Tag kind={kind} slot={slot}>{short}</Tag>;
   return (
     <span className="relative inline-flex">
       <span aria-hidden className="inline-flex">
-        <Tag kind={kind}>{short}</Tag>
+        <Tag kind={kind} slot={slot}>{short}</Tag>
       </span>
       <span className="sr-only">{long}</span>
     </span>

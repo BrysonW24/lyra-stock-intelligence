@@ -249,6 +249,13 @@ describe('DatesLine', () => {
     expect(container.firstChild).toBeNull();
   });
 
+  it('keeps the empty line and its days where none is the answer', () => {
+    const { container } = render(<DatesLine none label="No events from 24 Nov to 23 Dec" dots={[]} ticks={[{ text: '24 Nov', at: 0 }, { text: '23 Dec', at: 1 }]} />);
+    expect(screen.getByRole('img', { name: 'No events from 24 Nov to 23 Dec' })).toBeTruthy();
+    expect(container.querySelector('[data-date-dot]')).toBeNull();
+    expect(screen.getByText('23 Dec')).toBeTruthy();
+  });
+
   it('steps a second date on the same day up, so the two do not sit on one spot', () => {
     const { container } = render(
       <DatesLine

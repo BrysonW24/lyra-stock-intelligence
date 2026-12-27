@@ -22,6 +22,13 @@ describe('the plain tag', () => {
 });
 
 describe('ReasonTags', () => {
+  it('puts a dot in the picture\'s colour before the words of a reason that has one, and none before the rest', () => {
+    const { container } = render(<ReasonTags reasons={[{ short: 'Launch contract', long: 'Launch contract', slot: 1 }, '11 Dec']} />);
+    const tags = [...container.querySelectorAll('li')];
+    expect(tags.map((tag) => tag.textContent)).toEqual(['Launch contract', '11 Dec']);
+    expect(tags.map((tag) => tag.querySelector('[data-series-dot]')?.className.match(/bg-series-\d/)?.[0])).toEqual(['bg-series-2', undefined]);
+  });
+
   it('lists each reason once, in the order given, under a name a screen reader hears', () => {
     render(<ReasonTags label="Why NWR is one to watch" reasons={['Volume 2x usual', 'Above its 50-day average', 'Volume 2x usual']} />);
     const list = screen.getByRole('list', { name: 'Why NWR is one to watch' });

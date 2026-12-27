@@ -417,7 +417,8 @@ violet, Practice amber, Learn teal. A tile's colour is its group, never a status
   price and today's move; a symbol given twice gets two tiles. `DatesLine`: dates along one line, a
   dot each in its holding's colour, months under it; it shows WHEN only, so `ChartKeys` under it
   says which, what day and how much; two dates on one spot stack, the later one a dot up. A dot can be
-  `positive`, `negative` or `rest` instead, for what rose or fell since its date or has no price.
+  `positive`, `negative` or `rest` instead, for what rose or fell since its date or has no price. With `none` the
+  empty line stays, where none is the answer. A row ties itself to its dot with `slot` on a reason or a `Tag`.
   `CheckDots`: a dot a check, filled for a pass and hollow for one that did not, never red, and
   nothing at all for a count that is not a number. The money map is `ThemeMap` with a
   block a holding and `weight` the money held. A mark can carry a `number` in place of a kind
