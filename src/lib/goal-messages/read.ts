@@ -4,6 +4,7 @@
  * `client` is always the reader's own, so row-level security gives them their own messages and no one else's.
  * Nothing is written and nothing is sent. Closes are read as every daily close is (readDailyCloses).
  */
+import { readOwnNames } from '@/lib/added-names';
 import { cacheGet, cacheSet } from '@/lib/cache';
 import { addDays } from '@/lib/circle/briefing-edition';
 import { sydneyDay } from '@/lib/circle/full-read-data';
@@ -55,8 +56,12 @@ export function closesReader(read: typeof readDailyCloses = readDailyCloses): Cl
 /** The ticker of the reader's company, from the name the message gave it. Null when it is not on file. */
 async function symbolOf(client: SupabaseLike, company: string): Promise<string | null> {
   const found = await rows<{ symbol: string | null }>(client.from('stock_tickers').select('symbol').eq('company_name', company).order('symbol').limit(1)).catch(() => []);
+  if (found[0]?.symbol) return found[0].symbol;
+  // One the reader added themselves is not on the list, so it is looked for among what they hold and watch.
+  const own = await Promise.all(['portfolio_positions', 'watchlist_items'].map((table) => rows<{ symbol: string | null }>(client.from(table).select('symbol').limit(1000)).catch(() => [])));
+  const added = (await readOwnNames(own.flat().flatMap((row) => row.symbol ?? []))).find((row) => row.company_name === company);
   // A company with no name on file was told by its ticker.
-  return found[0]?.symbol ?? UNIVERSE_TICKERS.find((t) => t.name === company || t.symbol === company)?.symbol ?? null;
+  return added?.symbol ?? UNIVERSE_TICKERS.find((t) => t.name === company || t.symbol === company)?.symbol ?? null;
 }
 
 const OUTCOME_COLUMNS = 'symbol, signal_status, signal_candle_time, return_1d, return_5d, return_20d, return_60d';

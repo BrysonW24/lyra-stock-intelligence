@@ -1,8 +1,0 @@
-{
-  "title": "The bottom bar stays while a page loads",
-  "highlights": [
-    "Tap a tab and it lights at once. The bottom bar now stays on screen while the page loads, so you can change your mind and tap another.",
-    "When a page takes a moment, a thin blue line along the top shows that your tap was taken."
-  ],
-  "bump": "patch"
-}

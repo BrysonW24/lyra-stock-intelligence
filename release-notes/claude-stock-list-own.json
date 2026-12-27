@@ -1,0 +1,7 @@
+{
+  "title": "The stock list holds what Lyra scans and your own names",
+  "highlights": [
+    "Each page's stock list is the companies Lyra scans, with the ones you added yourself."
+  ],
+  "bump": "patch"
+}
