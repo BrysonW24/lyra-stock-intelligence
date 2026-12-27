@@ -15,7 +15,7 @@ import { withRetry } from '@/lib/ai/resilience';
 import { cacheGet, cacheSet } from '@/lib/cache';
 import { doneWithin } from '@/lib/done-within';
 import { getSmallCapCompanies } from '@/lib/world-radar';
-import type { GovAward } from '@/lib/gov-awards';
+import { AWARDS_KEPT_EACH, type GovAward } from '@/lib/gov-awards';
 
 const USASPENDING_ENDPOINT = 'https://api.usaspending.gov/api/v2/search/spending_by_award/';
 const USASPENDING_SOURCE = { name: 'USAspending', domain: 'usaspending.gov', url: 'https://www.usaspending.gov/' } as const;
@@ -165,7 +165,7 @@ interface RecipientRead {
 async function readAwardsForRecipient(entry: WatchlistRecipient, options: FetchAwardsOptions = {}): Promise<RecipientRead> {
   const fetchImpl = options.fetchImpl ?? ((url, init) => fetch(url, init) as unknown as ReturnType<FetchImpl>);
   const lookbackDays = options.lookbackDays ?? 730;
-  const limit = options.limit ?? 3;
+  const limit = options.limit ?? AWARDS_KEPT_EACH;
   const timeoutMs = options.timeoutMs ?? 8000;
   const now = options.now ?? new Date();
   const start = new Date(now.getTime() - lookbackDays * 86_400_000);

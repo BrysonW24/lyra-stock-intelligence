@@ -100,6 +100,8 @@ const PUBLIC: Record<string, number> = {
   'components/FullSetupLink.tsx': 1,
   // The wire's rows are the universe's score changes and the news, the same for everyone.
   'components/LiveWire.tsx': 1,
+  // The company a government contract went to, from the public record.
+  'components/gov/ContractCards.tsx': 1,
   // The chain's companies are written research, the same for everyone.
   'components/supply-chain/SupplyChainGraph.tsx': 1,
   // Open on a company inside a theme: the same written research.
