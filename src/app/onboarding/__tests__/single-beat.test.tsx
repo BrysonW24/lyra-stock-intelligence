@@ -179,6 +179,15 @@ describe('answering one setup question later', () => {
     expect(loadLocalWatchlist().map((w) => w.symbol)).toEqual(['AMD']);
   });
 
+  it('Solo watchlist: keeps a saved score, which this step never shows, with the level and note it does', async () => {
+    configured = false;
+    const kept = [{ symbol: 'AMD', targetBuyPrice: 130, targetSignalScore: 70, notes: 'chips', levelSetAt: '2026-11-02T00:00:00.000Z' }];
+    saveLocalWatchlist(kept);
+    await answer('watchlist');
+    await saved('watchlist');
+    expect(loadLocalWatchlist()).toEqual(kept);
+  });
+
   it('an old Solo Alerts link exits to the no-delivery information without changing the book', async () => {
     configured = false;
     saveLocalHoldings([{ symbol: 'CBA.AX', quantity: 3, averageBuyPrice: 90 }]);

@@ -3,6 +3,7 @@ import { guardAccountsClaims } from '@/lib/ai/accounts-claims';
 import { isolateExternalContent } from '@/lib/ai/guardrails/injection';
 import { UNIVERSE_TICKERS } from '@/lib/universe';
 import { guardProse } from '@/lib/ai/guardrails/prose';
+import { picksAStock } from '@/lib/ai/stock-picks';
 import { maskPaymentCards } from '@/lib/ai/guardrails/privacy';
 import { removeOrderClaims } from '@/lib/ai/order-claims';
 import { guardWatchlistClaims, plainChips } from '@/lib/ai/watchlist-claims';
@@ -274,13 +275,15 @@ export const CHAT_ANSWER: PromptSpec<ChatInput, ChatAnswer> = {
     const orders = removeOrderClaims(accounts.text, input.conversation.filter((m) => m.role === 'user').map((m) => m.content));
     // A small company is never named without what could go wrong with it: code adds the risk an answer left out.
     const risk = withSmallCompanyRisk(orders.text, rendered.system);
-    if (!guarded.ok) {
+    // A stock picked for the reader stops the whole answer, as a trade told to them does.
+    const blocked = [...guarded.verdict.blockedReasons, ...(picksAStock(answer) ? ['picks a stock for the reader'] : [])];
+    if (!guarded.ok || blocked.length > 0) {
       return {
         status: 'refused',
-        reason: `guardrail_block: ${guarded.verdict.blockedReasons.join('; ') || 'empty after strip'}`,
+        reason: `guardrail_block: ${blocked.join('; ') || 'empty after strip'}`,
         value: { text: '', suggestions: plainChips(suggestions), action },
         audited: answer,
-        flags: guarded.verdict.blockedReasons,
+        flags: blocked,
       };
     }
     return {
