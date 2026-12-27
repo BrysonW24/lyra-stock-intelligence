@@ -20,6 +20,8 @@ export type NotificationApiState = {
   telegramConnect?: boolean;
   voiceFirstName?: string;
   briefingsOnly?: boolean;
+  /** The server lets this account turn Stock alerts off, which is briefs only. */
+  stockAlertsChoice?: boolean;
   marketReads?: { on: boolean } | null;
   /** Moves that have come up already, by ticker. Null or absent when that could not be read. */
   movesUsed?: MovesUsed | null;

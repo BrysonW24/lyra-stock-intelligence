@@ -39,14 +39,15 @@ function account(muteAll: boolean, snoozedUntil: string | null, briefingsOnly = 
   return patches;
 }
 
-it('shows the three Sydney editions instead of per-stock controls for a briefing-only account', async () => {
+it('shows the three Sydney editions beside every other control for a briefing-only account', async () => {
   account(false, null, true);
   render(<PushNotificationSetup />);
   expect(await screen.findByText('Your briefs')).toBeTruthy();
   for (const label of ['8 am', 'Noon', '6 pm']) expect(screen.getByText(label)).toBeTruthy();
-  expect(screen.queryByText('How many')).toBeNull();
-  // The one switch mutes the briefs too, and no brief has a switch of its own.
-  expect(screen.getAllByRole('switch').map((one) => one.getAttribute('aria-label'))).toEqual(['Alerts']);
+  expect(screen.getByText('How many')).toBeTruthy();
+  // Alerts mutes the briefs too, Stock alerts is the way back, and no brief has a switch of its own.
+  expect(screen.getAllByRole('switch').map((one) => one.getAttribute('aria-label'))).toEqual(
+    ['Alerts', 'Stock alerts', 'This phone', 'My holdings', 'My watchlist', 'Price levels I set', 'Practice trades']);
 });
 
 // The Alerts control's On: unmuted, with the saved quiet hours left as they are.

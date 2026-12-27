@@ -20,6 +20,7 @@ import { VOICE_PRESETS, voicePreset } from '@/lib/notifications/voice';
 import { HowManyAlerts } from '@/components/notifications/HowManyAlerts';
 import { ALWAYS_COME, howMany, HOW_MANY_NAME } from '@/components/notifications/how-many';
 import { STRONG_SCORE, WATCH_SCORE } from '@/lib/score-bands';
+import { SYDNEY } from '@/lib/notifications/briefing-mode';
 import { deviceTimezone } from '@/lib/timezone';
 import { AlertModeChoice, ImportantAlerts } from './AlertModeChoice';
 import { alertStatus } from '@/lib/alert-status';
@@ -133,6 +134,8 @@ export function PushNotificationSetup() {
   const [snoozedUntil, setSnoozedUntil] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Why the server refused a save, in its own words. Null for a save that simply did not go through.
+  const [refused, setRefused] = useState<string | null>(null);
   // The Alerts switch writes at once, so what went wrong is said under it, not down beside Save.
   const [switchFailed, setSwitchFailed] = useState<string | null>(null);
   const [testResult, setTestResult] = useState<NotificationTestResult | null>(null);
@@ -143,6 +146,11 @@ export function PushNotificationSetup() {
   const waiting = busy !== null || phone.busy;
   const connected = !!verifiedDestination(account, 'telegram');
   const choice = accountAlertsChoice(prefs, snoozedUntil);
+  // Stock alerts, off being briefs only. Null until the reader touches it, so Save never sends a choice made elsewhere.
+  const [stockPick, setStockPick] = useState<boolean | null>(null);
+  const stockSaved = account.briefingsOnly !== true;
+  const stockOn = stockPick ?? stockSaved;
+  const stockOffered = !stockSaved || account.stockAlertsChoice === true;
   const channel = panel === 'telegram' || panel === 'whatsapp' || panel === 'slack' ? panel : null;
 
   useEffect(() => {
@@ -164,6 +172,7 @@ export function PushNotificationSetup() {
       saveNotificationPreferences(data.preferences);
       setSnoozedUntil(data.snoozedUntil ?? null);
       setAccount(data);
+      setStockPick(null);
       setStatus('ready');
     }).catch(() => { if (!controller.signal.aborted) setStatus('failed'); });
     return () => controller.abort();
@@ -193,28 +202,40 @@ export function PushNotificationSetup() {
   }
 
   const changedHere = () => SAVED_HERE.filter((field) => prefs[field] !== savedPrefs.current[field]);
+  const toSave = () => changedHere().length > 0 || stockOn !== stockSaved;
 
   // Only send fields edited here. The other screens own per-name mutes, channel verification
   // and message times. Saving a form must never opt someone in or turn a snooze indefinite.
   async function savePrefs() {
     if (!ready || waiting) return;
     const changed = changedHere();
-    if (!changed.length) {
+    if (!toSave()) {
       setError(null);
       setNotice('No changes to save.');
       return;
     }
     const patch: Partial<NotificationPreferences> = Object.fromEntries(changed.map((field) => [field, prefs[field]]));
+    // Briefs run on Sydney time. Ordinary alerts go by this device's, as the Alerts switch saves it.
+    const stock = stockOn === stockSaved ? null : { stockAlerts: stockOn, timezone: stockOn ? deviceTimezone() : SYDNEY };
     setBusy('save');
     setError(null);
+    setRefused(null);
     setNotice(null);
     try {
       const res = await fetch('/api/notifications', {
-        method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ preferences: patch }),
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ preferences: { ...patch, ...stock } }),
       });
-      if (!res.ok || !(await res.json()).ok) throw new Error();
+      const data = await res.json();
+      if (stock && res.status === 403 && data.error) setRefused(data.error);
+      if (!res.ok || !data.ok) throw new Error();
       savedPrefs.current = { ...savedPrefs.current, ...patch };
       saveNotificationPreferences(patch);
+      if (stock) {
+        setAccount((current) => ({ ...current, briefingsOnly: !stock.stockAlerts }));
+        setStockPick(null);
+        // The top bar's word follows at once.
+        saveAlertPrefsOnDevice({ briefsOnly: !stock.stockAlerts });
+      }
       setNotice('Preferences saved.');
     } catch {
       setError(NOT_SAVED);
@@ -237,7 +258,7 @@ export function PushNotificationSetup() {
       const response = await fetch('/api/notifications', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ preferences: { ...patch, timezone: account.briefingsOnly ? 'Australia/Sydney' : deviceTimezone() } }),
+        body: JSON.stringify({ preferences: { ...patch, timezone: account.briefingsOnly ? SYDNEY : deviceTimezone() } }),
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok || !data.ok) {
@@ -342,7 +363,7 @@ export function PushNotificationSetup() {
 
   if (status === 'solo') return <SoloNotificationLimits />;
   const notSaved = error === NOT_SAVED;
-  const feedback = error ? <Notice kind="trouble" headline={error} lines={notSaved ? [CHECK_CONNECTION] : undefined} /> : notice ? <Notice kind="good" headline={notice} /> : null;
+  const feedback = error ? <Notice kind="trouble" headline={error} lines={notSaved ? [refused ?? CHECK_CONNECTION] : undefined} /> : notice ? <Notice kind="good" headline={notice} /> : null;
   const switchNotice = switchFailed ? <Notice kind="trouble" headline="Alerts not saved" lines={['The switch is back where it was.', switchFailed]} /> : null;
   // Not said to a visitor: "Off" would read as a setting of theirs.
   const channelState = (kind: Channel) => !ready ? undefined : verifiedDestination(account, kind) ? 'On' : savedChannel(account, kind) ? 'Unverified' : 'Off';
@@ -358,9 +379,9 @@ export function PushNotificationSetup() {
       <div className="space-y-3">
         {panel === 'More alerts' && (
           <ul>
-            <ImportantAlerts important={prefs.alertMode === 'quiet'} muted={choice === 'muted'} busy={waiting}
+            <ImportantAlerts important={prefs.alertMode === 'quiet'} muted={choice === 'muted'} quiet={!stockOn} busy={waiting}
               onImportant={(on) => void writeAlerts(onlyImportantPatch(on))} />
-            {moreAlerts.map(([key, title, second]) => <SwitchRow key={key} name={title} second={second} disabled={waiting} checked={prefs[key]} onChange={(on) => updatePrefs({ [key]: on })} />)}
+            {moreAlerts.map(([key, title, second]) => <SwitchRow key={key} name={title} second={second} quiet={!stockOn} disabled={waiting} checked={prefs[key]} onChange={(on) => updatePrefs({ [key]: on })} />)}
           </ul>
         )}
         {panel === 'How many' && (
@@ -441,25 +462,15 @@ export function PushNotificationSetup() {
       quietStart: prefs.quietStart,
       quietEnd: prefs.quietEnd,
     })}
+      stock={stockOffered ? {
+        on: stockOn,
+        saved: stockSaved,
+        telegram: connected,
+        canReturn: account.stockAlertsChoice === true,
+        onChange: (on) => { setStockPick(on); setNotice(null); },
+      } : undefined}
       onChoose={(next) => void writeAlerts(accountAlertsPatch(next, prefs))} />
   ) : null;
-
-  // Briefs only: the briefs are the page, in one column. Choosing briefs only here waits for the founder's yes.
-  if (ready && account.briefingsOnly) {
-    return (
-      <div className="space-y-3">
-        {!connected && <TelegramConnect account={account} onPaired={paired} disabled={waiting} />}
-        {alertsCard}
-        {switchNotice}
-        <TelegramTimes alertsSaid />
-        <fieldset disabled={waiting} aria-label="Notification settings" className="min-w-0 space-y-3">
-          {connected && <ListCard title="Send to">{telegramRow}</ListCard>}
-          {!panel && feedback}
-        </fieldset>
-        {sheet}
-      </div>
-    );
-  }
 
   if (status === 'loading') return <SettingsOutline />;
 
@@ -496,6 +507,7 @@ export function PushNotificationSetup() {
             {ready && !connected && <TelegramConnect account={account} onPaired={paired} disabled={waiting} />}
             {alertsCard}
             {!panel && switchNotice}
+            {ready && !stockOn && <TelegramTimes alertsSaid />}
             <ListCard title="Send to">
               {connected && telegramRow}
               {/* Signed out, the switch is drawn as it is for an account, off with the rest of the form. */}
@@ -505,13 +517,14 @@ export function PushNotificationSetup() {
             </ListCard>
           </div>
           <div className="grid min-w-0 gap-[12px]">
+            {/* With Stock alerts off these keep their choices and send nothing, so an on one is grey. The line under Stock alerts says why. */}
             <ListCard title="Tell me about">
-              <SwitchRow name="My holdings" second={`${moveSizes(DEFAULT_WATCHLIST_ALERT_PCTS)} from what you paid`} checked={ready && prefs.portfolioMovementAlerts}
+              <SwitchRow name="My holdings" quiet={!stockOn} second={`${moveSizes(DEFAULT_WATCHLIST_ALERT_PCTS)} from what you paid`} checked={ready && prefs.portfolioMovementAlerts}
                 onChange={(portfolioMovementAlerts) => updatePrefs({ portfolioMovementAlerts })} />
-              <SwitchRow name="My watchlist" second={WATCHLIST_ALERTS_SENT ? undefined : 'Moves and score rules, not sent yet'} checked={ready && prefs.watchlistMovementAlerts}
+              <SwitchRow name="My watchlist" quiet={!stockOn} second={WATCHLIST_ALERTS_SENT ? undefined : 'Moves and score rules, not sent yet'} checked={ready && prefs.watchlistMovementAlerts}
                 onChange={(watchlistMovementAlerts) => updatePrefs({ watchlistMovementAlerts })} />
-              <SwitchRow name="Price levels I set" checked={ready && prefs.levelAlerts} onChange={(levelAlerts) => updatePrefs({ levelAlerts })} />
-              <SwitchRow name="Practice trades" checked={ready && prefs.paperTradeAlerts} onChange={(paperTradeAlerts) => updatePrefs({ paperTradeAlerts })} />
+              <SwitchRow name="Price levels I set" quiet={!stockOn} checked={ready && prefs.levelAlerts} onChange={(levelAlerts) => updatePrefs({ levelAlerts })} />
+              <SwitchRow name="Practice trades" quiet={!stockOn} checked={ready && prefs.paperTradeAlerts} onChange={(paperTradeAlerts) => updatePrefs({ paperTradeAlerts })} />
               {ready && <SettingRow name="More alerts" onClick={() => open('More alerts')} />}
             </ListCard>
             <ListCard label="Alert details">
@@ -520,10 +533,13 @@ export function PushNotificationSetup() {
             </ListCard>
             {!panel && feedback}
             {/* Quiet until something is waiting to be saved. While Connect Telegram is on the page, that is the one main button. */}
-            <Action wide quiet={!changedHere().length || (!connected && account.telegramConnect !== false)} className={focusButton} disabled={!ready || waiting} onClick={savePrefs}>
+            <Action wide quiet={!toSave() || (!connected && account.telegramConnect !== false)} className={focusButton} disabled={!ready || waiting} onClick={savePrefs}>
               {busy === 'save' ? 'Saving…' : notSaved ? 'Try again' : <><span aria-hidden>Save</span><span className="sr-only">Save preferences</span></>}
             </Action>
-            {phone.enabled ? (
+            {/* A test goes the way of an alert, so on briefs only it would be held back. */}
+            {!stockSaved ? (
+              <WaitingButton plain label="Send a test" reason="Tests are sent only while stock alerts are on." />
+            ) : phone.enabled ? (
               <p className="text-center"><TextAction label={busy === 'test' ? 'Sending…' : 'Send a test'} disabled={waiting} onClick={sendTest} /></p>
             ) : <WaitingButton plain label="Send a test" reason="Turn on push on this device first, then send a test." />}
             {testResult && <TestResult result={testResult} />}

@@ -40,7 +40,7 @@ const answer = () => ({
   ok: true,
   briefingsOnly: true,
   snoozedUntil: current.snoozed ? later() : null,
-  channels: [],
+  channels: [{ channel_type: 'telegram', destination: 'sample-chat', is_active: true, is_verified: true }],
   preferences: {
     ...DEFAULT_NOTIFICATION_PREFERENCES,
     timezone: 'Australia/Sydney',
@@ -105,9 +105,9 @@ describe.each(CASES)('briefs only with $name', (c) => {
       expect(text).toContain('Muted, and your briefs are stopped too');
     } else {
       expect(on).toBe(true);
-      expect(text).toContain('Three briefs a day, no stock alerts');
+      expect(text).toContain('You get up to three briefs a day instead');
     }
-    expect(text).not.toContain(c.word === 'Briefs only' ? 'stopped too' : 'Three briefs a day');
+    expect(text).not.toContain(c.word === 'Briefs only' ? 'stopped too' : 'three briefs a day');
   });
 });
 
@@ -117,6 +117,6 @@ describe('the choice under briefs only', () => {
     expect(status).toMatchObject({ word: 'Alerts off', title: 'Alerts off, briefs stopped too' });
     const html = renderToStaticMarkup(<AlertModeChoice choice="muted" busy={false} onChoose={() => {}} status={status} />);
     expect(html).toContain('aria-checked="false"');
-    expect(html).not.toContain('Three briefs a day');
+    expect(html).not.toContain('briefs a day');
   });
 });

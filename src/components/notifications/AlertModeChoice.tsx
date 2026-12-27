@@ -24,9 +24,37 @@ export function quietWords(quiet: QuietHours, sending: 'alerts' | 'briefs' | nul
   return { value, second: `Alerts wait until ${morning ? 'morning' : shortClock(quiet.quietEnd)}` };
 }
 
+/** The Stock alerts switch: what is picked, what is saved, and what the reader is told about it. */
+export interface StockAlertsChoice {
+  /** On is ordinary alerts, off is briefs only. As picked, saved or not. */
+  on: boolean;
+  /** As saved, which is what is sent now. */
+  saved: boolean;
+  /** Briefs go to Telegram alone, so with none connected they have not started. */
+  telegram: boolean;
+  /** Off can be chosen again after On is saved. */
+  canReturn: boolean;
+  onChange: (on: boolean) => void;
+}
+
+/**
+ * The one line under Stock alerts, and the one place that says it is off. Until it is saved it says what Save does.
+ * It never says a brief comes while the briefs are stopped. "Up to": the noon one is not sent at a weekend.
+ */
+export function stockAlertsLine({ on, saved, telegram, canReturn }: Omit<StockAlertsChoice, 'onChange'>, stopped: 'muted' | 'snoozed' | null): string {
+  if (on !== saved) {
+    if (!on) return 'Press Save to get briefs in place of stock alerts';
+    return canReturn ? 'Press Save to get stock alerts in place of briefs' : 'Press Save to get stock alerts, but you cannot switch back here yet';
+  }
+  if (on) return 'Turn off for up to three briefs a day instead';
+  if (stopped) return stopped === 'muted' ? 'Briefs only, once Alerts is on' : 'Briefs only, once the snooze ends';
+  return telegram ? 'You get up to three briefs a day instead' : 'Your briefs start once Telegram is connected';
+}
+
 /**
  * Two rows, as account-notifications-b-v3.html draws them: Alerts with its switch, and Quiet hours, which opens Message
- * times. Off is the account's Muted. The switch preserves a timed snooze and never changes the hours.
+ * times. Off is the account's Muted. The switch preserves a timed snooze and never changes the hours. Stock alerts is the
+ * third (account-notifications-briefs-only.html), where the account has that choice. It waits for Save; Alerts does not.
  */
 export function AlertModeChoice({
   choice,
@@ -35,15 +63,18 @@ export function AlertModeChoice({
   onChoose,
   status,
   quiet,
+  stock,
 }: {
   /** What the account holds. Quiet hours is on here: alerts are on, and the row under it says when they wait. */
   choice: AlertsChoice | null;
   /** The saved quiet hours. Left out, their row is not drawn. */
   quiet?: QuietHours;
+  /** Left out, the account has no such choice and no row is drawn. */
+  stock?: StockAlertsChoice;
   /**
    * The shared word (src/lib/alert-status.ts). An account whose alerts switch is off sends no stock alert whatever the
    * choice, so the switch is grey and its line says where they are turned on again. Under briefs only the choice still
-   * applies to the briefs (send-edition reads the mute and quiet hours), so the line says it never starts stock alerts.
+   * applies to the briefs (send-edition reads the mute and quiet hours), and Stock alerts says what comes.
    */
   status?: AlertStatus;
   /** When a running snooze ends. A choice leaves it running. */
@@ -62,25 +93,30 @@ export function AlertModeChoice({
     ? briefsOnly ? 'Muted, and your briefs are stopped too' : 'Muted until you turn them on'
     : snoozeEnds
       ? `Snoozed until ${snoozeEnds}${briefsOnly ? ', with no briefs until then' : ''}`
-      : briefsOnly
-        ? 'Three briefs a day, no stock alerts'
-        : held
-          ? 'Stock alerts are off in More alerts'
-          : on ? undefined : 'Levels you set still arrive';
+      : held
+        // Beside a Stock alerts switch that is on, the one that is off goes by its own name.
+        ? stock ? 'Instant alerts are off in More alerts' : 'Stock alerts are off in More alerts'
+        : on ? undefined : 'Levels you set still arrive';
   return (
     <ListCard label="Alerts">
       <SwitchRow name="Alerts" second={second} checked={on} quiet={sending === null} disabled={busy} onChange={(next) => onChoose(next ? 'on' : 'muted')} />
       {quiet ? <SettingRow name="Quiet hours" {...quietWords(quiet, sending)} href="/account/schedule" /> : null}
+      {stock ? (
+        <SwitchRow name="Stock alerts" second={stockAlertsLine(stock, muted ? 'muted' : snoozeEnds ? 'snoozed' : null)} checked={stock.on}
+          quiet={muted || Boolean(snoozeEnds) || held} disabled={busy} onChange={stock.onChange} />
+      ) : null}
     </ListCard>
   );
 }
 
 /** The first switch in the More alerts sheet. It waits while alerts are muted. */
-export function ImportantAlerts({ important, muted, busy, onImportant }: {
+export function ImportantAlerts({ important, muted, quiet, busy, onImportant }: {
   important: boolean;
   muted: boolean;
+  /** Stock alerts is off, so it changes nothing just now. */
+  quiet?: boolean;
   busy: boolean;
   onImportant: (on: boolean) => void;
 }) {
-  return <SwitchRow name={ONLY_IMPORTANT.label} second={ONLY_IMPORTANT.line} checked={important} onChange={onImportant} disabled={busy || muted} />;
+  return <SwitchRow name={ONLY_IMPORTANT.label} second={ONLY_IMPORTANT.line} checked={important} onChange={onImportant} quiet={quiet} disabled={busy || muted} />;
 }
