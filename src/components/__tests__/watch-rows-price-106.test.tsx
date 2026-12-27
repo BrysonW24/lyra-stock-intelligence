@@ -23,10 +23,10 @@ describe('Solo watch rule rows', () => {
     const { container } = render(<WatchTriggers rows={[]} signals={[]} soloMode simple />);
     const rows = [...container.querySelectorAll<HTMLLIElement>('[data-watch-list] > li')];
     expect(rows).toHaveLength(2);
-    // The price is the first figure on a row's second line.
-    const first = rows.map((row) => within(row).getAllByRole('paragraph')[0].textContent);
-    expect(first[0]).toMatch(/^US\$132\.82/);
-    expect(first[1]).toMatch(/^Price unavailable/);
+    // The price leads the row, beside its name (watchlist-v3.html); a name with no price says so on a line of its own.
+    expect(within(rows[0]).getByText('US$132.82').closest('[data-level-gap]')).toBeNull();
+    expect(rows[0].textContent).not.toContain('Price unavailable');
+    expect(within(rows[1]).getAllByRole('paragraph')[0].textContent).toMatch(/^Price unavailable/);
     expect(rows[0].textContent).toContain('your US$150 level');
     expect(within(rows[0]).getByLabelText(/your US\$150\.00 level/)).toBeTruthy();
     expect(rows[1].querySelector('[data-level-gap]')).toBeNull();

@@ -1,6 +1,8 @@
 "use client";
 
+import { Moon } from "lucide-react";
 import { Action, Notice, Tag, TextAction } from "@/components/ScreenKit";
+import { DayStrip } from "@/components/account/DayStrip";
 import { useCallback, useEffect, useId, useState } from "react";
 import {
   WEEK,
@@ -26,15 +28,30 @@ import {
 import { TelegramTimes } from "@/components/notifications/TelegramTimes";
 
 /**
- * Message times, drawn as account-schedule.html: a card for Morning and one for Evening (a time and
- * the seven days under it), the Quiet hours switch, From and Until, then Save. Each control is the one
- * that was here before, so what is saved and where it is kept do not change.
+ * Message times, drawn as account-schedule-v3.html: the day as one strip, then a card for Morning and one for Evening
+ * (a time and the seven days under it), Quiet hours with From and Until, and Save. The strip is drawn from the same
+ * values as the fields. On a laptop the day and the quiet hours are on the left, the two reads and Save on the right.
+ * Each control is the one that was here before, so what is saved and where it is kept do not change.
  */
 
 const control = `${compactFieldClass} disabled:cursor-not-allowed disabled:opacity-50`;
 const card = "terminal-panel rounded-panel p-4";
 const cardTitle = "text-body font-[650] text-ink";
 const muted = "text-sub text-ink-3";
+
+/**
+ * One column on a phone, in the order it is read. On a laptop two: the day, quiet hours and the zone line on the left,
+ * the reads and Save on the right. The rows overlap so that each column closes up on its own.
+ */
+const COLUMNS =
+  "grid grid-cols-[minmax(0,1fr)] gap-[12px] xl:grid-cols-2 xl:items-start xl:gap-x-[16px]";
+const PLACE = {
+  day: "xl:col-start-1 xl:row-start-1",
+  reads: "xl:col-start-2 xl:row-start-1 xl:row-span-2",
+  quiet: "xl:col-start-1 xl:row-start-2 xl:row-span-2",
+  save: "xl:col-start-2 xl:row-start-3",
+  foot: "xl:col-start-1 xl:row-start-4",
+} as const;
 
 const SLOT_LABELS: Record<Slot, string> = {
   morning: "Morning",
@@ -63,6 +80,8 @@ function SlotCard({
   const titleId = useId();
   const key = DAYS_KEY[slot];
   const note = slotNote(form, slot);
+  // Off, a read has no days on it. The ones chosen are kept, and come back with a time.
+  const off = !form[slot];
   return (
     <section className={`${card} space-y-[12px]`}>
       <div className="flex items-center justify-between gap-3">
@@ -90,16 +109,18 @@ function SlotCard({
       </div>
       <fieldset>
         <legend className="sr-only">{`${SLOT_LABELS[slot]} days`}</legend>
-        {/* Four across on a phone: seven across made each day narrower than 44px. */}
-        <div className="grid grid-cols-4 gap-2 sm:grid-cols-7">
+        {/* Seven across from 375px wide, four on a smaller phone, so a day is never under 44px to tap. The 6px between two
+            days is part of both buttons, which is what makes seven fit. */}
+        <div className="-mx-[3px] grid grid-cols-4 gap-y-[8px] min-[375px]:grid-cols-7">
           {WEEK.map((day) => {
-            const on = form[key].includes(day.id);
+            const on = !off && form[key].includes(day.id);
             return (
               <button
                 key={day.id}
                 type="button"
                 aria-pressed={on}
                 aria-label={day.long}
+                disabled={off}
                 onClick={() =>
                   change({
                     [key]: on
@@ -107,18 +128,23 @@ function SlotCard({
                       : [...form[key], day.id].sort(),
                   })
                 }
-                className={`min-h-[44px] whitespace-nowrap rounded-full border text-sm disabled:cursor-not-allowed disabled:opacity-50 ${
-                  on
-                    ? "border-transparent bg-blue-tint font-semibold text-blue-info"
-                    : "border-line-strong bg-panel text-ink-2"
-                }`}
+                className="grid min-h-[44px] min-w-0 px-[3px] disabled:cursor-not-allowed disabled:opacity-50"
               >
-                {day.short}
+                <span
+                  className={`grid place-items-center whitespace-nowrap rounded-full border text-sub ${
+                    on
+                      ? "border-transparent bg-blue-tint font-semibold text-blue-info"
+                      : "border-line-strong bg-panel text-ink-2"
+                  }`}
+                >
+                  <span className="min-[375px]:hidden">{day.short}</span>
+                  <span className="max-[374px]:hidden">{day.short[0]}</span>
+                </span>
               </button>
             );
           })}
         </div>
-        {form[key].length === 0 ? (
+        {!off && form[key].length === 0 ? (
           <p className={`mt-[4px] ${muted}`}>
             No days picked, so nothing is scheduled.
           </p>
@@ -127,6 +153,61 @@ function SlotCard({
     </section>
   );
 }
+
+/** What a failed save says. It says the choices are on this device only when this device did keep them. */
+function failedLines(saved: SaveResult, quietOnly: boolean): string[] {
+  if (quietOnly) return ["Could not save quiet hours, please try again."];
+  if (!saved.failed) return [savedLine(saved)];
+  return [
+    saved.deviceOk
+      ? "Your choices are kept on this device."
+      : "This browser would not keep your choices either.",
+    "Try again.",
+  ];
+}
+
+/** Grey outlines in the shape of what comes: the day, the two reads, quiet hours and Save. */
+function ScheduleOutline() {
+  const bar = "rounded-control bg-well";
+  return (
+    <>
+      <p className="sr-only">Loading your schedule...</p>
+      <div aria-hidden data-schedule-outline className={COLUMNS}>
+        <div className={`${card} ${PLACE.day} grid gap-[12px]`}>
+          <span className={`${bar} h-[20px] w-[30%]`} />
+          <span className={`${bar} h-[44px]`} />
+          <span className={`${bar} h-[8px]`} />
+          <span className={`${bar} h-[12px]`} />
+        </div>
+        <div className={`${PLACE.reads} grid gap-[12px]`}>
+          {[1, 2].map((read) => (
+            <div key={read} className={`${card} grid gap-[12px]`}>
+              <span className={`${bar} h-[20px] w-[30%]`} />
+              <span className={`${bar} h-[44px]`} />
+              <span className={`${bar} h-[44px]`} />
+            </div>
+          ))}
+        </div>
+        <div className={`${card} ${PLACE.quiet} grid gap-[12px]`}>
+          <span className={`${bar} h-[44px]`} />
+          <span className={`${bar} h-[44px]`} />
+        </div>
+        <span className={`${bar} ${PLACE.save} h-[44px]`} />
+      </div>
+    </>
+  );
+}
+
+/** With no account nothing can be kept, so the page shows the times Lyra starts with, whatever this device holds. */
+const STARTING: ScheduleForm = {
+  morning: DEFAULT_SCHEDULE.morning,
+  evening: DEFAULT_SCHEDULE.evening,
+  morningDays: DEFAULT_SCHEDULE.morningDays,
+  days: DEFAULT_SCHEDULE.days,
+  quietHoursEnabled: true,
+  quietStart: DEFAULT_SCHEDULE.quietStart,
+  quietEnd: DEFAULT_SCHEDULE.quietEnd,
+};
 
 export function SchedulePicker() {
   const accounts = isSupabaseConfigured();
@@ -140,7 +221,13 @@ export function SchedulePicker() {
     setLoaded(null);
     const result = await loadScheduleSettings(accounts);
     setLoaded(result);
-    setForm(result.status === "ready" ? result.form : null);
+    setForm(
+      result.status === "ready"
+        ? result.signedOut
+          ? STARTING
+          : result.form
+        : null,
+    );
   }, [accounts]);
 
   useEffect(() => {
@@ -168,7 +255,9 @@ export function SchedulePicker() {
   const failed = Boolean(saved && (saved.failed || saved.deviceOk === false));
 
   return (
-    <div className="mx-auto max-w-xl space-y-[12px]">
+    <div
+      className={`mx-auto max-w-xl space-y-[12px] ${fixed ? "" : "xl:max-w-[960px]"}`}
+    >
       <PageHeader
         backHref="/account"
         title="Message times"
@@ -179,7 +268,7 @@ export function SchedulePicker() {
         }
       />
 
-      {loaded === null && <p className={muted}>Loading your schedule...</p>}
+      {loaded === null && <ScheduleOutline />}
 
       {loaded?.status === "unavailable" && (
         <section
@@ -202,172 +291,177 @@ export function SchedulePicker() {
       {loaded?.status === "ready" && form && loaded.signedOut && (
         <div data-testid="schedule-signed-out" className="space-y-[8px]">
           <Notice
-            kind="caution"
-            headline="Sign in to choose when Lyra writes to you."
-            lines={[
-              "The settings below are switched off until you do.",
-              "Nothing on this page is saved while you are signed out.",
-            ]}
+            headline="Sign in to choose your times"
+            lines={["These are the times Lyra starts with."]}
           />
-          <Action quiet wide href="/auth/login">
+          <Action wide href="/auth/login">
             Sign in
           </Action>
         </div>
       )}
 
       {loaded?.status === "ready" && form && (
-        // Signed out on an account deployment, every control below is switched off: there is nowhere to keep it.
+        // Signed out on an account deployment, every control below is switched off: there is nowhere to keep it. The
+        // quiet hours and Save are left out too, as neither would do anything.
         <fieldset
           disabled={loaded.signedOut}
-          className="m-0 min-w-0 space-y-[12px] border-0 p-0"
+          className="m-0 min-w-0 border-0 p-0"
         >
-          {fixed ? (
-            <TelegramTimes />
-          ) : (
-            <>
-              <SlotCard
-                slot="morning"
-                form={form}
-                change={change}
-                notSendingYet={accounts}
-              />
-              <SlotCard
-                slot="evening"
-                form={form}
-                change={change}
-                notSendingYet={accounts}
-              />
-            </>
-          )}
-
-          <section
-            aria-label="Quiet hours"
-            className="terminal-panel rounded-panel px-4"
-          >
-            <ul>
-              <SwitchRow
-                name="Quiet hours"
-                second={
-                  fixed
-                    ? "Briefings are skipped in these hours"
-                    : `Alerts wait until ${wallClock(form.quietEnd)}`
-                }
-                checked={form.quietHoursEnabled}
-                onChange={(on) => change({ quietHoursEnabled: on })}
-              />
-            </ul>
-          </section>
-
-          {form.quietHoursEnabled && (
-            <section
-              aria-label="Quiet hours times"
-              className={`${card} grid grid-cols-2 gap-3`}
-            >
-              {(
-                [
-                  ["quietStart", "From"],
-                  ["quietEnd", "Until"],
-                ] as const
-              ).map(([key, label]) => (
-                <div key={key} className="min-w-0">
-                  <label htmlFor={key} className={fieldLabelClass}>
-                    {label}
-                  </label>
-                  <input
-                    id={key}
-                    type="time"
-                    className={control}
-                    value={form[key]}
-                    onChange={(event) =>
-                      event.target.value &&
-                      change({ [key]: event.target.value })
-                    }
+          <div className={fixed ? "space-y-[12px]" : COLUMNS}>
+            {fixed ? (
+              <TelegramTimes />
+            ) : (
+              <>
+                <div className={`min-w-0 ${PLACE.day}`}>
+                  <DayStrip form={form} faded={loaded.signedOut} />
+                </div>
+                <div className={`grid min-w-0 gap-[12px] ${PLACE.reads}`}>
+                  <SlotCard
+                    slot="morning"
+                    form={form}
+                    change={change}
+                    notSendingYet={accounts && !loaded.signedOut}
+                  />
+                  <SlotCard
+                    slot="evening"
+                    form={form}
+                    change={change}
+                    notSendingYet={accounts && !loaded.signedOut}
                   />
                 </div>
-              ))}
-              {/* Someone could expect silence: the scheduled reads are not held (briefings-only skips them instead). */}
-              {fixed || !accounts || loaded.signedOut ? null : (
-                <p className={`${muted} col-span-2`}>
-                  Scheduled summaries still arrive in these hours.
-                </p>
-              )}
-            </section>
-          )}
+              </>
+            )}
 
-          {/* Where a save goes. Once one has worked, the line under Save says so, and this would repeat it.
-              Signed out nothing is saved, as the notice at the top says. */}
-          {(saved && !failed) || loaded.signedOut ? null : (
-            <div className="space-y-[4px]">
-              {loaded.storedZone && loaded.storedZone !== zone ? (
-                <p
-                  className={muted}
-                >{`Saving moves your times from ${loaded.storedZone.replaceAll("_", " ")}.`}</p>
-              ) : null}
-              <p className={muted}>
-                {fixed
-                  ? "Quiet hours are kept with your account."
-                  : loaded.timesFrom === "account" &&
-                        loaded.quietFrom === "account"
-                      ? "Kept with your account."
-                      : loaded.quietFrom === "account"
-                        ? "Quiet hours are kept with your account. Times and days are on this device only."
-                        : "Saved on this device only."}
-              </p>
-            </div>
-          )}
+            {loaded.signedOut ? null : (
+              <>
+                <section
+                  aria-label="Quiet hours"
+                  className={`terminal-panel min-w-0 rounded-panel px-4 ${PLACE.quiet}`}
+                >
+                  <ul>
+                    <SwitchRow
+                      icon={Moon}
+                      name="Quiet hours"
+                      second={
+                        !form.quietHoursEnabled
+                          ? "Off"
+                          : fixed
+                            ? "Briefings are skipped in these hours"
+                            : `Alerts wait until ${wallClock(form.quietEnd)}`
+                      }
+                      checked={form.quietHoursEnabled}
+                      onChange={(on) => change({ quietHoursEnabled: on })}
+                    />
+                  </ul>
+                  {form.quietHoursEnabled ? (
+                    <div className="grid grid-cols-2 gap-[12px] pb-[16px] pt-[4px]">
+                      {(
+                        [
+                          ["quietStart", "From"],
+                          ["quietEnd", "Until"],
+                        ] as const
+                      ).map(([key, label]) => (
+                        <div key={key} className="min-w-0">
+                          <label htmlFor={key} className={fieldLabelClass}>
+                            {label}
+                          </label>
+                          <input
+                            id={key}
+                            type="time"
+                            className={control}
+                            value={form[key]}
+                            onChange={(event) =>
+                              event.target.value &&
+                              change({ [key]: event.target.value })
+                            }
+                          />
+                        </div>
+                      ))}
+                      {/* Someone could expect silence: the scheduled reads are not held (briefings-only skips them instead). */}
+                      {fixed || !accounts ? null : (
+                        <p className="col-span-2 text-xs text-ink-3">
+                          Scheduled summaries still arrive in these hours.
+                        </p>
+                      )}
+                    </div>
+                  ) : null}
+                </section>
 
-          {failed && saved ? (
-            <Notice
-              kind="trouble"
-              headline={
-                fixed
-                  ? "Quiet hours not saved"
-                  : saved.failed
-                    ? "Not saved to your account"
-                    : "Not saved"
-              }
-              lines={[
-                fixed
-                  ? "Could not save quiet hours, please try again."
-                  : savedLine(saved),
-              ]}
-            />
-          ) : null}
+                <div className={`grid min-w-0 gap-[12px] ${PLACE.save}`}>
+                  {/* Where a save goes. Once one has worked, the line under Save says so, and this would repeat it. */}
+                  {saved && !failed ? null : (
+                    <div className="space-y-[4px]">
+                      {loaded.storedZone && loaded.storedZone !== zone ? (
+                        <p
+                          className={muted}
+                        >{`Saving moves your times from ${loaded.storedZone.replaceAll("_", " ")}.`}</p>
+                      ) : null}
+                      <p className={muted}>
+                        {fixed
+                          ? "Quiet hours are kept with your account."
+                          : loaded.timesFrom === "account" &&
+                              loaded.quietFrom === "account"
+                            ? "Kept with your account."
+                            : loaded.quietFrom === "account"
+                              ? "Quiet hours are kept with your account. Times and days are on this device only."
+                              : "Saved on this device only."}
+                      </p>
+                    </div>
+                  )}
 
-          <Action block onClick={() => void save()} disabled={saving}>
-            {saving ? "Saving..." : failed ? "Try again" : "Save"}
-          </Action>
-          <p role="status" className="text-sub text-positive">
-            {saved && !failed
-              ? fixed
-                ? "Quiet hours saved."
-                : savedLine(saved)
-              : ""}
-          </p>
+                  {/* Beside the button that failed, where the reader is looking. */}
+                  {failed && saved ? (
+                    <Notice
+                      kind="trouble"
+                      headline={
+                        fixed
+                          ? "Quiet hours not saved"
+                          : saved.failed
+                            ? "Not saved to your account"
+                            : "Not saved"
+                      }
+                      lines={failedLines(saved, Boolean(fixed))}
+                    />
+                  ) : null}
 
-          <div className="space-y-[4px]">
-            <p
-              className="text-xs leading-relaxed text-ink-3"
-              data-testid="schedule-zone"
-            >
-              {`${placeOf(zone)} time.`}
-              {accounts ? " Urgent safety messages always arrive." : ""}
-              {fixed ? null : (
-                <>
-                  {" "}
-                  <TextAction
-                    label="Why Saturday?"
-                    onClick={() => setWhySaturday((open) => !open)}
-                  />
-                </>
-              )}
-            </p>
-            {whySaturday && !fixed ? (
-              <p className={muted}>
-                Saturday is on by default because Saturday morning in Sydney is
-                when Friday&apos;s US session is reported.
-              </p>
-            ) : null}
+                  <Action wide onClick={() => void save()} disabled={saving}>
+                    {saving ? "Saving..." : failed ? "Try again" : "Save"}
+                  </Action>
+                  <p role="status" className="text-sub text-positive">
+                    {saved && !failed
+                      ? fixed
+                        ? "Quiet hours saved."
+                        : savedLine(saved)
+                      : ""}
+                  </p>
+                </div>
+
+                <div className={`min-w-0 space-y-[4px] ${PLACE.foot}`}>
+                  <p
+                    className="text-xs leading-relaxed text-ink-3"
+                    data-testid="schedule-zone"
+                  >
+                    {`${placeOf(zone)} time.`}
+                    {accounts ? " Urgent safety messages always arrive." : ""}
+                    {fixed ? null : (
+                      <>
+                        {" "}
+                        <TextAction
+                          label="Why Saturday?"
+                          onClick={() => setWhySaturday((open) => !open)}
+                        />
+                      </>
+                    )}
+                  </p>
+                  {whySaturday && !fixed ? (
+                    <p className={muted}>
+                      Saturday is on by default because Saturday morning in
+                      Sydney is when Friday&apos;s US session is reported.
+                    </p>
+                  ) : null}
+                </div>
+              </>
+            )}
           </div>
         </fieldset>
       )}

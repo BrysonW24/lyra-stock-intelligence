@@ -1,7 +1,0 @@
-{
-  "title": "A holiday no longer looks like a failed market read",
-  "highlights": [
-    "If Lyra's shared store does not answer, the job that writes the daily market read now passes over a day that has no read to write, such as a market holiday, instead of stopping there."
-  ],
-  "bump": "patch"
-}
