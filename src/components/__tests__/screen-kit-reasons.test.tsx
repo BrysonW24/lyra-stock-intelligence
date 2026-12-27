@@ -52,6 +52,18 @@ describe('ReasonTags', () => {
     expect(screen.getAllByRole('listitem')).toHaveLength(1);
   });
 
+  it('colours a status that leads the reasons, and keeps every one after it grey', () => {
+    render(<ReasonTags reasons={[{ short: 'New', long: 'New', kind: 'info' }, { short: 'Risk', long: 'Risk', kind: 'caution' }, 'Big contract', 'A fourth']} />);
+    expect(screen.getByText('New').className).toContain('text-blue-info');
+    expect(screen.getByText('Risk').className).toContain('text-ink-2');
+    expect(screen.getByText('Risk').className).not.toContain('text-accent');
+    // The status counts as one of the three.
+    expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual(['New', 'Risk', 'Big contract']);
+    cleanup();
+    render(<ReasonTags reasons={['', { short: 'Risk', long: 'Risk, a falling score', kind: 'caution' }]} />);
+    expect(screen.getByText('Risk').className).toContain('text-accent');
+  });
+
   it('draws nothing when there is no reason, so a card never shows an empty line', () => {
     const { container } = render(<ReasonTags reasons={['', '   ']} />);
     expect(container.innerHTML).toBe('');
