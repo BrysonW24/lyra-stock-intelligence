@@ -334,6 +334,17 @@ export function VisualShowcase() {
         <ColumnsChart label="Example: four names against a limit of 20%, two past it" level={{ value: 20, name: 'Your limit' }} format={(value) => `${value}%`} columns={[{ name: 'EXA', value: 38, text: '38%' }, { name: 'EXB', value: 27, text: '27%' }, { name: 'EXC', value: 20 }, { name: 'EXD', value: 15 }]} />
         <ColumnKeys label="Example colours, limit" keys={[{ tone: 'past', says: 'Past your limit' }, { tone: 'plain', says: 'Inside it' }]} />
       </div>)}
+      {frame('Thirty days beside a usual one, with two days not read', (
+        <div className="grid gap-3">
+          <ColumnsChart
+            label="Example: made-up counts over thirty days, usually 3 a day, 9 or more on twelve of them, with two days not read"
+            foot="ends"
+            level={{ value: 3, name: 'Its usual, 3', inKey: true }}
+            columns={[3, 4, 1, 2, 0, 1, 3, 3, 5, 2, 3, null, null, 3, 12, 38, 52, 31, 9, 6, 24, 19, 28, 17, 13, 4, 2, 11, 8, 9].map((value, at) => ({ name: `Day ${at + 1}`, value, tone: value === null ? 'unread' as const : value >= 9 ? 'plain' as const : 'soft' as const }))}
+          />
+          <ColumnKeys label="What the example bars mean" keys={[{ tone: 'plain', says: 'Unusual day' }, { tone: 'soft', says: 'Usual day' }, { tone: 'unread', says: 'Not read' }, { tone: 'level', says: 'Its usual, 3' }]} />
+        </div>
+      ))}
       {frame('Bars and a line on the same days, each day at one place in both', (
         <div className="grid gap-3">
           <ColumnsChart label="Example: made-up counts over eight days, the most on the third" foot="ends" columns={[2, 3, 26, 14, 6, 4, 12, 3].map((value, at) => ({ name: `Day ${at + 1}`, value }))} />

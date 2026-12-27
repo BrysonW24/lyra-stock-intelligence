@@ -343,6 +343,9 @@ violet, Practice amber, Learn teal. A tile's colour is its group, never a status
   five or fewer, up to 20 columns without. `level` is a dashed limit across, and what is over it turns amber. `tip` is
   dark words on one column: an average along the foot is a column, never a line across. `ColumnKeys` under it says
   what each colour means. `label` carries the figures. A figure that is not known leaves its place empty.
+  For days beside their usual (holding-bad-press-v4-pictures.html, 27 Dec 2026): `soft` is the first blue at half
+  strength, for the ordinary days; `unread` on a day with no value is a grey band the plot's height, never a short bar; a
+  `level` with `inKey` has its name in `ColumnKeys` (tone `level`), where 30 columns leave no room for it on the chart.
 - `SplitBar`: one 8px bar in named parts. A book by holding takes each holding's colour; health
   checks take `positive` for a pass and `off`, a hollow part, for one that did not pass. A part
   that did not pass differs by shape, never by red (the founder, 24 Dec 2026).
