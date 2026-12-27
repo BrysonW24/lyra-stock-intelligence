@@ -229,9 +229,7 @@ export async function runPaperBotCommand(rawLine: string, creds: AiCreds, identi
     case 'close': {
       const symbol = (args[0] ?? '').toUpperCase();
       if (!symbol) return { ok: false, kind: 'usage', lines: ['Usage: close <SYMBOL>   e.g. close NVDA'] };
-      // A stop or a limit already reached sold them on its own day, so that is saved before a sale at today's price.
-      await settlePracticeOrders();
-      const run = await runClose(symbol, flagOwner);
+      const run = await runClose(symbol, flagOwner, settlePracticeOrders);
       if (run.status === 'no_position') return { ok: false, kind: 'no_position', lines: [`No open ${symbol} position to close.`] };
       if (run.status === 'blocked_by_risk') return { ok: false, kind: 'blocked', lines: [`Close blocked by the risk gate for ${symbol}.`] };
       if (run.status !== 'closed' || !run.fill) return { ok: false, kind: 'error', lines: (run.error ?? `Could not close ${symbol}.`).split('\n') };

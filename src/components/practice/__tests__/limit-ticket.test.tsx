@@ -83,7 +83,8 @@ describe('how should it buy?', () => {
     expect(screen.getByText('Buys now, at the latest price.')).toBeTruthy();
     expect(screen.getByText('Waits, then buys at your price or less.')).toBeTruthy();
     expect(screen.getByText(/^Prices: Yahoo Finance, .*close$/)).toBeTruthy();
-    expect(screen.queryByText(/sell|short|stop/i)).toBeNull();
+    // Selling is the other side of the switch (sell-ticket.test.tsx). A short is not offered until it works.
+    expect(screen.queryByText(/sells|short|stop/i)).toBeNull();
   });
 });
 

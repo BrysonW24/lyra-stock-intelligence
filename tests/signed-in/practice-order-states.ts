@@ -1,12 +1,13 @@
 import type { Page } from '@playwright/test';
-import type { PracticeLimitOffer, PracticeOrderView } from '../../src/lib/trading/practice-orders';
+import type { PracticeLimitOffer, PracticeOrderView, PracticeSaleView } from '../../src/lib/trading/practice-orders';
+import type { PracticeSaleOffer } from '../../src/lib/trading/practice-sales';
 import { expect } from '../e2e/support';
 import { phoneFit } from './fall-states';
 import { reader } from './session';
 
 /**
- * A pretend limit order from the pick to its end (practice-account-orders-v3.html, frames 2, 4 and 8 and W1 to W10) for
- * a company that does not exist. The answers are the ones the server gives (practice-orders.test.ts), so no picture
+ * A pretend limit order from the pick to its end (practice-account-orders-v3.html, frames 2, 4 and 8 and W1 to W10), and
+ * a sale of six shares held (frames 3, 6, 7, 9 and 10), for a company that does not exist. The answers are the ones the server gives (practice-orders.test.ts), so no picture
  * depends on the day or on a saved order.
  */
 const weekdays = (from: string, count: number) => {
@@ -39,14 +40,37 @@ const ACCOUNT = {
   waiting: [{ id: 'order-1', symbol: 'NWR', quantity: 5, limit: 180, currency: 'USD', setAside: 903, endsOn: '2027-03-08' }],
 };
 
-const answers = (order: PracticeOrderView) => async (page: Page) => {
+/** Six shares bought at US$150 each, last priced at US$150. */
+const SALE_OFFER: PracticeSaleOffer = {
+  ok: true, symbol: 'NWR', company: 'Northwind Robotics', price: 150, currency: 'USD', from: OFFER.from, oldDay: null, shares: 6, paid: 150, now: { price: 149.85, bringsIn: 896.1, currencyCost: false }, account: 'USD', waiting: null,
+  firstDay: '2026-12-09', endsOn: '2027-03-08', line: weekdays('2026-09-09', 65).map((day, place) => ({ day, close: walk(place, 65, 150) })),
+  fall: { percent: 8.2, from: { day: '2026-08-18', price: 160 }, to: { day: '2026-08-19', price: 146.9 }, since: null },
+};
+const SALE_BARS = [bar('2026-12-04', 154, 155.4, 151.2, 152), bar('2026-12-07', 152.2, 153.1, 148.8, 149.4), bar('2026-12-08', 149, 152, 147.4, 150), bar('2026-12-09', 148, 151, 144, 147)];
+const GAP = bar('2026-12-10', 126, 130, 124, 128.2);
+const STOP: PracticeSaleView = {
+  id: 'order-1', symbol: 'NWR', currency: 'USD', quantity: 6, sells: 'stop', stop: 140, limit: null, held: 6, paid: 150, split: false, placedOn: '2026-12-08', firstDay: '2026-12-09', endsOn: '2027-03-08', today: '2026-12-10',
+  bars: SALE_BARS, outcome: { state: 'waiting', stopReachedOn: null },
+};
+const JUMPED: PracticeSaleView = { ...STOP, held: 0, paid: null, bars: [...SALE_BARS, GAP], outcome: { state: 'filled', on: '2026-12-10', price: 125.87, made: -144.78, day: GAP.range } };
+const PAST_BOTH: PracticeSaleView = { ...STOP, sells: 'stop_limit', limit: 135, bars: [...SALE_BARS, GAP], outcome: { state: 'waiting', stopReachedOn: '2026-12-10' } };
+const STOP_ENDED: PracticeSaleView = { ...STOP, today: '2027-03-09', outcome: { state: 'ended', highs: [], unreadDay: null } };
+
+const HOLDING = {
+  ...ACCOUNT, positions: [{ symbol: 'NWR', quantity: 6, avgEntryPrice: 150, currentPrice: 150, marketValue: 900, unrealisedPnl: -3, unrealisedPnlPct: -0.3, currency: 'USD' }], totalInvested: 900, marketValue: 900, unrealisedPnl: -3, unrealisedPnlPct: -0.3,
+  openPositions: 1, fillCount: 1, equity: 4997, setAside: 0, waiting: [{ id: 'order-1', symbol: 'NWR', quantity: 6, sells: 'stop', stop: 140, limit: null, currency: 'USD', setAside: 0, endsOn: '2027-03-08' }],
+};
+
+const answers = (order: PracticeOrderView | PracticeSaleView) => async (page: Page) => {
   await page.route('**/api/reference/stocks*', (route) => route.fulfill({ json: { stocks: [{ symbol: 'NWR', name: 'Northwind Robotics' }] } }));
   await page.route('**/api/names-scored', (route) => route.fulfill({ json: { symbols: ['NWR'] } }));
-  await page.route('**/api/trading/paper-account', (route) => route.fulfill({ json: ACCOUNT }));
+  await page.route('**/api/trading/paper-account', (route) => route.fulfill({ json: order.sells ? HOLDING : ACCOUNT }));
   await page.route('**/api/trading/practice-orders', (route) => {
     const { action } = route.request().postDataJSON() as { action: string };
     if (action === 'offer') return route.fulfill({ json: OFFER });
-    if (action === 'place') return route.fulfill({ json: { ok: true, id: order.id } });
+    if (action === 'sell_offer') return route.fulfill({ json: SALE_OFFER });
+    if (action === 'sell_now') return route.fulfill({ json: { ok: true, symbol: 'NWR', shares: 6, price: 149.85, currency: 'USD', made: -6.9 } });
+    if (action === 'place' || action === 'sell') return route.fulfill({ json: { ok: true, id: order.id } });
     return route.fulfill({ json: { ok: true, order: action === 'cancel' ? { ...order, outcome: { state: 'cancelled' } } : order } });
   });
 };
@@ -70,6 +94,23 @@ const opened = (says: string) => async (page: Page) => {
   await fits(page);
 };
 
+/** The selling side of the ticket, at one kind of sale with its prices typed. */
+const selling = (kind: RegExp, prices: Record<string, string>, button: string) => async (page: Page) => {
+  await page.getByRole('button', { name: 'Propose a practice trade' }).click();
+  await page.getByRole('radio', { name: 'Selling' }).click();
+  await expect(page.getByText('How should it sell?')).toBeVisible();
+  await page.getByRole('button', { name: kind }).click();
+  for (const [label, price] of Object.entries(prices)) await page.getByRole('textbox', { name: label }).fill(price);
+  await expect(page.getByRole('button', { name: button })).toBeVisible();
+  await fits(page);
+};
+/** The sale's own screen, from its row in the list of orders that wait. */
+const sale = (says: string) => async (page: Page) => {
+  await page.getByRole('button', { name: /^NWR.*(sell|sold)/i }).first().click();
+  await expect(page.getByText(says).first()).toBeVisible();
+  await fits(page);
+};
+
 const at = { path: '/paper-bot', user: reader('alerts-reader@example.test'), darkToo: true, before: answers(ORDER) };
 export const PRACTICE_ORDER_STATES = [
   { ...at, name: 'practice-order-kind', open: async (page: Page) => { await picker(page); await fits(page); } },
@@ -80,6 +121,14 @@ export const PRACTICE_ORDER_STATES = [
   { ...at, name: 'practice-order-ended', before: answers(ENDED), open: opened('It came within US$1.20.') },
   { ...at, name: 'practice-order-ended-unread', before: answers(UNREAD), open: opened('Nothing bought') },
   { ...at, name: 'practice-order-not-checked', before: answers(NOT_CHECKED), open: opened('Your order is not being checked.') },
+  { ...at, name: 'practice-sell-now', before: answers(STOP), open: selling(/^Market/, {}, 'Close 6 shares with pretend money') },
+  { ...at, name: 'practice-sell-limit', before: answers(STOP), open: selling(/^Limit/, { 'Least you will take': '160' }, 'Place the pretend order') },
+  { ...at, name: 'practice-sell-stop', before: answers(STOP), open: selling(/^Stop(?!-)/, { 'Your stop': '140' }, 'Set the pretend stop') },
+  { ...at, name: 'practice-sell-stop-limit', before: answers(STOP), open: selling(/^Stop-limit/, { 'Your stop': '140', 'Your limit': '135' }, 'Place the pretend order') },
+  { ...at, name: 'practice-stop-waiting', before: answers(STOP), open: sale('US$7.00 above your stop') },
+  { ...at, name: 'practice-stop-jumped', before: answers(JUMPED), open: sale('It opened at US$126.00, past your stop.') },
+  { ...at, name: 'practice-stop-limit-past-both', before: answers(PAST_BOTH), open: sale('The price jumped past both.') },
+  { ...at, name: 'practice-stop-ended', before: answers(STOP_ENDED), open: sale('Nothing sells for you now.') },
   {
     ...at, name: 'practice-order-cancelled',
     open: async (page: Page) => {

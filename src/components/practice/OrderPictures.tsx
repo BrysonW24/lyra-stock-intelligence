@@ -17,15 +17,16 @@ export const dayAndMonth = (day: string) => dayInWords(day).replace(/^\S+ /, '')
 
 export type OrderKind = 'market' | 'limit';
 export type SaleKind = 'market' | SellKind;
-const KINDS: Record<OrderKind, { name: string; line: string }> = {
-  market: { name: 'Market', line: 'Buys now, at the latest price.' },
-  limit: { name: 'Limit', line: 'Waits, then buys at your price or less.' },
+/** `lines`: what it does, a sentence each. */
+const KINDS: Record<OrderKind, { name: string; lines: string[] }> = {
+  market: { name: 'Market', lines: ['Buys now, at the latest price.'] },
+  limit: { name: 'Limit', lines: ['Waits, then buys at your price or less.'] },
 };
-const SALES: Record<SaleKind, { name: string; line: string }> = {
-  market: { name: 'Market', line: 'Sells now, at the latest price.' },
-  limit: { name: 'Limit', line: 'Waits, then sells at your price or more.' },
-  stop: { name: 'Stop', line: 'Sells after a fall to your stop. It can sell lower.' },
-  stop_limit: { name: 'Stop-limit', line: 'A stop that never sells below your limit. It may not sell.' },
+const SALES: Record<SaleKind, { name: string; lines: string[] }> = {
+  market: { name: 'Market', lines: ['Sells now, at the latest price.'] },
+  limit: { name: 'Limit', lines: ['Waits, then sells at your price or more.'] },
+  stop: { name: 'Stop', lines: ['Sells after a fall to your stop.', 'It can sell lower.'] },
+  stop_limit: { name: 'Stop-limit', lines: ['A stop that never sells below your limit.', 'It may not sell.'] },
 };
 
 /** The three ways to wait to sell, as drawn: up to the limit, down through the stop, and between a stop and its limit. */
@@ -90,15 +91,15 @@ type KindRowProps = { picked?: boolean; disabled?: boolean; onClick: () => void 
 
 /** One kind of order: its picture, its name and what it does. `picked` is the one in use, which a press changes. */
 export function KindRow({ picked = false, disabled, onClick, ...row }: KindRowProps) {
-  const { name, line } = row.sale ? SALES[row.kind] : KINDS[row.kind];
+  const { name, lines } = row.sale ? SALES[row.kind] : KINDS[row.kind];
   const Mark = picked ? ChevronDown : ChevronRight;
   return (
     <li className="border-b border-line last:border-b-0">
-      <button type="button" onClick={onClick} disabled={disabled} aria-label={picked ? `${name}. ${line} Change the kind of order` : undefined} className="flex min-h-[88px] w-full items-center gap-3 py-2 text-left transition hover:bg-panel">
+      <button type="button" onClick={onClick} disabled={disabled} aria-label={picked ? [`${name}.`, ...lines, 'Change the kind of order'].join(' ') : undefined} className="flex min-h-[88px] w-full items-center gap-3 py-2 text-left transition hover:bg-panel">
         {row.kind === 'market' || !row.sale ? <KindPicture kind={row.kind as OrderKind} /> : <SalePicture kind={row.kind} />}
         <span className="min-w-0 flex-1">
           <span className="block text-[16px] font-semibold leading-6 text-ink">{name}</span>
-          <span className="block text-sub text-ink-2">{line}</span>
+          {lines.map((line) => <span key={line} className="block text-sub text-ink-2">{line}</span>)}
         </span>
         <Mark aria-hidden size={ICON.small} strokeWidth={ICON.stroke} className="shrink-0 text-ink-3" />
       </button>
