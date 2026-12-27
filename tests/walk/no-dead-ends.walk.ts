@@ -106,3 +106,21 @@ test.describe('the open column at the laptop boundary', () => {
     });
   }
 });
+
+test('signed in: the phone opens each requested holding and returns to the list', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await ready(page, 'signed in', []);
+  await page.goto('/portfolio');
+  await settle(page);
+  const list = page.locator('[data-holdings-list] [data-view="list"]');
+  for (const symbol of ['NVDA', 'MSFT']) {
+    const opener = list.getByRole('button', { name: symbol + ' details', exact: true });
+    await expect(opener).toHaveAttribute('data-open-holding', /.+/);
+    await opener.click();
+    const holding = page.locator('[data-holding-page="' + symbol + '"]');
+    await expect(holding).toBeVisible();
+    await holding.getByRole('button', { name: 'Back to Portfolio' }).click();
+    await expect(holding).toHaveCount(0);
+    await expect(opener).toBeVisible();
+  }
+});

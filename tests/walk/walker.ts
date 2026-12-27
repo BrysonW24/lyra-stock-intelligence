@@ -109,7 +109,18 @@ export async function stopWrites(page: Page, writes: string[]): Promise<void> {
 type Known = { control: Seen; steps: string[]; state: 'todo' | 'done'; tries: number };
 
 const label = (control: Seen) => `${control.role} "${control.name}"${control.href ? ` (${control.href})` : ''}`;
-const read = (page: Page) => page.evaluate(readControls);
+const read = async (page: Page) => {
+  // Portfolio initially renders the wide list. On phones it replaces each expandable button
+  // with a new page opener of the SAME name. Mark the final buttons, including on Back and replay.
+  if ((page.viewportSize()?.width ?? 640) < 640 && new URL(page.url()).pathname === '/portfolio') {
+    await page.waitForFunction(() => {
+      const list = document.querySelector('[data-holdings-list] [data-view="list"]');
+      if (!list || !list.getClientRects().length || !matchMedia('(max-width: 639px)').matches) return true;
+      return [...list.querySelectorAll(':scope > li')].every((row) => row.querySelector('button[data-open-holding]'));
+    }, undefined, { timeout: 6_000 });
+  }
+  return page.evaluate(readControls);
+};
 
 /** The page's requests to Lyra that have no answer yet, with when each was asked. */
 const waitingOn = new WeakMap<Page, Map<Request, number>>();
@@ -394,10 +405,10 @@ async function walkInto(report: PageReport, page: Page, start: string, walk: Wal
       const position = control.closes ? control.backdrop : undefined;
       if (!control.clippedMotion) await target.hover({ timeout: 3_000, position }).catch(() => undefined);
       await page.evaluate(startWatching, 250);
-      if (control.beside && !(await target.count())) {
+      if ((control.beside || control.holding) && !(await target.count())) {
         // A repaint between reading and pressing can discard the marker. Mark again only for an unambiguous
-        // match in the very same column, address and position. Never press a replacement with another action.
-        const same = (await read(page)).controls.filter((item) => item.beside === control.beside &&
+        // match at the same address and column position or the exact same holding, never just a ticker.
+        const same = (await read(page)).controls.filter((item) => item.beside === control.beside && item.holding === control.holding &&
           item.role === control.role && item.name === control.name && item.href === control.href && item.newTab === control.newTab);
         if (same.length !== 1 || same[0].disabled || same[0].chosen !== control.chosen) {
           throw new Error('The detail control disappeared or changed before the press');
@@ -677,7 +688,7 @@ async function walkInto(report: PageReport, page: Page, start: string, walk: Wal
     let did = await press(control);
     if (did === null || did.length === 0) {
       const again = (await open(entry.steps)) ? keyed(await read(page)).find((one) => one.key === key) : undefined;
-      if (again && !again.control.chosen) did = await press(again.control);
+      if (again && !again.control.chosen && again.control.holding === control.holding) did = await press(again.control);
     }
     report.pressed.push(label(control));
     const path = pathTo(key);

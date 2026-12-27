@@ -7,6 +7,8 @@ export type Seen = {
   role: string;
   /** Identifies the open detail column, and prevents a repaint from redirecting a press to a different row. */
   beside?: string;
+  /** A holding in the phone list. Two holdings may have the same ticker but different IDs. */
+  holding?: string;
   /** A browser can scroll overflow:hidden to click a moving item that a reader could never reach. */
   clippedMotion?: boolean;
   href?: string;
@@ -109,6 +111,8 @@ export function readControls(): Reading {
         ['aria-selected', 'aria-checked', 'aria-pressed'].some((state) => element.getAttribute(state) === 'true') && role !== 'switch' && role !== 'checkbox' ||
         Boolean(element.getAttribute('aria-current') && element.getAttribute('aria-current') !== 'false') ||
         (element instanceof HTMLInputElement && element.type === 'radio' && element.checked),
+      holding: !dialog && element.matches('[data-holdings-list] [data-view="list"] button[data-open-holding]')
+        ? JSON.stringify([location.href, element.getAttribute('data-open-holding')]) : undefined,
       beside: column ? JSON.stringify([location.href, column.getAttribute('aria-label'), [...column.querySelectorAll(PRESSABLE)].indexOf(element)]) : undefined,
       shared: !dialog && !element.closest('main') && Boolean(element.closest('header,nav,footer,aside')),
       row: row ? `${row.parentElement?.className ?? ''}|${String(element.className)}` : '',
