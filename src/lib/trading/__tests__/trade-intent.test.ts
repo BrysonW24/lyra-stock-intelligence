@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { detectPriceWithoutAmount, detectSellLogIntent, parseTradeLogIntent } from '../trade-intent';
+import { detectPriceWithoutAmount, detectSellLogIntent, parseSellLogIntent, parseTradeLogIntent } from '../trade-intent';
 
 describe('trade intent parser', () => {
   it('parses a trade amount directed to a ticker', () => {
@@ -243,6 +243,36 @@ describe('trade intent parser', () => {
 
   it('ignores non-trade questions', () => {
     expect(parseTradeLogIntent('what do you think about SPCX this week?')).toBeNull();
+  });
+});
+
+describe('gaps between the words', () => {
+  const now = new Date('2026-12-11T03:00:00Z');
+  const read = (text: string) => parseTradeLogIntent(text, { now });
+
+  it('reads a very long gap or a very long ending quickly', () => {
+    const started = performance.now();
+    for (const gap of [' ', '\n', ' \n'].map((one) => one.repeat(31_000 / one.length))) {
+      for (const words of [`buy${gap}x`, `I bought${gap}NVDA${gap}x`, `sold${gap}10${gap}x`]) {
+        expect(read(words)).toBeNull();
+        expect(parseSellLogIntent(words, { now })).toBeNull();
+        expect(detectPriceWithoutAmount(words)).toBeNull();
+        detectSellLogIntent(words);
+      }
+      expect(read(`I bought 10 NVDA at $180${gap}`)).toMatchObject({ shares: 10, price: 180 });
+    }
+    expect(read(`I bought 10 NVDA at $180 ${'fee '.repeat(7_750)}`)).toBeNull();
+    expect(performance.now() - started).toBeLessThan(1_000);
+  });
+
+  it('gives the same answer for a gap of any length', () => {
+    for (const gap of [' ', '  ', '   ', '\t \t ', ' '.repeat(500)]) {
+      expect(read(['I', 'bought', '10', 'NVDA', 'at', '$180', 'with', 'a', '$5', 'fee', 'yesterday'].join(gap))).toMatchObject({ symbol: 'NVDA', shares: 10, price: 180, fee: 5, tradedOn: '2026-12-10' });
+    }
+    // With no "of" or "in", an amount and a ticker are read only with more than one space between them.
+    for (const gap of ['  ', '   ', ' \n ', ' '.repeat(500)]) expect(read(`I bought $500${gap}NVDA`)).toMatchObject({ symbol: 'NVDA', notional: 500 });
+    // A fee on another line is not the trade's.
+    for (const gap of ['\n', '\r', '   \n', ' \r  ']) expect(read(`I bought 10 NVDA at $180 with a${gap}$5 fee`)).toBeNull();
   });
 });
 

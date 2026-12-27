@@ -2,6 +2,7 @@
 /** How your holdings move together, on the page: what it reads, what a press opens, and that every figure has its day. */
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { MovesTogetherSamples } from '@/app/visual-library/moves-together/Samples';
 import { DAYS, made, STATES } from '@/app/visual-library/moves-together/sample';
 import { TogetherCards, TogetherView } from '@/components/portfolio/TogetherCards';
 import { FellGrid } from '@/components/TogetherPictures';
@@ -88,6 +89,15 @@ describe('what it shows', () => {
     expect(container.textContent).not.toMatch(/\d/);
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(again).toHaveBeenCalledOnce();
+  });
+
+  it('on the sample page, Try again draws the cards, so its button is never a dead end', () => {
+    const { container } = render(<MovesTogetherSamples />);
+    const failed = container.querySelector<HTMLElement>('[data-state="failed"]')!;
+    expect(failed.textContent).toContain('Prices could not be read just now');
+    fireEvent.click(within(failed).getByRole('button', { name: 'Try again' }));
+    expect(failed.textContent).not.toContain('Prices could not be read just now');
+    expect(failed.textContent).toMatch(DAY);
   });
 });
 

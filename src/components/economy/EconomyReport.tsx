@@ -8,6 +8,7 @@ import { DetailDrawer } from '@/components/DetailDrawer';
 import { Action, GroupLabel, HeadlineFigure, IconTile, ListCard, Notice, PlainRow, SourceLine, kitLabelClass } from '@/components/ScreenKit';
 import { OpeningRow, PageHeader } from '@/components/ScreenKitForms';
 import { Sentences } from '@/components/Sentences';
+import { openedHere } from '@/components/TapLine';
 import { economySeriesById } from '@/lib/economy/series';
 import { CHART_PACK_EDITION, CHART_PACK_PDF } from '@/lib/economy/chart-pack-map';
 import { openLauncher, type CardAsk } from '@/lib/launcher-events';
@@ -63,7 +64,8 @@ function IndicatorRow({ indicator, current, open }: { indicator: EconomyIndicato
         <p className={`font-mono text-[13px] font-semibold ${unavailable ? 'text-ink-dim' : 'text-ink-title'}`}>
           {primaryFigure(indicator)}
         </p>
-        <p className="mt-0.5 text-xs text-ink-3">{secondaryFigure(indicator)}</p>
+        {/* A figure kept from the RBA's tables already names both agencies. */}
+        <p className="mt-0.5 text-xs text-ink-3">{unavailable || indicator.kept?.via ? '' : `${indicator.agency} \u00b7 `}{secondaryFigure(indicator)}</p>
       </div>
     </>
   );
@@ -197,7 +199,8 @@ function EconomyTile({ indicator: i, indicators, open, decision, today }: {
   const line = secondLine(i, indicators);
   // The cash rate's last line is its next decision, as drawn, so the reading's month moves up beside its change.
   const decided = i.id === 'cashRate' && decision;
-  const change = decided && line.text ? `${line.text}, ${shortPeriod(i)}` : line.text;
+  // With no reading before it there is no change to stand beside, so the month stands alone.
+  const change = !decided ? line.text : line.text ? `${line.text}, ${shortPeriod(i)}` : when(i);
   // It is the month's average. The name says so here: beside the change those words would not fit a phone's tile.
   const name = i.id === 'cashRate' ? 'Average cash rate' : title;
   // The year is in the detail's Next figures line; the tile says the day, as drawn ("Next decision 9 Feb").
@@ -214,16 +217,6 @@ function EconomyTile({ indicator: i, indicators, open, decision, today }: {
   );
 }
 
-/**
- * The finding's first sentence: read.ts's own closing words for the living-standards verdict
- * ("getting bigger, not better off per person"), shortened. Only said when output grew.
- */
-const LEAD: Partial<Record<EconomyVerdict, { headline: string; kind: 'caution' | 'info' }>> = {
-  'under-pressure': { headline: 'Bigger, not better off per person.', kind: 'caution' },
-  mixed: { headline: 'Bigger, with thin gains per person.', kind: 'caution' },
-  improving: { headline: 'Bigger, and better off per person.', kind: 'info' },
-};
-
 /** "grew 2.1%", "fell 0.3%", "was flat", at the precision the tile shows. */
 function movedWords(v: number) {
   const places = v !== 0 && Math.abs(v) < 0.1 ? 2 : 1;
@@ -231,17 +224,26 @@ function movedWords(v: number) {
   return shown > 0 ? `grew ${Math.abs(v).toFixed(places)}%` : shown < 0 ? `fell ${Math.abs(v).toFixed(places)}%` : 'was flat';
 }
 
+/**
+ * The finding: what its two figures say, and no more. Whether people are better off is read from pay and income, which
+ * are not beside it, so it is not said here. "Output grew 1.9%, and 0.5% per person."
+ */
+export function findingWords(total: number, each: number): string {
+  const output = movedWords(total);
+  const person = movedWords(each);
+  const [way, amount] = person.split(' ');
+  if (!output.startsWith(`${way} `)) return `Output ${output}, but ${person} per person.`;
+  return way === 'was' ? 'Output was flat, in total and per person.' : `Output ${output}, and ${amount} per person.`;
+}
+
 function Finding({ indicators, living }: { indicators: EconomyIndicator[]; living: EconomyVerdict }) {
   const total = indicators.find((i) => i.id === 'gdp');
   const each = indicators.find((i) => i.id === 'gdpPerCapita');
   if (!available(total) || !available(each) || total.period !== each.period || when(total) !== when(each)) return null;
-  const output = movedWords(shownValue(total));
-  const lines = [`Output ${output}.`, `Per person it ${movedWords(shownValue(each))}.`];
-  const lead = output.startsWith('grew') ? LEAD[living] : undefined;
+  const grew = movedWords(shownValue(total)).startsWith('grew');
+  const kind = grew && (living === 'under-pressure' || living === 'mixed') ? 'caution' : 'info';
   // As drawn, the finding carries no period: the two tiles it reads, GDP growth and GDP per person, name it just below.
-  return lead
-    ? <Notice kind={lead.kind} headline={lead.headline} lines={lines} />
-    : <Notice headline={lines[0]} lines={lines.slice(1)} />;
+  return <Notice kind={kind} headline={findingWords(shownValue(total), shownValue(each))} />;
 }
 
 /** The page carries the name the menu opens it by (nav-pages.ts). explore-economy.html heads it "Australia's economy". */
@@ -522,6 +524,7 @@ export function EconomyReport({ read, today }: { read: EconomyRead; today?: stri
   const open = useCallback<OpenFigure>((id, event) => {
     if (!inPanel() || !plainClick(event)) return;
     event.preventDefault();
+    openedHere();
     setOpened(id);
     // A related figure takes this panel over: start at its top, on Close, as a panel that has just opened does.
     const panel = event.currentTarget.closest('[role="dialog"]');

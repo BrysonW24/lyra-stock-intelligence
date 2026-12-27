@@ -14,7 +14,7 @@ import { gapShowsFrom, scoreVerdict, strongMonth, verdictProgress, type VerdictP
 import type { PicksProof } from '@/lib/picks-proof';
 import { STATUS_WORD } from '@/lib/score-words';
 import { ProofCard, ProofFailed } from './ProofCard';
-import { ProofIdeas, useIdeasOpen } from './ProofIdeas';
+import { PROOF_SOURCE, ProofIdeas, useIdeasOpen } from './ProofIdeas';
 import { PretendTradesCard, usePretendTrades } from './PretendTrades';
 import { SignalList } from './SignalList';
 import { ByHowMuchCard, HowSureIsThis, NotYetStrongCard, StrongerFlagsCard, flagsWhen } from './StrongerFlags';
@@ -363,13 +363,6 @@ function firstCountWords({ firstCounting }: ScoreTest): string | null {
   return gaps.length ? `As the test first counted setups, the gap was ${gaps.join(' and ')}.` : null;
 }
 
-/** Under the page once the ideas are on it: where the prices are from and what they leave out. */
-const PROOF_SOURCE = [
-  { text: 'Yahoo Finance prices, after costs' },
-  { text: 'Dividends left out of ideas and fund' },
-  { text: 'Past results do not predict the next one' },
-];
-
 const STALE_RECORD_DAYS = 14;
 
 /** `mine` is for someone with an account here: it adds their own pretend trades, read apart from the public record. */
@@ -418,7 +411,7 @@ export function TrackRecordView({ mine = false }: { mine?: boolean } = {}) {
   // As the test. Undefined on a reply from before the ideas were sent: then nothing is said about them.
   const proof = test ? data?.proof : undefined;
   const withProof = proof !== undefined;
-  if (proof && ideas.open) return <ProofIdeas proof={proof} onBack={ideas.back} />;
+  if (proof && ideas.open) return <ProofIdeas proof={proof} measured={measuredWords(data?.measuredAt, new Date())} onBack={ideas.back} />;
 
   // Under whatever the record comes to: a person's own trades do not wait on the public record being readable.
   const pretendTrades = <PretendTradesCard read={pretend.read} onRetry={pretend.retry} mine={mine} />;

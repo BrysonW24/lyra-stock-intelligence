@@ -50,6 +50,31 @@ describe('Charts first tab', () => {
     expect(document.body.textContent).toMatch(/Yahoo Finance\. Gain is before tax\.|Gain is before tax, on prices from Yahoo Finance\./);
   });
 
+  it("names each exchange's close when the prices are from different days, and the close the scores count to", () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-24T23:00:00Z'));
+    try {
+      const [first, second] = demoDashboardData.portfolio;
+      const held = (row: typeof first, symbol: string, priceBarDay: string) => ({ ...row!, symbol, priceBarDay, priceFinal: true, priceSessionDate: undefined });
+      const scored = (symbol: string, scoredDay: string | null) => ({ ...demoDashboardData.signals[0]!, symbol, sample: undefined, score: 61, scoredDay });
+      const words = (signals: ReturnType<typeof scored>[]) => {
+        const { unmount } = render(<ChartsView data={{ ...demoDashboardData, mode: 'supabase', watchlist: [], portfolio: [held(first, 'NVDA', '2026-12-23'), held(second, 'BHP.AX', '2026-12-24')], signals }} />);
+        const text = document.body.textContent!.replace(/\u00a0/g, ' ');
+        // The scores' day is a line of its own, never part of the prices' line.
+        expect(document.querySelector('[data-score-day]')?.textContent ?? '').toBe(text.match(/Scores: [^.]*\./)?.[0] ?? '');
+        unmount();
+        return text;
+      };
+      const dated = words([scored('NVDA', '2026-12-22')]);
+      expect(dated).toMatch(/Prices: .*US Wednesday's close, ASX Thursday's close\. ?Gain is before tax\./);
+      expect(dated).toContain("Scores: Lyra, Tuesday's close.");
+      expect(words([scored('NVDA', null)])).toContain('Scores: Lyra, not every close was recorded.');
+      expect(words([])).not.toContain('Scores: Lyra');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('opens the marked sample Markets board only in the demo tour', () => {
     render(<ChartsView data={{ ...demoDashboardData, mode: 'demo', portfolio: [], watchlist: [] }} />);
     expect(screen.getByRole('button', { name: 'Markets' }).getAttribute('aria-pressed')).toBe('true');

@@ -104,12 +104,16 @@ describe('with no copy of the ABS\'s own', () => {
     expect(read.questions.map((q) => q.verdict)).toEqual(read.questions.map(() => 'unknown'));
     expect(all(read).every((i) => i.direction === undefined)).toBe(true);
     const { container } = render(<EconomyReport read={read} today="2026-12-25" />);
-    expect(words(container)).not.toMatch(/Latest official|\b(Up|Down) (from|\d)|rose to|picked up|What changed since|Bigger, /);
+    expect(words(container)).not.toMatch(/Latest official|\b(Up|Down) (from|\d)|rose to|picked up|What changed since|Output (grew|fell|was flat)/);
   });
 
   it('credits both on the figure\'s own page and in the Chart Pack, and links to the RBA\'s tables', async () => {
     const read = await take(agencies().fetchImpl);
     const { container, unmount } = render(<EconomyFigure read={read} id="cpi" today="2026-12-25" />);
+    // A related figure kept through the RBA names both agencies in its own words, so none is put before them.
+    const kept = [...container.querySelectorAll('li p:last-child')].map((line) => line.textContent ?? '').filter((line) => line.includes('through the RBA'));
+    expect(kept.length).toBeGreaterThan(0);
+    for (const line of kept) expect(line).not.toMatch(/^(ABS|RBA) \u00b7 /);
     expect(screen.getByText('ABS, through the RBA.')).toBeTruthy();
     expect(words(container.querySelector('figcaption')!)).toContain('Source: ABS, through RBA table G4, Oct 2026.');
     for (const link of screen.getAllByRole('link', { name: /RBA tables/ })) expect(link.getAttribute('href')).toBe('https://www.rba.gov.au/statistics/tables/');

@@ -184,6 +184,20 @@ describe('An opened finding as explore-findings.html draws it', () => {
     expect(onBack).toHaveBeenCalledTimes(1);
   });
 
+  it("says a score is from Lyra's scan and which day, or that the day is not known", () => {
+    const own = { id: 'e1', type: 'signal_alert', title: 'WDAY strong setup', body: 'b', symbol: 'WDAY', created_at: '2026-12-10T02:00:00Z', payload: { signal_score: 77 } };
+    const card = () => screen.getByRole('region', { name: 'Status and score' }).textContent;
+    open(findingFromEvent(own));
+    expect(card()).toContain("Lyra's scan, 10 Dec");
+    cleanup();
+    open(findingFromEvent({ ...own, created_at: '' }));
+    expect(card()).toContain("Lyra's scan, day not known");
+    cleanup();
+    // Not rated: there is no score to say the day of.
+    open(findingFromEvent({ ...own, payload: {} }));
+    expect(card()).not.toContain("Lyra's scan");
+  });
+
   it('gives the status and one score, with the six-part score one tap deeper', () => {
     render(<InvestigationDrawerStack finding={finding} stack={first(finding)} onPush={() => {}} onBack={() => {}} onClose={() => {}} />);
     const card = screen.getByRole('region', { name: 'Status and score' });

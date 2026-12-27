@@ -101,6 +101,10 @@ export function PortfolioFrame({ holdings, account = false, salesKept = false, b
   const missing = notCompared(holdings, compared, known?.indices ?? {});
   const unchecked = splitsUnchecked(holdings);
   const whole = heldAndSold({ holdings, sold, market: known, actions, base });
+  const names = uniqueNames(holdings).length;
+  // A share bought in parts can have one part valued and another not: its name is then in the total and left out of it.
+  const inTotal = new Set(byName.map((row) => row.name));
+  const notCounted = leftOut.map((name) => (inTotal.has(name) ? `part of ${name}` : name)).join(', ');
   const uncheckedNames = uniqueNames(holdings.filter((holding) => holding.splitCheck === 'failed' && isPriced(holding))).join(', ');
 
   return (
@@ -120,7 +124,8 @@ export function PortfolioFrame({ holdings, account = false, salesKept = false, b
       {totalAud > 0 && (
         <>
           <p className="mt-4 font-mono text-xs text-ink-2">
-            About {formatSharePrice(totalAud, 'AUD')}
+            {/* The title says the whole, so a total that leaves a holding out says how many it counts. */}
+            {inTotal.size < names ? `${inTotal.size} of ${names} holdings, about ` : 'About '}{formatSharePrice(totalAud, 'AUD')}
             {known?.audPerUsd && byCurrency.some((c) => c.name === 'USD') ? ` at ${known.audPerUsd} AUD per USD (European Central Bank, ${known.rateSession})` : ''}
             {unchecked && <span className="text-accent"> - {unchecked === 'pending' ? 'Checking splits' : `split unchecked for ${uncheckedNames}, so this may be off`}</span>}
           </p>
@@ -138,7 +143,11 @@ export function PortfolioFrame({ holdings, account = false, salesKept = false, b
           <p className="mt-2 text-[12px] text-ink-3">A company can sit in more than one theme.</p>
         </>
       )}
-      {leftOut.length > 0 && <p className="mt-1 text-[12px] text-ink-3">Not counted: {leftOut.join(', ')}</p>}
+      {leftOut.length > 0 && (
+        <p className="mt-1 text-[12px] text-ink-3">
+          <Sentences plain headline={`Not counted: ${notCounted}`} lines={totalAud > 0 ? ['Each part is of the rest'] : []} />
+        </p>
+      )}
       {compared.length > 0 && <p className={`mt-4 ${kitLabelClass}`}>Only the shares you still hold</p>}
       {compared.map((row) => (
         <div className="mt-2" key={row.currency}>

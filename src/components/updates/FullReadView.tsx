@@ -83,7 +83,7 @@ export function FullReadView({ market, boardRead, yours, readAt }: { market: Ful
         ) : null}
       </div>
       {[...market, ...(yours.kind === 'account' ? yours.sections : [])].some(scored) ? <ScoreLabel /> : null}
-      <SourceLine source={`Prices: Yahoo Finance daily closes, read ${at} Sydney time`} />
+      <SourceLine source={`Prices: Yahoo Finance, read ${at} Sydney time`} />
     </>
   );
 }

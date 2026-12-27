@@ -13,6 +13,7 @@ import { readMarketMood, readMoodPast } from '@/lib/market-mood/read';
 import { rankThemes } from '@/lib/world/theme-ranks';
 import { daysOf, worldOf } from '@/lib/world-today/world';
 import { newsAgainstUsual } from '@/lib/news/against-usual';
+import { readWeekContracts } from '@/lib/new-this-week';
 // @ts-expect-error a plain Node module, run as it is by the picture job
 import { STAND_IN_PORT, holds, read, startStandIn, tokenFor } from './stand-in.mjs';
 
@@ -36,6 +37,11 @@ beforeAll(async () => {
 afterAll(() => new Promise((done) => server.close(done)));
 
 describe('the stand-in for Supabase', () => {
+  it("gives this week's contract with its amount in words, as every stored one has, so Government contracts can draw it", async () => {
+    const week = await readWeekContracts(as(ALERTS) as unknown as Parameters<typeof readWeekContracts>[0]);
+    expect(week?.contracts.map(({ tickers, amountText }) => [tickers, amountText])).toEqual([[['PLTR'], '$29M']]);
+  });
+
   it('says who the reader is from the made-up session, and nobody without one', async () => {
     const known = await as(ALERTS).auth.getUser(tokenFor(ALERTS));
     expect(known.data.user).toMatchObject({ id: ALERTS, user_metadata: { onboarded: true } });

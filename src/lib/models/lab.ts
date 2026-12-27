@@ -13,7 +13,7 @@
 
 import { championWords } from '@/lib/models/champion';
 import type { SignalRow, TickerSetting, PortfolioHolding, WatchlistRow } from '@/types/scanner';
-import type { EmergingWinnerQueue, EmergingWinnerResult } from '@/lib/emerging-winner/types';
+import type { EmergingWinnerQueue, EmergingWinnerResult, EWCompanyFacts } from '@/lib/emerging-winner/types';
 import { isKnown } from '@/lib/score-words';
 import { runDay } from '@/lib/emerging-winner/run-time';
 import { sharedCloseDay } from '@/lib/price-as-of';
@@ -725,44 +725,74 @@ function topDrivers(s: SignalRow): string[] {
     .map(([label]) => label);
 }
 
+/** What an engine run is over, for the lines that name it. */
+function aboutEwRun(model: LabModel, ew: EmergingWinnerQueue): Pick<RunSummary, 'universeLabel' | 'illustrative' | 'version' | 'source'> {
+  return {
+    universeLabel: modelOn(model, ew).universeNote,
+    illustrative: !isStoredRun(ew),
+    version: ew.engine_version || model.version,
+    ...(isStoredRun(ew) ? { source: `Run on ${runDay(ew.generated_at)} · Prices and market value: Yahoo Finance` } : {}),
+  };
+}
+
+/** The companies this question covers, and how many its size band left out. The run and the count before it share this. */
+function companiesFor<Company extends Pick<EWCompanyFacts, 'symbol' | 'archetype' | 'market_cap'>>(
+  config: LabConfig,
+  data: RunData,
+  companies: Company[],
+): { names: Company[]; capExcluded: number } {
+  let capExcluded = 0;
+  if (marketIsEmpty(config)) return { names: [], capExcluded };
+  const band = capBandFor(config.capBand);
+  // The "Small + micro caps" universe is a REAL filter now: names under $2B market cap (where cap is sourced).
+  const smallMicroCeil = config.universeKey === 'small-micro' ? 2e9 : null;
+  const uniSet = symbolSetForUniverse(config, data);
+  const only = tickerSet(config);
+  const selected = config.verticals.map((v) => v.toLowerCase());
+  const names = companies.filter((r) => {
+    const sym = r.symbol.toUpperCase();
+    if (uniSet && !uniSet.has(sym)) return false;
+    if (only && !only.has(sym)) return false;
+    if (selected.length) {
+      const arche = r.archetype.toLowerCase();
+      if (!selected.some((v) => arche.includes(v))) return false;
+    }
+    if (smallMicroCeil != null && (r.market_cap == null || r.market_cap >= smallMicroCeil)) return false;
+    if (!inBand(r.market_cap, band)) {
+      if (band.key !== 'all') capExcluded += 1;
+      return false;
+    }
+    return true;
+  });
+  return { names, capExcluded };
+}
+
+/**
+ * What a question leaves, before it is run: the run's own counts. While a stored run's companies are on the server they
+ * are counted from the facts sent ahead of them, by the run's own rules. Throws when it cannot be counted.
+ */
+export function countQuestion(config: LabConfig, data: RunData): Pick<RunSummary, 'reviewed' | 'passed' | 'surfaced' | 'illustrative' | 'source'> {
+  const model = getModel(config.modelKey);
+  if (model.family !== 'ew' || !data.ew.waiting) return buildRun(config, data).summary;
+  const { names } = companiesFor(config, data, data.ew.waiting.companies);
+  if (names.some((company) => company.blocked === null)) throw new Error('A company in this run has no risk gate answer');
+  const passed = names.filter((company) => !company.blocked).length;
+  return { ...aboutEwRun(model, data.ew), reviewed: names.length, passed, surfaced: passed };
+}
+
 function buildEwRun(config: LabConfig, data: RunData): RunResult {
   const model = getModel(config.modelKey);
   const band = capBandFor(config.capBand);
   const emptyMarket = marketIsEmpty(config);
   const focus = (config.domainFocus ?? []).filter(Boolean);
-  const about = {
-    universeLabel: modelOn(model, data.ew).universeNote,
-    illustrative: !isStoredRun(data.ew),
-    version: data.ew.engine_version || model.version,
-    ...(isStoredRun(data.ew) ? { source: `Run on ${runDay(data.ew.generated_at)} · Prices and market value: Yahoo Finance` } : {}),
-  };
+  const about = aboutEwRun(model, data.ew);
   const run = stepper(EW_STEPS, about);
-
-  // The "Small + micro caps" universe is a REAL filter now: names under $2B market cap (where cap is sourced).
-  const smallMicroCeil = config.universeKey === 'small-micro' ? 2e9 : null;
 
   let capExcluded = 0;
   const considered = run.next(() => {
-    const uniSet = symbolSetForUniverse(config, data);
-    const only = tickerSet(config);
-    const selected = config.verticals.map((v) => v.toLowerCase());
-    const names = emptyMarket
-      ? []
-      : data.ew.queue.filter((r) => {
-          const sym = r.symbol.toUpperCase();
-          if (uniSet && !uniSet.has(sym)) return false;
-          if (only && !only.has(sym)) return false;
-          if (selected.length) {
-            const arche = r.archetype.toLowerCase();
-            if (!selected.some((v) => arche.includes(v))) return false;
-          }
-          if (smallMicroCeil != null && (r.market_cap == null || r.market_cap >= smallMicroCeil)) return false;
-          if (!inBand(r.market_cap, band)) {
-            if (band.key !== 'all') capExcluded += 1;
-            return false;
-          }
-          return true;
-        });
+    const fits = companiesFor(config, data, data.ew.queue);
+    const { names } = fits;
+    capExcluded = fits.capExcluded;
     // Honest per-step aggregates for the inspectable logs (all derived from real run data).
     const covered = names.reduce((sum, r) => sum + r.domains.filter((d) => d.coverage !== 'unavailable').length, 0);
     const missing = (names[0]?.domains ?? []).filter((d) => d.coverage === 'unavailable').map((d) => d.label);
@@ -1031,7 +1061,10 @@ export function modelOn(model: LabModel, ew: EmergingWinnerQueue): LabModel {
 /** Build a full, honest run from a config. Pure - deterministic given the same data. Throws `RunStopped` when a step cannot be worked out. */
 export function buildRun(config: LabConfig, data: RunData): RunResult {
   const model = getModel(config.modelKey);
-  return model.family === 'radar' ? buildRadarRun(config, data) : buildEwRun(config, data);
+  if (model.family === 'radar') return buildRadarRun(config, data);
+  // Without its companies this would read as a run that found nobody.
+  if (data.ew.waiting) throw new Error('The run was started before its companies were asked for');
+  return buildEwRun(config, data);
 }
 
 /** The data sources actually available for a model, with honest states. */
@@ -1045,9 +1078,10 @@ export function verticalOptions(
   data: RunData,
 ): { label: string; count: number }[] {
   if (model.family === 'ew') {
+    const companies: Pick<EWCompanyFacts, 'archetype'>[] = data.ew.waiting?.companies ?? data.ew.queue;
     return EW_VERTICALS.map((v) => ({
       label: v.label,
-      count: data.ew.queue.filter((r) => r.archetype.toLowerCase().includes(v.match)).length,
+      count: companies.filter((r) => r.archetype.toLowerCase().includes(v.match)).length,
     }));
   }
   // radar -> sectors present in the tracked universe

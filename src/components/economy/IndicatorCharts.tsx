@@ -24,6 +24,28 @@ export const GROUPS = [
   { title: 'Trade and the dollar', ids: ['dollar', 'commodityPrices', 'termsOfTrade', 'currentAccount'] },
 ];
 
+/** Who published a figure, where, and the period of its newest reading. */
+function creditOf(i: EconomyIndicator, period: string, opened: boolean): string {
+  // The key leads with its agency ("RBA f11.1 FXRUSD"), which the credit has just named.
+  const key = i.seriesKey.startsWith(`${i.agency} `) ? i.seriesKey.slice(i.agency.length + 1) : i.seriesKey;
+  // A figure worked out from two series (what pay buys) has no one publication, so it keeps its key.
+  const def = economySeriesById(i.id);
+  const published = (def && publicationOf(def)) ?? key;
+  // Read from an RBA table in the ABS's place: the credit names both, as each asks to be.
+  if (i.kept?.via) return `${i.agency}, through RBA table ${i.kept.via}, ${shortLabel(period)}`;
+  return `${i.agency}, ${opened ? `${published}, ${shortLabel(period)}` : `${i.seriesKey}, ${periodLabel(period)}`}`;
+}
+
+/** Too few readings for a chart: that, and whose the figure above it still is. */
+function NoTrend({ words, credit }: { words: string; credit: string }) {
+  return (
+    <div>
+      <p className="text-sub text-ink-3">{words}</p>
+      <p className="mt-[4px] break-words text-xs text-ink-3">{`Source: ${credit}.`}</p>
+    </div>
+  );
+}
+
 /** The underlying history records quarter-on-quarter moves even for a tile
  * headlined by an annual comparison. Always name the series actually drawn. */
 export function IndicatorChart({ indicator: i, tiny = false, opened = false }: {
@@ -43,8 +65,9 @@ export function IndicatorChart({ indicator: i, tiny = false, opened = false }: {
   const [range, setRange] = useState('3');
   if (!readable(i)) return null;
   const history = (i.chartHistory ?? i.history).filter((item) => Number.isFinite(item.value));
-  if (history.length < 2) return tiny ? null : <p className="text-sub text-ink-3">Not enough readings to draw a trend.</p>;
+  if (history.length < 2) return tiny ? null : <NoTrend words="Not enough readings to draw a trend." credit={creditOf(i, history[0]?.period ?? i.period, opened)} />;
   const last = history[history.length - 1];
+  const credit = creditOf(i, last.period, opened);
   const months = monthlyIndex(last.period) - monthlyIndex(history[0].period);
   const ranges = [1, 3, 10].filter((years) => years * 12 <= months)
     .map((y) => ({ value: String(y), label: y === 1 ? '1 year' : `${y} years` }));
@@ -52,22 +75,21 @@ export function IndicatorChart({ indicator: i, tiny = false, opened = false }: {
   const chosen = ranges.some((r) => r.value === range) ? range : 'all';
   const shown = tiny ? history.slice(-8) : chosen === 'all' ? history
     : history.filter((item) => monthlyIndex(last.period) - monthlyIndex(item.period) <= Number(chosen) * 12);
-  if (shown.length < 2) return <p className="text-sub text-ink-3">Not enough readings for this range.</p>;
+  const chips = ranges.length > 1 ? <Chips label={`Range for ${labelOf(i)}`} options={ranges} value={chosen} onChange={setRange} /> : null;
+  // The ranges stay, so a reader can go back to one that can be drawn.
+  if (shown.length < 2) return (
+    <div className="min-w-0 space-y-2">
+      {opened ? null : chips}
+      <NoTrend words="Not enough readings for this range." credit={credit} />
+      {opened ? chips : null}
+    </div>
+  );
   const first = shown[0];
   const values = shown.map((point) => point.value);
   const basis = i.unit === 'yearChange' ? 'Change over the year' : i.unit === 'percentChange' ? 'Quarterly change' : i.unit === 'points' ? 'Contribution in percentage points' : i.id === 'cashRate' ? 'Monthly average' : labelOf(i);
   const label = `${basis} from ${observation(i, first.value)} in ${periodLabel(first.period)} to ${observation(i, last.value)} in ${periodLabel(last.period)}`;
   if (tiny) return <span aria-hidden className="block w-full [&>svg]:h-[22px] [&_polyline]:stroke-[1.6px]"><LineChart values={values} label={label} /></span>;
-  const chips = ranges.length > 1 ? <Chips label={`Range for ${labelOf(i)}`} options={ranges} value={chosen} onChange={setRange} /> : null;
   const spanSaid = chips !== null && chosen !== 'all';
-  // The key leads with its agency ("RBA f11.1 FXRUSD"), which the credit has just named.
-  const key = i.seriesKey.startsWith(`${i.agency} `) ? i.seriesKey.slice(i.agency.length + 1) : i.seriesKey;
-  // A figure worked out from two series (what pay buys) has no one publication, so it keeps its key.
-  const def = economySeriesById(i.id);
-  const published = (def && publicationOf(def)) ?? key;
-  // Read from an RBA table in the ABS's place: the credit names both, as each asks to be.
-  const credit = i.kept?.via ? `${i.agency}, through RBA table ${i.kept.via}, ${shortLabel(last.period)}`
-    : `${i.agency}, ${opened ? `${published}, ${shortLabel(last.period)}` : `${i.seriesKey}, ${periodLabel(last.period)}`}`;
   return (
     <figure className="min-w-0 space-y-2">
       {opened && basis === labelOf(i) ? null : <p className="text-sub font-semibold text-ink">{basis}</p>}

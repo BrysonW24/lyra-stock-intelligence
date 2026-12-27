@@ -21,6 +21,8 @@ const fakes = vi.hoisted(() => ({
   storeReads: new Map<string, unknown>(),
   savedFacts: new Map<string, { session: string; hash: string } | 'unreadable'>(),
   savedReads: new Map<string, unknown>(),
+  /** The database gives the facts and then stops answering before it is asked for the read. */
+  readsDown: false,
   copySaves: true,
   order: [] as string[],
 }));
@@ -37,6 +39,11 @@ vi.mock('@/lib/updates/store', async () => {
     loadFinalFacts: async () => (reading(), null),
     loadRefreshed: async () => (reading(), false),
     loadRead: async (session: string) => (reading(), fakes.storeReads.get(session) ?? null),
+    saveFacts: async (facts: { session: string; hash: string }) => {
+      if (fakes.store !== 'ok') throw new Error('upstash 429');
+      fakes.order.push('store facts');
+      fakes.storeFacts.set(facts.session, facts);
+    },
     saveRead: async (read: PublishedRead) => {
       if (fakes.store !== 'ok') throw new Error('upstash 429');
       fakes.order.push('store read');
@@ -50,7 +57,8 @@ vi.mock('@/lib/updates/saved-facts', () => ({
     const kept = fakes.savedFacts.get(session) ?? null;
     return kept === 'unreadable' ? null : kept;
   },
-  loadSavedReadFor: async (session: string) => fakes.savedReads.get(session) ?? null,
+  loadReadCopy: async (session: string) => (fakes.readsDown ? 'unreadable' : (fakes.savedReads.get(session) ?? null)),
+  loadSavedReadFor: async (session: string) => (fakes.readsDown ? null : (fakes.savedReads.get(session) ?? null)),
   saveFactsCopy: async (facts: { session: string; hash: string }, options: { replace?: boolean }) => {
     fakes.order.push(`facts copy ${facts.hash === HASH ? 'quoted' : 'other'}${options.replace ? ' replacing' : ''}`);
     return fakes.copySaves;
@@ -82,6 +90,7 @@ beforeEach(() => {
   fakes.storeReads.clear();
   fakes.savedFacts.clear();
   fakes.savedReads.clear();
+  fakes.readsDown = false;
   fakes.copySaves = true;
   fakes.order.length = 0;
 });
@@ -117,6 +126,14 @@ describe('publishing a market read with the shared store away', () => {
     fakes.savedFacts.set(SESSION, { session: SESSION, hash: HASH });
     fakes.savedReads.set(SESSION, { kind: 'market_read', session: SESSION });
     expect(await (await post()).json()).toEqual({ ok: true, session: SESSION, already: true });
+    expect(fakes.order).toEqual([]);
+  });
+
+  it('is refused when the database gives the facts but cannot say whether the session has its read', async () => {
+    fakes.savedFacts.set(SESSION, { session: SESSION, hash: HASH });
+    fakes.savedReads.set(SESSION, { kind: 'market_read', session: SESSION, factsHash: HASH });
+    fakes.readsDown = true;
+    expect((await post()).status).toBe(500);
     expect(fakes.order).toEqual([]);
   });
 
@@ -159,5 +176,75 @@ describe('publishing a market read with the store answering', () => {
     fakes.savedFacts.set(SESSION, { session: SESSION, hash: HASH });
     expect((await post()).status).toBe(200);
     expect((await post({ session: '2026-12-22' })).status).toBe(409);
+  });
+});
+
+describe('publishing once the store answers again, a session whose read is only in the database', () => {
+  const FIRST = '2026-12-23T22:03:00Z';
+  const inDatabase = (factsHash: string) => fakes.savedReads.set(SESSION, { kind: 'market_read', session: SESSION, factsHash, publishedAt: FIRST });
+  const already = { ok: true, session: SESSION, already: true };
+  beforeEach(() => {
+    fakes.store = 'ok';
+    fakes.storeFacts.set(SESSION, { session: SESSION, hash: HASH });
+  });
+
+  // The pages read only the store while it answers: left in the database, the read would be on no page.
+  it('puts that first read back into the store, never the new one', async () => {
+    inDatabase(HASH);
+    expect(await (await post()).json()).toEqual(already);
+    expect(fakes.storeReads.get(SESSION)).toMatchObject({ factsHash: HASH, publishedAt: FIRST });
+    // The facts first, so the read always has figures to draw. The database is not written again.
+    expect(fakes.order).toEqual(['store facts', 'store read']);
+  });
+
+  it('puts back the facts it quotes with it, when the store holds others', async () => {
+    inDatabase(OTHER);
+    fakes.savedFacts.set(SESSION, { session: SESSION, hash: OTHER });
+    expect(await (await post()).json()).toEqual(already);
+    expect(fakes.storeReads.get(SESSION)).toMatchObject({ factsHash: OTHER, publishedAt: FIRST });
+    expect(fakes.storeFacts.get(SESSION)).toMatchObject({ hash: OTHER });
+  });
+
+  it('puts both back when the store has lost the facts as well', async () => {
+    inDatabase(HASH);
+    fakes.storeFacts.clear();
+    fakes.savedFacts.set(SESSION, { session: SESSION, hash: HASH });
+    expect(await (await post()).json()).toEqual(already);
+    expect(fakes.storeReads.get(SESSION)).toMatchObject({ publishedAt: FIRST });
+    expect(fakes.storeFacts.get(SESSION)).toMatchObject({ hash: HASH });
+  });
+
+  it('still says the session has its read when the store refuses to take it back', async () => {
+    inDatabase(HASH);
+    fakes.store = 'saving';
+    expect(await (await post()).json()).toEqual(already);
+    expect(fakes.savedReads.get(SESSION)).toMatchObject({ publishedAt: FIRST });
+    expect(fakes.order).toEqual([]);
+  });
+
+  it('leaves a read the store already holds alone', async () => {
+    inDatabase(HASH);
+    fakes.storeReads.set(SESSION, { kind: 'market_read', session: SESSION, factsHash: HASH, publishedAt: 'in the store' });
+    expect(await (await post()).json()).toEqual(already);
+    expect(fakes.order).toEqual([]);
+  });
+
+  it('publishes when the facts it quotes are gone: it can never be put back', async () => {
+    inDatabase(OTHER);
+    expect(await (await post()).json()).toMatchObject({ ok: true, prose: false });
+    expect(fakes.storeReads.get(SESSION)).toMatchObject({ factsHash: HASH });
+  });
+
+  it('publishes when the database cannot say, as the store can vouch for the read', async () => {
+    inDatabase(HASH);
+    fakes.readsDown = true;
+    expect(await (await post()).json()).toMatchObject({ ok: true, prose: false });
+    expect(fakes.storeReads.get(SESSION)).toMatchObject({ factsHash: HASH });
+  });
+
+  it('is still replaced when that is asked for by hand', async () => {
+    inDatabase(HASH);
+    expect(await (await post({ replace: true })).json()).not.toHaveProperty('already');
+    expect(fakes.order).toContain('store read');
   });
 });

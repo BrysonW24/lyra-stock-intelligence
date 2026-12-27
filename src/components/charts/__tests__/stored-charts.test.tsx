@@ -83,7 +83,7 @@ describe('Commodities, with recorded closes', () => {
   it('names where the closes come from', () => {
     tabs(ok(gold));
     open('Commodities');
-    expect(shownText()).toContain("Closes: Lyra's own record of each session");
+    expect(shownText()).toContain('Closes: Yahoo Finance, recorded by Lyra');
     expect(screen.queryByRole('region', { name: 'More commodity charts' })).toBeNull();
   });
 });

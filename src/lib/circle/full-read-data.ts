@@ -119,5 +119,5 @@ export async function readOwnPart(
   io: Pick<LiveSources, 'world'> & { asx: (ms: number) => Promise<MarketQuote[]> } = { world: (at) => getWorldSnapshot(at), asx: dataCentreQuotes },
 ): Promise<FullSection[]> {
   const [scan, company, names, world, asx] = await Promise.all([scanInputs(shared, ms), companyInputs(shared, ms), ownNames(own, user), io.world(ms).catch(() => null), io.asx(ms).catch(() => [])]);
-  return ownSections({ ...scan, ...company, ...names, world, asx }, sydneyDay(ms));
+  return ownSections({ ...scan, ...company, ...names, world, asx }, sydneyDay(ms), ms);
 }

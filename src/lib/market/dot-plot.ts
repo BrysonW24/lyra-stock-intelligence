@@ -2,6 +2,7 @@
  * What the dots say and where their names go (chart-scatter-v3.html). Pure, and apart from the sums in stock-dots.ts,
  * which read company figures on the server: this half goes to the phone.
  */
+import { dateWords } from '@/lib/date-words';
 import { formatMove } from '@/lib/updates/flat-band';
 
 export interface DotName {
@@ -12,6 +13,8 @@ export interface DotName {
   cost: number | null;
   /** What it lost a share over the year, in US dollars, for a name with no profit. */
   lost?: number;
+  /** The last day of the 12 months its profit or loss covers (YYYY-MM-DD). Absent when neither is known. */
+  profitTo?: string;
   /** Why it is not on the chart, for a name with a figure missing. */
   why?: string;
 }
@@ -60,6 +63,22 @@ export function measures({ move, cost, lost }: DotName): string {
     move === null ? '3-month move not known' : `${wholeMove(move)} in 3 months`,
     ...(cost !== null ? [`${wholeDollars(cost)} per $1 of profit`] : lost !== undefined ? [`lost US$${lost.toFixed(2)} a share`] : []),
   ].join(' · ');
+}
+
+/** "30 Sep". */
+const monthDay = (day: string) => {
+  const at = dateWords(new Date(`${day}T12:00:00Z`), 'UTC');
+  return at ? `${at.day} ${at.month}` : day;
+};
+/** "in the 12 months to 30 Sep", for one name. */
+export const profitYear = ({ profitTo }: Pick<DotName, 'profitTo'>) => (profitTo ? `in the 12 months to ${monthDay(profitTo)}` : 'over the past year');
+/** Where the profits are from and the day their 12 months run to. Each company has its own year, so they can end on different days. */
+export function profitSource({ dots, off, loss }: Pick<StockDots, 'dots' | 'off' | 'loss'>): string {
+  const days = [...dots, ...off, ...loss].flatMap(({ profitTo }) => (profitTo ? [profitTo] : [])).sort();
+  const from = 'Profit: SEC filings, last 12 months';
+  if (!days.length) return from;
+  const [first, last] = [days[0]!, days[days.length - 1]!];
+  return first === last ? `${from} to ${monthDay(last)}` : `${from}, ending ${monthDay(first)} to ${monthDay(last)}`;
 }
 
 /** What "Off the chart" means here, a line each: "Over $70", "Past +60%". */

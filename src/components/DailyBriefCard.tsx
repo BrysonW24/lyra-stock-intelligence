@@ -69,7 +69,7 @@ export function DailyBriefCard({ data, market, events = null, quotes = NO_QUOTES
   const [opened, setOpened] = useState(false);
   const brief = useMemo(() => buildDailyBrief(data, market, direct), [data, market, direct]);
   // The same brief with nobody's book in it: what a free model is shown for a no-account reader
-  // who has not switched on "Include my portfolio".
+  // who has not switched on "Include my book".
   const marketBrief = useMemo(() => buildDailyBrief({ ...data, portfolio: [], watchlist: [] }, market), [data, market]);
   const sample = data.mode === 'demo';
   const frame = (sub: string, children?: ReactNode) => (
@@ -95,6 +95,7 @@ export function DailyBriefCard({ data, market, events = null, quotes = NO_QUOTES
           ))}
         </ul>
         <div className="border-t border-line pt-2 text-xs text-ink-3">
+          {brief.sources?.map((source) => <p key={source}>{source}.</p>)}
           <p>Auto-generated from the latest scan.</p>
           <p>Enable AI in Account to have it written for you.</p>
         </div>

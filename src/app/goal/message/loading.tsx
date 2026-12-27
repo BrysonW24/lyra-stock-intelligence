@@ -1,3 +1,4 @@
+import { KeepBar } from '@/components/FrameBar';
 import { PageHeader } from '@/components/ScreenKitForms';
 import { ChartOutline } from '@/components/ScreenKitCharts';
 
@@ -5,6 +6,7 @@ import { ChartOutline } from '@/components/ScreenKitCharts';
 export default function Loading() {
   return (
     <div role="status" className="mx-auto max-w-3xl space-y-[16px] p-[16px] lg:max-w-[1160px]">
+      <KeepBar />
       <span className="sr-only">Loading your goal message</span>
       <PageHeader title="Goal message" backHref="/goal" />
       {[0, 1, 2].map((card) => (

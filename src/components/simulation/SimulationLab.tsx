@@ -1,6 +1,6 @@
 'use client';
 
-import { sharedCloseDay } from '@/lib/price-as-of';
+import { priceDaysWords, priceSources, priceStampOf, sharedCloseDay, type PriceStamp } from '@/lib/price-as-of';
 import { useEffect, useId, useState, useMemo, type ReactNode } from 'react';
 import { Clock, PieChart, Trophy } from 'lucide-react';
 import { changesMoney, tradeCurrency } from '@/lib/symbols';
@@ -13,6 +13,7 @@ import {
   type TradeInputs,
 } from '@/lib/simulation';
 import { currencySign, formatNumber, formatPercent, formatSharePrice, formatWholeMoney, toneClass } from '@/lib/format';
+import { dayInWords, localDayIso } from '@/lib/local-day';
 import { buildLocalPortfolioHoldings } from '@/lib/local-dashboard';
 import { EmptyState, ListCard, Notice, PlainRow, SourceLine, Tag, TextAction } from '@/components/ScreenKit';
 import { CurrencyNotSet } from '@/components/CurrencyNotSet';
@@ -70,6 +71,7 @@ export function winRateNote(assumed: number, measured: MeasuredWinRate | null | 
   return [
     yours,
     `Track Record: ${measured.ratePct}% of ${measured.count.toLocaleString('en-US')} strong setups were above costs after 20 days.`,
+    Number.isFinite(Date.parse(measured.measuredAt ?? '')) ? `Measured ${dayInWords(localDayIso(new Date(measured.measuredAt!)))}.` : 'The day it was measured is not known.',
     'A higher figure makes the projection look better than anything measured.',
   ];
 }
@@ -286,9 +288,18 @@ export function SimulationLab({ portfolio, signals, soloMode = false, baseCurren
   const symbol = ticker.trim();
   // The price Lyra put in the box is not something the reader typed: said while it is still there.
   const scan = signals.find((signal) => signal.symbol === symbol);
-  const scanDay = scan && sharedCloseDay([{ symbol, stamp: scan.lastUpdated, priceDay: scan.priceDay, priceFinal: scan.priceFinal }]);
-  const filled = scan && !scan.sample && entryPrice > 0 && entryPrice === scan.close ? ` and Yahoo Finance's ${symbol} price${scanDay ? `, ${scanDay} close` : ''}` : '';
   const heldHere = activePortfolio.find((h) => h.symbol === symbol);
+  const dayOf = (stamp: PriceStamp) => {
+    const close = sharedCloseDay([stamp]);
+    // "dated", as the words before it can already say "from" a source.
+    return close ? `, ${close} close` : ` ${priceDaysWords([stamp])?.replace(/^from /, 'dated ')}`;
+  };
+  // Whose price was filled in and its day: the scan's, else the reader's own holding's, else what they paid. A sample is nobody's.
+  const filled = !(entryPrice > 0) || signals.some((signal) => signal.sample) ? ''
+    : entryPrice === scan?.close ? ` and Yahoo Finance's ${symbol} price${dayOf({ symbol, stamp: scan.lastUpdated, priceDay: scan.priceDay, priceFinal: scan.priceFinal })}`
+    : entryPrice === heldHere?.currentPrice ? ` and the ${symbol} price from ${priceSources([heldHere])}${dayOf(priceStampOf(heldHere))}`
+    : entryPrice === heldHere?.averagePrice ? ` and what you paid for ${symbol}`
+    : '';
   const pricedIn = tradeCurrency(symbol, heldHere?.currency);
   const known = symbol === EXAMPLE_TICKER || heldHere !== undefined || signals.some((signal) => signal.symbol === symbol);
   const otherCurrency = !(entryPrice > 0) && known && pricedIn !== 'unknown' && pricedIn !== activeCurrency

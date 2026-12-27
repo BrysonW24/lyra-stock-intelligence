@@ -24,7 +24,7 @@ import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { buildTradePlan, MAX_PORTFOLIO_HEAT_PCT, renderTradePlanText, type TradePlan, type TradePlanFlag } from '@/lib/edge/trade-plan';
 import type { ExpectancyInput } from '@/lib/edge/expectancy';
-import { historyShort, historyWords, type SignalHistory } from '@/lib/outcomes';
+import { historyFrom, historyShort, historyWords, type SignalHistory } from '@/lib/outcomes';
 import { planProblems } from '@/components/forms/checks';
 import { CURRENCY_SETUP_HREF } from '@/components/CurrencyNotSet';
 import { formatNumber, formatSharePrice, formatWholeMoney } from '@/lib/format';
@@ -720,13 +720,17 @@ export function TradePlanCard({ symbols, emptyWhy, onlySamples, defaultAccountSi
                     <Row label="Price slip" value={cur(plan.cost.slippage)} />
                     {showBook && <Row label="Invested across your book, after" value={`${plan.portfolioHeatPct}%`} />}
                     {showTheme && <Row label="In this theme" value={`${plan.themeExposurePct}%`} />}
-                    <Link prefetch={false} href="/track-record" className="flex min-h-[48px] items-center gap-3 py-2 text-sub">
-                      <span className="min-w-0 flex-1">
-                        <b className="block font-semibold text-ink">{ctx?.history ? 'Separate past setups' : 'Average result per trade'}</b>
-                        <span className="block text-xs text-ink-3">{ctx?.history ? 'After costs, 20 days on' : 'Measured from past signals'}</span>
+                    <Link prefetch={false} href="/track-record" className="block min-h-[48px] py-2 text-sub">
+                      <span className="flex items-center gap-3">
+                        <span className="min-w-0 flex-1">
+                          <b className="block font-semibold text-ink">{ctx?.history ? 'Separate past setups' : 'Average result per trade'}</b>
+                          <span className="block text-xs text-ink-3">{ctx?.history ? 'After costs, 20 days on' : 'Measured from past signals'}</span>
+                        </span>
+                        <span className="min-w-0 break-words text-right tabular-nums text-ink-2">{measured ?? historyShort(ctx?.history)}</span>
+                        <ChevronRight aria-hidden size={16} className="shrink-0 text-ink-3" />
                       </span>
-                      <span className="min-w-0 break-words text-right tabular-nums text-ink-2">{measured ?? historyShort(ctx?.history)}</span>
-                      <ChevronRight aria-hidden size={16} className="shrink-0 text-ink-3" />
+                      {/* Under the row, at its full width: beside the count it had room for a few letters a line at 320. */}
+                      {!measured && historyFrom(ctx?.history) ? <span className="block text-xs text-ink-3">{historyFrom(ctx?.history)}</span> : null}
                     </Link>
                     {holdsName && (
                       <HandsOver to="trade-check" symbol={symbol} className="block">

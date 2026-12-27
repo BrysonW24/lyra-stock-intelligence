@@ -876,7 +876,7 @@ seven, and the first failure of a day is sent once to the operator's ops chat wh
 What a free model is shown: the question, the conversation, the scan, and a one-line tone
 instruction derived from the experience and risk comfort the reader entered. A no-account reader's
 own book (holdings, watchlist, cash and goal settings, all held in the browser) is sent only while
-they have "Include my portfolio" ticked in the chat (`src/lib/ai/share-book.ts`); otherwise the request
+they have "Include my book" ticked in the chat (`src/lib/ai/share-book.ts`); otherwise the request
 says `withheld` and the model is told it cannot see the book, and the brief card's "plain English"
 button sends the market lines of the brief only. Unticking it starts a new chat, because earlier
 turns travel with every question. The UI decides whether to show the free-model disclosure with
@@ -1253,8 +1253,9 @@ means no code reads it back. A pull request opened before this check is covered 
 | `insider_buys` | 7 | nightly: `workers/insider_buys` keeps one row for each open-market purchase an insider of a scanned US company files with SEC, and after a stop reads the filings it missed, at most 90 days back; `workers/crossover` reads it back as its insider family; open half-loop: nothing yet tests whether clusters of buying helped |
 | `company_values` | 7 | nightly: `workers/company_value` reads each scanned US company's SEC company-facts file (one a second at most, longest waiting first) and keeps one row a company: its last year of profit and its share counts, each with its dates, or the reason there is none; a failed read keeps the last good row; `src/lib/sec/company-value.ts` puts today's price on it for the scan list; open half-loop: no screen draws it yet |
 | `daily_scores` | 1 | nightly, only while the variable ENABLE_DAILY_SCORES is 'true': `workers/daily_scores` scores each listed company outside the half-hourly scan once, after the close, and writes over its one row; read by Small companies and by the page of a stock outside the scan (`src/lib/daily-scores.ts`). Never in the market test, the alerts or the messages (migration 154, hand-applied) |
-| `crossover_signals` | 7 | nightly: `workers/crossover` finds names (and themes) that two or more independent families (awards, insider purchases, market moves, news, the scan) are unusually active on, each against the name's own history, and rewrites one row per crossover with its sources and links; open half-loop: no screen ranks by it yet and no back-test reads it against `signal_outcomes` |
+| `crossover_signals` | 7 | nightly: `workers/crossover` finds names (and themes) that two or more independent families (awards, insider purchases, market moves, news; never Lyra's own scan) are unusually active on, each against the name's own history, and rewrites one row per crossover with its sources and links; open half-loop: no screen ranks by it yet and no back-test reads it against `signal_outcomes` |
 | `dividends` | 7 | nightly: `workers/dividends` reads each tracked name's dividend history (no key) into one row per ex-date with source name, URL and time read; open half-loop: no screen reads it yet (portfolio dividends panel is the intended reader) |
+| `next_results` | 1 | nightly, in the dividends step: `workers/dividends/next_results.py` keeps the day each US company on the list next reports, from Yahoo Finance, and whether that day is Yahoo's own estimate, written over in its one row; read by the Next results row on the stock page (`src/components/tickers/next-results.ts`). Not the calendar's dates, which are Finnhub's (migration 160, hand-applied) |
 | `company_events` | 7 |  |
 | `event_risks` | 7 | shown on /data (row 543) |
 | `fundamental_snapshots` | 7 |  |

@@ -56,7 +56,7 @@ const TOPICS: Array<[LookupTopic, RegExp]> = [
   ['goal', /\b(?:look (?:at|into)|watch|ideas?|stocks?|names?|companies)\b[^.?!]{0,40}\bgoal\b|\b(?:start|help)\b[^.?!]{0,20}\b(?:for|towards?|with|reach|hit|get to)\b[^.?!]{0,10}\bgoal\b|\bgoal\b[^.?!]{0,40}\b(?:look (?:at|into)|watch|ideas?)\b/i],
 ];
 /** "What is a small cap?", "What is a contract?" and "What does dilution mean?" ask for a meaning, not for names. */
-const ASKS_MEANING = /^\s*what(?:(?:['’]s| is| are) (?:an? [\w-]+(?: [\w-]+)?|(?:small|micro|penny)[- ]?\w+)|(?: does| do) [^.?!]{1,40} mean)\s*\??\s*$/i;
+const ASKS_MEANING = /^\s*what(?:(?:['’]s| is| are) (?:an? [\w-]+(?: [\w-]+)?|(?:small|micro|penny)[- ]?\w+)|(?: does| do) [^.?!]{1,40} mean)\s*(?:\?\s*)?$/i;
 /** "it", "this penny stock": about the name before or the open page. "This week" is not. */
 const REFERS_BACK = /\b(?:it|its|that|them|they|this(?! (?:week|month|year|quarter|morning)))\b/i;
 

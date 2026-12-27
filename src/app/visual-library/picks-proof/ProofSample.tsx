@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { ProofCard, ProofFailed } from '@/components/track-record/ProofCard';
+import { ProofCard, ProofFailed, shortDay } from '@/components/track-record/ProofCard';
 import { ProofIdeas } from '@/components/track-record/ProofIdeas';
 import type { PicksProof } from '@/lib/picks-proof';
 import type { ScoreTest } from '@/lib/score-test';
@@ -12,5 +12,5 @@ export function ProofSample({ proof, at, failed = false, list = false, test }: {
   const [unread, setUnread] = useState(failed);
   if (unread) return <ProofFailed trying={false} onRetry={() => setUnread(false)} />;
   const now = new Date(at);
-  return open ? <ProofIdeas proof={proof} now={now} onBack={() => setOpen(false)} /> : <ProofCard proof={proof} test={test} now={now} onOpen={() => setOpen(true)} />;
+  return open ? <ProofIdeas proof={proof} now={now} measured={`Measured ${shortDay(at.slice(0, 10))}`} onBack={() => setOpen(false)} /> : <ProofCard proof={proof} test={test} now={now} onOpen={() => setOpen(true)} />;
 }

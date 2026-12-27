@@ -60,12 +60,15 @@ export function sessionsBehind(signals: readonly DatedPrice[], now?: Date): Mark
   return [...dated, ...[...undated].filter((market) => !seen.has(market)).sort().map((market): MarkSession => ({ market, open: false, day: '', undated: true }))];
 }
 
+/** What a held or a watched row carries of its own price: whose it is and when it is from. */
+export type PricedRow = Pick<PortfolioHolding, 'symbol' | 'priceAsOf' | 'priceBarDay' | 'priceFinal' | 'priceSessionDate' | 'priceSource'>;
+
 /**
  * A holding's price with the day it is from. Its session is open only until the exchange shuts, by its own hours. Once
  * it has shut, a price that does not reach the close is `early`, never the close. An exchange whose hours Lyra does not
  * hold is never called open.
  */
-function heldPrice(holding: PortfolioHolding, now: Date = new Date()): DatedPrice {
+function heldPrice(holding: PricedRow, now: Date = new Date()): DatedPrice {
   const { symbol, priceAsOf: stamp, priceBarDay: barDay } = holding;
   if (barDay && holding.priceFinal !== false) return { symbol, sessionDate: barDay };
   if (holding.priceSessionDate) return { symbol, sessionDate: holding.priceSessionDate };
@@ -83,15 +86,19 @@ function heldPrice(holding: PortfolioHolding, now: Date = new Date()): DatedPric
  * once, as `markSourceWords` says it. "Share prices", since a goal's page names consumer prices too. Null when none of them has a price.
  */
 export function heldPriceWords(holdings: readonly PortfolioHolding[], now?: Date, label = 'Share prices'): string | null {
-  const priced = holdings.filter(isPriced);
-  return markSourceWords(heldSessions(priced, now), now, `${label}: ${priceSources(priced)}`);
+  return pricedRowWords(holdings.filter(isPriced), now, label);
+}
+
+/** The same for rows that each show a price, whether or not what they are worth can be counted. The caller leaves out a row with no price. */
+export function pricedRowWords(rows: readonly PricedRow[], now?: Date, label = 'Share prices'): string | null {
+  return markSourceWords(sessionsBehind(rows.map((row) => heldPrice(row, now)), now), now, `${label}: ${priceSources(rows)}`);
 }
 
 /** The sessions behind these holdings' prices, one for each exchange. */
 export const heldSessions = (holdings: readonly PortfolioHolding[], now?: Date): MarkSession[] => sessionsBehind(holdings.filter(isPriced).map((holding) => heldPrice(holding, now)), now);
 
-/** The session one holding's own price is from, or null when no day came with it. */
-export const heldSession = (holding: PortfolioHolding, now?: Date) => moveSession(heldPrice(holding, now));
+/** The session one held or watched row's own price is from, or null when no day came with it. */
+export const heldSession = (holding: PricedRow, now?: Date) => moveSession(heldPrice(holding, now));
 
 type ScoredRow = Pick<SignalRow, 'symbol' | 'score' | 'scoredDay' | 'sample'>;
 

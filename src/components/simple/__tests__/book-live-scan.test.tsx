@@ -41,7 +41,7 @@ function priceSource(answers: boolean) {
 
 /** A row as the hourly scanner stores it: its payload has no day change (workers/stock_scanner). */
 const storedRow = (symbol: string, signal: Record<string, unknown> = {}) => ({
-  symbol, company_name: symbol, is_active: true, scan_timeframe: '1h',
+  symbol, company_name: symbol, is_active: true, scan_enabled: true, scan_timeframe: '1h',
   stock_signals: [{ symbol, timeframe: '1h', candle_time: new Date().toISOString(), signal_score: 61, signal_type: 'momentum_recovery_v1', signal_status: 'watchlist_setup', raw_payload: { close: 101, rsi_14: 44, volume_ratio: 1.1 }, ...signal }],
 });
 const held = (symbol: string) => ({ id: symbol, symbol, quantity: 10, average_buy_price: 90, brokerage_fee: 0, purchase_date: null, notes: null, is_active: true });
