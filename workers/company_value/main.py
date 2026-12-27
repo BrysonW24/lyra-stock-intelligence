@@ -62,11 +62,12 @@ def read_sec(url: str) -> Any | None:
 
 
 def names_with_prices(client: Any) -> tuple[dict[str, float], list[str]]:
-    """({active ticker: its newest stored price}, the active tickers with none)."""
+    """({scanned ticker: its newest stored price}, the scanned tickers with none)."""
     answer = (
         client.table("stock_tickers")
         .select("symbol,stock_candles(close)")
         .eq("is_active", True)
+        .eq("scan_enabled", True)
         .eq("stock_candles.timeframe", "1h")
         .order("candle_time", desc=True, foreign_table="stock_candles")
         .limit(1, foreign_table="stock_candles")

@@ -1,0 +1,7 @@
+{
+  "title": "Company values and accounts: scanned companies only",
+  "highlights": [
+    "The nightly step that reads each company's value and accounts now takes its list from the companies Lyra scans."
+  ],
+  "bump": "patch"
+}

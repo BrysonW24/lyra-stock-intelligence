@@ -94,6 +94,34 @@ def test_saves_every_company_from_the_reads_the_step_already_makes() -> None:
     assert {row["payload"]["readAt"] for row in database.saved.values()} == {"2026-12-25T22:30:00+00:00"}
 
 
+class StockList:
+    """The stock list, answering with the rows its filters leave. A filter on the prices beside a row takes no row away."""
+
+    def __init__(self, rows) -> None:
+        self.rows = rows
+
+    def eq(self, column, value):
+        return self if "." in column else StockList([row for row in self.rows if row[column] == value])
+
+    def __getattr__(self, _step):
+        return lambda *_args, **_kwargs: self
+
+    def execute(self):
+        return SimpleNamespace(data=self.rows)
+
+
+def test_reads_and_saves_only_the_companies_the_scan_covers() -> None:
+    class Listed(Both):
+        def table(self, name):
+            on = {"AAA": (True, True), "BBB": (True, False), "CCC": (False, False)}
+            rows = [{"symbol": symbol, "is_active": active, "scan_enabled": scanned, "stock_candles": [{"close": 20}]} for symbol, (active, scanned) in on.items()]
+            return StockList(rows) if name == "stock_tickers" else super().table(name)
+
+    database, sec = Listed({}), Sec()
+    save(database, sec)
+    assert (sec.ciks(), list(database.rows), list(states(database))) == ([1], ["AAA"], ["AAA"])
+
+
 def test_the_sums_are_given_that_companys_file_and_the_time_it_was_read() -> None:
     given = []
     save(Both({"AAA": 20}), Sec(), work_out=lambda facts, read_at: given.append((facts["cik"], read_at)) or FIGURES)
