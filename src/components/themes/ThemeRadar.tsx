@@ -1,16 +1,24 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
-import Link from 'next/link';
+import { Suspense, use, useState, type ReactNode } from 'react';
 import { Atom, Banknote, Bot, BrainCircuit, CalendarClock, CircleAlert, Cpu, Gem, Network, Orbit, Rocket, RotateCw, Shield, ShieldCheck, Sun, Zap, type LucideIcon } from 'lucide-react';
-import { Action, ICON, IconTile, ListCard, Notice, ScoreChip } from '@/components/ScreenKit';
+import { Action, HeadlineFigure, ICON, IconTile, ListCard, Notice } from '@/components/ScreenKit';
+import { ChartKeys, SplitBar, type SeriesSlot } from '@/components/ScreenKitCharts';
 import { Chips, PageHeader, Segmented } from '@/components/ScreenKitForms';
+import { SeriesTiles, type SeriesTile } from '@/components/ScreenKitSeriesTiles';
+import { SKELETON } from '@/components/phone/Figure';
+import { OPENED_COLUMN, useBeside, useCursorBeside } from '@/components/radar/Beside';
+import { useSmallCapCloses } from '@/components/smallcaps/useSmallCapCloses';
+import { ThemeScores } from '@/components/themes/ThemeScores';
+import { ThemeToday, averageOf } from '@/components/themes/ThemeToday';
+import { themeSides, type ThemesDay } from '@/components/themes/day';
 import { NoFiguresYet } from '@/components/market/NoFiguresYet';
 import { TurningCard } from '@/components/themes/TurningCard';
 import type { TurningRead } from '@/lib/market/turning-read';
-import { capitalAmount, capitalEventSource, capitalEventWords, getThemeCompanies, themeStageLine, type Theme, type CapitalEvent } from '@/lib/world-radar';
+import { capitalAmount, capitalEventSource, capitalEventWords, getThemeCompanies, themeStage, type Theme, type CapitalEvent } from '@/lib/world-radar';
 import { RESEARCH_AS_OF } from '@/lib/research-as-of';
-import { writtenDay } from '@/lib/local-day';
+import { withWeekday, writtenDay } from '@/lib/local-day';
+import { formatMove, moveSide } from '@/lib/updates/flat-band';
 
 const ICONS: Record<string, LucideIcon> = {
   'agi-infrastructure': BrainCircuit, 'space-economy': Rocket, 'power-grid': Zap,
@@ -22,9 +30,16 @@ const ICONS: Record<string, LucideIcon> = {
 /** The page carries the name the menu opens it by (nav-pages.ts). explore-themes.html still heads it World Radar, the name it had before. */
 const TITLE = 'Themes';
 
-/** The count opens the sentence, so it is a word, as the render writes "Eleven themes"; digits past twenty. */
-const COUNT_WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen', 'Twenty'];
-const themesSub = (count: number) => `${COUNT_WORDS[count] ?? count} ${count === 1 ? 'theme and the companies in it' : 'themes and the companies in them'}`;
+/** The card's name says how many, in a word, as the drawing writes "All eleven themes"; digits past twenty. */
+const COUNT_WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty'];
+const allThemes = (count: number) => (count === 1 ? 'The one theme' : `All ${COUNT_WORDS[count] ?? count} themes`);
+const companyCount = (count: number) => `${count} ${count === 1 ? 'company' : 'companies'}`;
+
+/** The dot each stage has on its tiles, in the drawing's colours. Bubble risk and Cooling have no colour in it, and no theme today. */
+const STAGE_SLOT: Record<string, SeriesSlot> = { Early: 0, Scaling: 6, Mature: 1 };
+
+/** Keeps a line of figures open while it is read, so nothing moves when it arrives. */
+const HELD_OPEN = '\u00a0';
 
 /** "Nuclear and Uranium", as the render writes the research's "Nuclear & Uranium". */
 const themeWords = (name: string) => name.replace(/\s*&\s*/g, ' and ');
@@ -42,8 +57,95 @@ const OPTIONS: { value: Sort; label: string }[] = [
   { value: 'confidence', label: 'Highest score' }, { value: 'capitalFlow', label: 'Most capital' }, { value: 'crowdingRisk', label: 'Least crowded' },
 ];
 
-export function ThemeRadar({ themes, newest = [], turning = { status: 'none' }, source }: {
+/** What the closes said, once they are in. Without a read there are no figures to give. */
+function WithDay({ day, children }: { day?: Promise<ThemesDay | null>; children: (read: ThemesDay | null) => ReactNode }) {
+  return children(day ? use(day) : null);
+}
+
+/** How many themes rose on the newest finished day, as one bar. */
+function DayCard({ count, read }: { count: number; read: ThemesDay | null | 'reading' }) {
+  if (read === null) return <Notice kind="trouble" icon={CircleAlert} headline="Data unavailable" lines={["Lyra could not read the themes' prices.", 'Nothing is shown in their place.']} />;
+  const look = 'terminal-panel grid gap-[12px] rounded-panel p-[16px]';
+  if (read === 'reading') {
+    return (
+      <section aria-label="Themes, the day" aria-busy className={look}>
+        <span className="sr-only">Reading the prices</span>
+        <HeadlineFigure label={HELD_OPEN} value={HELD_OPEN} />
+        <span aria-hidden data-skeleton className={`block h-[8px] ${SKELETON}`} />
+      </section>
+    );
+  }
+  const { up, down, flat } = themeSides(read);
+  const known = up + down + flat;
+  // The bar shows them, so the words name them: a theme that stood still, and one with too few prices to count.
+  const rest = [...(flat ? [`${flat} flat`] : []), ...(known < count ? [`${count - known} with too few prices`] : [])].join(' · ');
+  return (
+    <section aria-label="Themes, the day" className={look}>
+      <HeadlineFigure label={`Themes, ${withWeekday(read.day)}`} value={`${up} of ${known} up`} note={rest || undefined} />
+      <SplitBar label={`${up} up, ${flat} flat, ${down} down`} parts={[{ name: 'Up', share: up, tone: 'positive' }, { name: 'Flat', share: flat, tone: 'rest' }, { name: 'Down', share: down, tone: 'negative' }]} />
+    </section>
+  );
+}
+
+/** A tile for every theme, in the chosen order: its move on the day, its companies' 30-day line, its stage and how many companies it holds. */
+function ThemeTiles({ themes, read, label, picked, onPick }: {
   themes: Theme[];
+  read: ThemesDay | null | 'reading';
+  label: string;
+  picked?: string;
+  /** On a laptop a tile opens its theme beside the list. Without it, a tile is a link to the theme's page. */
+  onPick?: (slug: string) => void;
+}) {
+  const reading = read === 'reading';
+  const known = reading ? null : read;
+  const stages = [...new Set(themes.map((theme) => themeStage(theme.maturity)))];
+  const tiles = themes.map((theme): SeriesTile => {
+    const [name, stage, companies] = [themeWords(theme.name), themeStage(theme.maturity), getThemeCompanies(theme.slug).length];
+    const figures = known?.themes[theme.slug];
+    const about = `${name}, ${stage}, ${companyCount(companies)}`;
+    return {
+      name,
+      icon: ICONS[theme.slug] ?? Network,
+      figure: figures ? formatMove(figures.move) : known ? 'Too few prices' : undefined,
+      figureTone: figures ? moveSide(figures.move) : 'quiet',
+      reading,
+      values: figures?.line,
+      note: figures && figures.counted < companies ? `${figures.counted} of ${companyCount(companies)}` : companyCount(companies),
+      noteSlot: STAGE_SLOT[stage] ?? 'other',
+      said: figures && known ? `${about}: ${formatMove(figures.move)} on ${withWeekday(known.day)}, the average of ${averageOf(figures.counted, companies)}` : about,
+      ...(onPick ? { onOpen: () => onPick(theme.slug), picked: picked === theme.slug } : { href: `/themes/${theme.slug}` }),
+    };
+  });
+  return (
+    <section aria-label={allThemes(themes.length)} className="terminal-panel rounded-panel px-4 pb-[16px]">
+      <h2 className="pt-[12px] text-body font-[650] text-ink">{allThemes(themes.length)}</h2>
+      <p aria-hidden={known ? undefined : true} className="text-xs text-ink-3">{known ? `Average move, ${withWeekday(known.day)} · lines show 30 days` : HELD_OPEN}</p>
+      <div className="py-[12px]">
+        <ChartKeys label="What a dot means" keys={stages.map((stage) => ({ name: stage, slot: STAGE_SLOT[stage] ?? 'other' }))} />
+      </div>
+      <SeriesTiles label={label} tiles={tiles} />
+    </section>
+  );
+}
+
+/** The theme pressed on a laptop, beside the list (explore-themes-v3.html, 1280): its price, how it scores, and the way to its page. */
+function OpenedTheme({ theme }: { theme: Theme }) {
+  const companies = getThemeCompanies(theme.slug).map(({ symbol }) => symbol);
+  const read = useSmallCapCloses(companies);
+  const name = themeWords(theme.name);
+  return (
+    <>
+      <ThemeToday name={name} companies={companies} read={read} />
+      <ThemeScores theme={theme} />
+      <Action quiet wide href={`/themes/${theme.slug}`}>{`Open ${name}`}</Action>
+    </>
+  );
+}
+
+export function ThemeRadar({ themes, day, newest = [], turning = { status: 'none' }, source }: {
+  themes: Theme[];
+  /** Every theme's move and 30-day line, still being read when the page is sent. Left out, there are no figures. */
+  day?: Promise<ThemesDay | null>;
   newest?: CapitalEvent[];
   turning?: TurningRead;
   /** Where the list's research is from. The Turning chart has a source line of its own. */
@@ -52,9 +154,54 @@ export function ThemeRadar({ themes, newest = [], turning = { status: 'none' }, 
   const [view, setView] = useState<'list' | 'turning'>('list');
   const [sort, setSort] = useState<Sort>('confidence');
   const [allNews, setAllNews] = useState(false);
+  const beside = useBeside();
+  const [pressed, setPressed] = useState<string | null>(null);
   const sorted = [...themes].sort((a, b) => sort === 'crowdingRisk' ? a[sort] - b[sort] : b[sort] - a[sort]);
-  const label = sort === 'crowdingRisk' ? 'Crowding' : sort === 'capitalFlow' ? 'Capital' : 'Confidence';
-  // With nothing read there is no count to give, so the head has no sub line.
+  const order = OPTIONS.find((option) => option.value === sort)!.label.toLowerCase();
+  const opened = beside ? sorted.find((theme) => theme.slug === pressed) : undefined;
+  const { list, column } = useCursorBeside(beside, opened?.slug, sorted.map((theme) => theme.slug));
+  // A second press on the open one closes it.
+  const pick = beside ? (slug: string) => setPressed((now) => (now === slug ? null : slug)) : undefined;
+  const tiles = (read: ThemesDay | null | 'reading') => <ThemeTiles themes={sorted} read={read} label={`Themes, ${order} first`} picked={opened?.slug} onPick={pick} />;
+  // Beside the tiles, or under them while a theme is open there.
+  const news = (
+    <>
+      <ListCard title="Newest capital news">
+        {newest.slice(0, allNews ? undefined : NEWS_SHOWN).map((event) => {
+          const amount = capitalAmount(event.amountUsdM);
+          const words = capitalEventWords(event);
+          return (
+            <li key={event.id} className="border-b border-line last:border-0">
+              <details>
+                {/* The render's row: what happened, then the theme and who put the money in, then the day. The full story and its source open under it. */}
+                <summary className="flex min-h-11 cursor-pointer list-none items-center gap-[12px] py-[10px] hover:bg-well [&::-webkit-details-marker]:hidden">
+                  <IconTile group="discover" icon={Banknote} row />
+                  <span className="min-w-0 flex-1 break-words">
+                    <span className="block text-body font-semibold leading-tight text-ink">
+                      {amount ? (
+                        <>
+                          <span>{amount}</span>
+                          {` ${words}`}
+                        </>
+                      ) : (
+                        sentenceStart(words)
+                      )}
+                    </span>
+                    <span className="mt-0.5 block text-xs text-ink-3">{themeWords(themes.find((t) => t.slug === event.theme)?.name ?? event.theme)} · {event.actor}</span>
+                  </span>
+                  <time className="shrink-0 text-right text-body font-semibold text-ink" dateTime={event.date}>{newsDay(event.date)}</time>
+                </summary>
+                <p className="text-sub text-ink-2">{event.summary}</p>
+                <p className="pb-3 pt-1 text-xs text-ink-3">{capitalEventSource(event)}</p>
+              </details>
+            </li>
+          );
+        })}
+        {!newest.length && <li className="py-3 text-sub text-ink-3">No capital events tracked yet.</li>}
+      </ListCard>
+      {newest.length > NEWS_SHOWN && <Action quiet wide onClick={() => setAllNews(!allNews)}>{allNews ? 'Show fewer' : `Show ${newest.length - NEWS_SHOWN} more`}</Action>}
+    </>
+  );
   if (!themes.length) return (
     <>
       <PageHeader title={TITLE} backHref="/" />
@@ -67,9 +214,8 @@ export function ThemeRadar({ themes, newest = [], turning = { status: 'none' }, 
   );
   return (
     <>
-      {/* What each score means now sits by How it scores on the opened theme, where all six are shown. */}
-      {/* The render heads the list with a back arrow, as the other Discover lists have: it goes Home. */}
-      <PageHeader title={TITLE} sub={themesSub(themes.length)} backHref="/" />
+      {/* The version 3 drawing has no line under the name: the first card and the tiles' own heading count the themes. */}
+      <PageHeader title={TITLE} backHref="/" />
       {/* No database here (Solo): there will never be figures, so there is no switch. */}
       {turning.status === 'none' ? null : (
         <Segmented label="Show the themes as" value={view} onChange={setView} options={[{ value: 'list', label: 'List' }, { value: 'turning', label: 'Turning' }]} />
@@ -80,75 +226,30 @@ export function ThemeRadar({ themes, newest = [], turning = { status: 'none' }, 
         )
       ) : (
       <>
-      {/* One sentence to a line, the house rule (lyra-ux/PATTERNS.md): the render runs the two together. */}
-      <Notice kind="caution" icon={CalendarClock} headline={`Written research to ${RESEARCH_AS_OF}`} lines={['Not a live feed.', 'Theme scores are research scores.']} />
-      <div className="min-w-0 overflow-x-auto pb-1 [&>div]:flex-nowrap [&_button]:shrink-0 [&_button]:px-[10px]">
-        <Chips<Sort> label="Order themes" value={sort} options={OPTIONS} onChange={setSort} />
-      </div>
+      <Notice kind="caution" icon={CalendarClock} headline={`Written research to ${RESEARCH_AS_OF}`} lines={['The themes are not a live feed.', 'Prices are daily.']} />
       <div className="grid min-w-0 grid-cols-1 items-start gap-[12px] lg:grid-cols-2">
         <div className="min-w-0 space-y-[12px]">
-          <ListCard label={`Themes by ${label.toLowerCase()}`}>
-            {/*
-              Every theme, with no "Show all": the render stops at six, which hid a theme whenever the chosen order
-              put it seventh or later (Cybersecurity under Most capital and Least crowded). The founder asked for it
-              to be there (24 Dec 2026), and eleven rows are one short list.
-            */}
-            {sorted.map((theme) => {
-              const companies = getThemeCompanies(theme.slug).length;
-              return (
-                <li key={theme.slug} className="border-b border-line last:border-0">
-                  <Link href={`/themes/${theme.slug}`} className="flex min-h-11 items-center gap-[10px] py-[10px] hover:bg-well">
-                    <IconTile group="discover" icon={ICONS[theme.slug] ?? Network} row />
-                    <span className="min-w-0 flex-1 break-words">
-                      <span className="block text-body font-semibold leading-tight text-ink">{themeWords(theme.name)}</span>
-                      {/* The render's second line: the stage and the count as plain words, with no tag. */}
-                      <span className="mt-0.5 block text-xs text-ink-3">{themeStageLine(theme.maturity, companies)}</span>
-                      <span className="sr-only" data-testid="theme-score-scale">Research scores, 0 to 100, written up to {RESEARCH_AS_OF}</span>
-                    </span>
-                    <span className="sr-only">{label}</span>
-                    {sort === 'crowdingRisk' ? <span className="rounded-cell bg-well px-2 py-1 font-mono text-sm font-semibold text-ink">{theme[sort]}</span> : <ScoreChip score={theme[sort]} />}
-                  </Link>
-                </li>
-              );
-            })}
-          </ListCard>
+          <Suspense fallback={<DayCard count={themes.length} read="reading" />}>
+            <WithDay day={day}>{(read) => <DayCard count={themes.length} read={read} />}</WithDay>
+          </Suspense>
+          <div className="min-w-0 overflow-x-auto pb-1 [&>div]:flex-nowrap [&_button]:shrink-0 [&_button]:px-[10px]">
+            <Chips<Sort> label="Order themes" value={sort} options={OPTIONS} onChange={setSort} />
+          </div>
+          {/* Every theme is on the first view, Cybersecurity among them: the founder asked for that (24 Dec 2026). */}
+          <div ref={list}>
+            <Suspense fallback={tiles('reading')}>
+              <WithDay day={day}>{tiles}</WithDay>
+            </Suspense>
+          </div>
+          {opened ? news : null}
         </div>
-        <div className="min-w-0 space-y-[12px]">
-        <ListCard title="Newest capital news">
-          {newest.slice(0, allNews ? undefined : NEWS_SHOWN).map((event) => {
-            const amount = capitalAmount(event.amountUsdM);
-            const words = capitalEventWords(event);
-            return (
-              <li key={event.id} className="border-b border-line last:border-0">
-                <details>
-                  {/* The render's row: what happened, then the theme and who put the money in, then the day. The full story and its source open under it. */}
-                  <summary className="flex min-h-11 cursor-pointer list-none items-center gap-[12px] py-[10px] hover:bg-well [&::-webkit-details-marker]:hidden">
-                    <IconTile group="discover" icon={Banknote} row />
-                    <span className="min-w-0 flex-1 break-words">
-                      <span className="block text-body font-semibold leading-tight text-ink">
-                        {amount ? (
-                          <>
-                            <span>{amount}</span>
-                            {` ${words}`}
-                          </>
-                        ) : (
-                          sentenceStart(words)
-                        )}
-                      </span>
-                      <span className="mt-0.5 block text-xs text-ink-3">{themeWords(themes.find((t) => t.slug === event.theme)?.name ?? event.theme)} · {event.actor}</span>
-                    </span>
-                    <time className="shrink-0 text-right text-body font-semibold text-ink" dateTime={event.date}>{newsDay(event.date)}</time>
-                  </summary>
-                  <p className="text-sub text-ink-2">{event.summary}</p>
-                  <p className="pb-3 pt-1 text-xs text-ink-3">{capitalEventSource(event)}</p>
-                </details>
-              </li>
-            );
-          })}
-          {!newest.length && <li className="py-3 text-sub text-ink-3">No capital events tracked yet.</li>}
-        </ListCard>
-        {newest.length > NEWS_SHOWN && <Action quiet wide onClick={() => setAllNews(!allNews)}>{allNews ? 'Show fewer' : `Show ${newest.length - NEWS_SHOWN} more`}</Action>}
-        </div>
+        {opened ? (
+          <section ref={column} tabIndex={-1} aria-label={themeWords(opened.name)} className={`${OPENED_COLUMN} space-y-[12px]`}>
+            <OpenedTheme key={opened.slug} theme={opened} />
+          </section>
+        ) : (
+          <div className="min-w-0 space-y-[12px]">{news}</div>
+        )}
       </div>
       {source}
       </>

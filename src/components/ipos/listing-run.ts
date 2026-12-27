@@ -1,4 +1,4 @@
-import { finishedCloses } from '@/components/radar/useRowCloses';
+import { finishedCloses } from '@/components/radar/finished-closes';
 import type { DailyPriceSeries } from '@/lib/live-signals';
 
 /**

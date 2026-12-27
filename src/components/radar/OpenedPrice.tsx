@@ -5,7 +5,7 @@ import { HeadlineFigure, Notice, type FigureLine } from '@/components/ScreenKit'
 import { Segmented } from '@/components/ScreenKitForms';
 import { PriceChart } from '@/components/ScreenKitPrice';
 import { SKELETON } from '@/components/phone/Figure';
-import { finishedCloses } from '@/components/radar/useRowCloses';
+import { finishedCloses } from '@/components/radar/finished-closes';
 import { MOVE_NOT_READ, rowMove } from '@/components/radar/words';
 import { markWords, priceMarks } from '@/components/tickers/candles';
 import { formatSharePrice } from '@/lib/format';

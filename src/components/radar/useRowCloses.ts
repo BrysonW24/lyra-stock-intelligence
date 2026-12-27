@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
+import { finishedCloses } from '@/components/radar/finished-closes';
 import { formatSharePrice } from '@/lib/format';
 import type { DailyPriceSeries } from '@/lib/live-signals';
 import { noYear, withWeekday } from '@/lib/local-day';
 import { pointsWithin } from '@/lib/price-range';
 import { requestHoldingCloses } from '@/lib/request-holding-closes';
-import { tradeCurrency } from '@/lib/symbols';
 import { formatMove, moveSide } from '@/lib/updates/flat-band';
 
 /** A row's price and the day's move, both as printed. */
@@ -16,16 +16,6 @@ export type RowCloses = { price: RowPrice; line: number[]; to: string };
 const LINE_DAYS = 30;
 /** Past this many days "Wed" no longer says which Wednesday, so the move carries its date. */
 const WEEK = 7;
-
-/** The finished daily closes of one name as points, oldest first. A day still trading is not a close. */
-export function finishedCloses(symbol: string, read: { dates: string[]; closes: number[]; lastDayFinished?: boolean }): DailyPriceSeries {
-  const days = read.lastDayFinished === false ? read.closes.length - 1 : read.closes.length;
-  const points = read.dates
-    .slice(0, days)
-    .map((date, at) => ({ date, value: read.closes[at]! }))
-    .filter((point) => Number.isFinite(point.value) && point.value > 0);
-  return { currency: tradeCurrency(symbol), points };
-}
 
 /** A row's figures from a name's closes. Null with no close to show. */
 export function rowCloses({ currency, points }: DailyPriceSeries, nowMs: number): RowCloses | null {

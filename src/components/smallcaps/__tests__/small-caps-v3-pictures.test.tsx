@@ -21,7 +21,7 @@ vi.mock('@/lib/request-portfolio-frame', () => ({ requestPortfolioFrame: async (
 import { averageLine, smallCapsDay, type ClosesByName } from '@/components/smallcaps/day';
 import { SmallCapPrice } from '@/components/smallcaps/SmallCapPrice';
 import { SmallCapsList } from '@/components/smallcaps/SmallCapsList';
-import { finishedCloses } from '@/components/radar/useRowCloses';
+import { finishedCloses } from '@/components/radar/finished-closes';
 import type { SmallCapRow } from '@/lib/small-caps-view';
 
 /** Every weekday up to Thu 24 Dec 2026, oldest first. */

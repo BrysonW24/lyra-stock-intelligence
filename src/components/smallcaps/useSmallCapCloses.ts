@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { finishedCloses, rowCloses, type RowCloses } from '@/components/radar/useRowCloses';
+import { finishedCloses } from '@/components/radar/finished-closes';
+import { rowCloses, type RowCloses } from '@/components/radar/useRowCloses';
 import type { ClosesByName } from '@/components/smallcaps/day';
 import type { IndexSeries } from '@/lib/portfolio-frame';
 import { requestHoldingCloses } from '@/lib/request-holding-closes';

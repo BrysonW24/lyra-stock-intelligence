@@ -3,12 +3,16 @@
  * Two shapes, both drawn in the version 3 screens. A price tile, as explore-commodities-v3.html draws gold and crude
  * oil and explore-charts-v3.html a market: the name with the change over the line, the line, then the price with the
  * newest move. A figure tile, as explore-economy-v3.html draws the cash rate: the name, the figure, a grey line, then a
- * few quiet words. `HoldingTiles` (ScreenKitCharts.tsx) is for shares, which have a logo, and `MarketTiles` for the four
+ * few quiet words. A theme on Themes (explore-themes-v3.html) is a figure tile with an `icon`, its move in green or red
+ * as the figure, and a dot before its last words. `HoldingTiles` (ScreenKitCharts.tsx) is for shares, which have a logo, and `MarketTiles` for the four
  * regions on Home, whose move is the figure.
  */
+import type { LucideIcon } from 'lucide-react';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
-import { lineRangeWords, LineDays, oneScale, Spark } from '@/components/ScreenKitCharts';
+import { ICON } from '@/components/ScreenKit';
+import { lineRangeWords, LineDays, oneScale, SeriesDot, Spark, type SeriesSlot } from '@/components/ScreenKitCharts';
+import { SKELETON } from '@/components/phone/Figure';
 import { loadsAhead } from '@/components/kitLink';
 
 const TONE = { up: 'text-positive', down: 'text-negative-soft', flat: 'text-ink-2', quiet: 'text-ink-3' } as const;
@@ -23,9 +27,18 @@ const TONE = { up: 'text-positive', down: 'text-negative-soft', flat: 'text-ink-
  */
 export type SeriesTile = {
   name: string;
+  /**
+   * A small icon before the name, as explore-themes-v3.html draws each theme. The name then keeps room for two lines, so
+   * the figures and lines of two tiles side by side sit level. Under 360px the icon makes way for the name.
+   */
+  icon?: LucideIcon;
   since?: string;
   sinceTone?: keyof typeof TONE;
   figure?: string;
+  /** Where the figure is itself a rise or a fall ("+1.9%"). Left out, it is in ink. */
+  figureTone?: keyof typeof TONE;
+  /** The figure and the line are still being read: grey shapes hold their room, so the tile can be read and pressed first. */
+  reading?: boolean;
   values?: Array<number | null>;
   plain?: boolean;
   /** The days of the line's first and last figure (YYYY-MM-DD), under it. Only where the card's lines do not share them. */
@@ -35,6 +48,8 @@ export type SeriesTile = {
   dayTone?: keyof typeof TONE;
   /** A few quiet words at the foot, such as "Held, 9 Dec" or "Close Tue 22 Dec". They wrap and are never cut. */
   note?: string;
+  /** A dot in a series colour before those words, where a key over the tiles names what the colour says (`ChartKeys`). */
+  noteSlot?: SeriesSlot;
   /** The whole tile in one sentence, for a screen reader: what the figure is, its day, and what each move is against. */
   said?: string;
   /** The page the tile opens. Without one, and without `onOpen`, the tile opens nothing, as for a figure that was not read. */
@@ -55,15 +70,22 @@ export function SeriesTiles({ tiles, label }: { tiles: SeriesTile[]; label: stri
   return (
     <>
       <ul aria-label={label} className="grid grid-cols-2 gap-[8px]">
-        {tiles.map(({ name, since, sinceTone = 'flat', figure, values, plain = false, days, price, day, dayTone = 'flat', note, said, href, onOpen, picked = false }) => {
+        {tiles.map(({ name, icon: Icon, since, sinceTone = 'flat', figure, figureTone, reading = false, values, plain = false, days, price, day, dayTone = 'flat', note, noteSlot, said, href, onOpen, picked = false }) => {
           const look = `grid w-full min-w-0 content-start gap-[6px] rounded-control border border-line p-[8px] text-left${picked ? ' xl:border-blue xl:bg-blue-tint' : ''}`;
           const inside: ReactNode = (
             <>
-              <span className="flex min-w-0 flex-wrap items-baseline gap-x-[8px] text-small">
+              <span className={`flex min-w-0 gap-x-[8px] text-small ${Icon ? 'min-h-[40px] items-start' : 'flex-wrap items-baseline'}`}>
+                {Icon ? <Icon aria-hidden size={ICON.small} strokeWidth={ICON.stroke} className="mt-[2px] shrink-0 text-ink-2 max-[359px]:hidden" /> : null}
                 <span className="min-w-0 break-words text-sub font-semibold text-ink">{name}</span>
                 {since ? <span data-tile-since className={`tabular-nums ${TONE[sinceTone]}`}>{since}</span> : null}
               </span>
-              {figure ? <span data-tile-figure className="block break-words text-body font-semibold tabular-nums text-ink">{figure}</span> : null}
+              {figure ? <span data-tile-figure className={`block break-words text-body font-semibold tabular-nums ${figureTone ? TONE[figureTone] : 'text-ink'}`}>{figure}</span> : null}
+              {reading ? (
+                <>
+                  <span aria-hidden data-skeleton className={`block h-[1lh] w-[56px] text-body ${SKELETON}`} />
+                  <span aria-hidden data-skeleton className={`block h-[36px] ${SKELETON}`} />
+                </>
+              ) : null}
               {values ? <Spark values={values} wide plain={plain} range={plain ? undefined : range} /> : null}
               {days && values ? <LineDays from={days.from} to={days.to} /> : null}
               {price || day ? (
@@ -72,7 +94,18 @@ export function SeriesTiles({ tiles, label }: { tiles: SeriesTile[]; label: stri
                   {day ? <span data-tile-day className={TONE[dayTone]}>{day}</span> : null}
                 </span>
               ) : null}
-              {note ? <span className="block break-words text-small text-ink-3">{note}</span> : null}
+              {note ? (
+                noteSlot === undefined ? (
+                  <span className="block break-words text-small text-ink-3">{note}</span>
+                ) : (
+                  <span className="flex items-start gap-[6px] text-small text-ink-3">
+                    <span className="flex h-[1lh] shrink-0 items-center">
+                      <SeriesDot slot={noteSlot} />
+                    </span>
+                    <span className="min-w-0 break-words">{note}</span>
+                  </span>
+                )
+              ) : null}
             </>
           );
           return (

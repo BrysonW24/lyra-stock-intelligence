@@ -80,19 +80,26 @@ export type AverageLine = {
   names: number;
 };
 
+/** The names with closes over the whole range up to `day`, each as its closes by date. A younger listing is not in it. */
+export function overTheRange(symbols: string[], closes: ClosesByName, day: string, days: number): Map<string, Map<string, number>> {
+  return new Map(
+    symbols.flatMap((symbol) => {
+      const series = closes[symbol];
+      if (!series) return [];
+      const read = rangeRead({ ...series, points: series.points.filter((point) => point.date <= day) }, days);
+      return read.kind === 'line' && !read.since ? [[symbol, new Map(read.points.map((point) => [point.date, point.value]))] as const] : [];
+    }),
+  );
+}
+
 /**
  * Some names as one line against the index: the plain average of each one's change since the first day. Only names with
  * closes over the whole range are in it, and only the days all of them closed on, so no day is an average of fewer.
- * Null with fewer than LEAST_FOR_A_LINE such names.
+ * Null with fewer than `least` such names.
  */
-export function averageLine(symbols: string[], closes: ClosesByName, index: IndexSeries | null, day: string, days: number): AverageLine | null {
-  const lines = symbols.flatMap((symbol) => {
-    const series = closes[symbol];
-    if (!series) return [];
-    const read = rangeRead({ ...series, points: series.points.filter((point) => point.date <= day) }, days);
-    return read.kind === 'line' && !read.since ? [new Map(read.points.map((point) => [point.date, point.value]))] : [];
-  });
-  if (lines.length < LEAST_FOR_A_LINE) return null;
+export function averageLine(symbols: string[], closes: ClosesByName, index: IndexSeries | null, day: string, days: number, least = LEAST_FOR_A_LINE): AverageLine | null {
+  const lines = [...overTheRange(symbols, closes, day, days).values()];
+  if (lines.length < Math.max(1, least)) return null;
   const dates = [...lines[0]!.keys()].filter((date) => lines.every((line) => line.has(date)));
   const [first, last] = [dates[0], dates.at(-1)];
   if (!first || !last || dates.length < 2) return null;
