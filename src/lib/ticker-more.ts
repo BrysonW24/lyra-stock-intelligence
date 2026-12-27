@@ -68,8 +68,10 @@ export function insiderLine(read: InsiderFilingsRead | null, { dated = false }: 
   const trades = read.filings.flatMap((filing) => filing.transactions);
   const bought = trades.filter((trade) => trade.side === 'buy').length;
   const sold = trades.length - bought;
-  const more = read.notRead ? ', more not read' : '';
-  if (trades.length === 0) return `No open-market trades in ${span}${more}`;
   const said = [bought > 0 ? count(bought, 'purchase', 'purchases') : null, sold > 0 ? count(sold, 'sale', 'sales') : null].filter(Boolean).join(' and ');
-  return `${said} in ${span}${more}`;
+  if (read.notRead) {
+    const summary = said ? `${said} found in ${span}` : `Incomplete history for ${span}`;
+    return `${summary}. Lyra did not check ${count(read.notRead, 'Form 4 filing', 'Form 4 filings')}`;
+  }
+  return said ? `${said} in ${span}` : `No open-market trades in ${span}`;
 }

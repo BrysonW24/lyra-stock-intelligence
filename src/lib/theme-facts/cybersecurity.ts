@@ -329,8 +329,8 @@ export const cybersecurity = themeFacts({
         { kind: 'notice', tone: 'info', title: 'Cisco is mostly networks, Broadcom mostly chips', from: ['hack-asx', 'cibr'] },
       ],
       all: {
-        label: 'All 6 funds', blocks: [{ kind: 'funds', funds: FUNDS }],
-        note: ['Cost: a year, for each $1,000.', 'Three more trade, BUG, WCBR and PSWD, but their pages could not be read.'],
+        label: `${FUNDS.length} funds with data`, blocks: [{ kind: 'funds', funds: FUNDS }],
+        note: ['Cost: a year, for each $1,000.', 'BUG, WCBR and PSWD also trade. Lyra could not read their fund pages.'],
       },
     },
     'money-going-in': {

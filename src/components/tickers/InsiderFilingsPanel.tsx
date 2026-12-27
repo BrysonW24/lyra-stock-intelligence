@@ -29,8 +29,10 @@ export function InsiderFilingsPanel({ read }: { read: InsiderFilingsRead }) {
             {read.origin === 'sec' ? <>Read from SEC EDGAR <LocalTime iso={read.predictedAt} /></> : <>Read for the scan <LocalTime iso={read.predictedAt} /></>}
           </p>
           {read.notRead ? <p className="mt-1 text-xs text-ink-3">{read.notRead} more Form 4 {read.notRead === 1 ? 'filing' : 'filings'} in the window {read.notRead === 1 ? 'was' : 'were'} not read.</p> : null}
-          {read.filings.length === 0 ? (
-            <p className="mt-2 text-xs text-ink-3">No open-market Form 4 trades were recorded in the 90-day window.</p>
+          {!read.filings.some((filing) => filing.transactions.length > 0) ? (
+            <p className="mt-2 text-xs text-ink-3">
+              {read.notRead ? 'The filings Lyra checked show no open-market trades.' : 'No open-market Form 4 trades were recorded in the 90-day window.'}
+            </p>
           ) : (
             <ul className="mt-2 divide-y divide-line">
               {read.filings.map((filing) => (
