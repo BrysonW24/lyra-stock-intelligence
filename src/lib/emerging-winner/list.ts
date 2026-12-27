@@ -59,8 +59,12 @@ export function rankedByWords(rows: ReadonlyArray<Pick<EmergingWinnerResult, 'ra
   return `Ranked by ${parts.join(', ')} and ${last}.`;
 }
 
-/** A company's name as filed, for reading: "OKLO INC. /DE/" is "Oklo Inc.". */
-const filedName = (name: string | undefined) => (name ? nameCase(name.replace(/\s*[/\\][A-Z]{2,3}[/\\]?\s*$/, '')).replace(/\bLTD\b/, 'Ltd') : undefined);
+/** A company's name as filed, for reading: "OKLO INC. /DE/" is "Oklo Inc.", and "D-WAVE" is "D-Wave". */
+function filedName(name: string | undefined): string | undefined {
+  if (!name) return undefined;
+  const read = nameCase(name.replace(/\s*[/\\][A-Z]{2,3}[/\\]?\s*$/, ''));
+  return read.replace(/\bLTD\b/, 'Ltd').replace(/\b[A-Z]-[a-z]/g, (start) => start.toUpperCase());
+}
 
 /** One company as its row draws it. `name` is the scan list's own line for it, `group` the scan's group, and `themed` its theme with the company's name there. */
 export function rowOf(d: EmergingWinnerResult, name?: string, group?: string, themed?: { theme: string; company: string }): EWListRow {

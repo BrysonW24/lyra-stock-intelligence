@@ -6,7 +6,7 @@ import type { EWAbout, EWFiledCompany } from './types';
 
 /** SEC's words for an industry as a line of their own: "Services-Prepackaged Software" is "Prepackaged software". */
 function filedIndustry(industry: string): string {
-  const words = industryWords(industry).replace(/,? nec$/, '').replace(/\s*&\s*/g, ' and ').replace(/\btv\b/g, 'TV');
+  const words = industryWords(industry).replace(/,? nec$/, '').replace(/\s*&\s*/g, ' and ').replace(/\btv\b/g, 'TV').replace(/, \(/g, ' (').replace(/ sys$/, ' systems');
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 

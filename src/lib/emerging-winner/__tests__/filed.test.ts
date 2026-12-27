@@ -5,7 +5,7 @@ import { withFiled } from '@/lib/emerging-winner/filed';
 import { kindBySlug, kindOfCode } from '@/lib/emerging-winner/industries';
 
 const RUN = '2026-12-27T14:00:00Z';
-const stored = { text: 'Makes robots that move goods.', listed: 'Listed in the US (source: SEC ticker list)', source: 'Written from its annual report', href: 'https://www.sec.gov/report' };
+const stored = { text: 'Makes robots that move goods.', listed: 'Traded in the US (source: SEC ticker list)', source: 'Written from its annual report', href: 'https://www.sec.gov/report' };
 
 describe('what an opened name does, with what is on file', () => {
   it('is its industry where no other words are stored, with the exchange, and the day each was read', () => {
@@ -24,6 +24,8 @@ describe('what an opened name does, with what is on file', () => {
   it('says a share traded over the counter is, and writes the SEC\'s short forms out', () => {
     expect(withFiled(null, { sic: 7389, industry: 'Services-Business Services, NEC', exchange: 'OTC' }, RUN)).toMatchObject({ text: 'Business services', listed: 'Traded over the counter (source: SEC, read 28 Dec)' });
     expect(withFiled(null, { sic: 3663, industry: 'Radio & TV Broadcasting & Communications Equipment' }, RUN)).toMatchObject({ text: 'Radio and TV broadcasting and communications equipment' });
+    expect(withFiled(null, { sic: 2836, industry: 'Biological Products, (No Diagnostic Substances)' }, RUN)).toMatchObject({ text: 'Biological products (no diagnostic substances)' });
+    expect(withFiled(null, { sic: 3812, industry: 'Search, Detection, Navigation, Guidance, Aeronautical Sys' }, RUN)).toMatchObject({ text: 'Search, detection, navigation, guidance, aeronautical systems' });
   });
 
   it('says nothing of a company still filed as a shell, and changes nothing for a run that kept no company', () => {

@@ -55,14 +55,14 @@ describe('the list of a run', () => {
       filed('SCANNED', { name: 'KNOWN CO', sic: 2834 }),
       filed('THEMED', { name: 'THEMED LTD', sic: 4911 }),
       // A code in no group of ours, a name with no code, and a run from before the job kept them.
-      filed('ODD', { name: 'ODD LTD', sic: 6770 }), filed('NAMELESS', { exchange: 'NYSE' }), filed('OLDER', undefined, 'Robotics Platform'),
+      filed('ODD', { name: 'D-ODD LTD', sic: 6770 }), filed('NAMELESS', { exchange: 'NYSE' }), filed('OLDER', undefined, 'Robotics Platform'),
     ]), { SCANNED: 'Known Co · AI infrastructure' }, { SCANNED: 'AI infrastructure' }, { themes: [{ slug: 'power', name: 'Power', label: 'Power' }], names: { THEMED: { theme: 'power', company: 'Themed Grid' } } });
     expect(list.rows.map(({ line, group, kind }) => [line, group, kind])).toEqual([
       ['Northwind Robotics Corp', 'Semiconductors', 'semiconductors'],
       ['AlphaTide Holdings, Inc. · Robotics Platform', 'Software', 'software'],
       ['Known Co · AI infrastructure', 'AI infrastructure', 'medicines'],
       ['Themed Grid', 'Power and water', 'utilities'],
-      ['Odd Ltd', null, null], [null, null, null], ['Robotics Platform', 'Robotics Platform', null],
+      ['D-Odd Ltd', null, null], [null, null, null], ['Robotics Platform', 'Robotics Platform', null],
     ]);
   });
 
