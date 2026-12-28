@@ -416,7 +416,7 @@ export default async function OverviewPage({ searchParams }: { searchParams?: Pr
             {...header}
           />
         ) : (
-          <CommandLayout sections={availableSections} asked={asked} gradientHolder={gradientHolder} startWide={startWide} {...(savedGoal.state === 'saved' || goalUnread || (ownGoal === 'figure' && data.mode === 'supabase') ? { alsoOn: GOAL_ON_HOME } : {})} {...header} />
+          <CommandLayout sections={availableSections} guestWatchFirst={Boolean(sampleBook && sampleNames && tour === 'sample' && tourNames === 'sample' && !data.unavailable)} asked={asked} gradientHolder={gradientHolder} startWide={startWide} {...(savedGoal.state === 'saved' || goalUnread || (ownGoal === 'figure' && data.mode === 'supabase') ? { alsoOn: GOAL_ON_HOME } : {})} {...header} />
         )}
 
         {/* The beta row is the last thing on Home: kept, slim, and still put away with its close button. */}

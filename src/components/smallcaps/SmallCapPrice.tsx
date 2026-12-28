@@ -5,6 +5,7 @@ import { HeadlineFigure, Notice } from '@/components/ScreenKit';
 import { Spark } from '@/components/ScreenKitCharts';
 import { SKELETON } from '@/components/phone/Figure';
 import { useCloses } from '@/components/radar/OpenedPrice';
+import { previousSessionClose } from '@/components/radar/finished-closes';
 import { PRICE_RISK } from '@/components/smallcaps/price-risk';
 import { formatSharePrice } from '@/lib/format';
 import { withWeekday } from '@/lib/local-day';
@@ -24,7 +25,7 @@ export function SmallCapPrice({ symbol, stored }: { symbol: string; stored?: Sto
   const points = closes.kind === 'read' ? closes.series.points : [];
   const last = points.at(-1);
   if (closes.kind === 'read' && last && (!stored || last.date >= stored.day)) {
-    const before = points.at(-2);
+    const before = previousSessionClose(closes.series);
     const change = before ? last.value - before.value : null;
     const percent = before ? (last.value / before.value - 1) * 100 : null;
     const month = pointsWithin(points, 30).map((point) => point.value);

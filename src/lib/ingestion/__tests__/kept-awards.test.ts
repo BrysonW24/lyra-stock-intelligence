@@ -55,8 +55,11 @@ describe('contracts from a slow source', () => {
     const { result } = await waited(slow(5_000));
     expect(result.readStatus).toBe('partial');
     expect(result.recipientsSucceeded).toBe(4);
+    expect(result.missingRecipients).toHaveLength(result.recipientsQueried - 4);
     await vi.advanceTimersByTimeAsync(40_000);
-    expect((await result.rest!).recipientsSucceeded).toBeGreaterThan(20);
+    const finished = await result.rest!;
+    expect(finished.recipientsSucceeded).toBeGreaterThan(20);
+    expect(finished.missingRecipients?.length ?? 0).toBe(finished.recipientsQueried - finished.recipientsSucceeded);
     const next = await waited(answers());
     expect(next.ms).toBe(0);
     expect(next.result.recipientsSucceeded).toBeGreaterThan(20);

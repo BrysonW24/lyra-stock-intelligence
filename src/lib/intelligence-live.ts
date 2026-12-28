@@ -10,6 +10,7 @@
  */
 import { fetchAllRows } from '@/lib/supabase/paging';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { reportAddress } from '@/lib/market-story/distinct-reports';
 import {
   demoIntelligenceFeed,
   demoTickerHypeMap,
@@ -129,9 +130,10 @@ function hashOf(text: string): string {
  * of the whole source and headline, so two stories from one source that open with the same words never share
  * an id (and the second row never opens the first story). Same story, same id.
  */
-export function slugId(headline: string, source: string): string {
+export function slugId(headline: string, source: string, identity?: string): string {
   const words = `${source}-${headline}`.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 72);
-  return `live-${[words, hashOf(`${source}\n${headline}`)].filter(Boolean).join('-')}`;
+  const key = identity ? JSON.stringify([source, headline, identity]) : `${source}\n${headline}`;
+  return `live-${[words, hashOf(key)].filter(Boolean).join('-')}`;
 }
 
 /** How long a stored summary was when the news worker cut it at a fixed length, mid-word, with no mark. */
@@ -178,6 +180,21 @@ const FEED_STORIES = 240;
 /** Story times asked about at once, so no one address grows too long. */
 const TIMES_ASKED = 60;
 
+/** Preserve existing story addresses unless two reports would open the same detail page. */
+function distinctStories(items: IntelligenceItem[]): IntelligenceItem[] {
+  const groups = new Map<string, Map<string, IntelligenceItem>>();
+  for (const item of items) {
+    const group = groups.get(item.id) ?? new Map<string, IntelligenceItem>();
+    const identity = JSON.stringify([reportAddress(item.sourceUrl)?.href ?? item.sourceUrl, item.tickers]);
+    const previous = group.get(identity);
+    if (!previous || Date.parse(item.publishedAt) > Date.parse(previous.publishedAt)) group.set(identity, item);
+    groups.set(item.id, group);
+  }
+  return [...groups.values()].flatMap((group) => [...group].map(([identity, item]) =>
+    group.size === 1 ? item : { ...item, id: slugId(item.headline, item.sourceName, identity) },
+  )).sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
+}
+
 /** All intelligence for the feed. Rows with no ticker mapping are dropped (the feed is ticker-tagged). */
 export async function getIntelligenceLive(): Promise<IntelligenceDataset> {
   const supabase = await createSupabaseServerClient();
@@ -191,12 +208,9 @@ export async function getIntelligenceLive(): Promise<IntelligenceDataset> {
     const articles = snapshot.data?.articles as SnapshotArticle[] | undefined;
     const tickersByKey = new Map<string, Set<string>>();
     const keyFor = (headline: string, source: string) => JSON.stringify([headline, source]);
-    let newsRows: NewsRow[];
+    let newsRows: (NewsRow | SnapshotArticle)[];
     if (Array.isArray(articles)) {
       newsRows = articles;
-      for (const row of articles) {
-        if (row.headline && row.source) tickersByKey.set(keyFor(row.headline, row.source), new Set(row.tickers));
-      }
     } else {
       // An absent table or row is expected during rollout. Other failures must stay visible.
       if (snapshot.error && !['42P01', 'PGRST205'].includes(snapshot.error.code)) return noRows('unavailable');
@@ -238,18 +252,17 @@ export async function getIntelligenceLive(): Promise<IntelligenceDataset> {
       }
     }
 
-    const feed: IntelligenceItem[] = [];
-    // A source and headline seen twice in one read is the same story: list it once, so no two rows share an id.
-    const listed = new Set<string>();
+    const tagged: IntelligenceItem[] = [];
     for (const row of newsRows) {
       if (!row.headline || !row.source || !row.published_at) continue;
-      const tickers = [...(tickersByKey.get(keyFor(row.headline, row.source)) ?? [])].sort();
+      // Published tags belong to this article. Only legacy storage needs a headline/source join.
+      const tags = 'tickers' in row ? new Set(row.tickers) : tickersByKey.get(keyFor(row.headline, row.source));
+      if (!tags?.size) continue;
+      const tickers = [...tags].sort();
       const item = storyItem(row, tickers);
-      if (!item || listed.has(item.id) || tickers.length === 0) continue; // ticker-tagged feed: skip unmapped rows
-      listed.add(item.id);
-      feed.push(item);
+      if (item) tagged.push(item);
     }
-
+    const feed = distinctStories(tagged);
     if (feed.length === 0) return noRows('live');
 
     // When the news was read. The talk counts are worked out on their own and carry their own time, so a fresh count

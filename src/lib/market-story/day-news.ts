@@ -4,7 +4,7 @@ import type { NewsRow } from './load';
 
 /** `headline` is what a story's tags are matched by. */
 const COLUMNS = 'title, headline, source, url, published_at';
-const keyOf = (row: NewsRow) => JSON.stringify([row.title, row.source]);
+const keyOf = (row: NewsRow) => JSON.stringify([row.title, row.source, row.url]);
 
 /**
  * One day of stored headlines for the story, newest first: the newest `limit` of every scanned company's, and with

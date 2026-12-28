@@ -40,7 +40,7 @@ const answer = () => ({
   ok: true,
   briefingsOnly: true,
   snoozedUntil: current.snoozed ? later() : null,
-  channels: [],
+  channels: [{ channel_type: 'telegram', destination: 'sample-chat', is_active: true, is_verified: true }],
   preferences: {
     ...DEFAULT_NOTIFICATION_PREFERENCES,
     timezone: 'Australia/Sydney',

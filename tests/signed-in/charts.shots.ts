@@ -263,3 +263,41 @@ for (const { name, path, chart, user = charts, before = chart, open, noMap } of 
     }
   }
 }
+
+/**
+ * The company in the gallery is fictional. Capture its cards and both explanations directly:
+ * the whole-page picture can stop before these examples, and the sample scan has no SEC history.
+ * Reuse one visit per width and theme instead of opening the full gallery for each state.
+ */
+for (const width of WIDTHS) {
+  for (const theme of ['light', 'dark'] as const) {
+    test(`fair-value examples at ${width} in ${theme}`, async ({ page, browserName }) => {
+      await page.setViewportSize({ width, height: width < 700 ? 812 : 900 });
+      await signIn(page, charts);
+      await page.goto(`${CHARTS}/visual-library`);
+      await page.waitForLoadState('networkidle', { timeout: 20_000 }).catch(() => undefined);
+      await expectNoCrash(page);
+      await page.getByRole('group', { name: 'Theme' }).getByRole('button', { name: theme, exact: true }).click();
+      await expect(page.locator('html[data-theme="light"]')).toHaveCount(theme === 'light' ? 1 : 0);
+      await expect(page.getByTestId('fair-value-ranges')).toHaveCount(4);
+      const cards = page.getByRole('region', { name: 'Fair-value estimate', exact: true });
+      const workings = (name: RegExp) => page.locator('section').filter({ has: page.getByRole('heading', { name }) });
+      const frames = {
+        'stored-year': cards.filter({ hasText: 'inside all 3 ranges' }),
+        'five-years': cards.filter({ hasText: 'inside all 6 ranges' }),
+        'mixed': cards.filter({ hasText: 'below 3 ranges and inside 3' }),
+        'lowest-price': cards.filter({ hasText: '24 similar companies' }),
+        'loss': cards.filter({ hasText: 'Not enough to say' }),
+        'loading': cards.filter({ hasText: 'Working out the ranges' }),
+        'failed': cards.filter({ hasText: 'The estimate did not load' }),
+        'stored-workings': workings(/^How a fair-value estimate was worked out, from what Lyra keeps today/),
+        'five-year-workings': workings(/^How a fair-value estimate was worked out, once five years are kept/),
+      };
+      await expect(frames['stored-workings'].getByRole('row').filter({ hasText: 'Example Semiconductors' })).toBeVisible();
+      for (const [name, frame] of Object.entries(frames)) {
+        await expect(frame).toBeVisible();
+        await frame.screenshot({ path: `signed-in-pictures/charts/fair-value-example-${name}-${width}-${theme}-${browserName}.png`, animations: 'disabled' });
+      }
+    });
+  }
+}

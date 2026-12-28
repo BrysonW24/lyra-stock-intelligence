@@ -20,6 +20,8 @@ export type NotificationApiState = {
   telegramConnect?: boolean;
   voiceFirstName?: string;
   briefingsOnly?: boolean;
+  /** The server lets this account turn Stock alerts off, which is briefs only. */
+  stockAlertsChoice?: boolean;
   marketReads?: { on: boolean } | null;
   /** Moves that have come up already, by ticker. Null or absent when that could not be read. */
   movesUsed?: MovesUsed | null;
@@ -56,9 +58,11 @@ export function WaitingButton({ label, reason, name, plain = false }: { label: s
 
 /**
  * What the card promises (telegram-connect-v3.html, frames 1 and 2): alerts on your names, which is what reaches
- * every connected account today. The read is named only on an account it is being sent to.
+ * every connected account today. The read is named only on an account it is being sent to, and one on briefs only gets
+ * no alert on a name, so it is told of its briefs.
  */
 export function telegramOfferLine(account: NotificationApiState) {
+  if (account.briefingsOnly) return 'Up to three briefs a day';
   return account.marketReads?.on ? 'A morning and evening read, and alerts on your names' : 'Alerts on your names';
 }
 

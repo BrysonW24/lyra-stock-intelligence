@@ -7,11 +7,10 @@
  * same local time all year. The next firing, half an hour later, is the retry.
  *
  * Once per member: the read is composed first (board, headlines, the shared note, everyone's prices),
- * and only then is each member's copy claimed - right before it is sent to them. A send that fails
- * gives the claim back, so the retry firing sends to exactly the members who did not get it; a member
- * who blocked the bot is paused rather than failed every day. When every copy has gone, the read is
- * marked done and later firings stop early. A timeout part-way therefore loses nobody's read, and no
- * member gets one twice. A rehearsal goes only to the owners, is marked as one, and claims nothing;
+ * and only then is each member's copy claimed - right before it is sent to them. A temporary refusal
+ * gives the claim back. A timeout keeps it because Telegram may have accepted the message.
+ * A member who blocked the bot is paused. Once the read is marked done, later firings stop early.
+ * A rehearsal goes only to the owners, is marked as one, and claims nothing;
  * `force` sends to everyone again on purpose.
  *
  * Holdings are priced once for everyone (the union of every member's tickers) - each member's
@@ -30,8 +29,9 @@
  * right before the send, since writing a copy takes seconds. A forced re-send and a rehearsal ask too.
  * A copy held with no answer at all is counted as `unanswered`, and the schedule's run fails on it.
  */
-import { mayHaveArrived } from '@/lib/notifications/delivery-kind';
+import { canRetryScheduledRead, telegramBlocked } from '@/lib/notifications/delivery-kind';
 import type { AccountHold } from './account-hold';
+import type { SydneySlot } from './send-edition';
 import type { ReadClaims } from './read-claims';
 import { planCues, type CueEvent } from './cues';
 import { checkInDue, checkInOn } from '@/lib/preferences/check-in';
@@ -92,6 +92,8 @@ export interface BroadcastIo {
   count?: (kind: ReadKind, metric: 'accepted' | 'failed' | 'switched_off') => Promise<unknown>;
   /** The short reads, when they are switched on. Absent = today's read for everyone. */
   short?: ShortReadsIo;
+  /** Independent of the copy format. Absent only where there are no accounts. */
+  sydneySlot?: (chatId: string, slot: ReadKind, date: string) => Promise<SydneySlot>;
   /** Where each copy's claim is kept. Absent = the cache alone (`store`). See read-claims.ts. */
   claims?: ReadClaims;
   /** Whether the account linked to a chat holds the read back right now. Absent = no accounts to ask. */
@@ -113,6 +115,9 @@ export interface BroadcastResult {
   held: number;
   /** Of those, the copies held with no answer at all (no database, nothing remembered): worth a red run. */
   unanswered: number;
+  /** Same-slot delivery is unresolved. Never treat these copies as confirmed or send follow-ups. */
+  sydneyUncertain?: number;
+  sydneyUnreadable?: number;
   /** Whether the shared note was written (false = figures only). */
   note: boolean;
   /** How many copies carried a note written for that member. */
@@ -148,11 +153,6 @@ export function sydneyMinutes(nowMs: number): number {
 function delivered(result: DeliveryRecord): boolean {
   // `suppressed` is this instance's own record that the same copy already went out.
   return result.status === 'sent' || result.status === 'demo_logged' || result.status === 'suppressed';
-}
-
-/** Telegram's 403: the person blocked the bot, or the chat is gone. Retrying twice a day helps nobody. */
-function refused(result: DeliveryRecord): boolean {
-  return result.status === 'failed' && /sendMessage 403\b/.test(result.errorMessage ?? '');
 }
 
 export async function sendCircleRead(kind: ReadKind, nowMs: number, io: BroadcastIo, options: { rehearsal?: boolean; force?: boolean } = {}): Promise<BroadcastResult> {
@@ -192,7 +192,8 @@ export async function sendCircleRead(kind: ReadKind, nowMs: number, io: Broadcas
   io.step?.('prepare_copies');
   // The short reads, when switched on: read what every member shares, once. Any failure here means today's read for everyone.
   const short = io.short ? await io.short.prepare(kind, nowMs, { snapshot, headlines }).catch(() => null) : null;
-  const hasSydneyRead = short && io.short && !rehearsal ? await io.short.gone(kind, sydneyDay(nowMs), nowMs).catch(() => null) : null;
+  let sydneyUncertain = 0;
+  let sydneyUnreadable = 0;
   const shortRecord = async (chatId: string) => (short ? await io.store.shortRead(chatId).catch(() => null) : null);
   // Who has had a short read before. Unreadable = nobody is told the look is new, so the line is never said twice.
   const told = short ? await io.store.shortTold().catch(() => null) : null;
@@ -228,7 +229,7 @@ export async function sendCircleRead(kind: ReadKind, nowMs: number, io: Broadcas
     if (hold && hold !== 'stopped') tryLater = true;
     return hold;
   };
-  // Claim one copy right before sending it; give the claim back if the send failed. A send that
+  // Claim one copy right before sending it. Give the claim back only for a safe retry. A send that
   // answers null was held back at the last moment: nothing went, so a scheduled claim is given back.
   const sendOnce = async (claim: string, send: () => Promise<DeliveryRecord | null>): Promise<DeliveryRecord | null> => {
     io.step?.('claim_copy');
@@ -248,13 +249,13 @@ export async function sendCircleRead(kind: ReadKind, nowMs: number, io: Broadcas
     // touches the real claims, so a rehearsal with force ticked cannot make the owners miss the read.
     if (force && !rehearsal) await claims.holdOnce(claim, ONCE_TTL);
     if (!rehearsal && (result.status === 'sent' || result.status === 'failed')) await io.count?.(kind, result.status === 'sent' ? 'accepted' : 'failed');
-    if (!rehearsal && refused(result)) await io.count?.(kind, 'switched_off');
+    if (!rehearsal && telegramBlocked(result)) await io.count?.(kind, 'switched_off');
     if (delivered(result)) sent += 1;
-    else if (refused(result)) blocked += 1;
+    else if (telegramBlocked(result)) blocked += 1;
     else {
       failed += 1;
       // A copy that may have arrived keeps its claim: the next firing must not send it again.
-      if (!rehearsal && !mayHaveArrived(result)) await claims.releaseOnce(claim);
+      if (!rehearsal && canRetryScheduledRead(result)) await claims.releaseOnce(claim);
     }
     return result;
   };
@@ -283,14 +284,24 @@ export async function sendCircleRead(kind: ReadKind, nowMs: number, io: Broadcas
   for (let member of recipients) {
     // Their linked account stopped, or is in quiet hours: no copy, no claim, and nothing that follows a read.
     if (await holdFor(member.chatId)) continue;
-    // They have this morning's or this evening's read already, from the three Sydney reads: no second copy. What follows a read still follows.
-    const already = hasSydneyRead !== null && member.chatId === hasSydneyRead;
-    const held = member.holdings.filter((symbol) => !(member.muted ?? []).includes(symbol));
+    // Sydney's send window ends before this slot starts. Check even for a long fallback copy.
+    const prior = !rehearsal && io.sydneySlot ? await io.sydneySlot(member.chatId, kind, sydneyDay(nowMs)).catch(() => 'unreadable' as const) : 'clear';
+    if (prior !== 'sent' && prior !== 'clear') {
+      held += 1;
+      if (prior !== 'refused') {
+        if (prior === 'uncertain') sydneyUncertain += 1;
+        else sydneyUnreadable += 1;
+        tryLater = true;
+      }
+      continue;
+    }
+    const already = prior === 'sent';
+    const positions = member.holdings.filter((symbol) => !(member.muted ?? []).includes(symbol));
     const noticed = noticedNames(member, nowMs);
-    const names = namesBlocks(held, noticed, (symbol) => priceOf.get(symbol) ?? null);
+    const names = namesBlocks(positions, noticed, (symbol) => priceOf.get(symbol) ?? null);
     const penny = io.scannedPrices && wantsPenny(member) ? pennyHtml(scanned, audUsd) : '';
     const record = await shortRecord(member.chatId);
-    const mine = short?.for({ holdings: held, watched: noticed.filter((symbol) => !held.includes(symbol)), mutedSymbols: member.muted ?? [], ...fromRecord(record, nowMs, readId) }) ?? null;
+    const mine = short?.for({ holdings: positions, watched: noticed.filter((symbol) => !positions.includes(symbol)), mutedSymbols: member.muted ?? [], ...fromRecord(record, nowMs, readId) }) ?? null;
     // Written only once the copy is claimed, so a retry never pays for a read already sent.
     const copy = async () => {
       const key = `circle:${rehearsal ? 'rehearsal' : 'read'}:${readId}:${member.chatId}${keySuffix}`;
@@ -302,7 +313,7 @@ export async function sendCircleRead(kind: ReadKind, nowMs: number, io: Broadcas
         if (await holdFor(member.chatId)) return null;
         return io.send(member.chatId, html, key, { parseMode: 'HTML', replyMarkup: withFullRead(rateKeyboard(readId), short.fullReadUrl) });
       }
-      const note = await noteFor(member, held);
+      const note = await noteFor(member, positions);
       if (note) ownNotes += 1;
       const html = label + personalise(note ? { ...read, note } : read, member, names, penny);
       // Asked again: writing their note can take seconds, and a stop pressed meanwhile counts.
@@ -319,7 +330,7 @@ export async function sendCircleRead(kind: ReadKind, nowMs: number, io: Broadcas
     }
     // The Sydney reads have this look, so that chat has seen it too.
     if ((mine && result && delivered(result)) || already) await nowTold(member.chatId);
-    if (result && refused(result) && !rehearsal) await io.store.saveMember({ ...member, paused: true, pausedBy: 'blocked' });
+    if (result && telegramBlocked(result) && !rehearsal) await io.store.saveMember({ ...member, paused: true, pausedBy: 'blocked' });
     // A "take a look" cue follows the read, when something new touches a name they hold.
     const cue = got && !rehearsal && io.cues && io.updatesUrl ? planCues(member, events, sydneyDate(nowMs), io.updatesUrl.replace(/\/updates$/, '')) : null;
     if (cue) {
@@ -361,6 +372,8 @@ export async function sendCircleRead(kind: ReadKind, nowMs: number, io: Broadcas
     blocked,
     held,
     unanswered,
+    ...(sydneyUncertain ? { sydneyUncertain } : {}),
+    ...(sydneyUnreadable ? { sydneyUnreadable } : {}),
     skipped,
     note: read.note !== null,
     ownNotes,

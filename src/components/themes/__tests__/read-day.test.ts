@@ -53,6 +53,35 @@ describe('the read behind Themes', () => {
     expect(store.keep).toEqual([5 * 60]);
   });
 
+  it('shares concurrent page reads, but never reuses averages from different companies', async () => {
+    const read = answering((symbol) => closes(symbol === 'D' ? -8 : 1));
+    const grid = ['A', 'B', 'C'];
+    const [first, second] = await Promise.all([readThemesDay({ grid }, read), readThemesDay({ grid: [...grid] }, read)]);
+    expect(second).toEqual(first);
+    expect(asked(read)).toEqual(grid);
+    const updated = await readThemesDay({ grid: ['A', 'B', 'D'] }, read);
+    expect(updated?.themes.grid?.move).toBeCloseTo(-2);
+    expect(store.keep).toEqual([1800, 1800]);
+  });
+
+  it('counts only comparable closes toward a full refresh interval', async () => {
+    const read = answering((symbol) => symbol === 'D' ? { dates: dates.slice(-1), closes: [50], lastDayFinished: true } : closes(1));
+    const day = await readThemesDay({ grid: ['A', 'B', 'C', 'D'] }, read);
+    expect(day?.themes.grid?.counted).toBe(3);
+    expect(store.keep).toEqual([300]);
+  });
+
+  it('omits a missing prior session from the daily average and retries the partial result sooner', async () => {
+    const gap = closes(90);
+    gap.dates = gap.dates.filter((date) => date !== '2026-12-23');
+    gap.closes.splice(-2, 1);
+    const read = answering((symbol) => symbol === 'D' ? gap : closes(1));
+    const day = await readThemesDay({ grid: ['A', 'B', 'C', 'D'] }, read);
+    expect(day?.themes.grid?.counted).toBe(3);
+    expect(day?.themes.grid?.move).toBeCloseTo(1);
+    expect(store.keep).toEqual([300]);
+  });
+
   it('stops after the first group when the source is away, and keeps nothing', async () => {
     const read = answering(() => null);
     expect(await readThemesDay({ grid: many }, read)).toBeNull();
@@ -63,6 +92,17 @@ describe('the read behind Themes', () => {
   it('gives up after its limit, so a slow source never holds the page open', async () => {
     const slow = vi.fn<typeof readDailyCloses>(() => new Promise(() => undefined));
     expect(await readThemesDay({ grid: ['A', 'B', 'C'] }, slow, 10)).toBeNull();
+  });
+
+  it('does not launch later batches or write a new snapshot after the page timed out', async () => {
+    let finish!: (value: ReturnType<typeof closes>) => void;
+    const initial = new Promise<ReturnType<typeof closes>>((resolve) => { finish = resolve; });
+    const read = vi.fn<typeof readDailyCloses>(() => initial);
+    expect(await readThemesDay({ grid: many }, read, 10)).toBeNull();
+    finish(closes(1));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(read).toHaveBeenCalledTimes(30);
+    expect(store.keep).toEqual([]);
   });
 
   it('is null and never an error when a read breaks', async () => {

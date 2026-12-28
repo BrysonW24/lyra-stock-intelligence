@@ -182,13 +182,13 @@ function keepInAddress(symbol: string | null) {
 const shortDay = (iso: string, thisYear: string) => (iso.slice(0, 4) === thisYear ? writtenDay(iso).replace(/ \d{4}$/, '') : writtenDay(iso));
 
 /** A listing opened beside the list on a laptop: what it has done since it listed, then the calendar's own rows. */
-function OpenedListing({ ipo, runs, column, onClose }: { ipo: IpoCompany; runs: ListingRuns['runs']; column: RefObject<HTMLElement | null>; onClose: () => void }) {
+function OpenedListing({ ipo, runs, status, column, onClose }: { ipo: IpoCompany; status: ListingRuns['status']; runs: ListingRuns['runs']; column: RefObject<HTMLElement | null>; onClose: () => void }) {
   const sector = ipo.category === 'uncategorised' ? null : ipoCategoryLabel(ipo.category);
   const rows = listingRows(ipo, { status: ipo.status, figure: false });
   return (
     <section ref={column} tabIndex={-1} aria-label={`${ipo.symbol} opened`} className={`${OPENED_COLUMN} space-y-3`}>
       <PageHeader title={ipo.symbol} sub={[ipo.companyName, sector].filter(Boolean).join(' · ')} onBack={onClose} />
-      <ListingPriceCard symbol={ipo.symbol} listed={listingDayWords(ipo, ipo.status)} run={runs[ipo.symbol]} status="read" />
+      <ListingPriceCard symbol={ipo.symbol} listed={listingDayWords(ipo, ipo.status)} run={runs[ipo.symbol]} status={status} />
       {rows.length > 0 ? (
         <ListCard title="The listing">
           {rows.map(([name, value]) => <PlainRow key={name} name={name} value={value} />)}
@@ -481,10 +481,13 @@ export function IpoExplorer({ ipos: given, source, updatedAt }: IpoExplorerProps
           </p>
         </div>
       )}
+      {closesRead === 'failed' && Object.keys(runs).length > 0 && (
+        <p role="status" className="text-sub text-ink-2">Some daily closes could not be read.</p>
+      )}
       {/* The pictures (explore-ipos-v3.html): how many listed and when, then a small chart each, with the one opened beside them on a laptop.
           Recent and Upcoming are the phone's: the table under this is the whole calendar, with its own filters. */}
       <div className={pictured ? undefined : 'md:hidden'}>
-        <Beside opened={openedIpo ? <OpenedListing ipo={openedIpo} column={column} runs={runs} onClose={() => open(null)} /> : null}>
+        <Beside opened={openedIpo ? <OpenedListing ipo={openedIpo} status={closesRead} column={column} runs={runs} onClose={() => open(null)} /> : null}>
           <div className="md:hidden">
             <Segmented
               label="Listings"

@@ -253,6 +253,36 @@ describe('Home on a laptop', () => {
     expect(ids('[data-home-widgets] > [data-widget]')).toEqual(DEFAULT_ON);
   });
 
+  it('puts the guest watchlist and the move ahead of setup, import and the market map on a phone', async () => {
+    screenWidth(false);
+    const order = ['book', 'needs-you', 'setups', 'markets-tape', 'market-map', 'moved', 'watching'];
+    render(<CommandLayout guestWatchFirst sections={order.map((id) => ({ id, node: <p>{id}</p> }))} afterBook={<p>setup row</p>} />);
+    expect(ids('[data-home-widgets] > [data-widget]')).toEqual(['book', 'watching', 'moved', 'needs-you', 'setups', 'markets-tape', 'market-map']);
+    expect(document.querySelector('[data-home-widgets]')?.textContent).toContain('bookwatchingmovedsetup rowneeds-you');
+    expect(screen.getAllByText('setup row')).toHaveLength(1);
+  });
+
+  it('keeps a guest’s saved order and never restores a hidden watchlist', async () => {
+    screenWidth(false);
+    saveCommandLayout({ order: DEFAULT_ON, hidden: ['watching'] });
+    render(<CommandLayout guestWatchFirst sections={sections} afterBook={<p>setup row</p>} />);
+    await waitFor(() => expect(ids('[data-home-widgets] > [data-widget]')).toEqual(DEFAULT_ON.filter((id) => id !== 'watching')));
+    expect(document.querySelector('[data-widget="book"] [data-after-book]')?.textContent).toBe('setup row');
+  });
+
+  it('keeps setup with the portfolio on a first laptop visit without a width cookie', async () => {
+    screenWidth(true);
+    render(<CommandLayout guestWatchFirst sections={sections} afterBook={<p>setup row</p>} />);
+    await waitFor(() => expect(ids('[data-home-lead] > [data-widget]')).toEqual(['book', 'needs-you']));
+    expect(document.querySelector('[data-widget="book"] [data-after-book]')?.textContent).toBe('setup row');
+  });
+
+  it('keeps a laptop guest’s first row in its two columns', () => {
+    screenWidth(true);
+    render(<CommandLayout guestWatchFirst startWide sections={sections} />);
+    expect(ids('[data-home-lead] > [data-widget]')).toEqual(['book', 'needs-you']);
+  });
+
   it('keeps a saved order, and offers one tap back to Lyra\'s order in Customise', async () => {
     screenWidth(false);
     // A reader who arranged Home keeps their order: nobody's choices are reset.

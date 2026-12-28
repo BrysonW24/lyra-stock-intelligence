@@ -2,8 +2,8 @@
 
 import type { CompanyResearch } from '@/lib/ai/company-research';
 import { AnswerMade as AnswerMadeFold } from '@/components/chat/AnswerMade';
-import { readAnswerMade, type AnswerMade } from '@/lib/ai/answer-made';
-import { ResearchNotes } from './ResearchNotes';
+import { NO_SCAN_READ, readAnswerMade, type AnswerMade } from '@/lib/ai/answer-made';
+import { BusinessLead, ResearchNotes } from './ResearchNotes';
 import { dayInWords, localDayIso } from '@/lib/local-day';
 import { clockIn, deviceTimezone, nextUtcMidnightClock, zonePlace } from '@/lib/timezone';
 import { Suspense, lazy, useEffect, useRef, useState, type ComponentType, type CSSProperties, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
@@ -235,6 +235,8 @@ export interface ChatMessage {
   idea?: IdeaAnswer;
   /** An answer from the tutor, written by code: a lesson on what the reader holds, a quiz question, what to learn next or a pretend trade. */
   tutor?: TutorCardData;
+  /** A quiz or completed course can be answered in words alone, without a tutor card. */
+  lessonOnly?: boolean;
   /** How the answer was made, as the server's code says it: what was read, and what was not checked. */
   made?: AnswerMade;
   /** Code's lines on the names in the answer that got no row. */
@@ -732,7 +734,10 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
       const tutored = tutorAsked(trimmed);
       const taught = tutored && (await (await import('@/components/chat/tutor-ask')).answerAsTutor(tutored, { cards: prior.map((m) => m.tutor), onDevice: soloMode, visitor }));
       if (taught) {
-        const reply: ChatMessage = { role: 'assistant', content: taught.text, said: taught.said, tutor: taught.tutor };
+        const reply: ChatMessage = {
+          role: 'assistant', content: taught.text, said: taught.said, tutor: taught.tutor,
+          lessonOnly: !taught.tutor && (tutored.kind === 'quiz' || tutored.kind === 'next'),
+        };
         settleChat(id, reply, { suggestions: taught.suggestions, codeNext: {}, nextLink: taught.link ?? null });
         if (chatNo.current !== chat) return;
         setMessages((m) => [...m, reply]);
@@ -1103,10 +1108,13 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
   // An economy page's figures go with it too, once they loaded; with no model to answer, only the engine's do.
   const figuresGo = !figuresAvailable && (answeredWithFigures ?? pageFigures);
   const goes = ["Lyra's last scan", ...(bookGoes ? ['your book'] : []), ...(figuresGo ? ["this page's figures"] : [])];
-  const lesson = shown.at(-1)?.tutor;
-  const answersFrom = lesson?.kind === 'next'
-    ? (lesson.readAt ? 'Based on lessons on this device and your book' : 'Based on lessons on this device')
-    : lesson?.kind === 'explain' ? 'A sum from your holdings, not a forecast' : onPage ? 'Answers come from what Lyra has read' : `Answers come from ${goes.length > 1 ? `${goes.slice(0, -1).join(', ')} and ${goes[goes.length - 1]}` : goes[0]}`;
+  const latest = shown.at(-1);
+  const lesson = latest?.tutor;
+  const answersFrom = latest?.lessonOnly || lesson?.kind === 'quiz' || lesson?.kind === 'next'
+    ? (lesson?.kind === 'next' && lesson.readAt ? 'Based on lessons on this device and your book' : 'Based on lessons on this device')
+    : lesson?.kind === 'explain' ? 'A sum from your holdings, not a forecast'
+    : latest?.made?.notChecked.includes(NO_SCAN_READ) ? 'The scan was unavailable for this answer'
+    : onPage ? 'Answers come from what Lyra has read' : `Answers come from ${goes.length > 1 ? `${goes.slice(0, -1).join(', ')} and ${goes[goes.length - 1]}` : goes[0]}`;
   // The dock's one source line, as ask.html draws it: these words, then How it works after a space.
   const sourceWords = (
     <>
@@ -1821,6 +1829,9 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
                       }
                       sources={m.sources?.length ? <SourcesUnder sources={m.sources} /> : undefined}
                     >
+                      {m.research?.length && !m.action && !m.book && !m.figuresOnly && shown[i - 1]?.role === 'user' ? (
+                        <BusinessLead entries={m.research} question={shown[i - 1]!.content} />
+                      ) : null}
                       {m.pulse && <PulseLine text={m.pulse} />}
                       <div className="min-w-0 leading-relaxed text-ink [overflow-wrap:anywhere]"><RichText text={m.idea || m.facts ? m.content : wordsBesideRows(m.content, m.companies)} /></div>
                       {m.research?.map((entry) => <ResearchNotes key={entry.symbol} entry={entry} />)}

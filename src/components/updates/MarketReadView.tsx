@@ -11,6 +11,7 @@ import { closeOn, isTradingDay, shiftDay, US_MARKET_CALENDAR_END } from '@/lib/m
 import { PILOT_OPENING } from '@/lib/pilot';
 import { splitSentences } from '@/lib/sentences';
 import { EXPLAINED_SLOT_ID } from '@/lib/updates/explained-slot';
+import type { LatestRead } from '@/lib/updates/last-read';
 import type { SessionView } from '@/lib/updates/session-view';
 import type { PublishedRead } from '@/lib/updates/store';
 import { paragraphs, SOLO_STALE_READ_NOTE, STALE_READ_NOTE, writerLabel } from '@/lib/updates/view';
@@ -33,8 +34,10 @@ export function sessionDay(now: Date) {
 interface MarketReadProps {
   read: PublishedRead | null | undefined;
   available: boolean;
-  /** The published read could not be loaded: `read` is then the last good one, or null when none is kept. */
-  failed?: { lastGoodAt: string | null; /** `read` is the database's copy of the last published read. */ saved?: true };
+  /** The page reload button already appears with a second failed read. */
+  retryInRows?: boolean;
+  /** The latest publication could not be confirmed. Keep the available read with its original date. */
+  failed?: LatestRead['failed'];
   solo?: boolean;
   view?: SessionView | null;
   computedAt?: string;
@@ -56,10 +59,10 @@ interface MarketReadProps {
  * "Explain these facts" and the full read. The rows from the earlier page sit under them.
  * Only draw the figures from a matching session. Otherwise keep the original published blocks.
  */
-export function MarketReadView({ read, available, failed, solo, view, computedAt, now = new Date(), children, coverage, afterRows, names, worth, story }: MarketReadProps) {
+export function MarketReadView({ read, available, failed, retryInRows, solo, view, computedAt, now = new Date(), children, coverage, afterRows, names, worth, story }: MarketReadProps) {
   const { today, last, next, closed } = sessionDay(now);
   const stale = read && read.session < last;
-  const savedCurrent = failed?.saved === true && read?.session === last;
+  const savedCurrent = Boolean(failed) && read?.session === last;
   const unavailable = solo
     ? ['Market read: data unavailable.', 'The prices for the last session could not be read.']
     : failed
@@ -79,10 +82,17 @@ export function MarketReadView({ read, available, failed, solo, view, computedAt
       ) : !read ? (
         <Notice kind="trouble" headline="Today's read is unavailable right now." lines={unavailable} />
       ) : savedCurrent ? (
-        <Notice headline={`Saved read for ${dayLabel(read.session)}, the latest completed US session.`} lines={['Lyra could not check for revisions.']} />
+        <Notice headline={`Saved read for ${dayLabel(read.session)}, the latest completed US session.`} lines={['Lyra could not check for revisions.']} facts={lastGood ? [lastGood] : undefined} />
       ) : failed?.saved ? (
         // The store did not answer and this server had loaded no read: the database's copy, said plainly.
         <Notice kind="trouble" headline="Lyra could not check for a newer read." lines={[`This is the last saved read, from ${dayLabel(read.session)}.`]} />
+      ) : failed?.newerUnknown ? (
+        <Notice
+          kind="trouble"
+          headline="Lyra could not check for a newer read."
+          lines={[`The figures below are from ${dayLabel(read.session)}.`]}
+          facts={lastGood ? [lastGood] : undefined}
+        />
       ) : failed ? (
         <Notice
           kind="trouble"
@@ -109,7 +119,7 @@ export function MarketReadView({ read, available, failed, solo, view, computedAt
       {read && !view && <FigureGrid figures={read.figures} />}
       {/* The checked explanation opens here, above the pulse, once it is asked for (ExplainFacts). */}
       <div id={EXPLAINED_SLOT_ID} className="empty:hidden" />
-      {read && failed && <TryAgain small={savedCurrent} />}
+      {failed && !retryInRows && <TryAgain small={savedCurrent} />}
       {/*
         One column on a phone, in this order. On a laptop two fixed stacks side by side, 3 to 2, as the drawing's
         grid has them: the pulse and the reader's names on the left, the rest on the right. Fixed stacks and not

@@ -71,6 +71,24 @@ afterEach(() => {
 });
 
 describe('a name opened on the radar', () => {
+  it('shows offsetting factors in a comparable pair without treating a score as a return', () => {
+    const daily = {
+      ...signal, sample: false, scoredOn: 'daily' as const, scoredDay: '2026-12-11',
+      dailyComparison: { symbol: signal.symbol, from: '2026-12-10', to: '2026-12-11',
+        before: { ...signal.scoreBreakdown, macdScore: 19, volumeScore: 15 } },
+    };
+    const { rerender } = render(<WhyItScored signal={daily} record={null} />);
+    const open = screen.getByText('What changed in the score');
+    fireEvent.click(open);
+    const details = open.closest('details')!;
+    expect(details.open).toBe(true);
+    expect(words(details)).toContain('19 to 27 (+8)');
+    expect(words(details)).toContain('15 to 13 (-2)');
+    expect(words(details)).toContain('Total +6 points');
+    rerender(<WhyItScored signal={daily} record={null} example />);
+    expect(screen.queryByText('What changed in the score')).toBeNull();
+  });
+
   it('shows the score with its status and change, and the five engine parts in order with their readings', () => {
     render(<WhyItScored signal={signal} group="Semiconductors" record={ready([group(100, 61)])} />);
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('NVDA');

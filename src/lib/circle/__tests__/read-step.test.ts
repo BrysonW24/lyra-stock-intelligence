@@ -30,6 +30,7 @@ const NOW_MS = Date.parse('2026-11-17T22:00:00Z');
 
 beforeEach(() => {
   app.read = null;
+  for (const key of ['SUPABASE_URL', 'NEXT_PUBLIC_SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY']) vi.stubEnv(key, '');
   vi.stubEnv('UPDATES_PUBLISH_SECRET', SECRET);
   vi.stubEnv('TELEGRAM_BOT_TOKEN', 'made-up');
   vi.stubEnv('UPSTASH_REDIS_REST_URL', 'https://store.lyra.test');
@@ -88,11 +89,24 @@ describe('the step a friends read stops at', () => {
   });
 });
 
+function signedRead(options: { audience?: 'accounts' | 'goal'; rehearsal?: boolean } = {}) {
+  const body = JSON.stringify({ kind: 'morning', ...options });
+  return POST(new NextRequest('http://lyra.test/api/circle/broadcast', { method: 'POST', body, headers: { [SIGNATURE_HEADER]: signatureHeader(SECRET, Math.floor(Date.now() / 1000), body) } }));
+}
+
 describe('what the route says about a read that stopped', () => {
-  const post = () => {
-    const body = JSON.stringify({ kind: 'morning', rehearsal: true });
-    return POST(new NextRequest('http://lyra.test/api/circle/broadcast', { method: 'POST', body, headers: { [SIGNATURE_HEADER]: signatureHeader(SECRET, Math.floor(Date.now() / 1000), body) } }));
-  };
+  const post = () => signedRead({ rehearsal: true });
+  it('does not treat unavailable account credentials as a standalone circle', async () => {
+    vi.stubEnv('SUPABASE_URL', 'https://accounts.example.test');
+    vi.stubEnv('CIRCLE_INVITE_CODE', 'offline-test-circle');
+    const read = vi.fn();
+    app.read = read;
+    const result = await post();
+    expect(result.status).toBe(503);
+    expect(await result.json()).toEqual({ ok: false, reason: 'account_store_unavailable' });
+    expect(read).not.toHaveBeenCalled();
+  });
+
   const stops = (error: Error) => async (io: { step?: (step: string) => void }) => {
     io.step?.('list_members');
     throw error;
@@ -118,14 +132,109 @@ describe('what the route says about a read that stopped', () => {
 });
 
 describe('what the scheduled run prints', () => {
-  it('names the step, and fails', async () => {
-    const server = createServer((_, res) => res.writeHead(500, { 'content-type': 'application/json' }).end(JSON.stringify({ ok: false, reason: 'error', step: 'list_members' })));
+  const fire = async (status: number, result: object, ...flags: string[]) => {
+    const server = createServer((_, res) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(result)));
     await new Promise<void>((ready) => server.listen(0, '127.0.0.1', ready));
-    const run = await new Promise<{ code: unknown; out: string }>((done) => {
-      const env = { ...process.env, UPDATES_PUBLISH_SECRET: SECRET, LYRA_CIRCLE_URL: `http://127.0.0.1:${(server.address() as AddressInfo).port}` };
-      execFile(process.execPath, [join(process.cwd(), 'scripts/circle-read.mjs'), 'morning'], { env }, (error, out) => done({ code: error?.code, out }));
-    });
-    await new Promise((closed) => server.close(closed));
+    try {
+      return await new Promise<{ code: unknown; out: string }>((done) => {
+        const env: NodeJS.ProcessEnv = { NODE_ENV: 'test', UPDATES_PUBLISH_SECRET: SECRET, LYRA_CIRCLE_URL: `http://127.0.0.1:${(server.address() as AddressInfo).port}` };
+        execFile(process.execPath, [join(process.cwd(), 'scripts/circle-read.mjs'), 'morning', ...flags], { env }, (error, out) => done({ code: error?.code ?? 0, out }));
+      });
+    } finally {
+      await new Promise((closed) => server.close(closed));
+    }
+  };
+
+  const senders = [
+    { audience: undefined, flag: [], setting: 'SUPABASE_URL' },
+    { audience: 'accounts', flag: ['--accounts'], setting: 'NEXT_PUBLIC_SUPABASE_URL' },
+    { audience: 'goal', flag: ['--goal'], setting: 'SUPABASE_SERVICE_ROLE_KEY' },
+  ] as const;
+
+  it.each(senders)('fails the scheduled run when only $setting is present', async ({ audience, flag, setting }) => {
+    vi.stubEnv('CIRCLE_INVITE_CODE', 'offline-test-circle');
+    vi.stubEnv('ACCOUNT_READS_ENABLED', '1');
+    vi.stubEnv('GOAL_MESSAGE_ENABLED', '1');
+    vi.stubEnv(setting, 'placeholder-never-printed');
+    const read = vi.fn();
+    app.read = read;
+    const response = await signedRead({ audience });
+    const run = await fire(response.status, await response.json(), ...flag);
+    expect(response.status).toBe(503);
+    expect(read).not.toHaveBeenCalled();
+    expect(run.code).toBe(1);
+    expect(run.out).toContain('"reason":"account_store_unavailable"');
+    expect(run.out).toContain('::error::circle-read:');
+    expect(run.out).not.toContain('placeholder-never-printed');
+  });
+
+  it.each(['not_configured', 'no_bot'])('keeps the quiet exit for %s', async (reason) => {
+    const run = await fire(503, { ok: false, reason });
+    expect(run.code).toBe(0);
+    expect(run.out).toContain('::warning::');
+  });
+
+  it.each(senders)('does not page the switched-off sender over unused account settings ($setting)', async ({ audience, flag }) => {
+    vi.stubEnv('SUPABASE_URL', 'https://accounts.example.test');
+    vi.stubEnv('CIRCLE_INVITE_CODE', '');
+    vi.stubEnv('GOAL_MESSAGE_ENABLED', '');
+    vi.stubEnv('ACCOUNT_READS_ENABLED', '');
+    const response = await signedRead({ audience });
+    const run = await fire(response.status, await response.json(), ...flag);
+    expect(run.code).toBe(0);
+    expect(run.out).toContain('::warning::');
+  });
+
+  it('keeps failed claim checks and the first store outage loud, while repeated outage pages stay quiet', async () => {
+    const claim = await fire(503, { ok: false, reason: 'claim_unanswered' }, '--goal');
+    const outage = await fire(503, { ok: false, reason: 'store_unreachable', page: true });
+    const repeated = await fire(503, { ok: false, reason: 'store_unreachable', page: false });
+    expect([claim.code, outage.code, repeated.code]).toEqual([1, 1, 0]);
+    expect(repeated.out).toContain('::warning::');
+  });
+
+  const goal = (fields: object) => fire(200, { status: 'sent', day: '2026-12-28', delivered: 0, failed: 0, skipped: 0, ...fields }, '--goal');
+
+  it('separates a deferral, one acceptance without company data and a later skip', async () => {
+    const missing = { ideasUnread: true, missingSources: ['insiders', 'sales', 'private details'], why: 'private details' };
+    const early = await goal({ ...missing, status: 'ideas_unreadable' });
+    const accepted = await goal({ ...missing, delivered: 1, recipients: 1 });
+    const later = await goal({ ...missing, skipped: 1, acceptedEarlier: 1 });
+    expect([early.code, accepted.code, later.code]).toEqual([0, 1, 0]);
+    expect(early.out).toContain('Deferred');
+    expect(accepted.out).toContain('"status":"accepted"');
+    expect(accepted.out).toContain('::error title=Goal company data::Check insiders, sales');
+    expect(later.out).toContain('"status":"accepted_earlier"');
+    expect(later.out).toContain('::warning title=Goal company data::');
+    expect(later.out).not.toContain('::error');
+    for (const run of [early, accepted, later]) expect(run.out).not.toContain('private details');
+  });
+
+  it('keeps a timeout separate from an accepted message, a disabled preference and a missing ledger entry', async () => {
+    const timeout = await goal({ failed: 1, uncertain: 1 });
+    expect(timeout.code).toBe(1);
+    expect(timeout.out).toContain('Do not resend');
+    const held = await goal({ skipped: 1, claimHeld: 1 });
+    expect(held.out).toContain('"status":"claim_held"');
+    expect(held.out).not.toContain('accepted_earlier');
+    const excluded = await goal({ status: 'rule_stands', why: 'muted' });
+    expect(excluded.out).toContain('"status":"nobody_due"');
+    expect(excluded.out).not.toContain('muted');
+    const lost = await goal({ delivered: 1, unrecorded: 1 });
+    expect(lost.code).toBe(1);
+    expect(lost.out).toContain('history is incomplete');
+    expect((await fire(200, {}, '--goal')).code).toBe(1);
+  });
+
+  it.each(['sydneyUnreadable', 'sydneyUncertain'])('raises the overlap alarm for %s without asking for replay', async (field) => {
+    const run = await fire(200, { status: 'sent', delivered: 1, held: 1, [field]: 1 });
+    expect(run.code).toBe(1);
+    expect(run.out).toContain('::error::circle-read: held overlapping copies');
+    expect(run.out).toContain(field);
+  });
+
+  it('names the step, and fails', async () => {
+    const run = await fire(500, { ok: false, reason: 'error', step: 'list_members' });
     expect(run.code).toBe(1);
     expect(run.out).toContain('"reason":"error","step":"list_members"');
     expect(run.out).toContain('::error::circle-read: the app stopped at this step: list_members.');

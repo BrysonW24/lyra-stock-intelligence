@@ -296,7 +296,7 @@ export function NameFallCard({ symbol, currency, account, reason, priceFrom }: {
       <section className={CARD} aria-label={`${symbol} below its own peak`} aria-busy={loading || undefined}>
         {loading ? <Reading /> : !name ? <NotRead symbol={symbol} onAgain={again} /> : (
           <>
-            <HeadlineFigure label={name.label} value={name.value} />
+            <HeadlineFigure label={name.label} value={name.value} note={name.basis} />
             <p className="mt-[2px] text-body text-ink-2">{name.sub}</p>
             {name.periods ? <div className="mt-[16px]"><SpanSwitch label="Period of the fall" value={span} onChange={setSpan} options={ONE_NAME} /></div> : null}
             <div className={name.periods ? 'mt-[8px]' : 'mt-[16px]'}><FallChart picture={name.picture} label={name.spoken} /></div>

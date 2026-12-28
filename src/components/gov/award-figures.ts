@@ -1,5 +1,6 @@
 /** The figures Government contracts prints, worked out from the contracts it lists - pure. */
 import { awardDate } from '@/components/simple/award-text';
+import { distinctAwards } from '@/lib/award-identity';
 import { monthWords } from '@/lib/goal-chart';
 import type { GovAward } from '@/lib/gov-awards';
 import { noYear } from '@/lib/local-day';
@@ -14,6 +15,7 @@ export function isLiveAward(award: Pick<GovAward, 'id'>): boolean {
 
 /** One contract's amount, in the words its company's total uses, so a company with one contract never shows two amounts. */
 export function amountWithCode(award: GovAward): string {
+  if (award.amountIssue) return award.amount;
   if (award.amountUsd === null) return 'Not reported';
   if (award.amountUsd !== undefined) return usd(award.amountUsd);
   // Older six-hour cache entries only carry the feed's own short words.
@@ -33,7 +35,7 @@ export function dollars(award: GovAward): number {
 
 /** Several contracts added up. One with no amount adds nothing, and null is a sum with no amount in it at all. */
 export function totalOf(awards: GovAward[]): number | null {
-  const known = awards.map(dollars).filter(Number.isFinite);
+  const known = distinctAwards(awards).map(dollars).filter(Number.isFinite);
   return known.length ? known.reduce((sum, amount) => sum + amount, 0) : null;
 }
 
@@ -77,7 +79,7 @@ export interface Winner {
 /** Each company the contracts name by ticker, the largest total first. */
 export function winnersOf(awards: GovAward[]): Winner[] {
   const by = new Map<string, GovAward[]>();
-  for (const award of awards) {
+  for (const award of distinctAwards(awards)) {
     const symbol = award.tickers[0];
     if (symbol) by.set(symbol, [...(by.get(symbol) ?? []), award]);
   }

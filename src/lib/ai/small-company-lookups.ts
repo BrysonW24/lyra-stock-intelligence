@@ -12,7 +12,7 @@
 import { askedNames } from '@/lib/ai/asked-names';
 import { isReport, newestFirst } from '@/lib/ai/news-lines';
 import { plainStatus } from '@/lib/ai/plain-signal-words';
-import { sourceText, usdInWords } from '@/lib/ai/company-research';
+import { currentAnnualFiling, FILING_DATES_UNVERIFIED, sourceText, usdInWords } from '@/lib/ai/company-research';
 import { meansTicker, riskLine, smallCompanies } from '@/lib/ai/small-company-risk';
 import type { StoredReasons } from '@/lib/ai/small-company-rows';
 import { formatCurrency, formatSignedPercent } from '@/lib/format';
@@ -179,11 +179,13 @@ function scanWords(row: SignalRow | undefined, now: Date): string {
 }
 
 /** What could go wrong: the written risks first, then what its own filings say. */
-function riskLines(company: ThemeCompany, reads: LookupReads, all: boolean, raiseSaid: boolean): string[] {
+function riskLines(company: ThemeCompany, reads: LookupReads, now: Date, all: boolean, raiseSaid: boolean): string[] {
   const risks = all ? company.risks : company.risks.slice(0, 2);
   const lines = [riskLine({ symbol: company.symbol, name: company.name, source: `Lyra's notes of ${RESEARCH_AS_OF}`, risk: `${risks.join('; ')}.` })];
   const figures = reads.accounts?.[company.symbol]?.figures;
-  if (figures) {
+  if (figures && !currentAnnualFiling(figures, now.getTime())) {
+    if (all) lines.push(`Also for ${company.symbol}: ${FILING_DATES_UNVERIFIED}`);
+  } else if (figures) {
     const failed = companyHealth(figures).checks.filter((check) => check.result === 'fail').map((check) => HEALTH_NAMES[check.id].toLowerCase());
     const shares = figures.sharesGrowth;
     if (failed.length) lines.push(`Also for ${company.symbol}: in its SEC accounts for the year to ${figures.periodEnd} it fails the check${failed.length === 1 ? '' : 's'} "${failed.join('", "')}".`);
@@ -224,7 +226,7 @@ export function buildLookups({ plan, data, reads, goalSaved, solo = false, now }
     const company = companies.get(symbol);
     if (!company || risked.has(symbol)) return;
     risked.add(symbol);
-    lines.push(...riskLines(company, reads, all, plan.topics.includes('raising') && !plan.named.length));
+    lines.push(...riskLines(company, reads, now, all, plan.topics.includes('raising') && !plan.named.length));
     read.add(`Lyra's written notes of ${RESEARCH_AS_OF}`);
   };
   const newsRead = reads.news?.source === 'live';

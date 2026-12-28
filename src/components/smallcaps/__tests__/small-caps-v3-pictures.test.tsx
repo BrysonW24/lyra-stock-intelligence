@@ -22,6 +22,9 @@ import { averageLine, smallCapsDay, type ClosesByName } from '@/components/small
 import { SmallCapPrice } from '@/components/smallcaps/SmallCapPrice';
 import { SmallCapsList } from '@/components/smallcaps/SmallCapsList';
 import { finishedCloses } from '@/components/radar/finished-closes';
+import { lastCloseFigure } from '@/components/radar/OpenedPrice';
+import { rowCloses } from '@/components/radar/useRowCloses';
+import { listingRun } from '@/components/ipos/listing-run';
 import type { SmallCapRow } from '@/lib/small-caps-view';
 
 /** Every weekday up to Thu 24 Dec 2026, oldest first. */
@@ -56,6 +59,7 @@ const THEMES = [
   { slug: 'fusion-energy', label: 'Fusion' },
 ];
 const CLOSES: ClosesBySymbol = { AAA: moved(1), BBB: moved(-6), CCC: moved(2), DDD: moved(0.04), EEE: moved(3), FFF: moved(4), GGG: moved(5) };
+const skippedWednesday = { dates: ['2026-12-22', '2026-12-24'], closes: [100, 150], lastDayFinished: true };
 
 const draw = async (scan?: string) => {
   const drawn = render(<SmallCapsList rows={ROWS} themes={THEMES} scan={scan} />);
@@ -79,6 +83,44 @@ afterEach(() => {
 });
 
 describe('the day', () => {
+  it('keeps a dated close but leaves a two-session change out of the row, median, map and index', async () => {
+    Object.assign(read, { index: skippedWednesday, closes: { ...CLOSES, AAA: skippedWednesday } });
+    await draw();
+    expect(said()).toContain('6 small companies, Thu 24 Dec');
+    expect(said()).toContain('1 of 7 had no comparable move for that day.');
+    expect(said()).not.toContain('S&P 500');
+    expect(box('Space +3.5%')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Show all 7' }));
+    expect(names().at(-1)).toBe('AAA');
+    const row = screen.getByText('AAA').closest('li')!;
+    expect(row.textContent).toContain('US$150.00');
+    expect(row.textContent).toContain('Thu');
+    expect(row.textContent).not.toContain('+50.0% Thu');
+  });
+
+  it('avoids a misleading daily move in Findings and IPO tiles without hiding the return since listing', () => {
+    const run = listingRun('AAA', '2026-12-22', skippedWednesday)!;
+    expect(run.move).toBeCloseTo(50);
+    expect(rowCloses(run, Date.now())?.price.sub).toBe('Thu');
+    expect(lastCloseFigure(run)).toMatchObject({ value: 'US$150.00', lines: [] });
+    expect(smallCapsDay({ AAA: run })).toBeNull();
+  });
+
+  it('recognises the different US and Australian first trading days after Christmas', () => {
+    const closes = (symbol: string, last: string) => finishedCloses(symbol, { dates: ['2026-12-24', last], closes: [100, 101] });
+    expect(smallCapsDay({ US: closes('AAA', '2026-12-28') })?.typical).toBeCloseTo(1);
+    expect(smallCapsDay({ US: closes('AAA', '2026-12-29') })).toBeNull();
+    expect(smallCapsDay({ 'AAA.AX': closes('AAA.AX', '2026-12-29') })?.typical).toBeCloseTo(1);
+    expect(smallCapsDay({ 'AAA.AX': closes('AAA.AX', '2026-12-28') })).toBeNull();
+  });
+
+  it('keeps directly consecutive historic closes but does not guess about a missing date before the calendar starts', () => {
+    const historic = (previous: string) => finishedCloses('AAA', { dates: [previous, '2020-01-08'], closes: [100, 103] });
+    expect(smallCapsDay({ AAA: historic('2020-01-07') })?.typical).toBeCloseTo(3);
+    expect(smallCapsDay({ AAA: historic('2020-01-06') })).toBeNull();
+    expect(smallCapsDay({ AAA: historic('2020-01-08') })).toBeNull();
+  });
+
   it('gives the middle move, how many rose and fell, and the index on the same day', async () => {
     await draw();
     const card = within(screen.getByRole('region', { name: 'The day, by theme' }));
@@ -210,6 +252,26 @@ describe('the names', () => {
     expect(said()).not.toContain('Price not read');
   });
 
+  it('keeps a lone closing price and its source without claiming a move or saying all prices failed', async () => {
+    read.closes = { AAA: moved(1, 1) };
+    await draw();
+    expect(said()).toContain('US$101.00');
+    expect(said()).toContain('Prices: Yahoo Finance');
+    expect(said()).toContain('No daily moves to compare');
+    expect(said()).not.toContain('without prices');
+  });
+
+  it('counts moves only for the requested companies and distinguishes the first close from a missing price', async () => {
+    read.closes = { ...CLOSES, AAA: moved(1, 1), EXTRA: moved(30) };
+    const { rerender } = await draw();
+    expect(said()).toContain('6 small companies, Thu 24 Dec');
+    expect(said()).toContain('1 of 7 had no comparable move for that day.');
+    read.wait = true;
+    rerender(<SmallCapsList rows={ROWS.slice(0, 3)} themes={THEMES} />);
+    expect(said()).not.toContain('6 small companies, Thu 24 Dec');
+    expect(said()).toContain('Reading the prices');
+  });
+
   it('is in research order with no figure when a read held no close at all', async () => {
     read.closes = { AAA: null };
     await draw();
@@ -247,7 +309,7 @@ describe('one theme', () => {
     const card = within(screen.getByRole('region', { name: 'Space, the day' }));
     expect(card.queryByRole('img')).toBeNull();
     expect(card.queryByRole('radiogroup')).toBeNull();
-    expect(card.getByText('Average move of the 4 with a close, from 5 names')).toBeTruthy();
+    expect(card.getByText('Average move of the 4 with comparable closes, from 5 names')).toBeTruthy();
   });
 
   it('leaves a company listed part-way through out of the line, and never averages fewer names on some days', () => {
@@ -273,6 +335,14 @@ describe('the price of an opened name', () => {
     await act(async () => {});
     return said();
   };
+
+  it('keeps the source and day without calling a missing prior session a daily move', async () => {
+    read.closes = { AAA: skippedWednesday };
+    const page = await open();
+    expect(page).toContain('US$150.00Thu 24 Dec');
+    expect(page).toContain('Daily closes: Yahoo Finance');
+    expect(page).not.toContain('+50.0%');
+  });
 
   it('is the last close with the move in money and percent, its month as a line, and the risk', async () => {
     const page = await open();

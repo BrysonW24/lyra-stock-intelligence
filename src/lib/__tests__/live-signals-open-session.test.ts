@@ -100,6 +100,8 @@ describe('buildLiveSignal while the session is open', () => {
     stub(chart({ ...US, lastDay: '2026-12-10', dropLast: true }));
     const without = await buildLiveSignal('MSFT');
     expect(open!.priceFinal).toBe(false);
+    expect(open!.dailyComparison).toMatchObject({ symbol: 'MSFT', from: '2026-12-08', to: '2026-12-09' });
+    expect(open!.dailyComparison).toEqual(without!.dailyComparison);
     for (const field of ENGINE_FIELDS) expect(open![field], field).toEqual(without![field]);
     // The volume of the five minutes never reaches the engine: not 0.05x, not "light".
     expect(open!.volumeRatio).toBeCloseTo(1, 5);
@@ -155,6 +157,7 @@ describe('buildLiveSignal while the session is open', () => {
     const open = await buildLiveSignal('MSFT');
     expect(open!.priceFinal).toBe(false);
     expect(open!.scoredThrough).toBeNull();
+    expect(open!.dailyComparison).toBeNull();
     expect(open!.volumeRatio).toBeCloseTo(1, 5); // still not the five minutes
   });
 

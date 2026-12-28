@@ -1,6 +1,7 @@
 'use client';
 
 import { accountSave } from '@/lib/account-save';
+import { SYDNEY } from '@/lib/notifications/briefing-mode';
 import { deviceTimezone } from '@/lib/timezone';
 import { useEffect, useState } from 'react';
 
@@ -142,7 +143,8 @@ function commitAlertPrefs(patch: Partial<AlertPrefs>, sync = true): { prefs: Ale
       void accountSave('/api/notifications', {
         method: 'PATCH',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ preferences: { ...preferences, timezone: deviceTimezone() } }),
+        // Briefs only runs on Sydney time (send-edition.ts), so a phone somewhere else must not move it.
+        body: JSON.stringify({ preferences: { ...preferences, timezone: next.briefsOnly ? SYDNEY : deviceTimezone() } }),
       }).catch(() => {});
     } catch {
       /* never let a sync failure break the local save */
@@ -252,7 +254,8 @@ export async function readAccountSnooze(): Promise<boolean> {
       if ((Object.keys(delivery) as (keyof typeof delivery)[]).some((name) => Boolean(held[name]) !== delivery[name])) saveAlertPrefsOnDevice(delivery);
       // Quiet hours run on the stored zone, which only a save used to write.
       const zone = deviceTimezone();
-      if (zone && account.timezone !== zone) await syncTimezone(zone);
+      // Briefs only runs on Sydney time, so it is left where it is.
+      if (zone && account.timezone !== zone && !delivery.briefsOnly) await syncTimezone(zone);
     }
     const until = state.snoozedUntil ? Date.parse(state.snoozedUntil) : null;
     // Left alone if the reader changed it here while the account was being read.

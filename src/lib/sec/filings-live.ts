@@ -91,6 +91,8 @@ export interface LiveFilingsBoard {
   older?: LiveFiling[];
   /** Tickers SEC's records do not tie to one company: nothing is listed for them. Left out when there are none. */
   unclear?: string[];
+  /** Queried tickers without an SEC listing, distinct from companies still to read. */
+  notListed?: string[];
   /** Every filing found in the window, before the list is cut to the newest few. Older boards lack it. */
   total?: number;
   /** Companies whose index has been read. */
@@ -122,11 +124,15 @@ export function recentFilings(symbol: string, cik: number, submissions: Submissi
   const recent = submissions.filings?.recent;
   const start = windowStart(nowMs);
   const out: CompanyFilings['filings'] = [];
+  const seen = new Set<string>();
   (recent?.form ?? []).forEach((form, index) => {
     const filed = recent?.filingDate?.[index];
     const accession = recent?.accessionNumber?.[index];
     const doc = recent?.primaryDocument?.[index];
     if (!FORM_WORDS[form] || !filed || !accession || !doc || filed <= start) return;
+    // One accession per issuer list. A second share class keeps its own listing.
+    if (seen.has(accession)) return;
+    seen.add(accession);
     const period = recent?.reportDate?.[index];
     const acceptedAt = recent?.acceptanceDateTime?.[index];
     out.push({
@@ -162,7 +168,7 @@ export interface KeptFilings {
 /** What is kept for the scanned names, asking SEC nothing. Null when nothing has been read: that is not "no filings". */
 export async function keptRecentFilings(nowMs: number = Date.now()): Promise<KeptFilings | null> {
   const kept = await cacheGet<Record<string, CompanyFilings>>(CACHE_KEY);
-  const companies = SCANNED_NAMES.flatMap(([symbol]) => { const company = kept?.[symbol]; return company && !company.unclear ? [company] : []; });
+  const companies = SCANNED_NAMES.flatMap(([symbol]) => { const company = kept?.[symbol]; return company && !company.unclear && !company.notListed ? [company] : []; });
   if (!companies.length) return null;
   const start = windowStart(nowMs);
   return {
@@ -256,7 +262,8 @@ async function pass({ budgetMs = 6_000, nowMs = Date.now(), fetchImpl = fetch, s
   // ISO times sort as they read, so the first is the oldest.
   const [readAt] = SCANNED_NAMES.flatMap(([symbol]) => (kept[symbol] ? [kept[symbol].readAt] : [])).sort();
   const unclear = SCANNED_NAMES.flatMap(([symbol]) => (kept[symbol]?.unclear ? [symbol] : []));
-  return { rows, older: all.slice(MAX_ROWS), total: all.length, read, pending: SCANNED_NAMES.length - read, unavailable: read === 0, readAt, ...(unclear.length ? { unclear } : {}) };
+  const notListed = SCANNED_NAMES.flatMap(([symbol]) => (kept[symbol]?.notListed ? [symbol] : []));
+  return { rows, older: all.slice(MAX_ROWS), total: all.length, read, pending: SCANNED_NAMES.length - read, unavailable: read === 0, readAt, ...(unclear.length ? { unclear } : {}), ...(notListed.length ? { notListed } : {}) };
 }
 
 /**

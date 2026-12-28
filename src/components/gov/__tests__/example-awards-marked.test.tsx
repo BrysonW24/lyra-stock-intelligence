@@ -87,6 +87,10 @@ describe('awards provider outcomes', () => {
     const { result, view } = await show(fetchImpl);
     expect(result.readStatus).toBe('partial');
     expect(result.recipientsSucceeded).toBe(1);
+    const missing = usaspendingWatchlist().slice(1).map(({ symbol }) => symbol);
+    expect(result.missingRecipients).toEqual(missing);
+    expect(view.getByText(missing.join(', '))).toBeTruthy();
+    expect(view.container.textContent).toContain('without a separate ceiling or obligation breakdown');
     expect(result.awards).toHaveLength(1);
     expect(view.queryByTestId('awards-empty')).toBeNull();
     expect(view.container.textContent).toContain('Real returned row');

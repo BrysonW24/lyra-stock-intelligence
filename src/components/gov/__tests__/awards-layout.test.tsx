@@ -18,7 +18,7 @@ const award = (id: string, extra: Partial<GovAward> = {}): GovAward => ({
   id, region: 'US', kind: 'contract', agency: 'Department of Defense', recipient: 'AMERICAN SUPERCONDUCTOR CORP', tickers: ['AMSC'],
   theme: 'grid', amount: '$5M', amountUsd: 5_000_000, date: '2025-09-24', why: '',
   summary: 'SUPERCONDUCTOR MOTOR. PHASES I, II AND III.',
-  source: { name: 'USAspending', domain: 'usaspending.gov', url: 'https://www.usaspending.gov/award/1' },
+  source: { name: 'USAspending', domain: 'usaspending.gov', url: `https://www.usaspending.gov/award/${id}` },
   ...extra,
 });
 

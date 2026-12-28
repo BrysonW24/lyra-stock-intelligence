@@ -350,6 +350,7 @@ export function BriefingView({ briefings, source, failed = false, companies = {}
           <PageHeader title="AI Briefing" sub="Could not load" backHref="/" />
           <Notice kind="trouble" headline="This page did not load." lines={['Nothing is shown rather than something out of date.']} />
           <Action quiet wide onClick={() => window.location.reload()}>Try again</Action>
+          <Action quiet wide href="/updates">Read Updates instead</Action>
         </>
       ) : (
         <>
@@ -389,7 +390,8 @@ export function BriefingView({ briefings, source, failed = false, companies = {}
       ) : (
         <Notice kind={age.stopped ? 'caution' : 'info'} headline={`The last briefing is ${age.words}.`} facts={[briefingDayLabel(shown.date)]} />
       )) : null}
-      {lost ? <Notice headline={lost} lines={['They are the newest ones Lyra holds.']} /> : null}
+      {!evening && age?.stopped ? <Action quiet wide href="/updates">Read Updates instead</Action> : null}
+      {lost ? <Notice headline={lost} lines={[failed ? 'Only the editions that loaded are shown.' : 'They are the newest ones Lyra holds.']} /> : null}
       {groups.length > 1 && (
         <Chips label="Sections" value={only} onChange={(section) => setPicked({ date: shown.date, section })}
           options={[{ value: 'all', label: `All ${shown.items.length}` }, ...groups.map((group) => ({ value: group.key, label: chipLabel(group.label) }))]} />

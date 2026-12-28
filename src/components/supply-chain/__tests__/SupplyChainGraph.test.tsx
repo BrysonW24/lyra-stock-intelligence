@@ -222,6 +222,8 @@ describe('a link opened as its own screen', () => {
     expect(companies.length).toBeGreaterThan(0);
     const list = screen.getByRole('region', { name: 'Companies at this link' });
     expect(within(list).getAllByRole('link').map((row) => row.getAttribute('href'))).toEqual(companies.map((c) => `/tickers/${c.symbol}`));
+    expect(within(list).getByText(/does not establish a contract/)).toBeTruthy();
+    expect(within(screen.getByRole('region', { name: 'How tight this link is' })).getByText(/Scored by hand in June 2026/)).toBeTruthy();
     expect(within(list).getAllByText(/ · (Direct|Supplier|Second-order)$/)).toHaveLength(companies.length);
   });
 
@@ -290,7 +292,7 @@ describe('How it works for the chain', () => {
     render(<SupplyChainReading theme={first} />);
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('How to read the chain');
     expect(screen.getByText('Each chain runs from demand down to the bottleneck.')).toBeTruthy();
-    expect(screen.getByText('Supplier: it supplies the direct players, one step removed.')).toBeTruthy();
+    expect(screen.getByText('Supplier: its products are inputs to the industry.')).toBeTruthy();
     expect(screen.getByText(first.thesis)).toBeTruthy();
     expect(screen.getByRole('link', { name: `Open ${plainThemeName(first.name)}` }).getAttribute('href')).toBe(`/themes/${first.slug}`);
   });

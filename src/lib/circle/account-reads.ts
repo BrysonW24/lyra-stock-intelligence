@@ -11,7 +11,7 @@
  * read twice. Someone who connected before this was switched on is told once first, and their first
  * read is the next one.
  *
- * Once per chat, slot and date: claimed right before the send, given back if the send fails. A board
+ * Once per chat, slot and date: claimed before sending, returned only if a retry is safe. A board
  * that cannot be read sends nothing and claims nothing, so a later firing tries again.
  *
  * The short reads (short-reads.ts, off unless SHORT_READS_ENABLED=1): when `io.short` is handed in,
@@ -23,7 +23,7 @@ import { BRIEFINGS_ONLY } from '@/lib/notifications/briefing-mode';
 import { randomUUID } from 'node:crypto';
 import { actionKeyboard, readsStopRow } from '@/lib/notifications/telegram-actions';
 import { withProvenTelegram } from '@/lib/notifications/chat-proof';
-import { mayHaveArrived } from '@/lib/notifications/delivery-kind';
+import { canRetryScheduledRead, telegramBlocked } from '@/lib/notifications/delivery-kind';
 import type { SendTelegramOptions } from '@/lib/notifications/telegram';
 import type { DeliveryRecord } from '@/lib/notifications/types';
 import { accountReadsOn, marketReadsOf, saveMarketReads } from '@/lib/preferences/market-reads';
@@ -277,7 +277,7 @@ export async function sendAccountReads(nowMs: number, io: AccountReadsIo, option
           await saveMarketReads(io.client, reader.userId, { toldAt: new Date(nowMs).toISOString() });
         } else {
           result.failed += 1;
-          if (!mayHaveArrived(told)) await claims.releaseOnce(claim);
+          if (canRetryScheduledRead(told)) await claims.releaseOnce(claim);
         }
         // Their first read is the next slot, not this one.
         break;
@@ -341,7 +341,7 @@ export async function sendAccountReads(nowMs: number, io: AccountReadsIo, option
         }
       } else if (sent.status === 'suppressed') {
         result.skipped += 1;
-      } else if (/sendMessage 403\b/.test(sent.errorMessage ?? '')) {
+      } else if (telegramBlocked(sent)) {
         // They blocked the bot. The claim is kept: trying again in half an hour helps nobody.
         result.blocked += 1;
         if (!rehearsal) await io.count?.('switched_off');
@@ -350,7 +350,7 @@ export async function sendAccountReads(nowMs: number, io: AccountReadsIo, option
         if (!rehearsal) {
           await io.count?.('failed');
           // A read that may have arrived keeps its claim: the next firing must not send it again.
-          if (!mayHaveArrived(sent)) await claims.releaseOnce(claim);
+          if (canRetryScheduledRead(sent)) await claims.releaseOnce(claim);
         }
       }
     }

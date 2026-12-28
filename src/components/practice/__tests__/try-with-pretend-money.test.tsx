@@ -3,8 +3,12 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TryWithPretendMoney, type PlanToTry } from '@/components/practice/TryWithPretendMoney';
+import { PretendTradeHost } from '@/components/practice/PretendTradeHost';
+import { GoalNextIdea } from '@/components/goal/GoalNextIdea';
 import { dayInWords } from '@/lib/local-day';
 import type { PaperTryOffer, PaperTrySize } from '@/lib/trading/paper-try';
+
+vi.mock('@/components/track-record/ScoreLabel', () => ({ ScoreLabel: () => null }));
 
 const size = (amount: number | null, shares: number, cost: number, over: Partial<PaperTrySize> = {}): PaperTrySize => ({
   amount, shares, cost, costOwn: Math.round((cost / 1.5385) * 100) / 100, currencyCost: 0, cashLeft: 10_000 - cost, accountShare: shares ? shares * 1.2939 : null, mostShares: false, token: shares ? `token-${shares}` : null, ...over,
@@ -171,6 +175,34 @@ describe('a sheet that cannot buy always has something useful to press', () => {
 });
 
 describe('the second tap', () => {
+  it.each([1.1, 0.4])('keeps the goal card snapshot distinct from a practice quote moving %s percent', async (change) => {
+    const price = { value: 84.1, currency: 'USD', change: 1.1 };
+    const priced = { on: '2026-12-23', source: 'Yahoo Finance' };
+    const idea = { symbol: 'NWR', company: 'Northwind Robotics', price, priced, cost: null, record: null,
+      reasons: ['Volume 2.1x usual'], risks: ['Down 14% in 30 days'], cautions: [], sources: [{ about: 'Price', close: true, ...priced }] };
+    const card = <GoalNextIdea read={{ state: 'idea', idea }} twoTaps trying={false} cannotTry={null} />;
+    render(change === 0.4 ? <PretendTradeHost>{card}</PretendTradeHost> : card);
+    const goal = within(screen.getByRole('region', { name: 'Next for your goal' }));
+    expect(goal.getByText('US$84.10')).toBeTruthy();
+    expect(goal.getByText('+1.1% on 23 Dec')).toBeTruthy();
+    expect(goal.getByText('Down 14% in 30 days')).toBeTruthy();
+    answers.push({ body: { ...OFFER, dayChangePct: change, move: { text: `+${change}% on Wednesday`, tone: 'up' } } });
+    fireEvent.click(goal.getByRole('button', { name: 'Try it with pretend money' }));
+    const sheet = within(await screen.findByRole('dialog', { name: 'Try it with pretend money' }));
+    expect(await sheet.findByText(`+${change}% on Wednesday`)).toBeTruthy();
+    expect(sheet.getByText('US$84.10')).toBeTruthy();
+    expect(sheet.getByText(/Price from Yahoo Finance, Wed 23 Dec/)).toBeTruthy();
+    expect(!!sheet.queryByText(/Your goal card showed US\$84\.10 \(\+1\.1%\) on Wed 23 Dec/)).toBe(change !== 1.1);
+    expect(sent[0].body).toEqual({ action: 'offer', symbol: 'NWR' });
+    answers.push({ body: BOUGHT });
+    fireEvent.click(buyButton(sheet)!);
+    expect(await sheet.findByText('7 NWR bought with pretend money')).toBeTruthy();
+    expect(sent).toHaveLength(2);
+    expect(sent[1].body).toMatchObject({ action: 'buy', id: OFFER.id, token: 'token-7', quantity: 7, idea: { cameFrom: 'goal_card' } });
+    expect(sent[1].body).not.toHaveProperty('goalQuote');
+    expect(sheet.getByRole('link', { name: 'See it in Track Record' }).getAttribute('href')).toBe('/track-record#pretend-trades');
+  });
+
   it('sends the order it was given, the levels and the most it may cost, then says when Lyra looks again', async () => {
     const sheet = await open();
     fireEvent.change(sheet.getByRole('textbox', { name: 'Stop (US$)' }), { target: { value: '77.40' } });

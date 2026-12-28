@@ -9,16 +9,60 @@ import { getIntelligenceLive, type IntelligenceDataset } from '@/lib/intelligenc
 import { readCompanyNews, withCompanyNews } from '@/lib/news/company-news';
 import { getInsiderFilingsKept, type InsiderFilingsRead } from '@/lib/emerging-winner/insider-filings';
 import { getPriceContext } from '@/lib/price-context-live';
-import { priceLines, type PriceContext } from '@/lib/price-context';
-import { companyHealth, healthWords, type HealthResult } from '@/lib/sec/health';
+import { MIN_OTHERS, priceLines, type PriceContext } from '@/lib/price-context';
+import { companyHealth, DEBT_YEARS, healthWords, type CompanyHealth, type HealthResult } from '@/lib/sec/health';
+import type { AnnualFigures } from '@/lib/sec/parse';
 import { readSecCompany, type FundamentalsRow } from '@/lib/sec/read';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { insiderLine } from '@/lib/ticker-more';
-import { sourceText, usdInWords, type ResearchLine, type CompanyResearch } from './company-research';
+import { currentAnnualFiling, FILING_DATES_UNVERIFIED, knownDay, sourceText, usdInWords, type ResearchLine, type CompanyResearch } from './company-research';
 
 export { usdInWords };
 
 const DAY = 86_400_000;
+
+function changeIn(what: string, pct: number) {
+  if (pct === 0) return what + ' were flat year on year.';
+  const amount = Math.abs(pct) < 0.01 ? 'less than 0.01' : Number(Math.abs(pct).toFixed(2));
+  return `${what} ${pct > 0 ? 'rose' : 'fell'} ${amount}% year on year.`;
+}
+
+/** Keep the counterpoint in the same year as the sales change, even when a newer snapshot is available. */
+function annualChange(figures: AnnualFigures, health: CompanyHealth): ResearchLine['business'] {
+  const { periodEnd, filed, revenueGrowth, netIncome, freeCashFlow } = figures;
+  if (revenueGrowth === null || !Number.isFinite(revenueGrowth)) return;
+  const profit = netIncome !== null && Number.isFinite(netIncome) ? netIncome : null;
+  const cash = freeCashFlow !== null && Number.isFinite(freeCashFlow) ? freeCashFlow : null;
+  const context = profit !== null && profit < 0 ? 'The business made a loss after expenses.'
+    : cash !== null && cash < 0 ? 'Cash from operations fell short of spending on long-term assets.'
+    : profit !== null && profit === 0 ? 'The business broke even after expenses.'
+    : revenueGrowth <= 0 && profit !== null && profit > 0 ? 'The business still made a profit after expenses.'
+    : health.checks.some((c) => c.id === 'debt' && c.result === 'fail') ? `Long-term debt exceeded cash on hand plus ${DEBT_YEARS} years of that year's free cash flow.`
+    : health.checks.some((c) => c.id === 'shares' && c.result === 'fail') ? 'The share count grew, so each share represents a smaller slice of the business.'
+    : cash !== null && cash > 0 ? 'The business had cash left after spending on long-term assets.'
+    : 'Sales alone cannot tell you how much the business kept after expenses.';
+  return {
+    change: changeIn('Sales', revenueGrowth), context,
+    source: `SEC annual accounts, year to ${writtenDay(periodEnd)}, filed ${writtenDay(filed)}`,
+  };
+}
+
+/** Use the existing multiple and its comparison set. Do not call the whole scan a group of industry peers. */
+function valuationComparison(price: PriceContext, now: number): ResearchLine['comparison'] {
+  const { source, asOf, othersAsOf, others, value, middle, measure } = price;
+  const origin = sourceText(source, 60);
+  if (!origin || !asOf || !othersAsOf || !Number.isInteger(others) || others < MIN_OTHERS ||
+      ![value, middle].every((n) => Number.isFinite(n) && n >= 0.05) ||
+      ![asOf, othersAsOf.from, othersAsOf.to].every((day) => knownDay(day, now)) || othersAsOf.from > othersAsOf.to) return;
+  const dates = othersAsOf.from === othersAsOf.to ? writtenDay(othersAsOf.to) : writtenDay(othersAsOf.from) + ' to ' + writtenDay(othersAsOf.to);
+  const times = (n: number) => n.toFixed(n >= 100 ? 0 : 1);
+  return {
+    text: `The price was ${times(value)} times annual ${measure}.`,
+    others: `The middle of ${others} other scanned companies was ${times(middle)} times.`,
+    source: `${origin}, stored ${writtenDay(asOf)}.`,
+    othersSource: `Others stored ${dates}`,
+  };
+}
 
 function fromWeek(value: string, now: number) {
   const age = now - Date.parse(value);
@@ -58,13 +102,16 @@ export function companyLines(symbol: string, now: number, { accounts, price, ins
   const lines: ResearchLine[] = [];
   if (accounts && accounts.symbol === symbol && accounts.state !== 'ok') {
     lines.push({ title: 'SEC annual accounts', detail: NO_ACCOUNTS[accounts.state] });
-  }
-  if (accounts?.state === 'ok' && accounts.symbol === symbol) {
+  } else if (accounts?.state === 'ok' && accounts.symbol === symbol && !currentAnnualFiling(accounts.figures, now)) {
+    lines.push({ title: 'SEC annual accounts', detail: FILING_DATES_UNVERIFIED });
+  } else if (accounts?.state === 'ok' && accounts.symbol === symbol) {
     const health = companyHealth(accounts.figures);
+    const business = annualChange(accounts.figures, health);
     lines.push({
       title: 'SEC annual accounts, year to ' + accounts.figures.periodEnd,
       detail: healthWords(health) + '.',
-      more: health.checks.map((check) => check.name + ': ' + ANSWER[check.result] + '.'),
+      more: [...health.checks.map((check) => check.name + ': ' + ANSWER[check.result] + '.'), ...(business ? [business.change] : [])],
+      business,
       ...(accounts.cik ? { url: 'https://www.sec.gov/edgar/browse/?CIK=' + accounts.cik } : {}),
     });
   }
@@ -72,7 +119,7 @@ export function companyLines(symbol: string, now: number, { accounts, price, ins
     const [detail, ...more] = priceLines(price);
     // Where this name's own figures came from and the day they were stored, as every other line says of itself.
     const from = [sourceText(price.source, 60), price.asOf && /^\d{4}-\d\d-\d\d$/.test(price.asOf) ? price.asOf : null].filter(Boolean).join(', ');
-    lines.push({ title: 'Price against other scanned names' + (from ? ', ' + from : ''), detail: detail!, more });
+    lines.push({ title: 'Price against other scanned names' + (from ? ', ' + from : ''), detail: detail!, more, comparison: valuationComparison(price, now) });
   }
   if (insiders?.status === 'available') {
     const age = now - Date.parse(insiders.predictedAt);
@@ -93,8 +140,19 @@ export function storedLines(symbol: string, now: number, news?: Pick<Intelligenc
     const age = now - Date.parse(f.snapshotDate);
     const metrics = [['Revenue growth year on year', f.revenueGrowthPct], ['EPS growth year on year', f.epsGrowthPct], ['Operating margin', f.operatingMarginPct]] as const;
     const figures = metrics.flatMap(([label, n]) => Number.isFinite(n) ? [label + ' ' + Number(n!.toFixed(2)) + '%'] : []);
-    if (figures.length && /^\d{4}-\d{2}-\d{2}$/.test(f.snapshotDate) && age >= 0 && age <= 120 * DAY) {
-      lines.push({ title: 'Finnhub snapshot, ' + f.snapshotDate, detail: figures.join('. ') + '.', from: 'Growth and margin: Finnhub, stored ' + writtenDay(f.snapshotDate) });
+    if (figures.length && knownDay(f.snapshotDate, now) && age >= 0 && age <= 120 * DAY) {
+      const name = sourceText(f.source?.name, 60);
+      const provider = name === 'Finnhub company profile and metrics' ? 'Finnhub' : name;
+      const source = (provider ?? 'Provider unknown') + ', stored ' + writtenDay(f.snapshotDate);
+      const title = provider ? `${provider} snapshot, ${f.snapshotDate}` : `Company snapshot, ${f.snapshotDate} (provider unknown)`;
+      const business = f.revenueGrowthPct !== null && Number.isFinite(f.revenueGrowthPct) ? {
+        change: changeIn('Sales', f.revenueGrowthPct),
+        context: f.epsGrowthPct !== null && Number.isFinite(f.epsGrowthPct)
+          ? changeIn('Earnings per share', f.epsGrowthPct)
+          : 'Sales alone cannot tell you how much the business kept after expenses.',
+        source,
+      } : undefined;
+      lines.push({ title, detail: figures.join('. ') + '.', from: 'Growth and margin: ' + source, business });
     }
   }
   const contract = awards?.status === 'ok' && awards.contracts.find((c) =>

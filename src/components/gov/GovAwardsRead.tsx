@@ -64,6 +64,8 @@ export async function GovAwardsRead({ title, data }: { title: string; data: Awai
       awards={awards.awards}
       source={awards.source}
       fetchedAt={awards.fetchedAt}
+      lastReadAt={awards.lastReadAt}
+      missingRecipients={awards.missingRecipients}
       liveAwardCount={awards.liveAwardCount}
       readStatus={awards.readStatus}
       recipientsSucceeded={awards.recipientsSucceeded}

@@ -8,7 +8,7 @@
  * after "refused" nothing arrived, so the words can still go alone; after "unknown" the picture may have
  * arrived, so nothing more is sent.
  */
-import { SEND_TIMEOUT_MS } from './delivery-kind';
+import { kindOfReply, SEND_TIMEOUT_MS } from './delivery-kind';
 import { redactBotToken } from './telegram';
 
 const TELEGRAM_API_BASE = 'https://api.telegram.org';
@@ -55,8 +55,9 @@ export async function sendTelegramPhoto(chatId: string, png: Uint8Array, caption
     }
     if (res.ok && parsed.ok === true) return { status: 'sent', ...(parsed.result?.message_id != null ? { messageId: String(parsed.result.message_id) } : {}) };
     const said = redactBotToken(`telegram sendPhoto ${res.status}: ${parsed.description ?? raw.slice(0, 200)}`, token);
-    // Only Telegram's own "ok: false" is a refusal.
-    return { status: parsed.ok === false ? 'refused' : 'unknown', errorMessage: said };
+    // A server error can hide a delivered picture. A second, text-only copy would be a duplicate.
+    const kind = kindOfReply({ status: res.status, saidNo: parsed.ok === false });
+    return { status: kind === 'unknown' ? 'unknown' : 'refused', errorMessage: said };
   } catch (err) {
     const aborted = err instanceof Error && err.name === 'AbortError';
     const message = err instanceof Error ? err.message : 'unknown send error';

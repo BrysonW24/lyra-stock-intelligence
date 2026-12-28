@@ -6,13 +6,13 @@ import { Action, KeyValueLine, KeyValueRow, ListCard, Notice, ReasonTags, TextAc
 import { DoneLine, Segmented, Sheet, TextField } from '@/components/ScreenKitForms';
 import { levelOf, levelWrong, moreCouldFix, type LevelSide } from '@/components/practice/level';
 import { PinnedFoot } from '@/components/practice/PinnedFoot';
-import type { PlanToTry } from '@/components/practice/TryWithPretendMoney';
+import type { TryAsked } from '@/components/practice/PretendTradeHost';
 import { forgetBuy, keepBuy, unansweredBuy, untilSettled, type SentBuy } from '@/components/practice/unanswered-buy';
 import { dayInWords } from '@/lib/local-day';
 import { moneyNamed, wholeMoneyNamed } from '@/lib/money-named';
 import type { DollarLine } from '@/lib/trading/paper-dollar';
 import { PAPER_BOT_MAX_SHARES } from '@/lib/trading/paper-bot-link';
-import type { PaperIdea } from '@/lib/trading/paper-idea';
+import { signedPct } from '@/lib/loop/idea';
 import type { PaperTryChecks, PaperTryFill, PaperTryNoOffer, PaperTryOffer, PaperTrySize } from '@/lib/trading/paper-try';
 
 /**
@@ -111,7 +111,7 @@ export function saysHowItEnded(reply: { status: number; answer: Extract<PaperTry
   return Boolean(refused.reason) && (reply.status < 500 || reply.status === 503) && refused.saved !== 'unsure';
 }
 
-export function PretendTradeSheet({ symbol, cameFrom, plan, onClose }: { symbol: string; cameFrom: PaperIdea['cameFrom']; plan?: PlanToTry; onClose: () => void }) {
+export function PretendTradeSheet({ symbol, cameFrom, plan, goalQuote, onClose }: TryAsked & { onClose: () => void }) {
   const [step, setStep] = useState<Step>({ at: 'reading' });
   const [picked, setPicked] = useState<number | null>(null);
   const [typed, setTyped] = useState(plan?.shares ? String(plan.shares) : '');
@@ -270,6 +270,7 @@ export function PretendTradeSheet({ symbol, cameFrom, plan, onClose }: { symbol:
       ) : (
         <Ready
           offer={step.offer}
+          goalQuote={cameFrom === 'goal_card' ? goalQuote : undefined}
           picked={picked}
           onPick={(amount) => change(() => setPicked(amount))}
           shares={planned ? { typed, count, onType: (text) => change(() => setTyped(text)) } : null}
@@ -339,8 +340,18 @@ function sizeShown(offer: PaperTryOffer, picked: number | null): PaperTrySize | 
   return offer.sizes.find((size) => size.amount === picked) ?? (first?.shares === 0 ? offer.sizes.find((size) => size.shares > 0) : undefined) ?? first;
 }
 
-function Ready({ offer, picked, onPick, shares, levels, buying, trouble, troubleRef, onBuy, onDollar, cameBack }: {
+function changedQuote(offer: PaperTryOffer, card: TryAsked['goalQuote']): string | null {
+  if (!card) return null;
+  const move = card.change === null ? null : signedPct(card.change);
+  const sameMove = offer.dayChangePct === undefined || move === (offer.dayChangePct === null ? null : signedPct(offer.dayChangePct));
+  const price = moneyNamed(card.value, card.currency);
+  if (card.day === offer.priceDay && card.currency === offer.currency && price === moneyNamed(offer.price, offer.currency) && sameMove) return null;
+  return `Your goal card showed ${price}${move ? ` (${move})` : ''} on ${dayInWords(card.day)}.`;
+}
+
+function Ready({ offer, goalQuote, picked, onPick, shares, levels, buying, trouble, troubleRef, onBuy, onDollar, cameBack }: {
   offer: PaperTryOffer;
+  goalQuote?: TryAsked['goalQuote'];
   picked: number | null;
   onPick: (amount: number) => void;
   /** Only for a plan, which brings its own number of shares. */
@@ -355,6 +366,7 @@ function Ready({ offer, picked, onPick, shares, levels, buying, trouble, trouble
   cameBack: RefObject<boolean>;
 }) {
   const { account, currency } = offer;
+  const earlier = changedQuote(offer, goalQuote);
   const whole = (amount: number) => wholeMoneyNamed(amount, account);
   const unit = currency === 'USD' ? 'US$' : 'A$';
   const size = sizeShown(offer, picked);
@@ -449,6 +461,7 @@ function Ready({ offer, picked, onPick, shares, levels, buying, trouble, trouble
         <TickerRow symbol={offer.symbol} company={offer.company} value={moneyNamed(offer.price, currency)} sub={breakBeforeDay(offer.move.text)} subTone={offer.move.tone} />
       </ul>
       <p data-price-from className="text-xs text-ink-3">Price from {offer.priceFrom}, {dayInWords(offer.priceDay)}.</p>
+      {earlier ? <p className="text-sub text-ink-2">{earlier} <span className="block">This practice trade uses the new reading above.</span></p> : null}
       <ReasonTags reasons={offer.reasons} />
       <WhatCouldGoWrong risk={offer.risk} />
       {shares ? (

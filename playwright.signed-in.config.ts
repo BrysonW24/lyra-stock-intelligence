@@ -21,6 +21,7 @@ export const UPDATES = 'http://localhost:3048';
 export const server = (...files: string[]) => ({
   // Off for readers (.env.example). On here, so its page is pictured and walked like every other.
   NEWS_COUNTS_ENABLED: '1',
+  FAIR_VALUE_ENABLED: '1',
   NODE_OPTIONS: ['own-answers.cjs', ...files].map((file) => `--require "${path.resolve('tests/signed-in', file)}"`).join(' '),
 });
 

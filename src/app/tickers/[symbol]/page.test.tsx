@@ -28,7 +28,7 @@ vi.mock('@/components/TickerDetail', async () => {
 });
 
 beforeEach(() => vi.clearAllMocks());
-afterEach(cleanup);
+afterEach(() => { cleanup(); vi.unstubAllEnvs(); });
 
 it.each(['news'] as const)('keeps the ticker and other sections available when %s throws', async (failed) => {
   mocks.news.mockResolvedValue({ source: 'live', feed: [] });
@@ -203,4 +203,24 @@ it('tells the holding line when the reader is a visitor, whose book is on this d
   };
   expect(await passed({ ...read, lookAround: true })).toMatchObject({ mode: 'supabase', lookAround: true, heldLots: 0 });
   expect(await passed(read)).toMatchObject({ mode: 'supabase', lookAround: false });
+});
+
+it.each([
+  ['a real US company, with its switch on', '1', { mode: 'supabase' }, {}, true],
+  ['an ASX company, to say why it has none', '1', { mode: 'supabase' }, { symbol: 'HGD.AX' }, true],
+  ['a real US company, with its switch off', '', { mode: 'supabase' }, {}, false],
+  ['a switch that is not exactly 1', 'true', { mode: 'supabase' }, {}, false],
+  ['a sample row', '1', { mode: 'supabase' }, { sample: true }, false],
+  ['a copy with no database', '1', { mode: 'solo' }, {}, false],
+] as const)('hands the page the fair-value card for %s', async (_name, on, data, row, drawn) => {
+  vi.stubEnv('FAIR_VALUE_ENABLED', on);
+  const { demoDashboardData } = await import('@/lib/demo-data');
+  const signal = { ...demoDashboardData.signals[0]!, sample: false, ...row };
+  mocks.news.mockResolvedValue({ source: 'live', feed: [] });
+  mocks.dashboard.mockResolvedValueOnce({ ...demoDashboardData, ...data, portfolio: [], watchlist: [], signals: [signal] });
+  render(await TickerPage({ params: Promise.resolve({ symbol: signal.symbol }), searchParams: Promise.resolve({}) }));
+  const handed = mocks.detail.mock.calls.at(-1)![0].fairValue as { props: { fallback: unknown; children: { props: { symbol: string } } } } | undefined;
+  expect(handed?.props.children.props.symbol).toBe(drawn ? signal.symbol : undefined);
+  // An ASX share is answered at once, so nothing the height of the whole card holds its place.
+  expect(Boolean(handed?.props.fallback)).toBe(drawn && signal.symbol !== 'HGD.AX');
 });

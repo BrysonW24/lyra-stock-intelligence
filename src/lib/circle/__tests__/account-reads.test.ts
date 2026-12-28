@@ -163,18 +163,27 @@ describe('the morning and evening read for connected accounts', () => {
     expect(sent).toHaveLength(1);
   });
 
-  it('gives a failed send back to the next firing', async () => {
+  it('holds an unclassified 500 even when recovery is off', async () => {
+    vi.stubEnv('DELIVERY_RECOVERY', 'off');
     let status = 'failed';
     const data = tables([{ id: '1' }]);
     const { io } = rig(data, { send: async () => ({ status, errorMessage: 'telegram: sendMessage 500' }) as DeliveryRecord });
     expect((await sendAccountReads(NINE, io)).failed).toBe(1);
     expect(data.notification_events).toHaveLength(0);
     status = 'sent';
-    expect((await sendAccountReads(HALF_PAST, io)).delivered).toBe(1);
+    expect(await sendAccountReads(HALF_PAST, io)).toMatchObject({ delivered: 0, skipped: 1 });
   });
 
-  it('with delivery recovery on, a read that timed out is not sent again and a refused one is', async () => {
-    vi.stubEnv('DELIVERY_RECOVERY', 'on');
+  it.each(['unknown', 'refused_final'] as const)('keeps the account claim after a 403 classified as %s', async (failureKind) => {
+    const send = vi.fn(async () => ({ status: 'failed', failureKind, errorMessage: 'telegram sendMessage 403: Forbidden' }) as DeliveryRecord);
+    const { io } = rig(tables([{ id: '1' }]), { send });
+    expect(await sendAccountReads(NINE, io)).toMatchObject({ blocked: failureKind === 'refused_final' ? 1 : 0, failed: failureKind === 'unknown' ? 1 : 0 });
+    await sendAccountReads(HALF_PAST, io);
+    expect(send).toHaveBeenCalledOnce();
+  });
+
+  it.each(['off', 'on'])('with recovery %s, holds a timeout and retries a temporary refusal', async (mode) => {
+    vi.stubEnv('DELIVERY_RECOVERY', mode);
     let result: Partial<DeliveryRecord> = { status: 'failed', failureKind: 'unknown', errorMessage: 'telegram sendMessage timed out after 20000ms' };
     const timedOut = rig(tables([{ id: '1' }]), { send: async () => result as DeliveryRecord });
     expect((await sendAccountReads(NINE, timedOut.io)).failed).toBe(1);
@@ -260,7 +269,6 @@ describe('one person\'s failing step', () => {
           return null;
         },
       }),
-      gone: async () => null,
     };
     const { io, sent } = rig(three(), { short });
     await expect(sendAccountReads(NINE, io)).rejects.toThrow('could not be made');

@@ -9,6 +9,8 @@ import { sendCircleRead, type BroadcastIo } from '../broadcast';
 import { READ_CHARS, visibleLength } from '../daily-read';
 import { handleCircleMessage, type CircleIo } from '../handle';
 import type { NoteWriter } from '../reads';
+import { tagReason } from '@/lib/notifications/delivery-kind';
+import { sydneyReadForChat } from '../send-edition';
 import { EVERYONE, NEW_LOOK, shortReadsIo, shortReadsOn, type ShortReadsIo } from '../short-reads';
 import { CircleStore, type CircleMember } from '../store';
 import { fakeRedis } from './fake-redis';
@@ -114,6 +116,7 @@ function circle(data: Record<string, Row[]> = market()) {
     circleOn: true,
     groupChatId: null,
     updatesUrl: `${APP}/updates`,
+    sydneySlot: (chat, slot, day) => sydneyReadForChat(client, chat, slot, day),
     short: shortReadsIo({ client, app: APP, filings: async () => [] }),
     ...extra,
   });
@@ -263,15 +266,16 @@ describe('the friends read, switched on', () => {
     expect(words(jo!)).toContain('New today\n• Robot makers report record orders from car plants (Example Wire)');
   });
 
+  const sydney = (status: string): Record<string, Row[]> => ({
+    ...market(),
+    user_alert_preferences: [{ user_id: 'u9', frequency: 'briefings_only', timezone: 'Australia/Sydney', telegram_enabled: true, alert_mode: 'all', mute_all: false, muted_until: null, quiet_hours_enabled: false, quiet_start: '22:00', quiet_end: '07:00' }],
+    notification_channels: [{ user_id: 'u9', channel_type: 'telegram', destination: '9000', is_verified: true, is_active: true }],
+    telegram_chat_proofs: [{ chat_id: '9000', user_id: 'u9' }],
+    notification_events: [{ id: 'e1', user_id: 'u9', type: 'market_read', dedupe_key: 'sydney-read/2026-12-22/morning' }],
+    notification_deliveries: [{ event_id: 'e1', user_id: 'u9', channel: 'telegram', status }],
+  });
+
   it('leaves out the chat that already has today’s Sydney read, so nobody gets a morning twice', async () => {
-    const sydney = (status: string): Record<string, Row[]> => ({
-      ...market(),
-      user_alert_preferences: [{ user_id: 'u9', frequency: 'briefings_only', timezone: 'Australia/Sydney', telegram_enabled: true, alert_mode: 'all', mute_all: false, muted_until: null, quiet_hours_enabled: false, quiet_start: '22:00', quiet_end: '07:00' }],
-      notification_channels: [{ user_id: 'u9', channel_type: 'telegram', destination: '9000', is_verified: true, is_active: true }],
-      telegram_chat_proofs: [{ chat_id: '9000', user_id: 'u9' }],
-      notification_events: [{ id: 'e1', user_id: 'u9', type: 'market_read', dedupe_key: 'sydney-read/2026-12-22/morning' }],
-      notification_deliveries: [{ event_id: 'e1', user_id: 'u9', channel: 'telegram', status }],
-    });
     const h = circle(sydney('sent'));
     await h.store.saveMember(member());
     await h.store.saveMember(member({ chatId: '9000', name: 'Owner', role: 'owner' }));
@@ -282,8 +286,58 @@ describe('the friends read, switched on', () => {
     await sendCircleRead('evening', TUE_EVENING, h.io(TUE_EVENING, '2026-12-21', '2026-12-22'));
     expect(h.sent.slice(1).map((message) => message.chatId).sort()).toEqual(['1001', '9000']);
     expect(words(h.sent.find((message, index) => index > 0 && message.chatId === '9000')!)).not.toContain('New look');
-    // A Sydney read that failed to send reached nobody, so the friends read still goes to that chat.
-    const failed = circle(sydney('failed'));
+  });
+
+  it('holds only the linked chat for lost, ambiguous or in-flight Sydney acknowledgements', async () => {
+    for (const attempts of [
+      [],
+      [{ status: 'failed', error_message: tagReason('unknown', 'timeout') }],
+      [{ status: 'failed', error_message: 'telegram sendMessage 429' }],
+      [{ status: 'failed', error_message: tagReason('refused_retry', 'temporary') }, { status: 'retrying' }],
+    ]) {
+      const data = sydney('failed');
+      data.notification_deliveries = attempts.map((row) => ({ ...row, event_id: 'e1', user_id: 'u9', channel: 'telegram' }));
+      const pending = circle(data);
+      await pending.store.saveMember(member());
+      await pending.store.saveMember(member({ chatId: '9000', role: 'owner' }));
+      expect(await sendCircleRead('morning', TUE_MORNING, pending.io(TUE_MORNING, '2026-12-21'))).toMatchObject({ delivered: 1, held: 1, sydneyUncertain: 1 });
+      expect(pending.sent.map((m) => m.chatId)).toEqual(['1001']);
+    }
+  });
+
+  it('keeps the Sydney veto when the short read cannot be prepared', async () => {
+    const fallback = circle(sydney('sent'));
+    await fallback.store.saveMember(member({ chatId: '9000', role: 'owner' }));
+    const io = fallback.io(TUE_MORNING, '2026-12-21');
+    io.short = { prepare: async () => { throw new Error('no copy'); } };
+    expect(await sendCircleRead('morning', TUE_MORNING, io)).toMatchObject({ skipped: 1, delivered: 0 });
+    expect(fallback.sent).toHaveLength(0);
+  });
+
+  it('fails closed when Sydney history is unreadable even without short reads', async () => {
+    const broken = circle();
+    await broken.store.saveMember(member());
+    const off = broken.io(TUE_MORNING, '2026-12-21');
+    off.short = undefined;
+    off.sydneySlot = async () => { throw new Error('unreadable'); };
+    expect(await sendCircleRead('morning', TUE_MORNING, off)).toMatchObject({ delivered: 0, sydneyUnreadable: 1 });
+    expect(broken.sent).toHaveLength(0);
+  });
+
+  it('holds the copy on a permanent Sydney refusal without pausing the member', async () => {
+    const declined = sydney('failed');
+    declined.notification_deliveries![0]!.error_message = tagReason('refused_final', 'not sent');
+    const h = circle(declined);
+    await h.store.saveMember(member({ chatId: '9000', role: 'owner' }));
+    expect(await sendCircleRead('morning', TUE_MORNING, h.io(TUE_MORNING, '2026-12-21'))).toMatchObject({ delivered: 0, held: 1 });
+    expect(h.sent).toHaveLength(0);
+    expect((await h.store.getMember('9000'))!.paused).toBe(false);
+  });
+
+  it('allows the friends copy after an explicit temporary refusal', async () => {
+    const declined = sydney('failed');
+    declined.notification_deliveries![0]!.error_message = tagReason('refused_retry', 'temporary');
+    const failed = circle(declined);
     await failed.store.saveMember(member({ chatId: '9000', name: 'Owner', role: 'owner' }));
     await sendCircleRead('morning', TUE_MORNING, failed.io(TUE_MORNING, '2026-12-21'));
     expect(failed.sent.map((message) => message.chatId)).toEqual(['9000']);
@@ -291,10 +345,10 @@ describe('the friends read, switched on', () => {
 
   it('still sends that chat what follows a read, such as the one-time check-in', async () => {
     vi.stubEnv('CHECK_IN_ENABLED', '1');
-    const everyone: ShortReadsIo = { prepare: async () => ({ fullReadUrl: `${APP}/updates/read`, for: () => null }), gone: async () => '9000' };
+    const everyone: ShortReadsIo = { prepare: async () => ({ fullReadUrl: `${APP}/updates/read`, for: () => null }) };
     const h = circle();
     await h.store.saveMember(member({ chatId: '9000', name: 'Owner', role: 'owner', joinedAt: '2026-11-01T00:00:00.000Z' }));
-    const result = await sendCircleRead('morning', TUE_MORNING, h.io(TUE_MORNING, '2026-12-21', '2026-12-21', { short: everyone }));
+    const result = await sendCircleRead('morning', TUE_MORNING, h.io(TUE_MORNING, '2026-12-21', '2026-12-21', { short: everyone, sydneySlot: async () => 'sent' }));
     expect(result).toMatchObject({ delivered: 0, skipped: 1 });
     // No read, and the check-in a read brings after the first week.
     expect(h.sent).toHaveLength(1);
@@ -305,7 +359,7 @@ describe('the friends read, switched on', () => {
   });
 
   it('sends the older read when the short one cannot be made, so nobody misses a read', async () => {
-    const unread: ShortReadsIo = { prepare: async () => null, gone: async () => null };
+    const unread: ShortReadsIo = { prepare: async () => null };
     const one = circle();
     await one.store.saveMember(member());
     const result = await sendCircleRead('morning', TUE_MORNING, one.io(TUE_MORNING, '2026-12-21', '2026-12-21', { short: unread }));
@@ -313,14 +367,14 @@ describe('the friends read, switched on', () => {
     expect(one.sent[0]!.text).toContain(OLDER_NOTE);
     expect(labels(one.sent[0]!)).toContain('Open in Lyra');
     // The shared part was read, and this one member's message still could not be made.
-    const none: ShortReadsIo = { prepare: async () => ({ fullReadUrl: `${APP}/updates/read`, for: () => null }), gone: async () => null };
+    const none: ShortReadsIo = { prepare: async () => ({ fullReadUrl: `${APP}/updates/read`, for: () => null }) };
     const two = circle();
     await two.store.saveMember(member());
     await sendCircleRead('morning', TUE_MORNING, two.io(TUE_MORNING, '2026-12-21', '2026-12-21', { short: none }));
     expect(two.sent[0]!.text).toContain(OLDER_NOTE);
     expect(await two.store.shortRead('1001')).toBeNull();
     // A reader that throws is a failed read like any other.
-    const broken: ShortReadsIo = { prepare: async () => Promise.reject(new Error('unreadable')), gone: async () => null };
+    const broken: ShortReadsIo = { prepare: async () => Promise.reject(new Error('unreadable')) };
     const three = circle();
     await three.store.saveMember(member());
     expect((await sendCircleRead('morning', TUE_MORNING, three.io(TUE_MORNING, '2026-12-21', '2026-12-21', { short: broken }))).delivered).toBe(1);
@@ -556,7 +610,7 @@ describe('the read for connected accounts, switched on', () => {
 
   it('sends the older read to a person whose short read cannot be made', async () => {
     const h = account(accounts([{ id: '1' }]));
-    const unread: ShortReadsIo = { prepare: async () => null, gone: async () => null };
+    const unread: ShortReadsIo = { prepare: async () => null };
     const result = await sendAccountReads(TUE_NINE, { ...h.io(TUE_NINE, '2026-12-21'), short: unread });
     expect(result).toMatchObject({ delivered: 1, short: 0 });
     expect(isShort(h.sent[0]!)).toBe(false);

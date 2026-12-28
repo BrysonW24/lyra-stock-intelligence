@@ -133,6 +133,7 @@ describe('the Account list', () => {
     session = null;
     const { container } = render(<AccountHub />);
     expect((await screen.findByRole('link', { name: 'Create a free account' })).getAttribute('href')).toBe('/auth/signup');
+    expect(document.querySelectorAll('a[href="/auth/signup"]')).toHaveLength(1);
     expect(screen.getByRole('link', { name: 'Sign in' }).getAttribute('href')).toBe('/auth/login');
     expect(within(screen.getByRole('region', { name: 'You' })).getByText('Not signed in')).toBeTruthy();
     expect(within(screen.getByRole('link', { name: /^Notifications/ })).getByText('Not set')).toBeTruthy();

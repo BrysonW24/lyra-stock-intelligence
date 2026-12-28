@@ -20,7 +20,7 @@ vi.mock('@/lib/supabase/server', () => ({
     }),
 }));
 
-import { figuresAt, readCompanyValues, type CompanyValueRow } from '@/lib/sec/company-value';
+import { dilutedSharesAt, figuresAt, readCompanyValues, type CompanyValueRow } from '@/lib/sec/company-value';
 
 const NOW = Date.UTC(2026, 11, 24, 12);
 const DAY = 86_400_000;
@@ -95,5 +95,22 @@ describe('reading what the job keeps', () => {
     expect(await readCompanyValues()).toEqual({});
     store.rows = [row()];
     expect(Object.keys(await readCompanyValues())).toEqual(['AAA']);
+  });
+});
+
+describe('the share count a figure is divided by', () => {
+  it('is the newest quarter\'s average, with those it may still issue', () => {
+    expect(dilutedSharesAt(20, row(), NOW)).toBe(100);
+    expect(dilutedSharesAt(20, row({ diluted_shares: '100.0', price_at_read: '20.00' }), NOW)).toBe(100);
+    // A company with no cover-page count still has one: only the value on the cover needs that.
+    expect(dilutedSharesAt(20, row({ cover_shares: null, cover_on: null, no_value_reason: 'shares_not_known' }), NOW)).toBe(100);
+  });
+
+  it('is not known without a row, a count, counts that agree, a fresh read, or a price near the one it was read at', () => {
+    expect(dilutedSharesAt(20, undefined, NOW)).toBeNull();
+    expect(dilutedSharesAt(20, row({ diluted_shares: null }), NOW)).toBeNull();
+    expect(dilutedSharesAt(20, row({ no_value_reason: 'share_counts_differ' }), NOW)).toBeNull();
+    expect(dilutedSharesAt(20, row(), NOW + 400 * DAY)).toBeNull();
+    for (const price of [10, 40]) expect(dilutedSharesAt(price, row(), NOW)).toBeNull();
   });
 });
