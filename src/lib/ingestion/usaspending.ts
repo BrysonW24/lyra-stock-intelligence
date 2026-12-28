@@ -224,6 +224,8 @@ export interface LiveGovAwards {
   recipientsQueried: number;
   recipientsSucceeded: number;
   recipientsWithAwards: number;
+  /** No answer on record. A successful search with no awards is not missing. */
+  missingRecipients?: string[];
 }
 
 /**
@@ -237,12 +239,14 @@ export async function fetchLiveGovAwardsUncached(options: FetchAwardsOptions = {
   const awards: GovAward[] = [];
   let recipientsWithAwards = 0;
   let recipientsSucceeded = 0;
+  const missingRecipients: string[] = [];
 
   for (let i = 0; i < watchlist.length; i += CONCURRENCY) {
     const batch = watchlist.slice(i, i + CONCURRENCY);
     const results = await Promise.all(batch.map((entry) => readAwardsForRecipient(entry, options)));
-    for (const result of results) {
+    for (const [index, result] of results.entries()) {
       if (result.succeeded) recipientsSucceeded += 1;
+      else missingRecipients.push(batch[index]!.symbol);
       if (result.awards.length > 0) recipientsWithAwards += 1;
       awards.push(...result.awards);
     }
@@ -254,6 +258,7 @@ export async function fetchLiveGovAwardsUncached(options: FetchAwardsOptions = {
     recipientsQueried: watchlist.length,
     recipientsSucceeded,
     recipientsWithAwards,
+    ...(missingRecipients.length ? { missingRecipients } : {}),
   };
 }
 
@@ -368,6 +373,8 @@ export interface ResolvedGovAwards {
   /** Companies with an answer, kept or new. */
   recipientsSucceeded: number;
   recipientsWithAwards: number;
+  /** No answer on record. A successful search with no awards is not missing. */
+  missingRecipients?: string[];
   readStatus: 'complete' | 'partial' | 'failed';
   /** The source was asked within the last few minutes and answered nothing, so these are the last good answers. */
   sourceSilent?: boolean;
@@ -385,6 +392,7 @@ function shape(live: LiveGovAwards): ResolvedGovAwards {
     recipientsQueried,
     recipientsSucceeded,
     recipientsWithAwards: live.recipientsWithAwards,
+    ...(live.missingRecipients?.length ? { missingRecipients: live.missingRecipients } : {}),
     readStatus: recipientsSucceeded === recipientsQueried ? 'complete' : recipientsSucceeded === 0 ? 'failed' : 'partial',
   };
 }
@@ -400,6 +408,7 @@ function fromKept(watchlist: WatchlistRecipient[], kept: Kept): ResolvedGovAward
       fetchedAt: times[0] ?? new Date().toISOString(),
       recipientsQueried: watchlist.length,
       recipientsSucceeded: held.length,
+      missingRecipients: watchlist.filter(({ symbol }) => !kept[symbol]).map(({ symbol }) => symbol),
       recipientsWithAwards: held.filter((company) => company.awards.length > 0).length,
     }),
     lastReadAt: times[times.length - 1] ?? '',

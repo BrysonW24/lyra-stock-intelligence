@@ -441,8 +441,8 @@ export function EconomyReport({ read, today }: { read: EconomyRead; today?: stri
   const backOn = indicators.some((i) => i.agency === 'ABS' && i.provenance === 'live') ? null : absBackOn(today);
   const waiting = backOn ? blank.filter((i) => i.agency === 'ABS').length : 0;
   const missing = blank.length - waiting;
-  const kept = tiles.filter((i) => i.provenance === 'kept').length;
-  const throughRba = tiles.filter((i) => i.kept?.via).length;
+  const kept = tiles.filter((i) => i.provenance === 'kept' && readable(i)).length;
+  const throughRba = tiles.filter((i) => i.provenance === 'kept' && i.kept?.via && readable(i)).length;
   const unrefreshed = kept - throughRba;
   const selected = indicators.find((i) => i.id === opened);
   const question = read.questions.find((q) => q.indicators.some((i) => i.id === opened));
@@ -498,7 +498,12 @@ export function EconomyReport({ read, today }: { read: EconomyRead; today?: stri
 
   return (
     <div className="mx-auto min-w-0 max-w-[1160px] space-y-[12px] pb-24 xl:pb-6">
-      <PageHeader title={ECONOMY_TITLE} sub={kept > 0 ? 'Official figures · ABS and RBA' : 'Latest official figures · ABS and RBA'} backHref="/" />
+      <PageHeader title={ECONOMY_TITLE} sub={kept || blank.length ? 'Official figures · ABS and RBA' : 'Latest official figures · ABS and RBA'} backHref="/" />
+      {kept + blank.length > 0 && (
+        <p className="text-sub text-ink-2">
+          {tiles.length} figures · {tiles.length - kept - blank.length} direct · {kept} saved · {blank.length} unavailable
+        </p>
+      )}
       {unrefreshed > 0 && (
         <Notice
           headline={`${COUNT[unrefreshed] ?? unrefreshed} ${unrefreshed === 1 ? 'figure' : 'figures'} couldn't be refreshed.`}

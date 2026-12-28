@@ -36,6 +36,7 @@ export function OnRecordCard({ awards, readAt, className = '' }: { awards: GovAw
         sub={`${countOf(awards.length, 'contract')} · ${countOf(companiesIn(awards), 'company', 'companies')}`}
         note={<>One dot a contract, on the day its work starts.<br />Each small company&apos;s {AWARDS_KEPT_EACH} largest, active in the last two years.</>}
       />
+      <p className="text-small text-ink-3">USAspending reports an award amount here without a separate ceiling or obligation breakdown.</p>
       <ContractDates awards={awards} readAt={readAt} />
     </div>
   );

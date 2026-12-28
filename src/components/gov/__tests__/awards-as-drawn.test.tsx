@@ -66,6 +66,21 @@ describe('the money and its dates', () => {
     expect(container.textContent).toContain("Each small company's 3 largest, active in the last two years.");
   });
 
+  it('counts an identical award once, retains distinct contracts of the same size and dates the partial results', () => {
+    const first = award('a', 'AMSC', 5e6, '2026-09-20');
+    const second = award('b', 'AMSC', 5e6, '2026-09-20');
+    const { container } = show({
+      awards: [first, { ...first }, second], readStatus: 'partial', recipientsSucceeded: 24, recipientsQueried: 30,
+      missingRecipients: ['AAA', 'BBB', 'CCC', 'DDD', 'EEE', 'FFF'], fetchedAt: '2026-12-22T02:10:00Z', lastReadAt: '2026-12-23T09:10:00Z',
+    });
+    expect(container.textContent).toContain('US$10M');
+    expect(container.textContent).toContain('24 of 30 company searches succeeded');
+    expect(container.textContent).toContain('6 tickers without a result');
+    expect(container.textContent).toContain('Oldest result');
+    expect(container.textContent).toContain('Newest');
+    expect(within(every()).getAllByRole('listitem')).toHaveLength(2);
+  });
+
   it('gives a contract with no start date no dot and no made-up day', () => {
     show({ awards: [award('a', 'AMSC', 5e6, '1970-01-01')] });
     expect(screen.queryByRole('img', { name: /by the day work starts/ })).toBeNull();
