@@ -2,10 +2,9 @@
 
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
-import { usePretendTradeHost } from '@/components/practice/PretendTradeHost';
+import { usePretendTradeHost, type TryAsked } from '@/components/practice/PretendTradeHost';
 import { PretendTradeSheet } from '@/components/practice/PretendTradeSheet';
 import { Action } from '@/components/ScreenKit';
-import type { PaperIdea } from '@/lib/trading/paper-idea';
 
 /** A plan's own numbers. The levels are in the share's own currency, or left out when they are in another one. */
 export interface PlanToTry {
@@ -22,18 +21,18 @@ export interface PlanToTry {
  * when Home changes between one column and two (PretendTradeHost). `main` makes it the screen's one gradient button,
  * where trying it is the next step the screen leads to (desk-plan-b-v3.html).
  */
-export function TryWithPretendMoney({ symbol, cameFrom, plan, main = false }: { symbol: string; cameFrom: PaperIdea['cameFrom']; plan?: PlanToTry; main?: boolean }) {
-  const [open, setOpen] = useState(false);
+export function TryWithPretendMoney({ symbol, cameFrom, plan, goalQuote, main = false }: TryAsked & { main?: boolean }) {
+  const [open, setOpen] = useState<TryAsked | null>(null);
   const openOnPage = usePretendTradeHost();
   return (
     <>
       <div data-try-pretend={symbol} className="grid">
-        <Action quiet={!main} wide onClick={() => (openOnPage ? openOnPage({ symbol, cameFrom, plan }) : setOpen(true))}>
+        <Action quiet={!main} wide onClick={() => (openOnPage ?? setOpen)({ symbol, cameFrom, plan, goalQuote })}>
           Try it with pretend money
         </Action>
       </div>
       {/* Drawn at the page root: a frosted card would otherwise hold the fixed sheet inside itself. */}
-      {open ? createPortal(<PretendTradeSheet symbol={symbol} cameFrom={cameFrom} plan={plan} onClose={() => setOpen(false)} />, document.body) : null}
+      {open ? createPortal(<PretendTradeSheet {...open} onClose={() => setOpen(null)} />, document.body) : null}
     </>
   );
 }

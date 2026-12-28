@@ -3,6 +3,7 @@
   "highlights": [
     "The stock chart shows the change between its first and last prices beside the daily move. Pick another period to see how it changed.",
     "A holding's fall shows the price and day used for the calculation. If the share peaked before the period shown, Lyra gives that earlier price and day too.",
+    "When the practice quote differs from your goal card, the sheet shows both readings before you decide whether to try the trade with pretend money.",
     "Lyra keeps a scheduled message on hold when Telegram may already have accepted it. A later run can retry a confirmed temporary refusal.",
     "The goal message report separates an earlier acceptance from an uncertain send and identifies missing company data. A failed Sydney briefing records a reason even when the sender gives none."
   ],

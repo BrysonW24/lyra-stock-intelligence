@@ -84,7 +84,7 @@ function TheIdea({ idea, twoTaps, trying, cannotTry }: { idea: LoopIdea } & TryP
       ) : cannotTry ? (
         <CannotTry why={cannotTry} />
       ) : twoTaps ? (
-        <TryWithPretendMoney symbol={symbol} cameFrom={CAME_FROM} />
+        <TryWithPretendMoney symbol={symbol} cameFrom={CAME_FROM} goalQuote={price && priced ? { ...price, day: priced.on } : undefined} />
       ) : (
         <Action quiet wide href={`/tickers/${symbol}`}>{`Open ${displaySymbol(symbol)} to try it with pretend money`}</Action>
       )}
