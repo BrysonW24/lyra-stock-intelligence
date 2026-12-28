@@ -14,6 +14,7 @@
  * Every company with a figure is made up. Theme cases name real companies only as Lyra's own published
  * theme notes do, with no score, price or other figure of theirs.
  */
+import { companyEvidence } from '@/lib/ai/guardrails/company-claims';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { addReply, addRequest } from '@/lib/ai/add-request';
@@ -254,13 +255,15 @@ export function askInput(c: AskCase): ChatInput {
     return lines.join('\n');
   });
   if (c.theme) extra.push(themeBlock(c.theme).join('\n'));
+  const research = askEvidence(c, asked);
   return {
     conversation: [{ role: 'user', content: c.question }],
     actionsEnabled: Boolean(c.actions),
     tone: toneFor({}),
     limits: '',
     dashboard: [dashboard, ...extra].join('\n'),
-    research: researchText(askEvidence(c, asked)),
+    research: researchText(research),
+    companies: companyEvidence(ASK_SCAN.signals, research),
     card: '',
     deviceBook: '',
     history: '',

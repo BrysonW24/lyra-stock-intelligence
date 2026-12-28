@@ -1,3 +1,4 @@
+import { companyEvidence } from '@/lib/ai/guardrails/company-claims';
 import { NextRequest, NextResponse } from 'next/server';
 import { tradeCurrency as tradeCurrencyFor } from '@/lib/symbols';
 import { env } from '@/lib/env';
@@ -794,6 +795,7 @@ export async function POST(request: NextRequest) {
         limits: constraintsBlock,
         dashboard: buildGrounding(withoutSplitDoubt(data, card), new Date(), market, { cardOwnsBook: cardOwnsBook(card), screen, timeZone: readerZone, soloMode, closeSetups, fundMoves, fundStatus, ipoRead, calendarRead, economyRead, deviceNames: deviceBookNames(soloContext), asked, signedOut: !authenticated && !soloMode, shortlist: shortlistNeeded(questions, screen, plan), typed: questions.join('\n') }),
         research: researchText(research),
+        companies: companyEvidence(data.signals, research),
         ...(lookups?.text ? { lookups: lookups.text } : {}),
         card: card ? renderContextCard(card) : '',
         deviceBook: soloGrounding,
