@@ -34,7 +34,7 @@ function correctedAddress(url: URL, title: string): string | null {
   if (!/\b(corrected|correction|corrects)\s*[:\-–—]/i.test(title)) return null;
   const parent = new URL(url);
   if (/^\/.+\/[^/]+\/correction$/i.test(url.pathname)) parent.pathname = parent.pathname.slice(0, parent.pathname.lastIndexOf('/'));
-  else if (/\/(?:articles?|stories|posts?|news)\/[^/]*\d[^/]*$/i.test(url.pathname) && url.searchParams.size === 1 && [...url.searchParams].some(([key, value]) => /^(corrected|correction)$/i.test(key) && /^(1|true)$/i.test(value))) parent.search = '';
+  else if (/\/(?:a|articles?|stories|posts?|news)\/[^/]*\d[^/]*$/i.test(url.pathname) && url.searchParams.size === 1 && [...url.searchParams].some(([key, value]) => /^(corrected|correction)$/i.test(key) && /^(1|true)$/i.test(value))) parent.search = '';
   else return null;
   return parent.href;
 }
