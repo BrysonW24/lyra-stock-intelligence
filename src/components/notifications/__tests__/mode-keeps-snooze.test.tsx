@@ -45,6 +45,7 @@ it('shows the three Sydney editions beside every other control for a briefing-on
   expect(await screen.findByText('Your briefs')).toBeTruthy();
   for (const label of ['8 am', 'Noon', '6 pm']) expect(screen.getByText(label)).toBeTruthy();
   expect(screen.getByText('How many')).toBeTruthy();
+  expect(screen.getByText('Noon').closest('li')?.textContent).toContain('Monday to Friday');
   // Alerts mutes the briefs too, Stock alerts is the way back, and no brief has a switch of its own.
   expect(screen.getAllByRole('switch').map((one) => one.getAttribute('aria-label'))).toEqual(
     ['Alerts', 'Stock alerts', 'This phone', 'My holdings', 'My watchlist', 'Price levels I set', 'Practice trades']);

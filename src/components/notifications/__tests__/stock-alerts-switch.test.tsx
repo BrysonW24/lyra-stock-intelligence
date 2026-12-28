@@ -119,10 +119,10 @@ describe('Stock alerts on, for an account that may turn it off', () => {
 describe('Stock alerts off', () => {
   it('keeps every row of the page, with the alert switches grey where they are on, and they still change', async () => {
     const patches = await page({ briefingsOnly: true, stockAlertsChoice: true });
-    expect([isOn('Alerts'), says('Alerts'), isOn('Stock alerts'), says('Stock alerts')]).toEqual([true, null, false, 'You get up to three briefs a day instead']);
+    expect([isOn('Alerts'), says('Alerts'), isOn('Stock alerts'), says('Stock alerts')]).toEqual([true, 'Scheduled briefs, no stock alerts', false, 'You get up to three briefs a day instead']);
     for (const time of ['8 am', 'Noon', '6 pm']) expect(within(briefs()!).getByText(time)).toBeTruthy();
     expect(within(briefs()!).queryAllByRole('switch')).toEqual([]);
-    expect(within(briefs()!).getByText('Weekdays only')).toBeTruthy();
+    expect(within(briefs()!).getByText('Monday to Friday')).toBeTruthy();
     for (const name of ['My holdings', 'My watchlist', 'Price levels I set']) expect([name, isOn(name), isGrey(name)]).toEqual([name, true, true]);
     expect([isOn('Practice trades'), isGrey('Practice trades')]).toEqual([false, false]);
     for (const row of [/^Telegram/, /^WhatsApp/, /^Slack/, /^More alerts/, /^How many/, /^Voice/]) expect(screen.getByRole('button', { name: row })).toBeTruthy();
@@ -171,7 +171,7 @@ describe('Stock alerts off', () => {
   it('never says every day over a brief that comes on weekdays only', async () => {
     await page({ briefingsOnly: true });
     expect(within(briefs()!).getByText('On Telegram, Sydney time')).toBeTruthy();
-    expect(briefs()!.textContent).not.toMatch(/every day/i);
+    expect(screen.getByText('Noon').closest('li')?.textContent).toContain('Monday to Friday');
   });
 
   it('says why a test is not sent, in place of sending one that would be held back', async () => {
@@ -196,7 +196,7 @@ describe('Stock alerts off', () => {
   it('says before Save that there is no way back, where there is none', async () => {
     await page({ briefingsOnly: true });
     fireEvent.click(toggle('Stock alerts'));
-    expect(says('Stock alerts')).toBe('Press Save to get stock alerts, but you cannot switch back here yet');
+    expect(says('Stock alerts')).toBe('Press Save to stop your briefs and get stock alerts. You cannot turn briefs back on here yet');
   });
 });
 

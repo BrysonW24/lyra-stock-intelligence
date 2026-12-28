@@ -68,9 +68,9 @@ describe('the Alerts control on the Notifications page', () => {
     expect(show({ choice: null, status: alertStatus({ ...facts, modeChosen: false }) })).toEqual([false, false, 'Levels you set still arrive']);
     expect(show({ status: alertStatus({ ...facts, stockAlertsOff: true }) })).toEqual([true, true, 'Stock alerts are off in More alerts']);
     expect(show({ snoozedUntil: until })).toEqual([true, true, `Snoozed until ${snoozeEndLabel(until)}`]);
-    // Briefs come whether or not the account ever chose, so the switch is on and blue. Stock alerts, under it, says so.
-    expect(show({ status: alertStatus({ ...facts, briefsOnly: true }) })).toEqual([true, false, null]);
-    expect(show({ choice: null, status: alertStatus({ ...facts, briefsOnly: true, modeChosen: false }) })).toEqual([true, false, null]);
+    // Briefs come whether or not the account ever chose, so the switch is on and blue.
+    expect(show({ status: alertStatus({ ...facts, briefsOnly: true }) })).toEqual([true, false, 'Scheduled briefs, no stock alerts']);
+    expect(show({ choice: null, status: alertStatus({ ...facts, briefsOnly: true, modeChosen: false }) })).toEqual([true, false, 'Scheduled briefs, no stock alerts']);
   });
 
   it('says quiet hours once, as a row that opens Message times', () => {

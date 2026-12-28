@@ -48,7 +48,7 @@ export function stockAlertsLine({ on, saved, telegram, canReturn }: Omit<StockAl
   if (on !== saved) {
     // Save stops the alerts at once, so a reader with nowhere for a brief to go is told that first.
     if (!on) return telegram ? 'Press Save to get briefs in place of stock alerts' : 'Press Save to stop stock alerts, but briefs wait until Telegram is connected';
-    return canReturn ? 'Press Save to get stock alerts in place of briefs' : 'Press Save to get stock alerts, but you cannot switch back here yet';
+    return canReturn ? 'Press Save to get stock alerts in place of briefs' : 'Press Save to stop your briefs and get stock alerts. You cannot turn briefs back on here yet';
   }
   if (on) return 'Turn off for up to three briefs a day instead';
   if (stopped) return stopped === 'muted' ? 'Briefs only, once Alerts is on' : 'Briefs only, once the snooze ends';
@@ -97,7 +97,9 @@ export function AlertModeChoice({
     ? briefsOnly ? 'Muted, and your briefs are stopped too' : 'Muted until you turn them on'
     : snoozeEnds
       ? `Snoozed until ${snoozeEnds}${briefsOnly ? ', with no briefs until then' : ''}`
-      : held
+      : briefsOnly
+        ? 'Scheduled briefs, no stock alerts'
+        : held
         // Beside a Stock alerts switch that is on, the one that is off goes by its own name.
         ? stock ? 'Instant alerts are off in More alerts' : 'Stock alerts are off in More alerts'
         : on ? undefined : 'Levels you set still arrive';

@@ -1,0 +1,5 @@
+{
+  "title": "Warn before replacing briefs when they cannot be restored",
+  "highlights": ["When an account cannot turn briefs back on here, the Stock alerts switch says that saving will stop briefs and that the choice cannot be reversed on this page."],
+  "bump": "patch"
+}
