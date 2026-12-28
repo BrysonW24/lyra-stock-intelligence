@@ -40,6 +40,14 @@ export function canRetryScheduledRead(result: { status: string; failureKind?: Fa
   return result.status === 'failed' && result.failureKind === 'refused_retry';
 }
 
+/**
+ * Only a confirmed Telegram rejection can turn off a chat. A proxy's own 403 page can look
+ * identical in the log but gives no evidence the person blocked the bot.
+ */
+export function telegramBlocked(result: { status: string; failureKind?: FailureKind; errorMessage?: string }): boolean {
+  return result.status === 'failed' && result.failureKind === 'refused_final' && /^telegram sendMessage 403\b/.test(result.errorMessage ?? '');
+}
+
 /** A refusal is only Telegram's own JSON saying no with a 4xx. Everything else may have been delivered. */
 export function kindOfReply(reply: ReplyFacts): FailureKind {
   if (!reply.saidNo || reply.status < 400 || reply.status >= 500) return 'unknown';

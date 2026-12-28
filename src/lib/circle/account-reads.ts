@@ -23,7 +23,7 @@ import { BRIEFINGS_ONLY } from '@/lib/notifications/briefing-mode';
 import { randomUUID } from 'node:crypto';
 import { actionKeyboard, readsStopRow } from '@/lib/notifications/telegram-actions';
 import { withProvenTelegram } from '@/lib/notifications/chat-proof';
-import { canRetryScheduledRead } from '@/lib/notifications/delivery-kind';
+import { canRetryScheduledRead, telegramBlocked } from '@/lib/notifications/delivery-kind';
 import type { SendTelegramOptions } from '@/lib/notifications/telegram';
 import type { DeliveryRecord } from '@/lib/notifications/types';
 import { accountReadsOn, marketReadsOf, saveMarketReads } from '@/lib/preferences/market-reads';
@@ -341,7 +341,7 @@ export async function sendAccountReads(nowMs: number, io: AccountReadsIo, option
         }
       } else if (sent.status === 'suppressed') {
         result.skipped += 1;
-      } else if (/sendMessage 403\b/.test(sent.errorMessage ?? '')) {
+      } else if (telegramBlocked(sent)) {
         // They blocked the bot. The claim is kept: trying again in half an hour helps nobody.
         result.blocked += 1;
         if (!rehearsal) await io.count?.('switched_off');

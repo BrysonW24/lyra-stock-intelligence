@@ -21,7 +21,6 @@ import type { WorldSnapshot } from '@/lib/world/compute';
 import type { Headline } from '@/lib/world/news';
 import { composeRead, READ_CHARS, visibleLength, type ComposedRead } from './daily-read';
 import { companyInputs, marketInputs, scanInputs } from './read-sources';
-import { sydneyReadGone } from './send-edition';
 import type { ShortReadRecord } from './store';
 
 export const shortReadsOn = (): boolean => process.env.SHORT_READS_ENABLED?.trim() === '1';
@@ -60,8 +59,6 @@ export interface ShortReads {
 export interface ShortReadsIo {
   /** Reads what every reader shares, once. `have` is what the sender has already read. Null when it cannot be read. */
   prepare(kind: ShortKind, ms: number, have: { snapshot: WorldSnapshot; headlines: Headline[] }): Promise<ShortReads | null>;
-  /** The chat that already has today's Sydney read for this slot, or null (send-edition.ts). */
-  gone(kind: ShortKind, date: string, ms: number): Promise<string | null>;
 }
 
 /** The Full read page, from any address on the app. Null when there is no address to build it from. */
@@ -116,7 +113,6 @@ export function shortReadsIo(deps: { client: SupabaseLike | null; app: string; f
         return null;
       }
     },
-    gone: (kind, date, ms) => (client ? sydneyReadGone(client, kind, date, ms) : Promise.resolve(null)),
   };
 }
 
