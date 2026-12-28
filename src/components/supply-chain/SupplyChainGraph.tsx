@@ -132,14 +132,22 @@ export function SupplyChainLink({ id }: { id: string }) {
       <PageHeader title={link.node.name} sub={`${plainThemeName(theme.name)} · link ${link.place} of ${chain.length} · ${link.tier}`} backFallback={chainHref(theme.slug)} />
       <section aria-label="How tight this link is" className={CARD}>
         <h2 className={CARD_TITLE}>{`${score} out of 100`}</h2>
-        <p className={`${CARD_LINE} pb-[12px]`}>{standing(link, chain)}</p>
+        <p className={`${CARD_LINE} pb-[12px]`}><span>{standing(link, chain)}</span> · <span>Scored by hand in {RESEARCH_AS_OF}</span></p>
         <div className="grid gap-[12px]">
           <RangeBar bare head={{ name: 'This link', figure: String(score) }} fills={[{ name: 'This link', share: score / 100, tone: 'ink' }]} label="Out of 100" />
           <RangeBar bare head={{ name: 'The chain on average', figure: String(average) }} fills={[{ name: 'The chain on average', share: average / 100, tone: 'own' }]} label="Out of 100" />
         </div>
       </section>
       {companies.length > 0 ? (
-        <ListCard title="Companies at this link" sub={priced ? "Last close, and that day's move" : undefined}>
+        <ListCard
+          title="Companies at this link"
+          sub={(
+            <>
+              <span className="block">A shared link does not establish a contract between these companies.</span>
+              {priced ? <span className="block">Last close, and that day&apos;s move</span> : null}
+            </>
+          )}
+        >
           {/* TickerRow draws its own <li>: a second one around it is invalid nesting and breaks hydration. */}
           {companies.map((company) => {
             const price = closes.rows[company.symbol]?.price;

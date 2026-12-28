@@ -2,7 +2,8 @@
   "title": "Clearer reports alongside market moves",
   "highlights": [
     "Market Story keeps repeated headlines out of the two news slots and leaves the reason open when the indices cover different days.",
-    "If the evening briefing is unavailable or several days behind, you can open Updates directly."
+    "If the evening briefing is unavailable or several days behind, you can open Updates directly.",
+    "You can see when Lyra wrote a theme separately from its latest prices. Supply chains explain which company links are research judgements."
   ],
   "bump": "patch"
 }

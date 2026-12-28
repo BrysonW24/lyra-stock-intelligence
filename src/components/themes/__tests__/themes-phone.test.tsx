@@ -275,7 +275,7 @@ describe('/themes as explore-themes.html draws it', () => {
     expect(three.getByRole('heading', { name: 'All three themes' })).toBeTruthy();
     expect(three.getByText(`Written research to ${RESEARCH_AS_OF}`)).toBeTruthy();
     expect(three.getByText('The themes are not a live feed.')).toBeTruthy();
-    expect(three.getByText('Prices are daily.')).toBeTruthy();
+    expect(three.getByText('Daily prices can change without a new review.')).toBeTruthy();
     expect(three.queryByRole('button', { name: 'What the theme scores mean' })).toBeNull();
     cleanup();
     expect(render(<ThemeRadar themes={themes.slice(0, 1)} />).getByRole('heading', { name: 'The one theme' })).toBeTruthy();
@@ -391,9 +391,10 @@ describe('an opened theme as explore-themes.html draws it', () => {
 
   it('keeps the rest of the dossier one tap deeper, a closed row each, after See who supplies whom', () => {
     const view = dossier('agi-infrastructure');
+    expect(view.getByText('Written in June 2026. The chart updates separately.')).toBeTruthy();
     const more = view.getByRole('region', { name: 'More about this theme' });
     expect([...more.querySelectorAll(':scope > ul > li > details > summary')].map((row) => row.textContent)).toEqual([
-      'Why now', 'What would prove this wrong', 'Supply chain', 'Capital news', 'Investors in this theme', 'Theme risks', 'Where to research this theme',
+      'The case in June 2026', 'What would prove this wrong', 'Supply chain', 'Capital archive', 'Investors in this theme', 'Theme risks', 'Where to research this theme',
     ]);
     for (const row of more.querySelectorAll(':scope > ul > li > details')) expect((row as HTMLDetailsElement).open).toBe(false);
     const map = view.container.querySelector('a[href="/supply-chain?theme=agi-infrastructure"]') as HTMLElement;
@@ -402,7 +403,7 @@ describe('an opened theme as explore-themes.html draws it', () => {
 
   it('writes capital news as the theme list does: the day in words, who put the money in once, the source with its day', () => {
     const view = dossier('power-grid');
-    const news = view.getByText('Capital news').closest('details') as HTMLElement;
+    const news = view.getByText('Capital archive').closest('details') as HTMLElement;
     expect(news.textContent).not.toMatch(/\d{4}-\d{2}-\d{2}/);
     expect(news.textContent).not.toContain('->');
     for (const event of getCapitalEvents('power-grid')) {

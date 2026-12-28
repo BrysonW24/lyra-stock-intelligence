@@ -14,6 +14,7 @@ import { useKeptOpen } from '@/components/themes/use-kept-open';
 import { ArrowUpRight, ChevronDown } from 'lucide-react';
 import { ScoreLabel } from '@/components/track-record/ScoreLabel';
 import { TickerLogo } from '@/components/TickerLogo';
+import { RESEARCH_AS_OF } from '@/lib/research-as-of';
 import { writtenDay } from '@/lib/local-day';
 import { noScoreReading, type NoScore } from '@/lib/no-score';
 import { noTickerPageWords, type TickerPageState } from '@/lib/scan-coverage';
@@ -211,6 +212,7 @@ export function ThemeDossier({ theme, backHref = '/themes', nodes, companies, ev
       {companies.length > 0 ? <ThemeToday name={theme.name} companies={symbols} read={read} /> : null}
       <section className="terminal-panel rounded-card p-[16px]">
         <h2 className="text-body font-semibold text-ink">The idea</h2>
+        <p className="text-xs text-ink-3">Written in {RESEARCH_AS_OF}. The chart updates separately.</p>
         <p className="mt-1 text-sub text-ink-2">{theme.thesis}</p>
         <details>
           <summary className="min-h-11 cursor-pointer py-3 text-sub font-medium text-blue-info">More about the idea</summary>
@@ -262,6 +264,7 @@ export function ThemeDossier({ theme, backHref = '/themes', nodes, companies, ev
                     <KeyValueLine label="Company size" value={SIZE_WORDS[company.sizeBucket]} />
                     <KeyValueLine label="Tie to the theme" value={EXPOSURE_WORDS[company.exposure]} />
                   </div>
+                  <p className="text-xs text-ink-3">Lyra assessed this role in {RESEARCH_AS_OF}.</p>
                   {what ? <DetailBlock label="What it does" body={what} /> : null}
                   <DetailBlock label="The research so far" body={STATE_WORDS[company.score.state]} />
                   {/* A button must lead somewhere: the stock page only for a name the scan carries, and otherwise the words that say why not. */}
@@ -298,14 +301,14 @@ export function ThemeDossier({ theme, backHref = '/themes', nodes, companies, ev
 
       {/* The render stops at See who supplies whom. The rest of the dossier waits one tap deeper, a row each. */}
       <ListCard label="More about this theme">
-        <OpeningRow name="Why now">
+        <OpeningRow name={`The case in ${RESEARCH_AS_OF}`}>
           <p className="text-sub text-ink-2">{theme.whyNow}</p>
         </OpeningRow>
         <OpeningRow name="What would prove this wrong">
           <p className="text-sub text-ink-2">{theme.falsifier}</p>
         </OpeningRow>
         <OpeningRow name="Supply chain">
-          <p className="pb-2 text-xs text-ink-3">Layer 1 is the demand end.</p>
+          <p className="pb-2 text-xs text-ink-3">Layer 1 is the demand end. These are research links. A shared link alone does not establish a contract.</p>
           <div className="space-y-1.5">
             {sortedNodes.length === 0 && <p className="text-xs text-ink-3">No supply-chain nodes mapped for this theme yet.</p>}
             {sortedNodes.map((node) => {
@@ -371,8 +374,8 @@ export function ThemeDossier({ theme, backHref = '/themes', nodes, companies, ev
           </div>
         </OpeningRow>
         {/* Each event as the theme list writes it: what happened in words, who and when, then the story and its source. */}
-        <OpeningRow name="Capital news">
-          {sortedEvents.length === 0 && <p className="text-xs text-ink-3">No capital news tracked for this theme yet.</p>}
+        <OpeningRow name="Capital archive">
+          {sortedEvents.length === 0 && <p className="text-xs text-ink-3">No capital events in this archive.</p>}
           <ul>
             {sortedEvents.map((event) => {
               const amount = capitalAmount(event.amountUsdM);
