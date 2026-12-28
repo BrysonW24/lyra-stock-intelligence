@@ -90,6 +90,68 @@ for (const [name, read] of Object.entries(readers)) {
       expect(read([old, later])).toEqual([later.url, old.url]);
     });
 
+    // Synthetic examples distinct from the original replay. A repeat keeps
+    // the preferred link byte-for-byte. A second report keeps both in publication order.
+    it.each([
+      ['FGH expands Tallinn campus', 'FGH Expands Tallinn Campus', 'https://outlet.test/story/new'],
+      ['FGH opens Derby mill', 'FGH opens Derby mill', 'https://desk.test/story/mill'],
+      ['FGH proposes Prague terminal', 'FGH PROPOSES PRAGUE TERMINAL.', 'https://desk.test/story/airport'],
+    ])('recognises a short issuer headline with a named subject in sentence case: %s', (old, latest, url) => {
+      expect(read([article(old, link, first), article(latest, url, last, 'New Desk')])).toEqual([url]);
+    });
+
+    it.each([
+      ['FGH shipyard contracts signed', 'FGH signs shipyard contracts', '?ref=rss'],
+      ['FGH changes export plan', 'FGH revises export plan', '?ref=newsletter'],
+      ['FGH completes airport expansion', 'FGH completes the airport expansion', '#details'],
+      ['FGH awards Turin project', 'FGH awards Turin project contract', '#summary'],
+    ])('keeps the exact latest deep link on a dedicated article page: %s', (a, b, suffix) => {
+      const base = 'https://desk.test/stories/284';
+      expect(read([article(a, base, first), article(b, base + suffix)])).toEqual([base + suffix]);
+    });
+
+    it.each([
+      ['FGH announces business award', 'FGH Announces Business Award'],
+      ['FGH Files Court Motion', 'FGH FILES COURT MOTION'],
+      ['FGH holds investor briefing', 'FGH holds investor briefing'],
+      ['FGH opens Boston depot', 'FGH opens Austin depot'],
+      ['FGH starts Detroit production', 'FGH suspends Detroit production'],
+      ['FGH installs Calgary facility', 'FGH may install Calgary facility'],
+    ])('preserves independent short or changed reports: %s', (a, b) => {
+      const url = 'https://outlet.test/story/new';
+      expect(read([article(a, link, first), article(b, url, last, 'New Desk')])).toEqual([url, link]);
+    });
+
+    it.each([
+      ['/stories/83', '?ref=disclosure-238', 'FGH opens Milan plant', 'FGH starts Milan plant'],
+      ['/stories/83', '?ref=feed&ref=article-201', 'FGH opens Milan plant', 'FGH starts Milan plant'],
+      ['/stories/83', '?ref=share&id=7', 'FGH opens Milan plant', 'FGH starts Milan plant'],
+      ['/live/stories/83', '#section', 'FGH opens Milan plant', 'FGH starts Milan plant'],
+      ['/stories/83', '#entry-1', 'FGH opens Milan plant', 'FGH starts Milan plant'],
+      ['/stories/83', '#/item', 'FGH opens Milan plant', 'FGH starts Milan plant'],
+      ['/stories/83', '#details', 'FGH orders 15 Toronto buses', 'FGH orders 50 Toronto buses'],
+      ['/stories/83', '#overview', 'FGH plans an Ohio unit', 'FGH cancels Ohio unit'],
+      ['/stories/83', '#summary', 'FGH escalates union dispute', 'FGH settles union dispute'],
+      ['/stories/83', '#details', 'FGH makes a new investment', 'FGH files a new complaint'],
+      ['/stories/83', '#details', 'FGH reports mine sale', 'FGH denies mine sale'],
+      ['/stories/83', '#details', 'FGH opens Milan plant', 'FGH closes Milan plant'],
+      ['/stories/83', '#details', 'FGH seeks lease extension', 'FGH receives lease extension'],
+      ['/news/today', '#recap', 'FGH wins port contract', 'FGH wins port facility contract'],
+      ['/stories/83', '#details', 'FGH confirms mine sale', 'FGH confirms mine sale?'],
+    ])('does not treat a different target or claim as a revision: %s%s %s', (path, suffix, a, b) => {
+      const base = 'https://desk.test' + path;
+      expect(read([article(a, base, first), article(b, base + suffix)])).toEqual([base + suffix, base]);
+    });
+
+    it('keeps two deep links, a different desk and a stale match separate', () => {
+      const base = 'https://desk.test/stories/a221';
+      const a = article('FGH approves Madrid expansion', base, first);
+      const b = article('FGH supports Madrid expansion', base + '#details');
+      expect(read([{ ...a, url: base + '#intro' }, b])).toHaveLength(2);
+      expect(read([{ ...a, source: 'Morning Journal' }, b])).toHaveLength(2);
+      expect(read([{ ...a, at: day + 'T09:00:00Z' }, b])).toHaveLength(2);
+    });
+
     it('keeps separate bulletin pages and specific query or fragment targets despite title case', () => {
       const old = article('FGH announces new supply agreement', link, first);
       for (const url of [link + '-second', link + '#event', 'https://other.example/posts?id=33', 'https://other.example/live#entry']) {
@@ -114,4 +176,11 @@ it('keeps the other ticker in the wire and leaves examples and missing links alo
   expect(buildLiveWire([], [base, base], [], true, false)).toHaveLength(2);
   const bare = { ...base, sourceUrl: undefined };
   expect(buildLiveWire([], [bare, bare], [], false, false)).toHaveLength(2);
+});
+
+it('does not use a bare link to collapse two different anchored updates on the same page', () => {
+  const url = 'https://desk.test/news/91';
+  const title = 'FGH reports plant inspections';
+  const links = [url, url + '#safety', url + '#legal'];
+  expect(readers.wire(links.map((link) => article(title, link)))).toEqual(links);
 });
