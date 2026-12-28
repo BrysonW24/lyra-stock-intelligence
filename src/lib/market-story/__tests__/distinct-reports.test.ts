@@ -44,6 +44,11 @@ for (const [name, read] of Object.entries(readers)) {
       const corrected = article('Correction: FGH reports 10 million units shipped', old.url + '?corrected=1', last);
       expect(read([old, corrected])).toEqual([corrected.url]);
     });
+    it('replaces a materially contradictory report at a dedicated correction path', () => {
+      const original = article('FGH reports profit of $8 million', 'https://press.example/article/cedar-377', first);
+      const correction = article('Correction: FGH reports loss of $8 million', original.url + '/correction', last);
+      expect(read([original, correction])).toEqual([correction.url]);
+    });
     it('does not let a correction flag on a rolling page erase another event', () => {
       const live = 'https://press.example/live';
       const old = article('FGH opens West plant', live, first);
