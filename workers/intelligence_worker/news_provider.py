@@ -105,7 +105,9 @@ class FinnhubNewsProvider:
                     raise
                 raise NewsCutShort(self._items(symbol, articles.values()), error) from error
             # The day a reply was cut in is asked for again, so some of its stories come twice.
-            articles.update({(a.get("headline"), a.get("source"), a.get("datetime")): a for a in reply})
+            # Two simultaneous bulletins from one desk can have identical titles. Keep both
+            # addresses until the storage layer can check whether it can represent them.
+            articles.update({(a.get("headline"), a.get("source"), a.get("datetime"), a.get("url")): a for a in reply})
             stamps = [a["datetime"] for a in reply if isinstance(a.get("datetime"), int) and a["datetime"] > 0]
             if len(reply) < FULL_REPLY or not stamps:
                 break

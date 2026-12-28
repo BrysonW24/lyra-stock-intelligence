@@ -1,6 +1,7 @@
 /** Match display copies only. A shared ticker or similar prose is never enough to infer the same event. */
 interface Report {
   title: string;
+  publisher: string;
   url?: string | null;
   publishedAt: string;
   symbols: string[];
@@ -46,28 +47,77 @@ function titleKey(title: string): string {
     .toLowerCase().replace(/[.!]$/, '');
 }
 
+/** A proper name in sentence case supplies a second subject beyond the ticker.
+ * Title case alone gives no evidence. Never infer a match on the name alone. */
+function hasNamedSubject(raw: string): boolean {
+  const words = raw.normalize('NFKC').trim().split(/\s+/);
+  return words.length === 4 && /^\p{Ll}+$/u.test(words[1]!) &&
+    /^\p{Lu}\p{Ll}{2,}$/u.test(words[2]!) && /^\p{Ll}{3,}[.!]?$/u.test(words[3]!);
+}
+
 /** A compact headline needs more than the ticker tag or a generic announcement. */
-function compactCopy(title: string, symbols: string[]): boolean {
+function compactCopy(title: string, symbols: string[], a: string, b: string): boolean {
   const [issuer, ...words] = title.split(' ');
   const [symbol] = symbols;
   if (symbols.length !== 1 || !symbol || symbol.length < 2 || issuer !== symbol.toLowerCase()) return false;
-  // Require four further words, or three including an explicit figure. A period label
+  if (hasNamedSubject(a) || hasNamedSubject(b)) return true;
+  // Otherwise require four further words, or three including a figure. A period label
   // like Q1, FY26 or 3Q alone is too weak to distinguish two company announcements.
   return words.length >= 4 || (words.length === 3 && words.some((word) => /^\p{Sc}?[+-]?\d+(?:[.,]\d+)*(?:%|[kmbt]|bn)?$/u.test(word)));
+}
+
+interface PageCopy { time: number; section: boolean; title: string }
+
+/**
+ * An article may be linked at the top and at a section. Compare only on a dedicated
+ * article permalink and within one publisher. Two anchors can name different posts.
+ * Never strip a fragment or a generic "ref" from an arbitrary link.
+ */
+function articlePage(url: URL, report: Report): string | null {
+  if (!report.publisher || report.symbols.length !== 1 || url.username || url.password ||
+      !/\/(?:articles?|stories|story|posts?|news)\/[^/]*\d[^/]*$/i.test(url.pathname) ||
+      /(?:^|[\W_])(?:live|liveblog|timeline|rolling)(?:$|[\W_])/i.test(url.pathname)) return null;
+  if (url.hash && !/^#[a-z]{3,20}$/i.test(url.hash)) return null;
+  if (url.search && !/^\?ref=(?:feed|rss|email|newsletter|social|share)$/i.test(url.search)) return null;
+  return JSON.stringify([report.publisher, report.symbols, url.origin, url.pathname]);
+}
+
+function samePageCopy(other: PageCopy, current: PageCopy): boolean {
+  if (other.time - current.time > COPY_WINDOW_MS || (other.section && current.section)) return false;
+  const a = other.title;
+  const b = current.title;
+  // An anchor is weaker evidence than a referral tag. Keep a changed lead
+  // action separate, even when both reports concern exactly the same site.
+  if ((other.section || current.section) && a.split(' ', 2).join(' ') !== b.split(' ', 2).join(' ')) return false;
+  if (a === b) return true;
+  if (/[\d?%]|\b(?:no|not|never|may|might|could|would|correction|corrected)\b/iu.test(a + ' ' + b)) return false;
+  const terms = (s: string) => new Set(s.split(' ').slice(1).filter((word) =>
+    /^\p{L}{3,}$/u.test(word) && !/^(?:and|the|for|with|from|into|its|new|says|has|will|after|over)$/.test(word),
+  ));
+  const left = terms(a);
+  return [...terms(b)].filter((word) => left.has(word)).length >= 2;
 }
 
 /** Newest first, after the caller has filtered out irrelevant or late reports. Never edit a retained record. */
 export function distinctReports<T>(items: readonly T[], describe: (item: T) => Report, limit = Infinity): T[] {
   const selected: T[] = [];
   const links = new Set<string>();
+  const pages = new Map<string, PageCopy[]>();
+  const anchors = new Map<string, Set<string>>();
   const titles = new Map<string, { time: number; url: URL; title: string }[]>();
   const newest = items.map((item) => {
     const report = describe(item);
-    return { item, report, time: Date.parse(report.publishedAt) };
+    const url = reportAddress(report.url);
+    const page = url && !report.official ? articlePage(url, report) : null;
+    if (page && url?.hash) {
+      const seen = anchors.get(page) ?? new Set<string>();
+      seen.add(url.hash);
+      anchors.set(page, seen);
+    }
+    return { item, report, url, page, time: Date.parse(report.publishedAt) };
   }).sort((a, b) => b.time - a.time);
 
-  for (const { item, report, time } of newest) {
-    const url = reportAddress(report.url);
+  for (const { item, report, time, url, page } of newest) {
     if (url && Number.isFinite(time)) {
       const scope = JSON.stringify([...report.symbols].sort());
       if (links.has(scope + url.href)) continue;
@@ -75,6 +125,9 @@ export function distinctReports<T>(items: readonly T[], describe: (item: T) => R
       const key = scope + title;
       const previous = titles.get(key) ?? [];
       if (!report.official && title) {
+        // Two anchor targets make a page ambiguous even if its bare URL ranks first.
+        const current = { time, section: Boolean(url.hash), title };
+        if (page && (anchors.get(page)?.size ?? 0) < 2 && pages.get(page)?.some((other) => samePageCopy(other, current))) continue;
         const detailed = title.split(' ').length >= 6;
         if (previous.some((other) => {
           if (other.time - time > COPY_WINDOW_MS) return false;
@@ -84,10 +137,16 @@ export function distinctReports<T>(items: readonly T[], describe: (item: T) => R
             if (report.symbols.length || other.url.search !== url.search || other.url.hash !== url.hash) return false;
             return other.url.pathname !== url.pathname && other.title !== report.title;
           }
-          if (detailed) return true;
           if (url.search || other.url.search || url.hash || other.url.hash) return false;
-          return compactCopy(title, report.symbols);
+          return detailed || compactCopy(title, report.symbols, report.title, other.title);
         })) continue;
+        // Only selected rows can suppress a later candidate. A discarded copy
+        // cannot serve as a bridge between two otherwise separate reports.
+        if (page) {
+          const kept = pages.get(page) ?? [];
+          kept.push(current);
+          pages.set(page, kept);
+        }
         previous.push({ time, url, title: report.title });
         titles.set(key, previous);
         const corrected = correctedAddress(url, report.title);

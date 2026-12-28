@@ -101,3 +101,11 @@ def test_only_a_company_whose_own_days_were_all_read_is_written_as_read(monkeypa
     assert {row["ticker"]: row["recent_count"] for row in saved["hype_scores"]} == {"AMD": 1, "MSFT": 0}
     kept = {row["headline"] for row in saved["news_items"]}
     assert ("NVDA raises its forecast" in kept) == isinstance(nvda, NewsCutShort)
+
+
+def test_two_addresses_with_the_same_time_publisher_and_headline_survive_provider_paging(monkeypatch) -> None:
+    source = _Finnhub(1)
+    row = source.get("", {"from": str(source.today), "to": str(source.today)}, "")[0]
+    rows = [row, {**row, "url": row["url"] + "#entry-b"}, row]
+    monkeypatch.setattr(finnhub_http, "finnhub_get", lambda *_: rows)
+    assert [r.url for r in FinnhubNewsProvider("fixture").fetch_company_news("NVDA")] == [row["url"], rows[1]["url"]]

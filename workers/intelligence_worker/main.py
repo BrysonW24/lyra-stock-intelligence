@@ -9,8 +9,10 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 from datetime import datetime, timezone
 from typing import Any
+from urllib.parse import urlsplit
 
 from workers.finnhub_http import skip_without_key
 from workers.intelligence_worker.company_names import MESSAGE_NAMES, SAME_COMPANY, Names, companies_from
@@ -116,14 +118,16 @@ def run_intelligence_worker(settings: Settings, repo: SupabaseRepository) -> dic
                 # The messages read the snapshot whole, so it holds the names they may take news about and no others.
                 to_save = [item for item in scored_items if item["ticker"] in MESSAGE_NAMES] if snapshot_enabled else scored_items
                 persisted_count = _persist_news_to_supabase(repo, to_save, save_failures, snapshot=snapshot_enabled)
-            hype_count = _compute_and_persist_hype(repo, all_news, companies, answered)
+            # A count must not date a partial read as complete.
+            if not save_failures:
+                hype_count = _compute_and_persist_hype(repo, all_news, companies, answered)
         elif repo.enabled:
             logger.info("demo news provider (no FINNHUB_API_KEY) - fetched for shape, NOT persisted to live tables")
         summary["news_items_persisted"] = persisted_count
         summary["hype_scores_computed"] = hype_count
 
         # Nothing added is a failure when the database refused a write, and a pass when it already has every story
-        # (_check_already_stored): the 23:40 UTC read can come an hour after the nightly one, on a holiday with no news.
+        # (_verified_articles): the 23:40 UTC read can come an hour after the nightly one, on a holiday with no news.
         # Only holds for a LIVE provider: a demo run deliberately persists nothing (see above).
         if repo.enabled and provider.is_live and len(scored_items) > 0 and persisted_count == 0 and not snapshot_enabled:
             if save_failures:
@@ -241,22 +245,81 @@ def _save_in_chunks(rows: list[dict[str, Any]], save: Any, label: str, failures:
     return saved
 
 
-def _check_already_stored(client: Any, records: list[dict[str, Any]], failures: list[str]) -> None:
+def _address(raw: str | None) -> str | None:
+    """Discard only unambiguous tracking parameters for comparison. Never rewrite a stored URL."""
+    if not raw:
+        return None
+    try:
+        url = urlsplit(raw)
+    except ValueError:
+        return raw
+    if not url.netloc or url.scheme not in ("https", "http") or url.path in ("", "/"):
+        return raw
+    query = "&".join(pair for pair in url.query.split("&") if not re.match(
+        r"^(?:utm_[^=]+|fbclid|gclid|msclkid|mc_cid|mc_eid)=", pair, re.I
+    ))
+    return url._replace(query=query).geturl()
+
+
+def _article_key(item: dict) -> tuple[str, str]:
+    return item["headline"], item["source"]
+
+
+def _one_revision(scored: list[dict], failures: list[str]) -> list[dict]:
+    """049 and 105 can store one article per headline and publisher. Do not mix two into one."""
+    groups: dict[tuple, list[dict]] = {}
+    for item in scored:
+        groups.setdefault(_article_key(item), []).append(item)
+    selected = []
+    collisions = reports = 0
+    for group in groups.values():
+        addresses = {_address(row["url"]) for row in group}
+        # A tag belongs to a particular revision. A linkless copy from another time or two
+        # different summaries at one instant cannot be resolved by arrival order.
+        newest = max(row["published_at"] for row in group)
+        current = [row for row in group if row["published_at"] == newest]
+        if (len(addresses) > 1 or len({row["summary"] for row in current}) > 1
+                or (None in addresses and len(current) < len(group))):
+            collisions += 1
+            reports += len({(row["url"], row["published_at"], row["summary"]) for row in group})
+            continue
+        selected.extend(current)
+    if collisions:
+        failures.append(f"news_items: {collisions} ambiguous headline/source keys, {reports} reports withheld from this write")
+        logger.error(failures[-1])
+    return selected
+
+
+def _verified_articles(client: Any, records: list[dict], inserted: set[tuple], failures: list[str]) -> set[tuple]:
+    """Ignore-duplicates proves only the legacy key matched, not which URL owns the tags.
+
+    Check all ignored rows, including a mixed batch. Ask by time in bounded groups (as on
+    the stock page), avoiding long URLs and commas or quotes in headlines. A short read
+    can only withhold tags and report failure, never certify another article.
     """
-    Every write was accepted and none added a story. That is what the database answers when it has them all, so the
-    newest story of each write is looked up. One that is not there, or cannot be looked up, adds one line to `failures`.
-    """
-    for start in range(0, len(records), NEWS_UPSERT_CHUNK):
-        newest = max(records[start : start + NEWS_UPSERT_CHUNK], key=lambda record: record["published_at"])
+    pending = {_article_key(row): row for row in records if _article_key(row) not in inserted}
+    times = list(dict.fromkeys(row["published_at"] for row in pending.values()))
+    for start in range(0, len(times), 60):
         try:
-            found = client.table("news_items").select("id").eq("headline", newest["headline"]).eq("source", newest["source"]).limit(1).execute()
-            problem = None if found.data else "the database accepted the stories but does not have them"
-        except Exception as error:  # noqa: BLE001 - not known to be stored is never "nothing new"
-            problem = f"could not check that the stories are already saved ({error})"
-        if problem:
-            failures.append(f"news_items: {problem}")
+            rows = client.table("news_items").select("headline, source, published_at, url, summary").in_(
+                "published_at", times[start:start + 60]
+            ).limit(1000).execute().data
+            for row in rows:
+                key = _article_key(row)
+                expected = pending.get(key)
+                if (expected and row.get("summary") == expected["summary"]
+                        and _address(row["url"]) == _address(expected["url"])
+                        and datetime.fromisoformat(row["published_at"]) == datetime.fromisoformat(expected["published_at"])):
+                    del pending[key]
+        except Exception as error:  # noqa: BLE001 - no tags for a row we could not verify
+            failures.append(f"news_items: could not check {len(pending)} existing stories ({error})")
             logger.error(failures[-1])
-            return
+            break
+    else:
+        if pending:
+            failures.append(f"news_items: the database accepted the stories but does not have them as submitted ({len(pending)} unmatched)")
+            logger.error(failures[-1])
+    return {_article_key(row) for row in records} - pending.keys()
 
 
 def _persist_news_to_supabase(
@@ -279,6 +342,11 @@ def _persist_news_to_supabase(
         client = repo.client
         if not client:
             failures.append("news_items: no database connection, so nothing was saved")
+            return 0
+
+        scored_items = _one_revision(scored_items, failures)
+        if not scored_items or (snapshot and failures):
+            # Publishing a partial generation would replace the last complete snapshot.
             return 0
 
         # Persist news_items table. scored_items has one entry per (article, matched ticker), and
@@ -316,17 +384,26 @@ def _persist_news_to_supabase(
             return result.data
 
         if records:
-            saved = _save_in_chunks(
-                records,
-                lambda chunk: client.table("news_items").upsert(chunk, on_conflict="headline,source", ignore_duplicates=True).execute(),
-                "news_items",
-                failures,
-            )
+            inserted: set[tuple] = set()
+            accepted: list[dict] = []
+
+            def save_articles(chunk):
+                result = client.table("news_items").upsert(chunk, on_conflict="headline,source", ignore_duplicates=True).execute()
+                if not isinstance(result.data, list):
+                    raise RuntimeError("invalid news write acknowledgement")
+                inserted.update(_article_key(row) for row in result.data)
+                accepted.extend(chunk)
+                return result
+
+            saved = _save_in_chunks(records, save_articles, "news_items", failures)
             logger.info(f"Persisted {saved} of {len(records)} news items to Supabase")
+            verified = _verified_articles(client, accepted, inserted, failures)
 
             # Build ticker_news_map
             ticker_news: dict[tuple, dict] = {}
             for item in scored_items:
+                if _article_key(item) not in verified:
+                    continue
                 ticker_news[(item["ticker"], item["headline"], item["source"])] = {
                     "ticker": item["ticker"],
                     "headline": item["headline"],
@@ -349,9 +426,6 @@ def _persist_news_to_supabase(
                     failures,
                 )
                 logger.info(f"Persisted {tagged} of {len(ticker_rows)} ticker_news_map entries")
-
-            if saved == 0 and not failures:
-                _check_already_stored(client, records, failures)
 
             return saved
         return 0
@@ -381,7 +455,12 @@ def _compute_and_persist_hype(
         # Group news by ticker, for the companies read. A second share class is read as its company.
         ticker_to_items = {SAME_COMPANY.get(symbol, symbol): [] for symbol in answered}
         # A story Finnhub gave for several companies is one story, so it is counted once for each it names.
-        for item in {(item.headline, item.source): item for item in news_items}.values():
+        latest = {}
+        for item in news_items:
+            key = (item.headline, item.source, _address(item.url))
+            if key not in latest or item.published_at > latest[key].published_at:
+                latest[key] = item
+        for item in latest.values():
             # Map to all relevant tickers
             matches = map_news_to_tickers(
                 headline=item.headline,
