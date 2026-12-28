@@ -2,7 +2,8 @@
 /** How far down from the top, on the page: what it asks, what it saves, what it opens and every state it can be in. */
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { FallCards, NameFallPage } from '@/components/portfolio/FallCards';
+import { FallCards, NameFallCard, NameFallPage } from '@/components/portfolio/FallCards';
+import { TickerLeadChart } from '@/components/tickers/TickerLeadChart';
 import { requestHoldingCloses } from '@/lib/request-holding-closes';
 import { requestPortfolioFrame } from '@/lib/request-portfolio-frame';
 import type { PortfolioHolding } from '@/types/scanner';
@@ -217,6 +218,37 @@ describe('the names', () => {
     expect(screen.queryByText(/Share prices/)).toBeNull();
     rerender(page({ held: null }));
     expect(screen.queryByText(/Share prices/)).toBeNull();
+  });
+
+  it('retries only the missing five-year history and leaves the working stock chart, selected range and both levels mounted', async () => {
+    const series = { currency: 'USD', points: [
+      { date: '2026-09-23', value: 110 },
+      { date: '2026-11-23', value: 100 },
+      { date: '2026-12-23', value: 90 },
+    ] };
+    closes.mockResolvedValueOnce({ NWR: null }).mockResolvedValueOnce({ NWR: line(90) });
+    render(<><TickerLeadChart symbol="NWR" series={series} accountLevel={95} paid={105} /><NameFallCard symbol="NWR" currency="USD" account /></>);
+    const panel = within(screen.getByRole('region', { name: 'NWR below its own peak' }));
+    const chart = within(screen.getByTestId('ticker-lead-chart'));
+    await panel.findByText("Lyra could not load the chart of NWR's fall from its peak.");
+    fireEvent.click(chart.getByRole('radio', { name: '3M' }));
+    const priceLine = chart.getByRole('img', { name: /with your level US\$95.00, you paid US\$105.00/ });
+    fireEvent.click(panel.getByRole('button', { name: 'Try again' }));
+    expect(await panel.findByRole('img')).toBeTruthy();
+    expect(chart.getByRole('img')).toBe(priceLine);
+    expect(chart.getByRole('radio', { name: '3M' }).getAttribute('aria-checked')).toBe('true');
+    expect(closes).toHaveBeenCalledTimes(2);
+  });
+
+  it('names the actual price used for the fall when the heading has a different quote', async () => {
+    closes.mockResolvedValue({ 'CBA.AX': { dates: ['2026-12-16', '2026-12-18'], closes: [169.56, 133.28], lastDayFinished: true } });
+    const mine = held('CBA.AX', { priceAsOf: '2026-12-17T05:10:00Z', priceBarDay: '2026-12-17', priceFinal: true, currency: 'AUD', currentPrice: 161.10 });
+    render(<NameFallPage symbol="CBA.AX" now={{ held: mine, price: 'A$161.10', move: null }} currency="AUD" account onBack={vi.fn()} />);
+    expect(await screen.findByText('-21.4%')).toBeTruthy();
+    expect(screen.getByText('Closing price on 18 Dec 2026 · A$133.28')).toBeTruthy();
+    expect(screen.getByText('Its peak').closest('li')!.textContent).toContain('A$169.56');
+    expect(screen.getByText('A$161.10')).toBeTruthy();
+    expect(screen.getByText(/Thu 17 Dec/)).toBeTruthy();
   });
 
   it('one name opened: where it is, its peak, the rise back, your note, and the way back', async () => {

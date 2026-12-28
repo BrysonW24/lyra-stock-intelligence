@@ -15,6 +15,28 @@ const days = (box: HTMLElement) => [...box.querySelectorAll('[data-foot-day]')].
 const levels = (box: HTMLElement) => [...box.querySelectorAll('[data-level]')].map((line) => Number(line.getAttribute('data-level')));
 
 describe('the chart the stock page leads with', () => {
+  it('keeps the daily quote separate from the change between the two drawn closes', () => {
+    const series = { currency: 'USD', points: [
+      { date: '2025-12-23', value: 60 },
+      { date: '2026-09-23', value: 75 },
+      { date: '2026-11-23', value: 100 },
+      { date: '2026-12-22', value: 89 },
+      { date: '2026-12-23', value: 90 },
+    ] };
+    render(<TickerLeadChart symbol="NVDA" series={series} dayChangePct={1.1} />);
+    for (const [range, change] of [['1M', '-10.0%'], ['3M', '+20.0%'], ['1Y', '+50.0%']] as const) {
+      fireEvent.click(screen.getByRole('radio', { name: range }));
+      expect(screen.getByText('1 day +1.1%')).toBeTruthy();
+      expect(screen.getByText(`${range} closes ${change}`)).toBeTruthy();
+    }
+  });
+
+  it('labels short history by its first actual close and never guesses a daily move', () => {
+    render(<TickerLeadChart symbol="NVDA" series={{ currency: 'USD', points: points.slice(-3) }} />);
+    expect(screen.getByText('Closes since 21 Dec +0.4%')).toBeTruthy();
+    expect(screen.queryByText(/^1 day /)).toBeNull();
+  });
+
   it('opens on a month, with its first, middle and last day and the prices beside it', () => {
     const { container } = render(<TickerLeadChart symbol="NVDA" series={usd} />);
     expect(days(container)).toEqual(['23 Nov', '8 Dec', '23 Dec']);

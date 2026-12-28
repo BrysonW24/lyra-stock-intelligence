@@ -114,7 +114,7 @@ export function TickerDetail({ signal, intel, book, watching = false, tradeCheck
           <section aria-label="Price" data-testid="ticker-price" className="terminal-panel rounded-panel p-[16px]">
             <HeadlineFigure label="Price" value={priceText(signal, mode)} change={change?.text} tone={change?.tone} note={(unread ? unread.note : priceNote(signal, mode, now)) ?? undefined} />
             {/* The dated chart leads the page (v3 review, money screens, 2); an unread price draws no chart under it. */}
-            {unread ? null : <TickerLeadChart symbol={signal.symbol} series={series} solo={mode === 'solo'} accountLevel={chartLevel} paid={paid} />}
+            {unread ? null : <TickerLeadChart symbol={signal.symbol} series={series} solo={mode === 'solo'} accountLevel={chartLevel} paid={paid} dayChangePct={change && change.text !== '-' ? signal.priceChange1d : undefined} />}
             {unread ? (
               <div className="mt-[16px]">
                 <Notice kind="caution" headline={unread.headline} lines={unread.lines} />
