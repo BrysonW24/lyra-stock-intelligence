@@ -92,7 +92,7 @@ describe("this week's contracts", () => {
   it("keeps the week when USAspending does not answer for the older list, and says only that list did not load", () => {
     render(<GovAwardsView readStatus="failed" week={week([contract('A', 'AAA', '2026-12-22')])} />);
     expect(marks()).toEqual(['New · 22 Dec']);
-    expect(screen.getByRole('alert').textContent).toContain('The small companies did not load.');
+    expect(screen.getByRole('alert').textContent).toContain('Small company contract search did not load.');
     expect(screen.queryByText('Could not load')).toBeNull();
     expect(document.body.textContent).not.toContain('This page did not load.');
     cleanup();
