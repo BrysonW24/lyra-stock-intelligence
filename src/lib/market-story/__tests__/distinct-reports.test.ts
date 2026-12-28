@@ -27,6 +27,23 @@ const readers = {
 };
 for (const [name, read] of Object.entries(readers)) {
   describe(name, () => {
+    it('keeps separate events when an outlet reuses its live address', () => {
+      const live = 'https://press.example/live';
+      const opened = article('FGH opens West plant', live, first);
+      const hired = article('FGH names new finance chief', live, last);
+      expect(read([opened, hired])).toEqual([live, live]);
+    });
+
+    it('keeps unresolved attribution from two publishers at one address', () => {
+      const report = article('FGH wins federal contract', link, first);
+      expect(read([report, { ...report, source: 'Other News', at: last }])).toEqual([link, link]);
+    });
+
+    it('lets an explicit same-outlet correction with a child query replace its earlier link', () => {
+      const old = article('FGH reports 12 million units shipped', link, first);
+      const corrected = article('Correction: FGH reports 10 million units shipped', link + '?corrected=1', last);
+      expect(read([old, corrected])).toEqual([corrected.url]);
+    });
     it('keeps the newest address verbatim and reserves the other place for a different report', () => {
       const original = article('FGH publishes warehouse plans', link + '?id=17&utm_source=email', first);
       const update = article('New FGH plans published', link + '/?id=17&gclid=promo#share');
