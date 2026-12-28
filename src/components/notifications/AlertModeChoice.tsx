@@ -63,7 +63,7 @@ export function AlertModeChoice({
     : snoozeEnds
       ? `Snoozed until ${snoozeEnds}${briefsOnly ? ', with no briefs until then' : ''}`
       : briefsOnly
-        ? 'Three briefs a day, no stock alerts'
+        ? 'Scheduled briefs, no stock alerts'
         : held
           ? 'Stock alerts are off in More alerts'
           : on ? undefined : 'Levels you set still arrive';

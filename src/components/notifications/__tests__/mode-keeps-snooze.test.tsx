@@ -44,6 +44,10 @@ it('shows the three Sydney editions instead of per-stock controls for a briefing
   render(<PushNotificationSetup />);
   expect(await screen.findByText('Your briefs')).toBeTruthy();
   for (const label of ['8 am', 'Noon', '6 pm']) expect(screen.getByText(label)).toBeTruthy();
+  expect(screen.getByText('On Telegram, Sydney time')).toBeTruthy();
+  expect(screen.getByText('Noon').closest('li')?.textContent).toContain('Monday to Friday');
+  for (const time of ['8 am', '6 pm']) expect(screen.getByText(time).closest('li')?.textContent).toContain('Every day');
+  expect(screen.queryByText(/three briefs a day/i)).toBeNull();
   expect(screen.queryByText('How many')).toBeNull();
   // The one switch mutes the briefs too, and no brief has a switch of its own.
   expect(screen.getAllByRole('switch').map((one) => one.getAttribute('aria-label'))).toEqual(['Alerts']);
