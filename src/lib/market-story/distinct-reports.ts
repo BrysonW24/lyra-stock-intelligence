@@ -10,10 +10,10 @@ interface Report {
 const COPY_WINDOW_MS = 6 * 60 * 60 * 1000;
 
 /** Comparison only. The reader always opens the original address, with its query and fragment intact. */
-function address(report: Report): URL | null {
-  if (!report.url) return null;
+export function reportAddress(raw?: string | null): URL | null {
+  if (!raw) return null;
   try {
-    const url = new URL(report.url);
+    const url = new URL(raw);
     if (!/^https?:$/.test(url.protocol)) return null;
     for (const key of Array.from(url.searchParams.keys())) {
       if (/^(utm_.+|fbclid|gclid|msclkid|mc_cid|mc_eid)$/i.test(key)) url.searchParams.delete(key);
@@ -37,8 +37,23 @@ function correctedAddress(url: URL, title: string): string | null {
 }
 
 function titleKey(title: string): string {
-  // Keep signs, decimals, dates, questions, currencies and word order.
-  return title.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim().replace(/[.!]$/, '');
+  // Compare house styles without erasing a clause break, number separator, minus sign,
+  // security code, quotation or question. Never stem, reorder or substitute words.
+  return title.normalize('NFKC').replace(/\s+/g, ' ').trim()
+    .replace(/[‘’]/g, "'").replace(/[“”]/g, '"')
+    .replace(/([a-z]{2})[-‐‑](?=[a-z]{2})/g, '$1 ')
+    .replace(/([a-zA-Z])(?:[:,;] | [-–—] )(?=[a-zA-Z])/g, '$1: ')
+    .toLowerCase().replace(/[.!]$/, '');
+}
+
+/** A compact headline needs more than the ticker tag or a generic announcement. */
+function compactCopy(title: string, symbols: string[]): boolean {
+  const [issuer, ...words] = title.split(' ');
+  const [symbol] = symbols;
+  if (symbols.length !== 1 || !symbol || symbol.length < 2 || issuer !== symbol.toLowerCase()) return false;
+  // Require four further words, or three including an explicit figure. A period label
+  // like Q1, FY26 or 3Q alone is too weak to distinguish two company announcements.
+  return words.length >= 4 || (words.length === 3 && words.some((word) => /^\p{Sc}?[+-]?\d+(?:[.,]\d+)*(?:%|[kmbt]|bn)?$/u.test(word)));
 }
 
 /** Newest first, after the caller has filtered out irrelevant or late reports. Never edit a retained record. */
@@ -52,7 +67,7 @@ export function distinctReports<T>(items: readonly T[], describe: (item: T) => R
   }).sort((a, b) => b.time - a.time);
 
   for (const { item, report, time } of newest) {
-    const url = address(report);
+    const url = reportAddress(report.url);
     if (url && Number.isFinite(time)) {
       const scope = JSON.stringify([...report.symbols].sort());
       if (links.has(scope + url.href)) continue;
@@ -60,16 +75,18 @@ export function distinctReports<T>(items: readonly T[], describe: (item: T) => R
       const key = scope + title;
       const previous = titles.get(key) ?? [];
       if (!report.official && title) {
-        // A short generic announcement may cover many different filings. Only treat a short
-        // title as a copy when the same publisher changed the typography of its own headline.
         const detailed = title.split(' ').length >= 6;
         if (previous.some((other) => {
           if (other.time - time > COPY_WINDOW_MS) return false;
-          if (other.url.origin === url.origin) {
-            // Different query IDs or anchors on the same page can be different articles.
+          if (other.url.hostname === url.hostname) {
+            // Preserve different company bulletins from a publisher even if one is in all caps.
+            // A reformatted market headline can still be a copy on another path.
+            if (report.symbols.length || other.url.search !== url.search || other.url.hash !== url.hash) return false;
             return other.url.pathname !== url.pathname && other.title !== report.title;
           }
-          return detailed;
+          if (detailed) return true;
+          if (url.search || other.url.search || url.hash || other.url.hash) return false;
+          return compactCopy(title, report.symbols);
         })) continue;
         previous.push({ time, url, title: report.title });
         titles.set(key, previous);
