@@ -11,6 +11,7 @@
  * it waits a short, fixed time. Errors are counted apart from successful empty reads and never replace an
  * answer. Research context, never advice.
  */
+import { distinctAwards } from '@/lib/award-identity';
 import { withRetry } from '@/lib/ai/resilience';
 import { cacheGet, cacheSet } from '@/lib/cache';
 import { doneWithin } from '@/lib/done-within';
@@ -208,11 +209,10 @@ async function readAwardsForRecipient(entry: WatchlistRecipient, options: FetchA
     );
     if (!Array.isArray(data.results)) return { awards: [], succeeded: false };
     const awards = data.results
-      .filter((r) => (r['Award Amount'] ?? 0) > 0 && isSameRecipient(r['Recipient Name'] ?? '', entry.recipient))
+      .filter((r) => isSameRecipient(r['Recipient Name'] ?? '', entry.recipient))
       .filter((r) => !NAMESAKE_UEIS.has(r['Recipient UEI'] ?? ''))
-      .slice(0, limit)
       .map((r) => normaliseAward(r, entry));
-    return { awards, succeeded: true };
+    return { awards: distinctAwards(awards, { positiveOnly: true }).slice(0, limit), succeeded: true };
   } catch {
     return { awards: [], succeeded: false };
   }
@@ -384,11 +384,12 @@ export interface ResolvedGovAwards {
 
 function shape(live: LiveGovAwards): ResolvedGovAwards {
   const { recipientsSucceeded, recipientsQueried } = live;
+  const awards = distinctAwards(live.awards);
   return {
-    awards: live.awards,
+    awards,
     source: live.awards.length === 0 ? 'none' : 'live',
     fetchedAt: live.fetchedAt,
-    liveAwardCount: live.awards.length,
+    liveAwardCount: awards.length,
     recipientsQueried,
     recipientsSucceeded,
     recipientsWithAwards: live.recipientsWithAwards,

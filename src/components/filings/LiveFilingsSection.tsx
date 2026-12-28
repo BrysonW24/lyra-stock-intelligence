@@ -125,6 +125,7 @@ export function LiveFilingsSection({
                 {unresolved > 0 ? ' · ' + unresolved + ' unmatched' : ''}
               </p>
             )}
+            <p className="text-small text-ink-3">Selected forms by ticker, excluding amendments such as 10-K/A and 10-Q/A.<br />One filing can appear under two share classes.</p>
             {/* The parts add up to the figure over them, or there is no bar. */}
             {counts.length > 0 && !capped ? (
               <div className="grid gap-[8px]">
@@ -173,7 +174,6 @@ export function LiveFilingsSection({
           {board.notListed?.length ? (
             <p className="text-small text-ink-3">No SEC ticker match for {board.notListed.join(', ')}.</p>
           ) : null}
-          <p className="text-small text-ink-3">Selected forms by ticker, excluding amendments.<br />One filing can appear under two share classes.</p>
           <SourceLine source={source} />
           {board.pending > 0 ? (
             <p className="text-small text-ink-3">

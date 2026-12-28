@@ -16,7 +16,7 @@ vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(w
 // A company the scan has no price for asks for its public closes: none answer here.
 vi.mock('@/lib/request-holding-closes', () => ({ requestHoldingCloses: async () => null }));
 
-import { filingCovers, readSecFilings, recentFilings } from '@/lib/sec/filings-live';
+import { filingCovers, keptRecentFilings, readSecFilings, recentFilings } from '@/lib/sec/filings-live';
 import { SCANNED_NAMES } from '@/lib/sec/names';
 import { FilingsView } from '@/components/filings/FilingsView';
 
@@ -40,6 +40,18 @@ const SUBMISSIONS = {
 };
 
 describe('what a filing covers', () => {
+  it('counts only a matched list, including a genuinely empty one, and dates it independently of unmatched tickers', async () => {
+    const readAt = '2026-12-12T02:00:00Z';
+    const unresolved = {
+      [SCANNED_NAMES[1]![0]]: { readAt: '2026-12-11T00:00:00Z', filings: [], unclear: true },
+      [SCANNED_NAMES[2]![0]]: { readAt: '2026-12-10T00:00:00Z', filings: [], notListed: true },
+    };
+    store.set('sec:filings:v1', unresolved);
+    expect(await keptRecentFilings(NOW)).toBeNull();
+    store.set('sec:filings:v1', { ...unresolved, [SCANNED_NAMES[0]![0]]: { readAt, filings: [] } });
+    expect(await keptRecentFilings(NOW)).toEqual({ rows: [], read: 1, of: SCANNED_NAMES.length, readAt });
+  });
+
   it('names 8-K items in words and leaves the exhibit item out', () => {
     expect(filingCovers('8-K', '2.02,9.01')).toBe('Current report: results of operations');
     expect(filingCovers('8-K', '5.02,4.01')).toBe('Current report: director or officer change, item 4.01');
@@ -49,10 +61,10 @@ describe('what a filing covers', () => {
   it('counts a repeated accession once, keeps a second filing that day and does not pass off an amendment as an original', () => {
     const same = '0001045810-26-000210';
     const recent = {
-      form: ['8-K', '8-K', '8-K', '8-K/A'],
-      filingDate: Array(4).fill('2026-12-10'),
-      accessionNumber: [same, same, '0001045810-26-000211', '0001045810-26-000212'],
-      primaryDocument: ['a.htm', 'a.htm', 'b.htm', 'amend.htm'],
+      form: ['8-K', '8-K', '8-K', '8-K/A', '10-K/A', '10-Q/A'],
+      filingDate: Array(6).fill('2026-12-10'),
+      accessionNumber: [same, same, '0001045810-26-000211', '0001045810-26-000212', '0001045810-26-000213', '0001045810-26-000214'],
+      primaryDocument: ['a.htm', 'a.htm', 'b.htm', 'amend.htm', 'year.htm', 'quarter.htm'],
     };
     const rows = recentFilings('NVDA', 1045810, { ...SUBMISSIONS, filings: { recent } }, NOW, '2026-12-13T00:00:00Z');
     expect(rows.map((row) => row.accession)).toEqual([same, '0001045810-26-000211']);
@@ -169,6 +181,7 @@ describe('the /filings screen with a live read', () => {
     const row = screen.getByRole('link', { name: /Results/ });
     expect(row.getAttribute('href')).toBe('https://www.sec.gov/Archives/edgar/data/1045810/000104581026000200/nvda-20261210.htm');
     expect(row.getAttribute('target')).toBe('_blank');
+    expect(screen.getByText(/excluding amendments such as 10-K\/A and 10-Q\/A/)).toBeTruthy();
     expect(within(row).getByText('NVDA')).toBeTruthy();
     expect(within(row).getByText('NVIDIA')).toBeTruthy();
     expect(within(row).getByText('8-K')).toBeTruthy();

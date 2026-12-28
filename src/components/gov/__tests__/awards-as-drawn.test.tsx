@@ -66,6 +66,36 @@ describe('the money and its dates', () => {
     expect(container.textContent).toContain("Each small company's 3 largest, active in the last two years.");
   });
 
+  it('keeps conflicting amounts out of both totals and opens one disputed contract', () => {
+    const first = award('a', 'AMSC', 5e6, '2026-09-20');
+    const other = award('b', 'AMSC', 2e6, '2026-09-20');
+    const rows = [first, { ...first, amountUsd: 4e6, amount: '$4M' }, first, other];
+    expect(totalOf(rows)).toBe(2e6);
+    expect(winnersOf([...rows].reverse())[0]?.total).toBe(2e6);
+    show({ awards: rows });
+    expect(listed()).toEqual(['usa-b', 'usa-a']);
+    expect(screen.getByText(/Totals exclude conflicting amounts/)).toBeTruthy();
+    fireEvent.click(within(every()).getByText('Conflicting amounts'));
+    expect(screen.getByText('Conflicting amounts')).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/US\$[45]M/);
+  });
+
+  it('opens separate US records even when their short IDs coincide', () => {
+    const first = award('a', 'AMSC', 5e6, '2026-09-20');
+    const other = award('b', 'AMSC', 2e6, '2026-09-20', { id: first.id });
+    show({ awards: [first, other] });
+    expect(new Set(listed()).size).toBe(2);
+    fireEvent.click(within(every()).getByText('US$2.0M'));
+    expect(screen.getByRole('link', { name: /Open on USAspending/ }).getAttribute('href')).toBe(other.source.url);
+  });
+
+  it('withholds a row with neither an award id nor a source record', () => {
+    const first = award('abc-unknown', 'AMSC', 5e6, '2026-09-20');
+    const anonymous = { ...first, source: { ...first.source, url: 'https://www.usaspending.gov/' } };
+    expect(totalOf([anonymous, anonymous])).toBeNull();
+    expect(totalOf([anonymous, first])).toBe(5e6);
+  });
+
   it('counts an identical award once, retains distinct contracts of the same size and dates the partial results', () => {
     const first = award('a', 'AMSC', 5e6, '2026-09-20');
     const second = award('b', 'AMSC', 5e6, '2026-09-20');

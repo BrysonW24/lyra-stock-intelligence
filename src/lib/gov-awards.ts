@@ -28,6 +28,8 @@ export interface GovAward {
   amount: string;
   /** Unrounded USAspending amount for ordering. Absent on older cache entries. */
   amountUsd?: number | null;
+  /** A disputed value or an unidentifiable contract cannot contribute to totals. */
+  amountIssue?: 'conflict' | 'unverified';
   /** ISO date the award was announced. */
   date: string;
   summary: string;

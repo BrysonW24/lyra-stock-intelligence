@@ -2,7 +2,8 @@
   "title": "Clearer dates and gaps in market data",
   "highlights": [
     "Updates keeps the newer saved read when the shared copy falls behind. A change in a listing date clears the old return. A company with one closing price still shows its price without a daily move.",
-    "The market map counts comparable moves. Filings and contracts show gaps in the companies covered. Economy separates direct figures, saved figures and missing readings."
+    "The market map counts comparable moves. Filings and contracts show gaps in the companies covered. Economy separates direct figures, saved figures and missing readings.",
+    "SEC coverage counts matched filing lists. Government contracts count each identified award once and leave disputed amounts out of totals."
   ],
   "bump": "patch"
 }
