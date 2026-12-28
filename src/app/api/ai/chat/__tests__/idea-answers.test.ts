@@ -29,6 +29,13 @@ beforeEach(() => {
 });
 
 describe('an answer about one name', () => {
+  it.each(['Should I buy NVDA?', 'What is new on the radar today?'])('refuses to infer from an unread scan: %s', async (question) => {
+    mocks.data = { ...(mocks.data as DashboardData), unavailable: true };
+    const reply = await ask(question);
+    expect(reply.text).toContain('could not read the current scan');
+    expect(reply.action).toBeNull();
+    expect(mocks.answerWith).not.toHaveBeenCalled();
+  });
   it.each(['Should I buy NVDA?', 'Buy 20 NVDA for me'])('offers a pretend trade, then the reader\'s own: %s', async (question) => {
     const reply = await ask(question);
     expect(reply).toMatchObject({ idea: { symbol: 'NVDA' }, tryStep: { label: 'Try it with pretend money' }, logStep: { symbol: 'NVDA' } });

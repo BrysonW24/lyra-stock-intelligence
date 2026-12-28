@@ -414,6 +414,9 @@ export async function POST(request: NextRequest) {
     const buying = last?.role === 'user' ? buyAsk(last.content) : null;
     if (last && buying && !parseTradeLogIntent(last.content, { readerZone: body.timezone, held: heldHere })) {
       const data = await getDashboardData().catch(() => null);
+      if (!data || data.unavailable || data.mode === 'demo') {
+        return NextResponse.json({ ok: true, text: 'I could not read the current scan, so I cannot check that name or offer a buy view from it. Nothing was bought. Try again when the scan is available.', suggestions: ['Try the scan again'], action: null });
+      }
       const turns = messages.filter((m) => m.role === 'user').map((m) => m.content);
       const symbol = data ? buyName(data.signals, turns, screen) : null;
       const reply = data && symbol ? await buyReply(buying, symbol, data) : null;
@@ -431,6 +434,9 @@ export async function POST(request: NextRequest) {
     // "What is new on the radar?": one name leads, by the rule Home's goal card uses. With none today, or a choice that could not be read, it says so. The model answers only when the scan itself was not read.
     if (last?.role === 'user' && asksForIdeas(last.content)) {
       const data = await getDashboardData().catch(() => null);
+      if (!data || data.unavailable || data.mode === 'demo') {
+        return NextResponse.json({ ok: true, text: 'I could not read the current scan, so I cannot name a current setup. Try again when the scan is available.', suggestions: ['Try the scan again'], action: null });
+      }
       // What the reader holds and watches is known for an account, and for a device that sent its book.
       const mine = !data || !(authenticated || (soloContext && !soloContext.withheld)) ? null
         : [...(authenticated ? [...data.portfolio, ...data.watchlist] : []), ...(soloContext?.holdings ?? []), ...(soloContext?.watchlist ?? [])].map((row) => row.symbol);
