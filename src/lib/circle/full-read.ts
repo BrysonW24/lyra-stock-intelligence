@@ -193,6 +193,15 @@ function filings(input: MarketInputs, ms: number): FullSection {
       const firm = getInvestors().find((m) => m.id === f.manager_id)?.firm;
       if (!url || !firm || !/^13F-HR/.test(f.form) || f.period_end > f.filing_date || !inPast(f.filing_date, ms, 110 * day) || !inPast(f.period_end, ms, 200 * day) || !Array.isArray(f.positions)) return [];
       return f.positions.flatMap((p) => {
+        if (p.action === 'exit') {
+          const prior = finite(p.prev_weight_pct);
+          if (!p.comparison_verified || !p.previous_period_end || !p.symbol || !valid(p.symbol) ||
+              p.shares !== 0 || !p.prev_shares || prior === null || prior < 0.1 || prior > 100) return [];
+          return [{ at: f.filing_date, share: prior, row: {
+            kind: 'story', title: `${firm} no longer listed ${p.symbol}`,
+            meta: words(`At ${sessionLabel(f.period_end).replace(/^\w+,? /, '')}`, `${prior.toFixed(1)}% of reported share value in the prior quarter`), url,
+          } as FullRow }];
+        }
         const did = DID[p.action];
         const share = finite(p.weight_pct);
         return did && p.symbol && valid(p.symbol) && share !== null && share >= 0.1 && share <= 100 ? [{ at: f.filing_date, share, row: { kind: 'story', title: `${firm} ${did} ${p.symbol}`, meta: words(`At ${sessionLabel(f.period_end).replace(/^\w+,? /, '')}`, `${share.toFixed(1)}% of its reported shares`), url } as FullRow }] : [];

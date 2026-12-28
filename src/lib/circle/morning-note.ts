@@ -15,6 +15,7 @@ import { detectInjectionAttempt } from '@/lib/ai/guardrails/injection';
 import { escapeHtml as esc, visibleText } from '@/lib/notifications/telegram-templates';
 import { SYDNEY } from '@/lib/notifications/briefing-mode';
 import { SCORE_FROM_HOURLY } from '@/lib/score-words';
+import { morningFundMove } from './fund-moves';
 import { tradeCurrency } from '@/lib/symbols';
 import { shortName } from '@/lib/market/cap-movers';
 import { dayChangeSince, type InstrumentMove, type MoveFlag, type TechPulse, type WorldSnapshot } from '@/lib/world/compute';
@@ -608,5 +609,15 @@ export function composeMorning(date: string, ms: number, raw: MorningInputs, app
     read ? `Your holdings: ${rose} up and ${fell} down${read < held.length ? `, from ${read} of ${held.length}` : ''}.` : '',
   ].filter(Boolean).join(' ');
 
-  return inMessages(TITLE, '☀️', date, intro, parts, app);
+  const original = inMessages(TITLE, '☀️', date, intro, parts, app);
+  const move = morningFundMove(input, ms, allowed);
+  if (!move) return original;
+  // Try the news part first, then the market part. A filing never earns an extra ping.
+  const item = { head: '🏦 ' + bold('Fund moves'), lines: [move.html], keys: move.keys };
+  for (const index of [1, 0]) {
+    const trial = parts.map((sections, i) => i === index ? [...sections, item] : sections);
+    const result = inMessages(TITLE, '☀️', date, intro, trial, app);
+    if (result.messages.length === original.messages.length && result.messages.every(m => visibleText(m).length <= NOTE_CHARS)) return result;
+  }
+  return original;
 }
