@@ -36,8 +36,8 @@ export function BusinessLead({ entries, question }: { entries: CompanyResearch[]
         </div>
         {comparison && (
           <div className="text-sub">
-            <p>{comparison.text}</p>
-            <p className="text-xs text-ink-3">{comparison.source}</p>
+            <p><Sentences plain headline={comparison.text} lines={[comparison.others]} /></p>
+            <p className="text-xs text-ink-3"><Sentences plain headline={comparison.source} lines={[comparison.othersSource]} /></p>
           </div>
         )}
       </div>
