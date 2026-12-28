@@ -27,10 +27,10 @@ describe('Gov Awards', () => {
     const props = { recipientsSucceeded: 1, recipientsQueried: 1, truncatedRecipients: ['AMSC'], readStatus: 'partial' as const };
     const { rerender } = render(<GovAwardsView awards={[]} {...props} />);
     expect(screen.getByText(/Small company search incomplete/)).toBeTruthy();
-    expect(document.body.textContent).toContain('Only part of the search for AMSC was returned; more contracts may exist.');
+    expect(document.body.textContent).toContain('Some contracts for AMSC may be missing from these results.');
     expect(document.body.textContent).not.toMatch(/did not answer|nothing matched/i);
     rerender(<GovAwardsView awards={[award('usa-1')]} {...props} />);
-    expect(document.body.textContent).toContain('Only part of the search for AMSC was returned; more contracts may exist.');
+    expect(document.body.textContent).toContain('Some contracts for AMSC may be missing from these results.');
     expect(screen.getByRole('region', { name: 'Every contract' })).toBeTruthy();
   });
 
@@ -218,13 +218,13 @@ describe('a source that does not answer', () => {
     expect(note.querySelector('time')?.getAttribute('datetime')).toBe('2026-12-22T23:00:00Z');
     expect(note.querySelector('time')?.textContent).toMatch(/2[23] Dec/);
     expect(document.querySelector('[data-award="usa-1"]')).toBeTruthy();
-    expect(screen.queryByText('No live awards yet')).toBeNull();
+    expect(screen.queryByText(/No live awards yet|No matching contracts for the small companies Lyra tracks/)).toBeNull();
   });
 
   it('with none kept, names the source that did not answer', () => {
     render(<GovAwardsView readStatus="failed" fetchedAt="2026-12-22T23:00:00Z" />);
     expect(screen.getByRole('alert').textContent!.replace(/\s+/g, ' ')).toContain('USAspending did not answer.');
-    expect(screen.queryByText('No live awards yet')).toBeNull();
+    expect(screen.queryByText(/No live awards yet|No matching contracts for the small companies Lyra tracks/)).toBeNull();
   });
 
   it.each([[true, 'Still reading small company search', '4 of 30 companies read so far.'], [false, 'Small company search incomplete', 'The rest did not answer.']])('a part with no matches never says there are none (still reading: %s)', (stillReading, headline, line) => {
@@ -232,6 +232,6 @@ describe('a source that does not answer', () => {
     expect(screen.getByText(headline)).toBeTruthy();
     expect(document.body.textContent).toContain(line);
     expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
-    expect(screen.queryByText('No live awards yet')).toBeNull();
+    expect(screen.queryByText(/No live awards yet|No matching contracts for the small companies Lyra tracks/)).toBeNull();
   });
 });
