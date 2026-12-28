@@ -140,7 +140,7 @@ export function GovAwardsView({
   const part = readStatus === 'partial';
   const soFar = `${recipientsSucceeded} of ${recipientsQueried} companies read so far`;
   const limited = truncatedRecipients?.length ? (
-    <p className="text-small text-ink-2">Only part of the search results could be shown for {truncatedRecipients.join(', ')}.<br />More contracts may exist.</p>
+    <p className="text-small text-ink-2">More contracts may exist for {truncatedRecipients.join(', ')}.</p>
   ) : null;
   const gaps = part && missingRecipients?.length ? (
     <details className="text-small text-ink-2">
@@ -194,7 +194,7 @@ export function GovAwardsView({
         {/* This week's contracts are Lyra's own stored read, so they stand when USAspending does not answer. */}
         <PageHeader title={title} sub={week ? AWARDS_SUB : 'Could not load'} backHref="/" />
         {week ? thisWeek : null}
-        <Notice kind="trouble" headline={week ? 'The small companies did not load.' : 'This page did not load.'} lines={['USAspending did not answer.', week ? 'None are shown rather than something out of date.' : 'Nothing is shown rather than something out of date.']} />
+        <Notice kind="trouble" headline={week ? 'Small company contract search did not load.' : 'This page did not load.'} lines={['USAspending did not answer.']} />
         <Action quiet wide onClick={() => window.location.reload()}>Try again</Action>
         <p className="text-xs leading-relaxed text-ink-3">USAspending could not be read{fetchedAt && <>, last tried <LocalTime iso={fetchedAt} /></>} ·{' '}
           {HOW_IT_WORKS}
@@ -203,12 +203,12 @@ export function GovAwardsView({
     );
   }
   if (!live.length) {
-    const outcome = limited ? ['No match in the results checked so far.']
-      : readStatus === 'complete' ? ['The search finished and nothing matched.']
+    const outcome = limited ? [`${truncatedRecipients!.join(', ')}: only part of the search was returned.`]
+      : readStatus === 'complete' ? ['The company search finished without a match.']
       : !part ? ['No award records are available.']
       : stillReading ? [`${soFar}.`, 'None of those has a matching award.'] : [`${coverage}, with no matches in those results.`, 'The rest did not answer.'];
     // A part of the answer never says there are none.
-    const headline = limited ? 'Contract search incomplete' : !part ? 'No live awards yet' : stillReading ? 'Still reading USAspending' : 'Not every company could be read';
+    const headline = limited ? 'Small company search incomplete' : !part ? 'Small company search: no match' : stillReading ? 'Still reading small company search' : 'Small company search incomplete';
     return (
       <div data-testid="awards-empty" className={`${NARROW} grid gap-[12px]`}>
         <PageHeader title={title} sub={AWARDS_SUB} backHref="/" />

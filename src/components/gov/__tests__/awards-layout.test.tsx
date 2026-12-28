@@ -26,11 +26,11 @@ describe('Gov Awards', () => {
   it('distinguishes a limited search from a failed company or a confirmed empty result', () => {
     const props = { recipientsSucceeded: 1, recipientsQueried: 1, truncatedRecipients: ['AMSC'], readStatus: 'partial' as const };
     const { rerender } = render(<GovAwardsView awards={[]} {...props} />);
-    expect(screen.getByText(/Contract search incomplete/)).toBeTruthy();
-    expect(screen.getByText(/part of the search results could be shown for AMSC/)).toBeTruthy();
+    expect(screen.getByText(/Small company search incomplete/)).toBeTruthy();
+    expect(document.body.textContent).toContain('More contracts may exist for AMSC.');
     expect(document.body.textContent).not.toMatch(/did not answer|nothing matched/i);
     rerender(<GovAwardsView awards={[award('usa-1')]} {...props} />);
-    expect(screen.getByText(/part of the search results could be shown for AMSC/)).toBeTruthy();
+    expect(document.body.textContent).toContain('More contracts may exist for AMSC.');
     expect(screen.getByRole('region', { name: 'Every contract' })).toBeTruthy();
   });
 
@@ -143,7 +143,7 @@ describe('Gov Awards', () => {
     expect(screen.getByRole('link', { name: 'Back' }).getAttribute('href')).toBe('/');
     const alert = screen.getByRole('alert');
     expect(alert.textContent).toContain('This page did not load.');
-    expect(alert.textContent).toContain('Nothing is shown rather than something out of date.');
+    expect(alert.textContent).toContain('USAspending did not answer.');
     expect(screen.queryByText(/Superconductor motor/i)).toBeNull();
     expect(screen.getByRole('button', { name: 'Try again' }).className).toContain('w-full');
     const tried = screen.getByText('USAspending could not be read', { exact: false });
@@ -227,7 +227,7 @@ describe('a source that does not answer', () => {
     expect(screen.queryByText('No live awards yet')).toBeNull();
   });
 
-  it.each([[true, 'Still reading USAspending', '4 of 30 companies read so far.'], [false, 'Not every company could be read', 'The rest did not answer.']])('a part with no matches never says there are none (still reading: %s)', (stillReading, headline, line) => {
+  it.each([[true, 'Still reading small company search', '4 of 30 companies read so far.'], [false, 'Small company search incomplete', 'The rest did not answer.']])('a part with no matches never says there are none (still reading: %s)', (stillReading, headline, line) => {
     render(<GovAwardsView readStatus="partial" recipientsSucceeded={4} recipientsQueried={30} stillReading={stillReading} />);
     expect(screen.getByText(headline)).toBeTruthy();
     expect(document.body.textContent).toContain(line);
