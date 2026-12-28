@@ -71,6 +71,17 @@ describe('the read behind Themes', () => {
     expect(store.keep).toEqual([300]);
   });
 
+  it('omits a missing prior session from the daily average and retries the partial result sooner', async () => {
+    const gap = closes(90);
+    gap.dates = gap.dates.filter((date) => date !== '2026-12-23');
+    gap.closes.splice(-2, 1);
+    const read = answering((symbol) => symbol === 'D' ? gap : closes(1));
+    const day = await readThemesDay({ grid: ['A', 'B', 'C', 'D'] }, read);
+    expect(day?.themes.grid?.counted).toBe(3);
+    expect(day?.themes.grid?.move).toBeCloseTo(1);
+    expect(store.keep).toEqual([300]);
+  });
+
   it('stops after the first group when the source is away, and keeps nothing', async () => {
     const read = answering(() => null);
     expect(await readThemesDay({ grid: many }, read)).toBeNull();

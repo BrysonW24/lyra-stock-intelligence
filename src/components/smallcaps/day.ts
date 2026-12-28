@@ -1,3 +1,4 @@
+import { comparableCloses } from '@/components/radar/finished-closes';
 import type { DailyPriceSeries } from '@/lib/live-signals';
 import type { IndexSeries } from '@/lib/portfolio-frame';
 import { rangeRead } from '@/lib/price-range';
@@ -36,10 +37,11 @@ function middle(values: number[]): number {
 }
 
 /** The move into `day` from the close before it, in percent. Null without both closes. */
-function moveOn(dates: string[], closes: number[], day: string): number | null {
+function moveOn(dates: string[], closes: number[], day: string, currency: string): number | null {
   const at = dates.lastIndexOf(day);
+  if (!comparableCloses(dates[at - 1], day, currency)) return null;
   const [was, now] = [closes[at - 1], closes[at]];
-  return at > 0 && was !== undefined && now !== undefined && was > 0 && now > 0 ? (now / was - 1) * 100 : null;
+  return was > 0 && now > 0 && Number.isFinite(was) && Number.isFinite(now) ? (now / was - 1) * 100 : null;
 }
 
 /** How the names did on the day most of them last closed on. Null when none has two closes. */
@@ -52,17 +54,18 @@ export function smallCapsDay(closes: ClosesByName): SmallCapsDay | null {
   const day = [...lastDays].sort((a, b) => b[1] - a[1] || b[0].localeCompare(a[0]))[0]?.[0];
   if (!day) return null;
   const moves: Record<string, number> = {};
-  for (const [symbol, { points }] of Object.entries(closes)) {
-    const move = moveOn(points.map((point) => point.date), points.map((point) => point.value), day);
+  for (const [symbol, { points, currency }] of Object.entries(closes)) {
+    const move = moveOn(points.map((point) => point.date), points.map((point) => point.value), day, currency);
     if (move !== null) moves[symbol] = move;
   }
   const all = Object.values(moves);
+  if (!all.length) return null;
   const count = (side: ReturnType<typeof moveSide>) => all.filter((move) => moveSide(move) === side).length;
   return { day, moves, typical: middle(all), up: count('up'), down: count('down'), flat: count('flat') };
 }
 
 /** The index's own move on the same day, or null when it has no close for it. */
-export const indexMove = (index: IndexSeries | null, day: string): number | null => (index ? moveOn(index.dates, index.closes, day) : null);
+export const indexMove = (index: IndexSeries | null, day: string): number | null => (index ? moveOn(index.dates, index.closes, day, 'USD') : null);
 
 /** The plain average move of some names on the day, how many of them it covers and how many rose. Null when it covers none. */
 export function averageMove(symbols: string[], { moves }: SmallCapsDay): { move: number; read: number; up: number } | null {

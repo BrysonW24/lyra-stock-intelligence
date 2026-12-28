@@ -5,7 +5,7 @@ import { HeadlineFigure, Notice, type FigureLine } from '@/components/ScreenKit'
 import { Segmented } from '@/components/ScreenKitForms';
 import { PriceChart } from '@/components/ScreenKitPrice';
 import { SKELETON } from '@/components/phone/Figure';
-import { finishedCloses } from '@/components/radar/finished-closes';
+import { finishedCloses, previousSessionClose } from '@/components/radar/finished-closes';
 import { MOVE_NOT_READ, rowMove } from '@/components/radar/words';
 import { markWords, priceMarks } from '@/components/tickers/candles';
 import { isStoredRead } from '@/lib/bar-basis';
@@ -137,7 +137,7 @@ function Chart({ symbol, closes, range, day, source, priceFrom }: { symbol: stri
 export function lastCloseFigure({ currency, points }: DailyPriceSeries): PriceFigure | null {
   const last = points.at(-1);
   if (!last) return null;
-  const before = points.at(-2);
+  const before = previousSessionClose({ currency, points });
   const move = before ? (last.value / before.value - 1) * 100 : null;
   return {
     label: 'Last close',

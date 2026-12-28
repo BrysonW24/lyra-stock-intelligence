@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { finishedCloses } from '@/components/radar/finished-closes';
+import { finishedCloses, previousSessionClose } from '@/components/radar/finished-closes';
 import { formatSharePrice } from '@/lib/format';
 import type { DailyPriceSeries } from '@/lib/live-signals';
 import { noYear, withWeekday } from '@/lib/local-day';
@@ -21,7 +21,7 @@ const WEEK = 7;
 export function rowCloses({ currency, points }: DailyPriceSeries, nowMs: number): RowCloses | null {
   const last = points.at(-1);
   if (!last) return null;
-  const before = points.at(-2);
+  const before = previousSessionClose({ currency, points });
   const move = before ? (last.value / before.value - 1) * 100 : null;
   const day = nowMs - Date.parse(last.date) < WEEK * 86_400_000 ? withWeekday(last.date).slice(0, 3) : noYear(last.date);
   return {
