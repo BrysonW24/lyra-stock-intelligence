@@ -43,6 +43,8 @@ export interface ModelEntry {
   /** What the model answers, in one user-facing line. */
   answers: string;
   stage: ModelStage;
+  /** The basis of an existing model, shown even before opening its details. */
+  basis?: string;
   /** Honest provenance: what the numbers actually come from today. */
   provenance: string;
   /** Where its output is accessible in the app, when it surfaces anywhere. */
@@ -74,22 +76,24 @@ export const MODEL_GROUPS: ModelGroup[] = [
     entries: [
       {
         key: 'score-model',
+        basis: 'Fixed scoring rules. Points measure the setup.',
         name: 'Deterministic Score Model',
         family: 'Deterministic rules (TS + Python, golden-vector parity)',
         answers:
           'The 0-100 score behind every scan: reset-band RSI, improving-but-negative MACD histogram, and proximity to the 60-period low.',
         stage: 'live',
         provenance:
-          'Fully deterministic - same inputs, same outputs. The TS and Python implementations are cross-checked by golden vectors so they can never drift apart.',
+          'Fully deterministic - same inputs, same outputs. The TS and Python implementations are cross-checked by golden vectors to detect drift apart.',
         surface: { href: '/radar', label: 'Signal Radar' },
         code: 'src/lib/score-model.ts · workers/stock_scanner/signal_engine.py',
       },
       {
         key: 'recovery-probability',
+        basis: 'Trained on simulated examples. Real recovery rates remain unverified.',
         name: 'Recovery Probability Model',
         family: 'Logistic regression (frozen coefficients, calibrated)',
         answers:
-          'A calibrated probability band that a beaten-down name recovers, from the same signals the score already computes.',
+          'Estimates a recovery range from the same inputs as the scan.',
         stage: 'built',
         provenance:
           'Trained offline on synthetic fixtures - real-data training is still pending, so it informs research context only. Frozen coefficients; a drift guard keeps the TS mirror byte-identical to the Python trainer.',
@@ -106,6 +110,7 @@ export const MODEL_GROUPS: ModelGroup[] = [
     entries: [
       {
         key: 'ew-m1-domain-score',
+        basis: 'Ten groups of rules. Missing evidence stays unassessed.',
         name: 'Model 1 - Domain Score Engine',
         family: 'Rules: deterministic 10-domain scorecard',
         answers:
@@ -118,6 +123,7 @@ export const MODEL_GROUPS: ModelGroup[] = [
       },
       {
         key: 'ew-m2-classifier',
+        basis: 'Trained on historical companies that survived. Missing failures can inflate results.',
         name: 'Model 2 - Emerging Winner Classifier',
         family: 'Trained model: calibrated logistic on real historical outcomes',
         answers:
@@ -130,6 +136,7 @@ export const MODEL_GROUPS: ModelGroup[] = [
       },
       {
         key: 'ew-m3-analogue',
+        basis: 'Comparison with example profiles.',
         name: 'Model 3 - Historical Analogue Model',
         family: 'Stand-in: cosine similarity against invented reference profiles',
         answers:
@@ -142,6 +149,7 @@ export const MODEL_GROUPS: ModelGroup[] = [
       },
       {
         key: 'ew-m4-archetype-ranker',
+        basis: 'Rules with weights chosen by hand.',
         name: 'Model 4 - Archetype & Research Queue Ranker',
         family: 'Rules: archetypes + weighted priority (stands where a learned ranker will go)',
         answers:
@@ -154,6 +162,7 @@ export const MODEL_GROUPS: ModelGroup[] = [
       },
       {
         key: 'ew-m5-risk-gates',
+        basis: 'Five risk checks applied by rule.',
         name: 'Model 5 - Risk Gate Stack',
         family: 'Rules: five deterministic gates',
         answers:
@@ -166,6 +175,7 @@ export const MODEL_GROUPS: ModelGroup[] = [
       },
       {
         key: 'ew-m6-timing-network',
+        basis: 'Timing rules for reference only.',
         name: 'Model 6 - Timing & Network Intelligence',
         family: 'Rules: temporal + network heuristics (challenger)',
         answers:
