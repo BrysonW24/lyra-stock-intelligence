@@ -21,6 +21,7 @@ describe('company evidence at the response boundary', () => {
   });
 
   it.each([
+    'Finnhub snapshot shows sales rose 22%, while SEC annual accounts show EPS grew 31%.',
     'Candela Grid sales rose 31% and earnings per share rose 22%.',
     'Candela Grid sales fell 22% and earnings per share fell 31%.',
     'CNDL sales went up. EPS increased by 22 percent.',
@@ -52,6 +53,7 @@ describe('company evidence at the response boundary', () => {
     ];
     for (const claim of invalid) expect(companyContradiction(claim, company), claim).toBeTruthy();
     expect(companyContradiction('SEC annual accounts for the year to 30 Jun 2026 show sales fell 22%. Finnhub snapshot dated 18 Dec 2026 shows EPS grew 31%.', company)).toBeUndefined();
+    expect(companyContradiction('SEC annual accounts show sales fell 22%, while Finnhub snapshot shows EPS grew 31%.', company)).toBeUndefined();
     const onlyEps = companyEvidence(ASK_SCAN.signals, [{ symbol: 'CNDL', lines: [epsOnly] }]);
     expect(companyContradiction('EPS grew 31%.', onlyEps)).toBeUndefined();
     expect(companyContradiction('Sales rose 31%.', onlyEps)).toBeTruthy();

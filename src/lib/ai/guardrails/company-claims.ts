@@ -98,14 +98,18 @@ export function companyContradiction(text: string, records: Company[] = []): str
     const score = /\bscore (?:is |of |was |stands at )?(\d{1,3})\b(?!\s*%)/i.exec(line);
     if (score && named.length && issuer.score !== null && issuer.score !== Number(score[1]) && !/\b(?:previous|prior|earlier|last|was|from|threshold|below|above)\b/i.test(line)) return 'score belongs to another company';
     if (!issuer.reports.length) continue;
-    let matching = reportsFor(line, issuer.reports);
-    if (!matching.length && !/\b(?:no|unavailable|without|missing|not|cannot|couldn't|don't|doesn't)\b/i.test(line)) return 'unverified company source';
-    for (const claim of line.matchAll(/\b(sales|revenue|eps|earnings per share)\s+(?:growth\s+)?(?:(?:is|was|were|has|have)\s+)?(grew|rose|up|increased|fell|down|declined|dropped|shrank|decreased)\s+(?:by\s+)?([+-]?\d+(?:\.\d+)?)\s*(?:%|per cent\b|percent\b)/gi)) {
-      const metric = /^(sales|revenue)$/i.test(claim[1]!) ? 'sales' : 'eps';
-      const falling = /^(fell|down|declined|dropped|shrank|decreased)$/i.test(claim[2]!);
-      const signed = Number(claim[3]);
-      matching = matching.filter((r) => r[metric] === Math.abs(signed) * (falling ? -1 : 1));
-      if ((!falling && signed < 0) || !matching.length) return 'company growth contradicts the dated figures';
+    // A second attribution starts a new group. Unlabelled metrics stay with the
+    // current source, including “sales rose … and EPS grew …”.
+    for (const clause of line.split(/(?:[,;]\s*|\s+(?:while|whereas|and|but)\s+)(?=(?:(?:the|its) )?(?:[A-Z][\w&.-]* ){0,4}(?:annual accounts|snapshot)\b)/)) {
+      let matching = reportsFor(clause, issuer.reports);
+      if (!matching.length && !/\b(?:no|unavailable|without|missing|not|cannot|couldn't|don't|doesn't)\b/i.test(clause)) return 'unverified company source';
+      for (const claim of clause.matchAll(/\b(sales|revenue|eps|earnings per share)\s+(?:growth\s+)?(?:(?:is|was|were|has|have)\s+)?(grew|rose|up|increased|fell|down|declined|dropped|shrank|decreased)\s+(?:by\s+)?([+-]?\d+(?:\.\d+)?)\s*(?:%|per cent\b|percent\b)/gi)) {
+        const metric = /^(sales|revenue)$/i.test(claim[1]!) ? 'sales' : 'eps';
+        const falling = /^(fell|down|declined|dropped|shrank|decreased)$/i.test(claim[2]!);
+        const signed = Number(claim[3]);
+        matching = matching.filter((r) => r[metric] === Math.abs(signed) * (falling ? -1 : 1));
+        if ((!falling && signed < 0) || !matching.length) return 'company growth contradicts the dated figures';
+      }
     }
   }
 }
