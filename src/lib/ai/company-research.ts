@@ -10,6 +10,10 @@ import type { DashboardData, SignalRow } from '@/types/scanner';
 export interface ResearchLine {
   title: string;
   detail: string;
+  sinceResults?: boolean;
+  /** Short, dated lines drawn by Ask itself. Never parsed from a model's answer. */
+  business?: { change: string; context: string; source: string };
+  comparison?: { text: string; source: string };
   /** Where this line's figures are from and their day, in words short enough to stand beside the closed list. */
   from?: string;
   more?: string[];
@@ -48,7 +52,7 @@ function industry(value?: string) {
 function basis(row: SignalRow) {
   if (row.scoredOn === 'daily') {
     const day = row.scoredDay ?? row.scoredThrough;
-    return day && /^\d{4}-\d\d-\d\d$/.test(day) ? 'daily close ' + day : null;
+    return day && /^\d{4}-\d\d-\d\d$/.test(day) && Number.isFinite(Date.parse(day)) && new Date(day).toISOString().slice(0, 10) === day ? 'daily close ' + day : null;
   }
   return row.lastUpdated && Number.isFinite(Date.parse(row.lastUpdated)) ? 'hourly scan ' + new Date(row.lastUpdated).toISOString() : null;
 }
@@ -79,6 +83,11 @@ function peerLines(data: DashboardData, target: SignalRow): ResearchLine[] {
     rows.push({
       title: 'Score changes',
       detail: target.symbol + ' ' + signed(target.scoreDelta!) + ' points.',
+      // The comparison is of scan scores only. Neither a theme nor an editorial group identifies an industry.
+      ...(sector ? { comparison: {
+        text: `${target.symbol}'s scan score ${target.scoreDelta! > 0 ? 'rose' : target.scoreDelta! < 0 ? 'fell' : 'held steady'}. Among ${comparable.length} others in ${sector}, ${movers} rose, ${down} fell and ${flat} held steady.`,
+        source: 'Lyra ' + date,
+      } } : {}),
       more: [
         'Of ' + comparable.length + ' other names with comparable scores, ' +
           movers + ' rose, ' + down + ' fell and ' + flat + ' held steady.',
