@@ -7,7 +7,8 @@ test.beforeEach(startAgain);
 
 test('a lost reply after a practice fill resolves on return without buying twice', async ({ page }) => {
   await signIn(page);
-  await page.goto('/tickers/' + IDEA);
+  const stock = await page.goto(`/tickers/${IDEA}`);
+  expect(stock?.status()).toBe(200);
   const tryIt = page.getByRole('button', { name: 'Try it with pretend money' }).first();
   const sheet = page.getByRole('dialog', { name: 'Try it with pretend money' });
   const submissions: string[] = [];
@@ -35,7 +36,8 @@ test('a lost reply after a practice fill resolves on return without buying twice
   const rows = await (await fetch(STAND_IN + '/rest/v1/paper_trade_ideas?select=*')).json() as Array<{ symbol: string; paper_trade_id: string }>;
   const fills = rows.filter((row) => row.symbol === IDEA);
   expect(fills).toHaveLength(1);
-  await page.goto('/track-record/trade/' + fills[0]!.paper_trade_id);
+  const result = await page.goto(`/track-record/trade/${fills[0]!.paper_trade_id}`);
+  expect(result?.status()).toBe(200);
   await expectNoCrash(page);
   await expect(page.getByText(IDEA, { exact: false }).first()).toBeVisible();
 });
