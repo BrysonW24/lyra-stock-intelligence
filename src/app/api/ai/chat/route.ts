@@ -377,7 +377,7 @@ export async function POST(request: NextRequest) {
     const last = messages[messages.length - 1];
     const inputHash = hashInput({ messages, profile, soloContext });
     // Without an account and without their own key, a model sees the reader's trades only when they
-    // sent their device book ("Include my book"). Decided here as well as in the browser.
+    // sent their device book ("Include my portfolio"). Decided here as well as in the browser.
     const tradesShared = authenticated || creds.source === 'user' || Boolean(soloContext && !soloContext.withheld);
     // Screen EVERY turn that will enter the prompt, not just the final message - an attacker
     // can otherwise bury injected instructions in an earlier or forged 'assistant' turn (only
@@ -415,7 +415,7 @@ export async function POST(request: NextRequest) {
     if (last && buying && !parseTradeLogIntent(last.content, { readerZone: body.timezone, held: heldHere })) {
       const data = await getDashboardData().catch(() => null);
       if (!data || data.unavailable || data.mode === 'demo') {
-        return NextResponse.json({ ok: true, text: 'I could not read the current scan, so I cannot check that name or offer a buy view from it. Nothing was bought. Try again when the scan is available.', suggestions: ['Try the scan again'], action: null });
+        return NextResponse.json({ ok: true, text: 'I could not read the current scan, so I cannot check that company yet. Nothing was bought.', suggestions: [], action: null });
       }
       const turns = messages.filter((m) => m.role === 'user').map((m) => m.content);
       const symbol = data ? buyName(data.signals, turns, screen) : null;
@@ -431,11 +431,11 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // "What is new on the radar?": one name leads, by the rule Home's goal card uses. With none today, or a choice that could not be read, it says so. The model answers only when the scan itself was not read.
+    // "What is new on the radar?": one name leads, by the rule Home's goal card uses. With none today, or a choice that could not be read, it says so. A missing scan gives an explicit refusal without calling the model.
     if (last?.role === 'user' && asksForIdeas(last.content)) {
       const data = await getDashboardData().catch(() => null);
       if (!data || data.unavailable || data.mode === 'demo') {
-        return NextResponse.json({ ok: true, text: 'I could not read the current scan, so I cannot name a current setup. Try again when the scan is available.', suggestions: ['Try the scan again'], action: null });
+        return NextResponse.json({ ok: true, text: 'I could not read the current scan, so I cannot name a current setup. Try again when the scan is available.', suggestions: [], action: null });
       }
       // What the reader holds and watches is known for an account, and for a device that sent its book.
       const mine = !data || !(authenticated || (soloContext && !soloContext.withheld)) ? null
