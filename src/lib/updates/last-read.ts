@@ -68,6 +68,15 @@ async function checkCopy(now: Date, saved: () => Promise<PublishedRead | null>):
 
 const savedEdition = (read: PublishedRead): LatestRead => ({ read, figures: null, failed: { lastGoodAt: null, saved: true } });
 
+/** All readers share this cache. An older result must not displace a newer one, even across requests. */
+function newerLocal(read: PublishedRead | null): LatestRead | null {
+  if (copy && (!kept || isNewerRead(copy, kept.read)) && (!read || isNewerRead(copy, read))) return savedEdition(copy);
+  if (kept && (!read || isNewerRead(kept.read, read))) {
+    return { read: kept.read, figures: kept.figures, failed: { lastGoodAt: kept.at } };
+  }
+  return null;
+}
+
 export async function latestReadForPage(
   now: Date = new Date(),
   saved: () => Promise<PublishedRead | null> = loadSavedRead,
@@ -78,22 +87,21 @@ export async function latestReadForPage(
     read = await loadLatestRead();
   } catch {
     await checkCopy(now, saved);
-    if (copy && (!kept || isNewerRead(copy, kept.read))) return savedEdition(copy);
-    return kept
-      ? { read: kept.read, figures: kept.figures, failed: { lastGoodAt: kept.at } }
-      : { read: null, figures: null, failed: { lastGoodAt: null } };
+    return newerLocal(null) ?? { read: null, figures: null, failed: { lastGoodAt: null } };
   }
   // A publication can succeed only in the database. Even a newly started server must check
   // there before showing an older session or saying there is no published read.
   if (lastCompleted && (!read || read.session < lastCompleted)) await checkCopy(now, saved);
   else askedAt = null;
-  if (lastCompleted && kept && (!read || isNewerRead(kept.read, read)) && (!copy || !isNewerRead(copy, kept.read))) {
-    return { read: kept.read, figures: kept.figures, failed: { lastGoodAt: kept.at } };
-  }
-  if (lastCompleted && copy && (!read || isNewerRead(copy, read))) return savedEdition(copy);
-  if (copy && read && !isNewerRead(copy, read)) copy = null;
+  // A caller without a session can get an explicit empty answer, but cannot roll the cache back.
+  if (!read && !lastCompleted) return { read: null, figures: null };
+  const newer = newerLocal(read);
+  if (newer) return newer;
   if (!read) return { read: null, figures: null };
   const figures = await figuresFor(read);
+  const arrivedDuringLoad = newerLocal(read);
+  if (arrivedDuringLoad) return arrivedDuringLoad;
+  if (copy && !isNewerRead(copy, read)) copy = null;
   kept = { read, figures, at: now.toISOString() };
   return { read, figures };
 }

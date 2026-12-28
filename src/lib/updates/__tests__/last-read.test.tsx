@@ -180,6 +180,29 @@ describe('the newer of the read this server holds and the database copy', () => 
     expect(saved).toHaveBeenCalledTimes(1);
   });
 
+  it('protects Monday across a Story caller without a session and a later outage', async () => {
+    store.loadLatestRead.mockResolvedValueOnce(monday).mockResolvedValueOnce(friday).mockRejectedValue(down);
+    const saved = async () => null;
+    const current = await latestReadForPage(TUESDAY, saved, monday.session);
+    const fallback = { ...current, failed: { lastGoodAt: TUESDAY.toISOString() } };
+    expect(await latestReadForPage(minutesOn(1), saved)).toEqual(fallback);
+    expect(await latestReadForPage(minutesOn(2), saved, monday.session)).toEqual(fallback);
+    expect(store.loadFacts).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not overwrite Monday when an earlier request for Friday finishes late', async () => {
+    let finish!: (value: null) => void;
+    const delayed = new Promise<null>((resolve) => { finish = resolve; });
+    store.loadFacts.mockResolvedValueOnce(delayed).mockResolvedValueOnce(null);
+    store.loadLatestRead.mockResolvedValueOnce(friday).mockResolvedValueOnce(monday).mockRejectedValue(down);
+    const slow = latestReadForPage(SUNDAY);
+    await vi.waitFor(() => expect(store.loadFacts).toHaveBeenCalledWith(friday.session));
+    const current = await latestReadForPage(TUESDAY);
+    finish(null);
+    expect((await slow).read).toBe(monday);
+    expect(await latestReadForPage(minutesOn(1))).toEqual({ ...current, failed: { lastGoodAt: TUESDAY.toISOString() } });
+  });
+
   it('retains a newer public read when the recovered pointer is missing or older and the saved lookup fails', async () => {
     const saved = vi.fn().mockRejectedValue(new Error('database away'));
     store.loadLatestRead.mockResolvedValue(monday);

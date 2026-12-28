@@ -1,7 +1,8 @@
 import type { Fact, FactSource } from './types';
 import { daysUntilInZone, formatCalendarDate, formatInZone } from './zone';
 import { worldEventFacts, type WorldEvent } from './world-events';
-import { dayLabel } from '@/lib/local-day';
+import { ASX_MARKET_HALF_DAYS, closeOn, isTradingDayOn, exchangeOf } from '@/lib/market-calendar';
+import { dayLabel, localDayIso } from '@/lib/local-day';
 import { figureNewsThrough, figuresSession, figureWhen, type StoryFigure } from './figure-day';
 import type { MarketContextSnapshot } from '@/lib/market-context';
 import { changeText, isKnown, NO_SCORE_YET } from '@/lib/score-words';
@@ -272,11 +273,32 @@ function nameMoveFacts(input: StoryInputs): Fact[] {
   ];
 }
 
+/** A headline must predate the company's own move, even if an index has a later print. */
+function knownByMove(signal: StorySignal | undefined, published: string, session: string | undefined): boolean {
+  if (!signal?.move || signal.dataSource !== 'live') return false;
+  const { day } = signal.move;
+  const at = new Date(published);
+  const exchange = exchangeOf(signal.symbol);
+  if ((session && day !== session) || !isTradingDayOn(day, exchange)) return false;
+  if (!(at.getTime() <= Date.parse(signal.lastUpdated))) return false;
+  if (exchange === 'US') return at <= closeOn(day);
+  // Sydney's close can precede the US open by many hours. Keep the comparison in local time.
+  const zone = 'Australia/Sydney';
+  const local = localDayIso(at, zone);
+  if (local !== day) return local < day;
+  const time = at.toLocaleTimeString('en-GB', { timeZone: zone, hourCycle: 'h23', fractionalSecondDigits: 3, hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  return time <= (ASX_MARKET_HALF_DAYS.has(day) ? '14:10:00.000' : '16:00:00.000');
+}
+
 /** Beat 2: why - only a quoted, dated, linked source. */
 function whyFacts(input: StoryInputs, moved: Fact[]): Fact[] {
   // A single report window cannot explain two different dates. Keep the dated moves themselves.
   const snapshot = input.snapshot;
   if (snapshot?.source === 'live' && snapshot.days && moved.some((f) => f.kind === 'index_move') && !figuresSession(snapshot)) return [];
+  const session = figuresSession(snapshot)?.date;
+  const inTime = (symbol: string, at: string) => knownByMove(
+    input.signals.find((s) => s.symbol.toUpperCase() === symbol), at, session,
+  );
   const movedSymbols = new Set(moved.flatMap((f) => f.symbols));
   const marketMoved = moved.some((f) => f.kind === 'index_move' || f.kind === 'cross_asset');
   const escape = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -302,6 +324,7 @@ function whyFacts(input: StoryInputs, moved: Fact[]): Fact[] {
   const fresh = input.headlines.filter((h) => withinWindow(h.at) && /^https:\/\//.test(h.url));
   for (const h of fresh) {
     const syms = mentions(h.headline);
+    if (syms.some((s) => !inTime(s, h.at))) continue;
     // A mention of someone's stock alone says nothing about an index move.
     if (syms.length === 0 && !(marketMoved && /\b(markets?|wall street|nasdaq|s&p|dow|fed|yields?|oil|inflation)\b/i.test(h.headline))) continue;
     out.push({
@@ -319,6 +342,8 @@ function whyFacts(input: StoryInputs, moved: Fact[]): Fact[] {
   for (const o of input.official) {
     if (!withinWindow(o.at) || !/^https:\/\//.test(o.url)) continue;
     const syms = (o.symbols ?? []).map((s) => s.toUpperCase());
+    const named = new Set([...syms.filter((s) => movedSymbols.has(s)), ...mentions(o.title)]);
+    if ([...named].some((s) => !inTime(s, o.at))) continue;
     const relevant = syms.length > 0 ? syms.some((s) => movedSymbols.has(s)) : marketMoved;
     if (!relevant) continue;
     out.push({
