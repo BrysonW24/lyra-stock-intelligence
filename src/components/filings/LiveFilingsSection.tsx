@@ -158,7 +158,8 @@ export function LiveFilingsSection({
               <div className="grid gap-2">
                 <p>Lyra counts annual and quarterly reports, company updates and registration statements.</p>
                 <p>We exclude amendments such as 10-K/A and 10-Q/A.</p>
-                <p>We count each filing once per ticker. A company with two share classes can appear twice.</p>
+                <p>We count each filing once per ticker.</p>
+                <p>A company with two share classes can appear twice.</p>
               </div>
             </details>
           </div>
