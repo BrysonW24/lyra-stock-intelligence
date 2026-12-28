@@ -76,6 +76,10 @@ it('displays the private Telegram schedule and only writes Sydney quiet hours', 
   expect(await screen.findByText('Noon')).toBeTruthy();
   expect(screen.getByText('8 am')).toBeTruthy();
   expect(screen.getByText('6 pm')).toBeTruthy();
+  expect(screen.getByText('On Telegram, Sydney time')).toBeTruthy();
+  expect(screen.getByText('Noon').closest('li')?.textContent).toContain('Monday to Friday');
+  for (const time of ['8 am', '6 pm']) expect(screen.getByText(time).closest('li')?.textContent).toContain('Every day');
+  expect(screen.queryByText(/three briefs a day/i)).toBeNull();
   expect(screen.queryByLabelText('Morning')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Save' }));
   expect(await screen.findByText('Quiet hours saved.')).toBeTruthy();
