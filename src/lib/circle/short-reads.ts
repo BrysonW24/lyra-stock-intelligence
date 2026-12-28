@@ -20,7 +20,8 @@ import type { SupabaseLike } from '@/lib/subscribe-store';
 import type { WorldSnapshot } from '@/lib/world/compute';
 import type { Headline } from '@/lib/world/news';
 import { composeRead, READ_CHARS, visibleLength, type ComposedRead } from './daily-read';
-import { companyInputs, marketInputs, morningFunds, scanInputs } from './read-sources';
+import { morningFunds } from './fund-source';
+import { companyInputs, marketInputs, scanInputs } from './read-sources';
 import { sydneyReadGone } from './send-edition';
 import type { ShortReadRecord } from './store';
 

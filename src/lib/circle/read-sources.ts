@@ -55,21 +55,6 @@ async function listed<T>(client: SupabaseLike | null, query: (db: SupabaseLike) 
 /** The rows, or none when there is no database or the read failed. */
 export const optional = async <T>(client: SupabaseLike | null, query: (db: SupabaseLike) => Answer<T>): Promise<T[]> => (await listed<T>(client, query)).list;
 
-// The morning message must still go out if the optional filings read stalls.
-export async function morningFunds(client: SupabaseLike | null, kind: string): Promise<NonNullable<Inputs['funds']>> {
-  if (kind !== 'morning' || !client) return [];
-  const timeout = new AbortController();
-  const id = setTimeout(() => timeout.abort(), 1_500);
-  try {
-    return await optional<NonNullable<Inputs['funds']>[number]>(client, db =>
-      db.from('investor_filings').select('manager_id,period_end,filing_date,form,cik,accession,positions')
-        .order('period_end', { ascending: false }).order('manager_id').limit(32).abortSignal(timeout.signal),
-    );
-  } finally {
-    clearTimeout(id);
-  }
-}
-
 const sydneyDate = (ms: number) => new Date(ms).toLocaleDateString('en-CA', { timeZone: SYDNEY });
 const plusDays = (ms: number, n: number) => sydneyDate(ms + n * 86_400_000);
 

@@ -12,7 +12,8 @@ import { currentEdition } from './briefing-edition';
 import { visibleLength } from './daily-read';
 import { composeDay } from './day-note';
 import { composeMorning, NOTE_CHARS } from './morning-note';
-import { companyInputs, marketInputs, morningFunds, ownNames, rows, scanInputs, type LiveSources } from './read-sources';
+import { morningFunds } from './fund-source';
+import { companyInputs, marketInputs, ownNames, rows, scanInputs, type LiveSources } from './read-sources';
 
 /** Room for Telegram's own words on both tries, and no more. */
 const ERROR_CHARS = 500;

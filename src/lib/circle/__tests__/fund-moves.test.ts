@@ -5,7 +5,7 @@ import { board, quiet, eightAm, APP } from './read-fixtures';
 import { fundCandidates, morningFundMove } from '../fund-moves';
 import { composeMorning } from '../morning-note';
 import { composeRead, visibleLength } from '../daily-read';
-import { morningFunds } from '../read-sources';
+import { morningFunds } from '../fund-source';
 import { marketSections } from '../full-read';
 
 const date = '2026-11-17';
