@@ -90,6 +90,17 @@ describe('payloadForStory always sets the previous close', () => {
     expect(typeof p.previousCloseAt).toBe('string');
     expect(Number.isNaN(Date.parse(p.previousCloseAt as string))).toBe(false);
   });
+  it('keeps two events from one rolling publisher address before composing the story', async () => {
+    const live = 'https://press.example/live';
+    const reports = [
+      { title: 'FGH opens West plant', source: 'Local Press', url: live, published_at: '2027-01-18T20:00:00Z' },
+      { title: 'FGH names new finance chief', source: 'Local Press', url: live, published_at: '2027-01-18T19:00:00Z' },
+    ];
+    const query = async (from: string, to: string) => reports.filter((row) => row.published_at >= from && row.published_at < to);
+    const out = await fetchNewsByDay(query, '2027-01-18T00:00:00Z', new Date('2027-01-18T21:00:00Z'));
+    expect(out.rows.map((row) => row.title)).toEqual(reports.map((row) => row.title));
+  });
+
   it('an early-session row survives a 150-row day, and nothing is claimed cut', async () => {
     const day = Array.from({ length: 150 }, (_, i) => ({ title: `H${i}`, source: 'R', url: `https://e.com/h${i}`, published_at: new Date(Date.parse('2027-01-18T20:00:00Z') - i * 3_600_00).toISOString() }));
     const query = async (from: string, to: string, limit: number) => day.filter((r) => r.published_at >= from && r.published_at < to).sort((a, b) => b.published_at.localeCompare(a.published_at)).slice(0, limit);

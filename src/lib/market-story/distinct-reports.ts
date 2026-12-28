@@ -34,9 +34,16 @@ function correctedAddress(url: URL, title: string): string | null {
   if (!/\b(corrected|correction|corrects)\s*[:\-–—]/i.test(title)) return null;
   const parent = new URL(url);
   if (/^\/.+\/[^/]+\/correction$/i.test(url.pathname)) parent.pathname = parent.pathname.slice(0, parent.pathname.lastIndexOf('/'));
-  else if (url.searchParams.size === 1 && [...url.searchParams].some(([key, value]) => /^(corrected|correction|updated)$/i.test(key) && /^(1|true)$/i.test(value))) parent.search = '';
+  else if (/\/(?:articles?|stories|posts?|news)\/[^/]*\d[^/]*$/i.test(url.pathname) && url.searchParams.size === 1 && [...url.searchParams].some(([key, value]) => /^(corrected|correction)$/i.test(key) && /^(1|true)$/i.test(value))) parent.search = '';
   else return null;
   return parent.href;
+}
+
+function sameCorrectionSubject(correction: string, original: string): boolean {
+  const words = (text: string) => titleKey(text.replace(/^\s*(?:corrected|correction|corrects)\s*[:\-–—]\s*/i, '')).match(/[a-z]{2,}/g) ?? [];
+  const a = words(correction);
+  const b = words(original);
+  return a[0] === b[0] && a.filter((word) => b.includes(word)).length >= 3;
 }
 
 function titleKey(title: string): string {
@@ -104,7 +111,7 @@ function samePageCopy(other: PageCopy, current: PageCopy): boolean {
 export function distinctReports<T>(items: readonly T[], describe: (item: T) => Report, limit = Infinity): T[] {
   const selected: T[] = [];
   const links = new Set<string>();
-  const correctedAddresses = new Set<string>();
+  const correctedAddresses = new Map<string, string>();
   const pages = new Map<string, PageCopy[]>();
   const anchors = new Map<string, Set<string>>();
   const titles = new Map<string, { time: number; url: URL; title: string }[]>();
@@ -129,7 +136,8 @@ export function distinctReports<T>(items: readonly T[], describe: (item: T) => R
       // headline in the identity; ordinary article permalinks retain URL deduplication.
       const rolling = /(?:^|[\W_])(?:live|liveblog|timeline|rolling)(?:$|[\W_])/i.test(url.pathname);
       const identity = JSON.stringify([scope, publisher, url.href, rolling ? title : '']);
-      if (links.has(identity) || correctedAddresses.has(JSON.stringify([scope, publisher, url.href]))) continue;
+      const replacement = correctedAddresses.get(JSON.stringify([scope, publisher, url.href]));
+      if (links.has(identity) || (replacement && sameCorrectionSubject(replacement, report.title))) continue;
       const key = scope + title;
       const previous = titles.get(key) ?? [];
       if (!report.official && title) {
@@ -158,7 +166,7 @@ export function distinctReports<T>(items: readonly T[], describe: (item: T) => R
         previous.push({ time, url, title: report.title });
         titles.set(key, previous);
         const corrected = correctedAddress(url, report.title);
-        if (corrected) correctedAddresses.add(JSON.stringify([scope, publisher, corrected]));
+        if (corrected) correctedAddresses.set(JSON.stringify([scope, publisher, corrected]), report.title);
       }
       links.add(identity);
     }

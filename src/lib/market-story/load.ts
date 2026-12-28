@@ -1,5 +1,6 @@
 import { moveSession } from '@/lib/home-words';
 import { dayLabel } from '@/lib/local-day';
+import { reportAddress } from '@/lib/market-story/distinct-reports';
 import type { DashboardData } from '@/types/scanner';
 import type { MarketContextSnapshot } from '@/lib/market-context';
 import type { CalendarDataset } from '@/lib/calendar-live';
@@ -121,7 +122,17 @@ export async function fetchNewsByDay(
     }),
   );
   const seen = new Set<string>();
-  const rows = days.flat().filter((row) => (row.url && !seen.has(row.url) ? (seen.add(row.url), true) : false));
+  const rows = days.flat().filter((row) => {
+    if (!row.url) return false;
+    // One rolling page can publish several events. A permalink still counts once,
+    // but a live page needs its publisher and headline to identify the report.
+    const url = reportAddress(row.url);
+    const rolling = url && /(?:^|[\W_])(?:live|liveblog|timeline|rolling)(?:$|[\W_])/i.test(url.pathname);
+    const key = JSON.stringify([url?.href ?? row.url, row.source, rolling ? row.title : '']);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
   return { rows, notes: notes.sort((a, b) => (a.at ?? '').localeCompare(b.at ?? '')) };
 }
 

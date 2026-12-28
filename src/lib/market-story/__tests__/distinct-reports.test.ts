@@ -40,9 +40,20 @@ for (const [name, read] of Object.entries(readers)) {
     });
 
     it('lets an explicit same-outlet correction with a child query replace its earlier link', () => {
-      const old = article('FGH reports 12 million units shipped', link, first);
-      const corrected = article('Correction: FGH reports 10 million units shipped', link + '?corrected=1', last);
+      const old = article('FGH reports 12 million units shipped', 'https://press.example/article/cedar-377', first);
+      const corrected = article('Correction: FGH reports 10 million units shipped', old.url + '?corrected=1', last);
       expect(read([old, corrected])).toEqual([corrected.url]);
+    });
+    it('does not let a correction flag on a rolling page erase another event', () => {
+      const live = 'https://press.example/live';
+      const old = article('FGH opens West plant', live, first);
+      const corrected = article('Correction: FGH reports 10 million units shipped', live + '?corrected=1', last);
+      expect(read([old, corrected])).toEqual([corrected.url, old.url]);
+    });
+    it('does not treat a generic updated flag as a correction to another report', () => {
+      const old = article('FGH opens West plant', 'https://press.example/article/cedar-377', first);
+      const update = article('Correction: FGH names a new finance chief', old.url + '?updated=1', last);
+      expect(read([old, update])).toEqual([update.url, old.url]);
     });
     it('keeps the newest address verbatim and reserves the other place for a different report', () => {
       const original = article('FGH publishes warehouse plans', link + '?id=17&utm_source=email', first);
