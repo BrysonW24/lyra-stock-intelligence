@@ -12,6 +12,7 @@ import { goalCard } from '@/lib/circle/goal-own-price';
 import { drawGoalPicture } from '@/lib/circle/goal-picture';
 import { readGoalIdeaRows, readStanding } from '@/lib/circle/goal-read';
 import { goalPage, sendGoalMessages } from '@/lib/circle/goal-send';
+import { sydneyReadForChat } from '@/lib/circle/send-edition';
 import { shortReadsIo } from '@/lib/circle/short-reads';
 import { getDashboardData } from '@/lib/data';
 import { circleConfigFromEnv, circleIsOn } from '@/lib/circle/handle';
@@ -155,8 +156,12 @@ export async function POST(request: NextRequest) {
       console.info(JSON.stringify({ at: 'account.reads', ...sent }));
       return NextResponse.json({ ok: true, ...sent });
     }
-    // With no database there are no accounts, so nothing to ask.
+    // Standalone circles have no accounts. A partially configured account database is different:
+    // we cannot rule out a Sydney copy or read the account's stop, so never send through it.
     const accounts = createSupabaseServiceClient();
+    if (!accounts && (process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_SERVICE_ROLE_KEY)) {
+      return refuse('not_configured', 503);
+    }
     const friendsStore = new CircleStore();
     const result = await sendCircleRead(
       body.kind,
@@ -178,6 +183,7 @@ export async function POST(request: NextRequest) {
         groupChatId: config.groupChatId,
         updatesUrl: updatesUrl(request),
         short: shortReads(request, accounts, body.rehearsal === true && body.short === true),
+        sydneySlot: accounts ? (chat, slot, date) => sydneyReadForChat(accounts, chat, slot, date) : undefined,
         held: accounts ? holdWithMemory(accounts, friendsStore) : undefined,
         cues: cuesOn()
           ? {

@@ -30,6 +30,7 @@ const NOW_MS = Date.parse('2026-11-17T22:00:00Z');
 
 beforeEach(() => {
   app.read = null;
+  for (const key of ['SUPABASE_URL', 'NEXT_PUBLIC_SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY']) vi.stubEnv(key, '');
   vi.stubEnv('UPDATES_PUBLISH_SECRET', SECRET);
   vi.stubEnv('TELEGRAM_BOT_TOKEN', 'made-up');
   vi.stubEnv('UPSTASH_REDIS_REST_URL', 'https://store.lyra.test');
@@ -93,6 +94,15 @@ describe('what the route says about a read that stopped', () => {
     const body = JSON.stringify({ kind: 'morning', rehearsal: true });
     return POST(new NextRequest('http://lyra.test/api/circle/broadcast', { method: 'POST', body, headers: { [SIGNATURE_HEADER]: signatureHeader(SECRET, Math.floor(Date.now() / 1000), body) } }));
   };
+  it('does not treat unavailable account credentials as a standalone circle', async () => {
+    vi.stubEnv('SUPABASE_URL', 'https://accounts.example.test');
+    const read = vi.fn();
+    app.read = read;
+    const result = await post();
+    expect(result.status).toBe(503);
+    expect(read).not.toHaveBeenCalled();
+  });
+
   const stops = (error: Error) => async (io: { step?: (step: string) => void }) => {
     io.step?.('list_members');
     throw error;
@@ -162,6 +172,13 @@ describe('what the scheduled run prints', () => {
     expect(lost.code).toBe(1);
     expect(lost.out).toContain('history is incomplete');
     expect((await fire(200, {}, '--goal')).code).toBe(1);
+  });
+
+  it.each(['sydneyUnreadable', 'sydneyUncertain'])('raises the overlap alarm for %s without asking for replay', async (field) => {
+    const run = await fire(200, { status: 'sent', delivered: 1, held: 1, [field]: 1 });
+    expect(run.code).toBe(1);
+    expect(run.out).toContain('::error::circle-read: held overlapping copies');
+    expect(run.out).toContain(field);
   });
 
   it('names the step, and fails', async () => {

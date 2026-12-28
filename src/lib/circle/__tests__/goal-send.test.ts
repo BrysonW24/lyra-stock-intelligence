@@ -237,6 +237,14 @@ describe('when it goes', () => {
     expect(await sendGoalMessages(HALF_PAST, unknown.io)).toMatchObject({ delivered: 0, claimHeld: 1, acceptedEarlier: 0 });
   });
 
+  it.each(['unknown', 'refused_final'] as const)('distinguishes a 403 classified as %s', async (failureKind) => {
+    const send = vi.fn(async () => answer({ status: 'failed', failureKind, errorMessage: 'telegram sendMessage 403: Forbidden' }));
+    const { io } = rig(tables([{ id: '1' }]), { send });
+    expect(await sendGoalMessages(TEN, io)).toMatchObject({ blocked: failureKind === 'refused_final' ? 1 : 0, uncertain: failureKind === 'unknown' ? 1 : 0 });
+    await sendGoalMessages(HALF_PAST, io);
+    expect(send).toHaveBeenCalledOnce();
+  });
+
   it('does not try a permanent refusal again or count the claim as acceptance', async () => {
     const send = vi.fn(async () => answer({ status: 'failed', failureKind: 'refused_final' }));
     const { io } = rig(tables([{ id: '1' }]), { send });

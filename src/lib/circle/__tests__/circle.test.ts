@@ -1037,10 +1037,18 @@ describe('circle broadcast', () => {
     });
   });
 
+  it('does not pause a member over a proxy 403', async () => {
+    const h = harness();
+    await h.store.saveMember(member());
+    const send: BroadcastIo['send'] = async () => ({ status: 'failed', failureKind: 'unknown', errorMessage: 'telegram sendMessage 403: Forbidden' }) as DeliveryRecord;
+    expect(await sendCircleRead('morning', NOW_MS, broadcastIo(h, { send }))).toMatchObject({ failed: 1, blocked: 0 });
+    expect((await h.store.getMember('1001'))!.paused).toBe(false);
+  });
+
   it('pauses a member who blocked the bot instead of failing them every day', async () => {
     const h = harness();
     await h.store.saveMember(member());
-    const send: BroadcastIo['send'] = async () => ({ status: 'failed', errorMessage: 'telegram sendMessage 403: Forbidden: bot was blocked by the user' }) as DeliveryRecord;
+    const send: BroadcastIo['send'] = async () => ({ status: 'failed', failureKind: 'refused_final', errorMessage: 'telegram sendMessage 403: Forbidden: bot was blocked by the user' }) as DeliveryRecord;
     expect(await sendCircleRead('morning', NOW_MS, broadcastIo(h, { send }))).toMatchObject({ delivered: 0, failed: 0, blocked: 1 });
     expect((await h.store.getMember('1001'))!.paused).toBe(true);
     expect((await h.store.getMember('1001'))!.pausedBy).toBe('blocked');

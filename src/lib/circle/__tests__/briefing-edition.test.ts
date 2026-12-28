@@ -330,7 +330,7 @@ describe('private delivery', () => {
     io.now = () => morning;
     io.send.mockResolvedValueOnce({ status: 'failed', errorMessage: 'telegram sendMessage 429: Too Many Requests' });
     await expect(sendEdition(io)).rejects.toThrow('check_delivery');
-    expect(tables.notification_deliveries).toMatchObject([{ status: 'failed', error_message: 'telegram sendMessage 429: Too Many Requests', delivered_at: null }]);
+    expect(tables.notification_deliveries).toMatchObject([{ status: 'failed', error_message: '[unknown] telegram sendMessage 429: Too Many Requests', delivered_at: null }]);
     expect(await sendEdition(io)).toBe('already_claimed');
     expect(io.send).toHaveBeenCalledOnce();
   });
@@ -555,7 +555,7 @@ describe('private delivery', () => {
     expect(readWait(50_000)).toBe(8_000);
   });
 
-  it('with recovery off, a refused read is not tried again and its row is as before', async () => {
+  it('with recovery off, a refusal keeps its classification but enables no Sydney retry', async () => {
     const { tables, io } = setup();
     io.now = () => morning;
     io.send.mockResolvedValueOnce({ status: 'failed', failureKind: 'refused_retry', errorMessage: 'telegram sendMessage 429: Too Many Requests' });
@@ -563,7 +563,7 @@ describe('private delivery', () => {
     io.now = () => morning + 10 * 60_000;
     expect(await sendEdition(io)).toBe('already_claimed');
     expect(Object.keys(tables.notification_deliveries[0]!)).not.toContain('provider_message_id');
-    expect(tables.notification_deliveries[0]).toMatchObject({ error_message: 'telegram sendMessage 429: Too Many Requests' });
+    expect(tables.notification_deliveries[0]).toMatchObject({ error_message: '[refused_retry] telegram sendMessage 429: Too Many Requests' });
   });
 
   it('shows again what a read that failed to send held, and never what a delivered one held', async () => {

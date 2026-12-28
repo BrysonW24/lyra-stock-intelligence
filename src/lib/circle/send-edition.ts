@@ -174,20 +174,35 @@ export async function goalCompanyToday(client: SupabaseLike, user: string, ms: n
   }
 }
 
+export type SydneySlot = 'clear' | 'sent' | 'uncertain' | 'unreadable' | 'refused';
+
 /**
- * The chat that already has today's Sydney read for this slot, or null. The friends read leaves that
- * chat out, so nobody gets a morning or an evening twice. A Sydney read that failed to send does not
- * count, so the friends read still reaches them. Any failed lookup is "nobody".
+ * The friends read must not duplicate a Sydney edition. Check the chat's proof, not today's preferences:
+ * a change of mode or quiet hours does not erase an earlier delivery. A claim without an answer may be
+ * in flight, or the write recording Telegram's acceptance may have been lost. Never infer refusal from
+ * a failed status or a raw HTTP code. Only proven temporary refusals leave room for the later copy.
  */
-export async function sydneyReadGone(client: SupabaseLike, slot: 'morning' | 'evening', date: string, ms: number): Promise<string | null> {
+export async function sydneyReadForChat(client: SupabaseLike, chatId: string, slot: 'morning' | 'evening', date: string): Promise<SydneySlot> {
   try {
-    const reader = await optedIn(client, ms);
-    if (!reader) return null;
-    const reads = await rows<{ id: string }>(client.from('notification_events').select('id').eq('user_id', reader.pref.user_id).eq('dedupe_key', `sydney-read/${date}/${slot}`).limit(1));
-    const sent = reads.length ? await rows<{ event_id: string }>(client.from('notification_deliveries').select('event_id').in('event_id', reads.map((r) => r.id)).eq('channel', 'telegram').eq('status', 'sent')) : [];
-    return sent.length ? reader.chat : null;
+    const owners = await rows<{ user_id: string }>(client.from('telegram_chat_proofs').select('user_id').eq('chat_id', chatId).limit(2));
+    if (!owners.length) return 'clear';
+    const user = owners[0]?.user_id;
+    if (!user || owners.length !== 1) return 'unreadable';
+    const events = await rows<{ id: string }>(client.from('notification_events').select('id').eq('user_id', user).eq('dedupe_key', `sydney-read/${date}/${slot}`).limit(2));
+    if (!events.length) return 'clear';
+    const event = events[0]?.id;
+    if (!event || events.length !== 1) return 'unreadable';
+    const attempts = await rows<{ status: string; error_message: string | null }>(
+      client.from('notification_deliveries').select('status,error_message').eq('event_id', event).eq('channel', 'telegram').limit(3),
+    );
+    if (attempts.some((row) => row.status === 'sent')) return 'sent';
+    // Only the first attempt and a single possible retry can be present without a delivered first part.
+    if (!attempts.length || attempts.length > 2) return 'uncertain';
+    const kinds = attempts.map((row) => row.status === 'failed' ? taggedKind(row.error_message) : null);
+    if (kinds.some((kind) => !kind || kind === 'unknown')) return 'uncertain';
+    return kinds.includes('refused_final') ? 'refused' : 'clear';
   } catch {
-    return null;
+    return 'unreadable';
   }
 }
 
@@ -312,7 +327,8 @@ export async function sendEdition(io: IO) {
     user_id: user,
     channel: 'telegram',
     status: failure === null ? 'sent' : 'failed',
-    error_message: failure === null || !recovery ? failure : tagReason(sent.failureKind ?? 'unknown', failure),
+    // The later friends read needs proof of refusal even when Sydney retries are off.
+    error_message: failure === null ? null : tagReason(sent.failureKind ?? 'unknown', failure),
     idempotency_key: 'sydney-read/' + event.id + ':telegram',
     delivered_at: failure === null ? new Date(io.now()).toISOString() : null,
     // The message number is the only proof of delivery Lyra can hold.

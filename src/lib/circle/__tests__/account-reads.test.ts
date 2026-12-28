@@ -174,6 +174,14 @@ describe('the morning and evening read for connected accounts', () => {
     expect(await sendAccountReads(HALF_PAST, io)).toMatchObject({ delivered: 0, skipped: 1 });
   });
 
+  it.each(['unknown', 'refused_final'] as const)('keeps the account claim after a 403 classified as %s', async (failureKind) => {
+    const send = vi.fn(async () => ({ status: 'failed', failureKind, errorMessage: 'telegram sendMessage 403: Forbidden' }) as DeliveryRecord);
+    const { io } = rig(tables([{ id: '1' }]), { send });
+    expect(await sendAccountReads(NINE, io)).toMatchObject({ blocked: failureKind === 'refused_final' ? 1 : 0, failed: failureKind === 'unknown' ? 1 : 0 });
+    await sendAccountReads(HALF_PAST, io);
+    expect(send).toHaveBeenCalledOnce();
+  });
+
   it.each(['off', 'on'])('with recovery %s, holds a timeout and retries a temporary refusal', async (mode) => {
     vi.stubEnv('DELIVERY_RECOVERY', mode);
     let result: Partial<DeliveryRecord> = { status: 'failed', failureKind: 'unknown', errorMessage: 'telegram sendMessage timed out after 20000ms' };
@@ -261,7 +269,6 @@ describe('one person\'s failing step', () => {
           return null;
         },
       }),
-      gone: async () => null,
     };
     const { io, sent } = rig(three(), { short });
     await expect(sendAccountReads(NINE, io)).rejects.toThrow('could not be made');

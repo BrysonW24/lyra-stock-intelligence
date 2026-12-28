@@ -19,7 +19,7 @@ import { DEPOSIT_COLUMNS, depositToAsk, monthsFromRows, type DepositDue } from '
 import { GOAL_COLUMNS, planFromRow, type SavedGoal } from '@/lib/goal-input';
 import { SYDNEY } from '@/lib/notifications/briefing-mode';
 import { readProvenChatIds } from '@/lib/notifications/chat-proof';
-import { canRetryScheduledRead } from '@/lib/notifications/delivery-kind';
+import { canRetryScheduledRead, telegramBlocked } from '@/lib/notifications/delivery-kind';
 import { isWithinQuietHours } from '@/lib/notifications/router';
 import type { SendTelegramOptions } from '@/lib/notifications/telegram';
 import { goalStopRow } from '@/lib/notifications/telegram-actions';
@@ -403,7 +403,7 @@ export async function sendGoalMessages(nowMs: number, io: GoalSendIo, options: {
     } else if (sent.status === 'suppressed') {
       result.skipped += 1;
       result.claimHeld += 1;
-    } else if (/sendMessage 403\b/.test(sent.errorMessage ?? '')) {
+    } else if (telegramBlocked(sent)) {
       // They blocked the bot. The claim is kept: trying again in half an hour helps nobody.
       result.blocked += 1;
       if (!rehearsal) await io.count?.('switched_off');

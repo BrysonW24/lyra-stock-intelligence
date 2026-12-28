@@ -56,7 +56,7 @@ const res = await fetch(`${base}/api/circle/broadcast`, {
 const TRIES_AGAIN = 'Only unclaimed copies can go at a later scheduled firing. Check uncertain delivery before taking action.';
 
 const result = await res.json().catch(() => ({}));
-const { readId, status, rehearsal, recipients, delivered, failed, blocked, skipped, held, unanswered, note, short, missing, lateBy, announced, waiting, ideas, ideasUnread, reason, step, page } = result ?? {};
+const { readId, status, rehearsal, recipients, delivered, failed, blocked, skipped, held, unanswered, sydneyUncertain, sydneyUnreadable, note, short, missing, lateBy, announced, waiting, ideas, ideasUnread, reason, step, page } = result ?? {};
 
 // A completed goal firing used to say "sent" even if its only copy was skipped. The transport,
 // history and company data are independent. Only public counts and fixed labels belong in Actions.
@@ -104,7 +104,7 @@ if (goal && res.status === 200) {
   }
   if (unrecorded || failed) process.exit(1);
 } else {
-  console.log(JSON.stringify({ http: res.status, readId, status, rehearsal, recipients, delivered, failed, blocked, skipped, held, unanswered, note, short, missing, lateBy, announced, waiting, ideas, ideasUnread, reason, step, page }));
+  console.log(JSON.stringify({ http: res.status, readId, status, rehearsal, recipients, delivered, failed, blocked, skipped, held, unanswered, sydneyUncertain, sydneyUnreadable, note, short, missing, lateBy, announced, waiting, ideas, ideasUnread, reason, step, page }));
 }
 if (status === 'off') {
   if (goal) {
@@ -170,6 +170,11 @@ if (status === 'board_unreadable') {
     process.exit(1);
   }
   console.log('::warning::circle-read: the world board could not be read - no read sent; the retry firing tries again.');
+}
+// A Sydney read may already have arrived. Do not encourage a manual replay.
+if ((typeof sydneyUncertain === 'number' && sydneyUncertain > 0) || (typeof sydneyUnreadable === 'number' && sydneyUnreadable > 0)) {
+  console.log('::error::circle-read: held overlapping copies. Check Sydney delivery history for unconfirmed sends or failed reads before any action.');
+  process.exit(1);
 }
 // Copies held because nobody could say whether the chat's linked account had stopped: the database
 // could not be read and no earlier answer is remembered. Red the same hour, whatever else is switched on.

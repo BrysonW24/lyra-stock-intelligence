@@ -109,6 +109,8 @@ describe('with delivery recovery on', () => {
     expect(await send('hello', false)).toMatchObject({ status: 'failed', failureKind: 'refused_retry' });
     answer({ ok: false, error_code: 403, description: 'Forbidden: bot was blocked by the user' }, 403);
     expect(await send('hello', false)).toMatchObject({ status: 'failed', failureKind: 'refused_final' });
+    answer('<html>Forbidden</html>', 403);
+    expect(await send('hello', false)).toMatchObject({ status: 'failed', failureKind: 'unknown' });
     answer('<html>Bad gateway</html>', 502);
     expect(await send('hello', false)).toMatchObject({ status: 'failed', failureKind: 'unknown' });
     expect(await send(`<b>${'x'.repeat(4097)}</b>`)).toMatchObject({ status: 'failed', failureKind: 'refused_final' });
