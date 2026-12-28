@@ -262,6 +262,29 @@ describe('when it goes', () => {
     expect(sent).toHaveLength(1);
     expect(sent[0]!.text).toContain('💡 Lyra could not look for a company today.');
   });
+
+  it('uses an independent price risk only on the late sales-quota path and keeps the failure visible', async () => {
+    const { io, sent } = rig(tables([{ id: '1' }]), { ideaRows: async () => shared({ sales: null, salesOverLimit: true }) });
+    expect(await sendGoalMessages(TEN, io)).toMatchObject({ status: 'ideas_unreadable', salesLimited: false, missingSources: ['sales'] });
+    expect(sent).toHaveLength(0);
+    expect(await sendGoalMessages(HALF_PAST, io)).toMatchObject({ delivered: 1, ideas: 1, ideasUnread: true, salesLimited: true, missingSources: ['sales'] });
+    expect(sent[0]!.text).toContain('Lyra could not check its latest sales');
+    expect(sent[0]!.text).toContain('What could go wrong');
+    expect(await sendGoalMessages(HALF_PAST, io)).toMatchObject({ delivered: 0, skipped: 1 });
+  });
+
+  it('never calls a sales quota day quiet when there is no independently risky company', async () => {
+    const { io, sent } = rig(tables([{ id: '1' }]), { ideaRows: async () => shared({ sales: null, salesOverLimit: true, month: [] }) });
+    expect(await sendGoalMessages(HALF_PAST, io)).toMatchObject({ salesLimited: false, ideasUnread: true, missingSources: ['sales'] });
+    expect(sent[0]!.text).toContain('Lyra could not look for a company today');
+    expect(sent[0]!.text).not.toContain('Nothing new worth a look today');
+  });
+
+  it('never treats an ordinary sales failure as quota recovery', async () => {
+    const { io, sent } = rig(tables([{ id: '1' }]), { ideaRows: async () => shared({ sales: null }) });
+    expect(await sendGoalMessages(HALF_PAST, io)).toMatchObject({ salesLimited: false, ideasUnread: true, missingSources: ['sales'] });
+    expect(sent[0]!.text).toContain('Lyra could not look for a company today');
+  });
 });
 
 describe('who gets it', () => {

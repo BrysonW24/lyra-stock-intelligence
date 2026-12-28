@@ -13,6 +13,7 @@ import { INSIDER_WINDOW_DAYS } from '@/lib/ingestion/sourced-reasons';
 import { closeOn, exchangeOf, isTradingDayOn, nyParts, tradingDaysBetween } from '@/lib/market-calendar';
 import { SYDNEY } from '@/lib/notifications/briefing-mode';
 import { againstYearEarlier } from '@/lib/sec/quarters';
+import { isStoreOverLimit } from '@/lib/cache';
 import { keptQuartersOrThrow } from '@/lib/sec/read';
 import { YARDSTICK_COLUMNS, type ScoreTestRow } from '@/lib/score-test';
 import type { SupabaseLike } from '@/lib/subscribe-store';
@@ -43,7 +44,13 @@ async function priceSourceOf(client: SupabaseLike): Promise<string | null> {
  * throw, so no company is chosen.
  */
 async function salesOf(symbols: string[]): Promise<QuarterSales[]> {
-  const kept = await Promise.all(symbols.map(async (symbol) => ({ symbol, read: await keptQuartersOrThrow(symbol) })));
+  const settled = await Promise.allSettled(symbols.map(async (symbol) => ({ symbol, read: await keptQuartersOrThrow(symbol) })));
+  const failed = settled.filter((item): item is PromiseRejectedResult => item.status === 'rejected');
+  if (failed.length) {
+    if (failed.every((item) => isStoreOverLimit(item.reason))) throw new SalesQuotaOnly();
+    throw failed.find((item) => !isStoreOverLimit(item.reason))!.reason;
+  }
+  const kept = settled.map((item) => (item as PromiseFulfilledResult<{ symbol: string; read: Awaited<ReturnType<typeof keptQuartersOrThrow>> }>).value);
   return kept.flatMap(({ symbol, read }) => {
     const pair = read && againstYearEarlier(read.quarters, read.newestEnd);
     const [now, before] = [pair?.latest.sales, pair?.yearEarlier.sales];
@@ -51,6 +58,8 @@ async function salesOf(symbols: string[]): Promise<QuarterSales[]> {
     return [{ symbol, growth: 100 * (now.value / before.value - 1), quarterTo: pair!.latest.periodEnd, source: `SEC ${now.form}`, filed: now.filed }];
   });
 }
+
+class SalesQuotaOnly extends Error {}
 
 /** A market shut for a long weekend and a holiday is four days without a bar. Older than this is not "a month before". */
 const MONTH_SLACK_DAYS = 5;
@@ -131,7 +140,12 @@ export async function readGoalIdeaRows(client: SupabaseLike, ms: number, date: s
   // Only a company with something new about it can be chosen, so only those are looked up.
   const fresh = new Set([...(insiders ?? []).map((row) => String(row.symbol ?? '')), ...(recent?.scans ?? []).flatMap((scan) => (scan.signal_status === 'strong_setup' ? [scan.symbol] : []))].map((symbol) => symbol.trim().toUpperCase()).filter(Boolean));
   const last = recent?.scans[0]?.candle_time;
-  const [sales, month] = await Promise.all([orNull(salesOf([...fresh])), recent ? orNull(last ? monthBefore(client, last, [...fresh], priceSource) : Promise.resolve([])) : null]);
+  let salesOverLimit = false;
+  const salesRead = salesOf([...fresh]).catch((error: unknown) => {
+    salesOverLimit = error instanceof SalesQuotaOnly;
+    return null;
+  });
+  const [sales, month] = await Promise.all([salesRead, recent ? orNull(last ? monthBefore(client, last, [...fresh], priceSource) : Promise.resolve([])) : null]);
   // The line of a run is extra: without it the run is still told as a figure.
   const monthBar = month?.[0]?.candle_time;
   const closes = monthBar && last ? await orNull(closesSince(client, monthBar, last, [...fresh], priceSource)) : null;
@@ -145,6 +159,7 @@ export async function readGoalIdeaRows(client: SupabaseLike, ms: number, date: s
     companies,
     insiders,
     sales,
+    ...(salesOverLimit ? { salesOverLimit: true } : {}),
     // Every results date Lyra stores comes from Finnhub, whose terms are not settled, so there is none to tell.
     earnings: [],
     outcomes,

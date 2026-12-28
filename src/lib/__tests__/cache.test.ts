@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cacheWarning } from '../../../scripts/lib/shared-cache.mjs';
-import { cached, cacheGet, cacheGetOrThrow, cacheSet, cacheBackendName, cacheBackendStatus, resetCacheForTests, storePrefix, upstashCommand, upstashPipeline } from '@/lib/cache';
+import { cached, cacheGet, cacheGetOrThrow, cacheSet, cacheBackendName, cacheBackendStatus, isStoreOverLimit, resetCacheForTests, storePrefix, upstashCommand, upstashPipeline } from '@/lib/cache';
 
 /**
  * The cache contract: Redis (Upstash REST) when configured, in-process fallback otherwise,
@@ -168,6 +168,15 @@ describe('cache', () => {
       expect(status).toBe(`upstash-unreachable-${why}`);
       // The release check and the nightly walk have a sentence for every word health can say.
       expect(cacheWarning({ cache: status })).toMatch(/^the shared cache can't be reached: /);
+    });
+
+    it('classifies only a typed quota refusal for the limited sales path', async () => {
+      stubUpstash(answers('slow down', 429) as unknown as typeof fetch);
+      expect(isStoreOverLimit(await cacheGetOrThrow('sales').catch((error: unknown) => error))).toBe(true);
+      resetCacheForTests();
+      stubUpstash(answers('bad gateway', 502) as unknown as typeof fetch);
+      expect(isStoreOverLimit(await cacheGetOrThrow('sales').catch((error: unknown) => error))).toBe(false);
+      expect(isStoreOverLimit(new Error('upstash over-limit'))).toBe(false);
     });
 
     it('degrades to a miss (and computes) when Redis errors - never throws to the caller', async () => {

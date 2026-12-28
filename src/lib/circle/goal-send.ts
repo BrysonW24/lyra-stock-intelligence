@@ -30,7 +30,7 @@ import { GOAL_RULE_STANDS, goalMessageOf, goalSwitchOn } from '@/lib/preferences
 import type { SupabaseLike } from '@/lib/subscribe-store';
 import { themeOf } from './briefing-edition';
 import { goalIdeas, missingIdeaSources, ownCompanies, type GoalIdeaRows } from './goal-ideas';
-import { composeGoalNote, GOAL_PATH, isWeekend, REPEAT_DAYS, type GoalNoteInput, type GoalPicture, type GoalSet, type Idea, type PracticeLink } from './goal-note';
+import { composeGoalNote, pickIdea, GOAL_PATH, isWeekend, REPEAT_DAYS, type GoalNoteInput, type GoalPicture, type GoalSet, type Idea, type PracticeLink } from './goal-note';
 import type { ReadClaims } from './read-claims';
 import { rows } from './read-sources';
 import { recentReads } from './send-edition';
@@ -119,6 +119,8 @@ export interface GoalSendResult {
   /** What the companies are chosen from could not be read, so nobody was shown one. */
   ideasUnread: boolean;
   missingSources: ReturnType<typeof missingIdeaSources>;
+  /** Late, sales-only quota recovery; source failure is still reported above. */
+  salesLimited: boolean;
   /** Not reached before the route ran out of time: a later firing sends them. */
   waiting: number;
   /** How many people's saved goal makes no sense, so their message has no standing or was not made. Counted at every firing. */
@@ -305,7 +307,7 @@ export async function sendGoalMessages(nowMs: number, io: GoalSendIo, options: {
   const result: GoalSendResult = {
     status: 'off', rehearsal, recipients: 0, delivered: 0, failed: 0, blocked: 0, skipped: 0,
     acceptedEarlier: 0, claimHeld: 0, uncertain: 0, retryable: 0, refused: 0, unrecorded: 0,
-    ideas: 0, pictures: 0, ideasUnread: false, missingSources: [], waiting: 0, goalsUnclear: 0, chatsUnread: 0,
+    ideas: 0, pictures: 0, ideasUnread: false, missingSources: [], salesLimited: false, waiting: 0, goalsUnclear: 0, chatsUnread: 0,
   };
   if (!rehearsal && !goalSwitchOn()) return result;
   // While the rule stands the switch turns the daily message on for the owners alone, while it is tested: the
@@ -342,11 +344,21 @@ export async function sendGoalMessages(nowMs: number, io: GoalSendIo, options: {
 
   const date = sydneyDay(nowMs);
   const shared = await io.ideaRows(nowMs, date);
-  const ideas = goalIdeas(shared);
+  let ideas = goalIdeas(shared);
   // At a weekend no company is shown, so there is nothing to have failed to read.
   result.ideasUnread = ideas === null && !isWeekend(date);
   if (result.ideasUnread) result.missingSources = missingIdeaSources(shared);
   if (result.ideasUnread && !rehearsal && sydneyMinutes(nowMs) < LAST_WAIT) return { ...result, status: 'ideas_unreadable' };
+  // A proved quota refusal of the sales cache alone may not silence independently checked evidence
+  // after the final deferral. Keep the missing source visible; never turn an empty choice into a quiet day.
+  if (result.ideasUnread && !rehearsal && sydneyMinutes(nowMs) >= LAST_WAIT && shared.salesOverLimit === true &&
+      result.missingSources.length === 1 && result.missingSources[0] === 'sales') {
+    const supported = goalIdeas({ ...shared, sales: [] })?.filter((idea) => idea.risks.some((risk) => risk.kind !== 'revenue')) ?? [];
+    if (supported.length) {
+      ideas = supported.map((idea) => ({ ...idea, salesUnknown: true as const }));
+      result.salesLimited = true;
+    }
+  }
 
   const sendTo = async (reader: (typeof due)[number], unsent: string[]) => {
     const { plan, userId, chatId } = reader;
@@ -370,6 +382,8 @@ export async function sendGoalMessages(nowMs: number, io: GoalSendIo, options: {
       past: past?.keys ?? null,
       shown,
     };
+    // A quota-limited source cannot turn a filtered-out or unusable candidate into a quiet-day claim.
+    if (result.salesLimited && input.own && input.ideas && input.past && input.shown && !pickIdea(date, { own: input.own, ideas: input.ideas, past: input.past, shown: input.shown }, io.practice)) input.ideas = null;
     const plainNote = composeGoalNote(input, io.appUrl, io.practice);
     if (!plainNote) {
       // A goal that makes no sense has its own count.
