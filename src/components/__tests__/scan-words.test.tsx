@@ -37,7 +37,8 @@ describe('the scan line', () => {
     ['days old', run(50 * 60), {}, 'Data is 2 days old'],
     ['failed', run(10, 'failed'), {}, 'Last scan failed'],
     ['skipped', run(10, 'skipped'), {}, 'No recent scan'],
-    ['never run', { status: 'none', finishedAt: '' }, {}, 'No scan yet'],
+    ['no run read', { status: 'skipped', finishedAt: '' }, {}, 'Scan time unknown'],
+    ['in the future', run(-1), {}, 'Scan time unknown'],
     ['not loaded', run(5), { unavailable: true }, 'Data unavailable'],
     ['made up', run(5), { demo: true }, 'Sample data'],
   ])('is amber when the data is %s', (_name, scan, extra, words) => {

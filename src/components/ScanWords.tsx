@@ -11,7 +11,7 @@ const never = () => () => {};
 function wrongWords(age: ScanAge | null): string | null {
   if (!age) return null;
   if (age.kind === 'old') return `Data is ${age.age} old`;
-  return { failed: 'Last scan failed', skipped: 'No recent scan', none: 'No scan yet' }[age.kind];
+  return { failed: 'Last scan failed', skipped: 'No recent scan', none: 'Scan time unknown' }[age.kind];
 }
 
 /**
@@ -24,13 +24,14 @@ function wrongWords(age: ScanAge | null): string | null {
 export function ScanWords({ run, start = null, demo = false, unavailable = false }: { run: { status: string; finishedAt: string }; start?: ScanAge | null; demo?: boolean; unavailable?: boolean }) {
   const ago = useRelativeTime();
   const inBrowser = useSyncExternalStore(never, () => true, () => false);
-  const wrong = demo ? 'Sample data' : unavailable ? 'Data unavailable' : wrongWords(inBrowser ? scanAge(run) : start);
+  const age = inBrowser ? scanAge(run) : start;
+  const wrong = demo ? 'Sample data' : unavailable ? 'Data unavailable' : wrongWords(age);
   const title = demo
     ? 'Demo data - illustrative sample signals, not a live market scan'
     : unavailable
       ? 'Live data could not be loaded'
       : wrong
-        ? `Last scan: ${ago(run.finishedAt || null)}`
+        ? age?.kind === 'none' ? 'Check the date beside each price.' : `Last scan: ${ago(run.finishedAt || null)}`
         : [`Alert scan finished ${ago(run.finishedAt)}.`, 'Prices show their own source read times.', ACCOUNT_BARS_NOTE, 'Scans about every 30 minutes.'].join('\n');
   return (
     <span data-scan-words title={title} className={`hidden shrink-0 items-center gap-[6px] whitespace-nowrap text-sub sm:inline-flex ${wrong ? 'font-semibold text-accent' : 'text-ink-3'}`}>

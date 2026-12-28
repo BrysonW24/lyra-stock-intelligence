@@ -22,7 +22,7 @@ function useSydneyDay() {
 function Evidence({ check, day }: { check: Check; day: string }) {
   return (
     <>
-      <a className="inline-flex min-h-11 items-center text-sub text-blue-info underline underline-offset-2"
+      <a className="inline-flex min-h-[44px] items-center text-sub text-blue-info underline underline-offset-2"
         href={check.url} target="_blank" rel="noopener noreferrer">
         {check.publisher} · {writtenDay(check.published)}
       </a>
@@ -39,7 +39,7 @@ export function ResearchCheck({ slug }: { slug: string }) {
   if (!check || (day && day < check.checked)) return null;
   return (
     <details className="terminal-panel rounded-card px-[16px]">
-      <summary className="min-h-11 cursor-pointer py-3 text-sub font-semibold text-ink">
+      <summary className="min-h-[44px] cursor-pointer py-3 text-sub font-semibold text-ink">
         Evidence for this idea{day > check.due ? ' · Review overdue' : ''}
       </summary>
       <div className="pb-3 text-sub text-ink-2">
@@ -82,7 +82,7 @@ export function RelationshipCheck({ id, inputs }: { id: string; inputs: string[]
   }
   return (
     <details className="terminal-panel rounded-card px-[16px]">
-      <summary className="min-h-11 cursor-pointer py-3 text-sub font-semibold text-ink">
+      <summary className="min-h-[44px] cursor-pointer py-3 text-sub font-semibold text-ink">
         {day > check.due ? 'Past example · Review overdue' : 'Reported relationship'}
       </summary>
       <div className="pb-3 text-sub text-ink-2">

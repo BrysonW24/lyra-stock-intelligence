@@ -90,6 +90,17 @@ describe('the strip', () => {
     expect(strip.querySelector('time')?.getAttribute('datetime')).toBe(before(0.5));
   });
 
+  it.each([
+    { status: 'skipped', finishedAt: '' },
+    { status: 'success', finishedAt: before(-1) },
+  ])('does not imply an empty scan when the run time is unusable ($status)', (run) => {
+    render(<ScanAgeStrip run={run} />);
+    const strip = screen.getByTestId('scan-age');
+    expect(words(strip)).toContain('Scan time unknown.');
+    expect(words(strip)).toContain('Check the date beside each price.');
+    expect(strip.querySelector('time')).toBeNull();
+  });
+
   it('draws nothing while the scan is fresh', () => {
     const { container } = render(<ScanAgeStrip run={{ status: 'success', finishedAt: before(0.4) }} />);
     expect(container.firstChild).toBeNull();
