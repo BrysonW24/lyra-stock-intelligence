@@ -140,7 +140,7 @@ export function GovAwardsView({
   const part = readStatus === 'partial';
   const soFar = `${recipientsSucceeded} of ${recipientsQueried} companies read so far`;
   const limited = truncatedRecipients?.length ? (
-    <p className="text-small text-ink-2">More contracts may exist for {truncatedRecipients.join(', ')}.</p>
+    <p className="text-small text-ink-2">Only part of the search for {truncatedRecipients.join(', ')} was returned; more contracts may exist.</p>
   ) : null;
   const gaps = part && missingRecipients?.length ? (
     <details className="text-small text-ink-2">
@@ -203,12 +203,12 @@ export function GovAwardsView({
     );
   }
   if (!live.length) {
-    const outcome = limited ? [`${truncatedRecipients!.join(', ')}: only part of the search was returned.`]
-      : readStatus === 'complete' ? ['The company search finished without a match.']
+    const outcome = limited ? []
+      : readStatus === 'complete' ? []
       : !part ? ['No award records are available.']
       : stillReading ? [`${soFar}.`, 'None of those has a matching award.'] : [`${coverage}, with no matches in those results.`, 'The rest did not answer.'];
     // A part of the answer never says there are none.
-    const headline = limited ? 'Small company search incomplete' : !part ? 'Small company search: no match' : stillReading ? 'Still reading small company search' : 'Small company search incomplete';
+    const headline = limited ? 'Small company search incomplete' : readStatus === 'complete' ? 'No matching contracts for the small companies Lyra tracks.' : !part ? 'No live awards yet' : stillReading ? 'Still reading small company search' : 'Small company search incomplete';
     return (
       <div data-testid="awards-empty" className={`${NARROW} grid gap-[12px]`}>
         <PageHeader title={title} sub={AWARDS_SUB} backHref="/" />

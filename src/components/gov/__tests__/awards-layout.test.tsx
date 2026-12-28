@@ -27,10 +27,10 @@ describe('Gov Awards', () => {
     const props = { recipientsSucceeded: 1, recipientsQueried: 1, truncatedRecipients: ['AMSC'], readStatus: 'partial' as const };
     const { rerender } = render(<GovAwardsView awards={[]} {...props} />);
     expect(screen.getByText(/Small company search incomplete/)).toBeTruthy();
-    expect(document.body.textContent).toContain('More contracts may exist for AMSC.');
+    expect(document.body.textContent).toContain('Only part of the search for AMSC was returned; more contracts may exist.');
     expect(document.body.textContent).not.toMatch(/did not answer|nothing matched/i);
     rerender(<GovAwardsView awards={[award('usa-1')]} {...props} />);
-    expect(document.body.textContent).toContain('More contracts may exist for AMSC.');
+    expect(document.body.textContent).toContain('Only part of the search for AMSC was returned; more contracts may exist.');
     expect(screen.getByRole('region', { name: 'Every contract' })).toBeTruthy();
   });
 
