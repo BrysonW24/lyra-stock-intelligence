@@ -102,8 +102,13 @@ const SCREENS: Screen[] = [
     // Pressed and not saved: the line says what Save does, and the briefs have gone from the page.
     name: 'account-notifications-stock-alerts-pressed', path: '/account/notifications', only: ['briefs-only'],
     open: async (page) => {
-      await page.getByRole('switch', { name: 'Stock alerts' }).click();
-      await expect(page.getByText(/^Press Save to get stock alerts/)).toBeVisible();
+      // This sample reader is already on briefs but has no permission to choose them again.
+      const stock = page.getByRole('switch', { name: 'Stock alerts' });
+      await expect(stock).not.toBeChecked();
+      await stock.click();
+      await expect(stock).toBeChecked();
+      await expect(page.getByText('Press Save to stop your briefs and get stock alerts.', { exact: true })).toBeVisible();
+      await expect(page.getByText('You cannot turn briefs back on here yet', { exact: true })).toBeVisible();
     },
   },
   { name: 'account-messages', path: '/account/messages' },
