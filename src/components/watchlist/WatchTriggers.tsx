@@ -429,7 +429,7 @@ export function WatchTriggers(props: Props) {
                 <Fragment key={item.symbol}>
                   <tr className="font-mono text-ink-title hover:bg-line/30">
                     <td className={`${cell} font-semibold text-ink ${FIXED_KEY_CELL}`}>
-                      <Link prefetch={false} href={`/tickers/${item.symbol}`} className="inline-flex items-center gap-1.5">
+                      <Link prefetch={false} href={`/tickers/${item.symbol}`} className="inline-flex min-h-6 min-w-6 items-center gap-1.5 rounded-cell focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-focus [@media(pointer:coarse)]:min-h-11">
                         <TickerLogo symbol={item.symbol} companyName={item.companyName} size={16} />
                         {item.symbol} <ArrowUpRight size={11} />
                       </Link>
