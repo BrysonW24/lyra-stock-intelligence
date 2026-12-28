@@ -202,6 +202,7 @@ export const CHAT_ANSWER: PromptSpec<ChatInput, ChatAnswer> = {
     limits: 'reader',
     dashboard: 'engine',
     research: 'outlet',
+    companies: 'outlet',
     lookups: 'outlet',
     card: 'reader',
     deviceBook: 'reader',

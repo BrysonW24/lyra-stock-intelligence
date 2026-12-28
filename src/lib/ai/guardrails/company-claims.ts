@@ -1,5 +1,6 @@
 import type { CompanyResearch } from '@/lib/ai/company-research';
 import type { SignalRow } from '@/types/scanner';
+import { writtenDay } from '@/lib/local-day';
 import { splitSentences } from '@/lib/sentences';
 
 /** Used only by the answer check. Never insert this index into a model prompt. */
@@ -7,10 +8,15 @@ interface Company {
   symbol: string;
   name: string;
   score: number | null;
-  sales: number[];
-  eps: number[];
-  annual: boolean;
-  snapshots: string[];
+  reports: GrowthReport[];
+}
+
+interface GrowthReport {
+  kind: 'annual accounts' | 'snapshot';
+  provider: string;
+  day: string;
+  sales?: number;
+  eps?: number;
 }
 
 const normal = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
@@ -18,20 +24,25 @@ const normal = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').t
 export function companyEvidence(signals: SignalRow[], entries: CompanyResearch[]): Company[] {
   const bySymbol = new Map(entries.map((e) => [e.symbol, e.lines]));
   return signals.filter((s) => !s.sample).map(({symbol, companyName, score}) => {
-    const record: Company = { symbol, name: normal(companyName ?? ''), score: score ?? null, sales: [], eps: [], annual: false, snapshots: [] };
+    const record: Company = { symbol, name: normal(companyName ?? ''), score: score ?? null, reports: [] };
     for (const line of bySymbol.get(symbol) ?? []) {
       // Neither an article nor a user-supplied number can authorise a claim about the accounts.
-      if (line.business && line.title.startsWith('SEC annual accounts, year to ')) {
-        record.annual = true;
-        const growth = /^Sales (rose|fell) ([\d.]+)%/.exec(line.business.change);
-        if (growth) record.sales.push(Number(growth[2]) * (growth[1] === 'fell' ? -1 : 1));
+      const annual = /^SEC annual accounts, year to (\d{4}-\d\d-\d\d)$/.exec(line.title);
+      if (annual) {
+        const growth = /^Sales (rose|fell) ([\d.]+)%/.exec(line.business?.change ?? '');
+        record.reports.push({
+          kind: 'annual accounts', provider: 'sec', day: annual[1]!,
+          sales: growth ? Number(growth[2]) * (growth[1] === 'fell' ? -1 : 1) : undefined,
+        });
       }
-      const snapshot = /^(.+) snapshot, \d{4}-\d\d-\d\d/.exec(line.title);
-      if (!snapshot || !line.business) continue;
-      record.snapshots.push(normal(snapshot[1]!));
-      for (const metric of line.detail.matchAll(/\b(Revenue|EPS) growth year on year (-?\d+(?:\.\d+)?)%/g)) {
-        record[metric[1] === 'EPS' ? 'eps' : 'sales'].push(Number(metric[2]));
+      // A snapshot may have earnings even when no sales figure is available.
+      const snapshot = /^(.+) snapshot, (\d{4}-\d\d-\d\d)(?: \(provider unknown\))?$/.exec(line.title);
+      if (!snapshot) continue;
+      const report: GrowthReport = { kind: 'snapshot', provider: normal(snapshot[1]!), day: snapshot[2]! };
+      for (const metric of line.detail.matchAll(/(?:^|\. )(Revenue|EPS) growth year on year (-?\d+(?:\.\d+)?)%/g)) {
+        report[metric[1] === 'EPS' ? 'eps' : 'sales'] = Number(metric[2]);
       }
+      record.reports.push(report);
     }
     return record;
   });
@@ -41,9 +52,29 @@ export function companyEvidence(signals: SignalRow[], entries: CompanyResearch[]
 function inventedCause(sentence: string) {
   if (!/\b(?:sales|revenue|earnings|eps|profits?|accounts?|fundamentals?|cash flow)\b/i.test(sentence)
     || !/\bscores?\b/i.test(sentence)) return false;
-  if (/\b(?:no (?:evidence|link|connection)|(?:not|never|cannot|can't|didn't|doesn't|isn't|wasn't) (?:directly )?(?:affect|caus|driv|responsible|because|due to)|unrelated to)/i.test(sentence)) return false;
-  return /\b(?:sales|revenue|earnings|eps|profits?|accounts?|fundamentals?|cash flow)\b.{0,70}\b(?:drove|drives?|caused?|causes|pushed|lifted|boosted|lowered|raised|explains?)\b.{0,36}\bscores?\b/i.test(sentence)
-    || /\bscores?\b.{0,54}\b(?:because of|thanks to|due to|result of|consequence of|caused by|driven by|reflects?|came from)\b.{0,48}\b(?:sales|revenue|earnings|eps|profits?|accounts?|fundamentals?|cash flow)\b/i.test(sentence);
+  // Strip only the negated relationship, so a second affirmative clause is still checked.
+  const positive = sentence
+    .replace(/\b(?:not|never|cannot|can't|didn't|doesn't|don't|isn't|wasn't)\s+(?:directly )?(?:affect\w*|caus\w*|dr[io]v\w*|explain\w*|reflect\w*|responsible|because|due to|push\w*|lift\w*|boost\w*|lower\w*|raise\w*)\b/gi, '')
+    .replace(/\bnot\s+(?:(?:its|the)\s+)?(?:sales|revenue|earnings|eps|profits?|accounts?|fundamentals?|cash flow)\b/gi, '')
+    .replace(/\bno evidence (?:that )?[^,;]{0,100}?(?=,|;|\bbut\b|$)/gi, '');
+  return /\b(?:sales|revenue|earnings|eps|profits?|accounts?|fundamentals?|cash flow)\b.{0,70}\b(?:drove|drives?|caused?|causes|pushed|lifted|boosted|lowered|raised|explains?)\b.{0,36}\bscores?\b/i.test(positive)
+    || /\bscores?\b.{0,54}\b(?:because|thanks to|due to|result of|consequence of|caused by|driven by|reflects?|came from)\b.{0,48}\b(?:sales|revenue|earnings|eps|profits?|accounts?|fundamentals?|cash flow)\b/i.test(positive);
+}
+
+/** Bind an explicit source and its measurement date to one report. Never pool figures across reports. */
+function reportsFor(line: string, reports: GrowthReport[]) {
+  const source = /\b((?:[A-Z][\w&.-]* ){0,4})(annual accounts|snapshot)\b/.exec(line);
+  if (!source) return reports;
+  const provider = normal(source[1]!);
+  if (provider === 'market') return reports;
+  const suffix = line.slice(source.index + source[0].length);
+  const day = /^(?:,)?\s+(?:(?:for the )?year to |dated |as of |on )?(\d{4}-\d\d-\d\d|\d{1,2} [A-Za-z]{3} \d{4})\b/i.exec(suffix)?.[1];
+  return reports.filter((r) => {
+    if (r.kind !== source[2]) return false;
+    if (provider && !['the','its','a','company','annual'].includes(provider)
+      && provider !== r.provider && !provider.endsWith(' ' + r.provider)) return false;
+    return !day || day === r.day || (Number.isFinite(Date.parse(r.day)) && day === writtenDay(r.day));
+  });
 }
 
 /**
@@ -52,7 +83,7 @@ function inventedCause(sentence: string) {
  * several possible subjects we only judge a clause that identifies its subject.
  */
 export function companyContradiction(text: string, records: Company[] = []): string | undefined {
-  const researched = records.filter((r) => r.annual || r.snapshots.length);
+  const researched = records.filter((r) => r.reports.length);
   for (const line of text.replace(/[*_\x60]/g, '').replace(/’/g, "'").split('\n').flatMap(splitSentences)) {
     if (line.endsWith('?')) continue;
     if (inventedCause(line)) return 'unsupported score cause';
@@ -66,18 +97,15 @@ export function companyContradiction(text: string, records: Company[] = []): str
     const issuer = target[0]!;
     const score = /\bscore (?:is |of |was |stands at )?(\d{1,3})\b(?!\s*%)/i.exec(line);
     if (score && named.length && issuer.score !== null && issuer.score !== Number(score[1]) && !/\b(?:previous|prior|earlier|last|was|from|threshold|below|above)\b/i.test(line)) return 'score belongs to another company';
-    const source = /\b((?:[A-Z][\w&.-]* ){1,4})(annual accounts|snapshot)\b/.exec(line);
-    if (source && (issuer.annual || issuer.snapshots.length)) {
-      const label = normal(source[1]!);
-      const expected = source[2] === 'annual accounts' ? ['sec'] : issuer.snapshots;
-      if (!['the','its','a','company','annual'].includes(label) && !expected.some((s) => label === s || label.endsWith(' ' + s))) return 'unverified company source';
-    }
+    if (!issuer.reports.length) continue;
+    let matching = reportsFor(line, issuer.reports);
+    if (!matching.length && !/\b(?:no|unavailable|without|missing|not|cannot|couldn't|don't|doesn't)\b/i.test(line)) return 'unverified company source';
     for (const claim of line.matchAll(/\b(sales|revenue|eps|earnings per share)\s+(?:growth\s+)?(?:(?:is|was|were|has|have)\s+)?(grew|rose|up|increased|fell|down|declined|dropped|shrank|decreased)\s+(?:by\s+)?([+-]?\d+(?:\.\d+)?)\s*(?:%|per cent\b|percent\b)/gi)) {
-      const values = /^(sales|revenue)$/i.test(claim[1]!) ? issuer.sales : issuer.eps;
-      if (!values.length) continue;
+      const metric = /^(sales|revenue)$/i.test(claim[1]!) ? 'sales' : 'eps';
       const falling = /^(fell|down|declined|dropped|shrank|decreased)$/i.test(claim[2]!);
       const signed = Number(claim[3]);
-      if ((!falling && signed < 0) || !values.includes(Math.abs(signed) * (falling ? -1 : 1))) return 'company growth contradicts the dated figures';
+      matching = matching.filter((r) => r[metric] === Math.abs(signed) * (falling ? -1 : 1));
+      if ((!falling && signed < 0) || !matching.length) return 'company growth contradicts the dated figures';
     }
   }
 }

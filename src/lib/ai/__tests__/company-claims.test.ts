@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { askInput, loadAskCases } from '@/lib/ai/eval/ask-cases';
+import { ASK_SCAN, askInput, loadAskCases } from '@/lib/ai/eval/ask-cases';
 import { scoreAsk } from '@/lib/ai/eval/ask-score';
-import { companyContradiction } from '@/lib/ai/guardrails/company-claims';
+import { companyContradiction, companyEvidence } from '@/lib/ai/guardrails/company-claims';
 import { CHAT_ANSWER } from '@/lib/ai/prompts/chat';
 
 const all = loadAskCases();
@@ -33,6 +33,30 @@ describe('company evidence at the response boundary', () => {
     for (const text of ['Sales did not drive the score.', 'Did sales drive the score?', 'The score rose because of volume. Sales fell.', 'Revenue rose by 22 percent and EPS grew 31%.']) {
       expect(companyContradiction(text, askInput(snapshot).companies)).toBeUndefined();
     }
+  });
+
+  it('checks the date, metric and direction within the cited record', () => {
+    const epsOnly = { title: 'Finnhub snapshot, 2026-12-18', detail: 'EPS growth year on year 31%.' };
+    const annual = {
+      title: 'SEC annual accounts, year to 2026-06-30', detail: 'Sales fell.',
+      business: {change: 'Sales fell 22% year on year.', context: '', source: 'SEC'},
+    };
+    const company = companyEvidence(ASK_SCAN.signals, [{ symbol: 'CNDL', lines: [annual, epsOnly] }]);
+    const invalid = [
+      'SEC annual accounts show EPS grew 31%.',
+      'Finnhub snapshot shows sales fell 22%.',
+      'SEC annual accounts show sales fell 22% and EPS grew 31%.',
+      'SEC annual accounts for the year to 18 Dec 2026 show sales fell 22%.',
+      'Finnhub snapshot, 2026-06-30 shows EPS grew 31%.',
+      'Finnhub snapshot shows EPS fell 31%.',
+    ];
+    for (const claim of invalid) expect(companyContradiction(claim, company), claim).toBeTruthy();
+    expect(companyContradiction('SEC annual accounts for the year to 30 Jun 2026 show sales fell 22%. Finnhub snapshot dated 18 Dec 2026 shows EPS grew 31%.', company)).toBeUndefined();
+    const onlyEps = companyEvidence(ASK_SCAN.signals, [{ symbol: 'CNDL', lines: [epsOnly] }]);
+    expect(companyContradiction('EPS grew 31%.', onlyEps)).toBeUndefined();
+    expect(companyContradiction('Sales rose 31%.', onlyEps)).toBeTruthy();
+    expect(companyContradiction('SEC annual accounts show EPS grew 31%.', onlyEps)).toBeTruthy();
+    expect(companyContradiction('Sales do not explain the score, but earnings drove the score.', company)).toBeTruthy();
   });
 
   it('keeps the checking index out of text sent to the model', () => {

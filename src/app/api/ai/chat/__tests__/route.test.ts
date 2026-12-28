@@ -67,6 +67,8 @@ vi.mock('@/lib/sec/read', async (original) => ({ ...(await original<object>()), 
 vi.mock('@/lib/emerging-winner/insider-filings', async (original) => ({ ...(await original<object>()), getInsiderFilingsKept: mocks.insiders }));
 
 import { demoDashboardData } from '@/lib/demo-data';
+import * as askFixtures from '@/lib/ai/eval/ask-cases';
+import * as fundamentals from '@/lib/fundamentals-live';
 import { madeUpCard } from '@/lib/ai/__tests__/fixtures/context-card';
 import { FIGURES_ONLY_CLOSE, FIGURES_ONLY_LEADS } from '@/lib/ai/figures-answer';
 import { JUNE_2026 } from '@/lib/economy/__tests__/fixtures';
@@ -1100,5 +1102,51 @@ describe('Ask on Solo is given what the company page shows', () => {
     expect(mocks.accounts).not.toHaveBeenCalled();
     expect(mocks.insiders).not.toHaveBeenCalled();
     for (const call of mocks.answerWith.mock.calls) expect((call[2] as { system: string }).system).not.toContain('SEC annual accounts');
+  });
+});
+
+describe('a company snapshot with no annual accounts', () => {
+  const snapshot = askFixtures.askStored().snapshots!.snapshots!.find(({ symbol }) => symbol === 'CNDL')!;
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(askFixtures.ASK_NOW);
+    mocks.data = askFixtures.ASK_SCAN;
+    mocks.answerWith.mockReset();
+    mocks.accounts.mockResolvedValue(null);
+    vi.spyOn(fundamentals, 'getTickerFundamentals').mockImplementation(async (symbol) => {
+      if (symbol !== snapshot.symbol) return { status: 'none' };
+      return { status: 'ok', fundamentals: {
+        symbol, snapshotDate: snapshot.day, revenueGrowthPct: snapshot.revenueGrowthPct, epsGrowthPct: snapshot.epsGrowthPct,
+        operatingMarginPct: snapshot.operatingMarginPct, marketCapBillions: null, grossMarginPct: null, pe: null,
+        forwardPe: null, priceToSales: null, evToEbitda: null, source: { name: snapshot.provider!, url: null, readAt: null },
+      } };
+    });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+    mocks.accounts.mockReset();
+  });
+
+  it.each([
+    { text: 'SEC annual accounts show sales rose 22% and EPS grew 31%.', refused: true },
+    { text: 'Sales do not explain the score.', refused: false },
+    { text: 'The score reflects price and volume, not earnings.', refused: false },
+    { text: 'The score rose because sales grew.', refused: true },
+  ])('checks the claimed source and relationship in the actual POST reply: $text', async ({ text, refused }) => {
+    mocks.answerWith.mockResolvedValue({ ok: true, text, provider: 'groq', model: 'stub', usage: null, costUsd: 0, via: 'free_pool' });
+    const reply = await ask('What do the sales and earnings figures for Candela Grid (CNDL) say about its score?', { ai: { ...AI, mode: 'free' } });
+    expect(mocks.answerWith).toHaveBeenCalled();
+    expect(shown()).toContain('Finnhub snapshot, 2026-12-18: Revenue growth year on year 22%. EPS growth year on year 31%.');
+    expect(shown()).not.toContain('SEC annual accounts, year to');
+    expect(reply.ok).toBe(true);
+    if (refused) {
+      expect(reply.text).toContain('research-only guardrails');
+      expect(reply.text).not.toContain(text);
+    } else {
+      expect(reply.text).toBe(text);
+    }
   });
 });
