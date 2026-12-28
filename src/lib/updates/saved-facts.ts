@@ -159,6 +159,6 @@ export async function loadSavedReadFor(session: string, client: SupabaseLike | n
 export async function withSavedFigures(latest: LatestRead | null, facts: (session: string) => Promise<SessionFacts | null> = savedFacts): Promise<LatestRead | null> {
   if (!latest?.read || !latest.failed?.saved || latest.figures) return latest;
   const saved = await facts(latest.read.session).catch(() => null);
-  if (!saved || saved.hash !== latest.read.factsHash) return latest;
+  if (!saved || saved.session !== latest.read.session || saved.hash !== latest.read.factsHash) return latest;
   return { ...latest, figures: { view: sessionView(saved, 'worker'), computedAt: saved.computedAt } };
 }

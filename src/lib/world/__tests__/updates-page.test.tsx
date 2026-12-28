@@ -17,6 +17,7 @@ vi.mock('@/components/AppShell', () => ({ AppShell: ({ children }: { children: R
 vi.mock('@/lib/data', () => ({
   getDashboardData: async () => ({ generatedFrom: 'demo', mode: 'demo', signals: [], alerts: [], tickers: [], portfolio: [], watchlist: [], signalChanges: [], scoreHistory: [] }),
 }));
+vi.mock('@/lib/updates/saved-read', () => ({ loadSavedRead: async () => null }));
 vi.mock('@/lib/updates/store', () => ({ updatesAvailable: () => true, loadLatestRead: async () => { if (store.away) throw new Error('store away'); return fixtures.read; }, loadFacts: async () => null }));
 const briefingRead = vi.hoisted(() => ({ status: 'empty' as 'empty' | 'failed' | 'stored' }));
 vi.mock('@/lib/briefing-live', () => ({
@@ -78,6 +79,29 @@ describe('the Updates page', () => {
         name: 'Evening briefing', second: 'Last available · Sat 24 Oct', href: '/briefing',
       }));
     } finally {
+      briefingRead.status = 'empty';
+      vi.useRealTimers();
+      forgetLastReadForTests();
+    }
+  });
+
+  it('does not redate the available edition or market close when a refresh fails across Sydney midnight', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const before = '2026-12-27T12:59:55.000Z';
+    try {
+      forgetLastReadForTests();
+      vi.setSystemTime(new Date(before));
+      briefingRead.status = 'stored';
+      await UpdatesPage();
+      store.away = true;
+      vi.setSystemTime(new Date('2026-12-27T13:00:05.000Z'));
+      const page = (await UpdatesPage()) as ReactElement;
+      const [market] = findAll(page, (element) => element.type === MarketReadView);
+      expect(market!.props).toMatchObject({ read: { session: '2026-11-17' }, failed: { lastGoodAt: before } });
+      const rows = findAll(page, (element) => element.type === PlainRow);
+      expect(rows.map((row) => row.props)).toContainEqual(expect.objectContaining({ name: 'Evening briefing', second: 'Last available · Sat 24 Oct' }));
+    } finally {
+      store.away = false;
       briefingRead.status = 'empty';
       vi.useRealTimers();
       forgetLastReadForTests();

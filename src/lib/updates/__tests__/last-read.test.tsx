@@ -8,6 +8,7 @@ import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const store = vi.hoisted(() => ({ loadLatestRead: vi.fn(), loadFacts: vi.fn() }));
+vi.mock('@/lib/updates/saved-read', () => ({ loadSavedRead: async () => null }));
 vi.mock('@/lib/updates/store', () => store);
 vi.mock('@/lib/updates/session-view', () => ({ sessionView: (facts: { session: string }) => ({ drawnFrom: facts.session }) }));
 
@@ -152,6 +153,46 @@ describe('the newer of the read this server holds and the database copy', () => 
     expect(fails).toHaveBeenCalledTimes(1);
   });
 
+  it('shares one cold lookup and keeps a saved edition until the shared read catches up', async () => {
+    store.loadLatestRead.mockRejectedValue(down);
+    const saved = vi.fn().mockResolvedValue(monday);
+    const check = () => latestReadForPage(minutesOn(120), saved, monday.session);
+    const shown = { read: monday, figures: null, failed: { lastGoodAt: null, saved: true } };
+    expect(await Promise.all([check(), check()])).toEqual([shown, shown]);
+    store.loadLatestRead.mockResolvedValue(friday);
+    expect(await check()).toEqual(shown);
+    store.loadLatestRead.mockResolvedValue(null);
+    expect(await check()).toEqual(shown);
+    store.loadLatestRead.mockResolvedValue(monday);
+    store.loadFacts.mockResolvedValue({ session: monday.session, hash: monday.factsHash, computedAt: monday.publishedAt });
+    const current = await check();
+    expect(current.failed).toBeUndefined();
+    expect(current.figures?.view).toEqual({ drawnFrom: monday.session });
+    expect(saved).toHaveBeenCalledTimes(1);
+  });
+
+  it('on a fresh server checks a lagging pointer, never a current one, and rejects facts for another day even with a matching hash', async () => {
+    const saved = vi.fn().mockResolvedValue(monday);
+    store.loadFacts.mockResolvedValue({ session: monday.session, hash: friday.factsHash, computedAt: monday.publishedAt });
+    expect((await latestReadForPage(SUNDAY, saved, friday.session)).figures).toBeNull();
+    expect(saved).not.toHaveBeenCalled();
+    expect((await latestReadForPage(minutesOn(120), saved, monday.session)).read).toBe(monday);
+    expect(saved).toHaveBeenCalledTimes(1);
+  });
+
+  it('retains a newer public read when the recovered pointer is missing or older and the saved lookup fails', async () => {
+    const saved = vi.fn().mockRejectedValue(new Error('database away'));
+    store.loadLatestRead.mockResolvedValue(monday);
+    const now = minutesOn(120);
+    const current = await latestReadForPage(now, saved, monday.session);
+    const kept = { ...current, failed: { lastGoodAt: now.toISOString() } };
+    store.loadLatestRead.mockResolvedValue(null);
+    expect(await latestReadForPage(now, saved, monday.session)).toEqual(kept);
+    store.loadLatestRead.mockResolvedValue(friday);
+    expect(await latestReadForPage(now, saved, monday.session)).toEqual(kept);
+    expect(saved).toHaveBeenCalledTimes(1);
+  });
+
   it('asks the database at most once a minute, and starts again once the store has answered', async () => {
     await heldThenDown();
     const saved = vi.fn().mockResolvedValue(monday);
@@ -180,11 +221,21 @@ describe('the notice when the read did not load', () => {
     expect(screen.queryByRole('status')).toBeNull();
   });
 
+  it.each(['2026-12-12T12:59:55Z', '2026-12-12T13:00:05Z'])('keeps the market day and last successful read across Sydney midnight at %s', (time) => {
+    const lastGoodAt = '2026-12-12T08:30:00Z';
+    render(<MarketReadView read={friday} failed={{ lastGoodAt }} available now={new Date(time)} />);
+    expect(screen.queryByRole('alert')).toBeNull();
+    const note = screen.getAllByRole('status').find((item) => words(item)?.includes('Saved read for Fri 11 Dec'));
+    expect(note?.querySelector('time')?.getAttribute('datetime')).toBe(lastGoodAt);
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+  });
+
   it('never says nothing was published when the load failed and none is kept', () => {
     render(<MarketReadView read={null} failed={{ lastGoodAt: null }} available now={TUESDAY} />);
     expect(words(screen.getByRole('alert'))).toBe("Today's read is unavailable right now. The last published read could not be loaded.");
     expect(document.body.textContent).not.toContain('No read has been published');
     expect(document.body.textContent).not.toContain('Last good read');
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
   });
 
   it('still says nothing is published when the store says so', () => {

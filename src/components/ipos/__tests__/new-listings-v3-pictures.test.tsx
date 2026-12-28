@@ -268,7 +268,7 @@ describe('what a reader is told about these figures', () => {
     expect(asked[0]!.split(',')).not.toContain('OLD');
     fireEvent.click(screen.getByRole('button', { name: 'Show all 7' }));
     await act(async () => {});
-    expect(asked.at(-1)!.split(',')).toContain('OLD');
+    expect(asked.at(-1)).toBe('NIL,OLD');
     expect(within(screen.getByRole('list', { name: 'Listing rows' })).getByText('To 24 Dec')).toBeTruthy();
     expect(tileNames()).toEqual(['TOP', 'UPP', 'NEW', 'DWN', 'SHL']);
     expect(document.querySelector('[aria-busy]')).toBeNull();
@@ -325,6 +325,28 @@ describe('a listing opened on its own page', () => {
     await act(async () => {});
     return said();
   };
+
+  it('hides the old return immediately if the calendar changes the listing day and the new read fails', async () => {
+    const price = (day: string) => <ListingPrice symbol="TOP" listedOn={day} listed={day} />;
+    const { rerender } = render(price('2026-11-19'));
+    await act(async () => {});
+    expect(said()).toContain('+41.0%');
+    read.closes = null;
+    rerender(price('2026-12-21'));
+    expect(said()).not.toContain('+41.0%');
+    await act(async () => {});
+    expect(said()).toBe('2026-12-21Its daily closes could not be read just now.');
+  });
+
+  it('reports a failed expansion without losing the previously dated returns', async () => {
+    await draw();
+    read.closes = null;
+    fireEvent.click(screen.getByRole('button', { name: 'Show all 7' }));
+    await act(async () => {});
+    expect(said()).toContain('Some daily closes could not be read.');
+    expect(said()).toContain('+41.0%');
+    expect(said()).not.toContain('Return column is empty');
+  });
 
   it('leads with the change since its first close, over a dated chart with that close dashed', async () => {
     const page = await open('TOP', '2026-11-19');

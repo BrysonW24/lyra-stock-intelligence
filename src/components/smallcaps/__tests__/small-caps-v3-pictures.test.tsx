@@ -210,6 +210,26 @@ describe('the names', () => {
     expect(said()).not.toContain('Price not read');
   });
 
+  it('keeps a lone closing price and its source without claiming a move or saying all prices failed', async () => {
+    read.closes = { AAA: moved(1, 1) };
+    await draw();
+    expect(said()).toContain('US$101.00');
+    expect(said()).toContain('Prices: Yahoo Finance');
+    expect(said()).toContain('No daily moves to compare');
+    expect(said()).not.toContain('without prices');
+  });
+
+  it('counts moves only for the requested companies and distinguishes the first close from a missing price', async () => {
+    read.closes = { ...CLOSES, AAA: moved(1, 1), EXTRA: moved(30) };
+    const { rerender } = await draw();
+    expect(said()).toContain('6 small companies, Thu 24 Dec');
+    expect(said()).toContain('1 of 7 had no comparable move for that day.');
+    read.wait = true;
+    rerender(<SmallCapsList rows={ROWS.slice(0, 3)} themes={THEMES} />);
+    expect(said()).not.toContain('6 small companies, Thu 24 Dec');
+    expect(said()).toContain('Reading the prices');
+  });
+
   it('is in research order with no figure when a read held no close at all', async () => {
     read.closes = { AAA: null };
     await draw();
