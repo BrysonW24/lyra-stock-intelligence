@@ -8,7 +8,7 @@ vi.mock('@/lib/sec/company-value', async (load) => ({ ...(await load<typeof impo
 import type { FactsDb } from '@/lib/ingestion/company-facts';
 import type { CompanyValueRow } from '@/lib/sec/company-value';
 import { SCANNED_NAMES } from '@/lib/sec/names';
-import type { AnnualFigures } from '@/lib/sec/parse';
+import { parseCompanyFacts, type AnnualFigures } from '@/lib/sec/parse';
 import { fairValueOn } from '../on';
 import { readFairValue, viewOf, type Priced, type StoredFigures } from '../stored';
 
@@ -73,14 +73,53 @@ describe('from one year of accounts', () => {
 
   it('keeps a sixth eligible price even when only five peers are named', () => {
     const [extra] = SCANNED_NAMES[6]!;
-    const result = view({
+    const withExtra = (close: number) => view({
       kept: { own: all[OWN]!, all: { ...all, [extra]: reading(7, { revenue: 5000 }) } },
       industries: [...stored.industries, industry(extra, 7)],
       values: { ...stored.values, [extra]: counted(extra) },
-    }, [...signals, { symbol: extra, close: 40, priceDay: '2026-12-23', priceFinal: false }]);
+    }, [...signals, { symbol: extra, close, priceDay: '2026-12-23', priceFinal: false }]);
+    const result = withExtra(40);
     expect(result.value.peers.found).toBe(6);
     expect(result.value.peers.named.map((peer) => peer.symbol)).not.toContain(extra);
     expect(result.peerPrices).toEqual({ from: '2026-12-23', to: '2026-12-24', closed: false });
+    // A sixth peer can change without changing the displayed names or the price-day span.
+    const changed = withExtra(41);
+    expect(changed.value.peers.named).toEqual(result.value.peers.named);
+    expect(changed.basis).not.toEqual(result.basis);
+  });
+
+  it('identifies changes to a quote, day, filing or denominator but ignores polling time and row order', () => {
+    const { basis } = view();
+    expect(basis).toMatch(/^[a-f0-9]{24}$/);
+    const same = [...signals].reverse().map((row) => ({ ...row, lastUpdated: '2026-12-27T09:58:00Z' }));
+    expect(view({ industries: [...stored.industries].reverse() }, same).basis).toBe(basis);
+    for (const change of [{ close: 41 }, { priceDay: '2026-12-23' }, { priceFinal: false }]) {
+      expect(view({}, [{ ...signals[0]!, ...change }, ...signals.slice(1)]).basis).not.toBe(basis);
+    }
+    expect(view(own({ filed: '2026-08-02' })).basis).not.toBe(basis);
+    expect(view({ values: { ...stored.values, [OWN]: counted(OWN, { diluted_shares: 110 }) } }).basis).not.toBe(basis);
+    expect(view({ kept: { own: null, all } }).basis).not.toBe(basis);
+  });
+
+  it('reproduces a loss of ranges when a second price read trips the possible split guard', () => {
+    const before = view();
+    const after = view({}, signals.map((row, i) => i > 2 ? { ...row, close: 60 } : row));
+    expect(before.value).toMatchObject({ peers: { found: 5 }, count: { below: 3 } });
+    expect(after.value).toMatchObject({ peers: { found: 2 }, count: { below: 0, inside: 0, above: 0 } });
+    expect(after.basis).not.toBe(before.basis);
+  });
+
+  it('never attaches one issuer’s statements to a different issuer’s industry by ticker', () => {
+    expect(view({ kept: { own: reading(42), all } }).value).toMatchObject({ state: 'none', reason: 'no_accounts' });
+    const peer = OTHERS[0]!;
+    const result = view({ kept: { own: all[OWN]!, all: { ...all, [peer]: reading(42) } } });
+    expect(result.value.peers.found).toBe(4);
+    expect(result.value.peers.named.map((row) => row.symbol)).not.toContain(peer);
+  });
+
+  it.each([0, -1, 'Infinity', 'n/a'])('does not use an invalid share count of %s', (diluted_shares) => {
+    const result = view({ values: { ...stored.values, [OWN]: counted(OWN, { diluted_shares }) } });
+    expect(result.value).toMatchObject({ state: 'none', reason: 'share_count' });
   });
 
   it('is never set beside a company a reader added, whatever is kept of it', () => {
@@ -171,6 +210,52 @@ describe('from one year of accounts', () => {
   });
 });
 
+// Thirty synthetic issuer-years, not historical observations. The six scanner tickers exercise the
+// actual peer allowlist. All dollars, company numbers and filings below are invented.
+describe('annual US-dollar statement to peer ratio', () => {
+  const names = ['AMD', 'ADI', 'AVGO', 'INTC', 'NVDA', 'TXN'];
+  const closes = ['2022-03-15', '2023-03-15', '2024-03-15', '2025-03-17', '2026-03-16'];
+  it.each(closes)('matches all six companies at the %s close and keeps filing and price dates separate', (priceDay) => {
+    const year = Number(priceDay.slice(0, 4)) - 1;
+    const end = `${year}-12-31`;
+    const filed = `${year + 1}-02-10`;
+    const now = new Date(`${priceDay}T22:00:00Z`);
+    const readAt = `${priceDay}T21:30:00Z`;
+    const reports = names.map((symbol, i) => {
+      const diluted = 100 + i * 10 + year - 2021;
+      const close = 40 + i;
+      const flow = (val: number) => {
+        const row = { start: `${year}-01-01`, end, filed, form: '10-K', fp: 'FY', val };
+        return { units: { USD: [row], EUR: [{ ...row, val: 900000 }] } };
+      };
+      // Sales, earnings, and free cash per diluted share are independently fixed at $10, $2 and $1.
+      const figures = parseCompanyFacts({ facts: { 'us-gaap': {
+        Revenues: flow(10 * diluted), NetIncomeLoss: flow(2 * diluted),
+        NetCashProvidedByUsedInOperatingActivities: flow(3 * diluted), PaymentsToAcquirePropertyPlantAndEquipment: flow(2 * diluted),
+      } } }, now.getTime());
+      return {
+        symbol, cik: 100 + i, close, diluted, figures,
+        shares: counted(symbol, { read_at: readAt, price_at_read: close, diluted_shares: String(diluted), cover_shares: diluted - 3 }),
+      };
+    });
+    const annual = Object.fromEntries(reports.map((r) => [r.symbol, { cik: r.cik, readAt, figures: r.figures }]));
+    const result = viewOf('AMD', 'Test company', {
+      kept: { own: annual.AMD!, all: annual },
+      industries: reports.map((r) => industry(r.symbol, r.cik, '3674', readAt)),
+      values: Object.fromEntries(reports.map((r) => [r.symbol, r.shares])),
+    }, reports.map(({ symbol, close }) => ({ symbol, close, priceDay, priceFinal: true, lastUpdated: readAt })), now);
+    expect(result.value).toMatchObject({ state: 'shown', periodEnd: end, filed, priceDate: priceDay, peers: { found: 5 } });
+    expect(result.peerYears).toEqual({ from: end, to: end });
+    expect(result.peerPrices).toEqual({ from: priceDay, to: priceDay, closed: true });
+    const rows = [result.value.peers.own, ...result.value.peers.named];
+    for (const { symbol, close } of reports) {
+      expect(rows.find((row) => row?.symbol === symbol)).toMatchObject({
+        periodEnd: end, priceTo: { sales: close / 10, profit: close / 2, freeCash: close },
+      });
+    }
+  });
+});
+
 describe('reading it', () => {
   const rows = vi.fn();
   const answer = (data: unknown, error: unknown = null) => {
@@ -202,14 +287,37 @@ describe('reading it', () => {
     for (const read of [db.from, mocks.kept, mocks.values]) expect(read).not.toHaveBeenCalled();
   });
 
-  it('is not read, rather than empty, when any part did not come back', async () => {
+  it.each(['accounts', 'industries', 'shares'])('retries only a cold %s read and recovers without changing the basis', async (source) => {
+    const db = answer(stored.industries);
+    if (source === 'accounts') mocks.kept.mockRejectedValueOnce(new Error('timeout'));
+    if (source === 'industries') rows.mockResolvedValueOnce({ data: null, error: { status: 503 } });
+    if (source === 'shares') mocks.values.mockResolvedValueOnce({});
+    expect(await readFairValue(db, OWN, 'Example Co', signals, NOW)).toEqual(view());
+    expect(mocks.kept).toHaveBeenCalledTimes(source === 'accounts' ? 2 : 1);
+    expect(rows).toHaveBeenCalledTimes(source === 'industries' ? 2 : 1);
+    expect(mocks.values).toHaveBeenCalledTimes(source === 'shares' ? 2 : 1);
+    expect(refused).not.toHaveBeenCalled();
+  });
+
+  it('does not retry when a company simply has no yearly figures', async () => {
+    mocks.kept.mockResolvedValueOnce({ own: null, all });
+    expect(await readFairValue(answer(stored.industries), OWN, 'Example Co', signals, NOW)).toMatchObject({
+      accountsRead: false, value: { state: 'none', reason: 'no_accounts' },
+    });
+    expect(mocks.kept).toHaveBeenCalledTimes(1);
+  });
+
+  it('identifies a persistent failure after two attempts and never reuses a previous success', async () => {
     const good = () => answer(stored.industries);
     expect(await readFairValue(null, OWN, 'Example Co', signals, NOW)).toBe('unread');
-    expect(await readFairValue(answer(null, { message: 'timed out' }), OWN, 'Example Co', signals, NOW)).toBe('unread');
-    mocks.values.mockResolvedValueOnce({});
-    expect(await readFairValue(good(), OWN, 'Example Co', signals, NOW)).toBe('unread');
-    mocks.kept.mockRejectedValueOnce(new Error('the store is down'));
-    expect(await readFairValue(good(), OWN, 'Example Co', signals, NOW)).toBe('unread');
+    expect(await readFairValue(good(), OWN, 'Example Co', signals, NOW)).toEqual(view());
+    expect(await readFairValue(answer(null, { message: 'timed out' }), OWN, 'Example Co', signals, NOW)).toBe('industries_unread');
+    expect(rows).toHaveBeenCalledTimes(3);
+    mocks.values.mockResolvedValueOnce({}).mockResolvedValueOnce({});
+    expect(await readFairValue(good(), OWN, 'Example Co', signals, NOW)).toBe('shares_unread');
+    mocks.kept.mockRejectedValueOnce(new Error('the store is down')).mockRejectedValueOnce(new Error('still down'));
+    expect(await readFairValue(good(), OWN, 'Example Co', signals, NOW)).toBe('accounts_unread');
+    expect(await readFairValue(good(), OWN, 'Example Co', signals, NOW)).toEqual(view());
   });
 });
 

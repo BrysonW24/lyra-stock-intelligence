@@ -254,6 +254,13 @@ describe('the card', () => {
 describe('how it was worked out', () => {
   const region = (name: string) => within(screen.getByRole('region', { name }));
 
+  it('identifies the actual peer periods, currency and denominator when comparing stored accounts', () => {
+    workings({ ...EXAMPLE_STORED, peerYears: { from: '2025-12-31', to: '2026-09-30' } });
+    const table = region('The similar companies');
+    expect(table.getByText('Years ending 31 Dec 2025 to 30 Sep 2026.')).toBeTruthy();
+    expect(table.getByText('Each ratio uses US dollars and the latest quarterly average diluted share count.')).toBeTruthy();
+  });
+
   it('has every range, assumption, figure, price and company, in the drawing\'s order', () => {
     workings(EXAMPLE_VIEW);
     expect(screen.getAllByRole('region').map((part) => part.getAttribute('aria-label'))).toEqual([

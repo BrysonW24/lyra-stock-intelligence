@@ -1,0 +1,8 @@
+{
+  "title": "Know when company figures change",
+  "highlights": [
+    "Company figures explain when the source leaves the exact price day and reporting period unknown.",
+    "The fair-value preview checks that its prices, filings and similar companies still match before showing the calculation. If a read fails twice, it names the missing source."
+  ],
+  "bump": "patch"
+}

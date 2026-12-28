@@ -117,7 +117,8 @@ export function figuresAt(price: number, row: CompanyValueRow | undefined, nowMs
  */
 export function dilutedSharesAt(price: number, row: CompanyValueRow | undefined, nowMs: number): number | null {
   if (!row || row.no_value_reason === 'share_counts_differ' || !samePrice(price, row) || !(nowMs - Date.parse(row.read_at) <= RECENT_MS)) return null;
-  return count(row.diluted_shares) || null;
+  const diluted = count(row.diluted_shares);
+  return diluted !== null && Number.isFinite(diluted) && diluted > 0 ? diluted : null;
 }
 
 const CACHE_KEY = 'company-values:v1';
