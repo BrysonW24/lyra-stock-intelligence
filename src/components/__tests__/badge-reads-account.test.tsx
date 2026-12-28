@@ -18,7 +18,7 @@ vi.mock('@/lib/supabase/client', () => ({
 }));
 
 import { AlertsBell } from '@/components/AlertsBell';
-import { loadAlertPrefs, readAccountSnooze } from '@/lib/alert-prefs';
+import { loadAlertPrefs, readAccountSnooze, saveAlertPrefs } from '@/lib/alert-prefs';
 
 /** The bell, by the state it says to a screen reader. */
 const bell = (name: string) => screen.getByRole('button', { name });
@@ -27,11 +27,13 @@ const bellNow = (name: string) => screen.queryByRole('button', { name });
 const says = () => screen.getByRole('status').textContent;
 
 const calls: { url: string; method?: string; body?: string }[] = [];
+let briefingsOnly = false;
 let account: { perStockPings: boolean; alertMode: string; timezone: string; quietHoursEnabled?: boolean; levelAlerts?: boolean } = { perStockPings: false, alertMode: 'live', timezone: 'Australia/Sydney' };
 
 beforeEach(() => {
   calls.length = 0;
   session.current = { user: { id: 'u1' } };
+  briefingsOnly = false;
   account = { perStockPings: false, alertMode: 'live', timezone: 'Australia/Sydney' };
   const store = new Map<string, string>();
   Object.defineProperty(window, 'localStorage', {
@@ -41,7 +43,7 @@ beforeEach(() => {
   vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockReturnValue({ timeZone: 'America/New_York' } as Intl.ResolvedDateTimeFormatOptions);
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     calls.push({ url, method: init?.method, body: init?.body as string | undefined });
-    return { json: async () => ({ snoozedUntil: null, preferences: account }) };
+    return { json: async () => ({ snoozedUntil: null, ...(briefingsOnly && { briefingsOnly }), preferences: account }) };
   }));
 });
 afterEach(() => {
@@ -82,6 +84,18 @@ describe('alert badge on a fresh load', () => {
     render(<AlertsBell />);
     await waitFor(() => expect(calls.some((c) => c.method === 'PATCH')).toBe(true));
     expect(JSON.parse(calls.find((c) => c.method === 'PATCH')!.body!)).toEqual({ preferences: { timezone: 'America/New_York' } });
+  });
+
+  it('leaves an account on briefs only on Sydney time, on load and when it is snoozed from here', async () => {
+    briefingsOnly = true;
+    account = { perStockPings: true, alertMode: 'live', timezone: 'Australia/Sydney' };
+    render(<AlertsBell />);
+    await waitFor(() => expect(loadAlertPrefs().briefsOnly).toBe(true));
+    await act(async () => {});
+    expect(calls.filter((c) => c.method === 'PATCH')).toEqual([]);
+    saveAlertPrefs({ mutedUntil: Date.parse('2026-12-08T00:00:00Z') });
+    await waitFor(() => expect(calls.some((c) => c.method === 'PATCH')).toBe(true));
+    expect(JSON.parse(calls.find((c) => c.method === 'PATCH')!.body!).preferences).toMatchObject({ timezone: 'Australia/Sydney' });
   });
 
   // This device's default is Quiet hours over Live; each row differs from it, so the bell must have read the account.

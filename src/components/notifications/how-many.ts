@@ -32,5 +32,5 @@ export function floorFor(choice: HowMany, ownFloor: number): number {
   return choice === 'more' ? MORE_FLOOR : choice === 'fewer' ? FEWER_FLOOR : ownFloor;
 }
 
-/** True of every choice: these are scored at the top, so no floor drops them. */
+/** True of every choice: these are scored at the top, so no floor drops them. Not true with Stock alerts off, when neither is sent. */
 export const ALWAYS_COME = 'Price levels you set and risk alerts come either way.';
