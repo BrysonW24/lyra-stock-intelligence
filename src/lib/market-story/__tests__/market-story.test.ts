@@ -348,6 +348,34 @@ describe('reports tied to the move on the page', () => {
     expect(latest[0].source.publishedAt).toBe(first.at);
   });
 
+  it('does not use flat Monday indices as a clock for a Thursday oil move', () => {
+    const day = '2026-12-28';
+    const now = new Date('2026-12-28T15:00:00Z');
+    const news = report('Oil supply changes', '2026-12-27T17:00:00Z');
+    const inputs = (oil?: string, sp500ChangePct = 0) => base({
+      now, previousCloseAt: previousUsClose(now),
+      snapshot: snapshot({ sp500ChangePct, oilChangePct: 4, capturedAt: now.toISOString(), days: { sp500: day, nasdaq: day, dow: day, oil } }),
+      headlines: [news, report('Wall Street update', '2026-12-27T16:00:00Z')],
+      official: [{ id: 'oil', title: 'Oil production figures', publisher: 'Example', url: 'https://example.com/oil', at: news.at }],
+    });
+    for (const oil of [undefined, '2026-12-24']) {
+      expect(buildFacts(inputs(oil)).some((f) => f.kind === 'cross_asset')).toBe(true);
+      expect(why(inputs(oil))).toEqual([]);
+      expect(why(inputs(oil, 0.7)).map((f) => f.quote)).toEqual(['Wall Street update']);
+    }
+    expect(why(inputs(day)).map((f) => f.kind).sort()).toEqual(['headline', 'macro_release']);
+  });
+
+  it('cannot use a report later than the gold quote, even on the same trading day', () => {
+    const early = report('Gold moves up', '2026-12-24T16:00:00Z');
+    const after = report('Gold moves again', '2026-12-24T16:00:01Z');
+    const facts = why({
+      snapshot: snapshot({ goldChangePct: 3, days: { ...days, gold: days.dow }, movingAt: { gold: early.at }, capturedAt: now.toISOString() }),
+      headlines: [early, after],
+    });
+    expect(facts.map((f) => f.source.url)).toEqual([early.url]);
+  });
+
   it('withholds a Sunday report about an older or undated stock even on a moving Monday index', () => {
     const day = '2026-12-28';
     const at = '2026-12-28T15:00:00Z';

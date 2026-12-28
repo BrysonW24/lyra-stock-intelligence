@@ -182,8 +182,24 @@ const REGIME_WORDS = { risk_on: 'risk-on', neutral: 'neutral', risk_off: 'risk-o
 /** The 10-year yield as its sentence names it, and the key of its stored change. */
 export const YIELD_FIGURE = 'The 10-year yield';
 
+type CrossAsset = [name: string, change: number, threshold: number, figure: 'vix' | 'oil' | 'yield_10y' | 'gold', subject: RegExp];
+
+/** Share the exact same asset selection between the move and its coverage. */
+function biggestCrossAsset(snapshot: StorySnapshot | null): CrossAsset | undefined {
+  if (snapshot?.source !== 'live') return;
+  const candidates: [string, number | null, number, CrossAsset[3], RegExp][] = [
+    ['VIX', snapshot.vixChangePct, 10, 'vix', /\b(vix|volatility index)\b/i],
+    ['Oil', snapshot.oilChangePct, 3, 'oil', /\b(oil|crude|brent|wti)\b/i],
+    [YIELD_FIGURE, snapshot.yield10yChangePct, 3, 'yield_10y', /\byields?\b/i],
+    ['Gold', snapshot.goldChangePct, 2, 'gold', /\bgold\b/i],
+  ];
+  return candidates
+    .filter((u): u is CrossAsset => typeof u[1] === 'number' && Math.abs(u[1]) >= u[2])
+    .sort((a, b) => Math.abs(b[1]) / b[2] - Math.abs(a[1]) / a[2])[0];
+}
+
 /** Beat 1: what moved. Index moves, the regime, and one cross-asset fact only when it is unusual. */
-function movedFacts(input: StoryInputs): Fact[] {
+function movedFacts(input: StoryInputs, biggest: CrossAsset | undefined): Fact[] {
   const { snapshot } = input;
   if (!snapshot || snapshot.source !== 'live') return [];
   const facts: Fact[] = [];
@@ -220,15 +236,6 @@ function movedFacts(input: StoryInputs): Fact[] {
     source: MARKET_SOURCE,
     symbols: [],
   });
-  const unusual: Array<[string, number | null, number, StoryFigure]> = [
-    ['VIX', snapshot.vixChangePct, 10, 'vix'],
-    ['Oil', snapshot.oilChangePct, 3, 'oil'],
-    [YIELD_FIGURE, snapshot.yield10yChangePct, 3, 'yield_10y'],
-    ['Gold', snapshot.goldChangePct, 2, 'gold'],
-  ];
-  const biggest = unusual
-    .filter((u): u is [string, number, number, StoryFigure] => typeof u[1] === 'number' && Math.abs(u[1]) >= u[2])
-    .sort((a, b) => Math.abs(b[1]) / b[2] - Math.abs(a[1]) / a[2])[0];
   if (biggest) {
     facts.push({
       id: `cross_asset:${biggest[0]}:${at}`,
@@ -291,7 +298,7 @@ function knownByMove(signal: StorySignal | undefined, published: string, session
 }
 
 /** Beat 2: why - only a quoted, dated, linked source. */
-function whyFacts(input: StoryInputs, moved: Fact[]): Fact[] {
+function whyFacts(input: StoryInputs, moved: Fact[], asset: CrossAsset | undefined): Fact[] {
   // A single report window cannot explain two different dates. Keep the dated moves themselves.
   const snapshot = input.snapshot;
   if (snapshot?.source === 'live' && snapshot.days && moved.some((f) => f.kind === 'index_move') && !figuresSession(snapshot)) return [];
@@ -300,7 +307,17 @@ function whyFacts(input: StoryInputs, moved: Fact[]): Fact[] {
     input.signals.find((s) => s.symbol.toUpperCase() === symbol), at, session,
   );
   const movedSymbols = new Set(moved.flatMap((f) => f.symbols));
-  const marketMoved = moved.some((f) => f.kind === 'index_move' || f.kind === 'cross_asset');
+  const indexMoved = moved.some((f) => f.kind === 'index_move');
+  // Flat indices cannot lend their date to a move in another market. For day-only
+  // observations the order of two events on that day is unknown. Keep the move itself.
+  const refersToAsset = (text: string) => asset?.[4].test(text) ?? false;
+  const supportsAsset = (iso: string): boolean => {
+    if (!asset || !snapshot || !session || snapshot.days?.[asset[3]] !== session) return false;
+    if (!(Date.parse(iso) <= Date.parse(snapshot.capturedAt))) return false;
+    const print = asset[3] === 'gold' ? snapshot.movingAt?.gold : undefined;
+    if (print) return Date.parse(iso) <= Date.parse(print);
+    return localDayIso(new Date(iso), 'America/New_York') < session;
+  };
   const escape = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   // The whole company name (less a suffix like Inc or Corp) or the ticker, each on word boundaries:
   // "Meta" never matches "metals" and "Advanced" never matches "advanced economies".
@@ -326,7 +343,9 @@ function whyFacts(input: StoryInputs, moved: Fact[]): Fact[] {
     const syms = mentions(h.headline);
     if (syms.some((s) => !inTime(s, h.at))) continue;
     // A mention of someone's stock alone says nothing about an index move.
-    if (syms.length === 0 && !(marketMoved && /\b(markets?|wall street|nasdaq|s&p|dow|fed|yields?|oil|inflation)\b/i.test(h.headline))) continue;
+    if (refersToAsset(h.headline)) {
+      if (!supportsAsset(h.at)) continue;
+    } else if (syms.length === 0 && !(indexMoved && /\b(markets?|wall street|nasdaq|s&p|dow|fed|yields?|oil|inflation)\b/i.test(h.headline))) continue;
     out.push({
       id: `headline:${h.url}`,
       kind: 'headline',
@@ -344,7 +363,9 @@ function whyFacts(input: StoryInputs, moved: Fact[]): Fact[] {
     const syms = (o.symbols ?? []).map((s) => s.toUpperCase());
     const named = new Set([...syms.filter((s) => movedSymbols.has(s)), ...mentions(o.title)]);
     if ([...named].some((s) => !inTime(s, o.at))) continue;
-    const relevant = syms.length > 0 ? syms.some((s) => movedSymbols.has(s)) : marketMoved;
+    const assetReport = refersToAsset(o.title);
+    if (assetReport && !supportsAsset(o.at)) continue;
+    const relevant = syms.length > 0 ? syms.some((s) => movedSymbols.has(s)) : indexMoved || assetReport;
     if (!relevant) continue;
     out.push({
       id: `macro_release:${o.id}`,
@@ -472,8 +493,9 @@ function nextFacts(input: StoryInputs): Fact[] {
 /** Every fact the day supports, built by code from stored data. */
 export function buildFacts(raw: StoryInputs): Fact[] {
   const input: StoryInputs = { ...raw, signals: raw.signals.filter((s) => s.dataSource === 'live'), catalysts: raw.catalysts.filter((c) => c.dataSource === 'live') };
-  const moved = [...movedFacts(input), ...nameMoveFacts(input)];
+  const asset = biggestCrossAsset(input.snapshot);
+  const moved = [...movedFacts(input, asset), ...nameMoveFacts(input)];
   const { symbols } = focusSymbols(input);
   const agree = [...crossoverFacts(input.crossovers, new Set(symbols)), ...worldEventFacts(input.worldEvents ?? [], input.now)];
-  return [...moved, ...whyFacts(input, moved), ...agree, ...yoursFacts(input), ...nextFacts(input)];
+  return [...moved, ...whyFacts(input, moved, asset), ...agree, ...yoursFacts(input), ...nextFacts(input)];
 }
