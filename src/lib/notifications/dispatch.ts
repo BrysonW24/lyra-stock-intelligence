@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { countSend, typeForNotification } from '@/lib/messaging/ledger';
 import { logSend } from '@/lib/messaging/log';
 import { sendWebPush, type StoredPushSubscription } from '@/lib/push/server';
-import { buildIdempotencyKey, routeNotification, PERIODIC_REPORT_TYPES, SAFETY_CRITICAL_TYPES } from './router';
+import { buildIdempotencyKey, routeNotification, DROP_REASONS, isReaderLevel, PERIODIC_REPORT_TYPES, SAFETY_CRITICAL_TYPES } from './router';
 import { ALERT_RETRY_WINDOW_MS, recoveryOn, taggedKind, tagReason, type FailureKind } from './delivery-kind';
 import { renderNotificationText, renderNotificationPushBody } from './templates';
 import { buildTelegramTextForEvent } from './telegram-templates';
@@ -550,7 +550,21 @@ export async function releaseHeldEvents(supabase: SupabaseLike, userId: string, 
     const storedRow = row as StoredEventRow;
     const event = eventFromRow(storedRow);
     const decision = routeNotification(event, prefs, { now });
-    if (!decision.deliver || decision.deferredToDigest) continue; // still inside quiet hours - keep holding
+    if (!decision.deliver) {
+      // Once a sweep observes the reader silencing a level, unmuting must not replay
+      // that crossing. Only retire our still-held copy. A competing release owns its claim.
+      if (isReaderLevel(event) && !SAFETY_CRITICAL_TYPES.has(event.type) && (
+        decision.reason === DROP_REASONS.mutedAll || decision.reason === DROP_REASONS.mutedSymbol ||
+        decision.reason === DROP_REASONS.mutedTheme || decision.reason === DROP_REASONS.levelAlertsDisabled
+      )) {
+        const { error } = await supabase.from('notification_deliveries')
+          .update({ status: 'suppressed', error_message: decision.reason })
+          .eq('event_id', eventId).eq('user_id', userId).eq('channel', 'held').eq('status', 'held');
+        if (error) throw new Error('Could not retire a muted price alert');
+      }
+      continue;
+    }
+    if (decision.deferredToDigest) continue; // still inside quiet hours - keep holding
     if (rateCapApplies(event.type) && budget <= 0) continue; // window exhausted - keep holding for the next tick
     // CLAIM before sending. Release runs from two overlapping schedulers (the top of every
     // dispatchNotificationEvent for this user AND the nightly/on-demand sweep), and the old
