@@ -114,7 +114,7 @@ describe('a row', () => {
 it('says so when none of the names in the account filed, and keeps the count of them all', () => {
   render(<FilingsView live={board([RESULTS, QUARTERLY])} prices={PRICES} book={{ mode: 'account', symbols: ['MSFT'] }} />);
   choose('Yours');
-  expect(screen.getByText('None of your names filed in the last 30 days.')).toBeTruthy();
+  expect(screen.getByText('No filings for your companies in the last 30 days.')).toBeTruthy();
   expect(screen.getByText('Only the companies Lyra scans are listed here.')).toBeTruthy();
   expect(within(screen.getAllByRole('status')[0]!).getByText('2')).toBeTruthy();
   expect(screen.queryByText(/Prices:/)).toBeNull();
@@ -127,13 +127,13 @@ it('keeps incomplete coverage beside the count and qualifies empty filters until
   const book = { mode: 'account' as const, symbols: ['MSFT'] };
   const { rerender } = render(<FilingsView live={some} prices={PRICES} book={book} />);
   choose('Yours');
-  expect(screen.getAllByRole('status')[0]!.textContent).toContain('60 of 99 tickers matched to SEC lists · 37 still to read · 2 unmatched');
+  expect(screen.getAllByRole('status')[0]!.textContent).toContain('60 of 99 tickers matched · 37 pending · 2 unmatched');
   expect(screen.getByText('No SEC ticker match for DEF.')).toBeTruthy();
-  expect(screen.getByText('No matching filings in the SEC lists available so far.')).toBeTruthy();
-  expect(screen.queryByText(/None of your names filed/)).toBeNull();
+  expect(screen.getByText('No matches in the filings checked so far.')).toBeTruthy();
+  expect(screen.queryByText(/No filings for your companies/)).toBeNull();
   rerender(<FilingsView live={{ ...board([RESULTS]), read: 99 }} prices={PRICES} book={book} />);
-  expect(screen.getByText('None of your names filed in the last 30 days.')).toBeTruthy();
-  expect(screen.queryByText(/still to read/)).toBeNull();
+  expect(screen.getByText('No filings for your companies in the last 30 days.')).toBeTruthy();
+  expect(screen.queryByText(/pending/)).toBeNull();
 });
 
 describe('a filing opened beside the list on a laptop', () => {

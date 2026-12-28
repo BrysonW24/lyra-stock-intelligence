@@ -88,10 +88,26 @@ it('counts in a card with "Newest first", and says when more companies are still
   expect(card.textContent).toContain('Filed in the last 30 days');
   expect(card.textContent).toContain('Newest first');
   expect(card.textContent).not.toMatch(/checked/);
-  expect(screen.getByText('36 more companies are still being read from SEC.')).toBeTruthy();
+  expect(within(card).getByText(/36 pending/)).toBeTruthy();
   unmount();
   render(<FilingsView live={{ rows, read: 99, pending: 0, unavailable: false }} />);
-  expect(screen.queryByText(/still being read/)).toBeNull();
+  expect(screen.queryByText(/pending/)).toBeNull();
+});
+
+it('distinguishes a clear empty board, a disputed empty board, and a partial read', () => {
+  const clear = { rows: [], read: 63, pending: 0, unavailable: false };
+  const { rerender } = render(<FilingsView live={clear} />);
+  expect(screen.getByRole('heading', { name: 'No matching filings in the past 30 days' })).toBeTruthy();
+  fireEvent.click(screen.getByText('What’s included'));
+  expect(screen.getByText(/exclude amendments/)).toBeTruthy();
+
+  rerender(<FilingsView live={{ ...clear, conflicting: ['ADBE'] }} />);
+  expect(screen.getByRole('heading', { name: 'No confirmed filings in the past 30 days' })).toBeTruthy();
+  expect(screen.getByText(/conflicting SEC records for Adobe \(ADBE\)/)).toBeTruthy();
+
+  rerender(<FilingsView live={{ ...clear, pending: 3 }} />);
+  expect(screen.getByText(/3 pending/)).toBeTruthy();
+  expect(screen.getByText('Check again in a minute.')).toBeTruthy();
 });
 
 it('headlines the real number of filings, not the shortened list, and says how many are shown', () => {

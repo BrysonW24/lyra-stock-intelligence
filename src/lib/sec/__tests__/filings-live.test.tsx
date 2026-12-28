@@ -95,7 +95,7 @@ describe('reading the scanned names from SEC', () => {
     expect(await keptRecentFilings(NOW)).toBeNull();
     expect(await keptFilingsOf('NVDA', NOW)).toBeNull();
     render(<FilingsView live={board} />);
-    expect(screen.getByText(/SEC records disagree for NVDA/)).toBeTruthy();
+    expect(screen.getByText(/conflicting SEC records for Nvidia \(NVDA\)/)).toBeTruthy();
   });
 
   it('checks conflicting documents and amendments before filtering rows', () => {
@@ -209,7 +209,7 @@ describe('the /filings screen with a live read', () => {
     const row = screen.getByRole('link', { name: /Results/ });
     expect(row.getAttribute('href')).toBe('https://www.sec.gov/Archives/edgar/data/1045810/000104581026000200/nvda-20261210.htm');
     expect(row.getAttribute('target')).toBe('_blank');
-    expect(screen.getByText(/excluding amendments such as 10-K\/A and 10-Q\/A/)).toBeTruthy();
+    expect(screen.getByText(/exclude amendments such as 10-K\/A and 10-Q\/A/)).toBeTruthy();
     expect(within(row).getByText('NVDA')).toBeTruthy();
     expect(within(row).getByText('NVIDIA')).toBeTruthy();
     expect(within(row).getByText('8-K')).toBeTruthy();
