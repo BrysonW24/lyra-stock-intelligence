@@ -229,7 +229,7 @@ async function attempt(send: IO['send'], ...args: Parameters<IO['send']>): Promi
   try {
     return await send(...args);
   } catch {
-    return { status: 'failed', failureKind: 'unknown', errorMessage: 'Telegram send interrupted. Acceptance unknown.' };
+    return { status: 'failed', failureKind: 'unknown', errorMessage: 'Telegram acceptance unknown after an interrupted send.' };
   }
 }
 
@@ -238,8 +238,8 @@ function failureReason(sent: Attempt): string | null {
   const reason = sent.errorMessage?.trim();
   if (reason) return reason.slice(0, ERROR_CHARS);
   if (sent.failureKind === 'refused_retry') return 'Temporary Telegram refusal or connection unavailable.';
-  if (sent.failureKind === 'refused_final') return 'Delivery refused. Check message and channel settings.';
-  return 'Telegram acceptance unknown. Check delivery before any further action.';
+  if (sent.failureKind === 'refused_final') return 'Delivery refused.\nCheck the message and channel settings.';
+  return 'Telegram acceptance unknown.\nCheck delivery before any further action.';
 }
 
 export async function sendEdition(io: IO) {
@@ -335,8 +335,7 @@ export async function sendEdition(io: IO) {
     ...(recovery ? { provider_message_id: sent.providerMessageId ?? null, attempt: 1, attempted_at: attemptedAt } : {}),
   });
   if (logError || failure !== null) throw new Error('check_delivery');
-  await sendRest(io, ms, event.id, user, confirmed.chat, edition, replyMarkup);
-  return 'sent';
+  return sendRest(io, ms, event.id, user, confirmed.chat, edition, replyMarkup);
 }
 
 /** The buttons go under the read's last message. */
@@ -350,10 +349,17 @@ const buttonsOn = (edition: Edition, part: number, replyMarkup: unknown) => (par
  * One that timed out counts as shown. One that Telegram refused, or that was never sent, does not, and the
  * next read may still show what it held.
  */
-async function sendRest(io: IO, startedAt: number, eventId: string, user: string, chat: string, edition: Edition, replyMarkup: unknown): Promise<void> {
+async function sendRest(io: IO, startedAt: number, eventId: string, user: string, chat: string, edition: Edition, replyMarkup: unknown): Promise<'sent' | 'paused'> {
   const recovery = recoveryOn();
   let missed = false;
   for (let part = 1; part < edition.messages.length; part += 1) {
+    // STOP or a new pairing can land while Telegram answers the previous part. Never
+    // continue this private read to a different reader or chat, including after a retry.
+    const reader = await optedIn(io.client, io.now());
+    if (!reader || reader.pref.user_id !== user || reader.chat !== chat) {
+      if (missed) throw new Error('check_delivery');
+      return 'paused';
+    }
     const attemptedAt = new Date(io.now()).toISOString();
     const key = `telegram:part${part + 1}`;
     // The job is stopped at 60 seconds. A message with no time left is recorded as not sent, never half sent.
@@ -381,6 +387,7 @@ async function sendRest(io: IO, startedAt: number, eventId: string, user: string
     missed ||= failure !== null;
   }
   if (missed) throw new Error('check_delivery');
+  return 'sent';
 }
 
 /**
@@ -425,6 +432,5 @@ async function retryEdition(
     })
     .eq('idempotency_key', retryKey);
   if (logError || failure !== null) throw new Error('check_delivery');
-  await sendRest(io, startedAt, eventId, user, chat, edition, replyMarkup);
-  return 'sent';
+  return sendRest(io, startedAt, eventId, user, chat, edition, replyMarkup);
 }
