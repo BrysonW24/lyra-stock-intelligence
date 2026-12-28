@@ -20,6 +20,7 @@ import type { SupabaseLike } from '@/lib/subscribe-store';
 import type { WorldSnapshot } from '@/lib/world/compute';
 import type { Headline } from '@/lib/world/news';
 import { composeRead, READ_CHARS, visibleLength, type ComposedRead } from './daily-read';
+import { morningFunds } from './fund-source';
 import { companyInputs, marketInputs, scanInputs } from './read-sources';
 import type { ShortReadRecord } from './store';
 
@@ -81,7 +82,7 @@ export function shortReadsIo(deps: { client: SupabaseLike | null; app: string; f
       try {
         // The board and the headlines are the ones the sender has already read: one firing, one view of the market.
         const sources = { client, headlines: async () => have.headlines, world: async () => have.snapshot, filings: deps.filings };
-        const [market, scan, company] = await Promise.all([marketInputs(sources, ms), client ? scanInputs(client, ms) : { scans: [], prior: [] }, companyInputs(client, ms)]);
+        const [market, scan, company, funds] = await Promise.all([marketInputs(sources, ms), client ? scanInputs(client, ms) : { scans: [], prior: [] }, companyInputs(client, ms), morningFunds(client, kind)]);
         const window = { slot: kind, date: sydneyDay(ms) };
         return {
           fullReadUrl: fullReadPage(app) ?? `${app}/updates/read`,
@@ -94,6 +95,7 @@ export function shortReadsIo(deps: { client: SupabaseLike | null; app: string; f
                   ...market,
                   ...scan,
                   ...company,
+                  funds,
                   holdings: reader.holdings,
                   watched: reader.watched.map((symbol) => ({ symbol, target_price: null })),
                   mutedSymbols: reader.mutedSymbols ?? [],

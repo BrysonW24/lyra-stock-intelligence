@@ -12,6 +12,12 @@ interface Position {
   shares?: number | null;
   prev_shares?: number | null;
   share_class?: string | null;
+  /** Complete-book comparison fields. Absent on older, display-only rows. */
+  comparison_only?: boolean;
+  comparison_verified?: boolean;
+  previous_period_end?: string | null;
+  previous_accession?: string | null;
+  prev_weight_pct?: number | null;
 }
 interface OptionLine {
   cusip: string;
@@ -53,7 +59,7 @@ export function shareChangePct(shares: number | null | undefined, before: number
 export function investorFromFiling(roster: Investor, filing: FilingRow): Investor {
   const options = filing.options ?? [];
   const optionFor = (cusip: string) => options.filter((o) => o.cusip === cusip);
-  const moves: InvestorMove[] = (filing.positions ?? []).map((p) => {
+  const moves: InvestorMove[] = (filing.positions ?? []).filter((p) => !p.comparison_only).map((p) => {
     const beside = optionFor(p.cusip)
       .filter((o) => o.pct_of_shares_book != null)
       .map((o) => `${o.kind} options over shares worth ${o.pct_of_shares_book!.toFixed(1)}% of its share book`);

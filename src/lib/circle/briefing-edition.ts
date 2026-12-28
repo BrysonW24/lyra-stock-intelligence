@@ -81,6 +81,8 @@ export interface Inputs extends PulseInputs {
   scans: Scan[];
   prior?: Scan[];
   reports: LiveFiling[];
+  /** Public 13F tables, read once for a morning edition. */
+  funds?: import('@/lib/investor-filings').FilingRow[];
   /** The reader's own active holdings and watchlist: symbols only, plus the level they set. */
   holdings?: string[];
   watched?: Array<{ symbol: string; target_price: number | string | null }>;

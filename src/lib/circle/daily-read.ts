@@ -15,6 +15,7 @@ import { escapeHtml as esc, visibleText } from '@/lib/notifications/telegram-tem
 import { detectInjectionAttempt } from '@/lib/ai/guardrails/injection';
 import { nextAbsRelease, nextRbaDecision } from '@/lib/economy/release-dates';
 import { isTradingDayOn } from '@/lib/market-calendar';
+import { morningFundMove } from './fund-moves';
 import { mayName } from '@/lib/small-names';
 import type { InstrumentMove, WorldSnapshot } from '@/lib/world/compute';
 import { WORLD_INSTRUMENTS } from '@/lib/world/instruments';
@@ -467,10 +468,12 @@ export function composeRead(window: Window, ms: number, raw: Inputs, app: string
   const large = capLines(c, input.largeCaps);
   const yours = yourLines(c);
   const fresh = newLines(c, slot === 'morning' ? [small, large, yours].flatMap((lines) => lines.slice(0, 3)) : []).slice(0, slot === 'morning' ? 4 : 3);
+  const move = slot === 'morning' ? morningFundMove(input, ms, allowed) : null;
   const sections: Section[] =
     slot === 'morning'
       ? [
           { head: 'New today', lines: fresh },
+          ...(move ? [{ head: '🏦 Fund moves', lines: [move] }] : []),
           { head: 'Small caps', lines: small },
           { head: 'Large caps', lines: large },
           { head: 'Government spending', lines: governmentLines(c), note: input.govContracts?.covers },
@@ -488,7 +491,7 @@ export function composeRead(window: Window, ms: number, raw: Inputs, app: string
   const has = (head: string) => sections.some((s) => s.head === head && s.lines.length);
   const missing = world ? [] : slot === 'morning' ? ['the world pulse', ...(has('Small caps') ? [] : ['small caps']), ...(has('Themes on the move') ? [] : ['themes'])] : ['the exchange table'];
   const unread = missing.length ? `World markets could not be read, so ${missing.length > 1 ? `${missing.slice(0, -1).join(', ')} and ${missing.at(-1)} are` : `${missing[0]} is`} missing.` : '';
-  const words = [board ? pulseSentence(board, slot) : shut || unread, fresh.length ? '' : slot === 'morning' ? 'Nothing new since yesterday.' : `Nothing new since ${after}.`].filter(Boolean).join(' ');
+  const words = [board ? pulseSentence(board, slot) : shut || unread, fresh.length || move ? '' : slot === 'morning' ? 'Nothing new since yesterday.' : `Nothing new since ${after}.`].filter(Boolean).join(' ');
   const { html, keys } = fit([`<b>${TITLE[slot]}</b> · ${esc(sessionLabel(date))}`, words].filter(Boolean).join('\n'), board, sections, READ_CHARS[slot]);
   return { label: TITLE[slot], html, keys: [...new Set(keys)] };
 }
