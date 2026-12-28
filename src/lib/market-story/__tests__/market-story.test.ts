@@ -92,7 +92,7 @@ describe('golden days', () => {
   });
 
   it('a held name that moves with its own headline is explained by it', () => {
-    const story = composeStory(base({ signals: [sig('NVDA', -6.4, { companyName: 'Nvidia Corp' })], headlines: [headline('Nvidia shares fall after export curbs widen')] }));
+    const story = composeStory(base({ signals: [sig('NVDA', -6.4, { companyName: 'Nvidia Corp', move: { day: '2026-12-09', open: false } })], headlines: [headline('Nvidia shares fall after export curbs widen', 12)] }));
     expect(story.beats[1].facts.map((f) => f.kind)).toEqual(['headline']);
     expect(story.beats[1].facts[0].symbols).toEqual(['NVDA']);
   });
@@ -249,10 +249,10 @@ describe('the join guard', () => {
 
 describe('the facts only tell what is live and in time', () => {
   it('a headline matches a company by whole name or ticker, never by a substring', () => {
-    const signals = [sig('META', -4, { companyName: 'Meta Platforms Inc' })];
+    const signals = [sig('META', -4, { companyName: 'Meta Platforms Inc', move: { day: '2026-12-09', open: false } })];
     const none = buildFacts(base({ signals, held: ['META'], headlines: [headline('Metals slump as copper falls'), headline('Advanced economies slow')] }));
     expect(none.filter((f) => f.kind === 'headline')).toEqual([]);
-    const some = buildFacts(base({ signals, held: ['META'], headlines: [headline('Meta Platforms faces an EU probe')] }));
+    const some = buildFacts(base({ signals, held: ['META'], headlines: [headline('Meta Platforms faces an EU probe', 12)] }));
     expect(some.filter((f) => f.kind === 'headline')).toHaveLength(1);
   });
 
@@ -328,6 +328,70 @@ describe('reports tied to the move on the page', () => {
     expect(why({ now: new Date('2026-12-24T16:01:00Z'), snapshot: open, headlines: [during, later] }).map((f) => f.quote)).toEqual([during.headline]);
   });
 
+  it('keeps dated price moves but withholds an explanation for mixed or partial index dates', () => {
+    for (const periods of [{ ...days, dow: '2026-12-23' }, { sp500: '2026-12-24' }]) {
+      const input = base({ now, snapshot: { ...market, days: periods },
+        headlines: [report('Nasdaq edges up', '2026-12-24T17:00:00Z')], previousCloseAt: previousUsClose(now) });
+      const facts = buildFacts(input);
+      expect(facts.some((f) => f.kind === 'index_move')).toBe(true);
+      expect(facts.filter((f) => f.beat === 'why')).toEqual([]);
+    }
+  });
+
+  it('compares actual publication times and gives a repeated story only one place', () => {
+    const first = report('Nasdaq edges up', '2026-12-24T12:30:00-05:00');
+    const second = report('Oil supply changes', '2026-12-24T16:00:00Z');
+    const copy = report('NASDAQ  edges up', '2026-12-24T17:15:00Z');
+    const relink = { ...report('Wall Street edges up', '2026-12-24T17:00:00Z'), url: first.url + '#share' };
+    const latest = why({ headlines: [second, copy, relink, first] });
+    expect(latest.map((f) => f.source.url)).toEqual([first.url, second.url]);
+    expect(latest[0].source.publishedAt).toBe(first.at);
+  });
+
+  it('does not use flat Monday indices as a clock for a Thursday oil move', () => {
+    const day = '2026-12-28';
+    const now = new Date('2026-12-28T15:00:00Z');
+    const news = report('Oil supply changes', '2026-12-27T17:00:00Z');
+    const inputs = (oil?: string, sp500ChangePct = 0) => base({
+      now, previousCloseAt: previousUsClose(now),
+      snapshot: snapshot({ sp500ChangePct, oilChangePct: 4, capturedAt: now.toISOString(), days: { sp500: day, nasdaq: day, dow: day, oil } }),
+      headlines: [news, report('Wall Street update', '2026-12-27T16:00:00Z')],
+      official: [{ id: 'oil', title: 'Oil production figures', publisher: 'Example', url: 'https://example.com/oil', at: news.at }],
+    });
+    for (const oil of [undefined, '2026-12-24']) {
+      expect(buildFacts(inputs(oil)).some((f) => f.kind === 'cross_asset')).toBe(true);
+      expect(why(inputs(oil))).toEqual([]);
+      expect(why(inputs(oil, 0.7)).map((f) => f.quote)).toEqual(['Wall Street update']);
+    }
+    expect(why(inputs(day)).map((f) => f.kind).sort()).toEqual(['headline', 'macro_release']);
+  });
+
+  it('cannot use a report later than the gold quote, even on the same trading day', () => {
+    const early = report('Gold moves up', '2026-12-24T16:00:00Z');
+    const after = report('Gold moves again', '2026-12-24T16:00:01Z');
+    const facts = why({
+      snapshot: snapshot({ goldChangePct: 3, days: { ...days, gold: days.dow }, movingAt: { gold: early.at }, capturedAt: now.toISOString() }),
+      headlines: [early, after],
+    });
+    expect(facts.map((f) => f.source.url)).toEqual([early.url]);
+  });
+
+  it('withholds a Sunday report about an older or undated stock even on a moving Monday index', () => {
+    const day = '2026-12-28';
+    const at = '2026-12-28T15:00:00Z';
+    const now = new Date(at);
+    const snapshot = { ...market, capturedAt: at, days: { sp500: day, nasdaq: day, dow: day } };
+    const news = report('NVDA in focus on Wall Street', '2026-12-27T02:52:00Z');
+    const read = (move: StorySignal['move']) => why({
+      now, snapshot, previousCloseAt: previousUsClose(now),
+      signals: [sig('NVDA', -6, { move, lastUpdated: at })], headlines: [news],
+      official: [{ id: 'a', symbols: ['NVDA'], title: 'Company update', publisher: 'Example', url: 'https://example.com/a', at: news.at }],
+    });
+    expect(read({ day: '2026-12-24', open: false })).toEqual([]);
+    expect(read(null)).toEqual([]);
+    expect(read({ day, open: true })).toHaveLength(2);
+  });
+
   it('admits weekend news once the next session is actually shown', () => {
     const monday = new Date('2026-12-28T15:00:00Z');
     const day = '2026-12-28';
@@ -338,11 +402,18 @@ describe('reports tied to the move on the page', () => {
     expect(why({ now: monday, snapshot, headlines, previousCloseAt: previousUsClose(monday) }).map((f) => f.quote)).toEqual([sunday.headline]);
   });
 
+  it('cuts an Australian move off at its own early close, even when US prices are newer', () => {
+    const mover = sig('BHP.AX', 4.5, { move: { day: '2026-12-24', open: false }, lastUpdated: '2026-12-24T08:00:00Z' });
+    const last = report('BHP.AX contract', '2026-12-24T03:10:00Z');
+    const late = report('BHP.AX announcement', '2026-12-24T03:10:00.001Z');
+    expect(why({ headlines: [last, late], held: [mover.symbol], signals: [mover] }).map((f) => f.quote)).toEqual([last.headline]);
+  });
+
   it('does not explain an index with a stock mention alone, but retains a named mover', () => {
     const single = report('Nvidia stock changes hands', '2026-12-24T17:00:00Z');
     const other = report('Tax on founder stock', '2026-12-24T17:30:00Z');
     expect(why({ headlines: [single, other] })).toEqual([]);
-    const mover = sig('NVDA', 4.5, { companyName: 'Nvidia Corp' });
+    const mover = sig('NVDA', 4.5, { companyName: 'Nvidia Corp', move: { day: days.sp500, open: false }, lastUpdated: '2026-12-24T18:30:00Z' });
     expect(why({ headlines: [single, other], signals: [mover] }).map((f) => f.quote)).toEqual([single.headline]);
   });
 });

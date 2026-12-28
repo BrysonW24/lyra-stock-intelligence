@@ -287,6 +287,24 @@ describe('earlier editions', () => {
 });
 
 describe('an edition found while a source did not answer', () => {
+  it('offers a route out of an unavailable or old archive but keeps a recent edition clear', () => {
+    for (const date of [null, '2026-10-24', '2026-12-12']) {
+      render(<BriefingView briefings={date ? [edition(date, [item(LOAN)])] : []} source={date ? 'live' : 'none'} failed book={none} />);
+      const fallback = screen.queryByRole('link', { name: 'Read Updates instead' });
+      if (date === '2026-12-12') expect(fallback).toBeNull();
+      else expect(fallback?.getAttribute('href')).toBe('/updates');
+      expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+      cleanup();
+    }
+  });
+
+  it('does not promise a complete archive when a deep link misses and the read failed', () => {
+    window.history.replaceState(null, '', '/briefing?edition=2026-11-01');
+    render(<BriefingView briefings={[edition('2026-12-13', [item(LOAN)])]} source="live" edition="2026-11-01" failed book={none} />);
+    expect(words(screen.getByRole('status'))).toContain('Only the editions that loaded are shown.');
+    expect(document.body.textContent).not.toContain('They are the newest ones Lyra holds.');
+  });
+
   it('says a newer one may be missing, with Try again, in place of its age', () => {
     render(<BriefingView briefings={[edition('2026-10-24', [item(LOAN)])]} source="live" failed book={none} />);
     const notice = words(screen.getByRole('status'));

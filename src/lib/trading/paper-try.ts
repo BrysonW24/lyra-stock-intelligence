@@ -86,6 +86,8 @@ export interface PaperTryOffer {
   /** The share's own currency. */
   currency: 'USD' | 'AUD';
   move: { text: string; tone: 'up' | 'down' | 'flat' };
+  /** Compare the new read with a dated goal card without parsing the display label. */
+  dayChangePct?: number | null;
   reasons: WatchReason[];
   risk: PaperRisk;
   /** The practice account's currency, its cash, and the rate used when the share is in another one. */
@@ -235,6 +237,7 @@ export async function offerPaperTry(input: { symbol: string; shares?: number; ca
     from: orderPriceFrom({ signals: [signal] }, intent.symbol),
     currency,
     move: moveOf(signal, now),
+    dayChangePct: Number.isFinite(signal.priceChange1d) ? signal.priceChange1d : null,
     reasons: reasonsShown(signal),
     risk,
     account: room.currency,

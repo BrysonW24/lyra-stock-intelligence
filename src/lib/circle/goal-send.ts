@@ -19,6 +19,7 @@ import { DEPOSIT_COLUMNS, depositToAsk, monthsFromRows, type DepositDue } from '
 import { GOAL_COLUMNS, planFromRow, type SavedGoal } from '@/lib/goal-input';
 import { SYDNEY } from '@/lib/notifications/briefing-mode';
 import { readProvenChatIds } from '@/lib/notifications/chat-proof';
+import { canRetryScheduledRead, telegramBlocked } from '@/lib/notifications/delivery-kind';
 import { isWithinQuietHours } from '@/lib/notifications/router';
 import type { SendTelegramOptions } from '@/lib/notifications/telegram';
 import { goalStopRow } from '@/lib/notifications/telegram-actions';
@@ -28,7 +29,7 @@ import type { DeliveryRecord } from '@/lib/notifications/types';
 import { GOAL_RULE_STANDS, goalMessageOf, goalSwitchOn } from '@/lib/preferences/goal-message';
 import type { SupabaseLike } from '@/lib/subscribe-store';
 import { themeOf } from './briefing-edition';
-import { goalIdeas, ownCompanies, type GoalIdeaRows } from './goal-ideas';
+import { goalIdeas, missingIdeaSources, ownCompanies, type GoalIdeaRows } from './goal-ideas';
 import { composeGoalNote, GOAL_PATH, isWeekend, REPEAT_DAYS, type GoalNoteInput, type GoalPicture, type GoalSet, type Idea, type PracticeLink } from './goal-note';
 import type { ReadClaims } from './read-claims';
 import { rows } from './read-sources';
@@ -85,7 +86,7 @@ export interface GoalSendIo {
  * connected are not an owner's. `chats_unread`: which chats they confirmed could not be read.
  * `sent_today`: the same, but today's message had already arrived.
  */
-export type NotDue = 'no_chat' | 'chats_unread' | 'sent_today' | 'no_goal' | 'no_currency' | 'muted' | 'several_chats' | 'not_owner';
+export type NotDue = 'no_chat' | 'chats_unread' | 'sent_today' | 'no_goal' | 'no_currency' | 'muted' | 'goal_off' | 'quiet_hours' | 'several_chats' | 'not_owner';
 
 /** An account with a Telegram chat: `chats` are the ones it confirmed as its own, and `notDue` why it gets no message now. */
 export interface Connected {
@@ -102,12 +103,22 @@ export interface GoalSendResult {
   failed: number;
   blocked: number;
   skipped: number;
+  /** A retained claim only proves a prior attempt. History is written after Telegram accepts it. */
+  acceptedEarlier: number;
+  claimHeld: number;
+  /** The failed sends split by what can safely happen next. */
+  uncertain: number;
+  retryable: number;
+  refused: number;
+  /** Telegram accepted it but the app could not keep a full record. Never a reason to retry. */
+  unrecorded: number;
   /** How many of the delivered ones showed a company. */
   ideas: number;
   /** How many of the delivered ones went with a picture. */
   pictures: number;
   /** What the companies are chosen from could not be read, so nobody was shown one. */
   ideasUnread: boolean;
+  missingSources: ReturnType<typeof missingIdeaSources>;
   /** Not reached before the route ran out of time: a later firing sends them. */
   waiting: number;
   /** How many people's saved goal makes no sense, so their message has no standing or was not made. Counted at every firing. */
@@ -145,7 +156,7 @@ const amountAlone = (targetValue: number, currency: string, today: string): Save
 
 /** Whether today's message is in their history. One that cannot be read is not taken to have arrived. */
 async function hadToday(client: SupabaseLike, userId: string, date: string): Promise<boolean> {
-  const sent = await orNull(rows(client.from('notification_events').select('id').eq('user_id', userId).eq('dedupe_key', `goal_message:${date}`).limit(1)));
+  const sent = await orNull(rows(client.from('notification_events').select('id').eq('user_id', userId).eq('type', 'goal_message').eq('dedupe_key', `goal_message:${date}`).limit(1)));
   return Boolean(sent?.length);
 }
 
@@ -186,9 +197,15 @@ async function loadGoalReaders(client: SupabaseLike, nowMs: number, rehearsal: b
     leave(userId, 'muted');
     const pref = prefs.find((row) => row.user_id === userId) ?? {};
     if (pref.telegram_enabled === false || pref.mute_all || pref.alert_mode === 'muted' || Date.parse(text(pref.muted_until)) > nowMs) continue;
-    if (!goalMessageOf(profiles.find((row) => row.user_id === userId)?.profile).on) continue;
+    if (!goalMessageOf(profiles.find((row) => row.user_id === userId)?.profile).on) {
+      leave(userId, 'goal_off');
+      continue;
+    }
     const quiet = pref.quiet_hours_enabled !== false && isWithinQuietHours(new Date(nowMs), hhmm(pref.quiet_start, '22:00'), hhmm(pref.quiet_end, '07:00'), text(pref.timezone) || SYDNEY);
-    if (quiet && !rehearsal) continue;
+    if (quiet && !rehearsal) {
+      leave(userId, 'quiet_hours');
+      continue;
+    }
     leave(userId, 'no_chat');
     const mine = channels.filter((row) => row.user_id === userId && row.is_verified !== false) as Array<Row & { channel_type: string; destination: string }>;
     const proven = await readProvenChatIds(client, userId);
@@ -224,7 +241,7 @@ async function owedDeposit(client: SupabaseLike, reader: GoalReader, date: strin
 }
 
 /** Kept for their message history, and so that no later message shows the same company. Only after it arrived. */
-async function keep(io: GoalSendIo, reader: GoalReader, date: string, html: string, note: { idea: string | null; keys: string[] }, nowMs: number): Promise<void> {
+async function keep(io: GoalSendIo, reader: GoalReader, date: string, html: string, note: { idea: string | null; keys: string[] }, nowMs: number): Promise<boolean> {
   const { data, error } = (await io.client
     .from('notification_events')
     .insert({
@@ -245,11 +262,9 @@ async function keep(io: GoalSendIo, reader: GoalReader, date: string, html: stri
     })
     .select('id')
     .single()) as { data: { id?: string } | null; error: unknown };
-  if (error || !data?.id) {
-    console.warn(JSON.stringify({ at: 'goal_message', event: 'history_not_saved' }));
-    return;
-  }
-  await io.client.from('notification_deliveries').insert({ event_id: data.id, user_id: reader.userId, channel: 'telegram', status: 'sent', idempotency_key: `${data.id}:telegram`, delivered_at: new Date(nowMs).toISOString() });
+  if (error || !data?.id) return false;
+  const delivery = await io.client.from('notification_deliveries').insert({ event_id: data.id, user_id: reader.userId, channel: 'telegram', status: 'sent', idempotency_key: `${data.id}:telegram`, delivered_at: new Date(nowMs).toISOString() });
+  return !delivery.error;
 }
 
 /** The last firing of the day is at 00:32 UTC (goal-message.yml), summer and winter. One that starts late still counts. */
@@ -262,13 +277,17 @@ const isLastFiring = (nowMs: number): boolean => {
  * Whether the scheduled job should page because somebody's message could not be made or sent: true at the day's last
  * firing, false while a later one tries again, and undefined when nothing went wrong. Only this reaches the job's log.
  */
-export function goalPage(told: Pick<GoalSendResult, 'goalsUnclear' | 'chatsUnread' | 'why'>, nowMs: number): boolean | undefined {
-  return told.goalsUnclear > 0 || told.chatsUnread > 0 || told.why === 'chats_unread' ? isLastFiring(nowMs) : undefined;
+export function goalPage(told: Pick<GoalSendResult, 'goalsUnclear' | 'chatsUnread' | 'why'> & { waiting?: number }, nowMs: number): boolean | undefined {
+  return told.goalsUnclear > 0 || told.chatsUnread > 0 || told.why === 'chats_unread' || (told.waiting ?? 0) > 0 ? isLastFiring(nowMs) : undefined;
 }
 
 export async function sendGoalMessages(nowMs: number, io: GoalSendIo, options: { rehearsal?: boolean } = {}): Promise<GoalSendResult> {
   const rehearsal = options.rehearsal === true;
-  const result: GoalSendResult = { status: 'off', rehearsal, recipients: 0, delivered: 0, failed: 0, blocked: 0, skipped: 0, ideas: 0, pictures: 0, ideasUnread: false, waiting: 0, goalsUnclear: 0, chatsUnread: 0 };
+  const result: GoalSendResult = {
+    status: 'off', rehearsal, recipients: 0, delivered: 0, failed: 0, blocked: 0, skipped: 0,
+    acceptedEarlier: 0, claimHeld: 0, uncertain: 0, retryable: 0, refused: 0, unrecorded: 0,
+    ideas: 0, pictures: 0, ideasUnread: false, missingSources: [], waiting: 0, goalsUnclear: 0, chatsUnread: 0,
+  };
   if (!rehearsal && !goalSwitchOn()) return result;
   // While the rule stands the switch turns the daily message on for the owners alone, while it is tested: the
   // same accounts a rehearsal goes to. Nobody else gets one by any path, and no rehearsal runs.
@@ -306,6 +325,7 @@ export async function sendGoalMessages(nowMs: number, io: GoalSendIo, options: {
   const ideas = goalIdeas(shared);
   // At a weekend no company is shown, so there is nothing to have failed to read.
   result.ideasUnread = ideas === null && !isWeekend(date);
+  if (result.ideasUnread) result.missingSources = missingIdeaSources(shared);
   if (result.ideasUnread && !rehearsal && sydneyMinutes(nowMs) < LAST_WAIT) return { ...result, status: 'ideas_unreadable' };
 
   const sendTo = async (reader: (typeof due)[number], unsent: string[]) => {
@@ -344,6 +364,8 @@ export async function sendGoalMessages(nowMs: number, io: GoalSendIo, options: {
     // By the person and not the chat: someone with two chats still gets one message.
     if (!rehearsal && !(await claim(`goal-message:${date}:${userId}`, ONCE_TTL))) {
       result.skipped += 1;
+      if (await hadToday(io.client, userId, date)) result.acceptedEarlier += 1;
+      else result.claimHeld += 1;
       return;
     }
     // When nobody can say whether it was said before, it is left out and the message still goes.
@@ -367,26 +389,34 @@ export async function sendGoalMessages(nowMs: number, io: GoalSendIo, options: {
       photo?.status === 'sent' ? { status: 'sent' }
       : photo?.status === 'unknown' ? { status: 'failed', failureKind: 'unknown', errorMessage: photo.errorMessage }
       : await io.send(chatId, html, `goal-message:${date}:${userId}${rehearsal ? `:${nowMs}` : ''}`, { userId, parseMode: 'HTML', replyMarkup });
-    if (sent.status === 'sent' || sent.status === 'demo_logged') {
+    if (sent.status === 'sent') {
       result.delivered += 1;
       if (note.idea) result.ideas += 1;
       if (photo?.status === 'sent') result.pictures += 1;
       if (!rehearsal) {
         await io.count?.('accepted');
-        await keep(io, reader, date, html, note, nowMs);
+        if (!(await keep(io, reader, date, html, note, nowMs).catch(() => false))) {
+          result.unrecorded += 1;
+          console.warn(JSON.stringify({ at: 'goal_message', event: 'history_not_saved' }));
+        }
       }
     } else if (sent.status === 'suppressed') {
       result.skipped += 1;
-    } else if (/sendMessage 403\b/.test(sent.errorMessage ?? '')) {
+      result.claimHeld += 1;
+    } else if (telegramBlocked(sent)) {
       // They blocked the bot. The claim is kept: trying again in half an hour helps nobody.
       result.blocked += 1;
       if (!rehearsal) await io.count?.('switched_off');
     } else {
       result.failed += 1;
+      const retry = canRetryScheduledRead(sent);
+      if (retry) result.retryable += 1;
+      else if (sent.failureKind === 'refused_final') result.refused += 1;
+      else result.uncertain += 1;
       if (!rehearsal) {
         await io.count?.('failed');
         // No clear answer may be a message that arrived, so it is not sent again, with delivery recovery on or off.
-        if ((sent.failureKind ?? 'unknown') !== 'unknown') for (const key of claimed) await io.claims.releaseOnce(key);
+        if (retry) for (const key of claimed) await io.claims.releaseOnce(key);
       }
     }
   };

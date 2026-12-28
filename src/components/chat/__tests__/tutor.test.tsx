@@ -146,6 +146,7 @@ describe('a quiz', () => {
     await open();
     ask('Quiz me on risk comes first');
     const first = await card('quiz');
+    expect(screen.getByText('Based on lessons on this device')).toBeTruthy();
     expect(within(first).getByText('Quiz: Risk comes first')).toBeTruthy();
     expect(within(first).getByText('1 of 3')).toBeTruthy();
     expect(within(first).queryByText('5% of $2,000 is $100.')).toBeNull();
@@ -165,11 +166,24 @@ describe('a quiz', () => {
     await open();
     tap('Quiz me on what I have learned');
     expect(await screen.findByText(/You have not finished a lesson on this device yet\./)).toBeTruthy();
+    expect(screen.getByText('Based on lessons on this device')).toBeTruthy();
+    expect(screen.queryByText(/Lyra's last scan/)).toBeNull();
     expect(screen.getByRole('link', { name: /Start What a share is/ }).getAttribute('href')).toBe('/education/lesson/lyra-itself/what-a-share-is');
   });
 });
 
 describe('what to learn next', () => {
+  it('credits lessons alone for a guest, without asking for the book or the scan', async () => {
+    authenticated = false;
+    nav.path = '/ask';
+    await open();
+    ask('What should I learn next?');
+    await card('next');
+    expect(screen.getByText('Based on lessons on this device')).toBeTruthy();
+    expect(screen.queryByText(/Lyra's last scan/)).toBeNull();
+    expect(sent).toEqual([]);
+  });
+
   it('numbers three lessons with a reason each, and counts what is done', async () => {
     markLessonDone('lyra-itself', 1);
     await open();

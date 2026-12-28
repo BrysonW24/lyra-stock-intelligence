@@ -257,7 +257,7 @@ describe('on a laptop', () => {
   it('opens a theme beside the list, moves the news under the tiles, and Back puts the cursor on its tile', async () => {
     wide();
     await list();
-    const news = () => screen.getByRole('region', { name: 'Newest capital news' });
+    const news = () => screen.getByRole('region', { name: 'Capital archive · June 2026' });
     const grid = () => within(tile('Power Grid')).getByRole('button');
     fireEvent.click(grid());
     await act(async () => {});

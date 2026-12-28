@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { listingRun, type ListingRun } from '@/components/ipos/listing-run';
 import { requestHoldingCloses } from '@/lib/request-holding-closes';
 
@@ -11,29 +11,50 @@ export type ListingRuns = { status: 'reading' | 'failed' | 'read'; runs: Record<
 export function useListingRuns(listings: ReadonlyArray<{ symbol: string; ipoDate: string }>): ListingRuns {
   // One key for both, so a listing whose day the calendar moves is measured again.
   const key = [...new Set(listings.map(({ symbol, ipoDate }) => `${symbol} ${ipoDate}`))].sort().join(',');
-  const [read, setRead] = useState<ListingRuns>({ status: 'reading', runs: {} });
+  const [read, setRead] = useState<ListingRuns & { key: string }>({ key: '', status: 'reading', runs: {} });
+  // Show all adds listings. Carry forward only recently measured runs from this screen with the same ticker AND day.
+  const held = useRef(new Map<string, { run: ListingRun; at: number }>());
   useEffect(() => {
-    if (!key) return undefined;
+    if (!key) {
+      held.current.clear();
+      return undefined;
+    }
     let here = true;
-    setRead((before) => ({ status: 'reading', runs: before.runs }));
-    const asked = key.split(',').map((each) => each.split(' ') as [symbol: string, listedOn: string]);
-    void requestHoldingCloses([...new Set(asked.map(([symbol]) => symbol))].sort().join(','), '1y').then((answer) => {
+    const runs: ListingRuns['runs'] = {};
+    const needed = new Map<string, string>();
+    const now = Date.now();
+    const pairs = new Set(key.split(','));
+    for (const [pair, { at }] of held.current) {
+      if (!pairs.has(pair) || now - at >= 5 * 60_000) held.current.delete(pair);
+    }
+    for (const pair of pairs) {
+      const [symbol, listedOn] = pair.split(' ') as [string, string];
+      const kept = held.current.get(pair);
+      if (kept) runs[symbol] = kept.run;
+      else needed.set(symbol, listedOn);
+    }
+    setRead({ key, status: needed.size ? 'reading' : 'read', runs });
+    if (!needed.size) return undefined;
+    void requestHoldingCloses([...needed.keys()].join(','), '1y').then((answer) => {
       if (!here) return;
       if (!answer) {
-        setRead((before) => ({ status: 'failed', runs: before.runs }));
+        setRead({ key, status: 'failed', runs });
         return;
       }
-      const runs: Record<string, ListingRun> = {};
-      for (const [symbol, listedOn] of asked) {
+      const next = { ...runs };
+      for (const [symbol, listedOn] of needed) {
         const closes = answer[symbol];
         const run = closes ? listingRun(symbol, listedOn, closes) : null;
-        if (run) runs[symbol] = run;
+        if (!run) continue;
+        next[symbol] = run;
+        held.current.set(symbol + ' ' + listedOn, { run, at: now });
       }
-      setRead({ status: 'read', runs });
+      setRead({ key, status: 'read', runs: next });
     });
     return () => {
       here = false;
     };
   }, [key]);
-  return key ? read : { status: 'read', runs: {} };
+  if (!key) return { status: 'read', runs: {} };
+  return read.key === key ? read : { status: 'reading', runs: {} };
 }

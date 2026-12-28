@@ -154,6 +154,15 @@ describe('a share whose prices stopped', () => {
 });
 
 describe('one name opened', () => {
+  it('names a high before the selected period and distinguishes the unfinished endpoint from a close', () => {
+    const olderHigh = { dates: ['2025-08-04', ...days(24)], closes: [150, ...Array<number>(24).fill(120)], lastDayFinished: false };
+    const read = nameFall('NVDA', olderHigh, 'USD', '1Y', null, '2026-12-23')!;
+    expect(read.basis).toBe('Price so far on 23 Dec 2026 · US$120.00');
+    expect(read.value).toBe('-20.0%');
+    expect(read.facts).toContain('The deepest fall shown starts from US$150.00 on 4 Aug 2025, before this period.');
+    expect(nameFall('NVDA', olderHigh, 'USD', '5Y', null, '2026-12-23')?.facts).toEqual(['The last point is today so far, not a close.']);
+  });
+
   const closes = Array.from({ length: 366 }, (_, at) => (at < 20 ? 270 + at : at === 246 ? 220 : at > 246 ? 241 : 260));
   it('says where it is, when it went past, its peak and the rise back', () => {
     expect(nameFall('NWR.AX', series(closes), 'AUD', '1Y', 20, '2026-12-23')).toMatchObject({

@@ -9,6 +9,7 @@
 import type { SignalChange, SignalChangeRead } from '@/types/scanner';
 import type { IntelligenceItem } from '@/lib/intelligence';
 import { type CalendarEvent, eventTypeLabel } from '@/lib/calendar';
+import { distinctReports } from '@/lib/market-story/distinct-reports';
 import { localDayIso } from '@/lib/local-day';
 
 export type FeedKind = 'signal' | 'news' | 'event';
@@ -104,7 +105,10 @@ export function buildLiveWire(
     });
   });
 
-  intelligence.forEach((n, i) => {
+  const news = intelligenceIsSample ? intelligence : distinctReports(intelligence, (item) => ({
+    title: item.headline, url: item.sourceUrl, publishedAt: item.publishedAt, symbols: item.tickers,
+  }));
+  news.forEach((n, i) => {
     items.push({
       id: `news-${i}`,
       kind: 'news',

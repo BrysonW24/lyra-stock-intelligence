@@ -39,9 +39,9 @@ export default async function UpdatesPage() {
   const available = updatesAvailable();
   const [data, latestBriefing] = await Promise.all([getDashboardData(), readLatestBriefing()]);
   const solo = data.mode === 'solo';
-  const latest = !solo && available ? await withSavedFigures(await latestReadForPage()) : null;
   const briefing = latestBriefing.status === 'stored' ? latestBriefing.briefing : undefined;
   const now = new Date();
+  const latest = !solo && available ? await withSavedFigures(await latestReadForPage(now, undefined, sessionDay(now).last)) : null;
 
   // The reader's own names, second on the page. An account's are its record on the server; with no account
   // they are on the device and read there. A book that could not be read draws no card: that is not "none".
@@ -127,7 +127,7 @@ export default async function UpdatesPage() {
           <SoloMarketRead now={now} afterRows={afterRows} names={names} worth={worth} story={story}>{rows}</SoloMarketRead>
         </Suspense>
       ) : (
-        <MarketReadView read={latest?.read ?? null} failed={latest?.failed} available={available} view={latest?.figures?.view} computedAt={latest?.figures?.computedAt} now={now} coverage={<ScanCoverageLine data={data} />} afterRows={afterRows} names={names} worth={worth} story={story}>
+        <MarketReadView read={latest?.read ?? null} failed={latest?.failed} retryInRows={latestBriefing.status === 'failed' && !latest?.read} available={available} view={latest?.figures?.view} computedAt={latest?.figures?.computedAt} now={now} coverage={<ScanCoverageLine data={data} />} afterRows={afterRows} names={names} worth={worth} story={story}>
           {rows}
         </MarketReadView>
       )}

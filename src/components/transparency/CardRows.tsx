@@ -45,7 +45,7 @@ export function CardPage({ title, sub, backHref, wide = false, busy = false, chi
  * page, which anyone can read, and back to the card's front from the two inner pages (ruling 21 Dec).
  */
 export function CardSource({ href }: { href: '/support' | '/transparency' }) {
-  return <SourceLine source="Built from the code, so it cannot drift" href={href} />;
+  return <SourceLine source="From Lyra’s code and stored model record" href={href} />;
 }
 
 function StateTag({ ok }: { ok: boolean }) {

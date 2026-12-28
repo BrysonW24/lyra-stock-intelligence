@@ -12,6 +12,7 @@ import { goalCard } from '@/lib/circle/goal-own-price';
 import { drawGoalPicture } from '@/lib/circle/goal-picture';
 import { readGoalIdeaRows, readStanding } from '@/lib/circle/goal-read';
 import { goalPage, sendGoalMessages } from '@/lib/circle/goal-send';
+import { sydneyReadForChat } from '@/lib/circle/send-edition';
 import { shortReadsIo } from '@/lib/circle/short-reads';
 import { getDashboardData } from '@/lib/data';
 import { circleConfigFromEnv, circleIsOn } from '@/lib/circle/handle';
@@ -22,7 +23,8 @@ import { record } from '@/lib/messaging/ledger';
 import { sendWeeklyLoopReport } from '@/lib/messaging/loop-report';
 import { sendTelegramMessage } from '@/lib/notifications/telegram';
 import { sendTelegramPhoto } from '@/lib/notifications/telegram-photo';
-import { GOAL_RULE_STANDS } from '@/lib/preferences/goal-message';
+import { GOAL_RULE_STANDS, goalSwitchOn } from '@/lib/preferences/goal-message';
+import { accountReadsOn } from '@/lib/preferences/market-reads';
 import { readSecFilings } from '@/lib/sec/filings-live';
 import { createSupabaseServiceClient } from '@/lib/supabase/server';
 import { paperBotHref, readPaperBotStart } from '@/lib/trading/paper-bot-link';
@@ -60,6 +62,10 @@ const Body = z.object({
 });
 
 const refuse = (reason: string, status: number) => NextResponse.json({ ok: false, reason }, { status });
+
+// The scheduler treats not_configured as intentionally dormant. Missing account access
+// for an enabled sender must raise an alarm before any copy is attempted.
+const noAccountStore = (required: boolean) => refuse(required ? 'account_store_unavailable' : 'not_configured', 503);
 
 function appUrl(request: NextRequest): string {
   const configured = process.env.NEXT_PUBLIC_APP_URL?.trim() || process.env.APP_BASE_URL?.trim();
@@ -103,7 +109,7 @@ export async function POST(request: NextRequest) {
     if (body.audience === 'goal') {
       step = 'goal';
       const client = createSupabaseServiceClient();
-      if (!client) return refuse('not_configured', 503);
+      if (!client) return noAccountStore(body.rehearsal ? !GOAL_RULE_STANDS : goalSwitchOn());
       const checks = goalChecks({ store: new CircleStore(), client, emailOf: (userId) => confirmedEmail(client, userId), withoutStore: GOAL_RULE_STANDS });
       const nowMs = Date.now();
       const sent = await sendGoalMessages(
@@ -124,14 +130,14 @@ export async function POST(request: NextRequest) {
         { rehearsal: body.rehearsal },
       );
       // Counts and outcomes only.
-      const told = { ...sent, ...checks.used() };
+      const told = { ...sent, ...checks.used(), day: sydneyDate(nowMs) };
       console.info(JSON.stringify({ at: 'goal.message', ...told }));
       return NextResponse.json({ ok: true, ...told, page: goalPage(told, nowMs) });
     }
     if (body.audience === 'accounts') {
       step = 'accounts';
       const client = createSupabaseServiceClient();
-      if (!client) return refuse('not_configured', 503);
+      if (!client) return noAccountStore(body.rehearsal === true || accountReadsOn());
       const accountStore = new CircleStore();
       const sent = await sendAccountReads(
         Date.now(),
@@ -155,8 +161,12 @@ export async function POST(request: NextRequest) {
       console.info(JSON.stringify({ at: 'account.reads', ...sent }));
       return NextResponse.json({ ok: true, ...sent });
     }
-    // With no database there are no accounts, so nothing to ask.
+    // Standalone circles have no accounts. A partially configured account database is different:
+    // we cannot rule out a Sydney copy or read the account's stop, so never send through it.
     const accounts = createSupabaseServiceClient();
+    if (!accounts && (process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_SERVICE_ROLE_KEY)) {
+      return noAccountStore(circleIsOn(config));
+    }
     const friendsStore = new CircleStore();
     const result = await sendCircleRead(
       body.kind,
@@ -178,6 +188,7 @@ export async function POST(request: NextRequest) {
         groupChatId: config.groupChatId,
         updatesUrl: updatesUrl(request),
         short: shortReads(request, accounts, body.rehearsal === true && body.short === true),
+        sydneySlot: accounts ? (chat, slot, date) => sydneyReadForChat(accounts, chat, slot, date) : undefined,
         held: accounts ? holdWithMemory(accounts, friendsStore) : undefined,
         cues: cuesOn()
           ? {

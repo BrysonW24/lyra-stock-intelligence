@@ -7,6 +7,7 @@ import { Action, Notice } from '@/components/ScreenKit';
 import { PageHeader } from '@/components/ScreenKitForms';
 import { useRowCloses } from '@/components/radar/useRowCloses';
 import { nameCase } from '@/components/simple/award-text';
+import { distinctAwards } from '@/lib/award-identity';
 import type { GovAward } from '@/lib/gov-awards';
 import type { GovAwardsProvenance } from '@/lib/ingestion/usaspending';
 import { dayLabel } from '@/lib/local-day';
@@ -50,7 +51,7 @@ function rowOf(id: string, winners: readonly { symbol: string }[]): HTMLElement 
 const scrollPage = (top: number) => document.documentElement.scrollTo?.({ top, behavior: 'instant' });
 
 export function GovAwardsView({
-  title = 'Government contracts', awards, companies = {}, industries = {}, themes = {}, fetchedAt = '', readStatus, recipientsSucceeded = 0, recipientsQueried = 0, sourceSilent = false, stillReading = false, week, stockPages = [], sales = {}, watchThemes = [],
+  title = 'Government contracts', awards, companies = {}, industries = {}, themes = {}, fetchedAt = '', lastReadAt, missingRecipients, readStatus, recipientsSucceeded = 0, recipientsQueried = 0, sourceSilent = false, stillReading = false, week, stockPages = [], sales = {}, watchThemes = [],
 }: {
   /** The name the menu opens the page by. The view draws the header, since an opened award takes its place. */
   title?: string;
@@ -61,6 +62,8 @@ export function GovAwardsView({
   themes?: Record<string, string>;
   source?: GovAwardsProvenance;
   fetchedAt?: string;
+  lastReadAt?: string;
+  missingRecipients?: string[];
   liveAwardCount?: number;
   readStatus?: ReadStatus;
   recipientsSucceeded?: number;
@@ -89,7 +92,7 @@ export function GovAwardsView({
   const from = useRef<{ at: string | null; id: string; top: number }[]>([]);
   const wholeTheme = (theme: string) => themes[theme] ?? nameCase(theme.replaceAll('-', ' '));
   const names: AwardNames = { companies, industries, wholeTheme, themeName: (theme) => CHIP_NAME[wholeTheme(theme)] ?? wholeTheme(theme) };
-  const live = readStatus === 'failed' ? [] : (awards ?? []).filter(isLiveAward);
+  const live = readStatus === 'failed' ? [] : distinctAwards((awards ?? []).filter(isLiveAward));
   const winners = winnersOf(live);
   // Public closes asked for by ticker once the page is up. Every company here is on a public record.
   const prices = useRowCloses(winners.map(({ symbol }) => symbol));
@@ -135,6 +138,17 @@ export function GovAwardsView({
   const coverage = `${recipientsSucceeded} of ${recipientsQueried} company searches succeeded`;
   const part = readStatus === 'partial';
   const soFar = `${recipientsSucceeded} of ${recipientsQueried} companies read so far`;
+  const gaps = part && missingRecipients?.length ? (
+    <details className="text-small text-ink-2">
+      <summary className="min-h-11 cursor-pointer py-3 font-semibold">{missingRecipients.length} {missingRecipients.length === 1 ? 'ticker' : 'tickers'} without a result</summary>
+      <p className="pb-2">{missingRecipients.join(', ')}</p>
+    </details>
+  ) : null;
+  const readTimes = fetchedAt && (
+    <span className="block text-small text-ink-2">
+      {lastReadAt && lastReadAt !== fetchedAt ? <>Oldest result <LocalTime iso={fetchedAt} /> · Newest <LocalTime iso={lastReadAt} /></> : <>Read <LocalTime iso={fetchedAt} /></>}
+    </span>
+  );
   const companyFor = (contract: WeekContract) => companies[contract.tickers[0]!] ?? nameCase(contract.recipient);
   if (openedNew) {
     const name = companyFor(openedNew);
@@ -195,8 +209,9 @@ export function GovAwardsView({
         <PageHeader title={title} sub={AWARDS_SUB} backHref="/" />
         {thisWeek}
         <Notice headline={headline} lines={outcome} />
+        {gaps}
         <p className="text-sub text-ink-2">US contracts come from USAspending.gov.<br />AusTender and GrantConnect are not connected yet.</p>
-        {fetchedAt && <p className="text-xs text-ink-3">{readStatus === 'complete' ? 'Last checked' : 'Last attempted'} <LocalTime iso={fetchedAt} /></p>}
+        {part ? readTimes : fetchedAt && <p className="text-xs text-ink-3">{readStatus === 'complete' ? 'Last checked' : 'Last attempted'} <LocalTime iso={fetchedAt} /></p>}
         {readStatus !== 'complete' && <Action quiet wide onClick={() => window.location.reload()}>Try again</Action>}
       </div>
     );
@@ -229,7 +244,18 @@ export function GovAwardsView({
           These awards were read <LocalTime iso={fetchedAt} />.
         </p>
       )}
-      {part && <p role="status" className="rounded-card bg-accent-tint px-[16px] py-[12px] text-sub text-ink">{stillReading ? `${soFar}, so more awards may follow.` : `${coverage}, so some awards may be missing.`}</p>}
+      {live.some((award) => award.amountIssue) && (
+        <p role="status" className="rounded-card bg-accent-tint px-[16px] py-[12px] text-sub text-ink">
+          Totals exclude conflicting amounts and records without a clear contract ID.
+        </p>
+      )}
+      {part && (
+        <div className="rounded-card bg-accent-tint px-[16px] py-[12px] text-sub text-ink">
+          <p role="status">{stillReading ? `${soFar}, so more awards may follow.` : `${coverage}, so some awards may be missing.`}</p>
+          {readTimes}
+          {gaps}
+        </div>
+      )}
       <div className="grid min-w-0 grid-cols-1 gap-[12px] xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] xl:grid-rows-[auto_1fr] xl:items-start xl:gap-[16px]">
         <OnRecordCard awards={live} readAt={fetchedAt} className="xl:col-start-1 xl:row-start-1" />
         <div className="grid min-w-0 grid-cols-1 gap-[12px] xl:col-start-2 xl:row-span-2 xl:row-start-1">

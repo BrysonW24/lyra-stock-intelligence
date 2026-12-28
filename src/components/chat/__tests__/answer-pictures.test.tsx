@@ -8,6 +8,7 @@ import type { MouseEvent, ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CardLevel } from '@/components/chat/CardPrice';
 import { ChatWidget } from '@/components/chat/ChatWidget';
+import { answerMade } from '@/lib/ai/answer-made';
 import { forgetPortfolioFrame } from '@/lib/request-portfolio-frame';
 
 vi.mock('@/lib/supabase/client', async (importOriginal) => ({
@@ -33,7 +34,7 @@ const DATES = ['2026-11-24', '2026-12-10', '2026-12-24'];
 const FRAME = { audPerUsd: 1.5, rateSession: null, indices: { USD: { dates: DATES, closes: [100, 101, 102] }, AUD: { dates: DATES, closes: [100, 100, 101] } } };
 
 /** Asks one question and gives it this reply. Returns the answer on screen, and every request for closes. */
-async function answer(reply: Record<string, unknown>, closes: Record<string, unknown> | null = {}) {
+async function answer(reply: Record<string, unknown>, closes: Record<string, unknown> | null = {}, question = 'A question') {
   const asked: string[] = [];
   Element.prototype.scrollTo = () => {};
   Object.defineProperty(window, 'localStorage', { configurable: true, value: { getItem: () => null, setItem: () => {}, removeItem: () => {} } });
@@ -48,7 +49,7 @@ async function answer(reply: Record<string, unknown>, closes: Record<string, unk
   }));
   render(<ChatWidget open onClose={() => {}} />);
   const box = await screen.findByPlaceholderText('Ask a question');
-  fireEvent.change(box, { target: { value: 'A question' } });
+  fireEvent.change(box, { target: { value: question } });
   fireEvent.keyDown(box, { key: 'Enter' });
   return { card: (await screen.findByText('Here is the answer.')).closest('[data-answer]') as HTMLElement, asked };
 }
@@ -58,6 +59,74 @@ const SOURCES = [
   { kind: 'prices', name: 'Yahoo Finance prices', detail: 'Prices and daily closes · Thu 24 Dec' },
   { kind: 'score', name: 'How the score works', detail: 'Price and volume only', href: '/account/how-it-works#score' },
 ];
+
+describe('company evidence ahead of the scan', () => {
+  const title = 'SEC annual accounts, year to 2026-06-30';
+  const url = 'https://www.sec.gov/edgar/browse/?CIK=1234';
+  const research = [{ symbol: 'HLDN', lines: [
+    { title: 'Score changes', detail: 'HLDN +4 points.', comparison: { text: 'One scan score rose.', source: 'Lyra daily close 2026-12-18' } },
+    { title, url, detail: 'Passes 4 of 5 checks.', business: {
+      change: 'Sales rose 21% year on year.', context: 'Cash from operations fell short of spending on long-term assets.',
+      source: 'SEC annual accounts, year to 30 Jun 2026, filed 20 Aug 2026',
+    } },
+    { title: 'Price against other scanned names', detail: 'The price is 28.0 times a year of its profit.',
+      comparison: { text: 'The price was 28.0 times annual profit.', others: 'The middle of 80 other scanned companies was 22.0 times.',
+        source: 'Finnhub, stored 18 Dec 2026.', othersSource: 'Others stored 17 Dec 2026' } },
+    { title: 'Finnhub snapshot', detail: 'Revenue growth year on year 13%.', business: {
+      change: 'Sales rose 13% year on year.', context: 'Earnings per share fell 8% year on year.', source: 'Finnhub, stored 18 Dec 2026',
+    } },
+  ] }];
+
+  it('leads with the filed change and cash shortfall, with the calculation and original link one tap away', async () => {
+    const { card } = await answer({ research, pulse: 'Pulse: the score is up' }, {}, 'What changed at HLDN?');
+    const lead = card.querySelector('[data-business-read]')!;
+    expect(lead.textContent).toContain('HLDN · Sales rose 21% year on year.');
+    expect(lead.textContent).toContain('Cash from operations fell short');
+    expect(lead.textContent).toContain('filed 20 Aug 2026');
+    expect(lead.textContent).toContain('80 other scanned companies');
+    const comparisonLines = [...lead.querySelectorAll('span.block')].map((line) => line.textContent);
+    expect(comparisonLines).toEqual([
+      'The price was 28.0 times annual profit.', 'The middle of 80 other scanned companies was 22.0 times.',
+      'Finnhub, stored 18 Dec 2026.', 'Others stored 17 Dec 2026',
+    ]);
+    expect(lead.textContent).not.toMatch(/score|13%|8%/);
+    expect(card.textContent!.indexOf('Sales rose')).toBeLessThan(card.textContent!.indexOf('Pulse:'));
+    const summary = within(card).getByText('Behind the read on HLDN');
+    expect(summary.closest('details')?.open).toBe(false);
+    fireEvent.click(summary);
+    expect(summary.closest('details')?.open).toBe(true);
+    expect(within(card).getByRole('link', { name: 'Open source for ' + title }).getAttribute('href')).toBe(url);
+  });
+
+  it('opens the stock page question with the filing and the newer event, never the older annual change', async () => {
+    const lines = [{ title: 'Since its last results', sinceResults: true, detail: 'Sales up 12% (Results to 30 Sep, filed 12 Nov).',
+      more: ['US Army contract, US$48m so far (contract, 1 Dec).'] }, ...research[0]!.lines];
+    const { card } = await answer({ research: [{ symbol: 'HLDN', lines }] }, {}, 'What changed since its last results?');
+    const lead = card.querySelector('[data-business-read]')!;
+    expect(lead.textContent).toContain('filed 12 Nov');
+    expect(lead.textContent).toContain('US$48m so far');
+    expect(lead.textContent).not.toMatch(/21%|13%|because/);
+  });
+
+  it.each(['Why did the HLDN price fall despite growing sales?', 'What changed in my portfolio?', 'What changed at HLDN this quarter?'])(
+    'does not imply annual results answer “%s”', async (question) => {
+      const { card } = await answer({ research }, {}, question);
+      expect(card.querySelector('[data-business-read]')).toBeNull();
+      expect(within(card).getByText('Behind the read on HLDN')).toBeTruthy();
+    });
+
+  it('does not cite a scan under an answer when only the guides were available', async () => {
+    const made = answerMade({
+      scanned: 0, scanAge: '3 hours ago', book: { where: null, given: [], unread: [], withheld: false },
+      research: [], researchFailed: [], trades: 'none', alerts: 'none', recalled: false, limits: false, market: false,
+      guides: true, funds: 'not-connected', listings: 'none', calendar: 'none', rows: 0,
+    });
+    const { card } = await answer({ made });
+    expect(screen.getByText('The scan was unavailable for this answer')).toBeTruthy();
+    expect(card.textContent).not.toMatch(/3 hours ago|scan of 0 names/);
+    expect(card.textContent).toContain("Lyra's own guides");
+  });
+});
 
 describe('the pulse line and the sources', () => {
   it("opens the answer with the pulse, before the AI's words, and ends it with where it came from", async () => {

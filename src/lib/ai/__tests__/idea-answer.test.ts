@@ -100,6 +100,14 @@ const SOLO = { mode: 'solo' as const };
 describe('a new idea with no database', () => {
   const four = [row({}), ...['AAA', 'BBB', 'CCC'].map((symbol, at) => row({ symbol, score: 79 - at }))];
 
+  it('passes over an unpriced leader without offering it as a spare or a pretend trade', async () => {
+    const reply = await newIdeaReply(data([row({ close: 0 }), ...four.slice(1)], SOLO), [], null);
+    expect(reply?.idea.symbol).toBe('AAA');
+    expect(reply?.idea.others).toEqual({ symbols: ['BBB', 'CCC'], name: '2 more to watch', names: 'BBB, CCC' });
+    expect(reply?.tryStep?.symbol).toBe('AAA');
+    expect(reply?.said).not.toContain('NVDA');
+  });
+
   it('has one name leading and the next two named', async () => {
     const reply = await newIdeaReply(data(four, SOLO), [], null);
     expect(reply?.idea.symbol).toBe('NVDA');

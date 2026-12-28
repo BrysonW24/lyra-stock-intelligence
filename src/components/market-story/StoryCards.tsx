@@ -195,7 +195,7 @@ export function MovedCard({ facts, pictures, timeZone, now, empty, headingDay }:
 /** A card of stored facts with no picture of its own (Why). */
 export function FactsCard({ title, facts, timeZone, empty }: { title: string; facts: Fact[]; timeZone: string; empty: string }) {
   return (
-    <ListCard title={title}>
+    <ListCard title={title} sub={facts.length ? 'The cause of the move is unconfirmed.' : undefined}>
       {facts.length === 0 ? <li className={EMPTY}>{empty}</li> : facts.map((fact) => <FactRow key={fact.id} fact={fact} timeZone={timeZone} />)}
     </ListCard>
   );

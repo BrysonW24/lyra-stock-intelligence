@@ -67,6 +67,9 @@ export function LiveFilingsSection({
 
   const every = [...board.rows, ...(board.older ?? [])];
   const total = board.total ?? every.length;
+  const unresolved = (board.unclear?.length ?? 0) + (board.notListed?.length ?? 0);
+  const linked = Math.max(0, board.read - unresolved);
+  const partial = board.pending > 0 || unresolved > 0;
   // A board can count more filings than it carries. What is said of the list is then said of the newest ones only.
   const capped = total > every.length;
   const counts = KINDS.map((look) => ({ ...look, count: every.filter((filing) => kindOf(filing).kind === look.kind).length })).filter(({ count }) => count > 0);
@@ -115,6 +118,14 @@ export function LiveFilingsSection({
               value={String(total)}
               note={every.length === 0 ? undefined : capped ? `Newest ${every.length} shown` : 'Newest first'}
             />
+            {partial && (
+              <p className="text-sub text-ink-2">
+                {linked} of {board.read + board.pending} tickers matched to SEC lists
+                {board.pending > 0 ? ' · ' + board.pending + ' still to read' : ''}
+                {unresolved > 0 ? ' · ' + unresolved + ' unmatched' : ''}
+              </p>
+            )}
+            <p className="text-small text-ink-3">Selected forms by ticker, excluding amendments such as 10-K/A and 10-Q/A.<br />One filing can appear under two share classes.</p>
             {/* The parts add up to the figure over them, or there is no bar. */}
             {counts.length > 0 && !capped ? (
               <div className="grid gap-[8px]">
@@ -127,10 +138,10 @@ export function LiveFilingsSection({
             <Chips label="Show filings" options={options} value={chip} onChange={(value) => { setSelected(value); setShown(FIRST); }} />
           ) : null}
           {every.length === 0 ? (
-            <p className="text-sub text-ink-2">None of the {board.read} companies read so far filed one of these forms in the last 30 days.</p>
+            <p className="text-sub text-ink-2">{partial ? 'No matching filings in the SEC lists available so far.' : `None of the ${board.read} companies read so far filed one of these forms in the last 30 days.`}</p>
           ) : visible.length === 0 ? (
             <Notice
-              headline={`${NONE[chip]} ${capped ? `in the newest ${every.length}` : 'in the last 30 days'}.`}
+              headline={partial ? (capped ? `No matches in the newest ${every.length} filings available so far.` : 'No matching filings in the SEC lists available so far.') : `${NONE[chip]} ${capped ? `in the newest ${every.length}` : 'in the last 30 days'}.`}
               lines={chip === 'mine' ? ['Only the companies Lyra scans are listed here.'] : undefined}
             />
           ) : (
@@ -159,6 +170,9 @@ export function LiveFilingsSection({
           {visible.length > listed.length ? <Action quiet wide onClick={() => setShown(listed.length + STEP)}>Show older</Action> : null}
           {board.unclear?.length ? (
             <p className="px-1 text-xs leading-relaxed text-ink-3">The SEC lists each of these for two companies, or answered with another company&apos;s list, so Lyra shows no filings for them: {board.unclear.join(', ')}.</p>
+          ) : null}
+          {board.notListed?.length ? (
+            <p className="text-small text-ink-3">No SEC ticker match for {board.notListed.join(', ')}.</p>
           ) : null}
           <SourceLine source={source} />
           {board.pending > 0 ? (

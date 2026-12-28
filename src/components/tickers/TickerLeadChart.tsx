@@ -5,7 +5,7 @@ import { Segmented } from '@/components/ScreenKitForms';
 import { PriceChart } from '@/components/ScreenKitPrice';
 import { markWords, priceMarks } from '@/components/tickers/candles';
 import { useChartLevel } from '@/components/tickers/useChartLevel';
-import { formatSharePrice } from '@/lib/format';
+import { formatSharePrice, formatSignedPercent } from '@/lib/format';
 import type { DailyPriceSeries } from '@/lib/live-signals';
 import { PRICE_RANGES, canDrawAnyRange, rangeRead, type PriceRange } from '@/lib/price-range';
 
@@ -27,11 +27,13 @@ function dayWords(date: string, newest: string): string {
  * Another page that opens a name draws the same chart with one price of its own (`marked`): Saved dashes the
  * price a name was saved at, and opens on the range that holds the day it was saved (`opensOn`).
  */
-export function TickerLeadChart({ symbol, series, solo = false, accountLevel, paid, marked, opensOn = OPENS_ON }: {
+export function TickerLeadChart({ symbol, series, solo = false, accountLevel, paid, marked, dayChangePct, opensOn = OPENS_ON }: {
   symbol: string;
   series?: DailyPriceSeries;
   solo?: boolean;
   accountLevel?: number;
+  /** The displayed quote's day change. The line can end at an earlier, completed close. */
+  dayChangePct?: number;
   /** What the reader paid a share, in the closes' currency (`pricePaid`). */
   paid?: number | null;
   /** One more price dashed across the chart and named under it, in the closes' currency: "Saved at". */
@@ -52,8 +54,15 @@ export function TickerLeadChart({ symbol, series, solo = false, accountLevel, pa
   ];
   let chart = <p className="flex h-[120px] items-center text-sub text-ink-2">Too few closes to draw this range.</p>;
   let offChart: string[] = [];
+  let periodChange: string | null = null;
   if (read.kind === 'line') {
     const closes = read.points.map((point) => point.value);
+    const first = closes[0]!;
+    const last = closes.at(-1)!;
+    if (first > 0 && last > 0 && Number.isFinite(first) && Number.isFinite(last)) {
+      const period = read.since ? `Closes since ${read.since}` : `${chosen.label} closes`;
+      periodChange = `${period} ${formatSignedPercent((last / first - 1) * 100)}`;
+    }
     const low = Math.min(...closes);
     const high = Math.max(...closes);
     // A line within a tenth of the closes' own span widens the scale to hold it; one further off would flatten the price.
@@ -77,6 +86,12 @@ export function TickerLeadChart({ symbol, series, solo = false, accountLevel, pa
   }
   return (
     <div className="mt-[16px]" data-testid="ticker-lead-chart">
+      {periodChange ? (
+        <p className="mb-[8px] flex flex-wrap gap-x-[16px] gap-y-[4px] text-sub tabular-nums text-ink-2" aria-live="polite">
+          {dayChangePct !== undefined && Number.isFinite(dayChangePct) ? <span>1 day {formatSignedPercent(dayChangePct)}</span> : null}
+          <span>{periodChange}</span>
+        </p>
+      ) : null}
       {chart}
       {lines.length > 0 ? (
         <dl className="mt-[4px] flex flex-wrap gap-x-[16px] gap-y-[4px] text-sub" data-chart-lines>

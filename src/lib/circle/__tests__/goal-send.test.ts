@@ -226,22 +226,40 @@ describe('when it goes', () => {
   it('tries again only when the message cannot have arrived', async () => {
     let result = answer({ status: 'failed', failureKind: 'refused_retry', errorMessage: 'telegram sendMessage 429: Too Many Requests' });
     const refused = rig(tables([{ id: '1' }]), { send: async () => result });
-    expect((await sendGoalMessages(TEN, refused.io)).failed).toBe(1);
+    expect(await sendGoalMessages(TEN, refused.io)).toMatchObject({ failed: 1, retryable: 1 });
     result = answer({ status: 'sent' });
     expect((await sendGoalMessages(HALF_PAST, refused.io)).delivered).toBe(1);
 
     result = answer({ status: 'failed', failureKind: 'unknown', errorMessage: 'timed out' });
     const unknown = rig(tables([{ id: '1' }]), { send: async () => result });
-    expect((await sendGoalMessages(TEN, unknown.io)).failed).toBe(1);
+    expect(await sendGoalMessages(TEN, unknown.io)).toMatchObject({ failed: 1, uncertain: 1 });
     result = answer({ status: 'sent' });
-    expect((await sendGoalMessages(HALF_PAST, unknown.io)).delivered).toBe(0);
+    expect(await sendGoalMessages(HALF_PAST, unknown.io)).toMatchObject({ delivered: 0, claimHeld: 1, acceptedEarlier: 0 });
+  });
+
+  it.each(['unknown', 'refused_final'] as const)('distinguishes a 403 classified as %s', async (failureKind) => {
+    const send = vi.fn(async () => answer({ status: 'failed', failureKind, errorMessage: 'telegram sendMessage 403: Forbidden' }));
+    const { io } = rig(tables([{ id: '1' }]), { send });
+    expect(await sendGoalMessages(TEN, io)).toMatchObject({ blocked: failureKind === 'refused_final' ? 1 : 0, uncertain: failureKind === 'unknown' ? 1 : 0 });
+    await sendGoalMessages(HALF_PAST, io);
+    expect(send).toHaveBeenCalledOnce();
+  });
+
+  it('does not try a permanent refusal again or count the claim as acceptance', async () => {
+    const send = vi.fn(async () => answer({ status: 'failed', failureKind: 'refused_final' }));
+    const { io } = rig(tables([{ id: '1' }]), { send });
+    expect(await sendGoalMessages(TEN, io)).toMatchObject({ failed: 1, refused: 1, retryable: 0 });
+    expect(await sendGoalMessages(HALF_PAST, io)).toMatchObject({ skipped: 1, claimHeld: 1, acceptedEarlier: 0 });
+    expect(send).toHaveBeenCalledOnce();
   });
 
   it.each(['insiders', 'sales'] as const)('waits for the next run when the %s cannot be read, then goes and says so', async (part) => {
     const { io, sent } = rig(tables([{ id: '1' }]), { ideaRows: async () => shared({ [part]: null }) });
-    expect((await sendGoalMessages(TEN, io)).status).toBe('ideas_unreadable');
+    expect(await sendGoalMessages(TEN, io)).toMatchObject({ status: 'ideas_unreadable', missingSources: [part] });
     expect(sent).toHaveLength(0);
-    expect(await sendGoalMessages(HALF_PAST, io)).toMatchObject({ delivered: 1, ideasUnread: true });
+    expect(await sendGoalMessages(HALF_PAST, io)).toMatchObject({ delivered: 1, ideasUnread: true, missingSources: [part] });
+    expect(await sendGoalMessages(HALF_PAST + 60 * 60_000, io)).toMatchObject({ delivered: 0, skipped: 1, acceptedEarlier: 1, claimHeld: 0 });
+    expect(sent).toHaveLength(1);
     expect(sent[0]!.text).toContain('💡 Lyra could not look for a company today.');
   });
 });
@@ -542,6 +560,15 @@ describe('on for the owner while it is tested', () => {
 });
 
 describe('once per person, and told when it could not be sent', () => {
+  it('surfaces history failure without sending again or treating a held claim as accepted', async () => {
+    const { io, sent } = rig(tables([{ id: '1' }]));
+    const mend = failing(io, 'notification_events');
+    expect(await sendGoalMessages(TEN, io)).toMatchObject({ delivered: 1, unrecorded: 1 });
+    mend();
+    expect(await sendGoalMessages(HALF_PAST, io)).toMatchObject({ delivered: 0, acceptedEarlier: 0, claimHeld: 1 });
+    expect(sent).toHaveLength(1);
+  });
+
   const LAST_FIRING = Date.parse('2026-12-24T00:32:00Z');
   const twoChats = () => {
     const data = tables([{ id: '1' }]);
@@ -617,6 +644,7 @@ describe('once per person, and told when it could not be sent', () => {
 
   it('knows the last firing in summer, in winter and when it starts late', () => {
     const told = { goalsUnclear: 1, chatsUnread: 0 };
+    expect(goalPage({ goalsUnclear: 0, chatsUnread: 0, waiting: 1 }, LAST_FIRING)).toBe(true);
     expect(['2026-12-23T23:32:00Z', '2026-12-24T00:02:00Z', '2026-12-24T00:32:00Z', '2026-12-24T00:51:00Z', '2026-06-24T00:02:00Z', '2026-06-24T00:32:00Z'].map((at) => goalPage(told, Date.parse(at)))).toEqual([false, false, true, true, false, true]);
   });
 });
