@@ -70,7 +70,8 @@ describe('company evidence ahead of the scan', () => {
       source: 'SEC annual accounts, year to 30 Jun 2026, filed 20 Aug 2026',
     } },
     { title: 'Price against other scanned names', detail: 'The price is 28.0 times a year of its profit.',
-      comparison: { text: 'The middle of 80 other scanned companies was 22.0 times.', source: 'Finnhub, stored 18 Dec 2026' } },
+      comparison: { text: 'The price was 28.0 times annual profit.', others: 'The middle of 80 other scanned companies was 22.0 times.',
+        source: 'Finnhub, stored 18 Dec 2026.', othersSource: 'Others stored 17 Dec 2026' } },
     { title: 'Finnhub snapshot', detail: 'Revenue growth year on year 13%.', business: {
       change: 'Sales rose 13% year on year.', context: 'Earnings per share fell 8% year on year.', source: 'Finnhub, stored 18 Dec 2026',
     } },
@@ -83,6 +84,11 @@ describe('company evidence ahead of the scan', () => {
     expect(lead.textContent).toContain('Cash from operations fell short');
     expect(lead.textContent).toContain('filed 20 Aug 2026');
     expect(lead.textContent).toContain('80 other scanned companies');
+    const comparisonLines = [...lead.querySelectorAll('span.block')].map((line) => line.textContent);
+    expect(comparisonLines).toEqual([
+      'The price was 28.0 times annual profit.', 'The middle of 80 other scanned companies was 22.0 times.',
+      'Finnhub, stored 18 Dec 2026.', 'Others stored 17 Dec 2026',
+    ]);
     expect(lead.textContent).not.toMatch(/score|13%|8%/);
     expect(card.textContent!.indexOf('Sales rose')).toBeLessThan(card.textContent!.indexOf('Pulse:'));
     const summary = within(card).getByText('Behind the read on HLDN');

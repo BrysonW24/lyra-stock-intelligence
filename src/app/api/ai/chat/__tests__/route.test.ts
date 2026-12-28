@@ -977,6 +977,8 @@ describe('Ask on Solo is given what the company page shows', () => {
   const solo = (): DashboardData => ({ ...demoDashboardData, mode: 'solo', portfolio: [], watchlist: [], signals: [nvda] });
 
   beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-25T01:00:00Z'));
     mocks.data = solo();
     mocks.answerWith.mockReset();
     mocks.answerWith.mockResolvedValue({ ok: true, text: 'It passes most of its checks.', provider: 'groq', model: 'openai/gpt-oss-120b', usage: null, costUsd: 0, via: 'free_pool' });
@@ -986,6 +988,7 @@ describe('Ask on Solo is given what the company page shows', () => {
     mocks.insiders.mockImplementation(async () => trades());
   });
   afterEach(() => {
+    vi.useRealTimers();
     mocks.accounts.mockReset();
     mocks.insiders.mockReset();
   });
@@ -1009,6 +1012,18 @@ describe('Ask on Solo is given what the company page shows', () => {
       expect(shown()).toContain(`${check.name}: ${toModel}.`);
     }
   });
+
+  it.each([{ filed: '2026-12-26' }, { periodEnd: '2024-01-25' }])(
+    'drops an ineligible SEC row from both the prompt and the separately read checks card (%o)', async (extra) => {
+      mocks.accounts.mockResolvedValue({ ...accounts, figures: { ...figures, ...extra } });
+      const reply = await ask(QUESTION);
+      expect(reply.ok).toBe(true);
+      expect(shown()).toContain('Lyra could not verify a current reporting period and filing date');
+      expect(shown()).not.toMatch(/SEC annual accounts, year to|Grew its sales:|Made a profit:/);
+      expect(reply.accounts).toBeUndefined();
+      expect(reply.sources?.some(({ kind }) => kind === 'accounts')).toBe(false);
+      expect(reply.research?.[0]?.lines.some(({ title }) => title.startsWith('SEC insider filings'))).toBe(true);
+    });
 
   it('gives the model the insider trades in the words the page uses', async () => {
     // One read, and the date is taken from it: just after midnight UTC a read made an hour ago carries yesterday's date.

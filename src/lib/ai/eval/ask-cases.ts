@@ -109,7 +109,7 @@ export interface AskCodeCase {
 export interface AskStored {
   news?: { tickers: string[]; headline: string; outlet: string; published: string; url: string }[];
   awards?: { tickers: string[]; agency: string; amountUsd: number; awardedOn: string; url: string }[];
-  snapshots?: { symbol: string; day: string; revenueGrowthPct: number | null; epsGrowthPct: number | null; operatingMarginPct: number | null }[];
+  snapshots?: { symbol: string; day: string; provider?: string; revenueGrowthPct: number | null; epsGrowthPct: number | null; operatingMarginPct: number | null }[];
   insiders?: { symbol: string; readAt: string; trades: { side: 'buy' | 'sell'; date: string; shares: number; priceUsd: number }[] }[];
   accounts?: { symbol: string; name: string; figures: AnnualFigures }[];
 }
@@ -229,7 +229,11 @@ export function askEvidence(c: AskCase, asked: readonly string[]): CompanyResear
     const own = <Row extends { symbol: string }>(rows: (set: AskStored) => Row[] | undefined) => sets.flatMap((set) => rows(set) ?? []).find((row) => row.symbol === symbol);
     const [snapshot, insider, account] = [own((set) => set.snapshots), own((set) => set.insiders), own((set) => set.accounts)];
     const company: FundamentalsRead = snapshot
-      ? { status: 'ok', fundamentals: { symbol, snapshotDate: snapshot.day, marketCapBillions: null, revenueGrowthPct: snapshot.revenueGrowthPct, grossMarginPct: null, operatingMarginPct: snapshot.operatingMarginPct, epsGrowthPct: snapshot.epsGrowthPct, pe: null, forwardPe: null, priceToSales: null, evToEbitda: null, source: null } }
+      ? { status: 'ok', fundamentals: {
+        symbol, snapshotDate: snapshot.day, marketCapBillions: null, revenueGrowthPct: snapshot.revenueGrowthPct, grossMarginPct: null,
+        operatingMarginPct: snapshot.operatingMarginPct, epsGrowthPct: snapshot.epsGrowthPct, pe: null, forwardPe: null, priceToSales: null, evToEbitda: null,
+        source: snapshot.provider ? { name: snapshot.provider, url: null, readAt: READ_AT } : null,
+      } }
       : { status: 'none' };
     const facts: CompanyFacts = {
       accounts: account ? { symbol, name: account.name, state: 'ok', readAt: READ_AT, figures: account.figures } : null,

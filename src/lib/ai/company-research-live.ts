@@ -11,20 +11,15 @@ import { getInsiderFilingsKept, type InsiderFilingsRead } from '@/lib/emerging-w
 import { getPriceContext } from '@/lib/price-context-live';
 import { MIN_OTHERS, priceLines, type PriceContext } from '@/lib/price-context';
 import { companyHealth, DEBT_YEARS, healthWords, type CompanyHealth, type HealthResult } from '@/lib/sec/health';
-import { MAX_AGE_DAYS, type AnnualFigures } from '@/lib/sec/parse';
+import type { AnnualFigures } from '@/lib/sec/parse';
 import { readSecCompany, type FundamentalsRow } from '@/lib/sec/read';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { insiderLine } from '@/lib/ticker-more';
-import { sourceText, usdInWords, type ResearchLine, type CompanyResearch } from './company-research';
+import { currentAnnualFiling, FILING_DATES_UNVERIFIED, knownDay, sourceText, usdInWords, type ResearchLine, type CompanyResearch } from './company-research';
 
 export { usdInWords };
 
 const DAY = 86_400_000;
-
-function knownDay(day: string, now: number) {
-  const at = Date.parse(day);
-  return /^\d{4}-\d\d-\d\d$/.test(day) && at <= now && new Date(at).toISOString().slice(0, 10) === day;
-}
 
 function changeIn(what: string, pct: number) {
   if (pct === 0) return what + ' were flat year on year.';
@@ -33,10 +28,9 @@ function changeIn(what: string, pct: number) {
 }
 
 /** Keep the counterpoint in the same year as the sales change, even when a newer snapshot is available. */
-function annualChange(figures: AnnualFigures, health: CompanyHealth, now: number): ResearchLine['business'] {
+function annualChange(figures: AnnualFigures, health: CompanyHealth): ResearchLine['business'] {
   const { periodEnd, filed, revenueGrowth, netIncome, freeCashFlow } = figures;
-  if (!knownDay(periodEnd, now) || !knownDay(filed, now) || filed < periodEnd ||
-      now - Date.parse(periodEnd) > MAX_AGE_DAYS * DAY || revenueGrowth === null || !Number.isFinite(revenueGrowth)) return;
+  if (revenueGrowth === null || !Number.isFinite(revenueGrowth)) return;
   const profit = netIncome !== null && Number.isFinite(netIncome) ? netIncome : null;
   const cash = freeCashFlow !== null && Number.isFinite(freeCashFlow) ? freeCashFlow : null;
   const context = profit !== null && profit < 0 ? 'The business made a loss after expenses.'
@@ -63,8 +57,10 @@ function valuationComparison(price: PriceContext, now: number): ResearchLine['co
   const dates = othersAsOf.from === othersAsOf.to ? writtenDay(othersAsOf.to) : writtenDay(othersAsOf.from) + ' to ' + writtenDay(othersAsOf.to);
   const times = (n: number) => n.toFixed(n >= 100 ? 0 : 1);
   return {
-    text: `The price was ${times(value)} times annual ${measure}. The middle of ${others} other scanned companies was ${times(middle)} times.`,
-    source: `${origin}, stored ${writtenDay(asOf)}. Others stored ${dates}`,
+    text: `The price was ${times(value)} times annual ${measure}.`,
+    others: `The middle of ${others} other scanned companies was ${times(middle)} times.`,
+    source: `${origin}, stored ${writtenDay(asOf)}.`,
+    othersSource: `Others stored ${dates}`,
   };
 }
 
@@ -106,10 +102,11 @@ export function companyLines(symbol: string, now: number, { accounts, price, ins
   const lines: ResearchLine[] = [];
   if (accounts && accounts.symbol === symbol && accounts.state !== 'ok') {
     lines.push({ title: 'SEC annual accounts', detail: NO_ACCOUNTS[accounts.state] });
-  }
-  if (accounts?.state === 'ok' && accounts.symbol === symbol) {
+  } else if (accounts?.state === 'ok' && accounts.symbol === symbol && !currentAnnualFiling(accounts.figures, now)) {
+    lines.push({ title: 'SEC annual accounts', detail: FILING_DATES_UNVERIFIED });
+  } else if (accounts?.state === 'ok' && accounts.symbol === symbol) {
     const health = companyHealth(accounts.figures);
-    const business = annualChange(accounts.figures, health, now);
+    const business = annualChange(accounts.figures, health);
     lines.push({
       title: 'SEC annual accounts, year to ' + accounts.figures.periodEnd,
       detail: healthWords(health) + '.',
@@ -144,7 +141,10 @@ export function storedLines(symbol: string, now: number, news?: Pick<Intelligenc
     const metrics = [['Revenue growth year on year', f.revenueGrowthPct], ['EPS growth year on year', f.epsGrowthPct], ['Operating margin', f.operatingMarginPct]] as const;
     const figures = metrics.flatMap(([label, n]) => Number.isFinite(n) ? [label + ' ' + Number(n!.toFixed(2)) + '%'] : []);
     if (figures.length && knownDay(f.snapshotDate, now) && age >= 0 && age <= 120 * DAY) {
-      const source = 'Finnhub, stored ' + writtenDay(f.snapshotDate);
+      const name = sourceText(f.source?.name, 60);
+      const provider = name === 'Finnhub company profile and metrics' ? 'Finnhub' : name;
+      const source = (provider ?? 'Provider unknown') + ', stored ' + writtenDay(f.snapshotDate);
+      const title = provider ? `${provider} snapshot, ${f.snapshotDate}` : `Company snapshot, ${f.snapshotDate} (provider unknown)`;
       const business = f.revenueGrowthPct !== null && Number.isFinite(f.revenueGrowthPct) ? {
         change: changeIn('Sales', f.revenueGrowthPct),
         context: f.epsGrowthPct !== null && Number.isFinite(f.epsGrowthPct)
@@ -152,7 +152,7 @@ export function storedLines(symbol: string, now: number, news?: Pick<Intelligenc
           : 'Sales alone cannot tell you how much the business kept after expenses.',
         source,
       } : undefined;
-      lines.push({ title: 'Finnhub snapshot, ' + f.snapshotDate, detail: figures.join('. ') + '.', from: 'Growth and margin: ' + source, business });
+      lines.push({ title, detail: figures.join('. ') + '.', from: 'Growth and margin: ' + source, business });
     }
   }
   const contract = awards?.status === 'ok' && awards.contracts.find((c) =>

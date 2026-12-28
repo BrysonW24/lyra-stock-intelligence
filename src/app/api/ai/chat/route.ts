@@ -40,7 +40,7 @@ import { readGoalFor } from '@/lib/goal-size-read';
 import type { DashboardData } from '@/types/scanner';
 import { buildScoreHistory, type ScoreDay } from '@/lib/live-signals';
 import { getMarketContextLive } from '@/lib/market-context-live';
-import { researchFor, researchText } from '@/lib/ai/company-research';
+import { currentAnnualFiling, researchFor, researchText } from '@/lib/ai/company-research';
 import { addStoredResearch, NO_ACCOUNTS } from '@/lib/ai/company-research-live';
 import { freeDaySpent } from '@/lib/ai/free-pool';
 import { lookupPlan, LOOKUPS_UNREAD, shortlistNeeded } from '@/lib/ai/small-company-lookups';
@@ -300,7 +300,8 @@ async function accountsAsked(question: string, symbols: readonly string[]) {
     new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), ACCOUNTS_WAIT_MS); }),
   ]);
   clearTimeout(timer);
-  return read?.state === 'ok' && read.symbol === symbol ? accountsPicture(symbol, read.figures, read.cik) : null;
+  if (read?.state !== 'ok' || read.symbol !== symbol || !currentAnnualFiling(read.figures, Date.now())) return null;
+  return accountsPicture(symbol, read.figures, read.cik);
 }
 
 /**
