@@ -1978,7 +1978,7 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
               ) : (onPage || !empty) && composer}
               {/* One line, as ask.html draws it: the source, then How it works after a space. It opens who answers, then the rest of the questions. */}
               <details hidden={keyboardUp} className="text-xs leading-relaxed text-ink-3">
-                <summary className="min-h-11 cursor-pointer list-none [&::-webkit-details-marker]:hidden">
+                <summary className="min-h-11 cursor-pointer list-none rounded-cell focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-focus [&::-webkit-details-marker]:hidden">
                   {sourceWords} <span className={INLINE_LINK}>How it works</span>
                 </summary>
                 <div className="max-h-[40vh] space-y-3 overflow-y-auto pb-2">
@@ -1994,7 +1994,7 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
                         ? '. Your book - holdings with quantities and average prices, watchlist targets, and the cash and goal settings you entered - is sent only while Include my book is switched on; switching it off starts a new chat.'
                         : ', and the account details that ground the answer: your holdings and their profit or loss, your watchlist, and your cash, goal, horizon and risk settings.'}{' '}
                       Both say they do not train on it. There is a daily allowance shared by everyone - when it runs out you get the figures without the commentary. Add your own key in{' '}
-                      <Link href="/account/ai" className="font-semibold text-blue-info underline-offset-2 hover:underline">
+                      <Link href="/account/ai" className={`${INLINE_LINK} font-semibold focus-visible:rounded-cell focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-focus`}>
                         AI settings
                       </Link>{' '}
                       to use a model of your choice.
