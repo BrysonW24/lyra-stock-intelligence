@@ -105,9 +105,9 @@ describe.each(CASES)('briefs only with $name', (c) => {
       expect(text).toContain('Muted, and your briefs are stopped too');
     } else {
       expect(on).toBe(true);
-      expect(text).toContain('Three briefs a day, no stock alerts');
+      expect(text).toContain('Scheduled briefs, no stock alerts');
     }
-    expect(text).not.toContain(c.word === 'Briefs only' ? 'stopped too' : 'Three briefs a day');
+    expect(text).not.toContain(c.word === 'Briefs only' ? 'stopped too' : 'Scheduled briefs, no stock alerts');
   });
 });
 
@@ -117,6 +117,6 @@ describe('the choice under briefs only', () => {
     expect(status).toMatchObject({ word: 'Alerts off', title: 'Alerts off, briefs stopped too' });
     const html = renderToStaticMarkup(<AlertModeChoice choice="muted" busy={false} onChoose={() => {}} status={status} />);
     expect(html).toContain('aria-checked="false"');
-    expect(html).not.toContain('Three briefs a day');
+    expect(html).not.toContain('Scheduled briefs, no stock alerts');
   });
 });
