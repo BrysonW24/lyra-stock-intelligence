@@ -49,6 +49,14 @@ describe('Updates as one read (updates-one-read-b-v3.html)', () => {
     expect(Array.from(bar.children, (part) => (part as HTMLElement).style.flexGrow)).toEqual(['1', '2', '1']);
   });
 
+  it('reconciles the saved session after refresh fails, without treating unknown prices as flat', () => {
+    const saved = { ...view, names: 62, up: 46, down: 14, flat: 1 };
+    render(<MarketReadView available read={read} failed={{ lastGoodAt: null, saved: true }} now={close} view={saved} />);
+    expect(screen.getByText(/Saved read for Fri 11 Dec/)).toBeTruthy();
+    expect(screen.getByText('62 names read · 1 flat · 1 without a move reading')).toBeTruthy();
+    expect(screen.getByRole('img', { name: '46 higher, 14 lower, 1 flat' })).toBeTruthy();
+  });
+
   it('makes a flat session visible even when no names rose or fell', () => {
     render(<PulseCard view={{ ...view, names: 2, up: 0, down: 0, flat: 2, middle: 0 }} />);
     expect(screen.getByText('All measured moves were flat.')).toBeTruthy();

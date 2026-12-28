@@ -46,6 +46,18 @@ describe('what a filing covers', () => {
     expect(filingCovers('10-Q', undefined)).toBe('Quarterly report');
   });
 
+  it('counts a repeated accession once, keeps a second filing that day and does not pass off an amendment as an original', () => {
+    const same = '0001045810-26-000210';
+    const recent = {
+      form: ['8-K', '8-K', '8-K', '8-K/A'],
+      filingDate: Array(4).fill('2026-12-10'),
+      accessionNumber: [same, same, '0001045810-26-000211', '0001045810-26-000212'],
+      primaryDocument: ['a.htm', 'a.htm', 'b.htm', 'amend.htm'],
+    };
+    const rows = recentFilings('NVDA', 1045810, { ...SUBMISSIONS, filings: { recent } }, NOW, '2026-12-13T00:00:00Z');
+    expect(rows.map((row) => row.accession)).toEqual([same, '0001045810-26-000211']);
+  });
+
   it('keeps 8-K, 10-Q and 10-K filings from the last 30 days, newest first, each linked to its document', () => {
     const rows = recentFilings('NVDA', 1045810, SUBMISSIONS, NOW, '2026-12-13T00:00:00Z');
     expect(rows.map((row) => `${row.form} ${row.filed}`)).toEqual(['8-K 2026-12-10', '8-K 2026-12-01', '10-Q 2026-11-20']);
