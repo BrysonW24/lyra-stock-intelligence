@@ -59,7 +59,7 @@ function keepInAddress(theme: string, order: Order, all: boolean) {
 }
 
 /** How all of them did on the day, over the map of their themes. Without `day` the closes are still being read. */
-function DayCard({ rows, themes, day, index, onChoose }: { rows: SmallCapRow[]; themes: SmallCapTheme[]; day: SmallCapsDay | null; index: IndexSeries | null; onChoose: (theme: string) => void }) {
+function DayCard({ rows, themes, day, closes, index, onChoose }: { closes: ClosesByName; rows: SmallCapRow[]; themes: SmallCapTheme[]; day: SmallCapsDay | null; index: IndexSeries | null; onChoose: (theme: string) => void }) {
   if (!day) {
     return (
       <section aria-label="The day, by theme" aria-busy className="terminal-panel grid gap-[12px] rounded-panel p-[16px]">
@@ -70,6 +70,7 @@ function DayCard({ rows, themes, day, index, onChoose }: { rows: SmallCapRow[]; 
     );
   }
   const read = Object.keys(day.moves).length;
+  const single = Object.values(closes).some(({ points }) => points[0]?.date === day.day);
   const theirs = indexMove(index, day.day);
   const blocks: ThemeBlock[] = themes.flatMap((theme) => {
     const names = rows.filter((row) => row.theme === theme.slug).map((row) => row.symbol);
@@ -92,7 +93,7 @@ function DayCard({ rows, themes, day, index, onChoose }: { rows: SmallCapRow[]; 
         <p className="text-xs text-ink-3">A bigger block holds more names, and colour is their average move</p>
       </div>
       <ThemeMap tall label="Themes" blocks={blocks} />
-      {missing > 0 ? <p className="text-xs text-ink-3">{missing} of {rows.length} had no close to read for that day.</p> : null}
+      {missing > 0 ? <p className="text-xs text-ink-3">{missing} of {rows.length} {single ? 'had no comparable move for that day.' : 'had no close to read for that day.'}</p> : null}
     </section>
   );
 }
@@ -227,7 +228,8 @@ export function SmallCapsList({ rows, themes: given, failed = false, fundNote, s
   const inChoice = choice === ALL ? rows : choice === SEVERAL ? rows.filter((row) => row.several) : rows.filter((row) => row.theme === choice);
   const day = smallCapsDay(closes);
   const reading = status === 'reading';
-  // With no price for any name the list keeps the research's own order, and has no map to choose a theme on.
+  // A single price is still worth showing even when no company has two closes for a move.
+  const hasPrices = Object.keys(priced).length > 0;
   const unread = status === 'failed' || (status === 'read' && !day);
   // The order is chosen on the whole list. One theme's names are always the biggest movers first, while prices are read.
   const byMove = !unread && (choice !== ALL || order === 'move');
@@ -243,7 +245,7 @@ export function SmallCapsList({ rows, themes: given, failed = false, fundNote, s
   const title = choice === SEVERAL ? 'Names with several signals' : chosen ? `Names in ${chosen}` : byMove ? 'Moving most' : 'Research rank';
   const card =
     unread || choice === SEVERAL ? null : choice === ALL ? (
-      <DayCard rows={rows} themes={themes} day={day} index={index} onChoose={choose} />
+      <DayCard rows={rows} themes={themes} day={day} closes={closes} index={index} onChoose={choose} />
     ) : day ? (
       <ThemeCard key={choice} label={chosen!} symbols={inChoice.map((row) => row.symbol)} closes={closes} day={day} index={index} />
     ) : (
@@ -257,7 +259,11 @@ export function SmallCapsList({ rows, themes: given, failed = false, fundNote, s
     <div ref={page} className="space-y-3 pb-28 xl:pb-6">
       <PageHeader title="Small companies" sub={chosen ? `${chosen} · ${nameCount(inChoice.length)}` : `${nameCount(rows.length)} in ${themeCount} ${themeCount === 1 ? 'theme' : 'themes'}`} backHref="/" />
       {fundNote ? <Notice kind="caution" headline={fundNote} lines={['Fund backing may be missing from the names below.']} /> : null}
-      {unread ? <Notice kind="caution" icon={CircleAlert} headline="Prices could not be read just now" lines={['The list is in research order, without prices.']} /> : null}
+      {unread && hasPrices ? (
+        <Notice kind="caution" icon={CircleAlert} headline="No daily moves to compare" lines={['Each move needs two closing prices.']} />
+      ) : unread ? (
+        <Notice kind="caution" icon={CircleAlert} headline="Prices could not be read just now" lines={['The list is in research order, without prices.']} />
+      ) : null}
       {/* On every theme the map's boxes are the choices. The chips are for a theme already chosen, and for a map with no prices. */}
       {choice !== ALL || unread ? <Chips label="Theme" value={choice} onChange={choose} options={options} oneRow /> : null}
       {inChoice.length === 0 ? (
@@ -333,7 +339,7 @@ export function SmallCapsList({ rows, themes: given, failed = false, fundNote, s
               ))}
             </div>
           )}
-          <SourceLine words={[...(unread ? [] : ['Prices: Yahoo Finance']), `Lyra research, written ${RESEARCH_AS_OF}`].join(' · ')} />
+          <SourceLine words={[...(hasPrices ? ['Prices: Yahoo Finance'] : []), `Lyra research, written ${RESEARCH_AS_OF}`].join(' · ')} />
         </>
       )}
     </div>

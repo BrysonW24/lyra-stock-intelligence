@@ -21,7 +21,7 @@ export type SmallCapCloses = {
  */
 export function useSmallCapCloses(symbols: readonly string[]): SmallCapCloses {
   const key = [...new Set(symbols)].sort().join(',');
-  const [read, setRead] = useState<SmallCapCloses>({ status: 'reading', closes: {}, rows: {} });
+  const [read, setRead] = useState<SmallCapCloses & { key: string }>({ key: '', status: 'reading', closes: {}, rows: {} });
   useEffect(() => {
     if (!key) return undefined;
     let here = true;
@@ -30,20 +30,22 @@ export function useSmallCapCloses(symbols: readonly string[]): SmallCapCloses {
       const now = Date.now();
       const closes: ClosesByName = {};
       const rows: Record<string, RowCloses> = {};
-      for (const [symbol, series] of Object.entries(answer ?? {})) {
+      for (const symbol of key.split(',')) {
+        const series = answer?.[symbol];
         const finished = series ? finishedCloses(symbol, series) : null;
         const row = finished ? rowCloses(finished, now) : null;
         if (!finished || !row) continue;
         closes[symbol] = finished;
         rows[symbol] = row;
       }
-      setRead({ status: Object.keys(rows).length ? 'read' : 'failed', closes, rows });
+      setRead({ key, status: Object.keys(rows).length ? 'read' : 'failed', closes, rows });
     });
     return () => {
       here = false;
     };
   }, [key]);
-  return read;
+  if (!key) return { status: 'read', closes: {}, rows: {} };
+  return read.key === key ? read : { status: 'reading', closes: {}, rows: {} };
 }
 
 /** The S&P 500's daily closes, from the read Portfolio uses. Null until it is in, and when it could not be read. */
