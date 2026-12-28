@@ -1,15 +1,15 @@
 import type { Metadata } from 'next';
 import { ListCard } from '@/components/ScreenKit';
 import { CardPage, CardSource, ChecksNotRun, MeasureRow, ScoredMeasures } from '@/components/transparency/CardRows';
-import { measuresOf } from '@/components/transparency/cardWords';
+import { checkedAt, measuresOf } from '@/components/transparency/cardWords';
 import { readCard } from '@/components/transparency/readCard';
 
 export const metadata: Metadata = {
   title: 'All six measures',
-  description: "The six checks on Lyra's AI, run as the page opens: safety, quality, finding and ranking the right source, staying inside the facts, and the recovery signal.",
+  description: "Five checks on Lyra's AI run when this page opens. The recovery score comes from the model's training run.",
 };
 
-// Runs the eval gates (no network) so every figure is today's.
+// Five checks run locally. Recovery is a stored measurement with a separate date.
 export const dynamic = 'force-dynamic';
 
 /**
@@ -21,7 +21,7 @@ export default function MeasuresPage() {
   const { card } = readCard();
   const measures = card ? measuresOf(card.evaluations) : [];
   return (
-    <CardPage title="All six measures" sub="Run as this page opened" backHref="/transparency/rules">
+    <CardPage title="All six measures" sub={card ? `Five checks ran at ${checkedAt(new Date())} Sydney time. The recovery score was recorded when the model was trained.` : 'Checks unavailable'} backHref="/transparency/rules">
       {card ? (
         <>
           <ListCard label="Checks that pass or fail">

@@ -63,7 +63,7 @@ describe('/transparency/rules, the front of the card', () => {
     const full = container.querySelector('pre')?.textContent ?? '';
     for (const rule of [...AI_MAY, ...AI_NEVER]) expect(full).toContain(rule);
 
-    expect(container.textContent).toContain('Built from the code, so it cannot drift');
+    expect(container.textContent).toContain('From Lyra’s code and stored model record');
     // How it works goes to Support from the front page, which anyone can read (ruling 21 Dec).
     expect(screen.getByRole('link', { name: 'How it works' }).getAttribute('href')).toBe('/support');
     // The render's rows: 52px, names 16px. No old headings.
@@ -112,6 +112,7 @@ describe('when the checks cannot be run', () => {
     const { container } = render(<Page />);
     const notice = screen.getByRole('alert').textContent?.replaceAll('\u00a0', ' ') ?? '';
     expect(notice).toContain('The checks could not be run just now.');
+    expect(container.textContent).not.toContain('Five checks ran');
     expect(notice).toContain('Lyra never shows a pass it has not run.');
     expect(notice).toMatch(/Tried \d{1,2}:\d{2}(am|pm), \d{1,2} [A-Z]/);
     expect(notice).not.toContain('the gate did not run');
@@ -138,6 +139,7 @@ describe('while the checks run', () => {
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(title);
     expect(screen.getByRole('main').getAttribute('aria-busy')).toBe('true');
     expect(screen.getByText('Running the checks').getAttribute('role')).toBe('status');
+    if (title === 'All six measures') expect(container.textContent).toContain('Running five checks and reading the stored recovery score');
     expect(container.textContent).not.toMatch(/passing/i);
   });
 });
@@ -168,6 +170,8 @@ describe('/transparency/measures', () => {
     const { default: MeasuresPage } = await import('@/app/transparency/measures/page');
     render(<MeasuresPage />);
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('All six measures');
+    expect(document.body.textContent).toContain('Five checks ran at');
+    expect(document.body.textContent).toContain('The recovery score was recorded when the model was trained.');
     expect(screen.getByRole('link', { name: /Back/ }).getAttribute('href')).toBe('/transparency/rules');
     const checks = screen.getByRole('region', { name: 'Checks that pass or fail' });
     expect(rowsOf(checks)).toEqual([['Safety', 'Refuses advice and unsafe asks', 'Passing'], ['Quality', 'Answers match the stored facts', 'Passing'], ['Stays inside the facts', 'Passing']]);
@@ -222,6 +226,8 @@ describe('/transparency/measures', () => {
     render(<MeasuresPage />);
     const row = screen.getByText('Finds the right source, in its top three').closest('li') as HTMLElement;
     expect(within(row).getByText('0.50')).toBeTruthy();
+    expect(document.body.textContent).toContain('Five checks ran at');
+    expect(document.body.textContent).toContain(writtenDay(RECOVERY_MODEL_META.trainedAt));
     expect(within(row).getByText('Failing')).toBeTruthy();
   });
 });

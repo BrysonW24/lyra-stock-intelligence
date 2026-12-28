@@ -317,8 +317,17 @@ describe('InvestorRadar as explore-investors.html draws it', () => {
 
   it('writes the year on a filing from another year', () => {
     show([coatue([]), read('b', []), { ...read('c', [], '2025-09-30'), firm: 'Old Fund' }]);
-    expect(row(/Coatue/)).toMatch(/None listed$/);
+    expect(row(/Coatue/)).toMatch(/None listed.*to 30 Sep 2026$/);
     expect(row(/Old Fund/)).toMatch(/to 30 Sep 2025$/);
+  });
+
+  it('keeps the modal SEC quarter off a mixed list even when only hand-entered managers are initially visible', () => {
+    const entered = Array.from({ length: 5 }, (_, i) => ({ ...read('m' + i, [], '2026-03-31'), firm: 'Example ' + i, source: 'hand-typed' as const }));
+    show([...entered, coatue([]), read('s', [])]);
+    expect(screen.getByText('Latest change for each manager')).toBeTruthy();
+    expect(screen.queryByText(/What changed in the quarter/)).toBeNull();
+    for (const manager of entered) expect(row(new RegExp(manager.firm))).toContain('to 31 Mar 2026');
+    expect(screen.getByRole('note').textContent).not.toContain('31 March 2026');
   });
 
   it('counts only who still holds a name, and a sale is never hidden behind the buys', () => {

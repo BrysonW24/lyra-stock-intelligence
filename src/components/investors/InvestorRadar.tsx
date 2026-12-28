@@ -377,6 +377,9 @@ export function InvestorRadar({ investors, themesBySlug, smallCapSymbols, filing
   for (const inv of read) quarterCounts.set(inv.periodEnd, (quarterCounts.get(inv.periodEnd) ?? 0) + 1);
   const quarter = [...quarterCounts.entries()].sort((a, b) => b[1] - a[1] || b[0].localeCompare(a[0]))[0]?.[0] ?? null;
   const sameQuarter = read.filter((inv) => inv.periodEnd === quarter);
+  // The comparison uses SEC filings alone. The list also includes the hand-entered managers,
+  // including any that only appear after "Show all". Its heading must work for every row.
+  const mixedPeriods = new Set(investors.map((inv) => inv.periodEnd)).size > 1;
   const olderCount = read.length - sameQuarter.length;
   const withPositions = sameQuarter.filter((inv) => inv.moves.some((m) => m.symbol)).length;
 
@@ -420,9 +423,7 @@ export function InvestorRadar({ investors, themesBySlug, smallCapSymbols, filing
       <MostHeld shared={convergence} managers={withPositions} holdingsRead={HOLDINGS_READ} quarter={quarter ? dayWritten(quarter) : null} />
       {handTyped && (
         <SampleNote label="Written summaries, not a live feed">
-          {investors.some((inv) => inv.source === 'sec')
-            ? 'Managers tagged "typed by hand" below have positions, weights and notes entered by hand for the quarter to 31 March 2026. Check the filing itself before relying on any of them.'
-            : 'Positions, weights and notes were entered by hand for the quarter to 31 March 2026. Check the filing itself before relying on any of them.'}
+          {official.length ? 'Some positions, weights and notes were entered by hand.' : 'Positions, weights and notes were entered by hand.'} Check each manager’s dates and the original filing.
         </SampleNote>
       )}
 
@@ -437,7 +438,8 @@ export function InvestorRadar({ investors, themesBySlug, smallCapSymbols, filing
       <div ref={cursor.list} hidden={view !== 'manager'} className="space-y-3">
         <section aria-label="Managers" className="terminal-panel rounded-panel px-4">
           <h2 className="pt-[12px] text-body font-[650] text-ink">Managers</h2>
-          {quarter ? <p className="text-xs text-ink-3">{`What changed in the quarter to ${dayWritten(quarter)}`}</p> : null}
+          {mixedPeriods ? <p className="text-xs text-ink-3">Latest change for each manager</p>
+            : quarter ? <p className="text-xs text-ink-3">{`What changed in the quarter to ${dayWritten(quarter)}`}</p> : null}
           {investors.some((inv) => inv.moves.some(isMove)) ? (
             <div className="pb-[4px] pt-[8px]">
               <ChartKeys label="What the bars mean" keys={[{ name: 'Bought or added', slot: 'positive' }, { name: 'Trimmed or sold', slot: 'negative' }]} />
@@ -461,15 +463,15 @@ export function InvestorRadar({ investors, themesBySlug, smallCapSymbols, filing
                     </span>
                     {inv.source !== 'sec' ? <span className="block text-xs text-ink-3">Entered by hand, {monthYear(inv.periodEnd)}</span> : null}
                     {inv.source === 'sec' && quarter && inv.periodEnd < quarter ? (
-                      <span data-testid="old-filing" className="block text-xs font-semibold text-accent">Old filing: the others are for {dayWritten(quarter)}, this one is for {dayWritten(inv.periodEnd)}</span>
+                      <span data-testid="old-filing" className="block text-xs font-semibold text-accent">Earlier than the comparison quarter ending {dayWritten(quarter)}</span>
                     ) : null}
                   </span>
                   <QuarterBar inv={inv} />
                   <span className="min-w-[44px] shrink-0 text-right text-body font-semibold tabular-nums text-ink">
                     {movesCount(inv)[0]} <span className="block text-xs font-normal text-ink-3">{movesCount(inv)[1]}</span>
-                    {/* The card names the quarter once. A filing for another one, or measured from an earlier one, says so itself. */}
+                    {/* Show every period end when there is no common reporting date. */}
                     {inv.comparedWithPeriod ? <span className="block whitespace-nowrap text-xs font-normal text-ink-3">since {dayShort(inv.comparedWithPeriod, year)}</span> : null}
-                    {quarter && inv.periodEnd !== quarter ? <span className="block text-xs font-normal text-ink-3">to {dayShort(inv.periodEnd, year)}</span> : null}
+                    {mixedPeriods ? <span className="block text-xs font-normal text-ink-3">to {dayWritten(inv.periodEnd)}</span> : null}
                   </span>
                 </button>
               </li>
