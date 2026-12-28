@@ -163,18 +163,19 @@ describe('the morning and evening read for connected accounts', () => {
     expect(sent).toHaveLength(1);
   });
 
-  it('gives a failed send back to the next firing', async () => {
+  it('holds an unclassified 500 even when recovery is off', async () => {
+    vi.stubEnv('DELIVERY_RECOVERY', 'off');
     let status = 'failed';
     const data = tables([{ id: '1' }]);
     const { io } = rig(data, { send: async () => ({ status, errorMessage: 'telegram: sendMessage 500' }) as DeliveryRecord });
     expect((await sendAccountReads(NINE, io)).failed).toBe(1);
     expect(data.notification_events).toHaveLength(0);
     status = 'sent';
-    expect((await sendAccountReads(HALF_PAST, io)).delivered).toBe(1);
+    expect(await sendAccountReads(HALF_PAST, io)).toMatchObject({ delivered: 0, skipped: 1 });
   });
 
-  it('with delivery recovery on, a read that timed out is not sent again and a refused one is', async () => {
-    vi.stubEnv('DELIVERY_RECOVERY', 'on');
+  it.each(['off', 'on'])('with recovery %s, holds a timeout and retries a temporary refusal', async (mode) => {
+    vi.stubEnv('DELIVERY_RECOVERY', mode);
     let result: Partial<DeliveryRecord> = { status: 'failed', failureKind: 'unknown', errorMessage: 'telegram sendMessage timed out after 20000ms' };
     const timedOut = rig(tables([{ id: '1' }]), { send: async () => result as DeliveryRecord });
     expect((await sendAccountReads(NINE, timedOut.io)).failed).toBe(1);

@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { stockRisks, type StockRiskInput } from '@/components/tickers/stock-risks';
 import type { DailyPriceSeries } from '@/lib/live-signals';
+import { nameFall } from '@/lib/fall-card';
 import type { PortfolioHolding } from '@/types/scanner';
 
 const held = (symbol: string, weight: number, patch: Partial<PortfolioHolding> = {}): PortfolioHolding =>
@@ -28,6 +29,21 @@ const risks = (patch: Partial<StockRiskInput> = {}) =>
 const facts = (patch?: Partial<StockRiskInput>) => risks(patch).map(({ fact }) => fact);
 
 describe('what could go wrong with one share', () => {
+  it('agrees with the one-year fall panel on the same adjusted closes, even after a rebound', () => {
+    const points = Array.from({ length: 25 }, (_, i) => ({
+      date: new Date(Date.UTC(2025, 11, 23 + 15 * i)).toISOString().slice(0, 10),
+      value: i === 20 ? 239.24 : i === 23 ? 119.22 : 190,
+    }));
+    const [risk] = risks({ symbol: 'NVDA', prices: { currency: 'USD', points } });
+    const history = { dates: points.map(({ date }) => date), closes: points.map(({ value }) => value), lastDayFinished: true };
+    const panel = nameFall('NVDA', history, 'USD', '1Y', null, '2026-12-18');
+    expect(risk?.fact).toContain('in the past year was 50%, October to December');
+    expect(risk?.from).toBe('US$239.24 on 19 Oct to US$119.22 on 3 Dec (Yahoo).');
+    expect(panel?.peak).toEqual({ day: '19 Oct 2026', price: 'US$239.24' });
+    expect(panel?.sub).toBe('-50.2% at worst, 3 Dec 2026');
+    expect(panel?.value).toBe('-20.6%');
+  });
+
   it('says the reader is past their own limit in it, then its biggest fall with both prices', () => {
     const [size, fall, ...more] = risks();
     expect(size!.fact).toBe('CBA.AX is 38% of your portfolio');

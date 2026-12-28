@@ -289,6 +289,7 @@ export interface NameFall {
   picture: FallPicture;
   periods: boolean;
   peak: { day: string; price: string };
+  basis: string;
   toGetBack: string | null;
   facts: string[];
   spoken: string[];
@@ -310,6 +311,12 @@ export function nameFall(symbol: string, series: ClosesBySymbol[string], currenc
   const value = fallPct(fall.now);
   const stopped = stoppedBy(fall, today);
   const when = stopped ? 'at its last close' : 'now';
+  const facts = stopped ? [`No prices since ${dayWords(last)}.`] : fall.lastDayOpen ? ['The last point is today so far, not a close.'] : [];
+  // This panel keeps the high from the longer history. The stock risk card only sees the past year.
+  if (deepest && deepest.peakDay < start) {
+    const high = formatSharePrice(series.closes[series.dates.indexOf(deepest.peakDay)]!, currency);
+    facts.push(`The deepest fall shown starts from ${high} on ${dayWords(deepest.peakDay)}, before this period.`);
+  }
   return {
     label: `${fall.now === 0 ? 'At its peak' : 'Below its peak'} ${when}`,
     value,
@@ -317,8 +324,9 @@ export function nameFall(symbol: string, series: ClosesBySymbol[string], currenc
     picture: pictureOf(fall, start, few ? null : limitPct, !few),
     periods: !few,
     peak: { day: dayWords(fall.peakDay), price: formatSharePrice(series.closes[series.dates.indexOf(fall.peakDay)]!, currency) },
+    basis: `${fall.lastDayOpen ? 'Price so far' : 'Closing price'} on ${dayWords(last)} · ${formatSharePrice(series.closes[series.dates.lastIndexOf(last)]!, currency)}`,
     toGetBack: fall.now === 0 ? null : backWords(fall.toGetBackPct),
-    facts: stopped ? [`No prices since ${dayWords(last)}.`] : fall.lastDayOpen ? ['The last point is today so far, not a close.'] : [],
+    facts,
     spoken: [`${symbol} ${stopped ? 'was' : 'is'} ${fall.now === 0 ? 'at its peak' : `${downWords(fall.now)} below its peak of ${dayWords(fall.peakDay)}`}.`, `${sub}.`],
   };
 }

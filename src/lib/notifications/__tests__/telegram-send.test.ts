@@ -44,6 +44,13 @@ describe('a formatted message', () => {
 });
 
 describe('the plain-text retry', () => {
+  it('never repeats a message based on a proxy 400 mentioning entities', async () => {
+    const fetch = vi.fn(async () => new Response("can't parse entities", { status: 400 }));
+    vi.stubGlobal('fetch', fetch);
+    expect(await send('Hello')).toMatchObject({ status: 'failed', failureKind: 'unknown' });
+    expect(fetch).toHaveBeenCalledOnce();
+  });
+
   it('shows no tags or escapes, and keeps the buttons', async () => {
     const telegram = use(fakeTelegram());
     const replyMarkup = { inline_keyboard: [[{ text: 'Open', url: 'https://example.test' }]] };
