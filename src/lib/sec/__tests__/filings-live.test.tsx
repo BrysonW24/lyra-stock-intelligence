@@ -16,7 +16,7 @@ vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(w
 // A company the scan has no price for asks for its public closes: none answer here.
 vi.mock('@/lib/request-holding-closes', () => ({ requestHoldingCloses: async () => null }));
 
-import { filingCovers, keptRecentFilings, readSecFilings, recentFilings } from '@/lib/sec/filings-live';
+import { filingCovers, keptFilingsOf, keptRecentFilings, readSecFilings, recentFilings } from '@/lib/sec/filings-live';
 import { SCANNED_NAMES } from '@/lib/sec/names';
 import { FilingsView } from '@/components/filings/FilingsView';
 
@@ -78,6 +78,34 @@ describe('what a filing covers', () => {
 });
 
 describe('reading the scanned names from SEC', () => {
+  it.each([false, true])('withholds a conflicting accession in either order, preserving unrelated reports (reverse=%s)', async (reverse) => {
+    const bad = '0001045810-26-000100';
+    const good = '0001045810-26-000101';
+    const dates = ['2026-12-04', '2026-12-07'];
+    const recent = {
+      form: ['10-Q', '10-Q', '8-K'], filingDate: [...(reverse ? dates.reverse() : dates), '2026-12-08'],
+      accessionNumber: [bad, bad, good], primaryDocument: ['q.htm', 'q.htm', 'update.htm'],
+    };
+    const fetchImpl: typeof fetch = async (url) => String(url).endsWith('company_tickers.json')
+      ? Response.json({ 0: { cik_str: 1045810, ticker: 'NVDA' } })
+      : Response.json({ ...SUBMISSIONS, filings: { recent } });
+    const board = await readSecFilings({ fetchImpl, nowMs: NOW, spacingMs: 0 });
+    expect(board.rows.map((row) => row.accession)).toEqual([good]);
+    expect(board.conflicting).toEqual(['NVDA']);
+    expect(await keptRecentFilings(NOW)).toBeNull();
+    expect(await keptFilingsOf('NVDA', NOW)).toBeNull();
+    render(<FilingsView live={board} />);
+    expect(screen.getByText(/SEC records disagree for NVDA/)).toBeTruthy();
+  });
+
+  it('checks conflicting documents and amendments before filtering rows', () => {
+    const same = '0001045810-26-000100';
+    for (const form of [['10-Q', '10-Q'], ['10-Q/A', '10-Q']]) {
+      const recent = { form, filingDate: ['2026-12-04', '2026-12-04'], accessionNumber: [same, same], primaryDocument: ['a.htm', 'b.htm'] };
+      expect(recentFilings('NVDA', 1045810, { filings: { recent } }, NOW, new Date(NOW).toISOString())).toEqual([]);
+    }
+  });
+
   it('reads each company index once and lists their filings', async () => {
     const calls: string[] = [];
     const fetchImpl = (async (input: string | URL | Request) => {

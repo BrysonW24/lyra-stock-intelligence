@@ -55,6 +55,7 @@ interface UsaspendingRow {
 
 interface UsaspendingResponse {
   results?: UsaspendingRow[];
+  page_metadata?: { hasNext?: boolean };
 }
 
 /** Injectable fetch so the client is testable against a captured fixture with no network. */
@@ -161,6 +162,7 @@ export async function fetchAwardsForRecipient(entry: WatchlistRecipient, options
 interface RecipientRead {
   awards: GovAward[];
   succeeded: boolean;
+  truncated?: boolean;
 }
 
 async function readAwardsForRecipient(entry: WatchlistRecipient, options: FetchAwardsOptions = {}): Promise<RecipientRead> {
@@ -212,7 +214,10 @@ async function readAwardsForRecipient(entry: WatchlistRecipient, options: FetchA
       .filter((r) => isSameRecipient(r['Recipient Name'] ?? '', entry.recipient))
       .filter((r) => !NAMESAKE_UEIS.has(r['Recipient UEI'] ?? ''))
       .map((r) => normaliseAward(r, entry));
-    return { awards: distinctAwards(awards, { positiveOnly: true }).slice(0, limit), succeeded: true };
+    const distinct = distinctAwards(awards, { positiveOnly: true });
+    // Keep the single-page budget. A full page without a final-page flag cannot rule out more matches.
+    const morePages = data.page_metadata?.hasNext ?? data.results.length >= body.limit;
+    return { awards: distinct.slice(0, limit), succeeded: true, truncated: morePages || distinct.length > limit };
   } catch {
     return { awards: [], succeeded: false };
   }
@@ -226,6 +231,8 @@ export interface LiveGovAwards {
   recipientsWithAwards: number;
   /** No answer on record. A successful search with no awards is not missing. */
   missingRecipients?: string[];
+  /** A reply arrived but further matches may lie beyond the search or display limit. */
+  truncatedRecipients?: string[];
 }
 
 /**
@@ -240,6 +247,7 @@ export async function fetchLiveGovAwardsUncached(options: FetchAwardsOptions = {
   let recipientsWithAwards = 0;
   let recipientsSucceeded = 0;
   const missingRecipients: string[] = [];
+  const truncatedRecipients: string[] = [];
 
   for (let i = 0; i < watchlist.length; i += CONCURRENCY) {
     const batch = watchlist.slice(i, i + CONCURRENCY);
@@ -247,6 +255,7 @@ export async function fetchLiveGovAwardsUncached(options: FetchAwardsOptions = {
     for (const [index, result] of results.entries()) {
       if (result.succeeded) recipientsSucceeded += 1;
       else missingRecipients.push(batch[index]!.symbol);
+      if (result.truncated) truncatedRecipients.push(batch[index]!.symbol);
       if (result.awards.length > 0) recipientsWithAwards += 1;
       awards.push(...result.awards);
     }
@@ -259,6 +268,7 @@ export async function fetchLiveGovAwardsUncached(options: FetchAwardsOptions = {
     recipientsSucceeded,
     recipientsWithAwards,
     ...(missingRecipients.length ? { missingRecipients } : {}),
+    ...(truncatedRecipients.length ? { truncatedRecipients } : {}),
   };
 }
 
@@ -284,6 +294,7 @@ const FAILED_KEY = 'ingestion:gov-awards:failed:v1';
 /** One company's last good answer. An empty list is an answer too: nothing matched. */
 interface CompanyAwards {
   readAt: string;
+  truncated?: boolean;
   awards: GovAward[];
 }
 type Kept = Record<string, CompanyAwards>;
@@ -326,7 +337,7 @@ function startPass(kept: Kept, due: WatchlistRecipient[], options: FetchAwardsOp
         continue;
       }
       answered += 1;
-      kept[entry.symbol] = { readAt: new Date().toISOString(), awards: read.awards };
+      kept[entry.symbol] = { readAt: new Date().toISOString(), awards: read.awards, ...(read.truncated ? { truncated: true } : {}) };
     }
   };
   const finished = inTurn(due, kept).then((queue) => Promise.all(Array.from({ length: CONCURRENCY }, () => worker(queue)))).then(async () => {
@@ -375,6 +386,8 @@ export interface ResolvedGovAwards {
   recipientsWithAwards: number;
   /** No answer on record. A successful search with no awards is not missing. */
   missingRecipients?: string[];
+  /** A reply arrived but further matches may lie beyond the search or display limit. */
+  truncatedRecipients?: string[];
   readStatus: 'complete' | 'partial' | 'failed';
   /** The source was asked within the last few minutes and answered nothing, so these are the last good answers. */
   sourceSilent?: boolean;
@@ -394,7 +407,8 @@ function shape(live: LiveGovAwards): ResolvedGovAwards {
     recipientsSucceeded,
     recipientsWithAwards: live.recipientsWithAwards,
     ...(live.missingRecipients?.length ? { missingRecipients: live.missingRecipients } : {}),
-    readStatus: recipientsSucceeded === recipientsQueried ? 'complete' : recipientsSucceeded === 0 ? 'failed' : 'partial',
+    ...(live.truncatedRecipients?.length ? { truncatedRecipients: live.truncatedRecipients } : {}),
+    readStatus: recipientsSucceeded === recipientsQueried && !live.truncatedRecipients?.length ? 'complete' : recipientsSucceeded === 0 ? 'failed' : 'partial',
   };
 }
 
@@ -410,6 +424,7 @@ function fromKept(watchlist: WatchlistRecipient[], kept: Kept): ResolvedGovAward
       recipientsQueried: watchlist.length,
       recipientsSucceeded: held.length,
       missingRecipients: watchlist.filter(({ symbol }) => !kept[symbol]).map(({ symbol }) => symbol),
+      truncatedRecipients: watchlist.filter(({ symbol }) => kept[symbol]?.truncated).map(({ symbol }) => symbol),
       recipientsWithAwards: held.filter((company) => company.awards.length > 0).length,
     }),
     lastReadAt: times[times.length - 1] ?? '',
