@@ -219,7 +219,7 @@ type SwitchEnd =
  * means up. As the renders' .srow: 52px high, the name 16px semibold, the muted line 12px. `icon` puts a
  * 36px tile first. Use `mark` for custom artwork and `action` for a word in place of the switch.
  */
-export function SwitchRow(props: { name: string; second?: string; icon?: LucideIcon; mark?: ReactNode; group?: TileGroup } & SwitchEnd) {
+export function SwitchRow(props: { name: string; second?: ReactNode; icon?: LucideIcon; mark?: ReactNode; group?: TileGroup } & SwitchEnd) {
   const { name, icon, mark, group } = props;
   const needs = 'action' in props ? undefined : props.needs;
   const second = needs ?? props.second;

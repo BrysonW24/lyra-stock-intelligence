@@ -6,6 +6,7 @@ import { shortClock, type QuietHours } from '@/lib/preferences/schedule-settings
 
 import type { AlertStatus } from '@/lib/alert-status';
 import { ListCard } from '@/components/ScreenKit';
+import { Sentences } from '@/components/Sentences';
 import { SwitchRow } from '@/components/ScreenKitForms';
 import { SettingRow } from '@/components/notifications/SettingRow';
 
@@ -44,11 +45,12 @@ export const NOTHING_SENT = 'Nothing here is sent while Stock alerts is off';
  * The one line under Stock alerts, and the one place that says it is off. Until it is saved it says what Save does.
  * It never says a brief comes while the briefs are stopped. "Up to": the noon one is not sent at a weekend.
  */
-export function stockAlertsLine({ on, saved, telegram, canReturn }: Omit<StockAlertsChoice, 'onChange'>, stopped: 'muted' | 'snoozed' | null): string {
+export function stockAlertsLine({ on, saved, telegram, canReturn }: Omit<StockAlertsChoice, 'onChange'>, stopped: 'muted' | 'snoozed' | null) {
   if (on !== saved) {
     // Save stops the alerts at once, so a reader with nowhere for a brief to go is told that first.
     if (!on) return telegram ? 'Press Save to get briefs in place of stock alerts' : 'Press Save to stop stock alerts, but briefs wait until Telegram is connected';
-    return canReturn ? 'Press Save to get stock alerts in place of briefs' : 'Press Save to stop your briefs and get stock alerts. You cannot turn briefs back on here yet';
+    if (canReturn) return 'Press Save to get stock alerts in place of briefs';
+    return <Sentences plain headline="Press Save to stop your briefs and get stock alerts." lines={['You cannot turn briefs back on here yet']} />;
   }
   if (on) return 'Turn off for up to three briefs a day instead';
   if (stopped) return stopped === 'muted' ? 'Briefs only, once Alerts is on' : 'Briefs only, once the snooze ends';
