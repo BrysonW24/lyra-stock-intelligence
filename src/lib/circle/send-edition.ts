@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { BRIEFINGS_ONLY, SYDNEY } from '@/lib/notifications/briefing-mode';
 import { withProvenTelegram } from '@/lib/notifications/chat-proof';
-import { recoveryOn, SEND_TIMEOUT_MS, taggedKind, tagReason } from '@/lib/notifications/delivery-kind';
+import { recoveryOn, taggedKind, tagReason } from '@/lib/notifications/delivery-kind';
 import { isWithinQuietHours } from '@/lib/notifications/router';
 import type { sendTelegramMessage } from '@/lib/notifications/telegram';
 import { visibleText } from '@/lib/notifications/telegram-templates';
@@ -13,7 +13,7 @@ import { visibleLength } from './daily-read';
 import { composeDay } from './day-note';
 import { composeMorning, NOTE_CHARS } from './morning-note';
 import { morningFunds } from './fund-source';
-import { companyInputs, marketInputs, ownNames, rows, scanInputs, type LiveSources } from './read-sources';
+import { closingScan, companyInputs, marketInputs, ownNames, rows, type LiveSources } from './read-sources';
 
 /** Room for Telegram's own words on both tries, and no more. */
 const ERROR_CHARS = 500;
@@ -26,10 +26,10 @@ const SENT_BY_MS = 55_000;
 /**
  * How long this read may wait, given how long it has taken so far. There is one chat, and at most two
  * sends to it (formatted, then plain if Telegram refuses the markup), so each may have half of what is
- * left. Never under the usual 8 seconds.
+ * left. A slow source or claim must not borrow the time reserved for recording the result.
  */
 export function readWait(elapsedMs: number): number {
-  return Math.max(SEND_TIMEOUT_MS, Math.min(READ_WAIT_MS, Math.floor((SENT_BY_MS - elapsedMs) / 2)));
+  return Math.max(0, Math.min(READ_WAIT_MS, Math.floor((SENT_BY_MS - elapsedMs) / 2)));
 }
 
 /** Too little time to ask Telegram and hear back. */
@@ -117,23 +117,27 @@ async function optedIn(client: SupabaseLike, ms: number) {
 }
 
 /**
- * The reads that reached the reader. One that failed to send showed nothing, so what it held (a listing,
- * a contract, a story) is still new to them. When the deliveries cannot be read, every read counts as
- * shown: repeating nothing matters more than recovering a failed read's lines.
+ * Avoid repeating content the reader may have received. A timed-out first part, an unfinished
+ * retry or a missing receipt gives no proof either way. Only clear refusals of every attempt
+ * let the next edition show that content again. This is not a count of confirmed deliveries.
  */
-export async function delivered<T extends { id: string }>(client: SupabaseLike, reads: T[]): Promise<T[]> {
+export async function possiblyShown<T extends { id: string }>(client: SupabaseLike, reads: T[]): Promise<T[]> {
   if (!reads.length) return reads;
   try {
-    const sent = await rows<{ event_id: string }>(
+    const attempts = await rows<{ event_id: string; status: string; error_message: string | null }>(
       client
         .from('notification_deliveries')
-        .select('event_id')
+        .select('event_id,status,error_message')
         .in('event_id', reads.map((r) => r.id))
-        .eq('channel', 'telegram')
-        .eq('status', 'sent'),
+        .eq('channel', 'telegram'),
     );
-    const ids = new Set(sent.map((r) => r.event_id));
-    return reads.filter((r) => ids.has(r.id));
+    return reads.filter(({ id }) => {
+      const forRead = attempts.filter((row) => row.event_id === id);
+      return !forRead.length || forRead.some((row) => {
+        const kind = row.status === 'failed' ? taggedKind(row.error_message) : null;
+        return kind !== 'refused_retry' && kind !== 'refused_final';
+      });
+    });
   } catch {
     return reads;
   }
@@ -257,11 +261,11 @@ export async function sendEdition(io: IO) {
   const recovery = recoveryOn();
   // The slot claim is never given back. The ten-past firing may adopt it once, only after a refusal.
   if (claimed && !(recovery && (await refusedOnce(client, claimed.id)))) return 'already_claimed';
-  const previous = new Set((await delivered(client, recent)).flatMap((r) => r.payload?.editionKeys ?? []));
+  const previous = new Set((await possiblyShown(client, recent)).flatMap((r) => r.payload?.editionKeys ?? []));
   // Only the morning has room for company moves and contracts, and they are its slowest read.
   const [market, scan, company, own, goalCompany, funds] = await Promise.all([
     marketInputs(window.slot === 'morning' ? io : { ...io, pulse: undefined }, ms),
-    scanInputs(client, ms),
+    closingScan(client, ms).catch(() => ({ scans: [], prior: [] })),
     companyInputs(client, ms),
     ownNames(client, user, HOLDINGS_LISTED),
     goalCompanyToday(client, user, ms),
@@ -276,11 +280,13 @@ export async function sendEdition(io: IO) {
   ]);
   const prices = new Map(priced.flatMap((move, i) => (move && symbols[i] ? [[symbols[i], move] as const] : [])));
   const confirmed = await optedIn(client, io.now());
+  const ready = currentEdition(io.now());
   if (
     !confirmed ||
     confirmed.pref.user_id !== user ||
     confirmed.chat !== reader.chat ||
-    currentEdition(io.now())?.slot !== window.slot
+    ready?.slot !== window.slot ||
+    ready.date !== window.date
   )
     return 'paused';
   // Shown to them once today already. A name they have since bought or started to watch is theirs, and stays.
@@ -288,7 +294,7 @@ export async function sendEdition(io: IO) {
   const personal = { ...data, previous, mutedSymbols: [...(confirmed.pref.muted_symbols ?? []), ...shownToday], mutedThemes: confirmed.pref.muted_themes ?? [] };
   const edition: Edition | null =
     window.slot === 'morning' ? composeMorning(window.date, ms, { ...personal, prices, economy }, io.app) : composeDay(window.slot, window.date, ms, { ...personal, prices }, io.app);
-  if (!edition || edition.messages.some((html) => visibleLength(html) > NOTE_CHARS)) return 'unavailable';
+  if (readWait(io.now() - ms) < TOO_LATE_MS || !edition || edition.messages.some((html) => visibleLength(html) > NOTE_CHARS)) return 'unavailable';
 
   // The unique (user_id, dedupe_key) index is the cross-instance claim. Never
   // release it on a timeout: Telegram may already have delivered the message.
@@ -321,7 +327,7 @@ export async function sendEdition(io: IO) {
   if (error?.code === '23505') return 'already_claimed';
   if (error || !event?.id) throw new Error('claim_failed');
   const attemptedAt = new Date(io.now()).toISOString();
-  const sent = await attempt(io.send, confirmed.chat, edition.messages[0]!, `${event.id}:telegram`, { userId: user, eventId: event.id, parseMode: 'HTML', ...buttonsOn(edition, 0, replyMarkup), timeoutMs: readWait(io.now() - ms) });
+  const sent = await sendFirst(io, ms, event.id, user, confirmed.chat, edition, replyMarkup);
   // Why it failed: the sender has already taken the bot token out of its reason.
   const failure = failureReason(sent);
   const { error: logError } = await client.from('notification_deliveries').insert({
@@ -343,6 +349,25 @@ export async function sendEdition(io: IO) {
 /** The buttons go under the read's last message. */
 const buttonsOn = (edition: Edition, part: number, replyMarkup: unknown) => (part === edition.messages.length - 1 ? { replyMarkup } : {});
 
+// A claim write or Telegram's answer can outlast a slot, or the reader can stop in between.
+async function stillDue(io: IO, startedAt: number, user: string, chat: string) {
+  const reader = await optedIn(io.client, io.now());
+  const original = currentEdition(startedAt);
+  const current = currentEdition(io.now());
+  return reader?.pref.user_id === user && reader.chat === chat && original && current?.date === original.date && current.slot === original.slot;
+}
+
+async function sendFirst(io: IO, startedAt: number, eventId: string, user: string, chat: string, edition: Edition, replyMarkup: unknown, retry = false): Promise<Attempt> {
+  if (!(await stillDue(io, startedAt, user, chat))) {
+    return { status: 'failed', failureKind: 'refused_final', errorMessage: 'not sent: the reader or schedule changed' };
+  }
+  const timeoutMs = readWait(io.now() - startedAt);
+  if (timeoutMs < TOO_LATE_MS) return { status: 'failed', failureKind: 'refused_retry', errorMessage: 'not sent: the read ran out of time' };
+  return attempt(io.send, chat, edition.messages[0]!, eventId + (retry ? ':telegram:retry1' : ':telegram'), {
+    userId: user, eventId, parseMode: 'HTML', ...buttonsOn(edition, 0, replyMarkup), ...(retry ? { attempt: 2 } : {}), timeoutMs,
+  });
+}
+
 /**
  * The messages after the first, each with a delivery row of its own. One that timed out may have arrived,
  * so the ones after it still go. It stops at one that Telegram refused: the next would be refused too.
@@ -357,8 +382,7 @@ async function sendRest(io: IO, startedAt: number, eventId: string, user: string
   for (let part = 1; part < edition.messages.length; part += 1) {
     // STOP or a new pairing can land while Telegram answers the previous part. Never
     // continue this private read to a different reader or chat, including after a retry.
-    const reader = await optedIn(io.client, io.now());
-    if (!reader || reader.pref.user_id !== user || reader.chat !== chat) {
+    if (!(await stillDue(io, startedAt, user, chat))) {
       if (missed) throw new Error('check_delivery');
       return 'paused';
     }
@@ -419,10 +443,11 @@ async function retryEdition(
     attempt: 2,
     attempted_at: new Date(io.now()).toISOString(),
   });
-  if (claimError) return 'already_claimed';
+  if (claimError?.code === '23505') return 'already_claimed';
+  if (claimError) throw new Error('claim_failed');
   // What this try shows, so the next read does not repeat it. Losing this write loses nothing sent.
   await client.from('notification_events').update({ title: edition.label, body, payload: { editionKeys: edition.keys[0] ?? [] } }).eq('id', eventId);
-  const sent = await io.send(chat, edition.messages[0]!, `${eventId}:telegram:retry1`, { userId: user, eventId, parseMode: 'HTML', ...buttonsOn(edition, 0, replyMarkup), attempt: 2, timeoutMs: readWait(io.now() - startedAt) });
+  const sent = await sendFirst(io, startedAt, eventId, user, chat, edition, replyMarkup, true);
   const failure = failureReason(sent);
   const { error: logError } = await client
     .from('notification_deliveries')

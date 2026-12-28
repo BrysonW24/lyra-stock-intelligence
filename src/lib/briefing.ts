@@ -96,6 +96,8 @@ export interface Briefing {
   /** The reader-local date the briefing is for (yyyy-mm-dd). */
   date: string;
   generatedAt: string | null;
+  /** The copy retained during a shared-store outage. Assigned only by the server reader. */
+  savedCopy?: true;
   items: BriefingItem[];
   /** The model's one-line note per standing desk ('' when it wrote none - the view prints the default). */
   deskNotes: Record<StandingDesk, string>;

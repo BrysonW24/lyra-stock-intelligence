@@ -10,6 +10,18 @@ const WEEK = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const SENT_ON = new Set(['Tue', 'Wed', 'Thu', 'Fri', 'Sat']);
 const SENT_AT_HOUR = 20;
 
+/** Last scheduled Sydney date. It tells the reader when to check the backup, never that anything was published. */
+export function lastBriefingEvening(now: Date): string {
+  if (!Number.isFinite(now.getTime())) throw new RangeError('Invalid Sydney briefing time');
+  const zone = { timeZone: 'Australia/Sydney' };
+  const day = now.toLocaleDateString('en-CA', zone);
+  const hour = Number(now.toLocaleTimeString('en-GB', { ...zone, hour: '2-digit', hourCycle: 'h23' }));
+  const local = new Date(day + 'T00:00:00Z');
+  if (hour < SENT_AT_HOUR) local.setUTCDate(local.getUTCDate() - 1);
+  while (!SENT_ON.has(WEEK[local.getUTCDay()]!)) local.setUTCDate(local.getUTCDate() - 1);
+  return local.toISOString().slice(0, 10);
+}
+
 /** The next `count` evenings it is sent on, soonest first: "Thu", "Fri", "Sat", "Tue". Tonight counts until 8pm in Sydney. */
 export function nextBriefingEvenings(now: Date, count = 5): string[] {
   const sydney = new Intl.DateTimeFormat('en-US', { timeZone: 'Australia/Sydney', weekday: 'short', hour: '2-digit', hourCycle: 'h23' }).formatToParts(now);

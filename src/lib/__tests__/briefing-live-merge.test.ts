@@ -4,8 +4,9 @@
  * exist; either source failing leaves the other; and a demo deployment's sample book is never used
  * to order a briefing.
  */
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { StoredBriefing } from '@/lib/updates/store';
+import { lastBriefingEvening } from '@/lib/briefing-schedule';
 import { bookFor } from '@/lib/updates/book';
 
 const state = vi.hoisted(() => ({
@@ -58,7 +59,11 @@ const freeEntry = (date: string): StoredBriefing => ({
 });
 
 describe('getBriefings', () => {
+  afterEach(() => vi.useRealTimers());
   beforeEach(() => {
+    // Friday 20 Nov, just after the Sydney evening slot.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-11-20T10:00:00Z'));
     state.rows = null;
     state.storeOn = true;
     state.storeFails = false;
@@ -112,10 +117,45 @@ describe('getBriefings', () => {
     expect(await readLatestBriefing()).toEqual({ status: 'failed' });
   });
 
-  it('never reads the database copy while the store answers', async () => {
-    state.stored = [freeEntry('2026-11-19')];
+  it.each([
+    ['2026-11-16T23:30:00Z', '2026-11-14'],
+    ['2026-11-17T08:59:59Z', '2026-11-14'],
+    ['2026-11-17T09:00:00Z', '2026-11-17'],
+    ['2026-06-24T09:59:59Z', '2026-06-23'],
+    ['2026-06-24T10:00:00Z', '2026-06-24'],
+  ])('checks for a missing evening by the Sydney calendar at %s', (instant, expected) => {
+    expect(lastBriefingEvening(new Date(instant))).toBe(expected);
+  });
+
+  it('keeps the shared edition once the primary store has caught up', async () => {
+    state.stored = [freeEntry('2026-11-20')];
     state.saved = [freeEntry('2026-11-20')];
-    expect((await getBriefings()).briefings.map((b) => b.date)).toEqual(['2026-11-19']);
+    expect((await getBriefings()).briefings[0]).not.toHaveProperty('savedCopy');
+  });
+
+  it('keeps a newer checked copy visible when the store answers before catch-up', async () => {
+    state.stored = [freeEntry('2026-11-19')];
+    state.saved = [freeEntry('2026-11-20'), freeEntry('2026-11-19')];
+    const { briefings } = await getBriefings();
+    expect(briefings.map((b) => b.date)).toEqual(['2026-11-20', '2026-11-19']);
+    expect(briefings[0]).toMatchObject({ savedCopy: true, generatedAt: '2026-11-20T09:40:00.000Z' });
+    expect(briefings[1]).not.toHaveProperty('savedCopy');
+    expect(await readLatestBriefing()).toMatchObject({ status: 'stored', briefing: { date: '2026-11-20', savedCopy: true } });
+    state.stored.unshift(freeEntry('2026-11-20'));
+    expect((await getBriefings()).briefings[0]).not.toHaveProperty('savedCopy');
+  });
+
+  it('keeps the shared edition when the saved copy is misdated, from the future or unreadable', async () => {
+    state.stored = [freeEntry('2026-11-19')];
+    for (const saved of [
+      { ...freeEntry('2026-11-18'), date: '2026-11-20' },
+      { ...freeEntry('2026-11-20'), publishedAt: '2026-11-21T09:40:00Z' },
+      { ...freeEntry('2026-11-20'), publishedAt: 'unknown' },
+      freeEntry('2026-11-21'),
+    ]) {
+      state.saved = [saved];
+      expect((await getBriefings()).briefings.map((b) => b.date)).toEqual(['2026-11-19']);
+    }
   });
 
   it('caps the merged list', async () => {

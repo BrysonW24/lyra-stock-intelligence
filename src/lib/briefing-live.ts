@@ -12,6 +12,7 @@
  * (updates/saved-briefing.ts). `failed` still says the store was silent: it can hold others.
  */
 import { briefingFromRow, type Briefing, type BriefingRunRow } from '@/lib/briefing';
+import { lastBriefingEvening } from '@/lib/briefing-schedule';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { loadBriefingCopies } from '@/lib/updates/saved-briefing';
 import { loadRecentBriefings, updatesAvailable, type StoredBriefing } from '@/lib/updates/store';
@@ -48,18 +49,38 @@ interface FreeRead {
 
 const NOTHING_HEARD: FreeRead = { found: [], silent: true };
 
-const asBriefings = (stored: StoredBriefing[]): Briefing[] =>
-  stored.map((entry) => briefingFromRow({ payload: entry.payload, finished_at: entry.publishedAt })).filter((briefing): briefing is Briefing => briefing !== null);
+function asBriefings(stored: StoredBriefing[], saved = false): Briefing[] {
+  const now = Date.now();
+  const today = new Date(now).toLocaleDateString('en-CA', { timeZone: 'Australia/Sydney' });
+  return stored.flatMap((entry) => {
+    if (entry?.kind !== 'briefing') return [];
+    const briefing = briefingFromRow({ payload: entry.payload, finished_at: entry.publishedAt });
+    if (!briefing || briefing.date !== entry.date || briefing.date > today || !(Date.parse(entry.publishedAt) <= now)) return [];
+    return saved ? [{ ...briefing, savedCopy: true as const }] : [briefing];
+  });
+}
 
-/** An unconfigured store is none. One that does not answer is silent, and the evenings published meanwhile come from the database. */
+/** A recovering store can answer before the writer has copied the missed nights back.
+ * Only check for newer published copies when the expected evening is absent.
+ * A current shared edition wins, and this reader never writes to either store. */
 async function freeBriefings(limit: number): Promise<FreeRead> {
   if (!updatesAvailable()) return { found: [], silent: false };
+  let found: Briefing[] = [];
+  let silent = false;
   try {
-    return { found: asBriefings(await loadRecentBriefings(limit)), silent: false };
+    const entries = await loadRecentBriefings(limit);
+    found = asBriefings(entries);
+    silent = found.length !== entries.length;
   } catch {
-    const saved = await loadBriefingCopies(limit);
-    return saved === 'unreadable' ? NOTHING_HEARD : { found: asBriefings(saved), silent: true };
+    silent = true;
   }
+  const latest = found[0]?.date;
+  if (latest && latest >= lastBriefingEvening(new Date())) return { found, silent };
+  const saved = await loadBriefingCopies(limit, latest ?? null).catch(() => 'unreadable' as const);
+  if (saved === 'unreadable') return { found, silent };
+  const copies = asBriefings(saved, true);
+  const newer = copies.filter((copy) => !latest || copy.date > latest);
+  return { found: [...newer, ...found].slice(0, limit), silent: silent || copies.length !== saved.length };
 }
 
 /** The paid briefing's rows; no database is none, and a read that fails throws. */
