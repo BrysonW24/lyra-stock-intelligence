@@ -14,7 +14,8 @@ import { resetCacheForTests } from '@/lib/cache';
 import type { FetchImpl } from '@/lib/economy/abs';
 import { readEconomy } from '@/lib/economy/read';
 import { newerDueSince } from '@/lib/economy/release-dates';
-import { getEconomySnapshot } from '@/lib/economy/snapshot';
+import { getEconomySnapshot, loadKept, sourceOf, storeDaily } from '@/lib/economy/snapshot';
+import { economySeriesById } from '@/lib/economy/series';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ back: vi.fn(), push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }) }));
 
@@ -26,7 +27,7 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
-type Points = [string, number][];
+type Points = [string, number | null][];
 const sdmx = (points: Points) => ({
   data: {
     structures: [{ dimensions: { observation: [{ id: 'TIME_PERIOD', values: points.map(([p]) => ({ id: p })) }] } }],
@@ -159,6 +160,44 @@ describe('when the ABS does not answer', () => {
 });
 
 describe('the kept copy', () => {
+  it('keeps a missing December observation out of the jobs verdict and can recover immediately', async () => {
+    const key = 'M13.3.1599.20.AUS.M';
+    const prior: Points = [['2026-10', 4.4], ['2026-11', 4.2]];
+    at('2027-01-21T00:20:00Z');
+    await take(answers({ [key]: prior }));
+    at('2027-01-21T00:31:00Z'); // After the scheduled release at 11:30 Sydney.
+    const missing = await take(answers({ [key]: [...prior, ['2026-12', null]] }));
+    expect(figure(missing, 'unemployment')).toMatchObject({
+      provenance: 'kept', value: 4.2, period: '2026-11', kept: { newerDue: '2027-01-21' },
+    });
+    expect(missing.questions.find((q) => q.id === 'jobs')?.verdict).toBe('unknown');
+    expect(figure(await take(answers({ [key]: [...prior, ['2026-12', null]] }), false), 'unemployment').provenance).toBe('unavailable');
+    at('2027-01-21T00:32:00Z');
+    const recovered = await take(answers({ [key]: [...prior, ['2026-12', 4.8]] }));
+    expect(figure(recovered, 'unemployment')).toMatchObject({ provenance: 'live', period: '2026-12', value: 4.8, previous: 4.2 });
+  });
+
+  it.each(['daily', 'page'])('retains a revised suffix and its earlier history after a %s read and an outage', async (path) => {
+    const id = 'unemployment';
+    const key = 'M13.3.1599.20.AUS.M';
+    const source = sourceOf(economySeriesById(id)!.source);
+    at('2027-01-21T01:00:00Z');
+    await take(answers({ [key]: [['2026-10', 4.4], ['2026-11', 4.2], ['2026-12', 4.8]] }));
+    at('2027-01-21T08:00:00Z');
+    const latest = { period: '2026-12', value: 5.1 };
+    expect(await storeDaily(id, source, [{ period: '2026-10', value: 4.4 }, latest])).toBe(false);
+    expect((await loadKept(source))?.observations.at(-1)?.value).toBe(4.8);
+    if (path === 'daily') {
+      expect(await storeDaily(id, source, [{ period: '2026-11', value: 4.2 }, latest])).toBe(true);
+    } else {
+      await take(answers({ [key]: [['2026-11', 4.2], ['2026-12', 5.1]] }));
+    }
+    at('2027-01-23T08:00:00Z');
+    const fallback = figure(await take(down), id);
+    expect(fallback).toMatchObject({ provenance: 'kept', value: 5.1, period: '2026-12', previous: 4.2 });
+    expect(fallback.history.map((point) => point.value)).toEqual([4.4, 4.2, 5.1]);
+  });
+
   it('is replaced only by a full read: one that ends earlier or holds fewer periods leaves it alone', async () => {
     await take(answers(ABS));
     for (const [n, part] of [CPI.slice(0, 3), CPI.slice(2), []].entries()) {

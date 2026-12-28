@@ -23,6 +23,17 @@ const award = (id: string, extra: Partial<GovAward> = {}): GovAward => ({
 });
 
 describe('Gov Awards', () => {
+  it('distinguishes a limited search from a failed company or a confirmed empty result', () => {
+    const props = { recipientsSucceeded: 1, recipientsQueried: 1, truncatedRecipients: ['AMSC'], readStatus: 'partial' as const };
+    const { rerender } = render(<GovAwardsView awards={[]} {...props} />);
+    expect(screen.getByText(/Contract search incomplete/)).toBeTruthy();
+    expect(screen.getByText(/part of the search results could be shown for AMSC/)).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/did not answer|nothing matched/i);
+    rerender(<GovAwardsView awards={[award('usa-1')]} {...props} />);
+    expect(screen.getByText(/part of the search results could be shown for AMSC/)).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'Every contract' })).toBeTruthy();
+  });
+
   it('names the ticker under each contract, and the company and its industry, or its theme, once it is open', () => {
     render(
       <GovAwardsView

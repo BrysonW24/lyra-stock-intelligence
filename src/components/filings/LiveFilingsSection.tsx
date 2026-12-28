@@ -69,7 +69,7 @@ export function LiveFilingsSection({
   const total = board.total ?? every.length;
   const unresolved = (board.unclear?.length ?? 0) + (board.notListed?.length ?? 0);
   const linked = Math.max(0, board.read - unresolved);
-  const partial = board.pending > 0 || unresolved > 0;
+  const partial = board.pending > 0 || unresolved > 0 || Boolean(board.conflicting?.length);
   // A board can count more filings than it carries. What is said of the list is then said of the newest ones only.
   const capped = total > every.length;
   const counts = KINDS.map((look) => ({ ...look, count: every.filter((filing) => kindOf(filing).kind === look.kind).length })).filter(({ count }) => count > 0);
@@ -125,6 +125,9 @@ export function LiveFilingsSection({
                 {unresolved > 0 ? ' · ' + unresolved + ' unmatched' : ''}
               </p>
             )}
+            {board.conflicting?.length ? (
+              <p className="text-small text-ink-2">SEC records disagree for {board.conflicting.join(', ')}.<br />The count leaves out the disputed filings.</p>
+            ) : null}
             <p className="text-small text-ink-3">Selected forms by ticker, excluding amendments such as 10-K/A and 10-Q/A.<br />One filing can appear under two share classes.</p>
             {/* The parts add up to the figure over them, or there is no bar. */}
             {counts.length > 0 && !capped ? (

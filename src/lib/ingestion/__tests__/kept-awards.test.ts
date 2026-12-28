@@ -39,6 +39,43 @@ async function waited(fetchImpl: FetchImpl) {
 }
 
 describe('contracts from a slow source', () => {
+  it('names a clipped search even after every company answered, including the kept and uncached paths', async () => {
+    const clipped = all[0]!;
+    const calls: number[] = [];
+    const fetchImpl: FetchImpl = async (_url, init) => {
+      calls.push(JSON.parse(String(init.body)).page);
+      return {
+        ok: true, status: 200,
+        json: async () => ({ results: [], page_metadata: { hasNext: nameIn(init) === clipped.recipient } }),
+      };
+    };
+    const expected = { recipientsSucceeded: all.length, readStatus: 'partial', truncatedRecipients: [clipped.symbol] };
+    expect(await resolveGovAwards({ fetchImpl })).toMatchObject(expected);
+    expect((await waited(fetchImpl)).result).toMatchObject(expected);
+    expect(await read(fetchImpl)).toMatchObject(expected);
+    expect(calls).toEqual(Array(2 * all.length).fill(1));
+  });
+
+  it('treats an unmarked full page conservatively and keeps verified hits within the award limit', async () => {
+    const fetchImpl: FetchImpl = async (_url, init) => ({
+      ok: true, status: 200,
+      json: async () => ({ results: Array.from({ length: 60 }, (_, i) => ({
+        'Award ID': 'ID-' + i, 'Recipient Name': i === 0 ? nameIn(init) : 'Other name', 'Award Amount': 500,
+      })) }),
+    });
+    const result = await resolveGovAwards({ fetchImpl });
+    expect(result.truncatedRecipients).toHaveLength(all.length);
+    expect(result.awards).toHaveLength(all.length);
+    const limited = await resolveGovAwards({ limit: 1, fetchImpl: async (_url, init) => ({
+      ok: true, status: 200,
+      json: async () => ({ page_metadata: { hasNext: false }, results: ['A', 'B'].map((id) => ({
+        'Award ID': id, 'Recipient Name': nameIn(init), 'Award Amount': 100,
+      })) }),
+    }) });
+    expect(limited.readStatus).toBe('partial');
+    expect(limited.awards).toHaveLength(all.length);
+  });
+
   it('with nothing kept and no answer, says the read failed after eight seconds, never that there are none', async () => {
     const { result, ms } = await waited(silent);
     expect(ms).toBe(8_000);
