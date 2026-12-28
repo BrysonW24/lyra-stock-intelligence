@@ -48,6 +48,8 @@ const NONE_ALSO_ON: readonly string[] = [];
 
 interface CommandLayoutProps {
   sections: CommandSectionNode[];
+  /** Look around on a phone: show watched names before setup and discovery on the default layout. */
+  guestWatchFirst?: boolean;
   /** Rendered on the left of the top row (e.g. the local context bar). */
   leading?: ReactNode;
   afterHeader?: ReactNode;
@@ -97,8 +99,16 @@ const QUIET_ICON_BUTTON =
  * on this device. The first paint is the plain default (the same on the server), in two columns where `startWide` says so; the reader's own
  * choices, and the Australia tape for a reader in Australia, apply after mount.
  */
-export function CommandLayout({ sections, leading, afterHeader, afterBook, asked, gradientHolder, startWide = false, alsoOn = NONE_ALSO_ON }: CommandLayoutProps) {
-  const knownIds = useMemo(() => sections.map((s) => s.id), [sections]);
+export function CommandLayout({ sections, leading, afterHeader, afterBook, asked, gradientHolder, startWide = false, alsoOn = NONE_ALSO_ON, guestWatchFirst = false }: CommandLayoutProps) {
+  const [laptop, setLaptop] = useState(startWide);
+  const guestPhone = guestWatchFirst && !laptop;
+  const knownIds = useMemo(() => {
+    const ids = sections.map((s) => s.id);
+    if (!guestPhone || ids[0] !== 'book' || !ids.includes('watching')) return ids;
+    // Change the default only. Loading a saved layout still honours its exact order and hidden cards.
+    const first = ['book', 'watching', 'moved'].filter((id) => ids.includes(id));
+    return [...first, ...ids.filter((id) => !first.includes(id))];
+  }, [sections, guestPhone]);
   const byId = useMemo(() => new Map(sections.map((s) => [s.id, s.node])), [sections]);
   const knownKey = knownIds.join(',');
 
@@ -108,7 +118,6 @@ export function CommandLayout({ sections, leading, afterHeader, afterBook, asked
   const close = () => setOpen(false);
   const router = useRouter();
   const [refreshing, setRefreshing] = useState(false);
-  const [laptop, setLaptop] = useState(startWide);
   useEffect(() => {
     const screen = window.matchMedia?.(HOME_WIDE_QUERY);
     if (!screen) return;
@@ -195,6 +204,9 @@ export function CommandLayout({ sections, leading, afterHeader, afterBook, asked
   // Asked for but unable to draw (its read failed): say so, never show nothing where the link pointed.
   const askedMissing = asked && byId.has(asked.id) && !byId.get(asked.id) ? asked.missing : null;
   const wide = laptop ? stacksThenRest(inPlace, knownIds) : null;
+  const setupAfter = guestPhone && inPlace[0] === 'book' && inPlace[1] === 'watching'
+    ? (inPlace[2] === 'moved' ? 'moved' : 'watching')
+    : 'book';
   // Before the app starts, this one has a row of its own on a laptop, never half of Your portfolio's.
   const overGoal = laptop ? [] : rowOverGoal(inPlace);
   const ownRow = laptop ? null : heldFromFirstRow(overGoal.length ? inPlace.filter((id) => id !== 'goal-cockpit') : inPlace);
@@ -210,7 +222,7 @@ export function CommandLayout({ sections, leading, afterHeader, afterBook, asked
       {/* One widget that fails to draw never takes the rest of Home with it. */}
       <CardErrorBoundary>{byId.get(id)}</CardErrorBoundary>
       {/* The gap belongs to the row, so a row that is put away leaves none behind. */}
-      {id === 'book' && afterBook ? <div data-after-book className="empty:hidden [&>*]:mt-[12px]">{afterBook}</div> : null}
+      {id === setupAfter && afterBook ? <div data-after-book className="empty:hidden [&>*]:mt-[12px]">{afterBook}</div> : null}
     </div>
   ) : null;
 
