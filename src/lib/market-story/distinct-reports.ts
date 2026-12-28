@@ -41,7 +41,7 @@ function correctedAddress(url: URL, title: string): { href: string; direct: bool
 }
 
 function sameCorrectionSubject(correction: string, original: string): boolean {
-  const words = (text: string) => titleKey(text.replace(/^\s*(?:corrected|correction|corrects)\s*[:\-–—]\s*/i, '')).match(/[a-z]{2,}/g) ?? [];
+  const words = (text: string): string[] => titleKey(text.replace(/^\s*(?:corrected|correction|corrects)\s*[:\-–—]\s*/i, '')).match(/[a-z]{2,}/g) ?? [];
   const a = words(correction);
   const b = words(original);
   return a[0] === b[0] && a.filter((word) => b.includes(word)).length >= 3;
