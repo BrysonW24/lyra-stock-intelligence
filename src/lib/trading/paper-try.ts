@@ -12,7 +12,7 @@
  */
 import { getDashboardData } from '@/lib/data';
 import { amountsIn } from '@/lib/edge/costs';
-import { formatSignedPercent } from '@/lib/format';
+import { quoteChange } from '@/lib/quote-change';
 import { MARKET_DAY_ZONE } from '@/lib/calendar';
 import { tradingCurrency } from '@/lib/fx';
 import { moveDayWords } from '@/lib/home-words';
@@ -167,9 +167,9 @@ export async function buildOrder(symbol: string, quantity: number, orderedAt: Da
 
 /** The share's move on the day its price is from: "+0.8% on Tue". */
 export function moveOf(signal: SignalRow, now: Date): PaperTryOffer['move'] {
-  const move = signal.priceChange1d;
-  if (!Number.isFinite(move)) return { text: 'Move not read', tone: 'flat' };
-  return { text: `${formatSignedPercent(move)} ${moveDayWords([signal], now)}`, tone: move > 0 ? 'up' : move < 0 ? 'down' : 'flat' };
+  const move = quoteChange(signal.priceChange1d);
+  if (!move) return { text: 'Move not read', tone: 'flat' };
+  return { text: `${move.text} ${moveDayWords([signal], now)}`, tone: move.tone };
 }
 
 /** The days Lyra looks at a pretend trade again, counted from the day its price is from, as Track Record counts them. */
