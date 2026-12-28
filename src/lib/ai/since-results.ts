@@ -12,12 +12,13 @@ const spoken = (item: NewItem) => `${item.title}${item.value ? `, ${item.value}$
 
 /** `items` is undefined when the read did not come back, which is not the same as nothing held. */
 export function sinceResultsLine(items: readonly NewItem[] | undefined): ResearchLine {
-  if (!items) return { title: TITLE, detail: 'These records did not load just now, so what came after is not known.' };
+  if (!items) return { title: TITLE, sinceResults: true, detail: 'These records did not load just now, so what came after is not known.' };
   const results = items.find((item) => item.kind === 'results');
-  if (!results) return { title: TITLE, detail: 'Lyra holds no recent dated results for this company, so it cannot say what came after them.' };
+  if (!results) return { title: TITLE, sinceResults: true, detail: 'Lyra holds no recent dated results for this company, so it cannot say what came after them.' };
   const later = items.filter((item) => item.kind !== 'results' && item.day > results.day).flatMap((item) => sourceText(spoken(item), 220) ?? []);
   return {
     title: TITLE,
+    sinceResults: true,
     detail: spoken(results),
     more: later.length ? later : ['No insider purchase or US government contract dated after them was found in what Lyra read.'],
     url: results.href,
