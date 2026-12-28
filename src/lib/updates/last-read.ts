@@ -28,15 +28,22 @@ export interface LatestRead {
   read: PublishedRead | null;
   figures: Figures | null;
   /** When the store failed or fell behind, the last successful load time if known. */
-  failed?: { lastGoodAt: string | null; /** The read shown is the database's copy, not one this server loaded. */ saved?: true };
+  failed?: {
+    lastGoodAt: string | null;
+    /** The read shown is the database's copy, not one this server loaded. */
+    saved?: true;
+    /** The store returned an older session and the check for a newer publication failed. */
+    newerUnknown?: true;
+  };
 }
 
-let kept: { read: PublishedRead; figures: Figures | null; at: string } | null = null;
+let kept: { read: PublishedRead; figures: Figures | null; at: string | null } | null = null;
 
 /** How often a server that holds a read asks the database whether its copy is newer. */
 export const COPY_ASK_EVERY_MS = 60_000;
 let copy: PublishedRead | null = null;
-let askedAt: number | null = null;
+type CopyCheck = 'checked' | 'unreadable';
+let lastCheck: { at: number; status: CopyCheck } | null = null;
 let pending: Promise<SavedReadLookup> | null = null;
 
 const writtenAt = (read: PublishedRead): number => Date.parse(read.updatedAt ?? read.publishedAt) || 0;
@@ -57,14 +64,15 @@ async function figuresFor(read: PublishedRead): Promise<Figures | null> {
   }
 }
 
-/** Only public editions are shared. A missing or older answer cannot replace a newer saved one. */
-async function checkCopy(now: Date, saved: () => Promise<SavedReadLookup>): Promise<void | 'unreadable'> {
-  if (askedAt !== null && now.getTime() - askedAt < COPY_ASK_EVERY_MS && (kept || copy)) return;
+/** Keep the outcome during the wait. Skipping a repeated lookup cannot confirm there is no newer edition. */
+async function checkCopy(now: Date, saved: () => Promise<SavedReadLookup>): Promise<CopyCheck> {
+  if (lastCheck && now.getTime() - lastCheck.at < COPY_ASK_EVERY_MS && (kept || copy)) return lastCheck.status;
   pending ??= saved().catch(() => 'unreadable' as const).finally(() => { pending = null; });
   const found = await pending;
-  askedAt = now.getTime();
-  if (found === 'unreadable') return found;
+  lastCheck = { at: now.getTime(), status: found === 'unreadable' ? 'unreadable' : 'checked' };
+  if (found === 'unreadable') return 'unreadable';
   if (found && (!copy || isNewerRead(found, copy))) copy = found;
+  return 'checked';
 }
 
 const savedEdition = (read: PublishedRead): LatestRead => ({ read, figures: null, failed: { lastGoodAt: null, saved: true } });
@@ -96,20 +104,31 @@ export async function latestReadForPage(
   }
   // A publication can succeed only in the database. Even a newly started server must check
   // there before showing an older session or saying there is no published read.
+  let newerUnknown = false;
   if (lastCompleted && (!read || read.session < lastCompleted)) {
-    const result = await checkCopy(now, saved);
-    if (!read && result === 'unreadable') return lastOrUnavailable();
-  } else askedAt = null;
+    newerUnknown = (await checkCopy(now, saved)) === 'unreadable';
+    if (!read && newerUnknown) return lastOrUnavailable();
+  } else lastCheck = null;
   // A caller without a session can get an explicit empty answer, but cannot roll the cache back.
   if (!read && !lastCompleted) return { read: null, figures: null };
   const newer = newerLocal(read);
   if (newer) return newer;
   if (!read) return { read: null, figures: null };
-  const figures = await figuresFor(read);
+  const loaded = await figuresFor(read);
   const arrivedDuringLoad = newerLocal(read);
   if (arrivedDuringLoad) return arrivedDuringLoad;
   if (copy && !isNewerRead(copy, read)) copy = null;
-  kept = { read, figures, at: now.toISOString() };
+  // An interrupted refresh can still return the published words. Preserve only this edition's
+  // matching figures and confirmation time, never those from before a correction or another day.
+  const previous = kept && kept.read.session === read.session && kept.read.factsHash === read.factsHash
+    && kept.read.publishedAt === read.publishedAt && kept.read.updatedAt === read.updatedAt ? kept : null;
+  const figures = loaded ?? previous?.figures ?? null;
+  // A slower duplicate must not move the last successful read backwards.
+  let at = previous?.at ?? null;
+  const requestedAt = now.toISOString();
+  if (!newerUnknown && (!at || at < requestedAt)) at = requestedAt;
+  kept = { read, figures, at };
+  if (newerUnknown) return { read, figures, failed: { lastGoodAt: at, newerUnknown: true } };
   return { read, figures };
 }
 
@@ -117,6 +136,6 @@ export async function latestReadForPage(
 export function forgetLastReadForTests(): void {
   kept = null;
   copy = null;
-  askedAt = null;
+  lastCheck = null;
   pending = null;
 }

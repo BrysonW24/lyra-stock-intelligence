@@ -1,0 +1,8 @@
+{
+  "title": "Updates explains when it cannot check for a newer read",
+  "highlights": [
+    "If only an older market read loads and the backup check fails, Updates dates the figures and offers Try again.",
+    "A slow repeat request keeps the last successful read time and matching figures for the same edition."
+  ],
+  "bump": "patch"
+}

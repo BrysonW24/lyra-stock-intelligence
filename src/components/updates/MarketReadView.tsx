@@ -11,6 +11,7 @@ import { closeOn, isTradingDay, shiftDay, US_MARKET_CALENDAR_END } from '@/lib/m
 import { PILOT_OPENING } from '@/lib/pilot';
 import { splitSentences } from '@/lib/sentences';
 import { EXPLAINED_SLOT_ID } from '@/lib/updates/explained-slot';
+import type { LatestRead } from '@/lib/updates/last-read';
 import type { SessionView } from '@/lib/updates/session-view';
 import type { PublishedRead } from '@/lib/updates/store';
 import { paragraphs, SOLO_STALE_READ_NOTE, STALE_READ_NOTE, writerLabel } from '@/lib/updates/view';
@@ -35,8 +36,8 @@ interface MarketReadProps {
   available: boolean;
   /** The page reload button already appears with a second failed read. */
   retryInRows?: boolean;
-  /** The published read could not be loaded: `read` is then the last good one, or null when none is kept. */
-  failed?: { lastGoodAt: string | null; /** `read` is the database's copy of the last published read. */ saved?: true };
+  /** The latest publication could not be confirmed. Keep the available read with its original date. */
+  failed?: LatestRead['failed'];
   solo?: boolean;
   view?: SessionView | null;
   computedAt?: string;
@@ -85,6 +86,13 @@ export function MarketReadView({ read, available, failed, retryInRows, solo, vie
       ) : failed?.saved ? (
         // The store did not answer and this server had loaded no read: the database's copy, said plainly.
         <Notice kind="trouble" headline="Lyra could not check for a newer read." lines={[`This is the last saved read, from ${dayLabel(read.session)}.`]} />
+      ) : failed?.newerUnknown ? (
+        <Notice
+          kind="trouble"
+          headline="Lyra could not check for a newer read."
+          lines={[`The figures below are from ${dayLabel(read.session)}.`]}
+          facts={lastGood ? [lastGood] : undefined}
+        />
       ) : failed ? (
         <Notice
           kind="trouble"
