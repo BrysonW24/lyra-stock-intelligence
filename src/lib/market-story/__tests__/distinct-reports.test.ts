@@ -56,6 +56,47 @@ for (const [name, read] of Object.entries(readers)) {
       }
       expect(read([report, { ...copy, at: day + 'T08:00:00Z' }])).toHaveLength(2);
     });
+
+    it.each([
+      ['FGH orders 380 tractors', 'FGH ORDERS 380 TRACTORS.'],
+      ['FGH orders 380 tractors', 'FGH orders 380 tractors'],
+      ['FGH secures long-term logistics rights', 'FGH secures long term logistics rights'],
+      ['FGH acquires its largest competitor', 'FGH ACQUIRES ITS LARGEST COMPETITOR'],
+      ['FGH withdraws proposal, cites protests', 'FGH withdraws proposal; cites protests'],
+      ['FGH board meets: talks continue', 'FGH board meets - talks continue'],
+    ])('recognises a reformatted wire copy of "%s" without consuming the next place', (original, formatted) => {
+      const old = article(original, link, first);
+      const latest = article(formatted, 'https://elsewhere.example/business/92?utm_medium=social', last, 'Elsewhere');
+      const other = article('FGH closes Nevada factory', link + '/factory', day + 'T17:00:00Z');
+      expect(read([old, latest, other])).toEqual([latest.url, other.url]);
+      expect(read([old, { ...latest, at: day + 'T08:00:00Z' }])).toHaveLength(2);
+    });
+
+    it.each([
+      ['FGH earnings update', 'FGH EARNINGS UPDATE'],
+      ['FGH releases safety bulletin', 'FGH RELEASES SAFETY BULLETIN'],
+      ['FGH releases Q1 bulletin', 'FGH RELEASES Q1 BULLETIN'],
+      ['FGH releases 1Q bulletin', 'FGH RELEASES 1Q BULLETIN'],
+      ['FGH issues annual report', 'FGH issues annual report'],
+      ['FGH sells 30 aircraft', 'FGH sells 300 aircraft'],
+      ['FGH to receive $35m payment', 'FGH to receive £35m payment'],
+      ['FGH plans investment of 1,200 euros in venture', 'FGH plans investment of 1.200 euros in venture'],
+      ['FGH expects operating margin of -5 percent', 'FGH expects operating margin of 5 percent'],
+      ['FGH sells 80 aircraft', 'FGH might sell 80 aircraft'],
+      ['FGH buys remaining class A-B notes today', 'FGH buys remaining class A B notes today'],
+    ])('does not conflate generic wording or change the meaning of "%s"', (a, b) => {
+      const old = article(a, link, first);
+      const later = article(b, 'https://elsewhere.example/business/93', last, 'Elsewhere');
+      expect(read([old, later])).toEqual([later.url, old.url]);
+    });
+
+    it('keeps separate bulletin pages and specific query or fragment targets despite title case', () => {
+      const old = article('FGH announces new supply agreement', link, first);
+      for (const url of [link + '-second', link + '#event', 'https://other.example/posts?id=33', 'https://other.example/live#entry']) {
+        const newer = article(old.headline.toUpperCase(), url);
+        expect(read([old, newer])).toEqual([newer.url, old.url]);
+      }
+    });
   });
 }
 
