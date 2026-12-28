@@ -8,12 +8,14 @@ import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const store = vi.hoisted(() => ({ loadLatestRead: vi.fn(), loadFacts: vi.fn() }));
-vi.mock('@/lib/updates/saved-read', () => ({ loadSavedRead: async () => null }));
+const database = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/supabase/server', () => ({ createSupabaseServiceClient: database }));
 vi.mock('@/lib/updates/store', () => store);
 vi.mock('@/lib/updates/session-view', () => ({ sessionView: (facts: { session: string }) => ({ drawnFrom: facts.session }) }));
 
 import { MarketReadView } from '@/components/updates/MarketReadView';
 import { forgetLastReadForTests, latestReadForPage } from '@/lib/updates/last-read';
+import { COPY_LIMIT_MS } from '@/lib/updates/saved-read';
 import type { PublishedRead } from '@/lib/updates/store';
 
 const friday: PublishedRead = {
@@ -29,6 +31,7 @@ const words = (element: HTMLElement) => element.textContent?.replace(/\u00a0/g, 
 
 beforeEach(() => {
   forgetLastReadForTests();
+  database.mockReset().mockReturnValue(null);
   store.loadLatestRead.mockReset().mockResolvedValue(friday);
   store.loadFacts.mockReset().mockResolvedValue({ session: '2026-12-11', hash: 'fri', computedAt: '2026-12-11T21:40:00Z' });
 });
@@ -83,6 +86,43 @@ describe('the last saved read, from the database', () => {
     store.loadLatestRead.mockResolvedValue(friday);
     await latestReadForPage(SUNDAY, saved);
     expect(saved).not.toHaveBeenCalled();
+  });
+
+  it('shares a cold timeout on an empty pointer, shows a retry instead of no publication and recovers immediately', async () => {
+    store.loadLatestRead.mockResolvedValue(null);
+    const limit = vi.fn().mockImplementationOnce(() => new Promise(() => undefined))
+      .mockResolvedValue({ data: [{ session_day: friday.session, read: friday }], error: null });
+    database.mockReturnValue({ from: () => ({ select: () => ({ order: () => ({ limit }) }) }) });
+    const load = () => latestReadForPage(TUESDAY, undefined, '2026-12-14');
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    vi.useFakeTimers();
+    try {
+      const loads = Promise.all([load(), load()]);
+      await vi.advanceTimersByTimeAsync(COPY_LIMIT_MS);
+      const [first, second] = await loads;
+      expect(limit).toHaveBeenCalledTimes(1);
+      expect(warned).toHaveBeenCalledWith(expect.stringContaining('timed_out'));
+      expect(first).toEqual({ read: null, figures: null, failed: { lastGoodAt: null } });
+      expect(second).toEqual(first);
+      render(<MarketReadView read={first.read} failed={first.failed} available now={TUESDAY} />);
+      expect(words(screen.getByRole('alert'))).toContain('The last published read could not be loaded.');
+      expect(document.body.textContent).not.toContain('No read has been published');
+      expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+      expect(await load()).toEqual({ read: friday, figures: null, failed: { lastGoodAt: null, saved: true } });
+      expect(limit).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+      warned.mockRestore();
+    }
+  });
+
+  it('distinguishes a confirmed empty result from a rejected lookup when the shared pointer is empty', async () => {
+    store.loadLatestRead.mockResolvedValue(null);
+    const now = '2026-12-14';
+    const failed = async () => { throw new Error('database away'); };
+    expect(await latestReadForPage(TUESDAY, failed, now)).toEqual({ read: null, figures: null, failed: { lastGoodAt: null } });
+    database.mockReturnValue({ from: () => ({ select: () => ({ order: () => ({ limit: async () => ({ data: [], error: null }) }) }) }) });
+    expect(await latestReadForPage(TUESDAY, undefined, now)).toEqual({ read: null, figures: null });
   });
 
   it('leaves the page saying the load failed when there is no copy or it cannot be read', async () => {

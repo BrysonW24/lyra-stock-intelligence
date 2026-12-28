@@ -15,7 +15,7 @@
  * database when the store is behind the last completed US session. A current answer costs no extra read.
  */
 import { sessionView, type SessionView } from '@/lib/updates/session-view';
-import { loadSavedRead } from '@/lib/updates/saved-read';
+import { loadLatestReadCopy, type SavedReadLookup } from '@/lib/updates/saved-read';
 import { loadFacts, loadLatestRead, type PublishedRead } from '@/lib/updates/store';
 
 interface Figures {
@@ -37,7 +37,7 @@ let kept: { read: PublishedRead; figures: Figures | null; at: string } | null = 
 export const COPY_ASK_EVERY_MS = 60_000;
 let copy: PublishedRead | null = null;
 let askedAt: number | null = null;
-let pending: Promise<PublishedRead | null> | null = null;
+let pending: Promise<SavedReadLookup> | null = null;
 
 const writtenAt = (read: PublishedRead): number => Date.parse(read.updatedAt ?? read.publishedAt) || 0;
 
@@ -58,12 +58,13 @@ async function figuresFor(read: PublishedRead): Promise<Figures | null> {
 }
 
 /** Only public editions are shared. A missing or older answer cannot replace a newer saved one. */
-async function checkCopy(now: Date, saved: () => Promise<PublishedRead | null>): Promise<void> {
+async function checkCopy(now: Date, saved: () => Promise<SavedReadLookup>): Promise<void | 'unreadable'> {
   if (askedAt !== null && now.getTime() - askedAt < COPY_ASK_EVERY_MS && (kept || copy)) return;
-  pending ??= saved().catch(() => null).finally(() => { pending = null; });
+  pending ??= saved().catch(() => 'unreadable' as const).finally(() => { pending = null; });
   const found = await pending;
-  if (found && (!copy || isNewerRead(found, copy))) copy = found;
   askedAt = now.getTime();
+  if (found === 'unreadable') return found;
+  if (found && (!copy || isNewerRead(found, copy))) copy = found;
 }
 
 const savedEdition = (read: PublishedRead): LatestRead => ({ read, figures: null, failed: { lastGoodAt: null, saved: true } });
@@ -77,9 +78,13 @@ function newerLocal(read: PublishedRead | null): LatestRead | null {
   return null;
 }
 
+function lastOrUnavailable(): LatestRead {
+  return newerLocal(null) ?? { read: null, figures: null, failed: { lastGoodAt: null } };
+}
+
 export async function latestReadForPage(
   now: Date = new Date(),
-  saved: () => Promise<PublishedRead | null> = loadSavedRead,
+  saved: () => Promise<SavedReadLookup> = loadLatestReadCopy,
   lastCompleted?: string,
 ): Promise<LatestRead> {
   let read: PublishedRead | null;
@@ -87,12 +92,14 @@ export async function latestReadForPage(
     read = await loadLatestRead();
   } catch {
     await checkCopy(now, saved);
-    return newerLocal(null) ?? { read: null, figures: null, failed: { lastGoodAt: null } };
+    return lastOrUnavailable();
   }
   // A publication can succeed only in the database. Even a newly started server must check
   // there before showing an older session or saying there is no published read.
-  if (lastCompleted && (!read || read.session < lastCompleted)) await checkCopy(now, saved);
-  else askedAt = null;
+  if (lastCompleted && (!read || read.session < lastCompleted)) {
+    const result = await checkCopy(now, saved);
+    if (!read && result === 'unreadable') return lastOrUnavailable();
+  } else askedAt = null;
   // A caller without a session can get an explicit empty answer, but cannot roll the cache back.
   if (!read && !lastCompleted) return { read: null, figures: null };
   const newer = newerLocal(read);

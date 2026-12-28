@@ -4,7 +4,7 @@
  * only then; a refused write never throws, and a damaged row is no read at all.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { COPY_LIMIT_MS, loadSavedRead, saveReadCopy } from '@/lib/updates/saved-read';
+import { COPY_LIMIT_MS, loadLatestReadCopy, loadSavedRead, saveReadCopy } from '@/lib/updates/saved-read';
 import type { PublishedRead } from '@/lib/updates/store';
 
 const friday: PublishedRead = {
@@ -97,6 +97,16 @@ describe('the copy read back', () => {
     await saveReadCopy({ ...friday, session: '2026-12-10', factsHash: 'thu' }, db.client);
     expect(await loadSavedRead(db.client)).toEqual({ ...friday, session: '2026-12-14', factsHash: 'mon' });
     expect(db.asked.at(-1)).toBe('select session_day, read from published_reads by session_day down limit 1');
+  });
+
+  it('returns an explicit failure for an unavailable or malformed lookup, reserving null for zero rows', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    expect(await loadLatestReadCopy(database().client)).toBeNull();
+    expect(await loadLatestReadCopy(null)).toBe('unreadable');
+    expect(await loadLatestReadCopy(database([], { code: '42P01' }).client)).toBe('unreadable');
+    expect(await loadLatestReadCopy(database([{ session_day: '2026-12-14', read: friday }]).client)).toBe('unreadable');
+    const malformed = { from: () => ({ select: () => ({ order: () => ({ limit: async () => ({ data: null, error: null }) }) }) }) };
+    expect(await loadLatestReadCopy(malformed)).toBe('unreadable');
   });
 
   it('is null when nothing is saved, when the database refuses or fails, and with no database', async () => {

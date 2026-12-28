@@ -17,7 +17,7 @@ vi.mock('@/components/AppShell', () => ({ AppShell: ({ children }: { children: R
 vi.mock('@/lib/data', () => ({
   getDashboardData: async () => ({ generatedFrom: 'demo', mode: 'demo', signals: [], alerts: [], tickers: [], portfolio: [], watchlist: [], signalChanges: [], scoreHistory: [] }),
 }));
-vi.mock('@/lib/updates/saved-read', () => ({ loadSavedRead: async () => null }));
+vi.mock('@/lib/updates/saved-read', () => ({ loadLatestReadCopy: async () => null }));
 vi.mock('@/lib/updates/store', () => ({ updatesAvailable: () => true, loadLatestRead: async () => { if (store.away) throw new Error('store away'); return fixtures.read; }, loadFacts: async () => null }));
 const briefingRead = vi.hoisted(() => ({ status: 'empty' as 'empty' | 'failed' | 'stored' }));
 vi.mock('@/lib/briefing-live', () => ({
