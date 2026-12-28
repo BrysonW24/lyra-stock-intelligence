@@ -29,6 +29,12 @@ describe('a day of headlines for the market story', () => {
     expect(await read(small, 200)).toEqual(['Cloudflare 0', 'Nvidia early']);
   });
 
+  it('keeps two different article addresses under a repeated bulletin title', async () => {
+    const news_items = [story('Issuer notice', 1), story('Issuer notice', 2)];
+    const rows = await newsOfDay(fakeSupabase({ news_items, ticker_news_map: [] }) as unknown as SupabaseLike, FROM, TO, 200);
+    expect(rows.map((row) => row.url)).toEqual(['https://news.example/2', 'https://news.example/1']);
+  });
+
   it('says the day was not read when either part failed', async () => {
     const working = fakeSupabase(tables) as unknown as SupabaseLike;
     const broken = (failed: string) => {

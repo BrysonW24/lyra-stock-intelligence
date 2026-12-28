@@ -1,4 +1,5 @@
 import type { Fact, FactSource } from './types';
+import { distinctReports } from './distinct-reports';
 import { daysUntilInZone, formatCalendarDate, formatInZone } from './zone';
 import { worldEventFacts, type WorldEvent } from './world-events';
 import { ASX_MARKET_HALF_DAYS, closeOn, isTradingDayOn, exchangeOf } from '@/lib/market-calendar';
@@ -379,21 +380,13 @@ function whyFacts(input: StoryInputs, moved: Fact[], asset: CrossAsset | undefin
       quote: o.title,
     });
   }
-  // Compare instants, not offset strings. A syndicated title or repeated article cannot take both slots.
-  const newest = out.sort((a, b) => Date.parse(b.source.publishedAt!) - Date.parse(a.source.publishedAt!));
-  const selected: Fact[] = [];
-  const titles = new Set<string>();
-  const links = new Set<string>();
-  for (const fact of newest) {
-    const title = fact.quote?.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
-    const link = fact.source.url?.split('#')[0];
-    if (!title || !link || titles.has(title) || links.has(link)) continue;
-    selected.push(fact);
-    titles.add(title);
-    links.add(link);
-    if (selected.length === 2) break;
-  }
-  return selected;
+  return distinctReports(out.filter((fact) => fact.quote?.trim() && fact.source.url), (fact) => ({
+    title: fact.quote!,
+    publishedAt: fact.source.publishedAt!,
+    url: fact.source.url,
+    symbols: fact.symbols,
+    official: fact.kind === 'macro_release',
+  }), 2);
 }
 
 /** Beat 3: how it touches the reader's names. */
