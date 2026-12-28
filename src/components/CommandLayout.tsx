@@ -219,6 +219,9 @@ export function CommandLayout({ sections, leading, afterHeader, afterBook, asked
   const early = (id: string) => (!overGoal.length ? '' : overGoal.includes(id) ? 'min-[1100px]:order-[-2]' : id === 'goal-cockpit' ? 'min-[1100px]:order-[-1]' : '');
   const beforeMeasure = measuringGuest && inPlace[0] === 'book' && inPlace.includes('watching');
   const phoneOrder = (id: string) => {
+    // The sample has no movement card. Let the grid own the same single gap before
+    // setup whether that card has content or not, including after the width check.
+    if (id === setupAfter && setupAfter !== 'book') return 'max-[1100px]:contents';
     if (!beforeMeasure) return '';
     if (id === 'book') return 'max-[1100px]:contents max-[1100px]:[&>:not([data-after-book])]:order-[-3]';
     if (id === 'watching') return 'max-[1100px]:order-[-2]';
@@ -234,7 +237,7 @@ export function CommandLayout({ sections, leading, afterHeader, afterBook, asked
       {/* One widget that fails to draw never takes the rest of Home with it. */}
       <CardErrorBoundary>{byId.get(id)}</CardErrorBoundary>
       {/* The gap belongs to the row, so a row that is put away leaves none behind. */}
-      {id === setupAfter && afterBook ? <div data-after-book className={beforeMeasure ? 'empty:hidden min-[1100px]:[&>*]:mt-[12px] [&>*+*]:mt-[12px]' : 'empty:hidden [&>*]:mt-[12px]'}>{afterBook}</div> : null}
+      {id === setupAfter && afterBook ? <div data-after-book className={beforeMeasure || setupAfter !== 'book' ? 'empty:hidden min-[1100px]:[&>*]:mt-[12px] [&>*+*]:mt-[12px]' : 'empty:hidden [&>*]:mt-[12px]'}>{afterBook}</div> : null}
     </div>
   ) : null;
 
