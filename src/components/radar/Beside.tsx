@@ -1,19 +1,27 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 /** From this width what a row opens sits beside the list, as the version 3 drawings' laptop frames have it. */
-const BESIDE = '(min-width: 1280px)';
+const BESIDE = 1280;
 
 /** Whether the screen is wide enough for that. Narrow on the first paint and where the browser cannot say. */
-export function useBeside(): boolean {
+export function useBeside(mode: 'css' | 'sheet' = 'css'): boolean {
   const [beside, setBeside] = useState(false);
   useEffect(() => {
-    const query = window.matchMedia?.(BESIDE);
+    const query = window.matchMedia?.(`(min-width: ${BESIDE}px)`);
     if (!query) return undefined;
-    const read = () => setBeside(query.matches);
+    // WebKit can leave the scroll bar out of the query width. At 1280 a sheet then hides the bar,
+    // becomes a column and releases the bar, which makes it a sheet again. Count the whole viewport
+    // as room for the column. A real resize can cross 1280 while the query itself stays narrow.
+    // Other layouts rely on xl: classes. Their choice must always agree with the CSS query.
+    const read = () => setBeside(query.matches || (mode === 'sheet' && window.innerWidth >= BESIDE));
     read();
     query.addEventListener('change', read);
-    return () => query.removeEventListener('change', read);
-  }, []);
+    if (mode === 'sheet') window.addEventListener('resize', read);
+    return () => {
+      query.removeEventListener('change', read);
+      if (mode === 'sheet') window.removeEventListener('resize', read);
+    };
+  }, [mode]);
   return beside;
 }
 

@@ -147,7 +147,7 @@ export function FindingsFeed({ findings, book, statusesUnavailable = false, sign
   };
   const priced = isLive && shown.some(({ symbol }) => symbol && priceFor(symbol));
 
-  const beside = useBeside();
+  const beside = useBeside('sheet');
   const { list } = useCursorBeside(beside, activeFinding?.id, shown.map(({ id }) => id));
   const titledStack = useMemo(() => stack.map((item) => ({ ...item, title: deriveTitle(activeFinding, item) })), [stack, activeFinding]);
 

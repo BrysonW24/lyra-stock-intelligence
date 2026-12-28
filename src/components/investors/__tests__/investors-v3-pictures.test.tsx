@@ -244,6 +244,35 @@ describe('on a laptop', () => {
     expect(document.activeElement).toBe(row('Fund tallis'));
   });
 
+  it('keeps the same holdings control when only the scroll bar takes room at 1280', async () => {
+    const query = Object.assign(new EventTarget(), { matches: true });
+    vi.stubGlobal('matchMedia', () => query);
+    vi.stubGlobal('innerWidth', 1280);
+    await draw();
+    await open('Fund tallis');
+    const tab = screen.getByRole('radio', { name: 'Top holdings' });
+    fireEvent.click(tab);
+    act(() => {
+      query.matches = false;
+      query.dispatchEvent(new Event('change'));
+    });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('radio', { name: 'Top holdings' })).toBe(tab);
+    expect(tab.getAttribute('aria-checked')).toBe('true');
+    expect(document.body.style.overflow).toBe('');
+
+    // With a visible bar both widths can be below the media query. Resizing must still change the layout.
+    vi.stubGlobal('innerWidth', 1279);
+    await act(async () => { window.dispatchEvent(new Event('resize')); });
+    expect(screen.getByRole('dialog', { name: 'Fund tallis' })).toBeTruthy();
+    expect(document.body.style.overflow).toBe('hidden');
+    vi.stubGlobal('innerWidth', 1280);
+    await act(async () => { window.dispatchEvent(new Event('resize')); });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('region', { name: 'Fund tallis opened' })).toBeTruthy();
+    expect(document.body.style.overflow).toBe('');
+  });
+
   it('opens the one the address names, and gives way to Held by several', async () => {
     window.history.replaceState(null, '', '/investors?manager=tallis');
     await draw();
