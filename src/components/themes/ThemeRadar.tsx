@@ -177,7 +177,7 @@ export function ThemeRadar({ themes, day, newest = [], turning = { status: 'none
   // Beside the tiles, or under them while a theme is open there.
   const news = (
     <>
-      <LinedList title="Newest capital news" lines={false} drawn={false} range={null} head={new Set(newsShown.map(({ date }) => date)).size > 1 ? <NewsDates events={newsShown} /> : undefined}>
+      <LinedList title={`Capital archive · ${RESEARCH_AS_OF}`} lines={false} drawn={false} range={null} head={new Set(newsShown.map(({ date }) => date)).size > 1 ? <NewsDates events={newsShown} /> : undefined}>
         {newsShown.map((event) => {
           const amount = capitalAmount(event.amountUsdM);
           const words = capitalEventWords(event);
@@ -237,7 +237,7 @@ export function ThemeRadar({ themes, day, newest = [], turning = { status: 'none
         )
       ) : (
       <>
-      <Notice kind="caution" icon={CalendarClock} headline={`Written research to ${RESEARCH_AS_OF}`} lines={['The themes are not a live feed.', 'Prices are daily.']} />
+      <Notice kind="caution" icon={CalendarClock} headline={`Written research to ${RESEARCH_AS_OF}`} lines={['The themes are not a live feed.', 'Daily prices can change without a new review.']} />
       <div className="grid min-w-0 grid-cols-1 items-start gap-[12px] lg:grid-cols-2">
         <div className="min-w-0 space-y-[12px]">
           <Suspense fallback={<DayCard count={themes.length} read="reading" />}>

@@ -88,3 +88,10 @@ export function tradingDaysSkipped(from: string, to: string, exchange: Exchange)
   if (to > CALENDAR_END[exchange]) return null;
   return Math.max(0, tradingDaysBetween(from, to, exchange) - (isTradingDayOn(to, exchange) ? 1 : 0));
 }
+
+/** No assumption about holidays outside the dated exchange calendars. */
+export function adjacentSessions(from: string, to: string, exchange: Exchange): boolean {
+  const start = exchange === 'ASX' ? asxSessions.start : sessions.start;
+  return from >= start && from < to && isTradingDayOn(from, exchange) && isTradingDayOn(to, exchange)
+    && tradingDaysSkipped(from, to, exchange) === 0;
+}

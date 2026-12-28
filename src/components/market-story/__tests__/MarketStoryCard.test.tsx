@@ -49,6 +49,7 @@ describe('MarketStoryCard', () => {
     };
     expect(await coming('2026-12-09T20:00:00Z')).toMatch(/Lyra calendar · Read \w{3}, (9|10) Dec/);
     const story = screen.getByText(/Wall Street climbs/).parentElement!.textContent!;
+    expect(screen.getByRole('region', { name: 'Why' }).textContent).toContain('The cause of the move is unconfirmed.');
     expect(story).toMatch(/Reuters · Published \w{3}, 1[01] Dec/);
     expect(story).not.toContain('Read ');
     cleanup();

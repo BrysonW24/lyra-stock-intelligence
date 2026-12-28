@@ -328,6 +328,26 @@ describe('reports tied to the move on the page', () => {
     expect(why({ now: new Date('2026-12-24T16:01:00Z'), snapshot: open, headlines: [during, later] }).map((f) => f.quote)).toEqual([during.headline]);
   });
 
+  it('keeps dated price moves but withholds an explanation for mixed or partial index dates', () => {
+    for (const periods of [{ ...days, dow: '2026-12-23' }, { sp500: '2026-12-24' }]) {
+      const input = base({ now, snapshot: { ...market, days: periods },
+        headlines: [report('Nasdaq edges up', '2026-12-24T17:00:00Z')], previousCloseAt: previousUsClose(now) });
+      const facts = buildFacts(input);
+      expect(facts.some((f) => f.kind === 'index_move')).toBe(true);
+      expect(facts.filter((f) => f.beat === 'why')).toEqual([]);
+    }
+  });
+
+  it('compares actual publication times and gives a repeated story only one place', () => {
+    const first = report('Nasdaq edges up', '2026-12-24T12:30:00-05:00');
+    const second = report('Oil supply changes', '2026-12-24T16:00:00Z');
+    const copy = report('NASDAQ  edges up', '2026-12-24T17:15:00Z');
+    const relink = { ...report('Wall Street edges up', '2026-12-24T17:00:00Z'), url: first.url + '#share' };
+    const latest = why({ headlines: [second, copy, relink, first] });
+    expect(latest.map((f) => f.source.url)).toEqual([first.url, second.url]);
+    expect(latest[0].source.publishedAt).toBe(first.at);
+  });
+
   it('admits weekend news once the next session is actually shown', () => {
     const monday = new Date('2026-12-28T15:00:00Z');
     const day = '2026-12-28';

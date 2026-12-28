@@ -2,7 +2,7 @@ import type { Fact, FactSource } from './types';
 import { daysUntilInZone, formatCalendarDate, formatInZone } from './zone';
 import { worldEventFacts, type WorldEvent } from './world-events';
 import { dayLabel } from '@/lib/local-day';
-import { figureNewsThrough, figureWhen, type StoryFigure } from './figure-day';
+import { figureNewsThrough, figuresSession, figureWhen, type StoryFigure } from './figure-day';
 import type { MarketContextSnapshot } from '@/lib/market-context';
 import { changeText, isKnown, NO_SCORE_YET } from '@/lib/score-words';
 
@@ -274,6 +274,9 @@ function nameMoveFacts(input: StoryInputs): Fact[] {
 
 /** Beat 2: why - only a quoted, dated, linked source. */
 function whyFacts(input: StoryInputs, moved: Fact[]): Fact[] {
+  // A single report window cannot explain two different dates. Keep the dated moves themselves.
+  const snapshot = input.snapshot;
+  if (snapshot?.source === 'live' && snapshot.days && moved.some((f) => f.kind === 'index_move') && !figuresSession(snapshot)) return [];
   const movedSymbols = new Set(moved.flatMap((f) => f.symbols));
   const marketMoved = moved.some((f) => f.kind === 'index_move' || f.kind === 'cross_asset');
   const escape = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -330,8 +333,21 @@ function whyFacts(input: StoryInputs, moved: Fact[]): Fact[] {
       quote: o.title,
     });
   }
-  // Newest first; two is plenty for a short story.
-  return out.sort((a, b) => (b.source.publishedAt ?? '').localeCompare(a.source.publishedAt ?? '')).slice(0, 2);
+  // Compare instants, not offset strings. A syndicated title or repeated article cannot take both slots.
+  const newest = out.sort((a, b) => Date.parse(b.source.publishedAt!) - Date.parse(a.source.publishedAt!));
+  const selected: Fact[] = [];
+  const titles = new Set<string>();
+  const links = new Set<string>();
+  for (const fact of newest) {
+    const title = fact.quote?.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
+    const link = fact.source.url?.split('#')[0];
+    if (!title || !link || titles.has(title) || links.has(link)) continue;
+    selected.push(fact);
+    titles.add(title);
+    links.add(link);
+    if (selected.length === 2) break;
+  }
+  return selected;
 }
 
 /** Beat 3: how it touches the reader's names. */
