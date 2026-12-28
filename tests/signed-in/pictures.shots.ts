@@ -91,11 +91,19 @@ type Screen = {
 const SCREENS: Screen[] = [
   { name: 'account-notifications', path: '/account/notifications' },
   {
-    // A Briefs only account has no Voice row, so this sheet is pictured with alerts on.
+    // The sheet is the same with Stock alerts off, so it is pictured once, with alerts on.
     name: 'account-notifications-voice-sheet', path: '/account/notifications', only: ['alerts-on'],
     open: async (page) => {
       await page.getByRole('button', { name: /^Voice/ }).click();
       await expect(dialog(page, 'Voice')).toBeVisible();
+    },
+  },
+  {
+    // Pressed and not saved: the line says what Save does, and the briefs have gone from the page.
+    name: 'account-notifications-stock-alerts-pressed', path: '/account/notifications', only: ['briefs-only'],
+    open: async (page) => {
+      await page.getByRole('switch', { name: 'Stock alerts' }).click();
+      await expect(page.getByText(/^Press Save to get stock alerts/)).toBeVisible();
     },
   },
   { name: 'account-messages', path: '/account/messages' },
