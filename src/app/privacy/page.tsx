@@ -129,11 +129,52 @@ export default function PrivacyPage() {
       </LegalSection>
 
       <LegalSection title="How we use it">
-        <p>To provide the service: personalise signals to what you own and watch, generate your daily brief, and deliver the alerts you opt into.</p>
-        <p>When you use AI assistance, Lyra sends only the grounded dashboard/profile context needed for that response to the selected AI provider. Beta AI may use a server-side hosted OpenAI key, and any optional bring-your-own key stays browser-local.</p>
-        <p>Free answers are written by an open-source model hosted by Cloudflare or Groq. Your question and the conversation so far are sent to whichever of them answers, together with what Lyra uses to ground the answer and a one-line tone instruction based on the experience level and risk comfort you entered.</p>
-        <p>Without an account, that is the market scan only. Your holdings, watchlist, cash and goal settings stay on your device unless you switch on &quot;Include my portfolio&quot; in the chat (switching it off again starts a new conversation, so earlier answers about your book are no longer sent); while it is on, each question carries your holdings with their quantities and average prices, your watchlist and its targets, and the cash, monthly contribution, position limit and goal you entered. With an account, each question carries your holdings and their profit or loss, your watchlist, your cash, goal, horizon and risk settings and, if you have chat memory switched on, your recent earlier questions and answers.</p>
-        <p>Tapping &quot;Explain this setup&quot; sends that ticker&apos;s figures and nothing about you; tapping &quot;Write this brief in plain English&quot; sends the lines of the brief as shown - without an account, only its market lines unless &quot;Include my portfolio&quot; is on. Cloudflare states that it neither trains on nor keeps this content; Groq states that it does not train on it and may keep request logs for up to 30 days. Neither is sent your name or email address. If the hosted model is the one that normally answers you and it cannot - its daily budget is spent, or its provider is unavailable - the free model answers that question instead, on the terms above, and the reply says so. If you would rather they saw nothing, add your own model key in AI settings and your requests go only to the provider you chose.</p>
+        <p>Lyra uses what you own and watch to personalise your signals, daily brief and the alerts you choose.</p>
+
+        <section aria-labelledby="ask-solo" className="space-y-2 border-t border-line pt-3">
+          <h3 id="ask-solo" className="font-semibold text-ink">Without an account</h3>
+          <p>In free chat, <strong>Include my portfolio</strong> is off by default.</p>
+          <p>Lyra uses the market scan and keeps your portfolio on this device.</p>
+          <p><strong>Turn it on</strong> to share these details with each question.</p>
+          <ul className="list-disc space-y-1 pl-5">
+            <li>Shares you hold, quantities and average prices</li>
+            <li>Watchlist and price targets</li>
+            <li>Cash, monthly contribution, position limit and goal</li>
+          </ul>
+          <p><strong>Turn it off</strong> and Lyra starts a new chat.</p>
+          <p>Lyra stops sending earlier replies about your portfolio.</p>
+        </section>
+
+        <section aria-labelledby="ask-account" className="space-y-2 border-t border-line pt-3">
+          <h3 id="ask-account" className="font-semibold text-ink">When you’re signed in</h3>
+          <p>Each question includes your holdings, profit or loss, watchlist, cash, goal, time horizon and risk settings.</p>
+          <p>With <strong>chat memory</strong> on, Lyra can also send recent questions and replies from past chats.</p>
+        </section>
+
+        <section aria-labelledby="ask-actions" className="space-y-2 border-t border-line pt-3">
+          <h3 id="ask-actions" className="font-semibold text-ink">Other AI tools</h3>
+          <p><strong>Explain this setup</strong> sends only that stock’s figures.</p>
+          <p><strong>Write this brief in plain English</strong> sends the brief you see.</p>
+          <p>Without an account, it sends only the market section unless <strong>Include my portfolio</strong> is on.</p>
+        </section>
+
+        <section aria-labelledby="ask-provider" className="space-y-2 border-t border-line pt-3">
+          <h3 id="ask-provider" className="font-semibold text-ink">Who sees your chat?</h3>
+          <p>The AI provider gets your question, the current chat and the details needed to answer.</p>
+          <p><strong>Free answers</strong> use an open-source model hosted by Cloudflare or Groq.</p>
+          <p>Lyra suggests a tone based on your experience and comfort with risk.</p>
+          <p>Lyra doesn’t add your name or email address.</p>
+          <ul className="list-disc space-y-1 pl-5">
+            <li><strong>Cloudflare</strong> says it neither keeps this content nor uses it for training.</li>
+            <li><strong>Groq</strong> says it does not train on this content and may keep request logs for up to 30 days.</li>
+          </ul>
+          <p><strong>Beta AI</strong> may use Lyra’s OpenAI key.</p>
+          <p>If that service is unavailable or hits its daily budget, the free model answers instead.</p>
+          <p>The reply tells you when this happens.</p>
+          <p><strong>Your own key</strong> routes requests only to the provider you choose in AI settings.</p>
+          <p>Lyra saves your key only in this browser.</p>
+          <p>If you use your own key in Solo, each question includes your portfolio.</p>
+        </section>
       </LegalSection>
 
       <LegalSection title="Lyra on Telegram (the invite-only circle)">
