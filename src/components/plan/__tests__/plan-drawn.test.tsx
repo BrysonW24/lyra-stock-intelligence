@@ -114,7 +114,18 @@ describe('while it loads', () => {
 });
 
 describe('a picked name', () => {
+  it('marks the very same quote stale once another full session has passed', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-28T05:00:00Z') });
+    card({ mine: ['KESTR'] });
+    fireEvent.click(row('KESTR'));
+    const pick = screen.getByRole('button', { name: 'Change ticker, currently KESTR' });
+    expect(within(pick).getByText('stale')).toBeTruthy();
+    expect(pick.textContent).toContain('US$182.40+1.2%');
+  });
+
   it("shows its price and the day's move, and the header drops its line", () => {
+    // The example belongs to the 23 December close. Pin this check to the same session as the list.
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-24T03:00:00Z') });
     card({ mine: ['KESTR'] });
     expect(screen.getByText('Sizing from your own numbers')).toBeTruthy();
     fireEvent.click(row('KESTR'));
