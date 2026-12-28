@@ -54,6 +54,8 @@ export interface SignalRow {
   lifecycleState: LifecycleState;
   signalType: string;
   scoreBreakdown: ScoreBreakdown;
+  /** Created only for adjacent sessions scored together in the same daily calculation. Never join stored scores. */
+  dailyComparison?: { symbol: string; from: string; to: string; before: ScoreBreakdown } | null;
   close: number;
   priceChange1h: number;
   /** The latest session's move in percent, against the session before it. NaN when that is not known, never 0. */

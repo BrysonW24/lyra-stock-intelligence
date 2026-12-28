@@ -11,6 +11,7 @@ import { scannedWords } from '@/components/radar/words';
 import { formatNumber } from '@/lib/format';
 import { DEFAULT_DAY_ZONE, dayLabel } from '@/lib/local-day';
 import { NEAR_LOW_PCT, RSI_BAND } from '@/lib/reading-words';
+import { ScoreChanges } from '@/components/tickers/ScoreChanges';
 import { buildScoreBreakdown } from '@/lib/score-breakdown';
 import type { TickerPageMode } from '@/lib/ticker-screen';
 import { MIN_SAMPLE_FOR_CONFIDENCE, WIN_THRESHOLD_PCT, dateWithAge, roseCount, type TrackRecordGroup } from '@/lib/track-record';
@@ -228,6 +229,7 @@ export function WhyItScored({
           {scored ? <p className="text-sub text-ink-3">The breakdown of this score is not available.</p> : null}
         </section>
       )}
+      {!example ? <ScoreChanges signal={signal} /> : null}
       <HowItHasDone signal={signal} record={record} solo={solo} example={example} />
       {!solo && !example && record?.kind === 'error' ? (
         <Action quiet wide onClick={onRetry}>
