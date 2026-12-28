@@ -37,10 +37,11 @@ export default async function FilingsPage() {
   // The time of the read, worded here in the reader's own zone so the server and the phone agree.
   const read = live.readAt ? readWords(live.readAt, saved ?? DEFAULT_DAY_ZONE) : '';
 
+  const tracked = live.read + live.pending;
   return (
     <AppShell data={data}>
       <div className="mb-[12px]">
-        <PageHeader title="Company filings" sub={live.unavailable ? 'Could not load' : 'From the companies Lyra scans'} backFallback="/" />
+        <PageHeader title="Company filings" sub={live.unavailable ? 'Could not load' : tracked === 1 ? '1 ticker tracked' : `${tracked} tickers tracked`} backFallback="/" />
       </div>
       <div className="mx-auto max-w-3xl pb-28 xl:max-w-none xl:pb-6">
         <Suspense fallback={null}>

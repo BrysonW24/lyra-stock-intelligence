@@ -992,6 +992,7 @@
         "src/lib/action-state-facts.ts",
         "src/lib/brand.ts",
         "src/lib/price-as-of.ts",
+        "src/lib/quote-change.ts",
         "src/lib/date-words.ts",
         "src/lib/looking-around.ts",
         "src/lib/looking-around-server.ts",

@@ -51,7 +51,7 @@ function rowOf(id: string, winners: readonly { symbol: string }[]): HTMLElement 
 const scrollPage = (top: number) => document.documentElement.scrollTo?.({ top, behavior: 'instant' });
 
 export function GovAwardsView({
-  title = 'Government contracts', awards, companies = {}, industries = {}, themes = {}, fetchedAt = '', lastReadAt, missingRecipients, readStatus, recipientsSucceeded = 0, recipientsQueried = 0, sourceSilent = false, stillReading = false, week, stockPages = [], sales = {}, watchThemes = [],
+  title = 'Government contracts', awards, companies = {}, industries = {}, themes = {}, fetchedAt = '', lastReadAt, missingRecipients, truncatedRecipients, readStatus, recipientsSucceeded = 0, recipientsQueried = 0, sourceSilent = false, stillReading = false, week, stockPages = [], sales = {}, watchThemes = [],
 }: {
   /** The name the menu opens the page by. The view draws the header, since an opened award takes its place. */
   title?: string;
@@ -64,6 +64,7 @@ export function GovAwardsView({
   fetchedAt?: string;
   lastReadAt?: string;
   missingRecipients?: string[];
+  truncatedRecipients?: string[];
   liveAwardCount?: number;
   readStatus?: ReadStatus;
   recipientsSucceeded?: number;
@@ -138,6 +139,9 @@ export function GovAwardsView({
   const coverage = `${recipientsSucceeded} of ${recipientsQueried} company searches succeeded`;
   const part = readStatus === 'partial';
   const soFar = `${recipientsSucceeded} of ${recipientsQueried} companies read so far`;
+  const limited = truncatedRecipients?.length ? (
+    <p className="text-small text-ink-2">Some contracts for {truncatedRecipients.join(', ')} may be missing from these results.</p>
+  ) : null;
   const gaps = part && missingRecipients?.length ? (
     <details className="text-small text-ink-2">
       <summary className="min-h-11 cursor-pointer py-3 font-semibold">{missingRecipients.length} {missingRecipients.length === 1 ? 'ticker' : 'tickers'} without a result</summary>
@@ -190,7 +194,7 @@ export function GovAwardsView({
         {/* This week's contracts are Lyra's own stored read, so they stand when USAspending does not answer. */}
         <PageHeader title={title} sub={week ? AWARDS_SUB : 'Could not load'} backHref="/" />
         {week ? thisWeek : null}
-        <Notice kind="trouble" headline={week ? 'The small companies did not load.' : 'This page did not load.'} lines={['USAspending did not answer.', week ? 'None are shown rather than something out of date.' : 'Nothing is shown rather than something out of date.']} />
+        <Notice kind="trouble" headline={week ? 'Small company contract search did not load.' : 'This page did not load.'} lines={['USAspending did not answer.']} />
         <Action quiet wide onClick={() => window.location.reload()}>Try again</Action>
         <p className="text-xs leading-relaxed text-ink-3">USAspending could not be read{fetchedAt && <>, last tried <LocalTime iso={fetchedAt} /></>} ·{' '}
           {HOW_IT_WORKS}
@@ -199,16 +203,18 @@ export function GovAwardsView({
     );
   }
   if (!live.length) {
-    const outcome = readStatus === 'complete' ? ['The search finished and nothing matched.']
+    const outcome = limited ? []
+      : readStatus === 'complete' ? []
       : !part ? ['No award records are available.']
       : stillReading ? [`${soFar}.`, 'None of those has a matching award.'] : [`${coverage}, with no matches in those results.`, 'The rest did not answer.'];
     // A part of the answer never says there are none.
-    const headline = !part ? 'No live awards yet' : stillReading ? 'Still reading USAspending' : 'Not every company could be read';
+    const headline = limited ? 'Small company search incomplete' : readStatus === 'complete' ? 'No matching contracts for the small companies Lyra tracks.' : !part ? 'No live awards yet' : stillReading ? 'Still reading small company search' : 'Small company search incomplete';
     return (
       <div data-testid="awards-empty" className={`${NARROW} grid gap-[12px]`}>
         <PageHeader title={title} sub={AWARDS_SUB} backHref="/" />
         {thisWeek}
         <Notice headline={headline} lines={outcome} />
+        {limited}
         {gaps}
         <p className="text-sub text-ink-2">US contracts come from USAspending.gov.<br />AusTender and GrantConnect are not connected yet.</p>
         {part ? readTimes : fetchedAt && <p className="text-xs text-ink-3">{readStatus === 'complete' ? 'Last checked' : 'Last attempted'} <LocalTime iso={fetchedAt} /></p>}
@@ -253,6 +259,7 @@ export function GovAwardsView({
         <div className="rounded-card bg-accent-tint px-[16px] py-[12px] text-sub text-ink">
           <p role="status">{stillReading ? `${soFar}, so more awards may follow.` : `${coverage}, so some awards may be missing.`}</p>
           {readTimes}
+          {limited}
           {gaps}
         </div>
       )}

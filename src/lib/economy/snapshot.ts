@@ -87,12 +87,21 @@ function whole<T extends KeptSeries>(kept: T | null, source: string): T | null {
   return latest && latest.period === kept.period ? kept : null;
 }
 
-/** Keep a read, unless it is a part of one: a reply that ends earlier or holds fewer periods never replaces a fuller copy. */
+/** A shorter reply can revise an exact suffix of the same series. Keep the earlier history and
+ * never renew a copy on a truncated repeat, a gap in the overlap or a move backwards in time. */
 async function keep(source: string, observations: EconomyObservation[]): Promise<boolean> {
   const period = observations[observations.length - 1]!.period;
   const before = await loadKept(source);
-  if (before && (period < before.period || observations.length < before.observations.length)) return false;
-  const copy: KeptSeries = { source, period, readAt: new Date().toISOString(), observations };
+  if (before && period < before.period) return false;
+  let history = observations;
+  if (before && observations.length < before.observations.length) {
+    const start = before.observations.length - observations.length;
+    const suffix = before.observations.slice(start);
+    if (observations.some((point, index) => point.period !== suffix[index]!.period || !Number.isFinite(point.value))) return false;
+    if (observations.every((point, index) => point.value === suffix[index]!.value)) return false;
+    history = [...before.observations.slice(0, start), ...observations];
+  }
+  const copy: KeptSeries = { source, period, readAt: new Date().toISOString(), observations: history };
   return cacheSet(`economy:au:kept:${CACHE_VERSION}:${source}`, copy, ECONOMY_KEPT_TTL_SECONDS);
 }
 

@@ -82,6 +82,8 @@ interface CompanyFilings {
   unclear?: true;
   /** SEC's ticker list does not hold the name, so no list was read for it: its empty list says nothing. */
   notListed?: true;
+  /** One accession has different metadata in the same list. Only the undisputed rows are kept. */
+  conflicting?: true;
   filings: Omit<LiveFiling, 'name'>[];
 }
 
@@ -93,6 +95,8 @@ export interface LiveFilingsBoard {
   unclear?: string[];
   /** Queried tickers without an SEC listing, distinct from companies still to read. */
   notListed?: string[];
+  /** Tickers with conflicting entries withheld from their otherwise matched lists. */
+  conflicting?: string[];
   /** Every filing found in the window, before the list is cut to the newest few. Older boards lack it. */
   total?: number;
   /** Companies whose index has been read. */
@@ -121,18 +125,33 @@ function windowStart(nowMs: number): string {
 
 /** Pure: one company's filings of the kinds above in the window, newest first. */
 export function recentFilings(symbol: string, cik: number, submissions: Submissions, nowMs: number, readAt: string): CompanyFilings['filings'] {
+  return recentList(symbol, cik, submissions, nowMs, readAt).filings;
+}
+
+function recentList(symbol: string, cik: number, submissions: Submissions, nowMs: number, readAt: string): CompanyFilings {
   const recent = submissions.filings?.recent;
   const start = windowStart(nowMs);
   const out: CompanyFilings['filings'] = [];
-  const seen = new Set<string>();
+  // Compare before filtering. A conflicting copy may itself fall outside the window or name a different form.
+  const first = new Map<string, number>();
+  const disputed = new Set<string>();
+  recent?.accessionNumber?.forEach((accession, index) => {
+    const prior = first.get(accession);
+    if (prior === undefined) first.set(accession, index);
+    else if ([recent.form, recent.filingDate, recent.primaryDocument, recent.reportDate, recent.acceptanceDateTime, recent.items]
+      .some((column) => column?.[prior] !== column?.[index])) disputed.add(accession);
+  });
+  let conflicting = false;
   (recent?.form ?? []).forEach((form, index) => {
     const filed = recent?.filingDate?.[index];
     const accession = recent?.accessionNumber?.[index];
     const doc = recent?.primaryDocument?.[index];
     if (!FORM_WORDS[form] || !filed || !accession || !doc || filed <= start) return;
-    // One accession per issuer list. A second share class keeps its own listing.
-    if (seen.has(accession)) return;
-    seen.add(accession);
+    if (disputed.has(accession)) {
+      conflicting = true;
+      return;
+    }
+    if (first.get(accession) !== index) return;
     const period = recent?.reportDate?.[index];
     const acceptedAt = recent?.acceptanceDateTime?.[index];
     out.push({
@@ -142,7 +161,7 @@ export function recentFilings(symbol: string, cik: number, submissions: Submissi
       ...(acceptedAt && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d/.test(acceptedAt) ? { acceptedAt } : {}),
     });
   });
-  return out.sort((a, b) => b.filed.localeCompare(a.filed));
+  return { readAt, filings: out.sort((a, b) => b.filed.localeCompare(a.filed)), ...(conflicting ? { conflicting: true } : {}) };
 }
 
 /**
@@ -156,7 +175,7 @@ export async function keptFilingIndex(symbol: string): Promise<CompanyFilingInde
 }
 
 export interface KeptFilings {
-  /** Every filing of the last 30 days, newest first. */
+  /** Filings from matched lists with no conflicts, newest first. */
   rows: Omit<LiveFiling, 'name'>[];
   /** Scanned companies whose list has been read, of how many. */
   read: number;
@@ -168,7 +187,7 @@ export interface KeptFilings {
 /** What is kept for the scanned names, asking SEC nothing. Null when nothing has been read: that is not "no filings". */
 export async function keptRecentFilings(nowMs: number = Date.now()): Promise<KeptFilings | null> {
   const kept = await cacheGet<Record<string, CompanyFilings>>(CACHE_KEY);
-  const companies = SCANNED_NAMES.flatMap(([symbol]) => { const company = kept?.[symbol]; return company && !company.unclear && !company.notListed ? [company] : []; });
+  const companies = SCANNED_NAMES.flatMap(([symbol]) => { const company = kept?.[symbol]; return company && !company.unclear && !company.notListed && !company.conflicting ? [company] : []; });
   if (!companies.length) return null;
   const start = windowStart(nowMs);
   return {
@@ -228,7 +247,7 @@ async function pass({ budgetMs = 6_000, nowMs = Date.now(), fetchImpl = fetch, s
               // An index for another company, or one that does not list this ticker, lists nothing here. It is kept as
               // unclear, so SEC is asked again at the next due read, not on every view.
               const same = sameCompany(submissions, cik, ticker);
-              kept[symbol] = same ? { readAt, filings: recentFilings(symbol, cik, submissions, nowMs, readAt) } : { readAt, filings: [], unclear: true };
+              kept[symbol] = same ? recentList(symbol, cik, submissions, nowMs, readAt) : { readAt, filings: [], unclear: true };
               // The same reply fills the report index, so no company is read twice for it. Another company's list leaves an empty one.
               await cacheSet(INDEX_KEY(symbol), { readAt, cik, ...(same ? reachedIndex(submissions, nowMs) : { filings: [], reach: null }) } satisfies CompanyFilingIndex, KEEP_SECONDS);
             }
@@ -263,18 +282,19 @@ async function pass({ budgetMs = 6_000, nowMs = Date.now(), fetchImpl = fetch, s
   const [readAt] = SCANNED_NAMES.flatMap(([symbol]) => (kept[symbol] ? [kept[symbol].readAt] : [])).sort();
   const unclear = SCANNED_NAMES.flatMap(([symbol]) => (kept[symbol]?.unclear ? [symbol] : []));
   const notListed = SCANNED_NAMES.flatMap(([symbol]) => (kept[symbol]?.notListed ? [symbol] : []));
-  return { rows, older: all.slice(MAX_ROWS), total: all.length, read, pending: SCANNED_NAMES.length - read, unavailable: read === 0, readAt, ...(unclear.length ? { unclear } : {}), ...(notListed.length ? { notListed } : {}) };
+  const conflicting = SCANNED_NAMES.flatMap(([symbol]) => (kept[symbol]?.conflicting ? [symbol] : []));
+  return { rows, older: all.slice(MAX_ROWS), total: all.length, read, pending: SCANNED_NAMES.length - read, unavailable: read === 0, readAt, ...(unclear.length ? { unclear } : {}), ...(notListed.length ? { notListed } : {}), ...(conflicting.length ? { conflicting } : {}) };
 }
 
 /**
  * One scanned company's kept filings of the last 30 days, newest first, and when its list was read. It never asks SEC.
- * Null when its list has not been read, SEC's ticker list does not hold it, or SEC's records do not tie it to one company: that is not "no filings".
+ * Null for an unread, unmatched or disputed list. This reader has no way to flag a partial list.
  */
 export async function keptFilingsOf(symbol: string, nowMs: number = Date.now()): Promise<{ readAt: string; filings: Omit<LiveFiling, 'name'>[] } | null> {
   const ticker = symbol.toUpperCase();
   if (!SCANNED_NAMES.some(([scanned]) => scanned === ticker)) return null;
   const company = (await cacheGet<Record<string, CompanyFilings>>(CACHE_KEY))?.[ticker];
-  if (!company || company.unclear || company.notListed) return null;
+  if (!company || company.unclear || company.notListed || company.conflicting) return null;
   const start = windowStart(nowMs);
   return { readAt: company.readAt, filings: company.filings.filter((filing) => filing.filed > start) };
 }
