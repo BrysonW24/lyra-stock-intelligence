@@ -35,7 +35,7 @@ export function TightestCompanies({ title, companies, closes }: { title: string;
   return (
     <section aria-label={title} aria-busy={reading || undefined} className="terminal-panel rounded-panel px-[16px] pb-[12px] pt-[12px]">
       <h2 className="text-body font-[650] text-ink">{title}</h2>
-      {companies.length > 0 ? <p className="text-xs text-ink-3">Grouped by role. A shared link does not establish a contract.</p> : null}
+      {companies.length > 0 ? <p className="text-xs text-ink-3">A shared role does not establish a contract.</p> : null}
       {companies.length === 0 ? <p className="text-sub text-ink-2">The research names no company here.</p> : null}
       {reading || priced.length > 0 ? <p className="pb-[12px] text-xs text-ink-3">Lines show 30 days</p> : null}
       {reading ? (

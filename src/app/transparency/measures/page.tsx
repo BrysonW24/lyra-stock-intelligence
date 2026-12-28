@@ -6,7 +6,7 @@ import { readCard } from '@/components/transparency/readCard';
 
 export const metadata: Metadata = {
   title: 'All six measures',
-  description: "Five checks on Lyra's AI run when this page opens. The recovery score comes from the model's training run.",
+  description: "Lyra runs five checks when this page opens and reads the recovery score from the model’s training run.",
 };
 
 // Five checks run locally. Recovery is a stored measurement with a separate date.
@@ -21,7 +21,8 @@ export default function MeasuresPage() {
   const { card } = readCard();
   const measures = card ? measuresOf(card.evaluations) : [];
   return (
-    <CardPage title="All six measures" sub={card ? `Five checks ran at ${checkedAt(new Date())} Sydney time. The recovery score was recorded when the model was trained.` : 'Checks unavailable'} backHref="/transparency/rules">
+    <CardPage title="All six measures" sub={card ? `Five checks ran at ${checkedAt(new Date())} Sydney time.` : 'Checks unavailable'} backHref="/transparency/rules">
+      {card ? <p className="text-sub text-ink-3">The recovery score was recorded when the model was trained.</p> : null}
       {card ? (
         <>
           <ListCard label="Checks that pass or fail">

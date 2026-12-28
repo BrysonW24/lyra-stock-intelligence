@@ -1,5 +1,6 @@
 'use client';
 
+import { Sentences } from '@/components/Sentences';
 import { Action, KeyValueLine, ListCard, Notice, PlainRow } from '@/components/ScreenKit';
 import { oneScale, percentFromStart } from '@/components/ScreenKitCharts';
 import { DataUnavailable } from '@/components/DataUnavailable';
@@ -212,7 +213,7 @@ export function ThemeDossier({ theme, backHref = '/themes', nodes, companies, ev
       {companies.length > 0 ? <ThemeToday name={theme.name} companies={symbols} read={read} /> : null}
       <section className="terminal-panel rounded-card p-[16px]">
         <h2 className="text-body font-semibold text-ink">The idea</h2>
-        <p className="text-xs text-ink-3">Written in {RESEARCH_AS_OF}. The chart updates separately.</p>
+        <p className="whitespace-pre-line text-xs text-ink-3">Written in {RESEARCH_AS_OF}.{'\n'}The chart updates separately.</p>
         <p className="mt-1 text-sub text-ink-2">{theme.thesis}</p>
         <details>
           <summary className="min-h-11 cursor-pointer py-3 text-sub font-medium text-blue-info">More about the idea</summary>
@@ -308,7 +309,7 @@ export function ThemeDossier({ theme, backHref = '/themes', nodes, companies, ev
           <p className="text-sub text-ink-2">{theme.falsifier}</p>
         </OpeningRow>
         <OpeningRow name="Supply chain">
-          <p className="pb-2 text-xs text-ink-3">Layer 1 is the demand end. These are research links. A shared link alone does not establish a contract.</p>
+          <p className="pb-2 text-xs text-ink-3"><Sentences plain headline="Layer 1 shows demand." lines={['A research link alone does not establish a contract.']} /></p>
           <div className="space-y-1.5">
             {sortedNodes.length === 0 && <p className="text-xs text-ink-3">No supply-chain nodes mapped for this theme yet.</p>}
             {sortedNodes.map((node) => {

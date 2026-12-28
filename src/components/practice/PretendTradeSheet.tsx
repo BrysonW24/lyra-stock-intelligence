@@ -346,7 +346,7 @@ function changedQuote(offer: PaperTryOffer, card: TryAsked['goalQuote']): string
   const sameMove = offer.dayChangePct === undefined || move === (offer.dayChangePct === null ? null : signedPct(offer.dayChangePct));
   const price = moneyNamed(card.value, card.currency);
   if (card.day === offer.priceDay && card.currency === offer.currency && price === moneyNamed(offer.price, offer.currency) && sameMove) return null;
-  return `Your goal card showed ${price}${move ? ` (${move})` : ''} on ${dayInWords(card.day)}. This practice trade uses the new reading above.`;
+  return `Your goal card showed ${price}${move ? ` (${move})` : ''} on ${dayInWords(card.day)}.`;
 }
 
 function Ready({ offer, goalQuote, picked, onPick, shares, levels, buying, trouble, troubleRef, onBuy, onDollar, cameBack }: {
@@ -461,7 +461,7 @@ function Ready({ offer, goalQuote, picked, onPick, shares, levels, buying, troub
         <TickerRow symbol={offer.symbol} company={offer.company} value={moneyNamed(offer.price, currency)} sub={breakBeforeDay(offer.move.text)} subTone={offer.move.tone} />
       </ul>
       <p data-price-from className="text-xs text-ink-3">Price from {offer.priceFrom}, {dayInWords(offer.priceDay)}.</p>
-      {earlier ? <p className="text-sub text-ink-2">{earlier}</p> : null}
+      {earlier ? <p className="text-sub text-ink-2">{earlier} <span className="block">This practice trade uses the new reading above.</span></p> : null}
       <ReasonTags reasons={offer.reasons} />
       <WhatCouldGoWrong risk={offer.risk} />
       {shares ? (

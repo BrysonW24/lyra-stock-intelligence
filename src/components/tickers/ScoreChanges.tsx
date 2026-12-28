@@ -1,3 +1,4 @@
+import { Sentences } from '@/components/Sentences';
 import { writtenDay } from '@/lib/local-day';
 import { SCORE_COMPONENTS } from '@/lib/score-breakdown';
 import type { ScoreBreakdown, SignalRow } from '@/types/scanner';
@@ -49,7 +50,7 @@ export function ScoreChanges({ signal }: { signal: SignalRow }) {
           </div>
         ))}
       </dl>
-      <p className="pb-3">Total {signed(read.delta)} points. This measures a change in the setup. It doesn’t predict a return.</p>
+      <p className="pb-3"><Sentences plain headline={<>Total {signed(read.delta)} points.</>} lines={['The score measures a setup and cannot predict a return.']} /></p>
     </details>
   );
 }

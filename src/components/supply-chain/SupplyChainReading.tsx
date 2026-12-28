@@ -27,7 +27,8 @@ const READING: { lead: string; lines: string[] }[] = [
   {
     lead: 'Each company is marked by how it is exposed.',
     lines: [
-      'These roles are research judgements. Check a filing or announcement for a named customer or contract.',
+      'These roles are research judgements.',
+      'Check a filing or announcement for a named customer or contract.',
       'Direct: the theme is its core business.',
       'Supplier: its products are inputs to the industry.',
       'Second-order: changes in this industry could affect it indirectly.',

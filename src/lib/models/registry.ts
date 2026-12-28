@@ -76,7 +76,7 @@ export const MODEL_GROUPS: ModelGroup[] = [
     entries: [
       {
         key: 'score-model',
-        basis: 'Fixed scoring rules. Points measure the setup.',
+        basis: 'Fixed rules measure the setup.',
         name: 'Deterministic Score Model',
         family: 'Deterministic rules (TS + Python, golden-vector parity)',
         answers:
@@ -89,7 +89,7 @@ export const MODEL_GROUPS: ModelGroup[] = [
       },
       {
         key: 'recovery-probability',
-        basis: 'Trained on simulated examples. Real recovery rates remain unverified.',
+        basis: 'Trained on simulated examples, with real recovery rates still unverified.',
         name: 'Recovery Probability Model',
         family: 'Logistic regression (frozen coefficients, calibrated)',
         answers:
@@ -110,7 +110,7 @@ export const MODEL_GROUPS: ModelGroup[] = [
     entries: [
       {
         key: 'ew-m1-domain-score',
-        basis: 'Ten groups of rules. Missing evidence stays unassessed.',
+        basis: 'Ten groups of rules leave missing evidence unassessed.',
         name: 'Model 1 - Domain Score Engine',
         family: 'Rules: deterministic 10-domain scorecard',
         answers:
@@ -123,7 +123,7 @@ export const MODEL_GROUPS: ModelGroup[] = [
       },
       {
         key: 'ew-m2-classifier',
-        basis: 'Trained on historical companies that survived. Missing failures can inflate results.',
+        basis: 'Missing failures can inflate results because training included only companies that survived.',
         name: 'Model 2 - Emerging Winner Classifier',
         family: 'Trained model: calibrated logistic on real historical outcomes',
         answers:
