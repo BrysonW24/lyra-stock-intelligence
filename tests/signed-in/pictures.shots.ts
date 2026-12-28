@@ -107,7 +107,8 @@ const SCREENS: Screen[] = [
       await expect(stock).not.toBeChecked();
       await stock.click();
       await expect(stock).toBeChecked();
-      await expect(page.getByText('Press Save to stop your briefs and get stock alerts.', { exact: true })).toBeVisible();
+      await expect(page.getByText('Press Save to stop your briefs.', { exact: true })).toBeVisible();
+      await expect(page.getByText('Then turn on Alerts for stock alerts.', { exact: true })).toBeVisible();
       await expect(page.getByText('You cannot turn briefs back on here yet', { exact: true })).toBeVisible();
     },
   },
@@ -592,7 +593,7 @@ function picture(folder: string, user: SampleUser, screen: Screen, before?: (pag
         await (screen.stillLoading ? expectAnOutline(page, screen.stillLoading) : expectAScreen(page));
 
         const file = `${folderFor(page)}/${folder}/${screen.name}-${width}-${theme}`;
-        await page.screenshot({ path: `${file}.png` });
+        await page.screenshot({ path: `${file}.png`, animations: screen.name === 'account-notifications-stock-alerts-pressed' ? 'disabled' : 'allow' });
         if (theme === 'light') {
           await listSmallTargets(page, `${folder}-${screen.name}-${width}`, width);
           await listSideways(page, `${folder}-${screen.name}-${width}`);

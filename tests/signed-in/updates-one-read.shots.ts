@@ -131,8 +131,11 @@ test('updates as one read: with the store away it keeps the last figures and off
   expect((await fetch(`${STAND_IN}/store-away?on=1`)).ok).toBe(true);
   try {
     await openUpdates(page, HOLDER, 375, 'light');
-    // Filtered by its words: the page has other things that announce themselves.
-    await expect(page.getByRole('alert').filter({ hasText: "Today's read is unavailable right now." })).toBeVisible();
+    // The saved session is current. The failed store check leaves only later revisions unknown.
+    const saved = page.getByRole('status').filter({ hasText: 'Saved read for Wed 23 Dec, the latest completed US session.' });
+    await expect(saved).toBeVisible();
+    await expect(saved).toContainText('Lyra could not check for revisions.');
+    await expect(page.getByText("Today's read is unavailable right now.", { exact: true })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
     // The figures this copy of the app loaded before are still drawn.
     await expect(card(page, 'Pulse')).toContainText('More fell than rose.');

@@ -45,10 +45,15 @@ export const NOTHING_SENT = 'Nothing here is sent while Stock alerts is off';
  * The one line under Stock alerts, and the one place that says it is off. Until it is saved it says what Save does.
  * It never says a brief comes while the briefs are stopped. "Up to": the noon one is not sent at a weekend.
  */
-export function stockAlertsLine({ on, saved, telegram, canReturn }: Omit<StockAlertsChoice, 'onChange'>, stopped: 'muted' | 'snoozed' | null) {
+export function stockAlertsLine({ on, saved, telegram, canReturn }: Omit<StockAlertsChoice, 'onChange'>, stopped: 'muted' | 'snoozed' | null, needsOptIn = false) {
   if (on !== saved) {
     // Save stops the alerts at once, so a reader with nowhere for a brief to go is told that first.
     if (!on) return telegram ? 'Press Save to get briefs in place of stock alerts' : 'Press Save to stop stock alerts, but briefs wait until Telegram is connected';
+    // Changing the delivery frequency cannot give consent for automatic alerts or lift a mute.
+    if (stopped || needsOptIn) {
+      const next = stopped === 'muted' ? 'Alerts will stay muted' : stopped === 'snoozed' ? 'Your snooze will continue' : 'Then turn on Alerts for stock alerts';
+      return <Sentences plain headline="Press Save to stop your briefs." lines={canReturn ? [next] : [next + '.', 'You cannot turn briefs back on here yet']} />;
+    }
     if (canReturn) return 'Press Save to get stock alerts in place of briefs';
     return <Sentences plain headline="Press Save to stop your briefs and get stock alerts." lines={['You cannot turn briefs back on here yet']} />;
   }
@@ -110,7 +115,7 @@ export function AlertModeChoice({
       <SwitchRow name="Alerts" second={second} checked={on} quiet={sending === null} disabled={busy} onChange={(next) => onChoose(next ? 'on' : 'muted')} />
       {quiet ? <SettingRow name="Quiet hours" {...quietWords(quiet, sending)} href="/account/schedule" /> : null}
       {stock ? (
-        <SwitchRow name="Stock alerts" second={stockAlertsLine(stock, muted ? 'muted' : snoozeEnds ? 'snoozed' : null)} checked={stock.on}
+        <SwitchRow name="Stock alerts" second={stockAlertsLine(stock, muted ? 'muted' : snoozeEnds ? 'snoozed' : null, choice === null)} checked={stock.on}
           quiet={muted || Boolean(snoozeEnds) || held} disabled={busy} onChange={stock.onChange} />
       ) : null}
     </ListCard>

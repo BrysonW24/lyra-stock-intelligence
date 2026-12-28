@@ -31,7 +31,7 @@ it('names the peer-only basis and keeps peer names intact', () => {
   cleanup();
   workings(EXAMPLE_STORED);
   const company = screen.getByRole('rowheader', { name: 'Company A' });
-  expect(company.className).toContain('[overflow-wrap:normal]');
+  expect(company.textContent).toBe('Company A');
 });
 /** The example with some of its answer changed. */
 const changed = (value: object, view: Partial<FairValueView> = {}): FairValueView => ({ ...EXAMPLE_VIEW, ...view, value: { ...EXAMPLE_VIEW.value, ...value } as FairValueView['value'] });

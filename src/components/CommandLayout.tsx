@@ -100,8 +100,11 @@ const QUIET_ICON_BUTTON =
  * choices, and the Australia tape for a reader in Australia, apply after mount.
  */
 export function CommandLayout({ sections, leading, afterHeader, afterBook, asked, gradientHolder, startWide = false, alsoOn = NONE_ALSO_ON, guestWatchFirst = false }: CommandLayoutProps) {
-  const [laptop, setLaptop] = useState(startWide);
-  const guestPhone = guestWatchFirst && !laptop;
+  // A first visit has no width cookie. Keep the laptop's first pair together in the HTML
+  // and let CSS put the two sample cards ahead of setup on narrow screens until measured.
+  const [laptop, setLaptop] = useState<boolean | null>(guestWatchFirst && !startWide ? null : startWide);
+  const measuringGuest = laptop === null;
+  const guestPhone = guestWatchFirst && laptop === false;
   const knownIds = useMemo(() => {
     const ids = sections.map((s) => s.id);
     if (!guestPhone || ids[0] !== 'book' || !ids.includes('watching')) return ids;
@@ -113,14 +116,15 @@ export function CommandLayout({ sections, leading, afterHeader, afterBook, asked
   const knownKey = knownIds.join(',');
 
   const alsoOnKey = alsoOn.join(',');
-  const [state, setState] = useState<CommandLayoutState>(() => defaultLayout(knownIds, false, alsoOn));
+  const [loaded, setState] = useState<CommandLayoutState | null>(null);
+  const state = loaded ?? defaultLayout(knownIds, false, alsoOn);
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
   const router = useRouter();
   const [refreshing, setRefreshing] = useState(false);
   useEffect(() => {
     const screen = window.matchMedia?.(HOME_WIDE_QUERY);
-    if (!screen) return;
+    if (!screen) { setLaptop(false); return; }
     const sync = () => setLaptop(screen.matches);
     sync();
     screen.addEventListener?.('change', sync);
@@ -137,9 +141,10 @@ export function CommandLayout({ sections, leading, afterHeader, afterBook, asked
   };
 
   useEffect(() => {
+    if (measuringGuest) return;
     setState(loadCommandLayout(knownIds, isAustralianReader(), alsoOn));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [knownKey, alsoOnKey]);
+  }, [knownKey, alsoOnKey, measuringGuest]);
 
   const persist = (next: CommandLayoutState) => {
     setState(next);
@@ -212,17 +217,24 @@ export function CommandLayout({ sections, leading, afterHeader, afterBook, asked
   const ownRow = laptop ? null : heldFromFirstRow(overGoal.length ? inPlace.filter((id) => id !== 'goal-cockpit') : inPlace);
   // The goal card is right under Your portfolio on a phone. In the same run of cards on a laptop, the first row comes before it.
   const early = (id: string) => (!overGoal.length ? '' : overGoal.includes(id) ? 'min-[1100px]:order-[-2]' : id === 'goal-cockpit' ? 'min-[1100px]:order-[-1]' : '');
+  const beforeMeasure = measuringGuest && inPlace[0] === 'book' && inPlace.includes('watching');
+  const phoneOrder = (id: string) => {
+    if (!beforeMeasure) return '';
+    if (id === 'book') return 'max-[1100px]:contents max-[1100px]:[&>:not([data-after-book])]:order-[-3]';
+    if (id === 'watching') return 'max-[1100px]:order-[-2]';
+    return id === 'moved' ? 'max-[1100px]:order-[-1]' : '';
+  };
   const cell = (id: string) => inPlace.includes(id) ? (
     <div
       key={id}
       data-widget={id}
       // A card still being sent holds only a <template>, which is not empty and would keep a place, and its gap, for nothing.
-      className={`min-w-0 empty:hidden [&:not(:has(>:not(template)))]:hidden min-[1100px]:grow ${HOME_WIDGETS[id] && !HOME_WIDGETS[id].wide && id !== ownRow ? 'min-[1100px]:basis-[40%]' : 'min-[1100px]:col-span-2 min-[1100px]:basis-full'} ${early(id)}`}
+      className={`min-w-0 empty:hidden [&:not(:has(>:not(template)))]:hidden min-[1100px]:grow ${HOME_WIDGETS[id] && !HOME_WIDGETS[id].wide && id !== ownRow ? 'min-[1100px]:basis-[40%]' : 'min-[1100px]:col-span-2 min-[1100px]:basis-full'} ${early(id)} ${phoneOrder(id)}`}
     >
       {/* One widget that fails to draw never takes the rest of Home with it. */}
       <CardErrorBoundary>{byId.get(id)}</CardErrorBoundary>
       {/* The gap belongs to the row, so a row that is put away leaves none behind. */}
-      {id === setupAfter && afterBook ? <div data-after-book className="empty:hidden [&>*]:mt-[12px]">{afterBook}</div> : null}
+      {id === setupAfter && afterBook ? <div data-after-book className={beforeMeasure ? 'empty:hidden min-[1100px]:[&>*]:mt-[12px] [&>*+*]:mt-[12px]' : 'empty:hidden [&>*]:mt-[12px]'}>{afterBook}</div> : null}
     </div>
   ) : null;
 

@@ -86,6 +86,17 @@ describe('Stock alerts on, for an account that may turn it off', () => {
     expect(loadAlertPrefs().briefsOnly).toBe(true);
   });
 
+  it('warns before leaving briefs if the reader never opted in to automatic alerts', async () => {
+    const patches = await page({ briefingsOnly: true }, { perStockPings: false });
+    expect(isOn('Alerts')).toBe(true);
+    fireEvent.click(toggle('Stock alerts'));
+    expect(says('Stock alerts')).toBe('Press Save to stop your briefs. Then turn on Alerts for stock alerts. You cannot turn briefs back on here yet');
+    save();
+    await screen.findByText('Preferences saved.');
+    expect(patches).toEqual([{ stockAlerts: true, timezone: 'Australia/Perth' }]);
+    expect(isOn('Alerts')).toBe(false);
+  });
+
   it('says before Save that briefs wait, for a reader with no Telegram for them to go to', async () => {
     await page({ stockAlertsChoice: true, channels: [] });
     fireEvent.click(toggle('Stock alerts'));
@@ -191,6 +202,17 @@ describe('Stock alerts off', () => {
     expect(briefs()).toBeNull();
     expect([isOn('Stock alerts'), isGrey('My holdings')]).toEqual([true, false]);
     expect(loadAlertPrefs().briefsOnly).toBe(false);
+  });
+
+  it('warns before leaving briefs if the reader never opted in to automatic alerts', async () => {
+    const patches = await page({ briefingsOnly: true }, { perStockPings: false });
+    expect(isOn('Alerts')).toBe(true);
+    fireEvent.click(toggle('Stock alerts'));
+    expect(says('Stock alerts')).toBe('Press Save to stop your briefs. Then turn on Alerts for stock alerts. You cannot turn briefs back on here yet');
+    save();
+    await screen.findByText('Preferences saved.');
+    expect(patches).toEqual([{ stockAlerts: true, timezone: 'Australia/Perth' }]);
+    expect(isOn('Alerts')).toBe(false);
   });
 
   it('says before Save that there is no way back, where there is none', async () => {

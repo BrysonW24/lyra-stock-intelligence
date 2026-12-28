@@ -39,7 +39,7 @@ for (const width of [320, 375, 1280]) {
 }
 
 /** Three columns of figures beside a long name, on the smallest phone: each figure stands clear of the one before it, so two never read as one number. */
-for (const width of [320, 375]) {
+for (const width of [320, 375, 1280]) {
   test(`the similar companies' figures stay apart beside a long name at ${width}`, async ({ page }) => {
     await page.setViewportSize({ width, height: 740 });
     await asReturningVisitor(page);
@@ -58,6 +58,10 @@ for (const width of [320, 375]) {
       };
     });
     expect(rows).toHaveLength(7);
+    if (width === 1280) {
+      const company = table.getByRole('rowheader', { name: 'Example Semiconductors' });
+      expect(await company.evaluate((th) => th.getBoundingClientRect().width)).toBeGreaterThanOrEqual(100);
+    }
     for (const row of rows) for (const [at, cell] of row.slice(1).entries()) expect(cell.left - row[at]!.right, `${cell.says} is clear of ${row[at]!.says}`).toBeGreaterThanOrEqual(7.5);
     expect(right, 'the table ends inside its card').toBeLessThanOrEqual(edge + 1);
   });

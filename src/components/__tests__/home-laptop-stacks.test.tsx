@@ -270,6 +270,13 @@ describe('Home on a laptop', () => {
     expect(document.querySelector('[data-widget="book"] [data-after-book]')?.textContent).toBe('setup row');
   });
 
+  it('keeps setup with the portfolio on a first laptop visit without a width cookie', async () => {
+    screenWidth(true);
+    render(<CommandLayout guestWatchFirst sections={sections} afterBook={<p>setup row</p>} />);
+    await waitFor(() => expect(ids('[data-home-lead] > [data-widget]')).toEqual(['book', 'needs-you']));
+    expect(document.querySelector('[data-widget="book"] [data-after-book]')?.textContent).toBe('setup row');
+  });
+
   it('keeps a laptop guest’s first row in its two columns', () => {
     screenWidth(true);
     render(<CommandLayout guestWatchFirst startWide sections={sections} />);
