@@ -1,3 +1,4 @@
+import { Sentences } from '@/components/Sentences';
 import { formatMarketCap, formatSessionDay } from '@/lib/format';
 import { getTickerFundamentals, type FundamentalsRead, type TickerFundamentals as Figures } from '@/lib/fundamentals-live';
 import { panelClass, statCellClass, statLabelClass, statValueClass } from '@/lib/ui';
@@ -15,6 +16,7 @@ const times = (value: number) => `${value.toFixed(1)}x`;
 
 /** A price-to-earnings figure only means something while the company earns: a loss makes it not meaningful. */
 function earningsMultiple(value: number): string {
+  if (value === 0) return 'Not meaningful';
   return value > 0 ? times(value) : 'Not meaningful (loss)';
 }
 
@@ -58,7 +60,12 @@ export function FundamentalsPanel({ symbol, read }: { symbol: string; read: Fund
   return (
     <section className={`${panelClass} space-y-2 p-3`} aria-labelledby="fundamentals-title" data-testid="ticker-fundamentals">
       {title}
-      <p className="text-[12px] leading-snug text-ink-dim">The company behind the chart, in reported figures. Research context, not a reason on its own to act.</p>
+      <p className="text-[12px] leading-snug text-ink-dim">
+        <Sentences plain headline="Research context, not a reason on its own to act." lines={
+          f.pe !== null || f.priceToSales !== null || f.forwardPe !== null || f.evToEbitda !== null
+            ? ['The stored ratios have no exact price date or reporting period attached.'] : []
+        } />
+      </p>
       <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">
         {fundamentalsLines(f).map((line) => (
           <div key={line.label} className={statCellClass}>

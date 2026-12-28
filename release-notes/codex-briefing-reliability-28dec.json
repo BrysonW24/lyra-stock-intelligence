@@ -1,0 +1,9 @@
+{
+  "title": "Clearer saved briefings and safer Telegram delivery",
+  "highlights": [
+    "The evening briefing keeps a newer saved edition visible while the main archive catches up. Its source line shows when Lyra published it.",
+    "Sydney reads avoid repeating stories after an uncertain Telegram response. US closing figures need a final hourly bar and daily changes need consecutive sessions.",
+    "The daily goal message checks for a pause, a disconnected chat or the noon cutoff again before sending a picture or fallback text."
+  ],
+  "bump": "patch"
+}

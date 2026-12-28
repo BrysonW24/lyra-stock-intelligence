@@ -413,13 +413,13 @@ describe('private delivery', () => {
       expect(io.send).toHaveBeenCalledTimes(3);
     });
 
-    it('does not send a third time when the second try was started and never finished', async () => {
+    it('records an interrupted second try as unknown and never tries a third time', async () => {
       const { tables, io } = start();
       io.send.mockResolvedValueOnce(refused).mockRejectedValueOnce(new Error('the function was stopped'));
       await expect(sendEdition(io)).rejects.toThrow('check_delivery');
       io.now = () => tenPast;
       await expect(sendEdition(io)).rejects.toThrow();
-      expect(tables.notification_deliveries[1]).toMatchObject({ status: 'retrying', error_message: '[unknown] second try started, outcome not recorded' });
+      expect(tables.notification_deliveries[1]).toMatchObject({ status: 'failed', error_message: '[unknown] Telegram acceptance unknown after an interrupted send.' });
       expect(await sendEdition(io)).toBe('already_claimed');
       expect(io.send).toHaveBeenCalledTimes(2);
     });
@@ -613,9 +613,96 @@ describe('private delivery', () => {
 
   it('ends inside the 60-second job even when both tries time out', () => {
     // 14 seconds is a usual morning; 39 is the slowest that still leaves the usual 8 seconds twice.
-    for (const elapsed of [0, 7_000, 14_000, 25_000, 39_000]) expect(elapsed + 2 * readWait(elapsed)).toBeLessThanOrEqual(55_000);
+    for (const elapsed of [0, 7_000, 14_000, 25_000, 39_000, 50_000, 55_000]) expect(elapsed + 2 * readWait(elapsed)).toBeLessThanOrEqual(55_000);
     expect(readWait(14_000)).toBe(20_000);
-    expect(readWait(50_000)).toBe(8_000);
+    expect(readWait(50_000)).toBe(2_500);
+  });
+
+  it('will not start the first message when source reads leave no time for a reply', async () => {
+    const { tables, io } = setup();
+    let clock = morning;
+    io.now = () => clock;
+    io.world.mockImplementation(async () => {
+      clock += 53_000;
+      return world();
+    });
+    expect(await sendEdition(io)).toBe('unavailable');
+    expect(io.send).not.toHaveBeenCalled();
+    expect(tables.notification_events).toHaveLength(0);
+    io.world.mockResolvedValue(world());
+    clock = morning + 600_000;
+    expect(await sendEdition(io)).toBe('sent');
+  });
+
+  it('honours STOP while recording the first claim and records why nothing went out', async () => {
+    const { io, tables, pref } = setup();
+    const from = io.client.from;
+    io.client.from = (table) => {
+      const query = from(table);
+      if (table === 'notification_events') {
+        const single = query.single.bind(query);
+        query.single = async () => {
+          const result = await single();
+          pref.telegram_enabled = false;
+          return result;
+        };
+      }
+      return query;
+    };
+    await expect(sendEdition(io)).rejects.toThrow('check_delivery');
+    expect(io.send).not.toHaveBeenCalled();
+    expect(tables.notification_deliveries).toMatchObject([{ status: 'failed', error_message: '[refused_final] not sent: the reader or schedule changed' }]);
+    pref.telegram_enabled = true;
+    expect(await sendEdition(io)).toBe('already_claimed');
+    expect(io.send).not.toHaveBeenCalled();
+  });
+
+  it('stops the remaining parts when the slot has ended', async () => {
+    const { io } = setup();
+    let clock = morning + 15 * 60_000 - 500;
+    io.now = () => clock;
+    io.send.mockImplementationOnce(async () => {
+      clock += 1000;
+      return { status: 'sent' };
+    });
+    expect(await sendEdition(io)).toBe('paused');
+    expect(io.send).toHaveBeenCalledOnce();
+  });
+
+  it.each(['timeout', 'no receipt', 'retry pending'])('does not repeat the first part’s listing after %s', async (reason) => {
+    const { tables, io } = setup();
+    tables.portfolio_positions = [];
+    tables.watchlist_items = [];
+    tables.ipos = [{ symbol: 'QRYL', company_name: 'Quarry Labs', ipo_date: '2026-12-15', exchange: 'NYSE', status: 'priced', offer_price: '18' }];
+    io.now = () => morning;
+    io.send.mockResolvedValueOnce({ status: 'failed', failureKind: 'unknown', errorMessage: 'timed out' });
+    await expect(sendEdition(io)).rejects.toThrow('check_delivery');
+    expect(everyWord(io)).toContain('Quarry Labs');
+    if (reason === 'no receipt') tables.notification_deliveries = [];
+    if (reason === 'retry pending') {
+      const first = tables.notification_deliveries![0]!;
+      first.error_message = '[refused_retry] temporary refusal';
+      tables.notification_deliveries!.push({ event_id: first.event_id, channel: 'telegram', status: 'retrying' });
+    }
+    io.send.mockClear();
+    io.now = () => morning + 86_400_000;
+    expect(await sendEdition(io)).toBe('sent');
+    expect(everyWord(io)).not.toContain('Quarry Labs');
+  });
+
+  it.each(['2026-12-15T19:30:00Z', '2026-12-14T20:30:00Z'])('does not present %s as the latest closing scan', async (at) => {
+    const { io, tables } = setup();
+    tables.stock_signals = scans.map((scan) => ({ ...scan, candle_time: at, timeframe: '1h' }));
+    expect(await sendEdition(io)).toBe('sent');
+    expect(everyWord(io)).not.toMatch(/US\$48\.20|Setups near their lows/);
+  });
+
+  it('keeps the current close but drops a change spanning a missing trading day', async () => {
+    const { io, tables } = setup();
+    tables.stock_signals = [...scans, ...prior.map((scan) => ({ ...scan, candle_time: '2026-12-11T20:30:00Z' }))].map((scan) => ({ ...scan, timeframe: '1h' }));
+    expect(await sendEdition(io)).toBe('sent');
+    expect(everyWord(io)).toContain('US$48.20');
+    expect(everyWord(io)).not.toContain('US$48.20 · -2.1%');
   });
 
   it('with recovery off, a refusal keeps its classification but enables no Sydney retry', async () => {
@@ -629,14 +716,16 @@ describe('private delivery', () => {
     expect(tables.notification_deliveries[0]).toMatchObject({ error_message: '[refused_retry] telegram sendMessage 429: Too Many Requests' });
   });
 
-  it('shows again what a read that failed to send held, and never what a delivered one held', async () => {
+  it('shows a listing again after a proven refusal, but never after acceptance', async () => {
     const { tables, io } = setup();
     tables.ipos = [{ symbol: 'QRYL', company_name: 'Quarry Labs', ipo_date: '2026-12-15', exchange: 'NYSE', status: 'priced', offer_price: '18' }];
+    tables.portfolio_positions = [];
+    tables.watchlist_items = [];
     const day = 24 * 3600_000;
     io.now = () => morning;
-    io.send.mockResolvedValueOnce({ status: 'failed', errorMessage: 'telegram sendMessage timed out after 8000ms' });
+    io.send.mockResolvedValueOnce({ status: 'failed', failureKind: 'refused_retry', errorMessage: 'telegram sendMessage 429: Too Many Requests' });
     await expect(sendEdition(io)).rejects.toThrow('check_delivery');
-    // The first message failed, so the second was never tried.
+    expect(everyWord(io)).toContain('Quarry Labs');
     expect(io.send).toHaveBeenCalledOnce();
     // The reader never got it, so the next morning still has the listing to show.
     io.send.mockClear();

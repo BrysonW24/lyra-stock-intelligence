@@ -6,6 +6,6 @@
 export const LEGAL_UPDATED = '25 December 2026';
 
 export const POLICY = {
-  updated: '27 December 2026',
-  fingerprint: 'c1dbf95d8629dccf',
+  updated: '28 December 2026',
+  fingerprint: '67500e15271c8b61',
 };

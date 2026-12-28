@@ -377,7 +377,7 @@ export async function POST(request: NextRequest) {
     const last = messages[messages.length - 1];
     const inputHash = hashInput({ messages, profile, soloContext });
     // Without an account and without their own key, a model sees the reader's trades only when they
-    // sent their device book ("Include my book"). Decided here as well as in the browser.
+    // sent their device book ("Include my portfolio"). Decided here as well as in the browser.
     const tradesShared = authenticated || creds.source === 'user' || Boolean(soloContext && !soloContext.withheld);
     // Screen EVERY turn that will enter the prompt, not just the final message - an attacker
     // can otherwise bury injected instructions in an earlier or forged 'assistant' turn (only
@@ -414,30 +414,36 @@ export async function POST(request: NextRequest) {
     const buying = last?.role === 'user' ? buyAsk(last.content) : null;
     if (last && buying && !parseTradeLogIntent(last.content, { readerZone: body.timezone, held: heldHere })) {
       const data = await getDashboardData().catch(() => null);
+      if (!data || data.unavailable || data.mode === 'demo') {
+        return NextResponse.json({ ok: true, text: 'I could not read the current scan, so I cannot check that company yet.\n\nNothing was bought.', suggestions: [], action: null });
+      }
       const turns = messages.filter((m) => m.role === 'user').map((m) => m.content);
-      const symbol = data ? buyName(data.signals, turns, screen) : null;
-      const reply = data && symbol ? await buyReply(buying, symbol, data) : null;
-      if (data && reply) {
+      const symbol = buyName(data.signals, turns, screen);
+      const reply = symbol ? await buyReply(buying, symbol, data) : null;
+      if (reply) {
         return NextResponse.json({ ok: true, ...(await forTheReader(reply, data, authenticated)), logStep: { symbol: reply.idea.symbol, ...(await cardName(reply.idea.symbol, data)) } });
       }
       // A listed name the scan has no row for. Not said of a sample or a failed read, which are no scan at all.
-      const listed = [...(data?.tickers ?? []), ...[...UNIVERSE_TICKERS, ...SEED_ASX_TICKERS].map((row) => ({ symbol: row.symbol, companyName: row.name }))];
-      const missing = data && !symbol && !data.unavailable && data.mode !== 'demo' ? notScannedName(data.signals, listed, turns, screen) : null;
-      if (data && missing) {
+      const listed = [...(data.tickers ?? []), ...[...UNIVERSE_TICKERS, ...SEED_ASX_TICKERS].map((row) => ({ symbol: row.symbol, companyName: row.name }))];
+      const missing = !symbol ? notScannedName(data.signals, listed, turns, screen) : null;
+      if (missing) {
         return NextResponse.json({ ok: true, ...notScannedReply(buying, missing), logStep: { symbol: missing, ...(await cardName(missing, data)) } });
       }
     }
 
-    // "What is new on the radar?": one name leads, by the rule Home's goal card uses. With none today, or a choice that could not be read, it says so. The model answers only when the scan itself was not read.
+    // "What is new on the radar?": one name leads, by the rule Home's goal card uses. With none today, or a choice that could not be read, it says so. A missing scan gives an explicit refusal without calling the model.
     if (last?.role === 'user' && asksForIdeas(last.content)) {
       const data = await getDashboardData().catch(() => null);
+      if (!data || data.unavailable || data.mode === 'demo') {
+        return NextResponse.json({ ok: true, text: 'I could not read the current scan, so I cannot name a current setup.\n\nTry again when the scan is available.', suggestions: [], action: null });
+      }
       // What the reader holds and watches is known for an account, and for a device that sent its book.
-      const mine = !data || !(authenticated || (soloContext && !soloContext.withheld)) ? null
+      const mine = !(authenticated || (soloContext && !soloContext.withheld)) ? null
         : [...(authenticated ? [...data.portfolio, ...data.watchlist] : []), ...(soloContext?.holdings ?? []), ...(soloContext?.watchlist ?? [])].map((row) => row.symbol);
       const now = new Date();
-      const chosen = data?.mode === 'supabase' && !data.unavailable ? await readAskIdeas(authenticated, mine ?? [], now) : null;
-      const reply = data ? (await newIdeaReply(data, mine, chosen, now)) ?? nothingNewReply(data, mine, chosen) : null;
-      if (data && reply) {
+      const chosen = data.mode === 'supabase' ? await readAskIdeas(authenticated, mine ?? [], now) : null;
+      const reply = (await newIdeaReply(data, mine, chosen, now)) ?? nothingNewReply(data, mine, chosen);
+      if (reply) {
         return NextResponse.json({ ok: true, ...('idea' in reply ? await forTheReader(reply, data, authenticated) : reply) });
       }
     }

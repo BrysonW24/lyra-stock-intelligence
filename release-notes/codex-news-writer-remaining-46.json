@@ -1,0 +1,8 @@
+{
+  "title": "Clearer sources for repeated news",
+  "highlights": [
+    "Market Story and Latest News recognise more repeat links and keep the newer report’s original address.",
+    "When a publisher reuses a headline for different articles, Lyra checks which report the company tags belong to before saving them."
+  ],
+  "bump": "patch"
+}

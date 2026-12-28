@@ -421,6 +421,52 @@ describe('with a picture above it', () => {
     return { ...run, photos, asked };
   }
 
+  it.each(['mute', 'off', 'disconnected', 'quiet', 'noon'])('checks %s again after drawing the private picture', async (change) => {
+    const data = hadOne(tables([{ id: '1' }]));
+    let at = change === 'noon' ? NOON - 2000 : TEN;
+    const { io, sent, photos } = withPicture(data, undefined, {
+      clock: () => at,
+      picture: async () => {
+        if (change === 'mute') data.user_alert_preferences![0]!.mute_all = true;
+        if (change === 'off') data.preference_profiles![0]!.profile = { goalMessage: { on: false } };
+        if (change === 'disconnected') data.telegram_chat_proofs = [];
+        if (change === 'quiet') Object.assign(data.user_alert_preferences![0]!, { quiet_start: '10:00', quiet_end: '12:00' });
+        if (change === 'noon') at = NOON;
+        return PNG;
+      },
+    });
+    expect(await sendGoalMessages(at, io)).toMatchObject({ delivered: 0, skipped: 1 });
+    expect([photos.length, sent.length]).toEqual([0, 0]);
+  });
+
+  it('leaves a muted goal behind while preserving its unsent deposit reminder for a later day', async () => {
+    const data = hadOne(tables([{ id: '1', goal: { addition_day: 15 } }]));
+    const { io, sent } = withPicture(data, undefined, {
+      picture: async () => {
+        data.user_alert_preferences![0]!.mute_all = true;
+        return null;
+      },
+    });
+    expect(await sendGoalMessages(TEN, io)).toMatchObject({ skipped: 1, delivered: 0 });
+    data.user_alert_preferences![0]!.mute_all = false;
+    io.picture = undefined;
+    expect(await sendGoalMessages(HALF_PAST, io)).toMatchObject({ claimHeld: 1, delivered: 0 });
+    expect(await sendGoalMessages(NEXT_DAY, io)).toMatchObject({ delivered: 1 });
+    expect(sent[0]!.text).toContain('Tue 15 Dec has passed');
+  });
+
+  it('does not fall back to text when the reader stops the goal during the photo attempt', async () => {
+    const data = hadOne(tables([{ id: '1' }]));
+    const { io, sent } = withPicture(data, undefined, {
+      sendPhoto: async () => {
+        data.preference_profiles![0]!.profile = { goalMessage: { on: false } };
+        return { status: 'refused', errorMessage: 'rejected' };
+      },
+    });
+    expect(await sendGoalMessages(TEN, io)).toMatchObject({ delivered: 0, skipped: 1 });
+    expect(sent).toHaveLength(0);
+  });
+
   it('sends the picture with fewer words under it, and the same two buttons', async () => {
     const { io, sent, photos, asked } = withPicture(hadOne(tables([{ id: '1' }])));
     expect(await sendGoalMessages(TEN, io)).toMatchObject({ status: 'sent', delivered: 1, ideas: 1, pictures: 1, failed: 0 });

@@ -4,7 +4,7 @@
  * did not answer, with nothing in the other, is a failure and never "empty".
  */
 import { NextRequest } from 'next/server';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { StoredBriefing } from '@/lib/updates/store';
 
 const state = vi.hoisted(() => ({
@@ -15,6 +15,7 @@ const state = vi.hoisted(() => ({
   storeOn: true,
   storeThrows: false,
   stored: [] as StoredBriefing[],
+  saved: [] as StoredBriefing[] | 'unreadable',
 }));
 
 vi.mock('@/lib/ratelimit', () => ({
@@ -32,6 +33,12 @@ vi.mock('@/lib/supabase/server', () => ({
     };
     return { from: () => query };
   },
+}));
+
+// The archive may answer before it has caught up. Keep its backup fully local too.
+vi.mock('@/lib/updates/saved-briefing', () => ({
+  loadBriefingCopies: async (limit: number, since: string | null) =>
+    state.saved === 'unreadable' ? state.saved : state.saved.filter((row) => !since || row.date >= since).slice(0, limit),
 }));
 
 vi.mock('@/lib/updates/store', () => ({
@@ -67,8 +74,13 @@ const paid = (date: string, headlines: string[]) => ({ started_at: `${date}T09:0
 const free = (date: string, headlines: string[]): StoredBriefing => ({ kind: 'briefing', date, publishedAt: `${date}T09:45:00.000Z`, payload: payload(date, headlines) } as StoredBriefing);
 
 beforeEach(() => {
-  Object.assign(state, { allowed: true, database: true, paidRows: [], paidError: null, storeOn: true, storeThrows: false, stored: [] });
+  // 9 pm Sydney, after the latest fixture was published and Friday's evening slot was due.
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-12-18T10:00:00Z'));
+  Object.assign(state, { allowed: true, database: true, paidRows: [], paidError: null, storeOn: true, storeThrows: false, stored: [], saved: [] });
 });
+
+afterEach(() => vi.useRealTimers());
 
 describe('the latest briefing for Home', () => {
   it('is empty when neither source holds one', async () => {
@@ -108,6 +120,22 @@ describe('the latest briefing for Home', () => {
     expect((await (await GET(request())).json()).briefing.items[0].headline).toBe('Free seventeenth');
     state.stored = [free('2026-12-16', ['Free sixteenth'])];
     expect((await (await GET(request())).json()).briefing.items[0].headline).toBe('Paid sixteenth');
+  });
+
+  it('keeps a newer saved evening visible until the shared store catches up', async () => {
+    state.stored = [free('2026-12-17', ['Thursday'])];
+    state.saved = [free('2026-12-18', ['Friday saved'])];
+    const saved = await GET(request());
+    expect(saved.status).toBe(200);
+    expect((await saved.json()).briefing.items[0].headline).toBe('Friday saved');
+    state.stored = [free('2026-12-18', ['Friday shared'])];
+    expect((await (await GET(request())).json()).briefing.items[0].headline).toBe('Friday shared');
+  });
+
+  it('retains a checked edition when the backup is unavailable', async () => {
+    state.stored = [free('2026-12-17', ['Thursday'])];
+    state.saved = 'unreadable';
+    expect((await (await GET(request())).json()).briefing.items[0].headline).toBe('Thursday');
   });
 
   it('hands back only the first two headlines and the count, nothing about any reader, never cached shared', async () => {

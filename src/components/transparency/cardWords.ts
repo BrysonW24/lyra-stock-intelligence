@@ -139,7 +139,7 @@ const TOOLS: Record<string, string> = {
 
 /**
  * A condition on a helper's tool that the policy does not carry. An account's holdings are in what Ask reads; a reader
- * with no account keeps theirs on the device until they turn on "Include my book" (/privacy says the same).
+ * with no account keeps theirs on the device until they turn on "Include my portfolio" (/privacy says the same).
  */
 export const toolNote = (agent: string, tool: string): string | undefined =>
   agent === 'portfolio_assistant' && tool === 'read_portfolio_own' ? 'With no account, only when you switch it on' : undefined;

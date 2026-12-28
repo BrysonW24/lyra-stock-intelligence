@@ -382,6 +382,7 @@ function whyFacts(input: StoryInputs, moved: Fact[], asset: CrossAsset | undefin
   }
   return distinctReports(out.filter((fact) => fact.quote?.trim() && fact.source.url), (fact) => ({
     title: fact.quote!,
+    publisher: fact.source.name,
     publishedAt: fact.source.publishedAt!,
     url: fact.source.url,
     symbols: fact.symbols,

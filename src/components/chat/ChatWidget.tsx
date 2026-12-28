@@ -448,7 +448,7 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
   const closeBtnRef = useRef<HTMLButtonElement>(null);
 
   // Whether this conversation has carried the reader's device-held book (a no-account reader, with
-  // their own key or with "Include my book" on). Earlier turns travel with every question, so a
+  // their own key or with "Include my portfolio" on). Earlier turns travel with every question, so a
   // conversation that carried the book is never continued by a request that withholds it.
   const bookInChat = useRef(left?.bookInChat ?? false);
   /** The card whose question opened this conversation, named under the title until a new chat. */
@@ -750,7 +750,7 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
       // Solo's own book/watchlist live in localStorage, while the server dataset is an
       // illustrative scan. Forward a minimal transient snapshot so answers ground on what this
       // user actually entered. The route validates it and audit logs only its hash. With the free
-      // model it travels only when the reader has switched on "Include my book"; otherwise the
+      // model it travels only when the reader has switched on "Include my portfolio"; otherwise the
       // request says the book was withheld and carries none of it.
       const summary = loadOnboardingSummary();
       const soloContext = !isSupabaseConfigured()
@@ -763,7 +763,7 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
             }
         : undefined;
       // Turns that logged a trade stay on screen but are not sent, unless the reader has their own
-      // key, an account, or has switched on "Include my book". The route applies the same rule.
+      // key, an account, or has switched on "Include my portfolio". The route applies the same rule.
       const tradesShared = hasOwnKey || runtime?.authenticated === true || (soloMode && !bookWithheld);
       const conversation = next.slice(sendFrom.current).filter((message) => !message.feedbackTurn);
       const turns = tradesShared ? conversation : withoutTradeTurns(withoutBookTurns(conversation), deviceTimezone(), soloMode ? loadLocalHoldings().map((h) => h.symbol) : []);
@@ -1103,7 +1103,7 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
   const onCard = opening ?? card;
   const empty = shown.length === 0 && !held;
   // The source line names the book whenever it goes with the question: a signed-in reader's account
-  // book, or a no-account reader's own book (with their own key, or with Include my book on).
+  // book, or a no-account reader's own book (with their own key, or with Include my portfolio on).
   const bookGoes = runtime?.authenticated === true || (soloMode && !bookWithheld);
   // An economy page's figures go with it too, once they loaded; with no model to answer, only the engine's do.
   const figuresGo = !figuresAvailable && (answeredWithFigures ?? pageFigures);
@@ -1303,7 +1303,7 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
 
   const bookSwitch = (
     <SwitchRow
-      name="Include my book"
+      name="Include my portfolio"
       second={shareBook ? 'On: your book goes with each question.' : 'Off: your book stays on this device.'}
       checked={shareBook}
       onChange={chooseShareBook}
@@ -1978,23 +1978,23 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
               ) : (onPage || !empty) && composer}
               {/* One line, as ask.html draws it: the source, then How it works after a space. It opens who answers, then the rest of the questions. */}
               <details hidden={keyboardUp} className="text-xs leading-relaxed text-ink-3">
-                <summary className="min-h-11 cursor-pointer list-none [&::-webkit-details-marker]:hidden">
+                <summary className="min-h-11 cursor-pointer list-none rounded-cell focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-focus [&::-webkit-details-marker]:hidden">
                   {sourceWords} <span className={INLINE_LINK}>How it works</span>
                 </summary>
                 <div className="max-h-[40vh] space-y-3 overflow-y-auto pb-2">
                   {usingFree ? (
                     <p>
-                      A free open-source model answers.{bookChoice ? ' Your book stays on this device unless you tick Include my book.' : ''} Free answers are written by an open-source model hosted by <MarkedText text="Cloudflare or Groq" />.
+                      A free open-source model answers.{bookChoice ? ' Your book stays on this device unless you tick Include my portfolio.' : ''} Free answers are written by an open-source model hosted by <MarkedText text="Cloudflare or Groq" />.
                     </p>
                   ) : null}
                   {usingFree ? (
                     <p>
                       Your question and this conversation are sent to whichever of them answers, with a one-line tone instruction based on the experience and risk comfort you entered
                       {bookChoice
-                        ? '. Your book - holdings with quantities and average prices, watchlist targets, and the cash and goal settings you entered - is sent only while Include my book is switched on; switching it off starts a new chat.'
+                        ? '. Your book - holdings with quantities and average prices, watchlist targets, and the cash and goal settings you entered - is sent only while Include my portfolio is switched on; switching it off starts a new chat.'
                         : ', and the account details that ground the answer: your holdings and their profit or loss, your watchlist, and your cash, goal, horizon and risk settings.'}{' '}
                       Both say they do not train on it. There is a daily allowance shared by everyone - when it runs out you get the figures without the commentary. Add your own key in{' '}
-                      <Link href="/account/ai" className="font-semibold text-blue-info underline-offset-2 hover:underline">
+                      <Link href="/account/ai" className={`${INLINE_LINK} font-semibold focus-visible:rounded-cell focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-focus`}>
                         AI settings
                       </Link>{' '}
                       to use a model of your choice.

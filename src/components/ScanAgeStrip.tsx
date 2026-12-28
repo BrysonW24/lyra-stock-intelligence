@@ -30,7 +30,7 @@ export function ScanAgeStrip({ run, start = null }: { run: { status: string; fin
         ? [age.at ? <>It stopped at <LocalTime iso={age.at} />.</> : null, 'Scores may be from an earlier scan.']
         : age.kind === 'skipped'
           ? ['Scores are from an earlier scan.']
-          : ['Scores appear after the first one.'];
+          : ['Check the date beside each price.'];
   const headline =
     age.kind === 'old'
       ? `The last scan finished ${age.age} ago.`
@@ -38,7 +38,7 @@ export function ScanAgeStrip({ run, start = null }: { run: { status: string; fin
         ? 'The last scan did not finish.'
         : age.kind === 'skipped'
           ? 'No scan has run lately.'
-          : 'No scan has finished yet.';
+          : 'Scan time unknown.';
   return (
     <div role="note" data-testid="scan-age" className="border-b border-accent-border bg-accent-tint px-4 py-2 text-sub text-ink-2 sm:hidden">
       <p>

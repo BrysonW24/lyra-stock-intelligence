@@ -5,4 +5,5 @@
 export const fairValueOn = (): boolean => process.env.FAIR_VALUE_ENABLED?.trim() === '1';
 
 /** The page behind "How this was worked out". */
-export const fairValueHref = (symbol: string): string => `/tickers/${encodeURIComponent(symbol)}/fair-value`;
+export const fairValueHref = (symbol: string, basis?: string): string =>
+  `/tickers/${encodeURIComponent(symbol)}/fair-value${basis ? `?basis=${encodeURIComponent(basis)}` : ''}`;

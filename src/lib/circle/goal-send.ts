@@ -160,6 +160,31 @@ async function hadToday(client: SupabaseLike, userId: string, date: string): Pro
   return Boolean(sent?.length);
 }
 
+function paused(pref: Row, profile: unknown, nowMs: number, rehearsal: boolean): NotDue | null {
+  if (pref.telegram_enabled === false || pref.mute_all || pref.alert_mode === 'muted' || Date.parse(text(pref.muted_until)) > nowMs) return 'muted';
+  if (!goalMessageOf(profile).on) return 'goal_off';
+  const quiet = pref.quiet_hours_enabled !== false && isWithinQuietHours(new Date(nowMs), hhmm(pref.quiet_start, '22:00'), hhmm(pref.quiet_end, '07:00'), text(pref.timezone) || SYDNEY);
+  return quiet && !rehearsal ? 'quiet_hours' : null;
+}
+
+/** Check the original private destination again after preparing a goal, and after a refused photo.
+ * A replacement chat never inherits the copy made for another one. */
+async function stillDue(client: SupabaseLike, user: string, chat: string, date: string, now: () => number, rehearsal: boolean, idea: string | null) {
+  const [prefs, profiles, channels, proven] = await Promise.all([
+    rows<Row>(client.from('user_alert_preferences').select('*').eq('user_id', user).limit(2)),
+    rows<Row>(client.from('preference_profiles').select('profile').eq('user_id', user).limit(2)),
+    rows<Row>(client.from('notification_channels').select('destination').eq('user_id', user).eq('channel_type', 'telegram').eq('destination', chat).eq('is_active', true).eq('is_verified', true).limit(2)),
+    readProvenChatIds(client, user),
+  ]);
+  if (proven === null) throw new Error('chats_unread');
+  if (!proven.has(chat) || channels.length !== 1 || prefs.length > 1 || profiles.length > 1) return false;
+  const at = now();
+  if (!rehearsal && (sydneyDay(at) !== date || sydneyMinutes(at) < FROM || sydneyMinutes(at) >= UNTIL)) return false;
+  const pref = prefs[0] ?? {};
+  if (paused(pref, profiles[0]?.profile, at, rehearsal)) return false;
+  return !idea || (!list(pref.muted_symbols).includes(idea) && !themeOf(idea).some((theme) => list(pref.muted_themes).includes(theme)));
+}
+
 /** Everyone who set a goal, confirmed a Telegram chat and can be written to now. `leftOut` gets why each other connected account is not here. */
 async function loadGoalReaders(client: SupabaseLike, nowMs: number, rehearsal: boolean, leftOut: Map<string, { why: NotDue; chats: string[] }>): Promise<GoalReader[]> {
   const channels = await rows<Row>(client.from('notification_channels').select('user_id, channel_type, destination, is_active, is_verified').eq('channel_type', 'telegram').eq('is_active', true));
@@ -194,16 +219,10 @@ async function loadGoalReaders(client: SupabaseLike, nowMs: number, rehearsal: b
 
   const readers: GoalReader[] = [];
   for (const { userId, plan } of goals) {
-    leave(userId, 'muted');
     const pref = prefs.find((row) => row.user_id === userId) ?? {};
-    if (pref.telegram_enabled === false || pref.mute_all || pref.alert_mode === 'muted' || Date.parse(text(pref.muted_until)) > nowMs) continue;
-    if (!goalMessageOf(profiles.find((row) => row.user_id === userId)?.profile).on) {
-      leave(userId, 'goal_off');
-      continue;
-    }
-    const quiet = pref.quiet_hours_enabled !== false && isWithinQuietHours(new Date(nowMs), hhmm(pref.quiet_start, '22:00'), hhmm(pref.quiet_end, '07:00'), text(pref.timezone) || SYDNEY);
-    if (quiet && !rehearsal) {
-      leave(userId, 'quiet_hours');
+    const why = paused(pref, profiles.find((row) => row.user_id === userId)?.profile, nowMs, rehearsal);
+    if (why) {
+      leave(userId, why);
       continue;
     }
     leave(userId, 'no_chat');
@@ -301,9 +320,10 @@ export async function sendGoalMessages(nowMs: number, io: GoalSendIo, options: {
   }
 
   const leftOut = new Map<string, { why: NotDue; chats: string[] }>();
-  const everyone = await loadGoalReaders(io.client, nowMs, rehearsal, leftOut);
   const clock = io.clock ?? Date.now;
   const startedAt = clock();
+  const now = () => nowMs + (clock() - startedAt);
+  const everyone = await loadGoalReaders(io.client, nowMs, rehearsal, leftOut);
   // Only a confirmed chat is ever named as an account's own.
   const connected = (): Connected[] => [...everyone.map(({ userId, chats }) => ({ userId, chats })), ...[...leftOut].map(([userId, { why }]) => ({ userId, chats: [], notDue: why }))];
   const owners = rehearsal || ownersOnly ? new Set((await io.ownerIds(connected())).filter(Boolean)) : null;
@@ -371,8 +391,6 @@ export async function sendGoalMessages(nowMs: number, io: GoalSendIo, options: {
     // When nobody can say whether it was said before, it is left out and the message still goes.
     const deposit = owed && (rehearsal || (await claim(`goal-deposit:${owed.month}:${userId}`, DEPOSIT_TTL).catch(() => false))) ? owed : null;
     const note = (deposit && composeGoalNote({ ...input, deposit }, io.appUrl, io.practice)) || plainNote;
-    result.recipients += 1;
-
     const lead = rehearsal ? REHEARSAL : past?.any === false ? FIRST : '';
     const html = [lead, note.text].filter(Boolean).join('\n\n');
     const open = note.button?.url.startsWith('https://') ? [[note.button]] : [];
@@ -380,11 +398,22 @@ export async function sendGoalMessages(nowMs: number, io: GoalSendIo, options: {
     // The words under a picture, when they fit under one with the line that leads them.
     const under = note.caption ? [lead, note.caption].filter(Boolean).join('\n\n') : null;
     const png = under && note.picture && io.picture && io.sendPhoto && visibleText(under).length <= CAPTION_LIMIT ? await io.picture(note.picture).catch(() => null) : null;
+    const canSend = async () => {
+      if (await stillDue(io.client, userId, chatId, date, now, rehearsal, note.idea)) return true;
+      // A pause consumes today's slot so lifting it cannot produce a backlog. The monthly
+      // reminder was never accepted and may still be relevant on a later day.
+      result.skipped += 1;
+      if (deposit && !rehearsal) await io.claims.releaseOnce(`goal-deposit:${deposit.month}:${userId}`);
+      return false;
+    };
+    if (!(await canSend())) return;
+    result.recipients += 1;
     // From here the message may have arrived, whatever goes wrong next.
     const claimed = unsent.splice(0);
     const photo = png ? await io.sendPhoto!(chatId, png, under!, { parseMode: 'HTML', replyMarkup, timeoutMs: PHOTO_WITHIN_MS }).catch((): PhotoOutcome => ({ status: 'unknown', errorMessage: 'telegram sendPhoto failed' })) : null;
     // A picture Telegram refused did not arrive, so the whole message goes as words. One with no clear answer may
     // have arrived, so nothing is sent after it.
+    if (photo?.status === 'refused' && !(await canSend())) return;
     const sent: Pick<DeliveryRecord, 'status' | 'errorMessage' | 'failureKind'> =
       photo?.status === 'sent' ? { status: 'sent' }
       : photo?.status === 'unknown' ? { status: 'failed', failureKind: 'unknown', errorMessage: photo.errorMessage }

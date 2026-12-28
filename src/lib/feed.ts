@@ -106,7 +106,7 @@ export function buildLiveWire(
   });
 
   const news = intelligenceIsSample ? intelligence : distinctReports(intelligence, (item) => ({
-    title: item.headline, url: item.sourceUrl, publishedAt: item.publishedAt, symbols: item.tickers,
+    title: item.headline, publisher: item.sourceName, url: item.sourceUrl, publishedAt: item.publishedAt, symbols: item.tickers,
   }));
   news.forEach((n, i) => {
     items.push({
