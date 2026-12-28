@@ -8,6 +8,7 @@ import { Chips, PageHeader } from '@/components/ScreenKitForms';
 import { RangeBar } from '@/components/ScreenKitPlan';
 import { Sentences } from '@/components/Sentences';
 import { useRowCloses } from '@/components/radar/useRowCloses';
+import { RelationshipCheck } from '@/components/themes/ResearchCheck';
 import { RESEARCH_AS_OF } from '@/lib/research-as-of';
 import { plainThemeName, themeChipLabel } from '@/lib/small-caps-view';
 import { getTheme, getThemes, type ExposureType, type ThemeCompany } from '@/lib/world-radar';
@@ -167,6 +168,7 @@ export function SupplyChainLink({ id }: { id: string }) {
         </ListCard>
       ) : null}
       {closes.status === 'failed' ? <p role="status" className={CARD_LINE}>{PRICES_NOT_READ}</p> : null}
+      <RelationshipCheck id={id} inputs={link.node.commodities} />
       <section aria-label="What would break this" className={CARD}>
         <h2 className={`${CARD_TITLE} pb-[4px]`}>What would break this</h2>
         <p className="text-sub text-ink-2">
