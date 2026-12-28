@@ -1,5 +1,5 @@
 import type { Fact, FactSource } from './types';
-import { distinctReports } from './distinct-reports';
+import { distinctReports, reportAddress } from './distinct-reports';
 import { daysUntilInZone, formatCalendarDate, formatInZone } from './zone';
 import { worldEventFacts, type WorldEvent } from './world-events';
 import { ASX_MARKET_HALF_DAYS, closeOn, isTradingDayOn, exchangeOf } from '@/lib/market-calendar';
@@ -299,6 +299,17 @@ function knownByMove(signal: StorySignal | undefined, published: string, session
 }
 
 /** Beat 2: why - only a quoted, dated, linked source. */
+/** Stable short key for a rolling update; raw publisher text stays only in the fact body. */
+function rollingId(text: string): string {
+  let first = 2166136261;
+  let second = 0x811c9dc5;
+  for (let i = 0; i < text.length; i += 1) {
+    first = Math.imul(first ^ text.charCodeAt(i), 16777619);
+    second = Math.imul(second ^ text.charCodeAt(i), 2246822519);
+  }
+  return `${(first >>> 0).toString(16).padStart(8, '0')}${(second >>> 0).toString(16).padStart(8, '0')}`;
+}
+
 function whyFacts(input: StoryInputs, moved: Fact[], asset: CrossAsset | undefined): Fact[] {
   // A single report window cannot explain two different dates. Keep the dated moves themselves.
   const snapshot = input.snapshot;
@@ -348,7 +359,9 @@ function whyFacts(input: StoryInputs, moved: Fact[], asset: CrossAsset | undefin
       if (!supportsAsset(h.at)) continue;
     } else if (syms.length === 0 && !(indexMoved && /\b(markets?|wall street|nasdaq|s&p|dow|fed|yields?|oil|inflation)\b/i.test(h.headline))) continue;
     out.push({
-      id: `headline:${h.url}`,
+      // Rolling pages reuse one URL for distinct updates. Keep the familiar URL id
+      // for article links; only rolling reports need a compact content identity.
+      id: `headline:${h.url}${/(?:^|[\W_])(?:live|liveblog|timeline|rolling)(?:$|[\W_])/i.test(reportAddress(h.url)?.pathname ?? '') ? `:${rollingId(`${h.source}\n${h.headline}\n${h.at}`)}` : ''}`,
       kind: 'headline',
       beat: 'why',
       text: `Reported as: “${h.headline}” - ${h.source}, ${formatInZone(h.at, input.timeZone)}.`,

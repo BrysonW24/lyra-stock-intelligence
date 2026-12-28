@@ -32,6 +32,11 @@ for (const [name, read] of Object.entries(readers)) {
       const opened = article('FGH opens West plant', live, first);
       const hired = article('FGH names new finance chief', live, last);
       expect(read([opened, hired])).toEqual([live, live]);
+      if (name === 'story') {
+        const facts = story([opened, hired]);
+        expect(new Set(facts.map((fact) => fact.id)).size).toBe(2);
+        expect(facts.every((fact) => /^headline:https:\/\/press\.example\/live:[0-9a-f]{16}$/.test(fact.id))).toBe(true);
+      }
     });
 
     it('keeps unresolved attribution from two publishers at one address', () => {
