@@ -7,6 +7,7 @@ import { Action, Notice } from '@/components/ScreenKit';
 import { PageHeader } from '@/components/ScreenKitForms';
 import { useRowCloses } from '@/components/radar/useRowCloses';
 import { nameCase } from '@/components/simple/award-text';
+import { distinctAwards } from '@/lib/award-identity';
 import type { GovAward } from '@/lib/gov-awards';
 import type { GovAwardsProvenance } from '@/lib/ingestion/usaspending';
 import { dayLabel } from '@/lib/local-day';
@@ -91,17 +92,7 @@ export function GovAwardsView({
   const from = useRef<{ at: string | null; id: string; top: number }[]>([]);
   const wholeTheme = (theme: string) => themes[theme] ?? nameCase(theme.replaceAll('-', ' '));
   const names: AwardNames = { companies, industries, wholeTheme, themeName: (theme) => CHIP_NAME[wholeTheme(theme)] ?? wholeTheme(theme) };
-  // An identical award returned twice is one amount, even where its source appears in two pages.
-  // Do not group merely by a recipient, start date or amount: each can be shared by distinct contracts.
-  const seen = new Set<string>();
-  const live = readStatus === 'failed' ? [] : (awards ?? []).filter((award) => {
-    if (!isLiveAward(award)) return false;
-    if (!award.source.url.startsWith('https://www.usaspending.gov/award/')) return true;
-    const key = JSON.stringify([award.source.url, award.id, award.recipient, award.date, award.amountUsd, award.amount]);
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
+  const live = readStatus === 'failed' ? [] : distinctAwards((awards ?? []).filter(isLiveAward));
   const winners = winnersOf(live);
   // Public closes asked for by ticker once the page is up. Every company here is on a public record.
   const prices = useRowCloses(winners.map(({ symbol }) => symbol));
@@ -251,6 +242,11 @@ export function GovAwardsView({
         <p role="status" className="rounded-card bg-accent-tint px-[16px] py-[12px] text-sub text-ink">
           USAspending did not answer just now.<br />
           These awards were read <LocalTime iso={fetchedAt} />.
+        </p>
+      )}
+      {live.some((award) => award.amountIssue) && (
+        <p role="status" className="rounded-card bg-accent-tint px-[16px] py-[12px] text-sub text-ink">
+          Totals exclude conflicting amounts and records without a clear contract ID.
         </p>
       )}
       {part && (

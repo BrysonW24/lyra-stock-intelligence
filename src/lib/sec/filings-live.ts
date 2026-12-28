@@ -168,7 +168,7 @@ export interface KeptFilings {
 /** What is kept for the scanned names, asking SEC nothing. Null when nothing has been read: that is not "no filings". */
 export async function keptRecentFilings(nowMs: number = Date.now()): Promise<KeptFilings | null> {
   const kept = await cacheGet<Record<string, CompanyFilings>>(CACHE_KEY);
-  const companies = SCANNED_NAMES.flatMap(([symbol]) => { const company = kept?.[symbol]; return company && !company.unclear ? [company] : []; });
+  const companies = SCANNED_NAMES.flatMap(([symbol]) => { const company = kept?.[symbol]; return company && !company.unclear && !company.notListed ? [company] : []; });
   if (!companies.length) return null;
   const start = windowStart(nowMs);
   return {
