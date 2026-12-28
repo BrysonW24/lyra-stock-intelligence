@@ -7,7 +7,7 @@
  * the old loader (the event delivered and fetch fired).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { dispatchNotificationEvent } from '../dispatch';
+import { dispatchNotificationEvent, releaseHeldEvents } from '../dispatch';
 import { baseTables, fakeSupabase, type Row } from './fake-supabase';
 
 function fetchMock() {
@@ -84,6 +84,35 @@ describe('dispatch enforces user mutes (server-side, all channels)', () => {
     const sent = await dispatchNotificationEvent(fakeSupabase(expired), { ...nvdaAlert(), now });
     expect(sent.deliveredChannels).toContain('slack');
     expect(fetchSpy).toHaveBeenCalledTimes(1); // expired snooze = normal delivery
+  });
+
+  it.each([
+    ['global mute', { mute_all: true }],
+    ['symbol mute', { muted_symbols: ['NVDA'] }],
+    ['level alerts off', { level_alerts: false }],
+    ['snoozed', { muted_until: '2026-12-21T20:10:00Z' }],
+  ] as const)('never revives a quiet-hours crossing after a sweep sees %s', async (_, off) => {
+    const tables = baseTables();
+    const row = prefsRow({ quiet_hours_enabled: true, quiet_start: '22:00', quiet_end: '07:00', timezone: 'Australia/Sydney' });
+    tables.user_alert_preferences = [row];
+    const crossing = {
+      ...nvdaAlert(), type: 'watchlist_price_move' as const,
+      dedupeKey: 'reader_level:NVDA:above:120.00:2026-12-21', now: new Date('2026-12-21T18:30:00Z'),
+    };
+    await dispatchNotificationEvent(fakeSupabase(tables), crossing);
+    const parked = tables.notification_deliveries.find((d) => d.channel === 'held');
+    expect(parked?.status).toBe('held');
+    tables.user_alert_preferences = [{ ...row, ...off }];
+    expect(await releaseHeldEvents(fakeSupabase(tables), 'u1', new Date('2026-12-21T20:00:00Z'))).toBe(0);
+    expect(parked?.status).toBe('suppressed');
+    tables.user_alert_preferences = [row];
+    const now = new Date('2026-12-21T20:30:00Z');
+    expect(await releaseHeldEvents(fakeSupabase(tables), 'u1', now)).toBe(0);
+    expect(fetchSpy).not.toHaveBeenCalled();
+    // A fresh crossing gets its own event and must still reach the enabled channel.
+    const fresh = { ...crossing, now, dedupeKey: 'reader_level:NVDA:below:120.00:2026-12-22' };
+    expect((await dispatchNotificationEvent(fakeSupabase(tables), fresh)).deliveredChannels).toContain('slack');
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
   });
 
   it('a global mute NEVER silences a safety-critical approval request', async () => {
