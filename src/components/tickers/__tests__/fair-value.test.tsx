@@ -24,6 +24,15 @@ const none = (reason: NoRange): Line => ({ state: 'none', reason });
 const all = (reason: NoRange) => ({ sales: none(reason), profit: none(reason), freeCash: none(reason) });
 /** Too few similar companies for any range: two were found. */
 const few = { similar: all('few_peers'), peers: { ...EXAMPLE_VIEW.value.peers, found: 2 } };
+
+it('names the peer-only basis and keeps peer names intact', () => {
+  card(EXAMPLE_STORED);
+  expect(screen.getByText(/All available ranges come from similar companies/)).toBeTruthy();
+  cleanup();
+  workings(EXAMPLE_STORED);
+  const company = screen.getByRole('rowheader', { name: 'Company A' });
+  expect(company.className).toContain('[overflow-wrap:normal]');
+});
 /** The example with some of its answer changed. */
 const changed = (value: object, view: Partial<FairValueView> = {}): FairValueView => ({ ...EXAMPLE_VIEW, ...view, value: { ...EXAMPLE_VIEW.value, ...value } as FairValueView['value'] });
 const without = (reason: NoEstimate, view: Partial<FairValueView> = {}): FairValueView => ({ ...EXAMPLE_LOSS, ...view, value: { ...EXAMPLE_LOSS.value, state: 'none', reason } as FairValueView['value'] });
