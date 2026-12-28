@@ -1,0 +1,8 @@
+{
+  "title": "Clearer reports alongside market moves",
+  "highlights": [
+    "Market Story keeps repeated headlines out of the two news slots and leaves the reason open when the indices cover different days.",
+    "If the evening briefing is unavailable or several days behind, you can open Updates directly."
+  ],
+  "bump": "patch"
+}
