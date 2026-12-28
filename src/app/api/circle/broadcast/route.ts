@@ -23,7 +23,8 @@ import { record } from '@/lib/messaging/ledger';
 import { sendWeeklyLoopReport } from '@/lib/messaging/loop-report';
 import { sendTelegramMessage } from '@/lib/notifications/telegram';
 import { sendTelegramPhoto } from '@/lib/notifications/telegram-photo';
-import { GOAL_RULE_STANDS } from '@/lib/preferences/goal-message';
+import { GOAL_RULE_STANDS, goalSwitchOn } from '@/lib/preferences/goal-message';
+import { accountReadsOn } from '@/lib/preferences/market-reads';
 import { readSecFilings } from '@/lib/sec/filings-live';
 import { createSupabaseServiceClient } from '@/lib/supabase/server';
 import { paperBotHref, readPaperBotStart } from '@/lib/trading/paper-bot-link';
@@ -61,6 +62,10 @@ const Body = z.object({
 });
 
 const refuse = (reason: string, status: number) => NextResponse.json({ ok: false, reason }, { status });
+
+// The scheduler treats not_configured as intentionally dormant. Missing account access
+// for an enabled sender must raise an alarm before any copy is attempted.
+const noAccountStore = (required: boolean) => refuse(required ? 'account_store_unavailable' : 'not_configured', 503);
 
 function appUrl(request: NextRequest): string {
   const configured = process.env.NEXT_PUBLIC_APP_URL?.trim() || process.env.APP_BASE_URL?.trim();
@@ -104,7 +109,7 @@ export async function POST(request: NextRequest) {
     if (body.audience === 'goal') {
       step = 'goal';
       const client = createSupabaseServiceClient();
-      if (!client) return refuse('not_configured', 503);
+      if (!client) return noAccountStore(body.rehearsal ? !GOAL_RULE_STANDS : goalSwitchOn());
       const checks = goalChecks({ store: new CircleStore(), client, emailOf: (userId) => confirmedEmail(client, userId), withoutStore: GOAL_RULE_STANDS });
       const nowMs = Date.now();
       const sent = await sendGoalMessages(
@@ -132,7 +137,7 @@ export async function POST(request: NextRequest) {
     if (body.audience === 'accounts') {
       step = 'accounts';
       const client = createSupabaseServiceClient();
-      if (!client) return refuse('not_configured', 503);
+      if (!client) return noAccountStore(body.rehearsal === true || accountReadsOn());
       const accountStore = new CircleStore();
       const sent = await sendAccountReads(
         Date.now(),
@@ -160,7 +165,7 @@ export async function POST(request: NextRequest) {
     // we cannot rule out a Sydney copy or read the account's stop, so never send through it.
     const accounts = createSupabaseServiceClient();
     if (!accounts && (process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_SERVICE_ROLE_KEY)) {
-      return refuse('not_configured', 503);
+      return noAccountStore(circleIsOn(config));
     }
     const friendsStore = new CircleStore();
     const result = await sendCircleRead(
