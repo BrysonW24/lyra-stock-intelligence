@@ -418,15 +418,15 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ ok: true, text: 'I could not read the current scan, so I cannot check that company yet. Nothing was bought.', suggestions: [], action: null });
       }
       const turns = messages.filter((m) => m.role === 'user').map((m) => m.content);
-      const symbol = data ? buyName(data.signals, turns, screen) : null;
-      const reply = data && symbol ? await buyReply(buying, symbol, data) : null;
-      if (data && reply) {
+      const symbol = buyName(data.signals, turns, screen);
+      const reply = symbol ? await buyReply(buying, symbol, data) : null;
+      if (reply) {
         return NextResponse.json({ ok: true, ...(await forTheReader(reply, data, authenticated)), logStep: { symbol: reply.idea.symbol, ...(await cardName(reply.idea.symbol, data)) } });
       }
       // A listed name the scan has no row for. Not said of a sample or a failed read, which are no scan at all.
-      const listed = [...(data?.tickers ?? []), ...[...UNIVERSE_TICKERS, ...SEED_ASX_TICKERS].map((row) => ({ symbol: row.symbol, companyName: row.name }))];
-      const missing = data && !symbol && !data.unavailable && data.mode !== 'demo' ? notScannedName(data.signals, listed, turns, screen) : null;
-      if (data && missing) {
+      const listed = [...(data.tickers ?? []), ...[...UNIVERSE_TICKERS, ...SEED_ASX_TICKERS].map((row) => ({ symbol: row.symbol, companyName: row.name }))];
+      const missing = !symbol ? notScannedName(data.signals, listed, turns, screen) : null;
+      if (missing) {
         return NextResponse.json({ ok: true, ...notScannedReply(buying, missing), logStep: { symbol: missing, ...(await cardName(missing, data)) } });
       }
     }
@@ -438,12 +438,12 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ ok: true, text: 'I could not read the current scan, so I cannot name a current setup. Try again when the scan is available.', suggestions: [], action: null });
       }
       // What the reader holds and watches is known for an account, and for a device that sent its book.
-      const mine = !data || !(authenticated || (soloContext && !soloContext.withheld)) ? null
+      const mine = !(authenticated || (soloContext && !soloContext.withheld)) ? null
         : [...(authenticated ? [...data.portfolio, ...data.watchlist] : []), ...(soloContext?.holdings ?? []), ...(soloContext?.watchlist ?? [])].map((row) => row.symbol);
       const now = new Date();
-      const chosen = data?.mode === 'supabase' && !data.unavailable ? await readAskIdeas(authenticated, mine ?? [], now) : null;
-      const reply = data ? (await newIdeaReply(data, mine, chosen, now)) ?? nothingNewReply(data, mine, chosen) : null;
-      if (data && reply) {
+      const chosen = data.mode === 'supabase' ? await readAskIdeas(authenticated, mine ?? [], now) : null;
+      const reply = (await newIdeaReply(data, mine, chosen, now)) ?? nothingNewReply(data, mine, chosen);
+      if (reply) {
         return NextResponse.json({ ok: true, ...('idea' in reply ? await forTheReader(reply, data, authenticated) : reply) });
       }
     }
