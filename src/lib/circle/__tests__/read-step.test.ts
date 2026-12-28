@@ -89,17 +89,21 @@ describe('the step a friends read stops at', () => {
   });
 });
 
+function signedRead(options: { audience?: 'accounts' | 'goal'; rehearsal?: boolean } = {}) {
+  const body = JSON.stringify({ kind: 'morning', ...options });
+  return POST(new NextRequest('http://lyra.test/api/circle/broadcast', { method: 'POST', body, headers: { [SIGNATURE_HEADER]: signatureHeader(SECRET, Math.floor(Date.now() / 1000), body) } }));
+}
+
 describe('what the route says about a read that stopped', () => {
-  const post = () => {
-    const body = JSON.stringify({ kind: 'morning', rehearsal: true });
-    return POST(new NextRequest('http://lyra.test/api/circle/broadcast', { method: 'POST', body, headers: { [SIGNATURE_HEADER]: signatureHeader(SECRET, Math.floor(Date.now() / 1000), body) } }));
-  };
+  const post = () => signedRead({ rehearsal: true });
   it('does not treat unavailable account credentials as a standalone circle', async () => {
     vi.stubEnv('SUPABASE_URL', 'https://accounts.example.test');
+    vi.stubEnv('CIRCLE_INVITE_CODE', 'offline-test-circle');
     const read = vi.fn();
     app.read = read;
     const result = await post();
     expect(result.status).toBe(503);
+    expect(await result.json()).toEqual({ ok: false, reason: 'account_store_unavailable' });
     expect(read).not.toHaveBeenCalled();
   });
 
@@ -140,6 +144,54 @@ describe('what the scheduled run prints', () => {
       await new Promise((closed) => server.close(closed));
     }
   };
+
+  const senders = [
+    { audience: undefined, flag: [], setting: 'SUPABASE_URL' },
+    { audience: 'accounts', flag: ['--accounts'], setting: 'NEXT_PUBLIC_SUPABASE_URL' },
+    { audience: 'goal', flag: ['--goal'], setting: 'SUPABASE_SERVICE_ROLE_KEY' },
+  ] as const;
+
+  it.each(senders)('fails the scheduled run when only $setting is present', async ({ audience, flag, setting }) => {
+    vi.stubEnv('CIRCLE_INVITE_CODE', 'offline-test-circle');
+    vi.stubEnv('ACCOUNT_READS_ENABLED', '1');
+    vi.stubEnv('GOAL_MESSAGE_ENABLED', '1');
+    vi.stubEnv(setting, 'placeholder-never-printed');
+    const read = vi.fn();
+    app.read = read;
+    const response = await signedRead({ audience });
+    const run = await fire(response.status, await response.json(), ...flag);
+    expect(response.status).toBe(503);
+    expect(read).not.toHaveBeenCalled();
+    expect(run.code).toBe(1);
+    expect(run.out).toContain('"reason":"account_store_unavailable"');
+    expect(run.out).toContain('::error::circle-read:');
+    expect(run.out).not.toContain('placeholder-never-printed');
+  });
+
+  it.each(['not_configured', 'no_bot'])('keeps the quiet exit for %s', async (reason) => {
+    const run = await fire(503, { ok: false, reason });
+    expect(run.code).toBe(0);
+    expect(run.out).toContain('::warning::');
+  });
+
+  it.each(senders)('does not page the switched-off sender over unused account settings ($setting)', async ({ audience, flag }) => {
+    vi.stubEnv('SUPABASE_URL', 'https://accounts.example.test');
+    vi.stubEnv('CIRCLE_INVITE_CODE', '');
+    vi.stubEnv('GOAL_MESSAGE_ENABLED', '');
+    vi.stubEnv('ACCOUNT_READS_ENABLED', '');
+    const response = await signedRead({ audience });
+    const run = await fire(response.status, await response.json(), ...flag);
+    expect(run.code).toBe(0);
+    expect(run.out).toContain('::warning::');
+  });
+
+  it('keeps failed claim checks and the first store outage loud, while repeated outage pages stay quiet', async () => {
+    const claim = await fire(503, { ok: false, reason: 'claim_unanswered' }, '--goal');
+    const outage = await fire(503, { ok: false, reason: 'store_unreachable', page: true });
+    const repeated = await fire(503, { ok: false, reason: 'store_unreachable', page: false });
+    expect([claim.code, outage.code, repeated.code]).toEqual([1, 1, 0]);
+    expect(repeated.out).toContain('::warning::');
+  });
 
   const goal = (fields: object) => fire(200, { status: 'sent', day: '2026-12-28', delivered: 0, failed: 0, skipped: 0, ...fields }, '--goal');
 

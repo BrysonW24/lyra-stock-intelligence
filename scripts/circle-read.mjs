@@ -118,6 +118,10 @@ if (res.status === 503 && (reason === 'not_configured' || reason === 'no_bot')) 
   console.log(`::warning::circle-read: the app says the circle is not switched on (${reason}) - nothing sent.`);
   process.exit(0);
 }
+if (res.status === 503 && reason === 'account_store_unavailable') {
+  console.log('::error::circle-read: account access is unavailable. Check the database URL and service credentials on the app. Nothing sent by this firing.');
+  process.exit(1);
+}
 if (res.status === 503 && reason === 'store_unreachable') {
   // The read was not finished. The app says `page: true` on one firing per read, so one outage is one page per read.
   if (page === false) {
