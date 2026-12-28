@@ -42,6 +42,14 @@ for (const [name, read] of Object.entries(readers)) {
     it('keeps unresolved attribution from two publishers at one address', () => {
       const report = article('FGH wins federal contract', link, first);
       expect(read([report, { ...report, source: 'Other News', at: last }])).toEqual([link, link]);
+      if (name === 'story') {
+        const facts = story([report, { ...report, source: 'Other News', at: last }]);
+        expect(new Set(facts.map((fact) => fact.id)).size).toBe(2);
+        expect(facts.every((fact) => /^headline:https:\/\/press\.example\/local\/cedar-377:[0-9a-f]{16}$/.test(fact.id))).toBe(true);
+      }
+    });
+    it('keeps the ordinary URL fact id when its address is unique', () => {
+      if (name === 'story') expect(story([article('FGH opens West plant', link)])[0]?.id).toBe(`headline:${link}`);
     });
 
     it('lets an explicit same-outlet correction with a child query replace its earlier link', () => {

@@ -298,7 +298,6 @@ function knownByMove(signal: StorySignal | undefined, published: string, session
   return time <= (ASX_MARKET_HALF_DAYS.has(day) ? '14:10:00.000' : '16:00:00.000');
 }
 
-/** Beat 2: why - only a quoted, dated, linked source. */
 /** Stable short key for a rolling update; raw publisher text stays only in the fact body. */
 function rollingId(text: string): string {
   let first = 2166136261;
@@ -310,6 +309,7 @@ function rollingId(text: string): string {
   return `${(first >>> 0).toString(16).padStart(8, '0')}${(second >>> 0).toString(16).padStart(8, '0')}`;
 }
 
+/** Beat 2: why - only a quoted, dated, linked source. */
 function whyFacts(input: StoryInputs, moved: Fact[], asset: CrossAsset | undefined): Fact[] {
   // A single report window cannot explain two different dates. Keep the dated moves themselves.
   const snapshot = input.snapshot;
@@ -393,7 +393,7 @@ function whyFacts(input: StoryInputs, moved: Fact[], asset: CrossAsset | undefin
       quote: o.title,
     });
   }
-  return distinctReports(out.filter((fact) => fact.quote?.trim() && fact.source.url), (fact) => ({
+  const selected = distinctReports(out.filter((fact) => fact.quote?.trim() && fact.source.url), (fact) => ({
     title: fact.quote!,
     publisher: fact.source.name,
     publishedAt: fact.source.publishedAt!,
@@ -401,6 +401,14 @@ function whyFacts(input: StoryInputs, moved: Fact[], asset: CrossAsset | undefin
     symbols: fact.symbols,
     official: fact.kind === 'macro_release',
   }), 2);
+  // Different publishers can claim one ordinary address. Keep both selected
+  // facts addressable while leaving every already-unique article id unchanged.
+  const counts = new Map<string, number>();
+  selected.forEach((fact) => counts.set(fact.id, (counts.get(fact.id) ?? 0) + 1));
+  return selected.map((fact) => counts.get(fact.id) === 1 ? fact : {
+    ...fact,
+    id: `${fact.id}:${rollingId(`${fact.source.name}\n${fact.quote ?? ''}\n${fact.source.publishedAt ?? ''}`)}`,
+  });
 }
 
 /** Beat 3: how it touches the reader's names. */
