@@ -1,0 +1,5 @@
+{
+  "title": "See what Ask Lyra shares",
+  "highlights": ["The privacy page separates free chat without an account from signed-in chat. It lists what each question shares and what turning off portfolio sharing does."],
+  "bump": "patch"
+}
