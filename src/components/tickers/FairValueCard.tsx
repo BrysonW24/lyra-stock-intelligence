@@ -61,7 +61,7 @@ export function FairValueCard({ view }: { view: FairValueView }) {
   return (
     <CompanyCard title={TITLE}>
       <p className="text-sub font-semibold text-ink">{countWords(view.value.count, quote, subject)}</p>
-      {view.value.count.below + view.value.count.inside + view.value.count.above > 0 && Object.values(view.value.ownPast).every((line) => line.state !== 'range') && view.value.cashFlow.state !== 'range' && <p className="text-small text-ink-3">All available ranges come from similar companies. The company's own history and cash flow cannot provide a range yet.</p>}
+      {view.value.count.below + view.value.count.inside + view.value.count.above > 0 && Object.values(view.value.ownPast).every((line) => line.state !== 'range') && view.value.cashFlow.state !== 'range' && <p className="text-small text-ink-3">All available ranges come from similar companies. The company&apos;s own history and cash flow cannot provide a range yet.</p>}
       <FairValueRanges view={view} />
       {missing.length ? <p className="text-small leading-[1.5] text-ink-3"><Sentences plain headline={missing[0]} lines={missing.slice(1)} /></p> : null}
       <p className="text-small leading-[1.5] text-ink-3">{workedOutWords(view)}</p>
