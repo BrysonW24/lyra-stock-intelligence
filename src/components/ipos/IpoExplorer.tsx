@@ -40,6 +40,7 @@ interface IpoFace {
   label: string;
   value: string;
   detail: string;
+  ending?: string;
   tone: string;
 }
 
@@ -49,6 +50,7 @@ function IpoFaceBlock({ face }: { face: IpoFace }) {
       <p className="text-xs uppercase tracking-[0.08em] text-ink-3">{face.label}</p>
       <p className={`mt-0.5 md:truncate font-mono text-sm font-semibold md:text-base ${face.tone}`}>{face.value}</p>
       <p className="mt-0.5 md:truncate text-xs text-ink-3">{face.detail}</p>
+      {face.ending ? <p className="text-xs text-ink-3">{face.ending}</p> : null}
     </div>
   );
 }
@@ -299,11 +301,19 @@ export function IpoExplorer({ ipos: given, source, updatedAt }: IpoExplorerProps
   const more = !reading && !phoneAll && phoneRows.length > tiles.length + phoneShown.length;
   const openedIpo = beside ? charted.find((i) => i.symbol === opened) : undefined;
   const { list, column } = useCursorBeside(beside, openedIpo?.symbol, tiles.map((i) => i.symbol));
+  const thisYear = localDayIso(new Date(), zone).slice(0, 4);
+  // A return ends at this listing's own last finished close. The calendar's read date can be later.
+  const endOfReturn = (symbol: string) => {
+    if (source === 'sample') return undefined;
+    const run = runs[symbol];
+    const day = run?.move != null ? run.points.at(-1)?.date : undefined;
+    return day && writtenDay(day) !== day ? `To ${shortDay(day, thisYear)}` : 'End date unavailable';
+  };
   const tileOf = (ipo: IpoCompany): HoldingTile => {
     const run = runs[ipo.symbol]!;
     const now = rowCloses(run, Date.now())!.price;
     const enough = run.points.length >= LEAST_CLOSES;
-    const note = [isSpacUnit(ipo) ? 'SPAC' : null, enough ? null : closesSoFar(run.points.length)].filter(Boolean).join(' · ');
+    const note = [isSpacUnit(ipo) ? 'SPAC' : null, enough ? null : closesSoFar(run.points.length), run.move === null ? null : endOfReturn(ipo.symbol)].filter(Boolean).join(' · ');
     return {
       symbol: ipo.symbol,
       company: ipo.companyName,
@@ -330,7 +340,6 @@ export function IpoExplorer({ ipos: given, source, updatedAt }: IpoExplorerProps
   const sortWords = categoryFilter === 'all' ? 'Sort' : `Sort, ${ipoCategoryLabel(categoryFilter)} only`;
   const noReturnWords = closesRead === 'failed' ? 'The daily closes could not be read just now' : 'No listing here can be measured from its listing day yet';
   // "read 13 Dec", as the render writes it; the year only when it is not this year.
-  const thisYear = localDayIso(new Date(), zone).slice(0, 4);
   const readDay = updatedAt ? localDayIso(new Date(updatedAt), zone) : null;
   const readWords = readDay ? `Finnhub IPO calendar, read ${shortDay(readDay, thisYear)}` : 'Finnhub IPO calendar';
 
@@ -405,10 +414,10 @@ export function IpoExplorer({ ipos: given, source, updatedAt }: IpoExplorerProps
       faces: [
         { label: 'Recent', value: recentIpos.length.toString(), detail: 'Traded their debut', tone: 'text-positive' },
         bestReturn
-          ? { label: `Best since ${sinceWhat}`, value: bestReturn.symbol, detail: formatMove(bestReturn.returnSinceIpoPct ?? 0), tone: RETURN_TONE[moveSide(bestReturn.returnSinceIpoPct ?? 0)] }
+          ? { label: `Best since ${sinceWhat}`, value: bestReturn.symbol, detail: formatMove(bestReturn.returnSinceIpoPct ?? 0), ending: endOfReturn(bestReturn.symbol), tone: RETURN_TONE[moveSide(bestReturn.returnSinceIpoPct ?? 0)] }
           : null,
         worstReturn
-          ? { label: `Worst since ${sinceWhat}`, value: worstReturn.symbol, detail: formatMove(worstReturn.returnSinceIpoPct ?? 0), tone: RETURN_TONE[moveSide(worstReturn.returnSinceIpoPct ?? 0)] }
+          ? { label: `Worst since ${sinceWhat}`, value: worstReturn.symbol, detail: formatMove(worstReturn.returnSinceIpoPct ?? 0), ending: endOfReturn(worstReturn.symbol), tone: RETURN_TONE[moveSide(worstReturn.returnSinceIpoPct ?? 0)] }
           : null,
       ],
     },
@@ -493,7 +502,10 @@ export function IpoExplorer({ ipos: given, source, updatedAt }: IpoExplorerProps
                   // A sample set says its figures are examples. While the closes are read the line keeps its room.
                   const best = tab === 'recent' ? byReturn(phoneHead)?.[0] : undefined;
                   if (!best && reading && phoneHead.filter((i) => !isSpacUnit(i)).length > 1) return '\u00a0';
-                  return best ? `Best since ${runs[best.symbol] ? 'its first close' : 'listing'}: ${best.symbol}, ${formatMove(best.returnSinceIpoPct ?? 0)}${source === 'sample' ? ' (example figures)' : ''}` : undefined;
+                  if (!best) return undefined;
+                  const change = `Best since ${runs[best.symbol] ? 'its first close' : 'listing'}: ${best.symbol}, ${formatMove(best.returnSinceIpoPct ?? 0)}`;
+                  const ending = endOfReturn(best.symbol);
+                  return ending ? `${change} · ${ending}` : `${change} (example figures)`;
                 })()}
               />
               {reading ? <span aria-hidden data-skeleton className={`block h-[74px] ${SKELETON}`} /> : null}
@@ -660,7 +672,14 @@ export function IpoExplorer({ ipos: given, source, updatedAt }: IpoExplorerProps
                   <td className="px-2 py-2 xl:px-2">{offerPriceLabel(ipo, formatCurrency)}</td>
                   <td className="px-2 py-2 xl:px-2">{billions(ipo.proceedsUsdM)}</td>
                   <td className="px-2 py-2 font-semibold text-ink">{billions(ipo.valuationUsdM)}</td>
-                  <td className={`px-2 py-2 xl:px-2 ${toneClass(ipo.returnSinceIpoPct ?? 0)}`}>{ipo.returnSinceIpoPct !== undefined ? formatSignedPercent(ipo.returnSinceIpoPct) : '-'}</td>
+                  <td className={`px-2 py-2 xl:px-2 ${toneClass(ipo.returnSinceIpoPct ?? 0)}`}>
+                    {ipo.returnSinceIpoPct !== undefined && Number.isFinite(ipo.returnSinceIpoPct) ? (
+                      <>
+                        {formatSignedPercent(ipo.returnSinceIpoPct)}
+                        {source !== 'sample' && <span className="block text-ink-3">{endOfReturn(ipo.symbol)}</span>}
+                      </>
+                    ) : '-'}
+                  </td>
                   <td className="hidden px-2 py-2 xl:px-2 xl:table-cell">{ipo.revenueTtmUsdM ? billions(ipo.revenueTtmUsdM) : '-'}</td>
                   <td className={`hidden px-2 py-2 xl:px-2 xl:table-cell ${toneClass(ipo.revenueGrowthPct ?? 0)}`}>{ipo.revenueGrowthPct !== undefined ? formatPercent(ipo.revenueGrowthPct) : '-'}</td>
                   <td className={`hidden px-2 py-2 xl:px-2 xl:table-cell ${ipo.profitable ? 'text-positive' : 'text-ink-3'}`}>{ipo.profitable ? '●' : Number.isFinite(ipo.netIncomeUsdM ?? Number.NaN) ? '○' : '-'}</td>
@@ -679,7 +698,8 @@ export function IpoExplorer({ ipos: given, source, updatedAt }: IpoExplorerProps
             const move = Number.isFinite(ipo.returnSinceIpoPct ?? Number.NaN) ? (ipo.returnSinceIpoPct as number) : null;
             const day = shortDay(ipo.ipoDate, thisYear);
             const sector = ipo.category === 'uncategorised' ? null : ipoCategoryLabel(ipo.category);
-            const marks = isSpacUnit(ipo) || source === 'sample';
+            const ending = move === null ? undefined : endOfReturn(ipo.symbol);
+            const marks = isSpacUnit(ipo) || source === 'sample' || ending;
             return (
               <Fragment key={ipo.symbol}>
                 {/* After Show all, the listings older than the 90 days above sit under their own heading, so the count at the top matches what is under it. */}
@@ -698,6 +718,7 @@ export function IpoExplorer({ ipos: given, source, updatedAt }: IpoExplorerProps
                     <span className="mt-0.5 flex flex-wrap items-center gap-1">
                       {isSpacUnit(ipo) && <SpacChip />}
                       {source === 'sample' && <ExampleChip />}
+                      {ending ? <span className="text-xs text-ink-3">{ending}</span> : null}
                     </span>
                   ) : undefined}
                 />

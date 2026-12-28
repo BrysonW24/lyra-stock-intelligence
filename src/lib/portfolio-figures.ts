@@ -153,6 +153,8 @@ export function worthWhen(prices: readonly PriceStamp[], now: Date = new Date())
   const read = prices.map((price) => {
     const label = barPriceAsOf(price.sessionDate ? { ...price, priceDay: price.sessionDate, priceFinal: true } : price, now)?.label;
     if (label?.startsWith('close, ')) return `At the ${label.slice('close, '.length)} close`;
+    // A point from an earlier day carries both its date and its exchange clock.
+    if (label?.includes(', ')) return price.priceFinal === false ? `Read ${label}` : label;
     return label && `${price.priceFinal === false ? 'Read at' : 'At'} ${label}`;
   });
   if (read.every((label) => label === undefined)) return undefined;

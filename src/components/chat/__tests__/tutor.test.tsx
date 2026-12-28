@@ -176,6 +176,7 @@ describe('what to learn next', () => {
     tap('What should I learn next?');
     const drawn = await card('next');
     expect(screen.getByText('Three lessons fit what you hold and watch.')).toBeTruthy();
+    expect(screen.getByText('Based on lessons on this device and your book')).toBeTruthy();
     const rows = [...drawn.closest('[data-answer]')!.querySelectorAll('li a')].map((row) => row.getAttribute('href'));
     expect(rows).toEqual(['/education/lesson/lyra-itself/risk-comes-first', '/education/lesson/lyra-itself/rsi-in-plain-words', '/education/lesson/how-markets-fit-together/the-track-record']);
     expect(screen.getByText('One share is 41% of your portfolio')).toBeTruthy();
@@ -190,6 +191,7 @@ describe('what to learn next', () => {
     await open();
     tap('What should I learn next?');
     expect(await screen.findByText('Three lessons to take next.')).toBeTruthy();
+    expect(screen.getByText('Based on lessons on this device')).toBeTruthy();
     expect(screen.getByText('Lyra could not read your portfolio just now, so these are in order.')).toBeTruthy();
   });
 });

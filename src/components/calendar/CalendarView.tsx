@@ -136,7 +136,9 @@ function WeekStrip({ today, events, selected, onSelect }: {
 }
 
 export function CalendarView({ signals, mode = 'supabase', lines, names, events: allEvents, source, updatedAt, todayIso, marketToday, ownSymbols, solo, zone, holdingSymbols, watchSymbols, partial = false, economyCovered = true }: CalendarViewProps) {
-  const [month, setMonth] = useState(false);
+  // Before the browser reports its width, CSS shows the week or the month. The list starts in its final column.
+  const [month, setMonth] = useState<boolean | null>(null);
+  const includeMonth = month !== false;
   const [typesOpen, setTypesOpen] = useState(false);
   const [filterType, setFilterType] = useState<string>('');
   const [showPortfolioOnly, setShowPortfolioOnly] = useState(false);
@@ -146,11 +148,10 @@ export function CalendarView({ signals, mode = 'supabase', lines, names, events:
   const [local, setLocal] = useState<{ held: string[]; watched: string[] }>({ held: [], watched: [] });
   useEffect(() => {
     const wide = window.matchMedia?.('(min-width: 1280px)');
-    if (!wide) return;
-    const follow = () => setMonth(wide.matches);
+    const follow = () => setMonth(wide?.matches ?? window.innerWidth >= 1280);
     follow();
-    wide.addEventListener?.('change', follow);
-    return () => wide.removeEventListener?.('change', follow);
+    wide?.addEventListener?.('change', follow);
+    return () => wide?.removeEventListener?.('change', follow);
   }, []);
   useEffect(() => {
     if (!solo) return;
@@ -307,9 +308,9 @@ export function CalendarView({ signals, mode = 'supabase', lines, names, events:
       {!month && <WeekStrip today={todayIso} events={filtered} selected={selectedDay} onSelect={setSelectedDay} />}
       {/* The demo tour's dates are made up: said once above them, and again on every row. */}
       {source === 'sample' && <p className="flex"><DataMark kind="sample" /></p>}
-      <div className={`grid min-w-0 items-start gap-[12px] ${month ? 'xl:grid-cols-[minmax(560px,1.25fr)_minmax(0,1fr)]' : ''}`}>
-        {month && <MonthCalendar events={filtered} source={source} todayIso={todayIso} selected={selectedDay} onSelectDay={setSelectedDay} onSelectEvent={setSelectedEvent} onWeek={() => setMonth(false)} />}
-        <div className="min-w-0 space-y-[12px]">
+      <div className={`grid min-w-0 items-start gap-[12px] ${includeMonth ? 'xl:grid-cols-[minmax(560px,1.25fr)_minmax(0,1fr)]' : ''}`}>
+        {includeMonth && <MonthCalendar desktopOnly={month === null} events={filtered} source={source} todayIso={todayIso} selected={selectedDay} onSelectDay={setSelectedDay} onSelectEvent={setSelectedEvent} onWeek={() => setMonth(false)} />}
+        <div className={`min-w-0 space-y-[12px] ${includeMonth ? 'xl:col-start-2' : ''}`}>
           {!shown.length && (
             <>
               <Notice icon={CalendarX} headline={emptyLine} lines={emptySecond ? [emptySecond] : undefined} />
@@ -384,6 +385,7 @@ const WEEK_DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Satu
  * On a phone a day is one button that shows that day's dates under the month. Wider, each date is named under its day.
  */
 function MonthCalendar({
+  desktopOnly,
   events,
   source,
   todayIso,
@@ -392,6 +394,7 @@ function MonthCalendar({
   onSelectEvent,
   onWeek,
 }: {
+  desktopOnly: boolean;
   events: CalendarEvent[];
   source: 'live' | 'sample';
   todayIso: string;
@@ -421,7 +424,7 @@ function MonthCalendar({
   for (const event of events) eventsByDate.set(event.date, [...(eventsByDate.get(event.date) ?? []), event]);
 
   return (
-    <section aria-label={`${monthLabel}, by day`} className="terminal-panel min-w-0 overflow-hidden rounded-panel">
+    <section aria-label={`${monthLabel}, by day`} className={`terminal-panel min-w-0 overflow-hidden rounded-panel ${desktopOnly ? 'hidden xl:block' : ''}`}>
       <div className="flex items-center justify-between gap-2 px-[14px] pt-[8px]">
         <h2 className="flex min-w-0 items-center gap-2 text-body font-semibold text-ink">
           {monthLabel}

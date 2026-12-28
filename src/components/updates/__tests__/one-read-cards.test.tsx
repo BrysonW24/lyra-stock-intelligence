@@ -153,3 +153,15 @@ describe('where sources agree and what is next', () => {
     expect(next.textContent).not.toContain('Today');
   });
 });
+
+it('keeps a long dated move separate from the full company and the line of closes', () => {
+  const nvda = { ...quote('NVIDIA Corporation', 'US$188.00', -1.9), moveText: '-1.9% on Wednesday' };
+  render(<YourNames book="account" held={['NVDA']} watched={[]} quotes={{ NVDA: nvda }} lines={{ NVDA: closes(200, 188) }} />);
+  const link = within(card()).getByText('NVDA').closest('a')!;
+  expect(link.getAttribute('href')).toBe('/tickers/NVDA');
+  const company = within(link).getByText(nvda.company).closest('[data-company]')!;
+  expect(company.querySelector('svg')).toBeTruthy();
+  expect(company.contains(within(link).getByText(nvda.moveText))).toBe(false);
+  expect(link.textContent).toContain(nvda.price);
+  expect(link.querySelector('[data-reasons]')).toBeNull();
+});

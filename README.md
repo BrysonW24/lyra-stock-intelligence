@@ -322,6 +322,52 @@ Generated from [release entries](src/lib/version.ts). See the [changelog](CHANGE
 ```text
 BUILD    DATE        FEATURE THEME
 -------  ----------  ----------------------------------------------------------------------
+0.1189.5  2026-12-28  Two easier taps in Ask and Paper Bot
+0.1189.4  2026-12-28  More room for news dates and a better fit on Home
+0.1189.3  2026-12-28  Easier access to sources under an Ask answer
+0.1189.2  2026-12-28  A clearer market read and better order on a phone
+0.1189.1  2026-12-28  Every group name on Updates is shown whole
+0.1189.0  2026-12-28  Sell what your practice account holds
+0.1188.0  2026-12-28  Who supplies whom: who sits at the tightest link, with prices
+0.1187.0  2026-12-28  Stored data says how fresh it is, at a glance
+0.1186.0  2026-12-28  What is usual for a company in the news: built, not switched on yet
+0.1185.0  2026-12-28  A short lesson beside what you are reading
+0.1184.0  2026-12-28  News that matters shows how companies in a story moved
+0.1183.0  2026-12-28  How much a company is talked about, against its own usual: built, not switched on yet
+0.1182.0  2026-12-28  An opened holding shows its own line against the price you paid
+0.1181.0  2026-12-28  How confident are you today? Check in on a holding
+0.1180.0  2026-12-28  What a share means for your goal
+0.1179.0  2026-12-28  Insiders and expansion: 30 days in one picture, and each trade on its price
+0.1178.0  2026-12-28  Company filings lead with the company and its price
+0.1177.0  2026-12-28  Australian Economy opens on a chart, with a line on every figure
+0.1176.0  2026-12-28  Connections map: every name in its own colour, with prices
+0.1175.0  2026-12-28  Company figures you can rank at a glance
+0.1174.0  2026-12-28  Charts leads with one chart and shows the rest as small ones
+0.1173.0  2026-12-28  The Chart Pack shows a figure and a line for every section
+0.1172.0  2026-12-28  AI Briefing, one item at a time
+0.1171.0  2026-12-28  Government contracts: who is winning them, with every price
+0.1170.3  2026-12-28  Ask catches one more way of picking a stock
+0.1170.2  2026-12-28  Ask counts your one-share limit as Portfolio does
+0.1170.1  2026-12-28  Messages, with your week on one line
+0.1170.0  2026-12-28  More figures say whose they are and which day they are from
+0.1169.0  2026-12-28  Themes: how each one moved today, with its last 30 days as a line
+0.1168.1  2026-12-28  Today's scan and What Lyra found mark each company's theme
+0.1168.0  2026-12-28  Smart Money: when each event surfaced on a line, with a price and a 30-day line on each name
+0.1167.0  2026-12-28  Small companies: a map of the themes, and a 30-day line on every name
+0.1166.0  2026-12-28  Rising names shows its themes, what each company does, and where every reason is from
+0.1165.2  2026-12-28  Rising names opens faster
+0.1165.1  2026-12-28  Rising names says what kind of company each name is
+0.1165.0  2026-12-28  Rising names: the run as a bar, and a 30-day line on every ranked name
+0.1164.0  2026-12-28  New listings: a small chart of each company since it listed
+0.1163.1  2026-12-28  Rising names, Small companies and New listings show their own outline while they load
+0.1163.0  2026-12-28  Latest news: what is new today, and each company's price on its row
+0.1162.0  2026-12-28  Well-known investors: each quarter as a bar, and what the names do today
+0.1161.0  2026-12-28  What Lyra found: a price and a 30-day line on every finding
+0.1160.1  2026-12-28  Explore pages keep their shape while they load
+0.1160.0  2026-12-28  Calendar: the week as dots, and each company with its price
+0.1159.4  2026-12-28  A short trade fills its row on a small phone
+0.1159.3  2026-12-28  Notifications as one plain list
+0.1159.2  2026-12-28  What's New says what you will see today
 0.1159.1  2026-12-27  Compare names shows each company whole on a small phone
 0.1159.0  2026-12-27  How loud the news on a company is: built, not switched on yet
 0.1158.0  2026-12-27  Ask's answers open with one line and end with their sources
@@ -2211,7 +2257,7 @@ BUILD    DATE        FEATURE THEME
 0.2.0    2026-06-12  Thematic intelligence + research platform
 0.1.0    2026-06-08  Initial release
 
-(1888 builds - full per-build highlights in CHANGELOG.md and in-app /whats-new)
+(1934 builds - full per-build highlights in CHANGELOG.md and in-app /whats-new)
 ```
 <!-- BUILD-HISTORY:END -->
 

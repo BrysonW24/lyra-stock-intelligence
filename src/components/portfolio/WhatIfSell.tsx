@@ -199,6 +199,7 @@ export function WhatIfSellPage({ holding, book, base, company, group, limit, tod
   const tax = todayIso ? taxDate(holding.purchaseDate, todayIso) : null;
   const share = sum && rate ? oneShareAfter(holding, sum, { holdings: book, base, audPerUsd: rate.audPerUsd }, limit, todayIso) : null;
   const shareWords = share ? oneShareWords(symbol, share) : null;
+  const shareHeading = `How much is in ${symbol}?`;
   const noDay = !holding.purchaseDate;
   const noCost = !hasCost(holding);
   const priceDay = holding.priceBarDay ?? holding.priceSessionDate ?? null;
@@ -278,8 +279,8 @@ export function WhatIfSellPage({ holding, book, base, company, group, limit, tod
               </section>
             ) : null}
 
-            <section className={CARD} aria-label="Most in one share" aria-busy={rate ? undefined : true}>
-              <h2 className={TITLE}>Most in one share</h2>
+            <section className={CARD} aria-label={shareHeading} aria-busy={rate ? undefined : true}>
+              <h2 className={TITLE}>{shareHeading}</h2>
               {share && shareWords ? (
                 <>
                   <div className="mt-[8px] grid gap-[12px]">
@@ -289,12 +290,14 @@ export function WhatIfSellPage({ holding, book, base, company, group, limit, tod
                       </p>
                       <div className="mt-[8px]"><ProgressTrack tone={share.now > share.limit.pct ? 'accent' : 'blue'} share={share.now / share.scale} ticks={[share.limit.pct / share.scale]} label={shareWords.nowLabel} /></div>
                     </div>
-                    <div>
-                      <p className="flex flex-wrap items-baseline justify-between gap-x-[8px] text-sub text-ink-2">
-                        After <b className="whitespace-nowrap font-semibold tabular-nums text-ink">{shareWords.after}</b>
-                      </p>
-                      <div className="mt-[8px]"><ProgressTrack share={share.after / share.scale} ticks={[share.limit.pct / share.scale]} label={shareWords.afterLabel} /></div>
-                    </div>
+                    {share.largestAfter ? (
+                      <div>
+                        <p className="flex flex-wrap items-baseline justify-between gap-x-[8px] text-sub text-ink-2">
+                          After <b className="whitespace-nowrap font-semibold tabular-nums text-ink">{shareWords.after}</b>
+                        </p>
+                        <div className="mt-[8px]"><ProgressTrack share={share.after / share.scale} ticks={[share.limit.pct / share.scale]} label={shareWords.afterLabel} /></div>
+                      </div>
+                    ) : <p className="text-sub text-ink-2">No shares would remain after the sale.</p>}
                   </div>
                   <div className="mt-[8px]"><TrackKey>{shareWords.key}</TrackKey></div>
                   <div className="mt-[4px] grid gap-[2px]">

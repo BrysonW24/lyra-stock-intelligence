@@ -89,7 +89,7 @@ export function SimpleSetups({ data, lines, sourced, size }: { data: DashboardDa
   if (ones.length === 0) {
     // The quiet day: the card is this one block, as the render draws it, so it carries its name for a screen reader.
     return (
-      <section aria-label="Ones to watch" className="terminal-panel relative overflow-hidden rounded-panel">
+      <section aria-label="Ones to watch" data-tour-quiet className="terminal-panel relative overflow-hidden rounded-panel">
         <EmptyState icon={Target} group="research" line="Nothing new to watch today" second={missed > 0 ? `${formatNumber(checked, 0)} ${checked === 1 ? 'name' : 'names'} checked, ${formatNumber(missed, 0)} more could not be` : undefined} action={<Action quiet href="/radar">Open radar</Action>} />
       </section>
     );

@@ -1,9 +1,0 @@
-{
-  "title": "Connections map: every name in its own colour, with prices",
-  "highlights": [
-    "Each name on the map is a tag in the colour of its kind, with a key under the map.",
-    "Tap a name to see what it touches. Companies show their price and the day's move.",
-    "An opened company shows its price line above its links, and a laptop shows the map and the names side by side."
-  ],
-  "bump": "minor"
-}

@@ -102,10 +102,14 @@ function Reading() {
   );
 }
 
-function NotRead({ says = 'Your past prices did not load.', onAgain }: { says?: string; onAgain: () => void }) {
+function NotRead({ symbol, onAgain }: { symbol?: string; onAgain: () => void }) {
   return (
     <div className="grid gap-[12px]">
-      <Notice kind="trouble" headline={says} lines={['Nothing is shown in its place.']} />
+      {symbol ? (
+        <Notice kind="trouble" headline={`Lyra could not load the chart of ${symbol}'s fall from its peak.`} />
+      ) : (
+        <Notice kind="trouble" headline="Your past prices did not load." lines={['Nothing is shown in its place.']} />
+      )}
       <Action quiet wide onClick={onAgain}>Try again</Action>
     </div>
   );
@@ -290,7 +294,7 @@ export function NameFallCard({ symbol, currency, account, reason, priceFrom }: {
   return (
     <div className="grid min-w-0 gap-[12px]" data-name-fall={symbol}>
       <section className={CARD} aria-label={`${symbol} below its own peak`} aria-busy={loading || undefined}>
-        {loading ? <Reading /> : !name ? <NotRead says={`No past prices were read for ${symbol}.`} onAgain={again} /> : (
+        {loading ? <Reading /> : !name ? <NotRead symbol={symbol} onAgain={again} /> : (
           <>
             <HeadlineFigure label={name.label} value={name.value} />
             <p className="mt-[2px] text-body text-ink-2">{name.sub}</p>

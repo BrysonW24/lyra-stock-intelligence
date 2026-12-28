@@ -936,7 +936,7 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
                     <span className="block text-xs text-ink-3">{formatShares(holding.quantity)} {holding.quantity === 1 ? 'share' : 'shares'}</span>
                     {/* With no one close to name under the list, each price read says its own day. */}
                     {!closeDay && Number.isFinite(holding.currentPrice) && (
-                      <PriceAsOf stamp={holding.priceAsOf} symbol={holding.symbol} sessionDate={holding.priceSessionDate} priceDay={holding.priceBarDay} priceFinal={holding.priceFinal} source={holding.priceSource} className="block" />
+                      <PriceAsOf {...priceStampOf(holding)} source={holding.priceSource} className="block" />
                     )}
                   </>
                 }
@@ -1188,12 +1188,12 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
                         <td className={cell('avg')}>{hasCost(holding) ? formatSharePrice(holding.averagePrice, currencyOf(holding)) : '-'}</td>
                         <td className={cell('current')}>
                           {formatSharePrice(holding.currentPrice, currencyOf(holding))}
-                          {Number.isFinite(holding.currentPrice) && <PriceAsOf stamp={holding.priceAsOf} symbol={holding.symbol} sessionDate={holding.priceSessionDate} priceDay={holding.priceBarDay} priceFinal={holding.priceFinal} source={holding.priceSource} className="block" />}
+                          {Number.isFinite(holding.currentPrice) && <PriceAsOf {...priceStampOf(holding)} source={holding.priceSource} className="block" />}
                         </td>
                         <td className="px-3 py-2">
                           {splitUnresolved(holding) ? 'Share count unclear' : formatSharePrice(holding.marketValue, currencyOf(holding))}
                           {/* Without the price column, the value carries the price's date. */}
-                          {shown('current') === 'hidden' && Number.isFinite(holding.currentPrice) && <PriceAsOf stamp={holding.priceAsOf} symbol={holding.symbol} sessionDate={holding.priceSessionDate} priceDay={holding.priceBarDay} priceFinal={holding.priceFinal} source={holding.priceSource} className="block" />}
+                          {shown('current') === 'hidden' && Number.isFinite(holding.currentPrice) && <PriceAsOf {...priceStampOf(holding)} source={holding.priceSource} className="block" />}
                         </td>
                         <td className={`px-3 py-2 ${gainTone(holding)}`}>
                           {hasCost(holding) ? `${formatSharePrice(holding.unrealisedPnl, currencyOf(holding))} / ${formatPercent(holding.unrealisedPnlPercent)}${splitCaveat(holding)}` : NO_COST}
@@ -1306,7 +1306,7 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
                           {/* When the prices do not share one close there is no single day under the list, so each row says its own,
                               on a laptop as on a phone (trace-back row 47). */}
                           {!closeDay && priced && Number.isFinite(holding.currentPrice) && (
-                            <PriceAsOf stamp={holding.priceAsOf} symbol={holding.symbol} sessionDate={holding.priceSessionDate} priceDay={holding.priceBarDay} priceFinal={holding.priceFinal} source={holding.priceSource} className="mt-1 block" />
+                            <PriceAsOf {...priceStampOf(holding)} source={holding.priceSource} className="mt-1 block" />
                           )}
                           {(tag || flagged) && (
                             <div className="mt-[6px] flex flex-wrap items-center gap-2">
@@ -1325,7 +1325,7 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
                             <HoldingWorth worth={worthOf(holding, dayMove)} line={<HoldingLine holding={holding} book={holdings} account={data.mode === 'supabase'} canEdit={!readOnly} sample={readOnly} />} />
                             <HoldingNotice notice={stateOf(holding)} />
                             {Number.isFinite(holding.currentPrice) && (
-                              <PriceAsOf stamp={holding.priceAsOf} symbol={holding.symbol} sessionDate={holding.priceSessionDate} priceDay={holding.priceBarDay} priceFinal={holding.priceFinal} source={holding.priceSource} className="block" />
+                              <PriceAsOf {...priceStampOf(holding)} source={holding.priceSource} className="block" />
                             )}
                             {!readOnly && !holding.retired && (
                               <CheckInRow card symbol={holding.symbol} holdingKey={keyOf(holding)} onOpen={openHolding} />

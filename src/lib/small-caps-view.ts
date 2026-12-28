@@ -188,8 +188,12 @@ function stepWords(company: ScoredCompany): string {
 const part = (name: string, score: number, words?: string): SmallCapPart => ({ name, reading: words ?? crowdingWord(score), share: score / 100 });
 
 /** Price momentum is the scan's, not the June research's, so it gives the scan's own day where the row carries one. */
-const momentumWords = (score: number, row: MomentumRow | undefined): string =>
-  row?.scoredDay ? `${crowdingWord(score)}, ${row.onceADay ? 'once-a-day read' : 'scan'} of ${dayLabel(row.scoredDay)}` : crowdingWord(score);
+function momentumWords(score: number, row: MomentumRow | undefined): string {
+  const source = row?.onceADay ? 'once-a-day read' : 'scan';
+  const day = row?.scoredDay ? dayLabel(row.scoredDay) : null;
+  const when = day && day !== row?.scoredDay ? `of ${day}` : 'date unavailable';
+  return `${crowdingWord(score)}, ${source} ${when}`;
+}
 
 /**
  * The opened name. `scanFailed` is a failed read of today's scan: the price momentum part then says

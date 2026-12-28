@@ -34,6 +34,11 @@ describe('the Emerging Winners source line', () => {
     expect(container.textContent).not.toContain(ENGINE_ID);
   });
 
+  it('keeps the source and run day when the stored engine version is blank', () => {
+    render(<EmergingWinnerView list={listOf({ ...DEMO_QUEUE, demo: false, generated_at: '2026-12-01T20:00:00Z', engine_version: '' })} />);
+    expect(sourceLine()).toEqual({ words: 'Emerging Winner model, test run 2 Dec · How it works', href: '/models' });
+  });
+
   it('says a sample is sample output', () => {
     render(<EmergingWinnerView list={listOf({ ...DEMO_QUEUE, engine_version: ENGINE_ID })} />);
     expect(sourceLine().words).toBe('Emerging Winner model, sample output · How it works');

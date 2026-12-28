@@ -1103,7 +1103,10 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
   // An economy page's figures go with it too, once they loaded; with no model to answer, only the engine's do.
   const figuresGo = !figuresAvailable && (answeredWithFigures ?? pageFigures);
   const goes = ["Lyra's last scan", ...(bookGoes ? ['your book'] : []), ...(figuresGo ? ["this page's figures"] : [])];
-  const answersFrom = shown.at(-1)?.tutor?.kind === 'explain' ? 'A sum from your holdings, not a forecast' : onPage ? 'Answers come from what Lyra has read' : `Answers come from ${goes.length > 1 ? `${goes.slice(0, -1).join(', ')} and ${goes[goes.length - 1]}` : goes[0]}`;
+  const lesson = shown.at(-1)?.tutor;
+  const answersFrom = lesson?.kind === 'next'
+    ? (lesson.readAt ? 'Based on lessons on this device and your book' : 'Based on lessons on this device')
+    : lesson?.kind === 'explain' ? 'A sum from your holdings, not a forecast' : onPage ? 'Answers come from what Lyra has read' : `Answers come from ${goes.length > 1 ? `${goes.slice(0, -1).join(', ')} and ${goes[goes.length - 1]}` : goes[0]}`;
   // The dock's one source line, as ask.html draws it: these words, then How it works after a space.
   const sourceWords = (
     <>
@@ -1964,7 +1967,7 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
               ) : (onPage || !empty) && composer}
               {/* One line, as ask.html draws it: the source, then How it works after a space. It opens who answers, then the rest of the questions. */}
               <details hidden={keyboardUp} className="text-xs leading-relaxed text-ink-3">
-                <summary className={`cursor-pointer list-none ${onPage ? 'min-h-11' : ''} [&::-webkit-details-marker]:hidden`}>
+                <summary className="min-h-11 cursor-pointer list-none [&::-webkit-details-marker]:hidden">
                   {sourceWords} <span className={INLINE_LINK}>How it works</span>
                 </summary>
                 <div className="max-h-[40vh] space-y-3 overflow-y-auto pb-2">

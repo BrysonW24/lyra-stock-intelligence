@@ -1,0 +1,7 @@
+{
+  "title": "Clearer times on portfolio prices",
+  "highlights": [
+    "Portfolio distinguishes a price read before the bell from a closing price. Short ASX days use the 2.10 pm Sydney finish."
+  ],
+  "bump": "patch"
+}

@@ -1,9 +1,0 @@
-{
-  "title": "Stored data says how fresh it is, at a glance",
-  "highlights": [
-    "One line of days shows when each of the four tables last had something new.",
-    "Each row is its own bar, so the biggest move of the day is the longest one.",
-    "Open a row to see the price with that day marked, every stored figure and its source."
-  ],
-  "bump": "minor"
-}

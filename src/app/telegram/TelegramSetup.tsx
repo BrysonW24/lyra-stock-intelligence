@@ -73,10 +73,12 @@ export function TelegramSetup({ bot, solo, signedIn = false, framed = false, pre
   const destination = solo ? `${PROD_ORIGIN}/account/notifications` : '/account/notifications';
   const stepButton = (signedIn && !solo && !invite) || (solo && alerts) ? plain : primary;
   const beside = Boolean(preview && setup && !invite && !expired);
+  // Reserve the guide's final column before reading the URL. Never show a preview for a private invite.
+  const reservePreview = !setup ? Boolean(preview) : beside;
   const Root = framed ? 'div' : 'main';
   return (
     <Root className={framed ? 'pb-28 pt-1 xl:pb-6' : 'min-h-screen bg-ground px-4 pb-12 pt-5 text-ink sm:pt-12'}>
-      <div className={`mx-auto max-w-[30rem] ${beside ? 'lg:grid lg:max-w-[58rem] lg:grid-cols-[minmax(0,30rem)_minmax(0,1fr)] lg:gap-x-10' : ''}`}>
+      <div className={`mx-auto max-w-[30rem] ${reservePreview ? 'lg:grid lg:max-w-[58rem] lg:grid-cols-[minmax(0,30rem)_minmax(0,1fr)] lg:gap-x-10' : ''}`}>
       <div className="min-w-0">
       {!framed && <div className="mb-5 flex items-center gap-3">
         <Link href="/welcome" aria-label="Lyra home" className="inline-flex min-h-11 min-w-11 items-center"><BrandLogo size={44} /></Link>

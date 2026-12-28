@@ -73,6 +73,7 @@ const rowOf = (symbol: string) => screen.getByText(symbol, { selector: '.truncat
 const reasonsOf = (symbol: string) => [...rowOf(symbol).querySelectorAll('[data-reasons] > *')].map((tag) => (tag.querySelector('[aria-hidden]') ?? tag).textContent);
 
 beforeEach(() => {
+  vi.useFakeTimers({ now: new Date('2026-12-24T00:00:00Z'), toFake: ['Date'] });
   installMemoryStorage();
   window.history.replaceState(null, '', '/radar');
   closesRead.mockReset();
@@ -81,6 +82,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -321,13 +323,30 @@ describe('the price on an opened name', () => {
     expect(await screen.findByText('Data unavailable')).toBeTruthy();
     expect(screen.getByText('The daily closes could not be read just now.')).toBeTruthy();
     expect(screen.queryByRole('img')).toBeNull();
+    expect(screen.getByText('Price: Yahoo Finance')).toBeTruthy();
     // The price is the row's own, so it stands.
     expect(screen.getByText('US$84.10')).toBeTruthy();
   });
 
+  it('keeps the price credit while loading and on too few closes, without attributing a stored scan to the chart provider', async () => {
+    closesRead.mockResolvedValue({ NWRX: yearOf('2026-12-23', 1) });
+    render(<OpenedPrice signal={{ ...SIGNALS[0]!, scoredOn: 'hourly' }} mode="supabase" example={false} />);
+    expect(document.querySelector('[data-price-reading]')).toBeTruthy();
+    expect(screen.getByText("Price: Lyra's hourly scan")).toBeTruthy();
+    expect(await screen.findByText('Too few closes to draw this range.')).toBeTruthy();
+    expect(screen.getByText("Price: Lyra's hourly scan")).toBeTruthy();
+    expect(screen.queryByText(/Yahoo Finance/)).toBeNull();
+  });
+
+  it('keeps an undated move out of the figure', () => {
+    render(<OpenedPrice signal={{ ...SIGNALS[0]!, priceDay: null, lastUpdated: '' }} mode="supabase" example={false} />);
+    expect(screen.getByText('Day not known')).toBeTruthy();
+    expect(screen.queryByText('+1.8%')).toBeNull();
+  });
+
   it('says a move was not read, never +0.0%', () => {
     render(<OpenedPrice signal={{ ...SIGNALS[0]!, priceChange1d: Number.NaN }} mode="supabase" example={false} />);
-    expect(screen.getByText('Move not read')).toBeTruthy();
+    expect(screen.getByText('Move not read · Price Wed')).toBeTruthy();
     expect(screen.queryByText(/0\.0%/)).toBeNull();
   });
 
@@ -336,6 +355,7 @@ describe('the price on an opened name', () => {
     const demo = render(<OpenedPrice signal={example} mode="demo" example />);
     expect(screen.getByText('US$84.10')).toBeTruthy();
     expect(screen.queryByRole('radiogroup')).toBeNull();
+    expect(screen.queryByText(/Yahoo Finance|hourly scan/)).toBeNull();
     demo.unmount();
     const { container } = render(<OpenedPrice signal={example} mode="supabase" example />);
     expect(container.textContent).toBe('');

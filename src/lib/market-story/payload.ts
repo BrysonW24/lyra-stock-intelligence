@@ -4,6 +4,7 @@ import type { DashboardData } from '@/types/scanner';
 import type { NewsNote, StoryHeadline } from './build-facts';
 import type { CrossoverRead } from './crossovers';
 import { catalystsForStory, previousUsClose, signalsForStory, snapshotForStory, type StoryPayload } from './load';
+import { figureNewsThrough } from './figure-day';
 import { ingestWorldEvents } from './world-events-server';
 
 /** What the server sends the reader's browser for the story. Outside events are screened here, before they are sent. */
@@ -34,6 +35,7 @@ export function payloadForStory(input: {
     worldEvents: ingestWorldEvents(input.worldEventCandidates, now),
     crossoverStatus: crossoverRead?.status ?? 'unconfigured',
     newsNotes: newsNotes ?? [],
-    previousCloseAt: previousUsClose(now),
+    // When prices lag a session, use the same prior close as the headline read.
+    previousCloseAt: previousUsClose(figureNewsThrough(now, snapshot) ?? now),
   };
 }

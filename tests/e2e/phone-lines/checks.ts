@@ -33,6 +33,16 @@ export function phoneLines() {
     test.describe(`at ${width}`, () => {
       test.use({ viewport: { width, height: 740 } });
 
+      test('theme tiles keep long words whole', async ({ page }) => {
+        await asReturningVisitor(page);
+        await page.goto('/themes');
+        const links = 'main a[href^="/themes/"]';
+        for (const name of ['Semiconductors', 'AGI Infrastructure']) {
+          await expect(page.locator(links).getByText(name, { exact: true })).toBeVisible();
+        }
+        expect(await faults(page, links)).toEqual([]);
+      });
+
       test('What Lyra found keeps its words whole', async ({ page, browserName }) => {
         await asReturningVisitor(page);
         await page.goto('/findings');

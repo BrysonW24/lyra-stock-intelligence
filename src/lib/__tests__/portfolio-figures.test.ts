@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { bookDividends, dayFigure, figureTiles, worthWhen, yearPaid, type BookFigures } from '@/lib/portfolio-figures';
+import { priceStampOf } from '@/lib/price-as-of';
 import { convert, type FxRates } from '@/lib/portfolio-totals';
 import type { HoldingActions } from '@/lib/market/corporate-actions';
 import type { PortfolioHolding } from '@/types/scanner';
@@ -190,6 +191,17 @@ describe('when the worth is from', () => {
     expect(worthWhen([{ ...nvda, stamp: '2026-12-23T15:00:00Z' }], OPEN)).toBe('Read at 10:00 New York');
     // A quote brings its own time.
     expect(worthWhen([{ symbol: 'NVDA', stamp: '2026-12-23T15:00:00Z' }], OPEN)).toBe('At 10:00 New York');
+  });
+
+  it('keeps the clock on an older quote and labels a mix of that quote and a close', () => {
+    const later = new Date('2026-12-24T15:00:00Z');
+    const point = priceStampOf(held({ scanned: false, priceAsOf: '2026-12-23T20:30:00Z' }));
+    const daily = priceStampOf(held({ priceBarDay: '2026-12-23', priceFinal: false, priceAsOf: point.stamp }));
+    const close = { symbol: 'AMD', sessionDate: '2026-12-23' };
+    expect(worthWhen([point], later)).toBe('Wed 23 Dec, 15:30 New York');
+    expect(worthWhen([daily], later)).toBe('Read Wed 23 Dec, 15:30 New York');
+    expect(worthWhen([point, close], later)).toBe('Each at its latest price');
+    expect(worthWhen([close, daily], later)).toBe('Each at its latest price');
   });
 
   it("names the close every price shares, whenever Lyra read it", () => {

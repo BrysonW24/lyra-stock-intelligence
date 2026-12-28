@@ -1,0 +1,8 @@
+{
+  "title": "More room for names on a phone",
+  "highlights": [
+    "Updates keeps the ticker above the company name. Theme tiles give long words more room on phones.",
+    "If a stock's fall from its peak cannot load, the message identifies that chart and lets you try again."
+  ],
+  "bump": "patch"
+}

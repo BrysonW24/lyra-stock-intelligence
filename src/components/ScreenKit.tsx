@@ -912,6 +912,8 @@ function SecondLine({ slot, look, children }: { slot?: SeriesSlot; look: string;
  */
 type TickerRowBase = {
   symbol: string;
+  /** Reserve the full company line below a long dated quote on a phone. */
+  companyBelow?: boolean;
   company?: string;
   /** The dot before the company's line, in the row's colour in a picture on the same screen: a date's kind, as explore-calendar-v3.html draws it. */
   slot?: SeriesSlot;
@@ -1011,6 +1013,7 @@ type TickerRowProps = TickerRowBase &
 
 export function TickerRow({
   symbol,
+  companyBelow = false,
   company,
   value,
   sub,
@@ -1053,7 +1056,7 @@ export function TickerRow({
     ) : subTone ? (
       <span className={`${symbolWhole ? 'shrink' : 'shrink-0'} text-right font-mono tabular-nums`}>
         <span className="block text-body font-semibold text-ink">{value}</span>
-        {sub ? <span className={`block text-sub font-semibold ${TONE[subTone]}`}>{sub}</span> : null}
+        {sub ? <span className={`block whitespace-pre-line text-sub font-semibold ${TONE[subTone]}`}>{sub}</span> : null}
       </span>
     ) : (
       <span className={`shrink-0 text-right font-mono text-body font-semibold tabular-nums ${TONE[tone]}`}>
@@ -1162,8 +1165,9 @@ export function TickerRow({
   // company under the symbol, the small line before the price. On a phone the company had under 50px there and its
   // words broke in the middle, so it takes the full width under the symbol and price, with the small line at its end.
   // Then the reasons, 12px above the line.
-  const frame = why.length ? 'block min-w-0 pb-[12px]' : look;
-  const body = why.length ? (
+  const twoLines = why.length > 0 || companyBelow;
+  const frame = why.length ? 'block min-w-0 pb-[12px]' : companyBelow ? 'block min-h-[52px] min-w-0' : look;
+  const body = twoLines ? (
     <>
       {/* The symbol keeps its whole width: where both do not fit, the day of the move goes to a second line. */}
       <span className="grid min-w-0 grid-cols-[auto_minmax(min-content,1fr)_minmax(0,auto)] items-center gap-x-[12px] gap-y-[4px] py-1.5 sm:gap-y-0">
@@ -1182,9 +1186,11 @@ export function TickerRow({
         ) : null}
         <span className="col-start-3 row-start-1 min-w-0 text-right sm:row-span-2">{figure}</span>
       </span>
-      <span data-reasons className={REASONS}>
-        {why.map((reason) => <ReasonTag key={reason.short} {...reason} />)}
-      </span>
+      {why.length > 0 ? (
+        <span data-reasons className={REASONS}>
+          {why.map((reason) => <ReasonTag key={reason.short} {...reason} />)}
+        </span>
+      ) : null}
     </>
   ) : (
     inside

@@ -114,6 +114,32 @@ describe('the charts', () => {
     expect(asked).toEqual(['DWN,NEW,NIL,SHL,TOP,UPP']);
   });
 
+  it('dates each return by its own finished closes in the tiles, header, summary and table', async () => {
+    read.closes = {
+      ...CLOSES,
+      NEW: { dates: ['2026-12-22', '2026-12-23', '2026-12-24'], closes: [20, 30, 90], lastDayFinished: false },
+    };
+    const { container } = await draw();
+    expect(within(tile('NEW')).getByText(/To 23 Dec/)).toBeTruthy();
+    expect(within(tile('TOP')).getByText('To 24 Dec')).toBeTruthy();
+    expect(screen.getByText('Best since its first close: NEW, +50.0% · To 23 Dec')).toBeTruthy();
+    const summary = container.querySelector('details section.grid')!;
+    expect(summary.textContent).toContain('Best since first closeNEW+50.0%To 23 Dec');
+    expect(summary.textContent).toContain('Worst since first closeDWN-12.0%To 24 Dec');
+    const cells = (symbol: string) => container.querySelector<HTMLAnchorElement>(`[data-ipo-table] a[href="/ipos/${symbol}"]`)!.closest('tr')!.cells;
+    expect(cells('NEW')[6]!.textContent).toContain('To 23 Dec');
+    expect(cells('TOP')[6]!.textContent).toContain('To 24 Dec');
+    expect(cells('NIL')[6]!.textContent).toBe('-');
+  });
+
+  it('never dates a stored return by the calendar read when its closing day is missing', async () => {
+    read.closes = {};
+    await draw([listing('NIL', '2026-12-10', { returnSinceIpoPct: 7 })]);
+    const list = within(screen.getByRole('list', { name: 'Listing rows' }));
+    expect(list.getByText('End date unavailable')).toBeTruthy();
+    expect(list.queryByText('To 26 Dec')).toBeNull();
+  });
+
   it('keeps a listing with no closes as a row, and shows the rest on Show all, the older ones under Earlier', async () => {
     await draw();
     expect(rowNames()).toEqual(['NIL']);
@@ -181,7 +207,7 @@ describe('when they listed', () => {
     const card = within(screen.getByRole('region', { name: 'Recent listings' }));
     expect(card.getByText('7')).toBeTruthy();
     // The shell rose more, and is not a company.
-    expect(card.getByText('Best since its first close: TOP, +41.0%')).toBeTruthy();
+    expect(card.getByText('Best since its first close: TOP, +41.0% · To 24 Dec')).toBeTruthy();
     const colour = (name: string) => document.querySelector(`[data-date-dot="${name}"]`)!.className.match(/bg-\S+/)![0];
     expect([colour('TOP'), colour('DWN'), colour('DAY')]).toEqual(['bg-positive', 'bg-negative', 'bg-line-strong']);
     // 28 Sep to 27 Dec: 1 Oct is three days along ninety.
@@ -243,6 +269,7 @@ describe('what a reader is told about these figures', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Show all 7' }));
     await act(async () => {});
     expect(asked.at(-1)!.split(',')).toContain('OLD');
+    expect(within(screen.getByRole('list', { name: 'Listing rows' })).getByText('To 24 Dec')).toBeTruthy();
     expect(tileNames()).toEqual(['TOP', 'UPP', 'NEW', 'DWN', 'SHL']);
     expect(document.querySelector('[aria-busy]')).toBeNull();
   });
@@ -255,7 +282,7 @@ describe('the best and the worst', () => {
     read.closes = { ...CLOSES, UPP: since('2026-10-15', -3), TOP: since('2026-11-19', -1), NEW: null, OLD: null };
     await draw();
     // The shell rose 55% and is not a company. The best of these still fell.
-    expect(faces().map((face) => face.textContent)).toEqual(['Best since first closeTOP-1.0%', 'Worst since first closeDWN-12.0%']);
+    expect(faces().map((face) => face.textContent)).toEqual(['Best since first closeTOP-1.0%To 24 Dec', 'Worst since first closeDWN-12.0%To 24 Dec']);
     for (const face of faces()) expect(face.innerHTML).not.toContain('text-positive');
     expect(said()).toContain('Best since its first close: TOP, -1.0%');
     expect(screen.getByRole('link', { name: 'How it works' }).closest('p')!.textContent).toBe('Finnhub IPO calendar, read 26 Dec · Daily closes: Yahoo Finance · How it works');
