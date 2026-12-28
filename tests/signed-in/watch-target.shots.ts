@@ -7,7 +7,8 @@ test('the full watchlist ticker has a usable target inside its cell', async ({ p
   await page.setViewportSize({ width: 1280, height: 812 });
   const state = TOP_BAR_STATES.find((item) => item.name === 'top-bar-menu-full-view')!;
   await signIn(page, state.user);
-  await state.before?.(page);
+  if (!('before' in state)) throw new Error('Missing full watchlist setup');
+  await state.before(page);
   await page.goto(state.path);
   await expectNoCrash(page);
   const link = page.locator('[data-watch-table] a[href="/tickers/NVDA"]:visible').first();

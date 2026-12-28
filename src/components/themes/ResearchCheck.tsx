@@ -44,7 +44,8 @@ export function ResearchCheck({ slug }: { slug: string }) {
       </summary>
       <div className="pb-3 text-sub text-ink-2">
         <p>{check.finding}</p>
-        <p className="mt-2"><strong className="text-ink">What to question. </strong>{check.limit}</p>
+        <p className="mt-2 font-semibold text-ink">What to question</p>
+        <p>{check.limit}</p>
         <Evidence check={check} day={day} />
       </div>
     </details>
@@ -74,10 +75,11 @@ export function RelationshipCheck({ id, inputs }: { id: string; inputs: string[]
   const check = checks.find((item) => item.slug === example?.source);
   if (!example || !check || (day && day < check.checked)) {
     return (
-      <p className="text-sub text-ink-2">
-        {inputs.length ? 'Inputs for this stage include ' + inputs.join(', ') + '. ' : ''}
-        Lyra groups these companies by role. Who buys from whom is unverified.
-      </p>
+      <div className="text-sub text-ink-2">
+        {inputs.length > 0 && <p>Inputs for this stage include {inputs.join(', ')}.</p>}
+        <p>Lyra groups these companies by role.</p>
+        <p>Who buys from whom is unverified.</p>
+      </div>
     );
   }
   return (
@@ -88,7 +90,8 @@ export function RelationshipCheck({ id, inputs }: { id: string; inputs: string[]
       <div className="pb-3 text-sub text-ink-2">
         <p>Supplier · {example.supplier}</p>
         <p>Customer · {example.customer}</p>
-        <p className="mt-2">{example.basis} {example.limit}</p>
+        <p className="mt-2">{example.basis}</p>
+        <p>{example.limit}</p>
         <Evidence check={check} day={day} />
       </div>
     </details>

@@ -415,7 +415,7 @@ export async function POST(request: NextRequest) {
     if (last && buying && !parseTradeLogIntent(last.content, { readerZone: body.timezone, held: heldHere })) {
       const data = await getDashboardData().catch(() => null);
       if (!data || data.unavailable || data.mode === 'demo') {
-        return NextResponse.json({ ok: true, text: 'I could not read the current scan, so I cannot check that company yet. Nothing was bought.', suggestions: [], action: null });
+        return NextResponse.json({ ok: true, text: 'I could not read the current scan, so I cannot check that company yet.\n\nNothing was bought.', suggestions: [], action: null });
       }
       const turns = messages.filter((m) => m.role === 'user').map((m) => m.content);
       const symbol = buyName(data.signals, turns, screen);
@@ -435,7 +435,7 @@ export async function POST(request: NextRequest) {
     if (last?.role === 'user' && asksForIdeas(last.content)) {
       const data = await getDashboardData().catch(() => null);
       if (!data || data.unavailable || data.mode === 'demo') {
-        return NextResponse.json({ ok: true, text: 'I could not read the current scan, so I cannot name a current setup. Try again when the scan is available.', suggestions: [], action: null });
+        return NextResponse.json({ ok: true, text: 'I could not read the current scan, so I cannot name a current setup.\n\nTry again when the scan is available.', suggestions: [], action: null });
       }
       // What the reader holds and watches is known for an account, and for a device that sent its book.
       const mine = !(authenticated || (soloContext && !soloContext.withheld)) ? null
