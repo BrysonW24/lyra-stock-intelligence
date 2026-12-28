@@ -305,6 +305,16 @@ describe('an edition found while a source did not answer', () => {
     expect(document.body.textContent).not.toContain('They are the newest ones Lyra holds.');
   });
 
+  it('labels an actual saved edition and its publication time without calling an old copy current', () => {
+    const copy = { ...edition('2026-12-12', [item(LOAN)]), savedCopy: true as const, generatedAt: '2026-12-12T09:40:00Z' };
+    render(<BriefingView briefings={[copy]} source="live" failed book={none} />);
+    expect(words(document.body)).toContain('Saved edition · published Sat 12 Dec, 8:40pm Sydney');
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+    expect(screen.queryByText('1 item tonight')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Nebius lines up/ }));
+    expect(words(document.body)).toContain('Saved edition · published Sat 12 Dec, 8:40pm Sydney');
+  });
+
   it('says a newer one may be missing, with Try again, in place of its age', () => {
     render(<BriefingView briefings={[edition('2026-10-24', [item(LOAN)])]} source="live" failed book={none} />);
     const notice = words(screen.getByRole('status'));

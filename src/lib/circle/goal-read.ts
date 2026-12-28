@@ -21,7 +21,7 @@ import { addDays, finite, type Company, type Scan } from './briefing-edition';
 import { sourceName, type GoalIdeaRows, type InsiderRow, type QuarterSales } from './goal-ideas';
 import { isWeekend, type GoalSet } from './goal-note';
 import { ownBar } from './goal-own-price';
-import { every, recentScan, rows } from './read-sources';
+import { closingScan, every, rows } from './read-sources';
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -108,7 +108,7 @@ export async function readGoalIdeaRows(client: SupabaseLike, ms: number, date: s
   // No company is shown at a weekend, so only what the total needs is read.
   if (isWeekend(date)) return { date, scans: null, prior: null, month: null, priceSource: await orNull(priceSourceOf(client)), companies: null, insiders: null, sales: null, earnings: null, outcomes: null, labelledOn: null };
   const [recent, priceSource, companies, insiders, outcomes, labelled] = await Promise.all([
-    orNull(recentScan(client, ms)),
+    orNull(closingScan(client, ms)),
     orNull(priceSourceOf(client)),
     orNull(every<Company>(() => client.from('stock_tickers').select('symbol,company_name,industry,scan_enabled').eq('is_active', true).order('symbol'))),
     // Planned purchases too: a correction can be the filing that says a purchase was planned.
@@ -137,7 +137,7 @@ export async function readGoalIdeaRows(client: SupabaseLike, ms: number, date: s
   const closes = monthBar && last ? await orNull(closesSince(client, monthBar, last, [...fresh], priceSource)) : null;
   return {
     date,
-    scans: recent?.scans ?? null,
+    scans: recent?.scans.length ? recent.scans : null,
     prior: recent?.prior ?? null,
     month,
     closes,

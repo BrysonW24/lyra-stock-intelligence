@@ -106,6 +106,17 @@ describe('what a company is chosen from', () => {
     return { from: (table: string) => (table === broken ? refused : whole.from(table)) } as unknown as SupabaseLike;
   };
 
+  it('requires the latest closing scan, accepting the Christmas Eve half-day across the long weekend', async () => {
+    const at = Date.parse('2026-12-27T23:02:00Z');
+    const expected = '2026-12-24T17:30:00.000Z';
+    for (const stamp of [expected, '2026-12-24T16:30:00.000Z', CLOSE_23, '']) {
+      const client = fakeSupabase({ stock_signals: stamp ? [bar('HLSX', stamp, 100)] : [] });
+      const found = await readGoalIdeaRows(client, at, '2026-12-28');
+      if (stamp === expected) expect(found.scans?.[0]?.candle_time).toBe(expected);
+      else expect(found.scans).toBeNull();
+    }
+  });
+
   it('is unknown, not empty, for a part that could not be read', async () => {
     const at = Date.parse('2026-12-23T23:02:00Z');
     const good = await readGoalIdeaRows(failing('none'), at, '2026-12-24');

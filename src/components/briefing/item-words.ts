@@ -1,4 +1,4 @@
-import { BRIEFING_DESK_STYLE, BRIEFING_THEME_STYLE, itemStyle, type Briefing, type BriefingItem } from '@/lib/briefing';
+import { BRIEFING_DESK_STYLE, BRIEFING_THEME_STYLE, briefingStamp, itemStyle, type Briefing, type BriefingItem } from '@/lib/briefing';
 import { writtenBy } from '@/lib/updates/view';
 
 /** A company Lyra follows, as the reader's list names it. */
@@ -80,5 +80,7 @@ export function researchLine(briefing: Briefing): string | undefined {
   const searches = briefing.searches > 0 ? `${briefing.searches} ${briefing.searches === 1 ? 'search' : 'searches'}` : '';
   const pages = briefing.pagesOpened > 0 ? `${briefing.pagesOpened} ${briefing.pagesOpened === 1 ? 'page' : 'pages'} opened` : '';
   const removed = briefing.removed > 0 ? `${itemsWords(briefing.removed)} removed by the checks` : '';
-  return [writer, [searches, pages].filter(Boolean).join(', '), removed].filter(Boolean).join(' · ') || undefined;
+  const stamp = briefing.savedCopy ? briefingStamp(briefing.generatedAt) : '';
+  const saved = briefing.savedCopy && (stamp ? `Saved edition · published ${stamp} Sydney` : 'Saved edition');
+  return [saved, writer, [searches, pages].filter(Boolean).join(', '), removed].filter(Boolean).join(' · ') || undefined;
 }
