@@ -19,6 +19,8 @@ import { WhatIsNew } from '@/components/tickers/WhatIsNew';
 import { WhatItDoes, WhatItDoesLoading } from '@/components/tickers/WhatItDoes';
 import { WhereItSits, WhereItSitsLoading } from '@/components/tickers/WhereItSits';
 import { WhoRunsIt, WhoRunsItLoading } from '@/components/tickers/WhoRunsIt';
+import { FairValueLoading } from '@/components/tickers/FairValueCard';
+import { FairValueOnPage } from '@/components/tickers/FairValueOnPage';
 import { MoneyLoading, MoneyOnPage } from '@/components/tickers/MoneyOnPage';
 import { priceTime } from '@/lib/ticker-screen';
 import { PriceSourceLine } from '@/components/tickers/PriceSourceLine';
@@ -38,6 +40,7 @@ import { getDashboardData } from '@/lib/data';
 import type { DailyPriceSeries } from '@/lib/live-signals';
 import { getIntelligenceLive } from '@/lib/intelligence-live';
 import { readCompanyNews, withCompanyNews } from '@/lib/news/company-news';
+import { fairValueOn } from '@/lib/fair-value/on';
 import { tradingCurrency } from '@/lib/fx';
 import { readSavedGoal } from '@/lib/goal-saved';
 import { readGoalSize } from '@/lib/goal-size-read';
@@ -204,6 +207,14 @@ export default async function TickerPage({ params, searchParams }: TickerPagePro
             data.mode === 'supabase' && signal.sample !== true && tradingCurrency(signal.symbol) === 'USD' ? (
               <Suspense fallback={<WhereItSitsLoading />}>
                 <WhereItSits symbol={signal.symbol} exchange={signal.exchange} tickers={data.tickers} signals={data.signals} />
+              </Suspense>
+            ) : undefined
+          }
+          // Off unless its switch is on. An ASX name has the card too, to say why there is no range, and reads nothing for it.
+          fairValue={
+            fairValueOn() && data.mode === 'supabase' && signal.sample !== true ? (
+              <Suspense fallback={tradingCurrency(signal.symbol) === 'USD' ? <FairValueLoading /> : null}>
+                <FairValueOnPage symbol={signal.symbol} name={signal.companyName} signals={data.signals} />
               </Suspense>
             ) : undefined
           }

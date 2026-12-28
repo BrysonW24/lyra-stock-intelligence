@@ -53,6 +53,8 @@ interface TickerDetailProps {
   whoRunsIt?: ReactNode;
   /** "Where it sits", drawn between those two. */
   whereItSits?: ReactNode;
+  /** "Fair-value estimate" (stock-fair-value-marks-v3.html), drawn after it; absent while its switch is off. */
+  fairValue?: ReactNode;
   money?: ReactNode;
   /** The "How it is doing" card (ticker-v3.html), read by the page; absent for a sample row, which has no real closes. */
   doing?: ReactNode;
@@ -76,7 +78,7 @@ interface TickerDetailProps {
   sourceLine?: ReactNode;
 }
 
-export function TickerDetail({ signal, intel, book, watching = false, tradeCheck = false, now, series, chartLevel, paid, risks = [], goal, whatItDoes, whoRunsIt, whereItSits, money, doing, newsUsual, newsTalk, whatIsNew, watchTags, lesson, ask, sourceLine }: TickerDetailProps) {
+export function TickerDetail({ signal, intel, book, watching = false, tradeCheck = false, now, series, chartLevel, paid, risks = [], goal, whatItDoes, whoRunsIt, whereItSits, fairValue, money, doing, newsUsual, newsTalk, whatIsNew, watchTags, lesson, ask, sourceLine }: TickerDetailProps) {
   const mode = intel.pageMode;
   const unread = unreadPrice(signal, mode);
   const change = unread ? null : dayChangeLine(signal, mode);
@@ -91,9 +93,9 @@ export function TickerDetail({ signal, intel, book, watching = false, tradeCheck
   return (
     <section className="grid gap-[12px]">
       {/* ticker-v3.html's order on a phone: who, the price with its dated chart (v3 review), what could go wrong, the two buttons, the pretend trade, why it is one to watch with the score,
-          what the company does, who runs it, where it sits, how it makes money, how it is doing, news this week against usual, news, what is new, your position, More about, the source line. That is the DOM order, so
+          what the company does, who runs it, where it sits, its fair-value estimate, how it makes money, how it is doing, news this week against usual, news, what is new, your position, More about, the source line. That is the DOM order, so
           the keyboard and a screen reader meet it as a phone shows it. On a laptop it is two columns under the
-          name: the price and the reading on the left; the buttons, your position, who runs it, where it sits, how it makes money, More about and the source line on
+          name: the price and the reading on the left; the buttons, your position, who runs it, where it sits, its fair-value estimate, how it makes money, More about and the source line on
           the right. The price card spans the buttons' row and the one under it, so a tall price card grows that
           row and never the buttons', and each column's cards stay 12px apart. */}
       <div
@@ -148,6 +150,7 @@ export function TickerDetail({ signal, intel, book, watching = false, tradeCheck
           {/* The drawing puts these two in the left order on a phone and in the right column on a laptop: one copy is always hidden. */}
           {whoRunsIt ? <div className="min-w-0 empty:hidden lg:hidden" data-testid="ticker-who-runs-phone">{whoRunsIt}</div> : null}
           {whereItSits ? <div className="min-w-0 empty:hidden lg:hidden" data-testid="ticker-where-phone">{whereItSits}</div> : null}
+          {fairValue ? <div className="min-w-0 empty:hidden lg:hidden" data-testid="ticker-fair-value-phone">{fairValue}</div> : null}
           {money ? <div className="min-w-0 empty:hidden lg:hidden" data-testid="ticker-money-phone">{money}</div> : null}
           {doing}
           {newsTalk ?? (
@@ -163,6 +166,7 @@ export function TickerDetail({ signal, intel, book, watching = false, tradeCheck
           <div data-book className="min-w-0 empty:hidden">{book}</div>
           {whoRunsIt ? <div className="min-w-0 empty:hidden max-lg:hidden" data-testid="ticker-who-runs-laptop">{whoRunsIt}</div> : null}
           {whereItSits ? <div className="min-w-0 empty:hidden max-lg:hidden" data-testid="ticker-where-laptop">{whereItSits}</div> : null}
+          {fairValue ? <div className="min-w-0 empty:hidden max-lg:hidden" data-testid="ticker-fair-value-laptop">{fairValue}</div> : null}
           {money ? <div className="min-w-0 empty:hidden max-lg:hidden" data-testid="ticker-money-laptop">{money}</div> : null}
           <div data-testid="ticker-about-row">
             <ListCard label={`More about ${signal.symbol}`}>

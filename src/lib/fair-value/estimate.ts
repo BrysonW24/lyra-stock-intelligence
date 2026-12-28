@@ -291,11 +291,20 @@ const recordedIndustry = (code: string | null) => (code !== null && /^\d{3,4}$/.
 
 /** `others` is every company Lyra covers; the ones in the same industry are picked here. `today` is YYYY-MM-DD. */
 export function fairValue(input: CompanyInput, others: CompanyInput[], today: string): FairValue {
+  return fairValueWithPeers(input, others, today).value;
+}
+
+/** Keep the full comparison beside the estimate for source dates, including peers outside the five named. */
+export function fairValueWithPeers(input: CompanyInput, others: CompanyInput[], today: string): { value: FairValue; peers: PeerRow[] } {
   // Some companies on the ASX file US accounts. Their price there is in Australian dollars, so the two never meet.
   const isUs = secTicker(input.symbol) !== null;
   const company = { ...input, industry: isUs ? recordedIndustry(input.industry) : null };
+  const compared = comparePeers(company, others.map((other) => ({ ...other, industry: recordedIndustry(other.industry) })), today);
+  return { value: estimate(company, today, isUs, compared), peers: compared.rows };
+}
+
+function estimate(company: CompanyInput, today: string, isUs: boolean, { comparison, rows }: ReturnType<typeof comparePeers>): FairValue {
   const { accounts, prices, splits, industry } = company;
-  const { comparison, rows } = comparePeers(company, others.map((other) => ({ ...other, industry: recordedIndustry(other.industry) })), today);
   const newest = accounts?.years.at(-1) ?? null;
   const price = closeOn(prices, today);
   const head = {
@@ -308,7 +317,7 @@ export function fairValue(input: CompanyInput, others: CompanyInput[], today: st
   };
   const none = (reason: NoEstimate): FairValue => ({ ...head, state: 'none', reason });
 
-  if (!isUs) return none(tradeCurrency(input.symbol) === 'AUD' ? 'australian' : 'not_us');
+  if (!isUs) return none(tradeCurrency(company.symbol) === 'AUD' ? 'australian' : 'not_us');
   if (industry !== null && Number(industry) >= 6_000 && Number(industry) <= 6_799) return none('financial');
   if (!accounts || !newest) return none('no_accounts');
   // A foreign company's US share can stand for several of its own, or a part of one, and the filing's count is of its own.
