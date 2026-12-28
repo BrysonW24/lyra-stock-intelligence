@@ -8,11 +8,13 @@
  * The companies it is set beside come from Lyra's own built-in list. A company a reader added is that reader's, so it is
  * never one of them.
  */
+import { createHash } from 'node:crypto';
 import { tradingCurrency } from '@/lib/fx';
 import { FACT_DAYS, type FactsDb } from '@/lib/ingestion/company-facts';
 import { readIndustries, type IndustryRow } from '@/lib/ingestion/size-rank';
 import { localDayIso } from '@/lib/local-day';
 import { priceDayOf } from '@/lib/price-as-of';
+import { keptRead } from '@/lib/reads/kept-read';
 import { dilutedSharesAt, readCompanyValues, type CompanyValueRow } from '@/lib/sec/company-value';
 import type { YearFigures } from '@/lib/sec/history';
 import { SCANNED_NAMES } from '@/lib/sec/names';
@@ -23,6 +25,10 @@ import { ASSUMPTIONS, fairValueWithPeers, type CompanyInput, type FairValue } fr
 const DAY_MS = 86_400_000;
 
 export interface FairValueView {
+  /** A comparison marker for the link to the workings. Static examples have no second read to check. */
+  basis?: string;
+  /** Annual periods of all peers compared, even the ones outside the five named. */
+  peerYears?: { from: string; to: string };
   /** The company's name as the page has it. */
   name: string;
   /** The day it was worked out, YYYY-MM-DD. */
@@ -67,13 +73,15 @@ export interface StoredFigures {
 export function viewOf(symbol: string, name: string, { kept, industries, values }: StoredFigures, signals: readonly Priced[], now: Date): FairValueView {
   const today = localDayIso(now);
   const fresh = new Map<string, NonNullable<IndustryRow['value']>>(industries.filter((row) => now.getTime() - Date.parse(row.read_at) <= FACT_DAYS * DAY_MS).map((row) => [row.symbol, row.value ?? {}]));
-  const priced = new Map(signals.filter((signal) => !signal.sample && signal.close > 0).map((signal) => [signal.symbol.toUpperCase(), signal]));
+  const priced = new Map(signals.filter((signal) => !signal.sample && Number.isFinite(signal.close) && signal.close > 0).map((signal) => [signal.symbol.toUpperCase(), signal]));
 
   const inputOf = (ticker: string, called: string, reading: CompanyReading | null): CompanyInput => {
-    const figures = reading?.figures ?? null;
     const signal = priced.get(ticker);
     const day = signal ? priceDayOf(signal) : null;
     const facts = fresh.get(ticker);
+    // A reused ticker must not join the accounts of one issuer to another issuer's industry.
+    const differentIssuer = reading?.cik != null && typeof facts?.cik === 'number' && reading.cik !== facts.cik;
+    const figures = differentIssuer ? null : reading?.figures ?? null;
     const sales = figures?.revenue ?? null;
     const grossMargin = figures?.grossMargin ?? null;
     return {
@@ -116,7 +124,22 @@ export function viewOf(symbol: string, name: string, { kept, industries, values 
     return !kept.all[other.symbol] || !values[other.symbol];
   });
   const days = beside.map((signal) => priceDayOf(signal)!).sort();
+  const ends = peers.map((peer) => peer.periodEnd).sort();
+  // React shares a read within a page only. The next request can get different daily prices, hourly
+  // fallbacks or filings. Include *all* admitted peers, not just those named or setting a quartile.
+  // Project only the public inputs that set the comparison. A later read of identical figures, a
+  // different order of rows or a change to another ticker must not report a changed estimate.
+  const admitted = new Set(peers.map((peer) => peer.symbol));
+  const inputs = [company, ...others.filter((other) => admitted.has(other.symbol))].map((input) => {
+    const year = input.accounts?.years[0];
+    return [
+      input.symbol, input.cik, input.industry, input.prices.dates[0], input.prices.closes[0], priced.get(input.symbol)?.priceFinal === true,
+      input.accounts?.form, input.accounts?.filed, year?.periodEnd, year?.sales, year?.netIncome, year?.freeCash, year?.dilutedShares,
+    ];
+  });
   return {
+    basis: createHash('sha256').update(JSON.stringify([value.state === 'shown' ? value.count : value.reason, inputs])).digest('hex').slice(0, 24),
+    ...(ends.length ? { peerYears: { from: ends[0]!, to: ends.at(-1)! } } : {}),
     name,
     today,
     value,
@@ -133,15 +156,38 @@ export function viewOf(symbol: string, name: string, { kept, industries, values 
 
 const NOTHING: StoredFigures = { kept: { own: null, all: {} }, industries: [], values: {} };
 
-/** One company's estimate, or 'unread' when a part of it did not come back. A share not listed in the US is answered with no read. */
-export async function readFairValue(db: FactsDb | null, rawSymbol: string, name: string, signals: readonly Priced[], now = new Date()): Promise<FairValueView | 'unread'> {
+export type FairValueFailure = 'unread' | 'accounts_unread' | 'industries_unread' | 'shares_unread';
+
+/** Retry only a failed source, once. A successful read with a missing company is a real answer. */
+async function readStored<T>(read: () => Promise<T | null>): Promise<T | null> {
+  // This request alone. Never mix a prior answer with the current prices.
+  const source = keptRead<T>({ freshMs: 0, keep: () => false });
+  const answer = await source.ask(async () => {
+    const value = await read();
+    if (value === null) throw new Error('Stored figures unavailable');
+    return value;
+  });
+  return answer.status === 'new' ? answer.value : null;
+}
+
+/** A share not listed in the US is answered with no read. A failed read names the source, never the raw error. */
+export async function readFairValue(db: FactsDb | null, rawSymbol: string, name: string, signals: readonly Priced[], now = new Date()): Promise<FairValueView | FairValueFailure> {
   const symbol = rawSymbol.trim().toUpperCase();
   if (tradingCurrency(symbol) !== 'USD') return viewOf(symbol, name, NOTHING, [], now);
   if (!db) return 'unread';
   try {
-    const [kept, industries, values] = await Promise.all([keptYearly(symbol), readIndustries(db), readCompanyValues()]);
-    // The share counts answer a failed read with no rows at all, and once stored there is never none.
-    if (!industries || Object.keys(values).length === 0) return 'unread';
+    const [kept, industries, values] = await Promise.all([
+      readStored(() => keptYearly(symbol)),
+      readStored(() => readIndustries(db)),
+      readStored(async () => {
+        // The share-count reader returns an empty object when the table could not be read.
+        const rows = await readCompanyValues();
+        return Object.keys(rows).length ? rows : null;
+      }),
+    ]);
+    if (!kept) return 'accounts_unread';
+    if (!industries) return 'industries_unread';
+    if (!values) return 'shares_unread';
     return viewOf(symbol, name, { kept, industries, values }, signals, now);
   } catch {
     return 'unread';

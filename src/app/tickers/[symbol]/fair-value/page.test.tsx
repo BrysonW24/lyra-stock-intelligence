@@ -3,6 +3,7 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EXAMPLE_VIEW } from '@/components/tickers/fair-value-example';
+import { FairValueCard } from '@/components/tickers/FairValueCard';
 import FairValuePage, { generateMetadata } from './page';
 import FairValuePageLoading from './loading';
 
@@ -29,6 +30,7 @@ const real = demoDashboardData.signals.map((signal) => ({ ...signal, sample: und
 const AMD = real.find((row) => row.symbol === 'AMD')!.companyName;
 const props = (symbol = 'amd') => ({ params: Promise.resolve({ symbol }) });
 const open = async (symbol?: string) => render(await FairValuePage(props(symbol)));
+const fromCard = async (basis: string | string[]) => render(await FairValuePage({ ...props(), searchParams: Promise.resolve({ basis }) }));
 
 beforeEach(() => {
   vi.stubEnv('FAIR_VALUE_ENABLED', '1');
@@ -62,6 +64,47 @@ describe('how a fair-value estimate was worked out, as a page', () => {
     await open();
     expect(screen.getByText('The estimate did not load.')).toBeTruthy();
     expect(screen.getByText(AMD)).toBeTruthy();
+  });
+
+  it('compares the card marker with the new read, leaving matched figures and old bookmarks available', async () => {
+    const current = { ...EXAMPLE_VIEW, basis: 'b'.repeat(24), value: { ...EXAMPLE_VIEW.value, symbol: 'AMD' } };
+    mocks.read.mockResolvedValue(current);
+    const card = render(<FairValueCard view={current} />);
+    const href = screen.getByRole('link', { name: 'How this was worked out' }).getAttribute('href')!;
+    expect(href).toBe(`/tickers/AMD/fair-value?basis=${current.basis}`);
+    card.unmount();
+    await fromCard(new URL(href, 'https://example.test').searchParams.get('basis')!);
+    expect(screen.getByRole('table')).toBeTruthy();
+    expect(screen.queryByText(/no longer match/)).toBeNull();
+  });
+
+  it('withholds a different calculation until the reader selects a new check', async () => {
+    mocks.read.mockResolvedValue({ ...EXAMPLE_VIEW, basis: 'b'.repeat(24) });
+    const changed = await fromCard('a'.repeat(24));
+    expect(screen.getByText('The figures no longer match the stock page.')).toBeTruthy();
+    expect(screen.queryByRole('table')).toBeNull();
+    expect(screen.getByRole('link', { name: 'Back' }).getAttribute('href')).toBe('/tickers/AMD');
+    expect(screen.getByRole('link', { name: 'Check the latest figures' }).getAttribute('href')).toBe('/tickers/AMD/fair-value');
+    changed.unmount();
+    await open();
+    expect(screen.getByRole('table')).toBeTruthy();
+    expect(mocks.read).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not use forged or repeated markers as prices or as a reason to bypass a failed read', async () => {
+    mocks.read.mockResolvedValueOnce('industries_unread');
+    await fromCard(['900', '1200']);
+    expect(screen.getByText('Lyra could not check which companies share this industry.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+    expect(screen.queryByText(/no longer match/)).toBeNull();
+    expect(mocks.read).toHaveBeenCalledExactlyOnceWith('AMD', AMD, real);
+  });
+
+  it('does not say a previously priced company was never scanned', async () => {
+    mocks.data = { mode: 'supabase', signals: [], tickers: [] };
+    await fromCard('a'.repeat(24));
+    expect(screen.getByText('Lyra no longer has a price for AMD in this scan.')).toBeTruthy();
+    expect(mocks.read).not.toHaveBeenCalled();
   });
 
   it('offers another try when Lyra\'s own prices could not be read, and does not say it has none', async () => {

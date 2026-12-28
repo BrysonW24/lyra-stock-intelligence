@@ -232,11 +232,13 @@ export function companiesFoot(view: FairValueView): string[] {
   });
   const compared = comparedOn(view);
   const days = view.peerPrices;
+  const years = view.peerYears;
   return [
     peers.found > named ? `The ${SMALL[named] ?? named} nearest in size.` : `All ${SMALL[named] ?? named} Lyra can compare.`,
     ...(used.length ? [`Ranges use ${used.join(', ')}.`] : []),
     ...([peers.own, ...peers.named].some((peer) => peer && compared.some((ratio) => peer.priceTo[ratio] === null)) ? ['A dash means there was none to compare.'] : []),
     ...(days ? [`${days.closed ? 'Closes' : 'Prices'}, ${days.from === days.to ? writtenDay(days.to) : `${noYear(days.from)} to ${writtenDay(days.to)}`}.`] : []),
+    ...(years ? [`Years ending ${years.from === years.to ? writtenDay(years.to) : `${writtenDay(years.from)} to ${writtenDay(years.to)}`}.`, 'Each ratio uses US dollars and the latest quarterly average diluted share count.'] : []),
   ];
 }
 

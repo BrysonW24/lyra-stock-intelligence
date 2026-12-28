@@ -3,7 +3,7 @@ import { SKELETON } from '@/components/phone/Figure';
 import { Sentences } from '@/components/Sentences';
 import { TryAgain } from '@/components/TryAgain';
 import { fairValueHref } from '@/lib/fair-value/on';
-import type { FairValueView } from '@/lib/fair-value/stored';
+import type { FairValueFailure, FairValueView } from '@/lib/fair-value/stored';
 import { CompanyCard } from './CompanyCard';
 import { FairValueRanges } from './FairValueRanges';
 import { ADVICE, countWords, isShown, missingWords, noEstimateWords, NOT_ENOUGH, priceLabels, TITLE, workedOutWords } from './fair-value-words';
@@ -31,10 +31,16 @@ export function FairValueLoading() {
 }
 
 /** The figures could not be read just now, which is not the same as there being none. */
-export function FairValueUnread() {
+export function FairValueUnread({ reason = 'unread' }: { reason?: FairValueFailure }) {
+  const why: Record<FairValueFailure, string> = {
+    unread: 'Try again in a few minutes.',
+    accounts_unread: 'Lyra could not read the yearly accounts.',
+    industries_unread: 'Lyra could not check which companies share this industry.',
+    shares_unread: 'Lyra could not read the share counts.',
+  };
   return (
     <CompanyCard title={TITLE}>
-      <Notice kind="trouble" headline="The estimate did not load." lines={['Try again in a few minutes.']} />
+      <Notice kind="trouble" headline="The estimate did not load." lines={[why[reason]]} />
       <TryAgain />
     </CompanyCard>
   );
@@ -45,7 +51,7 @@ export function FairValueUnread() {
  * enough to say. Always several ranges and never one number, an average, a target or a reason to buy.
  */
 export function FairValueCard({ view }: { view: FairValueView }) {
-  const href = fairValueHref(view.value.symbol);
+  const href = fairValueHref(view.value.symbol, view.basis);
   const without = noEstimateWords(view);
   if (without || !isShown(view)) {
     const lost = view.value.state === 'none' && view.value.reason === 'loss' && view.value.peers.named.length > 0;
