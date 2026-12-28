@@ -1,5 +1,5 @@
 import type { Fact, FactSource } from './types';
-import { distinctReports } from './distinct-reports';
+import { distinctReports, reportAddress } from './distinct-reports';
 import { daysUntilInZone, formatCalendarDate, formatInZone } from './zone';
 import { worldEventFacts, type WorldEvent } from './world-events';
 import { ASX_MARKET_HALF_DAYS, closeOn, isTradingDayOn, exchangeOf } from '@/lib/market-calendar';
@@ -298,6 +298,17 @@ function knownByMove(signal: StorySignal | undefined, published: string, session
   return time <= (ASX_MARKET_HALF_DAYS.has(day) ? '14:10:00.000' : '16:00:00.000');
 }
 
+/** Stable short key for a rolling update; raw publisher text stays only in the fact body. */
+function rollingId(text: string): string {
+  let first = 2166136261;
+  let second = 0x811c9dc5;
+  for (let i = 0; i < text.length; i += 1) {
+    first = Math.imul(first ^ text.charCodeAt(i), 16777619);
+    second = Math.imul(second ^ text.charCodeAt(i), 2246822519);
+  }
+  return `${(first >>> 0).toString(16).padStart(8, '0')}${(second >>> 0).toString(16).padStart(8, '0')}`;
+}
+
 /** Beat 2: why - only a quoted, dated, linked source. */
 function whyFacts(input: StoryInputs, moved: Fact[], asset: CrossAsset | undefined): Fact[] {
   // A single report window cannot explain two different dates. Keep the dated moves themselves.
@@ -348,7 +359,9 @@ function whyFacts(input: StoryInputs, moved: Fact[], asset: CrossAsset | undefin
       if (!supportsAsset(h.at)) continue;
     } else if (syms.length === 0 && !(indexMoved && /\b(markets?|wall street|nasdaq|s&p|dow|fed|yields?|oil|inflation)\b/i.test(h.headline))) continue;
     out.push({
-      id: `headline:${h.url}`,
+      // Rolling pages reuse one URL for distinct updates. Keep the familiar URL id
+      // for article links; only rolling reports need a compact content identity.
+      id: `headline:${h.url}${/(?:^|[\W_])(?:live|liveblog|timeline|rolling)(?:$|[\W_])/i.test(reportAddress(h.url)?.pathname ?? '') ? `:${rollingId(`${h.source}\n${h.headline}\n${h.at}`)}` : ''}`,
       kind: 'headline',
       beat: 'why',
       text: `Reported as: “${h.headline}” - ${h.source}, ${formatInZone(h.at, input.timeZone)}.`,
@@ -380,7 +393,7 @@ function whyFacts(input: StoryInputs, moved: Fact[], asset: CrossAsset | undefin
       quote: o.title,
     });
   }
-  return distinctReports(out.filter((fact) => fact.quote?.trim() && fact.source.url), (fact) => ({
+  const selected = distinctReports(out.filter((fact) => fact.quote?.trim() && fact.source.url), (fact) => ({
     title: fact.quote!,
     publisher: fact.source.name,
     publishedAt: fact.source.publishedAt!,
@@ -388,6 +401,14 @@ function whyFacts(input: StoryInputs, moved: Fact[], asset: CrossAsset | undefin
     symbols: fact.symbols,
     official: fact.kind === 'macro_release',
   }), 2);
+  // Different publishers can claim one ordinary address. Keep both selected
+  // facts addressable while leaving every already-unique article id unchanged.
+  const counts = new Map<string, number>();
+  selected.forEach((fact) => counts.set(fact.id, (counts.get(fact.id) ?? 0) + 1));
+  return selected.map((fact) => counts.get(fact.id) === 1 ? fact : {
+    ...fact,
+    id: `${fact.id}:${rollingId(`${fact.source.name}\n${fact.quote ?? ''}\n${fact.source.publishedAt ?? ''}`)}`,
+  });
 }
 
 /** Beat 3: how it touches the reader's names. */
