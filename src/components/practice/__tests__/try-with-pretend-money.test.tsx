@@ -6,6 +6,7 @@ import { TryWithPretendMoney, type PlanToTry } from '@/components/practice/TryWi
 import { PretendTradeHost } from '@/components/practice/PretendTradeHost';
 import { GoalNextIdea } from '@/components/goal/GoalNextIdea';
 import { dayInWords } from '@/lib/local-day';
+import { quoteChange } from '@/lib/quote-change';
 import type { PaperTryOffer, PaperTrySize } from '@/lib/trading/paper-try';
 
 vi.mock('@/components/track-record/ScoreLabel', () => ({ ScoreLabel: () => null }));
@@ -175,6 +176,26 @@ describe('a sheet that cannot buy always has something useful to press', () => {
 });
 
 describe('the second tap', () => {
+  it.each([
+    [80, 81, '+1.3%'],
+    [84.11, 84.10, '0.0%'],
+    [84.10, 84.10, '0.0%'],
+  ] as const)('shows the same daily move from %s to %s without a false refresh notice', async (prior, value, expected) => {
+    const price = { value, currency: 'USD', change: 100 * (value / prior - 1) };
+    const idea = { symbol: 'NWR', company: 'Northwind Robotics', price, priced: { on: OFFER.priceDay, source: 'Yahoo Finance' },
+      cost: null, record: null, reasons: [], risks: [], cautions: [], sources: [] };
+    render(<GoalNextIdea read={{ state: 'idea', idea }} twoTaps trying={false} cannotTry={null} />);
+    const goal = within(screen.getByRole('region', { name: 'Next for your goal' }));
+    expect(goal.getByText(`${expected} on 23 Dec`)).toBeTruthy();
+    const dayChangePct = ((value - prior) / prior) * 100;
+    const move = quoteChange(dayChangePct)!;
+    answers.push({ body: { ...OFFER, price: value, dayChangePct, move: { text: `${move.text} on Wednesday`, tone: move.tone } } });
+    fireEvent.click(goal.getByRole('button', { name: 'Try it with pretend money' }));
+    const sheet = within(await screen.findByRole('dialog', { name: 'Try it with pretend money' }));
+    expect(await sheet.findByText(`${expected} on Wednesday`)).toBeTruthy();
+    expect(sheet.queryByText(/Your goal card showed/)).toBeNull();
+  });
+
   it.each([1.1, 0.4])('keeps the goal card snapshot distinct from a practice quote moving %s percent', async (change) => {
     const price = { value: 84.1, currency: 'USD', change: 1.1 };
     const priced = { on: '2026-12-23', source: 'Yahoo Finance' };

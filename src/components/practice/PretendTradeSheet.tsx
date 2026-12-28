@@ -12,7 +12,7 @@ import { dayInWords } from '@/lib/local-day';
 import { moneyNamed, wholeMoneyNamed } from '@/lib/money-named';
 import type { DollarLine } from '@/lib/trading/paper-dollar';
 import { PAPER_BOT_MAX_SHARES } from '@/lib/trading/paper-bot-link';
-import { signedPct } from '@/lib/loop/idea';
+import { quoteChange } from '@/lib/quote-change';
 import type { PaperTryChecks, PaperTryFill, PaperTryNoOffer, PaperTryOffer, PaperTrySize } from '@/lib/trading/paper-try';
 
 /**
@@ -342,8 +342,8 @@ function sizeShown(offer: PaperTryOffer, picked: number | null): PaperTrySize | 
 
 function changedQuote(offer: PaperTryOffer, card: TryAsked['goalQuote']): string | null {
   if (!card) return null;
-  const move = card.change === null ? null : signedPct(card.change);
-  const sameMove = offer.dayChangePct === undefined || move === (offer.dayChangePct === null ? null : signedPct(offer.dayChangePct));
+  const move = quoteChange(card.change)?.text;
+  const sameMove = offer.dayChangePct === undefined || move === quoteChange(offer.dayChangePct)?.text;
   const price = moneyNamed(card.value, card.currency);
   if (card.day === offer.priceDay && card.currency === offer.currency && price === moneyNamed(offer.price, offer.currency) && sameMove) return null;
   return `Your goal card showed ${price}${move ? ` (${move})` : ''} on ${dayInWords(card.day)}.`;
