@@ -1,11 +1,11 @@
-import { finishedCloses } from '@/components/radar/finished-closes';
+import { finishedCloses, previousSessionClose } from '@/components/radar/finished-closes';
 import type { ClosesByName } from '@/components/smallcaps/day';
 import { themesDay, usListed, type ThemesDay } from '@/components/themes/day';
 import { cacheGet, cacheSet } from '@/lib/cache';
 import { readDailyCloses } from '@/lib/market/daily-closes';
 import { retiredAmong } from '@/lib/retired-symbols';
 
-const KEY = 'themes:day:v2';
+const KEY = 'themes:day:v3';
 /** The figures change once a day, after the close. Kept this long, one reader's visit pays for the next ones. */
 const KEEP_SECONDS = 30 * 60;
 /** With many prices missing it is asked for again sooner. */
@@ -69,7 +69,7 @@ async function workedOut(companies: Record<string, readonly string[]>, read: Rea
     const day = themesDay(closes, companies);
     if (!day) return null;
     // An answered request may contain no final close, or no prior close to compare with.
-    const measured = Object.values(closes).filter(({ points }) => points.length >= 2 && points.at(-1)?.date === day.day).length;
+    const measured = Object.values(closes).filter((series) => series.points.at(-1)?.date === day.day && previousSessionClose(series)).length;
     await cacheSet(KEY, { membership, day }, measured >= MOST * asked.length ? KEEP_SECONDS : KEEP_SHORT_SECONDS);
     return day;
   } catch {

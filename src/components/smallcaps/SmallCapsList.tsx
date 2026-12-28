@@ -70,7 +70,8 @@ function DayCard({ rows, themes, day, closes, index, onChoose }: { closes: Close
     );
   }
   const read = Object.keys(day.moves).length;
-  const single = Object.values(closes).some(({ points }) => points[0]?.date === day.day);
+  const unmatched = Object.entries(closes).some(([symbol, { points }]) =>
+    day.moves[symbol] === undefined && points.some((point) => point.date === day.day));
   const theirs = indexMove(index, day.day);
   const blocks: ThemeBlock[] = themes.flatMap((theme) => {
     const names = rows.filter((row) => row.theme === theme.slug).map((row) => row.symbol);
@@ -93,7 +94,7 @@ function DayCard({ rows, themes, day, closes, index, onChoose }: { closes: Close
         <p className="text-xs text-ink-3">A bigger block holds more names, and colour is their average move</p>
       </div>
       <ThemeMap tall label="Themes" blocks={blocks} />
-      {missing > 0 ? <p className="text-xs text-ink-3">{missing} of {rows.length} {single ? 'had no comparable move for that day.' : 'had no close to read for that day.'}</p> : null}
+      {missing > 0 ? <p className="text-xs text-ink-3">{missing} of {rows.length} {unmatched ? 'had no comparable move for that day.' : 'had no close to read for that day.'}</p> : null}
     </section>
   );
 }
@@ -117,10 +118,10 @@ function ThemeCard({ label, symbols, closes, day, index }: { label: string; symb
           value={formatMove(average.move)}
           valueTone={moveSide(average.move)}
           change={`${average.up} of ${average.read} up`}
-          note={`Average move${average.read < symbols.length ? ` of the ${average.read} with a close, from ${nameCount(symbols.length)}` : ''}`}
+          note={`Average move${average.read < symbols.length ? ` of the ${average.read} with comparable closes, from ${nameCount(symbols.length)}` : ''}`}
         />
       ) : (
-        <Notice kind="trouble" headline="Data unavailable" lines={[`No price could be read for ${withWeekday(day.day)}.`]} />
+        <Notice kind="trouble" headline="Data unavailable" lines={[`No daily moves to compare for ${withWeekday(day.day)}.`]} />
       )}
       {enough ? (
         <>
@@ -260,7 +261,7 @@ export function SmallCapsList({ rows, themes: given, failed = false, fundNote, s
       <PageHeader title="Small companies" sub={chosen ? `${chosen} · ${nameCount(inChoice.length)}` : `${nameCount(rows.length)} in ${themeCount} ${themeCount === 1 ? 'theme' : 'themes'}`} backHref="/" />
       {fundNote ? <Notice kind="caution" headline={fundNote} lines={['Fund backing may be missing from the names below.']} /> : null}
       {unread && hasPrices ? (
-        <Notice kind="caution" icon={CircleAlert} headline="No daily moves to compare" lines={['Each move needs two closing prices.']} />
+        <Notice kind="caution" icon={CircleAlert} headline="No daily moves to compare" lines={['Each move needs the close for that day and the previous trading day.']} />
       ) : unread ? (
         <Notice kind="caution" icon={CircleAlert} headline="Prices could not be read just now" lines={['The list is in research order, without prices.']} />
       ) : null}

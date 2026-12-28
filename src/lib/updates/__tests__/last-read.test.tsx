@@ -220,6 +220,68 @@ describe('the newer of the read this server holds and the database copy', () => 
     expect(saved).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps a lagging read retryable when the backup fails, including during the one-minute wait', async () => {
+    const saved = vi.fn().mockRejectedValueOnce(new Error('database away')).mockResolvedValue(monday);
+    // Sydney midnight falls between these attempts, while Monday remains the last US close.
+    const at = (seconds: number) => new Date(Date.parse('2026-12-15T12:59:55Z') + seconds * 1000);
+    const load = (seconds: number) => latestReadForPage(at(seconds), saved, monday.session);
+    for (const seconds of [0, 59]) {
+      const result = await load(seconds);
+      expect(result.read).toBe(friday);
+      expect(result.figures?.computedAt).toBe('2026-12-11T21:40:00Z');
+      render(<MarketReadView read={result.read} failed={result.failed} available now={at(seconds)} />);
+      expect(document.body.textContent).not.toContain('No checked read');
+      expect(words(screen.getByRole('alert'))).toContain('Lyra could not check for a newer read.');
+      expect(words(screen.getByRole('alert'))).toContain('Fri 11 Dec');
+      expect(document.body.textContent).not.toContain('Last good read');
+      expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+      cleanup();
+    }
+    expect(saved).toHaveBeenCalledTimes(1);
+    expect(await load(60)).toEqual({ read: monday, figures: null, failed: { lastGoodAt: null, saved: true } });
+    expect(saved).toHaveBeenCalledTimes(2);
+    store.loadLatestRead.mockResolvedValue(monday);
+    expect((await load(61)).failed).toBeUndefined();
+    expect(saved).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the last verified time and matching figures when a later backup and facts read both fail', async () => {
+    const good = await latestReadForPage(SUNDAY, undefined, friday.session);
+    store.loadFacts.mockRejectedValue(down);
+    const later = await latestReadForPage(TUESDAY, async () => 'unreadable', monday.session);
+    expect(later.failed?.lastGoodAt).toBe(SUNDAY.toISOString());
+    expect(later.figures).toEqual(good.figures);
+    render(<MarketReadView read={later.read} failed={later.failed} available now={TUESDAY} />);
+    expect(screen.getByRole('alert').querySelector('time')?.getAttribute('datetime')).toBe(SUNDAY.toISOString());
+    store.loadLatestRead.mockRejectedValue(down);
+    const unavailable = await latestReadForPage(minutesOn(1), async () => 'unreadable', monday.session);
+    expect(unavailable.failed?.lastGoodAt).toBe(SUNDAY.toISOString());
+    expect(unavailable.figures).toEqual(good.figures);
+  });
+
+  it('does not carry figures or a confirmation time across revisions after an unreadable lookup', async () => {
+    await latestReadForPage(SUNDAY, undefined, friday.session);
+    const final = { ...friday, factsHash: 'fri-final', updatedAt: '2026-12-13T11:30:00Z' };
+    store.loadLatestRead.mockResolvedValue(final);
+    const result = await latestReadForPage(TUESDAY, async () => 'unreadable', monday.session);
+    expect(result.read).toBe(final);
+    expect(result.failed?.lastGoodAt).toBeNull();
+    expect(result.figures).toBeNull();
+  });
+
+  it('shows the usual waiting state after a confirmed empty backup lookup, including within the minute', async () => {
+    const saved = vi.fn().mockResolvedValue(null);
+    for (const now of [TUESDAY, new Date(TUESDAY.getTime() + 59_000)]) {
+      const result = await latestReadForPage(now, saved, monday.session);
+      expect(result.failed).toBeUndefined();
+      render(<MarketReadView read={result.read} failed={result.failed} available now={now} />);
+      expect(words(screen.getByRole('status'))).toContain('No checked read for Mon 14 Dec yet.');
+      expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+      cleanup();
+    }
+    expect(saved).toHaveBeenCalledTimes(1);
+  });
+
   it('protects Monday across a Story caller without a session and a later outage', async () => {
     store.loadLatestRead.mockResolvedValueOnce(monday).mockResolvedValueOnce(friday).mockRejectedValue(down);
     const saved = async () => null;
@@ -241,6 +303,21 @@ describe('the newer of the read this server holds and the database copy', () => 
     finish(null);
     expect((await slow).read).toBe(monday);
     expect(await latestReadForPage(minutesOn(1))).toEqual({ ...current, failed: { lastGoodAt: TUESDAY.toISOString() } });
+  });
+
+  it('does not roll back the last successful time or lose matching figures on a slow duplicate', async () => {
+    let finish!: (value: null) => void;
+    store.loadFacts.mockResolvedValueOnce(new Promise<null>((resolve) => { finish = resolve; }));
+    const slow = latestReadForPage(SUNDAY, undefined, friday.session);
+    await vi.waitFor(() => expect(store.loadFacts).toHaveBeenCalledWith(friday.session));
+    const newer = new Date(SUNDAY.getTime() + 2000);
+    const current = await latestReadForPage(newer, undefined, friday.session);
+    finish(null);
+    expect(await slow).toEqual(current);
+    store.loadLatestRead.mockRejectedValue(down);
+    expect(await latestReadForPage(TUESDAY, async () => null, monday.session)).toEqual({
+      ...current, failed: { lastGoodAt: newer.toISOString() },
+    });
   });
 
   it('retains a newer public read when the recovered pointer is missing or older and the saved lookup fails', async () => {
