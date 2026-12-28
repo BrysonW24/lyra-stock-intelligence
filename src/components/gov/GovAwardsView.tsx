@@ -140,7 +140,7 @@ export function GovAwardsView({
   const part = readStatus === 'partial';
   const soFar = `${recipientsSucceeded} of ${recipientsQueried} companies read so far`;
   const limited = truncatedRecipients?.length ? (
-    <p className="text-small text-ink-2">Only part of the search for {truncatedRecipients.join(', ')} was returned; more contracts may exist.</p>
+    <p className="text-small text-ink-2">Some contracts for {truncatedRecipients.join(', ')} may be missing from these results.</p>
   ) : null;
   const gaps = part && missingRecipients?.length ? (
     <details className="text-small text-ink-2">

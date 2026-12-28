@@ -22,7 +22,7 @@ test('Government contracts opens at once, then says USAspending did not answer',
 
   await expect(page.getByRole('alert').filter({ hasText: 'USAspending did not answer.' })).toBeVisible(GIVES_UP);
   await expect(page.locator('[data-testid="loading-part"]')).toHaveCount(0);
-  await expect(page.getByText('No live awards yet')).toHaveCount(0);
+  await expect(page.getByText(/No live awards yet|No matching contracts for the small companies Lyra tracks/)).toHaveCount(0);
 
   // Try again asks again, and opens at once again.
   await page.getByRole('button', { name: 'Try again' }).click();
