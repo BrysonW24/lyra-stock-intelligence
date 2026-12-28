@@ -457,6 +457,69 @@ describe('private delivery', () => {
       };
       const shown = (rig: ReturnType<typeof long>) => (rig.tables.notification_events![0]!.payload as { editionKeys: string[] }).editionKeys.join();
 
+      it.each(['on', 'off'])('honours STOP during the first send with recovery %s', async (mode) => {
+        const rig = long();
+        vi.stubEnv('DELIVERY_RECOVERY', mode);
+        rig.io.send.mockImplementationOnce(async () => {
+          await disconnectChat(rig.io.client, '41', new Date(morning + 1_000));
+          return { status: 'sent', providerMessageId: '77' };
+        });
+        expect(await sendEdition(rig.io)).toBe('paused');
+        expect(rig.io.send).toHaveBeenCalledOnce();
+        expect(rig.tables.notification_deliveries).toMatchObject([{ status: 'sent' }]);
+        expect(shown(rig)).not.toContain('ipo/QRYL');
+        rig.io.now = () => tenPast;
+        expect(await sendEdition(rig.io)).toBe('paused');
+        expect(rig.io.send).toHaveBeenCalledOnce();
+      });
+
+      it.each(['chat', 'account'])('pauses if the proven %s changes before the third part', async (changed) => {
+        const rig = long();
+        rig.io.send.mockResolvedValueOnce({ status: 'sent' }).mockImplementationOnce(async () => {
+          if (changed === 'chat') {
+            rig.tables.notification_channels![0]!.destination = '43';
+            rig.tables.telegram_chat_proofs![0]!.chat_id = '43';
+          } else {
+            rig.pref.user_id = 'replacement';
+            rig.tables.notification_channels![0]!.user_id = 'replacement';
+            rig.tables.telegram_chat_proofs![0]!.user_id = 'replacement';
+          }
+          return { status: 'sent' };
+        });
+        expect(await sendEdition(rig.io)).toBe('paused');
+        expect(rig.io.send).toHaveBeenCalledTimes(2);
+        expect(shown(rig)).not.toContain('ipo/QRYL');
+        expect(rig.tables.notification_deliveries).toHaveLength(2);
+      });
+
+      it('honours a mute during the recovered first part without reopening its claim', async () => {
+        const rig = long();
+        rig.io.send.mockResolvedValueOnce(refused).mockImplementationOnce(async () => {
+          rig.pref.mute_all = true;
+          return { status: 'sent', providerMessageId: '88' };
+        });
+        await expect(sendEdition(rig.io)).rejects.toThrow('check_delivery');
+        rig.io.now = () => tenPast;
+        expect(await sendEdition(rig.io)).toBe('paused');
+        expect(rig.tables.notification_deliveries).toMatchObject([{ status: 'failed' }, { status: 'sent', attempt: 2 }]);
+        expect(shown(rig)).not.toContain('ipo/QRYL');
+        rig.pref.mute_all = false;
+        expect(await sendEdition(rig.io)).toBe('already_claimed');
+        expect(rig.io.send).toHaveBeenCalledTimes(2);
+      });
+
+      it('keeps the timeout alarm when STOP prevents the last part', async () => {
+        const rig = long();
+        rig.io.send.mockResolvedValueOnce({ status: 'sent' }).mockImplementationOnce(async () => {
+          await disconnectChat(rig.io.client, '41', new Date(morning + 2_000));
+          return timedOut;
+        });
+        await expect(sendEdition(rig.io)).rejects.toThrow('check_delivery');
+        expect(rig.io.send).toHaveBeenCalledTimes(2);
+        expect(rig.tables.notification_deliveries).toMatchObject([{ status: 'sent' }, { status: 'failed', error_message: expect.stringContaining('[unknown]') }]);
+        expect(shown(rig)).not.toContain('ipo/QRYL');
+      });
+
       it('records what all three held when all three arrive', async () => {
         const rig = long();
         expect(await sendEdition(rig.io)).toBe('sent');
