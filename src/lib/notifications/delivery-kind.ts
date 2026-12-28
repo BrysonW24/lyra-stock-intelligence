@@ -9,7 +9,8 @@
  *
  * The rule of thumb: anything that cannot be proven never to have left is unknown.
  *
- * OFF unless DELIVERY_RECOVERY is `on`. With it off every sender behaves exactly as before.
+ * DELIVERY_RECOVERY gates the extra recovery attempts. Scheduled reads must always keep an
+ * uncertain claim, even when recovery is disabled.
  */
 export type FailureKind = 'refused_retry' | 'refused_final' | 'unknown';
 
@@ -32,11 +33,11 @@ export interface ReplyFacts {
 }
 
 /**
- * With recovery on, a send with no clear answer (a timeout, a 5xx) may have been delivered, so its
- * claim is kept and it is never sent again. A failure that carries no kind is treated the same way.
+ * A later scheduled firing may take a copy only after a proven temporary refusal or a connection
+ * that never opened. A timeout, a missing classification or a permanent refusal keeps the claim.
  */
-export function mayHaveArrived(result: { status: string; failureKind?: FailureKind }): boolean {
-  return recoveryOn() && result.status === 'failed' && (result.failureKind ?? 'unknown') === 'unknown';
+export function canRetryScheduledRead(result: { status: string; failureKind?: FailureKind }): boolean {
+  return result.status === 'failed' && result.failureKind === 'refused_retry';
 }
 
 /** A refusal is only Telegram's own JSON saying no with a 4xx. Everything else may have been delivered. */

@@ -207,6 +207,26 @@ async function refusedOnce(client: SupabaseLike, eventId: string): Promise<boole
   }
 }
 
+type Attempt = Pick<Awaited<ReturnType<IO['send']>>, 'status' | 'failureKind' | 'errorMessage' | 'providerMessageId'>;
+
+/** A missing answer cannot authorize a retry. Keep a reason even if the sender throws or returns blank text. */
+async function attempt(send: IO['send'], ...args: Parameters<IO['send']>): Promise<Attempt> {
+  try {
+    return await send(...args);
+  } catch {
+    return { status: 'failed', failureKind: 'unknown', errorMessage: 'Telegram send interrupted. Acceptance unknown.' };
+  }
+}
+
+function failureReason(sent: Attempt): string | null {
+  if (sent.status === 'sent') return null;
+  const reason = sent.errorMessage?.trim();
+  if (reason) return reason.slice(0, ERROR_CHARS);
+  if (sent.failureKind === 'refused_retry') return 'Temporary Telegram refusal or connection unavailable.';
+  if (sent.failureKind === 'refused_final') return 'Delivery refused. Check message and channel settings.';
+  return 'Telegram acceptance unknown. Check delivery before any further action.';
+}
+
 export async function sendEdition(io: IO) {
   const ms = io.now();
   const window = currentEdition(ms);
@@ -284,9 +304,9 @@ export async function sendEdition(io: IO) {
   if (error?.code === '23505') return 'already_claimed';
   if (error || !event?.id) throw new Error('claim_failed');
   const attemptedAt = new Date(io.now()).toISOString();
-  const sent = await io.send(confirmed.chat, edition.messages[0]!, `${event.id}:telegram`, { userId: user, eventId: event.id, parseMode: 'HTML', ...buttonsOn(edition, 0, replyMarkup), timeoutMs: readWait(io.now() - ms) });
+  const sent = await attempt(io.send, confirmed.chat, edition.messages[0]!, `${event.id}:telegram`, { userId: user, eventId: event.id, parseMode: 'HTML', ...buttonsOn(edition, 0, replyMarkup), timeoutMs: readWait(io.now() - ms) });
   // Why it failed: the sender has already taken the bot token out of its reason.
-  const failure = sent.status === 'sent' ? null : (sent.errorMessage ?? sent.status).slice(0, ERROR_CHARS);
+  const failure = failureReason(sent);
   const { error: logError } = await client.from('notification_deliveries').insert({
     event_id: event.id,
     user_id: user,
@@ -322,11 +342,11 @@ async function sendRest(io: IO, startedAt: number, eventId: string, user: string
     const key = `telegram:part${part + 1}`;
     // The job is stopped at 60 seconds. A message with no time left is recorded as not sent, never half sent.
     const timeoutMs = laterWait(io.now() - startedAt, edition.messages.length - part);
-    const sent: Pick<Awaited<ReturnType<IO['send']>>, 'status' | 'failureKind' | 'errorMessage' | 'providerMessageId'> =
+    const sent: Attempt =
       timeoutMs < TOO_LATE_MS
         ? { status: 'failed', failureKind: 'refused_retry', errorMessage: 'not sent: the read ran out of time' }
-        : await io.send(chat, edition.messages[part]!, `${eventId}:${key}`, { userId: user, eventId, parseMode: 'HTML', ...buttonsOn(edition, part, replyMarkup), timeoutMs });
-    const failure = sent.status === 'sent' ? null : (sent.errorMessage ?? sent.status).slice(0, ERROR_CHARS);
+        : await attempt(io.send, chat, edition.messages[part]!, `${eventId}:${key}`, { userId: user, eventId, parseMode: 'HTML', ...buttonsOn(edition, part, replyMarkup), timeoutMs });
+    const failure = failureReason(sent);
     const kind = sent.failureKind ?? 'unknown';
     if (failure === null || kind === 'unknown') {
       await io.client.from('notification_events').update({ payload: { editionKeys: edition.keys.slice(0, part + 1).flat() } }).eq('id', eventId);
@@ -378,7 +398,7 @@ async function retryEdition(
   // What this try shows, so the next read does not repeat it. Losing this write loses nothing sent.
   await client.from('notification_events').update({ title: edition.label, body, payload: { editionKeys: edition.keys[0] ?? [] } }).eq('id', eventId);
   const sent = await io.send(chat, edition.messages[0]!, `${eventId}:telegram:retry1`, { userId: user, eventId, parseMode: 'HTML', ...buttonsOn(edition, 0, replyMarkup), attempt: 2, timeoutMs: readWait(io.now() - startedAt) });
-  const failure = sent.status === 'sent' ? null : (sent.errorMessage ?? sent.status).slice(0, ERROR_CHARS);
+  const failure = failureReason(sent);
   const { error: logError } = await client
     .from('notification_deliveries')
     .update({

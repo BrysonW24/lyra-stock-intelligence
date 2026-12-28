@@ -53,6 +53,8 @@ describe('sending a picture', () => {
   it('says "unknown" when there was no clear answer, because the picture may have arrived', async () => {
     telegram(() => answer(502, '<html>Bad gateway</html>'));
     expect((await sendTelegramPhoto('101', PNG, 'Hello')).status).toBe('unknown');
+    telegram(() => answer(502, { ok: false, description: 'Bad gateway' }));
+    expect((await sendTelegramPhoto('101', PNG, 'Hello')).status).toBe('unknown');
     telegram(() => {
       throw new Error(`socket hang up at bot${TOKEN}`);
     });

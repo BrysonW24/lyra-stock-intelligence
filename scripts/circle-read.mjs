@@ -53,11 +53,59 @@ const res = await fetch(`${base}/api/circle/broadcast`, {
 }).catch((error) => ({ ok: false, status: 0, json: async () => ({ reason: error instanceof Error ? error.name : 'network' }) }));
 
 /** Whether anything tries again: the day's last firing, a rehearsal and a forced send have nothing after them. */
-const TRIES_AGAIN = 'A scheduled read tries again if it has another firing today; a rehearsal or a forced send does not.';
+const TRIES_AGAIN = 'Only unclaimed copies can go at a later scheduled firing. Check uncertain delivery before taking action.';
 
 const result = await res.json().catch(() => ({}));
 const { readId, status, rehearsal, recipients, delivered, failed, blocked, skipped, held, unanswered, note, short, missing, lateBy, announced, waiting, ideas, ideasUnread, reason, step, page } = result ?? {};
-console.log(JSON.stringify({ http: res.status, readId, status, rehearsal, recipients, delivered, failed, blocked, skipped, held, unanswered, note, short, missing, lateBy, announced, waiting, ideas, ideasUnread, reason, step, page }));
+
+// A completed goal firing used to say "sent" even if its only copy was skipped. The transport,
+// history and company data are independent. Only public counts and fixed labels belong in Actions.
+if (goal && res.status === 200) {
+  const counts = ['recipients', 'delivered', 'failed', 'blocked', 'skipped', 'waiting', 'ideas', 'acceptedEarlier', 'claimHeld', 'uncertain', 'retryable', 'refused', 'unrecorded'];
+  const sources = ['scans', 'prior', 'month', 'companies', 'insiders', 'sales', 'earnings', 'outcomes', 'labelledOn', 'priceSource', 'yardsticks'];
+  const missingSources = sources.filter((name) => Array.isArray(result?.missingSources) && result.missingSources.includes(name));
+  const known = ['off', 'rule_stands', 'too_early', 'too_late', 'nobody_due', 'ideas_unreadable', 'sent'];
+  const validCount = (key) => Number.isSafeInteger(result?.[key]) && result[key] >= 0;
+  if (!known.includes(status) || !['delivered', 'failed', 'skipped'].every(validCount)) {
+    console.log('::error::circle-read: incomplete goal response. Delivery unknown. Check the saved history before any action.');
+    process.exit(1);
+  }
+  const totals = Object.fromEntries(counts.filter(validCount).map((key) => [key, result[key]]));
+  const { acceptedEarlier, claimHeld, uncertain, retryable, refused, unrecorded } = totals;
+  const priorOnly = delivered === 0 && failed === 0 && !waiting && !blocked && skipped > 0 && skipped === acceptedEarlier;
+  const day = typeof result.day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(result.day) ? result.day : undefined;
+  const summary = { http: res.status, day, rehearsal: rehearsal === true, ...totals, ideasUnread: ideasUnread === true, missingSources, page: typeof page === 'boolean' ? page : undefined };
+  let outcome = status;
+  if (status === 'sent') {
+    if (failed) outcome = delivered ? 'partial' : uncertain ? 'uncertain' : 'failed';
+    else if (delivered) outcome = 'accepted';
+    else if (priorOnly) outcome = 'accepted_earlier';
+    else if (claimHeld) outcome = 'claim_held';
+    else if (waiting) outcome = 'waiting';
+    else if (blocked) outcome = 'blocked';
+    else outcome = 'skipped';
+  } else if (status === 'rule_stands' && result.why) {
+    outcome = result.why === 'sent_today' ? 'accepted_earlier' : 'nobody_due';
+  }
+  console.log(JSON.stringify({ ...summary, status: outcome }));
+  if (outcome === 'accepted_earlier') console.log('circle-read: earlier acceptance recorded for this Sydney day. No new copy sent.');
+  if (claimHeld) console.log('::warning::circle-read: existing claim without confirmed acceptance. Check the earlier firing. No resend.');
+  if (uncertain) console.log('::error::circle-read: Telegram outcome uncertain. Claim kept. Do not resend.');
+  if (retryable) console.log('::error::circle-read: temporary refusal. Only a later scheduled firing can retry.');
+  if (refused) console.log('::error::circle-read: final refusal. Check the Telegram connection before the next day.');
+  if (unrecorded) console.log('::error::circle-read: Telegram accepted a copy but its history is incomplete. Check storage. Do not resend.');
+  // A real data failure pages even if Telegram accepted the message. Do not page twice for an
+  // already accepted copy, or call an unconfirmed claim a prior success on an older deployment.
+  if (ideasUnread) {
+    const deferred = status === 'ideas_unreadable';
+    const detail = deferred ? 'Deferred to the next firing.' : delivered ? 'Telegram accepted a message without a company.' : 'No new acceptance.';
+    console.log(`::${deferred || priorOnly ? 'warning' : 'error'} title=Goal company data::Check ${missingSources.join(', ') || 'company inputs'}. ${detail}`);
+    if (!deferred && !priorOnly) process.exit(1);
+  }
+  if (unrecorded || failed) process.exit(1);
+} else {
+  console.log(JSON.stringify({ http: res.status, readId, status, rehearsal, recipients, delivered, failed, blocked, skipped, held, unanswered, note, short, missing, lateBy, announced, waiting, ideas, ideasUnread, reason, step, page }));
+}
 if (status === 'off') {
   if (goal) {
     console.log('circle-read: the daily goal message is switched off on the app (GOAL_MESSAGE_ENABLED) - nothing sent.');
@@ -99,6 +147,7 @@ if (goal && res.status === 200 && typeof page === 'boolean') {
 }
 // `why` is about one person and this log is public, so it only tells the two cases apart and is never printed.
 if (status === 'rule_stands' && result.why) {
+  if (result.why === 'sent_today') process.exit(0);
   console.log("::warning::circle-read: no goal message was sent: nobody was due. The app's own log says why.");
   process.exit(0);
 }
@@ -113,15 +162,6 @@ if (status === 'rule_stands') {
 if (status === 'too_late') {
   console.log('::warning::circle-read: this firing came after midday in Sydney - anyone not yet sent today gets no goal message.');
   process.exit(0);
-}
-if (status === 'ideas_unreadable') {
-  console.log('::warning::circle-read: what the companies are chosen from could not be read - nothing sent yet, the next firing tries again.');
-  process.exit(0);
-}
-// It went out saying it could not look for a company: the schedule's pager should say so too.
-if (goal && ideasUnread) {
-  console.log('::error::circle-read: the goal messages went without a company, because what they are chosen from could not be read.');
-  process.exit(1);
 }
 if (status === 'board_unreadable') {
   // The first firing warns and leaves it to the retry; the retry failing too means no read today.

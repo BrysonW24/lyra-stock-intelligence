@@ -231,13 +231,17 @@ describe('through the real sender', () => {
     ['morning', morning, 2],
     ['midday', noon, 1],
     ['evening', night, 1],
-  ])('delivers the %s read whole and formatted, with its two buttons under the last message', async (_, at, parts) => {
+  ])('delivers the %s read whole and formatted, with its two buttons under the last message', async (slot, at, parts) => {
     const { tables, io } = setup();
     const telegram = fakeTelegram();
     vi.stubGlobal('fetch', telegram.fetch);
     vi.stubEnv('TELEGRAM_BOT_TOKEN', '123456:test-token-never-real');
     expect(await sendEdition({ ...io, now: () => at, send: sendTelegramMessage })).toBe('sent');
     expect(telegram.bodies).toHaveLength(parts);
+    const transcript = telegram.delivered.map((body) => visibleText(body.text)).join('\n');
+    expect(transcript).toContain('15 Dec');
+    expect(transcript).toContain('Scores here are from hourly prices.');
+    expect(tables.notification_events).toMatchObject([{ user_id: 'only', dedupe_key: `sydney-read/2026-12-16/${slot === 'midday' ? 'noon' : slot}` }]);
     for (const early of telegram.delivered.slice(0, -1)) expect(early).not.toHaveProperty('reply_markup');
     expect(telegram.delivered.slice(-1)).toMatchObject([
       { parse_mode: 'HTML', reply_markup: { inline_keyboard: [[{ text: 'Full read', url: `${app}/updates/read` }, { text: 'Explore themes', url: `${app}/themes` }]] } },
@@ -247,6 +251,26 @@ describe('through the real sender', () => {
 });
 
 describe('private delivery', () => {
+  it.each(['on', 'off'])('records a missing reason and holds the morning claim, recovery %s', async (mode) => {
+    vi.stubEnv('DELIVERY_RECOVERY', mode);
+    try {
+      for (const failure of ['blank', 'interrupted']) {
+        const { io, tables } = setup();
+        io.now = () => morning;
+        if (failure === 'blank') io.send.mockResolvedValueOnce({ status: 'failed', errorMessage: '  ' });
+        else io.send.mockRejectedValueOnce(new Error('sensitive failure detail'));
+        await expect(sendEdition(io)).rejects.toThrow('check_delivery');
+        expect(tables.notification_deliveries).toMatchObject([{ status: 'failed', error_message: expect.stringMatching(/acceptance unknown/i), delivered_at: null }]);
+        expect(tables.notification_deliveries![0]!.error_message).not.toContain('sensitive');
+        io.now = () => morning + 10 * 60_000;
+        expect(await sendEdition(io)).toBe('already_claimed');
+        expect(io.send).toHaveBeenCalledOnce();
+      }
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('claims each window atomically across concurrent invocations and the later retry', async () => {
     const { tables, io } = setup();
     for (const slot of [morning, noon, night]) {

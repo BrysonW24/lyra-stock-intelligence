@@ -124,7 +124,7 @@ export async function POST(request: NextRequest) {
         { rehearsal: body.rehearsal },
       );
       // Counts and outcomes only.
-      const told = { ...sent, ...checks.used() };
+      const told = { ...sent, ...checks.used(), day: sydneyDate(nowMs) };
       console.info(JSON.stringify({ at: 'goal.message', ...told }));
       return NextResponse.json({ ok: true, ...told, page: goalPage(told, nowMs) });
     }

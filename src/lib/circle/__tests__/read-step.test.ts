@@ -118,14 +118,54 @@ describe('what the route says about a read that stopped', () => {
 });
 
 describe('what the scheduled run prints', () => {
-  it('names the step, and fails', async () => {
-    const server = createServer((_, res) => res.writeHead(500, { 'content-type': 'application/json' }).end(JSON.stringify({ ok: false, reason: 'error', step: 'list_members' })));
+  const fire = async (status: number, result: object, ...flags: string[]) => {
+    const server = createServer((_, res) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(result)));
     await new Promise<void>((ready) => server.listen(0, '127.0.0.1', ready));
-    const run = await new Promise<{ code: unknown; out: string }>((done) => {
-      const env = { ...process.env, UPDATES_PUBLISH_SECRET: SECRET, LYRA_CIRCLE_URL: `http://127.0.0.1:${(server.address() as AddressInfo).port}` };
-      execFile(process.execPath, [join(process.cwd(), 'scripts/circle-read.mjs'), 'morning'], { env }, (error, out) => done({ code: error?.code, out }));
-    });
-    await new Promise((closed) => server.close(closed));
+    try {
+      return await new Promise<{ code: unknown; out: string }>((done) => {
+        const env: NodeJS.ProcessEnv = { NODE_ENV: 'test', UPDATES_PUBLISH_SECRET: SECRET, LYRA_CIRCLE_URL: `http://127.0.0.1:${(server.address() as AddressInfo).port}` };
+        execFile(process.execPath, [join(process.cwd(), 'scripts/circle-read.mjs'), 'morning', ...flags], { env }, (error, out) => done({ code: error?.code ?? 0, out }));
+      });
+    } finally {
+      await new Promise((closed) => server.close(closed));
+    }
+  };
+
+  const goal = (fields: object) => fire(200, { status: 'sent', day: '2026-12-28', delivered: 0, failed: 0, skipped: 0, ...fields }, '--goal');
+
+  it('separates a deferral, one acceptance without company data and a later skip', async () => {
+    const missing = { ideasUnread: true, missingSources: ['insiders', 'sales', 'private details'], why: 'private details' };
+    const early = await goal({ ...missing, status: 'ideas_unreadable' });
+    const accepted = await goal({ ...missing, delivered: 1, recipients: 1 });
+    const later = await goal({ ...missing, skipped: 1, acceptedEarlier: 1 });
+    expect([early.code, accepted.code, later.code]).toEqual([0, 1, 0]);
+    expect(early.out).toContain('Deferred');
+    expect(accepted.out).toContain('"status":"accepted"');
+    expect(accepted.out).toContain('::error title=Goal company data::Check insiders, sales');
+    expect(later.out).toContain('"status":"accepted_earlier"');
+    expect(later.out).toContain('::warning title=Goal company data::');
+    expect(later.out).not.toContain('::error');
+    for (const run of [early, accepted, later]) expect(run.out).not.toContain('private details');
+  });
+
+  it('keeps a timeout separate from an accepted message, a disabled preference and a missing ledger entry', async () => {
+    const timeout = await goal({ failed: 1, uncertain: 1 });
+    expect(timeout.code).toBe(1);
+    expect(timeout.out).toContain('Do not resend');
+    const held = await goal({ skipped: 1, claimHeld: 1 });
+    expect(held.out).toContain('"status":"claim_held"');
+    expect(held.out).not.toContain('accepted_earlier');
+    const excluded = await goal({ status: 'rule_stands', why: 'muted' });
+    expect(excluded.out).toContain('"status":"nobody_due"');
+    expect(excluded.out).not.toContain('muted');
+    const lost = await goal({ delivered: 1, unrecorded: 1 });
+    expect(lost.code).toBe(1);
+    expect(lost.out).toContain('history is incomplete');
+    expect((await fire(200, {}, '--goal')).code).toBe(1);
+  });
+
+  it('names the step, and fails', async () => {
+    const run = await fire(500, { ok: false, reason: 'error', step: 'list_members' });
     expect(run.code).toBe(1);
     expect(run.out).toContain('"reason":"error","step":"list_members"');
     expect(run.out).toContain('::error::circle-read: the app stopped at this step: list_members.');

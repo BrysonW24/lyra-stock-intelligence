@@ -1,0 +1,8 @@
+{
+  "title": "Safer Telegram retries and clearer records",
+  "highlights": [
+    "Lyra keeps a scheduled message on hold when Telegram may already have accepted it. A later run can retry a confirmed temporary refusal.",
+    "The goal message report separates an earlier acceptance from an uncertain send and identifies missing company data. A failed Sydney briefing records a reason even when the sender gives none."
+  ],
+  "bump": "patch"
+}

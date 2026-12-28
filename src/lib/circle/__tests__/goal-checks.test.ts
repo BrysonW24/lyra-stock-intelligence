@@ -320,7 +320,8 @@ describe('why nothing was sent', () => {
     ['no_chat', change((data) => { data.notification_channels = []; })],
     ['no_currency', change((data) => { data.account_goals = []; data.operator_profiles = [{ user_id: '1', goal_target_amount: 250_000 }]; })],
     ['muted', change((data) => { data.user_alert_preferences = [{ user_id: '1', mute_all: true }]; })],
-    ['muted', change((data) => { data.preference_profiles = [{ user_id: '1', profile: { goalMessage: { on: false } } }]; })],
+    ['goal_off', change((data) => { data.preference_profiles = [{ user_id: '1', profile: { goalMessage: { on: false } } }]; })],
+    ['quiet_hours', change((data) => { data.user_alert_preferences = [{ user_id: '1', quiet_start: '08:00', quiet_end: '11:00', timezone: 'Australia/Sydney' }]; })],
     ['not_owner', change((data) => { data.notification_channels = data.notification_channels!.slice(1); })],
   ])('says %s, whichever way the owner is known', async (why, data) => {
     for (const store of [true, false]) {

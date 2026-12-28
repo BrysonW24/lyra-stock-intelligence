@@ -7,11 +7,10 @@
  * same local time all year. The next firing, half an hour later, is the retry.
  *
  * Once per member: the read is composed first (board, headlines, the shared note, everyone's prices),
- * and only then is each member's copy claimed - right before it is sent to them. A send that fails
- * gives the claim back, so the retry firing sends to exactly the members who did not get it; a member
- * who blocked the bot is paused rather than failed every day. When every copy has gone, the read is
- * marked done and later firings stop early. A timeout part-way therefore loses nobody's read, and no
- * member gets one twice. A rehearsal goes only to the owners, is marked as one, and claims nothing;
+ * and only then is each member's copy claimed - right before it is sent to them. A temporary refusal
+ * gives the claim back. A timeout keeps it because Telegram may have accepted the message.
+ * A member who blocked the bot is paused. Once the read is marked done, later firings stop early.
+ * A rehearsal goes only to the owners, is marked as one, and claims nothing;
  * `force` sends to everyone again on purpose.
  *
  * Holdings are priced once for everyone (the union of every member's tickers) - each member's
@@ -30,7 +29,7 @@
  * right before the send, since writing a copy takes seconds. A forced re-send and a rehearsal ask too.
  * A copy held with no answer at all is counted as `unanswered`, and the schedule's run fails on it.
  */
-import { mayHaveArrived } from '@/lib/notifications/delivery-kind';
+import { canRetryScheduledRead } from '@/lib/notifications/delivery-kind';
 import type { AccountHold } from './account-hold';
 import type { ReadClaims } from './read-claims';
 import { planCues, type CueEvent } from './cues';
@@ -228,7 +227,7 @@ export async function sendCircleRead(kind: ReadKind, nowMs: number, io: Broadcas
     if (hold && hold !== 'stopped') tryLater = true;
     return hold;
   };
-  // Claim one copy right before sending it; give the claim back if the send failed. A send that
+  // Claim one copy right before sending it. Give the claim back only for a safe retry. A send that
   // answers null was held back at the last moment: nothing went, so a scheduled claim is given back.
   const sendOnce = async (claim: string, send: () => Promise<DeliveryRecord | null>): Promise<DeliveryRecord | null> => {
     io.step?.('claim_copy');
@@ -254,7 +253,7 @@ export async function sendCircleRead(kind: ReadKind, nowMs: number, io: Broadcas
     else {
       failed += 1;
       // A copy that may have arrived keeps its claim: the next firing must not send it again.
-      if (!rehearsal && !mayHaveArrived(result)) await claims.releaseOnce(claim);
+      if (!rehearsal && canRetryScheduledRead(result)) await claims.releaseOnce(claim);
     }
     return result;
   };
