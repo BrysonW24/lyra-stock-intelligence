@@ -12,9 +12,9 @@ Two bars follow one another in two cases only:
      against - bars start on the half hour from 9:30am New York, the last at 3:30pm, or 12:30pm on a
      short session.
 
-The ASX calendar is used to bound the end of a bar. Case 2 retains its narrower ASX rule: the newer
-is the 10am Sydney open and the older is from 3pm or later on the weekday before. An ASX holiday
-cannot be told from a missing day here, so a pair across one is not called consecutive.
+ASX comparisons use the Sydney trading calendar. The next opening hour follows
+the previous trading session, even across holidays. The regular-session tests
+admit a 15:00 start or 16:00 closing stamp as the prior observation.
 """
 from __future__ import annotations
 
@@ -26,6 +26,9 @@ from pathlib import Path
 from workers.stock_scanner.candle_persistence import exchange_zone
 
 _CONTRACT = Path(__file__).resolve().parents[2] / "contracts" / "us-market-days.json"
+_ASX_CALENDAR = _CONTRACT.with_name("asx-market-days.json")
+_ASX_SHORT = tuple(time(h) for h in range(10, 15))
+_ASX_REGULAR = (*_ASX_SHORT, time(15), time(16))
 _HOUR = timedelta(hours=1)
 _OPEN = time(9, 30)
 _LAST, _LAST_SHORT = time(15, 30), time(12, 30)
@@ -62,21 +65,43 @@ def _us_last_hour_before_open(newer: datetime) -> datetime | None:
     return None
 
 
-def _asx_overnight(older: datetime, newer: datetime) -> bool:
+def _asx_session(day: date) -> tuple[time, ...]:
+    """Admitted bar starts from the dated ASX contract; outside it, adjacency is unknown."""
+    start, end, closed, short = _days(_ASX_CALENDAR)
+    if not start <= day <= end or day.weekday() >= 5 or day in closed:
+        return ()
+    return _ASX_SHORT if day in short else _ASX_REGULAR
+
+
+def _asx_follows(older: datetime, newer: datetime) -> bool:
     zone = exchange_zone("X.AX")
     before, after = older.astimezone(zone), newer.astimezone(zone)
-    weekday_before = after.date() - timedelta(days=3 if after.weekday() == 0 else 1)
-    return after.weekday() < 5 and after.time() == time(10, 0) and before.date() == weekday_before and before.time() >= time(15, 0)
+    if before.time() not in _asx_session(before.date()) or after.time() not in _asx_session(after.date()):
+        return False
+    if before.date() == after.date():
+        return newer - older == _HOUR
+    if after.time() != time(10):
+        return False
+    day = after.date()
+    for _ in range(10):
+        day -= timedelta(days=1)
+        session = _asx_session(day)
+        if session:
+            # A regular close can be stamped at 15:00 or 16:00. A short session
+            # ends after its 14:00 bar; an earlier day is never adjacent.
+            final_stamps = session[-1:] if session == _ASX_SHORT else session[-2:]
+            return before.date() == day and before.time() in final_stamps
+    return False
 
 
 def follows(symbol: str, older: datetime | None, newer: datetime | None) -> bool:
     """Whether `older` is the completed hourly bar just before `newer` for this listing."""
     if older is None or newer is None or older.tzinfo is None or newer.tzinfo is None or older >= newer:
         return False
+    if symbol.upper().endswith(".AX"):
+        return _asx_follows(older, newer)
     if newer - older == _HOUR:
         return True
-    if symbol.upper().endswith(".AX"):
-        return _asx_overnight(older, newer)
     return _us_last_hour_before_open(newer) == older.astimezone(timezone.utc)
 
 
@@ -87,7 +112,7 @@ def bar_end(symbol: str, start: datetime) -> datetime | None:
     local = start.astimezone(exchange_zone(symbol))
     day = local.date()
     if symbol.upper().endswith(".AX"):
-        _, _, closed, short = _days(_CONTRACT.with_name("asx-market-days.json"))
+        _, _, closed, short = _days(_ASX_CALENDAR)
         if day.weekday() >= 5 or day in closed or local.time() < time(10):
             return None
         end = time(14, 10) if day in short else time(16)
