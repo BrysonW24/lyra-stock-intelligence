@@ -71,6 +71,30 @@ for (const as of Object.keys(READERS) as (keyof typeof READERS)[]) {
 test.describe('the open column at the laptop boundary', () => {
   test.use({ viewport: { width: 1280, height: 640 }, isMobile: false, hasTouch: false });
 
+  test('signed in: opening a Wire signal keeps Back reachable at 1280', async ({ page }) => {
+    await ready(page, 'signed in', []);
+    await page.goto('/wire');
+    const signal = page.getByRole('region', { name: 'Feed' }).getByRole('button', { name: /NVDA.*Signal/i }).first();
+    await started(signal);
+    await signal.click();
+    const column = page.getByRole('region', { name: 'NVDA opened' });
+    await expect(column).toBeVisible();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await column.getByRole('button', { name: 'Back', exact: true }).click();
+    await expect(column).toHaveCount(0);
+    await expect(signal).toBeVisible();
+  });
+
+  test('look around: both sample figures fit without a temporary Pause control', async ({ page }) => {
+    await ready(page, 'look around', []);
+    await page.goto('/visual-library');
+    const tape = page.locator('[data-tape="Two"]');
+    await started(tape);
+    await expect(tape.getByRole('link')).toHaveCount(2);
+    await expect(tape.getByRole('button', { name: 'Pause the Two tape' })).toHaveCount(0);
+    await expect(tape.locator('.tape-run')).toHaveCount(0);
+  });
+
   for (const as of Object.keys(READERS) as (keyof typeof READERS)[]) {
     test(`${as}: evidence and holdings stay open as the page scrolls`, async ({ page }) => {
       await ready(page, as, []);

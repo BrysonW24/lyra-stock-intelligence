@@ -166,7 +166,9 @@ export const saveBriefingRehearsal = (briefing: StoredBriefing) => setJson(`rehe
 
 /** The newest `limit` published briefings, newest first. */
 export async function loadRecentBriefings(limit = 7): Promise<StoredBriefing[]> {
-  const dates = (await listBriefingDates()).slice(0, Number.isFinite(limit) ? Math.max(0, Math.min(BRIEFING_INDEX_MAX, Math.floor(limit))) : 0);
+  const count = Number.isFinite(limit) ? Math.max(0, Math.min(BRIEFING_INDEX_MAX, Math.floor(limit))) : 0;
+  if (!count) return [];
+  const dates = [...new Set(await listBriefingDates())].slice(0, count);
   if (!dates.length) return [];
   const raw = dates.length === 1
     ? [await command(['GET', `${prefix()}briefing:${dates[0]}`])]

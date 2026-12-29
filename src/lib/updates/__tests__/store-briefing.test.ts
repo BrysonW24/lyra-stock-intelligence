@@ -89,7 +89,15 @@ describe('the briefing store', () => {
     expect(redis.commands.map(([verb]) => verb)).toEqual(['GET', 'GET']);
     redis.commands.length = 0;
     expect(await loadRecentBriefings(0)).toEqual([]);
-    expect(redis.commands.map(([verb]) => verb)).toEqual(['GET']);
+    expect(redis.commands).toEqual([]);
+  });
+
+  it('keeps a single position for each date when the index repeats a day', async () => {
+    const days = ['2026-11-19', '2026-11-19', '2026-11-18'];
+    redis.data.set('lyra:updates:briefing-dates', JSON.stringify(days));
+    for (const day of days) redis.data.set(`lyra:updates:briefing:${day}`, JSON.stringify(briefing(day)));
+    expect(await loadRecentBriefings(2)).toEqual([briefing(days[0]), briefing(days[2])]);
+    expect(redis.commands[1]).toEqual(['MGET', 'lyra:updates:briefing:2026-11-19', 'lyra:updates:briefing:2026-11-18']);
   });
 
   it('does not treat a refused or incomplete multi-key read as an empty archive', async () => {
