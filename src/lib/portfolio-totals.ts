@@ -50,7 +50,9 @@ const hasGain = (holding: PortfolioHolding) => hasCost(holding) && holding.split
 
 /** What stands where a total gain cannot be drawn. */
 export function noGainWords(holdings: PortfolioHolding[]): string {
-  return holdings.some((holding) => hasCost(holding) && holding.splitCheck === 'pending') ? 'Checking splits' : NO_COST;
+  if (holdings.some((holding) => hasCost(holding) && holding.splitCheck === 'pending')) return 'Checking splits';
+  if (holdings.some((holding) => hasCost(holding) && !isPriced(holding))) return 'Price unavailable';
+  return NO_COST;
 }
 
 /** A loss that may only be an unread split is not coloured as one. */
@@ -262,7 +264,9 @@ export function bookTotals(holdings: PortfolioHolding[], preferred: string | nul
     uncostedValue: finiteSum(uncosted.map((holding) => into(holding.marketValue, currencyOf(holding)) ?? holding.marketValue)),
     gainNote: gainNotes(covered),
     rateNote: costedConverted.length > 0 ? GAIN_AT_TODAYS_RATE : null,
-    noGain: noGainWords(covered),
+    noGain: !Number.isFinite(own.pnl) && covered.length === 0 && totals.length > 0
+      ? noGainWords(holdings) === NO_COST && others.length > 0 ? 'No exchange rate available' : noGainWords(holdings)
+      : noGainWords(covered),
     doubted: covered.some((holding) => holding.splitCheck === 'failed' && hasCost(holding)),
     whole: left.length === 0 && !unclear,
     note: [inNote, left.length > 0 ? `Not in this total: ${left.join('; ')}${unclear ? '.' : ''}` : null, unclear && `${unclear}.`].filter(Boolean).join(' ') || null,

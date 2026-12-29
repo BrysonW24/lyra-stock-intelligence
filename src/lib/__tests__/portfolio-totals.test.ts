@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { computeGoalProgress } from '@/lib/goal';
 import { buildLocalPortfolioHoldings } from '@/lib/local-dashboard';
 import { computePortfolioActions } from '@/lib/portfolio-actions';
-import { bookOf, bookTotals, fxFromAudUsd, rowWeightText, totalsByCurrency } from '@/lib/portfolio-totals';
+import { bookOf, bookTotals, fxFromAudUsd, rowWeightText, totalsByCurrency, NO_COST } from '@/lib/portfolio-totals';
 import { formatWholeCurrency } from '@/lib/format';
 import type { SignalRow } from '@/types/scanner';
 
@@ -73,9 +73,20 @@ it('does not turn missing prices into a zero gain, but keeps true zero and empty
   const unpriced = buildLocalPortfolioHoldings([{ symbol: 'BHP.AX', quantity: 10, averageBuyPrice: 40 }], []);
   expect(bookTotals(unpriced, 'AUD').pnl).toBeNaN();
   expect(bookTotals(unpriced, 'AUD').pnlPct).toBeNaN();
+  expect(bookTotals(unpriced, 'AUD').noGain).toBe('Price unavailable');
   expect(bookTotals([], 'AUD').pnl).toBe(0);
   const breakEven = buildLocalPortfolioHoldings([{ symbol: 'BHP.AX', quantity: 10, averageBuyPrice: 40 }], [], { 'BHP.AX': { price: 40, currency: 'AUD' } });
   expect(bookTotals(breakEven, 'AUD').pnl).toBe(0);
+});
+
+it('names the missing rate rather than missing cost for a priced foreign-only book', () => {
+  const foreign = buildLocalPortfolioHoldings([{ symbol: 'NVDA', quantity: 10, averageBuyPrice: 100 }], [signal('NVDA', 120)]);
+  expect(bookTotals(foreign, 'AUD', 500, null).noGain).toBe('No exchange rate available');
+  expect(bookTotals(foreign, 'AUD', 500, fxFromAudUsd(0.5, '23 Dec')).pnl).toBe(400);
+  expect(bookTotals(foreign, 'AUD', 500, fxFromAudUsd(0.5, '23 Dec')).noGain).not.toBe('No exchange rate available');
+  const noCost = [{ ...foreign[0]!, averagePrice: 0 }];
+  expect(bookTotals(noCost, 'USD').noGain).toBe(NO_COST);
+  expect(bookTotals([{ ...foreign[0]!, splitCheck: 'pending' }], 'USD').noGain).toBe('Checking splits');
 });
 
 describe('a loss in the goal subline', () => {
