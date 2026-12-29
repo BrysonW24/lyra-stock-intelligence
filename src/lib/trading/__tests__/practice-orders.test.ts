@@ -178,6 +178,41 @@ const trades = () => rowsOf('paper_trades');
 /** What five shares at US$180 keep back in a US dollar account. */
 const KEPT = setAsideFor(5, 180, { perUnit: 1, changes: false });
 
+// Fifty isolated long-only journeys through the real route and account reader. Each has a distinct
+// quantity/limit pair, an unread quote, then a later dated quote; no live market or account is used.
+describe('fifty complete paper-long journeys', () => {
+  it.each(Array.from({ length: 50 }, (_, index) => ({
+    index: index + 1, shares: 1 + (index % 10), limit: 180 + Math.floor(index / 10),
+  })))('journey $index: keeps cash and shares through a failed read and retry', async ({ shares, limit }) => {
+    const initial = await account();
+    expect(initial.positions).toEqual([]);
+    expect(free(initial)).toBe(5000);
+    expect(await place({ shares, limit })).toMatchObject({ ok: true });
+
+    market.days = { AAPL: [TUESDAY, WEDNESDAY, THURSDAY, FRIDAY] };
+    at('2026-12-13T02:00:00Z');
+    market.status = 'unread';
+    const pending = await account();
+    expect(pending.waiting).toMatchObject([{ notChecked: true }]);
+    expect(pending.positions).toEqual([]);
+    expect(trades()).toEqual([]);
+    expect(free(pending)).toBeLessThan(5000); // cash is reserved, not spent.
+
+    market.status = 'read';
+    const filled = await account();
+    expect(filled.positions).toMatchObject([{ symbol: 'AAPL', quantity: shares }]);
+    expect(trades()).toHaveLength(1);
+    expect(trades()[0]).toMatchObject({ symbol: 'AAPL', quantity: shares, source_order_id: ID });
+    expect(filled.waiting).toBeUndefined();
+    expect(free(filled)).toBeGreaterThanOrEqual(0);
+    expect(free(filled)).toBeLessThan(5000);
+    const again = await account();
+    expect(again.positions).toMatchObject([{ symbol: 'AAPL', quantity: shares }]);
+    expect(trades()).toHaveLength(1);
+    expect(free(again)).toBe(free(filled));
+  });
+});
+
 beforeEach(() => {
   visit += 1;
   reader = `reader-${visit}`;
