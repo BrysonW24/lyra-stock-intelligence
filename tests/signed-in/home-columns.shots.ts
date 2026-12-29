@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import { CHARTS } from '../../playwright.signed-in.config';
 import { expect, test } from '../e2e/support';
 import { reader, signIn } from './session';
 
@@ -19,7 +20,10 @@ test('Home at 1280 ends its two columns near each other, each in the phone order
   await signIn(page, reader('alerts-reader@example.test'));
   // The phone order is read from the page itself, on a phone, so a card added to Home needs no change here.
   await page.setViewportSize({ width: 375, height: 812 });
-  await page.goto('/');
+  // A flat trading day correctly hides Biggest moves. Measure the full layout on the
+  // isolated charts server so a live quote cannot replace this reader's known move.
+  await page.goto(CHARTS);
+  await expect(page.locator('[data-widget="movers"] [data-movers] li').filter({ hasText: 'NVDA' })).toContainText('+1.8%');
   await expect(page.locator('[data-home-widgets] [data-widget="new-this-week"]')).toContainText('New this week');
   await allSent(page);
   const PHONE = await page.evaluate(() =>
@@ -31,7 +35,8 @@ test('Home at 1280 ends its two columns near each other, each in the phone order
   expect(PHONE.slice(0, 3), 'Ones to watch is third on a phone').toEqual(['book', 'needs-you', 'setups']);
 
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto('/');
+  await page.goto(CHARTS);
+  await expect(page.locator('[data-home-wide] [data-widget="movers"] [data-movers] li').filter({ hasText: 'NVDA' })).toContainText('+1.8%');
   await expect(page.locator('[data-home-wide]')).toBeVisible({ timeout: 30_000 });
   const left = page.locator('[data-home-stack="left"]');
   const right = page.locator('[data-home-stack="right"]');

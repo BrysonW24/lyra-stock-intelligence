@@ -1656,6 +1656,7 @@
       "explanation": null,
       "raw_payload": {
        "close": 188,
+       "price_change_1d": 1.8,
        "rsi_14": 44,
        "previous_rsi_14": 39,
        "rsi_delta": 5,
