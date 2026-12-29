@@ -1,0 +1,8 @@
+{
+  "title": "Count only the price moves Lyra can compare",
+  "highlights": [
+    "When some companies lack a previous close, Ask shows how many moves it could measure.",
+    "Ask checks claims about the whole scan even when the answer spells out the number of companies."
+  ],
+  "bump": "patch"
+}
