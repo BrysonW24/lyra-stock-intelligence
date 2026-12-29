@@ -63,10 +63,10 @@ const VERB_DOWN = String.raw`fell|fall|falling|fallen|lower|down|declined|droppe
  */
 const CLAIM = new RegExp(
   String.raw`\b${AMOUNT}\b(?:\s+of)?(?:\s+the)?(?:\s+(\d+))?((?:\s+[a-z-]+){0,3}?)\s+${NOUN}\b([^.;:,]{0,40}?)\b(${VERB_UP}|${VERB_DOWN})\b`,
-  'i',
+  'gi',
 );
 /** Words that leave the group as the whole read: "the scanned names", "all tracked stocks", "covered names", "listed here". */
-const NEUTRAL = new Set(['scanned', 'tracked', 'covered', 'listed', 'here']);
+const NEUTRAL = new Set(['scanned', 'tracked', 'covered', 'listed', 'here', 'read']);
 
 const SCOPE = /\b(?:in|on|from|among|within|your|my|our|these|those|that|this)\b/i;
 
@@ -88,18 +88,36 @@ function holds(amount: Amount, side: Side, b: Breadth): boolean {
   return count > total / 2;
 }
 
-/** Count only the reader's own session line. An unrelated number elsewhere in the answer is not a denominator. */
-function readCount(context: string): number | undefined {
-  const counts = DIRECTIONS.exec(context);
-  if (!counts) return undefined;
-  const line = /(?:\b(\d+) of \d+ listed names read|\bPrices for (\d+) of the \d+ names Lyra lists)\.\s*$/i.exec(context.slice(0, counts.index));
-  return line ? Number(line[1] ?? line[2]) : undefined;
+interface Coverage {
+  read: number;
+  listed: number;
 }
 
-function contradicts(sentence: string, b: Breadth, read: number | undefined): boolean {
-  const m = CLAIM.exec(sentence);
-  if (!m) return false;
-  const [, word, counted, before, between, verb] = m;
+/** Accept only the coverage line immediately before this session's direction counts. */
+function sessionCoverage(context: string): Coverage | undefined {
+  const counts = DIRECTIONS.exec(context);
+  if (!counts) return undefined;
+  const line = /(?:\b(\d+) of (\d+) listed names read|\bPrices for (\d+) of the (\d+) names Lyra lists)\.\s*$/i.exec(context.slice(0, counts.index));
+  if (!line) return undefined;
+  const read = Number(line[1] ?? line[3]);
+  const listed = Number(line[2] ?? line[4]);
+  return read <= listed ? { read, listed } : undefined;
+}
+
+type Correction = 'listed' | 'read' | false;
+
+function correctionFor(sentence: string, b: Breadth, coverage: Coverage | undefined): Correction {
+  let correction: Correction = false;
+  for (const match of sentence.matchAll(CLAIM)) {
+    const scope = claimCorrection(match, b, coverage);
+    if (scope === 'listed') return scope;
+    if (scope) correction = scope;
+  }
+  return correction;
+}
+
+function claimCorrection(match: RegExpMatchArray, b: Breadth, coverage: Coverage | undefined): Correction {
+  const [, word, counted, before, between, verb] = match;
   if (SCOPE.test(before ?? '') || SCOPE.test(between ?? '')) return false;
   const words = (before ?? '').toLowerCase().split(/\s+/).filter(Boolean);
   const named = counted ? Number(counted) : wordsOfCount(words);
@@ -109,23 +127,42 @@ function contradicts(sentence: string, b: Breadth, read: number | undefined): bo
   if (/[\d%]|\b(?:more|less|over|under|than)\b/i.test(between ?? '')) return false;
 
   const measured = b.up + b.down + b.flat;
-  const total = measuredOnly ? measured : (read ?? measured);
-  // Allow a smaller group. A claim larger than the observed population is unsupported.
-  if (named !== undefined && named < total) return false;
-  if (measured === 0 || total !== measured || (named !== undefined && named > measured)) return true;
+  const wholeList = !measuredOnly && (words.includes('listed') || /\bLyra lists\b/i.test(between ?? ''));
+  const total = measuredOnly ? measured : wholeList ? coverage?.listed : (coverage?.read ?? measured);
+  // With no listing count, a direction count cannot establish what every listed name did.
+  if (total === undefined) return 'listed';
+  // An explicitly smaller group can move differently from the scan as a whole.
+  if (named !== undefined && named < total && !wholeList) return false;
+  const scope = wholeList ? 'listed' : 'read';
+  if (!measured || total !== measured || (named !== undefined && named !== measured)) return scope;
   const side = new RegExp(`^(?:${VERB_UP})$`, 'i').test(verb!) ? 'up' : 'down';
-  return !holds(amountOf(word!), side, b);
+  return holds(amountOf(word!), side, b) ? false : scope;
 }
 
-/** The true sentence, in code's words. */
+const NO_MOVES = 'No day moves were available for comparison.';
+
+function directions({ up, down, flat }: Breadth): string {
+  return `${up} rose, ${down} fell and ${flat} ${flat === 1 ? 'was' : 'were'} flat.`;
+}
+
+function listedSentence(b: Breadth, { read, listed }: Coverage): string {
+  const measured = b.up + b.down + b.flat;
+  if (measured > read) return breadthSentence(b);
+  const prefix = `Lyra read ${read} of ${listed} listed ${listed === 1 ? 'stock' : 'stocks'}.`;
+  if (!measured) return `${prefix} ${NO_MOVES}`;
+  const comparison = measured === read ? '' : ` Only ${measured} had a comparable move.`;
+  return `${prefix}${comparison} ${directions(b)}`;
+}
+
+/** Only use a scan count when the coverage line actually establishes it. */
 export function breadthSentence(b: Breadth, read?: number): string {
   const measured = b.up + b.down + b.flat;
-  if (!measured) return 'No day moves were available for comparison.';
+  if (!measured) return NO_MOVES;
   if (read !== undefined && read > measured) {
-    return `Of ${read} names read, ${measured} had a comparable move. ${b.up} rose, ${b.down} fell and ${b.flat} ${b.flat === 1 ? 'was' : 'were'} flat.`;
+    return `Of ${read} names read, ${measured} had a comparable move. ${directions(b)}`;
   }
   const scope = read === measured ? 'scanned names' : 'names with comparable moves';
-  return `Of ${measured} ${scope}, ${b.up} rose, ${b.down} fell and ${b.flat} ${b.flat === 1 ? 'was' : 'were'} flat.`;
+  return `Of ${measured} ${scope}, ${directions(b)}`;
 }
 
 /**
@@ -135,12 +172,16 @@ export function breadthSentence(b: Breadth, read?: number): string {
 export function checkBreadth(text: string, context: string): { text: string; corrected: number } {
   const b = breadthIn(context);
   if (!b) return { text, corrected: 0 };
-  const read = readCount(context);
-  const wrong = splitSentences(text).filter((sentence) => contradicts(sentence, b, read));
+  const coverage = sessionCoverage(context);
+  const wrong = splitSentences(text)
+    .map((sentence) => ({ sentence, scope: correctionFor(sentence, b, coverage) }))
+    .filter(({ scope }) => scope);
   if (wrong.length === 0) return { text, corrected: 0 };
-  const truth = breadthSentence(b, read);
+  const truth = coverage && wrong.some(({ scope }) => scope === 'listed')
+    ? listedSentence(b, coverage)
+    : breadthSentence(b, coverage?.read);
   const out = wrong
-    .reduce((rest, sentence, index) => rest.replace(sentence.trim(), index === 0 && !text.includes(truth) ? truth : ''), text)
+    .reduce((rest, { sentence }, index) => rest.replace(sentence.trim(), index === 0 && !text.includes(truth) ? truth : ''), text)
     .replace(/[ \t]{2,}/g, ' ')
     .trim();
   return { text: out, corrected: wrong.length };

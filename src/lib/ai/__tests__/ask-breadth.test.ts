@@ -156,3 +156,36 @@ describe('scored names and comparable moves', () => {
     }
   });
 });
+
+describe('price coverage and the entire list', () => {
+  const allUp = '6 of 9 listed names read. 6 closed higher, 0 lower, 0 flat.';
+  const partial = '6 of 9 listed names read. 2 closed higher, 1 lower, 1 flat.';
+  it.each([
+    ['All listed names rose.', allUp],
+    ['All six scanned names rose, so every listed stock rose.', allUp],
+    ['Every listed stock rose.', 'Prices for 6 of the 9 names Lyra lists. 6 closed higher, 0 lower, 0 flat.'],
+    ['All nine listed stocks fell.', '6 of 9 listed names read. 0 closed higher, 6 lower, 0 flat.'],
+    ['None of the listed names rose.', '6 of 9 listed names read. 0 closed higher, 5 lower, 1 flat.'],
+    ['All the stocks Lyra lists rose.', allUp],
+  ])('corrects an unsupported claim across the whole list: %s', (claim, session) => {
+    const result = checkBreadth(claim, session);
+    expect(result.corrected).toBe(1);
+    expect(result.text).toContain('Lyra read 6 of 9 listed stocks.');
+  });
+  it('gives all three counts once when several claims need correction', () => {
+    expect(checkBreadth('All scanned stocks rose. All listed stocks rose.', partial)).toEqual({
+      corrected: 2, text: 'Lyra read 6 of 9 listed stocks. Only 4 had a comparable move. 2 rose, 1 fell and 1 was flat.',
+    });
+  });
+  it('never infers listing coverage from a count of directions alone', () => {
+    expect(checkBreadth('Every listed stock rose.', '6 closed higher, 0 lower, 0 flat.').text).toContain('6 names with comparable moves');
+    expect(checkBreadth('All listed names rose.', '0 of 9 listed names read. 0 closed higher, 0 lower, 0 flat.').text)
+      .toBe('Lyra read 0 of 9 listed stocks. No day moves were available for comparison.');
+  });
+  it('keeps supported coverage and distinct groups', () => {
+    for (const claim of ['All six scanned names rose.', 'All six measured stocks rose.', 'Every listed stock in your portfolio fell.', 'All listed energy stocks fell.']) {
+      expect(checkBreadth(claim, allUp)).toEqual({ text: claim, corrected: 0 });
+    }
+    expect(checkBreadth('Every listed stock rose.', '6 of 6 listed names read. 6 closed higher, 0 lower, 0 flat.').corrected).toBe(0);
+  });
+});
