@@ -9,7 +9,7 @@ Shape of the pipeline:
   1. The submissions bundle (submissions_source) carries the per-CIK Form 4 INDEX - filing dates +
      accession numbers - so we know exactly which documents exist without fetching any of them.
   2. For a window (trailing 90 days live; any [start, end] historically) we fetch ONLY those
-     documents, parse the non-derivative open-market transactions (codes P = purchase, S = sale),
+     documents, parse the non-derivative private or open-market transactions (codes P = purchase, S = sale),
      and sum signed dollar value into `insider_net_buy_usd`.
   3. Parsed documents are disk-cached forever (a filed Form 4 never changes), so the historical
      corpus fill is a one-time fetch job, and nightly live scans touch only new filings.
@@ -25,6 +25,7 @@ Honesty notes:
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import urllib.request
@@ -36,8 +37,8 @@ from .universe_source import DEFAULT_UA
 
 FORM4_DOC_URL = "https://www.sec.gov/Archives/edgar/data/{cik}/{accession_nodash}/{doc}"
 
-# Only discretionary open-market codes carry intent; everything else (A grants, M exercises,
-# F tax withholding, G gifts...) is excluded from the net-buy read.
+# P/S can be private or open-market trades. Other codes (A grants, M exercises,
+# F tax withholding, G gifts...) are excluded from the net-buy read.
 _BUY_SELL_CODES = {"P", "S"}
 
 
@@ -98,18 +99,22 @@ def parse_form4_xml(text: str) -> dict:
         price = num(tx.find("transactionAmounts/transactionPricePerShare"))
         acq = (tx.findtext("transactionAmounts/transactionAcquiredDisposedCode/value")
                or tx.findtext("transactionAmounts/transactionAcquiredDisposedCode") or "").strip().upper()
-        if shares is None or price is None or acq not in ("A", "D"):
+        if (shares is None or not math.isfinite(shares) or shares <= 0
+                or price is None or not math.isfinite(price) or price < 0
+                or not ((code == "P" and acq == "A") or (code == "S" and acq == "D"))):
             continue
         usd = shares * price
+        if not math.isfinite(usd):
+            continue
         out["n_transactions"] += 1
         out["transactions"].append({
             "date": tx.findtext("transactionDate/value"),
-            "side": "buy" if acq == "A" else "sell",
+            "side": "buy" if code == "P" else "sell",
             "shares": shares,
             "price_usd": price,
             "value_usd": round(usd, 2),
         })
-        if acq == "A":
+        if code == "P":
             out["buy_usd"] += usd
             out["net_usd"] += usd
         else:

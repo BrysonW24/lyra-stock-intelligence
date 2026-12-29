@@ -198,7 +198,7 @@ describe('Behind the read', () => {
     expect(text).toContain('Grew its sales: no.');
     expect(text).toContain('Can cover its long-term debt: not in the filing.');
     expect(text).toContain('The price is 45.0 times a year of its profit. The middle of 80 other scanned names that made a profit is 28.4. So it is dearer than most of them.');
-    expect(text).toContain('SEC insider filings, read 2026-12-20: No open-market trades in the last 90 days.');
+    expect(text).toContain('SEC insider filings, read 2026-12-20: No purchases or sales found in the last 90 days.');
     expect(lines[0]?.url).toBe('https://www.sec.gov/edgar/browse/?CIK=1045810');
   });
 
@@ -226,7 +226,7 @@ describe('Behind the read', () => {
       url: 'https://www.sec.gov/Archives/edgar/data/1045810/000104581026000117/form4.xml',
     });
     // No trade to check, or an address that is not a plain https page: the line stands without a link.
-    expect(line([empty])).toEqual({ title: 'SEC insider filings, read 2026-12-20', detail: 'No open-market trades in the last 90 days.' });
+    expect(line([empty])).toEqual({ title: 'SEC insider filings, read 2026-12-20', detail: 'No purchases or sales found in the last 90 days.' });
     expect(line([filing('2026-12-11', 'http://www.sec.gov/Archives/form4.xml')])?.url).toBeUndefined();
     expect(line([filing('2026-12-11', 'javascript:alert(1)')])?.url).toBeUndefined();
   });

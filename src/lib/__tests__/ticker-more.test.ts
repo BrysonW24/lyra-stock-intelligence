@@ -106,22 +106,22 @@ describe('what the closed company rows say, as the render draws them', () => {
   it('ends the 90 days on the Sydney day the trades were read, so an old read never says "the last 90 days"', () => {
     const read = { ...trades(['sell'], 2), predictedAt: '2026-11-10T20:00:00Z' } as InsiderFilingsRead;
     expect(insiderLine(read, { dated: true })).toBe('1 sale found in the 90 days to 11 Nov 2026. Lyra did not check 2 Form 4 filings');
-    expect(insiderLine(trades([]), { dated: true })).toBe('No open-market trades in the 90 days to 12 Dec 2026');
-    expect(insiderLine(null, { dated: true })).toBe('Open-market trades in the last 90 days');
+    expect(insiderLine(trades([]), { dated: true })).toBe('No purchases or sales found in the 90 days to 12 Dec 2026');
+    expect(insiderLine(null, { dated: true })).toBe('Insider purchases and sales in the last 90 days');
     expect(insiderLine({ status: 'unavailable' }, { dated: true })).toBe('Did not load');
   });
 
-  it('counts the open-market purchases and sales on Insider trades', () => {
+  it('counts the reported purchases and sales on Insider trades', () => {
     expect(insiderLine(trades(['sell', 'sell']))).toBe('2 sales in the last 90 days');
     expect(insiderLine(trades(['buy']))).toBe('1 purchase in the last 90 days');
     expect(insiderLine(trades(['buy', 'sell', 'buy']))).toBe('2 purchases and 1 sale in the last 90 days');
-    expect(insiderLine(trades([]))).toBe('No open-market trades in the last 90 days');
+    expect(insiderLine(trades([]))).toBe('No purchases or sales found in the last 90 days');
     // Filings SEC did not answer are said, so a count is never read as all of them.
     expect(insiderLine(trades(['sell'], 2))).toBe('1 sale found in the last 90 days. Lyra did not check 2 Form 4 filings');
   });
 
   it('keeps the plain line when the trades are not known yet, and says a failed or non-US read', () => {
-    expect(insiderLine(null)).toBe('Open-market trades in the last 90 days');
+    expect(insiderLine(null)).toBe('Insider purchases and sales in the last 90 days');
     expect(insiderLine({ status: 'unavailable' })).toBe('Did not load');
     expect(insiderLine({ status: 'not-us' })).toBe('None: Form 4 is a US filing');
   });

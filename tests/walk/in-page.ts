@@ -9,6 +9,8 @@ export type Seen = {
   beside?: string;
   /** A holding in the phone list. Two holdings may have the same ticker but different IDs. */
   holding?: string;
+  /** Failure context only. Never use this to identify or redirect a press. */
+  detailSurface?: 'sheet' | 'holding opener' | 'list row' | 'outside list';
   /** A browser can scroll overflow:hidden to click a moving item that a reader could never reach. */
   clippedMotion?: boolean;
   href?: string;
@@ -29,7 +31,22 @@ export type Seen = {
 export type Reading = { controls: Seen[]; dialog: string | null };
 
 /** Every control a reader can see and press now. With a dialog open, only the ones in the dialog. */
-export function readControls(): Reading {
+export function readControls(phone = false): Reading | null {
+  // The list may first appear between two Playwright calls. Check its readiness in the very
+  // same DOM snapshot we mark. An empty Portfolio or a different view needs no list.
+  if (phone && location.pathname === '/portfolio') {
+    for (const list of document.querySelectorAll('[data-holdings-list] [data-view="list"]')) {
+      if (!list.getClientRects().length) continue;
+      for (const row of list.querySelectorAll(':scope > li')) {
+        // The wide RowOpener has its own check-in and sale controls inside it.
+        // Those carry holding keys even while hidden. Wait for the phone row,
+        // including when the old inline detail was expanded before the redraw.
+        if (row.querySelector(':scope > button[aria-expanded][aria-controls]')) return null;
+        const opener = row.querySelector('button[data-open-holding]');
+        if (!opener?.getAttribute('data-open-holding') || !opener.getClientRects().length) return null;
+      }
+    }
+  }
   const PRESSABLE =
     'a[href],button,summary,select,[role=button],[role=tab],[role=switch],[role=menuitem],[role=menuitemradio],[role=link],[role=option],[role=radio],[role=checkbox],input[type=checkbox],input[type=radio],input[type=button],input[type=submit]';
   const shown = (element: Element) => {
@@ -113,6 +130,10 @@ export function readControls(): Reading {
         (element instanceof HTMLInputElement && element.type === 'radio' && element.checked),
       holding: !dialog && element.matches('[data-holdings-list] [data-view="list"] button[data-open-holding]')
         ? JSON.stringify([location.href, element.getAttribute('data-open-holding')]) : undefined,
+      detailSurface: location.pathname === '/portfolio' && role === 'button' && / details$/i.test(name)
+        ? dialog ? 'sheet' : element.hasAttribute('data-open-holding') ? 'holding opener'
+          : element.closest('[data-holdings-list]') ? 'list row' : 'outside list'
+        : undefined,
       beside: column ? JSON.stringify([location.href, column.getAttribute('aria-label'), [...column.querySelectorAll(PRESSABLE)].indexOf(element)]) : undefined,
       shared: !dialog && !element.closest('main') && Boolean(element.closest('header,nav,footer,aside')),
       row: row ? `${row.parentElement?.className ?? ''}|${String(element.className)}` : '',

@@ -151,6 +151,29 @@ def test_form4_parse_counts_only_discretionary_open_market_codes():
     assert out["n_transactions"] == 2, "the code-A grant must not count as intent"
 
 
+def test_form4_rejects_contradictory_direction_and_invalid_amounts():
+    def row(code, direction, shares, price):
+        return ("<nonDerivativeTransaction><transactionCoding><transactionCode>" + code
+                + "</transactionCode></transactionCoding><transactionAmounts><transactionShares><value>"
+                + shares + "</value></transactionShares><transactionPricePerShare><value>"
+                + price + "</value></transactionPricePerShare>"
+                + "<transactionAcquiredDisposedCode><value>" + direction
+                + "</value></transactionAcquiredDisposedCode></transactionAmounts></nonDerivativeTransaction>")
+
+    xml = "<ownershipDocument>" + "".join([
+        row("P", "A", "10", "2"), row("S", "D", "4", "3"),
+        row("P", "D", "10", "2"), row("S", "A", "10", "2"),
+        row("P", "A", "-10", "2"), row("S", "D", "10", "-2"),
+        row("P", "A", "Infinity", "2"), row("S", "D", "10", "NaN"),
+        row("P", "A", "1e308", "1e308"),
+    ]) + "</ownershipDocument>"
+    out = parse_form4_xml(xml)
+    assert out["n_transactions"] == 2
+    assert out["buy_usd"] == 20
+    assert out["sell_usd"] == 12
+    assert out["net_usd"] == 8
+
+
 def test_form4_parse_survives_garbage():
     assert parse_form4_xml("<not-xml")["n_transactions"] == 0
     assert parse_form4_xml("")["net_usd"] == 0.0

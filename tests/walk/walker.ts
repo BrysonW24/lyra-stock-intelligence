@@ -109,17 +109,19 @@ export async function stopWrites(page: Page, writes: string[]): Promise<void> {
 type Known = { control: Seen; steps: string[]; state: 'todo' | 'done'; tries: number };
 
 const label = (control: Seen) => `${control.role} "${control.name}"${control.href ? ` (${control.href})` : ''}`;
-const read = async (page: Page) => {
-  // Portfolio initially renders the wide list. On phones it replaces each expandable button
-  // with a new page opener of the SAME name. Mark the final buttons, including on Back and replay.
-  if ((page.viewportSize()?.width ?? 640) < 640 && new URL(page.url()).pathname === '/portfolio') {
-    await page.waitForFunction(() => {
-      const list = document.querySelector('[data-holdings-list] [data-view="list"]');
-      if (!list || !list.getClientRects().length || !matchMedia('(max-width: 639px)').matches) return true;
-      return [...list.querySelectorAll(':scope > li')].every((row) => row.querySelector('button[data-open-holding]'));
-    }, undefined, { timeout: 6_000 });
+const read = async (page: Page): Promise<Reading> => {
+  const phone = (page.viewportSize()?.width ?? 640) < 640;
+  const snapshot = await page.evaluate(readControls, phone);
+  if (snapshot) return snapshot;
+  // Return the very reading that passed. A later evaluation could be back on the wide server row.
+  const ready = await page.waitForFunction(readControls, phone, { timeout: 6_000 });
+  try {
+    const reading = await ready.jsonValue();
+    if (!reading) throw new Error('The phone holding list did not finish opening');
+    return reading;
+  } finally {
+    await ready.dispose();
   }
-  return page.evaluate(readControls);
 };
 
 /** The page's requests to Lyra that have no answer yet, with when each was asked. */
@@ -488,6 +490,7 @@ async function walkInto(report: PageReport, page: Page, start: string, walk: Wal
       }
     } catch (error) {
       stopped = stoppedBy(error);
+      if (control.detailSurface) stopped += ' (Portfolio, ' + control.detailSurface + ')';
       if (held) await target.dispatchEvent('pointerup', { pointerType: 'touch', isPrimary: true }, { timeout: 1_000 }).catch(() => undefined); // The finger lets go.
       return null;
     } finally {

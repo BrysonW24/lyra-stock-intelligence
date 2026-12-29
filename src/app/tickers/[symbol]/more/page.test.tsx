@@ -114,12 +114,12 @@ describe('More about a name', () => {
     mocks.insiderKept.mockResolvedValue(partial);
     await open();
     expect(row('insider').textContent).toContain('Incomplete history for the 90 days to 12 Dec 2026. Lyra did not check 1 Form 4 filing');
-    expect(row('insider').textContent).not.toContain('No open-market trades');
+    expect(row('insider').textContent).not.toContain('No purchases or sales found');
     cleanup();
     mocks.insider.mockResolvedValue(partial);
     await open({ open: 'insider' });
-    expect(within(row('insider')).getByText('The filings Lyra checked show no open-market trades.')).toBeTruthy();
-    expect(row('insider').textContent).not.toContain('No open-market Form 4 trades were recorded');
+    expect(within(row('insider')).getByText('Lyra found no purchases or sales in the filings it checked.')).toBeTruthy();
+    expect(row('insider').textContent).not.toContain('Lyra found no purchases or sales in the past 90 days');
   });
 
   it('draws the head row: the name once, the company under it, and Back to the ticker page', async () => {
@@ -133,7 +133,7 @@ describe('More about a name', () => {
   it('keeps the plain line when the trades are not known yet', async () => {
     mocks.insiderKept.mockResolvedValue(null);
     await open();
-    expect(row('insider').textContent).toContain('Open-market trades in the last 90 days');
+    expect(row('insider').textContent).toContain('Insider purchases and sales in the last 90 days');
   });
 
   it('says a failed figures read failed, on its row and at the top, without the row being open', async () => {

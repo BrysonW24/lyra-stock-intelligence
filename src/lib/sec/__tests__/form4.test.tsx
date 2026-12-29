@@ -40,10 +40,24 @@ const FORM4 = `<?xml version="1.0"?><ownershipDocument><nonDerivativeTable>
 const NOW = Date.parse('2026-12-13T00:00:00Z');
 
 describe('reading one Form 4', () => {
-  it('keeps open-market purchases and sales only, with shares, price and value', () => {
+  it('keeps reported purchases and sales only, with shares, price and value', () => {
     expect(parseForm4Trades(FORM4)).toEqual([
       { date: '2026-12-01', side: 'sell', shares: 1000, price_usd: 120.5, value_usd: 120500 },
       { date: '2026-12-02', side: 'buy', shares: 200, price_usd: 118, value_usd: 23600 },
+    ]);
+  });
+
+  it('rejects directions that contradict P or S and invalid trade amounts', () => {
+    const rows = [
+      tx('P', '10', '2', 'A'), tx('S', '4', '3', 'D'),
+      tx('P', '10', '2', 'D'), tx('S', '10', '2', 'A'),
+      tx('P', '-10', '2', 'A'), tx('S', '10', '-2', 'D'),
+      tx('P', 'Infinity', '2', 'A'), tx('S', '10', 'NaN', 'D'),
+      tx('P', '1e308', '1e308', 'A'),
+    ];
+    expect(parseForm4Trades(`<ownershipDocument>${rows.join('')}</ownershipDocument>`)).toMatchObject([
+      { side: 'buy', shares: 10, price_usd: 2, value_usd: 20 },
+      { side: 'sell', shares: 4, price_usd: 3, value_usd: 12 },
     ]);
   });
 
@@ -126,6 +140,7 @@ describe('the insider panel on a ticker page', () => {
       />,
     );
     expect(screen.getByText(/Read from SEC EDGAR/)).toBeTruthy();
+    expect(screen.getByText(/Insiders can trade privately or on an exchange/)).toBeTruthy();
     expect(screen.getByText(/Sold 1,000 shares/)).toBeTruthy();
     expect(screen.getByText(/Bought 200 shares/)).toBeTruthy();
     expect(screen.getByRole('link', { name: /Source: SEC EDGAR Form 4/ }).getAttribute('href')).toBe('https://www.sec.gov/Archives/edgar/data/1/2/f.xml');
@@ -139,6 +154,12 @@ describe('the insider panel on a ticker page', () => {
     expect(screen.queryByText(/not read/)).toBeNull();
     rerender(<InsiderFilingsPanel read={{ ...read, filings: [] }} />);
     expect(screen.queryByText(/not read/)).toBeNull();
+  });
+
+  it('distinguishes an unavailable SEC read from an empty result', () => {
+    render(<InsiderFilingsPanel read={{ status: 'unavailable' }} />);
+    expect(screen.getByText(/couldn’t check the SEC filings/)).toBeTruthy();
+    expect(screen.queryByText(/found no purchases or sales/)).toBeNull();
   });
 
   it('tells a reader of a non-US name that Form 4 is a US filing', () => {
