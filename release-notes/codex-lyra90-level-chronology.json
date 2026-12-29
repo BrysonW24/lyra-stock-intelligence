@@ -1,5 +1,5 @@
 {
-  "title": "Start price alerts from the time you set the level",
-  "highlights": ["A price move that finished before you set or changed a level no longer triggers an alert. The scanner checks when the hour ended, including early market closes."],
+  "title": "Skip price crossings from before you set a level",
+  "highlights": ["For dated alerts, Lyra checks when the price bar closed. If you set or change a level during the hour, the next close can still trigger an alert."],
   "bump": "patch"
 }
