@@ -304,3 +304,51 @@ def test_before_the_table_exists_the_other_families_are_still_read() -> None:
     client = SimpleNamespace(table=lambda name: asked.append(name) or Query(name))
     assert load_readings(client, TODAY, {}) == ([], {})
     assert {"gov_awards", "market_events", "scout_items", "stock_signals", "insider_buys"} <= set(asked)
+
+def test_incomplete_run_debt_survives_refused_rollover_then_clears_without_duplicate(monkeypatch) -> None:
+    today = datetime.now(timezone.utc).date()
+    ago = lambda days: (today - timedelta(days=days)).isoformat()  # noqa: E731
+    # Two persisted successful runs: first missed an issuer, second still had it in the
+    # ordinary week and retained the debt. Today that oldest day has left the week.
+    earlier = last_run(ago(2), incomplete={"since": ago(8), "left": ["ACME"]})
+    recent = last_run(ago(1), incomplete={"since": ago(8), "left": ["ACME"]})
+    store = Store(runs=[earlier, recent])
+    # Store is an in-memory table stand-in without ORDER BY; mirror the real query.
+    monkeypatch.setattr(job, "last_good_run", lambda client: next(
+        (row for row in reversed(client.rows["stock_scanner_runs"]) if row.get("status", "success") == "success"), None))
+    state = {"bad": True}
+
+    def finish(_id, *, status, payload=None, error_message=None):
+        store.rows["stock_scanner_runs"].append({
+            "job_name": "insider_buys", "status": status,
+            "started_at": datetime.now(timezone.utc).isoformat(),
+            "payload": payload or {},
+        })
+
+    repo = SimpleNamespace(enabled=True, client=store, create_run=lambda *_: "run",
+                           finish_run=finish,
+                           load_active_tickers=lambda: [SimpleNamespace(symbol="ACME")])
+    old = filing(1, ago(8))
+    monkeypatch.delenv("INSIDER_BUYS_LOOKBACK_DAYS", raising=False)
+    monkeypatch.setattr(job, "load_settings", lambda: None)
+    monkeypatch.setattr(job, "SupabaseRepository", lambda _: repo)
+    monkeypatch.setattr(job, "cik_by_symbol", lambda: {"ACME": 1})
+    monkeypatch.setattr(job, "SPACING_SECONDS", 0)
+    monkeypatch.setattr(job, "fetch_submissions", lambda _: old)
+    monkeypatch.setattr(job, "fetch_text", lambda url: form_for_url(url, trade(day=ago(8)))
+                        if not state["bad"] else form(trade(day=ago(8)), issuer=2))
+    # First rollover is refused only in the backfill. The ordinary week is
+    # valid but has no filing, so this remains a successful job with owed work.
+    job.main()
+    latest = store.rows["stock_scanner_runs"][-1]
+    assert latest["status"] == "success"
+    assert latest["payload"]["missed"] == {"since": ago(8), "before": ago(7), "left": ["ACME"]}
+    assert store.rows["insider_buys"] == []
+    state["bad"] = False
+    job.main()
+    latest = store.rows["stock_scanner_runs"][-1]
+    assert latest["status"] == "success"
+    assert "missed" not in latest["payload"]
+    assert len(store.rows["insider_buys"]) == 1
+    job.main()
+    assert len(store.rows["insider_buys"]) == 1
