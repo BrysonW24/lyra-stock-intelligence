@@ -26,6 +26,7 @@
  * teach the founder to ignore the pager.
  */
 import { createHmac } from 'node:crypto';
+import { appendFileSync } from 'node:fs';
 
 const kind = process.argv[2];
 const flags = new Set(process.argv.slice(3));
@@ -134,7 +135,8 @@ if (res.status === 503 && reason === 'account_store_unavailable') {
 if (res.status === 503 && reason === 'store_unreachable') {
   // The read was not finished. The app says `page: true` on one firing per read, so one outage is one page per read.
   if (page === false) {
-    console.log(`::warning::circle-read: the shared store is still not answering - the read was not finished; some copies may have gone. This read has already paged. ${TRIES_AGAIN}`);
+    if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, 'repeated_outage=true\n');
+    console.log(`::warning::circle-read: the shared store is still not answering - the read was not finished; some copies may have gone. This read has already paged. If the failure was at check_if_sent, no recipient/send step began in this firing; for later steps, partial delivery is possible. ${TRIES_AGAIN}`);
     process.exit(0);
   }
   console.log(`::error::circle-read: the shared store did not answer - the read was not finished; some copies may have gone. ${TRIES_AGAIN}`);
