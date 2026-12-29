@@ -193,6 +193,44 @@ def test_separate_bulletins_cannot_borrow_each_others_company_tags_or_disappear_
                 assert [r["headline"] for r in database.tables.get(table, [])] == ([] if snapshot else [other.headline])
 
 
+def test_news_conflicts_report_one_cause_per_group_without_exposing_articles(caplog) -> None:
+    def report(name, link=None, summary="first", stamp=1):
+        return dict(headline=name, source="private desk", url=link, summary=summary, published_at=stamp)
+
+    reports = [
+        report("A1", "https://desk.test/a"), report("A1", "https://desk.test/b", "changed"),
+        report("A2", "https://desk.test/c"), report("A2", "https://desk.test/c", "changed"),
+        report("A3"), report("A3", stamp=2),
+    ]
+    for batch in (reports, list(reversed(reports))):
+        failures = []
+        assert intelligence_main._one_revision([*batch, batch[0]], failures) == []
+        assert len(failures) == 1
+        assert "3 ambiguous" in failures[0] and "6 reports" in failures[0]
+        assert "linkless_revisions=1, links=1, summaries=1" in failures[0]
+    assert all(word not in caplog.text for word in ("desk.test", "private desk", "changed", "A1"))
+
+
+def test_stored_news_diagnostics_only_classify_unverified_keys_returned_in_the_time_window() -> None:
+    db = _Database()
+    records = intelligence_main._score_news_items([story(n) for n in range(5)])
+    db.tables["news_items"] = [
+        dict(records[0], summary="changed"),
+        dict(records[1], url="https://desk.test/elsewhere"),
+        # Row 2 matches a different requested time. Row 3 is absent from this bounded read.
+        dict(records[2], published_at=records[0]["published_at"]),
+        records[4],
+    ]
+    failures = []
+    assert intelligence_main._verified_articles(db, records, set(), failures) == {
+        (records[4]["headline"], records[4]["source"])
+    }
+    assert len(db.looked_up) == 1
+    assert len(failures) == 1 and "4 unmatched" in failures[0]
+    assert "links=1, not_returned=1, summaries=1, times=1" in failures[0]
+    assert "desk.test" not in failures[0] and "changed" not in failures[0]
+
+
 def test_latest_copy_keeps_its_own_time_link_relevance_and_tags_in_both_paths() -> None:
     newest = replace(story(3), summary="AAPL", headline="Company statement", url="https://desk.test/notice")
     old = replace(newest, published_at=story(1).published_at, summary="MSFT", url=newest.url + "?utm_source=mail")
