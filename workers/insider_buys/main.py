@@ -25,7 +25,7 @@ import xml.etree.ElementTree as ET
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Callable
 
-from workers.emerging_winner.form4_source import FORM4_DOC_URL
+from workers.emerging_winner.form4_source import FORM4_DOC_URL, form4_issuer_matches
 from workers.emerging_winner.submissions_source import compact_submissions, fetch_submissions
 from workers.emerging_winner.universe_source import DEFAULT_UA, cik_by_symbol
 from workers.stock_scanner.config import load_settings
@@ -145,6 +145,9 @@ def purchases_for(
         pause()
         text = fetch(url)
         if text is None:
+            failed += 1
+            continue
+        if not form4_issuer_matches(text, cik):
             failed += 1
             continue
         purchase = parse_purchase(text)

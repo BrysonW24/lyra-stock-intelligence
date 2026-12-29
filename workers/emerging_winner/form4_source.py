@@ -70,6 +70,16 @@ def owner_role(root: ET.Element) -> Optional[dict]:
     return None
 
 
+def form4_issuer_matches(text: str, cik: int) -> bool:
+    """The issuer in the XML, not the reporting owner's CIK, must match the submissions CIK."""
+    try:
+        root = ET.fromstring(re.sub(r'xmlns="[^"]+"', '', text, count=1))
+    except ET.ParseError:
+        return False
+    issuer = (root.findtext('issuer/issuerCik') or '').strip()
+    return issuer.isdigit() and int(issuer) == int(cik)
+
+
 def parse_form4_xml(text: str) -> dict:
     """Pure: one Form 4 XML -> {net_usd, buy_usd, sell_usd, n_transactions, transactions} and, where
     the form says it, `role`: who filed. Unparseable or non-transactional documents produce zeros
@@ -142,8 +152,12 @@ def fetch_form4_parsed(cik: int, accession: str, doc: str, cache_dir: str, *,
         try:
             with open(path, encoding="utf-8") as fh:
                 cached = json.load(fh)
-            if cached_only or "transactions" in cached:
+            identity = cached.get("identity") if isinstance(cached, dict) else None
+            expected = {"issuer_cik": int(cik), "accession": accession, "document": _strip_xsl(doc)}
+            if identity == expected and (cached_only or "transactions" in cached):
                 return cached
+            if cached_only:
+                return None  # Legacy or conflicting cache cannot be attributed offline.
             # Older caches stored only totals; refresh the immutable filing to show trades.
         except Exception:  # noqa: BLE001 - bad cache -> refetch
             pass
@@ -156,7 +170,10 @@ def fetch_form4_parsed(cik: int, accession: str, doc: str, cache_dir: str, *,
             text = resp.read().decode("utf-8", errors="replace")
     except Exception:  # noqa: BLE001 - transient fetch failure: do NOT cache as empty
         return None
+    if not form4_issuer_matches(text, cik):
+        return None
     parsed = parse_form4_xml(text)
+    parsed["identity"] = {"issuer_cik": int(cik), "accession": accession, "document": _strip_xsl(doc)}
     parsed["read_at"] = datetime.now(timezone.utc).isoformat()
     try:
         with open(path, "w", encoding="utf-8") as fh:
