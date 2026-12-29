@@ -75,13 +75,6 @@ describe('the step a friends read stops at', () => {
     return { steps, sent };
   }
 
-  it('keeps a failed member scan before any claim or broadcast send', async () => {
-    const { steps, sent } = await stopsAt('members');
-    expect(steps).toContain('list_members');
-    expect(steps).not.toContain('claim_copy');
-    expect(sent).toBe(0);
-  });
-
   it.each([
     ['isClaimed', 'check_if_sent', 0],
     ['members', 'list_members', 0],
@@ -94,6 +87,7 @@ describe('the step a friends read stops at', () => {
   ])('with %s broken is %s', async (broken, step, copies) => {
     const { steps, sent } = await stopsAt(broken);
     expect(steps.at(-1)).toBe(step);
+    if (broken === 'members') expect(steps).not.toContain('claim_copy');
     expect(sent).toBe(copies);
   });
 });
