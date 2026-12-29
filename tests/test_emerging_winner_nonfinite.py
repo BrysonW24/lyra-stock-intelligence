@@ -1,7 +1,7 @@
 """Offline feature-boundary regression for nonfinite provider readings."""
 import math
 
-from workers.emerging_winner.finite_features import omit_nonfinite_features
+from workers.emerging_winner.finite_features import finite_features
 
 
 def test_nonfinite_readings_are_explicitly_unavailable(caplog):
@@ -12,8 +12,9 @@ def test_nonfinite_readings_are_explicitly_unavailable(caplog):
         "rsi": 42.0,
     }
     with caplog.at_level("WARNING"):
-        omit_nonfinite_features(features, "TEST")
-    assert features == {"fundamentals": {"cash": 12.0}, "rsi": 42.0}
+        readings = finite_features(features, "TEST")
+    assert math.isinf(features["fundamentals"]["revenue_growth_yoy"])
+    assert readings == {"fundamentals": {"cash": 12.0}, "rsi": 42.0}
     assert "market_cap" in caplog.text
     assert "volume_ratio" in caplog.text
     assert "fundamentals.revenue_growth_yoy" in caplog.text

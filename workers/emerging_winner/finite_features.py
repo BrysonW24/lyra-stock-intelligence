@@ -1,22 +1,37 @@
-"""Source-feature availability boundary for Emerging Winner."""
+"""Leave invalid measurements out before scoring and strict JSON persistence."""
+
 import logging
 import math
 
 logger = logging.getLogger(__name__)
 
-def omit_nonfinite_features(features: dict, symbol: str) -> None:
-    """An infinite/NaN provider value is unavailable evidence, not a measured feature."""
+
+def _invalid(value: object) -> bool:
+    if isinstance(value, dict):
+        return any(_invalid(item) for item in value.values())
+    if isinstance(value, (list, tuple)):
+        return any(_invalid(item) for item in value)
+    return isinstance(value, float) and not math.isfinite(value)
+
+
+def finite_features(features: dict, symbol: str) -> dict:
+    """Keep valid fields without editing shared source data or shortening a list of filings."""
     omitted: list[str] = []
 
-    def visit(values: dict, prefix: str = "") -> None:
-        for key, value in list(values.items()):
+    def clean(values: dict, prefix: str = "") -> dict:
+        kept = {}
+        for key, value in values.items():
             path = f"{prefix}.{key}" if prefix else key
             if isinstance(value, dict):
-                visit(value, path)
-            elif isinstance(value, float) and not math.isfinite(value):
-                del values[key]
+                kept[key] = clean(value, path)
+            elif _invalid(value):
+                # A list missing a transaction would look complete. Omit that whole field.
                 omitted.append(path)
+            else:
+                kept[key] = value
+        return kept
 
-    visit(features)
+    result = clean(features)
     if omitted:
         logger.warning("%s: nonfinite source features unavailable: %s", symbol, ", ".join(omitted))
+    return result

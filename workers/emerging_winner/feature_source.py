@@ -23,8 +23,8 @@ from typing import Optional
 from ..stock_scanner.indicators import calculate_indicators
 from ..stock_scanner.market_data import MarketDataProvider, create_provider
 from . import fx
-from .finite_features import omit_nonfinite_features
 from .edgar_source import fetch_edgar_features
+from .finite_features import finite_features
 from .universe_source import currency_for_symbol
 
 MIN_CANDLES = 30  # below this, indicators (esp. the longer SMAs) are too sparse to be honest
@@ -32,6 +32,8 @@ MIN_CANDLES = 30  # below this, indicators (esp. the longer SMAs) are too sparse
 # USD-semantics fields: thresholds downstream (risk gates, cap tiers) read these AS US dollars, so for a
 # non-USD listing they are converted via fx.py - or DROPPED when no rate exists (absent beats wrong).
 _USD_SEMANTICS_KEYS = ("market_cap", "avg_dollar_volume")
+
+
 def normalise_currency_code(raw: str) -> str:
     """Provider currency string -> the FX code the pipeline uses. The one trap: 'GBp' (LSE pence)
     must map to GBX, not be uppercased into GBP - pence read as pounds overstates USD fields ~100x."""
@@ -233,5 +235,4 @@ def assemble_features(
     # Still deliberately absent (the deep data gate): government contracts, insider/institutional CHANGE,
     # adoption/traction, and the point-in-time delisted-inclusive history. Those domains read `unavailable`
     # rather than being defaulted.
-    omit_nonfinite_features(feats, symbol)
-    return feats
+    return finite_features(feats, symbol)
