@@ -1,6 +1,7 @@
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { expect, test } from '../e2e/support';
+import { readControls } from './in-page';
 import { claim, stopWrites, walkPage, wrongWithAddress, type Walk } from './walker';
 
 /**
@@ -236,6 +237,24 @@ test('a made-up scrolling detail column can repaint without losing the press or 
     ['does nothing', 'Dead detail'],
     ['cannot be pressed', 'Covered detail'],
   ]);
+});
+
+test('the phone reads the final Portfolio button even if the list first appears after an empty read', async ({ page: tab }) => {
+  await tab.setViewportSize({ width: 375, height: 812 });
+  await tab.route('**/portfolio', (route) => route.fulfill({ contentType: 'text/html', body: page('') }));
+  await tab.goto('/portfolio');
+  expect((await tab.evaluate(readControls, true))?.controls).toEqual([]);
+  await tab.evaluate(() => {
+    document.body.innerHTML = '<div data-holdings-list><ul data-view="list"><li><button aria-expanded="false">ABC details</button></li></ul></div>';
+  });
+  expect(await tab.evaluate(readControls, true)).toBeNull();
+  expect(await tab.locator('[data-walk]').count()).toBe(0);
+  expect((await tab.evaluate(readControls, false))?.controls).toMatchObject([{ detailSurface: 'list row' }]);
+  await tab.evaluate(() => {
+    document.querySelector('li')!.innerHTML = '<button data-open-holding="lot.1">ABC details</button>';
+  });
+  const ready = await tab.evaluate(readControls, true);
+  expect(ready?.controls).toMatchObject([{ name: 'ABC details', detailSurface: 'holding opener', holding: JSON.stringify([tab.url(), 'lot.1']) }]);
 });
 
 test('made-up holding rows can repaint but a changed holding and a covered opener still fail', async ({ page: tab, problems, browser, baseURL }, info) => {
