@@ -32,3 +32,25 @@ def test_insider_writer_rejects_wrong_issuer_without_purchase(tmp_path):
     rows, failed = purchases_for('EX', 77, '2026-11-01', lambda _: bundle,
                                  lambda _: XML.replace('<issuerCik>77', '<issuerCik>78'), lambda: None)
     assert rows == [] and failed == 1
+
+
+def test_repeated_malformed_and_boolean_issuer_refused():
+    assert not form4_issuer_matches('<ownershipDocument><issuer><issuerCik>77</issuerCik><issuerCik>77</issuerCik></issuer></ownershipDocument>', 77)
+    assert not form4_issuer_matches('<ownershipDocument><issuer><issuerCik>bad</issuerCik></issuer></ownershipDocument>', 77)
+    assert not form4_issuer_matches(XML, True)
+
+
+def test_mocked_fetch_writes_identity_then_reads_offline(tmp_path, monkeypatch):
+    from workers.emerging_winner import form4_source
+    from io import BytesIO
+
+    class Reply:
+        def __enter__(self): return BytesIO(XML.encode())
+        def __exit__(self, *_): return False
+
+    monkeypatch.setattr(form4_source.urllib.request, 'urlopen', lambda *_a, **_k: Reply())
+    parsed = fetch_form4_parsed(77, ACC, DOC, str(tmp_path))
+    assert parsed['identity'] == {'issuer_cik': 77, 'accession': ACC, 'document': DOC}
+    assert fetch_form4_parsed(77, ACC, DOC, str(tmp_path), cached_only=True) == parsed
+    assert fetch_form4_parsed(77, ACC, 'other.xml', str(tmp_path), cached_only=True) is None
+    assert fetch_form4_parsed(78, ACC, DOC, str(tmp_path), cached_only=True) is None

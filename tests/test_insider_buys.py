@@ -19,7 +19,7 @@ def trade(code="P", side="A", shares="100", price="20.5", day="2026-12-10"):
 
 
 def form(*trades, owner="0001234567", relation="<isDirector>1</isDirector>", plan=""):
-    return f"""<?xml version="1.0"?><ownershipDocument>{plan}<reportingOwner><reportingOwnerId><rptOwnerCik>{owner}</rptOwnerCik></reportingOwnerId>
+    return f"""<?xml version="1.0"?><ownershipDocument><issuer><issuerCik>42</issuerCik></issuer>{plan}<reportingOwner><reportingOwnerId><rptOwnerCik>{owner}</rptOwnerCik></reportingOwnerId>
       <reportingOwnerRelationship>{relation}</reportingOwnerRelationship></reportingOwner><nonDerivativeTable>{''.join(trades)}</nonDerivativeTable></ownershipDocument>"""
 
 

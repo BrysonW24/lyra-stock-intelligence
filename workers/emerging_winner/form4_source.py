@@ -76,8 +76,9 @@ def form4_issuer_matches(text: str, cik: int) -> bool:
         root = ET.fromstring(re.sub(r'xmlns="[^"]+"', '', text, count=1))
     except ET.ParseError:
         return False
-    issuer = (root.findtext('issuer/issuerCik') or '').strip()
-    return issuer.isdigit() and int(issuer) == int(cik)
+    issuers = root.findall('issuer/issuerCik')
+    issuer = (issuers[0].text or '').strip() if len(issuers) == 1 else ''
+    return type(cik) is int and cik > 0 and issuer.isascii() and issuer.isdecimal() and int(issuer) == cik
 
 
 def parse_form4_xml(text: str) -> dict:
