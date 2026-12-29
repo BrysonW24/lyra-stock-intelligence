@@ -1,5 +1,6 @@
 'use client';
 
+import { reviewedPublicationHost } from '@/lib/theme-publication-hosts';
 import { Sentences } from '@/components/Sentences';
 import { Action, KeyValueLine, ListCard, Notice, PlainRow } from '@/components/ScreenKit';
 import { oneScale, percentFromStart } from '@/components/ScreenKitCharts';
@@ -39,6 +40,24 @@ import {
   capitalEventWords,
   scoreParts,
 } from '@/lib/world-radar';
+
+const publicationDay = new Intl.DateTimeFormat('en-AU', {
+  day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC',
+});
+
+/** Offer dated HTTPS links only on the reviewed issuer and distributor hosts. */
+export function themePublication(url: string | undefined, date: string | undefined): string | null {
+  if (!url || !date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
+  const day = new Date(`${date}T00:00:00Z`);
+  if (!Number.isFinite(day.getTime()) || day.toISOString().slice(0, 10) !== date) return null;
+  try {
+    const parsed = new URL(url);
+    const host = parsed.hostname.toLowerCase();
+    if (parsed.protocol !== 'https:' || parsed.username || parsed.password || parsed.port ||
+        !reviewedPublicationHost(host) || parsed.pathname === '/') return null;
+    return parsed.href;
+  } catch { return null; }
+}
 
 interface ThemeDossierProps {
   theme: Theme;
@@ -243,6 +262,10 @@ export function ThemeDossier({ theme, backHref = '/themes', nodes, companies, ev
           const open = openCompany === company.symbol;
           const what = whatItDoes(company);
           const closes = read.rows[company.symbol];
+          const publication = themePublication(company.sourceUrl, company.sourceDate);
+          const published = publication && company.sourceDate
+            ? publicationDay.format(new Date(company.sourceDate))
+            : null;
           const tickerPage = tickerPages[company.symbol] ?? 'unread';
           const noScore = noScores[company.symbol];
           return (
@@ -265,7 +288,7 @@ export function ThemeDossier({ theme, backHref = '/themes', nodes, companies, ev
                 <div className="mb-3 space-y-2 rounded-control bg-ground p-[12px]">
                   <div className="space-y-1 text-sub">
                     <KeyValueLine label="Company size" value={SIZE_WORDS[company.sizeBucket]} />
-                    <KeyValueLine label="Tie to the theme" value={EXPOSURE_WORDS[company.exposure]} />
+                    <KeyValueLine label="Tie to the theme" value={company.themeTieNote ?? EXPOSURE_WORDS[company.exposure]} />
                   </div>
                   <p className="text-xs text-ink-3">Lyra assessed this role in {RESEARCH_AS_OF}.</p>
                   {what ? <DetailBlock label="What it does" body={what} /> : null}
@@ -278,6 +301,11 @@ export function ThemeDossier({ theme, backHref = '/themes', nodes, companies, ev
                   )}
                   <DetailBlock label="Why it matters" body={company.whyItMatters} tone="text-pending" />
                   <DetailBlock label="Evidence" body={company.evidenceSummary} tone="text-positive" />
+                  {publication && published && (
+                    <a href={publication} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1 text-sm text-blue-info underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-info" aria-label={`Read original publication for ${company.symbol}, ${published}`}>
+                      Original publication · {published} <ArrowUpRight size={16} aria-hidden="true" />
+                    </a>
+                  )}
                   <div>
                     <KeyValueLine label="Research score" value={`${company.score.total} of 100`} />
                     <p className="mt-1 text-xs font-semibold uppercase tracking-[0.12em] text-ink-3">The main parts of its score, each out of 100</p>

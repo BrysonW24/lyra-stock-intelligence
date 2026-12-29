@@ -20,6 +20,7 @@ Research only - it informs a resemblance probability, it never decides an action
 from __future__ import annotations
 
 import json
+import math
 import os
 from typing import Optional
 
@@ -111,13 +112,30 @@ def fit_estimator(estimator: str, X: list[list[float]], y: list[int],
 
 # --- rare-positive validation metrics (spec §8) ---------------------------------------------------
 
-def precision_at_k(y: list[int], p: list[float], k_frac: float = 0.05) -> tuple[float, int]:
-    """Precision among the top k_frac highest-probability names - 'of my top picks, how many ran'."""
+def _validate_rank_inputs(y: list[int], p: list[float], k_frac: float = 1.0) -> None:
+    """Reject incomplete or invalid observations before any rank metric can count them as misses."""
+    if len(y) != len(p):
+        raise ValueError("ranking labels and scores must have equal lengths")
+    if any(type(label) is not int or label not in (0, 1) for label in y):
+        raise ValueError("ranking labels must be observed binary integers")
+    # The trailing volatility benchmark supplies annualised scores, sometimes above one.
+    if any(type(score) not in (int, float) or not math.isfinite(score) for score in p):
+        raise ValueError("ranking scores must be finite numbers")
+    if type(k_frac) not in (int, float) or not math.isfinite(k_frac) or not 0 < k_frac <= 1:
+        raise ValueError("k_frac must be finite and in (0, 1]")
+
+
+def precision_at_k(y: list[int], p: list[float], k_frac: float = 0.05) -> tuple[Optional[float], int]:
+    """Expected precision at k, fractionally including any tie at the cutoff."""
+    _validate_rank_inputs(y, p, k_frac)
     if not y:
-        return 0.0, 0
+        return None, 0
     k = max(1, int(len(y) * k_frac))
-    top = sorted(range(len(y)), key=lambda i: p[i], reverse=True)[:k]
-    hits = sum(y[i] for i in top)
+    threshold = sorted(p, reverse=True)[k - 1]
+    above = [i for i, prob in enumerate(p) if prob > threshold]
+    tied = [i for i, prob in enumerate(p) if prob == threshold]
+    hits = sum(y[i] for i in above)
+    hits += (k - len(above)) * sum(y[i] for i in tied) / len(tied)
     return hits / k, k
 
 
@@ -126,6 +144,9 @@ def precision_at_k_by_cohort(y: list[int], p: list[float], cohorts: list, k_frac
     'across all history pooled'. Pooling flatters: a model that ranks a good year above a bad one globally
     scores well while being useless quarter by quarter. Report the distribution + the WORST cohort, which is
     the number that decides whether to surface. Cohorts are scoring quarters (real ledger) or folds (bootstrap)."""
+    _validate_rank_inputs(y, p, k_frac)
+    if len(y) != len(cohorts):
+        raise ValueError("ranking cohorts must match labels and scores")
     groups: dict = {}
     for yi, pi, c in zip(y, p, cohorts):
         gy, gp = groups.setdefault(str(c), ([], []))
@@ -155,11 +176,14 @@ def precision_at_k_by_cohort(y: list[int], p: list[float], cohorts: list, k_frac
     }
 
 
-def average_precision(y: list[int], p: list[float]) -> float:
+def average_precision(y: list[int], p: list[float]) -> Optional[float]:
     """Average precision (area under the precision-recall curve) - the right PRIMARY discrimination metric
     under extreme class imbalance. ROC-AUC stays flatteringly high because the huge negative class dominates
-    the false-positive-rate denominator (Saito & Rehmsmeier, PLOS ONE 2015). AP = mean precision at the rank
-    of each true positive."""
+    the false-positive-rate denominator (Saito & Rehmsmeier, PLOS ONE 2015). AP weights precision at each distinct score
+    by its recall gain. Tied scores enter together, independent of row order."""
+    _validate_rank_inputs(y, p)
+    if not y:
+        return None
     pos = sum(y)
     if pos == 0:
         return 0.0
@@ -167,11 +191,16 @@ def average_precision(y: list[int], p: list[float]) -> float:
     hits = 0
     seen = 0
     ap = 0.0
-    for i in order:
-        seen += 1
-        if y[i] == 1:
-            hits += 1
-            ap += hits / seen
+    at = 0
+    while at < len(order):
+        end = at + 1
+        while end < len(order) and p[order[end]] == p[order[at]]:
+            end += 1
+        group_hits = sum(y[i] for i in order[at:end])
+        hits += group_hits
+        seen += end - at
+        ap += group_hits * hits / seen
+        at = end
     return ap / pos
 
 
@@ -181,12 +210,24 @@ def calibration_bins(y: list[int], p: list[float], bins: int = 10) -> list[dict]
     Equal-mass, not equal-width: at a 2-4% base rate almost every predicted probability clusters near zero,
     so equal-width `int(p * bins)` binning piles nearly all mass into bin 0 and leaves the upper bins empty
     and noisy - which makes ECE look better than it is. Quantile bins put ~equal counts per bin, so every
-    bin is informative (adaptive ECE)."""
+    bin is informative (adaptive ECE). For ties spanning quantile boundaries each bin gets a
+    proportional share of the group's outcomes. The ordering within a tie carries no information."""
+    _validate_rank_inputs(y, p)
+    if type(bins) is not int or bins < 1:
+        raise ValueError("calibration requires a positive integer bin count")
+    if any(not 0 <= score <= 1 for score in p):
+        raise ValueError("calibration requires probabilities between zero and one")
     n = len(y)
     if n == 0:
         return []
     order = sorted(range(n), key=lambda i: p[i])
-    nb = min(bins, n)
+    counts: dict[float, int] = {}
+    hits: dict[float, int] = {}
+    for score, label in zip(p, y):
+        counts[score] = counts.get(score, 0) + 1
+        hits[score] = hits.get(score, 0) + label
+    # A constant forecast has only one reliability estimate.
+    nb = 1 if len(counts) == 1 else min(bins, n)
     out = []
     for b in range(nb):
         lo = (b * n) // nb
@@ -198,16 +239,18 @@ def calibration_bins(y: list[int], p: list[float], bins: int = 10) -> list[dict]
         out.append({
             "bin": round((b + 0.5) / nb, 3),
             "predicted": round(sum(p[i] for i in idx) / m, 4),
-            "actual": round(sum(y[i] for i in idx) / m, 4),
+            "actual": round(math.fsum(hits[p[i]] / counts[p[i]] for i in idx) / m, 4),
             "n": m,
         })
     return out
 
 
-def expected_calibration_error(y: list[int], p: list[float], bins: int = 10) -> float:
+def expected_calibration_error(y: list[int], p: list[float], bins: int = 10) -> Optional[float]:
     """Adaptive (equal-mass) ECE: sum over quantile bins of (n_b / N) * |mean predicted - realised rate|."""
     calib = calibration_bins(y, p, bins)
-    n = sum(b["n"] for b in calib) or 1
+    n = sum(b["n"] for b in calib)
+    if not n:
+        return None
     return sum(abs(b["predicted"] - b["actual"]) * b["n"] for b in calib) / n
 
 

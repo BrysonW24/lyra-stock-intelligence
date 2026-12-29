@@ -108,7 +108,7 @@ function NotRead({ symbol, onAgain }: { symbol?: string; onAgain: () => void }) 
       {symbol ? (
         <Notice kind="trouble" headline={`Lyra could not load the chart of ${symbol}'s fall from its peak.`} />
       ) : (
-        <Notice kind="trouble" headline="Your past prices did not load." lines={['Nothing is shown in its place.']} />
+        <Notice kind="trouble" headline="Your past prices did not load." />
       )}
       <Action quiet wide onClick={onAgain}>Try again</Action>
     </div>

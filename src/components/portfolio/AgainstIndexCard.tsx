@@ -1,5 +1,6 @@
 'use client';
 
+import { useRetryFocus } from './useRetryFocus';
 import { useEffect, useMemo, useState } from 'react';
 import { HandsOver } from '@/components/HandsOver';
 import { Action, HeadlineFigure, RowActions, TextAction, kitLabelClass } from '@/components/ScreenKit';
@@ -29,7 +30,7 @@ const SPANS: Array<{ value: LineSpan; label: string }> = [
 ];
 const INDEX = 'S&P 500';
 /** Said in place of the one line when a book in both currencies has no daily rates to be restated with. */
-const NO_RATES = 'The daily exchange rates could not be read just now, so no one line is drawn.';
+const NO_RATES = 'Daily exchange rates are missing for the combined chart.';
 /** By holding, in place of the rate facts' first line: the lines there are not restated, only the figure over them. */
 const FIGURE_IN_AUD = ["The figure above is in Australian dollars, each day at that day's exchange rate.", "Each line here is in its share's own currency."];
 /** A broker file can leave thirty holdings without a date: the sentence counts them, and the first few can be opened from here. */
@@ -140,6 +141,7 @@ export function AgainstIndexCard({ holdings, account = false, salesKept = accoun
   /** What the card will be, for its room alone: none of it is seen or heard. */
   const due = useMemo(() => (loading && !you ? expectedHoldingsCard(holdings, span, labels) : null), [loading, you, holdings, span, labels]);
 
+  const retry = useRetryFocus(loading, held + ':' + span);
   if (holdings.length === 0) return null;
   const shown: CardView = you ? view : 'holdings';
   const market = base?.market ?? null;
@@ -149,6 +151,7 @@ export function AgainstIndexCard({ holdings, account = false, salesKept = accoun
 
   /** Asks for everything again. An answer with no index in it is kept as an answer, so it is forgotten first. */
   const again = () => {
+    retry.begin();
     forgetPortfolioFrame();
     setBase(null);
     setCloses({});
@@ -221,7 +224,7 @@ export function AgainstIndexCard({ holdings, account = false, salesKept = accoun
   if (!loading && !market) {
     body = (
       <div className="mt-[12px]">
-        <Under facts={[`The ${INDEX} could not be read just now.`, 'So no chart is drawn, and nothing here is a sample.']} />
+        <Under facts={[`The ${INDEX} could not be read just now.`]} />
       </div>
     );
   } else if (!loading && market) {
@@ -292,13 +295,13 @@ export function AgainstIndexCard({ holdings, account = false, salesKept = accoun
 
   return (
     <>
-      <section className="terminal-panel rounded-panel p-4" aria-label={title} aria-busy={loading || undefined} data-against-index={shown}>
+      <section ref={retry.section} tabIndex={-1} className="terminal-panel rounded-panel p-4" aria-label={title} aria-busy={loading || undefined} data-against-index={shown}>
         {head}
         {plain ? null : switches}
         {body}
         {/* Nothing read, nothing named. */}
         {!loading && market && closesRead ? source : null}
-        {unread && !plain ? <div className="mt-[12px]"><Action quiet wide onClick={again}>Try again</Action></div> : null}
+        {unread && !plain ? <div data-price-retry className="mt-[12px]"><Action quiet wide onClick={again}>Try again</Action></div> : null}
       </section>
       <TellDrawn drawn={drawn} tell={onDrawn} />
       {onLine && !plain ? <OnYourLine read={onLine} onOpen={onOpen} hrefOf={hrefOf} /> : null}

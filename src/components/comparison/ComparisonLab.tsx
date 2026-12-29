@@ -1,7 +1,7 @@
 'use client';
 
 import { ChevronDown, X } from 'lucide-react';
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Action, CompareTable, HeadlineFigure, ICON, ListCard, Notice, SourceLine } from '@/components/ScreenKit';
 import { ChartOutline, LinesChart, seriesLook, type SeriesSlot } from '@/components/ScreenKitCharts';
 import { SpanSwitch, TextField } from '@/components/ScreenKitForms';
@@ -140,6 +140,9 @@ export function ComparisonLab({ data }: { data: DashboardData }) {
   const scoresId = useId();
   const [read, setRead] = useState<{ key: string; closes: ClosesBySymbol | null } | null>(null);
   const [retry, setRetry] = useState(0);
+  const retryFocus = useRef<string | null>(null);
+  const retryBox = useRef<HTMLDivElement>(null);
+  const resultRef = useRef<HTMLElement>(null);
 
   // Start from the reader's own names when Lyra scans any of them.
   useEffect(() => {
@@ -165,6 +168,23 @@ export function ComparisonLab({ data }: { data: DashboardData }) {
   }, [key, retry]);
   const ready = key && read?.key === key ? read : null;
   const drawn = ready ? compareLines(chosen.map((s) => s.symbol), ready.closes, span) : null;
+  useEffect(() => {
+    if (retryFocus.current !== key) {
+      retryFocus.current = null;
+      return;
+    }
+    const panel = resultRef.current;
+    if (!panel) return;
+    // Keep a keyboard user's place as the focused retry button disappears.
+    if (!ready) {
+      if (document.activeElement === document.body) panel.focus({ preventScroll: true });
+      return;
+    }
+    retryFocus.current = null;
+    if (document.activeElement !== panel && document.activeElement !== document.body) return;
+    const target = retryBox.current?.querySelector('button') ?? panel;
+    target.focus({ preventScroll: true });
+  }, [key, ready]);
   const over = new Map((drawn?.lines ?? []).map((line) => [line.symbol, line]));
   // One colour a name, on its row and on its line.
   const slotOf = (symbol: string): SeriesSlot => picks.find((pick) => pick.symbol === symbol)?.slot ?? 'other';
@@ -289,11 +309,15 @@ export function ComparisonLab({ data }: { data: DashboardData }) {
           ) : null}
 
           {charted ? (
-            <section aria-label="Over time" aria-busy={ready ? undefined : true} className={`${CARD} p-[16px]`}>
+            <section ref={resultRef} tabIndex={-1} aria-label="Over time" aria-busy={ready ? undefined : true} className={`${CARD} p-[16px]`}>
               <OverTime span={span} lines={drawn} read={Boolean(ready)} chosen={chosen.map((s) => s.symbol)} />
               {ready && !drawn ? (
-                <div className="mt-[8px]">
-                  <Action quiet onClick={() => { setRead(null); setRetry((n) => n + 1); }}>Try again</Action>
+                <div ref={retryBox} className="mt-[8px]">
+                  <Action quiet onClick={() => {
+                    retryFocus.current = retryBox.current?.contains(document.activeElement) ? key : null;
+                    setRead(null);
+                    setRetry((n) => n + 1);
+                  }}>Try again</Action>
                 </div>
               ) : null}
               {!ready || drawn ? (

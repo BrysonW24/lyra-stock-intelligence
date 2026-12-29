@@ -230,3 +230,37 @@ it('does not use a bare link to collapse two different anchored updates on the s
   const links = [url, url + '#safety', url + '#legal'];
   expect(readers.wire(links.map((link) => article(title, link)))).toEqual(links);
 });
+
+// Boundary fixtures use only the source fields this intake actually keeps:
+// publishedAt/at, publisher, title and outward URL. There is no trusted
+// updatedAt, canonical wire ID or correction-parent ID in this contract.
+it('keeps a different same-publisher article when numeric path suffixes match', () => {
+  const a = article('FGH opens a new laboratory', 'https://press.example/business/731', first, 'Local Press');
+  const b = article('FGH appoints a new auditor', 'https://press.example/technology/731', last, 'Local Press');
+  for (const read of Object.values(readers)) expect(read([a, b])).toEqual([b.url, a.url]);
+});
+
+it('does not let a future-dated correction rewrite a story at the frozen cutoff', () => {
+  const original = article('FGH opens a new production line', link, first);
+  const correction = article('Correction: FGH to study possible line', link + '/correction', '2026-12-18T01:00:00Z');
+  expect(story([original, correction]).map((fact) => fact.source.url)).toEqual([link]);
+});
+
+it('does not let a stale labelled correction suppress a newer report', () => {
+  const original = article('FGH reports new test capacity', link, last);
+  const unrelated = article('Correction: FGH reports new test capacity', link + '/correction', '2026-12-15T18:00:00Z');
+  expect(readers.wire([original, unrelated])).toHaveLength(2);
+});
+
+// Unresolved syndication must not become proven identity from a headline or numeric suffix.
+it('keeps cross-outlet same-subject text with unlinked origin URLs', () => {
+  const firstPost = article('FGH reports a proposed orbital test schedule', 'https://wire.example/story/102', first, 'Wire Desk');
+  const secondPost = article('FGH reports a revised orbital test schedule', 'https://regional.example/story/102', last, 'Regional News');
+  for (const read of Object.values(readers)) expect(read([firstPost, secondPost])).toEqual([secondPost.url, firstPost.url]);
+});
+
+it('keeps a separate later same-subject update without a correction-parent link', () => {
+  const old = article('FGH reports a new orbital test schedule', 'https://press.example/story/102', first);
+  const update = article('FGH reports a revised orbital test schedule', 'https://press.example/story/103', last);
+  for (const read of Object.values(readers)) expect(read([old, update])).toEqual([update.url, old.url]);
+});

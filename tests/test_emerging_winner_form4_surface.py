@@ -7,6 +7,7 @@ from workers.emerging_winner.form4_source import parse_form4_xml, sponsorship_fe
 
 
 FORM4 = """<ownershipDocument>
+<issuer><issuerCik>1234</issuerCik></issuer>
 <nonDerivativeTable>
 <nonDerivativeTransaction>
 <transactionDate><value>2026-12-09</value></transactionDate>
@@ -28,6 +29,7 @@ def test_open_market_trade_reaches_latest_prediction_payload(tmp_path):
         "price_usd": 12.5, "value_usd": 2500.0,
     }]
     parsed["read_at"] = "2026-12-11T00:00:00+00:00"
+    parsed["identity"] = {"issuer_cik": 1234, "accession": "0001-26-000001", "document": "form4.xml"}
     cache = tmp_path / "form4"
     cache.mkdir()
     (cache / "000126000001.json").write_text(json.dumps(parsed))
@@ -42,18 +44,14 @@ def test_open_market_trade_reaches_latest_prediction_payload(tmp_path):
     assert result.to_dict()["insider_filings"] == [filing]
 
 
-def test_each_kept_filing_names_the_company_whose_shares_were_traded(tmp_path):
+def test_mismatched_company_cache_is_unavailable(tmp_path):
     parsed = parse_form4_xml(FORM4)
-    parsed["read_at"] = "2026-12-11T00:00:00+00:00"
+    parsed["identity"] = {"issuer_cik": 1234, "accession": "0001-26-000001", "document": "form4.xml"}
     cache = tmp_path / "form4"
     cache.mkdir()
     (cache / "000126000001.json").write_text(json.dumps(parsed))
     bundle = {"form4_index": [{"filed": "2026-12-10", "accession": "0001-26-000001", "doc": "form4.xml"}]}
-
-    named = sponsorship_features(73124, bundle, str(tmp_path), as_of="2026-12-11", company="NORTHERN TRUST CORP")
-    assert [filing["company"] for filing in named["recent_filings"]] == ["NORTHERN TRUST CORP"]
-    unnamed = sponsorship_features(73124, bundle, str(tmp_path), as_of="2026-12-11")
-    assert "company" not in unnamed["recent_filings"][0]
+    assert sponsorship_features(73124, bundle, str(tmp_path), as_of="2026-12-11", cached_only=True) is None
 
 
 def test_missing_form4_source_stays_unavailable():
@@ -67,7 +65,7 @@ def _window(tmp_path, count):
     cache.mkdir()
     index = []
     for day in range(1, count + 1):
-        parsed = {**parse_form4_xml(FORM4), "read_at": "2026-12-11T00:00:00+00:00"}
+        parsed = {**parse_form4_xml(FORM4), "read_at": "2026-12-11T00:00:00+00:00", "identity": {"issuer_cik": 1234, "accession": f"0001-26-0000{day:02d}", "document": "form4.xml"}}
         (cache / f"0001260000{day:02d}.json").write_text(json.dumps(parsed))
         index.append({"filed": f"2026-12-{day:02d}", "accession": f"0001-26-0000{day:02d}", "doc": "form4.xml"})
     return {"form4_index": index}
@@ -122,7 +120,7 @@ def test_a_joint_filing_takes_the_first_owner():
     first = "<reportingOwnerRelationship><isDirector>1</isDirector></reportingOwnerRelationship>"
     second = "<reportingOwnerRelationship><isTenPercentOwner>1</isTenPercentOwner></reportingOwnerRelationship>"
     owners = "".join(f"<reportingOwner>{relation}</reportingOwner>" for relation in (first, second))
-    assert parse_form4_xml(FORM4.replace("<nonDerivativeTable>", owners + "<nonDerivativeTable>", 1))["role"] == {"kind": "director"}
+    assert "role" not in parse_form4_xml(FORM4.replace("<nonDerivativeTable>", owners + "<nonDerivativeTable>", 1))
 
 
 def test_the_role_reaches_the_reader_payload_and_an_older_cached_filing_has_none(tmp_path):
@@ -132,6 +130,7 @@ def test_the_role_reaches_the_reader_payload_and_an_older_cached_filing_has_none
     for key, text in (("000126000001", _with_owner(director)), ("000126000002", FORM4)):
         parsed = parse_form4_xml(text)
         parsed["read_at"] = "2026-12-11T00:00:00+00:00"
+        parsed["identity"] = {"issuer_cik": 1234, "accession": f"0001-26-{key[-6:]}", "document": "form4.xml"}
         (cache / f"{key}.json").write_text(json.dumps(parsed))
     bundle = {"form4_index": [
         {"filed": "2026-12-10", "accession": "0001-26-000001", "doc": "form4.xml"},

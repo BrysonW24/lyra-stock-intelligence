@@ -24,6 +24,8 @@ vi.mock('@/lib/supabase/server', () => ({
 }));
 
 import { PATCH } from '../route';
+import { dispatchNotificationEvent } from '@/lib/notifications/dispatch';
+import { baseTables, fakeSupabase } from '@/lib/notifications/__tests__/fake-supabase';
 
 function patchReq(preferences: Record<string, unknown>): NextRequest {
   return new NextRequest('http://localhost/api/notifications', {
@@ -36,6 +38,35 @@ function patchReq(preferences: Record<string, unknown>): NextRequest {
 describe('PATCH /api/notifications mute contract', () => {
   beforeEach(() => {
     upserts.length = 0;
+  });
+
+  it('saves mute, blocks a fresh dispatch, then permits only a new event after unmute', async () => {
+    const fetchSpy = vi.fn(async () => new Response('ok', { status: 200 }));
+    vi.stubGlobal('fetch', fetchSpy);
+    try {
+      const tables = baseTables();
+      const saved = async (muteAll: boolean) => {
+        expect((await PATCH(patchReq({ muteAll }))).status).toBe(200);
+        tables.user_alert_preferences = [{ user_id: 'u1', quiet_hours_enabled: false, slack_enabled: true,
+          min_signal_score: 40, alert_mode: 'live', ...upserts.at(-1) }];
+      };
+      const event = (key: string) => ({ userId: 'u1', type: 'watchlist_price_move' as const, title: 'NVDA signal',
+        body: 'NVDA crossed a saved level.', symbol: 'NVDA', relevanceScore: 90, dedupeKey: key });
+      await saved(true);
+      const key = 'reader_level:NVDA:below:100:2026-12-29';
+      const muted = await dispatchNotificationEvent(fakeSupabase(tables), event(key));
+      expect(muted.routeReason).toBe('muted all');
+      expect(muted.deliveredChannels).toEqual([]);
+      expect(fetchSpy).not.toHaveBeenCalled();
+      await saved(false);
+      const duplicate = await dispatchNotificationEvent(fakeSupabase(tables), event(key));
+      expect(duplicate.deduped).toBe(true);
+      expect(duplicate.deliveredChannels).toEqual([]);
+      expect(fetchSpy).not.toHaveBeenCalled();
+      const fresh = await dispatchNotificationEvent(fakeSupabase(tables), event('reader_level:NVDA:below:101:2026-12-30'));
+      expect(fresh.deliveredChannels).toContain('slack');
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+    } finally { vi.unstubAllGlobals(); }
   });
 
   it('persists muteAll + a valid mutedUntil into the real columns', async () => {

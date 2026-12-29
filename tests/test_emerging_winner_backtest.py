@@ -89,6 +89,38 @@ def test_cap_tier_bands():
     assert bt.cap_tier(50e9) == "large"
 
 
+@pytest.mark.parametrize(("field", "value", "reason"), [
+    ("predicted_at", "2030-01-02", "score date after data end"),
+    ("predicted_at", "20200102", "invalid score date"),
+    ("predicted_at", "2020-W01-4", "invalid score date"),
+    ("built_at_data_end", "20260101", "invalid score date"),
+    ("built_at_data_end", "2026-02-30", "invalid score date"),
+])
+def test_corpus_refuses_inconsistent_dates_before_evaluation(tmp_path, field, value, reason):
+    cache = str(tmp_path)
+    _write_toy_corpus(cache, n=60)
+    path = os.path.join(cache, bt.CORPUS_FILE)
+    meta_path = os.path.join(cache, bt.CORPUS_META_FILE)
+    with open(path, encoding="utf-8") as fh:
+        rows = [json.loads(line) for line in fh]
+    # A valid historical row remains usable; a future row must fail even with a recomputed hash.
+    assert bt.load_corpus(cache)[0]
+    if field == "predicted_at":
+        rows[0][field] = value
+    with open(path, "w", encoding="utf-8") as fh:
+        for row in rows:
+            fh.write(json.dumps(row) + "\n")
+    with open(meta_path, encoding="utf-8") as fh:
+        meta = json.load(fh)
+    if field == "built_at_data_end":
+        meta[field] = value
+    meta["corpus_sha256"] = bt._corpus_sha256(path)
+    with open(meta_path, "w", encoding="utf-8") as fh:
+        json.dump(meta, fh)
+    with pytest.raises(SystemExit, match=reason):
+        bt.load_corpus(cache)
+
+
 def test_corpus_rows_flow_through_the_unchanged_ledger_assembly(tmp_path):
     cache = str(tmp_path)
     _write_toy_corpus(cache, n=60)
@@ -146,3 +178,16 @@ def test_metric_block_reports_cohorts_not_just_pooled():
     block = bt._metric_block(y, p, cohorts, k_frac=0.25)
     assert block["by_cohort"]["n_cohorts"] == 2
     assert block["pr_auc"] == 1.0  # both positives ranked top - sanity of the metric plumbing
+
+
+def test_future_filed_share_count_is_not_a_historical_feature():
+    """A fact's period end can precede the split while its filing is future information."""
+    from workers.emerging_winner.history_source import shares_outstanding_asof
+
+    bundle = {"dei:EntityCommonStockSharesOutstanding:shares": [
+        {"end": "2025-09-30", "filed": "2025-10-15", "val": 100_000_000.0},
+        {"end": "2025-12-31", "filed": "2026-02-01", "val": 10_000_000.0},
+    ]}
+    # The newer period end is not enough: the filing did not exist at the split cutoff.
+    assert shares_outstanding_asof(bundle, "2026-01-01") == 100_000_000.0
+    assert shares_outstanding_asof(bundle, "2026-02-01") == 10_000_000.0

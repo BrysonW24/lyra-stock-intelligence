@@ -216,12 +216,12 @@ def test_sponsorship_cached_only_is_all_or_nothing(tmp_path):
     # Only one of the two window docs is cached -> unavailable, not a half-sum.
     _os.makedirs(tmp_path / "form4", exist_ok=True)
     (tmp_path / "form4" / "000120000001.json").write_text(
-        _json.dumps({"net_usd": 100000.0, "buy_usd": 100000.0, "sell_usd": 0.0, "n_transactions": 1}))
+        _json.dumps({"net_usd": 100000.0, "buy_usd": 100000.0, "sell_usd": 0.0, "n_transactions": 1, "identity": {"issuer_cik": 1234, "accession": "0001-20-000001", "document": "f.xml"}}))
     assert sponsorship_features(1234, bundle, str(tmp_path), as_of="2020-06-01",
                                 cached_only=True) is None
     # Both cached -> the full-window sum, no truncation field.
     (tmp_path / "form4" / "000120000002.json").write_text(
-        _json.dumps({"net_usd": -40000.0, "buy_usd": 0.0, "sell_usd": 40000.0, "n_transactions": 1}))
+        _json.dumps({"net_usd": -40000.0, "buy_usd": 0.0, "sell_usd": 40000.0, "n_transactions": 1, "identity": {"issuer_cik": 1234, "accession": "0001-20-000002", "document": "f.xml"}}))
     out = sponsorship_features(1234, bundle, str(tmp_path), as_of="2020-06-01", cached_only=True)
     assert out == {"insider_net_buy_usd": 60000.0, "form4_filings_90d": 2}
 

@@ -72,6 +72,22 @@ function rig(data: Record<string, Row[]>, extra: Partial<AccountReadsIo> = {}) {
 const buttons = (message: Sent) => ((message.options?.replyMarkup as { inline_keyboard: Array<Array<{ text: string }>> }).inline_keyboard.flat().map((button) => button.text));
 
 describe('the morning and evening read for connected accounts', () => {
+  it('does not claim or send when a Circle identity read fails', async () => {
+    const { io, sent } = rig(tables([{ id: '1' }]));
+    const claims = {
+      claimOnce: vi.fn(async () => true),
+      releaseOnce: vi.fn(async () => {}),
+      holdOnce: vi.fn(async () => {}),
+    };
+    io.claims = claims;
+    vi.spyOn(io.store, 'members').mockRejectedValueOnce(new Error('Circle member identity mismatch'));
+    await expect(sendAccountReads(NINE, io)).rejects.toThrow('identity mismatch');
+    expect(claims.claimOnce).not.toHaveBeenCalled();
+    expect(claims.holdOnce).not.toHaveBeenCalled();
+    expect(claims.releaseOnce).not.toHaveBeenCalled();
+    expect(sent).toHaveLength(0);
+  });
+
   it('sends nothing while it is switched off', async () => {
     vi.stubEnv('ACCOUNT_READS_ENABLED', '');
     const { io, sent } = rig(tables([{ id: '1' }]));

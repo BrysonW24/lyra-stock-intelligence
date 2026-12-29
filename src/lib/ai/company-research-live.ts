@@ -98,6 +98,40 @@ export const NO_ACCOUNTS: Record<'none' | 'pending' | 'failed' | 'unclear', stri
 /** "In the last 90 days" is counted from the read, so an old read is left out. */
 const INSIDER_DAYS = 14;
 
+/** A transaction detail needs an original SEC document for the issuer, not a search page. */
+function filingLink(href: string | undefined, cik?: number) {
+  const link = original(href);
+  const match = link?.match(/^https:\/\/www\.sec\.gov\/Archives\/edgar\/data\/([1-9]\d{0,9})\/\d{18}\/[a-zA-Z0-9._-]+\.xml$/);
+  if (!match || (cik !== undefined && Number(match[1]) !== cik)) return;
+  return link;
+}
+
+/** Describe up to three individual trades from the linked filing. A scan date is not a trade date. */
+function filingDetails(filing: Extract<InsiderFilingsRead, { status: 'available' }>['filings'][number], read: number) {
+  if (!knownDay(filing.filed, read) || read - Date.parse(filing.filed) >= 90 * DAY) return [];
+  return filing.transactions.flatMap(({ date, side, shares, price_usd: price, value_usd: value }) => {
+    if (!date || !knownDay(date, read) || date > filing.filed || (side !== 'buy' && side !== 'sell')) return [];
+    if (![shares, price, value].every(Number.isFinite) || shares <= 0 || price < 0 || value < 0
+      || Math.abs(shares * price - value) > 0.01) return [];
+    const quantity = shares.toLocaleString('en-US', { maximumFractionDigits: 8 });
+    const total = value.toLocaleString('en-US', { maximumFractionDigits: 2 });
+    return [`Reported ${side === 'buy' ? 'purchase' : 'sale'} on ${date}, filed ${filing.filed}: ${quantity} ${shares === 1 ? 'share' : 'shares'} for US$${total}.`];
+  }).slice(0, 3);
+}
+
+function annualMargins({ marginFiling, periodEnd, filed, grossMargin, operatingMargin }: AnnualFigures) {
+  if (!marginFiling || !/^\d{10}-\d{2}-\d{6}$/.test(marginFiling.accession) ||
+      marginFiling.periodEnd !== periodEnd || marginFiling.filed !== filed) return [];
+  const labels = [
+    ['gross', marginFiling.gross, grossMargin],
+    ['operating', marginFiling.operating, operatingMargin],
+  ] as const;
+  return labels.flatMap(([name, verified, value]) =>
+    typeof value === 'number' && Number.isFinite(value) && value === verified
+      ? [`Annual ${name} margin ${Number(value.toFixed(2))}% for year to ${periodEnd}, filed ${filed} (SEC annual accounts).`]
+      : []);
+}
+
 export function companyLines(symbol: string, now: number, { accounts, price, insiders }: CompanyFacts): ResearchLine[] {
   const lines: ResearchLine[] = [];
   if (accounts && accounts.symbol === symbol && accounts.state !== 'ok') {
@@ -105,12 +139,20 @@ export function companyLines(symbol: string, now: number, { accounts, price, ins
   } else if (accounts?.state === 'ok' && accounts.symbol === symbol && !currentAnnualFiling(accounts.figures, now)) {
     lines.push({ title: 'SEC annual accounts', detail: FILING_DATES_UNVERIFIED });
   } else if (accounts?.state === 'ok' && accounts.symbol === symbol) {
+    const { revenue, periodEnd, filed } = accounts.figures;
     const health = companyHealth(accounts.figures);
     const business = annualChange(accounts.figures, health);
     lines.push({
       title: 'SEC annual accounts, year to ' + accounts.figures.periodEnd,
       detail: healthWords(health) + '.',
-      more: [...health.checks.map((check) => check.name + ': ' + ANSWER[check.result] + '.'), ...(business ? [business.change] : [])],
+      more: [
+        ...(revenue !== null && Number.isFinite(revenue) && revenue >= 0
+          ? [`Annual revenue US$${revenue.toLocaleString('en-US')} for year to ${periodEnd}, filed ${filed} (SEC annual accounts).`]
+          : []),
+        ...annualMargins(accounts.figures),
+        ...health.checks.map((check) => check.name + ': ' + ANSWER[check.result] + '.'),
+        ...(business ? [business.change] : []),
+      ],
       business,
       ...(accounts.cik ? { url: 'https://www.sec.gov/edgar/browse/?CIK=' + accounts.cik } : {}),
     });
@@ -126,8 +168,15 @@ export function companyLines(symbol: string, now: number, { accounts, price, ins
     if (age >= 0 && age <= INSIDER_DAYS * DAY) {
       // The newest filing that carries a trade, so the count can be checked at SEC. The company page lists every one.
       const newest = [...insiders.filings].sort((a, b) => b.filed.localeCompare(a.filed)).find((filing) => filing.transactions.length > 0);
-      const url = original(newest?.url);
-      lines.push({ title: 'SEC insider filings, read ' + new Date(insiders.predictedAt).toISOString().slice(0, 10), detail: insiderLine(insiders) + '.', ...(url ? { url } : {}) });
+      const cik = accounts?.state === 'ok' && accounts.symbol === symbol ? accounts.cik : undefined;
+      const read = Date.parse(insiders.predictedAt);
+      // One misattributed or future filing also invalidates the aggregate trade count.
+      // The accession prefix can identify the reporting person. Compare only the issuer directory.
+      if (insiders.filings.some((filing) => !knownDay(filing.filed, read)
+        || (cik !== undefined && filingLink(filing.url) && !filingLink(filing.url, cik)))) return lines;
+      const url = filingLink(newest?.url, cik);
+      const more = newest && url ? filingDetails(newest, read) : [];
+      lines.push({ title: 'SEC insider filings, read ' + new Date(insiders.predictedAt).toISOString().slice(0, 10), detail: insiderLine(insiders) + '.', ...(more.length ? { more } : {}), ...(url ? { url } : {}) });
     }
   }
   return lines;
@@ -152,6 +201,7 @@ export function storedLines(symbol: string, now: number, news?: Pick<Intelligenc
           : 'Sales alone cannot tell you how much the business kept after expenses.',
         source,
       } : undefined;
+      if (Number.isFinite(f.operatingMarginPct)) figures.push('The snapshot does not establish the annual filing margin');
       lines.push({ title, detail: figures.join('. ') + '.', from: 'Growth and margin: ' + source, business });
     }
   }

@@ -74,6 +74,8 @@ export function parseRbaSeries(csv: string, seriesId: string, frequency?: RbaSer
   const lines = csv.replace(/^﻿/, '').split(/\r?\n/);
   let column = -1;
   const out: EconomyObservation[] = [];
+  const byPeriod = new Map<string, number>();
+  let conflictingPeriod = false;
 
   for (const line of lines) {
     if (!line) continue;
@@ -92,11 +94,18 @@ export function parseRbaSeries(csv: string, seriesId: string, frequency?: RbaSer
     const period = frequency === 'daily' ? `${year}-${month}-${day}`
       : frequency === 'quarterly' ? `${year}-Q${Math.ceil(Number(month) / 3)}`
       : `${year}-${month}`;
-    out.push({ period, value });
+    const prior = byPeriod.get(period);
+    if (prior !== undefined && prior !== value) conflictingPeriod = true;
+    if (prior === undefined) {
+      byPeriod.set(period, value);
+      out.push({ period, value });
+    }
   }
 
   // No "Series ID" row, or the id is not in it: report nothing rather than a wrong column.
-  if (column < 0) return [];
+  // No source vintage identifies which conflicting revision was observable. Withhold
+  // the entire series so an older point cannot masquerade as the current release.
+  if (column < 0 || conflictingPeriod) return [];
   out.sort((a, b) => (a.period < b.period ? -1 : a.period > b.period ? 1 : 0));
   return out;
 }

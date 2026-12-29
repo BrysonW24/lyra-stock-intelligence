@@ -18,8 +18,8 @@ def trade(code="P", side="A", shares="100", price="20.5", day="2026-12-10"):
       <transactionAcquiredDisposedCode><value>{side}</value></transactionAcquiredDisposedCode></transactionAmounts></nonDerivativeTransaction>"""
 
 
-def form(*trades, owner="0001234567", relation="<isDirector>1</isDirector>", plan=""):
-    return f"""<?xml version="1.0"?><ownershipDocument>{plan}<reportingOwner><reportingOwnerId><rptOwnerCik>{owner}</rptOwnerCik></reportingOwnerId>
+def form(*trades, owner="0001234567", issuer=42, relation="<isDirector>1</isDirector>", plan=""):
+    return f"""<?xml version="1.0"?><ownershipDocument><issuer><issuerCik>{issuer}</issuerCik></issuer>{plan}<reportingOwner><reportingOwnerId><rptOwnerCik>{owner}</rptOwnerCik></reportingOwnerId>
       <reportingOwnerRelationship>{relation}</reportingOwnerRelationship></reportingOwner><nonDerivativeTable>{''.join(trades)}</nonDerivativeTable></ownershipDocument>"""
 
 
@@ -134,6 +134,10 @@ def filing(number: int, filed: str):
     return {"filings": {"recent": {"form": ["4"], "filingDate": [filed], "accessionNumber": [f"0001-26-{number:06}"], "primaryDocument": ["a.xml"]}}}
 
 
+def form_for_url(url, *trades):
+    return form(*trades, issuer=int(url.split('/data/')[1].split('/')[0]))
+
+
 MISSED = {"since": "2026-11-13", "before": "2026-12-08", "left": NAMES}
 
 
@@ -141,7 +145,7 @@ def test_missed_purchases_are_added_a_saved_one_is_left_and_a_failed_company_sta
     saved = {"accession": "0001-26-000001", "symbol": "ACME", "shares": 7}
     store = Store(buys=[dict(saved)])
     filings = {1: filing(1, "2026-11-20"), 2: None, 3: filing(3, "2026-12-07")}
-    owed, found = job.read_missed(store, MISSED, {"ACME": 1, "BOLT": 2, "CORK": 3}, filings.get, lambda _url: form(trade()), lambda: None)
+    owed, found = job.read_missed(store, MISSED, {"ACME": 1, "BOLT": 2, "CORK": 3}, filings.get, lambda url: form_for_url(url, trade()), lambda: None)
     assert store.rows["insider_buys"][0] == saved
     assert [row["accession"] for row in store.rows["insider_buys"]] == ["0001-26-000001", "0001-26-000003"]
     assert (owed, found) == ({**MISSED, "left": ["BOLT"]}, 2)
@@ -157,22 +161,22 @@ def test_a_filing_outside_the_missed_days_is_not_read_again() -> None:
 
 def test_the_missed_read_stops_at_its_time_limit_and_when_sec_refuses() -> None:
     names = [f"N{number}" for number in range(6)]
-    ciks = {name: number for number, name in enumerate(names)}
+    ciks = {name: number for number, name in ((number + 1, name) for number, name in enumerate(names))}
     missed = {**MISSED, "left": names}
     minutes = iter([0, 0, 100, 240, 240])
-    owed, _ = job.read_missed(Store(), missed, ciks, lambda cik: filing(cik, "2026-11-20"), lambda _url: form(), lambda: None, lambda: next(minutes))
+    owed, _ = job.read_missed(Store(), missed, ciks, lambda cik: filing(cik, "2026-11-20"), lambda url: form_for_url(url), lambda: None, lambda: next(minutes))
     assert owed["left"] == names[2:]
     asked: list[int] = []
     owed, _ = job.read_missed(Store(), missed, ciks, lambda cik: asked.append(cik), lambda _url: None, lambda: None, lambda: 0)
-    assert asked == [0, 1, 2] and owed["left"] == names[3:] + names[:3]
+    assert asked == [1, 2, 3] and owed["left"] == names[3:] + names[:3]
 
 
 def test_three_companies_that_always_fail_do_not_hold_up_the_others() -> None:
     names = [f"N{number}" for number in range(6)]
-    ciks = {name: number for number, name in enumerate(names)}
+    ciks = {name: number for number, name in ((number + 1, name) for number, name in enumerate(names))}
     store = Store()
-    submissions = lambda cik: None if cik < 3 else filing(cik, "2026-11-20")  # noqa: E731
-    night = lambda missed: job.read_missed(store, missed, ciks, submissions, lambda _url: form(trade()), lambda: None, lambda: 0)[0]  # noqa: E731
+    submissions = lambda cik: None if cik < 4 else filing(cik, "2026-11-20")  # noqa: E731
+    night = lambda missed: job.read_missed(store, missed, ciks, submissions, lambda url: form_for_url(url, trade()), lambda: None, lambda: 0)[0]  # noqa: E731
     first = night({**MISSED, "left": names})
     assert store.rows["insider_buys"] == []
     second = night(first)
@@ -195,11 +199,34 @@ def test_a_run_after_a_long_stop_reads_the_week_and_the_missed_days_and_keeps_wh
     monkeypatch.setattr(job, "cik_by_symbol", lambda: {"ACME": 1, "BOLT": 2, "CORK": 3})
     monkeypatch.setattr(job, "SPACING_SECONDS", 0)
     monkeypatch.setattr(job, "fetch_submissions", lambda cik: {1: both, 2: filing(2, ago(2)), 3: None}[cik])
-    monkeypatch.setattr(job, "fetch_text", lambda _url: form(trade()))
+    monkeypatch.setattr(job, "fetch_text", lambda url: form_for_url(url, trade()))
     job.main()
     assert sorted(row["filed_on"] for row in store.rows["insider_buys"]) == sorted([ago(1), ago(2), ago(20)])
     assert done == [{"status": "success", "payload": {"names": 3, "purchases": 2, "reads_failed": 1, "missed_purchases": 1,
+                                                       "incomplete": {"since": ago(7), "left": ["CORK"]},
                                                        "missed": {"since": ago(37), "before": ago(7), "left": ["CORK"]}}}]
+
+
+def test_a_partial_read_retries_only_expired_days_and_preserves_older_debt() -> None:
+    incomplete = {"since": "2026-12-07", "left": ["ACME", "GONE"]}
+    partial = last_run("2026-12-14", incomplete=incomplete)
+    # A second run on the same day already includes those filings.
+    assert job.missed_after_a_stop(partial, "2026-12-07", TODAY, NAMES) is None
+    due = job.missed_after_a_stop(partial, "2026-12-08", TODAY, NAMES)
+    assert due == {"since": "2026-12-07", "before": "2026-12-08", "left": ["ACME"]}
+    older = {"since": "2026-12-02", "before": "2026-12-07", "left": ["BOLT", "ACME"]}
+    combined = job.missed_after_a_stop(last_run("2026-12-14", missed=older, incomplete=incomplete),
+                                       "2026-12-08", TODAY, NAMES)
+    assert combined == {"since": "2026-12-02", "before": "2026-12-08", "left": ["BOLT", "ACME"]}
+    # The wrong issuer cannot clear this debt. A later valid read can.
+    store = Store()
+    again, found = job.read_missed(store, due, {"ACME": 1}, lambda _: filing(1, "2026-12-07"),
+                                   lambda _: form(trade(), issuer=2), lambda: None)
+    assert again == due and found == 0
+    cleared, found = job.read_missed(store, again, {"ACME": 1}, lambda _: filing(1, "2026-12-07"),
+                                     lambda _: form(trade(), issuer=1), lambda: None)
+    assert cleared is None and found == 1
+    assert len(store.rows["insider_buys"]) == 1
 
 
 def bought(owner, filed="2026-12-10", planned=False):
@@ -277,3 +304,51 @@ def test_before_the_table_exists_the_other_families_are_still_read() -> None:
     client = SimpleNamespace(table=lambda name: asked.append(name) or Query(name))
     assert load_readings(client, TODAY, {}) == ([], {})
     assert {"gov_awards", "market_events", "scout_items", "stock_signals", "insider_buys"} <= set(asked)
+
+def test_incomplete_run_debt_survives_refused_rollover_then_clears_without_duplicate(monkeypatch) -> None:
+    today = datetime.now(timezone.utc).date()
+    ago = lambda days: (today - timedelta(days=days)).isoformat()  # noqa: E731
+    # Two persisted successful runs: first missed an issuer, second still had it in the
+    # ordinary week and retained the debt. Today that oldest day has left the week.
+    earlier = last_run(ago(2), incomplete={"since": ago(8), "left": ["ACME"]})
+    recent = last_run(ago(1), incomplete={"since": ago(8), "left": ["ACME"]})
+    store = Store(runs=[earlier, recent])
+    # Store is an in-memory table stand-in without ORDER BY; mirror the real query.
+    monkeypatch.setattr(job, "last_good_run", lambda client: next(
+        (row for row in reversed(client.rows["stock_scanner_runs"]) if row.get("status", "success") == "success"), None))
+    state = {"bad": True}
+
+    def finish(_id, *, status, payload=None, error_message=None):
+        store.rows["stock_scanner_runs"].append({
+            "job_name": "insider_buys", "status": status,
+            "started_at": datetime.now(timezone.utc).isoformat(),
+            "payload": payload or {},
+        })
+
+    repo = SimpleNamespace(enabled=True, client=store, create_run=lambda *_: "run",
+                           finish_run=finish,
+                           load_active_tickers=lambda: [SimpleNamespace(symbol="ACME")])
+    old = filing(1, ago(8))
+    monkeypatch.delenv("INSIDER_BUYS_LOOKBACK_DAYS", raising=False)
+    monkeypatch.setattr(job, "load_settings", lambda: None)
+    monkeypatch.setattr(job, "SupabaseRepository", lambda _: repo)
+    monkeypatch.setattr(job, "cik_by_symbol", lambda: {"ACME": 1})
+    monkeypatch.setattr(job, "SPACING_SECONDS", 0)
+    monkeypatch.setattr(job, "fetch_submissions", lambda _: old)
+    monkeypatch.setattr(job, "fetch_text", lambda url: form_for_url(url, trade(day=ago(8)))
+                        if not state["bad"] else form(trade(day=ago(8)), issuer=2))
+    # First rollover is refused only in the backfill. The ordinary week is
+    # valid but has no filing, so this remains a successful job with owed work.
+    job.main()
+    latest = store.rows["stock_scanner_runs"][-1]
+    assert latest["status"] == "success"
+    assert latest["payload"]["missed"] == {"since": ago(8), "before": ago(7), "left": ["ACME"]}
+    assert store.rows["insider_buys"] == []
+    state["bad"] = False
+    job.main()
+    latest = store.rows["stock_scanner_runs"][-1]
+    assert latest["status"] == "success"
+    assert "missed" not in latest["payload"]
+    assert len(store.rows["insider_buys"]) == 1
+    job.main()
+    assert len(store.rows["insider_buys"]) == 1

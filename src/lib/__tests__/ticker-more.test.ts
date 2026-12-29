@@ -123,6 +123,6 @@ describe('what the closed company rows say, as the render draws them', () => {
   it('keeps the plain line when the trades are not known yet, and says a failed or non-US read', () => {
     expect(insiderLine(null)).toBe('Insider purchases and sales in the last 90 days');
     expect(insiderLine({ status: 'unavailable' })).toBe('Did not load');
-    expect(insiderLine({ status: 'not-us' })).toBe('None: Form 4 is a US filing');
+    expect(insiderLine({ status: 'not-us' })).toBe('Form 4 only covers US filings');
   });
 });

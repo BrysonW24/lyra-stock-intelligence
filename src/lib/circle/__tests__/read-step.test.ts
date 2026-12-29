@@ -87,6 +87,7 @@ describe('the step a friends read stops at', () => {
   ])('with %s broken is %s', async (broken, step, copies) => {
     const { steps, sent } = await stopsAt(broken);
     expect(steps.at(-1)).toBe(step);
+    if (broken === 'members') expect(steps).not.toContain('claim_copy');
     expect(sent).toBe(copies);
   });
 });
