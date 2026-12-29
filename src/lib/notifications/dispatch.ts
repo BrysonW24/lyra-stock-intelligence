@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { countSend, typeForNotification } from '@/lib/messaging/ledger';
 import { logSend } from '@/lib/messaging/log';
 import { sendWebPush, type StoredPushSubscription } from '@/lib/push/server';
-import { buildIdempotencyKey, routeNotification, DROP_REASONS, isReaderLevel, PERIODIC_REPORT_TYPES, SAFETY_CRITICAL_TYPES } from './router';
+import { buildIdempotencyKey, routeNotification, readerLevelMuteReason, PERIODIC_REPORT_TYPES, SAFETY_CRITICAL_TYPES } from './router';
 import { ALERT_RETRY_WINDOW_MS, recoveryOn, taggedKind, tagReason, type FailureKind } from './delivery-kind';
 import { renderNotificationText, renderNotificationPushBody } from './templates';
 import { buildTelegramTextForEvent } from './telegram-templates';
@@ -137,15 +137,21 @@ async function loadActiveChannels(supabase: SupabaseLike, userId: string): Promi
 async function loadPreferences(
   supabase: SupabaseLike,
   userId: string,
-  now: Date = new Date(),
+  now: Date,
+  type?: NotificationType,
 ): Promise<{ prefs: NotificationPreferences; channels: ChannelRow[]; displayName?: string }> {
-  const [{ data: row }, channels, { data: profileRow }] = await Promise.all([
+  const [{ data: row, error: preferenceError }, channels, { data: profileRow }] = await Promise.all([
     supabase.from('user_alert_preferences').select('*').eq('user_id', userId).maybeSingle(),
     loadActiveChannels(supabase, userId),
     // First name feeds voice templates ({name}); absence degrades gracefully in fillVoiceTemplate.
     supabase.from('profiles').select('display_name').eq('id', userId).maybeSingle(),
   ]);
 
+  // A successful lookup with no row uses defaults. A failed read cannot tell
+  // a saved mute from a new user. Safety events retain their immediate route.
+  if (preferenceError && !(type && SAFETY_CRITICAL_TYPES.has(type))) {
+    throw new Error('Notification preferences read unavailable');
+  }
   const prefsRow = (row || {}) as PreferenceRow;
   const displayName = voiceFirstName(profileRow);
   const hasTelegram = channels.some((channel) => channel.channel_type === 'telegram');
@@ -513,14 +519,6 @@ function eventFromRow(row: StoredEventRow): NotificationEvent {
   };
 }
 
-// A mute seen by either sweep retires a price crossing. Quiet hours only defer it.
-function silencedLevel(event: NotificationEvent, reason: string): boolean {
-  return isReaderLevel(event) && !SAFETY_CRITICAL_TYPES.has(event.type) && (
-    reason === DROP_REASONS.mutedAll || reason === DROP_REASONS.mutedSymbol ||
-    reason === DROP_REASONS.mutedTheme || reason === DROP_REASONS.levelAlertsDisabled
-  );
-}
-
 /**
  * Drain events that were HELD by quiet hours / instant-off, once the window has ended. Called at
  * the top of each dispatch (hourly cron tick): every held event is re-routed against the current
@@ -561,9 +559,10 @@ export async function releaseHeldEvents(supabase: SupabaseLike, userId: string, 
     if (!decision.deliver) {
       // Once a sweep observes the reader silencing a level, unmuting must not replay
       // that crossing. Only retire our still-held copy. A competing release owns its claim.
-      if (silencedLevel(event, decision.reason)) {
+      const silence = readerLevelMuteReason(event, prefs);
+      if (silence) {
         const { error } = await supabase.from('notification_deliveries')
-          .update({ status: 'suppressed', error_message: decision.reason })
+          .update({ status: 'suppressed', error_message: silence })
           .eq('event_id', eventId).eq('user_id', userId).eq('channel', 'held').eq('status', 'held');
         if (error) throw new Error('Could not retire a muted price alert');
       }
@@ -793,16 +792,14 @@ export async function sweepNotifications(supabase: SupabaseLike, now: Date = new
         const alert = !SCHEDULED_TYPES.includes(stored.type);
         if (recovery && alert && now.getTime() - Date.parse(stored.createdAt) > ALERT_RETRY_WINDOW_MS) continue;
         const event = recovery && alert ? withDelayNote(stored) : stored;
-        const { prefs, channels, displayName } = await loadPreferences(supabase, candidate.user_id, now);
+        const { prefs, channels, displayName } = await loadPreferences(supabase, candidate.user_id, now, event.type);
         const decision = routeNotification(event, prefs, { now });
         const channelType = candidate.channel as Extract<ChannelType, 'telegram' | 'whatsapp' | 'slack'>;
         // A mute and a send compete for the same retry slot. Keep the failed attempt for the
         // reader's history. Restoring alerts must not revive this crossing after a saved mute.
-        if (decision.deliver) {
-          if (decision.deferredToDigest || !decision.channels.includes(channelType)) continue;
-        } else if (!silencedLevel(event, decision.reason)) {
-          continue;
-        }
+        const silence = readerLevelMuteReason(event, prefs);
+        if (!decision.deliver && !silence) continue;
+        if (decision.deliver && (decision.deferredToDigest || !decision.channels.includes(channelType))) continue;
         // CLAIM before sending. Two overlapping sweeps both pass the alreadyRetried check above
         // (each read history before either wrote), so the old code sent the retry twice. The claim
         // is an INSERT whose idempotency_key is unique per event+channel retry; under the DB's
@@ -815,7 +812,7 @@ export async function sweepNotifications(supabase: SupabaseLike, now: Date = new
           channel: candidate.channel,
           status: decision.deliver ? 'retrying' : 'suppressed',
           idempotency_key: claimKey,
-          error_message: decision.deliver ? 'retry claim - the sweep that wrote this row owns the retry attempt' : decision.reason,
+          error_message: decision.deliver ? 'retry claim - the sweep that wrote this row owns the retry attempt' : silence,
         });
         if (!decision.deliver) {
           if (claimError && claimError.code !== '23505') throw new Error('Could not retire a muted price alert');
@@ -909,6 +906,14 @@ export async function dispatchNotificationEvent(
       : {}),
   };
 
+  // Check before taking the event key so a read outage cannot consume a new alert.
+  let settings;
+  try {
+    settings = await loadPreferences(supabase, input.userId, now, input.type);
+  } catch {
+    return { ok: false, deliveredChannels, suppressedChannels, errors: ['Notification preferences read unavailable'] };
+  }
+  const { prefs, channels, displayName } = settings;
   const { data: inserted, error: insertError } = await supabase
     .from('notification_events')
     .insert({
@@ -962,7 +967,6 @@ export async function dispatchNotificationEvent(
     createdAt: inserted.created_at ?? now.toISOString(),
   };
 
-  const { prefs, channels, displayName } = await loadPreferences(supabase, input.userId, now);
   const decision = routeNotification(event, prefs, { now, forceInstant: input.forceInstant });
   if (!decision.deliver) {
     await insertDelivery(supabase, {

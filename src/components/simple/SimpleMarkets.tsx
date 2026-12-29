@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useReducer, useState, type ReactNode } from 'react';
 import { Globe } from 'lucide-react';
 import { Notice, TextAction } from '@/components/ScreenKit';
 import { MarketTiles, type MarketTile } from '@/components/ScreenKitCharts';
@@ -265,6 +265,30 @@ export function SimpleMarkets({ read, lines = {}, onRetry, nowMs, mood }: { read
   // Recorded closes are finished sessions, so none of them can be trading.
   const rows = !stored ? [] : read.status === 'stored' ? read.card.rows : read.card.rows.map((row) => ({ ...row, trading: false }));
   const freshUntil = read.status === 'stored' ? read.card.freshUntil : '';
+  // Expire "Open now" even if Home stays untouched. A sleeping tab can miss
+  // its timer, so check the same deadline on return without requesting new data.
+  const deadline = Date.parse(freshUntil);
+  const expires = nowMs === undefined && now < deadline && rows.some(row => row.trading) ? deadline : null;
+  const [, refreshClock] = useReducer((tick: number) => tick + 1, 0);
+  useEffect(() => {
+    if (expires === null) return;
+    let timer: number;
+    const check = () => {
+      window.clearTimeout(timer);
+      const remaining = expires - Date.now();
+      if (remaining <= 0) refreshClock();
+      else timer = window.setTimeout(check, Math.min(remaining, 2_147_483_647));
+    };
+    timer = window.setTimeout(check, Math.max(0, Math.min(expires - Date.now(), 2_147_483_647)));
+    document.addEventListener('visibilitychange', check);
+    window.addEventListener('pageshow', check);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', check);
+      window.removeEventListener('pageshow', check);
+    };
+  }, [expires]);
+
   const { tiles, shared, foot } = marketTiles(rows, lines, freshUntil, now);
   const trading = rows.filter((row) => row.trading && row.session).map((row) => row.session!).sort().at(-1);
   const sub = read.status === 'loading' ? 'Reading the closes'

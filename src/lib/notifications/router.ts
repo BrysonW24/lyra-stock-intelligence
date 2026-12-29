@@ -240,6 +240,26 @@ function matchesMutedList(
   return mutedLower.some((value) => tokens.includes(value));
 }
 
+function muteReason(event: NotificationEvent, prefs: NotificationPreferences): string | null {
+  if (prefs.muteAll && !SAFETY_CRITICAL_TYPES.has(event.type)) {
+    return DROP_REASONS.mutedAll;
+  }
+  if (matchesMutedList(event, prefs.mutedSymbols, SYMBOL_ENTITY_TYPES)) {
+    return DROP_REASONS.mutedSymbol;
+  }
+  if (matchesMutedList(event, prefs.mutedThemes, THEME_ENTITY_TYPES)) {
+    return DROP_REASONS.mutedTheme;
+  }
+  return null;
+}
+
+// A temporary score filter can outrank a mute in the router. A sweep still needs
+// the saved mute reason to retire a price crossing without changing routing order.
+export function readerLevelMuteReason(event: NotificationEvent, prefs: NotificationPreferences): string | null {
+  if (!isReaderLevel(event) || SAFETY_CRITICAL_TYPES.has(event.type)) return null;
+  return muteReason(event, prefs) ?? (prefs.levelAlerts === false ? DROP_REASONS.levelAlertsDisabled : null);
+}
+
 /**
  * Decide whether, where, and how a notification event is delivered.
  * Pure and side-effect free - persistence and sending live behind adapters.
@@ -267,15 +287,8 @@ export function routeNotification(
   // snooze) drops everything EXCEPT the safety-critical types: a mute is a request for silence,
   // not for an approval workflow to stall or a kill-switch notice to vanish - those keep the same
   // only-no-channels-can-stop-them contract documented at SAFETY_CRITICAL_TYPES.
-  if (prefs.muteAll && !SAFETY_CRITICAL_TYPES.has(event.type)) {
-    return { deliver: false, reason: DROP_REASONS.mutedAll };
-  }
-  if (matchesMutedList(event, prefs.mutedSymbols, SYMBOL_ENTITY_TYPES)) {
-    return { deliver: false, reason: DROP_REASONS.mutedSymbol };
-  }
-  if (matchesMutedList(event, prefs.mutedThemes, THEME_ENTITY_TYPES)) {
-    return { deliver: false, reason: DROP_REASONS.mutedTheme };
-  }
+  const mute = muteReason(event, prefs);
+  if (mute) return { deliver: false, reason: mute };
 
   // 3. Dedupe - same-content collapse across the recent window.
   if (recentDedupeKeys.includes(event.dedupeKey)) {
