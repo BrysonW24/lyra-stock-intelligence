@@ -27,12 +27,22 @@ function persist(list: string[]): void {
   }
 }
 
-/** Toggle a prompt's saved state and return the new list (newest first). */
-export function toggleSavedPrompt(prompt: string): string[] {
-  const q = prompt.trim();
-  if (!q) return loadSavedPrompts();
+/** Save or remove a question only when browser storage confirms the write. */
+export function tryToggleSavedPrompt(prompt: string): { list: string[]; persisted: boolean } {
   const current = loadSavedPrompts();
-  const next = current.includes(q) ? current.filter((p) => p !== q) : [q, ...current];
-  persist(next);
-  return next;
+  const q = prompt.trim();
+  if (!q) return { list: current, persisted: false };
+  if (typeof window === 'undefined') return { list: current, persisted: false };
+  const next = current.includes(q) ? current.filter((p) => p !== q) : [q, ...current].slice(0, MAX);
+  try {
+    window.localStorage.setItem(KEY, JSON.stringify(next));
+    return { list: next, persisted: true };
+  } catch {
+    return { list: current, persisted: false };
+  }
+}
+
+/** Existing callers get the confirmed state, never an optimistic saved state. */
+export function toggleSavedPrompt(prompt: string): string[] {
+  return tryToggleSavedPrompt(prompt).list;
 }

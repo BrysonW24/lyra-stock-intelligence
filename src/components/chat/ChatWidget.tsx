@@ -35,7 +35,7 @@ import { askAgain, feedbackAsked } from '@/lib/feedback/asked';
 import { readChannel } from '@/lib/feedback/channel';
 import { rememberAccount } from '@/lib/feedback/own';
 import { loadOnboardingSummary } from '@/lib/onboarding-summary';
-import { loadSavedPrompts, toggleSavedPrompt } from '@/lib/saved-prompts';
+import { loadSavedPrompts, tryToggleSavedPrompt } from '@/lib/saved-prompts';
 import type { ChatProfile } from '@/lib/ai/chat-context';
 import { usePathname } from 'next/navigation';
 import { isSupabaseConfigured } from '@/lib/supabase/client';
@@ -502,13 +502,19 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
     setInput('');
   };
 
-  const toggleSave = (q: string) => setSaved(toggleSavedPrompt(q));
+  const [saveFailed, setSaveFailed] = useState(false);
+  const toggleSave = (q: string) => {
+    const result = tryToggleSavedPrompt(q);
+    setSaved(result.list);
+    setSaveFailed(!result.persisted);
+  };
 
   useEffect(() => {
     if (!open) return;
     setAi(loadAi());
     setRuntime(null);
     setSaved(loadSavedPrompts());
+    setSaveFailed(false);
     setShareBook(loadShareBook());
     const acct = loadProfile();
     const summary = loadOnboardingSummary();
@@ -1329,6 +1335,7 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
   // Lyra can do and its Telegram commands.
   const questionLists = (
     <>
+      {saveFailed && <p role="alert">Could not save this question on this device. Your words are still here; try again.</p>}
       {saved.length > 0 && (
         <div>
           <p className={kitLabelClass}>Saved</p>
@@ -1775,14 +1782,17 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
                       </span>
                     </button>
                     {openAsked === i && (
-                      <div className="grid grid-cols-2 gap-2">
+                      <>
+                        {saveFailed && <p role="alert" className="col-span-2">Could not save this question on this device. Your words are still here; try again.</p>}
+                        <div className="grid grid-cols-2 gap-2">
                         <Action pressed={saved.includes(m.content)} onClick={() => toggleSave(m.content)}>
                           <Star size={ICON.small} className={saved.includes(m.content) ? 'fill-current' : undefined} /> Save question
                         </Action>
                         <Action quiet onClick={newChat}>
                           <SquarePen size={ICON.small} /> New chat
                         </Action>
-                      </div>
+                        </div>
+                      </>
                     )}
                   </div>
                 ) : m.waiting !== undefined ? (
