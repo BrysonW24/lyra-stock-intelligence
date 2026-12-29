@@ -149,9 +149,10 @@ function listedSentence(b: Breadth, { read, listed }: Coverage): string {
   const measured = b.up + b.down + b.flat;
   if (measured > read) return breadthSentence(b);
   const prefix = `Lyra read ${read} of ${listed} listed ${listed === 1 ? 'stock' : 'stocks'}.`;
-  if (!measured) return `${prefix} ${NO_MOVES}`;
-  const comparison = measured === read ? '' : ` Only ${measured} had a comparable move.`;
-  return `${prefix}${comparison} ${directions(b)}`;
+  const lines = [prefix];
+  if (measured && measured < read) lines.push(`Only ${measured} had a comparable move.`);
+  lines.push(measured ? directions(b) : NO_MOVES);
+  return lines.join('\n');
 }
 
 /** Only use a scan count when the coverage line actually establishes it. */
@@ -159,7 +160,7 @@ export function breadthSentence(b: Breadth, read?: number): string {
   const measured = b.up + b.down + b.flat;
   if (!measured) return NO_MOVES;
   if (read !== undefined && read > measured) {
-    return `Of ${read} names read, ${measured} had a comparable move. ${directions(b)}`;
+    return [`Of ${read} names read, ${measured} had a comparable move.`, directions(b)].join('\n');
   }
   const scope = read === measured ? 'scanned names' : 'names with comparable moves';
   return `Of ${measured} ${scope}, ${directions(b)}`;

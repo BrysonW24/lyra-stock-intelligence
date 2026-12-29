@@ -116,7 +116,7 @@ describe("inside Ask Lyra's own check, on Solo's grounding", () => {
       ...read,
       figures: [{ title: 'The session', lines: ['6 of 9 listed names read.', '2 closed higher, 1 lower, 1 flat.'] }],
     });
-    expect(checked.value?.text).toBe('Of 6 names read, 4 had a comparable move. 2 rose, 1 fell and 1 was flat.');
+    expect(checked.value?.text).toBe('Of 6 names read, 4 had a comparable move.\n2 rose, 1 fell and 1 was flat.');
     expect(checked.flags).toContain('breadth_corrected');
   });
 
@@ -130,7 +130,7 @@ describe("inside Ask Lyra's own check, on Solo's grounding", () => {
 describe('scored names and comparable moves', () => {
   const line = '2 closed higher, 1 lower, 1 flat.';
   const partial = `6 of 9 listed names read. ${line}`;
-  const truth = 'Of 6 names read, 4 had a comparable move. 2 rose, 1 fell and 1 was flat.';
+  const truth = 'Of 6 names read, 4 had a comparable move.\n2 rose, 1 fell and 1 was flat.';
   it.each(['All six scanned names rose.', 'All 6 names rose.', 'Every scanned name rose.', 'All four measured names rose.'])('qualifies %s', (answer) => {
     expect(checkBreadth(answer, partial)).toEqual({ text: truth, corrected: 1 });
   });
@@ -174,13 +174,13 @@ describe('price coverage and the entire list', () => {
   });
   it('gives all three counts once when several claims need correction', () => {
     expect(checkBreadth('All scanned stocks rose. All listed stocks rose.', partial)).toEqual({
-      corrected: 2, text: 'Lyra read 6 of 9 listed stocks. Only 4 had a comparable move. 2 rose, 1 fell and 1 was flat.',
+      corrected: 2, text: 'Lyra read 6 of 9 listed stocks.\nOnly 4 had a comparable move.\n2 rose, 1 fell and 1 was flat.',
     });
   });
   it('never infers listing coverage from a count of directions alone', () => {
     expect(checkBreadth('Every listed stock rose.', '6 closed higher, 0 lower, 0 flat.').text).toContain('6 names with comparable moves');
     expect(checkBreadth('All listed names rose.', '0 of 9 listed names read. 0 closed higher, 0 lower, 0 flat.').text)
-      .toBe('Lyra read 0 of 9 listed stocks. No day moves were available for comparison.');
+      .toBe('Lyra read 0 of 9 listed stocks.\nNo day moves were available for comparison.');
   });
   it('keeps supported coverage and distinct groups', () => {
     for (const claim of ['All six scanned names rose.', 'All six measured stocks rose.', 'Every listed stock in your portfolio fell.', 'All listed energy stocks fell.']) {

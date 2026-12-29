@@ -2,7 +2,6 @@ import Link from 'next/link';
 import type { Metadata } from 'next';
 import { LegalFrame, LegalSection } from '@/components/legal/LegalFrame';
 import { BRAND_NAME } from '@/lib/brand';
-import { TAP_INLINE } from '@/lib/tap';
 import { LEGAL_UPDATED } from '@/app/privacy/policy-date';
 
 export const metadata: Metadata = {
@@ -11,7 +10,7 @@ export const metadata: Metadata = {
 };
 
 const SUPPORT_EMAIL = 'support@vivacityai.com.au';
-
+const CONTACT_LINK = 'inline-flex min-h-[44px] max-w-full items-center text-blue-info underline underline-offset-2 transition hover:text-blue-focus';
 
 /**
  * Terms of Service.
@@ -83,15 +82,15 @@ export default function TermsPage() {
       <LegalSection title="Contact">
         <p>
           Questions about these terms:{' '}
-          <a href={`mailto:${SUPPORT_EMAIL}`} className={`text-blue-info underline underline-offset-2 transition hover:text-blue-focus ${TAP_INLINE}`}>
+          <a href={`mailto:${SUPPORT_EMAIL}`} className={CONTACT_LINK}>
             {SUPPORT_EMAIL}
           </a>
         </p>
-        <p className="flex gap-4 pt-1">
-          <Link href="/privacy" className={`text-blue-info underline underline-offset-2 transition hover:text-blue-focus ${TAP_INLINE}`}>
+        <p className="flex flex-wrap gap-x-4 pt-1">
+          <Link href="/privacy" className={CONTACT_LINK}>
             Privacy Policy
           </Link>
-          <Link href="/support" className={`text-blue-info underline underline-offset-2 transition hover:text-blue-focus ${TAP_INLINE}`}>
+          <Link href="/support" className={CONTACT_LINK}>
             Support
           </Link>
         </p>
