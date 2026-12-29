@@ -513,6 +513,14 @@ function eventFromRow(row: StoredEventRow): NotificationEvent {
   };
 }
 
+// A mute seen by either sweep retires a price crossing. Quiet hours only defer it.
+function silencedLevel(event: NotificationEvent, reason: string): boolean {
+  return isReaderLevel(event) && !SAFETY_CRITICAL_TYPES.has(event.type) && (
+    reason === DROP_REASONS.mutedAll || reason === DROP_REASONS.mutedSymbol ||
+    reason === DROP_REASONS.mutedTheme || reason === DROP_REASONS.levelAlertsDisabled
+  );
+}
+
 /**
  * Drain events that were HELD by quiet hours / instant-off, once the window has ended. Called at
  * the top of each dispatch (hourly cron tick): every held event is re-routed against the current
@@ -553,10 +561,7 @@ export async function releaseHeldEvents(supabase: SupabaseLike, userId: string, 
     if (!decision.deliver) {
       // Once a sweep observes the reader silencing a level, unmuting must not replay
       // that crossing. Only retire our still-held copy. A competing release owns its claim.
-      if (isReaderLevel(event) && !SAFETY_CRITICAL_TYPES.has(event.type) && (
-        decision.reason === DROP_REASONS.mutedAll || decision.reason === DROP_REASONS.mutedSymbol ||
-        decision.reason === DROP_REASONS.mutedTheme || decision.reason === DROP_REASONS.levelAlertsDisabled
-      )) {
+      if (silencedLevel(event, decision.reason)) {
         const { error } = await supabase.from('notification_deliveries')
           .update({ status: 'suppressed', error_message: decision.reason })
           .eq('event_id', eventId).eq('user_id', userId).eq('channel', 'held').eq('status', 'held');
@@ -790,11 +795,14 @@ export async function sweepNotifications(supabase: SupabaseLike, now: Date = new
         const event = recovery && alert ? withDelayNote(stored) : stored;
         const { prefs, channels, displayName } = await loadPreferences(supabase, candidate.user_id, now);
         const decision = routeNotification(event, prefs, { now });
-        // Prefs may have changed since the failure; a retry must still obey the router.
-        // Deferred means inside quiet hours right now - leave it for a later sweep.
-        if (!decision.deliver || decision.deferredToDigest) continue;
         const channelType = candidate.channel as Extract<ChannelType, 'telegram' | 'whatsapp' | 'slack'>;
-        if (!decision.channels.includes(channelType)) continue;
+        // A mute and a send compete for the same retry slot. Keep the failed attempt for the
+        // reader's history. Restoring alerts must not revive this crossing after a saved mute.
+        if (decision.deliver) {
+          if (decision.deferredToDigest || !decision.channels.includes(channelType)) continue;
+        } else if (!silencedLevel(event, decision.reason)) {
+          continue;
+        }
         // CLAIM before sending. Two overlapping sweeps both pass the alreadyRetried check above
         // (each read history before either wrote), so the old code sent the retry twice. The claim
         // is an INSERT whose idempotency_key is unique per event+channel retry; under the DB's
@@ -805,10 +813,14 @@ export async function sweepNotifications(supabase: SupabaseLike, now: Date = new
           event_id: candidate.event_id,
           user_id: candidate.user_id,
           channel: candidate.channel,
-          status: 'retrying',
+          status: decision.deliver ? 'retrying' : 'suppressed',
           idempotency_key: claimKey,
-          error_message: 'retry claim - the sweep that wrote this row owns the retry attempt',
+          error_message: decision.deliver ? 'retry claim - the sweep that wrote this row owns the retry attempt' : decision.reason,
         });
+        if (!decision.deliver) {
+          if (claimError && claimError.code !== '23505') throw new Error('Could not retire a muted price alert');
+          continue;
+        }
         if (claimError) continue; // 23505 = another sweep owns this retry; any other error: do not send unclaimed
         const result = await deliverChat(
           supabase,
