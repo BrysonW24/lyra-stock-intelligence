@@ -30,8 +30,8 @@ const answers = (level: number | null) => async (page: Page) => {
     route.fulfill({ json: { ok: true, account: true, owner: 'sample', plans: level === null ? [] : [{ symbol: 'NVDA', reason: 'Chips for data centres', level, reviewDate: iso(Date.now() + 40 * DAY) }] } }));
 };
 
-/** Open NVDA and check the chart and the plan on the same holding before taking the picture. */
-const opened = (state: 'paid' | 'no-cost' | 'level') => async (page: Page) => {
+/** Use the actual phone page or wide row before testing a control inside it. */
+export async function openNvdaHolding(page: Page) {
   const phone = page.viewportSize()!.width < 640;
   const opener = page.getByRole('button', { name: 'NVDA details', exact: true }).filter({ visible: true }).first();
   // The server renders a wide row first. Wait for the phone button before clicking
@@ -46,7 +46,13 @@ const opened = (state: 'paid' | 'no-cost' | 'level') => async (page: Page) => {
   await opener.click();
   if (!phone) await expect(opener).toHaveAttribute('aria-expanded', 'true');
   const holding = phone ? page.locator('[data-holding-page="NVDA"]') : page.locator('[data-holding-columns]').filter({ visible: true });
-  await expect(holding, 'NVDA holding opens before chart assertions').toBeVisible();
+  await expect(holding, 'NVDA holding opens before detail assertions').toBeVisible();
+  return holding;
+}
+
+/** Open NVDA and check the chart and the plan on the same holding before taking the picture. */
+const opened = (state: 'paid' | 'no-cost' | 'level') => async (page: Page) => {
+  const holding = await openNvdaHolding(page);
   // KeptRoom lays out a hidden copy of the price key first. Only the answer counts.
   const line = holding.locator('[data-holding-line="NVDA"] [data-room-state]');
   await expect(line.locator('[data-price-chart]')).toBeVisible({ timeout: 45_000 });

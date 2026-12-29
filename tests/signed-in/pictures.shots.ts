@@ -11,7 +11,7 @@ import { AI_LOGO_STATES } from './ai-logo-states';
 import { ALERT_CHART_STATES } from './alert-chart-states';
 import { FALL_STATES, phoneFit } from './fall-states';
 import { GOAL_SIZE_STATES } from './goal-size-states';
-import { HOLDING_STATES } from './holding-states';
+import { HOLDING_STATES, openNvdaHolding } from './holding-states';
 import { INDEX_OR_STOCKS_STATES } from './index-or-stocks-states';
 import { IN_THE_NEWS_STATES } from './in-the-news-states';
 import { LEARN_ACCOUNT_STATES } from './learn-account-states';
@@ -157,9 +157,9 @@ const SCREENS: Screen[] = [
     // An opened holding, then its More row: one main button, with Log a trade, Edit and Remove one tap down.
     name: 'portfolio-holding-opened', path: '/portfolio', only: ['alerts-on'], darkAt320: true,
     open: async (page) => {
-      await page.getByRole('button', { name: 'NVDA details', exact: true }).filter({ visible: true }).first().click();
-      await page.locator('[data-row-more] summary:visible').first().click();
-      await expect(page.getByRole('button', { name: 'Remove NVDA' }).filter({ visible: true })).toBeVisible();
+      const holding = await openNvdaHolding(page);
+      await holding.locator('[data-row-more] summary:visible').click();
+      await expect(holding.getByRole('button', { name: 'Remove NVDA', exact: true })).toBeVisible();
     },
   },
   { name: 'updates', path: '/updates' },
