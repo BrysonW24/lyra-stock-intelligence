@@ -62,6 +62,8 @@ it.each([
   { alert_mode: 'muted' },
   { muted_symbols: ['NVDA'] },
   { level_alerts: false },
+  { mute_all: true, min_signal_score: 95 },
+  { level_alerts: false, min_signal_score: 95 },
 ])('does not replay a refused crossing after a sweep observes %j', async setting => {
   const { db, tables, transport, prefs, sweeps, refuse } = setup();
   await refuse();
@@ -114,5 +116,72 @@ it('reports a failed suppression write without sending and retires the alert whe
   expect(await sweeps(11)).toEqual([0, 0]);
   tables.user_alert_preferences = [prefs];
   expect(await sweeps(20)).toEqual([0, 0]);
+  expect(transport).toHaveBeenCalledTimes(1);
+});
+
+function unreadable(db: ReturnType<typeof fakeSupabase>) {
+  return {
+    from(table: string) {
+      const query = db.from(table);
+      if (table === 'user_alert_preferences') {
+        Object.assign(query, { maybeSingle: async () => ({ data: null, error: { message: 'private database detail' } }) });
+      }
+      return query;
+    },
+  };
+}
+
+it('distinguishes a missing preference row from a read failure before claiming a crossing', async () => {
+  const { db, tables, transport } = setup();
+  const first = await dispatchNotificationEvent(unreadable(db), crossing(120));
+  expect(first).toMatchObject({ ok: false, errors: ['Notification preferences read unavailable'] });
+  expect(tables.notification_events).toHaveLength(0);
+  expect(transport).not.toHaveBeenCalled();
+  tables.user_alert_preferences = [];
+  expect((await dispatchNotificationEvent(db, crossing(120))).deliveredChannels).toContain('telegram');
+  expect(transport).toHaveBeenCalledTimes(1);
+});
+
+it('leaves the refused retry unclaimed until it can read the saved mute', async () => {
+  const { db, tables, prefs, transport, refuse, sweeps } = setup();
+  await refuse();
+  tables.user_alert_preferences = [{ ...prefs, mute_all: true }];
+  const read = await sweepNotifications(unreadable(db), at(10), { retriesOnly: true });
+  expect(read.retried).toBe(0);
+  expect(read.errors).toHaveLength(1);
+  expect(read.errors[0]).toContain('preferences read unavailable');
+  expect(read.errors[0]).not.toContain('private database detail');
+  expect(tables.notification_deliveries.some(d => String(d.idempotency_key).endsWith(':retry1'))).toBe(false);
+  expect(await sweeps(11)).toEqual([0, 0]);
+  expect(tables.notification_deliveries.filter(d => d.status === 'suppressed')).toHaveLength(1);
+  tables.user_alert_preferences = [prefs];
+  expect(await sweeps(20)).toEqual([0, 0]);
+  expect(transport).toHaveBeenCalledTimes(1);
+});
+
+it('keeps held levels through an outage and retires a mute masked by a higher score floor', async () => {
+  const { db, tables, prefs, transport } = setup();
+  tables.user_alert_preferences = [{ ...prefs, quiet_hours_enabled: true, quiet_start: '13:00', quiet_end: '13:05' }];
+  await dispatchNotificationEvent(db, crossing(120));
+  expect(tables.notification_deliveries.filter(d => d.status === 'held')).toHaveLength(1);
+  const failed = await sweepNotifications(unreadable(db), at(7));
+  expect(failed.errors[0]).toContain('preferences read unavailable');
+  expect(tables.notification_deliveries.filter(d => d.status === 'held')).toHaveLength(1);
+  tables.user_alert_preferences = [{ ...prefs, min_signal_score: 95, muted_symbols: ['NVDA'] }];
+  await sweepNotifications(db, at(10));
+  expect(tables.notification_deliveries.find(d => d.channel === 'held')).toMatchObject({
+    status: 'suppressed', error_message: 'muted symbol',
+  });
+  tables.user_alert_preferences = [prefs];
+  await sweepNotifications(db, at(20));
+  expect(transport).not.toHaveBeenCalled();
+});
+
+it('retains the immediate safety route during a returned preference error', async () => {
+  const { db, transport } = setup();
+  const result = await dispatchNotificationEvent(unreadable(db), {
+    userId: 'u1', type: 'risk_blocked', title: 'Risk check', body: 'Fixture', now: at(0),
+  });
+  expect(result.deliveredChannels).toContain('telegram');
   expect(transport).toHaveBeenCalledTimes(1);
 });
