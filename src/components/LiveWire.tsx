@@ -151,7 +151,9 @@ export function LiveWire({
   const [whole, setWhole] = useState<string[]>([]);
   const [limit, setLimit] = useState(PAGE);
   const [openId, setOpenId] = useState<string | null>(null);
-  const beside = useBeside();
+  // At the 1280px boundary, opening a sheet can remove the page scrollbar. Keep the
+  // opened view in a column throughout that change, including in WebKit.
+  const beside = useBeside('sheet');
 
   // Sample and live rows never share one list (row 518, D3): with any live row on the wire the
   // sample rows are left off; only a wire with no live row at all shows its samples, marked once.
