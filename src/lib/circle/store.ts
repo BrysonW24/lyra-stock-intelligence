@@ -236,11 +236,16 @@ export class CircleStore {
    */
   private async records(chatIds: readonly string[]): Promise<CircleMember[]> {
     if (!chatIds.length) return [];
-    const values = chatIds.length === 1
-      ? [await this.redis(['GET', `${PREFIX}member:${chatIds[0]}`])]
-      : await this.redis(['MGET', ...chatIds.map((id) => `${PREFIX}member:${id}`)]);
-    // A failed or truncated batch is not a list of absent members. Never silently drop consent records.
-    if (!Array.isArray(values) || values.length !== chatIds.length) throw new Error('Circle member batch read failed');
+    const values: unknown[] = [];
+    for (let offset = 0; offset < chatIds.length; offset += 100) {
+      const page = chatIds.slice(offset, offset + 100);
+      const response = page.length === 1
+        ? [await this.redis(['GET', `${PREFIX}member:${page[0]}`])]
+        : await this.redis(['MGET', ...page.map((id) => `${PREFIX}member:${id}`)]);
+      // A failed or truncated page is not a list of absent members. Never return a partial consent list.
+      if (!Array.isArray(response) || response.length !== page.length) throw new Error('Circle member batch read failed');
+      values.push(...response);
+    }
     const raw = values.map((value) => parseJson<CircleMember & { dbBehind?: boolean }>(value));
     const present = raw.filter((record) => record !== null);
     const rows = this.db && process.env.CIRCLE_STORE === 'postgres' && present.length ? await this.db.read(present.map((record) => record.chatId)) : null;

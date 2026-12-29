@@ -16,6 +16,26 @@ describe('Circle member batch read', () => {
     expect(result.map((m) => m.chatId)).toEqual(['a', 'b']);
     expect(calls.map((c) => c[0])).toEqual(['SMEMBERS', 'MGET']);
   });
+  it('keeps order across bounded pages and rejects a short later page', async () => {
+    const ids = Array.from({ length: 202 }, (_, i) => String(i).padStart(3, '0'));
+    const calls: number[] = [];
+    let failLater = false;
+    const redis: RedisCommand = async (cmd) => {
+      if (cmd[0] === 'SMEMBERS') return [...ids].reverse();
+      if (cmd[0] === 'MGET') {
+        calls.push(cmd.length - 1);
+        const values = cmd.slice(1).map((key) => JSON.stringify(member(String(key).split(':').at(-1)!)));
+        return failLater && calls.length === 2 ? values.slice(1) : values;
+      }
+      return null;
+    };
+    const store = new CircleStore(redis, null);
+    expect((await store.members()).map((m) => m.chatId)).toEqual(ids);
+    expect(calls).toEqual([100, 100, 2]);
+    calls.length = 0;
+    failLater = true;
+    await expect(store.members()).rejects.toThrow('batch read failed');
+  });
   it.each([null, ['short'], { error: 'refused' }])('rejects an incomplete or refused batch', async (response) => {
     const redis: RedisCommand = async (cmd) => cmd[0] === 'SMEMBERS' ? ['a', 'b'] : response;
     await expect(new CircleStore(redis, null).members()).rejects.toThrow('batch read failed');
