@@ -45,7 +45,9 @@ def test_mocked_fetch_writes_identity_then_reads_offline(tmp_path, monkeypatch):
     from io import BytesIO
 
     class Reply:
-        def __enter__(self): return BytesIO(XML.encode())
+        def geturl(self): return 'https://www.sec.gov/Archives/edgar/data/77/000000007726000001/form4.xml'
+        def __enter__(self): return self
+        def read(self): return XML.encode()
         def __exit__(self, *_): return False
 
     monkeypatch.setattr(form4_source.urllib.request, 'urlopen', lambda *_a, **_k: Reply())
@@ -54,3 +56,17 @@ def test_mocked_fetch_writes_identity_then_reads_offline(tmp_path, monkeypatch):
     assert fetch_form4_parsed(77, ACC, DOC, str(tmp_path), cached_only=True) == parsed
     assert fetch_form4_parsed(77, ACC, 'other.xml', str(tmp_path), cached_only=True) is None
     assert fetch_form4_parsed(78, ACC, DOC, str(tmp_path), cached_only=True) is None
+
+
+def test_redirect_to_another_document_is_unavailable(tmp_path, monkeypatch):
+    from workers.emerging_winner import form4_source
+
+    class Redirect:
+        def __enter__(self): return self
+        def __exit__(self, *_): return False
+        def geturl(self): return 'https://www.sec.gov/Archives/edgar/data/77/000000007726000002/form4.xml'
+        def read(self): raise AssertionError('redirected document must not be parsed')
+
+    monkeypatch.setattr(form4_source.urllib.request, 'urlopen', lambda *_a, **_k: Redirect())
+    assert fetch_form4_parsed(77, ACC, DOC, str(tmp_path)) is None
+    assert not (tmp_path / 'form4' / '000000007726000001.json').exists()

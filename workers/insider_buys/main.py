@@ -117,6 +117,8 @@ def fetch_text(url: str) -> str | None:
     try:
         request = urllib.request.Request(url, headers={"User-Agent": os.environ.get("SEC_USER_AGENT", DEFAULT_UA)})
         with urllib.request.urlopen(request, timeout=30) as response:  # noqa: S310 - fixed, trusted SEC host
+            if response.geturl() != url:
+                return None
             return response.read().decode("utf-8", errors="replace")
     except Exception:  # noqa: BLE001 - counted by the caller, read again tomorrow
         return None

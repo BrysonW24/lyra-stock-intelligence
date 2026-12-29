@@ -157,8 +157,9 @@ def fetch_form4_parsed(cik: int, accession: str, doc: str, cache_dir: str, *,
             expected = {"issuer_cik": int(cik), "accession": accession, "document": _strip_xsl(doc)}
             if identity == expected and (cached_only or "transactions" in cached):
                 return cached
-            if cached_only:
-                return None  # Legacy or conflicting cache cannot be attributed offline.
+            # Legacy and conflicting cache records stay unavailable. A routine live scan must not
+            # refetch every old document and exhaust the SEC request allowance.
+            return None
             # Older caches stored only totals; refresh the immutable filing to show trades.
         except Exception:  # noqa: BLE001 - bad cache -> refetch
             pass
@@ -168,6 +169,9 @@ def fetch_form4_parsed(cik: int, accession: str, doc: str, cache_dir: str, *,
     try:
         req = urllib.request.Request(url, headers={"User-Agent": ua or os.environ.get("SEC_USER_AGENT", DEFAULT_UA)})
         with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310 - fixed, trusted SEC host
+            # urllib follows redirects. A different SEC document is not proof for this accession.
+            if resp.geturl() != url:
+                return None
             text = resp.read().decode("utf-8", errors="replace")
     except Exception:  # noqa: BLE001 - transient fetch failure: do NOT cache as empty
         return None
