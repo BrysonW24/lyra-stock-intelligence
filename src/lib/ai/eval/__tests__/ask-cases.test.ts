@@ -114,7 +114,7 @@ describe('the Ask cases', () => {
     // Stored rows change the evidence on the name asked about, never the scan.
     expect(askInput(byId('insider-given')).dashboard).toBe(plain);
     expect(askInput(byId('insider-none')).research).toBe('ARMT\nIndustry: Industrial robotics.');
-    expect(askInput(byId('insider-given')).research).toBe('ARMT\nIndustry: Industrial robotics.\nSEC insider filings, read 2026-12-18: 1 purchase in the last 90 days. Reported purchase on 2026-12-15: 12,000 shares for US$186,000.');
+    expect(askInput(byId('insider-given')).research).toBe('ARMT\nIndustry: Industrial robotics.\nSEC insider filings, read 2026-12-18: 1 purchase in the last 90 days.');
   });
 
   it('gives a model what the app gives it on a named company, in the app\'s own words', () => {

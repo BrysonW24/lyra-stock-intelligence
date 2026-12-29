@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect } from '../e2e/support';
+import { expect, started } from '../e2e/support';
 import { closes, DAY, GENTLE, iso, phoneFit } from './fall-states';
 import { reader } from './session';
 
@@ -33,8 +33,12 @@ const answers = (level: number | null) => async (page: Page) => {
 /** Open NVDA and check the chart and the plan on the same holding before taking the picture. */
 const opened = (state: 'paid' | 'no-cost' | 'level') => async (page: Page) => {
   const phone = page.viewportSize()!.width < 640;
-  await page.getByRole('button', { name: 'NVDA details', exact: true }).filter({ visible: true }).first().click();
-  const holding = phone ? page.locator('[data-holding-page]') : page.locator('[data-holding-columns]').filter({ visible: true });
+  const opener = page.getByRole('button', { name: 'NVDA details', exact: true }).filter({ visible: true }).first();
+  await expect(opener).toHaveAttribute('data-open-holding', /.+/);
+  await started(opener);
+  await opener.click();
+  const holding = phone ? page.locator('[data-holding-page="NVDA"]') : page.locator('[data-holding-columns]').filter({ visible: true });
+  await expect(holding, 'NVDA holding opens before chart assertions').toBeVisible();
   // KeptRoom lays out a hidden copy of the price key first. Only the answer counts.
   const line = holding.locator('[data-holding-line="NVDA"] [data-room-state]');
   await expect(line.locator('[data-price-chart]')).toBeVisible({ timeout: 45_000 });

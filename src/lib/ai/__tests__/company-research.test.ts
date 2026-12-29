@@ -227,11 +227,16 @@ describe('Behind the read', () => {
       url: 'https://www.sec.gov/Archives/edgar/data/1045810/000104581026000117/form4.xml',
     });
     expect(line([older])?.more).toBeUndefined(); // its transaction is later than its filing
-    expect(line([filing('2026-12-21', newer.url)])?.more).toBeUndefined();
+    expect(line([filing('2026-12-21', newer.url)])).toBeUndefined();
     expect(line([filing(newer.filed, newer.url, [{ ...trade, value_usd: 1 }])])?.more).toBeUndefined();
     expect(line([filing(newer.filed, 'https://example.test/file.xml')])?.more).toBeUndefined();
-    expect(line([filing(newer.filed, '', [trade])])?.more)
-      .toEqual(['Reported sale on 2026-12-10: 100 shares for US$1,000.']);
+    expect(line([filing(newer.filed, '')])?.more).toBeUndefined();
+    expect(line([filing(newer.filed, 'https://www.sec.gov/Archives/edgar/data/1045810/123/no.xml')])?.more).toBeUndefined();
+    const incompatible = companyLines('NVDA', now, { accounts, insiders: {
+      status: 'available', predictedAt: '2026-12-20T00:00:00Z',
+      filings: [newer, { ...older, url: older.url.replace('/1045810/', '/1234/') }],
+    } }).find((item) => item.title.startsWith('SEC insider'));
+    expect(incompatible).toBeUndefined();
     // No trade to check, or an address that is not a plain https page: the line stands without a link.
     expect(line([empty])).toEqual({ title: 'SEC insider filings, read 2026-12-20', detail: 'No purchases or sales found in the last 90 days.' });
     expect(line([filing('2026-12-11', 'http://www.sec.gov/Archives/form4.xml')])?.url).toBeUndefined();
