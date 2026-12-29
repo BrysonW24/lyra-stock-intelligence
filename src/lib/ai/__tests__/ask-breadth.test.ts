@@ -98,8 +98,8 @@ describe("inside Ask Lyra's own check, on Solo's grounding", () => {
       { title: 'Biggest falls', lines: ['COIN -4.1%'] },
     ],
   };
-  const check = (answer: string) => {
-    const dashboard = buildGrounding(solo, NOW, { ...demoMarketContext, source: 'sample' } as typeof demoMarketContext, { timeZone: 'Australia/Sydney', soloMode: true, closeSetups: read });
+  const check = (answer: string, closeSetups = read) => {
+    const dashboard = buildGrounding(solo, NOW, { ...demoMarketContext, source: 'sample' } as typeof demoMarketContext, { timeZone: 'Australia/Sydney', soloMode: true, closeSetups });
     const input = { conversation: [{ role: 'user' as const, content: 'What does the market look like today?' }], actionsEnabled: false, tone: '', limits: '', dashboard, card: '', deviceBook: '', history: '', docs: '' };
     return CHAT_ANSWER.check(`${answer}\nFOLLOW_UPS: What does the score mean?`, input, CHAT_ANSWER.render(input));
   };
@@ -111,9 +111,94 @@ describe("inside Ask Lyra's own check, on Solo's grounding", () => {
     expect(checked.flags).toContain('breadth_corrected');
   });
 
+  it('checks a spelt-out whole-scan claim through the rendered answer contract', () => {
+    const checked = check('All six scanned names rose.', {
+      ...read,
+      figures: [{ title: 'The session', lines: ['6 of 9 listed names read.', '2 closed higher, 1 lower, 1 flat.'] }],
+    });
+    expect(checked.value?.text).toBe('Of 6 names read, 4 had a comparable move.\n2 rose, 1 fell and 1 was flat.');
+    expect(checked.flags).toContain('breadth_corrected');
+  });
+
   it('a true claim passes untouched', () => {
     const checked = check('Most names rose: 43 closed higher and 17 lower.');
     expect(checked.value?.text).toBe('Most names rose: 43 closed higher and 17 lower.');
     expect(checked.flags).not.toContain('breadth_corrected');
+  });
+});
+
+describe('scored names and comparable moves', () => {
+  const line = '2 closed higher, 1 lower, 1 flat.';
+  const partial = `6 of 9 listed names read. ${line}`;
+  const truth = 'Of 6 names read, 4 had a comparable move.\n2 rose, 1 fell and 1 was flat.';
+  it.each(['All six scanned names rose.', 'All 6 names rose.', 'Every scanned name rose.', 'All four measured names rose.'])('qualifies %s', (answer) => {
+    expect(checkBreadth(answer, partial)).toEqual({ text: truth, corrected: 1 });
+  });
+  it('withholds unsupported totals even without a separate coverage line', () => {
+    expect(checkBreadth('All six scanned companies rose.', line).corrected).toBe(1);
+    expect(checkBreadth('Every name rose.', '0 closed higher, 0 lower, 0 flat.').text).toBe('No day moves were available for comparison.');
+  });
+  it('allows measured agreement but does not extend it to unmeasured names', () => {
+    const all = '6 of 9 listed names read. 4 closed higher, 0 lower, 0 flat.';
+    expect(checkBreadth('All four measured names rose.', all).corrected).toBe(0);
+    expect(checkBreadth('All six scanned names rose.', all).corrected).toBe(1);
+  });
+  it('handles larger written counts and only uses coverage beside this session', () => {
+    const other = '19 of 25 listed names read. 10 closed higher, 5 lower, 4 flat.';
+    for (const n of ['twenty-one', 'twenty one', '21']) {
+      const checked = checkBreadth(`All ${n} scanned names rose.`, `${line} Later: ${other}`);
+      expect(checked.text).toBe('Of 4 names with comparable moves, 2 rose, 1 fell and 1 was flat.');
+    }
+  });
+  it('preserves narrower and unrelated group descriptions', () => {
+    for (const answer of ['All two names rose.', 'All six semiconductor stocks rose.', 'Every stock in your holdings rose.', 'No name closed more than 15% higher.']) {
+      expect(checkBreadth(answer, partial)).toEqual({ text: answer, corrected: 0 });
+    }
+  });
+});
+
+describe('price coverage and the entire list', () => {
+  const allUp = '6 of 9 listed names read. 6 closed higher, 0 lower, 0 flat.';
+  const partial = '6 of 9 listed names read. 2 closed higher, 1 lower, 1 flat.';
+  it.each([
+    ['All listed names rose.', allUp],
+    ['All six scanned names rose, so every listed stock rose.', allUp],
+    ['Every listed stock rose.', 'Prices for 6 of the 9 names Lyra lists. 6 closed higher, 0 lower, 0 flat.'],
+    ['All nine listed stocks fell.', '6 of 9 listed names read. 0 closed higher, 6 lower, 0 flat.'],
+    ['None of the listed names rose.', '6 of 9 listed names read. 0 closed higher, 5 lower, 1 flat.'],
+    ['All the stocks Lyra lists rose.', allUp],
+  ])('corrects an unsupported claim across the whole list: %s', (claim, session) => {
+    const result = checkBreadth(claim, session);
+    expect(result.corrected).toBe(1);
+    expect(result.text).toContain('Lyra read 6 of 9 listed stocks.');
+  });
+  it.each(['company', 'share', 'stock', 'name', 'ticker'])('checks every listed %s in both session formats', (noun) => {
+    const claim = `Every listed ${noun}`;
+    for (const line of ['6 of 9 listed names read.', 'Prices for 6 of the 9 names Lyra lists.']) {
+      expect(checkBreadth(`${claim} rose.`, `${line} 6 closed higher, 0 lower, 0 flat.`).corrected).toBe(1);
+    }
+    const full = '9 of 9 listed names read. 9 closed higher, 0 lower, 0 flat.';
+    expect(checkBreadth(`${claim} fell.`, full).corrected).toBe(1);
+    expect(checkBreadth(`${claim} rose.`, full).corrected).toBe(0);
+    expect(checkBreadth(`${claim} in your holdings fell.`, full).corrected).toBe(0);
+    expect(checkBreadth(`Every semiconductor ${noun} rose.`, partial).corrected).toBe(0);
+    expect(checkBreadth(`Every ${noun} in the scan rose.`, partial).corrected).toBe(1);
+    expect(checkBreadth(`Every ${noun} in the scan from my portfolio rose.`, partial).corrected).toBe(0);
+  });
+  it('gives all three counts once when several claims need correction', () => {
+    expect(checkBreadth('All scanned stocks rose. All listed stocks rose.', partial)).toEqual({
+      corrected: 2, text: 'Lyra read 6 of 9 listed stocks.\nOnly 4 had a comparable move.\n2 rose, 1 fell and 1 was flat.',
+    });
+  });
+  it('never infers listing coverage from a count of directions alone', () => {
+    expect(checkBreadth('Every listed stock rose.', '6 closed higher, 0 lower, 0 flat.').text).toContain('6 names with comparable moves');
+    expect(checkBreadth('All listed names rose.', '0 of 9 listed names read. 0 closed higher, 0 lower, 0 flat.').text)
+      .toBe('Lyra read 0 of 9 listed stocks.\nNo day moves were available for comparison.');
+  });
+  it('keeps supported coverage and distinct groups', () => {
+    for (const claim of ['All six scanned names rose.', 'All six measured stocks rose.', 'Every listed stock in your portfolio fell.', 'All listed energy stocks fell.']) {
+      expect(checkBreadth(claim, allUp)).toEqual({ text: claim, corrected: 0 });
+    }
+    expect(checkBreadth('Every listed stock rose.', '6 of 6 listed names read. 6 closed higher, 0 lower, 0 flat.').corrected).toBe(0);
   });
 });
