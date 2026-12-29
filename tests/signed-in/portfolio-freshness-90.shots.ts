@@ -40,10 +40,16 @@ for (const width of [320, 375, 390, 768, 1280]) {
       await checkFrame();
       const price = page.getByTestId('ticker-price');
       await expect(price).toBeVisible();
-      await expect(price).toContainText(/(?:At the close|Session open), \w+ \d{1,2} \w+|At \d{1,2}:\d{2} New York/);
+      // CHARTS deliberately refuses current quotes. Its saved NVDA bar has a
+      // previous move of 1.8%, which must never appear as today's change.
+      await expect(price).toContainText('US$188.00');
+      await expect(price).toContainText(/At the last price Lyra read, (?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d{1,2} [A-Z][a-z]{2}/);
+      await expect(price).toContainText('The price could not be read just now');
+      await expect(price).toContainText("So today's move is not shown.");
+      await expect(price).not.toContainText(/%|Session open|At the close/);
       const tickerSource = page.getByTestId('ticker-source');
       await expect(tickerSource).toBeVisible();
-      await expect(tickerSource).toContainText(/Prices: Yahoo Finance, (?:read |.*close|\d{1,2}:\d{2} New York)/i);
+      await expect(tickerSource).toContainText(/Prices: Yahoo Finance, (?:[A-Z][a-z]{2}(?: \d{1,2} [A-Z][a-z]{2})? close|\d{1,2}:\d{2} New York)/);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no horizontal overflow').toBe(true);
     });
   }
