@@ -235,7 +235,13 @@ export class CircleStore {
    * With either copy mode on, a record that never said whether noticing is on is read as off.
    */
   private async records(chatIds: readonly string[]): Promise<CircleMember[]> {
-    const raw = await Promise.all(chatIds.map(async (id) => parseJson<CircleMember & { dbBehind?: boolean }>(await this.redis(['GET', `${PREFIX}member:${id}`]))));
+    if (!chatIds.length) return [];
+    const values = chatIds.length === 1
+      ? [await this.redis(['GET', `${PREFIX}member:${chatIds[0]}`])]
+      : await this.redis(['MGET', ...chatIds.map((id) => `${PREFIX}member:${id}`)]);
+    // A failed or truncated batch is not a list of absent members. Never silently drop consent records.
+    if (!Array.isArray(values) || values.length !== chatIds.length) throw new Error('Circle member batch read failed');
+    const raw = values.map((value) => parseJson<CircleMember & { dbBehind?: boolean }>(value));
     const present = raw.filter((record) => record !== null);
     const rows = this.db && process.env.CIRCLE_STORE === 'postgres' && present.length ? await this.db.read(present.map((record) => record.chatId)) : null;
     return present
