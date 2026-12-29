@@ -65,7 +65,17 @@ describe('a book in two currencies', () => {
     const usOnly = holdings.slice(0, 1);
     expect(bookTotals(usOnly, 'AUD', 500).currency).toBe('AUD');
     expect(bookTotals(usOnly, 'AUD', 500).value).toBe(0);
+    expect(bookTotals(usOnly, 'AUD', 500).pnl).toBeNaN();
   });
+});
+
+it('does not turn missing prices into a zero gain, but keeps true zero and empty books', () => {
+  const unpriced = buildLocalPortfolioHoldings([{ symbol: 'BHP.AX', quantity: 10, averageBuyPrice: 40 }], []);
+  expect(bookTotals(unpriced, 'AUD').pnl).toBeNaN();
+  expect(bookTotals(unpriced, 'AUD').pnlPct).toBeNaN();
+  expect(bookTotals([], 'AUD').pnl).toBe(0);
+  const breakEven = buildLocalPortfolioHoldings([{ symbol: 'BHP.AX', quantity: 10, averageBuyPrice: 40 }], [], { 'BHP.AX': { price: 40, currency: 'AUD' } });
+  expect(bookTotals(breakEven, 'AUD').pnl).toBe(0);
 });
 
 describe('a loss in the goal subline', () => {

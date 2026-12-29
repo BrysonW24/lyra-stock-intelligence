@@ -225,7 +225,10 @@ export function bookTotals(holdings: PortfolioHolding[], preferred: string | nul
   const fx = preferred === null ? null : rates;
   const currency =
     preferred !== null && (cash > 0 || totals.some((total) => total.currency === preferred)) ? preferred : (totals[0]?.currency ?? preferred ?? '');
-  const base = totals.find((total) => total.currency === currency) ?? { currency, value: 0, pnl: 0, cost: 0 };
+  // Cash can select a base currency with no priced holding in it. That is unknown P&L,
+  // whereas a genuinely empty book retains its zero starting figure.
+  const base = totals.find((total) => total.currency === currency) ??
+    { currency, value: 0, pnl: holdings.length === 0 ? 0 : Number.NaN, cost: 0 };
   const converted = fx ? totals.filter((total) => total.currency !== currency && convert(1, total.currency, currency, fx) !== null) : [];
   const into = (amount: number, from: string) => convert(amount, from, currency, fx) as number;
   const costedConverted = converted.filter((total) => Number.isFinite(total.pnl));
