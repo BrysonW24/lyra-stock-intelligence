@@ -170,7 +170,17 @@ def missed_after_a_stop(last: dict[str, Any] | None, week: str, today: date, nam
     night, so after a very long stop a company read on a later night loses its earliest days."""
     if last is None:
         return None  # never ran: the first fill is done by hand
-    owed = (last.get("payload") or {}).get("missed")
+    payload = last.get("payload") or {}
+    owed = payload.get("missed")
+    # A partial run is successful overall. Once its oldest day leaves the rolling
+    # read, retry only the expired days via the existing bounded catch-up.
+    incomplete = payload.get("incomplete")
+    if incomplete and incomplete["since"] < week:
+        owed = {
+            "since": min(incomplete["since"], owed["since"]) if owed else incomplete["since"],
+            "before": week,
+            "left": list(dict.fromkeys((owed["left"] if owed else []) + incomplete["left"])),
+        }
     oldest = (today - timedelta(days=MISSED_DAYS)).isoformat()
     ran = datetime.fromisoformat(last["started_at"]).date()
     if (today - ran).days > STOPPED_AFTER_DAYS:
@@ -182,7 +192,8 @@ def missed_after_a_stop(last: dict[str, Any] | None, week: str, today: date, nam
     if not owed:
         return None
     since, left = max(owed["since"], oldest), [name for name in owed["left"] if name in names]
-    return {"since": since, "before": owed["before"], "left": left} if left and since < owed["before"] else None
+    before = min(week, owed["before"])
+    return {"since": since, "before": before, "left": left} if left and since < before else None
 
 
 def read_missed(
@@ -243,6 +254,7 @@ def main() -> None:
             raise RuntimeError("SEC gave no company numbers")
         rows: list[dict[str, Any]] = []
         failed = 0
+        unread_names: list[str] = []
 
         def pause() -> None:
             time.sleep(SPACING_SECONDS)
@@ -251,6 +263,8 @@ def main() -> None:
             found, unread = purchases_for(symbol, ciks[symbol], since, fetch_submissions, fetch_text, pause)
             rows += found
             failed += unread
+            if unread:
+                unread_names.append(symbol)
         # One filing can reach two of our names only by mistake; the filing's own number keeps it to one row.
         unique = {row["accession"]: row for row in rows}
         if unique:
@@ -259,6 +273,8 @@ def main() -> None:
         # A night when SEC refused most reads must not look like a night when nobody bought.
         status = "failed" if failed > len(names) / 2 else "success"
         payload: dict[str, Any] = {"names": len(names), "purchases": len(unique), "reads_failed": failed}
+        if unread_names:
+            payload["incomplete"] = {"since": since, "left": unread_names}
         missed = missed_after_a_stop(last, since, today, names) if status == "success" else None
         if missed:
             owed, payload["missed_purchases"] = read_missed(repo.client, missed, ciks, fetch_submissions, fetch_text, pause)

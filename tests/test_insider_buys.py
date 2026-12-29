@@ -203,7 +203,30 @@ def test_a_run_after_a_long_stop_reads_the_week_and_the_missed_days_and_keeps_wh
     job.main()
     assert sorted(row["filed_on"] for row in store.rows["insider_buys"]) == sorted([ago(1), ago(2), ago(20)])
     assert done == [{"status": "success", "payload": {"names": 3, "purchases": 2, "reads_failed": 1, "missed_purchases": 1,
+                                                       "incomplete": {"since": ago(7), "left": ["CORK"]},
                                                        "missed": {"since": ago(37), "before": ago(7), "left": ["CORK"]}}}]
+
+
+def test_a_partial_read_retries_only_expired_days_and_preserves_older_debt() -> None:
+    incomplete = {"since": "2026-12-07", "left": ["ACME", "GONE"]}
+    partial = last_run("2026-12-14", incomplete=incomplete)
+    # A second run on the same day already includes those filings.
+    assert job.missed_after_a_stop(partial, "2026-12-07", TODAY, NAMES) is None
+    due = job.missed_after_a_stop(partial, "2026-12-08", TODAY, NAMES)
+    assert due == {"since": "2026-12-07", "before": "2026-12-08", "left": ["ACME"]}
+    older = {"since": "2026-12-02", "before": "2026-12-07", "left": ["BOLT", "ACME"]}
+    combined = job.missed_after_a_stop(last_run("2026-12-14", missed=older, incomplete=incomplete),
+                                       "2026-12-08", TODAY, NAMES)
+    assert combined == {"since": "2026-12-02", "before": "2026-12-08", "left": ["BOLT", "ACME"]}
+    # The wrong issuer cannot clear this debt. A later valid read can.
+    store = Store()
+    again, found = job.read_missed(store, due, {"ACME": 1}, lambda _: filing(1, "2026-12-07"),
+                                   lambda _: form(trade(), issuer=2), lambda: None)
+    assert again == due and found == 0
+    cleared, found = job.read_missed(store, again, {"ACME": 1}, lambda _: filing(1, "2026-12-07"),
+                                     lambda _: form(trade(), issuer=1), lambda: None)
+    assert cleared is None and found == 1
+    assert len(store.rows["insider_buys"]) == 1
 
 
 def bought(owner, filed="2026-12-10", planned=False):
