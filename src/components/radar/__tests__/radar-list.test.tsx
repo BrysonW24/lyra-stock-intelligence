@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { upTheList } from '@/lib/market/up-the-list';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RadarList } from '@/components/radar/RadarList';
@@ -395,5 +396,58 @@ describe('Up the list', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Filter and sort' }));
     fireEvent.click(screen.getByRole('radio', { name: 'Ticker, A to Z' }));
     expect(row()).toBeNull();
+  });
+});
+
+describe('the chart and the current Radar list', () => {
+  const dates = ['2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11'];
+  const names = [...'ABCDEFGHIJ'];
+  const snapshot = names.map((symbol, i) => ({ symbol, score: 90 - i * 5 }));
+  const signals = snapshot.map(({ symbol, score }, i) => row(symbol, score, i < 2 ? 'strong_setup' : 'no_signal'));
+  const history = (missed: number) => snapshot.map(({ symbol, score }, i) => ({
+    symbol,
+    days: dates.filter((_, j) => i >= missed || j !== 2).map(day => ({ day, score })),
+  }));
+  const openChart = async (list: ReturnType<typeof upTheList>) => {
+    const { container } = await act(async () => draw({ signals, topEight: Promise.resolve(list) }));
+    fireEvent.click(screen.getByRole('button', { name: 'Show all 10' }));
+    await act(async () => { fireEvent.click(screen.getByText('Up the list')); });
+    return container;
+  };
+
+  it.each([0, 1, 2])('names the comparison when %i leaders lack Wednesday scores', async (missed) => {
+    const container = await openChart(upTheList(history(missed)));
+    expect(tickers(container).slice(0, 8)).toEqual(names.slice(0, 8).map(s => '/tickers/' + s));
+    const chart = screen.getByRole('img', { name: /scored at all five closes/i });
+    expect(chart.getAttribute('aria-label')).toContain('1 ' + names[missed] + ' ' + (90 - 5 * missed));
+    expect(screen.getByText(/scored at all five closes/i)).toBeTruthy();
+    names.slice(0, missed).forEach(name => expect(chart.querySelector('[data-line="' + name + '"]')).toBeNull());
+    if (missed) expect(chart.getAttribute('aria-label')).toContain(names.slice(0, missed).join(', '));
+    fireEvent.click(within(screen.getByRole('group', { name: 'Which names' })).getByRole('button', { name: 'Strong' }));
+    expect(tickers(container)).toEqual(['/tickers/A', '/tickers/B']);
+    expect(screen.getByText(/List filters don’t change this chart/)).toBeTruthy();
+    expect(screen.getByRole('img', { name: /scored at all five closes/i })).toBe(chart);
+  });
+
+  it('keeps ticker order for tied scores and excludes a name with no score', async () => {
+    const rows = history(0);
+    rows[1]!.days[4]!.score = 90;
+    rows[9]!.days = [];
+    await openChart(upTheList(rows.reverse()));
+    expect(screen.getByRole('img', { name: /scored at all five closes/i }).getAttribute('aria-label')).toContain('1 A 90, 2 B 90');
+    expect(screen.getByText(/1 name left out.*J/)).toBeTruthy();
+  });
+
+  it('keeps the changed membership in the spoken account', async () => {
+    const rows = history(0);
+    rows[8]!.days[0]!.score = 91;
+    await openChart(upTheList(rows));
+    expect(screen.getByRole('img', { name: /scored at all five closes/i }).getAttribute('aria-label')).toContain('I left after Monday');
+  });
+
+  it.each([history(3), history(0).map(r => ({ ...r, days: r.days.slice(0, 4) })), history(0).map(r => ({ ...r, days: [] }))].map(rows => ({ rows })))('withholds the comparison on incomplete inputs %#', async ({ rows }) => {
+    await openChart(upTheList(rows));
+    expect(screen.getByText('Not drawn')).toBeTruthy();
+    expect(document.querySelector('[data-up-the-list]')).toBeNull();
   });
 });

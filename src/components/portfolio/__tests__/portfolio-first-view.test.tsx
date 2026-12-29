@@ -194,3 +194,13 @@ describe('the capital gains date in words', () => {
     expect(`${cgtWords({ state: 'eligible', daysToAnniversary: -3 })} ${cgtWords({ state: 'approaching', daysToAnniversary: 9 })}`).not.toMatch(/discount|tax|2027/);
   });
 });
+
+it('explains that cash is separate without adding it to share prices', () => {
+  const { rerender } = render(<PortfolioView data={{ ...data, baseCurrency: 'USD', cashAvailable: 200 }} firstView />);
+  const total = () => screen.getByRole('region', { name: 'Portfolio total' }).textContent;
+  expect(total()).toContain('WorthUS$1,200');
+  expect(total()).toContain('Share values exclude cash.');
+  rerender(<PortfolioView data={{ ...data, baseCurrency: 'USD', cashAvailable: 0 }} firstView />);
+  expect(total()).toContain('WorthUS$1,200');
+  expect(total()).not.toContain('Share values exclude cash.');
+});

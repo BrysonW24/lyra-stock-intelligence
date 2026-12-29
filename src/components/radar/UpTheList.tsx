@@ -4,7 +4,7 @@ import { Suspense, use } from 'react';
 import { ListCard, Notice, SourceLine } from '@/components/ScreenKit';
 import { OpeningRow } from '@/components/ScreenKitForms';
 import { SKELETON } from '@/components/phone/Figure';
-import { dayNumber, spanWords, TOP, type ListName, type UpTheList } from '@/lib/market/up-the-list';
+import { dayNumber, missingScores, spanWords, TOP, type ListName, type UpTheList } from '@/lib/market/up-the-list';
 
 const ROW = 20;
 const LOOK = {
@@ -85,7 +85,7 @@ export function UpTheListBody({ list, sample = false }: { list: UpTheList | null
   const called = (part: ListName['part']) => names.find((name) => name.part === part)?.symbol;
   return (
     <div className="grid gap-[12px]">
-      <p className="text-sub text-ink-2">{`The Radar's top eight by score, five closes, ${spanWords(days)}`}</p>
+      <p className="text-sub text-ink-2">{`Top eight among stocks scored at all five closes, ${spanWords(days)}`}</p>
       <div className="text-body font-semibold text-ink">{answer.map((line) => <p key={line}>{line}</p>)}</div>
       <ListLines list={list} />
       <ul aria-label="What the lines mean" className="flex flex-wrap gap-x-[12px] gap-y-[4px] text-small text-ink-2">
@@ -94,8 +94,9 @@ export function UpTheListBody({ list, sample = false }: { list: UpTheList | null
         {names.some((name) => name.places.some((place, i) => place !== null && open(name, i))) ? <Key mark="border-2 border-ink-3">Joined or left</Key> : null}
       </ul>
       <div className="text-sub text-ink-2">
-        <p>Rank hides how close two scores are, so each line ends in its score.</p>
-        {leftOut.length ? <p>{`${leftOut.length} ${leftOut.length === 1 ? 'name' : 'names'} left out, with no score at one of the closes: ${leftOut.slice(0, 4).join(', ')}${leftOut.length > 4 ? ` and ${leftOut.length - 4} more` : ''}`}</p> : null}
+        <p>List filters don’t change this chart.</p>
+        <p>Each line ends with the latest score.</p>
+        {leftOut.length ? <p>{missingScores(leftOut)}</p> : null}
       </div>
       <SourceLine words={`Scores: Lyra's Radar, five closes, ${spanWords(days, true)}${sample ? ' · Sample figures' : ''}`} />
     </div>
@@ -108,7 +109,7 @@ const Arrived = ({ list }: { list: Promise<UpTheList | null> }) => <UpTheListBod
 export function UpTheListRow({ list }: { list: Promise<UpTheList | null> }) {
   return (
     <ListCard label="Up the list">
-      <OpeningRow name="Up the list" second="What changed in the top eight over five closes">
+      <OpeningRow name="Up the list" second="How the top eight changed over five closes">
         <Suspense fallback={<div role="status" aria-label="Reading five closes" className={`h-[320px] ${SKELETON}`} />}>
           <Arrived list={list} />
         </Suspense>
