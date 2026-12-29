@@ -286,6 +286,15 @@ describe('/small-caps', () => {
 });
 
 describe('/small-caps/<symbol>', () => {
+  it('keeps the rest of a longer explanation available in a collapsed row', () => {
+    const why = 'First sentence. Second sentence. Last detail.';
+    render(<SmallCapName detail={{ ...buildSmallCapDetail('POWL', [])!, why }} tickerPage="scanned" />);
+    const section = within(screen.getByRole('region', { name: 'Why it matters' }));
+    const deeper = section.getByText('Read the research').closest('details')!;
+    expect(deeper.open).toBe(false);
+    expect(`${section.getByText('First sentence.').textContent} ${deeper.lastElementChild!.textContent}`).toBe(why);
+  });
+
   it('shows the score, its six parts, why it matters and the evidence, with one gradient on Open', () => {
     const detail = buildSmallCapDetail('POWL', [])!;
     // Open is drawn only for a name the scan carries, so the page is told Powell is one.
@@ -306,12 +315,11 @@ describe('/small-caps/<symbol>', () => {
     expect(scored.getByText('Evidence').closest('li')!.textContent).toBe(`Evidence${evidencePart.reading}, ${Math.round(evidencePart.share! * 100)} of 100`);
     expect(scored.getByText(plainThemeName(getTheme('agi-infrastructure')!.name))).toBeTruthy();
     expect(screen.getByText('Why it matters')).toBeTruthy();
-    // Its first sentence, with the rest one tap deeper: nothing of it is dropped.
+    // The sourced, single-sentence role stays visible without inventing lead times.
     const why = within(screen.getByRole('region', { name: 'Why it matters' }));
-    expect(why.getByText('Builds custom-engineered switchgear and power control rooms with multi-year lead times.')).toBeTruthy();
-    const deeper = why.getByText('Read the research').closest('details')!;
-    expect(deeper.open).toBe(false);
-    expect(`${why.getByText(/^Builds/).textContent} ${deeper.lastElementChild!.textContent}`).toBe(detail.why);
+    expect(why.getByText('Powell supplies electrical equipment for large sites, including data centres.')).toBeTruthy();
+    expect(why.queryByText('Read the research')).toBeNull();
+    expect(why.getByText(/^Powell supplies/).textContent).toBe(detail.why);
     const evidence = within(screen.getByRole('region', { name: 'Evidence' }));
     // No backer was found for Powell, and the page says when it was looked for.
     expect(evidence.getByText('Disclosed backing').closest('li')!.textContent).toBe('Disclosed backingNo disclosed backer found, checked 21 Dec 2026');
@@ -456,7 +464,8 @@ describe('what a company does comes from its own research words', () => {
     const voyg = THEME_COMPANIES.find((company) => company.symbol === 'VOYG')!;
     expect(voyg.nodes).toEqual(['space-defence-payloads']);
     expect(voyg.whatItDoes).toBe('Commercial space station (Starlab) and defence technology');
-    expect(voyg.whyItMatters).toContain('Starlab');
+    expect(voyg.whyItMatters).toBe('Building a space station requires assembly and testing on Earth first.');
+    expect(voyg.evidenceSummary).toBe('Starlab named Leidos to lead US assembly, integration and testing for the planned station.');
     const row = buildSmallCapsView([]).rows.find((entry) => entry.symbol === 'VOYG');
     expect(row?.sub).toBe(voyg.whatItDoes);
   });
