@@ -283,6 +283,12 @@ describe('Compare names', () => {
       expect(within(overTime()).queryByRole('img')).toBeNull();
       expect(within(overTime()).queryByRole('radiogroup')).toBeNull();
       expect(within(within(figures()).getByRole('row', { name: /^3 months/ })).getAllByRole('cell').map((cell) => cell.textContent)).toEqual(['-', '-', '-']);
+      expect(within(overTime()).getByRole('button', { name: 'Try again' })).toBeTruthy();
+      requestHoldingCloses.mockReturnValueOnce(new Promise(() => {}));
+      fireEvent.click(within(overTime()).getByRole('button', { name: 'Try again' }));
+      expect(requestHoldingCloses).toHaveBeenCalledTimes(2);
+      expect(overTime().getAttribute('aria-busy')).toBe('true');
+      expect(within(overTime()).getByText('Reading the daily prices')).toBeTruthy();
     });
 
     it('draws no real line beside a sample row, and asks for no prices', () => {
