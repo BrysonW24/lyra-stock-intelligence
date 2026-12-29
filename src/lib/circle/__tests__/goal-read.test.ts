@@ -1,4 +1,5 @@
 /** The figures behind the goal message. Every holding and amount is made up. */
+import { cacheGetOrThrow, resetCacheForTests } from '@/lib/cache';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ContextCard } from '@/lib/ai/context-card';
 import type { SavedGoal } from '@/lib/goal-input';
@@ -152,6 +153,31 @@ describe('what a company is chosen from', () => {
     expect(all.insiders).toHaveLength(1);
     expect(all.sales).toBeNull();
     expect(goalIdeas(all)).toBeNull();
+  });
+
+  it('distinguishes an isolated sales quota failure from other errors and partially read accounts', async () => {
+    vi.stubEnv('UPSTASH_REDIS_REST_URL', 'https://cache.example.test');
+    vi.stubEnv('UPSTASH_REDIS_REST_TOKEN', 'sample');
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('rate limited', { status: 429 })));
+    resetCacheForTests();
+    try {
+      const quota = await cacheGetOrThrow('quota').catch((error) => error);
+      const load = async () => {
+        const insider_buys = ['HLSX', 'QLGT'].map((symbol, i) => ({ symbol, filed_on: '2026-12-21', accession: String(i) }));
+        const client = fakeSupabase({ stock_tickers: [], signal_outcomes: [], stock_signals: [], stock_candles: [], insider_buys }) as unknown as SupabaseLike;
+        return readGoalIdeaRows(client, Date.parse('2026-12-23T23:02:00Z'), '2026-12-24');
+      };
+      kept.mockRejectedValue(quota);
+      expect(await load()).toMatchObject({ sales: null, salesOverLimit: true });
+      kept.mockRejectedValueOnce(new Error('upstash over-limit'));
+      expect((await load()).salesOverLimit).toBeUndefined();
+      kept.mockResolvedValueOnce(read([YEAR_BEFORE, quarter('2026-10-31', figure(50, '2026-12-04'))]));
+      expect((await load()).salesOverLimit).toBeUndefined();
+    } finally {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+      resetCacheForTests();
+    }
   });
 
   it('has no sales it cannot compare: none kept, a newer quarter unread, or either figure restated', async () => {

@@ -210,6 +210,26 @@ describe('what the scheduled run prints', () => {
     for (const run of [early, accepted, later]) expect(run.out).not.toContain('private details');
   });
 
+  it('warns only for a sales quota gap with a company in every accepted message', async () => {
+    const limited = { delivered: 2, recipients: 2, ideas: 2, ideasUnread: true, salesLimited: true, missingSources: ['sales'] };
+    const covered = await goal(limited);
+    expect(covered.code).toBe(0);
+    expect(covered.out).toContain('::warning title=Goal company data::Sales cache over limit');
+    expect(covered.out).toContain('"salesLimited":true');
+    expect(covered.out).not.toContain('without a company');
+    expect(covered.out).not.toContain('::error');
+    for (const blocker of [
+      { ideas: 1 }, { ideas: 0 }, { unrecorded: 1 }, { failed: 1 }, { uncertain: 1 },
+      { claimHeld: 1 }, { salesLimited: false }, { missingSources: ['sales', 'insiders'] },
+      { missingSources: ['sales', 'private details'] }, { page: true }, { recipients: 3 },
+    ]) {
+      const run = await goal({ ...limited, ...blocker });
+      expect(run.code, JSON.stringify(blocker)).toBe(1);
+      expect(run.out).not.toContain('private details');
+      expect(run.out).not.toContain('Sales cache over limit');
+    }
+  }, 15_000);
+
   it('keeps a timeout separate from an accepted message, a disabled preference and a missing ledger entry', async () => {
     const timeout = await goal({ failed: 1, uncertain: 1 });
     expect(timeout.code).toBe(1);

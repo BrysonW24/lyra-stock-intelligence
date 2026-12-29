@@ -116,9 +116,11 @@ export interface GoalSendResult {
   ideas: number;
   /** How many of the delivered ones went with a picture. */
   pictures: number;
-  /** What the companies are chosen from could not be read, so nobody was shown one. */
+  /** One or more sources were unreadable. The only limited recovery is described below. */
   ideasUnread: boolean;
   missingSources: ReturnType<typeof missingIdeaSources>;
+  /** Late, sales-only quota recovery; source failure is still reported above. */
+  salesLimited: boolean;
   /** Not reached before the route ran out of time: a later firing sends them. */
   waiting: number;
   /** How many people's saved goal makes no sense, so their message has no standing or was not made. Counted at every firing. */
@@ -305,7 +307,7 @@ export async function sendGoalMessages(nowMs: number, io: GoalSendIo, options: {
   const result: GoalSendResult = {
     status: 'off', rehearsal, recipients: 0, delivered: 0, failed: 0, blocked: 0, skipped: 0,
     acceptedEarlier: 0, claimHeld: 0, uncertain: 0, retryable: 0, refused: 0, unrecorded: 0,
-    ideas: 0, pictures: 0, ideasUnread: false, missingSources: [], waiting: 0, goalsUnclear: 0, chatsUnread: 0,
+    ideas: 0, pictures: 0, ideasUnread: false, missingSources: [], salesLimited: false, waiting: 0, goalsUnclear: 0, chatsUnread: 0,
   };
   if (!rehearsal && !goalSwitchOn()) return result;
   // While the rule stands the switch turns the daily message on for the owners alone, while it is tested: the
@@ -342,11 +344,23 @@ export async function sendGoalMessages(nowMs: number, io: GoalSendIo, options: {
 
   const date = sydneyDay(nowMs);
   const shared = await io.ideaRows(nowMs, date);
-  const ideas = goalIdeas(shared);
+  let ideas = goalIdeas(shared);
   // At a weekend no company is shown, so there is nothing to have failed to read.
   result.ideasUnread = ideas === null && !isWeekend(date);
   if (result.ideasUnread) result.missingSources = missingIdeaSources(shared);
   if (result.ideasUnread && !rehearsal && sydneyMinutes(nowMs) < LAST_WAIT) return { ...result, status: 'ideas_unreadable' };
+  // A proved quota refusal of the sales cache alone may not silence independently checked evidence
+  // after the final deferral. Keep the missing source visible; never turn an empty choice into a quiet day.
+  if (result.ideasUnread && !rehearsal && sydneyMinutes(nowMs) >= LAST_WAIT && shared.salesOverLimit === true &&
+      result.missingSources.length === 1 && result.missingSources[0] === 'sales') {
+    const supported = goalIdeas({ ...shared, sales: [] })?.filter(
+      (idea) => idea.price && idea.risks.some((risk) => risk.kind !== 'revenue'),
+    ) ?? [];
+    if (supported.length) {
+      ideas = supported.map((idea) => ({ ...idea, salesUnknown: true as const }));
+      result.salesLimited = true;
+    }
+  }
 
   const sendTo = async (reader: (typeof due)[number], unsent: string[]) => {
     const { plan, userId, chatId } = reader;
@@ -367,6 +381,7 @@ export async function sendGoalMessages(nowMs: number, io: GoalSendIo, options: {
       invited: null,
       own: held && watched && shared.companies ? ownCompanies(held, watched, shared.companies) : null,
       ideas: ideas?.filter(allowed) ?? null,
+      salesLimited: result.salesLimited,
       past: past?.keys ?? null,
       shown,
     };
