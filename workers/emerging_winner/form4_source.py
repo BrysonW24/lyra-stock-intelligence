@@ -9,7 +9,7 @@ Shape of the pipeline:
   1. The submissions bundle (submissions_source) carries the per-CIK Form 4 INDEX - filing dates +
      accession numbers - so we know exactly which documents exist without fetching any of them.
   2. For a window (trailing 90 days live; any [start, end] historically) we fetch ONLY those
-     documents, parse the non-derivative open-market transactions (codes P = purchase, S = sale),
+     documents, parse the non-derivative private or open-market transactions (codes P = purchase, S = sale),
      and sum signed dollar value into `insider_net_buy_usd`.
   3. Parsed documents are disk-cached forever (a filed Form 4 never changes), so the historical
      corpus fill is a one-time fetch job, and nightly live scans touch only new filings.
@@ -37,8 +37,8 @@ from .universe_source import DEFAULT_UA
 
 FORM4_DOC_URL = "https://www.sec.gov/Archives/edgar/data/{cik}/{accession_nodash}/{doc}"
 
-# Only discretionary open-market codes carry intent; everything else (A grants, M exercises,
-# F tax withholding, G gifts...) is excluded from the net-buy read.
+# P/S can be private or open-market trades. Other codes (A grants, M exercises,
+# F tax withholding, G gifts...) are excluded from the net-buy read.
 _BUY_SELL_CODES = {"P", "S"}
 
 
