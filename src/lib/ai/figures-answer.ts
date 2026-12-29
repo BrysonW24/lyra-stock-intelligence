@@ -138,8 +138,8 @@ export function figuresOnlyAnswer(
   const wanted = (asked.length > 0 ? asked : own).slice(0, MAX_NAMES);
 
   const lines: string[] = [FIGURES_ONLY_LEADS[reason]];
-  const peerQuestion = /\b(peers?|rank)\b/i.test(question);
-  const activityQuestion = /\b(what does|what (kind|type) of business)\b/i.test(question);
+  const peerQuestion = /\bpeers?\b/i.test(question);
+  const activityQuestion = /\bwhat does\b[^?]{0,90}\bdo\b|\bwhat (kind|type) of business\b/i.test(question);
   const resultQuestion = /\b(revenue|sales|earnings|profit|margin|filing|report|results?|business|fundamentals?)\b/i.test(question);
   const companyQuestion = peerQuestion || activityQuestion || resultQuestion;
   if (companyQuestion && wanted.length === 1) {
@@ -147,7 +147,7 @@ export function figuresOnlyAnswer(
     const name = row?.companyName?.trim();
     if (name && name.toUpperCase() !== wanted[0]) lines.push(`${name} (${wanted[0]}):`);
   }
-  if (companyQuestion && named.length > 0) {
+  if (companyQuestion && wanted.length > 0) {
     lines.push(peerQuestion
       ? 'This scan cannot rank the company against peers. That needs comparable, dated reports for the companies being compared.'
       : activityQuestion && !resultQuestion

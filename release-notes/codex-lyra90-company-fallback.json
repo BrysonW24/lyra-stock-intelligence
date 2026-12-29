@@ -1,7 +1,7 @@
 {
   "title": "Clearer company answers when Ask has only scan figures",
   "highlights": [
-    "A company question answered from scan figures names the matched company and answers the specific business or peer-evidence limit before showing scan figures."
+    "A company question answered from scan figures names the matched company and answers the specific business or peer-evidence limit before showing scan figures, while technical scan and sample-only questions keep their existing fallback."
   ],
   "bump": "patch"
 }

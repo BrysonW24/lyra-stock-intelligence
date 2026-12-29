@@ -29,6 +29,24 @@ const BRIEF: DailyBrief = {
 };
 
 describe('figuresOnlyAnswer', () => {
+  it('keeps technical scan questions out of the company-evidence disclaimer', () => {
+    const rsi = figuresOnlyAnswer('What does NVDA\'s RSI mean?', DATA, null);
+    const rank = figuresOnlyAnswer('Rank NVDA on this scan', DATA, null);
+    expect(rsi).not.toContain('company report');
+    expect(rsi).not.toContain('company description');
+    expect(rank).not.toContain('peers');
+    expect(rank).not.toContain('company report');
+  });
+
+  it('does not add a company-evidence disclaimer for an unknown or sample-only name', () => {
+    const unknown = figuresOnlyAnswer('What does PLTR do?', DATA, null);
+    const sample = { ...DATA, signals: [signal('NWRX', 71, { companyName: 'Northwander', sample: true })] } as DashboardData;
+    const sampleAnswer = figuresOnlyAnswer('What does Northwander do?', sample, null);
+    expect(unknown).not.toContain('company description');
+    expect(sampleAnswer).not.toContain('company description');
+    expect(sampleAnswer).not.toContain('score 71');
+  });
+
   it('answers a peer-ranking request with the specific evidence limit before the score', () => {
     const data = { ...DATA, signals: [signal('NWRX', 71, { companyName: 'Northwander' })] } as DashboardData;
     const answer = figuresOnlyAnswer('Can I rank Northwander against peers?', data, null);
