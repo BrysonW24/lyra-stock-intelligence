@@ -24,6 +24,7 @@ from ..stock_scanner.indicators import calculate_indicators
 from ..stock_scanner.market_data import MarketDataProvider, create_provider
 from . import fx
 from .edgar_source import fetch_edgar_features
+from .finite_features import finite_features
 from .universe_source import currency_for_symbol
 
 MIN_CANDLES = 30  # below this, indicators (esp. the longer SMAs) are too sparse to be honest
@@ -234,4 +235,4 @@ def assemble_features(
     # Still deliberately absent (the deep data gate): government contracts, insider/institutional CHANGE,
     # adoption/traction, and the point-in-time delisted-inclusive history. Those domains read `unavailable`
     # rather than being defaulted.
-    return feats
+    return finite_features(feats, symbol)
