@@ -34,9 +34,17 @@ const answers = (level: number | null) => async (page: Page) => {
 const opened = (state: 'paid' | 'no-cost' | 'level') => async (page: Page) => {
   const phone = page.viewportSize()!.width < 640;
   const opener = page.getByRole('button', { name: 'NVDA details', exact: true }).filter({ visible: true }).first();
-  await expect(opener).toHaveAttribute('data-open-holding', /.+/);
+  // The server renders a wide row first. Wait for the phone button before clicking
+  // on small screens. On desktop the row is a disclosure with its own controlled region.
+  if (phone) {
+    await expect(opener).toHaveAttribute('data-open-holding', /.+/);
+  } else {
+    await expect(opener).toHaveAttribute('aria-controls', /.+/);
+    await expect(opener).toHaveAttribute('aria-expanded', 'false');
+  }
   await started(opener);
   await opener.click();
+  if (!phone) await expect(opener).toHaveAttribute('aria-expanded', 'true');
   const holding = phone ? page.locator('[data-holding-page="NVDA"]') : page.locator('[data-holding-columns]').filter({ visible: true });
   await expect(holding, 'NVDA holding opens before chart assertions').toBeVisible();
   // KeptRoom lays out a hidden copy of the price key first. Only the answer counts.
