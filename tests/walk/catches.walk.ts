@@ -246,7 +246,8 @@ test('made-up holding rows can repaint but a changed holding and a covered opene
       <button id="back" onclick="sessionStorage.backPressed='yes';this.disabled=true">Back</button>
       <div data-holdings-list><ul data-view="list">
       <li><button data-open-holding="a" onpointerenter="swap(this, 'a')" onclick="sessionStorage.opened=this.dataset.openHolding;this.disabled=true">Right details</button></li>
-      <li><button data-open-holding="lot.2" onpointerenter="twice(this)" onclick="sessionStorage.late=this.dataset.openHolding;this.disabled=true">Late details</button></li>
+      <!-- Give the second redraw its own row kind. Right and Other are already the two sampled plain rows. -->
+      <li><button class="redraw-twice" data-open-holding="lot.2" onpointerenter="twice(this)" onclick="sessionStorage.late=this.dataset.openHolding;this.disabled=true">Late details</button></li>
       <li><button data-open-holding="b" onpointerenter="swap(this, 'c')" onclick="sessionStorage.wrong='yes'">Other details</button></li>
       <li style="position:relative"><button class="covered" data-open-holding="d">Covered details</button><div style="position:absolute;inset:0"></div></li>
     </ul></div><div style="height:1600px"></div>`,
@@ -276,6 +277,10 @@ test('made-up holding rows can repaint but a changed holding and a covered opene
   await stopWrites(tab, walk.writes);
   const report = await walkPage(tab, path, walk);
   expect(await tab.evaluate(() => sessionStorage.getItem('backPressed'))).toBe('yes');
+  expect(report.alike).toEqual({});
+  expect(report.pressed).toEqual(expect.arrayContaining([
+    'button "Right details"', 'button "Late details"', 'button "Other details"', 'button "Covered details"',
+  ]));
   expect(await tab.evaluate(() => sessionStorage.getItem('late'))).toBe('lot.2');
   expect(await tab.evaluate(() => [sessionStorage.getItem('opened'), sessionStorage.getItem('wrong')])).toEqual(['a', null]);
   expect(report.faults.map((one) => [one.what, one.path.at(-1)])).toEqual([
