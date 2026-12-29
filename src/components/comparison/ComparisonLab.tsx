@@ -139,6 +139,7 @@ export function ComparisonLab({ data }: { data: DashboardData }) {
   const [scoresOpen, setScoresOpen] = useState(false);
   const scoresId = useId();
   const [read, setRead] = useState<{ key: string; closes: ClosesBySymbol | null } | null>(null);
+  const [retry, setRetry] = useState(0);
 
   // Start from the reader's own names when Lyra scans any of them.
   useEffect(() => {
@@ -161,7 +162,7 @@ export function ComparisonLab({ data }: { data: DashboardData }) {
     return () => {
       live = false;
     };
-  }, [key]);
+  }, [key, retry]);
   const ready = key && read?.key === key ? read : null;
   const drawn = ready ? compareLines(chosen.map((s) => s.symbol), ready.closes, span) : null;
   const over = new Map((drawn?.lines ?? []).map((line) => [line.symbol, line]));
@@ -290,6 +291,11 @@ export function ComparisonLab({ data }: { data: DashboardData }) {
           {charted ? (
             <section aria-label="Over time" aria-busy={ready ? undefined : true} className={`${CARD} p-[16px]`}>
               <OverTime span={span} lines={drawn} read={Boolean(ready)} chosen={chosen.map((s) => s.symbol)} />
+              {ready && !drawn ? (
+                <div className="mt-[8px]">
+                  <Action quiet onClick={() => { setRead(null); setRetry((n) => n + 1); }}>Try again</Action>
+                </div>
+              ) : null}
               {!ready || drawn ? (
                 <div className="mt-[8px]">
                   <SpanSwitch label="Period" value={span} onChange={setSpan} options={COMPARE_SPANS.map((value) => ({ value, label: value }))} />

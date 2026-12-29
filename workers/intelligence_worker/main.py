@@ -10,6 +10,7 @@ from __future__ import annotations
 import logging
 import os
 import re
+from collections import Counter
 from datetime import datetime, timezone
 from typing import Any
 from urllib.parse import urlsplit
@@ -265,27 +266,39 @@ def _article_key(item: dict) -> tuple[str, str]:
     return item["headline"], item["source"]
 
 
+def _reason_counts(reasons: Counter[str]) -> str:
+    """Log only aggregate counts with fixed labels. Never include article text or URLs."""
+    return ", ".join(f"{key}={count}" for key, count in sorted(reasons.items()))
+
+
 def _one_revision(scored: list[dict], failures: list[str]) -> list[dict]:
     """049 and 105 can store one article per headline and publisher. Do not mix two into one."""
     groups: dict[tuple, list[dict]] = {}
     for item in scored:
         groups.setdefault(_article_key(item), []).append(item)
     selected = []
-    collisions = reports = 0
+    conflicts: Counter[str] = Counter()
+    reports = 0
     for group in groups.values():
         addresses = {_address(row["url"]) for row in group}
         # A tag belongs to a particular revision. A linkless copy from another time or two
         # different summaries at one instant cannot be resolved by arrival order.
         newest = max(row["published_at"] for row in group)
         current = [row for row in group if row["published_at"] == newest]
-        if (len(addresses) > 1 or len({row["summary"] for row in current}) > 1
-                or (None in addresses and len(current) < len(group))):
-            collisions += 1
-            reports += len({(row["url"], row["published_at"], row["summary"]) for row in group})
+        # Count the first reason once per group, even if it matched several tickers.
+        if len(addresses) > 1:
+            conflicts["links"] += 1
+        elif len({row["summary"] for row in current}) > 1:
+            conflicts["summaries"] += 1
+        elif None in addresses and len(current) < len(group):
+            conflicts["linkless_revisions"] += 1
+        else:
+            selected.extend(current)
             continue
-        selected.extend(current)
-    if collisions:
-        failures.append(f"news_items: {collisions} ambiguous headline/source keys, {reports} reports withheld from this write")
+        reports += len({(row["url"], row["published_at"], row["summary"]) for row in group})
+    if conflicts:
+        failures.append(f"news_items: {sum(conflicts.values())} ambiguous headline/source keys, "
+                        f"{reports} reports withheld from this write ({_reason_counts(conflicts)})")
         logger.error(failures[-1])
     return selected
 
@@ -298,6 +311,7 @@ def _verified_articles(client: Any, records: list[dict], inserted: set[tuple], f
     can only withhold tags and report failure, never certify another article.
     """
     pending = {_article_key(row): row for row in records if _article_key(row) not in inserted}
+    mismatches: dict[tuple, str] = {}
     times = list(dict.fromkeys(row["published_at"] for row in pending.values()))
     for start in range(0, len(times), 60):
         try:
@@ -307,9 +321,15 @@ def _verified_articles(client: Any, records: list[dict], inserted: set[tuple], f
             for row in rows:
                 key = _article_key(row)
                 expected = pending.get(key)
-                if (expected and row.get("summary") == expected["summary"]
-                        and _address(row["url"]) == _address(expected["url"])
-                        and datetime.fromisoformat(row["published_at"]) == datetime.fromisoformat(expected["published_at"])):
+                if not expected:
+                    continue
+                if row.get("summary") != expected["summary"]:
+                    mismatches[key] = "summaries"
+                elif _address(row["url"]) != _address(expected["url"]):
+                    mismatches[key] = "links"
+                elif datetime.fromisoformat(row["published_at"]) != datetime.fromisoformat(expected["published_at"]):
+                    mismatches[key] = "times"
+                else:
                     del pending[key]
         except Exception as error:  # noqa: BLE001 - no tags for a row we could not verify
             failures.append(f"news_items: could not check {len(pending)} existing stories ({error})")
@@ -317,7 +337,11 @@ def _verified_articles(client: Any, records: list[dict], inserted: set[tuple], f
             break
     else:
         if pending:
-            failures.append(f"news_items: the database accepted the stories but does not have them as submitted ({len(pending)} unmatched)")
+            # The bounded time lookup cannot tell missing rows from a different
+            # publication time or a truncated response. Report only what we saw.
+            reasons = Counter(mismatches.get(key, "not_returned") for key in pending)
+            failures.append("news_items: the database accepted the stories but does not have them "
+                            f"as submitted in this read ({len(pending)} unmatched, {_reason_counts(reasons)})")
             logger.error(failures[-1])
     return {_article_key(row) for row in records} - pending.keys()
 

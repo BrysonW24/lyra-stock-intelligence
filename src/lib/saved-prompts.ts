@@ -18,21 +18,31 @@ export function loadSavedPrompts(): string[] {
   }
 }
 
-function persist(list: string[]): void {
-  if (typeof window === 'undefined') return;
+/** Refuse writes if saved state cannot be read; otherwise an unreadable old list could be erased. */
+export function tryToggleSavedPrompt(prompt: string, displayed: string[] = []): { list: string[]; persisted: boolean; action: 'save' | 'remove' } {
+  const q = prompt.trim();
+  if (typeof window === 'undefined') return { list: [], persisted: false, action: 'save' };
+  let current: string[];
   try {
-    window.localStorage.setItem(KEY, JSON.stringify(list.slice(0, MAX)));
+    const raw = window.localStorage.getItem(KEY);
+    const parsed: unknown = raw === null ? [] : JSON.parse(raw);
+    if (!Array.isArray(parsed) || parsed.some((item) => typeof item !== 'string')) throw new Error('unreadable questions');
+    current = parsed.slice(0, MAX);
   } catch {
-    /* storage unavailable - ignore */
+    return { list: displayed, persisted: false, action: displayed.includes(q) ? 'remove' : 'save' };
+  }
+  const action = current.includes(q) ? 'remove' : 'save';
+  if (!q) return { list: current, persisted: false, action };
+  const next = action === 'remove' ? current.filter((p) => p !== q) : [q, ...current].slice(0, MAX);
+  try {
+    window.localStorage.setItem(KEY, JSON.stringify(next));
+    return { list: next, persisted: true, action };
+  } catch {
+    return { list: current, persisted: false, action };
   }
 }
 
-/** Toggle a prompt's saved state and return the new list (newest first). */
+/** Existing callers get the confirmed state, never an optimistic saved state. */
 export function toggleSavedPrompt(prompt: string): string[] {
-  const q = prompt.trim();
-  if (!q) return loadSavedPrompts();
-  const current = loadSavedPrompts();
-  const next = current.includes(q) ? current.filter((p) => p !== q) : [q, ...current];
-  persist(next);
-  return next;
+  return tryToggleSavedPrompt(prompt).list;
 }

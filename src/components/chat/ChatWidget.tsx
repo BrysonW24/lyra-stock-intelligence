@@ -35,7 +35,7 @@ import { askAgain, feedbackAsked } from '@/lib/feedback/asked';
 import { readChannel } from '@/lib/feedback/channel';
 import { rememberAccount } from '@/lib/feedback/own';
 import { loadOnboardingSummary } from '@/lib/onboarding-summary';
-import { loadSavedPrompts, toggleSavedPrompt } from '@/lib/saved-prompts';
+import { loadSavedPrompts, tryToggleSavedPrompt } from '@/lib/saved-prompts';
 import type { ChatProfile } from '@/lib/ai/chat-context';
 import { usePathname } from 'next/navigation';
 import { isSupabaseConfigured } from '@/lib/supabase/client';
@@ -502,13 +502,19 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
     setInput('');
   };
 
-  const toggleSave = (q: string) => setSaved(toggleSavedPrompt(q));
+  const [saveFailure, setSaveFailure] = useState<'save' | 'remove' | null>(null);
+  const toggleSave = (q: string) => {
+    const result = tryToggleSavedPrompt(q, saved);
+    setSaved(result.list);
+    setSaveFailure(result.persisted ? null : result.action);
+  };
 
   useEffect(() => {
     if (!open) return;
     setAi(loadAi());
     setRuntime(null);
     setSaved(loadSavedPrompts());
+    setSaveFailure(null);
     setShareBook(loadShareBook());
     const acct = loadProfile();
     const summary = loadOnboardingSummary();
@@ -1329,6 +1335,7 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
   // Lyra can do and its Telegram commands.
   const questionLists = (
     <>
+      {saveFailure && openAsked === null && <p role="alert">{saveFailure === 'save' ? 'Try saving this question again.' : 'This question is still saved.'}</p>}
       {saved.length > 0 && (
         <div>
           <p className={kitLabelClass}>Saved</p>
@@ -1763,7 +1770,7 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
                     {/* The question alone, as ask.html draws it. A tap opens what the reader can do with it: save it, or start again. */}
                     <button
                       type="button"
-                      onClick={() => setOpenAsked((at) => (at === i ? null : i))}
+                      onClick={() => { setSaveFailure(null); setOpenAsked((at) => (at === i ? null : i)); }}
                       aria-expanded={openAsked === i}
                       className="ml-auto flex min-h-11 max-w-[85%] items-center justify-end text-left"
                     >
@@ -1775,14 +1782,17 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
                       </span>
                     </button>
                     {openAsked === i && (
-                      <div className="grid grid-cols-2 gap-2">
+                      <>
+                        {saveFailure && <p role="alert" className="col-span-2">{saveFailure === 'save' ? 'Try saving this question again.' : 'This question is still saved.'}</p>}
+                        <div className="grid grid-cols-2 gap-2">
                         <Action pressed={saved.includes(m.content)} onClick={() => toggleSave(m.content)}>
                           <Star size={ICON.small} className={saved.includes(m.content) ? 'fill-current' : undefined} /> Save question
                         </Action>
                         <Action quiet onClick={newChat}>
                           <SquarePen size={ICON.small} /> New chat
                         </Action>
-                      </div>
+                        </div>
+                      </>
                     )}
                   </div>
                 ) : m.waiting !== undefined ? (

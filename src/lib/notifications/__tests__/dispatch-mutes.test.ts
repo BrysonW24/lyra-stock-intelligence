@@ -51,6 +51,33 @@ describe('dispatch enforces user mutes (server-side, all channels)', () => {
     expect(fetchSpy).not.toHaveBeenCalled(); // the Slack webhook was never touched
   });
 
+  it('a persisted mute survives a fresh dispatch client and suppresses a triggered reader level', async () => {
+    const tables = baseTables();
+    tables.user_alert_preferences = [prefsRow({ muted_symbols: ['NVDA'] })];
+    const crossing = {
+      ...nvdaAlert(),
+      type: 'watchlist_price_move' as const,
+      title: 'NVDA crossed your level',
+      dedupeKey: 'reader_level:NVDA:below:120.00:2026-12-29',
+      now: new Date('2026-12-29T03:05:00Z'),
+    };
+    // A retry hits deduplication before preference routing. A separate crossing
+    // must still read the same persisted mute through a newly created client.
+    const first = await dispatchNotificationEvent(fakeSupabase(tables), crossing);
+    const retry = await dispatchNotificationEvent(fakeSupabase(tables), crossing);
+    const fresh = await dispatchNotificationEvent(fakeSupabase(tables), {
+      ...crossing,
+      dedupeKey: 'reader_level:NVDA:below:120.00:2026-12-30',
+      now: new Date('2026-12-30T03:05:00Z'),
+    });
+    expect(first.routeReason).toBe('muted symbol');
+    expect(retry.deduped).toBe(true);
+    expect(retry.deliveredChannels).toEqual([]);
+    expect(fresh.routeReason).toBe('muted symbol');
+    expect(fresh.deliveredChannels).toEqual([]);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
   it('does not release or hold individual alerts for a briefing-only account', async () => {
     const tables = baseTables();
     tables.user_alert_preferences = [prefsRow({ frequency: 'briefings_only', mute_all: false })];

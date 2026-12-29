@@ -253,6 +253,18 @@ describe('a pretend buy by a signed-in reader', () => {
     expect(await executeBotRun(order(), owner)).toMatchObject({ status: 'error', saved: 'not_saved' });
   });
 
+  it('does not buy again when the optional order ledger line failed after the fill', async () => {
+    const same = order(2);
+    db.fail['paper_orders.insert'] = { code: '42501' };
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect((await executeBotRun(same, owner)).status).toBe('paper_executed');
+    expect((await executeBotRun(same, owner)).saved).toBe('already_filled');
+    expect(trades()).toHaveLength(1);
+    expect(position()).toMatchObject({ quantity: 2 });
+    expect(db.tables.paper_orders ?? []).toHaveLength(0);
+    warn.mockRestore();
+  });
+
   it('still fills when only the order line is missed: the account is right', async () => {
     db.fail['paper_orders.insert'] = { code: '42501' };
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
