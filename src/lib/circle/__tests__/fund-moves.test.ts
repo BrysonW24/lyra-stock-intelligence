@@ -91,6 +91,18 @@ describe('one filing story within a scheduled read', () => {
       expect(morningFundMove(input(file([{ ...delta, ...patch }])), ms, all)).toBeNull();
     }
   });
+  it('does not turn a missing latest position into an exit or cite an older filing as a fresh move', () => {
+    const missing = file([{ ...delta, shares: null, action: 'exit' } as Position]);
+    expect(morningFundMove(input(missing), ms, all)).toBeNull();
+    const older = file([delta], { filing_date: '2026-11-10' });
+    expect(morningFundMove(input(older), ms, all)).toBeNull();
+    const current = morningFundMove(input(file([delta])), ms, all)!;
+    expect(current.html).toContain('Trade dates unknown');
+    expect(current.html).toContain('SEC filed');
+    expect(current.html).toContain('0001536411-26-000006');
+    expect(current.html).toContain('0001536411-26-000011');
+  });
+
   it('reads saved filings only for mornings and tolerates an unavailable table', async () => {
     const db = { from: vi.fn().mockReturnThis(), select: vi.fn().mockReturnThis(), order: vi.fn().mockReturnThis(),
       limit: vi.fn().mockReturnThis(), abortSignal: vi.fn().mockResolvedValueOnce({ data: [pair] }).mockRejectedValueOnce(Error('offline')) };
