@@ -25,6 +25,15 @@ describe('saved question storage recovery', () => {
     expect(tryToggleSavedPrompt('Why did it move?')).toEqual({ list: ['Why did it move?'], persisted: false, action: 'remove' });
     expect(loadSavedPrompts()).toEqual(['Why did it move?']);
   });
+  it('keeps the displayed saved question when removal cannot read storage, then removes it after recovery', () => {
+    data = JSON.stringify(['Why did it move?']);
+    blockedRead = true;
+    expect(tryToggleSavedPrompt('Why did it move?', ['Why did it move?'])).toEqual({ list: ['Why did it move?'], persisted: false, action: 'remove' });
+    expect(data).toBe(JSON.stringify(['Why did it move?']));
+    blockedRead = false;
+    expect(tryToggleSavedPrompt('Why did it move?', ['Why did it move?'])).toEqual({ list: [], persisted: true, action: 'remove' });
+    expect(loadSavedPrompts()).toEqual([]);
+  });
   it.each(['blocked', 'corrupt'])('does not overwrite earlier questions when reading is %s', (state) => {
     data = state === 'corrupt' ? '{bad' : JSON.stringify(['Earlier question']);
     blockedRead = state === 'blocked';

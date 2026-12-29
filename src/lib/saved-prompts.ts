@@ -19,7 +19,7 @@ export function loadSavedPrompts(): string[] {
 }
 
 /** Refuse writes if saved state cannot be read; otherwise an unreadable old list could be erased. */
-export function tryToggleSavedPrompt(prompt: string): { list: string[]; persisted: boolean; action: 'save' | 'remove' } {
+export function tryToggleSavedPrompt(prompt: string, displayed: string[] = []): { list: string[]; persisted: boolean; action: 'save' | 'remove' } {
   const q = prompt.trim();
   if (typeof window === 'undefined') return { list: [], persisted: false, action: 'save' };
   let current: string[];
@@ -29,7 +29,7 @@ export function tryToggleSavedPrompt(prompt: string): { list: string[]; persiste
     if (!Array.isArray(parsed) || parsed.some((item) => typeof item !== 'string')) throw new Error('unreadable questions');
     current = parsed.slice(0, MAX);
   } catch {
-    return { list: [], persisted: false, action: 'save' };
+    return { list: displayed, persisted: false, action: displayed.includes(q) ? 'remove' : 'save' };
   }
   const action = current.includes(q) ? 'remove' : 'save';
   if (!q) return { list: current, persisted: false, action };

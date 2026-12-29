@@ -504,7 +504,7 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
 
   const [saveFailure, setSaveFailure] = useState<'save' | 'remove' | null>(null);
   const toggleSave = (q: string) => {
-    const result = tryToggleSavedPrompt(q);
+    const result = tryToggleSavedPrompt(q, saved);
     setSaved(result.list);
     setSaveFailure(result.persisted ? null : result.action);
   };
@@ -1335,7 +1335,7 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
   // Lyra can do and its Telegram commands.
   const questionLists = (
     <>
-      {saveFailure && <p role="alert">{saveFailure === 'save' ? 'Question not saved. Try again.' : 'Question still saved. Try again.'}</p>}
+      {saveFailure && openAsked === null && <p role="alert">{saveFailure === 'save' ? 'Question not saved. Try again.' : 'Question still saved. Try again.'}</p>}
       {saved.length > 0 && (
         <div>
           <p className={kitLabelClass}>Saved</p>
