@@ -20,7 +20,7 @@
  * A firing before the read's Sydney time (too_early), a read already sent, and a circle switched off
  * (no invite code) are quiet exits.
  * A shared store that does not answer (`store_unreachable`) leaves the read unfinished (some copies
- * may have gone); the app marks one firing per read to page (exit 1) and the other firings of that read warn and exit 0.
+ * may have gone); the app marks one firing per read to page (exit 1) and later attempts leave the pager quiet. Circle Reads marks them failed after the pager step.
  * A circle that is not switched on yet (no secret here, or the app answers `not_configured`) is a
  * visible ::warning:: on the run and exit 0: four pages a day for a feature nobody turned on would
  * teach the founder to ignore the pager.
@@ -134,12 +134,15 @@ if (res.status === 503 && reason === 'account_store_unavailable') {
 }
 if (res.status === 503 && reason === 'store_unreachable') {
   // The read was not finished. The app says `page: true` on one firing per read, so one outage is one page per read.
+  const progress = !audience && step === 'check_if_sent'
+    ? 'This attempt stopped before loading recipients. No copies went out on this attempt.'
+    : 'Some copies may have gone out. Check delivery records before taking action.';
   if (page === false) {
-    if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, 'repeated_outage=true\n');
-    console.log(`::warning::circle-read: the shared store is still not answering - the read was not finished; some copies may have gone. This read has already paged. If the failure was at check_if_sent, no recipient/send step began in this firing; for later steps, partial delivery is possible. ${TRIES_AGAIN}`);
+    if (!audience && process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, 'repeated_outage=true\n');
+    console.log(`::warning::circle-read: Shared storage is still unavailable. ${progress} No repeat alert.`);
     process.exit(0);
   }
-  console.log(`::error::circle-read: the shared store did not answer - the read was not finished; some copies may have gone. ${TRIES_AGAIN}`);
+  console.log(`::error::circle-read: Shared storage is unavailable. ${progress}`);
   process.exit(1);
 }
 if (reason === 'error') {

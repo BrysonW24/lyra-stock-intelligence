@@ -1,1 +1,5 @@
-{"title":"Report repeat Circle Reads store outages as failed checks","highlights":["Keep one operator outage notification per read while marking repeated store outages as failed workflow runs."]}
+{
+  "title": "Clearer Telegram delivery checks",
+  "highlights": ["When storage stays offline, each failed briefing attempt is visible. The team gets one outage alert per briefing."],
+  "bump": "patch"
+}
