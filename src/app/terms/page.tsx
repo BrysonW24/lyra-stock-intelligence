@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 };
 
 const SUPPORT_EMAIL = 'support@vivacityai.com.au';
-const CONTACT_LINK = 'inline-flex min-h-[44px] max-w-full items-center text-blue-info underline underline-offset-2 transition hover:text-blue-focus';
+const CONTACT_LINK = 'inline-flex min-h-[52px] max-w-full items-center text-blue-info underline underline-offset-2 transition hover:text-blue-focus';
 
 /**
  * Terms of Service.
