@@ -76,11 +76,17 @@ describe('sign-up inside the chat', () => {
     const h = harness();
     const save = vi.spyOn(h.store, 'saveMember');
     const get = vi.spyOn(h.store, 'getMember').mockRejectedValueOnce(new Error('Circle member identity mismatch'));
-    await expect(h.say('/start cinvite-code-123456')).rejects.toThrow('identity mismatch');
-    expect(save).not.toHaveBeenCalled();
-    expect(h.sent).toHaveLength(0);
-    get.mockRestore();
-    save.mockRestore();
+    try {
+      await h.say('/start cinvite-code-123456');
+      expect(get).toHaveBeenCalledWith('1001');
+      expect(save).not.toHaveBeenCalled();
+      expect(h.sent).toHaveLength(1);
+      expect(h.last()).toMatch(/try again in a minute/i);
+      expect(h.buttons()).not.toContain('cl:');
+    } finally {
+      get.mockRestore();
+      save.mockRestore();
+    }
     await h.say('/start cinvite-code-123456');
     expect(await h.me()).not.toBeNull();
   });
