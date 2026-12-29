@@ -130,6 +130,57 @@ async function sentFor(words: string): Promise<string> {
 const award = (symbol: string, agency: string, awardedOn: string) => ({ tickers: [symbol], agency, amountUsd: 2_000_000, awardedOn, url: `https://www.usaspending.gov/award/${awardedOn}` });
 const withStored = (stored: World['stored']): World => ({ ...SMALL, stored: { ...SMALL.stored, ...stored } });
 
+describe.skipIf(LIVE)('toy company evidence at the actual Ask request boundary', () => {
+  const toy: World = {
+    ...SMALL,
+    scan: [{ ...SMALL.scan[0]!, symbol: 'TESTCO', companyName: 'Fixture Works Ltd' }],
+    books: {
+      A: { holdings: [{ ...SMALL.books.A!.holdings[0]!, symbol: 'TESTCO', companyName: 'Fixture Works Ltd', quantity: 731.25 }], watchlist: [] },
+      B: { holdings: [], watchlist: [] },
+    },
+    stored: {
+      ...SMALL.stored,
+      news: [{ tickers: ['TESTCO'], headline: 'Example Fixture Headline', outlet: 'Example Wire', published: '2026-12-17T05:00:00Z', url: 'https://example.org/fixture/1' }],
+      awards: [], accounts: [],
+    },
+  };
+  const prepared = async (q: BlindQuestion): Promise<string> => {
+    const bodies: string[] = [];
+    const send: typeof fetch = async (_input, init) => {
+      bodies.push(String(init?.body));
+      return new Response(JSON.stringify({ choices: [{ message: { content: 'No answer in this toy.' } }] }), { status: 200, headers: { 'content-type': 'application/json' } });
+    };
+    await ask(q, send, { callsLeft: () => 2, onCall: () => {} });
+    expect(bodies.length).toBeGreaterThan(0);
+    return bodies.join(' ');
+  };
+
+  beforeAll(() => { mocks.world = toy; });
+  afterAll(() => { mocks.world = SMALL; });
+
+  it('includes the named company scan and dated stored headline on an explicit question', async () => {
+    const sent = await prepared(question('toy-explicit', 'What changed for TESTCO?', { book: 'A' }));
+    expect(sent).toContain('TESTCO');
+    expect(sent).toContain('score 71');
+    expect(sent).toContain('Example Fixture Headline');
+    expect(sent).toContain('2026-12-17');
+    expect(sent).toContain('731.25');
+  });
+
+  it('uses prior explicit selection for a follow-up and does not borrow another book', async () => {
+    const sent = await prepared(question('toy-follow-up', 'What changed?', { prior: 'Tell me about TESTCO', book: 'B' }));
+    expect(sent).toContain('TESTCO');
+    expect(sent).toContain('Example Fixture Headline');
+    expect(sent).not.toContain('731.25');
+  });
+
+  it('does not inject company news into an implicit book-only question with no company selection', async () => {
+    const sent = await prepared(question('toy-book', 'How is my book?', { book: 'B' }));
+    expect(sent).not.toContain('Example Fixture Headline');
+    expect(sent).not.toContain('731.25');
+  });
+});
+
 describe.skipIf(LIVE)('the blind run asks what the app would ask (no model is called)', () => {
   beforeAll(() => { mocks.world = SMALL; });
 
