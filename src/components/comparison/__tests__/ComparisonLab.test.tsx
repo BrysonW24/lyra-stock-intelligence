@@ -291,6 +291,33 @@ describe('Compare names', () => {
       expect(within(overTime()).getByText('Reading the daily prices')).toBeTruthy();
     });
 
+    it('keeps keyboard focus on the result after retry and on the action after a second failure', async () => {
+      requestHoldingCloses.mockResolvedValueOnce(null).mockResolvedValueOnce(null)
+        .mockResolvedValueOnce({ AAA: rising(0.25), BBB: rising(1), CCC: rising(0.5) });
+      render(<ComparisonLab data={data} />);
+      const retry = await within(overTime()).findByRole('button', { name: 'Try again' });
+      retry.focus();
+      fireEvent.click(retry);
+      const again = await within(overTime()).findByRole('button', { name: 'Try again' });
+      expect(document.activeElement).toBe(again);
+      fireEvent.click(again);
+      await waitFor(() => expect(overTime().getAttribute('aria-busy')).toBeNull());
+      expect(within(overTime()).queryByRole('button', { name: 'Try again' })).toBeNull();
+      expect(document.activeElement).toBe(overTime());
+    });
+
+    it('leaves focus alone when the reader moves away during a retry', async () => {
+      requestHoldingCloses.mockResolvedValueOnce(null).mockResolvedValueOnce({ AAA: rising(1), BBB: rising(1) });
+      render(<ComparisonLab data={data} />);
+      const retry = await within(overTime()).findByRole('button', { name: 'Try again' });
+      retry.focus();
+      fireEvent.click(retry);
+      const elsewhere = screen.getAllByRole('button').find((el) => !overTime().contains(el) && !el.hasAttribute('disabled'))!;
+      elsewhere.focus();
+      await waitFor(() => expect(overTime().getAttribute('aria-busy')).toBeNull());
+      expect(document.activeElement).toBe(elsewhere);
+    });
+
     it('draws no real line beside a sample row, and asks for no prices', () => {
       render(<ComparisonLab data={{ ...data, signals: [signal('AAA', 50, 40, { sample: true }), signal('BBB', 50, 45)] }} />);
       expect(screen.queryByRole('region', { name: 'Over time' })).toBeNull();
