@@ -120,7 +120,7 @@ def test_a_joint_filing_takes_the_first_owner():
     first = "<reportingOwnerRelationship><isDirector>1</isDirector></reportingOwnerRelationship>"
     second = "<reportingOwnerRelationship><isTenPercentOwner>1</isTenPercentOwner></reportingOwnerRelationship>"
     owners = "".join(f"<reportingOwner>{relation}</reportingOwner>" for relation in (first, second))
-    assert parse_form4_xml(FORM4.replace("<nonDerivativeTable>", owners + "<nonDerivativeTable>", 1))["role"] == {"kind": "director"}
+    assert "role" not in parse_form4_xml(FORM4.replace("<nonDerivativeTable>", owners + "<nonDerivativeTable>", 1))
 
 
 def test_the_role_reaches_the_reader_payload_and_an_older_cached_filing_has_none(tmp_path):
@@ -130,6 +130,7 @@ def test_the_role_reaches_the_reader_payload_and_an_older_cached_filing_has_none
     for key, text in (("000126000001", _with_owner(director)), ("000126000002", FORM4)):
         parsed = parse_form4_xml(text)
         parsed["read_at"] = "2026-12-11T00:00:00+00:00"
+        parsed["identity"] = {"issuer_cik": 1234, "accession": f"0001-26-{key[-6:]}", "document": "form4.xml"}
         (cache / f"{key}.json").write_text(json.dumps(parsed))
     bundle = {"form4_index": [
         {"filed": "2026-12-10", "accession": "0001-26-000001", "doc": "form4.xml"},

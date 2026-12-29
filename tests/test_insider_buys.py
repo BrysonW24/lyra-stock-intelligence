@@ -18,8 +18,8 @@ def trade(code="P", side="A", shares="100", price="20.5", day="2026-12-10"):
       <transactionAcquiredDisposedCode><value>{side}</value></transactionAcquiredDisposedCode></transactionAmounts></nonDerivativeTransaction>"""
 
 
-def form(*trades, owner="0001234567", relation="<isDirector>1</isDirector>", plan=""):
-    return f"""<?xml version="1.0"?><ownershipDocument><issuer><issuerCik>42</issuerCik></issuer>{plan}<reportingOwner><reportingOwnerId><rptOwnerCik>{owner}</rptOwnerCik></reportingOwnerId>
+def form(*trades, owner="0001234567", issuer=42, relation="<isDirector>1</isDirector>", plan=""):
+    return f"""<?xml version="1.0"?><ownershipDocument><issuer><issuerCik>{issuer}</issuerCik></issuer>{plan}<reportingOwner><reportingOwnerId><rptOwnerCik>{owner}</rptOwnerCik></reportingOwnerId>
       <reportingOwnerRelationship>{relation}</reportingOwnerRelationship></reportingOwner><nonDerivativeTable>{''.join(trades)}</nonDerivativeTable></ownershipDocument>"""
 
 
@@ -134,6 +134,10 @@ def filing(number: int, filed: str):
     return {"filings": {"recent": {"form": ["4"], "filingDate": [filed], "accessionNumber": [f"0001-26-{number:06}"], "primaryDocument": ["a.xml"]}}}
 
 
+def form_for_url(url, *trades):
+    return form(*trades, issuer=int(url.split('/data/')[1].split('/')[0]))
+
+
 MISSED = {"since": "2026-11-13", "before": "2026-12-08", "left": NAMES}
 
 
@@ -141,7 +145,7 @@ def test_missed_purchases_are_added_a_saved_one_is_left_and_a_failed_company_sta
     saved = {"accession": "0001-26-000001", "symbol": "ACME", "shares": 7}
     store = Store(buys=[dict(saved)])
     filings = {1: filing(1, "2026-11-20"), 2: None, 3: filing(3, "2026-12-07")}
-    owed, found = job.read_missed(store, MISSED, {"ACME": 1, "BOLT": 2, "CORK": 3}, filings.get, lambda _url: form(trade()), lambda: None)
+    owed, found = job.read_missed(store, MISSED, {"ACME": 1, "BOLT": 2, "CORK": 3}, filings.get, lambda url: form_for_url(url, trade()), lambda: None)
     assert store.rows["insider_buys"][0] == saved
     assert [row["accession"] for row in store.rows["insider_buys"]] == ["0001-26-000001", "0001-26-000003"]
     assert (owed, found) == ({**MISSED, "left": ["BOLT"]}, 2)
@@ -157,22 +161,22 @@ def test_a_filing_outside_the_missed_days_is_not_read_again() -> None:
 
 def test_the_missed_read_stops_at_its_time_limit_and_when_sec_refuses() -> None:
     names = [f"N{number}" for number in range(6)]
-    ciks = {name: number for number, name in enumerate(names)}
+    ciks = {name: number for number, name in ((number + 1, name) for number, name in enumerate(names))}
     missed = {**MISSED, "left": names}
     minutes = iter([0, 0, 100, 240, 240])
-    owed, _ = job.read_missed(Store(), missed, ciks, lambda cik: filing(cik, "2026-11-20"), lambda _url: form(), lambda: None, lambda: next(minutes))
+    owed, _ = job.read_missed(Store(), missed, ciks, lambda cik: filing(cik, "2026-11-20"), lambda url: form_for_url(url), lambda: None, lambda: next(minutes))
     assert owed["left"] == names[2:]
     asked: list[int] = []
     owed, _ = job.read_missed(Store(), missed, ciks, lambda cik: asked.append(cik), lambda _url: None, lambda: None, lambda: 0)
-    assert asked == [0, 1, 2] and owed["left"] == names[3:] + names[:3]
+    assert asked == [1, 2, 3] and owed["left"] == names[3:] + names[:3]
 
 
 def test_three_companies_that_always_fail_do_not_hold_up_the_others() -> None:
     names = [f"N{number}" for number in range(6)]
-    ciks = {name: number for number, name in enumerate(names)}
+    ciks = {name: number for number, name in ((number + 1, name) for number, name in enumerate(names))}
     store = Store()
-    submissions = lambda cik: None if cik < 3 else filing(cik, "2026-11-20")  # noqa: E731
-    night = lambda missed: job.read_missed(store, missed, ciks, submissions, lambda _url: form(trade()), lambda: None, lambda: 0)[0]  # noqa: E731
+    submissions = lambda cik: None if cik < 4 else filing(cik, "2026-11-20")  # noqa: E731
+    night = lambda missed: job.read_missed(store, missed, ciks, submissions, lambda url: form_for_url(url, trade()), lambda: None, lambda: 0)[0]  # noqa: E731
     first = night({**MISSED, "left": names})
     assert store.rows["insider_buys"] == []
     second = night(first)
@@ -195,7 +199,7 @@ def test_a_run_after_a_long_stop_reads_the_week_and_the_missed_days_and_keeps_wh
     monkeypatch.setattr(job, "cik_by_symbol", lambda: {"ACME": 1, "BOLT": 2, "CORK": 3})
     monkeypatch.setattr(job, "SPACING_SECONDS", 0)
     monkeypatch.setattr(job, "fetch_submissions", lambda cik: {1: both, 2: filing(2, ago(2)), 3: None}[cik])
-    monkeypatch.setattr(job, "fetch_text", lambda _url: form(trade()))
+    monkeypatch.setattr(job, "fetch_text", lambda url: form_for_url(url, trade()))
     job.main()
     assert sorted(row["filed_on"] for row in store.rows["insider_buys"]) == sorted([ago(1), ago(2), ago(20)])
     assert done == [{"status": "success", "payload": {"names": 3, "purchases": 2, "reads_failed": 1, "missed_purchases": 1,

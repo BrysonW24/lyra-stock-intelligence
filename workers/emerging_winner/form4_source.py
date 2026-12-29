@@ -57,7 +57,12 @@ def owner_role(root: ET.Element) -> Optional[dict]:
     director, or an owner of more than 10%. A joint filing names a person and their funds: the first
     owner stands for the one decision to trade. An officer who is also a director is an officer.
     None when no box is ticked or only "other" is: the page then says "Insider", never a guess."""
-    relation = root.find("reportingOwner/reportingOwnerRelationship")
+    owners = root.findall("reportingOwner")
+    # Transactions are not mapped to individual owners in this parser. A joint filing must not
+    # lend the first owner's role to every trade.
+    if len(owners) != 1:
+        return None
+    relation = owners[0].find("reportingOwnerRelationship")
     if relation is None:
         return None
     if _ticked(relation.findtext("isOfficer")):
