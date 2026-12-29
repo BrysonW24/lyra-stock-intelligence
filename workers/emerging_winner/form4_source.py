@@ -10,13 +10,13 @@ Shape of the pipeline:
      accession numbers - so we know exactly which documents exist without fetching any of them.
   2. For a window (trailing 90 days live; any [start, end] historically) we fetch ONLY those
      documents, parse the non-derivative private or open-market transactions (codes P = purchase, S = sale),
-     and sum signed dollar value into `insider_net_buy_usd`.
+     and report signed dollar value in `insider_net_buy_usd` only for complete windows.
   3. Parsed documents are disk-cached forever (a filed Form 4 never changes), so the historical
      corpus fill is a one-time fetch job, and nightly live scans touch only new filings.
 
 Honesty notes:
   * A present index with NO filings in the window is a REAL zero (insiders reportably did nothing),
-    not missing data - it is emitted as 0.0. Only a missing bundle/index reads as unavailable.
+    not missing data - it is emitted as 0.0. An incomplete read has no net.
   * Grants, awards, option exercises and other non-discretionary codes are EXCLUDED - only open
     market P/S carry intent.
   * Point-in-time by `filed`: a backtest window uses filings FILED inside it, the same knowledge
@@ -232,6 +232,8 @@ def sponsorship_features(cik: Optional[int], bundle: Optional[dict], cache_dir: 
                 return None
             net += parsed["net_usd"]
         return {"insider_net_buy_usd": round(net, 2), "form4_filings_90d": len(window)}
+    if max_docs <= 0:
+        return None
     truncated = len(window) > max_docs
     net = 0.0
     read = 0
@@ -260,9 +262,12 @@ def sponsorship_features(cik: Optional[int], bundle: Optional[dict], cache_dir: 
             })
     if read == 0 or missing_document:
         return None  # A partial net is not the window's net; unavailable beats an undercount.
-    out = {"insider_net_buy_usd": round(net, 2), "form4_filings_90d": len(window)}
+    out: dict = {"form4_filings_90d": len(window)}
     if details_complete:
         out["recent_filings"] = filings
     if truncated:
+        # An older sale outside this read could reverse the direction of the net.
         out["form4_read_truncated_to"] = max_docs
+    else:
+        out["insider_net_buy_usd"] = round(net, 2)
     return out

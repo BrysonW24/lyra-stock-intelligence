@@ -178,3 +178,16 @@ def test_metric_block_reports_cohorts_not_just_pooled():
     block = bt._metric_block(y, p, cohorts, k_frac=0.25)
     assert block["by_cohort"]["n_cohorts"] == 2
     assert block["pr_auc"] == 1.0  # both positives ranked top - sanity of the metric plumbing
+
+
+def test_future_filed_share_count_is_not_a_historical_feature():
+    """A fact's period end can precede the split while its filing is future information."""
+    from workers.emerging_winner.history_source import shares_outstanding_asof
+
+    bundle = {"dei:EntityCommonStockSharesOutstanding:shares": [
+        {"end": "2025-09-30", "filed": "2025-10-15", "val": 100_000_000.0},
+        {"end": "2025-12-31", "filed": "2026-02-01", "val": 10_000_000.0},
+    ]}
+    # The newer period end is not enough: the filing did not exist at the split cutoff.
+    assert shares_outstanding_asof(bundle, "2026-01-01") == 100_000_000.0
+    assert shares_outstanding_asof(bundle, "2026-02-01") == 10_000_000.0
