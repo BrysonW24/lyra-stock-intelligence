@@ -2,6 +2,7 @@ import { Activity, CalendarDays, Newspaper, type LucideIcon } from 'lucide-react
 import { LogoTile } from '@/components/LogoTile';
 import { IconTile, Tag, type TileGroup } from '@/components/ScreenKit';
 import { SeriesDot } from '@/components/ScreenKitCharts';
+import { HeadlineLinks } from '@/components/market-story/HeadlineLinks';
 import { safeSourceUrl } from '@/components/SourceLink';
 import { KIND_SLOT, fromWords, whatWords, whenWords } from '@/components/wire/words';
 import type { FeedItem, FeedKind } from '@/lib/feed';
@@ -72,6 +73,7 @@ export function WireRow({ item, price, zone, picked = false, onOpen }: { item: F
       ) : (
         <div className={look}>{body}</div>
       )}
+      {url && <HeadlineLinks links={item.headlineLinks} zone={zone} />}
     </li>
   );
 }

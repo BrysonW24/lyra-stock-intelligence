@@ -110,12 +110,29 @@ function samePageCopy(other: PageCopy, current: PageCopy): boolean {
 
 /** Newest first, after the caller has filtered out irrelevant or late reports. Never edit a retained record. */
 export function distinctReports<T>(items: readonly T[], describe: (item: T) => Report, limit = Infinity): T[] {
-  const selected: T[] = [];
+  return groupReports(items, describe, limit).map(({ primary }) => primary);
+}
+
+/** Another publisher with the same headline. This is a reading link only.
+ * It says nothing about the original author or independent confirmation. */
+export interface HeadlineLink {
+  name: string;
+  url: string;
+  publishedAt: string;
+}
+
+interface ReportGroup<T> {
+  primary: T;
+  headlineLinks: HeadlineLink[];
+}
+
+export function groupReports<T>(items: readonly T[], describe: (item: T) => Report, limit = Infinity): ReportGroup<T>[] {
+  const selected: ReportGroup<T>[] = [];
   const links = new Set<string>();
   const correctedAddresses = new Map<string, { title: string; direct: boolean }>();
   const pages = new Map<string, PageCopy[]>();
   const anchors = new Map<string, Set<string>>();
-  const titles = new Map<string, { time: number; url: URL; title: string }[]>();
+  const titles = new Map<string, { time: number; url: URL; title: string; publisher: string; group: ReportGroup<T> }[]>();
   const newest = items.map((item) => {
     const report = describe(item);
     const url = reportAddress(report.url);
@@ -129,6 +146,7 @@ export function distinctReports<T>(items: readonly T[], describe: (item: T) => R
   }).sort((a, b) => b.time - a.time);
 
   for (const { item, report, time, url, page } of newest) {
+    const group: ReportGroup<T> = { primary: item, headlineLinks: [] };
     if (url && Number.isFinite(time)) {
       const scope = JSON.stringify([...report.symbols].sort());
       const title = titleKey(report.title);
@@ -146,7 +164,7 @@ export function distinctReports<T>(items: readonly T[], describe: (item: T) => R
         const current = { time, section: Boolean(url.hash), title };
         if (page && (anchors.get(page)?.size ?? 0) < 2 && pages.get(page)?.some((other) => samePageCopy(other, current))) continue;
         const detailed = title.split(' ').length >= 6;
-        if (previous.some((other) => {
+        const duplicate = previous.find((other) => {
           if (other.time - time > COPY_WINDOW_MS) return false;
           if (other.url.hostname === url.hostname) {
             // Preserve different company bulletins from a publisher even if one is in all caps.
@@ -156,7 +174,24 @@ export function distinctReports<T>(items: readonly T[], describe: (item: T) => R
           }
           if (url.search || other.url.search || url.hash || other.url.hash) return false;
           return detailed || compactCopy(title, report.symbols, report.title, other.title);
-        })) continue;
+        });
+        if (duplicate) {
+          const related = duplicate.group.headlineLinks;
+          if (report.url && publisher && duplicate.publisher && publisher !== duplicate.publisher &&
+              url.hostname !== duplicate.url.hostname && !url.username && !url.password &&
+              !duplicate.url.username && !duplicate.url.password &&
+              !/\b(?:corrected|correction|corrects)\b/i.test(duplicate.title) &&
+              !/\b(?:corrected|correction|corrects)\b/i.test(report.title) &&
+              related.length < 2 && !related.some((link) => reportAddress(link.url)?.href === url.href)) {
+            related.push({ name: report.publisher.trim(), url: report.url, publishedAt: report.publishedAt });
+          }
+          continue;
+        }
+        // Past the limit, keep looking for links to displayed headlines.
+        // A later correction must still prevent a retracted link from resurfacing.
+        const corrected = correctedAddress(url, report.title);
+        if (corrected) correctedAddresses.set(JSON.stringify([scope, publisher, corrected.href]), { title: report.title, direct: corrected.direct });
+        if (selected.length >= limit) continue;
         // Only selected rows can suppress a later candidate. A discarded copy
         // cannot serve as a bridge between two otherwise separate reports.
         if (page) {
@@ -164,15 +199,12 @@ export function distinctReports<T>(items: readonly T[], describe: (item: T) => R
           kept.push(current);
           pages.set(page, kept);
         }
-        previous.push({ time, url, title: report.title });
+        previous.push({ time, url, title: report.title, publisher, group });
         titles.set(key, previous);
-        const corrected = correctedAddress(url, report.title);
-        if (corrected) correctedAddresses.set(JSON.stringify([scope, publisher, corrected.href]), { title: report.title, direct: corrected.direct });
       }
       links.add(identity);
     }
-    selected.push(item);
-    if (selected.length >= limit) break;
+    if (selected.length < limit) selected.push(group);
   }
   return selected;
 }

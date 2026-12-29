@@ -26,7 +26,7 @@ import { changesMoney } from '@/lib/symbols';
 import { ideaForSave, noteIndexAtSale, noteLyrasReading, type PaperIdea } from './paper-idea';
 import { beforeCurrencyCost, currencyCostOn, isOverCash, paperRates, paysCurrencyCost, practiceRoom, ratesFrom, type BeforeCurrencyCost, type PaperRates } from './paper-money';
 import { getPaperAccountSummary as getInMemorySummary, emptyPaperAccountSummary, computeTradeAnalytics, withPriceSessions, type PaperAccountSummary } from './paper-account-store';
-import { buyBecame, exchangeDay, heldInLaterShares, soldBuyBecame, type SavedBuy, type SplitsOf } from './trade-splits';
+import { buyBecame, buyDay, exchangeDay, heldInLaterShares, soldBuyBecame, type SavedBuy, type SplitsOf } from './trade-splits';
 import { readTradeSplits } from './trade-splits-read';
 import { orderDays } from './order-rules';
 import { SELL_KINDS, setAsideFor, usesStop, type SellKind, type WaitingLine } from './waiting-orders';
@@ -672,6 +672,13 @@ export interface OrderSale {
 /** The reason kept on each trade an order sold, so a sale that stopped halfway can be finished and is never made twice. */
 export const orderReason = (id: string) => `order:${id}`;
 
+export type CloseNotKept = Exclude<SaveOutcome, 'saved'> | 'sale_dates';
+
+function validSessionDate(day: string): boolean {
+  const at = Date.parse(day);
+  return /^\d{4}-\d{2}-\d{2}$/.test(day) && Number.isFinite(at) && new Date(at).toISOString().slice(0, 10) === day;
+}
+
 export interface KeptClose {
   realisedPnl: number | null;
   exitPrice: number;
@@ -680,7 +687,7 @@ export interface KeptClose {
 }
 
 /** Sell everything held in one share, by hand. False: there is no account to save to. */
-export async function persistCloseIfAuthed(symbol: string, exitPrice: number, exitFee: number, priceDay: string | null): Promise<false | Exclude<SaveOutcome, 'saved'> | KeptClose> {
+export async function persistCloseIfAuthed(symbol: string, exitPrice: number, exitFee: number, priceDay: string | null): Promise<false | CloseNotKept | KeptClose> {
   const writer = await resolveWriter().catch(() => 'not_saved' as const);
   if (!writer || writer === 'not_saved') return writer;
   const kept = await saveClose(writer, { symbol, exitPrice, exitFee, priceDay });
@@ -701,7 +708,7 @@ export async function persistCloseIfAuthed(symbol: string, exitPrice: number, ex
  * that order was placed on are, and it waits while their splits cannot be read, since nobody pressed anything. Its fee
  * is worked out here, from the shares it sold.
  */
-export async function saveClose({ supabase, userId }: PaperWriter, { symbol, exitPrice, exitFee, priceDay, order }: { symbol: string; exitPrice: number; exitFee: number | null; priceDay: string | null; order?: OrderSale }): Promise<Exclude<SaveOutcome, 'saved'> | 'nothing_held' | KeptClose> {
+export async function saveClose({ supabase, userId }: PaperWriter, { symbol, exitPrice, exitFee, priceDay, order }: { symbol: string; exitPrice: number; exitFee: number | null; priceDay: string | null; order?: OrderSale }): Promise<CloseNotKept | 'nothing_held' | KeptClose> {
   let started = false;
   try {
     const account = await getOrCreateAccount(supabase, userId);
@@ -719,6 +726,20 @@ export async function saveClose({ supabase, userId }: PaperWriter, { symbol, exi
 
     const all = (openTrades ?? []) as unknown as Array<SavedBuy & { id: string; fees: number | null; risk_snapshot?: unknown }>;
     const open = order ? all.filter((row) => boughtBy(row, order.placedAt)) : all;
+    // Manual sales close every lot. Check the whole position before writing even the first exit.
+    // A weekend buy can use Friday's price. Compare prices by session and events by timestamp.
+    // A waiting order already has its own dated fill and only sells the lots it was placed on.
+    if (!order && open.length) {
+      const soldAt = Date.parse(now);
+      if (!priceDay || !validSessionDate(priceDay) || priceDay > exchangeDay(new Date(soldAt), exchangeOf(sym))) return 'sale_dates';
+      for (const buy of open) {
+        const paidOn = buyDay(buy);
+        if (!buy.entry_time || !paidOn || Date.parse(buy.entry_time) > soldAt || priceDay < paidOn) return 'sale_dates';
+        // A missing legacy session can fall back to the recorded purchase day.
+        // A contradictory session on a newer row needs reconciliation.
+        if (buy.price_day != null && (!validSessionDate(buy.price_day) || buy.price_day !== paidOn)) return 'sale_dates';
+      }
+    }
     const staying = all.filter((row) => !open.includes(row));
     const openQty = open.reduce((sum, t) => sum + Number(t.quantity), 0);
     const stayingQty = staying.reduce((sum, t) => sum + Number(t.quantity), 0);

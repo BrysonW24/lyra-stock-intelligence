@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { HeadlineLinks } from './HeadlineLinks';
 import type { ReactNode } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { LogoTile } from '@/components/LogoTile';
@@ -82,11 +83,12 @@ export function FactRow({ fact, timeZone, lead }: { fact: Fact; timeZone: string
             {inside}
           </Link>
         )}
+        {fact.kind === 'headline' && isWeb(only.url) && <HeadlineLinks links={fact.headlineLinks} zone={timeZone} />}
       </li>
     );
   }
   return (
-    <li className={`${LINED} ${ROW}`}>
+    <li className={`${LINED} ${ROW} flex-wrap`}>
       {lead}
       <RowWords
         text={fact.text}
@@ -106,6 +108,9 @@ export function FactRow({ fact, timeZone, lead }: { fact: Fact; timeZone: string
           </span>
         ))}
       />
+      {fact.kind === 'headline' && fact.headlineLinks?.length ? (
+        <div className="basis-full"><HeadlineLinks links={fact.headlineLinks} zone={timeZone} /></div>
+      ) : null}
     </li>
   );
 }

@@ -118,7 +118,7 @@ vi.mock('@/lib/supabase/server', () => ({
 vi.mock('@/lib/data', () => ({
   getDashboardData: async (history?: { receive: (series: unknown) => void }) => {
     history?.receive({ currency: 'USD', points: [{ date: '2026-06-01', value: 150 }, { date: '2026-10-09', value: 171 }, { date: '2026-12-07', value: 188 }, { date: '2026-12-08', value: 190 }] });
-    const row = { ...demoDashboardData.signals.find((signal) => signal.close > 0)!, companyName: 'Apple', close: market.price, priceChange1d: 0.8, lastUpdated: market.scanned };
+    const row = { ...demoDashboardData.signals.find((signal) => signal.close > 0)!, companyName: 'Apple', close: market.price, priceChange1d: 0.8, lastUpdated: market.scanned, priceFinal: market.lastDayFinished };
     return { ...demoDashboardData, signals: ['AAPL', 'BHP.AX'].map((symbol) => ({ ...row, symbol })) };
   },
 }));
@@ -688,6 +688,73 @@ describe('selling at the latest price', () => {
   it.each([[{ price: 151 }, 'the price'], [{ shares: 5 }, 'the shares']] as Array<[object, string]>)('sells nothing when %o is not %s any more, and asks for another look', async (over) => {
     expect(await sellNow(over)).toMatchObject({ ok: false, checkAgain: true, reason: 'Nothing was sold yet.' });
     expect(sold()).toEqual([]);
+  });
+
+  const ledger = () => structuredClone(['paper_trades', 'paper_positions', 'paper_orders', 'paper_equity_snapshots'].map(rowsOf));
+
+  it('refuses a price before the newest buy without closing even the older lot, then accepts a later price', async () => {
+    buyRow(2, 150, '2026-12-09T21:45:00Z', '2026-12-09');
+    at('2026-12-10T22:00:00Z');
+    market.scanned = '2026-12-08T21:30:00Z';
+    const before = ledger();
+    expect(await sellNow({ shares: 8 })).toMatchObject({ ok: false, reason: expect.stringContaining('sale dates') });
+    expect(ledger()).toEqual(before);
+    market.scanned = '2026-12-10T21:30:00Z';
+    expect(await sellNow({ shares: 8 })).toMatchObject({ ok: true, shares: 8 });
+    expect(sold()).toHaveLength(2);
+  });
+
+  it('refuses a same-session sale one second before the buy and allows the exact timestamp', async () => {
+    at('2026-12-08T21:44:59Z');
+    const before = ledger();
+    expect(await sellNow()).toMatchObject({ ok: false, reason: expect.stringContaining('sale dates') });
+    expect(ledger()).toEqual(before);
+    at('2026-12-08T21:45:00Z');
+    expect((await sellNow()).ok).toBe(true);
+    expect(sold()[0]?.exit_time).toBe('2026-12-08T21:45:00.000Z');
+  });
+
+  it('uses the exchange day of a legacy buy with no recorded price day', async () => {
+    trades()[0]!.signal_snapshot = {};
+    market.scanned = '2026-12-07T21:30:00Z';
+    const before = ledger();
+    expect(await sellNow()).toMatchObject({ ok: false, reason: expect.stringContaining('sale dates') });
+    expect(ledger()).toEqual(before);
+  });
+
+  it('does not write a sale with no purchase timestamp or a future price session', async () => {
+    market.scanned = '2026-12-09T21:30:00Z';
+    const before = ledger();
+    expect((await sellNow()).ok).toBe(false);
+    expect(ledger()).toEqual(before);
+    market.scanned = '2026-12-08T21:30:00Z';
+    trades()[0]!.entry_time = null;
+    const undated = ledger();
+    expect(await sellNow()).toMatchObject({ ok: false, reason: expect.stringContaining('sale dates') });
+    expect(ledger()).toEqual(undated);
+  });
+
+  it.each(['2026-02-29', '2026-12-31'])('refuses a contradictory purchase price day %s', async (priceDay) => {
+    trades()[0]!.signal_snapshot = { priceDay };
+    const before = ledger();
+    expect(await sellNow()).toMatchObject({ ok: false, reason: expect.stringContaining('sale dates') });
+    expect(ledger()).toEqual(before);
+  });
+
+  it('allows a market sale during the next session while the last bar is still forming', async () => {
+    at('2026-12-09T16:00:00Z');
+    market.scanned = '2026-12-09T15:59:00Z';
+    market.lastDayFinished = false;
+    market.days.AAPL = [TUE, WED];
+    expect(await sellNow()).toMatchObject({ ok: true, price: 149.85 });
+  });
+
+  it('allows a disclosed old price from the purchase session even when bought on a weekend', async () => {
+    at('2026-12-16T22:00:00Z');
+    Object.assign(trades()[0]!, { entry_time: '2026-12-12T16:00:00Z', signal_snapshot: { priceDay: '2026-12-11' } });
+    market.scanned = '2026-12-11T21:30:00Z';
+    expect(await sellOffer()).toMatchObject({ ok: true, oldDay: '2026-12-11' });
+    expect((await sellNow()).ok).toBe(true);
   });
 
   it('cancels an order waiting on the same shares, there and at the command line', async () => {
