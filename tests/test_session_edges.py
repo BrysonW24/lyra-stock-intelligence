@@ -16,9 +16,9 @@ def dt(text):
     return datetime.fromisoformat(text)
 
 
-def crossing(symbol, older, newer):
+def crossing(symbol, older, newer, saved=None):
     row = SimpleNamespace(symbol=symbol, current_price=101.0, candle_time=dt(newer),
-                          explanation={"target_price": 100.0}, user_id="fictional")
+                          explanation={"target_price": 100.0, "target_price_set_at": saved}, user_id="fictional")
     return reader_level_decisions([row], {symbol: 99.0}, {symbol: dt(older)})
 
 
@@ -37,7 +37,7 @@ def test_asx_invalid_prior_cannot_trigger(older, newer):
     ("2026-12-23T15:00:00+11:00", "2026-12-24T10:00:00+11:00"),
     ("2026-12-24T14:00:00+11:00", "2026-12-29T10:00:00+11:00"),
     ("2026-12-29T15:00:00+11:00", "2026-12-30T10:00:00+11:00"),
-    ("2026-12-29T15:00:00+11:00", "2026-12-29T16:00:00+11:00"),
+    ("2026-12-29T16:00:00+11:00", "2026-12-30T10:00:00+11:00"),
 ])
 def test_asx_valid_previous_bar_can_trigger(older, newer):
     assert follows("XYZ.AX", dt(older), dt(newer))
@@ -64,3 +64,13 @@ def test_us_documented_last_bar_and_gap_controls():
 def test_asx_calendar_boundary(older, newer, expected):
     assert follows("XYZ.AX", dt(older), dt(newer)) is expected
     assert bool(crossing("XYZ.AX", older, newer)) is expected
+
+@pytest.mark.parametrize("saved", [None, "2026-12-01T10:00:00Z"])
+def test_asx_regular_close_stamp_is_a_prior_observation_only(saved):
+    last = "2026-12-29T15:00:00+11:00"
+    close = "2026-12-29T16:00:00+11:00"
+    opening = "2026-12-30T10:00:00+11:00"
+    assert not follows("XYZ.AX", dt(last), dt(close))
+    assert crossing("XYZ.AX", last, close, saved) == []
+    assert len(crossing("XYZ.AX", close, opening, saved)) == 1
+    assert len(crossing("XYZ.AX", last, opening, saved)) == 1

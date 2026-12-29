@@ -2,7 +2,7 @@
   "title": "Skip price crossings from before you set a level",
   "highlights": [
     "For dated alerts, Lyra checks when the price bar closed. If you set or change a level during the hour, the next close can still trigger an alert.",
-    "For Australian shares, Lyra checks the last trading session across holidays and early closes. It skips a comparison if an hour is missing."
+    "Lyra uses the ASX calendar to compare prices across holidays and early closes. If a trading hour is missing or the date is outside the calendar, it skips that comparison."
   ],
   "bump": "patch"
 }

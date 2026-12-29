@@ -66,7 +66,7 @@ def _us_last_hour_before_open(newer: datetime) -> datetime | None:
 
 
 def _asx_session(day: date) -> tuple[time, ...]:
-    """Admitted bar starts from the dated ASX contract; outside it, adjacency is unknown."""
+    """Supported ASX timestamps, including the prior close label on regular days."""
     start, end, closed, short = _days(_ASX_CALENDAR)
     if not start <= day <= end or day.weekday() >= 5 or day in closed:
         return ()
@@ -77,6 +77,10 @@ def _asx_follows(older: datetime, newer: datetime) -> bool:
     zone = exchange_zone("X.AX")
     before, after = older.astimezone(zone), newer.astimezone(zone)
     if before.time() not in _asx_session(before.date()) or after.time() not in _asx_session(after.date()):
+        return False
+    # A regular 16:00 stamp can identify the prior close at the next open.
+    # It cannot start a fresh bar after cash trading has ended.
+    if after.time() == time(16):
         return False
     if before.date() == after.date():
         return newer - older == _HOUR
