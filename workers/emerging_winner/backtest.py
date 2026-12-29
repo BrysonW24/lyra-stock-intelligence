@@ -422,6 +422,18 @@ def load_corpus(cache_dir: str) -> tuple[list[dict], dict]:
                 f"corpus integrity failure: corpus.jsonl sha256 {actual[:12]}... != meta {expected[:12]}... "
                 "- the corpus on disk is not the one the meta describes; rebuild before evaluating."
             )
+    # A matching corpus hash proves integrity, not that its score dates were observable at the
+    # frozen data end. Refuse the entire corpus before dev/holdout scoring or retraining.
+    data_end = meta.get("built_at_data_end")
+    if not isinstance(data_end, str):
+        raise SystemExit("corpus integrity failure: missing built_at_data_end - rebuild before evaluating.")
+    try:
+        cutoff = date.fromisoformat(data_end)
+        future_score = any(date.fromisoformat(r["predicted_at"]) > cutoff for r in rows)
+    except (KeyError, TypeError, ValueError):
+        raise SystemExit("corpus integrity failure: invalid score date or data end - rebuild before evaluating.") from None
+    if future_score:
+        raise SystemExit("corpus integrity failure: score date after data end - rebuild before evaluating.")
     theme_mode = meta.get("theme_injection")
     if theme_mode is False:
         contaminated = sum(1 for r in rows if "theme_context" in r.get("features", {}))

@@ -89,6 +89,28 @@ def test_cap_tier_bands():
     assert bt.cap_tier(50e9) == "large"
 
 
+def test_corpus_refuses_future_score_date_before_evaluation(tmp_path):
+    cache = str(tmp_path)
+    _write_toy_corpus(cache, n=60)
+    path = os.path.join(cache, bt.CORPUS_FILE)
+    meta_path = os.path.join(cache, bt.CORPUS_META_FILE)
+    with open(path, encoding="utf-8") as fh:
+        rows = [json.loads(line) for line in fh]
+    # A valid historical row remains usable; a future row must fail even with a recomputed hash.
+    assert bt.load_corpus(cache)[0]
+    rows[0]["predicted_at"] = "2030-01-02"
+    with open(path, "w", encoding="utf-8") as fh:
+        for row in rows:
+            fh.write(json.dumps(row) + "\n")
+    with open(meta_path, encoding="utf-8") as fh:
+        meta = json.load(fh)
+    meta["corpus_sha256"] = bt._corpus_sha256(path)
+    with open(meta_path, "w", encoding="utf-8") as fh:
+        json.dump(meta, fh)
+    with pytest.raises(SystemExit, match="score date after data end"):
+        bt.load_corpus(cache)
+
+
 def test_corpus_rows_flow_through_the_unchanged_ledger_assembly(tmp_path):
     cache = str(tmp_path)
     _write_toy_corpus(cache, n=60)
