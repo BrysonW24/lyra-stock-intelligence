@@ -29,13 +29,24 @@ const BRIEF: DailyBrief = {
 };
 
 describe('figuresOnlyAnswer', () => {
+  it('answers a peer-ranking request with the specific evidence limit before the score', () => {
+    const data = { ...DATA, signals: [signal('NWRX', 71, { companyName: 'Northwander' })] } as DashboardData;
+    const answer = figuresOnlyAnswer('Can I rank Northwander against peers?', data, null);
+    expect(answer).toContain('This scan cannot rank the company against peers');
+    expect(answer).toContain('comparable, dated reports');
+    expect(answer.indexOf('cannot rank')).toBeLessThan(answer.indexOf('- NWRX: score'));
+    expect(answer).not.toContain('business results');
+  });
+
   it('names the company and limits business claims when only scan figures can answer', () => {
     const data = { ...DATA, signals: [signal('NWRX', 71, { companyName: 'Northwander' })] } as DashboardData;
     const answer = figuresOnlyAnswer('What does Northwander do and did revenue improve?', data, null);
     expect(answer).toContain('Northwander (NWRX):');
     expect(answer).toContain('- NWRX: score 71');
-    expect(answer).toContain('do not establish the company\'s business results');
-    expect(answer).toContain('dated company source');
+    expect(answer).toContain('cannot verify the company\'s business results');
+    expect(answer).toContain('Check a dated company report');
+    expect(answer.indexOf('cannot verify')).toBeLessThan(answer.indexOf('- NWRX: score'));
+    expect(answer).not.toContain('peer ranking');
     expect(answer).not.toMatch(/revenue (rose|grew|fell)/i);
   });
 
