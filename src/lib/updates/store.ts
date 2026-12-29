@@ -166,7 +166,20 @@ export const saveBriefingRehearsal = (briefing: StoredBriefing) => setJson(`rehe
 
 /** The newest `limit` published briefings, newest first. */
 export async function loadRecentBriefings(limit = 7): Promise<StoredBriefing[]> {
-  const dates = (await listBriefingDates()).slice(0, limit);
-  const loaded = await Promise.all(dates.map((date) => loadBriefing(date)));
-  return loaded.filter((briefing): briefing is StoredBriefing => briefing !== null);
+  const dates = (await listBriefingDates()).slice(0, Number.isFinite(limit) ? Math.max(0, Math.min(BRIEFING_INDEX_MAX, Math.floor(limit))) : 0);
+  if (!dates.length) return [];
+  const raw = dates.length === 1
+    ? [await command(['GET', `${prefix()}briefing:${dates[0]}`])]
+    : await command(['MGET', ...dates.map((date) => `${prefix()}briefing:${date}`)]);
+  if (!Array.isArray(raw) || raw.length !== dates.length) throw new Error('briefing store: incomplete multi-key read');
+  return raw.flatMap((value, i): StoredBriefing[] => {
+    if (typeof value !== 'string') return [];
+    try {
+      const item: unknown = JSON.parse(value);
+      if (!item || typeof item !== 'object') return [];
+      const row = item as Partial<StoredBriefing>;
+      return row.kind === 'briefing' && row.date === dates[i] && typeof row.publishedAt === 'string' && row.payload && typeof row.payload === 'object' && !Array.isArray(row.payload)
+        ? [row as StoredBriefing] : [];
+    } catch { return []; }
+  });
 }

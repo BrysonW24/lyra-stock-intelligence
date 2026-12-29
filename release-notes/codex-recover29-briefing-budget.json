@@ -1,0 +1,1 @@
+{"title":"Read recent public briefings with bounded Redis commands","highlights":["Fetch known dated briefings in one bounded multi-key read while keeping missing, malformed and unavailable entries distinct."]}
