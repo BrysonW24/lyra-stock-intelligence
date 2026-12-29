@@ -33,7 +33,7 @@ describe('the scan\'s stored insider read', () => {
       stored(older);
       const read = await getInsiderFilingsKept('NVDA');
       expect(read).not.toHaveProperty('notRead');
-      expect(insiderLine(read)).toBe('1 sale in the last 90 days');
+      expect(insiderLine(read)).toBe('1 sale in the last 90 days · Coverage unknown');
     }
   });
 });

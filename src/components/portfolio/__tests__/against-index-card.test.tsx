@@ -189,7 +189,7 @@ describe('a book with Australian dollar holdings', () => {
   it('keeps the switch and says why when the daily rates were not read: no line from a single rate, and By holding still draws', async () => {
     render(<AgainstIndexCard holdings={both} />);
     const card = theCard();
-    expect(await within(card).findByText('The daily exchange rates could not be read just now, so no one line is drawn.')).toBeTruthy();
+    expect(await within(card).findByText('Daily exchange rates are missing for the combined chart.')).toBeTruthy();
     expect(radio(card, 'You').getAttribute('aria-checked')).toBe('true');
     expect(within(card).queryByRole('img')).toBeNull();
     expect(card.textContent).not.toMatch(/points|same money/);
@@ -303,7 +303,7 @@ describe('when the figures cannot be read', () => {
     expect(await within(card).findByText('The S&P 500 could not be read just now.')).toBeTruthy();
     // Nothing was read, so no source is named.
     expect(within(card).queryByText(/Yahoo/)).toBeNull();
-    expect(within(card).getByText('So no chart is drawn, and nothing here is a sample.')).toBeTruthy();
+    expect(within(card).queryByText(/sample/i)).toBeNull();
     expect(within(card).queryByRole('img')).toBeNull();
     expect(card.textContent).not.toMatch(/points/);
     expect(screen.queryByRole('status')).toBeNull();

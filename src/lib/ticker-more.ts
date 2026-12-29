@@ -62,16 +62,25 @@ const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : 
 export function insiderLine(read: InsiderFilingsRead | null, { dated = false }: { dated?: boolean } = {}): string {
   if (!read) return 'Insider purchases and sales in the last 90 days';
   if (read.status === 'unavailable') return 'Did not load';
-  if (read.status === 'not-us') return 'None: Form 4 is a US filing';
-  if (read.status === 'unclear') return 'None: the SEC does not tie this ticker to one company';
+  if (read.status === 'not-us') return 'Form 4 only covers US filings';
+  if (read.status === 'unclear') return 'Lyra couldn’t match this ticker to a single SEC record';
   const span = dated && Number.isFinite(Date.parse(read.predictedAt)) ? `the 90 days to ${writtenDay(localDayIso(new Date(read.predictedAt)))}` : 'the last 90 days';
-  const trades = read.filings.flatMap((filing) => filing.transactions);
-  const bought = trades.filter((trade) => trade.side === 'buy').length;
-  const sold = trades.length - bought;
-  const said = [bought > 0 ? count(bought, 'purchase', 'purchases') : null, sold > 0 ? count(sold, 'sale', 'sales') : null].filter(Boolean).join(' and ');
+  const said = insiderTradeCount(read);
+  if (read.notRead === undefined) {
+    const result = said ? `${said} in ${span}` : 'No trades in the filings checked';
+    return `${result} · Coverage unknown`;
+  }
   if (read.notRead) {
     const summary = said ? `${said} found in ${span}` : `Incomplete history for ${span}`;
     return `${summary}. Lyra did not check ${count(read.notRead, 'Form 4 filing', 'Form 4 filings')}`;
   }
   return said ? `${said} in ${span}` : `No purchases or sales found in ${span}`;
+}
+
+/** Count reported purchases and sales, leaving out directions with no observed trades. */
+export function insiderTradeCount(read: Extract<InsiderFilingsRead, { status: 'available' }>): string {
+  const trades = read.filings.flatMap((filing) => filing.transactions);
+  const bought = trades.filter((trade) => trade.side === 'buy').length;
+  const sold = trades.length - bought;
+  return [bought > 0 ? count(bought, 'purchase', 'purchases') : null, sold > 0 ? count(sold, 'sale', 'sales') : null].filter(Boolean).join(' and ');
 }

@@ -1,6 +1,7 @@
 {
   "title": "Check model results against complete evidence",
   "highlights": [
+    "The stock page puts insider purchases and sales first and flags unchecked filings. Portfolio explains what is missing when it cannot draw a chart.",
     "Lyra checks each prediction once over 252 trading days. It looks up older predictions and flags gaps in the results.",
     "Tied forecasts now give the same calibration reading in any order."
   ],

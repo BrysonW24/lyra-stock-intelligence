@@ -51,6 +51,7 @@ const TWO_SALES: InsiderFilingsRead = {
   status: 'available',
   predictedAt: '2026-12-12T02:00:00Z',
   origin: 'scan',
+  notRead: 0,
   filings: [{ filed: '2026-12-05', url: 'https://www.sec.gov/a', read_at: null, transactions: [
     { date: '2026-12-01', side: 'sell', shares: 100, price_usd: 120, value_usd: 12000 },
     { date: '2026-12-02', side: 'sell', shares: 50, price_usd: 121, value_usd: 6050 },
@@ -106,7 +107,7 @@ describe('More about a name', () => {
     cleanup();
     mocks.insider.mockResolvedValue({ ...TWO_SALES, notRead: 3 });
     await open({ open: 'insider' });
-    expect(row('insider').textContent).toContain('3 more Form 4 filings in the window were not read.');
+    expect(row('insider').textContent).toContain('3 Form 4 filings were not checked. Other trades may be missing.');
   });
 
   it('does not rule out insider trades when the filings checked show none', async () => {
@@ -118,8 +119,8 @@ describe('More about a name', () => {
     cleanup();
     mocks.insider.mockResolvedValue(partial);
     await open({ open: 'insider' });
-    expect(within(row('insider')).getByText('Lyra found no purchases or sales in the filings it checked.')).toBeTruthy();
-    expect(row('insider').textContent).not.toContain('Lyra found no purchases or sales in the past 90 days');
+    expect(within(row('insider')).getByText('No purchases or sales in the filings checked.')).toBeTruthy();
+    expect(row('insider').textContent).not.toContain('No purchases or sales in 90 days');
   });
 
   it('draws the head row: the name once, the company under it, and Back to the ticker page', async () => {

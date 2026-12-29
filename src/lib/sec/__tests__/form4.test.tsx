@@ -3,7 +3,7 @@
  * Row 634: insider Form 4 trades reach the ticker page for any US name, read from SEC EDGAR, not only
  * for names inside the emerging-winners scorecard. A non-US name says SEC holds nothing for it.
  */
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const store = new Map<string, unknown>();
@@ -139,6 +139,11 @@ describe('the insider panel on a ticker page', () => {
         }}
       />,
     );
+    expect(screen.getByText('1 purchase and 1 sale in 90 days')).toBeTruthy();
+    const method = screen.getByText('Which trades count?').closest('details')!;
+    expect(method.open).toBe(false);
+    screen.getByText('Which trades count?').click();
+    expect(method.open).toBe(true);
     expect(screen.getByText(/Read from SEC EDGAR/)).toBeTruthy();
     expect(screen.getByText(/Insiders can trade privately or on an exchange/)).toBeTruthy();
     expect(screen.getByText(/Sold 1,000 shares/)).toBeTruthy();
@@ -146,14 +151,29 @@ describe('the insider panel on a ticker page', () => {
     expect(screen.getByRole('link', { name: /Source: SEC EDGAR Form 4/ }).getAttribute('href')).toBe('https://www.sec.gov/Archives/edgar/data/1/2/f.xml');
   });
 
-  it('says how many filings the scan did not read, and nothing when it read them all or never kept the count', () => {
+  it('announces two unchecked filings while preserving the dated SEC source link', () => {
+    render(<InsiderFilingsPanel read={{ status: 'available', origin: 'sec', predictedAt: '2026-12-13T00:00:00Z', notRead: 2,
+      filings: [{ filed: '2026-12-05', url: 'https://www.sec.gov/Archives/edgar/data/1/2/f.xml', read_at: '2026-12-13T00:00:00Z', transactions: parseForm4Trades(FORM4) }],
+    }} />);
+    const region = screen.getByRole('region', { name: 'Insider Form 4 trades' });
+    const warning = within(region).getByRole('status');
+    expect(warning.textContent).toMatch(/2 Form 4 filings? (?:were |not )?not checked|2.*filings.*not read/);
+    const source = within(region).getByRole('link', { name: /SEC EDGAR Form 4/ });
+    expect(source.getAttribute('href')).toBe('https://www.sec.gov/Archives/edgar/data/1/2/f.xml');
+    expect(within(region).getByText(/Filed 5 Dec 2026/)).toBeTruthy();
+  });
+
+  it('distinguishes incomplete, complete and unknown coverage', () => {
     const read = { status: 'available', origin: 'scan', predictedAt: '2026-12-13T00:00:00Z', filings: [] } as const;
     const { rerender } = render(<InsiderFilingsPanel read={{ ...read, filings: [], notRead: 3 }} />);
-    expect(screen.getByText('3 more Form 4 filings in the window were not read.')).toBeTruthy();
+    expect(screen.getByRole('status').textContent).toContain('3 Form 4 filings were not checked.');
     rerender(<InsiderFilingsPanel read={{ ...read, filings: [], notRead: 0 }} />);
-    expect(screen.queryByText(/not read/)).toBeNull();
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(screen.getByText('No purchases or sales in 90 days.')).toBeTruthy();
     rerender(<InsiderFilingsPanel read={{ ...read, filings: [] }} />);
-    expect(screen.queryByText(/not read/)).toBeNull();
+    expect(screen.getByRole('status').textContent).toContain('didn’t record');
+    expect(screen.getByText('No purchases or sales in the filings checked.')).toBeTruthy();
+    expect(screen.queryByText('No purchases or sales in 90 days.')).toBeNull();
   });
 
   it('distinguishes an unavailable SEC read from an empty result', () => {

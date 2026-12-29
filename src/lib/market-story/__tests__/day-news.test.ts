@@ -35,6 +35,16 @@ describe('a day of headlines for the market story', () => {
     expect(rows.map((row) => row.url)).toEqual(['https://news.example/2', 'https://news.example/1']);
   });
 
+  it('does not relabel a next-day correction as new when its only stored time is the original publication', async () => {
+    const original = story('Issuer reported 12 units', 1);
+    const correction = { ...story('Correction: issuer reported 21 units', 1), id: 'corrected', url: 'https://news.example/1/correction' };
+    const db = fakeSupabase({ news_items: [original, correction], ticker_news_map: [] }) as unknown as SupabaseLike;
+    const first = await newsOfDay(db, FROM, TO, 200);
+    const next = await newsOfDay(db, TO, '2026-12-26T00:00:00.000Z', 200);
+    expect(first.map((row) => row.url)).toContain(correction.url);
+    expect(next).toEqual([]);
+  });
+
   it('says the day was not read when either part failed', async () => {
     const working = fakeSupabase(tables) as unknown as SupabaseLike;
     const broken = (failed: string) => {

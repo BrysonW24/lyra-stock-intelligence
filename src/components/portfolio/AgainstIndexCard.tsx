@@ -29,7 +29,7 @@ const SPANS: Array<{ value: LineSpan; label: string }> = [
 ];
 const INDEX = 'S&P 500';
 /** Said in place of the one line when a book in both currencies has no daily rates to be restated with. */
-const NO_RATES = 'The daily exchange rates could not be read just now, so no one line is drawn.';
+const NO_RATES = 'Daily exchange rates are missing for the combined chart.';
 /** By holding, in place of the rate facts' first line: the lines there are not restated, only the figure over them. */
 const FIGURE_IN_AUD = ["The figure above is in Australian dollars, each day at that day's exchange rate.", "Each line here is in its share's own currency."];
 /** A broker file can leave thirty holdings without a date: the sentence counts them, and the first few can be opened from here. */
@@ -221,7 +221,7 @@ export function AgainstIndexCard({ holdings, account = false, salesKept = accoun
   if (!loading && !market) {
     body = (
       <div className="mt-[12px]">
-        <Under facts={[`The ${INDEX} could not be read just now.`, 'So no chart is drawn, and nothing here is a sample.']} />
+        <Under facts={[`The ${INDEX} could not be read just now.`]} />
       </div>
     );
   } else if (!loading && market) {

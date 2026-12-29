@@ -1,4 +1,4 @@
-import { Sentences } from '@/components/Sentences';
+import { insiderTradeCount } from '@/lib/ticker-more';
 import { LocalTime } from '@/components/LocalTime';
 import { SourceLink } from '@/components/SourceLink';
 import type { InsiderFilingsRead } from '@/lib/emerging-winner/insider-filings';
@@ -14,33 +14,32 @@ function printedDate(value: string | null): string {
 }
 
 export function InsiderFilingsPanel({ read }: { read: InsiderFilingsRead }) {
+  const trades = read.status === 'available' ? insiderTradeCount(read) : '';
   return (
     <section aria-labelledby="ticker-form4" className="terminal-panel rounded-panel p-4">
       <h2 id="ticker-form4" className="text-sm font-semibold text-ink">Insider Form 4 trades</h2>
-      <p className="mt-1 text-xs text-ink-3">
-        <Sentences
-          plain
-          headline="Insiders can trade privately or on an exchange."
-          lines={['Lyra checks up to six filings over 90 days.', 'It excludes grants, option exercises, tax withholding and gifts.']}
-        />
-      </p>
       {read.status === 'not-us' ? (
-        <p className="mt-2 text-xs text-ink-3">Form 4 is a US filing, so Lyra skips this check for this ticker.</p>
+        <p className="mt-2 text-xs text-ink-3">Form 4 is a US filing. It doesn’t apply to this listing.</p>
       ) : read.status === 'unclear' ? (
-        <p className="mt-2 text-xs text-ink-3">The SEC&apos;s records do not point to one company for this ticker, so Lyra shows no insider trades for it.</p>
+        <p className="mt-2 text-xs text-ink-3">Lyra couldn’t match this ticker to a single SEC record.</p>
       ) : read.status === 'unavailable' ? (
         <p className="mt-2 text-xs text-ink-3">Lyra couldn’t check the SEC filings for this stock just now.</p>
       ) : (
         <>
+          <p className="mt-2 text-sm font-medium text-ink">
+            {trades ? `${trades} in 90 days` : (read.notRead === 0 ? 'No purchases or sales in 90 days.' : 'No purchases or sales in the filings checked.')}
+          </p>
+          {read.notRead === undefined ? (
+            <p role="status" className="mt-1 text-sm text-ink-2">This scan didn’t record how many filings it checked.</p>
+          ) : read.notRead > 0 ? (
+            <p role="status" className="mt-1 text-sm text-ink-2">
+              {read.notRead} Form 4 {read.notRead === 1 ? 'filing was' : 'filings were'} not checked. Other trades may be missing.
+            </p>
+          ) : null}
           <p className="mt-1 text-xs text-ink-3">
             {read.origin === 'sec' ? <>Read from SEC EDGAR <LocalTime iso={read.predictedAt} /></> : <>Read for the scan <LocalTime iso={read.predictedAt} /></>}
           </p>
-          {read.notRead ? <p className="mt-1 text-xs text-ink-3">{read.notRead} more Form 4 {read.notRead === 1 ? 'filing' : 'filings'} in the window {read.notRead === 1 ? 'was' : 'were'} not read.</p> : null}
-          {!read.filings.some((filing) => filing.transactions.length > 0) ? (
-            <p className="mt-2 text-xs text-ink-3">
-              {read.notRead ? 'Lyra found no purchases or sales in the filings it checked.' : 'Lyra found no purchases or sales in the past 90 days.'}
-            </p>
-          ) : (
+          {trades && (
             <ul className="mt-2 divide-y divide-line">
               {read.filings.map((filing) => (
                 <li className="py-2" key={filing.url}>
@@ -58,6 +57,13 @@ export function InsiderFilingsPanel({ read }: { read: InsiderFilingsRead }) {
               ))}
             </ul>
           )}
+          <details className="mt-2 border-t border-line text-xs text-ink-2">
+            <summary className="min-h-11 cursor-pointer py-3 font-medium focus-visible:outline-2 focus-visible:outline-blue-focus">
+              Which trades count?
+            </summary>
+            <p>Insiders can trade privately or on an exchange. Lyra checks up to six Form 4 filings over 90 days.</p>
+            <p className="mt-2">The totals exclude grants, option exercises, tax withholding and gifts.</p>
+          </details>
         </>
       )}
     </section>

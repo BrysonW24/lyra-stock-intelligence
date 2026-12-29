@@ -251,6 +251,33 @@ describe('through the real sender', () => {
 });
 
 describe('private delivery', () => {
+  it('holds the slot claim after Telegram accepts but the receipt insert fails', async () => {
+    const { io, tables } = setup();
+    io.now = () => morning;
+    const original = io.client;
+    io.client = new Proxy(original, {
+      get(target, property) {
+        if (property !== 'from') return Reflect.get(target, property);
+        return (table: string) => {
+          const query = target.from(table);
+          if (table !== 'notification_deliveries') return query;
+          return new Proxy(query, {
+            get(q, operation) {
+              if (operation === 'insert') return async () => ({ data: null, error: { message: 'synthetic receipt write failure' } });
+              return Reflect.get(q, operation);
+            },
+          });
+        };
+      },
+    });
+    await expect(sendEdition(io)).rejects.toThrow('check_delivery');
+    expect(io.send).toHaveBeenCalledOnce();
+    expect(tables.notification_events).toHaveLength(1);
+    io.now = () => morning + 10 * 60_000;
+    expect(await sendEdition(io)).toBe('already_claimed');
+    expect(io.send).toHaveBeenCalledOnce();
+  });
+
   it.each(['on', 'off'])('records a missing reason and holds the morning claim, recovery %s', async (mode) => {
     vi.stubEnv('DELIVERY_RECOVERY', mode);
     try {
