@@ -1,0 +1,5 @@
+{
+  "title": "Circle identity failure regression",
+  "highlights": ["A focused connected-account read test confirms a Circle identity read failure makes no claim or send."],
+  "bump": "patch"
+}
