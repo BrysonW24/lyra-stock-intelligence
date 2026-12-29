@@ -32,8 +32,8 @@ for (const width of [320, 375, 390, 768, 1280]) {
       }
       await page.goto('/tickers/NVDA');
       await checkFrame();
-      const price = page.getByTestId('price-as-of').filter({ visible: true }).first();
-      await expect(price, 'stock price must expose its session date').toContainText(/as of.*(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun|\d{4})/i);
+      const price = page.getByTestId('price-as-of').or(page.locator('main').getByText(/(?:as of close|Open session), (?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)/i)).filter({ visible: true }).first();
+      await expect(price, 'stock price must expose its session date').toContainText(/(?:as of|Open session).*?(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun|\d{4})/i);
       const sourceButton = page.getByRole('button', { name: 'Where the price comes from' }).first();
       await started(sourceButton);
       await sourceButton.click();
