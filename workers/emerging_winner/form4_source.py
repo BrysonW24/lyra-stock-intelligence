@@ -25,6 +25,7 @@ Honesty notes:
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import urllib.request
@@ -98,18 +99,22 @@ def parse_form4_xml(text: str) -> dict:
         price = num(tx.find("transactionAmounts/transactionPricePerShare"))
         acq = (tx.findtext("transactionAmounts/transactionAcquiredDisposedCode/value")
                or tx.findtext("transactionAmounts/transactionAcquiredDisposedCode") or "").strip().upper()
-        if shares is None or price is None or acq not in ("A", "D"):
+        if (shares is None or not math.isfinite(shares) or shares <= 0
+                or price is None or not math.isfinite(price) or price < 0
+                or not ((code == "P" and acq == "A") or (code == "S" and acq == "D"))):
             continue
         usd = shares * price
+        if not math.isfinite(usd):
+            continue
         out["n_transactions"] += 1
         out["transactions"].append({
             "date": tx.findtext("transactionDate/value"),
-            "side": "buy" if acq == "A" else "sell",
+            "side": "buy" if code == "P" else "sell",
             "shares": shares,
             "price_usd": price,
             "value_usd": round(usd, 2),
         })
-        if acq == "A":
+        if code == "P":
             out["buy_usd"] += usd
             out["net_usd"] += usd
         else:

@@ -85,13 +85,16 @@ export function parseForm4Trades(xml: string): Form4Trade[] {
     const shares = numberIn(block, 'transactionShares');
     const price = numberIn(block, 'transactionPricePerShare');
     const acquired = (textIn(block, 'transactionAcquiredDisposedCode') ?? '').toUpperCase();
-    if (shares == null || price == null || (acquired !== 'A' && acquired !== 'D')) continue;
+    if (shares == null || shares <= 0 || price == null || price < 0 ||
+        !((code === 'P' && acquired === 'A') || (code === 'S' && acquired === 'D'))) continue;
+    const value = Math.round(shares * price * 100) / 100;
+    if (!Number.isFinite(value)) continue;
     trades.push({
       date: textIn(block, 'transactionDate'),
-      side: acquired === 'A' ? 'buy' : 'sell',
+      side: code === 'P' ? 'buy' : 'sell',
       shares,
       price_usd: price,
-      value_usd: Math.round(shares * price * 100) / 100,
+      value_usd: value,
     });
   }
   return trades;

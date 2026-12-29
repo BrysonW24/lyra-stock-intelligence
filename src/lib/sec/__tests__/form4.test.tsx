@@ -47,6 +47,20 @@ describe('reading one Form 4', () => {
     ]);
   });
 
+  it('rejects directions that contradict P or S and invalid trade amounts', () => {
+    const rows = [
+      tx('P', '10', '2', 'A'), tx('S', '4', '3', 'D'),
+      tx('P', '10', '2', 'D'), tx('S', '10', '2', 'A'),
+      tx('P', '-10', '2', 'A'), tx('S', '10', '-2', 'D'),
+      tx('P', 'Infinity', '2', 'A'), tx('S', '10', 'NaN', 'D'),
+      tx('P', '1e308', '1e308', 'A'),
+    ];
+    expect(parseForm4Trades(`<ownershipDocument>${rows.join('')}</ownershipDocument>`)).toMatchObject([
+      { side: 'buy', shares: 10, price_usd: 2, value_usd: 20 },
+      { side: 'sell', shares: 4, price_usd: 3, value_usd: 12 },
+    ]);
+  });
+
   it('picks Form 4 filings from the last 90 days, newest first', () => {
     const recent = {
       form: ['4', '10-Q', '4', '4'],
