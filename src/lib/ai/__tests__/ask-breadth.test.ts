@@ -172,6 +172,19 @@ describe('price coverage and the entire list', () => {
     expect(result.corrected).toBe(1);
     expect(result.text).toContain('Lyra read 6 of 9 listed stocks.');
   });
+  it.each(['company', 'share', 'stock', 'name', 'ticker'])('checks every listed %s in both session formats', (noun) => {
+    const claim = `Every listed ${noun}`;
+    for (const line of ['6 of 9 listed names read.', 'Prices for 6 of the 9 names Lyra lists.']) {
+      expect(checkBreadth(`${claim} rose.`, `${line} 6 closed higher, 0 lower, 0 flat.`).corrected).toBe(1);
+    }
+    const full = '9 of 9 listed names read. 9 closed higher, 0 lower, 0 flat.';
+    expect(checkBreadth(`${claim} fell.`, full).corrected).toBe(1);
+    expect(checkBreadth(`${claim} rose.`, full).corrected).toBe(0);
+    expect(checkBreadth(`${claim} in your holdings fell.`, full).corrected).toBe(0);
+    expect(checkBreadth(`Every semiconductor ${noun} rose.`, partial).corrected).toBe(0);
+    expect(checkBreadth(`Every ${noun} in the scan rose.`, partial).corrected).toBe(1);
+    expect(checkBreadth(`Every ${noun} in the scan from my portfolio rose.`, partial).corrected).toBe(0);
+  });
   it('gives all three counts once when several claims need correction', () => {
     expect(checkBreadth('All scanned stocks rose. All listed stocks rose.', partial)).toEqual({
       corrected: 2, text: 'Lyra read 6 of 9 listed stocks.\nOnly 4 had a comparable move.\n2 rose, 1 fell and 1 was flat.',

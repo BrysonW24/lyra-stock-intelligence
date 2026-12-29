@@ -53,7 +53,7 @@ function wordsOfCount(words: string[]): number | undefined {
 }
 
 const AMOUNT = String.raw`(all|every|each|nearly all|almost all|most|the majority|none|no)`;
-const NOUN = String.raw`(?:names?|stocks?|tickers?|companies|shares)`;
+const NOUN = String.raw`(?:names?|stocks?|tickers?|compan(?:y|ies)|shares?)`;
 const VERB_UP = String.raw`rose|rise|rising|risen|higher|up|gained|gains?|advanced|climbed|green`;
 const VERB_DOWN = String.raw`fell|fall|falling|fallen|lower|down|declined|dropped|slipped|red`;
 /**
@@ -118,7 +118,10 @@ function correctionFor(sentence: string, b: Breadth, coverage: Coverage | undefi
 
 function claimCorrection(match: RegExpMatchArray, b: Breadth, coverage: Coverage | undefined): Correction {
   const [, word, counted, before, between, verb] = match;
-  if (SCOPE.test(before ?? '') || SCOPE.test(between ?? '')) return false;
+  // 'In the scan' still means the whole read. Preserve any other qualifier,
+  // including an extra restriction such as 'in the scan from my portfolio'.
+  const qualifiers = (between ?? '').replace(/\b(?:in|on|within|from) (?:the|this|today['’]s) scan\b/gi, '');
+  if (SCOPE.test(before ?? '') || SCOPE.test(qualifiers)) return false;
   const words = (before ?? '').toLowerCase().split(/\s+/).filter(Boolean);
   const named = counted ? Number(counted) : wordsOfCount(words);
   const measuredOnly = words.includes('measured');
