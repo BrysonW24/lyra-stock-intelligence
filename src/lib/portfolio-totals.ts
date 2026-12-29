@@ -255,6 +255,9 @@ export function bookTotals(holdings: PortfolioHolding[], preferred: string | nul
   // is only meaningful in one currency. The notes and the doubt flag cover everything in the total.
   const own_ = covered.filter((holding) => currencyOf(holding) === currency);
   const uncosted = covered.filter((holding) => !hasGain(holding));
+  // Filtering the book to priced holdings loses the reason an otherwise costed share has no gain.
+  const missingRate = covered.length === 0 && others.length > 0 &&
+    holdings.some((holding) => isPriced(holding) && hasGain(holding));
   const inNote = usedRates.length > 0 ? `Includes ${converted.map((total) => formatSharePrice(total.value, total.currency)).join(' and ')} converted at ${usedRates.join(', ')} (${[(fx as FxRates).asOf, (fx as FxRates).source].filter(Boolean).join(', ')}).` : null;
   return {
     ...own,
@@ -264,9 +267,7 @@ export function bookTotals(holdings: PortfolioHolding[], preferred: string | nul
     uncostedValue: finiteSum(uncosted.map((holding) => into(holding.marketValue, currencyOf(holding)) ?? holding.marketValue)),
     gainNote: gainNotes(covered),
     rateNote: costedConverted.length > 0 ? GAIN_AT_TODAYS_RATE : null,
-    noGain: !Number.isFinite(own.pnl) && covered.length === 0 && totals.length > 0
-      ? noGainWords(holdings) === NO_COST && others.length > 0 ? 'No exchange rate available' : noGainWords(holdings)
-      : noGainWords(covered),
+    noGain: missingRate ? 'No exchange rate available' : noGainWords(holdings),
     doubted: covered.some((holding) => holding.splitCheck === 'failed' && hasCost(holding)),
     whole: left.length === 0 && !unclear,
     note: [inNote, left.length > 0 ? `Not in this total: ${left.join('; ')}${unclear ? '.' : ''}` : null, unclear && `${unclear}.`].filter(Boolean).join(' ') || null,
