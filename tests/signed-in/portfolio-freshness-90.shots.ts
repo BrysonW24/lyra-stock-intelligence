@@ -9,11 +9,18 @@ for (const width of [320, 375, 390, 768, 1280]) {
       await page.setViewportSize({ width, height: width < 768 ? 812 : 900 });
       await page.addInitScript((chosen) => localStorage.setItem('lyra-theme', chosen), theme);
       await signIn(page, reader('alerts-reader@example.test'));
+      const checkFrame = async () => {
+        expect(page.viewportSize()?.width, 'exact CSS viewport').toBe(width);
+        await expect.poll(() => page.evaluate(() => ({ stored: localStorage.getItem('lyra-theme'), applied: document.documentElement.getAttribute('data-theme') })))
+          .toEqual({ stored: theme, applied: theme === 'light' ? 'light' : null });
+      };
       await page.goto('/portfolio');
+      await checkFrame();
       await expect(page.locator('main')).toContainText('NVDA', { timeout: 30_000 });
       await expect(page.locator('main')).toContainText(/Portfolio|Your holdings/);
-      const source = page.locator('main').getByText(/(?:close|Prices from|as of).*?(?:Yahoo|sample|Mon|Tue|Wed|Thu|Fri|Sat|Sun|\d{4})/i).first();
-      await expect(source, 'portfolio must expose a dated close or named price source').toBeVisible();
+      await expect(page.locator('[data-holdings-list]'), 'priced synthetic portfolio is ready').toBeVisible();
+      const source = page.locator('main').getByText(/Prices at the last close, \d{4}-\d{2}-\d{2}.*(?:Yahoo|sample|source)/i).first();
+      await expect(source, 'portfolio must name its close day and price source').toBeVisible();
       if (width < 640) {
         const opener = page.getByRole('button', { name: 'NVDA details', exact: true }).filter({ visible: true }).first();
         await expect(opener).toHaveAttribute('data-open-holding', /.+/);
@@ -24,9 +31,13 @@ for (const width of [320, 375, 390, 768, 1280]) {
         await expect(opener).toBeVisible();
       }
       await page.goto('/tickers/NVDA');
+      await checkFrame();
       const price = page.getByTestId('price-as-of').filter({ visible: true }).first();
       await expect(price, 'stock price must expose its session date').toContainText(/as of.*(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun|\d{4})/i);
-      await expect(page.locator('main')).toContainText(/(?:Yahoo|sample|Source|source)/);
+      const sourceButton = page.getByRole('button', { name: 'Where the price comes from' }).first();
+      await started(sourceButton);
+      await sourceButton.click();
+      await expect(page.getByText(/Source\./).filter({ visible: true }).first()).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no horizontal overflow').toBe(true);
     });
   }
