@@ -30,7 +30,7 @@ import { GOAL_RULE_STANDS, goalMessageOf, goalSwitchOn } from '@/lib/preferences
 import type { SupabaseLike } from '@/lib/subscribe-store';
 import { themeOf } from './briefing-edition';
 import { goalIdeas, missingIdeaSources, ownCompanies, type GoalIdeaRows } from './goal-ideas';
-import { composeGoalNote, pickIdea, GOAL_PATH, isWeekend, REPEAT_DAYS, type GoalNoteInput, type GoalPicture, type GoalSet, type Idea, type PracticeLink } from './goal-note';
+import { composeGoalNote, GOAL_PATH, isWeekend, REPEAT_DAYS, type GoalNoteInput, type GoalPicture, type GoalSet, type Idea, type PracticeLink } from './goal-note';
 import type { ReadClaims } from './read-claims';
 import { rows } from './read-sources';
 import { recentReads } from './send-edition';
@@ -116,7 +116,7 @@ export interface GoalSendResult {
   ideas: number;
   /** How many of the delivered ones went with a picture. */
   pictures: number;
-  /** What the companies are chosen from could not be read, so nobody was shown one. */
+  /** One or more sources were unreadable. The only limited recovery is described below. */
   ideasUnread: boolean;
   missingSources: ReturnType<typeof missingIdeaSources>;
   /** Late, sales-only quota recovery; source failure is still reported above. */
@@ -353,7 +353,9 @@ export async function sendGoalMessages(nowMs: number, io: GoalSendIo, options: {
   // after the final deferral. Keep the missing source visible; never turn an empty choice into a quiet day.
   if (result.ideasUnread && !rehearsal && sydneyMinutes(nowMs) >= LAST_WAIT && shared.salesOverLimit === true &&
       result.missingSources.length === 1 && result.missingSources[0] === 'sales') {
-    const supported = goalIdeas({ ...shared, sales: [] })?.filter((idea) => idea.risks.some((risk) => risk.kind !== 'revenue')) ?? [];
+    const supported = goalIdeas({ ...shared, sales: [] })?.filter(
+      (idea) => idea.price && idea.risks.some((risk) => risk.kind !== 'revenue'),
+    ) ?? [];
     if (supported.length) {
       ideas = supported.map((idea) => ({ ...idea, salesUnknown: true as const }));
       result.salesLimited = true;
@@ -379,11 +381,10 @@ export async function sendGoalMessages(nowMs: number, io: GoalSendIo, options: {
       invited: null,
       own: held && watched && shared.companies ? ownCompanies(held, watched, shared.companies) : null,
       ideas: ideas?.filter(allowed) ?? null,
+      salesLimited: result.salesLimited,
       past: past?.keys ?? null,
       shown,
     };
-    // A quota-limited source cannot turn a filtered-out or unusable candidate into a quiet-day claim.
-    if (result.salesLimited && input.own && input.ideas && input.past && input.shown && !pickIdea(date, { own: input.own, ideas: input.ideas, past: input.past, shown: input.shown }, io.practice)) input.ideas = null;
     const plainNote = composeGoalNote(input, io.appUrl, io.practice);
     if (!plainNote) {
       // A goal that makes no sense has its own count.

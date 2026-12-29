@@ -1,5 +1,0 @@
-{
-  "title": "Goal message keeps a company when only sales cache quota fails",
-  "highlights": ["After the final deferral, a verified company with an independent risk can still appear when only the sales cache is over limit. The message says its sales could not be checked, and the run reports that source as missing. Other read failures still use the existing fallback."],
-  "bump": "patch"
-}

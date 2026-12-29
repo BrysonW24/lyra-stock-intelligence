@@ -490,6 +490,24 @@ describe('with a picture above it', () => {
     expect(sent).toHaveLength(0);
   });
 
+  it('shows the risk and sales gap in the actual Telegram caption, and never sends a second copy', async () => {
+    const { io, sent, photos } = withPicture(hadOne(tables([{ id: '1' }])), undefined, {
+      ideaRows: async () => shared({ sales: null, salesOverLimit: true }),
+    });
+    expect(await sendGoalMessages(HALF_PAST, io)).toMatchObject({ ideas: 1, pictures: 1, salesLimited: true });
+    expect(photos[0]!.text).toContain('Lyra could not check its latest sales');
+    expect(photos[0]!.text).toContain('11%');
+    expect(await sendGoalMessages(HALF_PAST + 60 * 60_000, io)).toMatchObject({ delivered: 0, acceptedEarlier: 1 });
+    expect(photos).toHaveLength(1);
+    expect(sent).toHaveLength(0);
+  });
+
+  it.each([{ insiders: null }, { month: null }, { scans: [] }, { priceSource: null }])('requires independent evidence during a sales outage %o', async (absent) => {
+    const { io, sent } = rig(tables([{ id: '1' }]), { ideaRows: async () => shared({ sales: null, salesOverLimit: true, ...absent }) });
+    expect(await sendGoalMessages(HALF_PAST, io)).toMatchObject({ ideas: 0, salesLimited: false });
+    expect(sent[0]!.text).not.toContain('Nothing new worth a look');
+  });
+
   it('sends the picture with fewer words under it, and the same two buttons', async () => {
     const { io, sent, photos, asked } = withPicture(hadOne(tables([{ id: '1' }])));
     expect(await sendGoalMessages(TEN, io)).toMatchObject({ status: 'sent', delivered: 1, ideas: 1, pictures: 1, failed: 0 });

@@ -45,12 +45,18 @@ async function priceSourceOf(client: SupabaseLike): Promise<string | null> {
  */
 async function salesOf(symbols: string[]): Promise<QuarterSales[]> {
   const settled = await Promise.allSettled(symbols.map(async (symbol) => ({ symbol, read: await keptQuartersOrThrow(symbol) })));
-  const failed = settled.filter((item): item is PromiseRejectedResult => item.status === 'rejected');
-  if (failed.length) {
-    if (failed.every((item) => isStoreOverLimit(item.reason))) throw new SalesQuotaOnly();
-    throw failed.find((item) => !isStoreOverLimit(item.reason))!.reason;
+  const kept = [];
+  let quota = false;
+  for (const item of settled) {
+    if (item.status === 'fulfilled') kept.push(item.value);
+    else if (isStoreOverLimit(item.reason)) quota = true;
+    else throw item.reason;
   }
-  const kept = settled.map((item) => (item as PromiseFulfilledResult<{ symbol: string; read: Awaited<ReturnType<typeof keptQuartersOrThrow>> }>).value);
+  if (quota) {
+    // Never discard a known decline because a different company was rate limited.
+    if (kept.some(({ read }) => read !== null)) throw new Error('Partial sales read');
+    throw new SalesQuotaOnly();
+  }
   return kept.flatMap(({ symbol, read }) => {
     const pair = read && againstYearEarlier(read.quarters, read.newestEnd);
     const [now, before] = [pair?.latest.sales, pair?.yearEarlier.sales];

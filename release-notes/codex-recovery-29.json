@@ -1,0 +1,5 @@
+{
+  "title": "A clearer daily goal message when sales data is unavailable",
+  "highlights": ["If the sales cache hits its limit, Lyra waits for the next attempt. It can then show a company with a verified price, a reason to look and a separate risk. The message flags the missing sales figures."],
+  "bump": "patch"
+}
