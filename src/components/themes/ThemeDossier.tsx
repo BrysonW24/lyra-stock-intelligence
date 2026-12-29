@@ -40,6 +40,19 @@ import {
   scoreParts,
 } from '@/lib/world-radar';
 
+/** Display only a dated public HTTPS publication, never a local or private host. */
+export function themePublication(url: string | undefined, date: string | undefined): string | null {
+  if (!url || !date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
+  const day = new Date(`${date}T00:00:00Z`);
+  if (!Number.isFinite(day.getTime()) || day.toISOString().slice(0, 10) !== date) return null;
+  try {
+    const parsed = new URL(url);
+    const host = parsed.hostname.toLowerCase();
+    if (parsed.protocol !== 'https:' || parsed.username || parsed.password || parsed.port || !host.includes('.') || host === 'localhost' || host.endsWith('.local') || host.endsWith('.internal') || /^\d+(?:\.\d+){3}$/.test(host) || host.startsWith('127.') || host.startsWith('10.') || host.startsWith('192.168.')) return null;
+    return parsed.href;
+  } catch { return null; }
+}
+
 interface ThemeDossierProps {
   theme: Theme;
   /** Where Back goes: the theme's own page when this is its longer idea, else the theme list. */
@@ -278,6 +291,11 @@ export function ThemeDossier({ theme, backHref = '/themes', nodes, companies, ev
                   )}
                   <DetailBlock label="Why it matters" body={company.whyItMatters} tone="text-pending" />
                   <DetailBlock label="Evidence" body={company.evidenceSummary} tone="text-positive" />
+                  {themePublication(company.sourceUrl, company.sourceDate) && (
+                    <a href={themePublication(company.sourceUrl, company.sourceDate)!} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1 text-sm text-blue-info underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-info" aria-label={`Read original publication for ${company.symbol}, ${company.sourceDate}`}>
+                      Original publication · {company.sourceDate} <ArrowUpRight size={16} aria-hidden="true" />
+                    </a>
+                  )}
                   <div>
                     <KeyValueLine label="Research score" value={`${company.score.total} of 100`} />
                     <p className="mt-1 text-xs font-semibold uppercase tracking-[0.12em] text-ink-3">The main parts of its score, each out of 100</p>

@@ -97,6 +97,10 @@ export interface ThemeCompany {
   /** 0-100: real contracts / revenue / capacity / government support on record. */
   evidence: number;
   evidenceSummary: string;
+  /** Original public publication for this evidence, when independently verified. */
+  sourceUrl?: string;
+  /** Publication day in YYYY-MM-DD, paired with sourceUrl. */
+  sourceDate?: string;
   financialQuality: number;
   liquidity: number;
   /** 0-100, higher = the trade is more crowded/obvious. */
