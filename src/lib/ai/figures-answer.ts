@@ -148,11 +148,13 @@ export function figuresOnlyAnswer(
     if (name && name.toUpperCase() !== wanted[0]) lines.push(`${name} (${wanted[0]}):`);
   }
   if (companyQuestion && wanted.length > 0) {
-    lines.push(peerQuestion
-      ? 'This scan cannot rank the company against peers. That needs comparable, dated reports for the companies being compared.'
-      : activityQuestion && !resultQuestion
-        ? 'This scan cannot tell what the company does. Check a current company description or filing for that.'
-        : 'This scan cannot verify the company\'s business results. Check a dated company report for the measure and period you asked about.');
+    if (peerQuestion) {
+      lines.push('This scan cannot rank the company against peers.', 'Use comparable, dated reports from each company.');
+    } else if (activityQuestion && !resultQuestion) {
+      lines.push('This scan cannot tell what the company does.', 'Check the company description in its latest filing.');
+    } else {
+      lines.push("This scan cannot verify the company's business results.", 'Check a dated company report for the period you asked about.');
+    }
   }
   for (const symbol of wanted) lines.push(signalLine(bySymbol.get(symbol)!));
   if (missing.length > 0) {

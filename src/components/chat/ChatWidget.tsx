@@ -1335,7 +1335,7 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
   // Lyra can do and its Telegram commands.
   const questionLists = (
     <>
-      {saveFailure && openAsked === null && <p role="alert">{saveFailure === 'save' ? 'Question not saved. Try again.' : 'Question still saved. Try again.'}</p>}
+      {saveFailure && openAsked === null && <p role="alert">{saveFailure === 'save' ? 'Try saving this question again.' : 'This question is still saved.'}</p>}
       {saved.length > 0 && (
         <div>
           <p className={kitLabelClass}>Saved</p>
@@ -1770,7 +1770,7 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
                     {/* The question alone, as ask.html draws it. A tap opens what the reader can do with it: save it, or start again. */}
                     <button
                       type="button"
-                      onClick={() => setOpenAsked((at) => (at === i ? null : i))}
+                      onClick={() => { setSaveFailure(null); setOpenAsked((at) => (at === i ? null : i)); }}
                       aria-expanded={openAsked === i}
                       className="ml-auto flex min-h-11 max-w-[85%] items-center justify-end text-left"
                     >
@@ -1783,7 +1783,7 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
                     </button>
                     {openAsked === i && (
                       <>
-                        {saveFailure && <p role="alert" className="col-span-2">{saveFailure === 'save' ? 'Question not saved. Try again.' : 'Question still saved. Try again.'}</p>}
+                        {saveFailure && <p role="alert" className="col-span-2">{saveFailure === 'save' ? 'Try saving this question again.' : 'This question is still saved.'}</p>}
                         <div className="grid grid-cols-2 gap-2">
                         <Action pressed={saved.includes(m.content)} onClick={() => toggleSave(m.content)}>
                           <Star size={ICON.small} className={saved.includes(m.content) ? 'fill-current' : undefined} /> Save question
