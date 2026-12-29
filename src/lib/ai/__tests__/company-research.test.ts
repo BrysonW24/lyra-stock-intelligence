@@ -223,8 +223,15 @@ describe('Behind the read', () => {
     const empty = filing('2026-12-15', 'https://www.sec.gov/Archives/edgar/data/1045810/000104581026000120/form4.xml', []);
     expect(line([older, newer, empty])).toEqual({
       title: 'SEC insider filings, read 2026-12-20', detail: '2 sales in the last 90 days.',
+      more: ['Reported sale on 2026-12-10, filed 2026-12-11: 100 shares for US$1,000.'],
       url: 'https://www.sec.gov/Archives/edgar/data/1045810/000104581026000117/form4.xml',
     });
+    expect(line([older])?.more).toBeUndefined(); // its transaction is later than its filing
+    expect(line([filing('2026-12-21', newer.url)])?.more).toBeUndefined();
+    expect(line([filing(newer.filed, newer.url, [{ ...trade, value_usd: 1 }])])?.more).toBeUndefined();
+    expect(line([filing(newer.filed, 'https://example.test/file.xml')])?.more).toBeUndefined();
+    expect(line([filing(newer.filed, '', [trade])])?.more)
+      .toEqual(['Reported sale on 2026-12-10: 100 shares for US$1,000.']);
     // No trade to check, or an address that is not a plain https page: the line stands without a link.
     expect(line([empty])).toEqual({ title: 'SEC insider filings, read 2026-12-20', detail: 'No purchases or sales found in the last 90 days.' });
     expect(line([filing('2026-12-11', 'http://www.sec.gov/Archives/form4.xml')])?.url).toBeUndefined();

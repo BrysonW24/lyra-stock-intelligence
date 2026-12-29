@@ -5,6 +5,7 @@
  * onboarding profile. The model phrases; it never invents a number or gives advice.
  */
 import { priceDay } from '@/lib/today';
+import { knownDay, sourceText } from '@/lib/ai/company-research';
 import { exchangeDayOf, lastFinishedSession } from '@/lib/price-as-of';
 import { currencyOf, isPriced, totalsByCurrency, NO_COST, hasCost, splitCaveat, gainNotes, onePerName, uniqueNames } from '@/lib/portfolio-totals';
 import { ipoGrounding } from '@/lib/ai/ipo-facts';
@@ -391,7 +392,19 @@ function askedNameLines(signals: SignalRow[], asked: string[], solo: boolean, he
       const parts = buildScoreBreakdown(s.scoreBreakdown).filter((part) => part.value !== null);
       const holding = mine.get(s.symbol);
       const close = publicData ? namedPublicClose(s, now) : null;
-      return `${signalLine(s, holding ? `the reader holds it, ${holdingFigures(holding, cardOwnsBook)}, ` : '')}${close ? `. ${close}` : ''}${isKnown(s.score) && parts.length ? `. Points: ${parts.map((part) => `${part.label} ${part.value} of ${part.max}`).join(', ')}` : ''}. ${moveAndReasons(s, solo)}`;
+      const verified = publicData && !s.sample;
+      const company = verified ? sourceText(s.companyName, 100) : null;
+      const day = s.scoredDay ?? s.scoredThrough;
+      const currentDay = verified && day && knownDay(day, now.getTime()) && day === lastFinishedSession(s.symbol, now);
+      const details = [
+        signalLine(s, holding ? `the reader holds it, ${holdingFigures(holding, cardOwnsBook)}, ` : ''),
+        company && company.toUpperCase() !== s.symbol ? `${s.symbol} is ${company}` : null,
+        currentDay ? `Score bars through ${day}` : null,
+        close,
+        isKnown(s.score) && parts.length ? `Points: ${parts.map((part) => `${part.label} ${part.value} of ${part.max}`).join(', ')}` : null,
+        moveAndReasons(s, solo),
+      ];
+      return details.filter(Boolean).join('. ');
     }),
     "A name with reasons is one to watch: Home's Ones to watch list and its own page show those reasons, so give them when asked why it is there. Lyra does not know why a price moved: give the move, say so, and never say a dated item caused it or did not.",
   ];
@@ -484,6 +497,9 @@ export function buildGrounding(
   if (economy) lines.push(economy);
 
   const unseen = !soloMode && (signedOut || Boolean(data.lookAround));
+  // A residual dashboard from a previous account must never supply a visitor's book.
+  // Use a local copy so this guard also covers the named row, themes and watchlist.
+  if (unseen) data = { ...data, portfolio: [], watchlist: [] };
   if (data.portfolio.length > 0) {
     const book = totalsByCurrency(data.portfolio)
       .map((t) => `${cardOwnsBook ? '' : `book ${formatCurrency(t.value, t.currency)}, `}P/L ${Number.isFinite(t.pnl) ? formatCurrency(t.pnl, t.currency) : 'not known, no cost saved'}`)

@@ -1,0 +1,8 @@
+{
+  "title": "Company names and individual insider trades in Ask",
+  "highlights": [
+    "Ask can match a ticker to the company on the scan and distinguish the score date from the share price date.",
+    "Where the records support it, Ask can describe individual purchases and sales, including share counts and the difference between the trade date and the filing date."
+  ],
+  "bump": "patch"
+}

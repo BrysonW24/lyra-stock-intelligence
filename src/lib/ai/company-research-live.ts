@@ -98,6 +98,24 @@ export const NO_ACCOUNTS: Record<'none' | 'pending' | 'failed' | 'unclear', stri
 /** "In the last 90 days" is counted from the read, so an old read is left out. */
 const INSIDER_DAYS = 14;
 
+/** Describe only individual trades in the linked filing. A scan date is not a trade date. */
+function filingDetails(filing: Extract<InsiderFilingsRead, { status: 'available' }>['filings'][number], read: number) {
+  if (!knownDay(filing.filed, read) || read - Date.parse(filing.filed) >= 90 * DAY) return [];
+  // Some retained reads have transaction dates but no independently attributable filing link.
+  const source = original(filing.url);
+  const linked = source && /^https:\/\/www\.sec\.gov\/Archives\/edgar\/data\/\d+\/\d+\/[^/?#]+$/i.test(source);
+  if (filing.url && !linked) return [];
+  return filing.transactions.flatMap(({ date, side, shares, price_usd: price, value_usd: value }) => {
+    if (!date || !knownDay(date, read) || date > filing.filed || (side !== 'buy' && side !== 'sell')) return [];
+    if (![shares, price, value].every(Number.isFinite) || shares <= 0 || price < 0 || value < 0
+      || Math.abs(shares * price - value) > 0.01) return [];
+    const quantity = shares.toLocaleString('en-US', { maximumFractionDigits: 8 });
+    const total = value.toLocaleString('en-US', { maximumFractionDigits: 2 });
+    const filed = linked ? ', filed ' + filing.filed : '';
+    return [`Reported ${side === 'buy' ? 'purchase' : 'sale'} on ${date}${filed}: ${quantity} ${shares === 1 ? 'share' : 'shares'} for US$${total}.`];
+  }).slice(0, 3);
+}
+
 export function companyLines(symbol: string, now: number, { accounts, price, insiders }: CompanyFacts): ResearchLine[] {
   const lines: ResearchLine[] = [];
   if (accounts && accounts.symbol === symbol && accounts.state !== 'ok') {
@@ -134,7 +152,8 @@ export function companyLines(symbol: string, now: number, { accounts, price, ins
       // The newest filing that carries a trade, so the count can be checked at SEC. The company page lists every one.
       const newest = [...insiders.filings].sort((a, b) => b.filed.localeCompare(a.filed)).find((filing) => filing.transactions.length > 0);
       const url = original(newest?.url);
-      lines.push({ title: 'SEC insider filings, read ' + new Date(insiders.predictedAt).toISOString().slice(0, 10), detail: insiderLine(insiders) + '.', ...(url ? { url } : {}) });
+      const more = newest ? filingDetails(newest, Date.parse(insiders.predictedAt)) : [];
+      lines.push({ title: 'SEC insider filings, read ' + new Date(insiders.predictedAt).toISOString().slice(0, 10), detail: insiderLine(insiders) + '.', ...(more.length ? { more } : {}), ...(url ? { url } : {}) });
     }
   }
   return lines;
