@@ -11,7 +11,8 @@
  */
 import { useEffect, useState, type ReactNode } from 'react';
 import { HandsOver } from '@/components/HandsOver';
-import { TextAction } from '@/components/ScreenKit';
+import { useRetryFocus } from './useRetryFocus';
+import { Action, TextAction } from '@/components/ScreenKit';
 import { KeptRoom } from '@/components/ScreenKitCards';
 import { ChartKeys, PinKeys, seriesSlots, type ChartKey, type SeriesSlot } from '@/components/ScreenKitCharts';
 import { SpanSwitch } from '@/components/ScreenKitForms';
@@ -111,7 +112,8 @@ function OpenedLine({ holding, book, account, canEdit = false, sample = false }:
   const [span, setSpan] = useState<LineSpan>(() => firstSpan([holding]));
   const held = holdingsKey(book.length > 0 ? book : [holding]);
   const range = rangeFor(span);
-  const wanted = `${range}:${held}:${account ? 'account' : 'device'}`;
+  const [attempt, setAttempt] = useState(0);
+  const wanted = `${attempt}:${range}:${held}:${account ? 'account' : 'device'}`;
   const [read, setRead] = useState<Read | null>(null);
   useEffect(() => {
     let live = true;
@@ -125,6 +127,11 @@ function OpenedLine({ holding, book, account, canEdit = false, sample = false }:
   }, [held, range, account, wanted]);
 
   const ready = read?.wanted === wanted ? read : null;
+  const retry = useRetryFocus(!ready, symbol + ':' + span);
+  const again = () => {
+    retry.begin();
+    setAttempt(previous => previous + 1);
+  };
   // The colour this name has on the page's own pictures: the same order, by size at the day's rate.
   const slot: SeriesSlot = seriesSlots(namesBySize(book, ready?.rate ?? null)).get(symbol) ?? 'other';
   const currency = currencyOf(holding);
@@ -140,6 +147,9 @@ function OpenedLine({ holding, book, account, canEdit = false, sample = false }:
       answer = (
         <div data-no-holding-line className="grid gap-[2px] text-sub text-ink-2">
           {(holding.retired ? NO_LONGER_COVERED : noHoldingLineWords(why ?? 'closes', span, sample)).map((words) => <p key={words}>{words}</p>)}
+          {!holding.retired && ready.closes === null ? (
+            <div data-price-retry className="mt-[8px]"><Action quiet wide onClick={again}>Try again</Action></div>
+          ) : null}
         </div>
       );
     } else {
@@ -172,7 +182,7 @@ function OpenedLine({ holding, book, account, canEdit = false, sample = false }:
   // What the card is expected to hold, laid out unseen, so nothing under it moves when the prices arrive.
   const expected: HoldingLineMark[] = [...(span === 'Bought' && holding.purchaseDate ? [{ at: 0, kind: 'buy' as const }] : []), { at: 1, kind: 'dividend' as const }];
   return (
-    <div data-holding-line={symbol} className="grid min-w-0 gap-[8px]" aria-busy={ready ? undefined : true}>
+    <section ref={retry.section} tabIndex={-1} aria-label={`Price history for ${symbol}`} data-holding-line={symbol} className="grid min-w-0 gap-[8px]" aria-busy={ready ? undefined : true}>
       <SpanSwitch label={`Period for ${symbol}`} value={span} onChange={setSpan} options={SPANS} />
       <KeptRoom
         reading={ready ? null : 'Reading the daily prices'}
@@ -192,7 +202,7 @@ function OpenedLine({ holding, book, account, canEdit = false, sample = false }:
           <TextAction href="/holdings" label="Add the price you paid" ariaLabel={`Add the price you paid for ${symbol}`} />
         </HandsOver>
       ) : null}
-    </div>
+    </section>
   );
 }
 
