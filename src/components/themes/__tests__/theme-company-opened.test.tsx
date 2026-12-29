@@ -8,7 +8,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {}, refresh:
 import { ThemeDossier } from '@/components/themes/ThemeDossier';
 import type { TickerPageState } from '@/lib/scan-coverage';
 import { STRONG_SCORE } from '@/lib/score-bands';
-import { getThemes, scoreCompany, STATE_WORDS, type ScoredCompany, type ThemeCompany } from '@/lib/world-radar';
+import { getThemeCompanies, getThemes, scoreCompany, STATE_WORDS, type ScoredCompany, type ThemeCompany } from '@/lib/world-radar';
 
 afterEach(cleanup);
 
@@ -33,6 +33,13 @@ function open(one: ScoredCompany, tickerPages?: Record<string, TickerPageState>)
 const beside = (opened: HTMLElement, label: string) => within(opened).getByText(label).nextElementSibling?.textContent;
 
 describe('a company opened inside a theme', () => {
+  it('shows the narrower supplier role for Howmet in the combined defence and drone theme', () => {
+    const howmet = getThemeCompanies('defence-drones').find((c) => c.symbol === 'HWM');
+    expect(howmet).toBeDefined();
+    const opened = open(company(howmet));
+    expect(beside(opened, 'Tie to the theme')).toBe('Defence aircraft parts supplier. No drone contract confirmed.');
+  });
+
   it('opens the stock page of a company Lyra scans, its symbol made safe for an address', () => {
     expect(within(open(company(), { ZZGRID: 'scanned' })).getByRole('link', { name: 'Open ZZGRID' }).getAttribute('href')).toBe('/tickers/ZZGRID');
     cleanup();

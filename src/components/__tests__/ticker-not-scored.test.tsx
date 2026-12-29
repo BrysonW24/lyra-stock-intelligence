@@ -114,9 +114,16 @@ describe('a name Lyra does not know', () => {
 
 describe('the insider count that follows the page', () => {
   const sale = { date: '2026-12-01', side: 'sell', shares: 100, price_usd: 120, value_usd: 12000 };
-  const read = (transactions: unknown[]) => ({ status: 'available', predictedAt: '2026-12-12T02:00:00Z', filings: [{ filed: '2026-12-05', url: 'https://www.sec.gov/a', read_at: null, transactions }] });
+  const read = (transactions: unknown[]) => ({ status: 'available', predictedAt: '2026-12-12T02:00:00Z', notRead: 0, filings: [{ filed: '2026-12-05', url: 'https://www.sec.gov/a', read_at: null, transactions }] });
   // A failed read is held per symbol for the length of this file, so each case that fails has a symbol of its own.
   const said = async (symbol = 'NVDA') => render(await InsiderCount({ symbol })).container;
+
+  it('keeps missing coverage distinct from an empty 90-day history', async () => {
+    insider.mockResolvedValueOnce({ ...read([]), notRead: undefined });
+    expect((await said()).textContent).toBe('No trades in the filings checked · Coverage unknown');
+    insider.mockResolvedValueOnce({ ...read([sale]), notRead: 2 });
+    expect((await said()).textContent).toContain('Lyra did not check 2 Form 4 filings');
+  });
 
   it('says the real count, none, or that the read failed', async () => {
     insider.mockResolvedValueOnce(read([sale, sale]));

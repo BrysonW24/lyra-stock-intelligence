@@ -20,6 +20,19 @@ describe('public facts for a named company', () => {
   const asked = ['TESTCO'];
   const close = 'Lyra scan close on 2026-12-10: USD 12.50 per share';
 
+  it('changes the eligible US close only after the exchange finishes the next session', () => {
+    const read = (at: string, signal = row) => buildGrounding({ ...base, signals: [signal] },
+      new Date(at), undefined, { asked, signedOut: true });
+    const next = { ...row, priceDay: '2026-12-11' };
+    expect(read('2026-12-11T14:31:00Z')).toContain(close);
+    expect(read('2026-12-11T14:31:00Z', next)).not.toContain('Lyra scan close');
+    expect(read('2026-12-11T21:01:00Z', next)).toContain('Lyra scan close on 2026-12-11');
+    expect(read('2026-12-11T21:01:00Z')).not.toContain(close);
+    for (const signal of [{ ...next, priceDay: '' }, { ...next, sample: true }, { ...next, symbol: 'OTHER' }]) {
+      expect(read('2026-12-11T21:01:00Z', signal)).not.toContain('Lyra scan close');
+    }
+  });
+
   it('uses the same public close with or without holdings and keeps the account value private', () => {
     const anonymous = buildGrounding(base, now, undefined, { asked, signedOut: true });
     const portfolio = [{ ...demoDashboardData.portfolio[0]!, symbol: 'TESTCO', currency: 'USD', marketValue: 9371.25 }];

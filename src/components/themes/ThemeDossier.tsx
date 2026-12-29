@@ -288,7 +288,7 @@ export function ThemeDossier({ theme, backHref = '/themes', nodes, companies, ev
                 <div className="mb-3 space-y-2 rounded-control bg-ground p-[12px]">
                   <div className="space-y-1 text-sub">
                     <KeyValueLine label="Company size" value={SIZE_WORDS[company.sizeBucket]} />
-                    <KeyValueLine label="Tie to the theme" value={EXPOSURE_WORDS[company.exposure]} />
+                    <KeyValueLine label="Tie to the theme" value={company.themeTieNote ?? EXPOSURE_WORDS[company.exposure]} />
                   </div>
                   <p className="text-xs text-ink-3">Lyra assessed this role in {RESEARCH_AS_OF}.</p>
                   {what ? <DetailBlock label="What it does" body={what} /> : null}

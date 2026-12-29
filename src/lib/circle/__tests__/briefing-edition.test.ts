@@ -278,6 +278,23 @@ describe('private delivery', () => {
     expect(io.send).toHaveBeenCalledOnce();
   });
 
+  it('a missing morning receipt never reissues morning while noon keeps a separate claim', async () => {
+    const { tables, io } = setup();
+    io.now = () => morning;
+    expect(await sendEdition(io)).toBe('sent');
+    const firstCalls = io.send.mock.calls.length;
+    const morningKey = String(tables.notification_events![0]!.dedupe_key);
+    tables.notification_deliveries = [];
+    io.now = () => morning + 10 * 60_000;
+    expect(await sendEdition(io)).toBe('already_claimed');
+    expect(io.send).toHaveBeenCalledTimes(firstCalls);
+    io.now = () => noon;
+    expect(await sendEdition(io)).toBe('sent');
+    expect(tables.notification_events).toHaveLength(2);
+    expect(tables.notification_events![0]!.dedupe_key).toBe(morningKey);
+    expect(tables.notification_events![1]!.dedupe_key).not.toBe(morningKey);
+  });
+
   it.each(['on', 'off'])('records a missing reason and holds the morning claim, recovery %s', async (mode) => {
     vi.stubEnv('DELIVERY_RECOVERY', mode);
     try {

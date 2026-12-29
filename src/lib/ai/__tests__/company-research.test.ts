@@ -66,7 +66,7 @@ describe('Behind the read', () => {
       context: 'Sales alone cannot tell you how much the business kept after expenses.',
       source: 'Finnhub, stored 20 Dec 2026',
     });
-    expect(lines[0]?.detail).toBe('Revenue growth year on year 0%. Operating margin 15.2%.');
+    expect(lines[0]?.detail).toBe('Revenue growth year on year 0%. Operating margin 15.2%. The snapshot does not establish the annual filing margin.');
     expect(lines[0]?.title).toContain('2026-12-20');
     expect(lines[0]?.from).toBe('Growth and margin: Finnhub, stored 20 Dec 2026');
     expect(lines[1]?.from).toBeUndefined();
@@ -87,7 +87,7 @@ describe('Behind the read', () => {
     expect(lines[0]?.title).toBe(title);
     expect(lines[0]?.from).toBe(`Growth and margin: ${credit}, stored 20 Dec 2026`);
     expect(lines[0]?.business?.source).toBe(`${credit}, stored 20 Dec 2026`);
-    expect(researchText([{ symbol: 'NVDA', lines }])).toBe(`NVDA\n${title}: Revenue growth year on year 0%. Operating margin 15.2%.`);
+    expect(researchText([{ symbol: 'NVDA', lines }])).toBe(`NVDA\n${title}: Revenue growth year on year 0%. Operating margin 15.2%. The snapshot does not establish the annual filing margin.`);
   });
 
   it('omits unsafe, unrelated, stale, future and sample material', () => {
@@ -135,7 +135,24 @@ describe('Behind the read', () => {
     symbol: 'NVDA', name: 'Nvidia', state: 'ok' as const, readAt: '2026-12-20T00:00:00Z', cik: 1045810,
     figures: { periodEnd: '2026-01-25', filed: '2026-02-25', form: '10-K', revenue: 200, revenueGrowth: -3, grossMargin: 70, operatingMargin: 60, netIncome: 100, freeCashFlow: 90, cash: 50, longTermDebt: null, sharesGrowth: 0.5 },
   };
-  const insiders = (predictedAt: string) => ({ status: 'available' as const, predictedAt, filings: [] });
+  const insiders = (predictedAt: string) => ({ status: 'available' as const, predictedAt, notRead: 0, filings: [] });
+
+  it('keeps a stored snapshot separate from independently dated annual margins', () => {
+    const proof = { accession: '0001045810-26-000088', filed: '2026-02-25', periodEnd: '2026-01-25', gross: 70, operating: 60 };
+    const read = (marginFiling?: typeof proof) => researchText([{ symbol: 'NVDA', lines: [
+      ...companyLines('NVDA', now, { accounts: { ...accounts, figures: { ...accounts.figures, marginFiling } } }),
+      ...storedLines('NVDA', now, news('New partnership'), facts),
+    ] }]);
+    expect(read(proof)).toContain('Annual gross margin 70% for year to 2026-01-25, filed 2026-02-25');
+    expect(read(proof)).toContain('Annual operating margin 60% for year to 2026-01-25');
+    for (const missing of [undefined, { ...proof, filed: '2026-02-24' }, { ...proof, accession: 'unknown' }]) {
+      const text = read(missing);
+      expect(text).toContain('Finnhub snapshot, 2026-12-20');
+      expect(text).toContain('Operating margin 15.2%. The snapshot does not establish the annual filing margin.');
+      expect(text).not.toMatch(/Annual (gross|operating) margin/);
+    }
+    expect(read({ ...proof, operating: 21 })).not.toContain('Annual operating margin');
+  });
 
   it('describes the change and contrary evidence together, only from an identifiable filing', () => {
     const brief = (extra: object) => companyLines('NVDA', now, { accounts: { ...accounts, figures: { ...accounts.figures, ...extra } } })[0]?.business;
@@ -217,7 +234,7 @@ describe('Behind the read', () => {
   it('links the insider line to the newest filing that carries a trade', () => {
     const trade = { date: '2026-12-10', side: 'sell' as const, shares: 100, price_usd: 10, value_usd: 1000 };
     const filing = (filed: string, url: string, transactions = [trade]) => ({ filed, url, read_at: '2026-12-20T00:00:00Z', transactions });
-    const line = (filings: ReturnType<typeof filing>[]) => companyLines('NVDA', now, { insiders: { status: 'available', predictedAt: '2026-12-20T00:00:00Z', filings } })[0];
+    const line = (filings: ReturnType<typeof filing>[]) => companyLines('NVDA', now, { insiders: { status: 'available', predictedAt: '2026-12-20T00:00:00Z', notRead: 0, filings } })[0];
     const older = filing('2026-12-02', 'https://www.sec.gov/Archives/edgar/data/1045810/000104581026000101/form4.xml');
     const newer = filing('2026-12-11', 'https://www.sec.gov/Archives/edgar/data/1045810/000104581026000117/form4.xml');
     const empty = filing('2026-12-15', 'https://www.sec.gov/Archives/edgar/data/1045810/000104581026000120/form4.xml', []);
@@ -226,6 +243,8 @@ describe('Behind the read', () => {
       more: ['Reported sale on 2026-12-10, filed 2026-12-11: 100 shares for US$1,000.'],
       url: 'https://www.sec.gov/Archives/edgar/data/1045810/000104581026000117/form4.xml',
     });
+    expect(line([filing('', newer.url)])).toBeUndefined();
+    expect(line([newer])?.more?.[0]).toContain('on 2026-12-10, filed 2026-12-11');
     expect(line([older])?.more).toBeUndefined(); // its transaction is later than its filing
     expect(line([filing('2026-12-21', newer.url)])).toBeUndefined();
     expect(line([filing(newer.filed, newer.url, [{ ...trade, value_usd: 1 }])])?.more).toBeUndefined();

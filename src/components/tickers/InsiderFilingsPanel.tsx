@@ -1,4 +1,5 @@
 import { insiderTradeCount } from '@/lib/ticker-more';
+import { Sentences } from '@/components/Sentences';
 import { LocalTime } from '@/components/LocalTime';
 import { SourceLink } from '@/components/SourceLink';
 import type { InsiderFilingsRead } from '@/lib/emerging-winner/insider-filings';
@@ -19,7 +20,7 @@ export function InsiderFilingsPanel({ read }: { read: InsiderFilingsRead }) {
     <section aria-labelledby="ticker-form4" className="terminal-panel rounded-panel p-4">
       <h2 id="ticker-form4" className="text-sm font-semibold text-ink">Insider Form 4 trades</h2>
       {read.status === 'not-us' ? (
-        <p className="mt-2 text-xs text-ink-3">Form 4 is a US filing. It doesn’t apply to this listing.</p>
+        <p className="mt-2 text-xs text-ink-3">Form 4 is a US filing and doesn’t apply to this listing.</p>
       ) : read.status === 'unclear' ? (
         <p className="mt-2 text-xs text-ink-3">Lyra couldn’t match this ticker to a single SEC record.</p>
       ) : read.status === 'unavailable' ? (
@@ -33,7 +34,10 @@ export function InsiderFilingsPanel({ read }: { read: InsiderFilingsRead }) {
             <p role="status" className="mt-1 text-sm text-ink-2">This scan didn’t record how many filings it checked.</p>
           ) : read.notRead > 0 ? (
             <p role="status" className="mt-1 text-sm text-ink-2">
-              {read.notRead} Form 4 {read.notRead === 1 ? 'filing was' : 'filings were'} not checked. Other trades may be missing.
+              <Sentences plain
+                headline={`${read.notRead} Form 4 ${read.notRead === 1 ? 'filing was' : 'filings were'} not checked.`}
+                lines={['Other trades may be missing.']}
+              />
             </p>
           ) : null}
           <p className="mt-1 text-xs text-ink-3">
@@ -61,7 +65,7 @@ export function InsiderFilingsPanel({ read }: { read: InsiderFilingsRead }) {
             <summary className="min-h-11 cursor-pointer py-3 font-medium focus-visible:outline-2 focus-visible:outline-blue-focus">
               Which trades count?
             </summary>
-            <p>Insiders can trade privately or on an exchange. Lyra checks up to six Form 4 filings over 90 days.</p>
+            <p><Sentences plain headline="Insiders can trade privately or on an exchange." lines={['Lyra checks up to six Form 4 filings over 90 days.']} /></p>
             <p className="mt-2">The totals exclude grants, option exercises, tax withholding and gifts.</p>
           </details>
         </>

@@ -37,6 +37,8 @@ export interface AnnualFigures {
   revenueGrowth: number | null;
   grossMargin: number | null;
   operatingMargin: number | null;
+  /** Available only for a direct numerator and revenue from the identical annual filing and period. */
+  marginFiling?: { accession: string; periodEnd: string; filed: string; gross?: number; operating?: number };
   netIncome: number | null;
   freeCashFlow: number | null;
   cash: number | null;
@@ -148,6 +150,41 @@ function sharesGrowth(facts: CompanyFacts, end: string): number | null {
   return now && before && before.val > 0 && now.filed === before.filed ? (now.val / before.val - 1) * 100 : null;
 }
 
+/**
+ * The company cards allow nearby fiscal end dates. A claim about a particular
+ * filing is stricter. Require a direct dollar figure and revenue with the same
+ * start, end, form, filing day and accession. Keep older cached rows unverified.
+ */
+function matchedMargins(facts: CompanyFacts, anchor: Point, now: number): AnnualFigures['marginFiling'] {
+  const { accn, end, filed, form, val: revenue } = anchor;
+  if (!accn || !/^\d{10}-\d{2}-\d{6}$/.test(accn) || revenue <= 0) return undefined;
+  const dated = (day: string) => {
+    const at = Date.parse(day);
+    return /^\d{4}-\d{2}-\d{2}$/.test(day) && at <= now && new Date(at).toISOString().slice(0, 10) === day;
+  };
+  if (!dated(end) || !dated(filed) || filed < end) return undefined;
+  const rows = (concept: string) => (facts.facts?.['us-gaap']?.[concept]?.units?.USD ?? []).filter(
+    (r) => r.accn === accn && r.form === form && r.filed === filed && r.end === end &&
+      r.fp === 'FY' && r.start && dated(r.start) && days(r.start, end) >= 330 && days(r.start, end) <= 400,
+  );
+  // Several sales tags can cover different parts of the business. Avoid
+  // attributing a margin to a filing when the denominator is ambiguous.
+  const sales = REVENUE.flatMap(rows);
+  if (!sales.length || sales.some((r) => r.val !== revenue || r.start !== sales[0]!.start)) return undefined;
+  const margin = (concept: string) => {
+    const values = rows(concept).filter((r) => r.start === sales[0]!.start);
+    const amount = values[0]?.val;
+    if (typeof amount !== 'number' || values.some((r) => r.val !== amount)) return undefined;
+    const pct = (amount / revenue) * 100;
+    return Number.isFinite(pct) ? pct : undefined;
+  };
+  const gross = margin('GrossProfit');
+  const operating = margin('OperatingIncomeLoss');
+  if (gross === undefined && operating === undefined) return undefined;
+  return { accession: accn, periodEnd: end, filed, ...(gross !== undefined ? { gross } : {}),
+    ...(operating !== undefined ? { operating } : {}) };
+}
+
 /** Null when there is no US-dollar annual figure recent enough to show. */
 export function parseCompanyFacts(facts: CompanyFacts, nowMs: number): AnnualFigures | null {
   const revenueSeries = totalSales(facts);
@@ -157,6 +194,7 @@ export function parseCompanyFacts(facts: CompanyFacts, nowMs: number): AnnualFig
   if (!anchor || (nowMs - Date.parse(`${anchor.end}T00:00:00Z`)) / DAY_MS > MAX_AGE_DAYS) return null;
 
   const revenue = anchorSeries === revenueSeries ? anchor.val : null;
+  const marginFiling = revenue === null ? undefined : matchedMargins(facts, anchor, nowMs);
   const prior = revenue === null ? undefined : revenueSeries.find((point) => days(point.end, anchor.end) >= 330 && days(point.end, anchor.end) <= 430);
   const cost = at(facts, COST, anchor.end);
   const gross = at(facts, ['GrossProfit'], anchor.end) ?? (revenue !== null && cost !== null ? revenue - cost : null);
@@ -172,6 +210,7 @@ export function parseCompanyFacts(facts: CompanyFacts, nowMs: number): AnnualFig
     revenue,
     revenueGrowth: prior && prior.val > 0 && revenue !== null ? (revenue / prior.val - 1) * 100 : null,
     grossMargin: share(gross, revenue),
+    ...(marginFiling ? { marginFiling } : {}),
     operatingMargin: share(at(facts, ['OperatingIncomeLoss'], anchor.end), revenue),
     netIncome: at(facts, NET_INCOME, anchor.end),
     freeCashFlow: operatingCash !== null && capex !== null ? operatingCash - capex : null,

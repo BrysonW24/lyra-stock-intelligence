@@ -142,3 +142,37 @@ describe('parseCompanyFacts', () => {
     expect(parseCompanyFacts({}, NOW)).toBeNull();
   });
 });
+
+describe('margins traceable to one annual filing', () => {
+  const accn = '0001234567-26-000002';
+  const point = (amount: number, extra: Partial<FactRow> = {}) => year('2025-12-31', amount, '2026-02-03', { accn, ...extra });
+  const read = (rows: FactRow[]) => parseCompanyFacts(facts({ Revenues: [point(200)], OperatingIncomeLoss: rows }), NOW);
+
+  it('keeps measured zero and losses with the exact filing date', () => {
+    expect(read([point(0)])?.marginFiling).toEqual({ accession: accn, periodEnd: '2025-12-31', filed: '2026-02-03', operating: 0 });
+    expect(read([point(-25)])?.marginFiling?.operating).toBe(-12.5);
+  });
+
+  it('withholds filing attribution for competing sales totals and cost-derived gross profit', () => {
+    const ambiguous = { Revenues: [point(200)], SalesRevenueNet: [point(100)], GrossProfit: [point(50)] };
+    expect(parseCompanyFacts(facts(ambiguous), NOW)?.marginFiling).toBeUndefined();
+    const derived = { Revenues: [point(200)], CostOfRevenue: [point(100)] };
+    expect(parseCompanyFacts(facts(derived), NOW)?.marginFiling).toBeUndefined();
+  });
+
+  it('checks calendar days even when both amounts have the same invalid dates', () => {
+    for (const extra of [{ start: '2025-02-29', end: '2026-02-01' }, { filed: '2026-02-29' },
+      { filed: '2026-12-08' }, { filed: '2025-12-30' }]) {
+      const rows = { Revenues: [point(200, extra)], GrossProfit: [point(50, extra)] };
+      expect(parseCompanyFacts(facts(rows), NOW)?.marginFiling).toBeUndefined();
+    }
+  });
+
+  it('refuses near dates, different filings and conflicting duplicate amounts', () => {
+    for (const extra of [{ accn: '' }, { accn: '0001234567-26-000001' }, { start: '2025-01-02' },
+      { filed: '2026-02-02' }, { end: '2025-12-30' }, { form: '10-K/A' }]) {
+      expect(read([point(10, extra)])?.marginFiling).toBeUndefined();
+    }
+    expect(read([point(10), point(12)])?.marginFiling).toBeUndefined();
+  });
+});

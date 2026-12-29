@@ -251,3 +251,16 @@ it('does not let a stale labelled correction suppress a newer report', () => {
   const unrelated = article('Correction: FGH reports new test capacity', link + '/correction', '2026-12-15T18:00:00Z');
   expect(readers.wire([original, unrelated])).toHaveLength(2);
 });
+
+// Unresolved syndication must not become proven identity from a headline or numeric suffix.
+it('keeps cross-outlet same-subject text with unlinked origin URLs', () => {
+  const firstPost = article('FGH reports a proposed orbital test schedule', 'https://wire.example/story/102', first, 'Wire Desk');
+  const secondPost = article('FGH reports a revised orbital test schedule', 'https://regional.example/story/102', last, 'Regional News');
+  for (const read of Object.values(readers)) expect(read([firstPost, secondPost])).toEqual([secondPost.url, firstPost.url]);
+});
+
+it('keeps a separate later same-subject update without a correction-parent link', () => {
+  const old = article('FGH reports a new orbital test schedule', 'https://press.example/story/102', first);
+  const update = article('FGH reports a revised orbital test schedule', 'https://press.example/story/103', last);
+  for (const read of Object.values(readers)) expect(read([old, update])).toEqual([update.url, old.url]);
+});

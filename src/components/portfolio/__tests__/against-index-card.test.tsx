@@ -358,6 +358,37 @@ describe('when the figures cannot be read', () => {
     expect(closes).toHaveBeenCalledTimes(2);
   });
 
+  it('keeps focus on a retry after a second failure and on the recovered chart after success', async () => {
+    frame.mockResolvedValueOnce(null).mockResolvedValueOnce(null);
+    render(<AgainstIndexCard holdings={[held({})]} />);
+    const card = theCard();
+    const retry = () => within(card).findByRole('button', { name: 'Try again' });
+    const first = await retry();
+    first.focus();
+    fireEvent.click(first, { detail: 0 });
+    const second = await retry();
+    expect(document.activeElement).toBe(second);
+    fireEvent.click(second, { detail: 0 });
+    await within(card).findByRole('img', { name: /^Your return since you bought/ });
+    expect(document.activeElement).toBe(card);
+  });
+
+  it('leaves focus alone if the reader moves away during a retry', async () => {
+    let finish!: () => void;
+    frame.mockResolvedValueOnce(null).mockImplementationOnce(() => new Promise((resolve) => {
+      finish = () => resolve(null);
+    }));
+    render(<><AgainstIndexCard holdings={[held({})]} /><button>Next card</button></>);
+    const button = await screen.findByRole('button', { name: 'Try again' });
+    button.focus();
+    fireEvent.click(button, { detail: 0 });
+    const next = screen.getByRole('button', { name: 'Next card' });
+    next.focus();
+    finish();
+    await screen.findByRole('button', { name: 'Try again' });
+    expect(document.activeElement).toBe(next);
+  });
+
   it('offers Try again for the exchange rates a book in two currencies needs, and to nobody else', async () => {
     const { unmount } = render(<AgainstIndexCard holdings={[held({ symbol: 'CBA.AX', currency: 'AUD' }), held({})]} />);
     expect(await within(theCard()).findByRole('button', { name: 'Try again' })).toBeTruthy();

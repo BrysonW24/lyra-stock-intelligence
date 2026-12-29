@@ -1,5 +1,6 @@
 'use client';
 
+import { useRetryFocus } from './useRetryFocus';
 import { useEffect, useMemo, useState } from 'react';
 import { HandsOver } from '@/components/HandsOver';
 import { Action, HeadlineFigure, RowActions, TextAction, kitLabelClass } from '@/components/ScreenKit';
@@ -140,6 +141,7 @@ export function AgainstIndexCard({ holdings, account = false, salesKept = accoun
   /** What the card will be, for its room alone: none of it is seen or heard. */
   const due = useMemo(() => (loading && !you ? expectedHoldingsCard(holdings, span, labels) : null), [loading, you, holdings, span, labels]);
 
+  const retry = useRetryFocus(loading, held + ':' + span);
   if (holdings.length === 0) return null;
   const shown: CardView = you ? view : 'holdings';
   const market = base?.market ?? null;
@@ -149,6 +151,7 @@ export function AgainstIndexCard({ holdings, account = false, salesKept = accoun
 
   /** Asks for everything again. An answer with no index in it is kept as an answer, so it is forgotten first. */
   const again = () => {
+    retry.begin();
     forgetPortfolioFrame();
     setBase(null);
     setCloses({});
@@ -292,13 +295,13 @@ export function AgainstIndexCard({ holdings, account = false, salesKept = accoun
 
   return (
     <>
-      <section className="terminal-panel rounded-panel p-4" aria-label={title} aria-busy={loading || undefined} data-against-index={shown}>
+      <section ref={retry.section} tabIndex={-1} className="terminal-panel rounded-panel p-4" aria-label={title} aria-busy={loading || undefined} data-against-index={shown}>
         {head}
         {plain ? null : switches}
         {body}
         {/* Nothing read, nothing named. */}
         {!loading && market && closesRead ? source : null}
-        {unread && !plain ? <div className="mt-[12px]"><Action quiet wide onClick={again}>Try again</Action></div> : null}
+        {unread && !plain ? <div data-price-retry className="mt-[12px]"><Action quiet wide onClick={again}>Try again</Action></div> : null}
       </section>
       <TellDrawn drawn={drawn} tell={onDrawn} />
       {onLine && !plain ? <OnYourLine read={onLine} onOpen={onOpen} hrefOf={hrefOf} /> : null}

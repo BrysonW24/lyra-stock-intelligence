@@ -91,6 +91,8 @@ export interface ThemeCompany {
   nodes: string[];
   sizeBucket: SizeBucket;
   exposure: ExposureType;
+  /** Optional researched scope of this company’s tie to the theme. */
+  themeTieNote?: string;
   whyItMatters: string;
   /** A few words on what the company does, taken from its own research text (the row's second line). Absent: the row falls back to the supply-chain link it sits on first. */
   whatItDoes?: string;

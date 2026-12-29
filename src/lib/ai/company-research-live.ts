@@ -119,6 +119,19 @@ function filingDetails(filing: Extract<InsiderFilingsRead, { status: 'available'
   }).slice(0, 3);
 }
 
+function annualMargins({ marginFiling, periodEnd, filed, grossMargin, operatingMargin }: AnnualFigures) {
+  if (!marginFiling || !/^\d{10}-\d{2}-\d{6}$/.test(marginFiling.accession) ||
+      marginFiling.periodEnd !== periodEnd || marginFiling.filed !== filed) return [];
+  const labels = [
+    ['gross', marginFiling.gross, grossMargin],
+    ['operating', marginFiling.operating, operatingMargin],
+  ] as const;
+  return labels.flatMap(([name, verified, value]) =>
+    typeof value === 'number' && Number.isFinite(value) && value === verified
+      ? [`Annual ${name} margin ${Number(value.toFixed(2))}% for year to ${periodEnd}, filed ${filed} (SEC annual accounts).`]
+      : []);
+}
+
 export function companyLines(symbol: string, now: number, { accounts, price, insiders }: CompanyFacts): ResearchLine[] {
   const lines: ResearchLine[] = [];
   if (accounts && accounts.symbol === symbol && accounts.state !== 'ok') {
@@ -136,6 +149,7 @@ export function companyLines(symbol: string, now: number, { accounts, price, ins
         ...(revenue !== null && Number.isFinite(revenue) && revenue >= 0
           ? [`Annual revenue US$${revenue.toLocaleString('en-US')} for year to ${periodEnd}, filed ${filed} (SEC annual accounts).`]
           : []),
+        ...annualMargins(accounts.figures),
         ...health.checks.map((check) => check.name + ': ' + ANSWER[check.result] + '.'),
         ...(business ? [business.change] : []),
       ],
@@ -187,6 +201,7 @@ export function storedLines(symbol: string, now: number, news?: Pick<Intelligenc
           : 'Sales alone cannot tell you how much the business kept after expenses.',
         source,
       } : undefined;
+      if (Number.isFinite(f.operatingMarginPct)) figures.push('The snapshot does not establish the annual filing margin');
       lines.push({ title, detail: figures.join('. ') + '.', from: 'Growth and margin: ' + source, business });
     }
   }
