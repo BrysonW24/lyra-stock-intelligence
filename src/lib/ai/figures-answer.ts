@@ -138,7 +138,16 @@ export function figuresOnlyAnswer(
   const wanted = (asked.length > 0 ? asked : own).slice(0, MAX_NAMES);
 
   const lines: string[] = [FIGURES_ONLY_LEADS[reason]];
+  const companyQuestion = /\b(what does|business|company|revenue|sales|earnings|profit|margin|filing|report|peers?|fundamentals?)\b/i.test(question);
+  if (companyQuestion && wanted.length === 1) {
+    const row = bySymbol.get(wanted[0]!);
+    const name = row?.companyName?.trim();
+    if (name && name.toUpperCase() !== wanted[0]) lines.push(`${name} (${wanted[0]}):`);
+  }
   for (const symbol of wanted) lines.push(signalLine(bySymbol.get(symbol)!));
+  if (companyQuestion && named.length > 0) {
+    lines.push('These scan figures do not establish the company\'s business results, a peer ranking, or why its price moved. I do not have a dated company source in this figures-only answer to verify those claims.');
+  }
   if (missing.length > 0) {
     lines.push(`- ${missing.join(', ')}: no live figures on the scan right now, so there is nothing to show for ${missing.length === 1 ? 'it' : 'them'}.`);
   }

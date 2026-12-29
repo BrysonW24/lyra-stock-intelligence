@@ -29,6 +29,16 @@ const BRIEF: DailyBrief = {
 };
 
 describe('figuresOnlyAnswer', () => {
+  it('names the company and limits business claims when only scan figures can answer', () => {
+    const data = { ...DATA, signals: [signal('NWRX', 71, { companyName: 'Northwander' })] } as DashboardData;
+    const answer = figuresOnlyAnswer('What does Northwander do and did revenue improve?', data, null);
+    expect(answer).toContain('Northwander (NWRX):');
+    expect(answer).toContain('- NWRX: score 71');
+    expect(answer).toContain('do not establish the company\'s business results');
+    expect(answer).toContain('dated company source');
+    expect(answer).not.toMatch(/revenue (rose|grew|fell)/i);
+  });
+
   it('prints the engine figures for the tickers the question named', () => {
     const answer = figuresOnlyAnswer('How are NVDA and AMD looking after that fall?', DATA, BRIEF);
     expect(answer.split('\n')).toEqual([

@@ -1,0 +1,7 @@
+{
+  "title": "Clearer company answers when Ask has only scan figures",
+  "highlights": [
+    "A company question answered from scan figures names the matched company and explains that the figures cannot verify business results, peer rank or a price cause."
+  ],
+  "bump": "patch"
+}
