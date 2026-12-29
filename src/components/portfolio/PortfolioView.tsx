@@ -970,6 +970,9 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
         ) : (
           <BookFigures holdings={holdings} worth={worth} days={days.map(({ figure }) => figure)} fx={data.fx ?? null} account={data.mode === 'supabase'} dividends={showDividends} sample={readOnly} />
         )}
+        {!pricesPending && !readOnly && worth.length > 0 && (data.cashAvailable ?? 0) > 0 && (
+          <p className="mt-2 px-1 text-small text-ink-2">Share values exclude cash.</p>
+        )}
         {pendingCosts.length > 0 && (
           <div className="mt-2 space-y-1 px-1 text-xs text-ink-2">
             <p>Saved cost as entered. Current value and gain are unavailable while prices load.</p>
