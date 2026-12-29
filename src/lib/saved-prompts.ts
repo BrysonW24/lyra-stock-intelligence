@@ -18,27 +18,27 @@ export function loadSavedPrompts(): string[] {
   }
 }
 
-function persist(list: string[]): void {
-  if (typeof window === 'undefined') return;
-  try {
-    window.localStorage.setItem(KEY, JSON.stringify(list.slice(0, MAX)));
-  } catch {
-    /* storage unavailable - ignore */
-  }
-}
-
-/** Save or remove a question only when browser storage confirms the write. */
-export function tryToggleSavedPrompt(prompt: string): { list: string[]; persisted: boolean } {
-  const current = loadSavedPrompts();
+/** Refuse writes if saved state cannot be read; otherwise an unreadable old list could be erased. */
+export function tryToggleSavedPrompt(prompt: string): { list: string[]; persisted: boolean; action: 'save' | 'remove' } {
   const q = prompt.trim();
-  if (!q) return { list: current, persisted: false };
-  if (typeof window === 'undefined') return { list: current, persisted: false };
-  const next = current.includes(q) ? current.filter((p) => p !== q) : [q, ...current].slice(0, MAX);
+  if (typeof window === 'undefined') return { list: [], persisted: false, action: 'save' };
+  let current: string[];
+  try {
+    const raw = window.localStorage.getItem(KEY);
+    const parsed: unknown = raw === null ? [] : JSON.parse(raw);
+    if (!Array.isArray(parsed) || parsed.some((item) => typeof item !== 'string')) throw new Error('unreadable questions');
+    current = parsed.slice(0, MAX);
+  } catch {
+    return { list: [], persisted: false, action: 'save' };
+  }
+  const action = current.includes(q) ? 'remove' : 'save';
+  if (!q) return { list: current, persisted: false, action };
+  const next = action === 'remove' ? current.filter((p) => p !== q) : [q, ...current].slice(0, MAX);
   try {
     window.localStorage.setItem(KEY, JSON.stringify(next));
-    return { list: next, persisted: true };
+    return { list: next, persisted: true, action };
   } catch {
-    return { list: current, persisted: false };
+    return { list: current, persisted: false, action };
   }
 }
 

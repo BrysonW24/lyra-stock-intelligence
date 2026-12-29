@@ -1,14 +1,35 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadSavedPrompts, tryToggleSavedPrompt } from '../saved-prompts';
 
+const key = 'lyra.savedPrompts.v1';
+let data: string | null;
+let blockedRead = false;
+let blockedWrite = false;
+const localStorage = {
+  getItem: vi.fn(() => { if (blockedRead) throw Error('read blocked'); return data; }),
+  setItem: vi.fn((_key: string, value: string) => { if (blockedWrite) throw Error('write blocked'); data = value; }),
+};
+
 describe('saved question storage recovery', () => {
-  beforeEach(() => localStorage.clear());
-  it('does not report a failed save as persisted, then retries the same words', () => {
-    const write = vi.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => { throw new Error('quota'); });
-    expect(tryToggleSavedPrompt('Why did it move?')).toEqual({ list: [], persisted: false });
-    expect(loadSavedPrompts()).toEqual([]);
-    expect(tryToggleSavedPrompt('Why did it move?')).toEqual({ list: ['Why did it move?'], persisted: true });
+  beforeEach(() => { data = null; blockedRead = false; blockedWrite = false; localStorage.getItem.mockClear(); localStorage.setItem.mockClear(); vi.stubGlobal('window', { localStorage }); });
+  afterEach(() => vi.unstubAllGlobals());
+  it('does not show a failed save as persisted, and retries the same words', () => {
+    blockedWrite = true;
+    expect(tryToggleSavedPrompt('Why did it move?')).toEqual({ list: [], persisted: false, action: 'save' });
+    blockedWrite = false;
+    expect(tryToggleSavedPrompt('Why did it move?')).toEqual({ list: ['Why did it move?'], persisted: true, action: 'save' });
     expect(loadSavedPrompts()).toEqual(['Why did it move?']);
-    write.mockRestore();
+  });
+  it('does not claim a failed removal succeeded', () => {
+    data = JSON.stringify(['Why did it move?']); blockedWrite = true;
+    expect(tryToggleSavedPrompt('Why did it move?')).toEqual({ list: ['Why did it move?'], persisted: false, action: 'remove' });
+    expect(loadSavedPrompts()).toEqual(['Why did it move?']);
+  });
+  it.each(['blocked', 'corrupt'])('does not overwrite earlier questions when reading is %s', (state) => {
+    data = state === 'corrupt' ? '{bad' : JSON.stringify(['Earlier question']);
+    blockedRead = state === 'blocked';
+    expect(tryToggleSavedPrompt('New question').persisted).toBe(false);
+    expect(localStorage.setItem).not.toHaveBeenCalledWith(key, JSON.stringify(['New question']));
+    expect(data).toBe(state === 'corrupt' ? '{bad' : JSON.stringify(['Earlier question']));
   });
 });

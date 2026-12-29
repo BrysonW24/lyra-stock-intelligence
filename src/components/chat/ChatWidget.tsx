@@ -502,11 +502,11 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
     setInput('');
   };
 
-  const [saveFailed, setSaveFailed] = useState(false);
+  const [saveFailure, setSaveFailure] = useState<'save' | 'remove' | null>(null);
   const toggleSave = (q: string) => {
     const result = tryToggleSavedPrompt(q);
     setSaved(result.list);
-    setSaveFailed(!result.persisted);
+    setSaveFailure(result.persisted ? null : result.action);
   };
 
   useEffect(() => {
@@ -514,7 +514,7 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
     setAi(loadAi());
     setRuntime(null);
     setSaved(loadSavedPrompts());
-    setSaveFailed(false);
+    setSaveFailure(null);
     setShareBook(loadShareBook());
     const acct = loadProfile();
     const summary = loadOnboardingSummary();
@@ -1335,7 +1335,7 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
   // Lyra can do and its Telegram commands.
   const questionLists = (
     <>
-      {saveFailed && <p role="alert">Could not save this question on this device. Your words are still here; try again.</p>}
+      {saveFailure && <p role="alert">{saveFailure === 'save' ? 'Question not saved. Try again.' : 'Question still saved. Try again.'}</p>}
       {saved.length > 0 && (
         <div>
           <p className={kitLabelClass}>Saved</p>
@@ -1783,7 +1783,7 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
                     </button>
                     {openAsked === i && (
                       <>
-                        {saveFailed && <p role="alert" className="col-span-2">Could not save this question on this device. Your words are still here; try again.</p>}
+                        {saveFailure && <p role="alert" className="col-span-2">{saveFailure === 'save' ? 'Question not saved. Try again.' : 'Question still saved. Try again.'}</p>}
                         <div className="grid grid-cols-2 gap-2">
                         <Action pressed={saved.includes(m.content)} onClick={() => toggleSave(m.content)}>
                           <Star size={ICON.small} className={saved.includes(m.content) ? 'fill-current' : undefined} /> Save question
