@@ -9,9 +9,9 @@
     ],
     "sizeBucket": "mega",
     "exposure": "direct",
-    "whyItMatters": "Largest hyperscaler capex programme in the AI buildout and the primary commercial channel for OpenAI models via Azure. Its data-centre spending sets the demand curve for the entire supply chain below it.",
+    "whyItMatters": "Cloud and AI demand shapes how much Microsoft spends on computing equipment.",
     "evidence": 97,
-    "evidenceSummary": "Disclosed capex guidance above 80B USD annually, Azure AI revenue run-rate disclosures, and the OpenAI commercial partnership on public record.",
+    "evidenceSummary": "Microsoft reported US$34.9 billion in capital spending in the first quarter of fiscal 2026. About half went to shorter-lived equipment such as processors.",
     "financialQuality": 97,
     "liquidity": 99,
     "crowding": 90,
@@ -21,7 +21,9 @@
       "AI capex may outrun monetisation for several years",
       "Regulatory scrutiny of the OpenAI relationship",
       "Azure growth deceleration would compress the multiple"
-    ]
+    ],
+    "sourceDate": "2025-10-29",
+    "sourceUrl": "https://www.microsoft.com/en-us/investor/events/fy-2026/earnings-fy-2026-q1"
   },
   {
     "symbol": "NVDA",
@@ -35,9 +37,9 @@
     ],
     "sizeBucket": "mega",
     "exposure": "direct",
-    "whyItMatters": "Owns the dominant share of AI training and inference accelerators plus the CUDA software moat. Every hyperscaler capex announcement flows disproportionately to its data-centre segment.",
+    "whyItMatters": "Data centre sales show how much customers spend on NVIDIA infrastructure.",
     "evidence": 98,
-    "evidenceSummary": "Reported data-centre revenue in the tens of billions per quarter with disclosed hyperscaler purchase commitments and multi-year supply agreements.",
+    "evidenceSummary": "NVIDIA reported US$41.1 billion in data centre revenue for the second quarter of fiscal 2026.",
     "financialQuality": 96,
     "liquidity": 100,
     "crowding": 97,
@@ -47,7 +49,9 @@
       "Customer concentration in a handful of hyperscalers",
       "Custom silicon (TPU, Trainium, MTIA) eroding share over time",
       "Cyclical air pocket if AI capex digests"
-    ]
+    ],
+    "sourceDate": "2025-08-27",
+    "sourceUrl": "https://investor.nvidia.com/news/press-release-details/2025/NVIDIA-Announces-Financial-Results-for-Second-Quarter-Fiscal-2026/"
   },
   {
     "symbol": "TSM",
@@ -59,9 +63,9 @@
     ],
     "sizeBucket": "mega",
     "exposure": "direct",
-    "whyItMatters": "Manufactures essentially every leading-edge AI accelerator and controls CoWoS advanced packaging, the single tightest physical bottleneck in the GPU supply chain.",
+    "whyItMatters": "Advanced chips depend on the manufacturing capacity of foundries like TSMC.",
     "evidence": 95,
-    "evidenceSummary": "Disclosed CoWoS capacity expansion plans, AI revenue contribution guidance, and Arizona fab commitments backed by CHIPS Act funding.",
+    "evidenceSummary": "In the third quarter of 2025, processes of 7 nanometres or smaller accounted for 74% of TSMC’s wafer revenue.",
     "financialQuality": 92,
     "liquidity": 96,
     "crowding": 86,
@@ -71,7 +75,9 @@
       "Taiwan geopolitical concentration risk",
       "Capex intensity pressures free cash flow in down cycles",
       "Customer pressure on leading-edge pricing"
-    ]
+    ],
+    "sourceDate": "2025-10-16",
+    "sourceUrl": "https://pr.tsmc.com/english/news/3264"
   },
   {
     "symbol": "ASML",
@@ -83,9 +89,9 @@
     ],
     "sizeBucket": "mega",
     "exposure": "supplier",
-    "whyItMatters": "Monopoly supplier of EUV lithography, without which no leading-edge AI chip can be printed. Backlog and bookings are a leading indicator for the whole semiconductor capex cycle.",
+    "whyItMatters": "Chipmakers order ASML machines to print fine patterns on wafers.",
     "evidence": 93,
-    "evidenceSummary": "Disclosed multi-year EUV and High-NA order backlog with named foundry customers and published bookings figures each quarter.",
+    "evidenceSummary": "In late 2025, ASML booked €7.4 billion of extreme ultraviolet systems out of €13.2 billion in total fourth-quarter orders.",
     "financialQuality": 91,
     "liquidity": 94,
     "crowding": 80,
@@ -95,7 +101,9 @@
       "Export controls limit China sales",
       "Lumpy order timing creates guidance volatility",
       "Foundry capex digestion delays tool shipments"
-    ]
+    ],
+    "sourceDate": "2026-01-28",
+    "sourceUrl": "https://investor.asml.com/news-releases/news-release-details/q4-2025-financial-results"
   },
   {
     "symbol": "AVGO",
@@ -107,9 +115,9 @@
     ],
     "sizeBucket": "mega",
     "exposure": "direct",
-    "whyItMatters": "The leading designer of custom AI accelerators (XPUs) for hyperscalers building alternatives to merchant GPUs, plus dominant Ethernet switching silicon for AI clusters.",
+    "whyItMatters": "Broadcom supplies parts of the computing and networking equipment used in AI clusters.",
     "evidence": 92,
-    "evidenceSummary": "Disclosed multi-billion-dollar AI semiconductor revenue and publicly discussed multi-year custom accelerator engagements with several large customers.",
+    "evidenceSummary": "Broadcom reported US$18.0 billion of company-wide revenue in the fourth quarter of fiscal 2025. That includes other businesses.",
     "financialQuality": 82,
     "liquidity": 97,
     "crowding": 88,
@@ -119,7 +127,9 @@
       "High debt load from serial acquisitions",
       "Custom silicon programmes can be cancelled or insourced",
       "VMware integration execution risk"
-    ]
+    ],
+    "sourceDate": "2025-12-11",
+    "sourceUrl": "https://investors.broadcom.com/news-releases/news-release-details/broadcom-inc-announces-fourth-quarter-and-fiscal-year-2025"
   },
   {
     "symbol": "ANET",
@@ -130,9 +140,9 @@
     ],
     "sizeBucket": "large",
     "exposure": "direct",
-    "whyItMatters": "Primary supplier of high-speed Ethernet switching for AI back-end networks at Microsoft and Meta. AI cluster networking is shifting from InfiniBand toward Ethernet, which is its home turf.",
+    "whyItMatters": "AI clusters need fast connections between processors.",
     "evidence": 90,
-    "evidenceSummary": "Disclosed AI back-end networking revenue targets and named cloud titan customer concentration in filings.",
+    "evidenceSummary": "Arista announced networking features designed to improve how those clusters use their connections.",
     "financialQuality": 92,
     "liquidity": 92,
     "crowding": 83,
@@ -142,7 +152,9 @@
       "Two customers drive a large share of revenue",
       "NVIDIA Spectrum-X competes directly for AI Ethernet",
       "White-box switching pressure on margins"
-    ]
+    ],
+    "sourceDate": "2025-03-12",
+    "sourceUrl": "https://investors.arista.com/Communications/Press-Releases-and-Events/Press-Release-Detail/2025/Arista-Introduces-Intelligent-Innovations-for-AI-Networking/default.aspx"
   },
   {
     "symbol": "VRT",
@@ -154,9 +166,9 @@
     ],
     "sizeBucket": "large",
     "exposure": "direct",
-    "whyItMatters": "One of the few at-scale suppliers of liquid cooling and power management for AI data centres. Rack densities above 100kW make its thermal portfolio structurally more important each GPU generation.",
+    "whyItMatters": "Demand for power and cooling equipment can show up in orders before sales.",
     "evidence": 88,
-    "evidenceSummary": "Disclosed record order backlog, organic orders growth tied to AI deployments, and a co-development relationship with NVIDIA on reference architectures.",
+    "evidenceSummary": "Vertiv reported about 60% growth in organic orders from a year earlier and US$9.5 billion in backlog in the third quarter of 2025.",
     "financialQuality": 78,
     "liquidity": 88,
     "crowding": 78,
@@ -166,7 +178,9 @@
       "Order timing is lumpy and tied to hyperscaler schedules",
       "Liquid cooling attracts heavy new competition",
       "Margin pressure if data-centre buildouts pause"
-    ]
+    ],
+    "sourceDate": "2025-10-22",
+    "sourceUrl": "https://investors.vertiv.com/news/news-details/2025/Vertiv-Reports-Strong-Third-Quarter-Results-including-Organic-Orders-60-Diluted-EPS-122-Adjusted-EPS-63-Raises-2025-Guidance/default.aspx"
   },
   {
     "symbol": "ETN",
@@ -179,9 +193,9 @@
     ],
     "sizeBucket": "mega",
     "exposure": "supplier",
-    "whyItMatters": "Supplies switchgear, busway, and power distribution across data centres and the grid that feeds them. Electrical equipment lead times stretching to years give it unusual pricing power.",
+    "whyItMatters": "Eaton combines power and cooling equipment in a modular data centre.",
     "evidence": 85,
-    "evidenceSummary": "Disclosed multi-year electrical backlog and data-centre segment orders growth in quarterly filings.",
+    "evidenceSummary": "Its North American SmartRack launch described units that could handle up to 150 kilowatts of equipment.",
     "financialQuality": 88,
     "liquidity": 93,
     "crowding": 72,
@@ -191,7 +205,9 @@
       "Industrial cycle exposure beyond data centres",
       "Backlog conversion slower than orders imply",
       "Valuation already reflects electrification narrative"
-    ]
+    ],
+    "sourceDate": "2024-03-19",
+    "sourceUrl": "https://www.eaton.com/us/en-us/company/news-insights/news-releases/2024/eaton-launches-new-modular-data-center-solution.html"
   },
   {
     "symbol": "GEV",
@@ -204,9 +220,9 @@
     ],
     "sizeBucket": "large",
     "exposure": "supplier",
-    "whyItMatters": "One of three global gas-turbine manufacturers at a time when data-centre power demand has sold out turbine slots into the late 2020s. Also a major grid equipment and wind player.",
+    "whyItMatters": "Large computing sites need a reliable electricity supply.",
     "evidence": 86,
-    "evidenceSummary": "Disclosed gas turbine slot reservations sold out years forward and published equipment backlog by segment.",
+    "evidenceSummary": "GE Vernova and Crusoe announced a deal for 29 gas turbines for AI data centres.",
     "financialQuality": 75,
     "liquidity": 90,
     "crowding": 76,
@@ -216,7 +232,9 @@
       "Wind segment losses drag on group economics",
       "Turbine capacity expansion could overshoot demand",
       "Execution risk on a young standalone company"
-    ]
+    ],
+    "sourceDate": "2025-07-22",
+    "sourceUrl": "https://www.gevernova.com/news/press-releases/ge-vernova-crusoe-announce-major-29-unit-aeroderivative-gas-turbine-deliver-ai-data-centers"
   },
   {
     "symbol": "CEG",
@@ -229,9 +247,9 @@
     ],
     "sizeBucket": "large",
     "exposure": "direct",
-    "whyItMatters": "Largest US nuclear fleet operator and the first to sign a dedicated data-centre nuclear PPA at scale, restarting Three Mile Island Unit 1 for Microsoft. Clean firm power is the scarcest input in the AI buildout.",
+    "whyItMatters": "A long power contract can help fund a reactor restart.",
     "evidence": 88,
-    "evidenceSummary": "Signed 20-year Microsoft power purchase agreement for the Crane Clean Energy Center restart, on public record with disclosed economics.",
+    "evidenceSummary": "Constellation signed a 20-year power agreement with Microsoft. The proposed Crane restart still needed regulatory approvals when announced.",
     "financialQuality": 82,
     "liquidity": 90,
     "crowding": 74,
@@ -241,7 +259,9 @@
       "Regulatory treatment of co-located data-centre deals",
       "Power price normalisation would compress margins",
       "Nuclear operating incidents carry asymmetric downside"
-    ]
+    ],
+    "sourceDate": "2024-09-20",
+    "sourceUrl": "https://investors.constellationenergy.com/news-releases/news-release-details/constellation-launch-crane-clean-energy-center-restoring-jobs"
   },
   {
     "symbol": "VST",
@@ -252,9 +272,9 @@
     ],
     "sizeBucket": "large",
     "exposure": "direct",
-    "whyItMatters": "Independent power producer with nuclear and gas fleets in the tightest US power markets. Data-centre demand has repriced its entire generation portfolio upward.",
+    "whyItMatters": "A data centre can commit to years of power purchases before it opens.",
     "evidence": 80,
-    "evidenceSummary": "Disclosed hedged generation margins, nuclear fleet acquisition (Energy Harbor), and ongoing data-centre contracting discussions in earnings materials.",
+    "evidenceSummary": "Vistra announced a 15-year power agreement for a proposed campus in West Texas.",
     "financialQuality": 75,
     "liquidity": 89,
     "crowding": 76,
@@ -264,7 +284,9 @@
       "Merchant power price exposure cuts both ways",
       "Heavily owned by momentum funds after a large re-rate",
       "Texas market regulatory intervention risk"
-    ]
+    ],
+    "sourceDate": "2026-12-02",
+    "sourceUrl": "https://investor.vistracorp.com/news-events/news-releases/detail/347/vistra-diamondback-energy-and-helix-digital-infrastructure-announce-partnership-and-multi-technology-power-agreement-for-a-data-center-campus-in-west-texas"
   },
   {
     "symbol": "MOD",
@@ -275,9 +297,9 @@
     ],
     "sizeBucket": "mid",
     "exposure": "supplier",
-    "whyItMatters": "Legacy auto thermal company that pivoted into data-centre cooling, with its Airedale unit supplying chillers and CDUs to hyperscale and colocation customers.",
+    "whyItMatters": "Cooling equipment is part of the cost of building an AI facility.",
     "evidence": 72,
-    "evidenceSummary": "Disclosed data-centre segment revenue growth above 50 percent and announced capacity expansions for cooling production.",
+    "evidenceSummary": "Modine announced US$180 million in cooling orders from an unnamed AI infrastructure developer. The figure covers orders before delivery.",
     "financialQuality": 68,
     "liquidity": 70,
     "crowding": 56,
@@ -287,7 +309,9 @@
       "Legacy vehicular business dilutes the data-centre story",
       "Competes with much larger HVAC incumbents",
       "Customer concentration in a few colocation builders"
-    ]
+    ],
+    "sourceDate": "2025-02-27",
+    "sourceUrl": "https://investors.modine.com/news/news-details/2025/Modine-Secures-180-Million-in-Orders-for-Data-Center-Cooling-Systems/default.aspx"
   },
   {
     "symbol": "POWL",
@@ -298,9 +322,9 @@
     ],
     "sizeBucket": "small",
     "exposure": "supplier",
-    "whyItMatters": "Builds custom-engineered switchgear and power control rooms with multi-year lead times. Data-centre and utility orders are layering on top of its oil and gas base, driving record backlog.",
+    "whyItMatters": "Powell supplies electrical equipment for large sites, including data centres.",
     "evidence": 74,
-    "evidenceSummary": "Disclosed record order backlog and growing commercial and data-centre bookings mix in quarterly filings.",
+    "evidenceSummary": "At 30 September 2026, Powell’s US$2.7 billion backlog covered the whole company. It reported data centre orders separately.",
     "financialQuality": 72,
     "liquidity": 48,
     "crowding": 42,
@@ -310,7 +334,9 @@
       "Project-based revenue is lumpy",
       "Oil and gas cycle still drives a large share of orders",
       "Capacity constraints limit how fast backlog converts"
-    ]
+    ],
+    "sourceDate": "2026-11-17",
+    "sourceUrl": "https://powellindustriesinc.gcs-web.com/static-files/cc233bb6-498d-49b5-a312-590b25fdf468"
   },
   {
     "symbol": "CRDO",
@@ -321,9 +347,9 @@
     ],
     "sizeBucket": "mid",
     "exposure": "direct",
-    "whyItMatters": "Supplies active electrical cables and SerDes connectivity used to wire GPUs inside AI racks. AEC adoption rises with every increase in rack density.",
+    "whyItMatters": "Credo cables connect the equipment inside clusters of AI processors.",
     "evidence": 76,
-    "evidenceSummary": "Disclosed hyperscaler design wins and revenue inflection driven by AEC shipments to named large customers.",
+    "evidenceSummary": "Credo and XConn announced plans to demonstrate their equipment together. They gave no sales figure.",
     "financialQuality": 66,
     "liquidity": 62,
     "crowding": 68,
@@ -333,7 +359,9 @@
       "Heavy customer concentration",
       "Connectivity standards can shift between GPU generations",
       "Valuation embeds flawless execution"
-    ]
+    ],
+    "sourceDate": "2025-03-18",
+    "sourceUrl": "https://investors.credosemi.com/news-events/news/news-details/2025/Credo-and-XConn-to-Showcase-Seamless-GPU-Cluster-at-NVIDIA-GTC/default.aspx"
   },
   {
     "symbol": "ALAB",
@@ -344,9 +372,9 @@
     ],
     "sizeBucket": "mid",
     "exposure": "direct",
-    "whyItMatters": "Sells PCIe retimers, smart cable modules, and fabric switches that solve signal integrity inside AI servers. Effectively a pure-play toll on GPU rack complexity.",
+    "whyItMatters": "Astera Labs designs connections between the processors in AI server racks.",
     "evidence": 74,
-    "evidenceSummary": "Disclosed design wins across major AI server programmes and rapid post-IPO revenue growth in filings.",
+    "evidenceSummary": "The company outlined plans to customise rack connections using NVIDIA’s NVLink Fusion technology.",
     "financialQuality": 62,
     "liquidity": 60,
     "crowding": 76,
@@ -356,7 +384,9 @@
       "Competes against in-house silicon at large customers",
       "Post-IPO lockup and insider supply overhang",
       "Single product family drives most revenue"
-    ]
+    ],
+    "sourceDate": "2025-12-02",
+    "sourceUrl": "https://ir.asteralabs.com/news-releases/news-release-details/astera-labs-expands-connectivity-portfolio-custom-solutions"
   },
   {
     "symbol": "APLD",
@@ -368,9 +398,9 @@
     ],
     "sizeBucket": "small",
     "exposure": "direct",
-    "whyItMatters": "Converts power-rich North Dakota sites into AI data-centre campuses leased to GPU cloud tenants. A levered, dilution-funded bet on the neocloud buildout.",
+    "whyItMatters": "Applied Digital leases data centre space to computing companies.",
     "evidence": 62,
-    "evidenceSummary": "Signed multi-year CoreWeave lease agreements for the Ellendale campus disclosed in filings, with financing packages announced alongside.",
+    "evidenceSummary": "Two leases with CoreWeave covered a planned 250 megawatts at Ellendale. Each lease was expected to run for about 15 years.",
     "financialQuality": 30,
     "liquidity": 58,
     "crowding": 58,
@@ -380,7 +410,9 @@
       "Serial equity issuance funds the buildout",
       "Single-tenant concentration risk",
       "Negative free cash flow until campuses fully lease"
-    ]
+    ],
+    "sourceDate": "2025-06-02",
+    "sourceUrl": "https://ir.applieddigital.com/news-events/press-releases/detail/123/applied-digital-announces-250mw-ai-data-center-lease-with"
   },
   {
     "symbol": "IREN",
@@ -392,9 +424,9 @@
     ],
     "sizeBucket": "mid",
     "exposure": "direct",
-    "whyItMatters": "Former bitcoin miner redeploying its renewable-powered sites and grid connections into GPU cloud services. Secured power capacity is the scarce asset; the pivot quality is the open question.",
+    "whyItMatters": "IREN rents computing capacity to customers who need graphics processors.",
     "evidence": 60,
-    "evidenceSummary": "Disclosed contracted power capacity, deployed GPU counts, and AI cloud revenue figures in operating updates.",
+    "evidenceSummary": "IREN announced a five-year Microsoft contract with capacity due to come online in stages through 2026.",
     "financialQuality": 45,
     "liquidity": 62,
     "crowding": 60,
@@ -404,7 +436,9 @@
       "Equity raises have funded each expansion phase",
       "Bitcoin mining revenue is volatile and capital hungry",
       "Neocloud pricing could compress as supply arrives"
-    ]
+    ],
+    "sourceDate": "2025-11-03",
+    "sourceUrl": "https://iren.gcs-web.com/news-releases/news-release-details/iren-secures-97bn-ai-cloud-contract-microsoft"
   },
   {
     "symbol": "RKLB",
@@ -417,9 +451,9 @@
     ],
     "sizeBucket": "mid",
     "exposure": "direct",
-    "whyItMatters": "The only proven small-launch alternative to SpaceX, with Electron flying at high cadence and Neutron targeting the medium-lift gap. Space systems now drives most revenue, making it a vertically integrated prime in miniature.",
+    "whyItMatters": "The number of missions gives a measure of how often Rocket Lab flies.",
     "evidence": 82,
-    "evidenceSummary": "Disclosed launch backlog, SDA satellite contract awards worth over 500M USD, and published Electron flight cadence.",
+    "evidenceSummary": "Rocket Lab reported that Electron completed its 70th mission in August 2025.",
     "financialQuality": 50,
     "liquidity": 72,
     "crowding": 70,
@@ -429,7 +463,9 @@
       "Neutron development schedule and cost risk",
       "Still free-cash-flow negative",
       "SpaceX price pressure on launch economics"
-    ]
+    ],
+    "sourceDate": "2025-08-23",
+    "sourceUrl": "https://investors.rocketlabcorp.com/news-releases/news-release-details/rocket-lab-successfully-launches-70th-electron-mission"
   },
   {
     "symbol": "LUNR",
@@ -441,9 +477,9 @@
     ],
     "sizeBucket": "small",
     "exposure": "direct",
-    "whyItMatters": "First commercial company to soft-land on the Moon, anchored by NASA CLPS missions and the Near Space Network services contract. A concentrated bet on the cislunar economy actually materialising.",
+    "whyItMatters": "The mission tested whether instruments could run on the lunar surface.",
     "evidence": 65,
-    "evidenceSummary": "NASA CLPS task orders and the Near Space Network contract with a ceiling above 4B USD on public record.",
+    "evidenceSummary": "Intuitive Machines said its IM-2 lander came to rest on its side and ran payloads before its batteries ran out.",
     "financialQuality": 35,
     "liquidity": 55,
     "crowding": 48,
@@ -453,7 +489,9 @@
       "Mission failures directly hit the stock",
       "Revenue concentrated in NASA programmes",
       "Cash burn requires periodic capital raises"
-    ]
+    ],
+    "sourceDate": "2025-03-07",
+    "sourceUrl": "https://investors.intuitivemachines.com/news-releases/news-release-details/intuitive-machines-executes-southernmost-lunar-landing-and"
   },
   {
     "symbol": "RDW",
@@ -465,9 +503,9 @@
     ],
     "sizeBucket": "small",
     "exposure": "direct",
-    "whyItMatters": "Space infrastructure roll-up supplying solar arrays, structures, and in-space manufacturing capabilities across civil and defence programmes. Broad exposure without single-mission concentration.",
+    "whyItMatters": "Redwire builds spacecraft for customers planning missions in orbit.",
     "evidence": 60,
-    "evidenceSummary": "Disclosed contracted backlog across NASA and defence programmes plus announced acquisitions expanding the defence drone portfolio.",
+    "evidenceSummary": "The company announced a contract to supply a Mako spacecraft for the US Space Force Tetra-6 mission.",
     "financialQuality": 35,
     "liquidity": 50,
     "crowding": 40,
@@ -477,7 +515,9 @@
       "Roll-up integration and goodwill risk",
       "Thin margins on government cost-plus work",
       "Dilution has funded acquisitions"
-    ]
+    ],
+    "sourceDate": "2025-02-11",
+    "sourceUrl": "https://ir.rdw.com/news-events/press-releases/detail/154/redwire-wins-follow-on-contract-to-deliver-third-mako"
   },
   {
     "symbol": "ASTS",
@@ -489,9 +529,9 @@
     ],
     "sizeBucket": "mid",
     "exposure": "direct",
-    "whyItMatters": "Building a space-based cellular broadband network that connects standard smartphones directly to satellites. The addressable market is enormous; the constellation is still mostly unbuilt.",
+    "whyItMatters": "AST SpaceMobile aims to connect ordinary mobile phones beyond the reach of ground towers.",
     "evidence": 55,
-    "evidenceSummary": "Definitive commercial agreements with AT&T and Verizon plus successful BlueBird test satellite calls on public record.",
+    "evidenceSummary": "AST SpaceMobile said BlueBird 6 reached orbit after launching on 23 December 2025.",
     "financialQuality": 30,
     "liquidity": 75,
     "crowding": 80,
@@ -501,7 +541,9 @@
       "Tens of satellites still needed for continuous service",
       "Repeated capital raises to fund constellation",
       "Launch cadence dependence on third parties"
-    ]
+    ],
+    "sourceDate": "2025-12-24",
+    "sourceUrl": "https://www.businesswire.com/news/home/20251222922862/en/AST-SpaceMobile-Announces-Successful-Orbital-Launch-of-BlueBird-6-the-Largest-Commercial-Communications-Array-Ever-Deployed-in-Low-Earth-Orbit"
   },
   {
     "symbol": "KTOS",
@@ -513,9 +555,9 @@
     ],
     "sizeBucket": "mid",
     "exposure": "direct",
-    "whyItMatters": "Supplies hypersonic test vehicles, jet drones, and satellite ground systems to the Pentagon. Sits across two priority budget lines: affordable attritable aircraft and space resilience.",
+    "whyItMatters": "Kratos develops software for ground stations that communicate with satellites.",
     "evidence": 78,
-    "evidenceSummary": "Disclosed multi-year hypersonic flight test contracts and Valkyrie drone programme awards in filings.",
+    "evidenceSummary": "Kratos demonstrated its OpenSpace system with Intelsat’s satellite and ground network.",
     "financialQuality": 60,
     "liquidity": 68,
     "crowding": 52,
@@ -525,7 +567,9 @@
       "Government budget timing slips programmes",
       "Low-margin development contracts",
       "Competition for the collaborative combat aircraft programme"
-    ]
+    ],
+    "sourceDate": "2025-07-17",
+    "sourceUrl": "https://www.kratosdefense.com/newsroom/kratos-and-intelsat-successfully-demonstrate-5g-ntn-over-geo"
   },
   {
     "symbol": "HEI",
@@ -537,9 +581,9 @@
     ],
     "sizeBucket": "large",
     "exposure": "supplier",
-    "whyItMatters": "Family-run aerospace parts compounder whose electronic technologies group supplies radiation-hardened components into satellites and defence programmes. Quality exposure without constellation risk.",
+    "whyItMatters": "HEICO supplies specialised components through its subsidiaries.",
     "evidence": 85,
-    "evidenceSummary": "Decades of disclosed acquisition-driven revenue growth with defence and space electronics content in filings.",
+    "evidenceSummary": "HEICO said Sierra Microwave designed and manufactured flight-critical components for the James Webb Space Telescope.",
     "financialQuality": 88,
     "liquidity": 80,
     "crowding": 62,
@@ -549,7 +593,9 @@
       "Premium valuation for a parts supplier",
       "Acquisition pipeline must keep replenishing growth",
       "Commercial aero cycle exposure"
-    ]
+    ],
+    "sourceDate": "2022-01-11",
+    "sourceUrl": "https://heico.com/2022/01/11/heico-subsidiary-supplies-components-on-james-webb-space-telescope/"
   },
   {
     "symbol": "BKSY",
@@ -561,9 +607,9 @@
     ],
     "sizeBucket": "micro",
     "exposure": "direct",
-    "whyItMatters": "Operates a high-revisit Earth observation constellation selling imagery and AI-derived analytics to defence and intelligence customers. Real government revenue at micro-cap scale.",
+    "whyItMatters": "BlackSky supplies both satellite imagery and spacecraft.",
     "evidence": 60,
-    "evidenceSummary": "NRO Electro-Optical Commercial Layer contract award and disclosed multi-year international defence contracts.",
+    "evidenceSummary": "BlackSky announced multi-year contracts in India covering access to imagery and a planned satellite delivery.",
     "financialQuality": 30,
     "liquidity": 35,
     "crowding": 25,
@@ -573,7 +619,9 @@
       "Sub-scale against Planet and Maxar",
       "Persistent cash burn",
       "Government contract recompete risk"
-    ]
+    ],
+    "sourceDate": "2025-02-13",
+    "sourceUrl": "https://blacksky.com/press-releases/blacksky-wins-multiple-multi-year-contracts-with-a-combined-value-of-eight-figures-to-accelerate-the-development-of-indias-commercial-earth-observation-capabilities/"
   },
   {
     "symbol": "PWR",
@@ -585,9 +633,9 @@
     ],
     "sizeBucket": "large",
     "exposure": "direct",
-    "whyItMatters": "The largest specialty contractor building transmission lines, substations, and renewable interconnects in North America. Every AI data centre and grid upgrade ultimately needs its crews.",
+    "whyItMatters": "Power line upgrades create design and construction work for Quanta.",
     "evidence": 90,
-    "evidenceSummary": "Disclosed record total backlog above 30B USD spanning multi-year utility and renewable programmes.",
+    "evidenceSummary": "Quanta said the Los Angeles utility selected it to design and build a transmission line upgrade.",
     "financialQuality": 85,
     "liquidity": 90,
     "crowding": 72,
@@ -597,7 +645,9 @@
       "Skilled labour availability caps growth",
       "Fixed-price project execution risk",
       "Valuation re-rated well above historical range"
-    ]
+    ],
+    "sourceDate": "2025-05-01",
+    "sourceUrl": "https://investors.quantaservices.com/news-events/press-releases/detail/374/quanta-services-reports-first-quarter-2025-results"
   },
   {
     "symbol": "FLNC",
@@ -608,9 +658,9 @@
     ],
     "sizeBucket": "small",
     "exposure": "direct",
-    "whyItMatters": "Pure-play grid-scale battery storage integrator born from Siemens and AES. Storage is the fastest-growing grid asset class, but integration is a competitive, thin-margin business.",
+    "whyItMatters": "Fluence builds battery systems to store power for later use.",
     "evidence": 70,
-    "evidenceSummary": "Disclosed multi-gigawatt-hour order backlog and deployed storage fleet figures in quarterly filings.",
+    "evidenceSummary": "Fluence reported about US$5.3 billion of work in its backlog for fiscal 2025. The delivery schedule affects when that work becomes sales.",
     "financialQuality": 40,
     "liquidity": 55,
     "crowding": 35,
@@ -620,7 +670,9 @@
       "Chinese battery integrators undercut pricing",
       "Project margin volatility",
       "Tariff and domestic content rule changes"
-    ]
+    ],
+    "sourceDate": "2025-11-24",
+    "sourceUrl": "https://ir.fluenceenergy.com/news-releases/news-release-details/fluence-energy-inc-reports-2025-financial-results-and-initiates"
   },
   {
     "symbol": "CCJ",
@@ -632,9 +684,9 @@
     ],
     "sizeBucket": "large",
     "exposure": "direct",
-    "whyItMatters": "The western world's largest listed uranium producer with tier-one assets in Saskatchewan and a 49 percent stake in Westinghouse. The default large-cap expression of the nuclear restart thesis.",
+    "whyItMatters": "A uranium supplier can deliver more in a year than it produces from its own mines.",
     "evidence": 90,
-    "evidenceSummary": "Disclosed long-term contract book with utilities and published production volumes from McArthur River and Cigar Lake.",
+    "evidenceSummary": "Cameco reported a 21 million pound share of uranium production and 33 million pounds delivered under contract in 2025.",
     "financialQuality": 80,
     "liquidity": 88,
     "crowding": 76,
@@ -644,7 +696,9 @@
       "Uranium spot price volatility",
       "Kazakh joint venture geopolitical exposure",
       "Westinghouse earnings lumpy"
-    ]
+    ],
+    "sourceDate": "2026-02-13",
+    "sourceUrl": "https://www.cameco.com/invest/financial-information/quarterly-reports/2025/q4"
   },
   {
     "symbol": "OKLO",
@@ -656,9 +710,9 @@
     ],
     "sizeBucket": "mid",
     "exposure": "direct",
-    "whyItMatters": "Sam Altman-backed fast microreactor developer targeting data-centre power with a build-own-operate model. Compelling narrative, but no licensed reactor and no revenue yet.",
+    "whyItMatters": "Cooling systems affect how much heat a nuclear-powered data centre can handle.",
     "evidence": 30,
-    "evidenceSummary": "Non-binding letters of intent with data-centre operators and a DOE site use permit at Idaho National Laboratory; first NRC application was denied in 2022 and is being resubmitted.",
+    "evidenceSummary": "Oklo and Vertiv agreed to work together on cooling designs for these sites.",
     "financialQuality": 25,
     "liquidity": 68,
     "crowding": 80,
@@ -668,7 +722,9 @@
       "Pre-revenue with unproven licensing pathway",
       "HALEU fuel supply is itself a bottleneck",
       "Valuation is almost entirely narrative"
-    ]
+    ],
+    "sourceDate": "2025-07-22",
+    "sourceUrl": "https://investor.oklo.com/news/news-details/2025/Oklo-and-Vertiv-Announce-Collaboration-to-Advance-Power-and-Cooling-Solutions-for-Hyperscale-and-Colocation-Data-Centers-in-the-United-States/default.aspx"
   },
   {
     "symbol": "LEU",
@@ -679,9 +735,9 @@
     ],
     "sizeBucket": "small",
     "exposure": "direct",
-    "whyItMatters": "The only US-licensed producer of HALEU, the fuel every advanced reactor design requires. A policy-protected chokepoint as the West rebuilds enrichment independence from Russia.",
+    "whyItMatters": "Some advanced reactors require a more concentrated fuel known as HALEU.",
     "evidence": 78,
-    "evidenceSummary": "DOE HALEU production contracts and disclosed LEU supply backlog with utility customers on public record.",
+    "evidenceSummary": "Centrus reported that the US Department of Energy extended its HALEU production contract through June 2026.",
     "financialQuality": 60,
     "liquidity": 50,
     "crowding": 48,
@@ -691,7 +747,9 @@
       "Revenue still dominated by Russian-sourced LEU resale",
       "DOE funding cadence drives the growth story",
       "Single-site operational concentration"
-    ]
+    ],
+    "sourceDate": "2025-06-20",
+    "sourceUrl": "https://www.centrusenergy.com/news/centrus-energy-secures-contract-extension-from-department-of-energy-to-continue-haleu-production/"
   },
   {
     "symbol": "UUUU",
@@ -704,9 +762,9 @@
     ],
     "sizeBucket": "small",
     "exposure": "direct",
-    "whyItMatters": "Operates White Mesa, the only conventional uranium mill in the US, and is layering rare earth separation onto the same licensed facility. Two strategic-minerals theses in one permitted asset.",
+    "whyItMatters": "Production and utility contracts show two sides of the uranium business.",
     "evidence": 68,
-    "evidenceSummary": "Disclosed uranium production restarts, commercial NdPr separation runs at White Mesa, and long-term utility supply contracts.",
+    "evidenceSummary": "Energy Fuels reported producing over a million pounds of uranium and signing two long-term sales contracts with utilities.",
     "financialQuality": 45,
     "liquidity": 52,
     "crowding": 42,
@@ -716,7 +774,9 @@
       "At-the-market equity issuance funds growth",
       "Rare earth economics unproven at scale",
       "Uranium production costs above tier-one peers"
-    ]
+    ],
+    "sourceDate": "2025-12-29",
+    "sourceUrl": "https://investors.energyfuels.com/2025-12-29-Energy-Fuels-U-S-Uranium-Business-Continues-to-Deliver%2C-with-Year-End-Production-and-Sales-Exceeding-Guidance"
   },
   {
     "symbol": "MP",
@@ -729,9 +789,9 @@
     ],
     "sizeBucket": "mid",
     "exposure": "direct",
-    "whyItMatters": "Owns Mountain Pass, the only operating rare earth mine in the US, and is building magnet production with the Pentagon and Apple as anchor partners. The centrepiece of western rare earth supply policy.",
+    "whyItMatters": "The step from rare-earth metal to a finished magnet requires additional manufacturing.",
     "evidence": 85,
-    "evidenceSummary": "DoD equity investment and price floor agreement plus a disclosed Apple magnet supply deal and operating production volumes.",
+    "evidenceSummary": "MP Materials reported commercial production of neodymium-praseodymium metal. Magnet production was at the trial stage.",
     "financialQuality": 60,
     "liquidity": 70,
     "crowding": 66,
@@ -741,7 +801,9 @@
       "NdPr price still set by Chinese supply decisions",
       "Magnet manufacturing ramp execution risk",
       "Policy support could shift with administrations"
-    ]
+    ],
+    "sourceDate": "2025-01-22",
+    "sourceUrl": "https://investors.mpmaterials.com/investor-news/news-details/2025/MP-Materials-Restores-U.S.-Rare-Earth-Magnet-Production/"
   },
   {
     "symbol": "FCX",
@@ -752,9 +814,9 @@
     ],
     "sizeBucket": "large",
     "exposure": "direct",
-    "whyItMatters": "One of the world's largest copper producers at a time when grid expansion, data centres, and electrification all pull on the same constrained copper supply. The liquid large-cap copper proxy.",
+    "whyItMatters": "An interruption at a large mine can change how much copper reaches buyers.",
     "evidence": 88,
-    "evidenceSummary": "Published copper production and reserve figures across Grasberg and the Americas with decades of operating history.",
+    "evidenceSummary": "Freeport said production resumed in October 2025 at the unaffected Grasberg mines. That update covered only part of the complex.",
     "financialQuality": 75,
     "liquidity": 92,
     "crowding": 58,
@@ -764,7 +826,9 @@
       "Indonesian policy and smelter obligations",
       "Copper price cyclicality",
       "Declining ore grades raise unit costs"
-    ]
+    ],
+    "sourceDate": "2025-11-18",
+    "sourceUrl": "https://investors.fcx.com/investors/news-releases/news-release-details/2025/Freeport-Provides-Update-on-Restart-Plans-for-Grasberg-Minerals-District/default.aspx"
   },
   {
     "symbol": "NB",
@@ -777,9 +841,9 @@
     ],
     "sizeBucket": "micro",
     "exposure": "direct",
-    "whyItMatters": "Pre-production developer of the Elk Creek niobium, scandium, and rare earth project in Nebraska. A genuine strategic deposit, but the financing gap is the entire story.",
+    "whyItMatters": "Financing affects whether the Elk Creek project can proceed.",
     "evidence": 25,
-    "evidenceSummary": "Completed feasibility study and an EXIM Bank financing letter of interest, with no construction financing closed yet.",
+    "evidenceSummary": "NioCorp said the US Export-Import Bank moved its application to technical review. Funding remained undecided.",
     "financialQuality": 15,
     "liquidity": 25,
     "crowding": 15,
@@ -789,7 +853,9 @@
       "Project financing in the billions remains unsecured",
       "Persistent shareholder dilution to fund overheads",
       "Single-asset development risk"
-    ]
+    ],
+    "sourceDate": "2025-02-04",
+    "sourceUrl": "https://www.niocorp.com/exim-advances-niocorp-elk-creek-critical-minerals-project-to-independent-technical-review/"
   },
   {
     "symbol": "ONTO",
@@ -801,9 +867,9 @@
     ],
     "sizeBucket": "mid",
     "exposure": "supplier",
-    "whyItMatters": "Process control and inspection systems with a strong franchise in advanced packaging metrology. HBM stacking and CoWoS expansion directly increase demand for its tools.",
+    "whyItMatters": "Chipmakers inspect stacked memory for defects during production.",
     "evidence": 75,
-    "evidenceSummary": "Disclosed record advanced packaging revenue tied to HBM and 2.5D logic inspection in quarterly results.",
+    "evidenceSummary": "Onto Innovation reported a memory manufacturer selecting its Dragonfly G5 inspection system.",
     "financialQuality": 75,
     "liquidity": 62,
     "crowding": 46,
@@ -813,7 +879,9 @@
       "Semicap cycle downturns hit orders fast",
       "Larger rivals (KLA) push into packaging inspection",
       "Customer concentration among memory makers"
-    ]
+    ],
+    "sourceDate": "2026-03-16",
+    "sourceUrl": "https://investors.ontoinnovation.com/news/news-details/2026/Onto-Innovation-Launches-Dragonfly-G5-Inspection-System/"
   },
   {
     "symbol": "CAMT",
@@ -825,9 +893,9 @@
     ],
     "sizeBucket": "small",
     "exposure": "supplier",
-    "whyItMatters": "Israeli inspection and metrology supplier whose tools are used to inspect HBM stacks and advanced packaging interposers. A focused small-cap toll on the same bottleneck TSMC is racing to expand.",
+    "whyItMatters": "More complex chip packaging requires inspection at more steps.",
     "evidence": 72,
-    "evidenceSummary": "Disclosed record orders for HBM and chiplet inspection systems with revenue growth reported through the AI packaging ramp.",
+    "evidenceSummary": "Camtek announced more than US$50 million in initial orders for its Hawk inspection systems.",
     "financialQuality": 72,
     "liquidity": 48,
     "crowding": 42,
@@ -837,7 +905,9 @@
       "Order momentum tracks the memory capex cycle",
       "Geopolitical risk around Israeli operations",
       "Competition from KLA and Onto in packaging"
-    ]
+    ],
+    "sourceDate": "2024-11-27",
+    "sourceUrl": "https://www.camtek.com/news-and-events/camtek-receives-orders-for-over-50-million-for-its-new-product-line-hawk/"
   },
   {
     "symbol": "LHX",
@@ -850,9 +920,9 @@
     ],
     "sizeBucket": "large",
     "exposure": "direct",
-    "whyItMatters": "Sixth-largest US defence prime with deep electronics, space payload, and solid rocket motor (Aerojet) franchises. A diversified beneficiary of rising western defence budgets.",
+    "whyItMatters": "The VAMPIRE system helps ground forces detect and counter drones.",
     "evidence": 88,
-    "evidenceSummary": "Disclosed backlog above 30B USD across DoD and allied programmes including SDA satellite awards.",
+    "evidenceSummary": "L3Harris announced a further US defence contract to supply these systems.",
     "financialQuality": 78,
     "liquidity": 88,
     "crowding": 50,
@@ -862,7 +932,9 @@
       "Budget continuing resolutions delay awards",
       "Aerojet integration and supply chain issues",
       "Margin targets depend on cost programmes landing"
-    ]
+    ],
+    "sourceDate": "2025-06-09",
+    "sourceUrl": "https://www.l3harris.com/newsroom/press-release/2025/06/l3harris-providing-additional-vampire-counter-uas-systems-department"
   },
   {
     "symbol": "AVAV",
@@ -874,9 +946,9 @@
     ],
     "sizeBucket": "mid",
     "exposure": "direct",
-    "whyItMatters": "Maker of Switchblade loitering munitions and small drones proven in Ukraine, now expanded into counter-UAS and space via the BlueHalo acquisition. The clearest listed pure-play on attritable autonomy.",
+    "whyItMatters": "AeroVironment makes unmanned aircraft for defence customers.",
     "evidence": 85,
-    "evidenceSummary": "Disclosed Switchblade procurement contracts from the US Army and allies plus record funded backlog after the BlueHalo merger.",
+    "evidenceSummary": "The company announced three new versions of its Switchblade system.",
     "financialQuality": 70,
     "liquidity": 70,
     "crowding": 66,
@@ -886,7 +958,9 @@
       "Programme concentration in loitering munitions",
       "BlueHalo integration risk",
       "Cheaper FPV drones compress the value proposition"
-    ]
+    ],
+    "sourceDate": "2025-10-13",
+    "sourceUrl": "https://investor.avinc.com/news-releases/news-release-details/av-unveils-next-generation-switchblader-loitering-munitions"
   },
   {
     "symbol": "ONDS",
@@ -898,9 +972,9 @@
     ],
     "sizeBucket": "micro",
     "exposure": "direct",
-    "whyItMatters": "Micro-cap holding company selling autonomous drone-in-a-box systems and counter-drone interceptors, mostly to defence and homeland security customers. High narrative torque, fragile financials.",
+    "whyItMatters": "Government trials are a step towards potential orders for drone defence equipment.",
     "evidence": 40,
-    "evidenceSummary": "Disclosed military orders for Iron Drone interceptors and Optimus systems in the low tens of millions of dollars.",
+    "evidenceSummary": "Ondas reported completing two government-led trials of its Iron Drone Raider system.",
     "financialQuality": 15,
     "liquidity": 40,
     "crowding": 35,
@@ -910,7 +984,9 @@
       "Heavy recurring share issuance",
       "Order book is small relative to valuation",
       "Competes against far better capitalised drone firms"
-    ]
+    ],
+    "sourceDate": "2025-08-04",
+    "sourceUrl": "https://ir.ondas.com/press-releases/detail/221/ondas-successfully-completes-initial-government-led-counter"
   },
   {
     "symbol": "TER",
@@ -922,9 +998,9 @@
     ],
     "sizeBucket": "large",
     "exposure": "second-order",
-    "whyItMatters": "Owns Universal Robots and MiR, the leading collaborative robot franchises, alongside its core semiconductor test business that benefits from AI chip volume. Robotics optionality on a profitable test base.",
+    "whyItMatters": "Robotics suppliers need manufacturers willing to try automation on production lines.",
     "evidence": 80,
-    "evidenceSummary": "Disclosed robotics segment revenue and UR cobot install base alongside semiconductor test share data in filings.",
+    "evidenceSummary": "Teradyne Robotics and Analog Devices announced a partnership to develop and deploy factory robots.",
     "financialQuality": 80,
     "liquidity": 82,
     "crowding": 40,
@@ -934,7 +1010,9 @@
       "Cobot demand tied to industrial capex cycles",
       "Robotics segment has underdelivered growth targets",
       "Mobile SOC test customer concentration"
-    ]
+    ],
+    "sourceDate": "2025-01-22",
+    "sourceUrl": "https://investors.teradyne.com/news-events/press-releases/detail/17/teradyne-robotics-and-analog-devices-enter-strategic-partnership-to-accelerate-the-adoption-of-ai-and-advanced-robotics-driven-collaborative-automation-in-manufacturing"
   },
   {
     "symbol": "HSAI",
@@ -945,9 +1023,9 @@
     ],
     "sizeBucket": "small",
     "exposure": "direct",
-    "whyItMatters": "Volume leader in automotive and robotics lidar, shipping hundreds of thousands of units annually into ADAS and robotaxi programmes. Vision sensing is the common input across every autonomy stack.",
+    "whyItMatters": "Laser sensors help autonomous machines judge the distance to objects.",
     "evidence": 72,
-    "evidenceSummary": "Disclosed lidar shipment volumes above one million units annually and named design wins with robotaxi and ADAS platforms.",
+    "evidenceSummary": "Hesai said MOVA demonstrated a robotic mower with its JT16 sensor at CES 2025.",
     "financialQuality": 55,
     "liquidity": 50,
     "crowding": 40,
@@ -957,7 +1035,9 @@
       "US-China tension threatens listing and contracts",
       "Lidar price erosion is structural",
       "Camera-only autonomy approaches reduce TAM"
-    ]
+    ],
+    "sourceDate": "2025-01-08",
+    "sourceUrl": "https://www.hesaitech.com/ces-2025-hesais-3d-lidars-to-empower-movas-robotic-lawn-mowers/"
   },
   {
     "symbol": "SERV",
@@ -966,10 +1046,10 @@
     "nodes": [],
     "sizeBucket": "micro",
     "exposure": "direct",
-    "whyItMatters": "Sidewalk delivery robot operator spun out of Uber, with a contract to deploy up to 2,000 robots on Uber Eats. Real deployments, but unit economics remain unproven and funding is equity-led.",
+    "whyItMatters": "Serve develops robots that deliver orders without a driver.",
     "whatItDoes": "Sidewalk delivery robots for Uber Eats",
     "evidence": 45,
-    "evidenceSummary": "Disclosed Uber Eats deployment agreement for up to 2,000 robots and published active robot fleet counts.",
+    "evidenceSummary": "Serve announced its acquisition of Vayu Robotics to develop autonomous delivery technology.",
     "financialQuality": 15,
     "liquidity": 45,
     "crowding": 45,
@@ -979,7 +1059,9 @@
       "Heavy ongoing dilution to fund fleet growth",
       "Single-partner revenue concentration",
       "Per-delivery economics not yet demonstrated at scale"
-    ]
+    ],
+    "sourceDate": "2025-08-18",
+    "sourceUrl": "https://investors.serverobotics.com/news-releases/news-release-details/serve-robotics-acquires-vayu-robotics-pioneer-ai-foundation"
   },
   {
     "symbol": "CRWD",
@@ -990,9 +1072,9 @@
     ],
     "sizeBucket": "large",
     "exposure": "direct",
-    "whyItMatters": "Leading endpoint and cloud security platform consolidating spend across the security stack. AI both raises attack volume and powers its Charlotte AI detection layer.",
+    "whyItMatters": "Annual recurring revenue shows the scale of CrowdStrike’s cybersecurity subscriptions.",
     "evidence": 92,
-    "evidenceSummary": "Disclosed annual recurring revenue above 4B USD with published module adoption and net retention metrics.",
+    "evidenceSummary": "CrowdStrike reported US$4.24 billion in annual recurring revenue at the end of fiscal 2025.",
     "financialQuality": 85,
     "liquidity": 92,
     "crowding": 85,
@@ -1002,7 +1084,9 @@
       "Premium valuation leaves no execution slack",
       "2024 global outage created lasting reputational tail risk",
       "Microsoft bundling pressures the mid-market"
-    ]
+    ],
+    "sourceDate": "2025-03-04",
+    "sourceUrl": "https://ir.crowdstrike.com/news-releases/news-release-details/crowdstrike-reports-fourth-quarter-and-fiscal-year-2025/"
   },
   {
     "symbol": "IONQ",
@@ -1013,9 +1097,9 @@
     ],
     "sizeBucket": "mid",
     "exposure": "direct",
-    "whyItMatters": "The most visible pure-play quantum computing stock, selling trapped-ion systems and cloud access. Genuine research traction, but revenue is tiny relative to a multi-billion valuation.",
+    "whyItMatters": "Lower error rates can help quantum computers run longer calculations.",
     "evidence": 45,
-    "evidenceSummary": "Disclosed contracts with the US Air Force Research Lab and quantum networking acquisitions, with annual revenue still under 100M USD.",
+    "evidenceSummary": "IonQ reported 99.99% fidelity for a two-qubit gate in its third-quarter 2025 update. That figure describes one type of operation.",
     "financialQuality": 30,
     "liquidity": 70,
     "crowding": 75,
@@ -1025,7 +1109,9 @@
       "Commercial quantum advantage remains years away",
       "Cash burn funded by repeated equity sales",
       "Retail-driven valuation detached from bookings"
-    ]
+    ],
+    "sourceDate": "2025-11-05",
+    "sourceUrl": "https://investors.ionq.com/news/news-details/2025/IonQ-Announces-Third-Quarter-2025-Financial-Results/default.aspx"
   },
   {
     "symbol": "RGTI",
@@ -1037,9 +1123,9 @@
     ],
     "sizeBucket": "small",
     "exposure": "direct",
-    "whyItMatters": "Superconducting qubit developer with its own fab, selling systems and QPU access to research customers. One of the purest and most speculative quantum hardware exposures on public markets.",
+    "whyItMatters": "Orders for small quantum computers give an early indication of demand for hardware.",
     "evidence": 30,
-    "evidenceSummary": "Disclosed government research contracts and chip milestones, with quarterly revenue in the low single-digit millions.",
+    "evidenceSummary": "Rigetti reported orders for two nine-qubit systems alongside US$1.9 million of third-quarter 2025 revenue.",
     "financialQuality": 15,
     "liquidity": 55,
     "crowding": 65,
@@ -1049,7 +1135,9 @@
       "Repeated dilutive raises keep the company funded",
       "Technology race against far better funded rivals",
       "Revenue does not yet support the market cap"
-    ]
+    ],
+    "sourceDate": "2025-11-10",
+    "sourceUrl": "https://investors.rigetti.com/news-releases/news-release-details/rigetti-computing-reports-third-quarter-2025-financial-results"
   },
   {
     "symbol": "IRDM",
@@ -1060,9 +1148,9 @@
     ],
     "sizeBucket": "mid",
     "exposure": "direct",
-    "whyItMatters": "Operates a fully deployed 66-satellite L-band constellation serving government, maritime and IoT subscribers under long-term US Space Force contracts. One of the few space operators with a completed constellation and positive free cash flow rather than a promise.",
+    "whyItMatters": "Iridium provides infrastructure for satellite communications.",
     "evidence": 88,
-    "evidenceSummary": "Disclosed recurring service revenue, a multi-year EMSS contract with the US Space Force, and published subscriber counts each quarter.",
+    "evidenceSummary": "Iridium announced a five-year US Space Force contract with a US$85.8 million ceiling. Actual orders could be smaller.",
     "financialQuality": 70,
     "liquidity": 75,
     "crowding": 45,
@@ -1072,7 +1160,9 @@
       "Starlink and direct-to-cell entrants pressure legacy niches",
       "Leverage remaining from the constellation buildout",
       "Growth deceleration in commodity IoT services"
-    ]
+    ],
+    "sourceDate": "2025-12-02",
+    "sourceUrl": "https://investor.iridium.com/2025-12-02-Iridium-Awarded-5-Year-System-Infrastructure-Transformation-and-Hybridization-Contract-Worth-Up-to-85-8-Million"
   },
   {
     "symbol": "GSAT",
@@ -1083,9 +1173,9 @@
     ],
     "sizeBucket": "mid",
     "exposure": "direct",
-    "whyItMatters": "Provides the satellite capacity behind Apple's Emergency SOS and satellite messaging features on iPhone, with Apple funding a replacement constellation through prepayments and an equity stake. A rare case of a mega-cap customer directly underwriting a smaller operator's capex.",
+    "whyItMatters": "Globalstar connects remote devices through satellites in low Earth orbit.",
     "evidence": 78,
-    "evidenceSummary": "Apple's up to 1.1 billion dollar infrastructure prepayment and 400 million dollar equity investment are disclosed in SEC filings, alongside wholesale service revenue.",
+    "evidenceSummary": "The company announced a service that lets connected devices both send and receive data.",
     "financialQuality": 55,
     "liquidity": 55,
     "crowding": 55,
@@ -1095,7 +1185,9 @@
       "Extreme customer concentration in Apple",
       "Apple could shift to alternative providers or in-house capacity",
       "New constellation execution depends on third-party launch and manufacturing"
-    ]
+    ],
+    "sourceDate": "2025-02-26",
+    "sourceUrl": "https://investors.globalstar.com/news-releases/news-release-details/globalstar-announces-two-way-satellite-iot-solution"
   },
   {
     "symbol": "PL",
@@ -1106,9 +1198,9 @@
     ],
     "sizeBucket": "mid",
     "exposure": "direct",
-    "whyItMatters": "Operates the largest fleet of Earth-imaging satellites, scanning the planet's landmass daily, and is shifting revenue toward multi-year defence and commercial contracts including NATO work and a large Japanese partner deal. The scale anchor of the listed EO tier.",
+    "whyItMatters": "Planet adds satellites to collect more images of Earth.",
     "evidence": 75,
-    "evidenceSummary": "Disclosed backlog growth including a 230 million dollar multi-year agreement with SKY Perfect JSAT and NATO contracts, with quarterly revenue on record.",
+    "evidenceSummary": "Planet reported launching Pelican-2 and 36 SuperDoves. Pelican-2 had begun its in-orbit checks.",
     "financialQuality": 50,
     "liquidity": 65,
     "crowding": 55,
@@ -1118,7 +1210,9 @@
       "Imagery prices deflate as the supply of pixels explodes",
       "Government contract concentration",
       "Heavy stock-based compensation dilutes holders"
-    ]
+    ],
+    "sourceDate": "2025-01-14",
+    "sourceUrl": "https://www.planet.com/pulse/planet-launches-high-resolution-pelican-2-satellite-36-superdoves/"
   },
   {
     "symbol": "ATI",
@@ -1130,9 +1224,9 @@
     ],
     "sizeBucket": "large",
     "exposure": "supplier",
-    "whyItMatters": "One of the few Western melters of aerospace-grade titanium and nickel superalloys, the metals that rocket structures, engine components and spacecraft are machined from. Space is a small slice of revenue, but the qualified-mill base beneath the entire theme is this narrow.",
+    "whyItMatters": "ATI supplies materials to aerospace and defence customers across a range of programmes.",
     "evidence": 60,
-    "evidenceSummary": "Disclosed multi-year titanium and superalloy supply agreements with aerospace and defence OEMs; space-specific revenue is not broken out.",
+    "evidenceSummary": "Together those markets accounted for 68% of ATI sales in the last quarter of 2025. Space sales were not broken out.",
     "financialQuality": 70,
     "liquidity": 80,
     "crowding": 50,
@@ -1142,7 +1236,9 @@
       "Space demand is a small share of a jet-engine-driven order book",
       "Titanium and scrap input costs swing margins",
       "Commercial aerospace cycle downturns hit volumes"
-    ]
+    ],
+    "sourceDate": "2026-02-03",
+    "sourceUrl": "https://ir.atimaterials.com/news-events/news-details/2026/ATI-Announces-Fourth-Quarter-and-Fiscal-Year-2025-Results/default.aspx"
   },
   {
     "symbol": "VOYG",
@@ -1153,10 +1249,10 @@
     ],
     "sizeBucket": "small",
     "exposure": "direct",
-    "whyItMatters": "Leads the Starlab commercial space station program under a funded NASA agreement, positioning for the ISS retirement transition, alongside a defence and national-security technology segment. A 2025 IPO that turned private space-station ambitions into a listed vehicle.",
+    "whyItMatters": "Building a space station requires assembly and testing on Earth first.",
     "whatItDoes": "Commercial space station (Starlab) and defence technology",
     "evidence": 55,
-    "evidenceSummary": "NASA's Starlab Space Act Agreement worth 217.5 million dollars and 2025 IPO proceeds are on public record; commercial station revenue remains prospective.",
+    "evidenceSummary": "Starlab named Leidos to lead US assembly, integration and testing for the planned station.",
     "financialQuality": 35,
     "liquidity": 50,
     "crowding": 40,
@@ -1166,7 +1262,9 @@
       "Starlab needs substantial further capital before operations",
       "ISS transition timing is controlled by NASA, not the company",
       "Post-IPO lockup expiries and follow-on share supply"
-    ]
+    ],
+    "sourceDate": "2025-11-05",
+    "sourceUrl": "https://investors.voyagertechnologies.com/news/news-details/2025/Starlab-Names-Leidos-as-Primary-Assembly-Integration-and-Testing-Provider/default.aspx"
   },
   {
     "symbol": "FEIM",
@@ -1178,9 +1276,9 @@
     ],
     "sizeBucket": "micro",
     "exposure": "supplier",
-    "whyItMatters": "Builds space-qualified atomic clocks, oscillators and precision timing hardware that guide GPS and secure communications satellites. A genuine micro-cap pick-and-shovel on the satellite subsystems tier with decades of flight heritage.",
+    "whyItMatters": "Spacecraft use precise clocks for navigation and timing.",
     "evidence": 55,
-    "evidenceSummary": "Disclosed funded backlog and contracts supplying timing hardware into US government satellite programs in quarterly filings.",
+    "evidenceSummary": "Frequency Electronics announced an award of about US$7 million for atomic clocks for a lunar mission.",
     "financialQuality": 55,
     "liquidity": 25,
     "crowding": 20,
@@ -1190,7 +1288,9 @@
       "Program timing makes quarterly revenue lumpy",
       "Customer concentration in US government primes",
       "Very thin trading liquidity"
-    ]
+    ],
+    "sourceDate": "2026-03-25",
+    "sourceUrl": "https://ir.freqelec.com/news-releases/news-release-details/frequency-electronics-inc-announces-space-mission-contract-award"
   },
   {
     "symbol": "NEE",
@@ -1201,9 +1301,9 @@
     ],
     "sizeBucket": "large",
     "exposure": "direct",
-    "whyItMatters": "The largest US utility by market value, pairing regulated Florida utility FPL with the biggest renewables development arm in the country. Its multi-year capital plan is one of the largest single investment programmes in the US grid buildout.",
+    "whyItMatters": "NextEra invests in grid infrastructure and new sources of power.",
     "evidence": 92,
-    "evidenceSummary": "Disclosed plans to invest roughly 120 billion dollars over four years plus a multi-gigawatt renewables and storage backlog reported quarterly.",
+    "evidenceSummary": "NextEra reported about US$2 billion of capital spending across Florida Power & Light in the second quarter of 2025.",
     "financialQuality": 85,
     "liquidity": 96,
     "crowding": 70,
@@ -1213,7 +1313,9 @@
       "Rate-case outcomes cap regulated returns",
       "Interest rates pressure a capital-heavy model",
       "Renewables policy shifts alter project economics"
-    ]
+    ],
+    "sourceDate": "2025-07-23",
+    "sourceUrl": "https://www.investor.nexteraenergy.com/~/media/Files/N/NEE-IR/reports-and-fillings/quarterly-earnings/2025/Q2%202025/2025-0723%20NEEQ22025News%20Release%20vFINAL.pdf"
   },
   {
     "symbol": "TLN",
@@ -1225,9 +1327,9 @@
     ],
     "sizeBucket": "large",
     "exposure": "direct",
-    "whyItMatters": "Independent power producer whose Susquehanna nuclear plant anchors one of the first hyperscaler power deals, supplying Amazon under a long-dated agreement. It is a template case for merchant nuclear value in a power-short PJM market.",
+    "whyItMatters": "Talen supplies nuclear power to large electricity users.",
     "evidence": 85,
-    "evidenceSummary": "Disclosed 2024 sale of its Cumulus data-centre campus to Amazon and an expanded nuclear PPA of up to roughly 1,920 MW running through 2042.",
+    "evidenceSummary": "Talen announced an expansion of its nuclear power agreement with Amazon.",
     "financialQuality": 75,
     "liquidity": 80,
     "crowding": 75,
@@ -1237,7 +1339,9 @@
       "Regulatory scrutiny of large-load deals at nuclear plants",
       "Merchant power price volatility",
       "Concentration in a single flagship asset"
-    ]
+    ],
+    "sourceDate": "2025-06-11",
+    "sourceUrl": "https://ir.talenenergy.com/news-releases/news-release-details/talen-energy-expands-nuclear-energy-relationship-amazon"
   },
   {
     "symbol": "HUBB",
@@ -1249,9 +1353,9 @@
     ],
     "sizeBucket": "large",
     "exposure": "direct",
-    "whyItMatters": "Sells the unglamorous essentials of grid hardening - connectors, enclosures, insulators, arresters and Aclara metering - with utility customers generating more than half of revenue. One of the cleanest large-cap expressions of distribution grid modernisation.",
+    "whyItMatters": "Hubbell supplies equipment for substations and electricity networks.",
     "evidence": 82,
-    "evidenceSummary": "Utility Solutions segment revenue of roughly 3 billion dollars annually is disclosed in segment reporting, with grid modernisation cited as the growth driver.",
+    "evidenceSummary": "Hubbell’s Utility Solutions business recorded about US$3.7 billion in sales in 2025.",
     "financialQuality": 85,
     "liquidity": 85,
     "crowding": 60,
@@ -1261,7 +1365,9 @@
       "Distribution capex pauses when rates rise",
       "Competition from larger electrical peers",
       "Acquisition integration risk"
-    ]
+    ],
+    "sourceDate": "2026-02-12",
+    "sourceUrl": "https://investor.hubbell.com/ar2025/docs/HUBB031_COMBO_2026_Full_Combo_Bookmarked.pdf#page=111"
   },
   {
     "symbol": "VMI",
@@ -1272,9 +1378,9 @@
     ],
     "sizeBucket": "mid",
     "exposure": "supplier",
-    "whyItMatters": "A leading maker of steel transmission poles, towers and substation structures alongside its irrigation business. Utility support structures are a direct pick-and-shovel input to every new transmission mile.",
+    "whyItMatters": "Valmont supplies products for power lines and substations.",
     "evidence": 75,
-    "evidenceSummary": "Infrastructure segment and utility sales are disclosed in quarterly filings, with transmission structures repeatedly named as a growth driver.",
+    "evidenceSummary": "Its 2024 results described utility products for transmission, distribution and substation markets.",
     "financialQuality": 78,
     "liquidity": 70,
     "crowding": 45,
@@ -1284,7 +1390,9 @@
       "Steel cost swings squeeze fixed-price orders",
       "Agriculture segment cyclicality masks grid growth",
       "Utility project timing is lumpy"
-    ]
+    ],
+    "sourceDate": "2025-02-18",
+    "sourceUrl": "https://investors.valmont.com/news-releases/news-release-details/valmont-reports-fourth-quarter-and-full-year-2024-results"
   },
   {
     "symbol": "ITRI",
@@ -1296,9 +1404,9 @@
     ],
     "sizeBucket": "mid",
     "exposure": "direct",
-    "whyItMatters": "The leading US smart-meter and grid-edge intelligence vendor, shifting from hardware cycles toward recurring outcomes software. Its platform sits on tens of millions of endpoints utilities already own.",
+    "whyItMatters": "Itron helps utilities collect readings from electricity meters.",
     "evidence": 78,
-    "evidenceSummary": "Disclosed backlog of roughly 4 billion dollars and a growing grid-management and outcomes business reported in quarterly filings.",
+    "evidenceSummary": "Itron announced a contract with Greek grid operator HEDNO for meter data and network systems.",
     "financialQuality": 72,
     "liquidity": 72,
     "crowding": 45,
@@ -1308,7 +1416,9 @@
       "Meter replacement cycles are lumpy",
       "Component supply constraints have bitten before",
       "Utility budgets can favour wires over software"
-    ]
+    ],
+    "sourceDate": "2025-06-24",
+    "sourceUrl": "https://investors.itron.com/news-releases/news-release-details/hedno-advances-grid-modernization-itron-intelligent-edge"
   },
   {
     "symbol": "AGX",
@@ -1319,9 +1429,9 @@
     ],
     "sizeBucket": "mid",
     "exposure": "direct",
-    "whyItMatters": "Parent of Gemma Power Systems, one of the few EPC firms that builds complete gas-fired power plants - exactly the capacity being ordered to serve data-centre load. Backlog has inflected alongside the US gas turbine cycle.",
+    "whyItMatters": "Argan designs and builds power plants.",
     "evidence": 80,
-    "evidenceSummary": "Disclosed record project backlog approaching 2 billion dollars in quarterly results, dominated by gas-fired power projects.",
+    "evidenceSummary": "The company reported about US$1.95 billion of projects in its backlog at the end of July 2025.",
     "financialQuality": 82,
     "liquidity": 55,
     "crowding": 60,
@@ -1331,7 +1441,9 @@
       "Fixed-price EPC execution risk",
       "Backlog concentrated in a handful of projects",
       "Valuation now embeds a long gas buildout"
-    ]
+    ],
+    "sourceDate": "2025-09-04",
+    "sourceUrl": "https://arganinc.com/wp-content/uploads/2025/09/agx_99_1-Earnings-Release-FY26-Q2-Final.pdf"
   },
   {
     "symbol": "MYRG",
@@ -1342,9 +1454,9 @@
     ],
     "sizeBucket": "mid",
     "exposure": "direct",
-    "whyItMatters": "Specialty electrical contractor focused on transmission, distribution and substation work plus commercial-industrial electrical including data centres. A smaller, purer T&D peer to Quanta Services.",
+    "whyItMatters": "Power networks need contractors to build and maintain the lines.",
     "evidence": 78,
-    "evidenceSummary": "Disclosed backlog of roughly 2.6 billion dollars across T&D and C&I segments in quarterly filings.",
+    "evidenceSummary": "MYR Group described its electricity infrastructure contracting business in its 2024 results.",
     "financialQuality": 72,
     "liquidity": 65,
     "crowding": 50,
@@ -1354,7 +1466,9 @@
       "Fixed-price project losses have hit margins before",
       "Skilled labour constraints",
       "Customer concentration among large utilities"
-    ]
+    ],
+    "sourceDate": "2025-02-26",
+    "sourceUrl": "https://investor.myrgroup.com/news-releases/news-release-details/myr-group-inc-announces-fourth-quarter-and-full-year-2024-0"
   },
   {
     "symbol": "EOSE",
@@ -1365,9 +1479,9 @@
     ],
     "sizeBucket": "small",
     "exposure": "direct",
-    "whyItMatters": "US maker of zinc-based long-duration batteries positioned as a non-lithium, domestically manufactured alternative for grid storage. A DOE loan and domestic-content tailwinds underpin its Pennsylvania capacity ramp.",
+    "whyItMatters": "Eos makes batteries for storing electricity on the grid.",
     "evidence": 60,
-    "evidenceSummary": "Disclosed DOE Loan Programs Office guaranteed loan of roughly 300 million dollars plus an orders backlog and opportunity pipeline reported quarterly.",
+    "evidenceSummary": "Eos closed a US$303.5 million loan guaranteed by the US Department of Energy to support manufacturing.",
     "financialQuality": 25,
     "liquidity": 60,
     "crowding": 55,
@@ -1377,7 +1491,9 @@
       "Persistent cash burn and repeated capital raises",
       "Manufacturing ramp and cost-down execution",
       "Competition from falling lithium cell prices"
-    ]
+    ],
+    "sourceDate": "2024-12-03",
+    "sourceUrl": "https://investors.eose.com/news-releases/news-release-details/eos-energy-closes-3035-million-loan-guaranteed-us-department/"
   },
   {
     "symbol": "AMSC",
@@ -1388,9 +1504,9 @@
     ],
     "sizeBucket": "small",
     "exposure": "direct",
-    "whyItMatters": "Supplies voltage-control and power-quality systems (D-VAR) for utilities, renewables interconnection and industrial loads, plus ship protection systems for the US Navy. Grid resiliency hardware is now the bulk of its revenue.",
+    "whyItMatters": "AMSC supplies technology for electricity grids and wind power.",
     "evidence": 65,
-    "evidenceSummary": "Grid segment revenue growth and individual utility and industrial system orders are disclosed in quarterly results and press releases.",
+    "evidenceSummary": "AMSC reported revenue growth in both businesses for fiscal 2025.",
     "financialQuality": 55,
     "liquidity": 60,
     "crowding": 45,
@@ -1400,7 +1516,9 @@
       "Small scale against giant electrical incumbents",
       "Lumpy order timing",
       "History of dilutive capital raises"
-    ]
+    ],
+    "sourceDate": "2026-05-27",
+    "sourceUrl": "https://ir.amsc.com/news-releases/news-release-details/amsc-reports-fourth-quarter-and-fiscal-year-2025-financial"
   },
   {
     "symbol": "CLF",
@@ -1411,9 +1529,9 @@
     ],
     "sizeBucket": "mid",
     "exposure": "supplier",
-    "whyItMatters": "Cleveland-Cliffs makes electrical steel for transformer cores. Demand for grid equipment is one part of a larger steel business that also serves carmakers.",
+    "whyItMatters": "The proposed Weirton transformer plant should be left out of estimates of future capacity.",
     "evidence": 70,
-    "evidenceSummary": "In its 2 April 2026 proxy statement, Cleveland-Cliffs described work on electrical steel at Butler. It had dropped the plan for a transformer plant at Weirton.",
+    "evidenceSummary": "In May 2025, Cleveland-Cliffs said it would stop investing in that project.",
     "financialQuality": 45,
     "liquidity": 85,
     "crowding": 40,
@@ -1423,7 +1541,9 @@
       "Automotive steel exposure dominates earnings",
       "High leverage into a cyclical downturn",
       "GOES is a small share of total revenue"
-    ]
+    ],
+    "sourceDate": "2025-05-07",
+    "sourceUrl": "https://www.clevelandcliffs.com/news/news-releases/detail/674/cleveland-cliffs-reports-first-quarter-2025-results"
   },
   {
     "symbol": "SCCO",
@@ -1435,9 +1555,9 @@
     ],
     "sizeBucket": "large",
     "exposure": "supplier",
-    "whyItMatters": "One of the largest and lowest-cost copper producers, with mine lives measured in decades across Peru and Mexico. Grid buildout is a structural demand pillar for the copper it sells.",
+    "whyItMatters": "Copper carries electricity through grid wiring. Southern Copper mines the metal.",
     "evidence": 75,
-    "evidenceSummary": "Disclosed annual copper production near one million tonnes and published mine expansion projects in Peru and Mexico.",
+    "evidenceSummary": "Southern Copper reported a fall in mined copper output in 2025. The summary and the table on page six give different totals.",
     "financialQuality": 85,
     "liquidity": 85,
     "crowding": 55,
@@ -1447,7 +1567,9 @@
       "Copper price cyclicality",
       "Peru and Mexico political and permitting risk",
       "Controlled by Grupo Mexico - governance discount"
-    ]
+    ],
+    "sourceDate": "2026-01-27",
+    "sourceUrl": "https://southerncoppercorp.com/eng/wp-content/uploads/sites/2/2026/01/pr260127.pdf#page=6"
   },
   {
     "symbol": "BWXT",
@@ -1459,9 +1581,9 @@
     ],
     "sizeBucket": "large",
     "exposure": "direct",
-    "whyItMatters": "Sole supplier of nuclear reactors and fuel for the US Navy and a leading manufacturer of commercial reactor components and TRISO fuel for advanced designs. It touches nearly every North American nuclear program - restarts, CANDU refurbishments, SMRs and defence - from certified facilities that took decades to license.",
+    "whyItMatters": "Reactor developers need fuel that suits their design.",
     "evidence": 88,
-    "evidenceSummary": "Disclosed record backlog, long-term naval propulsion contracts, and DOE and Canadian commercial nuclear component orders reported in filings.",
+    "evidenceSummary": "BWXT announced an agreement with Antares covering TRISO fuel production and an initial allocation of uranium.",
     "financialQuality": 82,
     "liquidity": 78,
     "crowding": 65,
@@ -1471,7 +1593,9 @@
       "Government budget cadence drives a large share of revenue",
       "Commercial SMR component demand depends on projects reaching construction",
       "Fixed-price manufacturing contracts carry margin risk"
-    ]
+    ],
+    "sourceDate": "2026-10-27",
+    "sourceUrl": "https://investors.bwxt.com/news-releases/news-release-details/bwxt-announces-contract-antares-triso-nuclear-fuel-production"
   },
   {
     "symbol": "MIR",
@@ -1482,9 +1606,9 @@
     ],
     "sizeBucket": "mid",
     "exposure": "supplier",
-    "whyItMatters": "Supplies radiation detection and measurement systems that every reactor, fuel-cycle facility and decommissioning project must install and periodically recertify. An installed-base business earning recurring revenue from the existing fleet, with new builds and restarts adding growth optionality.",
+    "whyItMatters": "Reactors rely on instruments to monitor radiation and operating conditions.",
     "evidence": 70,
-    "evidenceSummary": "Disclosed nuclear and safety segment revenue and publicly reported orders tied to reactor new builds, restarts and life extensions.",
+    "evidenceSummary": "Mirion announced contracts to supply monitoring equipment for TerraPower’s Natrium demonstration project.",
     "financialQuality": 60,
     "liquidity": 60,
     "crowding": 50,
@@ -1494,7 +1618,9 @@
       "Carries leverage from its SPAC-era capital structure",
       "New-build order timing is lumpy",
       "Medical segment dilutes the nuclear pure-play story"
-    ]
+    ],
+    "sourceDate": "2025-03-31",
+    "sourceUrl": "https://ir.mirion.com/news-events/press-releases/detail/150/mirion-technologies-awarded-contracts-for-terrapower-natrium-reactor-demonstration-project"
   },
   {
     "symbol": "SMR",
@@ -1505,9 +1631,9 @@
     ],
     "sizeBucket": "mid",
     "exposure": "direct",
-    "whyItMatters": "Holds the only small modular reactor design certified by the US NRC, with a 77 megawatt uprate approved in 2025, and supplies the RoPower project in Romania alongside majority owner Fluor. Commercial deployment still depends on converting engineering work into firm orders, so revenue remains small relative to the valuation.",
+    "whyItMatters": "A reviewed reactor design is one step towards building a plant. Each site still needs its own approvals.",
     "evidence": 45,
-    "evidenceSummary": "NRC design certification and the 2025 uprate approval are on record, plus disclosed front-end engineering contracts for the RoPower Doicesti project in Romania; no completed commercial plant to date.",
+    "evidenceSummary": "The US Nuclear Regulatory Commission approved NuScale’s US460 standard design in May 2025.",
     "financialQuality": 30,
     "liquidity": 80,
     "crowding": 85,
@@ -1517,7 +1643,9 @@
       "First flagship US project (UAMPS) was cancelled in 2023",
       "Cash burn funded partly through equity issuance",
       "Valuation prices in orders that are not yet firm"
-    ]
+    ],
+    "sourceDate": "2025-05-29",
+    "sourceUrl": "https://www.nrc.gov/about-nrc/news-releases/2025/nrc-approves-standard-design-nuscale-us460-small-modular-reactor"
   },
   {
     "symbol": "NXE",
@@ -1528,9 +1656,9 @@
     ],
     "sizeBucket": "mid",
     "exposure": "direct",
-    "whyItMatters": "Controls the Arrow deposit at Rook I in Saskatchewan, the largest development-stage uranium project in the world by planned output. First offtake agreements with US utilities and federal licensing hearings underway make it the bellwether for whether next-cycle supply arrives on schedule.",
+    "whyItMatters": "Long-term contracts give developers a buyer for future uranium production.",
     "evidence": 55,
-    "evidenceSummary": "Disclosed feasibility study for Rook I, first uranium sales agreements covering about 5 million pounds with US utilities, and CNSC licensing hearings on public record.",
+    "evidenceSummary": "NexGen announced an agreement for five million pounds of uranium over five years. Delivery depends on production starting.",
     "financialQuality": 45,
     "liquidity": 78,
     "crowding": 72,
@@ -1540,7 +1668,9 @@
       "Pre-revenue until Rook I is built and licensed",
       "Large construction capex still to be financed",
       "Single-asset concentration in one mining district"
-    ]
+    ],
+    "sourceDate": "2025-08-06",
+    "sourceUrl": "https://www.nexgenenergy.ca/news-releases/nexgen-announces-doubling-of-contracted-sales-volumes-with-5-million-pound-uranium-offtake"
   },
   {
     "symbol": "EU",
@@ -1552,9 +1682,9 @@
     ],
     "sizeBucket": "small",
     "exposure": "direct",
-    "whyItMatters": "One of the few new US producers, with in-situ recovery operations at Rosita and Alta Mesa in South Texas actually extracting and selling pounds. Execution has been uneven - guidance resets and a leadership change in 2025 - keeping it in the show-me category despite real production.",
+    "whyItMatters": "Uranium sold by a producer can include material bought elsewhere.",
     "evidence": 60,
-    "evidenceSummary": "Disclosed uranium extraction and sales from South Texas ISR operations and contracted deliveries to US utilities reported in filings.",
+    "evidenceSummary": "Of the uranium enCore sold in 2024, 140,000 pounds came from its Rosita and Alta Mesa plants.",
     "financialQuality": 35,
     "liquidity": 55,
     "crowding": 45,
@@ -1564,7 +1694,9 @@
       "Production ramp has missed prior guidance",
       "Higher-cost ISR ounces are sensitive to uranium prices",
       "Growth funded partly through equity issuance"
-    ]
+    ],
+    "sourceDate": "2025-03-03",
+    "sourceUrl": "https://encore.mediaroom.com/2025-03-03-enCore-Energy-Corp-Reports-Fiscal-Year-2024-Financial-Results-and-Files-Annual-Report-on-Form-10-K"
   },
   {
     "symbol": "LTBR",
@@ -1575,9 +1707,9 @@
     ],
     "sizeBucket": "micro",
     "exposure": "direct",
-    "whyItMatters": "Developer of a metallic uranium fuel design aimed at higher power output and improved safety margins for existing and future reactors. Entirely pre-commercial - the story is national-laboratory collaborations and fabrication milestones, not orders or revenue.",
+    "whyItMatters": "Tests inside a reactor help establish how a new type of fuel behaves.",
     "evidence": 12,
-    "evidenceSummary": "Disclosed research collaborations with US national laboratories and early fuel fabrication milestones; no commercial contracts or product revenue to date.",
+    "evidenceSummary": "Lightbridge and Idaho National Laboratory made uranium-zirconium fuel samples and began testing them in a research reactor.",
     "financialQuality": 20,
     "liquidity": 35,
     "crowding": 30,
@@ -1587,7 +1719,9 @@
       "Fuel qualification timelines run a decade or more",
       "Funded through recurring equity issuance",
       "Requires HALEU supply that is itself constrained"
-    ]
+    ],
+    "sourceDate": "2026-02-25",
+    "sourceUrl": "https://www.ltbridge.com/investors/news-events/press-releases/detail/457/lightbridge-provides-business-update-and-announces-fiscal-year-2025-financial-results"
   },
   {
     "symbol": "AAPL",
@@ -1599,9 +1733,9 @@
     ],
     "sizeBucket": "mega",
     "exposure": "second-order",
-    "whyItMatters": "The world's largest single buyer of leading-edge silicon and routinely the lead customer on each new TSMC process node. Its in-house A-series and M-series roadmap anchors foundry utilisation and sets the volume baseline the rest of the chain plans around.",
+    "whyItMatters": "Apple is a major customer of the foundries that manufacture its chip designs.",
     "evidence": 90,
-    "evidenceSummary": "Disclosed in-house silicon roadmap across all product lines and publicly confirmed purchases of chips manufactured at TSMC's Arizona fabs under its US investment program.",
+    "evidenceSummary": "Apple said TSMC’s Arizona factory was producing tens of millions of chips for it in 2025.",
     "financialQuality": 97,
     "liquidity": 100,
     "crowding": 92,
@@ -1611,7 +1745,9 @@
       "Mature smartphone cycle caps silicon volume growth",
       "China concentration in both assembly and end demand",
       "AI feature monetisation lagging hardware refresh hopes"
-    ]
+    ],
+    "sourceDate": "2025-08-06",
+    "sourceUrl": "https://www.apple.com/newsroom/2025/08/apple-increases-us-commitment-to-600-billion-usd-announces-ambitious-program/"
   },
   {
     "symbol": "SNPS",
@@ -1622,9 +1758,9 @@
     ],
     "sizeBucket": "large",
     "exposure": "direct",
-    "whyItMatters": "One half of the EDA duopoly whose software is required to design every advanced chip, now combined with Ansys simulation after a roughly 35 billion dollar acquisition. Every new design start at every node runs through its tools regardless of which chipmaker wins.",
+    "whyItMatters": "Chip designers use Synopsys software before manufacturing begins.",
     "evidence": 88,
-    "evidenceSummary": "Disclosed multi-billion-dollar contracted backlog in quarterly filings and the completed Ansys acquisition on public record.",
+    "evidenceSummary": "Synopsys reported US$11.4 billion in backlog across the company at the end of fiscal 2025.",
     "financialQuality": 88,
     "liquidity": 90,
     "crowding": 70,
@@ -1634,7 +1770,9 @@
       "Export-control swings on EDA sales into China",
       "Ansys integration and deal-related leverage",
       "AI-native design tools could reshape EDA economics"
-    ]
+    ],
+    "sourceDate": "2025-12-10",
+    "sourceUrl": "https://news.synopsys.com/2025-12-10-Synopsys-Posts-Financial-Results-for-Fourth-Quarter-and-Fiscal-Year-2025"
   },
   {
     "symbol": "ARM",
@@ -1645,9 +1783,9 @@
     ],
     "sizeBucket": "large",
     "exposure": "direct",
-    "whyItMatters": "Licenses the CPU architecture inside virtually every smartphone and a rising share of data-centre and PC silicon, collecting royalties on chips it never manufactures. Armv9 and compute-subsystem licensing lift royalty rates per chip as AI workloads spread to the edge.",
+    "whyItMatters": "Companies can start with Arm’s building blocks when designing a custom chip.",
     "evidence": 85,
-    "evidenceSummary": "Disclosed royalty and licensing revenue reported quarterly, with Armv9 adoption and royalty-rate progression discussed on earnings calls.",
+    "evidenceSummary": "Arm announced Neoverse CSS N2 for custom infrastructure chips in 2023.",
     "financialQuality": 85,
     "liquidity": 85,
     "crowding": 80,
@@ -1657,7 +1795,9 @@
       "Valuation embeds aggressive royalty growth",
       "SoftBank ownership concentrates the float and creates overhang",
       "RISC-V adoption as a royalty-free alternative"
-    ]
+    ],
+    "sourceDate": "2023-08-28",
+    "sourceUrl": "https://newsroom.arm.com/news/arm-neoverse-subsystems"
   },
   {
     "symbol": "TXN",
@@ -1668,9 +1808,9 @@
     ],
     "sizeBucket": "large",
     "exposure": "direct",
-    "whyItMatters": "The largest analog chipmaker, building out subsidised 300mm US capacity years ahead of demand to own the cost curve in power and signal-chain chips. Its breadth across industrial and automotive makes it the cycle barometer for the whole analog tier.",
+    "whyItMatters": "Chip factories take years to build, so investment plans signal possible future capacity.",
     "evidence": 85,
-    "evidenceSummary": "Disclosed multi-fab US expansion plan exceeding 60 billion dollars and a finalized CHIPS Act award of up to 1.61 billion dollars.",
+    "evidenceSummary": "Texas Instruments announced plans to invest over US$60 billion across seven US chip factories.",
     "financialQuality": 90,
     "liquidity": 95,
     "crowding": 65,
@@ -1680,7 +1820,9 @@
       "Analog inventory cycle still working through corrections",
       "Heavy capex compresses free cash flow near term",
       "Chinese domestic competition in commodity analog"
-    ]
+    ],
+    "sourceDate": "2025-06-18",
+    "sourceUrl": "https://www.ti.com/en-us/about-ti/newsroom/news-releases/2025/2025-06-18-texas-instruments-plans-to-invest-more-than-60-billion-to-manufacture-billions-of-foundational-semiconductors-in-the-u-s"
   },
   {
     "symbol": "NVTS",
@@ -1691,9 +1833,9 @@
     ],
     "sizeBucket": "small",
     "exposure": "direct",
-    "whyItMatters": "Pure-play gallium-nitride and silicon-carbide power chip designer named by NVIDIA as a collaborator on its 800-volt HVDC data-centre power architecture. It is a small, volatile proxy for the shift from silicon to wide-bandgap power devices in AI racks.",
+    "whyItMatters": "Data centres need equipment that can handle higher voltages.",
     "evidence": 40,
-    "evidenceSummary": "Disclosed collaboration with NVIDIA on 800V HVDC data-centre power and design-win announcements, but revenue contribution from data centre is not yet material.",
+    "evidenceSummary": "Navitas announced work with NVIDIA on an 800-volt power system. It gave no order value.",
     "financialQuality": 30,
     "liquidity": 55,
     "crowding": 55,
@@ -1703,7 +1845,9 @@
       "Loss-making with data-centre revenue still ahead of it",
       "Infineon and other large rivals push into GaN and SiC",
       "Cash burn raises ongoing dilution risk"
-    ]
+    ],
+    "sourceDate": "2025-05-21",
+    "sourceUrl": "https://ir.navitassemi.com/news-releases/news-release-details/nvidia-selects-navitas-collaborate-next-generation-800-v-hvdc"
   },
   {
     "symbol": "AMKR",
@@ -1715,9 +1859,9 @@
     ],
     "sizeBucket": "mid",
     "exposure": "direct",
-    "whyItMatters": "The largest US-headquartered OSAT, building a roughly 2 billion dollar advanced packaging and test campus in Arizona next to TSMC's fabs with Apple announced as its first customer. It is the main listed way to own the onshoring of advanced packaging capacity.",
+    "whyItMatters": "Packaging and testing turn manufactured chips into components ready for customers.",
     "evidence": 80,
-    "evidenceSummary": "Disclosed Arizona advanced packaging campus with a finalized CHIPS Act award of up to 407 million dollars and Apple publicly announced as the facility's first and largest customer.",
+    "evidenceSummary": "Amkor announced work had begun on an Arizona facility with a planned investment of US$7 billion.",
     "financialQuality": 70,
     "liquidity": 70,
     "crowding": 45,
@@ -1727,7 +1871,9 @@
       "Thin OSAT margins versus foundry in-house packaging",
       "Revenue concentration around smartphone customers",
       "Utilisation swings amplify earnings cyclicality"
-    ]
+    ],
+    "sourceDate": "2025-10-06",
+    "sourceUrl": "https://ir.amkor.com/news-releases/news-release-details/amkor-technology-breaks-ground-new-semiconductor-advanced"
   },
   {
     "symbol": "FORM",
@@ -1740,9 +1886,9 @@
     ],
     "sizeBucket": "mid",
     "exposure": "supplier",
-    "whyItMatters": "Leading maker of the probe cards used to test chips at wafer level, where every HBM stack must be tested before packaging. Rising HBM output and known-good-die requirements pull demand for its DRAM probe cards directly.",
+    "whyItMatters": "High-bandwidth memory must be tested before it goes into a finished product.",
     "evidence": 72,
-    "evidenceSummary": "Disclosed record DRAM probe-card revenue driven by HBM test demand in quarterly earnings reports.",
+    "evidenceSummary": "FormFactor said it supplies SK hynix with probe cards used for memory testing.",
     "financialQuality": 68,
     "liquidity": 55,
     "crowding": 40,
@@ -1752,7 +1898,9 @@
       "Memory capex cycles swing orders sharply",
       "Customer concentration among a few DRAM makers",
       "Competition from Technoprobe and Japanese probe-card rivals"
-    ]
+    ],
+    "sourceDate": "2024-11-18",
+    "sourceUrl": "https://investors.formfactor.com/news-releases/news-release-details/formfactor-receives-sk-hynix-best-partner-award/"
   },
   {
     "symbol": "MKSI",
@@ -1763,9 +1911,9 @@
     ],
     "sizeBucket": "mid",
     "exposure": "supplier",
-    "whyItMatters": "Supplies the RF power, vacuum, photonics and gas-analysis subsystems inside the etch and deposition tools that Applied Materials and Lam Research ship. Its content per tool rises as chipmaking moves to more etch-intensive 3D structures.",
+    "whyItMatters": "MKS supplies instruments used to manufacture chips.",
     "evidence": 78,
-    "evidenceSummary": "Disclosed semiconductor segment revenue and subsystem content on leading wafer-fab equipment platforms in quarterly filings.",
+    "evidenceSummary": "MKS reported US$1.696 billion in semiconductor market revenue for 2025.",
     "financialQuality": 60,
     "liquidity": 75,
     "crowding": 40,
@@ -1775,7 +1923,9 @@
       "Elevated leverage from the Atotech acquisition",
       "Wafer-fab equipment cyclicality hits subsystems hardest",
       "Concentration among a few equipment OEM customers"
-    ]
+    ],
+    "sourceDate": "2026-02-17",
+    "sourceUrl": "https://investor.mks.com/news-releases/news-release-details/mks-inc-reports-fourth-quarter-and-full-year-2025-financial"
   },
   {
     "symbol": "ENTG",
@@ -1786,9 +1936,9 @@
     ],
     "sizeBucket": "large",
     "exposure": "supplier",
-    "whyItMatters": "Supplies the filtration, purity control, specialty chemicals and wafer-handling products consumed on every wafer start, with content per wafer rising at each node transition. It is the broadest listed play on semiconductor materials intensity rather than any single chip winner.",
+    "whyItMatters": "Entegris supplies materials used in chip manufacturing.",
     "evidence": 82,
-    "evidenceSummary": "Disclosed CHIPS Act award of up to 75 million dollars for its Colorado Springs facility and regularly discloses content-per-wafer growth in investor materials.",
+    "evidenceSummary": "An agreement for its Colorado Springs facility provided for up to US$77 million in funding if the company met agreed milestones.",
     "financialQuality": 72,
     "liquidity": 82,
     "crowding": 45,
@@ -1798,7 +1948,9 @@
       "Leverage remaining from the CMC Materials acquisition",
       "Fab utilisation swings drive consumables demand",
       "Export controls constrain China sales"
-    ]
+    ],
+    "sourceDate": "2024-12-05",
+    "sourceUrl": "https://investor.entegris.com/news/news-details/2024/Entegris-and-U.S.-Department-of-Commerce-Announce-Entry-Into-Award-Agreement-Under-CHIPS-Act-12-05-2024/default.aspx"
   },
   {
     "symbol": "TSLA",
@@ -1811,9 +1963,9 @@
     ],
     "sizeBucket": "mega",
     "exposure": "second-order",
-    "whyItMatters": "The largest US consumer of battery minerals and a rare case of an OEM integrating upstream, with its own lithium refinery in Corpus Christi and disclosed supply agreements with lithium and graphite producers. Its procurement choices effectively decide which Western mineral projects get bankable demand.",
+    "whyItMatters": "Tesla is testing whether it can process lithium for its own battery supply chain.",
     "evidence": 70,
-    "evidenceSummary": "Disclosed Corpus Christi lithium refinery buildout plus public supply agreements with producers including Piedmont Lithium and Syrah Resources.",
+    "evidenceSummary": "The company reported pilot production of lithium hydroxide at its Gulf Coast refinery.",
     "financialQuality": 80,
     "liquidity": 100,
     "crowding": 92,
@@ -1823,7 +1975,9 @@
       "Mineral exposure is a small slice of a story driven by autos, robotaxi and AI narratives",
       "EV demand softness reduces upstream pull-through",
       "Key-person and governance volatility"
-    ]
+    ],
+    "sourceDate": "2026-01-28",
+    "sourceUrl": "https://assets-ir.tesla.com/tesla-contents/IR/TSLA-Q4-2025-Update.pdf"
   },
   {
     "symbol": "USAR",
@@ -1836,9 +1990,9 @@
     ],
     "sizeBucket": "mid",
     "exposure": "direct",
-    "whyItMatters": "Building a sintered neodymium magnet plant in Stillwater, Oklahoma while holding the undeveloped Round Top heavy rare earth deposit in Texas. One of the only pure-play US magnet manufacturing stories outside MP Materials.",
+    "whyItMatters": "Making prototype magnets tests a step in the rare-earth supply chain.",
     "evidence": 30,
-    "evidenceSummary": "Pilot-scale magnet production and a commissioned innovations lab are disclosed; large commercial offtakes and Round Top development financing are not yet in place.",
+    "evidenceSummary": "USA Rare Earth reported producing its first batch of sintered magnets at its Stillwater lab.",
     "financialQuality": 15,
     "liquidity": 55,
     "crowding": 60,
@@ -1848,7 +2002,9 @@
       "Pre-revenue with the full commercial magnet ramp still ahead",
       "Valuation ran far ahead of disclosed contracts in the 2025 rare earth rally",
       "Round Top requires separate, unfunded development"
-    ]
+    ],
+    "sourceDate": "2025-01-07",
+    "sourceUrl": "https://investors.usare.com/news-releases/news-release-details/usa-rare-earth-successfully-produces-its-first-sintered-rare"
   },
   {
     "symbol": "NVX",
@@ -1859,9 +2015,9 @@
     ],
     "sizeBucket": "micro",
     "exposure": "direct",
-    "whyItMatters": "Developing US synthetic graphite anode production in Chattanooga with a DOE loan commitment behind a planned Tennessee expansion. Graphite is the least Western-secured battery input, and Novonix is one of the few US-listed anode pure plays.",
+    "whyItMatters": "Financing would help NOVONIX expand battery material production.",
     "evidence": 45,
-    "evidenceSummary": "A DOE conditional loan commitment of roughly 755 million dollars and disclosed offtake agreements with Panasonic Energy and PowerCo are on record, while commercial-scale revenue remains small.",
+    "evidenceSummary": "The company announced a conditional US loan offer of up to US$754.8 million. The announcement left final approval open.",
     "financialQuality": 15,
     "liquidity": 30,
     "crowding": 20,
@@ -1871,7 +2027,9 @@
       "Chinese graphite pricing undercuts Western anode economics",
       "Large funding gap remains beyond the DOE loan",
       "Customer qualification and production ramp risk"
-    ]
+    ],
+    "sourceDate": "2024-12-17",
+    "sourceUrl": "https://ir.novonixgroup.com/static-files/f25f02fc-ef19-4562-832a-af60300e1516#page=6"
   },
   {
     "symbol": "ALB",
@@ -1883,9 +2041,9 @@
     ],
     "sizeBucket": "large",
     "exposure": "direct",
-    "whyItMatters": "The largest Western lithium producer, spanning Chilean brine, Australian spodumene and global conversion capacity. The default liquid proxy for lithium supply security, though the price downturn forced deep capex cuts and cost programs.",
+    "whyItMatters": "Sales in Albemarle’s energy storage business reflect both volumes and prices.",
     "evidence": 90,
-    "evidenceSummary": "Decades of reported production, reserves and conversion capacity with volumes and cost guidance disclosed every quarter.",
+    "evidenceSummary": "That business reported US$759 million of sales in the fourth quarter of 2025, up 23% from a year earlier.",
     "financialQuality": 55,
     "liquidity": 88,
     "crowding": 55,
@@ -1895,7 +2053,9 @@
       "Lithium price remains below incentive levels for new supply",
       "Chilean royalty and contract renegotiation risk",
       "Capex cuts trade future volume for near-term cash"
-    ]
+    ],
+    "sourceDate": "2026-02-11",
+    "sourceUrl": "https://investors.albemarle.com/news-and-events/news/news-details/2026/Albemarle-Reports-Fourth-Quarter-and-Full-Year-2025-Results/default.aspx"
   },
   {
     "symbol": "LAC",
@@ -1907,9 +2067,9 @@
     ],
     "sizeBucket": "small",
     "exposure": "direct",
-    "whyItMatters": "Owns the Thacker Pass project in Nevada, the largest known US lithium resource, under construction with General Motors as joint-venture partner and a closed 2.26 billion dollar DOE loan. The flagship test of whether a US lithium megaproject can actually get built.",
+    "whyItMatters": "The Thacker Pass project links a lithium developer with a carmaker.",
     "evidence": 65,
-    "evidenceSummary": "The closed DOE loan, a 625 million dollar GM joint-venture investment and a GM Phase 1 offtake are all disclosed; there is no production revenue yet.",
+    "evidenceSummary": "Lithium Americas said its joint venture with GM closed in December 2024. GM’s contribution included cash and a letter of credit.",
     "financialQuality": 25,
     "liquidity": 60,
     "crowding": 55,
@@ -1919,7 +2079,9 @@
       "First production is still years out with ramp risk ahead",
       "Lithium prices sit below feasibility-study assumptions",
       "Phase 2 will require further capital"
-    ]
+    ],
+    "sourceDate": "2024-12-23",
+    "sourceUrl": "https://www.lithiumamericas.com/news/news-details/2024/Lithium-Americas-Announces-Closing-of-Thacker-Pass-Joint-Venture-with-General-Motors/default.aspx"
   },
   {
     "symbol": "CAT",
@@ -1930,9 +2092,9 @@
     ],
     "sizeBucket": "mega",
     "exposure": "supplier",
-    "whyItMatters": "The anchor supplier of mining trucks, shovels and power systems that every new Western mine buildout must order years in advance. Resource Industries segment revenue is a direct read on global mining capex, though critical minerals are a minority of it.",
+    "whyItMatters": "Caterpillar supplies mining equipment through its Resource Industries business.",
     "evidence": 85,
-    "evidenceSummary": "Reported Resource Industries segment revenue and order backlog disclosed quarterly across decades of operating history.",
+    "evidenceSummary": "Its fourth-quarter 2025 results covered Resource Industries as a whole. They do not isolate critical minerals.",
     "financialQuality": 90,
     "liquidity": 98,
     "crowding": 70,
@@ -1942,7 +2104,9 @@
       "Mining capex is cyclical and commodity-price driven",
       "Critical minerals are a small slice of total equipment demand",
       "The data centre power narrative already crowds the stock"
-    ]
+    ],
+    "sourceDate": "2026-01-29",
+    "sourceUrl": "https://investors.caterpillar.com/news/news-details/2026/Caterpillar-Reports-Fourth-Quarter-and-Full-Year-2025-Results/default.aspx"
   },
   {
     "symbol": "PPTA",
@@ -1953,9 +2117,9 @@
     ],
     "sizeBucket": "small",
     "exposure": "direct",
-    "whyItMatters": "Developing the Stibnite gold-antimony project in Idaho, the only meaningful US antimony resource, with a final federal Record of Decision received in January 2025. Chinese antimony export controls turned this from a gold story into a strategic minerals one.",
+    "whyItMatters": "Perpetua needs financing to develop Stibnite.",
     "evidence": 55,
-    "evidenceSummary": "A federal Record of Decision, Defense Production Act funding awards and an EXIM Bank letter of interest for up to 1.8 billion dollars are disclosed; the full construction financing package is not yet closed.",
+    "evidenceSummary": "The US Export-Import Bank expressed interest in lending up to US$1.8 billion. The letter was nonbinding.",
     "financialQuality": 20,
     "liquidity": 55,
     "crowding": 50,
@@ -1965,7 +2129,9 @@
       "Multi-year construction with no revenue until first production",
       "Project economics are dominated by gold with antimony as by-product",
       "Financing package not yet complete"
-    ]
+    ],
+    "sourceDate": "2024-04-08",
+    "sourceUrl": "https://perpetuaresources.com/perpetua-resources-receives-indication-for-up-to-1-8-billion-financing-from-expo/"
   },
   {
     "symbol": "METC",
@@ -1977,9 +2143,9 @@
     ],
     "sizeBucket": "small",
     "exposure": "direct",
-    "whyItMatters": "A metallurgical coal producer developing the Brook Mine in Wyoming, where drilling indicates rare earth and critical mineral bearing coal seams, with a pilot processing facility groundbreaking in 2025. A rare case of an existing cash-flowing miner funding its own US rare earth entry.",
+    "whyItMatters": "A pilot plant can test whether the ore yields rare earth oxides.",
     "evidence": 35,
-    "evidenceSummary": "An independent techno-economic assessment of the Brook Mine deposit and the 2025 pilot plant groundbreaking are disclosed; there is no rare earth production or offtake yet.",
+    "evidenceSummary": "Ramaco broke ground on a pilot plant and laboratory at Brook Mine. Commercial production remains unproven.",
     "financialQuality": 45,
     "liquidity": 55,
     "crowding": 45,
@@ -1989,7 +2155,9 @@
       "Rare earth grades and recoveries from coal seams are unproven at scale",
       "The core met coal business faces weak pricing",
       "The re-rating already prices in significant rare earth success"
-    ]
+    ],
+    "sourceDate": "2025-10-23",
+    "sourceUrl": "https://www.prnewswire.com/news-releases/ramaco-breaks-ground-on-pilot-processing-plant-and-lab-to-advance-rare-earth-and-critical-mineral-development-302592081.html"
   },
   {
     "symbol": "TMC",
@@ -2000,9 +2168,9 @@
     ],
     "sizeBucket": "mid",
     "exposure": "direct",
-    "whyItMatters": "Holds exploration rights to polymetallic nodules in the Pacific's Clarion-Clipperton Zone containing nickel, cobalt, copper and manganese, and applied for US permits after a 2025 executive order on seabed minerals. The most binary, pre-revenue expression of the theme.",
+    "whyItMatters": "Recovering minerals from the seabed requires regulatory approval.",
     "evidence": 25,
-    "evidenceSummary": "The 2025 US executive order on seabed minerals, TMC's NOAA permit applications and a disclosed strategic investment from Korea Zinc are public; there is no commercial production or offtake.",
+    "evidenceSummary": "The Metals Company reported that its application had passed an initial review. Certification and environmental review remained.",
     "financialQuality": 10,
     "liquidity": 55,
     "crowding": 45,
@@ -2012,7 +2180,9 @@
       "International seabed regulatory conflict is unresolved",
       "No commercial-scale nodule collection or processing has been proven",
       "Environmental opposition and ESG exclusions"
-    ]
+    ],
+    "sourceDate": "2026-03-27",
+    "sourceUrl": "https://investors.metals.co/news-releases/news-release-details/tmc-announces-fourth-quarter-and-full-year-2025-results/"
   },
   {
     "symbol": "PLTR",
@@ -2023,9 +2193,9 @@
     ],
     "sizeBucket": "mega",
     "exposure": "direct",
-    "whyItMatters": "Owns the fastest-growing software layer in Western defence, with Maven Smart System and Army NextGen software contracts putting its targeting and C2 stack at the centre of the autonomy shift. It is the reference case for software-defined defence earning technology margins.",
+    "whyItMatters": "US government customers account for part of Palantir’s software business.",
     "evidence": 90,
-    "evidenceSummary": "Disclosed US government revenue approaching a 2B USD annual run rate, an expanded Maven Smart System contract ceiling, and the Army's consolidated NextGen software agreement on public record.",
+    "evidenceSummary": "Palantir reported US$1.855 billion in US government revenue in 2025. The figure spans multiple programmes.",
     "financialQuality": 85,
     "liquidity": 97,
     "crowding": 93,
@@ -2035,7 +2205,9 @@
       "Valuation prices many years of flawless execution",
       "Government procurement politics can shift awards",
       "Stock-based compensation dilutes shareholders steadily"
-    ]
+    ],
+    "sourceDate": "2026-02-02",
+    "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1321655/000132165526000004/a2025q4ex991earningsrelease.htm"
   },
   {
     "symbol": "LMT",
@@ -2047,9 +2219,9 @@
     ],
     "sizeBucket": "large",
     "exposure": "direct",
-    "whyItMatters": "The largest Western prime with the deepest missile franchises - PAC-3, JASSM, LRASM, GMLRS - all running at replenishment rates funded by multi-year procurement. Its order book anchors the munitions tier of the theme.",
+    "whyItMatters": "Lockheed Martin supplies several defence programmes, so its order book covers more than one type of equipment.",
     "evidence": 93,
-    "evidenceSummary": "Disclosed backlog around 170B USD and multi-year munitions procurement contracts with the US government and allies in filings.",
+    "evidenceSummary": "Lockheed reported about US$179 billion of orders awaiting delivery at the end of September 2025.",
     "financialQuality": 80,
     "liquidity": 94,
     "crowding": 55,
@@ -2059,7 +2231,9 @@
       "Recurring charges on fixed-price and classified programs",
       "Heavy dependence on the F-35 program",
       "Continuing resolutions delay award timing"
-    ]
+    ],
+    "sourceDate": "2025-10-21",
+    "sourceUrl": "https://news.lockheedmartin.com/2025-10-21-Lockheed-Martin-Reports-Third-Quarter-2025-Financial-Results"
   },
   {
     "symbol": "NOC",
@@ -2071,9 +2245,9 @@
     ],
     "sizeBucket": "large",
     "exposure": "direct",
-    "whyItMatters": "Prime behind the B-21 bomber and one of only two US solid rocket motor producers at scale, a named bottleneck of the entire theme. Its SRM and munitions capacity expansions sit directly on the replenishment critical path.",
+    "whyItMatters": "Northrop Grumman’s order book gives a sense of demand across its defence businesses.",
     "evidence": 90,
-    "evidenceSummary": "Disclosed record backlog above 90B USD and announced solid rocket motor capacity expansions in filings and public releases.",
+    "evidenceSummary": "The company reported US$95.7 billion in backlog at the end of 2025. The figure spans all programmes.",
     "financialQuality": 80,
     "liquidity": 92,
     "crowding": 52,
@@ -2083,7 +2257,9 @@
       "B-21 fixed-price production lots carry loss risk",
       "Energetics and precursor chemical supply constraints",
       "Budget timing slips large programs"
-    ]
+    ],
+    "sourceDate": "2026-01-27",
+    "sourceUrl": "https://investor.northropgrumman.com/static-files/28a163d1-226b-42b8-a6ec-17ea7c628c45#page=16"
   },
   {
     "symbol": "ESLT",
@@ -2096,9 +2272,9 @@
     ],
     "sizeBucket": "large",
     "exposure": "direct",
-    "whyItMatters": "Israel's largest listed defence firm with combat-proven drones, munitions, electronic warfare and counter-UAS systems, riding European rearmament orders. One of the few public companies spanning nearly every tier of the drone-war stack.",
+    "whyItMatters": "Unmanned aircraft are one part of Elbit’s defence business.",
     "evidence": 88,
-    "evidenceSummary": "Disclosed order backlog above 20B USD with named European munitions and air-defence contract awards in company releases.",
+    "evidenceSummary": "Elbit reported US$22.6 billion in orders awaiting delivery across the company at the end of 2024.",
     "financialQuality": 72,
     "liquidity": 62,
     "crowding": 55,
@@ -2108,7 +2284,9 @@
       "Geopolitical and boycott risk around Israeli suppliers",
       "Backlog conversion strains working capital",
       "Export licence dependence for key markets"
-    ]
+    ],
+    "sourceDate": "2025-03-18",
+    "sourceUrl": "https://www.elbitsystems.com/news/elbit-systems-reports-fourth-quarter-and-full-year-2024-results"
   },
   {
     "symbol": "DRS",
@@ -2120,9 +2298,9 @@
     ],
     "sizeBucket": "large",
     "exposure": "direct",
-    "whyItMatters": "Supplies force-protection sensors, counter-UAS and short-range air defence content, infrared sensing and electric propulsion for US Navy submarines. A focused defence-electronics house sitting directly beneath the primes on funded Army programs.",
+    "whyItMatters": "Leonardo DRS sells equipment for detecting and countering drones.",
     "evidence": 82,
-    "evidenceSummary": "Disclosed backlog above 8B USD with counter-UAS and short-range air defence program content reported in quarterly filings.",
+    "evidenceSummary": "The company cited those programmes as a source of new orders in the third quarter of 2025.",
     "financialQuality": 72,
     "liquidity": 58,
     "crowding": 45,
@@ -2132,7 +2310,9 @@
       "Majority ownership by Leonardo limits float",
       "Program concentration in US Army sensing",
       "Columbia-class propulsion execution risk"
-    ]
+    ],
+    "sourceDate": "2025-10-29",
+    "sourceUrl": "https://investors.leonardodrs.com/news-releases/news-release-details/leonardo-drs-announces-financial-results-third-quarter-2025"
   },
   {
     "symbol": "MRCY",
@@ -2143,9 +2323,9 @@
     ],
     "sizeBucket": "mid",
     "exposure": "direct",
-    "whyItMatters": "Makes rugged processing modules and RF subsystems that sit inside radars, EW pods and missiles across dozens of programs. A mid-cap turnaround on the component layer every sensor tier depends on.",
+    "whyItMatters": "Mercury supplies electronic systems to defence programmes.",
     "evidence": 70,
-    "evidenceSummary": "Disclosed record backlog above 1.3B USD and design wins across radar and electronic warfare programs in quarterly filings.",
+    "evidenceSummary": "Mercury reported US$1.4 billion of outstanding orders across its business at the end of fiscal 2025.",
     "financialQuality": 55,
     "liquidity": 55,
     "crowding": 40,
@@ -2155,7 +2335,9 @@
       "Margin recovery is still mid-turnaround",
       "Program delays create lumpy quarters",
       "Customer concentration among the large primes"
-    ]
+    ],
+    "sourceDate": "2025-08-11",
+    "sourceUrl": "https://ir.mrcy.com/news-releases/news-release-details/mercury-systems-reports-fourth-quarter-and-fiscal-2025-results"
   },
   {
     "symbol": "HWM",
@@ -2166,9 +2348,9 @@
     ],
     "sizeBucket": "large",
     "exposure": "supplier",
-    "whyItMatters": "Dominant supplier of investment castings and forged airfoils for jet engines plus fasteners and titanium structures used across defence platforms. Engine-part scarcity gives it unusual pricing power for a parts maker.",
+    "whyItMatters": "Howmet supplies parts for military aircraft. Its figures cover defence aerospace as a whole.",
     "evidence": 85,
-    "evidenceSummary": "Disclosed record revenue and margins with defence aerospace growth reported in quarterly results.",
+    "evidenceSummary": "Howmet reported 20% growth in its defence aerospace market in the fourth quarter of 2025 compared with a year earlier.",
     "financialQuality": 88,
     "liquidity": 90,
     "crowding": 65,
@@ -2178,7 +2360,9 @@
       "Commercial aero cycle still drives most revenue",
       "Valuation has re-rated sharply",
       "Titanium input supply and pricing risk"
-    ]
+    ],
+    "sourceDate": "2026-02-12",
+    "sourceUrl": "https://www.howmet.com/financial-release/2026-02-12/howmet-aerospace-reports-fourth-quarter-and-full-year-2025-results/"
   },
   {
     "symbol": "CRS",
@@ -2190,9 +2374,9 @@
     ],
     "sizeBucket": "large",
     "exposure": "supplier",
-    "whyItMatters": "Produces the specialty alloys and titanium products that forgings, fasteners and engine parts start from, with aerospace and defence driving the majority of sales. Sits at the boundary between the raw-materials tier and the forging tier.",
+    "whyItMatters": "Aerospace and defence customers buy specialised metals from Carpenter Technology.",
     "evidence": 78,
-    "evidenceSummary": "Disclosed record earnings and a multi-year aerospace and defence backlog, with announced brownfield capacity expansion plans.",
+    "evidenceSummary": "Together those customers accounted for over 60% of fiscal 2025 revenue.",
     "financialQuality": 78,
     "liquidity": 62,
     "crowding": 50,
@@ -2202,7 +2386,9 @@
       "Aerospace cycle exposure cuts both ways",
       "Capacity expansion execution risk",
       "Nickel and titanium input cost volatility"
-    ]
+    ],
+    "sourceDate": "2025-07-31",
+    "sourceUrl": "https://ir.carpentertechnology.com/news-events/news/news-details/2025/Carpenter-Technology-Reports-Fourth-Quarter-and-Fiscal-Year-2025-Results/default.aspx"
   },
   {
     "symbol": "RCAT",
@@ -2213,9 +2399,9 @@
     ],
     "sizeBucket": "small",
     "exposure": "direct",
-    "whyItMatters": "Won the US Army's short-range reconnaissance Tranche 2 program with its Black Widow small drone, converting NDAA-compliance policy into production orders. A genuine small-cap program-of-record story carried by fragile financials.",
+    "whyItMatters": "Government selection gives a drone maker a route to future orders.",
     "evidence": 55,
-    "evidenceSummary": "Disclosed US Army SRR Tranche 2 selection and initial production orders in company filings.",
+    "evidenceSummary": "Red Cat said the US Army selected its Teal system. The announcement gave no confirmed order value.",
     "financialQuality": 25,
     "liquidity": 50,
     "crowding": 60,
@@ -2225,7 +2411,9 @@
       "Cash burn requires repeated equity raises",
       "Single-program revenue concentration",
       "Production scaling unproven at Army volumes"
-    ]
+    ],
+    "sourceDate": "2024-11-19",
+    "sourceUrl": "https://ir.redcatholdings.com/news-events/press-releases/detail/160/red-cat-announces-production-selection-for-u-s-army-short-range-reconnaissance-program"
   },
   {
     "symbol": "UMAC",
@@ -2236,9 +2424,9 @@
     ],
     "sizeBucket": "micro",
     "exposure": "direct",
-    "whyItMatters": "Micro-cap building NDAA-compliant FPV drone motors and components as Western programs are forced off Chinese supply. Disclosed revenue is tiny today; the case rests almost entirely on the reshoring policy tailwind.",
+    "whyItMatters": "Motors are a key component in small drones.",
     "evidence": 35,
-    "evidenceSummary": "Disclosed small consumer and component revenue and an announced US drone-motor production facility; defence order book remains limited to date.",
+    "evidenceSummary": "Unusual Machines announced that its Orlando drone motor factory had begun operating.",
     "financialQuality": 20,
     "liquidity": 40,
     "crowding": 45,
@@ -2248,7 +2436,9 @@
       "Revenue base is very small relative to valuation",
       "Chinese components remain far cheaper without mandates",
       "Equity issuance funds operations"
-    ]
+    ],
+    "sourceDate": "2025-10-31",
+    "sourceUrl": "https://www.unusualmachines.com/news/unusual-machines-brings-orlando-motor-facility-online-expanding-u-s-production-capability/"
   },
   {
     "symbol": "SYM",
@@ -2259,9 +2449,9 @@
     ],
     "sizeBucket": "large",
     "exposure": "direct",
-    "whyItMatters": "Operates the largest disclosed warehouse-automation backlog in public markets, anchored by a master agreement to automate Walmart's US regional distribution network. It is the clearest evidence that large-scale robotics deployments already have paying customers.",
+    "whyItMatters": "Warehouse automation projects can take years to install.",
     "evidence": 88,
-    "evidenceSummary": "Disclosed multi-year backlog above 20 billion dollars anchored by the Walmart master automation agreement, with system deployment counts reported quarterly.",
+    "evidenceSummary": "Symbotic reported about US$22.5 billion in backlog in September 2025. Walmart and GreenBox made up much of that work.",
     "financialQuality": 50,
     "liquidity": 70,
     "crowding": 60,
@@ -2271,7 +2461,9 @@
       "Extreme customer concentration in Walmart",
       "Past accounting restatements on system revenue recognition",
       "Complex share structure limits the tradable float"
-    ]
+    ],
+    "sourceDate": "2025-11-24",
+    "sourceUrl": "https://ir.symbotic.com/static-files/8d44e050-9519-4347-aa51-fc51e49c4a87"
   },
   {
     "symbol": "ISRG",
@@ -2282,9 +2474,9 @@
     ],
     "sizeBucket": "large",
     "exposure": "direct",
-    "whyItMatters": "The da Vinci installed base of more than 9,000 systems generates recurring instruments-and-accessories revenue on every procedure, the strongest business model in robotics. It defines what mature robot economics look like for every earlier-stage platform in the theme.",
+    "whyItMatters": "The installed base shows how widely a surgical robot has reached hospitals.",
     "evidence": 95,
-    "evidenceSummary": "Reports installed base, procedure growth and recurring revenue mix in detail every quarter.",
+    "evidenceSummary": "Intuitive reported placing 532 da Vinci systems in the final quarter of 2025, bringing the installed base to 11,106.",
     "financialQuality": 95,
     "liquidity": 95,
     "crowding": 75,
@@ -2294,7 +2486,9 @@
       "Premium valuation assumes durable procedure growth",
       "Medtronic and J&J robotic platforms are finally reaching market",
       "Hospital capex cycles delay system placements"
-    ]
+    ],
+    "sourceDate": "2026-01-22",
+    "sourceUrl": "https://isrg.intuitive.com/news-releases/news-release-details/intuitive-announces-fourth-quarter-earnings-5"
   },
   {
     "symbol": "PRCT",
@@ -2305,9 +2499,9 @@
     ],
     "sizeBucket": "mid",
     "exposure": "direct",
-    "whyItMatters": "Its Aquabeam robotic system for BPH surgery is winning share with disclosed placement and utilisation growth each quarter. One of the few genuinely mid-cap pure-play surgical robotics names beneath Intuitive.",
+    "whyItMatters": "Procedure counts show how often hospitals use robotic systems after installation.",
     "evidence": 70,
-    "evidenceSummary": "Discloses system placements, procedure volumes and revenue growth quarterly; US reimbursement coverage for Aquablation therapy is on public record.",
+    "evidenceSummary": "PROCEPT reported about 12,200 US procedures in the last quarter of 2025.",
     "financialQuality": 45,
     "liquidity": 55,
     "crowding": 45,
@@ -2317,7 +2511,9 @@
       "Still unprofitable and funding growth with equity",
       "Single-procedure concentration in BPH",
       "Competitive response from urology device incumbents"
-    ]
+    ],
+    "sourceDate": "2026-02-25",
+    "sourceUrl": "https://ir.procept-biorobotics.com/news-releases/news-release-details/procept-biorobotics-reports-fourth-quarter-2025-financial/"
   },
   {
     "symbol": "RRX",
@@ -2328,9 +2524,9 @@
     ],
     "sizeBucket": "mid",
     "exposure": "supplier",
-    "whyItMatters": "Makes the motors, bearings, gearing and powertrain components that industrial automation already consumes at scale, and management has publicly framed humanoid actuators as a content opportunity. A picks-and-shovels industrial with existing revenue rather than a story stock.",
+    "whyItMatters": "Regal Rexnord makes components used in factory automation.",
     "evidence": 55,
-    "evidenceSummary": "Discloses industrial powertrain and automation segment revenue; humanoid-related opportunities discussed on earnings calls without named contracts to date.",
+    "evidenceSummary": "The company cited orders linked to humanoid robots and robots designed to work alongside people in late 2025.",
     "financialQuality": 60,
     "liquidity": 70,
     "crowding": 30,
@@ -2340,7 +2536,9 @@
       "Elevated leverage from the Altra acquisition",
       "Short-cycle industrial demand remains soft",
       "Humanoid content is an option, not yet a business"
-    ]
+    ],
+    "sourceDate": "2026-02-04",
+    "sourceUrl": "https://investors.regalrexnord.com/investors/ir-news/press-release-details/2026/REGAL-REXNORD-REPORTS-STRONG-FOURTH-QUARTER-2025-FINANCIAL-RESULTS-INCLUDING-ORGANIC-GROWTH-ACCELERATION-AND-DATA-CENTER-ORDERS-WORTH-735M/default.aspx"
   },
   {
     "symbol": "AMBA",
@@ -2352,9 +2550,9 @@
     ],
     "sizeBucket": "mid",
     "exposure": "supplier",
-    "whyItMatters": "Its CVflow edge AI vision SoCs run perception inference at low power inside robot vacuums, autonomous mobile robots, drones and automotive cameras. A rare mid-cap supplier concentrated in the robot perception-compute socket rather than in robot platforms themselves.",
+    "whyItMatters": "Mobile robots need to process images while they move.",
     "evidence": 60,
-    "evidenceSummary": "Discloses edge AI revenue as the majority of sales and names robotics and automotive design-win categories in earnings materials.",
+    "evidenceSummary": "Ambarella identified autonomous robots as a potential use for its N1-655 chip. It gave no robotics sales figure.",
     "financialQuality": 50,
     "liquidity": 60,
     "crowding": 40,
@@ -2364,7 +2562,9 @@
       "Consumer robotics demand is cyclical",
       "Qualcomm and NVIDIA compete hard at the edge",
       "Customer concentration through ODM channels"
-    ]
+    ],
+    "sourceDate": "2025-02-26",
+    "sourceUrl": "https://investor.ambarella.com/static-files/2b5ac3b8-1b7d-4f9b-b14b-bfc2d5ac7c8f"
   },
   {
     "symbol": "AMPX",

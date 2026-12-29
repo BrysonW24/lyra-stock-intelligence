@@ -89,7 +89,14 @@ def test_cap_tier_bands():
     assert bt.cap_tier(50e9) == "large"
 
 
-def test_corpus_refuses_future_score_date_before_evaluation(tmp_path):
+@pytest.mark.parametrize(("field", "value", "reason"), [
+    ("predicted_at", "2030-01-02", "score date after data end"),
+    ("predicted_at", "20200102", "invalid score date"),
+    ("predicted_at", "2020-W01-4", "invalid score date"),
+    ("built_at_data_end", "20260101", "invalid score date"),
+    ("built_at_data_end", "2026-02-30", "invalid score date"),
+])
+def test_corpus_refuses_inconsistent_dates_before_evaluation(tmp_path, field, value, reason):
     cache = str(tmp_path)
     _write_toy_corpus(cache, n=60)
     path = os.path.join(cache, bt.CORPUS_FILE)
@@ -98,16 +105,19 @@ def test_corpus_refuses_future_score_date_before_evaluation(tmp_path):
         rows = [json.loads(line) for line in fh]
     # A valid historical row remains usable; a future row must fail even with a recomputed hash.
     assert bt.load_corpus(cache)[0]
-    rows[0]["predicted_at"] = "2030-01-02"
+    if field == "predicted_at":
+        rows[0][field] = value
     with open(path, "w", encoding="utf-8") as fh:
         for row in rows:
             fh.write(json.dumps(row) + "\n")
     with open(meta_path, encoding="utf-8") as fh:
         meta = json.load(fh)
+    if field == "built_at_data_end":
+        meta[field] = value
     meta["corpus_sha256"] = bt._corpus_sha256(path)
     with open(meta_path, "w", encoding="utf-8") as fh:
         json.dump(meta, fh)
-    with pytest.raises(SystemExit, match="score date after data end"):
+    with pytest.raises(SystemExit, match=reason):
         bt.load_corpus(cache)
 
 

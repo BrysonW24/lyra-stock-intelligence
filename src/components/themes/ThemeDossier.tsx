@@ -40,6 +40,10 @@ import {
   scoreParts,
 } from '@/lib/world-radar';
 
+const publicationDay = new Intl.DateTimeFormat('en-AU', {
+  day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC',
+});
+
 /** Display only a dated public HTTPS publication, never a local or private host. */
 export function themePublication(url: string | undefined, date: string | undefined): string | null {
   if (!url || !date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
@@ -256,6 +260,10 @@ export function ThemeDossier({ theme, backHref = '/themes', nodes, companies, ev
           const open = openCompany === company.symbol;
           const what = whatItDoes(company);
           const closes = read.rows[company.symbol];
+          const publication = themePublication(company.sourceUrl, company.sourceDate);
+          const published = publication && company.sourceDate
+            ? publicationDay.format(new Date(company.sourceDate))
+            : null;
           const tickerPage = tickerPages[company.symbol] ?? 'unread';
           const noScore = noScores[company.symbol];
           return (
@@ -291,9 +299,9 @@ export function ThemeDossier({ theme, backHref = '/themes', nodes, companies, ev
                   )}
                   <DetailBlock label="Why it matters" body={company.whyItMatters} tone="text-pending" />
                   <DetailBlock label="Evidence" body={company.evidenceSummary} tone="text-positive" />
-                  {themePublication(company.sourceUrl, company.sourceDate) && (
-                    <a href={themePublication(company.sourceUrl, company.sourceDate)!} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1 text-sm text-blue-info underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-info" aria-label={`Read original publication for ${company.symbol}, ${company.sourceDate}`}>
-                      Original publication · {company.sourceDate} <ArrowUpRight size={16} aria-hidden="true" />
+                  {publication && published && (
+                    <a href={publication} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1 text-sm text-blue-info underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-info" aria-label={`Read original publication for ${company.symbol}, ${published}`}>
+                      Original publication · {published} <ArrowUpRight size={16} aria-hidden="true" />
                     </a>
                   )}
                   <div>

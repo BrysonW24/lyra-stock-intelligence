@@ -427,9 +427,16 @@ def load_corpus(cache_dir: str) -> tuple[list[dict], dict]:
     data_end = meta.get("built_at_data_end")
     if not isinstance(data_end, str):
         raise SystemExit("corpus integrity failure: missing built_at_data_end - rebuild before evaluating.")
+    def score_day(text: str) -> date:
+        day = date.fromisoformat(text)
+        # Holdout partitioning compares date strings. Only YYYY-MM-DD sorts chronologically.
+        if day.isoformat() != text:
+            raise ValueError("noncanonical corpus date")
+        return day
+
     try:
-        cutoff = date.fromisoformat(data_end)
-        future_score = any(date.fromisoformat(r["predicted_at"]) > cutoff for r in rows)
+        cutoff = score_day(data_end)
+        future_score = any(score_day(r["predicted_at"]) > cutoff for r in rows)
     except (KeyError, TypeError, ValueError):
         raise SystemExit("corpus integrity failure: invalid score date or data end - rebuild before evaluating.") from None
     if future_score:

@@ -384,6 +384,17 @@ describe('an opened theme as explore-themes.html draws it', () => {
     expect(within(opened).getByText('Research score').nextElementSibling?.textContent).toBe(`${first.score.total} of 100`);
     expect(opened.textContent).toContain(STATE_WORDS[first.score.state]);
     expect(opened.textContent).toContain(first.whyItMatters);
+    expect(first.sourceDate).toBeTruthy();
+    const publication = within(opened).getByRole('link', { name: /Read original publication/ });
+    expect(publication.getAttribute('href')).toBe(new URL(first.sourceUrl!).href);
+    const day = new Intl.DateTimeFormat('en-AU', {
+      day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC',
+    }).format(new Date(first.sourceDate!));
+    expect(publication.textContent).toContain(day);
+    expect(publication.getAttribute('aria-label')).toContain(first.symbol);
+    expect(publication.getAttribute('rel')).toContain('noopener');
+    fireEvent.click(row);
+    expect(within(card).queryByRole('link', { name: /Read original publication/ })).toBeNull();
     fireEvent.click(view.getByRole('button', { name: `Show all ${companies.length}` }));
     expect(rows()).toHaveLength(companies.length);
     expect(view.queryByRole('button', { name: /^Show all/ })).toBeNull();
