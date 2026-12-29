@@ -344,6 +344,34 @@ describe('POST /api/ai/chat with the free pool', () => {
     }
   });
 
+  it('keeps a peer comparison honest when no comparable peer source is loaded', async () => {
+    mocks.poolAvailable = false;
+    mocks.data = { ...(mocks.data as DashboardData), signals: [{ ...live, sample: false }], portfolio: [], watchlist: [] };
+    try {
+      const reply = await ask(`Can I rank ${live.symbol} against peers?`);
+      expect(reply).toMatchObject({ ok: true, figuresOnly: true });
+      expect(reply.text).toContain('cannot rank the company against peers');
+      expect(reply.text).toContain('comparable, dated reports');
+      expect(reply.text).not.toContain(other.symbol);
+      expect(mocks.answerWith).not.toHaveBeenCalled();
+    } finally { mocks.poolAvailable = true; }
+  });
+
+  it('states the missing company source without borrowing another book or a sample row', async () => {
+    mocks.poolAvailable = false;
+    mocks.data = { ...(mocks.data as DashboardData), signals: [{ ...live, sample: true }], portfolio: [], watchlist: [] };
+    try {
+      const reply = await ask(`Did ${live.symbol} revenue improve?`, { soloContext: { withheld: true, holdings: [{ symbol: other.symbol, quantity: 987, averageBuyPrice: 123 }] } });
+      expect(reply).toMatchObject({ ok: true, figuresOnly: true });
+      expect(reply.text).toContain('no live figures on the scan');
+      expect(reply.text).not.toContain('company report');
+      expect(reply.text).not.toContain(other.symbol);
+      expect(reply.text).not.toContain('987');
+      expect(reply.text).not.toContain('score');
+      expect(mocks.answerWith).not.toHaveBeenCalled();
+    } finally { mocks.poolAvailable = true; }
+  });
+
   it('answers an anonymous reader from the pool and says who answered', async () => {
     const reply = await ask('What does the scan look like?');
     expect(reply).toMatchObject({ ok: true, text: 'The scan is mixed today.', answeredBy: 'free_pool' });
