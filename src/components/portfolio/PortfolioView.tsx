@@ -985,6 +985,7 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
           </div>
         )}
         {/* What the one figure puts together, at which rate and from which day. */}
+        {!pricesPending && worth.length > 1 && <p className="mt-2 px-1 text-small text-ink-2">Totals are separate because there’s no exchange rate available.</p>}
         {!pricesPending && convertedTotal?.note && <p className="mt-2 px-1 text-small text-ink-2" data-testid="book-together">{convertedTotal.note}</p>}
       </section>
       )}

@@ -62,20 +62,21 @@ it('keeps mixed US and AU close dates visible when a dated conversion joins thei
     fx: { asOf: '23 Dec', usdPer: { AUD: 0.5 } } } as unknown as DashboardData} firstView />);
   const total = screen.getByRole('region', { name: 'Portfolio total' }).textContent ?? '';
   expect(total).toContain('A$1,105');
+  expect(total).not.toContain('Totals are separate');
   expect(total).toContain('23 Dec');
   expect(container.querySelector('[data-holdings-map]')?.textContent).toMatch(/US (Wednesday|Wed 23 Dec)'s close, ASX (Thursday|Thu 24 Dec)'s close/);
 });
 
 it('does not convert USD at 1:1 or claim a clean combined gain when FX is unavailable', () => {
   read.actions = null;
-  const { container } = render(<PortfolioView data={{ ...data, baseCurrency: 'AUD', fx: null } as unknown as DashboardData} firstView />);
+  render(<PortfolioView data={{ ...data, baseCurrency: 'AUD', fx: null } as unknown as DashboardData} firstView />);
   const total = screen.getByRole('region', { name: 'Portfolio total' }).textContent ?? '';
   expect(total).toContain('Worth, AUD');
   expect(total).toContain('Worth, USD');
   expect(total).not.toContain('A$805');
   expect(total).not.toContain('A$1,105');
   expect(total).not.toMatch(/gain.*for all holdings/i);
-  expect(container.textContent).toContain('no exchange rate applied');
+  expect(total).toContain('Totals are separate because there’s no exchange rate available.');
 });
 
 it('credits the map to the feeds its prices came from, not always to one', () => {

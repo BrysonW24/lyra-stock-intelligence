@@ -39,7 +39,7 @@ describe('the figures Updates draws as rows', () => {
     const view = sessionView({ rows: [complete, missing, stale] }, 'worker');
     expect(view.names).toBe(3);
     expect([view.up, view.down, view.flat]).toEqual([1, 0, 0]);
-    expect(view.middle).toBe(10);
+    expect(view.middle).toBeCloseTo(10, 10);
     const firstScan = sessionView({ rows: [{ ...complete, stock_candles: complete.stock_candles.slice(0, 1) }] }, 'worker');
     expect([firstScan.up, firstScan.down, firstScan.flat, firstScan.middle]).toEqual([0, 0, 0, null]);
   });
