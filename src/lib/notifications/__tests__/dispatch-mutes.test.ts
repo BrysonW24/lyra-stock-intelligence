@@ -56,7 +56,7 @@ describe('dispatch enforces user mutes (server-side, all channels)', () => {
     tables.user_alert_preferences = [prefsRow({ muted_symbols: ['NVDA'] })];
     const crossing = {
       ...nvdaAlert(),
-      type: 'reader_level' as const,
+      type: 'watchlist_price_move' as const,
       title: 'NVDA crossed your level',
       dedupeKey: 'reader_level:NVDA:below:120.00:2026-12-29',
       now: new Date('2026-12-29T03:05:00Z'),
