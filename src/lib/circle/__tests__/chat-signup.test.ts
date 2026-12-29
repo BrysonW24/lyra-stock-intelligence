@@ -72,6 +72,30 @@ function harness(deps?: Partial<ConverseDeps>) {
 }
 
 describe('sign-up inside the chat', () => {
+  it('does not create or welcome an account when its stored identity conflicts', async () => {
+    const h = harness();
+    const save = vi.spyOn(h.store, 'saveMember');
+    vi.spyOn(h.store, 'getMember').mockRejectedValueOnce(new Error('Circle member identity mismatch'));
+    await expect(h.say('/start cinvite-code-123456')).rejects.toThrow('identity mismatch');
+    expect(save).not.toHaveBeenCalled();
+    expect(h.sent).toHaveLength(0);
+    vi.restoreAllMocks();
+    await h.say('/start cinvite-code-123456');
+    expect(await h.me()).not.toBeNull();
+  });
+
+  it('does not create or welcome an account when its stored identity conflicts', async () => {
+    const h = harness();
+    const save = vi.spyOn(h.store, 'saveMember');
+    vi.spyOn(h.store, 'getMember').mockRejectedValueOnce(new Error('Circle member identity mismatch'));
+    await expect(h.say('/start cinvite-code-123456')).rejects.toThrow('identity mismatch');
+    expect(save).not.toHaveBeenCalled();
+    expect(h.sent).toHaveLength(0);
+    vi.restoreAllMocks();
+    await h.say('/start cinvite-code-123456');
+    expect(await h.me()).not.toBeNull();
+  });
+
   it('asks names, then reads, shows what it understood, and says plainly when no read has gone out', async () => {
     const h = harness();
     await h.toNames();
