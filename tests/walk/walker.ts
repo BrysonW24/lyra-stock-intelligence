@@ -356,6 +356,18 @@ async function walkInto(report: PageReport, page: Page, start: string, walk: Wal
       }
     }, control.id);
   };
+  // The phone list can redraw again after the final read, losing even its replacement data-walk marker.
+  // Let Playwright resolve the exact row on each hit test. Never substitute another lot with the same ticker.
+  const holdingOpener = async (control: Seen, holding: string) => {
+    const [address, key] = JSON.parse(holding) as [string, string];
+    if (!key || address !== page.url() || control.role !== 'button' || control.newTab || control.disabled || control.chosen) {
+      throw new Error('The holding changed before the press');
+    }
+    const escaped = await page.evaluate((value) => CSS.escape(value), key);
+    const row = page.locator(`[data-holdings-list] [data-view="list"] button[data-open-holding="${escaped}"]`);
+    return row.and(page.getByRole('button', { name: control.name, exact: true, disabled: false }))
+      .and(page.locator(':not([aria-selected="true"],[aria-checked="true"],[aria-pressed="true"],[aria-current]:not([aria-current="false"]),[target="_blank"])'));
+  };
   const open = async (steps: string[]) => {
     await page.goto(start);
     await settle(page);
@@ -364,7 +376,12 @@ async function walkInto(report: PageReport, page: Page, start: string, walk: Wal
       const found = keyed(await read(page)).find(({ key }) => key === step);
       if (!found) return false;
       await reveal(found.control);
-      await page.locator(`[data-walk="${found.control.id}"]`).click({ timeout: 3_000 }).catch(() => undefined);
+      if (found.control.holding) {
+        const opener = await holdingOpener(found.control, found.control.holding);
+        try { await opener.click({ timeout: 3_000 }); } catch { return false; }
+      } else {
+        await page.locator(`[data-walk="${found.control.id}"]`).click({ timeout: 3_000 }).catch(() => undefined);
+      }
       await settle(page);
       opened = step;
     }
@@ -432,6 +449,7 @@ async function walkInto(report: PageReport, page: Page, start: string, walk: Wal
         control = same[0];
         target = page.locator(`[data-walk="${control.id}"]`);
       }
+      if (control.holding) target = await holdingOpener(control, control.holding);
       pressedAt = Date.now();
       if (control.role === 'combobox') {
         const other = await target.evaluate((select) => [...(select as HTMLSelectElement).options].find((option) => !option.selected && !option.disabled)?.value).catch(() => undefined);
