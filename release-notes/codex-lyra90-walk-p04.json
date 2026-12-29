@@ -1,0 +1,8 @@
+{
+  "title": "Opt-in synthetic portfolio freshness matrix",
+  "highlights": [
+    "A separate test covers five viewport widths and both themes on the synthetic Portfolio and stock price path.",
+    "It checks a visible price date or source and opens and returns from a holding on phone widths."
+  ],
+  "bump": "patch"
+}
