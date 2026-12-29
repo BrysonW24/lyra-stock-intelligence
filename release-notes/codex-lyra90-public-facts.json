@@ -1,0 +1,7 @@
+{
+  "title": "Dated public company facts in Ask",
+  "highlights": [
+    "A named company can pass its verified closing price and eligible SEC annual revenue into Ask with dates and units, without using another reader\u2019s book."
+  ],
+  "bump": "patch"
+}

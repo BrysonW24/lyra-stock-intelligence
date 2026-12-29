@@ -5,7 +5,7 @@
  * onboarding profile. The model phrases; it never invents a number or gives advice.
  */
 import { priceDay } from '@/lib/today';
-import { exchangeDayOf } from '@/lib/price-as-of';
+import { exchangeDayOf, lastFinishedSession } from '@/lib/price-as-of';
 import { currencyOf, isPriced, totalsByCurrency, NO_COST, hasCost, splitCaveat, gainNotes, onePerName, uniqueNames } from '@/lib/portfolio-totals';
 import { ipoGrounding } from '@/lib/ai/ipo-facts';
 import { calendarGrounding } from '@/lib/ai/calendar-facts';
@@ -351,6 +351,16 @@ function soloMarketLines(close: CloseSetups | null): string[] {
 const signalLine = (s: SignalRow, first = '') =>
   `- ${s.symbol}: ${first}${scorePhrase(s.score, s.scoreDelta)}, RSI ${s.rsi.toFixed(1)} (${rsiBandWord(s.rsi).text}), MACD ${s.macdState}, vol ${formatVolumeRatio(s.volumeRatio)}, ${plainStatus(s.status)}`;
 
+/** Only the named, non-sample row's finished close with its own verified exchange day and known listing currency. */
+function namedPublicClose(s: SignalRow, now: Date): string | null {
+  const day = s.priceDay;
+  const currency = tradingCurrency(s.symbol);
+  if (s.sample || s.priceFinal !== true || !currency || !Number.isFinite(s.close) || s.close <= 0 ||
+      !day || !Number.isFinite(now.getTime()) || day !== lastFinishedSession(s.symbol, now)) return null;
+  const price = s.close.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 6 });
+  return `Lyra scan close on ${day}: ${currency} ${price} per share`;
+}
+
 /** What a holding is worth, its gain, its weight and the day of the price behind them, in the words both HOLDINGS and the line of a name asked about use. */
 function holdingFigures(h: PortfolioHolding, cardOwnsBook: boolean): string {
   const weight = !cardOwnsBook && Number.isFinite(h.portfolioWeight) ? `, weight ${Math.round(h.portfolioWeight)}%` : '';
@@ -371,7 +381,7 @@ function moveAndReasons(s: SignalRow, solo: boolean): string {
  * A name the reader holds starts with their own figures: "How is my holding doing?" was answered from this line with
  * the score alone. `held` is their saved book, never the sample one; a book kept on the device has its own block.
  */
-function askedNameLines(signals: SignalRow[], asked: string[], solo: boolean, held: PortfolioHolding[], cardOwnsBook: boolean): string[] {
+function askedNameLines(signals: SignalRow[], asked: string[], solo: boolean, held: PortfolioHolding[], cardOwnsBook: boolean, now: Date, publicData: boolean): string[] {
   const rows = asked.flatMap((symbol) => signals.find((s) => s.symbol === symbol) ?? []);
   if (rows.length === 0) return [];
   const mine = new Map(onePerName(held).map((h) => [h.symbol, h]));
@@ -380,7 +390,8 @@ function askedNameLines(signals: SignalRow[], asked: string[], solo: boolean, he
     ...rows.map((s) => {
       const parts = buildScoreBreakdown(s.scoreBreakdown).filter((part) => part.value !== null);
       const holding = mine.get(s.symbol);
-      return `${signalLine(s, holding ? `the reader holds it, ${holdingFigures(holding, cardOwnsBook)}, ` : '')}${isKnown(s.score) && parts.length ? `. Points: ${parts.map((part) => `${part.label} ${part.value} of ${part.max}`).join(', ')}` : ''}. ${moveAndReasons(s, solo)}`;
+      const close = publicData ? namedPublicClose(s, now) : null;
+      return `${signalLine(s, holding ? `the reader holds it, ${holdingFigures(holding, cardOwnsBook)}, ` : '')}${close ? `. ${close}` : ''}${isKnown(s.score) && parts.length ? `. Points: ${parts.map((part) => `${part.label} ${part.value} of ${part.max}`).join(', ')}` : ''}. ${moveAndReasons(s, solo)}`;
     }),
     "A name with reasons is one to watch: Home's Ones to watch list and its own page show those reasons, so give them when asked why it is there. Lyra does not know why a price moved: give the move, say so, and never say a dated item caused it or did not.",
   ];
@@ -515,7 +526,7 @@ export function buildGrounding(
   for (const s of topSignals) {
     lines.push(signalLine(s));
   }
-  lines.push(...askedNameLines(data.signals, asked, soloMode, data.mode === 'supabase' && !soloMode ? data.portfolio : [], cardOwnsBook));
+  lines.push(...askedNameLines(data.signals, asked, soloMode, data.mode === 'supabase' && !soloMode ? data.portfolio : [], cardOwnsBook, now, data.mode !== 'demo' && !data.unavailable));
 
   // Every name the engine calls a strong setup - the same list and count the Updates page shows. The
   // prime list below is a stricter subset; "which names are strong" is answered from THIS list.

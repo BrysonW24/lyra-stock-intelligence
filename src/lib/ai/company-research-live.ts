@@ -105,12 +105,19 @@ export function companyLines(symbol: string, now: number, { accounts, price, ins
   } else if (accounts?.state === 'ok' && accounts.symbol === symbol && !currentAnnualFiling(accounts.figures, now)) {
     lines.push({ title: 'SEC annual accounts', detail: FILING_DATES_UNVERIFIED });
   } else if (accounts?.state === 'ok' && accounts.symbol === symbol) {
+    const { revenue, periodEnd, filed } = accounts.figures;
     const health = companyHealth(accounts.figures);
     const business = annualChange(accounts.figures, health);
     lines.push({
       title: 'SEC annual accounts, year to ' + accounts.figures.periodEnd,
       detail: healthWords(health) + '.',
-      more: [...health.checks.map((check) => check.name + ': ' + ANSWER[check.result] + '.'), ...(business ? [business.change] : [])],
+      more: [
+        ...(revenue !== null && Number.isFinite(revenue) && revenue >= 0
+          ? [`Annual revenue US$${revenue.toLocaleString('en-US')} for year to ${periodEnd}, filed ${filed} (SEC annual accounts).`]
+          : []),
+        ...health.checks.map((check) => check.name + ': ' + ANSWER[check.result] + '.'),
+        ...(business ? [business.change] : []),
+      ],
       business,
       ...(accounts.cik ? { url: 'https://www.sec.gov/edgar/browse/?CIK=' + accounts.cik } : {}),
     });

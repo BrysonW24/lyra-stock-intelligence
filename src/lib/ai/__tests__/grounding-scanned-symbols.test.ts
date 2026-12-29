@@ -11,3 +11,36 @@ describe('the grounding lists every scanned name, so a name outside the top eigh
     expect(text).toContain('A name on this list IS on the scan');
   });
 });
+
+describe('public facts for a named company', () => {
+  const row = { ...demoDashboardData.signals[0]!, symbol: 'TESTCO', companyName: 'Fixture Works', sample: false,
+    close: 12.5, priceDay: '2026-12-10', priceFinal: true };
+  const base = { ...demoDashboardData, mode: 'supabase' as const, signals: [row], portfolio: [] };
+  const now = new Date('2026-12-11T01:00:00Z');
+  const asked = ['TESTCO'];
+  const close = 'Lyra scan close on 2026-12-10: USD 12.50 per share';
+
+  it('uses the same public close with or without holdings and keeps the account value private', () => {
+    const anonymous = buildGrounding(base, now, undefined, { asked, signedOut: true });
+    const portfolio = [{ ...demoDashboardData.portfolio[0]!, symbol: 'TESTCO', currency: 'USD', marketValue: 9371.25 }];
+    const member = buildGrounding({ ...base, portfolio }, now, undefined, { asked });
+    for (const text of [anonymous, member]) expect(text).toContain(close);
+    expect(member).toContain('9,371.25');
+    expect(anonymous).not.toContain('9,371.25');
+    expect(buildGrounding(base, now)).not.toContain(close);
+  });
+
+  it('requires a usable price from the last finished session in a known currency', () => {
+    for (const change of [{ sample: true }, { priceFinal: false }, { priceDay: null }, { priceDay: '2026-12-09' },
+      { priceDay: '2026-12-11' }, { priceDay: '2026-02-30' }, { close: 0 }, { close: NaN }, { symbol: 'TESTCO.L' }]) {
+      const testRow = { ...row, ...change };
+      const text = buildGrounding({ ...base, signals: [testRow] }, now, undefined, { asked: [testRow.symbol] });
+      expect(text).not.toContain('Lyra scan close');
+    }
+    for (const change of [{ unavailable: true }, { mode: 'demo' as const }]) {
+      expect(buildGrounding({ ...base, ...change }, now, undefined, { asked })).not.toContain('Lyra scan close');
+    }
+    const aus = { ...row, symbol: 'TESTCO.AX' };
+    expect(buildGrounding({ ...base, signals: [aus] }, now, undefined, { asked: [aus.symbol] })).toContain('AUD 12.50 per share');
+  });
+});

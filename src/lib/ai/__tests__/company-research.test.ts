@@ -262,3 +262,14 @@ describe('Behind the read', () => {
     expect(text).not.toContain('SEC annual accounts, year to');
   });
 });
+
+describe('public annual revenue in eligible SEC company research', () => {
+  it('uses US dollars and filing dates, never an absent revenue value', () => {
+    const now = Date.parse('2026-12-20T00:00:00Z');
+    const figures = { periodEnd: '2026-01-25', filed: '2026-02-25', form: '10-K', revenue: 200, revenueGrowth: -3,
+      grossMargin: 70, operatingMargin: 60, netIncome: 100, freeCashFlow: 90, cash: 50, longTermDebt: null, sharesGrowth: 0.5 };
+    const read = (revenue: number | null) => companyLines('TESTCO', now, { accounts: { symbol: 'TESTCO', name: 'Fixture Works Ltd', state: 'ok', readAt: '2026-12-19T00:00:00Z', figures: { ...figures, revenue } } })[0];
+    expect(read(200)?.more).toContain('Annual revenue US$200 for year to 2026-01-25, filed 2026-02-25 (SEC annual accounts).');
+    for (const missing of [null, -1, NaN, Infinity]) expect(read(missing)?.more?.join(' ')).not.toContain('Annual revenue US$');
+  });
+});
