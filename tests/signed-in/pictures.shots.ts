@@ -581,11 +581,19 @@ function picture(folder: string, user: SampleUser, screen: Screen, before?: (pag
         await signIn(page, user);
         await before?.(page);
 
-        const response = await page.goto(screen.fixedPrices ? `${CHARTS}${screen.path}` : screen.path);
+        // One fixture holds the actions POST open. Waiting for network idle there outlasts
+        // the ten-second deadline and photographs the failure instead of the loading card.
+        const waitingForDividends = screen.name === 'dividends-coming-waiting';
+        const [, response] = await Promise.all([
+          waitingForDividends
+            ? page.waitForRequest((request) => request.method() === 'POST' && new URL(request.url()).pathname === '/api/holdings/actions')
+            : undefined,
+          page.goto(screen.fixedPrices ? `${CHARTS}${screen.path}` : screen.path),
+        ]);
         expect(response?.status(), `${screen.path} answered with an error`).toBeLessThan(400);
         expect(new URL(page.url()).pathname, `${screen.path} sent the signed-in reader somewhere else`).toBe(screen.path.split('?')[0]);
         // Let the screen's own reads settle. A screen that keeps polling is pictured as it stands.
-        await page.waitForLoadState('networkidle', { timeout: 20_000 }).catch(() => undefined);
+        if (!waitingForDividends) await page.waitForLoadState('networkidle', { timeout: 20_000 }).catch(() => undefined);
         await expectNoCrash(page);
         // An iPhone lays its scroll bars over the page. Safari's engine on Linux draws ours instead, as bars that cover the edge.
         if (safari(page)) await page.addStyleTag({ content: '::-webkit-scrollbar { display: none; }' });
@@ -603,6 +611,15 @@ function picture(folder: string, user: SampleUser, screen: Screen, before?: (pag
         const length = await page.evaluate(() => document.documentElement.scrollHeight);
         if (length > height) await page.setViewportSize({ width, height: length });
         await page.screenshot({ path: `${file}-full.png`, fullPage: true });
+        if (waitingForDividends) {
+          const card = page.getByRole('region', { name: 'Dividends coming' });
+          // Both pictures must show the pending read. Then exercise the real timeout on the same page.
+          expect(await card.getAttribute('aria-busy')).toBe('true');
+          await expect(card).toContainText('Dividends could not be read just now.', { timeout: 15_000 });
+          await expect(card).not.toHaveAttribute('aria-busy', 'true');
+          await expect(card).not.toContainText('Reading dividends');
+          await expectNoCrash(page);
+        }
       });
     }
   }
