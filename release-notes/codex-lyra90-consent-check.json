@@ -1,0 +1,1 @@
+{"bump": "patch", "title": "Check each chat before preparing a briefing", "highlights": ["Lyra stops the read if a saved Telegram record belongs to a different chat."]}
