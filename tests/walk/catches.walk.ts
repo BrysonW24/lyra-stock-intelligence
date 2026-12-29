@@ -250,6 +250,20 @@ test('the phone reads the final Portfolio button even if the list first appears 
   expect(await tab.evaluate(readControls, true)).toBeNull();
   expect(await tab.locator('[data-walk]').count()).toBe(0);
   expect((await tab.evaluate(readControls, false))?.controls).toMatchObject([{ detailSurface: 'list row' }]);
+  // The server row already contains check-in and sale buttons in its collapsed details.
+  // Both have a holding ID. Neither opens the holding itself on a phone.
+  await tab.evaluate(() => {
+    document.querySelector('li')!.innerHTML = `
+      <button aria-expanded="false" aria-controls="wide">ABC details</button>
+      <div id="wide" hidden><button data-open-holding="check.1">Check in</button>
+        <button data-open-holding="sale.1">What if you sold some ABC</button></div>`;
+  });
+  expect(await tab.evaluate(readControls, true)).toBeNull();
+  expect(await tab.locator('[data-walk]').count()).toBe(0);
+  await tab.evaluate(() => { document.getElementById('wide')!.hidden = false; });
+  expect(await tab.evaluate(readControls, true)).toBeNull();
+  expect((await tab.evaluate(readControls, false))?.controls.map((control) => control.name))
+    .toEqual(['ABC details', 'Check in', 'What if you sold some ABC']);
   await tab.evaluate(() => {
     document.querySelector('li')!.innerHTML = '<button data-open-holding="lot.1">ABC details</button>';
   });

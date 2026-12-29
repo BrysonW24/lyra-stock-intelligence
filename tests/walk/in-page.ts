@@ -38,7 +38,12 @@ export function readControls(phone = false): Reading | null {
     for (const list of document.querySelectorAll('[data-holdings-list] [data-view="list"]')) {
       if (!list.getClientRects().length) continue;
       for (const row of list.querySelectorAll(':scope > li')) {
-        if (!row.querySelector('button[data-open-holding]')?.getAttribute('data-open-holding')) return null;
+        // The wide RowOpener has its own check-in and sale controls inside it.
+        // Those carry holding keys even while hidden. Wait for the phone row,
+        // including when the old inline detail was expanded before the redraw.
+        if (row.querySelector(':scope > button[aria-expanded][aria-controls]')) return null;
+        const opener = row.querySelector('button[data-open-holding]');
+        if (!opener?.getAttribute('data-open-holding') || !opener.getClientRects().length) return null;
       }
     }
   }
