@@ -60,7 +60,7 @@ const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : 
  * the day of the read beside it.
  */
 export function insiderLine(read: InsiderFilingsRead | null, { dated = false }: { dated?: boolean } = {}): string {
-  if (!read) return 'Open-market trades in the last 90 days';
+  if (!read) return 'Insider purchases and sales in the last 90 days';
   if (read.status === 'unavailable') return 'Did not load';
   if (read.status === 'not-us') return 'None: Form 4 is a US filing';
   if (read.status === 'unclear') return 'None: the SEC does not tie this ticker to one company';
@@ -73,5 +73,5 @@ export function insiderLine(read: InsiderFilingsRead | null, { dated = false }: 
     const summary = said ? `${said} found in ${span}` : `Incomplete history for ${span}`;
     return `${summary}. Lyra did not check ${count(read.notRead, 'Form 4 filing', 'Form 4 filings')}`;
   }
-  return said ? `${said} in ${span}` : `No open-market trades in ${span}`;
+  return said ? `${said} in ${span}` : `No purchases or sales found in ${span}`;
 }

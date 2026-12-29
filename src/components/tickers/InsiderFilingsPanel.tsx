@@ -16,7 +16,7 @@ export function InsiderFilingsPanel({ read }: { read: InsiderFilingsRead }) {
   return (
     <section aria-labelledby="ticker-form4" className="terminal-panel rounded-panel p-4">
       <h2 id="ticker-form4" className="text-sm font-semibold text-ink">Insider Form 4 trades</h2>
-      <p className="mt-1 text-xs text-ink-3">Open-market purchases and sales by company insiders, from up to six Form 4 filings in the 90 days before they were read. Grants, option exercises, tax withholding and gifts are left out.</p>
+      <p className="mt-1 text-xs text-ink-3">Insiders can trade privately or on an exchange. Lyra checks up to six filings over 90 days. It excludes grants, option exercises, tax withholding and gifts.</p>
       {read.status === 'not-us' ? (
         <p className="mt-2 text-xs text-ink-3">Form 4 is a US filing. SEC EDGAR holds no insider trades for this name.</p>
       ) : read.status === 'unclear' ? (
@@ -31,7 +31,7 @@ export function InsiderFilingsPanel({ read }: { read: InsiderFilingsRead }) {
           {read.notRead ? <p className="mt-1 text-xs text-ink-3">{read.notRead} more Form 4 {read.notRead === 1 ? 'filing' : 'filings'} in the window {read.notRead === 1 ? 'was' : 'were'} not read.</p> : null}
           {!read.filings.some((filing) => filing.transactions.length > 0) ? (
             <p className="mt-2 text-xs text-ink-3">
-              {read.notRead ? 'The filings Lyra checked show no open-market trades.' : 'No open-market Form 4 trades were recorded in the 90-day window.'}
+              {read.notRead ? 'Lyra found no purchases or sales in the filings it checked.' : 'Lyra found no purchases or sales in the past 90 days.'}
             </p>
           ) : (
             <ul className="mt-2 divide-y divide-line">

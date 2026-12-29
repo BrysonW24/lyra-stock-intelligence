@@ -122,7 +122,7 @@ describe('the insider count that follows the page', () => {
     insider.mockResolvedValueOnce(read([sale, sale]));
     expect((await said()).textContent).toBe('2 sales in the 90 days to 12 Dec 2026');
     insider.mockResolvedValueOnce(read([]));
-    expect((await said()).textContent).toBe('No open-market trades in the 90 days to 12 Dec 2026');
+    expect((await said()).textContent).toBe('No purchases or sales found in the 90 days to 12 Dec 2026');
     insider.mockResolvedValueOnce({ status: 'unavailable' });
     expect((await said('MU')).textContent).toBe('Did not load');
     insider.mockRejectedValueOnce(new Error('SEC EDGAR refused the read'));

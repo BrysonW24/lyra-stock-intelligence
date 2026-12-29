@@ -4,7 +4,7 @@
  * The emerging-winners scan stores Form 4 trades only for the names it scores, so most ticker pages had
  * nothing to show. This reads the same record the worker reads (workers/emerging_winner/form4_source.py):
  * the company's filing index, then up to six Form 4 documents filed in the last 90 days, keeping only
- * open-market purchases (P) and sales (S). Free, no key, no database. Each company is read at most every
+ * private or open-market purchases (P) and sales (S). Free, no key, no database. Each company is read at most every
  * six hours (shared cache). SEC asks for a declared User-Agent and at most ten requests a second:
  * requests start at least 150ms apart and a refusal (403 or 429) ends the read. Nothing is guessed: a
  * document that cannot be read is left out and the read says so.
@@ -38,7 +38,7 @@ export type Form4Read =
       status: 'available';
       readAt: string;
       filings: Form4Filing[];
-      /** Form 4 filings in the 90-day window, including ones with no open-market trade. */
+      /** Form 4 filings in the 90-day window, including ones with no qualifying trade. */
       filingsInWindow: number;
       /** Filings in the window that were not read (beyond the six most recent, or not answered). */
       notRead: number;
@@ -72,7 +72,7 @@ function textIn(block: string, tag: string): string | null {
 }
 
 /**
- * Pure: the open-market purchases and sales in one Form 4 document, the same rule as the worker's
+ * Pure: the private or open-market purchases and sales in one Form 4 document, the same rule as the worker's
  * parse_form4_xml. Grants, option exercises, tax withholding and gifts are left out; a row with no
  * share count, no price or no acquired/disposed code is left out rather than guessed.
  */

@@ -40,7 +40,7 @@ const FORM4 = `<?xml version="1.0"?><ownershipDocument><nonDerivativeTable>
 const NOW = Date.parse('2026-12-13T00:00:00Z');
 
 describe('reading one Form 4', () => {
-  it('keeps open-market purchases and sales only, with shares, price and value', () => {
+  it('keeps reported purchases and sales only, with shares, price and value', () => {
     expect(parseForm4Trades(FORM4)).toEqual([
       { date: '2026-12-01', side: 'sell', shares: 1000, price_usd: 120.5, value_usd: 120500 },
       { date: '2026-12-02', side: 'buy', shares: 200, price_usd: 118, value_usd: 23600 },
@@ -140,6 +140,7 @@ describe('the insider panel on a ticker page', () => {
       />,
     );
     expect(screen.getByText(/Read from SEC EDGAR/)).toBeTruthy();
+    expect(screen.getByText(/Insiders can trade privately or on an exchange/)).toBeTruthy();
     expect(screen.getByText(/Sold 1,000 shares/)).toBeTruthy();
     expect(screen.getByText(/Bought 200 shares/)).toBeTruthy();
     expect(screen.getByRole('link', { name: /Source: SEC EDGAR Form 4/ }).getAttribute('href')).toBe('https://www.sec.gov/Archives/edgar/data/1/2/f.xml');
