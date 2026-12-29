@@ -124,7 +124,8 @@ def _matched(predictions: list[dict], outcomes: list[dict]) -> tuple[list[tuple[
         pred = by_id.get(pid)
         if not pred or not outcome:
             continue
-        if pred.get("symbol") and pred["symbol"] != outcome.get("symbol"):
+        symbol = pred.get("symbol")
+        if not isinstance(symbol, str) or not symbol or symbol.strip() != symbol or symbol != outcome.get("symbol"):
             continue
         prob = pred.get("probability")
         if type(prob) not in (int, float) or not 0 <= prob <= 1 or not math.isfinite(prob):

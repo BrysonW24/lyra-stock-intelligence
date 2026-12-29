@@ -80,7 +80,9 @@ def test_projection_preserves_real_negative_positive_and_unknown():
     ]
     projected = read(rows)
     assert all(set(FIELDS) <= set(row) for row in projected)
-    predictions = [{"id": r["prediction_id"], "probability": p} for r, p in zip(rows, (0.2, 0.8, 0.5))]
+    predictions = [
+        {"id": r["prediction_id"], "symbol": "SYN", "probability": p} for r, p in zip(rows, (0.2, 0.8, 0.5))
+    ]
     pairs = monitor.matured_pairs(predictions, projected)
     assert pairs == [(0.2, 0), (0.8, 1)]  # unknown must not become a measured negative
 
@@ -89,11 +91,11 @@ def test_only_252_day_unique_matched_outcomes_count_toward_threshold():
     base = made("up_100", True, True, "one")
     rows = [base, dict(base, horizon_days=30), dict(base), dict(base, prediction_id="unmatched")]
     projected = read(rows)
-    pairs = monitor.matured_pairs([{"id": "one", "probability": 0.7}], projected)
+    pairs = monitor.matured_pairs([{"id": "one", "symbol": "SYN", "probability": 0.7}], projected)
     assert pairs == [(0.7, 1)]
     # Duplicates/other horizons must not inflate the >=20 live-health gate.
     crowded = projected * 7
-    report = monitor.model_health([{"id": "one", "probability": 0.7}], crowded)
+    report = monitor.model_health([{"id": "one", "symbol": "SYN", "probability": 0.7}], crowded)
     assert "live" not in report
 
 
@@ -200,7 +202,7 @@ def test_ties_across_quantile_cutoffs_get_proportional_credit():
 
 @pytest.mark.parametrize("value", [None, float("nan"), "0.7", -0.1, 1.2, True])
 def test_invalid_probability_never_becomes_zero(value):
-    pred = {"id": "p", "probability": value}
+    pred = {"id": "p", "symbol": "SYN", "probability": value}
     row = outcome("p", "SYN", True)
     with pytest.raises(ValueError):
         train.calibration_bins([1], [value])
@@ -229,7 +231,7 @@ def test_only_determined_labels_and_unambiguous_identifiers_count():
 
 
 def test_incomplete_read_cannot_earn_a_positive_recommendation():
-    preds = [{"id": i, "probability": int(i < 4)} for i in range(20)]
+    preds = [{"id": i, "symbol": "SYN", "probability": int(i < 4)} for i in range(20)]
     rows = [outcome(i, "SYN", i < 4) for i in range(20)]
     complete = monitor.model_health(preds, rows)
     assert "candidate" in complete["verdict"]
@@ -281,3 +283,16 @@ def test_older_predictions_have_a_bounded_projection(monkeypatch):
     ids = [str(i) for i in range(103)]
     assert len(ledger.fetch_predictions_by_ids(ids + ids)) == 103
     assert list(map(len, batches)) == [50, 50, 3]
+
+
+@pytest.mark.parametrize("symbol", [None, "", "  ", " SYN ", "OTHER", 42])
+def test_missing_or_mismatched_company_identity_excludes_the_pair_and_blocks_recommendation(symbol):
+    valid = [{"id": i, "symbol": "SYN", "probability": int(i < 4)} for i in range(20)]
+    known = [outcome(i, "SYN", i < 4) for i in range(20)]
+    invalid = {"id": "missing", "symbol": symbol, "probability": 0.3}
+    report = monitor.model_health(valid + [invalid], known + [outcome("missing", "SYN", False)])
+    assert report["matured"] == 20
+    assert report["coverage"]["excluded"] == 1
+    assert "candidate" not in report["verdict"]
+    if symbol != "OTHER":
+        assert monitor.matured_pairs([invalid], [outcome("missing", symbol, False)]) == []
