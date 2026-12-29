@@ -560,7 +560,8 @@ def _trailing_vol_scores(rows: list[dict], cache_dir: str) -> list[float]:
 
 
 def _metric_block(y: list[int], p: list[float], cohorts: list, k_frac: float = 0.05,
-                  symbols: Optional[list[str]] = None, ci: bool = False) -> dict:
+                  symbols: Optional[list[str]] = None, ci: bool = False, *, rank_only: bool = False) -> dict:
+    """Non-probability baselines (such as annualised volatility) support rank metrics only."""
     from ..stock_scanner.ml.recovery_model import auc, brier
 
     if not y:
@@ -581,8 +582,8 @@ def _metric_block(y: list[int], p: list[float], cohorts: list, k_frac: float = 0
         "base_rate": round(base, 4),
         "pr_auc": round(average_precision(y, p), 4),
         "roc_auc": round(auc(y, p), 4),
-        "brier": round(brier(y, p), 4),
-        "ece": round(expected_calibration_error(y, p), 4),
+        "brier": None if rank_only else round(brier(y, p), 4),
+        "ece": None if rank_only else round(expected_calibration_error(y, p), 4),
         "precision_at_k": round(prec_k, 4),
         "k": k,
         "lift_at_k": round(prec_k / base, 3) if base > 0 else None,
@@ -593,10 +594,10 @@ def _metric_block(y: list[int], p: list[float], cohorts: list, k_frac: float = 0
             for kf in (0.02, 0.05, 0.10) for pk, kk in [precision_at_k(y, p, kf)]
         },
         "by_cohort": by_cohort,
-        "calibration": calibration_bins(y, p),
+        "calibration": None if rank_only else calibration_bins(y, p),
         # ECE above verifies MODERATE calibration only; this block measures WEAK calibration
         # (slope/intercept) + a p-value, per the Van Calster hierarchy.
-        "calibration_weak": _weak_calibration(y, p),
+        "calibration_weak": None if rank_only else _weak_calibration(y, p),
     }
     if ci and symbols:
         block["ci_90"] = _symbol_bootstrap_ci(y, p, symbols, k_frac)
@@ -853,28 +854,28 @@ def run_eval(cache_dir: str, champion_path: str = CHAMPION_ARTIFACT, k_frac: flo
     cohorts, tiers, symbols, curated = (scored["cohorts"], scored["tiers"],
                                         scored["symbols"], scored["curated"])
 
-    def sub(p: list[float], idx: list[int], ci: bool = False) -> dict:
+    def sub(p: list[float], idx: list[int], ci: bool = False, *, rank_only: bool) -> dict:
         return _metric_block([y[i] for i in idx], [p[i] for i in idx], [cohorts[i] for i in idx],
-                             k_frac, symbols=[symbols[i] for i in idx], ci=ci)
+                             k_frac, symbols=[symbols[i] for i in idx], ci=ci, rank_only=rank_only)
 
     all_idx = list(range(len(y)))
     random_idx = [i for i in all_idx if not curated[i]]
     curated_idx = [i for i in all_idx if curated[i]]
 
-    def slices(p: list[float]) -> dict:
+    def slices(p: list[float], *, rank_only: bool = False) -> dict:
         blocks = {
-            "random_sample": sub(p, random_idx, ci=True),  # HEADLINE - the honest measurement population
-            "all": sub(p, all_idx),
-            "curated_disclosure": sub(p, curated_idx),
+            "random_sample": sub(p, random_idx, ci=True, rank_only=rank_only),  # HEADLINE - the honest measurement population
+            "all": sub(p, all_idx, rank_only=rank_only),
+            "curated_disclosure": sub(p, curated_idx, rank_only=rank_only),
             # Option-1 (bare first-touch) vs option-4 (quality conjuncts), same rows and model.
             "random_sample_option1_label": _metric_block(
                 [y1[i] for i in random_idx], [p[i] for i in random_idx],
                 [cohorts[i] for i in random_idx], k_frac,
-                symbols=[symbols[i] for i in random_idx]),
+                symbols=[symbols[i] for i in random_idx], rank_only=rank_only),
         }
         for tier in ("micro", "small", "mid", "large"):
             idx = [i for i in random_idx if tiers[i] == tier]
-            blocks[f"random_{tier}"] = sub(p, idx)
+            blocks[f"random_{tier}"] = sub(p, idx, rank_only=rank_only)
         rs = blocks["random_sample"]
         rs["deployment_restatement_precision_at_3pct_base"] = deployment_restatement(
             rs.get("precision_at_k"), rs.get("base_rate") or 0.0)
@@ -908,7 +909,7 @@ def run_eval(cache_dir: str, champion_path: str = CHAMPION_ARTIFACT, k_frac: flo
                       "is meaningless by construction (sigma is not a probability)."),
     }
     vol_scores = _trailing_vol_scores(rows, cache_dir)
-    report["models"]["volatility_null"] = slices(vol_scores)
+    report["models"]["volatility_null"] = slices(vol_scores, rank_only=True)
     # WITHIN-TIER paired verdicts: does the champion beat the jumpiness-sort of each weight class
     # on identical rows? (Pooled top-k comparisons hide tier composition; a "brilliant" tier cell
     # can be the null in disguise - gen-2's large-tier 2.84x was, at 6.15x for pure vol.) Thin

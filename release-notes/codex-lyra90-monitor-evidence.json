@@ -1,0 +1,8 @@
+{
+  "title": "Check model results against complete evidence",
+  "highlights": [
+    "Lyra checks each prediction once over 252 trading days. It looks up older predictions and flags gaps in the results.",
+    "Tied forecasts now give the same calibration reading in any order."
+  ],
+  "bump": "patch"
+}

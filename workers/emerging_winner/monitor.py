@@ -22,10 +22,11 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import os
 from typing import Optional
 
-from .dataset import FEATURE_ORDER, label_from_outcome
+from .dataset import FEATURE_ORDER, HORIZON_TRADING_DAYS, label_from_outcome
 from .train import average_precision, calibration_bins, expected_calibration_error, precision_at_k
 
 logger = logging.getLogger("emerging_winner.monitor")
@@ -87,22 +88,78 @@ def summarize_predictions(predictions: list[dict]) -> dict:
     }
 
 
+def _identity(value) -> str:
+    if type(value) not in (str, int):
+        return ""
+    return str(value).strip()
+
+
+def _eligible_outcomes(outcomes: list[dict]) -> list[dict]:
+    return [o for o in outcomes if o.get("horizon_days") == HORIZON_TRADING_DAYS]
+
+
+def _index(rows: list[dict], key: str, fields: tuple[str, ...]) -> dict[str, Optional[dict]]:
+    """Collapse equivalent records. A conflicting ID stays unusable regardless of read order."""
+    result: dict[str, Optional[dict]] = {}
+    for row in rows:
+        pid = _identity(row.get(key))
+        if not pid:
+            continue
+        if pid not in result:
+            result[pid] = row
+            continue
+        prior = result[pid]
+        if prior and any(type(prior.get(f)) is not type(row.get(f)) or prior.get(f) != row.get(f)
+                         for f in fields):
+            result[pid] = None
+    return result
+
+
+def _matched(predictions: list[dict], outcomes: list[dict]) -> tuple[list[tuple[float, int]], dict]:
+    by_id = _index(predictions, "id", ("symbol", "probability"))
+    eligible = _eligible_outcomes(outcomes)
+    results = _index(eligible, "prediction_id", ("symbol", "barrier_hit", "still_listed", "liquidity_grew"))
+    pairs = []
+    for pid, outcome in results.items():
+        pred = by_id.get(pid)
+        if not pred or not outcome:
+            continue
+        if pred.get("symbol") and pred["symbol"] != outcome.get("symbol"):
+            continue
+        prob = pred.get("probability")
+        if type(prob) not in (int, float) or not 0 <= prob <= 1 or not math.isfinite(prob):
+            continue
+        barrier = outcome.get("barrier_hit")
+        if barrier not in ("up_100", "down_80", "neither"):
+            continue
+        # A failed condition disproves a winner. A price double alone cannot establish one.
+        quality = (outcome.get("still_listed"), outcome.get("liquidity_grew"))
+        if barrier == "up_100" and not any(v is False for v in quality) and not all(v is True for v in quality):
+            continue
+        pairs.append((float(prob), label_from_outcome(outcome)))
+    missing_ids = sum(not _identity(o.get("prediction_id")) for o in eligible)
+    return pairs, {
+        "outcome_rows": len(outcomes),
+        "horizon_days": HORIZON_TRADING_DAYS,
+        "other_horizons": len(outcomes) - len(eligible),
+        "distinct_ids": len(results),
+        "matched_prediction_ids": len(results.keys() & by_id.keys()),
+        "unmatched_ids": len(results.keys() - by_id.keys()),
+        "missing_id_rows": missing_ids,
+        "excluded": len(results) - len(pairs) + missing_ids,
+    }
+
+
 def matured_pairs(predictions: list[dict], outcomes: list[dict]) -> list[tuple[float, int]]:
-    """(predicted probability, realised winner label) pairs for predictions whose outcome has matured."""
-    prob_by_pred: dict[str, float] = {str(p.get("id")): float(p.get("probability") or 0.0) for p in predictions}
-    pairs: list[tuple[float, int]] = []
-    for o in outcomes:
-        pid = str(o.get("prediction_id"))
-        barrier = o.get("barrier_hit")
-        if pid in prob_by_pred and barrier:
-            pairs.append((prob_by_pred[pid], label_from_outcome(o)))
-    return pairs
+    """One observed probability and determined winner label per prediction at the model horizon."""
+    return _matched(predictions, outcomes)[0]
 
 
-def model_health(predictions: list[dict], outcomes: list[dict], k_frac: float = 0.1) -> dict:
-    """Combined live health report. Calibration + precision@k only appear once outcomes have matured."""
-    report: dict = {"summary": summarize_predictions(predictions), "matured": len(outcomes)}
-    pairs = matured_pairs(predictions, outcomes)
+def model_health(predictions: list[dict], outcomes: list[dict], k_frac: float = 0.1,
+                 *, older_predictions: Optional[list[dict]] = None) -> dict:
+    """Report recent volume separately from all matched, matured outcomes."""
+    pairs, coverage = _matched(predictions + (older_predictions or []), outcomes)
+    report: dict = {"summary": summarize_predictions(predictions), "matured": len(pairs), "coverage": coverage}
     if len(pairs) >= 20:  # need a minimum before calibration means anything
         p = [pr for pr, _ in pairs]
         y = [lb for _, lb in pairs]
@@ -118,7 +175,10 @@ def model_health(predictions: list[dict], outcomes: list[dict], k_frac: float = 
             "k": k,
             "calibration": calibration_bins(y, p),  # equal-mass reliability bins
         }
-        report["verdict"] = _verdict(report["live"])
+        if coverage["excluded"]:
+            report["verdict"] = "Incomplete outcome coverage. Stay shadow-live."
+        else:
+            report["verdict"] = _verdict(report["live"])
     else:
         report["verdict"] = (
             f"shadow-live: {len(pairs)} matured pairs (< 20). Keep logging; calibration is not yet "
@@ -131,7 +191,9 @@ def _verdict(live: dict) -> str:
     lift = live.get("lift_at_k")
     calib = live.get("calibration") or []
     # Mean absolute calibration error over bins (weighted by n).
-    tot = sum(b["n"] for b in calib) or 1
+    tot = sum(b["n"] for b in calib)
+    if not tot:
+        return "Calibration unavailable. Stay shadow-live."
     ece = sum(abs(b["predicted"] - b["actual"]) * b["n"] for b in calib) / tot
     if lift and lift >= 2.0 and ece <= 0.1:
         return f"calibrated (ECE {ece:.3f}) with {lift}x lift - candidate to earn surfacing (founder-gated)."
@@ -143,15 +205,28 @@ def _verdict(live: dict) -> str:
 def run_monitor() -> dict:
     """Read the ledger and produce the health report. Demo-safe: no Supabase -> reports drift-guard only."""
     drift = verify_drift_guard()
+    older = []
+    ledger = "unavailable"
     try:
         from .repo import EmergingWinnerRepo
         repo = EmergingWinnerRepo()
         predictions = repo.fetch_predictions() if repo.enabled else []
         outcomes = repo.fetch_outcomes() if repo.enabled else []
+        # The 1,000 newest predictions may all be too recent to have matured.
+        recent = {_identity(p.get("id")) for p in predictions}
+        needed = {_identity(o.get("prediction_id")) for o in _eligible_outcomes(outcomes)}
+        missing = sorted(needed - recent - {""})
+        if missing:
+            older = repo.fetch_predictions_by_ids(missing)
+        if repo.enabled:
+            ledger = "read"
     except Exception as exc:  # pragma: no cover - env/dependency degrades to drift-only
         logger.warning("ledger read unavailable: %s", exc)
         predictions, outcomes = [], []
-    report = model_health(predictions, outcomes)
+    report = model_health(predictions, outcomes, older_predictions=older)
+    report["coverage"].update(ledger=ledger, recent_prediction_limit=1000)
+    if ledger == "unavailable":
+        report["verdict"] = "Ledger unavailable. Stay shadow-live."
     report["drift_guard"] = drift
     return report
 

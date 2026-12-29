@@ -210,12 +210,24 @@ def calibration_bins(y: list[int], p: list[float], bins: int = 10) -> list[dict]
     Equal-mass, not equal-width: at a 2-4% base rate almost every predicted probability clusters near zero,
     so equal-width `int(p * bins)` binning piles nearly all mass into bin 0 and leaves the upper bins empty
     and noisy - which makes ECE look better than it is. Quantile bins put ~equal counts per bin, so every
-    bin is informative (adaptive ECE)."""
+    bin is informative (adaptive ECE). For ties spanning quantile boundaries each bin gets a
+    proportional share of the group's outcomes. The ordering within a tie carries no information."""
+    _validate_rank_inputs(y, p)
+    if type(bins) is not int or bins < 1:
+        raise ValueError("calibration requires a positive integer bin count")
+    if any(not 0 <= score <= 1 for score in p):
+        raise ValueError("calibration requires probabilities between zero and one")
     n = len(y)
     if n == 0:
         return []
     order = sorted(range(n), key=lambda i: p[i])
-    nb = min(bins, n)
+    counts: dict[float, int] = {}
+    hits: dict[float, int] = {}
+    for score, label in zip(p, y):
+        counts[score] = counts.get(score, 0) + 1
+        hits[score] = hits.get(score, 0) + label
+    # A constant forecast has only one reliability estimate.
+    nb = 1 if len(counts) == 1 else min(bins, n)
     out = []
     for b in range(nb):
         lo = (b * n) // nb
@@ -227,16 +239,18 @@ def calibration_bins(y: list[int], p: list[float], bins: int = 10) -> list[dict]
         out.append({
             "bin": round((b + 0.5) / nb, 3),
             "predicted": round(sum(p[i] for i in idx) / m, 4),
-            "actual": round(sum(y[i] for i in idx) / m, 4),
+            "actual": round(math.fsum(hits[p[i]] / counts[p[i]] for i in idx) / m, 4),
             "n": m,
         })
     return out
 
 
-def expected_calibration_error(y: list[int], p: list[float], bins: int = 10) -> float:
+def expected_calibration_error(y: list[int], p: list[float], bins: int = 10) -> Optional[float]:
     """Adaptive (equal-mass) ECE: sum over quantile bins of (n_b / N) * |mean predicted - realised rate|."""
     calib = calibration_bins(y, p, bins)
-    n = sum(b["n"] for b in calib) or 1
+    n = sum(b["n"] for b in calib)
+    if not n:
+        return None
     return sum(abs(b["predicted"] - b["actual"]) * b["n"] for b in calib) / n
 
 
