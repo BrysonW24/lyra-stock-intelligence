@@ -1,5 +1,7 @@
 /** A friends' read that stops says which step it stopped at, in fixed words, and nothing about who or what. */
 import { execFile } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
@@ -133,15 +135,19 @@ describe('what the route says about a read that stopped', () => {
 
 describe('what the scheduled run prints', () => {
   const fire = async (status: number, result: object, ...flags: string[]) => {
+    const outputDir = mkdtempSync(join(tmpdir(), 'lyra-read-status-'));
+    const outputFile = join(outputDir, 'output');
+    writeFileSync(outputFile, '');
     const server = createServer((_, res) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(result)));
     await new Promise<void>((ready) => server.listen(0, '127.0.0.1', ready));
     try {
-      return await new Promise<{ code: unknown; out: string }>((done) => {
-        const env: NodeJS.ProcessEnv = { NODE_ENV: 'test', UPDATES_PUBLISH_SECRET: SECRET, LYRA_CIRCLE_URL: `http://127.0.0.1:${(server.address() as AddressInfo).port}` };
-        execFile(process.execPath, [join(process.cwd(), 'scripts/circle-read.mjs'), 'morning', ...flags], { env }, (error, out) => done({ code: error?.code ?? 0, out }));
+      return await new Promise<{ code: unknown; out: string; output: string }>((done) => {
+        const env: NodeJS.ProcessEnv = { GITHUB_OUTPUT: outputFile, NODE_ENV: 'test', UPDATES_PUBLISH_SECRET: SECRET, LYRA_CIRCLE_URL: `http://127.0.0.1:${(server.address() as AddressInfo).port}` };
+        execFile(process.execPath, [join(process.cwd(), 'scripts/circle-read.mjs'), 'morning', ...flags], { env }, (error, out) => done({ code: error?.code ?? 0, out, output: readFileSync(outputFile, 'utf8') }));
       });
     } finally {
       await new Promise((closed) => server.close(closed));
+      rmSync(outputDir, { recursive: true, force: true });
     }
   };
 
@@ -188,9 +194,28 @@ describe('what the scheduled run prints', () => {
   it('keeps failed claim checks and the first store outage loud, while repeated outage pages stay quiet', async () => {
     const claim = await fire(503, { ok: false, reason: 'claim_unanswered' }, '--goal');
     const outage = await fire(503, { ok: false, reason: 'store_unreachable', page: true });
-    const repeated = await fire(503, { ok: false, reason: 'store_unreachable', page: false });
+    const repeated = await fire(503, { ok: false, reason: 'store_unreachable', page: false, step: 'check_if_sent' });
     expect([claim.code, outage.code, repeated.code]).toEqual([1, 1, 0]);
     expect(repeated.out).toContain('::warning::');
+    expect(repeated.out).toContain('No copies went out on this attempt');
+    expect(repeated.out).not.toContain('Some copies may have gone out');
+    expect(outage.out).toContain('Some copies may have gone out');
+    expect(repeated.output).toBe('repeated_outage=true\n');
+    expect(outage.output).toBe('');
+    const delivered = await fire(200, { status: 'sent', delivered: 1, failed: 0, recipients: 1 });
+    expect(delivered.output).toBe('');
+  });
+
+  it('preserves delivery uncertainty after sending starts and only marks repeated circle outages', async () => {
+    const failure = { ok: false, reason: 'store_unreachable', page: false, step: 'record_copy' };
+    const later = await fire(503, failure);
+    expect(later.out).toContain('Some copies may have gone out');
+    expect(later.output).toBe('repeated_outage=true\n');
+    for (const audience of ['--accounts', '--goal']) {
+      const other = await fire(503, { ...failure, step: 'check_if_sent' }, audience);
+      expect(other.output).toBe('');
+      expect(other.out).not.toContain('No copies went out on this attempt');
+    }
   });
 
   const goal = (fields: object) => fire(200, { status: 'sent', day: '2026-12-28', delivered: 0, failed: 0, skipped: 0, ...fields }, '--goal');
