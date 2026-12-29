@@ -1,5 +1,6 @@
 'use client';
 
+import { reviewedPublicationHost } from '@/lib/theme-publication-hosts';
 import { Sentences } from '@/components/Sentences';
 import { Action, KeyValueLine, ListCard, Notice, PlainRow } from '@/components/ScreenKit';
 import { oneScale, percentFromStart } from '@/components/ScreenKitCharts';
@@ -44,7 +45,7 @@ const publicationDay = new Intl.DateTimeFormat('en-AU', {
   day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC',
 });
 
-/** Display only a dated public HTTPS publication, never a local or private host. */
+/** Offer dated HTTPS links only on the reviewed issuer and distributor hosts. */
 export function themePublication(url: string | undefined, date: string | undefined): string | null {
   if (!url || !date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
   const day = new Date(`${date}T00:00:00Z`);
@@ -52,7 +53,8 @@ export function themePublication(url: string | undefined, date: string | undefin
   try {
     const parsed = new URL(url);
     const host = parsed.hostname.toLowerCase();
-    if (parsed.protocol !== 'https:' || parsed.username || parsed.password || parsed.port || !host.includes('.') || host === 'localhost' || host.endsWith('.local') || host.endsWith('.internal') || /^\d+(?:\.\d+){3}$/.test(host) || host.startsWith('127.') || host.startsWith('10.') || host.startsWith('192.168.')) return null;
+    if (parsed.protocol !== 'https:' || parsed.username || parsed.password || parsed.port ||
+        !reviewedPublicationHost(host) || parsed.pathname === '/') return null;
     return parsed.href;
   } catch { return null; }
 }
