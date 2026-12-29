@@ -140,7 +140,10 @@ describe.skipIf(LIVE)('toy company evidence at the actual Ask request boundary',
     },
     stored: {
       ...SMALL.stored,
-      news: [{ tickers: ['TESTCO'], headline: 'Example Fixture Headline', outlet: 'Example Wire', published: '2026-12-17T05:00:00Z', url: 'https://example.org/fixture/1' }],
+      news: [
+        { tickers: ['TESTCO'], headline: 'Example Fixture Headline', outlet: 'Example Wire', published: '2026-12-12T01:01:00Z', url: 'https://example.org/fixture/1' },
+        { tickers: ['TESTCO'], headline: 'Old Fixture Headline', outlet: 'Example Wire', published: '2026-12-12T00:59:00Z', url: 'https://example.org/fixture/old' },
+      ],
       awards: [], accounts: [],
     },
   };
@@ -163,7 +166,8 @@ describe.skipIf(LIVE)('toy company evidence at the actual Ask request boundary',
     expect(sent).toContain('TESTCO');
     expect(sent).toContain('score 71');
     expect(sent).toContain('Example Fixture Headline');
-    expect(sent).toContain('2026-12-17');
+    expect(sent).toContain('2026-12-12');
+    expect(sent).not.toContain('Old Fixture Headline');
     expect(sent).toContain('731.25');
   });
 
@@ -171,6 +175,7 @@ describe.skipIf(LIVE)('toy company evidence at the actual Ask request boundary',
     const sent = await prepared(question('toy-follow-up', 'What changed?', { prior: 'Tell me about TESTCO', book: 'B' }));
     expect(sent).toContain('TESTCO');
     expect(sent).toContain('Example Fixture Headline');
+    expect(sent).not.toContain('Old Fixture Headline');
     expect(sent).not.toContain('731.25');
   });
 
