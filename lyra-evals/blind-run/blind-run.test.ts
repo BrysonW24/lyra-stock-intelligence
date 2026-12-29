@@ -121,9 +121,9 @@ const question = (id: string, words: string, more: Partial<BlindQuestion> = {}):
 const says = (text: string) => async () => new Response(JSON.stringify({ choices: [{ message: { content: text } }] }), { status: 200, headers: { 'content-type': 'application/json' } });
 const free = { callsLeft: () => 9, onCall: () => {} };
 /** Every word sent to the model for one question. */
-async function sentFor(words: string): Promise<string> {
+async function sentFor(words: string, id = 'sent'): Promise<string> {
   const send = vi.fn(says('It scores 71.'));
-  await ask(question('sent', words), send, free);
+  await ask(question(id, words), send, free);
   const { messages } = JSON.parse(String((send.mock.calls[0] as unknown as [string, RequestInit])[1].body)) as { messages: { content: string }[] };
   return messages.map((message) => message.content).join('\n');
 }
@@ -183,6 +183,25 @@ describe.skipIf(LIVE)('toy company evidence at the actual Ask request boundary',
     const sent = await prepared(question('toy-book', 'How is my book?', { book: 'B' }));
     expect(sent).not.toContain('Example Fixture Headline');
     expect(sent).not.toContain('731.25');
+  });
+});
+
+describe.skipIf(LIVE)('toy named public close at the final mocked request', () => {
+  it('allows a completed exchange close and excludes stale and pre-close dates', async () => {
+    const base = SMALL.scan[0]!;
+    const worldAt = (utc: string, priceDay: string, priceFinal: boolean): World => ({
+      ...SMALL, now: { utc }, lastScan: { finishedAt: utc }, scan: [{ ...base, priceDay, priceFinal }],
+    });
+    try {
+      mocks.world = worldAt('2026-12-19T01:00:00Z', '2026-12-18', true);
+      expect(await sentFor('What is NFGR closing price?', 'close-final')).toContain('Lyra scan close on 2026-12-18: USD 15.50 per share');
+      mocks.world = worldAt('2026-12-19T01:00:00Z', '2026-12-17', true);
+      expect(await sentFor('What is NFGR closing price?', 'close-old')).not.toContain('Lyra scan close on');
+      mocks.world = worldAt('2026-12-18T20:30:00Z', '2026-12-18', true);
+      expect(await sentFor('What is NFGR closing price?', 'close-before')).not.toContain('Lyra scan close on');
+      mocks.world = worldAt('2026-12-19T01:00:00Z', '2026-12-18', false);
+      expect(await sentFor('What is NFGR closing price?', 'close-unconfirmed')).not.toContain('Lyra scan close on');
+    } finally { mocks.world = SMALL; }
   });
 });
 
