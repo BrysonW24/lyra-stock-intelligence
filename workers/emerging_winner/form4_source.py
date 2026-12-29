@@ -237,11 +237,13 @@ def sponsorship_features(cik: Optional[int], bundle: Optional[dict], cache_dir: 
     read = 0
     filings: list[dict] = []
     details_complete = True
+    missing_document = False
     for entry in window[:max_docs]:
         parsed = fetch_form4_parsed(cik, entry["accession"], entry.get("doc", ""), cache_dir, ua=ua)
         if parsed is None:
             details_complete = False
-            continue  # transient miss - skip, never fabricate
+            missing_document = True
+            continue  # Keep attempting the bounded window; withhold the incomplete net below.
         if "transactions" not in parsed:
             details_complete = False  # older cached summaries did not retain trade details
         net += parsed["net_usd"]
@@ -256,8 +258,8 @@ def sponsorship_features(cik: Optional[int], bundle: Optional[dict], cache_dir: 
                 # Filings parsed before the role was kept have none; the page then says "Insider".
                 **({"role": parsed["role"]} if parsed.get("role") else {}),
             })
-    if read == 0:
-        return None  # nothing could actually be read this run - unavailable beats a fake zero
+    if read == 0 or missing_document:
+        return None  # A partial net is not the window's net; unavailable beats an undercount.
     out = {"insider_net_buy_usd": round(net, 2), "form4_filings_90d": len(window)}
     if details_complete:
         out["recent_filings"] = filings

@@ -70,3 +70,20 @@ def test_redirect_to_another_document_is_unavailable(tmp_path, monkeypatch):
     monkeypatch.setattr(form4_source.urllib.request, 'urlopen', lambda *_a, **_k: Redirect())
     assert fetch_form4_parsed(77, ACC, DOC, str(tmp_path)) is None
     assert not (tmp_path / 'form4' / '000000007726000001.json').exists()
+
+
+def test_mixed_valid_and_legacy_window_withholds_partial_net(tmp_path):
+    from workers.emerging_winner.form4_source import sponsorship_features
+    folder = tmp_path / 'form4'
+    folder.mkdir()
+    first = {'net_usd': 100, 'transactions': [], 'identity': {'issuer_cik': 77, 'accession': ACC, 'document': DOC}}
+    (folder / '000000007726000001.json').write_text(json.dumps(first))
+    old = {'net_usd': -500, 'transactions': []}
+    (folder / '000000007726000002.json').write_text(json.dumps(old))
+    bundle = {'form4_index': [
+        {'filed': '2026-12-01', 'accession': ACC, 'doc': DOC},
+        {'filed': '2026-12-02', 'accession': '0000000077-26-000002', 'doc': DOC},
+    ]}
+    assert sponsorship_features(77, bundle, str(tmp_path), as_of='2026-12-10', cached_only=True) is None
+    # Online path is also unavailable, without trying to refresh legacy entries.
+    assert sponsorship_features(77, bundle, str(tmp_path), as_of='2026-12-10') is None
