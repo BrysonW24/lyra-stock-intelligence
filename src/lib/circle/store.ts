@@ -236,6 +236,9 @@ export class CircleStore {
    */
   private async records(chatIds: readonly string[]): Promise<CircleMember[]> {
     if (!chatIds.length) return [];
+    if (chatIds.some((id) => !id.trim()) || new Set(chatIds).size !== chatIds.length) {
+      throw new Error('Circle member identity mismatch');
+    }
     const values: unknown[] = [];
     for (let offset = 0; offset < chatIds.length; offset += 100) {
       const page = chatIds.slice(offset, offset + 100);
@@ -247,11 +250,17 @@ export class CircleStore {
       values.push(...response);
     }
     const raw = values.map((value) => parseJson<CircleMember & { dbBehind?: boolean }>(value));
+    // A missing record means the reader left. A mismatched record cannot prove that.
+    if (raw.some((record, index) => record !== null && record.chatId !== chatIds[index])) {
+      throw new Error('Circle member identity mismatch');
+    }
     const present = raw.filter((record) => record !== null);
     const rows = this.db && process.env.CIRCLE_STORE === 'postgres' && present.length ? await this.db.read(present.map((record) => record.chatId)) : null;
     return present
       .map((record) => {
-        const stored = { ...record, ...(record.dbBehind ? null : rows?.get(record.chatId)) };
+        const copy = record.dbBehind ? undefined : rows?.get(record.chatId);
+        if (copy && copy.chatId !== record.chatId) throw new Error('Circle member identity mismatch');
+        const stored = { ...record, ...copy };
         return normaliseMember(copyingToDb() ? { ...stored, learning: stored.learning === true } : stored);
       })
       .filter((member): member is CircleMember => member !== null);

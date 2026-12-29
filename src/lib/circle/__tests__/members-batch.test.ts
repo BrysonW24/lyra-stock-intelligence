@@ -40,4 +40,27 @@ describe('Circle member batch read', () => {
     const redis: RedisCommand = async (cmd) => cmd[0] === 'SMEMBERS' ? ['a', 'b'] : response;
     await expect(new CircleStore(redis, null).members()).rejects.toThrow('batch read failed');
   });
+
+  it('keeps absent records distinct from a chat identity conflict', async () => {
+    expect(await new CircleStore(async () => null, null).getMember('one')).toBeNull();
+    const other = new CircleStore(async () => JSON.stringify(member('two')), null);
+    await expect(other.getMember('one')).rejects.toThrow('identity mismatch');
+  });
+
+  it('rejects a later page containing a different member before returning any recipients', async () => {
+    const ids = Array.from({ length: 202 }, (_, i) => String(i).padStart(3, '0'));
+    const redis: RedisCommand = async ([op, ...keys]) => {
+      if (op === 'SMEMBERS') return ids;
+      return keys.map((key) => {
+        const id = String(key).split(':').at(-1)!;
+        return JSON.stringify(member(id === '201' ? '000' : id));
+      });
+    };
+    await expect(new CircleStore(redis, null).members()).rejects.toThrow('identity mismatch');
+  });
+
+  it('rejects repeated keys before looking up a recipient', async () => {
+    const redis: RedisCommand = async () => ['one', 'one'];
+    await expect(new CircleStore(redis, null).members()).rejects.toThrow('identity mismatch');
+  });
 });
