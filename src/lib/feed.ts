@@ -9,7 +9,7 @@
 import type { SignalChange, SignalChangeRead } from '@/types/scanner';
 import type { IntelligenceItem } from '@/lib/intelligence';
 import { type CalendarEvent, eventTypeLabel } from '@/lib/calendar';
-import { distinctReports } from '@/lib/market-story/distinct-reports';
+import { groupReports, type HeadlineLink } from '@/lib/market-story/distinct-reports';
 import { localDayIso } from '@/lib/local-day';
 
 export type FeedKind = 'signal' | 'news' | 'event';
@@ -23,6 +23,7 @@ export interface FeedItem {
   text: string;
   tone: FeedTone;
   source: string;
+  headlineLinks?: HeadlineLink[];
   sample?: boolean;
   /** The stored address of the original (article, filing, event page), when the source gave one. Never invented. */
   url?: string | null;
@@ -105,10 +106,10 @@ export function buildLiveWire(
     });
   });
 
-  const news = intelligenceIsSample ? intelligence : distinctReports(intelligence, (item) => ({
+  const news = intelligenceIsSample ? intelligence.map((primary) => ({ primary, headlineLinks: [] })) : groupReports(intelligence, (item) => ({
     title: item.headline, publisher: item.sourceName, url: item.sourceUrl, publishedAt: item.publishedAt, symbols: item.tickers,
   }));
-  news.forEach((n, i) => {
+  news.forEach(({ primary: n, headlineLinks }, i) => {
     items.push({
       id: `news-${i}`,
       kind: 'news',
@@ -117,6 +118,7 @@ export function buildLiveWire(
       text: n.headline,
       tone: newsTone(n.sentiment),
       source: n.sourceName,
+      ...(headlineLinks.length ? { headlineLinks } : {}),
       sample: intelligenceIsSample,
       url: n.sourceUrl ?? null,
       readAt: n.sourceReadAt ?? null,

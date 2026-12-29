@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildLiveWire } from '@/lib/feed';
 import { demoIntelligenceFeed } from '@/lib/intelligence';
+import { sourceCount } from '../source-count';
 import { composeStory } from '../compose';
 import type { StoryHeadline, StoryInputs } from '../build-facts';
 
@@ -263,4 +264,47 @@ it('keeps a separate later same-subject update without a correction-parent link'
   const old = article('FGH reports a new orbital test schedule', 'https://press.example/story/102', first);
   const update = article('FGH reports a revised orbital test schedule', 'https://press.example/story/103', last);
   for (const read of Object.values(readers)) expect(read([old, update])).toEqual([update.url, old.url]);
+});
+
+describe('other outlets using the same detailed headline', () => {
+  const title = 'FGH reports a revised orbital test schedule';
+  const a = article(title, 'https://wire.example/story/102', first, 'Wire Desk');
+  const b = article(title, 'https://regional.example/story/102', last, 'Regional News');
+  const c = article('FGH opens the Shanghai factory', 'https://local.example/103', '2026-12-17T18:10:00Z', 'Local');
+  const both = (reports: StoryHeadline[]) => [
+    story(reports).map((f) => ({ url: f.source.url, links: f.headlineLinks })),
+    buildLiveWire([], reports.map(item), [], false, false).map((f) => ({ url: f.url, links: f.headlineLinks })),
+  ];
+
+  it('keeps both original addresses without using the second story slot or claiming an extra source', () => {
+    for (const reports of [[a, b, c], [c, b, a]]) {
+      for (const rows of both(reports)) {
+        expect(rows.map(({ url }) => url)).toEqual([b.url, c.url]);
+        expect(rows[0]?.links).toEqual([{ name: a.source, url: a.url, publishedAt: first }]);
+        expect(rows[1]?.links).toBeUndefined();
+      }
+      const selected = story(reports)[0]!;
+      expect(selected.moreSources).toBeUndefined();
+      expect(sourceCount(selected)).toBe(1);
+    }
+  });
+
+  it('keeps publication times five hours apart and never reintroduces a corrected source', () => {
+    const earlier = { ...a, at: '2026-12-17T13:30:00Z' };
+    const correction = article('Correction: FGH reports a revised orbital test schedule', a.url + '/correction', c.at, a.source);
+    for (const rows of both([earlier, b])) expect(rows[0]?.links?.[0]?.url).toBe(earlier.url);
+    for (const rows of both([a, correction, b])) {
+      expect(rows.map((r) => r.url)).toEqual([b.url, correction.url]);
+      expect(rows.flatMap((r) => r.links ?? [])).toEqual([]);
+    }
+  });
+
+  it('shows each alternate address once and refuses unrelated claims and credentialed links', () => {
+    for (const rows of both([a, a, { ...a, url: a.url + '?utm_source=test' }, b])) {
+      expect(rows[0]?.links?.map((s) => s.url)).toEqual([a.url]);
+    }
+    for (const variant of [{ ...a, headline: title + '?' }, { ...a, url: 'https://user@wire.example/102' }]) {
+      for (const rows of both([variant, b])) expect(rows.flatMap((r) => r.links ?? [])).toHaveLength(0);
+    }
+  });
 });

@@ -40,6 +40,10 @@ function table(name: string) {
     if (failure && !failure.lost) return { data: null, error: { code: failure.code } };
     let result: Row[] = [];
     if (action === 'select') result = name === 'paper_equity_snapshots' ? newest(matches()) : matches();
+    // Match BUY_COLUMNS on the account reader, including the demo orders' recorded price day.
+    if (action === 'select' && name === 'paper_trades') {
+      result = result.map((row) => ({ ...row, price_day: row.price_day ?? (row.signal_snapshot as { priceDay?: string } | null)?.priceDay ?? null }));
+    }
     if (action === 'insert' && payload.some((row) => row.id !== undefined && rows().some((held) => held.id === row.id))) {
       return { data: null, error: { code: '23505' } };
     }
@@ -138,7 +142,7 @@ const NAME = cheapest.symbol;
 let clock = Date.parse('2026-12-24T02:00:00Z');
 /** An approved order for one share or more, a second after the last one, all on the same day. */
 const order = (quantity = 1) => ({
-  ...buildPaperOrderIntent({ userId: 'local', symbol: NAME, side: 'buy', quantity, referencePrice: cheapest.close, signalSnapshot: { score: 71 }, evidenceRefs: [], now: new Date((clock += 1000)) }),
+  ...buildPaperOrderIntent({ userId: 'local', symbol: NAME, side: 'buy', quantity, referencePrice: cheapest.close, signalSnapshot: { score: 71, priceDay: '2026-06-02' }, evidenceRefs: [], now: new Date((clock += 1000)) }),
   status: 'approved' as const,
 });
 const trades = () => db.tables.paper_trades ?? [];
@@ -813,7 +817,7 @@ describe('a saved account that also holds an Australian share', () => {
       paper_accounts: [{ id: 'acct', user_id: 'reader-a', name: 'Lyra Paper', starting_cash: 5000, currency: 'USD' }],
       paper_positions: [{ id: 'p', paper_account_id: 'acct', user_id: 'reader-a', symbol: 'ZZT.AX', quantity: 10, average_price: 40 }],
       paper_trades: [
-        { id: 't1', paper_account_id: 'acct', user_id: 'reader-a', symbol: 'ZZT.AX', entry_price: 40, quantity: 10, fees: 0, exit_time: null },
+        { id: 't1', paper_account_id: 'acct', user_id: 'reader-a', symbol: 'ZZT.AX', entry_time: '2026-06-02T01:00:00Z', entry_price: 40, quantity: 10, fees: 0, exit_time: null },
         { id: 't2', paper_account_id: 'acct', user_id: 'reader-a', symbol: 'ZZT.AX', entry_price: 30, quantity: 10, fees: 0, exit_time: '2026-12-20T01:00:00Z', realised_pnl: 100 },
       ],
     };
@@ -864,12 +868,12 @@ describe('the currency cost of a pretend trade', () => {
     scan.change = (row) => (row.symbol === NAME ? [row, { ...row, symbol: 'ZZT', close: 40 }, { ...row, symbol: 'ZZT.AX', close: 40 }] : [row]);
   };
   const buy = (symbol: string, quantity = 100) => ({
-    ...buildPaperOrderIntent({ userId: 'local', symbol, side: 'buy', quantity, referencePrice: 40, signalSnapshot: {}, evidenceRefs: [], now: new Date((clock += 1000)) }),
+    ...buildPaperOrderIntent({ userId: 'local', symbol, side: 'buy', quantity, referencePrice: 40, signalSnapshot: { priceDay: '2026-06-02' }, evidenceRefs: [], now: new Date((clock += 1000)) }),
     status: 'approved' as const,
   });
   /** A buy kept before practice trades paid the cost: the same row, with no note of one. */
   const older = (symbol: string, quantity = 100) => {
-    (db.tables.paper_trades ??= []).push({ id: `old-${symbol}`, paper_account_id: 'acct', user_id: 'reader-a', symbol, entry_price: 40.04, quantity, fees: 4, risk_snapshot: {}, exit_time: null });
+    (db.tables.paper_trades ??= []).push({ id: `old-${symbol}`, paper_account_id: 'acct', user_id: 'reader-a', symbol, entry_time: '2026-06-02T13:00:00Z', entry_price: 40.04, quantity, fees: 4, risk_snapshot: {}, exit_time: null });
     (db.tables.paper_positions ??= []).push({ id: `held-${symbol}`, paper_account_id: 'acct', user_id: 'reader-a', symbol, quantity, average_price: 40.04 });
   };
   const held = async (symbol: string) => (await getPaperAccountSummaryAuthAware())!.positions.find((row) => row.symbol === symbol)!;

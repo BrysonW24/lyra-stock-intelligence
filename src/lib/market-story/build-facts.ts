@@ -1,5 +1,5 @@
 import type { Fact, FactSource } from './types';
-import { distinctReports, reportAddress } from './distinct-reports';
+import { groupReports, reportAddress } from './distinct-reports';
 import { daysUntilInZone, formatCalendarDate, formatInZone } from './zone';
 import { worldEventFacts, type WorldEvent } from './world-events';
 import { ASX_MARKET_HALF_DAYS, closeOn, isTradingDayOn, exchangeOf } from '@/lib/market-calendar';
@@ -393,7 +393,7 @@ function whyFacts(input: StoryInputs, moved: Fact[], asset: CrossAsset | undefin
       quote: o.title,
     });
   }
-  const selected = distinctReports(out.filter((fact) => fact.quote?.trim() && fact.source.url), (fact) => ({
+  const groups = groupReports(out.filter((fact) => fact.quote?.trim() && fact.source.url), (fact) => ({
     title: fact.quote!,
     publisher: fact.source.name,
     publishedAt: fact.source.publishedAt!,
@@ -401,6 +401,7 @@ function whyFacts(input: StoryInputs, moved: Fact[], asset: CrossAsset | undefin
     symbols: fact.symbols,
     official: fact.kind === 'macro_release',
   }), 2);
+  const selected = groups.map(({ primary, headlineLinks }) => headlineLinks.length ? { ...primary, headlineLinks } : primary);
   // Different publishers can claim one ordinary address. Keep both selected
   // facts addressable while leaving every already-unique article id unchanged.
   const counts = new Map<string, number>();

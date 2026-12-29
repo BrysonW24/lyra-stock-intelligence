@@ -19,7 +19,7 @@ import { changeText, isKnown, NO_SCORE_YET } from '@/lib/score-words';
 import type { SignalRow } from '@/types/scanner';
 import { recordPaperFill, closePaperPosition } from './paper-account-store';
 import { recordFlag } from './notifications-store';
-import { persistFillIfAuthed, persistCloseIfAuthed, getPaperAccountSummaryAuthAware, type FillRefused, type SaveOutcome } from './paper-account-repo';
+import { persistFillIfAuthed, persistCloseIfAuthed, getPaperAccountSummaryAuthAware, type CloseNotKept, type FillRefused, type SaveOutcome } from './paper-account-repo';
 import { costIn, currencyCostOn, isOverCash, practiceRoom, type BeforeCurrencyCost, type PracticeRoom } from './paper-money';
 import { siteHasAccounts } from './site-accounts';
 import { realisedWords } from './no-total-words';
@@ -135,7 +135,8 @@ const FILL_NOT_KEPT: Record<Exclude<SaveOutcome, 'saved'> | 'already_filled' | F
   not_saved: 'Nothing was bought because Lyra could not save it, so try again.',
   unsure: 'Check your practice account before you try again, because Lyra cannot tell if this trade was saved.',
 };
-const CLOSE_NOT_KEPT: Record<Exclude<SaveOutcome, 'saved'>, string> = {
+const CLOSE_NOT_KEPT: Record<CloseNotKept, string> = {
+  sale_dates: 'Nothing was sold because Lyra could not verify the purchase, price and sale dates.',
   not_saved: 'Nothing was sold because Lyra could not save it, so try again.',
   unsure: 'Check your practice account before you try again, because Lyra cannot tell if this sale was saved in full.',
 };
