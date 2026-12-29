@@ -50,6 +50,7 @@ it('does not say a currency is left out of the total when it has a total of its 
   const total = screen.getByRole('region', { name: 'Portfolio total' }).textContent;
   expect(total).toContain('Worth, USD');
   expect(total).not.toContain('Not in this total');
+  expect(total).not.toContain('no exchange rate available');
 });
 
 it('keeps mixed US and AU close dates visible when a dated conversion joins their values', () => {
