@@ -61,6 +61,8 @@ export interface GoalIdeaRows {
   /** Every stored filing, planned ones too: a correction can be the one that says a purchase was planned. */
   insiders: InsiderRow[] | null;
   sales: QuarterSales[] | null;
+  /** True only when the SEC sales cache read failed solely with typed store quota refusals. */
+  salesOverLimit?: boolean;
   /** Results dates still to come, with when each was read. */
   earnings: Array<Earning & { readAt: string | null }> | null;
   /** Every labelled setup, with its yardsticks: the same rows the Track Record tests. */

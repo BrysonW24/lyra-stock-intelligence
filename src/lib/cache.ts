@@ -56,6 +56,9 @@ class StoreError extends Error {
   }
 }
 
+/** A proved store quota refusal, without exposing response text or treating other failures as quota. */
+export const isStoreOverLimit = (error: unknown): boolean => error instanceof StoreError && error.why === 'over-limit';
+
 /** Upstash documents 401 for a bad key, and an error text, with no status, for a used-up plan. The text is read here and goes no further. */
 function whyRefused(status: number, said: string): StoreFailure {
   if (status === 429 || /\b(limit|quota)\b.*\bexceeded/i.test(said)) return 'over-limit';

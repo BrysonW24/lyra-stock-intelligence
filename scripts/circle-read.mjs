@@ -74,7 +74,14 @@ if (goal && res.status === 200) {
   const { acceptedEarlier, claimHeld, uncertain, retryable, refused, unrecorded } = totals;
   const priorOnly = delivered === 0 && failed === 0 && !waiting && !blocked && skipped > 0 && skipped === acceptedEarlier;
   const day = typeof result.day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(result.day) ? result.day : undefined;
-  const summary = { http: res.status, day, rehearsal: rehearsal === true, ...totals, ideasUnread: ideasUnread === true, missingSources, page: typeof page === 'boolean' ? page : undefined };
+  // A single known quota gap can still leave every recipient with a sourced idea and
+  // counterpoint. Do not infer recovery from Telegram acceptance or a filtered label.
+  const salesLimited = result.salesLimited === true && ideasUnread === true &&
+    Array.isArray(result.missingSources) && result.missingSources.length === 1 && result.missingSources[0] === 'sales';
+  const covered = salesLimited && status === 'sent' && delivered > 0 && ideas === delivered &&
+    recipients === delivered && !failed && !waiting && !blocked && !claimHeld && !uncertain && !refused &&
+    !retryable && !unrecorded && !rehearsal && !flags.has('--rehearsal') && page == null;
+  const summary = { http: res.status, day, salesLimited, rehearsal: rehearsal === true, ...totals, ideasUnread: ideasUnread === true, missingSources, page: typeof page === 'boolean' ? page : undefined };
   let outcome = status;
   if (status === 'sent') {
     if (failed) outcome = delivered ? 'partial' : uncertain ? 'uncertain' : 'failed';
@@ -96,9 +103,11 @@ if (goal && res.status === 200) {
   if (unrecorded) console.log('::error::circle-read: Telegram accepted a copy but its history is incomplete. Check storage. Do not resend.');
   // A real data failure pages even if Telegram accepted the message. Do not page twice for an
   // already accepted copy, or call an unconfirmed claim a prior success on an older deployment.
-  if (ideasUnread) {
+  if (covered) {
+    console.log('::warning title=Goal company data::Sales cache over limit. Every accepted message included a company and disclosed the missing sales data. Do not resend.');
+  } else if (ideasUnread) {
     const deferred = status === 'ideas_unreadable';
-    const detail = deferred ? 'Deferred to the next firing.' : delivered ? 'Telegram accepted a message without a company.' : 'No new acceptance.';
+    const detail = deferred ? 'Deferred to the next firing.' : delivered ? (ideas ? 'Company data incomplete. Check the counts before any action.' : 'Telegram accepted a message without a company.') : 'No new acceptance.';
     console.log(`::${deferred || priorOnly ? 'warning' : 'error'} title=Goal company data::Check ${missingSources.join(', ') || 'company inputs'}. ${detail}`);
     if (!deferred && !priorOnly) process.exit(1);
   }
