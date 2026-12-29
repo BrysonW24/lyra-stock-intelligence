@@ -442,7 +442,12 @@ describe('the chart and the current Radar list', () => {
     const rows = history(0);
     rows[8]!.days[0]!.score = 91;
     await openChart(upTheList(rows));
-    expect(screen.getByRole('img', { name: /scored at all five closes/i }).getAttribute('aria-label')).toContain('I left after Monday');
+    const chart = screen.getByRole('img', { name: /scored at all five closes/i });
+    expect(chart.getAttribute('aria-label')).toContain('I left after Monday');
+    expect(screen.getByText('Scores on the right show the top eight at the last close.')).toBeTruthy();
+    expect(chart.querySelector('[data-dot-of="I"]')).toBeTruthy();
+    expect(within(chart).queryByText(/^I [0-9]/)).toBeNull();
+    expect(within(chart).getByText('H 55')).toBeTruthy();
   });
 
   it.each([history(3), history(0).map(r => ({ ...r, days: r.days.slice(0, 4) })), history(0).map(r => ({ ...r, days: [] }))].map(rows => ({ rows })))('withholds the comparison on incomplete inputs %#', async ({ rows }) => {

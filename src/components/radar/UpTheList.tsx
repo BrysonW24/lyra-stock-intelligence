@@ -95,7 +95,7 @@ export function UpTheListBody({ list, sample = false }: { list: UpTheList | null
       </ul>
       <div className="text-sub text-ink-2">
         <p>List filters don’t change this chart.</p>
-        <p>Each line ends with the latest score.</p>
+        <p>Scores on the right show the top eight at the last close.</p>
         {leftOut.length ? <p>{missingScores(leftOut)}</p> : null}
       </div>
       <SourceLine words={`Scores: Lyra's Radar, five closes, ${spanWords(days, true)}${sample ? ' · Sample figures' : ''}`} />
