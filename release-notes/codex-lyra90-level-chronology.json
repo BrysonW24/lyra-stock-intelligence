@@ -1,0 +1,5 @@
+{
+  "title": "Start price alerts from the time you set the level",
+  "highlights": ["A price move that finished before you set or changed a level no longer triggers an alert. The scanner checks when the hour ended, including early market closes."],
+  "bump": "patch"
+}

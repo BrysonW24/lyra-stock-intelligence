@@ -12,7 +12,7 @@ Two bars follow one another in two cases only:
      against - bars start on the half hour from 9:30am New York, the last at 3:30pm, or 12:30pm on a
      short session.
 
-ASX names (.AX) have no such contract on main, so case 2 is narrower for them and says so: the newer
+The ASX calendar is used to bound the end of a bar. Case 2 retains its narrower ASX rule: the newer
 is the 10am Sydney open and the older is from 3pm or later on the weekday before. An ASX holiday
 cannot be told from a missing day here, so a pair across one is not called consecutive.
 """
@@ -31,9 +31,9 @@ _OPEN = time(9, 30)
 _LAST, _LAST_SHORT = time(15, 30), time(12, 30)
 
 
-@lru_cache(maxsize=1)
-def _days() -> tuple[date, date, frozenset[date], frozenset[date]]:
-    raw = json.loads(_CONTRACT.read_text(encoding="utf-8"))
+@lru_cache(maxsize=2)
+def _days(contract: Path = _CONTRACT) -> tuple[date, date, frozenset[date], frozenset[date]]:
+    raw = json.loads(contract.read_text(encoding="utf-8"))
     as_days = lambda values: frozenset(date.fromisoformat(value) for value in values)  # noqa: E731
     return date.fromisoformat(raw["start"]), date.fromisoformat(raw["end"]), as_days(raw["closed"]), as_days(raw["shortSessions"])
 
@@ -78,3 +78,25 @@ def follows(symbol: str, older: datetime | None, newer: datetime | None) -> bool
     if symbol.upper().endswith(".AX"):
         return _asx_overnight(older, newer)
     return _us_last_hour_before_open(newer) == older.astimezone(timezone.utc)
+
+
+def bar_end(symbol: str, start: datetime) -> datetime | None:
+    """An hourly bar starts at the provider timestamp and cannot outlast the cash session."""
+    if start.tzinfo is None:
+        return None
+    local = start.astimezone(exchange_zone(symbol))
+    day = local.date()
+    if symbol.upper().endswith(".AX"):
+        _, _, closed, short = _days(_CONTRACT.with_name("asx-market-days.json"))
+        if day.weekday() >= 5 or day in closed or local.time() < time(10):
+            return None
+        end = time(14, 10) if day in short else time(16)
+    else:
+        last = _us_last_bar(day)
+        if last is None or local.time() < _OPEN:
+            return None
+        end = time(13) if last == _LAST_SHORT else time(16)
+    if local.time() >= end:
+        return None
+    cutoff = datetime.combine(day, end, local.tzinfo).astimezone(timezone.utc)
+    return min(start.astimezone(timezone.utc) + _HOUR, cutoff)
