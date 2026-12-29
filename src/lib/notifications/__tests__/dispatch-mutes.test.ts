@@ -61,10 +61,18 @@ describe('dispatch enforces user mutes (server-side, all channels)', () => {
       dedupeKey: 'reader_level:NVDA:below:120.00:2026-12-29',
       now: new Date('2026-12-29T03:05:00Z'),
     };
-    // Two independent request clients load the same persisted preference row.
+    // A retry hits deduplication before preference routing. A separate crossing
+    // must still read the same persisted mute through a newly created client.
     const first = await dispatchNotificationEvent(fakeSupabase(tables), crossing);
-    const fresh = await dispatchNotificationEvent(fakeSupabase(tables), crossing);
+    const retry = await dispatchNotificationEvent(fakeSupabase(tables), crossing);
+    const fresh = await dispatchNotificationEvent(fakeSupabase(tables), {
+      ...crossing,
+      dedupeKey: 'reader_level:NVDA:below:120.00:2026-12-30',
+      now: new Date('2026-12-30T03:05:00Z'),
+    });
     expect(first.routeReason).toBe('muted symbol');
+    expect(retry.deduped).toBe(true);
+    expect(retry.deliveredChannels).toEqual([]);
     expect(fresh.routeReason).toBe('muted symbol');
     expect(fresh.deliveredChannels).toEqual([]);
     expect(fetchSpy).not.toHaveBeenCalled();
