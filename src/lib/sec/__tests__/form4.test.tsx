@@ -156,6 +156,12 @@ describe('the insider panel on a ticker page', () => {
     expect(screen.queryByText(/not read/)).toBeNull();
   });
 
+  it('distinguishes an unavailable SEC read from an empty result', () => {
+    render(<InsiderFilingsPanel read={{ status: 'unavailable' }} />);
+    expect(screen.getByText(/couldn’t check the SEC filings/)).toBeTruthy();
+    expect(screen.queryByText(/found no purchases or sales/)).toBeNull();
+  });
+
   it('tells a reader of a non-US name that Form 4 is a US filing', () => {
     render(<InsiderFilingsPanel read={{ status: 'not-us' }} />);
     expect(screen.getByText(/Form 4 is a US filing/)).toBeTruthy();

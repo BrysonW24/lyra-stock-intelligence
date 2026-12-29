@@ -98,7 +98,6 @@
   "src/components/simple/SimpleSetup.tsx": 1,
   "src/components/simulation/SimulationLab.tsx": 1,
   "src/components/strategy/StrategyLab.tsx": 1,
-  "src/components/tickers/InsiderFilingsPanel.tsx": 3,
   "src/components/tickers/OutcomeHistoryPanel.tsx": 1,
   "src/components/tickers/ResearchSummary.tsx": 3,
   "src/components/tickers/ScanDeltaPanel.tsx": 1,

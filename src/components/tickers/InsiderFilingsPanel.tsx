@@ -1,3 +1,4 @@
+import { Sentences } from '@/components/Sentences';
 import { LocalTime } from '@/components/LocalTime';
 import { SourceLink } from '@/components/SourceLink';
 import type { InsiderFilingsRead } from '@/lib/emerging-winner/insider-filings';
@@ -16,13 +17,19 @@ export function InsiderFilingsPanel({ read }: { read: InsiderFilingsRead }) {
   return (
     <section aria-labelledby="ticker-form4" className="terminal-panel rounded-panel p-4">
       <h2 id="ticker-form4" className="text-sm font-semibold text-ink">Insider Form 4 trades</h2>
-      <p className="mt-1 text-xs text-ink-3">Insiders can trade privately or on an exchange. Lyra checks up to six filings over 90 days. It excludes grants, option exercises, tax withholding and gifts.</p>
+      <p className="mt-1 text-xs text-ink-3">
+        <Sentences
+          plain
+          headline="Insiders can trade privately or on an exchange."
+          lines={['Lyra checks up to six filings over 90 days.', 'It excludes grants, option exercises, tax withholding and gifts.']}
+        />
+      </p>
       {read.status === 'not-us' ? (
-        <p className="mt-2 text-xs text-ink-3">Form 4 is a US filing. SEC EDGAR holds no insider trades for this name.</p>
+        <p className="mt-2 text-xs text-ink-3">Form 4 is a US filing, so Lyra skips this check for this ticker.</p>
       ) : read.status === 'unclear' ? (
         <p className="mt-2 text-xs text-ink-3">The SEC&apos;s records do not point to one company for this ticker, so Lyra shows no insider trades for it.</p>
       ) : read.status === 'unavailable' ? (
-        <p className="mt-2 text-xs text-ink-3">SEC EDGAR could not be read just now, so no Form 4 trades are shown. Nothing is filled in.</p>
+        <p className="mt-2 text-xs text-ink-3">Lyra couldn’t check the SEC filings for this stock just now.</p>
       ) : (
         <>
           <p className="mt-1 text-xs text-ink-3">
