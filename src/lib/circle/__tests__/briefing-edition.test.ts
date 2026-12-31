@@ -280,6 +280,23 @@ describe('private delivery', () => {
     expect(io.send).toHaveBeenCalledOnce();
   });
 
+  it.each(['on', 'off'])('sends nothing twice when the app restarts while Telegram has the message, recovery %s', async (mode) => {
+    const { io, tables } = setup();
+    vi.stubEnv('DELIVERY_RECOVERY', mode);
+    try {
+      // The first run hands the message over and is stopped before any answer: it never finishes.
+      const cut = vi.fn(() => new Promise<never>(() => {}));
+      void sendEdition({ ...io, now: () => morning, send: cut }).catch(() => undefined);
+      await vi.waitFor(() => expect(cut).toHaveBeenCalledOnce());
+      // A new run knows only what the database holds.
+      for (const minutes of [5, 10, 14]) {
+        expect(await sendEdition({ ...io, client: fakeSupabase(tables), now: () => morning + minutes * 60_000 }).catch(() => 'held')).not.toBe('sent');
+      }
+      expect(io.send).not.toHaveBeenCalled();
+      expect(tables.notification_events).toHaveLength(1);
+    } finally { vi.unstubAllEnvs(); }
+  });
+
   it('a missing morning receipt never reissues morning while noon keeps a separate claim', async () => {
     const { tables, io } = setup();
     io.now = () => morning;

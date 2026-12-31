@@ -54,6 +54,68 @@ describe('what the reservation says', () => {
   });
 });
 
+describe('a slot the database kept but whose answer was lost', () => {
+  /** A database that keeps its row, and loses the first answer in the way given. */
+  function database(lose: (answer: { data: unknown; error: unknown }) => Promise<{ data: unknown; error: unknown }>) {
+    let holder: unknown = null;
+    let lost = false;
+    const rpc: Rpc = async (name, args) => {
+      if (name === 'release_circle_destination_slot') {
+        if (holder === args.p_token) holder = null;
+        return { data: null, error: null };
+      }
+      const answer = { data: holder ? null : args.p_token, error: null };
+      holder ??= args.p_token;
+      if (lost) return answer;
+      lost = true;
+      return lose(answer);
+    };
+    return { rpc };
+  }
+  const again = async (rpc: Rpc) => {
+    const unavailable = vi.fn();
+    const slots = destinationSlots(client(rpc));
+    expect(await slots.reserve('42', '2026-12-30', 'morning', unavailable)).toBeNull();
+    expect(unavailable).toHaveBeenCalledOnce();
+    return slots.reserve('42', '2026-12-30', 'morning');
+  };
+
+  it.each([
+    ['the connection drops', async () => { throw new Error('away'); }],
+    ['the client reports a failed fetch', async () => ({ data: null, error: { message: 'fetch failed', code: '' } })],
+  ])('is free for the next try when %s', async (_, lose) => {
+    expect(await again(database(lose).rpc)).toEqual(expect.any(String));
+  });
+
+  it('is given back when the answer comes after the wait has ended', async () => {
+    vi.useFakeTimers();
+    try {
+      let holder: unknown = null;
+      const rpc: Rpc = async (name, args) => {
+        if (name === 'release_circle_destination_slot') {
+          if (holder === args.p_token) holder = null;
+          return { data: null, error: null };
+        }
+        // Kept only after the first give-back has already found nothing to remove.
+        await new Promise((resolve) => setTimeout(resolve, 8_000));
+        holder = args.p_token;
+        return { data: args.p_token, error: null };
+      };
+      const first = destinationSlots(client(rpc)).reserve('42', '2026-12-30', 'morning');
+      await vi.advanceTimersByTimeAsync(5_001);
+      expect(await first).toBeNull();
+      await vi.advanceTimersByTimeAsync(4_000);
+      expect(holder).toBeNull();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('never frees a slot another sender holds', async () => {
+    const calls: string[] = [];
+    await destinationSlots(client(async (name) => { calls.push(name); return { data: null, error: null }; })).reserve('42', '2026-12-30', 'morning');
+    expect(calls).toEqual(['reserve_circle_destination_slot']);
+  });
+});
+
 describe('the friends read when no slot can be reserved', () => {
   async function friends() {
     const store = new CircleStore(fakeRedis().redis, null);

@@ -307,6 +307,14 @@ describe('an edition found while a source did not answer', () => {
     expect(document.body.textContent).not.toContain('They are the newest ones Lyra holds.');
   });
 
+  it('says when the research for an edition finished, and nothing when that was not kept', () => {
+    render(<BriefingView briefings={[{ ...edition('2026-12-12', [item(LOAN)]), generatedAt: '2026-12-12T09:40:00Z' }]} source="live" book={none} />);
+    expect(words(document.body)).toContain('Research finished Sat 12 Dec, 8:40pm Sydney');
+    cleanup();
+    render(<BriefingView briefings={[edition('2026-12-12', [item(LOAN)])]} source="live" book={none} />);
+    expect(words(document.body)).not.toContain('Research finished');
+  });
+
   it('labels an actual saved edition and its publication time without calling an old copy current', () => {
     const copy = { ...edition('2026-12-12', [item(LOAN)]), savedCopy: true as const, generatedAt: '2026-12-12T09:40:00Z' };
     render(<BriefingView briefings={[copy]} source="live" failed book={none} />);
