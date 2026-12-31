@@ -51,6 +51,16 @@ export function askStock(page: Pick<Page, 'mode'>, symbol: string, { results, re
 export const askHappening = (page: Pick<Page, 'mode'>, symbol: string): CardAsk | null =>
   answers(page) ? { card: 'In the news', question: `What is happening with ${symbol}?`, about: symbol } : null;
 
+/**
+ * Where sources agree, on Updates: about the first name on the card that the scan reads, so Ask has its own row. The
+ * card names only names the reader holds or watches, so the question is for a signed-in account alone. A card of
+ * themes names no stock, and has no question.
+ */
+export function askAgreed(page: Page, names: readonly string[], scanned: readonly { symbol: string }[]): CardAsk | null {
+  const first = names.find((name) => scanned.some((row) => row.symbol === name));
+  return first && signedIn(page) ? { card: 'Where sources agree', question: `What is happening with ${first}?`, about: first } : null;
+}
+
 /** One name in Model Lab's list, the name a finding is about, or a stock with nothing newer to ask: what Lyra holds on it. Never on an example. */
 export const askOnRecord = (card: string, symbol: string): CardAsk => ({ card, question: `What does Lyra have on record for ${symbol}?`, about: symbol });
 
