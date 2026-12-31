@@ -22,6 +22,12 @@ export function readScanCoverage(
 const HOUR = 3_600_000;
 type SavedBars = { symbol: string; stock_signals?: readonly { candle_time: string; signal_score: number | null }[] | null };
 
+/** The exchange's day of a US name's newest saved bar. */
+function barDay(row: SavedBars): string | null {
+  const at = Date.parse(row.stock_signals?.[0]?.candle_time ?? '');
+  return Number.isFinite(at) ? nyParts(new Date(at)).date : null;
+}
+
 /**
  * Listed names the run held back or missed, and names whose newest scored bar is behind the rest: each once.
  * The next run saves one name at a time, so a bar that closed after this run finished is newer, not late. Such a name is
@@ -65,7 +71,8 @@ export function latePrices(
   const recorded = new Set([...scored.map((name) => String(name).trim().toUpperCase()), ...tooNew]);
   const missed = new Set([...unscored.other, ...rows.map((row) => row.symbol.trim().toUpperCase()).filter((name) => !recorded.has(name))]);
   const daily = shown.filter((row) => row.scoredOn === 'daily' && !row.sample && row.priceDay && exchangeOf(row.symbol) === 'US');
-  const newestDay = daily.map((row) => row.priceDay!).sort().at(-1);
+  // The scan's own newest day counts too: on the first visit after a quiet spell every daily price can still be yesterday's.
+  const newestDay = [...daily.map((row) => row.priceDay!), ...rows.flatMap((row) => barDay(row) ?? [])].sort().at(-1);
   const read = new Set(daily.filter((row) => row.priceDay === newestDay).map((row) => row.symbol.trim().toUpperCase()));
   return { names: namesBehind(rows, missed, tooNew, finished).filter((name) => !read.has(name)), of: rows.length };
 }
@@ -83,9 +90,7 @@ export function lateNames(
   return late.names.map((symbol) => {
     const row = rows.get(symbol);
     const drawn = read.get(symbol);
-    const bar = Date.parse(row?.stock_signals?.[0]?.candle_time ?? '');
-    const scanned = Number.isFinite(bar) ? nyParts(new Date(bar)).date : null;
-    return { symbol, companyName: row?.company_name ?? symbol, priceDay: (drawn?.scoredOn === 'daily' ? drawn.priceDay : null) ?? scanned };
+    return { symbol, companyName: row?.company_name ?? symbol, priceDay: (drawn?.scoredOn === 'daily' ? drawn.priceDay : null) ?? (row ? barDay(row) : null) };
   });
 }
 

@@ -38,6 +38,7 @@ vi.mock('@/lib/market/corporate-actions', () => ({ readHoldingActions: async () 
 vi.mock('@/lib/market/quote', () => ({ lookupMarketQuote: (symbol: string) => lookupMarketQuote(symbol) }));
 
 import { getDashboardData } from '@/lib/data';
+import { nyParts } from '@/lib/market-calendar';
 
 const position = {
   id: 'p1',
@@ -192,7 +193,7 @@ describe('getDashboardData in live mode', () => {
     // The page's own daily read brought every name's newest price, so none is late on it.
     recomputed.score = 70;
     recomputed.daily = true;
-    recomputed.priceDay = '2026-12-21';
+    recomputed.priceDay = nyParts(new Date(bar(1))).date;
     const read = await getDashboardData();
     expect(read.latestRun.late).toEqual({ names: [], of: 3 });
     expect(read.late).toEqual([]);
