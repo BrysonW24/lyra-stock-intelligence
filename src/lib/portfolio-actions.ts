@@ -95,6 +95,19 @@ export const RISK_READ: Record<PortfolioHolding['riskState'], string> = {
 };
 
 /**
+ * What set a holding's flag, by the rules of `soloRiskState` and the worker's `risk_state_for`. The engines keep no
+ * reason: their one risk note is a standing caution, the same on every name. Nothing where the figures beside it do
+ * not show the rule, and no figure where the change is not known.
+ */
+export function flagReason(h: Pick<PortfolioHolding, 'riskState' | 'signalScore' | 'scoreDelta' | 'unrealisedPnlPercent'>): string[] {
+  const fell = isKnown(h.signalScore) && isKnown(h.scoreDelta) && h.scoreDelta < 0 ? ` ${Math.abs(h.scoreDelta)} to ${h.signalScore}` : '';
+  if (h.riskState === 'invalidated') return ['It was a strong setup.', `Its score fell${fell || ' too low to be one'}.`];
+  if (h.riskState === 'elevated_risk') return ['Its setup is weakening.', `Its score fell${fell}.`];
+  if (h.riskState === 'overextended' && h.unrealisedPnlPercent > 20) return ['It is up more than 20% on what you paid.', 'It had also risen fast when last scored: RSI over 70.'];
+  return [];
+}
+
+/**
  * The engine's state on a name. Without `direct`, each reads as what was measured: "buy review" is a
  * buy prompt (row 609, V9-S039), "do not add" and "hold" read as steps to take, and a stored
  * `trim_review` or `sell_review` (the engine writes neither) as an order.
