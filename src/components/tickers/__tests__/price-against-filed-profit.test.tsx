@@ -1,0 +1,61 @@
+// @vitest-environment jsdom
+import { cleanup, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { CompanyValueRow } from '@/lib/sec/company-value';
+
+vi.mock('@/lib/supabase/server', () => ({ createSupabaseServerClient: async () => null }));
+import { FiledProfitLines } from '../PriceAgainstFiledProfit';
+
+afterEach(cleanup);
+
+/** Made-up: 100m shares and US$250m of profit, so US$50.00 a share is 20 times it. */
+const ROW: CompanyValueRow = {
+  symbol: 'XYZ', read_at: '2026-12-28T20:00:00Z', price_at_read: 48, profit_usd: '250000000', profit_from: '2025-10-01', profit_to: '2026-09-30',
+  no_profit_reason: null, diluted_shares: '100000000', cover_shares: null, cover_on: null, no_value_reason: null,
+};
+const NOW = new Date('2026-12-31T06:00:00Z');
+const draw = (row: CompanyValueRow | undefined, supplier: string | null = 'Finnhub', price = 50) =>
+  render(<FiledProfitLines symbol="XYZ" price={price} priceDay="2026-12-30" supplier={supplier} row={row} now={NOW} />);
+const said = () => screen.getByTestId('price-against-filed-profit').textContent ?? '';
+
+describe("Lyra's own P/E, with what makes it", () => {
+  it('gives the price, its day, the shares, the profit and the year behind the figure', () => {
+    draw(ROW);
+    expect(said()).toContain('By its own SEC filings, the price is 20.0 times a year of profit.');
+    expect(said()).toContain('That is US$50.00 a share on Wed 30 Dec, times 100m shares, divided by US$250m of profit.');
+    expect(said()).toContain('The profit is for 1 Oct 2025 to 30 Sep 2026.');
+  });
+
+  it("links the company's reports, with the day Lyra read them in Sydney", () => {
+    draw(ROW);
+    const link = screen.getByRole('link', { name: 'Its reports at SEC' });
+    expect(link.getAttribute('href')).toContain('CIK=XYZ&type=10-');
+    expect(said()).toContain('read Tue 29 Dec');
+  });
+
+  it("says why it can differ from the supplier's, only when the supplier's is printed", () => {
+    draw(ROW);
+    expect(said()).toContain('The P/E above is from Finnhub, which gives no price day or profit period, so the two can differ.');
+    cleanup();
+    draw(ROW, null);
+    expect(said()).not.toContain('The P/E above');
+  });
+
+  it('says why there is no figure, and never prints one for a loss', () => {
+    draw({ ...ROW, profit_usd: -5_000_000 });
+    expect(said()).toContain('Lyra has no P/E of its own from the SEC filings.');
+    expect(said()).toContain('No profit.');
+    expect(said()).not.toContain('times a year');
+  });
+
+  it('gives no figure when a share split may have come since the filings were read', () => {
+    draw(ROW, 'Finnhub', 10);
+    expect(said()).toContain('Price moved too far since the filings were read');
+  });
+
+  it('draws nothing before the filings are read, or without a price', () => {
+    draw(undefined);
+    draw(ROW, 'Finnhub', 0);
+    expect(screen.queryByTestId('price-against-filed-profit')).toBeNull();
+  });
+});
