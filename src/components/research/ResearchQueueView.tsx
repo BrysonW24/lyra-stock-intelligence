@@ -16,9 +16,11 @@ import { markSourceWords, scoreDayWords, sessionsBehind } from '@/lib/mark-price
 import type { Split } from '@/lib/holding-splits';
 import type { DashboardData } from '@/types/scanner';
 import { formatSharePrice, formatSignedPercent, toneClass } from '@/lib/format';
+import { endedListing, type EndedListing } from '@/lib/ended-listings';
 import { howItWorks } from '@/lib/how-it-works-links';
 import { isKnown } from '@/lib/score-words';
 import { useWatchlistAdd } from '@/lib/use-watchlist-add';
+import { SourceLink } from '@/components/SourceLink';
 import { ScoreLabel } from '@/components/track-record/ScoreLabel';
 import { notStoredWords } from '@/components/research/SaveButton';
 
@@ -46,6 +48,17 @@ export interface CurrentSnapshot {
 const COUNT = 'inline-flex min-h-11 items-center rounded-full px-[16px] text-sub';
 /** A note this short is a tag beside the change; a longer one is a line of words under them. */
 const NOTE_TAG_LETTERS = 32;
+
+/**
+ * What happened to a saved company whose ticker no longer stands for it: bought, or trading under a new one. Letters the
+ * scan reads again, saved after that day, are whatever they stand for now: that name keeps its own figures.
+ */
+function endedSince(item: SavedItem, scanned: boolean): EndedListing | null {
+  const listing = endedListing(item.symbol);
+  if (!listing || !scanned) return listing;
+  const day = item.savedPriceDay ?? sessionDay(item.savedAt, item.symbol);
+  return day === null || day < listing.ended ? listing : null;
+}
 
 /**
  * Research queue - the saved-dossier list, as saved-v3.html draws it. Reads saved items from localStorage and
@@ -83,11 +96,13 @@ export function ResearchQueueView({ current, watchlist, mode, unavailable = fals
     };
   }, []);
 
-  // One read for every saved name, after the rows are drawn: their 30-day lines and the opened name's chart.
-  const saved = useSavedCloses(items?.map((item) => item.symbol) ?? [], unavailable);
+  // A failed scan read cannot say which letters it still reads, so only the day decides then.
+  const endedFor = (item: SavedItem) => endedSince(item, unavailable || Boolean(current[item.symbol]));
+  // One read for every saved name still under its ticker, after the rows are drawn: their 30-day lines and the opened name's chart.
+  const saved = useSavedCloses(items?.filter((item) => !endedFor(item)).map((item) => item.symbol) ?? [], unavailable);
 
   // With no prices to set a saved one against, no split history is asked for.
-  const symbolKey = items && !unavailable ? [...new Set(items.filter((item) => item.savedPrice).map((item) => item.symbol))].sort().join(',') : null;
+  const symbolKey = items && !unavailable ? [...new Set(items.filter((item) => item.savedPrice && !endedFor(item)).map((item) => item.symbol))].sort().join(',') : null;
   useEffect(() => {
     if (symbolKey === null) return;
     if (!symbolKey) {
@@ -159,14 +174,16 @@ export function ResearchQueueView({ current, watchlist, mode, unavailable = fals
   }
 
   const rows = items.map((item) => {
-    const cur = unavailable ? undefined : current[item.symbol];
+    // Figures under the letters of a company that has gone are not that company's.
+    const ended = endedFor(item);
+    const cur = unavailable || ended ? undefined : current[item.symbol];
     // Only a score read on daily prices names its close. One with a day and one without may be on different prices.
     // Every Solo score is daily, so a save from before the day was kept still has its change there.
     const samePrices = mode === 'solo' || Boolean(cur?.scoreDay) === Boolean(item.savedScoreDay);
     const scoreSince = cur && samePrices && isKnown(cur.score) && item.savedScore != null && Number.isFinite(item.savedScore)
       ? cur.score - item.savedScore
       : null;
-    return { item, cur, scoreSince };
+    return { item, cur, ended, scoreSince };
   });
   // A shared price close only describes rows with a usable current price.
   const closeDay = sharedCloseDay(rows.filter(({ cur }) => cur && Number.isFinite(cur.close) && cur.close > 0).map(({ item, cur }) => ({ stamp: cur?.closeAt, symbol: item.symbol, priceDay: cur?.priceDay, priceFinal: cur?.priceFinal })));
@@ -198,7 +215,7 @@ export function ResearchQueueView({ current, watchlist, mode, unavailable = fals
             {lineWords ? `Lines show ${lineWords}` : '\u00a0'}
           </li>
         )}
-        {rows.map(({ item, cur }) => {
+        {rows.map(({ item, cur, ended }) => {
           const history = splits?.[item.symbol] ?? null;
           const priceSince = cur && item.savedPrice ? priceSinceSaved(item.symbol, cur.close, item.savedPrice, item.savedAt, history, cur.closeAt) : null;
           const priceNotChecked = Boolean(cur && item.savedPrice) && splitReadEnded && history === null;
@@ -206,8 +223,9 @@ export function ResearchQueueView({ current, watchlist, mode, unavailable = fals
           const company = cur?.companyName || item.label;
           const head = cur ? rowHead(item.symbol, cur) : null;
           const note = item.note?.trim() ?? '';
-          // The change since the save, with its day; then why there is none; then the reader's own note.
+          // The change since the save, with its day; then why there is none; then the reader's own note. What happened to the company comes first.
           const tags: Reason[] = [priceSince != null ? `${formatSignedPercent(priceSince)} since saved, ${day}` : `Saved ${day}`];
+          if (ended) tags.unshift(ended.short);
           if (priceNotChecked) tags.push({ short: 'Price change not checked', long: 'Price change not checked, because Lyra could not read the share-split history of this name' });
           if (note && note.length <= NOTE_TAG_LETTERS) tags.push(`Note: ${note}`);
           // The saved price is dashed on the chart only where it is in the shares the closes are in: the split history was read, and no split came after the save.
@@ -217,22 +235,23 @@ export function ResearchQueueView({ current, watchlist, mode, unavailable = fals
               key={item.symbol}
               symbol={item.symbol}
               company={companyLine(company === item.symbol ? null : company, cur?.group)}
-              href={`/tickers/${item.symbol}/more?view=setup`}
+              // A company that has gone has no setup to open: its ticker's own page says what happened.
+              href={ended ? `/tickers/${item.symbol}` : `/tickers/${item.symbol}/more?view=setup`}
               prefetch={false}
               // The row leads with the price and the day's move; the score is in the opened row.
               value={head?.price}
               sub={head?.move.text}
               subTone={head?.move.tone}
-              spark={unavailable ? undefined : <RowLine line={lines.get(item.symbol)} range={range} />}
+              spark={unavailable || ended ? undefined : <RowLine line={lines.get(item.symbol)} range={range} />}
               reasons={tags}
               below={note.length > NOTE_TAG_LETTERS ? <p data-saved-note className="mt-[6px] break-words text-xs text-ink-3">{`Note: ${note}`}</p> : undefined}
               opened={
                 <>
-                  {unavailable ? null : (
+                  {unavailable || ended ? null : (
                     <SavedChart symbol={item.symbol} closes={saved.closes} reading={saved.reading} savedAt={lineAt} savedDay={item.savedPriceDay ?? sessionDay(item.savedAt, item.symbol)} />
                   )}
                   <Snapshot label={savedLabel(item)} symbol={item.symbol} score={item.savedScore} price={item.savedPrice} scoreDay={item.savedScoreDay} />
-                  {!unavailable && (
+                  {ended ? <EndedWords listing={ended} /> : !unavailable && (
                     cur && (isKnown(cur.score) || hasPrice(cur.close)) ? (
                       <Snapshot label={nowLabel(item.symbol, cur, closeDay)} symbol={item.symbol} score={cur.score ?? undefined} price={cur.close} scoreDay={cur.scoreDay} change={priceSince} />
                     ) : <p className="text-ink-3">Current figures unavailable</p>
@@ -241,7 +260,7 @@ export function ResearchQueueView({ current, watchlist, mode, unavailable = fals
                     <p className="text-xs text-ink-3">A share split since then is counted in the change, not in these two prices.</p>
                   )}
                   <NoteField symbol={item.symbol} note={item.note ?? ''} />
-                  <SavedActions symbol={item.symbol} watching={watchlist.includes(item.symbol.toUpperCase())} mode={mode} canAdd={!unavailable} />
+                  <SavedActions symbol={item.symbol} watching={watchlist.includes(item.symbol.toUpperCase())} mode={mode} canAdd={!unavailable && !ended} ended={ended} />
                 </>
               }
             />
@@ -362,18 +381,31 @@ function NoteField({ symbol, note }: { symbol: string; note: string }) {
   );
 }
 
+/** Why a saved company has no figures now, in the words its ticker's own page uses, with the notice they were read in. */
+function EndedWords({ listing }: { listing: EndedListing }) {
+  return (
+    <div className="text-sub text-ink-2">
+      <p>{listing.sentence}</p>
+      {listing.note ? <p>{listing.note}</p> : null}
+      <p>What you saved is kept.</p>
+      <SourceLink name={listing.source.name} href={listing.source.url} className="-ml-2 flex" />
+    </div>
+  );
+}
+
 /**
  * Open, Add to Watchlist and Remove. A name already on the list links to it instead. Without `canAdd` the reader's
  * list could not be read, so nothing says whether the name is on it: there is no add and no link.
  */
-function SavedActions({ symbol, watching: onAccountList, mode, canAdd = true }: { symbol: string; watching: boolean; mode: DashboardData['mode']; canAdd?: boolean }) {
+function SavedActions({ symbol, watching: onAccountList, mode, canAdd = true, ended = null }: { symbol: string; watching: boolean; mode: DashboardData['mode']; canAdd?: boolean; ended?: EndedListing | null }) {
   const { watching, busy, problem, add, place, said } = useWatchlistAdd(symbol, onAccountList, mode);
   const [stillSaved, setStillSaved] = useState(false);
   return (
     // No box of its own: it only marks where the add's button and link are, for focus to follow.
     <div ref={place} className="contents">
       <RowActions>
-        <TextAction label={`Open ${symbol}`} href={`/tickers/${symbol}/more?view=setup`} />
+        <TextAction label={`Open ${symbol}`} href={ended ? `/tickers/${symbol}` : `/tickers/${symbol}/more?view=setup`} />
+        {ended?.now ? <TextAction label={`Open ${ended.now}`} href={`/tickers/${ended.now}`} /> : null}
         {!canAdd ? null : watching ? <TextAction label="On Watchlist" href="/watchlist" /> : <TextAction label="Add to Watchlist" onClick={add} disabled={busy} />}
         <TextAction label="Remove" ariaLabel={`Remove ${symbol}`} danger onClick={() => setStillSaved(!removeSaved(symbol))} />
       </RowActions>
