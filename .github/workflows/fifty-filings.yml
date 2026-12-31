@@ -1,11 +1,11 @@
 name: Fifty Filings
 
-# Hand-started only. Fetches the 49 real SEC filings listed in workers/filing_compare/fifty.json for the hand
+# Hand-started only. Fetches the 50 real SEC filings listed in workers/filing_compare/fifty.json for the hand
 # check of what Lyra says about filings, and compares each report with the one before it. Then Lyra's own readers are
 # scored against labels.json, by form (lyra-evals/filing-labels). SEC's free lists and
 # documents only, by SEC's rules: a declared User-Agent, at most four requests a second, and it stops at the
 # first refusal. No database, no model, no key. The filings are public; they are kept as a run artifact, not in the
-# repository. Logs carry counts only. It ends red when fewer than all 49 were saved.
+# repository. Logs carry counts only. It ends red when fewer than all 50 were saved.
 
 on:
   workflow_dispatch: {}
@@ -26,7 +26,7 @@ jobs:
 
       - uses: ./.github/actions/setup-worker
 
-      - name: Fetch the 49 filings
+      - name: Fetch the 50 filings
         run: python -m workers.filing_compare.fifty fifty-filings
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0

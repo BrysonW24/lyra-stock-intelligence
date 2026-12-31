@@ -8,14 +8,14 @@ from workers.filing_compare import fifty
 PLAN = json.loads(fifty.PICKS.read_text(encoding="utf-8"))
 
 
-def test_the_list_is_the_49_labelled_filings_across_the_five_kinds():
+def test_the_list_is_the_50_labelled_filings_across_the_five_kinds():
     picks = PLAN["picks"]
-    assert [pick["id"] for pick in picks] == [n for n in range(1, 51) if n != 48]  # no scanned company filed a 10-Q/A
-    assert Counter(pick["kind"] for pick in picks) == {"quarterly": 10, "annual": 10, "current": 8, "ownership": 10, "institutional": 4, "amended": 7}
+    assert [pick["id"] for pick in picks] == list(range(1, 51))
+    assert Counter(pick["kind"] for pick in picks) == {"quarterly": 10, "annual": 10, "current": 8, "ownership": 10, "institutional": 4, "amended": 8}
     assert all(pick["form"].endswith("/A") == (pick["kind"] == "amended") for pick in picks)
     labels = json.loads(fifty.PICKS.with_name("labels.json").read_text(encoding="utf-8"))["filings"]
     assert [(pick["id"], pick["accession"], pick["form"]) for pick in picks] == [(row["id"], row["accession"], row["form"]) for row in labels]
-    assert len({pick["accession"] for pick in picks}) == 49
+    assert len({pick["accession"] for pick in picks}) == 50
     codes = {line["transaction_code"] for row in labels if row["form"] == "4" for line in row["lines"]}
     assert {"P", "A", "M", "S"} <= codes
     assert all(pick["form"].removesuffix("/A") in fifty.QUESTIONS for pick in picks)
