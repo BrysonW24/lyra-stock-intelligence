@@ -121,8 +121,8 @@ export function followedQuestions(questions: readonly string[], names: (question
 const SETS_BESIDE = /\bcompar(?:e|es|ed|ing|ison)\b|\bvs\b|\bversus\b|\bside by side\b|\bstacks? up\b|\bagainst\b/i;
 /** The same, said with a word that points back: "is AMD cheaper than it?", "AMD or that one?". "Than it was" points at no company. */
 const BESIDE_IT = /\b(?:than|or) (?:it|them|that one|the other one)\b(?! (?:was|is|did|does|used|had|has|were|are|will|would|can|could|might|should)\b)/i;
-/** What a company is set beside when it is not another company: its peers, its sector, the market, its own past. */
-const NOT_A_COMPANY = /\b(?:peers?|rivals?|competitors?|sector|industry|market|index|benchmark|average|median|the rest|others|theme|s&p|nasdaq|asx|years?|quarters?|months?|weeks?|over time|history|historical|previous|prior|past|own)\b/i;
+/** What a company is set beside when it is not another company: its peers, its sector, the market, its own past, what was expected of it. */
+const NOT_A_COMPANY = /\b(?:peers?|rivals?|competitors?|sector|industry|market|index|benchmark|average|median|the rest|others|theme|s&p|nasdaq|asx|years?|quarters?|months?|weeks?|over time|history|historical|previous|prior|past|own|expectations?|estimates?|guidance|forecasts?|consensus|targets?)\b/i;
 
 /**
  * The companies named earlier that the newest question sets its own company beside, in the order they were named.

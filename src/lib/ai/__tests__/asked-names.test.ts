@@ -183,6 +183,8 @@ describe('a company set beside one named earlier', () => {
     ['a company set beside the market', 'Dell versus the market?'],
     ['a company set beside its own past', 'Is Dell cheaper than it was?'],
     ['a company compared over years', 'Compare Dell with two years ago'],
+    ['a company set beside what was expected', 'How did Dell do vs expectations?'],
+    ['a company set beside its guidance', 'Dell against its own guidance?'],
     ['a question that names both companies', 'Compare Dell and BHP'],
     ['a question that names no company', 'Compare the two'],
     ['the same company again', 'Compare it with Nvidia'],
