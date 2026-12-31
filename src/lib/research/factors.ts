@@ -19,7 +19,8 @@
  *   only for a company that was matched to a contract record.
  * - chain: how far the other companies on its links of the AI supply chain have moved over about three months.
  * - theme: the same for the other companies in its wider themes. The company's own price is in neither.
- * - news: the average tone of its headlines over 30 days, as Lyra's own word count scored them.
+ * - news: the average tone of its headlines over ten days, as Lyra's own word count scored them. No longer, because
+ *   the nightly clean-up keeps only those days of them (ticker_news_map in scripts/prune-old-rows.sql).
  * - downside: the deepest fall from a high, on closing prices over 180 days. The smallest fall is best. No longer,
  *   because the scanner puts only those days on today's shares after a split (LOOKBACK_PERIOD_DAYS in
  *   workers/stock_scanner/config.py). An older close can be from before a split, and would read as a crash.
@@ -100,7 +101,8 @@ const SOURCES: Record<Factor, string> = {
 const DAY_MS = 86_400_000;
 /** What a nightly or hourly job may miss before its figure is too old: a week, as price-context-live.ts has it. */
 const NIGHTLY_DAYS = 7;
-const NEWS_DAYS = 30;
+/** What the nightly clean-up keeps. Never more than it: see `news` above. */
+const NEWS_DAYS = 10;
 /** The scanner's own lookback. Never more than it: see `downside` above. */
 const DOWNSIDE_DAYS = 180;
 /** Fewer companies than this is no average for a theme, as world/theme-ranks.ts has it. */

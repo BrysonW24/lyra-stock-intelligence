@@ -1,6 +1,6 @@
 /** The rule Latest news and Market Story join copies by, for a page that lists stories itself. */
 import type { IntelligenceItem } from '@/lib/intelligence';
-import { groupReports, type HeadlineLink } from '@/lib/market-story/distinct-reports';
+import { groupReports, type DisputedReport, type HeadlineLink } from '@/lib/market-story/distinct-reports';
 
 /**
  * One company's stories, newest first, each headline once with the other outlets that ran it. Every story here is on the
@@ -14,11 +14,14 @@ export function companyStoriesOnce(symbol: string, stories: readonly Intelligenc
   return { groups, disputed };
 }
 
-/** The stories Latest news leaves off because a correction and what it corrects carry one time. */
-export function disputedStories(stories: readonly IntelligenceItem[]): HeadlineLink[] {
-  const disputed: HeadlineLink[] = [];
-  groupReports(stories, (item) => ({
+/** Stories on many companies, each headline once. Copies join only where they name the same companies. */
+export function storiesOnce(stories: readonly IntelligenceItem[]) {
+  const disputed: DisputedReport[] = [];
+  const groups = groupReports(stories, (item) => ({
     title: item.headline, publisher: item.sourceName, url: item.sourceUrl, publishedAt: item.publishedAt, symbols: item.tickers,
-  }), Infinity, (report) => disputed.push(report));
-  return disputed;
+  }), Infinity, (report, symbols) => disputed.push({ ...report, symbols }));
+  return { groups, disputed };
 }
+
+/** The stories Latest news leaves off because a correction and what it corrects carry one time. */
+export const disputedStories = (stories: readonly IntelligenceItem[]): DisputedReport[] => storiesOnce(stories).disputed;

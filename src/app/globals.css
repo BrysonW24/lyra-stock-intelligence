@@ -569,6 +569,55 @@ pre[class*='font-mono'] {
 }
 
 /*
+ * Larger text (src/lib/text-size.ts). When the reader's phone or browser asks for larger text, <html> says so and how much,
+ * and a page marked `data-follows-text` grows its words with it. Home, a stock's page, Radar, Portfolio and the watchlist are marked so far; the
+ * bars, sheets and every other page keep their size. Nothing here applies at the usual size. Big figures and titles grow less, as
+ * Apple's do, so an amount still fits a phone. A drawn chart keeps its own labels: its figures are also in words.
+ */
+[data-follows-text] { --lyra-text: var(--lyra-phone-text, 1); }
+[data-follows-text] :is(svg, [role='img'], [data-dot-plot]) { --lyra-text: 1; }
+/* Side by side at the usual size, one under the other at a larger one: Radar's strips, a holding's tiles, and the watchlist's one-line form. */
+html[data-larger-text] [data-follows-text] :is([data-strip], [data-one-line]) { grid-template-columns: minmax(0, 1fr); }
+/* A figure held on one line may wrap. A table of set widths grows with its words, in a box that scrolls, so no words meet: from
+   the width it names in --table-min, or from its box's. */
+html[data-larger-text] [data-follows-text] .text-figure { white-space: normal; }
+html[data-larger-text] [data-follows-text] .overflow-x-auto > table.table-fixed { min-width: calc(var(--table-min, 100%) * var(--lyra-text)); }
+/* A row's figure goes under its name where both do not fit, and a source's line wraps: neither is cut to dots. */
+html[data-larger-text] [data-follows-text] [data-name-row] { flex-wrap: wrap; row-gap: 4px; }
+html[data-larger-text] [data-follows-text] [data-name-row] > :nth-child(2) { min-width: min-content; }
+html[data-larger-text] [data-follows-text] [data-name-row] > :last-child { margin-left: auto; }
+html[data-larger-text] [data-follows-text] [data-whole-line] { white-space: normal; }
+@layer utilities {
+  :where(html[data-larger-text] [data-follows-text]) :is(.text-\[7px\], .text-\[8px\], .text-\[8\.5px\], .text-\[9px\], .text-\[9\.5px\], .text-\[10px\], .text-\[10\.5px\], .text-\[11px\], .text-\[11\.5px\]) { font-size: calc(var(--lyra-type-floor) * var(--lyra-text)); }
+  :where(html[data-larger-text] [data-follows-text]) .text-xs { font-size: calc(0.8rem * var(--lyra-text)); line-height: calc(1.15rem * var(--lyra-text)); }
+  :where(html[data-larger-text] [data-follows-text]) .text-small { font-size: calc(12px * var(--lyra-text)); }
+  :where(html[data-larger-text] [data-follows-text]) .text-\[12px\] { font-size: calc(12px * var(--lyra-text)); }
+  :where(html[data-larger-text] [data-follows-text]) .text-\[12\.5px\] { font-size: calc(12.5px * var(--lyra-text)); }
+  :where(html[data-larger-text] [data-follows-text]) .text-\[13px\] { font-size: calc(13px * var(--lyra-text)); }
+  :where(html[data-larger-text] [data-follows-text]) .text-sm { font-size: calc(14px * var(--lyra-text)); line-height: calc(1.25rem * var(--lyra-text)); }
+  :where(html[data-larger-text] [data-follows-text]) .text-sub { font-size: calc(14px * var(--lyra-text)); }
+  :where(html[data-larger-text] [data-follows-text]) .text-\[14px\] { font-size: calc(14px * var(--lyra-text)); }
+  :where(html[data-larger-text] [data-follows-text]) .text-\[15px\] { font-size: calc(15px * var(--lyra-text)); }
+  :where(html[data-larger-text] [data-follows-text]) .text-base { font-size: calc(16px * var(--lyra-text)); line-height: calc(1.5rem * var(--lyra-text)); }
+  :where(html[data-larger-text] [data-follows-text]) .text-body { font-size: calc(16px * var(--lyra-text)); }
+  :where(html[data-larger-text] [data-follows-text]) .text-\[16px\] { font-size: calc(16px * var(--lyra-text)); }
+  :where(html[data-larger-text] [data-follows-text]) .text-lg { font-size: calc(1.125rem * min(var(--lyra-text), 1.5)); line-height: calc(1.75rem * min(var(--lyra-text), 1.5)); }
+  :where(html[data-larger-text] [data-follows-text]) .text-xl { font-size: calc(1.25rem * min(var(--lyra-text), 1.5)); line-height: calc(1.75rem * min(var(--lyra-text), 1.5)); }
+  :where(html[data-larger-text] [data-follows-text]) :is(.text-title, .text-\[20px\]) { font-size: calc(20px * min(var(--lyra-text), 1.5)); }
+  :where(html[data-larger-text] [data-follows-text]) .text-2xl { font-size: calc(1.5rem * min(var(--lyra-text), 1.3)); line-height: calc(2rem * min(var(--lyra-text), 1.3)); }
+  :where(html[data-larger-text] [data-follows-text]) .text-\[28px\] { font-size: calc(28px * min(var(--lyra-text), 1.3)); }
+  :where(html[data-larger-text] [data-follows-text]) .text-3xl { font-size: calc(1.875rem * min(var(--lyra-text), 1.3)); line-height: calc(2.25rem * min(var(--lyra-text), 1.3)); }
+  :where(html[data-larger-text] [data-follows-text]) .text-figure { font-size: calc(34px * min(var(--lyra-text), 1.3)); }
+  :where(html[data-larger-text] [data-follows-text]) .leading-4 { line-height: calc(1rem * var(--lyra-text)); }
+  :where(html[data-larger-text] [data-follows-text]) .leading-5 { line-height: calc(1.25rem * var(--lyra-text)); }
+  :where(html[data-larger-text] [data-follows-text]) .leading-6 { line-height: calc(1.5rem * var(--lyra-text)); }
+  :where(html[data-larger-text] [data-follows-text]) .leading-\[12px\] { line-height: calc(12px * var(--lyra-text)); }
+  :where(html[data-larger-text] [data-follows-text]) .leading-\[14px\] { line-height: calc(14px * var(--lyra-text)); }
+  :where(html[data-larger-text] [data-follows-text]) .leading-\[16px\] { line-height: calc(16px * var(--lyra-text)); }
+  :where(html[data-larger-text] [data-follows-text]) .leading-\[18px\] { line-height: calc(18px * var(--lyra-text)); }
+}
+
+/*
  * Home's setup row as the server sends it, before the browser's own answers are read. The early script
  * (lib/setup-first-draw) leaves words in data-setup on <html>; a part drawn for one of them shows only with it, and a
  * part that does not suit it goes. Only the first drawing carries these marks: once the app has read the browser they are gone.
@@ -682,6 +731,7 @@ html[data-setup~='finished']:not([data-setup~='basics']) [data-setup-visitor] > 
   /* Pages that set the small size on a wrapper (privacy, terms, the AI card). */
   main :is(.text-sm, .text-xs) :is(p, li):not([class*='text-']) {
     font-size: 14px;
+    font-size: calc(14px * var(--lyra-text, 1)); /* Larger where the page follows the reader's text size. */
   }
   /* No control is drawn under 28px. Zero specificity, so a component can still say otherwise. */
   :where(button:not([role='switch']), summary, [role='tab'], select, input:not([type='checkbox'], [type='radio'], [type='hidden'])) {

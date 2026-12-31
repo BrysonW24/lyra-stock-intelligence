@@ -20,7 +20,7 @@ import { WireRow, opensHere, type WirePrice } from '@/components/wire/WireRow';
 import { atWords, beforeWords, byDay, clockIn, dayHeading, isAbout, sameDayAs, sourceWords } from '@/components/wire/words';
 import type { MarketDays } from '@/lib/calendar';
 import type { FeedItem, FeedKind } from '@/lib/feed';
-import type { HeadlineLink } from '@/lib/market-story/distinct-reports';
+import type { DisputedReport } from '@/lib/market-story/distinct-reports';
 import { STATUS_WORD } from '@/lib/score-words';
 import type { BriefingBook } from '@/lib/updates/book';
 import type { SignalRow } from '@/types/scanner';
@@ -147,7 +147,7 @@ export function LiveWire({
   /** How many stories the news read stopped at, when it did: older ones are stored and not on this page. */
   newestOnly?: number;
   /** Reports left off because a correction and what it corrects carry one time. */
-  disputed?: HeadlineLink[];
+  disputed?: DisputedReport[];
   /** What stands after the days and before the source line. */
   children?: ReactNode;
 }) {
@@ -281,9 +281,9 @@ export function LiveWire({
           <p className="text-xs text-ink-3">{`Signals are the ${MOST_SIGNALS} largest score changes.`}</p>
         )}
         {newestOnly && !empty && (filter === 'all' || filter === 'news') ? (
-          <p className="text-xs text-ink-3">{`News is the newest ${newestOnly} stories across every company: open a company for its own latest.`}</p>
+          <p className="text-xs text-ink-3">{`News comes from the newest ${newestOnly} stored stories: open a company for its own latest.`}</p>
         ) : null}
-        {filter === 'all' || filter === 'news' ? <DisputedReports reports={disputed} zone={zone} /> : null}
+        {filter === 'all' || filter === 'news' ? <DisputedReports reports={mine ? disputed?.filter(({ symbols }) => symbols?.some((symbol) => names.includes(symbol))) : disputed} zone={zone} /> : null}
         {children}
         {/* A signal change on show is about its score: the line is said once, here or in the change opened beside the list. */}
         {scored && !openedBeside && <ScoreLabel />}

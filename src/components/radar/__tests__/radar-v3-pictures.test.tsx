@@ -314,6 +314,18 @@ describe('the price on an opened name', () => {
     expect(document.querySelector('[data-price-source]')!.textContent).toBe('Daily closes since 14 Dec: Yahoo Finance, to Wed 23 Dec');
   });
 
+  it('reads the closes again when asked, draws them, and keeps focus on the card', async () => {
+    closesRead.mockResolvedValueOnce(null).mockResolvedValue({ NWRX: yearOf('2026-12-23', 367) });
+    render(<OpenedPrice signal={SIGNALS[0]!} mode="supabase" example={false} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Try again to read the price' }));
+    expect(document.activeElement).toBe(screen.getByRole('region', { name: 'Price' }));
+    expect(await screen.findByRole('img', { name: /^NWRX daily closes over a month/ })).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole('region', { name: 'Price' }));
+    expect(screen.queryByText('Data unavailable')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Try again to read the price' })).toBeNull();
+    expect(closesRead).toHaveBeenCalledTimes(2);
+  });
+
   it.each([
     ['the read fails', null],
     ['the answer has no closes for the name', { NWRX: null }],

@@ -4,6 +4,7 @@ import { AppShell } from '@/components/AppShell';
 import { ScanCoverageLine } from '@/components/ScanCoverageLine';
 import { ListCard, Notice, PlainRow, SourceLine } from '@/components/ScreenKit';
 import { LinkChips, PageHeader } from '@/components/ScreenKitForms';
+import { SaveQuestionButton } from '@/components/research/SaveQuestion';
 import { SaveButton } from '@/components/research/SaveButton';
 import { ShareButton } from '@/components/native/ShareButton';
 import { TickerChartView } from '@/components/TickerChartView';
@@ -161,6 +162,17 @@ export default async function TickerMorePage({ params, searchParams }: MorePageP
         <div className="flex flex-wrap items-center gap-2 lg:col-start-2 lg:row-start-1" data-testid="ticker-save-share">
           <SaveButton symbol={signal.symbol} label={signal.companyName} score={signal.score ?? undefined} price={signal.close}
             priceDay={priceDayOf(signal)} priceFinal={signal.priceFinal} scoreDay={signal.scoredDay} />
+          {/* A made-up row's figures are not the company's, so no question is kept beside them. */}
+          {signal.sample ? null : (
+            <SaveQuestionButton
+              symbol={signal.symbol}
+              company={signal.companyName}
+              figures={{
+                ...(signal.close > 0 ? { price: signal.close, priceDay: priceDayOf(signal) ?? undefined } : {}),
+                ...(isKnown(signal.score) ? { score: signal.score, scoreDay: signal.scoredDay ?? undefined } : {}),
+              }}
+            />
+          )}
           <ShareButton
             title={`${signal.symbol} on Lyra`}
             text={`${signal.symbol} (${signal.companyName}) - Lyra oversold-recovery signal, ${isKnown(signal.score) ? `score ${signal.score}` : NO_SCORE_YET}`}

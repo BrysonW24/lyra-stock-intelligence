@@ -32,23 +32,25 @@ function Grid({ symbols, rows }: { symbols: string[]; rows: SpanRow[] | null }) 
   return (
     <>
       <p className="text-sub text-ink-2">{`1 day, 1 week, 1 month and 3 months${rows ? ` · ${spanDay(rows)}` : ''}`}</p>
-      <table aria-busy={rows ? undefined : true} className="mt-[8px] w-full max-w-[640px] table-fixed border-collapse text-small min-[375px]:text-sub">
-        <caption className="sr-only">Each name&apos;s move over four spans</caption>
-        <thead>
-          <tr className="text-small text-ink-3">
-            <th scope="col" className="w-[24%] text-left font-normal"><span className="sr-only">Name</span></th>
-            {SPANS.map(({ id, words }) => <th key={id} scope="col" className="px-[2px] pb-[4px] text-right font-normal"><abbr title={words} className="no-underline">{id}</abbr></th>)}
-          </tr>
-        </thead>
-        <tbody>
-          {shown.map((symbol) => (
-            <tr key={symbol} data-span-row={symbol}>
-              <th scope="row" className="break-words border-t border-line pr-[4px] text-left font-semibold text-ink">{symbol}</th>
-              {SPANS.map(({ id }, place) => <Cell key={id} waits={rows === null} move={of.get(symbol)?.moves[place] ?? null} />)}
+      <div className="overflow-x-auto">
+        <table aria-busy={rows ? undefined : true} className="mt-[8px] w-full max-w-[640px] table-fixed border-collapse text-small min-[375px]:text-sub">
+          <caption className="sr-only">Each name&apos;s move over four spans</caption>
+          <thead>
+            <tr className="text-small text-ink-3">
+              <th scope="col" className="w-[24%] text-left font-normal"><span className="sr-only">Name</span></th>
+              {SPANS.map(({ id, words }) => <th key={id} scope="col" className="px-[2px] pb-[4px] text-right font-normal"><abbr title={words} className="no-underline">{id}</abbr></th>)}
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {shown.map((symbol) => (
+              <tr key={symbol} data-span-row={symbol}>
+                <th scope="row" className="break-words border-t border-line pr-[4px] text-left font-semibold text-ink">{symbol}</th>
+                {SPANS.map(({ id }, place) => <Cell key={id} waits={rows === null} move={of.get(symbol)?.moves[place] ?? null} />)}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
       {symbols.length > SHOWN ? <TextAction label={all ? 'Show fewer' : `Show all ${symbols.length}`} ariaLabel={all ? 'Show fewer names' : `Show all ${symbols.length} names`} onClick={() => setAll(!all)} /> : null}
       {rows ? (
         <>

@@ -32,7 +32,7 @@ export default async function WatchlistPage() {
   if (sample) {
     return (
       <AppShell data={data}>
-        <div className="mx-auto max-w-3xl space-y-[12px] pb-28 xl:max-w-none xl:pb-6">
+        <div data-follows-text className="mx-auto max-w-3xl space-y-[12px] pb-28 xl:max-w-none xl:pb-6">
           <TourWatchlist sample={sample} signals={data.signals} groups={groupsBySymbol(data.tickers ?? [])} simple={simple} start={tourShown((await cookies()).get(TOUR_NAMES_COOKIE)?.value)} />
         </div>
       </AppShell>
@@ -48,7 +48,7 @@ export default async function WatchlistPage() {
       {/* One order on every width (v3 review, money screens, 4: names before forms): the name with Add beside it,
           the counts in one line, the list with its one muted line on where it all comes from (WatchTriggers draws
           both), then the alerts line and the add form. */}
-      <div className="mx-auto max-w-3xl space-y-[12px] pb-28 xl:max-w-none xl:pb-6">
+      <div data-follows-text className="mx-auto max-w-3xl space-y-[12px] pb-28 xl:max-w-none xl:pb-6">
         <WatchlistHeading />
         {soloMode ? (
           <SoloWatchlistMetrics signals={data.signals} simple={simple} />

@@ -526,7 +526,7 @@ export function TrainedOnWords({ demo }: { demo: boolean }) {
         <span className="font-semibold text-ink">The backtest evidence, exactly.</span>{' '}
         The current exam is generation 3 (3 Aug 2026), on an untouched one-shot holdout: 1.69x lift at top-5% (90%
         range 1.39 to 2.10) and calibration error 0.084. Read it with three things: picking by volatility alone
-        scores 1.40x; the sample leaves out delisted companies; and a challenger that scored 2.13x was refused
+        scores 1.40x, and the model&apos;s lead over that is not clear of chance; the sample leaves out delisted companies; and a challenger that scored 2.13x was refused
         because its lead over the champion was not clear of chance.
       </p>
       <p>

@@ -176,6 +176,18 @@ describe('the list is its own bar chart', () => {
     expect(companyRows()).toHaveLength(3);
     expect(said()).not.toContain('Prices: Yahoo Finance');
   });
+
+  it('reads the prices again when asked, and keeps the reader on the page', async () => {
+    render(<SecFundamentalsView rows={THREE} />);
+    await settle();
+    closesRead.mockResolvedValue({ AAPL: closesTo('2020-01-08') });
+    fireEvent.click(screen.getByRole('button', { name: 'Try again to read the prices' }));
+    await settle();
+    expect(said()).toContain('US$159.00');
+    expect(screen.queryByText('Prices could not be read just now.')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Try again/ })).toBeNull();
+    expect(document.activeElement).not.toBe(document.body);
+  });
 });
 
 describe('a company opened', () => {
@@ -242,6 +254,13 @@ describe('a company opened', () => {
     expect(operating.className).toContain('bg-negative');
     expect(operating.style.width).toBe('12.5%');
     expect(said(card('What it keeps of each dollar'))).toContain('Operating margin -12.5%');
+  });
+
+  it('says a bank\'s free cash flow is not worked out, not that its filing leaves it out', () => {
+    render(<SecFundamentalsView rows={[company('BANK', { bank: true, freeCashFlow: null })]} />);
+    openRow(0);
+    expect(said(card('What it keeps of each dollar'))).toContain('Free cash flow-Not worked out for a bank');
+    expect(said(card('What it keeps of each dollar'))).not.toContain('Not in the filing');
   });
 
   it('says what a filing leaves out, and never works out a year it cannot', () => {

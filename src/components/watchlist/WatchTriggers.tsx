@@ -32,11 +32,13 @@ import { TableHeading, sortedTableRows, useTableSort } from '@/components/tables
 import { FIXED_ACTION_CELL, FIXED_ACTION_HEAD, FIXED_KEY_CELL, FIXED_KEY_HEAD } from '@/components/tables/fit';
 import { RowLine, WatchChart, rowLines, useWatchCloses } from '@/components/watchlist/WatchLines';
 import { WatchlistSource } from '@/components/watchlist/WatchlistIntro';
+import { endedListing } from '@/lib/ended-listings';
 import { companyLine } from '@/lib/group-names';
 import { dayLabel } from '@/lib/local-day';
 import type { RowNewsMark } from '@/lib/news/against-usual';
 import { scanTimeWords, priceSources, priceStampOf, sharedCloseDay, sourceTimeWords } from '@/lib/price-as-of';
-import { changeText, isKnown, NO_SCORE_YET } from '@/lib/score-words';
+import { changeFields, watchedChange } from '@/lib/score-comparison';
+import { isKnown, NO_SCORE_YET } from '@/lib/score-words';
 
 interface Props {
   /** Account rows from the server; ignored in Solo, where the rules live in this browser. */
@@ -132,7 +134,7 @@ function watchOnlyRow(item: LocalWatchItem, signal: SignalRow | undefined, quote
     distanceToTarget: Number.NaN,
     // Unscored stays unscored: a 0 here drew "0" and "flat" for a name the engine never scored.
     signalScore: signal?.score ?? null,
-    scoreDelta: signal?.scoreDelta ?? null,
+    ...(signal ? changeFields(signal) : { scoreDelta: null }),
     ...(signal?.priceFinal === false ? { scoreOpen: true, scoredThrough: signal.scoredThrough ?? null } : {}),
     signalStatus: (signal?.status ?? 'no_signal') as SignalStatus,
     triggerState: 'not_ready',
@@ -423,6 +425,7 @@ export function WatchTriggers(props: Props) {
           <tbody className="divide-y divide-line">
             {tableRows.map((item, place) => {
               const isOpen = open.includes(item.symbol);
+              const ended = endedListing(item.symbol);
               // Its place, not its name: Vercel's page speeds send an element's id.
               const detailId = `watch-detail-${place}`;
               return (
@@ -442,13 +445,13 @@ export function WatchTriggers(props: Props) {
                         : formatSharePrice(item.targetBuyZone, tradeCurrency(item.symbol))}
                     </td>
                     <td className={cell}>
-                      {formatSharePrice(item.currentPrice, tradeCurrency(item.symbol))}
-                      {Number.isFinite(item.currentPrice) && <PriceAsOf {...priceStampOf(item)} source={item.priceSource} readerZone={readerZone} className="block" />}
+                      {ended ? <span className="whitespace-normal font-sans text-ink-3">{ended.short}, not priced</span> : formatSharePrice(item.currentPrice, tradeCurrency(item.symbol))}
+                      {!ended && Number.isFinite(item.currentPrice) && <PriceAsOf {...priceStampOf(item)} source={item.priceSource} readerZone={readerZone} className="block" />}
                     </td>
                     <td className={cell}>{item.dayChangePct == null ? <span className="font-sans text-ink-3">{NO_DAY_CHANGE}</span> : <span className={toneClass(item.dayChangePct)}>{formatSignedPercent(item.dayChangePct)}</span>}</td>
                     <td className={`${cell} whitespace-normal`} data-level-gap>{levelGapText(item)}</td>
                     <td className={cell}>
-                      {item.scanned === false ? '-' : <>{isKnown(item.signalScore) ? <>{item.signalScore} <span className={toneClass(item.scoreDelta)}>{changeText(item.scoreDelta, item.signalScore)}</span></> : NO_SCORE_YET} {hourly(item)}<AsOfMark open={item.scoreOpen} scoredThrough={item.scoredThrough} className="block font-sans" />{(item.alertScanScore != null || item.scanScoreOnly) && <span className="block text-xs text-ink-3">{item.scanScoreOnly ? 'Personal alert scan' : `Alert scan ${item.alertScanScore}`}</span>}</>}
+                      {item.scanned === false ? '-' : <>{isKnown(item.signalScore) ? <>{item.signalScore} <span className={toneClass(item.scoreDelta)}>{watchedChange(item)}</span></> : NO_SCORE_YET} {hourly(item)}<AsOfMark open={item.scoreOpen} scoredThrough={item.scoredThrough} className="block font-sans" />{(item.alertScanScore != null || item.scanScoreOnly) && <span className="block text-xs text-ink-3">{item.scanScoreOnly ? 'Personal alert scan' : `Alert scan ${item.alertScanScore}`}</span>}</>}
                     </td>
                     <td className={cell}>
                       {item.scanned === false ? <span className="text-ink-3">Not scored yet</span> : <StatusBadge status={item.signalStatus} />}
@@ -496,14 +499,15 @@ export function WatchTriggers(props: Props) {
           const currency = tradeCurrency(item.symbol);
           const scanned = item.scanned !== false;
           const barReady = hasBar(item);
-          const hasPrice = Number.isFinite(item.currentPrice);
+          const ended = endedListing(item.symbol);
+          const hasPrice = !ended && Number.isFinite(item.currentPrice);
           const score = scanned && Number.isFinite(item.signalScore) ? item.signalScore : null;
           // A met rule has no tag: the render draws none, and the opened row says it (see metWords).
           const near = !item.watchOnly && !item.levelUnchecked && nearPriceLevel(item);
           const ruleState = item.watchOnly || item.levelUnchecked ? null : mobileTriggerText(item, props.soloMode);
           const move = item.dayChangePct == null ? null : `${formatSignedPercent(item.dayChangePct)} ${dayWords(item)}`;
           // With no price the row says so on a line of its own, and its corner is empty.
-          const facts: Fact[] | undefined = hasPrice ? undefined : [
+          const facts: Fact[] | undefined = hasPrice ? undefined : ended ? [{ text: `${ended.short}, not priced`, tone: 'muted' }] : [
             { text: 'Price unavailable', tone: 'muted' },
             move === null ? { text: NO_DAY_CHANGE, tone: 'muted' } : { text: move, tone: moveTone(item.dayChangePct ?? 0) },
           ];
@@ -542,8 +546,9 @@ export function WatchTriggers(props: Props) {
               }
               opened={
                 <>
+                  {ended && <p className="text-small text-ink-2">{ended.sentence}</p>}
                   {closeDay && asOf(item, 'block')}
-                  {chart(item)}
+                  {!ended && chart(item)}
                   {score === null ? hourly(item) : (
                     <p data-row-score className="flex flex-wrap items-center gap-[8px] text-small text-ink-3">
                       <ScoreChip score={score} word="inside" />
@@ -561,7 +566,7 @@ export function WatchTriggers(props: Props) {
                   {readingsLine(item, '')}
                   {scanned && (
                     <p className="font-mono text-xs text-ink-2">
-                      <span className={toneClass(item.scoreDelta)}>{isKnown(item.signalScore) && isKnown(item.scoreDelta) ? `Score change ${changeText(item.scoreDelta, item.signalScore)}` : `Score: ${changeText(item.scoreDelta, item.signalScore)}`}</span>
+                      <span className={toneClass(item.scoreDelta)}>{isKnown(item.signalScore) && isKnown(item.scoreDelta) ? `Score change ${watchedChange(item)}` : `Score: ${watchedChange(item)}`}</span>
                       <AsOfMark open={item.scoreOpen} scoredThrough={item.scoredThrough} className="block font-sans" />
                       {(item.alertScanScore != null || item.scanScoreOnly) && <span className="block text-ink-3">{item.scanScoreOnly ? 'Personal alert scan' : `Alert scan ${item.alertScanScore}`}</span>}
                     </p>

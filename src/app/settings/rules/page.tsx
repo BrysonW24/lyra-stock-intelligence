@@ -8,6 +8,7 @@ import { dateWords } from "@/lib/date-words";
 import { scanTimeframe, scoreTimeframe } from "@/lib/format";
 import { howItWorks } from "@/lib/how-it-works-links";
 import { SCORE_COMPONENTS } from "@/lib/score-breakdown";
+import { SCORE_RULES, SCORE_RULES_VERSION } from "@/lib/score-model";
 
 export const metadata = { title: "Strategy rules" };
 
@@ -110,6 +111,20 @@ export default async function StrategyRulesPage() {
             </ul>
           </OpeningRow>
         </ListCard>
+        <div id="points" className="scroll-mt-[16px]">
+          <ListCard title="What earns each point">
+            {[...SCORE_COMPONENTS].sort((a, b) => b.max - a.max).map(({ key, label, max }) => (
+              <OpeningRow key={key} name={label} chevron="right" second={`Up to ${max} points`} secondStays>
+                <ul>
+                  {SCORE_RULES.filter((rule) => rule.part === key).map((rule) => (
+                    <PlainRow key={rule.key} name={rule.words} value={String(rule.max)} />
+                  ))}
+                </ul>
+              </OpeningRow>
+            ))}
+            <PlainRow name="Rules in use" value={SCORE_RULES_VERSION.replace(/^.*_v/, "Version ")} />
+          </ListCard>
+        </div>
         <SourceLine words="Fixed rules, the same for everyone." href={howItWorks("score")} linkLabel="How the score works" />
       </div>
     </AppShell>

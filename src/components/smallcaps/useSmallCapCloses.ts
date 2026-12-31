@@ -12,7 +12,11 @@ export type SmallCapCloses = {
   closes: ClosesByName;
   /** What each name's row prints. */
   rows: Record<string, RowCloses>;
+  /** After a failed read only: asks once more. */
+  again?: () => void;
 };
+
+const NONE_YET: SmallCapCloses & { key: string } = { key: '', status: 'reading', closes: {}, rows: {} };
 
 /**
  * A year of daily closes for every small company on the list, in one read: public prices, asked for by ticker alone
@@ -21,7 +25,8 @@ export type SmallCapCloses = {
  */
 export function useSmallCapCloses(symbols: readonly string[]): SmallCapCloses {
   const key = [...new Set(symbols)].sort().join(',');
-  const [read, setRead] = useState<SmallCapCloses & { key: string }>({ key: '', status: 'reading', closes: {}, rows: {} });
+  const [read, setRead] = useState(NONE_YET);
+  const [turn, setTurn] = useState(0);
   useEffect(() => {
     if (!key) return undefined;
     let here = true;
@@ -38,12 +43,16 @@ export function useSmallCapCloses(symbols: readonly string[]): SmallCapCloses {
         closes[symbol] = finished;
         rows[symbol] = row;
       }
-      setRead({ key, status: Object.keys(rows).length ? 'read' : 'failed', closes, rows });
+      const again = () => {
+        setRead(NONE_YET);
+        setTurn((last) => last + 1);
+      };
+      setRead(Object.keys(rows).length ? { key, status: 'read', closes, rows } : { key, status: 'failed', closes, rows, again });
     });
     return () => {
       here = false;
     };
-  }, [key]);
+  }, [key, turn]);
   if (!key) return { status: 'read', closes: {}, rows: {} };
   return read.key === key ? read : { status: 'reading', closes: {}, rows: {} };
 }

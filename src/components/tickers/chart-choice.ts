@@ -1,18 +1,19 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useState } from 'react';
 
 const RANGE_KEY = 'lyra.chartRange.v1:';
 
 /**
  * How far back one stock's chart goes, kept while the tab is open, so going to a source and Back shows the range the
  * reader had chosen. `chart` names the chart and its stock ("doing:NVDA"); null keeps nothing. It is `opens` on the
- * server and on the first paint. A range the chart no longer offers is ignored.
+ * server, and on the first paint of a page loaded from it. A range the chart no longer offers is ignored.
  */
 export function useKeptRange<T extends string>(chart: string | null, opens: T, offered: readonly T[]): [T, (next: T) => void] {
   const [range, setRange] = useState<T>(opens);
   const names = offered.join(' ');
-  useEffect(() => {
+  // Before the browser paints, so on Back the chart is drawn once, on the kept range.
+  useLayoutEffect(() => {
     if (chart === null) return;
     try {
       const kept = window.sessionStorage.getItem(RANGE_KEY + chart);

@@ -48,6 +48,7 @@ describe('an edition', () => {
     render(<BriefingView briefings={[edition('2026-10-24', [item(LOAN)])]} source="live" book={none} />);
     const notice = screen.getByRole('status');
     expect(words(notice)).toContain('The last briefing is 50 days old. Sat 24 Oct');
+    expect(words(notice)).toContain('The evening AI briefing is paused');
     expect(screen.getByText('Sat 24 Oct · evening edition')).toBeTruthy();
     expect(card('1 item').textContent).toContain('Checked against its source');
     const stoppedLook = notice.className;
@@ -56,6 +57,7 @@ describe('an edition', () => {
     render(<BriefingView briefings={[edition('2026-12-12', [item(LOAN)])]} source="live" book={none} />);
     const usual = screen.getByRole('status');
     expect(words(usual)).toContain('The last briefing is from yesterday.');
+    expect(words(usual)).not.toContain('paused');
     expect(usual.className).not.toBe(stoppedLook);
     cleanup();
     render(<BriefingView briefings={[edition('2026-12-13', [item(LOAN)])]} source="live" book={none} />);
@@ -303,6 +305,14 @@ describe('an edition found while a source did not answer', () => {
     render(<BriefingView briefings={[edition('2026-12-13', [item(LOAN)])]} source="live" edition="2026-11-01" failed book={none} />);
     expect(words(screen.getByRole('status'))).toContain('Only the editions that loaded are shown.');
     expect(document.body.textContent).not.toContain('They are the newest ones Lyra holds.');
+  });
+
+  it('says when the research for an edition finished, and nothing when that was not kept', () => {
+    render(<BriefingView briefings={[{ ...edition('2026-12-12', [item(LOAN)]), generatedAt: '2026-12-12T09:40:00Z' }]} source="live" book={none} />);
+    expect(words(document.body)).toContain('Research finished Sat 12 Dec, 8:40pm Sydney');
+    cleanup();
+    render(<BriefingView briefings={[edition('2026-12-12', [item(LOAN)])]} source="live" book={none} />);
+    expect(words(document.body)).not.toContain('Research finished');
   });
 
   it('labels an actual saved edition and its publication time without calling an old copy current', () => {

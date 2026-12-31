@@ -34,6 +34,7 @@ export interface StoryTag {
 export interface StoryDay {
   /** YYYY-MM-DD in New York. */
   day: string;
+  /** One headline from several outlets counts once (`countedOnce`), so there can be more outlets than stories. */
   stories: number;
   /** Different outlets that ran one that day. */
   outlets: number;
@@ -104,12 +105,34 @@ export function storiesRead(tags: readonly StoryTag[], read: readonly string[]):
   return [...once.values()].sort(storyOrder);
 }
 
+const COPY_WINDOW_MS = 6 * 3_600_000;
+const COPY_WORDS = 6;
+
+/**
+ * One day's stories with another outlet's copy of a headline left out: the rule of the saved count (migration 171) and
+ * of "Most talked about" (`_is_copy` in workers/intelligence_worker/main.py). Newest first, a headline of six words or
+ * more is a copy when a different outlet's, already counted, is within six hours of it. A shorter one always counts.
+ */
+export function countedOnce<T extends Pick<StoryTag, 'headline' | 'source' | 'published_at'>>(stories: readonly T[]): T[] {
+  const told = new Map<string, Array<{ source: string; at: number }>>();
+  const order = (a: T, b: T) => Date.parse(b.published_at) - Date.parse(a.published_at) || (a.source < b.source ? -1 : a.source > b.source ? 1 : 0);
+  return [...stories].sort(order).filter(({ headline, source, published_at }) => {
+    const title = headline.normalize('NFKC').replace(/\s+/g, ' ').trim().toLowerCase().replace(/[.!]$/, '');
+    if (title.split(' ').length < COPY_WORDS) return true;
+    const at = Date.parse(published_at);
+    const kept = told.get(title) ?? [];
+    if (kept.some((one) => one.source !== source && one.at - at <= COPY_WINDOW_MS)) return false;
+    told.set(title, [...kept, { source, at }]);
+    return true;
+  });
+}
+
 /** A figure for every day read, nought included: the read was asked about each of them. */
 export function storyDays(tags: readonly StoryTag[], days: readonly string[]): StoryDay[] {
   const stories = storiesRead(tags, days);
   return days.map((day, at) => {
     const own = stories.filter((story) => story.day === day);
-    return { day, stories: own.length, outlets: new Set(own.map((story) => story.source)).size, soFar: at === days.length - 1 };
+    return { day, stories: countedOnce(own).length, outlets: new Set(own.map((story) => story.source)).size, soFar: at === days.length - 1 };
   });
 }
 

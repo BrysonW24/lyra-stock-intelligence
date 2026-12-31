@@ -125,3 +125,28 @@ def test_hourly_scan_trend_reasons_say_hours() -> None:
     assert "200-hour average (about 31 trading days)" in text
     assert "200-day" not in text
     assert "period SMA" not in text
+
+
+def test_a_scan_keeps_the_earlier_scan_it_was_compared_with() -> None:
+    now = snapshot(rsi=46.0, histogram=-0.45, volume=1300.0, volume_ratio=1.3)
+    ticker = Ticker(symbol="AMD", company_name="AMD")
+    earlier = {
+        "signal_score": 70.0, "signal_status": "watchlist_setup", "signal_type": "momentum_recovery_v1",
+        "candle_time": "2026-06-02T19:00:00+00:00",
+        "rsi_score": 15.0, "macd_score": 25.0, "price_location_score": 15.0, "trend_score": 10.0, "volume_score": 5.0,
+    }
+    score, signal = calculate_signal(ticker, now, None, None, settings(), earlier)
+    kept = signal.raw_payload["compared_with"]
+    assert kept["at"] == earlier["candle_time"]
+    assert kept["rules"] == signal.signal_type
+    assert sum(kept["parts"].values()) == earlier["signal_score"]
+    now_parts = {
+        "rsi": score.rsi_score, "macd": score.macd_score, "price_location": score.price_location_score,
+        "trend": score.trend_score, "volume": score.volume_score,
+    }
+    assert sum(now_parts[key] - kept["parts"][key] for key in now_parts) == signal.signal_score_delta
+
+    # A first scan has nothing to keep; an older row without its parts keeps the bar, never made-up zeros.
+    assert calculate_signal(ticker, now, None, None, settings())[1].raw_payload["compared_with"] is None
+    bare = {key: earlier[key] for key in ("signal_score", "signal_status", "signal_type", "candle_time")}
+    assert calculate_signal(ticker, now, None, None, settings(), bare)[1].raw_payload["compared_with"]["parts"] is None

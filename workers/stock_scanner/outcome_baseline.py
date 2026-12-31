@@ -4,7 +4,8 @@ A setup's return says little alone: in a falling market a good score still loses
 score still wins. So every labelled setup gets two yardsticks over its own window, first bar to last bar:
 
   * scan_return_*  - the plain average of every US name Lyra scans, the setup's own name included. It answers
-                     "did the score pick better than picking any scanned name?"
+                     "did the score pick better than picking any scanned name?" From LEAVERS_COUNT_FROM it also
+                     counts a name that has left the scan since, over the hours it still had prices for.
   * index_return_* - the Nasdaq-100, through the QQQ fund. It answers "would an index fund have done better?"
 
 Prices only, no dividends, as the setups themselves are measured. Pure functions over stored closes; the job
@@ -15,7 +16,8 @@ from __future__ import annotations
 
 from bisect import bisect_right
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
+from types import MappingProxyType
 from typing import Iterable, Mapping
 
 from workers.stock_scanner.outcome_days import price_time_on_day
@@ -23,6 +25,10 @@ from workers.stock_scanner.outcome_days import price_time_on_day
 INDEX_SYMBOL = "QQQ"
 # An average of a handful of names is not the scan.
 MIN_NAMES = 30
+# Results read to a price from this day on count the names that have left the scan since. Before it the average is over
+# the names scanned on the night it is measured, so a company that is bought drops out of days it was scanned on.
+# Written down on 31 December 2026, for results still to come: no result saved by then is measured another way.
+LEAVERS_COUNT_FROM = datetime(2027, 1, 18, tzinfo=timezone.utc)
 # A long weekend. A close older than this is a gap in the record, not the price at that hour.
 MAX_CLOSE_AGE = timedelta(days=4)
 # Stored closes from before a split are not restated, so a split reads as a crash or a leap. One bar that moves by
@@ -117,8 +123,17 @@ class Yardsticks:
     without the index must not wipe what earlier nights measured.
     """
 
-    def __init__(self, scanned: Mapping[str, CloseSeries], index: CloseSeries | None, horizon_days: Mapping[str, int]) -> None:
+    def __init__(
+        self,
+        scanned: Mapping[str, CloseSeries],
+        index: CloseSeries | None,
+        horizon_days: Mapping[str, int],
+        left: Mapping[str, CloseSeries] | None = MappingProxyType({}),
+    ) -> None:
+        """`left` is the names that have left the scan. None when they could not be read: an average that should count
+        them is then not measured this run, never measured without them."""
         self._names = {symbol: series for symbol, series in scanned.items() if is_us_name(symbol)}
+        self._left = None if left is None else [series for symbol, series in left.items() if is_us_name(symbol) and symbol not in self._names]
         self._index = index
         self._horizons = horizon_days
         # Setups share their hours, so each window is averaged once.
@@ -136,7 +151,9 @@ class Yardsticks:
     def _scan_average(self, start: datetime, end: datetime) -> float | None:
         window = (start, end)
         if window not in self._averages:
-            returns = [value for series in self._names.values() if (value := series.return_between(start, end)) is not None]
+            left = self._left if end >= LEAVERS_COUNT_FROM else []
+            series_in = [] if left is None else [*self._names.values(), *left]
+            returns = [value for series in series_in if (value := series.return_between(start, end)) is not None]
             self._averages[window] = _stored(sum(returns) / len(returns)) if len(returns) >= MIN_NAMES else None
         return self._averages[window]
 

@@ -1,0 +1,8 @@
+{
+  "title": "Tell a planned supply from a delivered one",
+  "highlights": [
+    "Supply chains now says whether a supply was agreed, delivered or in use, and when it was due if the source says.",
+    "On the connections map, a deal reads as agreed to supply, never as a supply that happened."
+  ],
+  "bump": "patch"
+}

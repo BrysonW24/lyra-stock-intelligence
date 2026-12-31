@@ -102,6 +102,8 @@ export interface PaperTryOffer {
   /** The smallest amount there is. With less practice cash than that, `sizes` is empty. */
   smallest: number;
   sizes: PaperTrySize[];
+  /** The days a reason can be looked at again. Left out where no reason can be kept, and then none is asked for. */
+  reasonDays?: PaperTryChecks['days'];
 }
 
 /** No offer, and why. `wait`: trying again now cannot help. `needsCurrency`: the person has to choose their currency first. */

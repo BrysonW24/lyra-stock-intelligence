@@ -1,0 +1,8 @@
+{
+  "title": "Ask gives the same reasons for a score change",
+  "highlights": [
+    "Ask Lyra why a score changed and it names the parts that moved, with the two days, as the stock's own page does.",
+    "When two scores are not from trading days in a row, Ask says they are not compared."
+  ],
+  "bump": "patch"
+}

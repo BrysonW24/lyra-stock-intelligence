@@ -253,7 +253,7 @@ accurate one.
    deployment. Before deploying a copy on Hobby, delete that entry or make it daily: deleting it stops
    the timed Telegram briefs, and once a day sends at most the one that falls in that hour. The moment
    a copy charges users or promotes a business it needs Pro (US$20/mo). Self-hosting on the Coolify
-   box avoids both limits, but nothing there calls the two crons, and the timed Telegram briefs run
+   box avoids both limits, but nothing there calls the crons, and the timed Telegram briefs run
    only on a Vercel production deployment.
 4. **RAM, not bandwidth, is the droplet constraint.** 1,000-4,000 GiB outbound is far beyond
    this app's needs and overage is only $0.01/GiB. The US$12 2GB droplet is the realistic

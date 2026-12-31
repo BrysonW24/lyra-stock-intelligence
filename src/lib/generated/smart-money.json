@@ -98,5 +98,27 @@
     "source": "NioCorp filing with the SEC",
     "url": "https://www.sec.gov/Archives/edgar/data/1512228/000153949725002036/n2574_x269-8k.htm",
     "checkedOn": "2026-12-21"
+  },
+  {
+    "ticker": "UUUU",
+    "company": "Energy Fuels",
+    "backer": "government",
+    "backerName": "US Department of Energy",
+    "catalyst": "The Department of Energy agreed to buy uranium for the national reserve. Energy Fuels expected about $18.5M from it.",
+    "date": "2022-12-16",
+    "source": "World Nuclear News",
+    "url": "https://world-nuclear-news.org/Articles/First-contracts-awarded-for-US-strategic-uranium-r",
+    "checkedOn": "2026-12-31"
+  },
+  {
+    "ticker": "NVX",
+    "company": "Novonix",
+    "backer": "government",
+    "backerName": "US Department of Energy",
+    "catalyst": "The Department of Energy agreed a $100M grant to expand its Riverside graphite plant. Novonix must match the money.",
+    "date": "2023-10-31",
+    "source": "Novonix release",
+    "url": "https://www.novonixgroup.com/news/novonix-finalizes-us100-million-grant-award-from-u-s-department-of-energy/",
+    "checkedOn": "2026-12-31"
   }
 ]

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { File as FileIcon } from 'lucide-react';
 import { buildInvestigationGraph, supplyLinks, UNVERIFIED, type GraphEdge, type GraphNode } from '@/lib/findings/graph';
+import { notYetSupplied, stageWords, supplyVerb } from '@/lib/findings/supply-stage';
 import { byLinks, linkedTo, nameOnMap } from '@/lib/findings/map-layout';
 import { EXAMPLE_CLOSES } from '@/lib/findings/demo-findings';
 import type { DrawerStackItem, DrawerType, Entity, Finding } from '@/lib/findings/types';
@@ -59,13 +60,16 @@ function linksInWords(id: string, nodes: GraphNode[], edges: GraphEdge[]): strin
   const near = linkedTo(id, nodes, edges);
   if (near.length === 0) return 'No links yet.';
   const supply = supplyLinks(id, edges);
-  const named = (way: 'supplies' | 'supplied-by') =>
+  // A supply still to come has its own lead, so a deal is never listed with a delivery.
+  const named = (way: 'supplies' | 'supplied-by', toCome = false) =>
     near.flatMap((node) => {
-      const link = supply.find((each) => each.id === node.id && each.way === way);
-      return link ? [link.sourced ? node.name : `${node.name} (${UNVERIFIED.toLowerCase()})`] : [];
+      const link = supply.find((each) => each.id === node.id && each.way === way && notYetSupplied(each.step?.stage) === toCome);
+      if (!link) return [];
+      const note = !link.sourced ? UNVERIFIED : link.step ? stageWords(link.step) : null;
+      return [note ? `${node.name} (${lowerFirst(note)})` : node.name];
     });
   const others = near.filter((node) => !supply.some((each) => each.id === node.id)).map((node) => node.name);
-  return ([['Linked to', others], ['Supplies', named('supplies')], ['Supplied by', named('supplied-by')]] as const)
+  return ([['Linked to', others], ['Supplies', named('supplies')], ['Supplied by', named('supplied-by')], ['To supply', named('supplies', true)], ['To be supplied by', named('supplied-by', true)]] as const)
     .filter(([, names]) => names.length > 0)
     .map(([lead, names]) => `${lead} ${listed([...names])}.`)
     .join(' ');
@@ -73,6 +77,8 @@ function linksInWords(id: string, nodes: GraphNode[], edges: GraphEdge[]): strin
 
 /** "7 names", "1 name". */
 const counted = (count: number, one: string) => `${count} ${count === 1 ? one : `${one}s`}`;
+
+const lowerFirst = (words: string) => words.charAt(0).toLowerCase() + words.slice(1);
 
 const upperFirst = (words: string) => words.charAt(0).toUpperCase() + words.slice(1);
 
@@ -192,7 +198,11 @@ export function InvestigationGraph({ findings, industries = {} }: {
     const supply = supplyLinks(opened.id, graph.edges);
     /** Which way a supply runs, read after the row's own name, and whether a record stands behind it. */
     const supplyWords = (node: GraphNode) =>
-      supply.filter((link) => link.id === node.id).flatMap(({ way, sourced }) => [`${way === 'supplies' ? 'supplied by' : 'supplies'} ${opened.name}`, sourced ? '' : UNVERIFIED.toLowerCase()]);
+      supply.filter((link) => link.id === node.id).flatMap(({ way, sourced, step }) => {
+        // The row is the other name, so its way is the opposite of the opened name's.
+        const verb = supplyVerb(way === 'supplies' ? 'supplied-by' : 'supplies', step?.stage).replace(/^is supplied by$/, 'supplied by');
+        return [`${verb} ${opened.name}`, !sourced ? lowerFirst(UNVERIFIED) : step ? lowerFirst(stageWords(step)) : ''];
+      });
     /** "Bottleneck · shared with Example Imaging Co": the other companies on the same link. */
     const linkWords = (node: GraphNode) => {
       if (node.type === 'company') return [tickerOf(node), about(node), ...supplyWords(node)].filter((word) => word && word !== node.name).join(' · ');

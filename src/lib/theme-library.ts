@@ -3,6 +3,8 @@
  * A theme is Lyra's own grouping: it is never the industry a company files under with the SEC (emerging-winner/industries.ts).
  */
 import libraryData from '@/lib/generated/theme-library.json';
+import { localDayIso, writtenDay } from '@/lib/local-day';
+import { RESEARCH_AS_OF, RESEARCH_MONTH } from '@/lib/research-as-of';
 import { getThemeCompanies, type ThemeCompany } from '@/lib/world-radar';
 
 /*
@@ -56,6 +58,33 @@ export function roleBasis(company: Pick<ThemeCompany, 'sourceUrl' | 'sourceDate'
   if (!sourceUrl || !isDay(sourceDate) || sourceDate > today) return { kind: 'lyra-view' };
   const due = roleReviewDue(sourceDate);
   return { kind: 'published', date: sourceDate, due, overdue: today > due };
+}
+
+/** The site a publication is on, such as "ir.amprius.com". Null when the address cannot be read. */
+function publicationSite(url: string): string | null {
+  try { return new URL(url).hostname.replace(/^www\./, '') || null; } catch { return null; }
+}
+
+/**
+ * Where a company's role comes from, in words, for Ask: the site and day of the publication behind it, when Lyra last
+ * looked, and what is still open. The theme page shows the same facts. A role with no dated publication says so.
+ */
+export function roleSourceWords(
+  company: Pick<ThemeCompany, 'sourceUrl' | 'sourceDate' | 'roleChecked' | 'openQuestion'>,
+  today: string = localDayIso(new Date()),
+): string {
+  const basis = roleBasis(company, today);
+  const site = basis.kind === 'published' ? publicationSite(company.sourceUrl!) : null;
+  const words = basis.kind === 'published' && site
+    ? [`Source for this role: ${site}, ${writtenDay(basis.date)}.`]
+    : ['This role is Lyra’s own view, with no dated source.'];
+  words.push(company.roleChecked ? `Lyra checked it on ${writtenDay(company.roleChecked)}.` : `Lyra assessed it in ${RESEARCH_AS_OF}.`);
+  // A source newer than Lyra's last look was not part of it.
+  const newer = basis.kind === 'published' && site && (company.roleChecked ? basis.date > company.roleChecked : basis.date.slice(0, 7) > RESEARCH_MONTH);
+  if (newer) words.push('That source was published after Lyra’s look at the role.');
+  if (basis.kind === 'published' && site && basis.overdue) words.push(`That source is over a year old, and the role has been due another check since ${writtenDay(basis.due)}.`);
+  if (company.openQuestion) words.push(`Still open: ${company.openQuestion}`);
+  return words.join(' ');
 }
 
 export type ReviewReason = 'open-question' | 'no-source' | 'old-source';

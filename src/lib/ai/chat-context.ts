@@ -17,10 +17,12 @@ import type { IpoDataset } from '@/lib/ipos-live';
 import { tradingCurrency } from '@/lib/fx';
 import type { DashboardData, PortfolioHolding, SignalRow } from '@/types/scanner';
 import type { MarketContextSnapshot } from '@/lib/market-context';
+import { dayMove } from '@/lib/day-move';
+import { moveSide } from '@/lib/updates/flat-band';
 import { SAMPLE_MACRO_LINE, catalystListLines, scanBasisLine, screenLine } from '@/lib/ai/scan-basis';
 import { dataSourceWords } from '@/lib/data-source-words';
 import { isStrongSetup, strongSetups } from '@/lib/strong-setups';
-import { moveDayWords } from '@/lib/home-words';
+import { moveDayWords, moveSession } from '@/lib/home-words';
 import { watchReasons } from '@/lib/watch-reasons';
 import type { CloseSetups } from '@/lib/updates/solo-read';
 import { sessionLabel } from '@/lib/updates/view';
@@ -31,13 +33,17 @@ import { NEAR_LOW_PCT, RSI_BAND, VOLUME_CONFIRMS, rsiBandWord } from '@/lib/read
 import { formatCurrency, formatNumber, formatSignedPercent, formatVolumeRatio } from '@/lib/format';
 import { notedRisk, riskLine } from '@/lib/ai/small-company-risk';
 import { RESEARCH_AS_OF } from '@/lib/research-as-of';
+import { handScored } from '@/lib/ai/bottleneck-month';
+import { roleSourceWords } from '@/lib/theme-library';
 import { WATCHLIST_UNSEEN } from '@/lib/ai/watchlist-claims';
 import { THEME_COMPANIES, getTheme, getNodesForTheme, quarterEnded, fundStatusWords, type FundFilingsStatus, type StoredFundMove } from '@/lib/world-radar';
 import { buildEmergenceShortlist, LIFECYCLE_LABEL, REAL_BACKING_ONLY } from '@/lib/small-cap-lifecycle';
 import { companyChainPosition } from '@/lib/value-chain';
 import { buildSignalIntelligence, topConvergence, type SignalConvergence } from '@/lib/signal-intelligence';
 import { buildScoreBreakdown } from '@/lib/score-breakdown';
-import { byScoreDesc, isKnown, knownScores, scorePhrase, scoreText } from '@/lib/score-words';
+import { changeFacts } from '@/lib/score-change';
+import { comparedPhrase, watchedPhrase } from '@/lib/score-comparison';
+import { byScoreDesc, isKnown, knownScores, scoreText } from '@/lib/score-words';
 import { currencyLabel, currencyWord } from '@/lib/money-named';
 // Listings are not read here: the bundled IPO file is a sample, and a hand-typed price must never reach the AI as "now".
 // Listings reach the AI through ipo-facts.ts (the stored table only), not from the bundled file.
@@ -63,20 +69,20 @@ function buildThematicContext(symbols: string[]): string {
     if (company) {
       const theme = getTheme(company.theme);
       if (theme) {
-        parts.push(`theme "${theme.name}" (${theme.maturity}, momentum ${Math.round(theme.momentum)}/100): ${theme.thesis}`);
+        parts.push(`theme "${theme.name}" (${theme.maturity}, momentum ${Math.round(theme.momentum)}/100 in ${RESEARCH_AS_OF}): ${theme.thesis}`);
         const topNode = getNodesForTheme(company.theme)
           .slice()
           .sort((a, b) => b.bottleneck - a.bottleneck)[0];
         if (topNode && topNode.bottleneck >= 55) {
-          parts.push(`Key bottleneck - ${topNode.name} (${topNode.bottleneck}/100): ${topNode.whyItMatters}`);
+          parts.push(`Key bottleneck - ${topNode.name} (${handScored(topNode.bottleneck)}): ${topNode.whyItMatters}`);
         }
         if (theme.falsifier) parts.push(`Falsifier: ${theme.falsifier}`);
-        parts.push(`exposure: ${company.exposure}.`);
+        parts.push(`exposure: ${company.exposure}. ${roleSourceWords(company)}`);
       }
     }
     if (parts.length) lines.push(`- ${symbol}: ${parts.join(' ')}`);
   }
-  return lines.length ? `THEMATIC CONTEXT (editorial, for your symbols):\n${lines.join('\n')}` : '';
+  return lines.length ? `THEMATIC CONTEXT (editorial, written in ${RESEARCH_AS_OF} and not today, for your symbols; say the month with any score here):\n${lines.join('\n')}` : '';
 }
 
 /**
@@ -287,7 +293,7 @@ export function buildSoloDeviceGrounding(context: SoloDeviceContext, data: Dashb
       lines.push(
         `- ${holding.symbol}: ${holding.quantity.toLocaleString('en-US', { maximumFractionDigits: 4 })} shares, ` +
           `${holding.averageBuyPrice > 0 ? `average ${inListingCurrency(holding.symbol, holding.averageBuyPrice)}` : 'no cost saved (so no gain or return is known)'}, ${priced}` +
-          `${weight}${signal ? `${scorePhrase(signal.score, signal.scoreDelta)}, ${plainStatus(signal.status)}` : 'no scan signal available'}.`,
+          `${weight}${signal ? `${comparedPhrase(signal)}, ${plainStatus(signal.status)}` : 'no scan signal available'}.`,
       );
     }
   }
@@ -303,7 +309,7 @@ export function buildSoloDeviceGrounding(context: SoloDeviceContext, data: Dashb
           ? `, target ${inListingCurrency(item.symbol, item.targetBuyPrice)}`
           : '';
       lines.push(
-        `- ${item.symbol}${target}${item.level ? LEVEL_WORDS[item.level] : ''}${signal ? `, ${scorePhrase(signal.score, signal.scoreDelta)}, RSI ${Math.round(signal.rsi)}, ${plainStatus(signal.status)}` : ', no scan signal available'}.`,
+        `- ${item.symbol}${target}${item.level ? LEVEL_WORDS[item.level] : ''}${signal ? `, ${comparedPhrase(signal)}, RSI ${Math.round(signal.rsi)}, ${plainStatus(signal.status)}` : ', no scan signal available'}.`,
       );
     }
   }
@@ -330,7 +336,32 @@ export function buildSoloDeviceGrounding(context: SoloDeviceContext, data: Dashb
   return lines.join('\n');
 }
 
-/** Compact, structured snapshot of the user's world for grounding. Numbers come from the scan. */
+/**
+ * The scan's own count for one session, as a line for the model and for the check in breadth.ts. Null when no scanned name has a
+ * move with a day. Names can be on different days (a company that stopped trading keeps its last one), so only the
+ * day most of them share is counted. `listed` is the finished run's own number. Without it no coverage is claimed.
+ */
+export function scanDayLine(data: Pick<DashboardData, 'signals' | 'latestRun'>): string | null {
+  const days = new Map<string, { read: number; open: boolean; up: number; down: number; flat: number }>();
+  for (const signal of data.signals) {
+    const session = signal.sample ? null : moveSession(signal);
+    if (!session) continue;
+    const day = days.get(session.day) ?? { read: 0, open: false, up: 0, down: 0, flat: 0 };
+    day.read += 1;
+    day.open ||= session.open;
+    const move = dayMove(signal.symbol, { signal });
+    if (move) day[moveSide(move.pct)] += 1;
+    days.set(session.day, day);
+  }
+  const [shared] = [...days].sort(([a, x], [b, y]) => y.read - x.read || b.localeCompare(a));
+  if (!shared) return null;
+  const [date, { read, open, up, down, flat }] = shared;
+  if (up + down + flat === 0) return null;
+  const listed = data.latestRun?.coverage?.listed;
+  const coverage = listed !== undefined && listed >= read ? `${read} of ${listed} listed names read. ` : '';
+  return `THE SCAN'S DAY (how many scanned names rose and fell in the session of ${sessionLabel(date)}, counted by code. It covers those names, not an index or the whole market. Never count them yourself): ${coverage}${up} ${open ? 'were' : 'closed'} higher, ${down} lower, ${flat} flat${open ? ', with the session still open' : ''}.`;
+}
+
 /**
  * Solo's market lines. The strip on screen is a sample; the read Updates shows is not: it is the last
  * US session of the names Lyra lists, worked out by code from public closing prices.
@@ -350,7 +381,7 @@ function soloMarketLines(close: CloseSetups | null): string[] {
 }
 
 const signalLine = (s: SignalRow, first = '') =>
-  `- ${s.symbol}: ${first}${scorePhrase(s.score, s.scoreDelta)}, RSI ${s.rsi.toFixed(1)} (${rsiBandWord(s.rsi).text}), MACD ${s.macdState}, vol ${formatVolumeRatio(s.volumeRatio)}, ${plainStatus(s.status)}`;
+  `- ${s.symbol}: ${first}${comparedPhrase(s)}, RSI ${s.rsi.toFixed(1)} (${rsiBandWord(s.rsi).text}), MACD ${s.macdState}, vol ${formatVolumeRatio(s.volumeRatio)}, ${plainStatus(s.status)}`;
 
 /** Only the named, non-sample row's finished close with its own verified exchange day and known listing currency. */
 function namedPublicClose(s: SignalRow, now: Date): string | null {
@@ -402,14 +433,17 @@ function askedNameLines(signals: SignalRow[], asked: string[], solo: boolean, he
         currentDay ? `Score bars through ${day}` : null,
         close,
         isKnown(s.score) && parts.length ? `Points: ${parts.map((part) => `${part.label} ${part.value} of ${part.max}`).join(', ')}` : null,
+        changeFacts(s)?.replace(/\.$/, ''),
         moveAndReasons(s, solo),
       ];
       return details.filter(Boolean).join('. ');
     }),
+    "Asked why a score changed, give the parts under 'Score change' with their two days, as the name's own page does. When the line says the change is not split, say that. Never give another reason for it.",
     "A name with reasons is one to watch: Home's Ones to watch list and its own page show those reasons, so give them when asked why it is there. Lyra does not know why a price moved: give the move, say so, and never say a dated item caused it or did not.",
   ];
 }
 
+/** Compact, structured snapshot of the user's world for grounding. Numbers come from the scan. */
 export function buildGrounding(
   data: DashboardData,
   now: Date,
@@ -513,7 +547,7 @@ export function buildGrounding(
     for (const h of onePerName(data.portfolio).slice(0, 12)) {
       const sig = sigBy.get(h.symbol);
       const unscanned = h.scanned === false ? ', not scanned (price only)' : '';
-      lines.push(`- ${h.symbol}: ${holdingFigures(h, cardOwnsBook)}${unscanned}${sig ? `, ${scorePhrase(sig.score, sig.scoreDelta)}, ${plainStatus(sig.status)}` : ''}`);
+      lines.push(`- ${h.symbol}: ${holdingFigures(h, cardOwnsBook)}${unscanned}${sig ? `, ${comparedPhrase(sig)}, ${plainStatus(sig.status)}` : ''}`);
     }
   } else {
     lines.push(unseen ? 'HOLDINGS: not known, because this reader is not signed in and Lyra cannot see an account (never say they hold nothing).' : 'HOLDINGS: none added.');
@@ -528,9 +562,13 @@ export function buildGrounding(
     for (const w of data.watchlist.slice(0, 12)) {
       // No distance for a score-only rule or a level that could not be checked.
       const distance = Number.isFinite(w.distanceToTarget) ? `, ${Math.abs(w.distanceToTarget).toFixed(1)}% from target` : '';
-      lines.push(`- ${w.symbol}: ${scorePhrase(w.signalScore, w.scoreDelta)}, ${w.triggerState}${distance}`);
+      lines.push(`- ${w.symbol}: ${watchedPhrase(w)}, ${w.triggerState}${distance}`);
     }
   }
+
+  // How many names rose and fell. Solo has its own count, in MARKET READ above, so only one is ever given.
+  const day = soloMode ? null : scanDayLine(data);
+  if (day) lines.push(day);
 
   const topSignals = [...data.signals].sort(byScoreDesc).slice(0, 8);
   // What Lyra wants, from the same constants the scorecard uses, so the answer to "what RSI do you want?" and the
@@ -573,7 +611,7 @@ export function buildGrounding(
     for (const p of prime) lines.push(`- ${p.signal.symbol}: ${p.confirming}/4 confirming - ${p.reasons.join(', ') || 'structure forming'}`);
   }
 
-  // Dated events come from the stored calendar first: the reader's names, then scanned names, then market-wide dates.
+  // Dated events come from the stored calendar first: the company asked about, the reader's names, then scanned names, then market-wide dates.
   const calendar = calendarGrounding(calendarRead, {
     now,
     zone: timeZone ?? null,
@@ -581,6 +619,7 @@ export function buildGrounding(
     // Anywhere else data.portfolio is the sample book, and a sample stock is never called the reader's.
     names: [...(data.mode === 'supabase' ? [...data.portfolio.map((h) => h.symbol), ...data.watchlist.map((w) => w.symbol)] : []), ...deviceNames],
     scanned: data.signals.map((s) => s.symbol),
+    asked,
   });
   if (calendar) lines.push(calendar);
   // The catalyst list is kept by hand: its date and age go with it, and an empty list never reads as "nothing is coming".

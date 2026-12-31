@@ -14,6 +14,8 @@ import {
   type LifecycleStage,
 } from '@/lib/small-cap-lifecycle';
 import { BACKING_CHECKS } from '@/lib/backing-checks';
+import { buildSignalIntelligence } from '@/lib/signal-intelligence';
+import { buildSmallCapDetail } from '@/lib/small-caps-view';
 import { SMART_MONEY, isExampleRow } from '@/lib/smart-money';
 import { getCapitalEvents, getSmallCapCompanies, type CapitalEvent, type ThemeCompany } from '@/lib/world-radar';
 import { buildEmergenceGrounding } from '@/lib/ai/chat-context';
@@ -204,6 +206,35 @@ describe('governmentBackedCount', () => {
     expect(governmentBackedCount([event('NOTSMALL', 'NASA')])).toBe(before);
   });
 
+  it('counts an agreed deal, never a notice, preliminary terms or a loan with conditions still to meet', () => {
+    const before = governmentBackedCount([]);
+    const kind = (type: string) => [{ ...event(first, 'NASA'), type }];
+    for (const type of ['contract', 'grant', 'loan']) expect(governmentBackedCount(kind(type)), type).toBe(before + 1);
+    for (const type of ['contract-notice', 'proposed-grant', 'conditional-loan']) {
+      expect(governmentBackedCount(kind(type)), type).toBe(before);
+      expect(backingFor(first, kind(type)).sources, type).toEqual(backingFor(first, []).sources);
+    }
+    // Agreed with one body, still open with another: the agreed one counts.
+    expect(governmentBackedCount([...kind('contract-notice'), event(first, 'US Army')])).toBe(before + 1);
+  });
+
+  it('backs Energy Fuels and Novonix by the deal that was agreed, and lists the open loan without counting it', () => {
+    for (const symbol of ['UUUU', 'NVX']) {
+      const loan = getCapitalEvents().find((e) => e.symbol === symbol && e.type === 'conditional-loan')!;
+      const { government, sources } = backingFor(symbol);
+      expect(government, symbol).toBe(true);
+      for (const source of sources) expect(source.checkedOn, symbol).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      expect(sources.map(({ detail }) => detail), symbol).not.toContain(loan.summary);
+      // Whatever kind it would be given, no signal carries the open loan, and the agreed deal is there.
+      const signals = buildSignalIntelligence().feed.filter(({ entity }) => entity === symbol).map(({ detail }) => detail);
+      expect(signals, symbol).not.toContain(loan.summary);
+      for (const { detail } of sources) expect(signals, symbol).toContain(detail);
+      const rows = buildSmallCapDetail(symbol, [])!.evidence;
+      expect(rows.filter(({ name, second }) => name === 'Conditional loan, not agreed yet' && second === loan.summary), symbol).toHaveLength(1);
+      for (const { detail } of sources) expect(rows.filter(({ second }) => second === detail), symbol).toHaveLength(1);
+    }
+  });
+
   it('with no written research, counts the rows checked against a source and nothing else', () => {
     expect(checked.length).toBeGreaterThan(0);
     expect(governmentBackedCount([])).toBe(checked.length);
@@ -225,7 +256,7 @@ describe('example rows are not backing', () => {
 
   it('every checked row has a link and a check date, and counts for its company', () => {
     const checked = SMART_MONEY.filter((row) => !isExampleRow(row));
-    expect(checked.map((row) => row.ticker).sort()).toEqual(['BKSY', 'LUNR', 'NB', 'ONDS', 'RGTI']);
+    expect(checked.map((row) => row.ticker).sort()).toEqual(['BKSY', 'LUNR', 'NB', 'NVX', 'ONDS', 'RGTI', 'UUUU']);
     for (const row of checked) {
       expect(row.url, row.ticker).toMatch(/^https:/);
       expect(row.checkedOn, row.ticker).toMatch(/^\d{4}-\d{2}-\d{2}$/);

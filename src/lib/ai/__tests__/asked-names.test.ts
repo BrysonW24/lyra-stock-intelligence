@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { askedNames } from '@/lib/ai/asked-names';
+import { askedNames, everyAskedName } from '@/lib/ai/asked-names';
 import { buildGrounding } from '@/lib/ai/chat-context';
 import { demoDashboardData } from '@/lib/demo-data';
 import { moveDayWords } from '@/lib/home-words';
@@ -136,6 +136,13 @@ describe('finding the names a question is about', () => {
 
   it('never makes up a name the scan does not cover', () => {
     expect(askedNames(data.signals, 'What do Google, Facebook, TSMC and meta score?', null)).toEqual([]);
+  });
+
+  it('finds every name written, and the first few are the same ones in the same order', () => {
+    const question = 'Compare INTC, CSCO, IBM, ADBE, ORCL, NFLX and AMD';
+    const every = everyAskedName(SCAN, question, '/tickers/NVDA');
+    expect([...every].sort()).toEqual(['ADBE', 'AMD', 'CSCO', 'IBM', 'INTC', 'NFLX', 'NVDA', 'ORCL']);
+    expect(inScan(question, '/tickers/NVDA')).toEqual(every.slice(0, 6));
   });
 
   it('puts the open page first, so names in the question never push it out', () => {

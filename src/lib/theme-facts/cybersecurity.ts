@@ -54,8 +54,8 @@ const FUNDS = [
 /** Largest first. A deal that is only agreed says so on every line that names it. */
 const DEALS = [
   { title: 'Zscaler', second: 'By CrowdStrike, paid in shares', value: 'US$43.9B', tag: { label: 'Not finished', kind: 'caution' }, from: ['zscaler-deal'] },
-  { title: 'Wiz', second: 'By Google, March 2026', value: 'US$32B', tag: { label: 'Finished', kind: 'good' }, from: ['wiz-deal', 'wiz-done'] },
-  { title: 'CyberArk', second: 'By Palo Alto, February 2026', value: 'US$25B', tag: { label: 'Finished', kind: 'good' }, from: ['cyberark-deal', 'cyberark-done'] },
+  { title: 'Wiz', second: 'By Google, March 2026', value: 'US$29.5B', tag: { label: 'Finished', kind: 'good' }, from: ['wiz-paid', 'wiz-done'] },
+  { title: 'CyberArk', second: 'By Palo Alto, February 2026', value: 'US$21.1B', tag: { label: 'Finished', kind: 'good' }, from: ['cyberark-paid', 'cyberark-done'] },
   { title: 'Armis', second: 'By ServiceNow, April 2026', value: 'US$7.75B', tag: { label: 'Finished', kind: 'good' }, from: ['armis-deal'] },
   { title: 'Varonis', second: 'By Proofpoint, December 2026', value: 'US$6.3B', tag: { label: 'Finished', kind: 'good' }, from: ['varonis-deal', 'varonis-done'] },
   { title: 'Dragos, runZero, NetRise', second: 'By Accenture, most of Dragos', value: 'US$4.175B', tag: { label: 'Finished', kind: 'good' }, from: ['accenture-deals'] },
@@ -125,9 +125,9 @@ export const cybersecurity = themeFacts({
     'ihak': { name: 'iShares, IHAK', url: 'https://www.ishares.com/us/products/307352/ishares-cybersecurity-and-tech-etf', dated: '23 December 2026' },
     'spam': { name: 'Themes, SPAM', url: 'https://themesetfs.com/etfs/spam', dated: '24 December 2026' },
     'zscaler-deal': { name: 'CrowdStrike, on Zscaler', url: 'https://www.crowdstrike.com/en-us/press-releases/crowdstrike-to-acquire-zscaler-bringing-network-security-and-zero-trust-to-the-falcon-platform/', dated: '23 November 2026' },
-    'wiz-deal': { name: 'Google, on agreeing to buy Wiz', url: 'https://www.prnewswire.com/news-releases/google-announces-agreement-to-acquire-wiz-302404500.html', dated: '18 March 2025' },
+    'wiz-paid': { name: 'Alphabet, on what it paid for Wiz', url: 'https://www.sec.gov/Archives/edgar/data/1652044/000165204426000048/R17.htm', dated: 'quarter to 31 March 2026' },
     'wiz-done': { name: 'Google, on finishing Wiz', url: 'https://www.googlecloudpresscorner.com/2026-03-11-Google-Completes-Acquisition-of-Wiz', dated: '11 March 2026' },
-    'cyberark-deal': { name: 'Palo Alto Networks, on agreeing to buy CyberArk', url: 'https://www.paloaltonetworks.com/company/press/2025/palo-alto-networks-announces-agreement-to-acquire-cyberark--the-identity-security-leader', dated: '30 July 2025' },
+    'cyberark-paid': { name: 'Palo Alto Networks, on what it paid for CyberArk', url: 'https://www.sec.gov/Archives/edgar/data/1327567/000132756726000023/R38.htm', dated: 'year to 31 July 2026' },
     'cyberark-done': { name: 'Palo Alto Networks, on finishing CyberArk', url: 'https://www.paloaltonetworks.com/company/press/2026/palo-alto-networks-completes-acquisition-of-cyberark-to-secure-the-ai-era', dated: '11 February 2026' },
     'armis-deal': { name: 'ServiceNow, on Armis', url: 'https://www.stocktitan.net/news/NOW/service-now-completes-armis-acquisition-closing-the-gap-between-mmozb1agzgx6.html', dated: '20 April 2026', how: 'reprinted' },
     'varonis-deal': { name: 'Proofpoint, on Varonis', url: 'https://www.proofpoint.com/us/newsroom/press-releases/proofpoint-acquire-varonis-creating-global-leader-data-and-ai-security', dated: '15 October 2026' },
@@ -344,13 +344,13 @@ export const cybersecurity = themeFacts({
             {
               kind: 'card', label: 'The biggest is not finished', figure: 'US$43.9B', note: 'CrowdStrike for Zscaler, paid in shares',
               foot: ['Agreed deals still need approval.', 'Joined a stock market in 2026: none found.'],
-              from: ['zscaler-deal', 'varonis-deal', 'varonis-done', 'wiz-deal', 'wiz-done', 'cyberark-deal', 'cyberark-done', 'armis-deal'],
+              from: ['zscaler-deal', 'varonis-deal', 'varonis-done', 'wiz-paid', 'wiz-done', 'cyberark-paid', 'cyberark-done', 'armis-deal'],
               chart: { kind: 'bubbles', groups: [
                 { name: 'Agreed, not finished', finished: false, items: [
                   { value: 43.9, text: '$43.9B', name: 'Zscaler, by CrowdStrike' },
                 ] },
                 { name: 'Finished in 2026', finished: true, items: [
-                  { value: 32, text: '$32B', name: 'Wiz, by Google' }, { value: 25, text: '$25B', name: 'CyberArk, by Palo Alto' }, { value: 7.75, text: '$7.75B', name: 'Armis, by ServiceNow' },
+                  { value: 29.5, text: '$29.5B', name: 'Wiz, by Google' }, { value: 21.1, text: '$21.1B', name: 'CyberArk, by Palo Alto' }, { value: 7.75, text: '$7.75B', name: 'Armis, by ServiceNow' },
                   { value: 6.3, text: '$6.3B', name: 'Varonis, by Proofpoint' },
                 ] },
               ] },
