@@ -52,6 +52,11 @@ jobs:
           jq -c '{status, detail, rules, readTo}, (.readings[]? | {horizon, verdict, from, periods, firstReadingAt, readAt, notCounted, leftOut})' \
             "$RUNNER_TEMP/forward-test-body" 2>/dev/null || echo "no counts in the answer"
           if [ "$STATUS" != "200" ]; then exit 1; fi
+          # This job runs only while its own switch is on, so an app that answers `off` is a switch left unset.
+          if [ "$(jq -r '.status // empty' "$RUNNER_TEMP/forward-test-body" 2>/dev/null)" = "off" ]; then
+            echo "::error::The app's FACTOR_DAYS_ENABLED is not 1 while this job's is, so nothing was tested."
+            exit 1
+          fi
 
       - name: Keepalive (reset the 60-day cron auto-disable clock)
         if: always()
@@ -64,7 +69,7 @@ jobs:
         uses: ./.github/actions/notify-failure
         with:
           title: Lyra forward test - the ranking is behind, or could not be tested
-          detail: The run's answer says which. Behind means the ranking orders nothing until the owner decides.
+          detail: The run's answer says which. Behind means the ranking should order nothing until the owner decides.
           telegram-bot-token: ${{ secrets.OPS_TELEGRAM_BOT_TOKEN }}
           telegram-chat-id: ${{ secrets.OPS_TELEGRAM_CHAT_ID }}
           slack-webhook: ${{ secrets.OPS_SLACK_WEBHOOK_URL }}

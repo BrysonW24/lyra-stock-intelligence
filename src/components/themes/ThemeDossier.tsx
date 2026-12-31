@@ -5,6 +5,7 @@ import { Sentences, SentencesText } from '@/components/Sentences';
 import { Action, KeyValueLine, ListCard, Notice, PlainRow } from '@/components/ScreenKit';
 import { oneScale, percentFromStart } from '@/components/ScreenKitCharts';
 import { DataUnavailable } from '@/components/DataUnavailable';
+import { SourceLink } from '@/components/SourceLink';
 import { OpeningRow, PageHeader } from '@/components/ScreenKitForms';
 import { LineRoom, LinedList } from '@/components/radar/LinedList';
 import type { RowCloses } from '@/components/radar/useRowCloses';
@@ -23,7 +24,6 @@ import { noScoreReading, type NoScore } from '@/lib/no-score';
 import { roleBasis, themeDefinition, type ThemeDefinition } from '@/lib/theme-library';
 import { noTickerPageWords, type TickerPageState } from '@/lib/scan-coverage';
 import {
-  EXPOSURE_WORDS,
   FILING_CAVEAT,
   SIZE_WORDS,
   STATE_WORDS,
@@ -40,6 +40,7 @@ import {
   capitalEventSource,
   capitalEventWords,
   scoreParts,
+  themeTie,
 } from '@/lib/world-radar';
 
 const publicationDay = new Intl.DateTimeFormat('en-AU', {
@@ -316,7 +317,7 @@ export function ThemeDossier({ theme, backHref = '/themes', nodes, companies, ev
                 <div className="mb-3 space-y-2 rounded-control bg-ground p-[12px]">
                   <div className="space-y-1 text-sub">
                     <KeyValueLine label="Company size" value={SIZE_WORDS[company.sizeBucket]} />
-                    <KeyValueLine label="Tie to the theme" value={company.themeTieNote ?? EXPOSURE_WORDS[company.exposure]} />
+                    <KeyValueLine label="Tie to the theme" value={themeTie(company)} />
                   </div>
                   <p className="text-xs text-ink-3">{company.roleChecked ? `Lyra checked this role on ${writtenDay(company.roleChecked)}.` : `Lyra assessed this role in ${RESEARCH_AS_OF}.`}</p>
                   <RoleSource company={company} />
@@ -458,7 +459,7 @@ export function ThemeDossier({ theme, backHref = '/themes', nodes, companies, ev
                   <p className="text-sub font-semibold text-ink">{amount ? `${amount} ${words}` : `${words.charAt(0).toUpperCase()}${words.slice(1)}`}</p>
                   <p className="text-xs text-ink-3">{event.actor} · {writtenDay(event.date)}</p>
                   <p className="mt-1 text-sub text-ink-2">{event.summary}</p>
-                  <p className="mt-1 text-xs text-ink-3">{capitalEventSource(event)}</p>
+                  <SourceLink name={capitalEventSource(event)} href={event.sourceUrl} className="mt-1" />
                 </li>
               );
             })}

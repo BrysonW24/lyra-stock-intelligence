@@ -27,16 +27,25 @@ export default async function FilingSummaryPage({ params }: { params: Promise<{ 
   if (!isAccession(accession)) notFound();
   const [data, summary, comparison] = await Promise.all([getDashboardData(), readFilingSummary(accession), readFilingComparison(accession)]);
 
+  const nameOf = (symbol: string) => SCANNED_NAMES.find(([listed]) => listed === symbol)?.[1];
+  const aboutOf = (symbol: string) => [symbol, companyLine(nameOf(symbol), groupsBySymbol(data.tickers ?? [])[symbol])].filter(Boolean).join(' · ');
+
   if (!summary || summary === 'unread') {
+    // A report compared but not summarised is still known by its company and form, and leads with what changed.
+    const report = comparison && comparison !== 'unread' ? comparison : null;
     return (
       <AppShell data={data}>
-        <div className="mb-3"><PageHeader title="Filing" sub={`Accession ${accession}`} backHref="/filings" /></div>
+        <div className="mb-3">{report ? (
+          <PageHeader title={filingTitle(report.form, FORM_WORDS[report.form] ?? report.form)} sub={aboutOf(report.symbol)} mark={<LogoTile symbol={report.symbol} name={nameOf(report.symbol)} />} backHref="/filings" />
+        ) : <PageHeader title="Filing" sub={`Accession ${accession}`} backHref="/filings" />}</div>
         <div className="mx-auto max-w-3xl space-y-3 pb-28 xl:pb-6">
+          {report ? <ChangedCard comparison={report} /> : null}
           {summary === 'unread' ? (
             <Notice kind="trouble" headline="Lyra could not check for a summary." lines={['Try again later.', 'The filing itself is on SEC EDGAR.']} />
           ) : <Notice headline="Lyra has not summarised this filing." lines={['Only new filings from the companies Lyra scans are summarised, and only when every line can be checked against the filing.', 'The filing itself is on SEC EDGAR.']} />}
-          {comparison && comparison !== 'unread' ? <ChangedCard comparison={comparison} /> : null}
-          <Action wide external href={`https://www.sec.gov/edgar/search/#/q=%22${accession}%22`}>Find it on SEC EDGAR</Action>
+          {report ? <Action wide external href={report.url}>Open on SEC EDGAR</Action> : (
+            <Action wide external href={`https://www.sec.gov/edgar/search/#/q=%22${accession}%22`}>Find it on SEC EDGAR</Action>
+          )}
         </div>
       </AppShell>
     );
@@ -51,12 +60,10 @@ export default async function FilingSummaryPage({ params }: { params: Promise<{ 
   const amendedBy = index?.filings.find((filing) => filing.accession === accession)?.amendedBy?.at(-1);
   const amendment = index?.filings.find((filing) => filing.accession === amendedBy);
   const covers = listed?.filings.find((filing) => accessionFromUrl(filing.url) === accession)?.covers ?? FORM_WORDS[summary.form] ?? summary.form;
-  const name = SCANNED_NAMES.find(([symbol]) => symbol === summary.symbol)?.[1];
-  const about = companyLine(name, groupsBySymbol(data.tickers ?? [])[summary.symbol]);
   return (
     <AppShell data={data}>
       <div className="mb-3">
-        <PageHeader title={filingTitle(summary.form, covers)} sub={[summary.symbol, about].filter(Boolean).join(' · ')} mark={<LogoTile symbol={summary.symbol} name={name} />} backHref="/filings" />
+        <PageHeader title={filingTitle(summary.form, covers)} sub={aboutOf(summary.symbol)} mark={<LogoTile symbol={summary.symbol} name={nameOf(summary.symbol)} />} backHref="/filings" />
       </div>
       <article className="mx-auto max-w-3xl space-y-3 pb-28 xl:pb-6">
         {index && amendment ? (

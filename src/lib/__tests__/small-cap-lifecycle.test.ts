@@ -195,7 +195,8 @@ describe('AI grounding (flagship signals are first-class to the AI)', () => {
 
 describe('governmentBackedCount', () => {
   const small = getSmallCapCompanies().map((company) => company.symbol);
-  const event = (symbol: string, actor: string) => ({ ...getCapitalEvents()[0], symbol, actor }) as CapitalEvent;
+  // An agreed deal, whatever kind the newest row of the research happens to be.
+  const event = (symbol: string, actor: string) => ({ ...getCapitalEvents()[0], type: 'contract', symbol, actor }) as CapitalEvent;
   // Backed by a row checked against its source, with no written research read.
   const checked = small.filter((symbol) => SMART_MONEY.some((row) => row.ticker === symbol && row.backer === 'government' && !isExampleRow(row)));
   const [first, second] = small.filter((symbol) => !SMART_MONEY.some((row) => row.ticker === symbol));
@@ -256,7 +257,7 @@ describe('example rows are not backing', () => {
 
   it('every checked row has a link and a check date, and counts for its company', () => {
     const checked = SMART_MONEY.filter((row) => !isExampleRow(row));
-    expect(checked.map((row) => row.ticker).sort()).toEqual(['BKSY', 'LUNR', 'NB', 'NVX', 'ONDS', 'RGTI', 'UUUU']);
+    expect(checked.map((row) => row.ticker).sort()).toEqual(['AMSC', 'BKSY', 'LUNR', 'NB', 'NVX', 'ONDS', 'RGTI', 'UUUU']);
     for (const row of checked) {
       expect(row.url, row.ticker).toMatch(/^https:/);
       expect(row.checkedOn, row.ticker).toMatch(/^\d{4}-\d{2}-\d{2}$/);

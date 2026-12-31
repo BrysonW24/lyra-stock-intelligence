@@ -37,7 +37,7 @@ import { demoDashboardData } from '@/lib/demo-data';
 import { buildSignalIntelligence, topConvergence } from '@/lib/signal-intelligence';
 import { REAL_BACKING_ONLY, buildLifecycleCandidates } from '@/lib/small-cap-lifecycle';
 import { buildSmallCapDetail, buildSmallCapsView, plainThemeName, type SmallCapRow } from '@/lib/small-caps-view';
-import { THEME_COMPANIES, getTheme, getThemes, scoreThemeCompanies } from '@/lib/world-radar';
+import { THEME_COMPANIES, getCapitalEvents, getTheme, getThemes, isAgreed, scoreThemeCompanies } from '@/lib/world-radar';
 import type { SignalRow } from '@/types/scanner';
 
 afterEach(() => {
@@ -361,6 +361,18 @@ describe('/small-caps/<symbol>', () => {
       const link = screen.getAllByRole('link', { name: /^Source: / }).find((a) => a.getAttribute('href')?.includes(host));
       // Outside pages open in a new tab, so the reader never leaves the app.
       expect(link?.getAttribute('target'), symbol).toBe('_blank');
+      cleanup();
+    }
+  });
+
+  it('opens the source of every deal not agreed yet, and never says a day it was checked', () => {
+    const open = getCapitalEvents().filter((deal) => !isAgreed(deal) && buildSmallCapDetail(deal.symbol ?? '', []));
+    for (const symbol of ['UUUU', 'NVX']) expect(open.map((deal) => deal.symbol)).toContain(symbol);
+    for (const deal of open) {
+      render(<SmallCapName detail={buildSmallCapDetail(deal.symbol!, [])!} tickerPage="not-scanned" />);
+      const links = screen.getAllByRole('link', { name: /^Source: / }).filter((a) => a.getAttribute('href') === deal.sourceUrl);
+      expect(links, deal.id).toHaveLength(1);
+      expect(links[0]!.textContent, deal.id).not.toMatch(/checked|\d{4}-\d{2}/);
       cleanup();
     }
   });

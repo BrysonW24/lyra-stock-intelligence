@@ -2,7 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import { listingRun, type ListingRun } from '@/components/ipos/listing-run';
 import { requestHoldingCloses } from '@/lib/request-holding-closes';
 
-export type ListingRuns = { status: 'reading' | 'failed' | 'read'; runs: Record<string, ListingRun> };
+export type ListingRuns = {
+  status: 'reading' | 'failed' | 'read';
+  runs: Record<string, ListingRun>;
+  /** After a failed read only: asks once more, for the listings still missing. */
+  again?: () => void;
+};
 
 /**
  * What each listing has done since it listed, in one read of public closes asked for by ticker alone
@@ -12,6 +17,7 @@ export function useListingRuns(listings: ReadonlyArray<{ symbol: string; ipoDate
   // One key for both, so a listing whose day the calendar moves is measured again.
   const key = [...new Set(listings.map(({ symbol, ipoDate }) => `${symbol} ${ipoDate}`))].sort().join(',');
   const [read, setRead] = useState<ListingRuns & { key: string }>({ key: '', status: 'reading', runs: {} });
+  const [turn, setTurn] = useState(0);
   // Show all adds listings. Carry forward only recently measured runs from this screen with the same ticker AND day.
   const held = useRef(new Map<string, { run: ListingRun; at: number }>());
   useEffect(() => {
@@ -38,7 +44,7 @@ export function useListingRuns(listings: ReadonlyArray<{ symbol: string; ipoDate
     void requestHoldingCloses([...needed.keys()].join(','), '1y').then((answer) => {
       if (!here) return;
       if (!answer) {
-        setRead({ key, status: 'failed', runs });
+        setRead({ key, status: 'failed', runs, again: () => setTurn((last) => last + 1) });
         return;
       }
       const next = { ...runs };
@@ -54,7 +60,7 @@ export function useListingRuns(listings: ReadonlyArray<{ symbol: string; ipoDate
     return () => {
       here = false;
     };
-  }, [key]);
+  }, [key, turn]);
   if (!key) return { status: 'read', runs: {} };
   return read.key === key ? read : { status: 'reading', runs: {} };
 }

@@ -118,6 +118,9 @@ describe('a finding is a stock row', () => {
     expect(rowOf('XOUT').textContent).not.toMatch(/US\$|%/);
     expect(rowOf('XOUT').querySelector('svg [data-line]')).toBeNull();
     expect(screen.getByRole('link', { name: 'How it works' }).closest('p')!.textContent).toBe('Built from your alerts · How it works');
+    expect((await screen.findByText('Prices could not be read just now.')).getAttribute('role')).toBe('status');
+    fireEvent.click(screen.getByRole('button', { name: 'Try again to read the prices' }));
+    await waitFor(() => expect(closesRead).toHaveBeenCalledTimes(2));
   });
 
   it("names the day of a last close by its weekday, or its date once a week has passed", () => {

@@ -3,6 +3,7 @@
 import { HeadlineFigure } from '@/components/ScreenKit';
 import { PriceChart } from '@/components/ScreenKitPrice';
 import { LEAST_CLOSES, closesSoFar, type ListingRun } from '@/components/ipos/listing-run';
+import { RetryPrices } from '@/components/radar/RetryPrices';
 import { useListingRuns } from '@/components/ipos/useListingRuns';
 import { SKELETON } from '@/components/phone/Figure';
 import { footDay } from '@/components/radar/OpenedPrice';
@@ -16,7 +17,7 @@ import { formatMove, moveSide } from '@/lib/updates/flat-band';
  * chart from that day, with that close as a dashed line. `listed` is the calendar's day in words ("Listed 19 Nov 2026"),
  * which stands on its own while the closes are read and when there are none.
  */
-export function ListingPriceCard({ symbol, listed, run, status }: { symbol: string; listed: string; run?: ListingRun; status: 'reading' | 'failed' | 'read' }) {
+export function ListingPriceCard({ symbol, listed, run, status, again }: { symbol: string; listed: string; run?: ListingRun; status: 'reading' | 'failed' | 'read'; /** On the listing's own page: asks for its closes once more. */ again?: () => void }) {
   if (!run) {
     if (status === 'reading') {
       return (
@@ -31,6 +32,7 @@ export function ListingPriceCard({ symbol, listed, run, status }: { symbol: stri
       <div className="text-sub text-ink-2">
         <p>{listed}</p>
         <p>{status === 'failed' ? 'Its daily closes could not be read just now.' : 'Lyra cannot measure it from its listing day.'}</p>
+        <RetryPrices again={again} />
       </div>
     );
   }
@@ -67,6 +69,6 @@ export function ListingPriceCard({ symbol, listed, run, status }: { symbol: stri
 
 /** The same card on a listing's own page, which reads its closes itself. */
 export function ListingPrice({ symbol, listedOn, listed }: { symbol: string; listedOn: string; listed: string }) {
-  const { status, runs } = useListingRuns([{ symbol, ipoDate: listedOn }]);
-  return <ListingPriceCard symbol={symbol} listed={listed} run={runs[symbol]} status={status} />;
+  const { status, runs, again } = useListingRuns([{ symbol, ipoDate: listedOn }]);
+  return <ListingPriceCard symbol={symbol} listed={listed} run={runs[symbol]} status={status} again={again} />;
 }

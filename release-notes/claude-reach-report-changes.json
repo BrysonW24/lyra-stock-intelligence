@@ -1,0 +1,1 @@
+{"title":"Open what changed in a report straight from the filings list","highlights":["A yearly or quarterly report that Lyra has set against last year’s now opens in Lyra, even when it has no summary.","Insider trades are read again from the SEC when the saved read is over 14 days old.","If the SEC does not answer, the older trades show the day they were read."],"bump":"patch"}
