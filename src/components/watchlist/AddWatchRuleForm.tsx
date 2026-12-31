@@ -9,7 +9,7 @@ import { takeHandOver } from '@/lib/hand-over';
 import { isSupabaseConfigured } from '@/lib/supabase/client';
 import { Action, TextAction } from '@/components/ScreenKit';
 import { TextField } from '@/components/ScreenKitForms';
-import { outsideScan as outsideList, SOLO_NOT_SCORED_SHORT } from '@/lib/solo-not-scored';
+import { outsideScan as outsideList, scoredOnPageWords, SOLO_NOT_SCORED_SHORT } from '@/lib/solo-not-scored';
 import { SuggestionNote } from '@/components/SuggestionNote';
 import { useUniverseSearch } from '@/lib/use-universe-search';
 import { addLocalWatchItem, editLocalWatchItem, loadLocalWatchlist, WATCHLIST_EDIT_EVENT, type LocalWatchItem } from '@/lib/local-watchlist';
@@ -44,9 +44,10 @@ const SAVE_WAIT_MS = 20_000;
 const NOT_CONFIRMED = 'Lyra could not confirm this was saved, so check your connection and your list before trying again.';
 
 /** `scored` is Solo's own list of the names its scan scores. Without one, the form says nothing about scoring. */
-export function AddWatchRuleForm({ scored, watched, onTour = false, onOpen, folded = false }: { scored?: readonly string[]; /** The account's own rows: a name handed over that is already watched opens as an edit of its row. */ watched?: readonly WatchlistRow[]; /** Look around: a name is kept on this device, as a holding is, and comes along when an account is made. */ onTour?: boolean; /** Called when an edit or a name handed over needs the form: it may be folded (AddName). */ onOpen?: () => void; /** The form is folded away, so its More is not on the screen. */ folded?: boolean }) {
+export function AddWatchRuleForm({ scored, onOwnPage, watched, onTour = false, onOpen, folded = false }: { scored?: readonly string[]; /** Names the list does not score and their own page does. */ onOwnPage?: readonly string[]; /** The account's own rows: a name handed over that is already watched opens as an edit of its row. */ watched?: readonly WatchlistRow[]; /** Look around: a name is kept on this device, as a holding is, and comes along when an account is made. */ onTour?: boolean; /** Called when an edit or a name handed over needs the form: it may be folded (AddName). */ onOpen?: () => void; /** The form is folded away, so its More is not on the screen. */ folded?: boolean }) {
   const router = useRouter();
   const outsideScan = (symbol: string) => scored !== undefined && outsideList(symbol, scored);
+  const notScored = (symbol: string) => (onOwnPage?.includes(symbol.toUpperCase().trim()) ? scoredOnPageWords(symbol.toUpperCase().trim()) : SOLO_NOT_SCORED_SHORT);
   // The alert sheet has its own gradient button, so Add goes quiet behind it: one gradient on the screen.
   const alertSheetOpen = useAlertSheetOpen();
   const [formData, setFormData] = useState({
@@ -174,7 +175,7 @@ export function AddWatchRuleForm({ scored, watched, onTour = false, onOpen, fold
     const when = quoteLine(query, quote.price, quote.currency, quoteWhen({ symbol: query, asOf: quote.asOf, sessionDate: quote.sessionDate }));
     // Whose price it is, as the lookup says: an ASX close can be another source's than Yahoo's.
     const price = quote.source ? `${when} Price from ${quote.source}.` : when;
-    return !isSupabaseConfigured() && outsideScan(query) ? `${price} ${SOLO_NOT_SCORED_SHORT}` : price;
+    return !isSupabaseConfigured() && outsideScan(query) ? `${price} ${notScored(query)}` : price;
   })();
   const showSuggestions = focused && query.length > 0 && suggestions.length > 0;
 
@@ -266,7 +267,7 @@ export function AddWatchRuleForm({ scored, watched, onTour = false, onOpen, fold
           type: 'success',
           message: unchanged
             ? `${query} is already on your watchlist, so nothing was changed.`
-            : `${replaced ? `Replaced your earlier rule for ${query} - saved on this device` : `Watching ${formData.symbol} - saved on this device`}${outsideScan(formData.symbol) ? `. ${SOLO_NOT_SCORED_SHORT}` : ''}`,
+            : `${replaced ? `Replaced your earlier rule for ${query} - saved on this device` : `Watching ${formData.symbol} - saved on this device`}${outsideScan(formData.symbol) ? `. ${notScored(formData.symbol)}` : ''}`,
         });
       } else if (!result.ok) {
         setStatus({

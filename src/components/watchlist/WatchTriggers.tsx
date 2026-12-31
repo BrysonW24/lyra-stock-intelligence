@@ -41,6 +41,7 @@ import type { RowNewsMark } from '@/lib/news/against-usual';
 import { scanTimeWords, priceSources, priceStampOf, sharedCloseDay, sourceTimeWords } from '@/lib/price-as-of';
 import { changeFields, watchedChange } from '@/lib/score-comparison';
 import { isKnown, NO_SCORE_YET } from '@/lib/score-words';
+import { scoredOnPageWords } from '@/lib/solo-not-scored';
 
 interface Props {
   /** Account rows from the server; ignored in Solo, where the rules live in this browser. */
@@ -51,6 +52,8 @@ interface Props {
   soloMode: boolean;
   /** The names are this device's, but the scores are the scan's: a visitor on Look around. */
   hostedScores?: boolean;
+  /** Solo: names this list does not score and their own page does. */
+  onOwnPage?: readonly string[];
   simple?: boolean;
   /** Each scanned name's industry group, where the worker has one (src/lib/group-names.ts). */
   groups?: Readonly<Record<string, string>>;
@@ -236,10 +239,10 @@ function AccountRowActions({ id, item }: { id: string; item: LocalWatchItem & { 
 }
 
 /** Your own rule first (price, then score); the engine's confirmation note is context after it. */
-function Reason({ item }: { item: Row }) {
+function Reason({ item, onPage = false }: { item: Row; onPage?: boolean }) {
   // Both were worked out from the old price.
   if (item.behind) return item.watchOnly && item.notes ? <p className="whitespace-normal break-words font-sans text-xs leading-5 text-ink-2">{item.notes}</p> : null;
-  const reason = item.watchOnly ? item.notes : (item.levelNote ?? watchRuleReason(item));
+  const reason = item.watchOnly ? item.notes : (item.levelNote ?? watchRuleReason(item, onPage));
   const also = !item.watchOnly && !item.levelNote && !item.noScore ? item.explanation?.missingConfirmation?.[0] : undefined;
   if (!reason && !also) return null;
   return (
@@ -339,6 +342,7 @@ function NoScoreForNow({ symbol, behind, source, readerZone }: { symbol: string;
 const placeIn = (order: readonly string[], symbol: string) => (order.includes(symbol) ? order.indexOf(symbol) : order.length);
 
 export function WatchTriggers(props: Props) {
+  const onPage = (item: Row) => props.soloMode && item.scanned === false && (props.onOwnPage?.includes(item.symbol.toUpperCase()) ?? false);
   const soloScores = props.soloMode && !props.hostedScores;
   const bell = useBookBell();
   // The kit's tag draws nothing under its own thresholds; a row with no mark has no line at all.
@@ -484,7 +488,7 @@ export function WatchTriggers(props: Props) {
                       {item.noScore ? <span className="whitespace-normal font-sans text-ink-3">No score for now</span> : item.scanned === false ? '-' : <>{isKnown(item.signalScore) ? <>{item.signalScore} <span className={toneClass(item.scoreDelta)}>{watchedChange(item)}</span></> : NO_SCORE_YET} {hourly(item)}<AsOfMark open={item.scoreOpen} scoredThrough={item.scoredThrough} className="block font-sans" />{(item.alertScanScore != null || item.scanScoreOnly) && <span className="block text-xs text-ink-3">{item.scanScoreOnly ? 'Personal alert scan' : `Alert scan ${item.alertScanScore}`}</span>}</>}
                     </td>
                     <td className={cell}>
-                      {item.noScore ? '-' : item.scanned === false ? <span className="text-ink-3">Not scored yet</span> : <StatusBadge status={item.signalStatus} />}
+                      {item.noScore ? '-' : item.scanned === false ? <span className="text-ink-3">{onPage(item) ? 'Score on its page' : 'Not scored yet'}</span> : <StatusBadge status={item.signalStatus} />}
                     </td>
                     <td className={`${cell} text-accent`}>{tableTriggerWord(item, props.soloMode)}</td>
                     <td className={`${cell} text-right ${FIXED_ACTION_CELL}`}>
@@ -511,7 +515,7 @@ export function WatchTriggers(props: Props) {
                       </dl>
                       {readingsLine(item, 'mt-2 whitespace-normal font-sans')}
                       {item.levelNote && <p className="mt-2 whitespace-normal font-sans text-xs leading-5 text-accent">{item.levelNote}</p>}
-                      {!item.levelNote && <div className="mt-2"><Reason item={item} /></div>}
+                      {!item.levelNote && <div className="mt-2"><Reason item={item} onPage={onPage(item)} /></div>}
                       {item.notes && !item.watchOnly && <p className="mt-1 whitespace-normal break-words font-sans text-xs leading-5 text-ink-3">{item.notes}</p>}
                       {bell(item.symbol)}
                       {actionsFor(item)}
@@ -607,8 +611,8 @@ export function WatchTriggers(props: Props) {
                   {!item.watchOnly && !item.behind && <p className="text-xs text-ink-2" data-level-gap>Level gap: {levelGapText(item)}</p>}
                   {ruleState && <p className="text-xs text-ink-2">{ruleState}</p>}
                   {item.levelNote && <p className="text-xs leading-5 text-accent">{item.levelNote}</p>}
-                  {!item.levelNote && <Reason item={item} />}
-                  {props.soloMode && item.scanned === false && !item.noScore && <p className="text-xs text-ink-3">priced, not scored</p>}
+                  {!item.levelNote && <Reason item={item} onPage={onPage(item)} />}
+                  {props.soloMode && item.scanned === false && !item.noScore && <p className="text-xs text-ink-3">{onPage(item) ? scoredOnPageWords(item.symbol) : 'priced, not scored'}</p>}
                   {item.notes && !item.watchOnly && <p className="break-words text-xs leading-5 text-ink-3">{item.notes}</p>}
                   {actionsFor(item)}
                 </>

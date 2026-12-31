@@ -91,6 +91,14 @@ describe('the add message on Solo (row 332)', () => {
     await waitFor(() => expect(container.textContent).toContain('Watching COST - saved on this device. Not scored on Solo.'));
   });
 
+  it('points to the company\'s own page when that page scores it', async () => {
+    const { container } = render(<AddWatchRuleForm scored={['NVDA']} onOwnPage={['DBX']} />);
+    fireEvent.change(container.querySelector('input[name="symbol"]')!, { target: { name: 'symbol', value: 'DBX' } });
+    fireEvent.submit(container.querySelector('form')!);
+    await waitFor(() => expect(container.textContent).toContain('Watching DBX - saved on this device. Open DBX for its score.'));
+    expect(container.textContent).not.toContain('Not scored on Solo');
+  });
+
   it.each(['NVDA', 'ADBE'])('adds nothing about scoring for %s, a name the page\'s scan scores', async (symbol) => {
     lookup.mockResolvedValue({ ok: true, json: async () => ({ valid: true, symbol, price: 100 }) });
     const container = await add(symbol);
