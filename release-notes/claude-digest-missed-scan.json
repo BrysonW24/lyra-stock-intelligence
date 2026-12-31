@@ -1,0 +1,7 @@
+{
+  "title": "The daily summary no longer mislabels a score change",
+  "highlights": [
+    "If Lyra missed a trading day, the daily and weekly summaries give a setup's score without a change, instead of showing several days' change as if it had just happened."
+  ],
+  "bump": "patch"
+}

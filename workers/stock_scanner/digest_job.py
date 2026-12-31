@@ -17,11 +17,11 @@ from collections import Counter
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from workers.stock_scanner.candle_persistence import exchange_zone
+from workers.stock_scanner.candle_persistence import exchange_zone, previous_signal_time
 from workers.stock_scanner.cgt_radar import send_cgt_notices
 from workers.stock_scanner.reader_day import reader_date
 from workers.stock_scanner.config import Settings, load_settings
-from workers.stock_scanner.day_move import day_move, read_to_the_close
+from workers.stock_scanner.day_move import day_move, missed_a_session, read_to_the_close
 from workers.stock_scanner.event_radar import send_event_notices
 from workers.stock_scanner.goal_standing import add_goal_standing
 from workers.stock_scanner.log_safety import describe_error
@@ -118,6 +118,32 @@ def day_moves(repo: Any, timeframe: str, rows: list[dict[str, Any]], now: dateti
         if found:
             moves[symbol] = found
     return moves
+
+
+def with_told_changes(repo: Any, timeframe: str, signals: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The rows as a digest may give them: a setup keeps its score's change only when no trading day was missed
+    since the scan before, the same rule the alerts use. When that scan's time cannot be found, no change is given."""
+
+    def told(row: dict[str, Any]) -> bool:
+        latest = previous_signal_time(row)
+        if latest is None:
+            return False
+        symbol = str(row.get("symbol") or "")
+        before = previous_signal_time({"candle_time": row.get("previous_time")})
+        if before is None:
+            try:
+                before = previous_signal_time(repo.get_previous_signal(symbol, timeframe, latest))
+            except Exception as exc:  # noqa: BLE001 - counted in the log; the score is still listed
+                LOGGER.error("A setup's earlier scan could not be read: %s", type(exc).__name__)
+        return before is not None and not missed_a_session(before, latest, exchange_zone(symbol))
+
+    shown = {"strong_setup", "watchlist_setup"}
+    return [
+        {**row, "signal_score_delta": None}
+        if row.get("signal_score_delta") is not None and str(row.get("signal_status")) in shown and not told(row)
+        else row
+        for row in signals
+    ]
 
 
 def compose_digest(
@@ -297,7 +323,7 @@ def send_digests(
     sent = 0
 
     daily_since = now - timedelta(hours=24)
-    daily_signals = repo.load_latest_signals_snapshot(settings.default_timeframe, daily_since)
+    daily_signals = with_told_changes(repo, settings.default_timeframe, repo.load_latest_signals_snapshot(settings.default_timeframe, daily_since))
     # Read once for the run: the same few names for every reader.
     # A small company is named only to a reader who holds or watches it, so its move is read as well.
     small_strong = [row for row in daily_signals if is_small(str(row.get("symbol") or "")) and str(row.get("signal_status")) == "strong_setup"]
@@ -306,7 +332,7 @@ def send_digests(
     weekly_signals: list[dict[str, Any]] = []
     if is_friday:
         weekly_since = now - timedelta(days=7)
-        weekly_signals = repo.load_latest_signals_snapshot(settings.default_timeframe, weekly_since)
+        weekly_signals = with_told_changes(repo, settings.default_timeframe, repo.load_latest_signals_snapshot(settings.default_timeframe, weekly_since))
 
     # The exactly-once queue, when ENABLE_SEND_QUEUE is on and migration 077 is applied; otherwise None.
     client = getattr(repo, "client", None)
