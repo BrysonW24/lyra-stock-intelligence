@@ -5,6 +5,7 @@ import { Sentences, SentencesText } from '@/components/Sentences';
 import { Action, KeyValueLine, ListCard, Notice, PlainRow } from '@/components/ScreenKit';
 import { oneScale, percentFromStart } from '@/components/ScreenKitCharts';
 import { DataUnavailable } from '@/components/DataUnavailable';
+import { SourceLink } from '@/components/SourceLink';
 import { OpeningRow, PageHeader } from '@/components/ScreenKitForms';
 import { LineRoom, LinedList } from '@/components/radar/LinedList';
 import type { RowCloses } from '@/components/radar/useRowCloses';
@@ -458,7 +459,7 @@ export function ThemeDossier({ theme, backHref = '/themes', nodes, companies, ev
                   <p className="text-sub font-semibold text-ink">{amount ? `${amount} ${words}` : `${words.charAt(0).toUpperCase()}${words.slice(1)}`}</p>
                   <p className="text-xs text-ink-3">{event.actor} · {writtenDay(event.date)}</p>
                   <p className="mt-1 text-sub text-ink-2">{event.summary}</p>
-                  <p className="mt-1 text-xs text-ink-3">{capitalEventSource(event)}</p>
+                  <SourceLink name={capitalEventSource(event)} href={event.sourceUrl} className="mt-1" />
                 </li>
               );
             })}

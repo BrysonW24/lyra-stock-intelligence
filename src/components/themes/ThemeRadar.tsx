@@ -15,6 +15,7 @@ import { ThemeToday, averageOf } from '@/components/themes/ThemeToday';
 import { themeSides, type ThemesDay } from '@/components/themes/day';
 import { themeIcon } from '@/components/themes/theme-icons';
 import { NoFiguresYet } from '@/components/market/NoFiguresYet';
+import { SourceLink } from '@/components/SourceLink';
 import { TurningCard } from '@/components/themes/TurningCard';
 import type { TurningRead } from '@/lib/market/turning-read';
 import { capitalAmount, capitalEventSource, capitalEventWords, getThemeCompanies, themeStage, themeStageLine, type Theme, type CapitalEvent } from '@/lib/world-radar';
@@ -203,7 +204,7 @@ export function ThemeRadar({ themes, day, newest = [], turning = { status: 'none
                   <time className="shrink-0 text-right text-body font-semibold text-ink" dateTime={event.date}>{newsDay(event.date)}</time>
                 </summary>
                 <p className="text-sub text-ink-2">{event.summary}</p>
-                <p className="pb-3 pt-1 text-xs text-ink-3">{capitalEventSource(event)}</p>
+                <div className="pb-3 pt-1"><SourceLink name={capitalEventSource(event)} href={event.sourceUrl} /></div>
               </details>
             </li>
           );
