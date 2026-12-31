@@ -50,6 +50,7 @@ it('opens what changed in the newest report, under the dated rows, with its sour
   const link = within(rows[1]!).getByRole('link', { name: LINK });
   expect(link.getAttribute('href')).toBe(`/filings/${QUARTER.accession}/changes`);
   expect(link.getAttribute('target')).toBeNull();
+  expect(screen.queryByRole('button')).toBeNull();
   expect(link.textContent).toBe('What changed in its quarterly reportSEC filing, 20 Nov 2026 · against the same quarter last year');
 });
 
@@ -94,6 +95,7 @@ it.each([
   expect(screen.queryByRole('link', { name: LINK })).toBeNull();
   expect(screen.getByText(FAILED)).toBeTruthy();
   expect(screen.getByText('An officer bought shares')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
 });
 
 it('says it could not check when nothing else is new, and opens nothing', async () => {
@@ -102,6 +104,7 @@ it('says it could not check when nothing else is new, and opens nothing', async 
   await draw();
   const rows = within(screen.getByTestId('ticker-what-is-new')).getAllByRole('listitem');
   expect(rows.map((row) => row.textContent)).toEqual([`What changed in its reports${FAILED}`]);
+  expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
   expect(screen.queryByRole('link')).toBeNull();
 });
 

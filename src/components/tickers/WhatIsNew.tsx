@@ -1,5 +1,6 @@
 import { Suspense } from 'react';
 import { HeadlineRow, ListCard } from '@/components/ScreenKit';
+import { TryAgain } from '@/components/TryAgain';
 import { againstWords, reportWords } from '@/components/filings/changes-words';
 import { readNewestCompared, type ComparedReport } from '@/components/tickers/read-compared';
 import { dotsFor, readDoing } from '@/components/tickers/read-doing';
@@ -19,14 +20,14 @@ import { writtenDay } from '@/lib/local-day';
  * row starts with, by the row's id: a row without one keeps the space, and with none at all the rows start at the edge. "Everything older" ends the
  * card when the full list has something this card does not, and opens that list. `compared` is the newest report set
  * against the one a year before: a row under the dated ones that opens what changed in it, or
- * that says it could not be checked, with or without other rows. `foot` is a quiet note under the last row. A card with no row is left out, whatever the note.
+ * that says it could not be checked, with or without other rows, and then the card ends with Try again. `foot` is a quiet note under the last row. A card with no row is left out, whatever the note.
  */
 export function WhatIsNewCard({ items, numbers = {}, olderHref, compared, foot }: { items: readonly NewItem[]; numbers?: Record<string, number>; olderHref?: string; compared?: ComparedReport | null | 'unread'; foot?: string[] }) {
   if (items.length === 0 && !olderHref && !compared) return null;
   const numbered = items.some((item) => numbers[item.id] !== undefined);
   return (
     <div data-testid="ticker-what-is-new">
-      <ListCard title="What is new" foot={foot}>
+      <ListCard title="What is new" foot={foot} actions={compared === 'unread' ? <TryAgain /> : undefined}>
         {items.map((item) => (
           <HeadlineRow key={item.id} number={numbered ? numbers[item.id] ?? null : undefined} title={item.title} meta={item.meta} href={item.href} external whole valueUnder={item.kind === 'contract'} value={item.value} valueNote={item.value ? item.valueNote : undefined} />
         ))}
