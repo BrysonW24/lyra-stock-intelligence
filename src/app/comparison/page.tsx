@@ -3,6 +3,7 @@ import { Notice, SourceLine } from '@/components/ScreenKit';
 import { PageHeader } from '@/components/ScreenKitForms';
 import { TryAgain } from '@/components/TryAgain';
 import { ComparisonLab } from '@/components/comparison/ComparisonLab';
+import { readComparedCompanies } from '@/lib/comparison-company';
 import { getDashboardData } from '@/lib/data';
 
 export const metadata = { title: 'Compare names' };
@@ -13,6 +14,7 @@ const named = (name: string | string[] | undefined) => (typeof name === 'string'
 export default async function ComparisonPage({ searchParams }: { searchParams: Promise<{ name?: string | string[] }> }) {
   const start = named((await searchParams).name);
   const data = await getDashboardData();
+  const companies = data.unavailable ? {} : await readComparedCompanies(data.signals);
 
   return (
     <AppShell data={data}>
@@ -27,7 +29,7 @@ export default async function ComparisonPage({ searchParams }: { searchParams: P
             <SourceLine source="Scores: the latest scan" />
           </>
         ) : (
-          <ComparisonLab key={start ?? 'own'} data={data} start={start} />
+          <ComparisonLab key={start ?? 'own'} data={data} start={start} companies={companies} />
         )}
       </div>
     </AppShell>

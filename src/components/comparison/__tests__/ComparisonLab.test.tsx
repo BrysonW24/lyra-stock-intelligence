@@ -76,6 +76,36 @@ describe('Compare names', () => {
     expect(columns()).toEqual(['DDD', 'AAA']);
   });
 
+  it('sets each company\'s P/E, sales growth and margin beside the others, names a loss, and says whose figures they are', () => {
+    const company = { priceToProfit: 31.24, loss: false, salesGrowth: 12.5, operatingMargin: 24.04, yearTo: '2026-09-30' };
+    const companies = { AAA: company, BBB: { ...company, priceToProfit: null, loss: true, salesGrowth: -3, operatingMargin: -8 } };
+    const { container } = render(<ComparisonLab data={data} companies={companies} />);
+    const cells = (name: string) => {
+      const row = within(figures()).getByRole('rowheader', { name: new RegExp(name) }).closest('tr')!;
+      return within(row).getAllByRole('cell').map((cell) => cell.textContent);
+    };
+    // CCC has no figures kept: a dash, never nought.
+    expect(cells('P/E')).toEqual(['31.2', 'Loss', '-']);
+    expect(cells('Sales growth')).toEqual(['+12.5%', '-3.0%', '-']);
+    expect(cells('Operating margin')).toEqual(['24.0%', '-8.0%', '-']);
+    expect(container.textContent).toContain('P/E: SEC filings, last four quarters');
+    expect(container.textContent).toContain('Sales, margin: SEC, year to 30 Sep 2026');
+    // A loss is not the lowest P/E: it sorts last, with the ones not known.
+    fireEvent.click(screen.getByRole('button', { name: 'Sort by P/E' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Sort by P/E' }));
+    expect(columns()).toEqual(['AAA', 'BBB', 'CCC']);
+  });
+
+  it('says so when the companies\' years end on different days, and draws no company row when none has a figure', () => {
+    const company = { priceToProfit: null, loss: false, salesGrowth: 12.5, operatingMargin: null, yearTo: '2026-09-30' };
+    const { container, unmount } = render(<ComparisonLab data={data} companies={{ AAA: company, BBB: { ...company, yearTo: '2026-01-31' } }} />);
+    expect(container.textContent).toContain("Sales, margin: SEC, each one's latest year");
+    expect(container.textContent).not.toContain('P/E: SEC');
+    unmount();
+    render(<ComparisonLab data={data} companies={{ DDD: company }} />);
+    expect(heads(figures())).not.toContain('P/E');
+  });
+
   it('starts with the reader\'s own names when the named stock is not in the scan', () => {
     render(<ComparisonLab data={data} start="ZZZ" />);
     expect(columns()).toEqual(['AAA', 'BBB', 'CCC']);
