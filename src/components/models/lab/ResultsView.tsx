@@ -29,6 +29,7 @@ import {
 import { LabSelect, type LabOption } from '@/components/models/lab/LabSelect';
 import { CAP_BANDS, type RunResult, type LabResult } from '@/lib/models/lab';
 import { isSaved, toggleSave, QUEUE_EVENT } from '@/lib/research-queue';
+import { notStoredWords } from '@/components/research/SaveButton';
 import type { SignalRow } from '@/types/scanner';
 import { isStoredRead } from '@/lib/bar-basis';
 import { isSupabaseConfigured } from '@/lib/supabase/client';
@@ -254,28 +255,40 @@ function TagPill({ children }: { children: React.ReactNode }) {
 /** Save to the real research queue (src/lib/research-queue.ts) - the same store the Saved page reads. */
 function SaveGhost({ result }: { result: LabResult }) {
   const [saved, setSaved] = useState(false);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
-    setSaved(isSaved(result.symbol));
-    const sync = () => setSaved(isSaved(result.symbol));
+    const sync = () => {
+      setSaved(isSaved(result.symbol));
+      setFailed(false);
+    };
+    sync();
     window.addEventListener(QUEUE_EVENT, sync);
-    return () => window.removeEventListener(QUEUE_EVENT, sync);
+    window.addEventListener('storage', sync);
+    return () => {
+      window.removeEventListener(QUEUE_EVENT, sync);
+      window.removeEventListener('storage', sync);
+    };
   }, [result.symbol]);
 
   return (
+    <>
     <button
       type="button"
-      onClick={() =>
-        setSaved(
-          toggleSave({
+      onClick={() => {
+        const now = toggleSave(
+          {
             symbol: result.symbol,
             kind: 'ticker',
             label: result.companyName !== result.symbol ? result.companyName : undefined,
             savedScore: result.headlineValue,
             savedAt: new Date().toISOString(),
-          }),
-        )
-      }
+          },
+          !saved,
+        );
+        setSaved(now);
+        setFailed(now === saved);
+      }}
       aria-pressed={saved}
       title={saved ? 'Saved to your research queue' : 'Save to your research queue'}
       className={`inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-400 ${
@@ -286,6 +299,8 @@ function SaveGhost({ result }: { result: LabResult }) {
     >
       {saved ? <BookmarkCheck size={12} /> : <Bookmark size={12} />} {saved ? 'Saved' : 'Save'}
     </button>
+    {failed ? <p role="alert" className="order-last col-span-full text-sm text-negative">{notStoredWords(saved)}</p> : null}
+    </>
   );
 }
 
