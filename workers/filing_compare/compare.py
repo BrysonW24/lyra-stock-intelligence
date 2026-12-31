@@ -21,6 +21,7 @@ from workers.filing_summaries.guard import fold
 
 SAME_PASSAGE = 0.6  # at least this alike, word by word, to be one passage changed and not one out and one in
 MOST_PAIRS = 2_500
+MOVED_WORDS = 8  # a shorter passage ("None.") found in two parts is not one that moved
 
 _DAY = r"(?:january|february|march|april|may|june|july|august|september|october|november|december)\s+\d{1,2},\s+(?:19|20)\d\d"
 _COUNT = r"(?:one|two|three|six|nine|twelve|thirteen|twenty-six|thirty-nine|fifty-two|fifty-three|\d{1,2})"
@@ -37,6 +38,7 @@ _FIGURE = re.compile(
     re.IGNORECASE,
 )
 _REFERENCE = re.compile(r"(?:\b(?:notes?|items?|pages?|sections?|rules?|parts?|forms?|exhibits?|topics?|asc|asu)\s*|[-\w])$", re.IGNORECASE)
+_PIECE = re.compile(r"\s+|\w+(?:[.,'\u2019-]\w+)*|[^\w\s]")
 _SENTENCE = re.compile(r"(?<=[.!?])\s+(?=[A-Z\"\u201c])")
 
 
@@ -49,9 +51,78 @@ class Report:
     filed: str
     url: str
     html: str
+    amendments: tuple["Report", ...] = ()  # corrected versions filed later, oldest first; one often holds only some parts
 
     def as_source(self) -> dict[str, Any]:
         return {"accession": self.accession, "form": self.form, "period": self.period, "filed": self.filed, "url": self.url}
+
+
+def _parts(report: Report) -> tuple[dict[Key, tuple[Section, Report]], set[Key], list[dict[str, Any]]]:
+    """Each section with the document it is taken from: a corrected version's own sections, and the rest from the first."""
+    found, unclear = sections(report.html, report.form)
+    placed = {key: (section, report) for key, section in found.items()}
+    corrected = []
+    for amendment in report.amendments:
+        theirs, doubtful = sections(amendment.html, report.form)
+        held = {key: (section, amendment) for key, section in theirs.items() if section.paragraphs}
+        placed.update(held)
+        unclear = (unclear - held.keys()) | doubtful
+        corrected.append({**amendment.as_source(), "parts": [list(key) for key in TITLES[report.form] if key in held]})
+    return placed, unclear, corrected
+
+
+def words_in(text: str) -> int:
+    return sum(piece[0].isalnum() for piece in _PIECE.findall(text))
+
+
+def marked(before: str, after: str) -> tuple[list[list[Any]], list[list[Any]]]:
+    """Both versions of a passage as [text, differs] runs: the words taken out of one and the words new in the other."""
+    sides = [_PIECE.findall(text) for text in (before, after)]
+    at = [[i for i, piece in enumerate(side) if not piece.isspace()] for side in sides]
+    keys = [[fold(side[i]) for i in where] for side, where in zip(sides, at)]
+    differs: list[set[int]] = [set(), set()]
+    for tag, i, i2, j, j2 in SequenceMatcher(None, *keys, autojunk=False).get_opcodes():
+        if tag != "equal":
+            differs[0].update(at[0][i:i2])
+            differs[1].update(at[1][j:j2])
+    out: tuple[list[list[Any]], list[list[Any]]] = ([], [])
+    for side, places, runs in zip(sides, differs, out):
+        for i, piece in enumerate(side):
+            mark = i in places or (piece.isspace() and i - 1 in places and i + 1 in places)
+            if runs and runs[-1][1] == mark:
+                runs[-1][0] += piece
+            else:
+                runs.append([piece, mark])
+    return out
+
+
+def _word_counts(old: Section, new: Section, changes: list[dict[str, Any]]) -> dict[str, int]:
+    """The words in each version of a part, and how many of them are only in that version."""
+    removed = added = 0
+    for change in changes:
+        if change["kind"] == "changed":
+            was, now = marked(change["before"], change["after"])
+            removed += sum(words_in(text) for text, mark in was if mark)
+            added += sum(words_in(text) for text, mark in now if mark)
+        else:
+            removed += words_in(change["before"] or "")
+            added += words_in(change["after"] or "")
+    return {"before": sum(map(words_in, old.paragraphs)), "after": sum(map(words_in, new.paragraphs)), "removed": removed, "added": added}
+
+
+def _moved_between(listed: list[dict[str, Any]]) -> None:
+    """A passage taken out of one part and new in another is said to have moved, on both."""
+    gone: dict[str, tuple[dict[str, Any], dict[str, Any]]] = {}
+    for section in listed:
+        for change in section["changes"]:
+            if change["kind"] == "removed" and words_in(change["before"]) >= MOVED_WORDS:
+                gone.setdefault(fold(change["before"]), (section, change))
+    for section in listed:
+        for change in section["changes"]:
+            source = gone.pop(fold(change["after"]), None) if change["kind"] == "added" and fold(change["after"]) in gone else None
+            if source and source[0] is not section:
+                change["moved_from"] = [source[0]["part"], source[0]["item"]]
+                source[1]["moved_to"] = [section["part"], section["item"]]
 
 
 def _figures(sentence: str) -> tuple[str, list[dict[str, str | None]]]:
@@ -146,17 +217,22 @@ def compare_passages(before: list[str], after: list[str]) -> tuple[list[dict[str
     return changes, moved
 
 
-def _section(key: Key, title: str, before: Report, after: Report, old: Section | None, new: Section | None, unclear: bool) -> dict[str, Any]:
+def _section(key: Key, title: str, was: tuple[Section, Report] | None, now: tuple[Section, Report] | None, unclear: bool) -> dict[str, Any]:
+    (old, before), (new, after) = was or (None, None), now or (None, None)
     out: dict[str, Any] = {
         "part": key[0],
         "item": key[1],
         "title": title,
         # The section's own place in each document, or None when the document does not mark one.
-        "before_url": f"{before.url}#{old.anchor}" if old and old.anchor else None,
-        "after_url": f"{after.url}#{new.anchor}" if new and new.anchor else None,
+        "before_url": f"{before.url}#{old.anchor}" if old and before and old.anchor else None,
+        "after_url": f"{after.url}#{new.anchor}" if new and after and new.anchor else None,
+        # The document each version is taken from: a corrected report where that holds the part.
+        "before_report": {"filed": before.filed, "url": before.url} if before else None,
+        "after_report": {"filed": after.filed, "url": after.url} if after else None,
         "tables_left_out": {"before": old.tables_left_out if old else None, "after": new.tables_left_out if new else None},
         "changes": [],
         "moved": 0,
+        "words": None,
     }
     if unclear:
         return {**out, "state": "unclear"}
@@ -164,7 +240,7 @@ def _section(key: Key, title: str, before: Report, after: Report, old: Section |
         missing = [name for name, side in (("before", old), ("after", new)) if side is None or not side.paragraphs]
         return {**out, "state": "not_found", "not_found_in": missing}
     changes, moved = compare_passages(old.paragraphs, new.paragraphs)
-    return {**out, "state": "changed" if changes else "same", "changes": changes, "moved": moved}
+    return {**out, "state": "changed" if changes else "same", "changes": changes, "moved": moved, "words": _word_counts(old, new, changes)}
 
 
 def compare_reports(before: Report, after: Report) -> dict[str, Any]:
@@ -178,11 +254,13 @@ def compare_reports(before: Report, after: Report) -> dict[str, Any]:
         return {**out, "reason": "forms_not_comparable"}
     if not before.period < after.period:
         return {**out, "reason": "not_in_order"}
-    (old, old_unclear), (new, new_unclear) = sections(before.html, before.form), sections(after.html, after.form)
+    (old, old_unclear, old_corrected), (new, new_unclear, new_corrected) = _parts(before), _parts(after)
+    out = {**out, "before": {**before.as_source(), "corrected": old_corrected}, "after": {**after.as_source(), "corrected": new_corrected}}
     listed = [
-        _section(key, title, before, after, old.get(key), new.get(key), key in old_unclear or key in new_unclear)
+        _section(key, title, old.get(key), new.get(key), key in old_unclear or key in new_unclear)
         for key, title in TITLES[after.form].items()
     ]
     if not any(section["state"] in ("changed", "same") for section in listed):
         return {**out, "reason": "sections_not_found"}
+    _moved_between(listed)
     return {**out, "state": "compared", "sections": listed}

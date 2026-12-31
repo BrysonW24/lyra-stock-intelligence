@@ -78,6 +78,7 @@ class Lists:
         self.get, self.since = get, since
         self.kept: dict[int, list[Row]] = {}
         self.unread: set[int] = set()
+        self.disputed: dict[int, set[str]] = {}  # the forms of filings a list contradicts itself about, which are left out
 
     def of(self, cik: int, symbol: str | None = None) -> list[Row]:
         if cik in self.kept:
@@ -95,6 +96,7 @@ class Lists:
                 blocks.append(json.loads(self.get(OLDER.format(name=name))))
         whole = {source: [row[name] for block in blocks for row in rows_of(block)] for name, source in _COLUMNS.items()}
         disputed = disputed_accessions(whole)
+        self.disputed[cik] = {row["form"] for row in rows_of(whole) if row["accession"] in disputed}
         seen: set[str] = set()
         rows = []
         for row in rows_of(whole):

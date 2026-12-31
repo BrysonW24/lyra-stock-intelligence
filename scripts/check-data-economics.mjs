@@ -104,6 +104,8 @@ const MONITORED = [
   // How the charts connect (migration 141, applied by hand): 49 rows of about 1 KB, replaced in place each weekday.
   { table: 'indicator_connections', ageColumn: 'as_of', horizonDays: null, budgetMb: 1, prunedBy: 'keep (replaced in place)', awaitingApply: true, feeds: 'nothing yet - How they connect and If this, then what, under The world today' },
   { table: 'filing_summaries', ageColumn: 'written_at', horizonDays: null, budgetMb: 5, prunedBy: 'keep', feeds: 'the opened filing on /filings - each line with the SEC passage it came from (~3 KB a row, 12 a night at most)' },
+  // Each new annual or quarterly report set against last year's (migration 173, applied by hand): about 250 rows a year at about 80 KB.
+  { table: 'filing_comparisons', ageColumn: 'written_at', horizonDays: null, budgetMb: 25, prunedBy: 'keep', awaitingApply: true, feeds: 'What changed, on the page of a yearly or quarterly report' },
   // Each small company's SEC filing list (migration 025, in the database since then): 30 rows of about 1 KB, replaced in place each night.
   { table: 'small_cap_source_events', ageColumn: 'created_at', horizonDays: null, budgetMb: 1, prunedBy: 'keep (replaced in place)', feeds: 'the small company page - what it filed in the last 30 days, and when SEC was read' },
   // The stock page's company facts (migration 129, applied by hand): at most four rows a company, replaced in place.

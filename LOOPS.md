@@ -815,7 +815,12 @@ Open half-loop: `fundamental_snapshots` / `valuation_metrics` have no live write
 SEC EDGAR company facts (no key, no table), at most once a day per name, kept in the shared cache
 (`src/lib/sec/`). It is a read on demand, not a job: a view starts it and finishes it after
 answering.
-A small company's page never asks SEC. `filing-summaries.yml` has a second step, off until the variable
+The same workflow then sets each new 10-K and 10-Q against the company's report of a year before, part by part
+(`workers/filing_compare/nightly.py`), at most 12 a night, no model, one row a report in `filing_comparisons`. The
+report's page shows which parts have new words. A report it cannot pair for certain gets no row. One that did not
+load is tried again the next night, and one that is corrected later is compared again. It does nothing until
+migration 173 is applied.
+A small company's page never asks SEC. `filing-summaries.yml` has a further step, off until the variable
 ENABLE_SMALL_FILINGS is 'true', that saves the last 30 days' filing list of every company with a page at
 /small-caps/<symbol> (`workers/filing_summaries/small_companies.py`), one row a company in `small_cap_source_events`,
 replaced in place. The page reads that row (`src/lib/sec/company-filings.ts`) and says when SEC was read, or that
@@ -1165,7 +1170,7 @@ means no code reads it back. A pull request opened before this check is covered 
 | `company-facts-measure.yml` | none | hand-started measure: prints counts of what SEC's free feeds say about each scanned company and stores nothing, so there is no loop to close |
 | `fifty-filings.yml` | none | hand-started: fetches the 50 real SEC filings of the hand check and leaves blank labels for a person; it stores nothing in the database, so there is no loop to close |
 | `investor-filings.yml` | 7 | weekdays; reads only when a manager has filed a new 13F; does nothing until migration 091 is applied |
-| `filing-summaries.yml` | 7 | nightly; summarises at most 12 new SEC filings from the scanned companies on open models, each line checked against its passage; does nothing until migration 117 is applied |
+| `filing-summaries.yml` | 7 | nightly; summarises at most 12 new SEC filings from the scanned companies on open models, each line checked against its passage; does nothing until migration 117 is applied; then compares at most 12 new annual and quarterly reports with last year's, with no model, once migration 173 is applied |
 | `company-facts.yml` | 7 | daily, at most 20 scanned US names, each about once a week; reads what a company does, who runs it, where it sits and its insiders' year from SEC, Wikidata and Wikimedia into `company_facts`; a sentence is written again only for a new annual report or a new version of the rules, and one refused in two reads is left alone (the run's counts say how many were kept and how many skipped); SEC's first refusal ends the run until the next day; does nothing until migration 129 is applied |
 | `reference-stocks.yml` | 7 | weekly; does nothing until migration 089 is applied |
 | `indicators.yml` | 14 | weekdays 21:10 UTC; compiles, then (only when the variable ENABLE_INDICATOR_READ is 'true', held off until every domain meets the coverage standard) writes the day's checked read with open models only; prints a notice and writes nothing until migration 120 is applied |
@@ -1253,6 +1258,7 @@ means no code reads it back. A pull request opened before this check is covered 
 | `market_events` | 6 | open half-loop: written when switched on, no message job reads it yet. Kinds: index and chip moves, a scanned name's one-day move (8%) or first close 15% under its 20-session high, and the day before a rate decision, earnings or ex-dividend (migration 097 widens the kind check; only the shared scanned universe, never a name a reader added) |
 | `gov_awards` | 7 | the daily 13:00 UTC cron `/api/ingestion/gov-awards` keeps the live USAspending awards it read, each with its award-record link; the same run keeps the largest NEW contracts of the last 7 days (kind `new_contract`, all departments; `readNewContracts` for the Telegram reads, which is the half still open); the Government page still reads the live fetch, not this table; nightly, only while the variable ENABLE_SMALL_CONTRACTS is 'true', `workers/small_contracts` adds the contracts small listed companies won (kind `small_contract`, from the 2,000 largest of the week just gone and of the one that ended 90 days ago; about 25 rows a week, 1.5 MB a year), read by no screen, no message and not the Rising names queue until the first night is checked by hand; then one change turns on `SMALL_CONTRACTS_CHECKED` for the stock pages and Small companies, and the queue |
 | `investor_filings` | 7 | `investor-filings.yml` reads each tracked manager's newest SEC 13F-HR (share lines apart from options, real filing date); the Investor Radar page reads it, keeping the hand-typed list, labelled, for a manager with no stored filing |
+| `filing_comparisons` | 7 | `filing-summaries.yml` sets each new annual or quarterly report from the scanned companies against the one a year before (no model); /filings/<accession> and its What changed page read it, and a report with no row shows no comparison |
 | `filing_summaries` | 7 | `filing-summaries.yml` writes a short summary of each new SEC filing from the scanned companies (open models; each line carries the verbatim passage it came from, kept only if the passage is in the filing and a judge supports it); the opened filing on /filings reads it, and a filing with no row links to EDGAR |
 | `company_facts` | 7 | `company-facts.yml` keeps at most four rows a company, replaced in place (insider trades as monthly totals by role, never a person); open half-loop: the stock page does not read it yet |
 | `reference_stocks` | 7 | weekly: `reference-stocks.yml` profiles a batch of Finnhub names (oldest first), rows are rewritten in place; read by `/api/reference/stocks` for the type-ahead (bundled seed until migration 089 is applied); logos and size sorting read it next |
