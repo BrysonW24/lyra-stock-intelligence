@@ -52,4 +52,16 @@ describe('a company whose news is behind the others', () => {
     expect(await card(null, FIRST)).not.toContain('may be missing');
     expect(screen.getByText('Okta opens an office in Perth')).toBeTruthy();
   });
+
+  it("dates GOOG by GOOGL's read, which counts for both shares, and never by an old row of its own", async () => {
+    const reads = (googl: string) => {
+      held.client = fakeSupabase({
+        news_items: [], ticker_news_map: [],
+        hype_scores: [{ ticker: 'GOOG', recent_count: 1, computed_at: '2026-12-20T23:40:00Z' }, { ticker: 'GOOGL', recent_count: 4, computed_at: googl }, { ticker: 'MU', recent_count: 3, computed_at: NEXT_DAY }],
+      });
+      return readCompanyNews('GOOG');
+    };
+    expect(await reads(NEXT_DAY)).toEqual({ status: 'read', stories: [], readAt: NEXT_DAY });
+    expect(await reads(FIRST)).toEqual({ status: 'read', stories: [], readAt: FIRST, behind: true });
+  });
 });

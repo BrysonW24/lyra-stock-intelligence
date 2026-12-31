@@ -2,6 +2,7 @@
  * One company's own stored stories for its page, and when its news was last read. The shared feed holds only the
  * newest stories across every company, so a quieter name would look as if nothing had been written about it.
  */
+import { countedAs } from './read-story-days';
 import { indexStoredArticles, storedArticleKey } from './stored-article';
 import { reportAddress } from '@/lib/market-story/distinct-reports';
 import { distinctStories, storyItem, type NewsRow } from '@/lib/intelligence-live';
@@ -27,7 +28,8 @@ export async function readCompanyNews(symbol: string): Promise<CompanyNews | nul
     if (!db) return null;
     const [tags, count, newest] = await Promise.all([
       db.from('ticker_news_map').select('headline, source, published_at').eq('ticker', symbol).order('published_at', { ascending: false }).limit(TAKEN),
-      db.from('hype_scores').select('computed_at').eq('ticker', symbol).limit(1),
+      // GOOG's stories are counted under GOOGL, so a row of its own is an old one.
+      db.from('hype_scores').select('computed_at').eq('ticker', countedAs(symbol)).limit(1),
       db.from('hype_scores').select('computed_at').order('computed_at', { ascending: false }).limit(1),
     ]);
     if (tags.error || count.error) return { status: 'unavailable' };
