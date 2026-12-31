@@ -76,6 +76,9 @@ export function InsiderFilingsPanel({ read }: { read: InsiderFilingsRead }) {
                 </ul>
               </>
             ) : null}
+            {read.otherNotKept ? (
+              <p className="mt-2">{`Lyra did not check ${read.otherNotKept} ${read.otherNotKept === 1 ? 'filing' : 'filings'} for these.`}</p>
+            ) : null}
           </details>
         </>
       )}

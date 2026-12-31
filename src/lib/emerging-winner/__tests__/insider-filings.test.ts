@@ -26,6 +26,21 @@ describe('the scan\'s stored insider read', () => {
     expect(mocks.kept).not.toHaveBeenCalled();
   });
 
+  it('names a grant the scan kept, counts it as no trade, and says how many filings it cannot speak for', async () => {
+    const grant = { filed: '2026-12-05', url: 'https://www.sec.gov/b', date: '2026-12-04', code: 'A', direction: 'in', shares: 1000 };
+    stored({ insider_filings_not_read: 0, insider_other: [grant, { ...grant, code: 'Q' }], insider_other_not_kept: 2 });
+    const read = await getInsiderFilingsKept('NVDA');
+    expect(read).toMatchObject({ other: [{ ...grant, meaning: 'Grant or award' }, { code: 'Q', meaning: null }], otherNotKept: 2 });
+    expect(insiderLine(read)).toBe('1 sale in the last 90 days');
+    // Kept and none there is an empty list. Stored before they were kept is no list at all.
+    stored({ insider_filings_not_read: 0, insider_other: [], insider_other_not_kept: 0 });
+    const none = await getInsiderFilingsKept('NVDA');
+    expect(none).toMatchObject({ other: [] });
+    expect(none).not.toHaveProperty('otherNotKept');
+    stored({ insider_filings_not_read: 0, insider_other: null, insider_other_not_kept: null });
+    expect(await getInsiderFilingsKept('NVDA')).not.toHaveProperty('other');
+  });
+
   it('read in full, or stored before the count was kept: the row says only what was read', async () => {
     stored({ insider_filings_not_read: 0 });
     expect(insiderLine(await getInsiderFilingsKept('NVDA'))).toBe('1 sale in the last 90 days');

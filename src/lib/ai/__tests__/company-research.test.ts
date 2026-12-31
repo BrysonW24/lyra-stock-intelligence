@@ -286,14 +286,19 @@ describe('Behind the read', () => {
 
   it('asked about a grant, says the nightly scan does not keep them, and says it only then', async () => {
     own.accounts.mockResolvedValue(accounts);
-    const said = async (question: string, origin: 'scan' | 'sec') => {
-      own.insiders.mockResolvedValue({ ...insiders('2026-12-20T00:00:00Z'), origin });
+    const said = async (question: string, origin: 'scan' | 'sec', kept: object = {}) => {
+      own.insiders.mockResolvedValue({ ...insiders('2026-12-20T00:00:00Z'), origin, ...kept });
       return researchText(await addStoredResearch([{ symbol: 'NVDA', lines: [] }], new Date(now), question));
     };
     const words = 'It does not hold grants, option exercises, gifts or shares withheld for tax';
     expect(await said('Did an NVDA director get a stock grant?', 'scan')).toContain(words);
     expect(await said('Did an NVDA director buy?', 'scan')).not.toContain(words);
     expect(await said('Did an NVDA director get a stock grant?', 'sec')).not.toContain(words);
+    // A scan that keeps them has nothing to warn of, unless some filings were read before it did.
+    const grants = 'Did an NVDA director get a stock grant?';
+    expect(await said(grants, 'scan', { other: [] })).not.toContain(words);
+    expect(await said(grants, 'scan', { other: [] })).not.toContain('there may be more');
+    expect(await said(grants, 'scan', { other: [], otherNotKept: 2 })).toContain('Lyra read 2 of these filings before it kept grants');
   });
 
   it('leaves out another company\'s accounts and an old insider read', () => {
