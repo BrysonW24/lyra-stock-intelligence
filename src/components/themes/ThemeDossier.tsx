@@ -11,6 +11,7 @@ import { LineRoom, LinedList } from '@/components/radar/LinedList';
 import type { RowCloses } from '@/components/radar/useRowCloses';
 import { useSmallCapCloses } from '@/components/smallcaps/useSmallCapCloses';
 import { ThemeScores } from '@/components/themes/ThemeScores';
+import { listedAbroad } from '@/components/themes/listed-abroad';
 import { ThemeToday } from '@/components/themes/ThemeToday';
 import { useState } from 'react';
 import { useKeptOpen } from '@/components/themes/use-kept-open';
@@ -22,6 +23,7 @@ import { ResearchCheck } from '@/components/themes/ResearchCheck';
 import { localDayIso, writtenDay } from '@/lib/local-day';
 import { noScoreReading, type NoScore } from '@/lib/no-score';
 import { roleBasis, themeDefinition, type ThemeDefinition } from '@/lib/theme-library';
+import { formatSharePrice } from '@/lib/format';
 import { noTickerPageWords, type TickerPageState } from '@/lib/scan-coverage';
 import {
   FILING_CAVEAT,
@@ -223,12 +225,12 @@ const HELD_OPEN = '\u00a0';
 const MOVE_COLOUR = { up: 'text-positive', down: 'text-negative-soft', flat: 'text-ink-2' } as const;
 
 /** A company's last close over that day's move, at the end of its row. One with no close says so. */
-function RowFigure({ closes, reading }: { closes?: RowCloses; reading: boolean }) {
+function RowFigure({ closes, reading, abroad }: { closes?: RowCloses; reading: boolean; /** For a listing outside the US and Australia: its price in its own money, and where it trades. */ abroad?: { price: string; place: string } }) {
   if (!closes && !reading) return <span className="shrink-0 text-right text-sub text-ink-3">Price not read</span>;
   return (
     <span className="shrink-0 text-right font-mono tabular-nums">
-      <span className="block text-body font-semibold text-ink">{closes?.price.value ?? HELD_OPEN}</span>{' '}
-      <span className={`block text-sub font-semibold ${MOVE_COLOUR[closes?.price.tone ?? 'flat']}`}>{closes ? closes.price.sub : HELD_OPEN}</span>
+      <span className="block text-body font-semibold text-ink">{closes ? abroad?.price ?? closes.price.value : HELD_OPEN}</span>{' '}
+      <span className={`block text-sub font-semibold ${MOVE_COLOUR[closes?.price.tone ?? 'flat']}`}>{closes ? `${abroad ? `${abroad.place}, ` : ''}${closes.price.sub}` : HELD_OPEN}</span>
     </span>
   );
 }
@@ -290,6 +292,8 @@ export function ThemeDossier({ theme, backHref = '/themes', nodes, companies, ev
           const open = openCompany === company.symbol;
           const what = whatItDoes(company);
           const closes = read.rows[company.symbol];
+          const abroad = listedAbroad(company.symbol);
+          const lastClose = read.closes[company.symbol]?.points.at(-1)?.value;
           const publication = themePublication(company.sourceUrl, company.sourceDate);
           const futureSource = company.sourceDate && Date.parse(company.sourceDate) > Date.now();
           const published = publication && company.sourceDate
@@ -311,7 +315,7 @@ export function ThemeDossier({ theme, backHref = '/themes', nodes, companies, ev
                   <span data-company className="block break-words text-xs text-ink-3">{company.name}</span>
                 </span>{' '}
                 {lines ? <LineRoom values={drawn.get(company.symbol)} range={range} /> : null}
-                <RowFigure closes={closes} reading={read.status === 'reading'} />
+                <RowFigure closes={closes} reading={read.status === 'reading'} abroad={abroad && lastClose !== undefined ? { price: formatSharePrice(lastClose, abroad.currency), place: abroad.place } : undefined} />
               </button>
               {open && (
                 <div className="mb-3 space-y-2 rounded-control bg-ground p-[12px]">
@@ -319,6 +323,13 @@ export function ThemeDossier({ theme, backHref = '/themes', nodes, companies, ev
                     <KeyValueLine label="Company size" value={SIZE_WORDS[company.sizeBucket]} />
                     <KeyValueLine label="Tie to the theme" value={themeTie(company)} />
                   </div>
+                  {abroad ? (
+                    <div className="text-xs text-ink-3">
+                      <p>{`It trades in ${abroad.place}, in ${abroad.money}.`}</p>
+                      <p>{`Lyra does not keep ${abroad.place}'s trading days, so it gives no day's move.`}</p>
+                      <p>It is not in the theme&apos;s average.</p>
+                    </div>
+                  ) : null}
                   <p className="text-xs text-ink-3">{company.roleChecked ? `Lyra checked this role on ${writtenDay(company.roleChecked)}.` : `Lyra assessed this role in ${RESEARCH_AS_OF}.`}</p>
                   <RoleSource company={company} />
                   {company.openQuestion ? (
