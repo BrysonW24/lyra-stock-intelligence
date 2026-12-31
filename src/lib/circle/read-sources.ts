@@ -7,7 +7,7 @@
  * filings, and nothing else.
  */
 import { storedIpoStatus } from '@/lib/ipos';
-import { closeOn, US_MARKET_CALENDAR_END, US_MARKET_CALENDAR_START } from '@/lib/market-calendar';
+import { adjacentSessions, closeOn, nyParts, US_MARKET_CALENDAR_END, US_MARKET_CALENDAR_START } from '@/lib/market-calendar';
 import { previousUsClose, storySession } from '@/lib/market-story/load';
 import { SYDNEY } from '@/lib/notifications/briefing-mode';
 import { MESSAGE_NEWS_NAMES, storedForMessages } from '@/lib/news/message-news';
@@ -94,6 +94,9 @@ export async function recentScan(client: SupabaseLike, ms: number): Promise<{ sc
   return { scans, prior };
 }
 
+/** Whether a bar is the last of a session that closed at `close`. */
+const endsAt = (bar: Scan | undefined, close: number) => !!bar && Date.parse(bar.candle_time) === close - 30 * 60_000;
+
 /**
  * The Sydney brief and goal describe US closing prices. The hourly scanner timestamps the
  * final bar at its open, 30 minutes before the bell, even on a short session. A missed run
@@ -105,12 +108,21 @@ export async function closingScan(client: SupabaseLike, ms: number) {
   const empty = { scans: [] as Scan[], prior: [] as Scan[] };
   if (!session.closed || session.date < US_MARKET_CALENDAR_START || session.date > US_MARKET_CALENDAR_END) return empty;
   const { scans, prior } = await recentScan(client, ms);
-  const endsAt = (bar: Scan | undefined, close: number) => bar && Date.parse(bar.candle_time) === close - 30 * 60_000;
   if (!endsAt(scans[0], closeOn(session.date).getTime())) return empty;
   return { scans, prior: endsAt(prior[0], Date.parse(previousUsClose(now))) ? prior : [] };
 }
 
-export const scanInputs = (client: SupabaseLike, ms: number) => recentScan(client, ms).catch(() => ({ scans: [] as Scan[], prior: [] as Scan[] }));
+/** The latest scan, open session or not, with the one before it only when that is the close of the trading day before. */
+export async function scanInputs(client: SupabaseLike, ms: number): Promise<{ scans: Scan[]; prior: Scan[] }> {
+  try {
+    const { scans, prior } = await recentScan(client, ms);
+    if (!scans[0] || !prior[0]) return { scans, prior: [] };
+    const [from, to] = [prior[0], scans[0]].map((bar) => nyParts(new Date(bar.candle_time)).date) as [string, string];
+    return { scans, prior: adjacentSessions(from, to, 'US') && endsAt(prior[0], closeOn(from).getTime()) ? prior : [] };
+  } catch {
+    return { scans: [], prior: [] };
+  }
+}
 
 type Reporting = { symbol: string | null; ticker: string | null; event_date: string | null; source_name: string | null };
 
