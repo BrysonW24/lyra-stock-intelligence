@@ -503,11 +503,11 @@ export function TradePlanCard({ symbols, late = NO_NAMES, lines, emptyWhy, onlyS
     // The day is said for the names on screen: New York and Sydney can close on different days.
     const priced = markSourceWords(sessionsBehind(onScreen));
     return (
-      <div className="mx-auto max-w-2xl space-y-3 pb-28 text-ink xl:pb-6">
+      <div data-follows-text className="mx-auto max-w-2xl space-y-3 pb-28 text-ink xl:pb-6">
         {allNames
           ? header('Other names Lyra scans', names(others.length), { backHref: '/plan' })
           : header('Plan a trade', 'Sizing from your own numbers', { backHref: '/' })}
-        <div className="flex items-center gap-2">
+        <div data-segments className="flex items-center gap-2">
           <label className="flex min-h-[44px] min-w-0 flex-1 items-center gap-2 rounded-control border border-line-strong bg-panel px-[12px] focus-within:border-blue focus-within:ring-4 focus-within:ring-blue-tint">
             <Search aria-hidden size={18} className="shrink-0 text-ink-3" />
             <span className="sr-only">Ticker or company</span>
@@ -647,7 +647,7 @@ export function TradePlanCard({ symbols, late = NO_NAMES, lines, emptyWhy, onlyS
   ] as const;
 
   return (
-    <div className="mx-auto max-w-2xl space-y-3 pb-28 text-ink lg:max-w-[1160px] xl:pb-6">
+    <div data-follows-text className="mx-auto max-w-2xl space-y-3 pb-28 text-ink lg:max-w-[1160px] xl:pb-6">
       {header('Plan a trade', undefined, { onBack: () => setChoosing(true) })}
       {/* On a phone one column, in reading order. On a laptop the prices, the size and the next step are on the left and
           the pictures on the right, over both rows of the left. */}
@@ -657,6 +657,7 @@ export function TradePlanCard({ symbols, late = NO_NAMES, lines, emptyWhy, onlyS
             type="button"
             aria-label={`Change ticker, currently ${symbol}`}
             onClick={() => setChoosing(true)}
+            data-name-row
             className="terminal-panel flex min-h-[52px] w-full items-center gap-[12px] rounded-panel px-[16px] py-[12px] text-left"
           >
             <LogoTile symbol={symbol} name={ctx?.name} />
@@ -776,7 +777,7 @@ export function TradePlanCard({ symbols, late = NO_NAMES, lines, emptyWhy, onlyS
                     {showBook && <Row label="Invested across your book, after" value={`${plan.portfolioHeatPct}%`} />}
                     {showTheme && <Row label="In this theme" value={`${plan.themeExposurePct}%`} />}
                     <Link prefetch={false} href="/track-record" className="block min-h-[48px] py-2 text-sub">
-                      <span className="flex items-center gap-3">
+                      <span data-name-row="first" className="flex items-center gap-3">
                         <span className="min-w-0 flex-1">
                           <b className="block font-semibold text-ink">{ctx?.history ? 'Separate past setups' : 'Average result per trade'}</b>
                           <span className="block text-xs text-ink-3">{ctx?.history ? 'After costs, 20 days on' : 'Measured from past signals'}</span>
@@ -890,7 +891,7 @@ function Row({ label, value, sub, loss = false, plain = false }: { label: string
   const tone = loss ? 'text-negative-soft' : plain ? 'font-semibold text-ink' : 'text-ink-2';
   return (
     // The label gives way and wraps between words; a figure is never split ("97.56" over "%" at 320).
-    <div className={`flex items-center justify-between gap-3 text-sub ${plain ? 'min-h-[40px] py-[6px]' : 'min-h-[48px] py-2'}`}>
+    <div data-name-row className={`flex items-center justify-between gap-3 text-sub ${plain ? 'min-h-[40px] py-[6px]' : 'min-h-[48px] py-2'}`}>
       <span className={`min-w-0 ${plain ? 'text-ink-2' : 'font-semibold text-ink'}`}>{label}</span>
       {sub ? (
         <span className="text-right">
