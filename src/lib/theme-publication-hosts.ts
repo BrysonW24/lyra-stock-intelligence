@@ -95,6 +95,7 @@ const reviewedHosts = new Set([
   'www.centrusenergy.com',
   'www.clevelandcliffs.com',
   'www.coherent.com',
+  'www.crowdstrike.com',
   'www.eaton.com',
   'www.elbitsystems.com',
   'www.eni.com',

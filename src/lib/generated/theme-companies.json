@@ -123,7 +123,7 @@
     "exposure": "supplier",
     "whyItMatters": "Broadcom supplies parts of the computing and networking equipment used in AI clusters.",
     "evidence": 92,
-    "evidenceSummary": "Broadcom reported US$18.0 billion of company-wide revenue in the fourth quarter of fiscal 2025. That includes other businesses.",
+    "evidenceSummary": "Broadcom reported US$22.3 billion of AI chip revenue in the fourth quarter of fiscal 2026. Revenue across the whole company was US$35.4 billion.",
     "financialQuality": 82,
     "liquidity": 97,
     "crowding": 88,
@@ -134,11 +134,12 @@
       "Custom silicon programmes can be cancelled or insourced",
       "VMware integration execution risk"
     ],
-    "sourceDate": "2025-12-11",
-    "sourceUrl": "https://investors.broadcom.com/news-releases/news-release-details/broadcom-inc-announces-fourth-quarter-and-fiscal-year-2025",
+    "sourceDate": "2026-12-09",
+    "sourceUrl": "https://www.prnewswire.com/news-releases/broadcom-inc-announces-fourth-quarter-and-fiscal-year-2026-financial-results-and-quarterly-dividend-302962491.html",
     "scoredAs": {
       "exposure": "direct"
-    }
+    },
+    "roleChecked": "2026-12-31"
   },
   {
     "symbol": "ANET",
@@ -383,7 +384,7 @@
     "exposure": "supplier",
     "whyItMatters": "Credo cables connect the equipment inside clusters of AI processors.",
     "evidence": 76,
-    "evidenceSummary": "Credo and XConn announced plans to demonstrate their equipment together. They gave no sales figure.",
+    "evidenceSummary": "Credo reported US$540.2 million of revenue in the three months to October 2026, about double a year earlier. It gave no separate figure for cables.",
     "financialQuality": 66,
     "liquidity": 62,
     "crowding": 68,
@@ -394,11 +395,12 @@
       "Connectivity standards can shift between GPU generations",
       "Valuation embeds flawless execution"
     ],
-    "sourceDate": "2025-03-18",
-    "sourceUrl": "https://investors.credosemi.com/news-events/news/news-details/2025/Credo-and-XConn-to-Showcase-Seamless-GPU-Cluster-at-NVIDIA-GTC/default.aspx",
+    "sourceDate": "2026-12-01",
+    "sourceUrl": "https://investors.credosemi.com/news-events/news/news-details/2026/Credo-Technology-Group-Holding-Ltd-Reports-Second-Quarter-of-Fiscal-Year-2027-Financial-Results/default.aspx",
     "scoredAs": {
       "exposure": "direct"
-    }
+    },
+    "roleChecked": "2026-12-31"
   },
   {
     "symbol": "ALAB",
@@ -496,7 +498,7 @@
     "exposure": "direct",
     "whyItMatters": "The number of missions gives a measure of how often Rocket Lab flies.",
     "evidence": 82,
-    "evidenceSummary": "Rocket Lab reported that Electron completed its 70th mission in August 2025.",
+    "evidenceSummary": "Rocket Lab flew its 105th mission in December 2026. It was the 26th that year.",
     "financialQuality": 50,
     "liquidity": 72,
     "crowding": 70,
@@ -507,8 +509,9 @@
       "Still free-cash-flow negative",
       "SpaceX price pressure on launch economics"
     ],
-    "sourceDate": "2025-08-23",
-    "sourceUrl": "https://investors.rocketlabcorp.com/news-releases/news-release-details/rocket-lab-successfully-launches-70th-electron-mission"
+    "sourceDate": "2026-12-27",
+    "sourceUrl": "https://investors.rocketlabcorp.com/news-releases/news-release-details/mission-success-rocket-lab-closes-out-record-breaking-2026-105th",
+    "roleChecked": "2026-12-31"
   },
   {
     "symbol": "LUNR",
@@ -1148,7 +1151,7 @@
     "exposure": "direct",
     "whyItMatters": "Annual recurring revenue shows the scale of CrowdStrike’s cybersecurity subscriptions.",
     "evidence": 92,
-    "evidenceSummary": "CrowdStrike reported US$4.24 billion in annual recurring revenue at the end of fiscal 2025.",
+    "evidenceSummary": "In November 2026, CrowdStrike said its cloud security subscriptions had passed US$1 billion a year.",
     "financialQuality": 85,
     "liquidity": 92,
     "crowding": 85,
@@ -1159,8 +1162,9 @@
       "2024 global outage created lasting reputational tail risk",
       "Microsoft bundling pressures the mid-market"
     ],
-    "sourceDate": "2025-03-04",
-    "sourceUrl": "https://ir.crowdstrike.com/news-releases/news-release-details/crowdstrike-reports-fourth-quarter-and-fiscal-year-2025/"
+    "sourceDate": "2026-11-30",
+    "sourceUrl": "https://www.crowdstrike.com/en-us/press-releases/crowdstrike-cloud-security-surpasses-1-billion-ending-arr/",
+    "roleChecked": "2026-12-31"
   },
   {
     "symbol": "IONQ",
@@ -1198,9 +1202,9 @@
     ],
     "sizeBucket": "small",
     "exposure": "direct",
-    "whyItMatters": "Orders for small quantum computers give an early indication of demand for hardware.",
+    "whyItMatters": "Selling a complete quantum computer gives an early indication of demand for hardware.",
     "evidence": 30,
-    "evidenceSummary": "Rigetti reported orders for two nine-qubit systems alongside US$1.9 million of third-quarter 2025 revenue.",
+    "evidenceSummary": "In December 2026, Rigetti said C-DAC, a computing centre in India, had accepted a 108-qubit system. It expected to count the sale in that quarter.",
     "financialQuality": 15,
     "liquidity": 55,
     "crowding": 65,
@@ -1211,8 +1215,9 @@
       "Technology race against far better funded rivals",
       "Revenue does not yet support the market cap"
     ],
-    "sourceDate": "2025-11-10",
-    "sourceUrl": "https://investors.rigetti.com/news-releases/news-release-details/rigetti-computing-reports-third-quarter-2025-financial-results"
+    "sourceDate": "2026-12-29",
+    "sourceUrl": "https://investors.rigetti.com/news-releases/news-release-details/rigetti-deploys-indias-largest-operational-quantum-computer-108",
+    "roleChecked": "2026-12-31"
   },
   {
     "symbol": "GSAT",
@@ -1491,7 +1496,7 @@
     "exposure": "supplier",
     "whyItMatters": "Argan designs and builds power plants.",
     "evidence": 80,
-    "evidenceSummary": "The company reported about US$1.95 billion of projects in its backlog at the end of July 2025.",
+    "evidenceSummary": "Argan had about US$2.2 billion of work still to do at the end of October 2026. That was down from about US$2.9 billion nine months earlier.",
     "financialQuality": 82,
     "liquidity": 55,
     "crowding": 60,
@@ -1502,12 +1507,13 @@
       "Backlog concentrated in a handful of projects",
       "Valuation now embeds a long gas buildout"
     ],
-    "sourceDate": "2025-09-04",
-    "sourceUrl": "https://arganinc.com/wp-content/uploads/2025/09/agx_99_1-Earnings-Release-FY26-Q2-Final.pdf",
+    "sourceDate": "2026-12-03",
+    "sourceUrl": "https://www.businesswire.com/news/home/20261203762844/en/",
     "openQuestion": "Argan builds power plants. Lyra found no work on the grid itself.",
     "scoredAs": {
       "exposure": "direct"
-    }
+    },
+    "roleChecked": "2026-12-31"
   },
   {
     "symbol": "MYRG",
@@ -2024,7 +2030,7 @@
     "exposure": "supplier",
     "whyItMatters": "Entegris supplies materials used in chip manufacturing.",
     "evidence": 82,
-    "evidenceSummary": "An agreement for its Colorado Springs facility provided for up to US$77 million in funding if the company met agreed milestones.",
+    "evidenceSummary": "In December 2026, Entegris said it would more than double how many chip polishing pads it can make, in the US and Taiwan. The first new output is due in the second half of 2027.",
     "financialQuality": 72,
     "liquidity": 82,
     "crowding": 45,
@@ -2035,8 +2041,9 @@
       "Fab utilisation swings drive consumables demand",
       "Export controls constrain China sales"
     ],
-    "sourceDate": "2024-12-05",
-    "sourceUrl": "https://investor.entegris.com/news/news-details/2024/Entegris-and-U.S.-Department-of-Commerce-Announce-Entry-Into-Award-Agreement-Under-CHIPS-Act-12-05-2024/default.aspx"
+    "sourceDate": "2026-12-01",
+    "sourceUrl": "https://investor.entegris.com/news/news-details/2026/Entegris-Announces-Major-Expansion-of-CMP-Pad-Manufacturing-Capacity-in-the-U-S--and-Taiwan/default.aspx",
+    "roleChecked": "2026-12-31"
   },
   {
     "symbol": "TSLA",
