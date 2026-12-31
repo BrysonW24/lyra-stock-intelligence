@@ -1,0 +1,5 @@
+{
+  "title": "Compare builds with its company figures",
+  "highlights": ["A type on the margin figures now asks only for what it uses. Nothing in the app changes."],
+  "bump": "patch"
+}

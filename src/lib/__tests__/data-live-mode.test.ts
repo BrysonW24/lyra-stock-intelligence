@@ -38,6 +38,7 @@ vi.mock('@/lib/market/corporate-actions', () => ({ readHoldingActions: async () 
 vi.mock('@/lib/market/quote', () => ({ lookupMarketQuote: (symbol: string) => lookupMarketQuote(symbol) }));
 
 import { getDashboardData } from '@/lib/data';
+import { nyParts } from '@/lib/market-calendar';
 
 const position = {
   id: 'p1',
@@ -185,12 +186,18 @@ describe('getDashboardData in live mode', () => {
       }],
       error: null,
     };
-    expect((await getDashboardData()).latestRun.late).toEqual({ names: ['AMD'], of: 3 });
+    const held = await getDashboardData();
+    expect(held.latestRun.late).toEqual({ names: ['AMD'], of: 3 });
+    expect(held.late).toEqual([{ symbol: 'AMD', companyName: 'AMD', priceDay: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) }]);
+    expect(held.signals.filter((signal) => signal.late).map((signal) => signal.symbol)).toEqual(['AMD']);
     // The page's own daily read brought every name's newest price, so none is late on it.
     recomputed.score = 70;
     recomputed.daily = true;
-    recomputed.priceDay = '2026-12-21';
-    expect((await getDashboardData()).latestRun.late).toEqual({ names: [], of: 3 });
+    recomputed.priceDay = nyParts(new Date(bar(1))).date;
+    const read = await getDashboardData();
+    expect(read.latestRun.late).toEqual({ names: [], of: 3 });
+    expect(read.late).toEqual([]);
+    expect(read.signals.some((signal) => signal.late)).toBe(false);
   });
 
   it('prices a holding outside the scanned universe from a live quote, in its own currency', async () => {

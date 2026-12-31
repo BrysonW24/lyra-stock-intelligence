@@ -139,6 +139,8 @@ export interface SignalRow {
   scoredDay?: string | null;
   /** Exchange day of the latest price bar, which can be newer than the scored bar. */
   priceDay?: string | null;
+  /** It has no new price while the rest do, so it is in no ranking, band or shortlist (`DashboardData.late`). */
+  late?: true;
   explanation: SignalExplanation;
   summary: {
     rsi: string;
@@ -362,6 +364,13 @@ export interface SignalChangeRead {
   momentum?: string;
 }
 
+/** A US name with no new price. `priceDay` is the exchange's day of the last one Lyra has. */
+export interface LateName {
+  symbol: string;
+  companyName: string;
+  priceDay: string | null;
+}
+
 export interface DashboardData {
   generatedFrom: 'supabase' | 'demo';
   /** The day's exchange rate, the account currency and cash behind the book total - the same on every surface (row 297). */
@@ -386,6 +395,8 @@ export interface DashboardData {
   lookAround?: true;
   latestRun: ScannerRun;
   signals: SignalRow[];
+  /** Live mode: the names `latestRun.late` counts. One with a price from days ago has no row in `signals`. */
+  late?: LateName[];
   alerts: AlertRow[];
   tickers: TickerSetting[];
   /** Live mode: symbols Lyra has switched off. They are in no list above. */

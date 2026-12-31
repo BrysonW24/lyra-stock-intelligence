@@ -158,5 +158,5 @@ export function morningFundMove(input: Inputs, ms: number, allowed: (symbol: str
   const dates = link(c.prior, stamp(c.p.previous_period_end!)) + ' → ' + stamp(c.row.period_end);
   const credit = item.kind === 'rotation' ? '\n' + link(SECTOR_CREDIT.licenceUrl, SECTOR_CREDIT.words) : '';
   const html = escapeHtml(item.text) + '\n' + dates + ' · SEC filed ' + sources + '. Trade dates unknown.' + credit;
-  return { html, keys: item.keys };
+  return { html, keys: item.keys, manager: c.row.manager_id };
 }

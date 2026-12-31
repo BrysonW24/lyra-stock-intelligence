@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { LocalTime } from '@/components/LocalTime';
 import { Sentences } from '@/components/Sentences';
@@ -28,7 +29,7 @@ export function ScanAgeStrip({ run, start = null }: { run: ScanRead; start?: Sca
       : age.kind === 'failed'
         ? [age.at ? <>It stopped at <LocalTime iso={age.at} />.</> : null, 'Scores may be from an earlier scan.']
         : age.kind === 'behind'
-          ? ['Any score they show is from older prices.']
+          ? ['Lists are missing them for now.']
           : age.kind === 'skipped'
             ? ['Scores are from an earlier scan.']
             : ['Check the date beside each price.'];
@@ -47,6 +48,7 @@ export function ScanAgeStrip({ run, start = null }: { run: ScanRead; start?: Sca
       <p>
         <Sentences headline={headline} lines={lines} headlineClassName="text-body text-ink" />
       </p>
+      {age.kind === 'behind' ? <Link href="/radar?show=behind" prefetch={false} className="flex min-h-11 w-fit items-center font-medium text-blue-info underline underline-offset-2">See which</Link> : null}
     </div>
   );
 }

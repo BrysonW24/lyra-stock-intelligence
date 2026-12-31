@@ -12,13 +12,15 @@ vi.mock('@/lib/market/quote', () => ({ lookupMarketQuote: lookup }));
 
 import TickerPage from '../page';
 
+/** Every element the page itself writes, at any depth. */
+const within = (node: ReactNode): ReactElement[] =>
+  Children.toArray(node).flatMap((child) => (isValidElement<{ children?: ReactNode }>(child) ? [child, ...within(child.props.children)] : []));
+
 const notScanned = async (symbol: string) => {
   const page = (await TickerPage({ params: Promise.resolve({ symbol }), searchParams: Promise.resolve({}) })) as ReactElement<{
     children: ReactNode;
   }>;
-  const panel = Children.toArray(page.props.children).find(
-    (child) => isValidElement(child) && child.type === TickerNotScanned,
-  );
+  const panel = within(page.props.children).find((child) => child.type === TickerNotScanned);
   if (!isValidElement<{ retired?: boolean; priceRead?: { valid: boolean } | null }>(panel)) throw new Error('TickerNotScanned missing');
   return panel.props;
 };
