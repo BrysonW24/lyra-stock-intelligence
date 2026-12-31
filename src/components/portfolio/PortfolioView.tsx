@@ -1016,7 +1016,8 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
             nowOf={nowOf}
             onOpen={(symbol) => openHolding(fallKey(symbol))}
           />
-          <TogetherCards holdings={holdings} account={salesKept} />
+          {/* In the total's own dollars, as the falls above are. */}
+          <TogetherCards holdings={holdings} account={salesKept} currency={worth.length === 1 ? worth[0]!.currency : baseCurrency === 'USD' ? 'USD' : 'AUD'} />
         </>
       )}
       {bookRead && !empty && !adding && !opened && !mineWaits && (
