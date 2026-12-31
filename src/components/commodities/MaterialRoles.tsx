@@ -4,7 +4,7 @@ import { useState, type MouseEvent, type ReactNode } from 'react';
 import Link from 'next/link';
 import { ArrowDown, CircleDashed, Factory, Lock, Minus, Pickaxe, type LucideIcon } from 'lucide-react';
 import { LogoTile } from '@/components/LogoTile';
-import { Action, HeadlineFigure, ICON, IconTile, ListCard, PlainRow, SourceLine, Tag } from '@/components/ScreenKit';
+import { Action, HeadlineFigure, ICON, IconTile, ListCard, PlainRow, SourceLine } from '@/components/ScreenKit';
 import { Sheet } from '@/components/ScreenKitForms';
 import { ProgressTrack } from '@/components/ScreenKitTracks';
 import { commoditySlug } from '@/lib/commodities';
@@ -44,14 +44,19 @@ function NotRead({ size = 20 }: { size?: number }) {
   return <CircleDashed aria-hidden size={size} strokeWidth={ICON.stroke} className="shrink-0 text-ink-3" />;
 }
 
-/** One side of one material on the board: its first company and how many more, a dash where the reports read show none, or the dashed ring. */
+/** One side of one material on the board: its first company and how many more (every one of them on a laptop, which has the room), a dash where the reports read show none, or the dashed ring. */
 function Cell({ side, rows, none = false }: { side: string; rows: MaterialRole[]; none?: boolean }) {
   const first = rows[0];
   return (
     <span className="flex min-w-0 flex-wrap items-center gap-[4px] text-xs font-semibold text-ink-2">
       <span className="sr-only">{`, ${side}: ${first ? rows.map((row) => row.name).join(', ') : none ? 'none in the reports read' : 'not known yet'}`}</span>
       {first ? <CompanyMark symbol={first.symbol} /> : none ? <Minus aria-hidden data-none size={20} strokeWidth={ICON.stroke} className="shrink-0 text-ink-3" /> : <NotRead />}
-      {rows.length > 1 ? <span aria-hidden>{`+${rows.length - 1}`}</span> : null}
+      {rows.length > 1 ? (
+        <>
+          <span aria-hidden className="xl:hidden">{`+${rows.length - 1}`}</span>
+          <span aria-hidden data-rest className="hidden xl:contents">{rows.slice(1).map((row) => <CompanyMark key={row.symbol} symbol={row.symbol} />)}</span>
+        </>
+      ) : null}
     </span>
   );
 }
@@ -90,7 +95,8 @@ export function MaterialBoard({ sides }: { sides: MaterialSidesRead[] }) {
             <span />
             {SIDES.map(({ key, word, icon: Icon, tone }) => (
               <span key={key} className="flex min-w-0 flex-wrap items-center gap-[4px]">
-                <Icon size={ICON.small} strokeWidth={ICON.stroke} className={tone} />
+                {/* At 320 there is room for the word alone. */}
+                <Icon size={ICON.small} strokeWidth={ICON.stroke} className={`max-[359px]:hidden ${tone}`} />
                 {word}
               </span>
             ))}
@@ -149,7 +155,7 @@ function Lane({ title, icon: Icon, tone, rows, hedged, onOpen }: { title: string
                 ) : null}
               </span>
               <span className={`max-w-full break-words ${words}`}>{row.name}</span>
-              {row.hedge === 'floor' ? <Tag kind="plain">Price floor</Tag> : row.hedge === 'ahead' ? <span className="sr-only">, hedges</span> : null}
+              {row.hedge === 'floor' ? <span className={`font-semibold ${words}`}>Price floor</span> : row.hedge === 'ahead' ? <span className="sr-only">, hedges</span> : null}
             </button>
           </li>
         ))}

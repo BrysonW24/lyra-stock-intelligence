@@ -33,6 +33,8 @@ describe('MaterialBoard', () => {
     expect(first!.textContent).toContain('makes: Made Up Mines');
     expect(first!.textContent).toContain('buys: Wire Works, Grid Boxes, Phone Maker');
     expect(first!.textContent).toContain('+2');
+    // A laptop has the room for the other two marks, which take the count's place there.
+    expect(first!.querySelector('[data-rest]')!.children).toHaveLength(2);
     // Hedging back to the market price, or not clearly, is no hedge on the board.
     expect(first!.textContent).toContain('hedges: Wire Works');
     expect(second!.textContent!.match(/not known yet/g)).toHaveLength(3);
