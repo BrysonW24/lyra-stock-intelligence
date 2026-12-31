@@ -268,6 +268,6 @@ export const ROADMAP: RoadmapPhase[] = [
 
 /** The phases that read differently once the engine has a stored run. The rest are the same on every site. */
 export const RAN_PHASES: Record<number, Pick<RoadmapPhase, 'status' | 'note'>> = {
-  5: { status: 'ongoing', note: 'The nightly job scores real companies and ranks them for research. The queue has not earned Live yet.' },
-  6: { status: 'next', note: 'Picks are being logged. Each one counts only after a full year, so no result can be read before the first year is over.' },
+  5: { status: 'ongoing', note: 'The nightly job scores real companies and ranks them for research, but the queue has not earned Live yet.' },
+  6: { status: 'next', note: 'Picks are being logged, and each one counts only after a full year, so no result can be read before the first year is over.' },
 };

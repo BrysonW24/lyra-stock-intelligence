@@ -11,7 +11,7 @@ export interface ForwardTestWords {
 }
 
 /** Under every reading, whatever it says. */
-export const WHAT_A_CHECK_CAN_SHOW = 'A check can show it failing. It is unlikely to prove it works.';
+export const WHAT_A_CHECK_CAN_SHOW = 'A check can show it failing, but is unlikely to prove it works.';
 
 const SESSIONS_A_YEAR = 252;
 const PERIOD_WORDS: Record<RankHorizon, string> = { recovery: '20-day', 'six-month': 'six-month', 'three-year': 'three-year' };
@@ -38,15 +38,19 @@ export function forwardTestWords({ horizon, from, tested }: ForwardTest): Forwar
     return { headline: 'It is too early to say it works.', lines: [...lines, WHAT_A_CHECK_CAN_SHOW] };
   }
   const against = (gap: number, name: string) => `${points(gap)} ${gap > 0 ? 'ahead of' : 'behind'} ${name}`;
+  // "behind" is behind either one. Ahead of the other is said too, or the headline and the figures under it disagree.
+  const behind = overAverage.meanPct > 0 ? 'So far, ahead of the average company but not the index fund.'
+    : overFund.meanPct > 0 ? 'So far, ahead of the index fund but not the average company.'
+      : 'So far, the highest ranked companies have not done better.';
   const headline = {
-    behind: 'So far, the highest ranked companies have not done better.',
+    behind,
     'ahead, could be luck': 'Ahead so far, but it could be luck.',
     ahead: 'Ahead so far, by more than luck usually explains.',
   }[verdict];
   return {
     headline,
     lines: [
-      `The top fifth were ${against(overAverage.meanPct, 'the average company')} and ${against(overFund.meanPct, 'the index fund')}, after costs.`,
+      `The top fifth were ${against(overAverage.meanPct, 'the average company')} and ${against(overFund.meanPct, 'the index fund')}, after costs and before dividends.`,
       `Read over ${readAt} separate ${PERIOD_WORDS[horizon]} periods.`,
       WHAT_A_CHECK_CAN_SHOW,
     ],
