@@ -27,7 +27,7 @@ import { isRetired } from '@/lib/retired-symbols';
 import { macdStateOf, plainReadOf, trendStateOf } from '@/lib/engine-read';
 import { STRONG_SCORE, WATCH_SCORE } from '@/lib/score-bands';
 import { PRICE_HISTORY_DAYS } from '@/lib/price-range';
-import { adjacentSessions, exchangeOf, isTradingDayOn, tradingDaysSkipped } from '@/lib/market-calendar';
+import { adjacentSessions, clockOn, closeOf as closeOfDay, exchangeOf, isTradingDayOn, tradingDaysSkipped } from '@/lib/market-calendar';
 
 // One source for the two lines: the wording on every screen is built from the same constants (board row 516, C5).
 const ALERT_THRESHOLD = STRONG_SCORE;
@@ -132,29 +132,65 @@ export function settledClose(
 /** A cached price answer older than this is not read: its own cache lasts 10 minutes, so it has outlived it. */
 const CACHE_STALE_MS = 15 * 60_000;
 
-/**
- * Next serves an expired cache entry once, while it fetches a fresh one behind it, so after a quiet stretch
- * (a weekend) the first reader got Thursday's bars on a Sunday and every later one got Friday's. Solo's
- * Updates, the first to ask, then worked out and kept a read of the session before the one the ticker page
- * and the radar showed (walk fault 8, 20 Dec).
- *
- * Only `askAgain` callers pay for the second ask: `buildLiveSession` (Solo's Updates facts and the probe that
- * names the session), and a stock set against its industry, which reads one industry's names on the stock's own
- * page (`recentCloses` with `askAgain`). Every other reader (the dashboard's per-name signals, the chat route) keeps
- * the one cached read, so a quiet spell never makes ~63 names wait on fresh Yahoo reads, and a Yahoo hang cannot
- * stall them. For an `askAgain` caller an answer that has outlived its cache is asked for again, past the
- * cache; if that fails, the old answer stands, dated by its own `readAt`.
- */
-async function fetchOhlcv(symbol: string, { askAgain = false }: { askAgain?: boolean } = {}): Promise<Ohlcv | null> {
-  const cached = await readOhlcv(symbol, { next: { revalidate: 600 } });
-  if (askAgain && cached && Date.now() - Date.parse(cached.readAt) > CACHE_STALE_MS) {
-    const fresh = await readOhlcv(symbol, { cache: 'no-store' });
-    if (fresh) return fresh;
-  }
-  return cached;
+/** Second asks that may fail while one list is read before the rest of it stands on what it has. */
+const SECOND_ASK_MISSES = 3;
+
+/** The longest one list waits on second asks in all, from its first. A source that answers slowly never fails, so misses alone cannot stop it. */
+const SECOND_ASK_MS = 8_000;
+
+/** Shared by the names of one list, so a price source that hangs costs the page one timeout and not one per name. */
+interface SecondAsks {
+  missed: number;
+  /** When the list stops asking again. Set by its first second ask. */
+  until?: number;
 }
 
-async function readOhlcv(symbol: string, caching: Pick<RequestInit, 'cache'> & { next?: { revalidate: number } }): Promise<Ohlcv | null> {
+/**
+ * Whether the exchange has finished a session since `readAtMs`: then an answer from that moment is missing a day,
+ * or holds its last bar half formed. A session counts once its close has settled, as in `lastBarIsFinal`.
+ */
+function sessionFinishedSince(symbol: string, readAtMs: number, nowMs: number): boolean {
+  const exchange = exchangeOf(symbol);
+  const settle = (exchange === 'ASX' ? ASX_SETTLE_SECONDS : SETTLE_SECONDS) * 1000;
+  const cursor = new Date(`${clockOn(new Date(nowMs), exchange).date}T00:00:00Z`);
+  // No exchange here shuts for ten days, so the newest finished session is always inside them.
+  for (let back = 0; back < 10; back++, cursor.setUTCDate(cursor.getUTCDate() - 1)) {
+    const day = cursor.toISOString().slice(0, 10);
+    if (!isTradingDayOn(day, exchange)) continue;
+    const settled = closeOfDay(day, exchange).getTime() + settle;
+    if (settled <= nowMs) return readAtMs < settled;
+  }
+  return false;
+}
+
+/**
+ * Next serves an expired cache entry once, while it fetches a fresh one behind it, so after a quiet stretch
+ * (a weekend) the first reader got Thursday's bars on a Sunday and every later one got Friday's (walk fault 8,
+ * 20 Dec). On 31 Dec Solo's Home still gave its first reader the 24 Dec close, because only Updates asked again.
+ *
+ * So an answer that has outlived its cache is asked for again, past the cache, when a session has finished since
+ * it was read. That is once per close at most, so an ordinary quiet spell still never makes ~63 names wait on
+ * fresh reads. `askAgain` callers ask again whatever was missed: `buildLiveSession` (Solo's Updates facts and the
+ * probe that names the session), and a stock set against its industry, which reads one industry's names on the
+ * stock's own page (`recentCloses` with `askAgain`).
+ *
+ * If the second ask fails, the old answer stands, dated by its own `readAt`. A list passes `asks`: after a few
+ * failures, or `SECOND_ASK_MS` after its first second ask, the rest of its names are not asked for again.
+ */
+async function fetchOhlcv(symbol: string, { askAgain = false, asks }: { askAgain?: boolean; asks?: SecondAsks } = {}): Promise<Ohlcv | null> {
+  const cached = await readOhlcv(symbol, { next: { revalidate: 600 } });
+  if (!cached || (asks && asks.missed >= SECOND_ASK_MISSES)) return cached;
+  const now = Date.now();
+  const readAt = Date.parse(cached.readAt);
+  if (now - readAt <= CACHE_STALE_MS || !(askAgain || sessionFinishedSince(symbol, readAt, now))) return cached;
+  const until = asks ? (asks.until ??= now + SECOND_ASK_MS) : now + YAHOO_TIMEOUT_MS;
+  if (now >= until) return cached;
+  const fresh = await readOhlcv(symbol, { cache: 'no-store' }, Math.min(YAHOO_TIMEOUT_MS, until - now));
+  if (!fresh && asks) asks.missed += 1;
+  return fresh ?? cached;
+}
+
+async function readOhlcv(symbol: string, caching: Pick<RequestInit, 'cache'> & { next?: { revalidate: number } }, timeoutMs: number = YAHOO_TIMEOUT_MS): Promise<Ohlcv | null> {
   try {
     const url = chartAddress(symbol, 'range=1y&interval=1d');
     const res = await fetch(url, {
@@ -164,7 +200,7 @@ async function readOhlcv(symbol: string, caching: Pick<RequestInit, 'cache'> & {
       // A price source that hangs must not hang the page - or the chat route, which loads this
       // before it asks a model and has 60 seconds in all. Past the deadline the name is treated
       // as unavailable, exactly like any other failed fetch.
-      signal: AbortSignal.timeout(YAHOO_TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeoutMs),
     });
     if (!res.ok) return null;
     const json = (await res.json()) as {
@@ -439,9 +475,9 @@ function summaryFor(s: Snap): SignalRow['summary'] {
 
 // Exported for the per-symbol refresh route (/api/signals/[symbol]) so an open
 // drawer can pull current engine numbers instead of the page-load snapshot.
-export async function buildLiveSignal(symbol: string, receiveHistory?: DashboardPriceHistory['receive']): Promise<Partial<SignalRow> | null> {
+export async function buildLiveSignal(symbol: string, receiveHistory?: DashboardPriceHistory['receive'], asks?: SecondAsks): Promise<Partial<SignalRow> | null> {
   if (await isRetired(symbol)) return null;
-  const ohlcv = await fetchOhlcv(symbol);
+  const ohlcv = await fetchOhlcv(symbol, { asks });
   if (!ohlcv) return null;
 
   const { close } = ohlcv;
@@ -868,11 +904,12 @@ export async function applyLiveSignals(
   // nothing; this only caps the cold-cache burst that used to block the render with ~80 parallel calls.
   const out = new Array<SignalRow>(signals.length);
   let cursor = 0;
+  const asks: SecondAsks = { missed: 0 };
   async function worker(): Promise<void> {
     while (cursor < signals.length) {
       const index = cursor++;
       const signal = signals[index];
-      const computed = await buildLiveSignal(signal.symbol, history?.symbol === signal.symbol.toUpperCase() ? history?.receive : undefined);
+      const computed = await buildLiveSignal(signal.symbol, history?.symbol === signal.symbol.toUpperCase() ? history?.receive : undefined, asks);
       out[index] = computed
         ? {
             ...signal,
