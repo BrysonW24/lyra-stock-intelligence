@@ -196,6 +196,16 @@ describe('an archived question', () => {
   });
 });
 
+describe('a question archived with no price', () => {
+  it('says the price was not read, and does not blame share splits', () => {
+    keep(question({ closed: { at: '2026-12-20T02:00:00Z', outcome: 'stopped', now: {} } }));
+    show({ question: 'q1' });
+    expect(screen.getByText('Not read')).toBeTruthy();
+    expect(screen.queryByText(/share splits could not be checked/)).toBeNull();
+    expect(screen.queryByText(/The price is/)).toBeNull();
+  });
+});
+
 describe('the ways in', () => {
   it('says on Home what is new, and draws nothing when nothing is', async () => {
     keep(question());

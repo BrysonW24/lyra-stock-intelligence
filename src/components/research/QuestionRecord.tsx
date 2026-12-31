@@ -215,7 +215,7 @@ function Opened({ item, state, current, unavailable }: { item: ResearchQuestion;
       <div className="grid gap-[4px] pt-[8px] text-small text-ink-3">
         {closeDays.length > 0 ? <p>{`Prices of ${listed(closeDays.map(dayLabel))}.`}</p> : null}
         {change === null ? null : <p>{Math.abs(change) < 0.05 ? 'The price is about the same.' : `The price is ${change > 0 ? 'up' : 'down'} ${formatSignedPercent(Math.abs(change)).replace(/^[+-]/, '')}.`}</p>}
-        {(closed ? factor === null : !reading && symbol && splits === null) && item.atSave.price !== undefined ? <p>The change is not shown, because share splits could not be checked.</p> : null}
+        {(closed ? factor === null : !reading && symbol && splits === null) && item.atSave.price !== undefined && now.price !== undefined ? <p>The change is not shown, because share splits could not be checked.</p> : null}
         {factor !== null && factor !== 1 ? <p>A share split after the save is counted in the change, not in these two prices.</p> : null}
       </div>
     </section>

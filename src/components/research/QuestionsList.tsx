@@ -99,7 +99,7 @@ export function QuestionsList({ current }: { current: Record<string, CurrentSnap
         {rows.map(({ item, fresh, words }) => {
           const now = tickerNow(item.symbol);
           const moved = now && now !== item.symbol ? `${item.symbol} is now ${now}` : undefined;
-          const label = fresh > 0 ? `${fresh} new` : { looking: 'Checking', trouble: 'Not known if anything is new', none: 'Not looked for', nothing: words.short, found: 'Nothing new' }[words.kind];
+          const label = fresh > 0 ? `${fresh} new` : { looking: 'Checking', trouble: 'Not known if anything is new', none: 'Not looked for', nothing: words.short ?? 'Nothing new', found: 'Nothing new' }[words.kind];
           return <QuestionRow key={item.id} item={item} second={fresh > 0 ? moved : [moved, label].filter(Boolean).join(' · ')} tag={fresh > 0 ? { label } : undefined} />;
         })}
       </ListCard>
