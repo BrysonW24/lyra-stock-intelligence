@@ -31,7 +31,7 @@ export function HowItIsDoingLoading() {
  * open, high, low and shares traded. A stock with under a month of closes shows its few bars, and with none the card
  * is left out; a read that did not come back says so, because that is missing and not empty.
  */
-export async function HowItIsDoing({ symbol }: { symbol: string }) {
+export async function HowItIsDoing({ symbol, rowsShown }: { symbol: string; /** False where the page draws no What is new card. */ rowsShown?: boolean }) {
   const [doing, items, days, actions] = await Promise.all([readDoing(symbol), readNewRows(symbol).catch(() => []), readDayBars(symbol, '1y').catch(() => ({ status: 'unread' as const })), actionsForChart(symbol)]);
   if (!doing) {
     return (
@@ -48,5 +48,5 @@ export async function HowItIsDoing({ symbol }: { symbol: string }) {
   // Under a month of closes there is no line yet, only the bars of the days so far.
   if (views.length === 0 && (candles.status === 'unread' || candles.views.length === 0)) return null;
   const currency = days.status === 'read' ? days.currency : tradingCurrency(symbol);
-  return <HowItIsDoingCard symbol={symbol} indexName={indexName} views={views} pins={views.map((view) => pinsOn(view, dots, own.dates))} stories={dotStories(items, numbered, own, symbol, currency)} marks={shareMarks(actions, own, currency, symbol, views, candles.status === 'read' ? candles.views : [])} candles={candles} />;
+  return <HowItIsDoingCard symbol={symbol} indexName={indexName} views={views} pins={views.map((view) => pinsOn(view, dots, own.dates))} stories={dotStories(items, numbered, own, symbol, currency)} marks={shareMarks(actions, own, currency, symbol, views, candles.status === 'read' ? candles.views : [])} candles={candles} rowsShown={rowsShown} />;
 }

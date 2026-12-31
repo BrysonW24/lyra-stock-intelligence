@@ -1,0 +1,7 @@
+{
+  "title": "The chart key names only what is on the page",
+  "highlights": [
+    "On a stock page with no account, the key under the chart said a numbered dot was a row under What is new, which is not shown there. It now says the dot is what happened that day."
+  ],
+  "bump": "patch"
+}
