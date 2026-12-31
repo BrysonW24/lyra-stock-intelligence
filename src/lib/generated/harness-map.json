@@ -721,6 +721,8 @@
       "paths": [
         "workers/filing_summaries/",
         ".github/workflows/filing-summaries.yml",
+        "workers/filing_compare/",
+        ".github/workflows/fifty-filings.yml",
         "supabase/migrations/117_filing_summaries.sql",
         "src/lib/sec/filing-summaries.ts",
         "src/lib/sec/filing-accession.ts",
