@@ -89,6 +89,7 @@ describe('what the closed company rows say, as the render draws them', () => {
   it('says a failed read failed, and says when nothing is stored', () => {
     expect(figuresLine({ status: 'unavailable' })).toBe('Did not load');
     expect(figuresLine({ status: 'none' })).toBe('None stored yet');
+    expect(figuresLine({ status: 'old', day: '2026-08-01' })).toBe('Too old to show, from 1 Aug 2026');
     expect(figuresLine({ status: 'no_database' })).toBe('Reported figures, from the nightly read');
     expect(figuresLine(null)).toBe('Reported figures, from the nightly read');
   });
