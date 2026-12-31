@@ -452,7 +452,8 @@ export async function buildLiveSignal(symbol: string, receiveHistory?: Dashboard
   // its volume reads 0.05x and every status moves. So the engine reads the last full day; only the
   // price and the day's change stay live.
   const last = close.length - 1;
-  const sessionFinal = lastBarIsFinal(ohlcv, Date.now());
+  const judgedAt = judgedAtOf(ohlcv, Date.now());
+  const sessionFinal = lastBarIsFinal(ohlcv, judgedAt);
   const i = sessionFinal ? last : last - 1;
   if (receiveHistory && ohlcv.currency && /^[A-Z]{3}$/.test(ohlcv.currency)) {
     const end = sessionDayOf(ohlcv, i);
@@ -471,7 +472,7 @@ export async function buildLiveSignal(symbol: string, receiveHistory?: Dashboard
     }
   }
   // A finished session Yahoo sent without its close: what is read is the day before, and the screen says so.
-  const behind = sessionBehind(ohlcv, Date.now());
+  const behind = sessionBehind(ohlcv, judgedAt);
   const snap = buildSnap(ohlcv, rsi, macdLine, signal, hist, i);
   const prevSnap = buildSnap(ohlcv, rsi, macdLine, signal, hist, i - 1);
   // Third snapshot (i-2) so the previous candle's score and STATUS are computed like-for-like
@@ -603,6 +604,15 @@ export interface LiveSession {
 }
 
 /**
+ * The instant a kept price answer is judged at: when it was read, or `nowMs` when that is earlier. An answer read while
+ * the market was open holds a price from mid-session. Told by the clock alone, that price would pass for the close as
+ * soon as the market shut, for as long as the answer was kept.
+ */
+function judgedAtOf(ohlcv: Pick<Ohlcv, 'readAt'>, nowMs: number): number {
+  return Math.min(nowMs, Date.parse(ohlcv.readAt));
+}
+
+/**
  * Whether the newest bar is a finished session. Yahoo's daily series ends with today's bar while
  * the market is open, and that bar keeps moving. A read of "the session" must never be written
  * from it, so until its close has passed (plus a few minutes for the print to settle) the session
@@ -695,7 +705,7 @@ export async function buildLiveSession(symbol: string, nowMs: number = Date.now(
   const { close, time } = ohlcv;
   const { rsi, macdLine, signal, hist } = indicatorsOf(close);
 
-  const k = lastBarIsFinal(ohlcv, nowMs) ? close.length - 1 : close.length - 2;
+  const k = lastBarIsFinal(ohlcv, judgedAtOf(ohlcv, nowMs)) ? close.length - 1 : close.length - 2;
   if (k < 4 || !Number.isFinite(time[k]) || !Number.isFinite(time[k - 1])) return null;
   // The session's move is its bar against the one before: no figures when that is not the session before.
   if (sessionSkipped(ohlcv, symbol, k - 1, k)) return null;
@@ -737,7 +747,7 @@ async function finishedScores(symbol: string, days: number, nowMs: number): Prom
   const { close } = ohlcv;
   const { rsi, macdLine, signal, hist } = indicatorsOf(close);
   const snapAt = (i: number) => buildSnap(ohlcv, rsi, macdLine, signal, hist, i);
-  const end = lastBarIsFinal(ohlcv, nowMs) ? close.length - 1 : close.length - 2;
+  const end = lastBarIsFinal(ohlcv, judgedAtOf(ohlcv, nowMs)) ? close.length - 1 : close.length - 2;
   const newest = sessionDayOf(ohlcv, end);
   if (!newest) return [];
   const cutoff = new Date(Date.parse(newest) - days * 86_400_000).toISOString().slice(0, 10);
@@ -794,16 +804,15 @@ export interface DatedClose {
  *
  * Null when the prices cannot be read, carry no dates, or hold under two closes in the span.
  *
- * `asRead` is for a screen that sets names beside each other. An answer kept from while the market was open holds a price
- * from mid-session, and once the market shuts that price looks like the close. With `asRead` the newest bar is a close only
- * if it already was when the answer was read. `askAgain` asks past the cache for an answer that has outlived it.
+ * The newest bar is a close only if it already was when the answer was read (judgedAtOf), so the line ends on the day the
+ * score beside it was read from. `askAgain` asks past the cache for an answer that has outlived it.
  */
-export async function recentCloses(symbol: string, days = 30, nowMs: number = Date.now(), { asRead = false, askAgain = false }: { asRead?: boolean; askAgain?: boolean } = {}): Promise<DatedClose[] | null> {
+export async function recentCloses(symbol: string, days = 30, nowMs: number = Date.now(), { askAgain = false }: { askAgain?: boolean } = {}): Promise<DatedClose[] | null> {
   if (await isRetired(symbol)) return null;
   const ohlcv = await fetchOhlcv(symbol, { askAgain });
   if (!ohlcv) return null;
 
-  const judgedAt = asRead ? Math.min(nowMs, Date.parse(ohlcv.readAt)) : nowMs;
+  const judgedAt = judgedAtOf(ohlcv, nowMs);
   const newest = lastBarIsFinal(ohlcv, judgedAt) ? ohlcv.close.length - 1 : ohlcv.close.length - 2;
   const read = sessionDayOf(ohlcv, newest);
   if (!read) return null;
