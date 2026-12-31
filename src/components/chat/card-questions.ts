@@ -54,10 +54,11 @@ export const askHappening = (page: Pick<Page, 'mode'>, symbol: string): CardAsk 
 /**
  * Where sources agree, on Updates: about the first name on the card that the scan reads, so Ask has its own row. The
  * card names only names the reader holds or watches, so the question is for a signed-in account alone. A card of
- * themes names no stock, and has no question.
+ * themes names no stock, and has no question. Nor is a name asked about when it has no new price while the rest of
+ * the scan has one (`late`): its row is from an older price, and it is left out of every list for that.
  */
-export function askAgreed(page: Page, names: readonly string[], scanned: readonly { symbol: string }[]): CardAsk | null {
-  const first = names.find((name) => scanned.some((row) => row.symbol === name));
+export function askAgreed(page: Page, names: readonly string[], scanned: readonly { symbol: string; late?: boolean }[]): CardAsk | null {
+  const first = names.find((name) => scanned.some((row) => row.symbol === name && !row.late));
   return first && signedIn(page) ? { card: 'Where sources agree', question: `What is happening with ${first}?`, about: first } : null;
 }
 

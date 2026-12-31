@@ -15,6 +15,8 @@ vi.mock('@/lib/market-story/compose', () => ({ composeStory: () => at.story }));
 
 import { askAgreed } from '@/components/chat/card-questions';
 import { agreedNames, StoryParts, StoryPartsView } from '@/components/updates/StoryParts';
+import { demoDashboardData } from '@/lib/demo-data';
+import { signalsForStory } from '@/lib/market-story/load';
 
 afterEach(() => {
   cleanup();
@@ -53,6 +55,19 @@ describe('the question on Where sources agree', () => {
     expect(askAgreed(account, ['AAA'], [])).toBeNull();
   });
 
+  it('asks nothing about a name with no new price while the rest of the scan has one, as Portfolio and Watchlist do not', () => {
+    expect(askAgreed(account, ['AAA'], [{ symbol: 'AAA', late: true }])).toBeNull();
+    // The next name on the card has a new price, so it is the one asked about.
+    expect(askAgreed(account, ['AAA', 'BBB'], [{ symbol: 'AAA', late: true }, { symbol: 'BBB' }])?.question).toBe('What is happening with BBB?');
+  });
+
+  it('is told which names are late by the story\'s own rows', () => {
+    const row = demoDashboardData.signals[0]!;
+    const [late, onTime] = signalsForStory({ ...demoDashboardData, signals: [{ ...row, symbol: 'AAA', late: true }, { ...row, symbol: 'BBB' }] });
+    expect(late).toMatchObject({ symbol: 'AAA', late: true });
+    expect(onTime).not.toHaveProperty('late');
+  });
+
   it('is only for a signed-in account: the names on the card are the reader\'s own', () => {
     for (const page of [visitor, solo, demo]) expect(askAgreed(page, ['AAA'], scan)).toBeNull();
   });
@@ -85,7 +100,7 @@ describe('the card', () => {
 });
 
 describe('the two parts, read from the story', () => {
-  const answer = (signals: { symbol: string }[]) =>
+  const answer = (signals: { symbol: string; late?: true }[]) =>
     vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ now: '2026-12-23T11:03:00Z', mode: 'supabase', signals, held: ['AAA'], watched: [] })));
   const drawn = () => waitFor(() => expect(screen.getByRole('region', { name: 'Where sources agree' }).textContent).toContain('2 sources active on AAA.'));
 
@@ -97,9 +112,9 @@ describe('the two parts, read from the story', () => {
     expect(document.querySelector('[data-card-ask]')!.textContent).toBe('Ask about thisWhat is happening with AAA?');
   });
 
-  it('asks nothing for a visitor, for a name outside the scan, or where it is not told whose page it is', async () => {
+  it('asks nothing for a visitor, for a name outside the scan, for one with a late price, or where it is not told whose page it is', async () => {
     at.story = story([onAaa]);
-    for (const [page, signals] of [[visitor, [{ symbol: 'AAA' }]], [account, []], [undefined, [{ symbol: 'AAA' }]]] as const) {
+    for (const [page, signals] of [[visitor, [{ symbol: 'AAA' }]], [account, []], [account, [{ symbol: 'AAA', late: true }]], [undefined, [{ symbol: 'AAA' }]]] as const) {
       answer([...signals]);
       const { unmount } = render(<StoryParts page={page} />);
       await drawn();
