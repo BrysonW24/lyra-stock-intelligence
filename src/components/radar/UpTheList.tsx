@@ -4,7 +4,7 @@ import { Suspense, use } from 'react';
 import { ListCard, Notice, SourceLine } from '@/components/ScreenKit';
 import { OpeningRow } from '@/components/ScreenKitForms';
 import { SKELETON } from '@/components/phone/Figure';
-import { dayNumber, missingScores, spanWords, TOP, type ListName, type UpTheList } from '@/lib/market/up-the-list';
+import { changeReasons, dayNumber, missingScores, rankedWords, spanWords, TOP, type ListName, type UpTheList } from '@/lib/market/up-the-list';
 
 const ROW = 20;
 const LOOK = {
@@ -80,8 +80,9 @@ function Key({ mark, children }: { mark: string; children: string }) {
 
 /** The chart with its answer first and its source last. `list` is null when five closes could not be read. */
 export function UpTheListBody({ list, sample = false }: { list: UpTheList | null; sample?: boolean }) {
-  if (!list) return <Notice headline="Not drawn" lines={['Lyra could not read five closes for enough names.']} />;
+  if (!list) return <Notice headline="Not drawn" lines={['Lyra could not read five closes for enough names.', 'It needs 8 in every 10.']} />;
   const { days, names, answer, climbed, joined, leftOut } = list;
+  const reasons = changeReasons(list.changes);
   const called = (part: ListName['part']) => names.find((name) => name.part === part)?.symbol;
   return (
     <div className="grid gap-[12px]">
@@ -93,9 +94,16 @@ export function UpTheListBody({ list, sample = false }: { list: UpTheList | null
         {joined ? <Key mark="bg-series-2">{`${called('new')}: ${joined}`}</Key> : null}
         {names.some((name) => name.places.some((place, i) => place !== null && open(name, i))) ? <Key mark="border-2 border-ink-3">Joined or left</Key> : null}
       </ul>
+      {reasons.length ? (
+        <div data-why-moved className="text-sub text-ink-2">
+          <p>Scores at the first close, then the last.</p>
+          {reasons.map((line) => <p key={line}>{line}</p>)}
+        </div>
+      ) : null}
       <div className="text-sub text-ink-2">
         <p>List filters don’t change this chart.</p>
         <p>The scores on the right are for the last close shown.</p>
+        <p>{rankedWords(list)}</p>
         {leftOut.length ? <p>{missingScores(leftOut)}</p> : null}
       </div>
       <SourceLine words={`Scores: Lyra's Radar, five closes, ${spanWords(days, true)}${sample ? ' · Sample figures' : ''}`} />

@@ -9,10 +9,12 @@ const DAYS = 14;
  * Rank names with scores at all five closes. The current list can include names with shorter histories,
  * so the same score can have a different rank. Those prices were read moments ago to score the list and are kept ten minutes, so this asks for
  * nothing new and stores nothing. A row still showing the hourly scan has no daily score: it counts as left out.
+ * So does a name in `eligible` with no row at all, which the scan lists but has not read lately.
  */
-export async function readUpTheList(signals: readonly SignalRow[]): Promise<UpTheList | null> {
+export async function readUpTheList(signals: readonly SignalRow[], eligible: readonly string[] = []): Promise<UpTheList | null> {
   const scores = await Promise.all(
     signals.map(async ({ symbol, scoredOn }) => ({ symbol, days: scoredOn === 'daily' ? await buildScoreHistory(symbol, DAYS).catch(() => []) : [] })),
   );
-  return upTheList(scores);
+  const rows = new Set(signals.map(({ symbol }) => symbol));
+  return upTheList([...scores, ...[...new Set(eligible)].filter((symbol) => !rows.has(symbol)).map((symbol) => ({ symbol, days: [] }))]);
 }

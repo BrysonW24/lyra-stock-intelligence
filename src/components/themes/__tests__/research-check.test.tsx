@@ -33,6 +33,17 @@ describe('dated evidence, separately from the research scores', () => {
     expect(screen.getByText('Evidence for this idea · Review overdue')).toBeTruthy();
     expect(screen.getByText(/Review overdue since 24 Jan 2027/)).toBeTruthy();
   });
+  it('names this week’s new company sources, and the newest one when there are none', () => {
+    vi.setSystemTime(new Date('2026-12-28T08:00:00Z'));
+    const quiet = render(<ResearchCheck slug="cybersecurity" />).container.textContent;
+    expect(quiet).toContain('No new company source in the last 7 days.');
+    expect(quiet).toContain('Newest: SentinelOne · 3 Dec 2026');
+    expect(quiet).toContain('Open questions');
+    expect(quiet).toContain('CrowdStrike has agreed to buy Zscaler.');
+  });
+  it('says which places in the theme are Lyra’s own view', () => {
+    expect(render(<ResearchCheck slug="quantum-computing" />).container.textContent).toContain('Lyra’s own view, no source: Bruker');
+  });
   it('does not put findings into a snapshot before the check', () => {
     vi.setSystemTime(new Date('2026-08-20T00:00:00Z'));
     expect(render(<ResearchCheck slug="space-economy" />).container.textContent).toBe('');

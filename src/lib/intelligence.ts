@@ -16,7 +16,8 @@ export type IntelligenceCategory =
   | 'Guidance'
   | 'M&A';
 
-export type Sentiment = 'positive' | 'neutral' | 'negative';
+/** 'unknown': nothing in the story said which way it leans. It is never shown as neutral, which is a reading. */
+export type Sentiment = 'positive' | 'neutral' | 'negative' | 'unknown';
 export type Relevance = 'high' | 'medium' | 'low';
 export type HypeImpact = 'rising' | 'steady' | 'cooling';
 export type Confidence = 'high' | 'medium' | 'low';

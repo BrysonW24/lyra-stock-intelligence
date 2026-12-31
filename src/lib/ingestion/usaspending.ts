@@ -62,6 +62,7 @@ interface UsaspendingRow extends AwardAmount {
   'Recipient UEI'?: string;
   'Awarding Agency'?: string;
   'Start Date'?: string;
+  'End Date'?: string | null;
   'Description'?: string;
   'Award Type'?: string;
   generated_internal_id?: string;
@@ -148,6 +149,7 @@ export function normaliseAward(row: UsaspendingRow, entry: WatchlistRecipient): 
   const shortId = row['Award ID']?.trim();
   const recipient = row['Recipient Name']?.trim() || entry.recipient;
   const date = (row['Start Date'] || '').slice(0, 10) || isoDate(new Date(0));
+  const endDate = (row['End Date'] || '').slice(0, 10);
   const description = row['Description']?.trim() || `${agency} contract award to ${recipient}.`;
   return {
     id: `usa-${entry.symbol}-${awardId}`.toLowerCase().replace(/[^a-z0-9-]/g, '-'),
@@ -163,6 +165,7 @@ export function normaliseAward(row: UsaspendingRow, entry: WatchlistRecipient): 
     amount: formatUsd(amount ?? 0),
     amountUsd: amount,
     date,
+    ...(/^\d{4}-\d{2}-\d{2}$/.test(endDate) ? { endDate } : {}),
     summary: description.length > 240 ? `${description.slice(0, 237)}...` : description,
     why: `Federal contract naming ${recipient} - official demand is an early, pre-consensus read on the ${entry.theme} thesis.`,
     // The award's own record when USAspending gave its internal id, else the source's front page.
@@ -203,7 +206,7 @@ async function readAwardsForRecipient(entry: WatchlistRecipient, options: FetchA
       award_type_codes: [...CONTRACT_AWARD_TYPES],
       time_period: [{ start_date: isoDate(start), end_date: isoDate(now) }],
     },
-    fields: ['Award ID', 'Recipient Name', 'Awarding Agency', 'Award Amount', 'Start Date', 'Description', 'Award Type', 'Recipient UEI'],
+    fields: ['Award ID', 'Recipient Name', 'Awarding Agency', 'Award Amount', 'Start Date', 'End Date', 'Description', 'Award Type', 'Recipient UEI'],
     page: 1,
     // Over-fetch: other companies' rows are filtered out afterwards.
     limit: Math.max(limit * 20, 60),

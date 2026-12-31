@@ -10,8 +10,9 @@ from __future__ import annotations
 import logging
 import os
 import re
+import unicodedata
 from collections import Counter
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 from urllib.parse import quote, urlsplit
 
@@ -260,6 +261,24 @@ def _address(raw: str | None) -> str | None:
         r"^(?:utm_[^=]+|fbclid|gclid|msclkid|mc_cid|mc_eid)=", pair, re.I
     ))
     return url._replace(query=query).geturl()
+
+
+# The app's rule for the same headline from another outlet (src/lib/market-story/distinct-reports.ts): within six hours, and
+# at least six words long, as a short one ("Micron shares rise") can be about two different days' news.
+COPY_WINDOW = timedelta(hours=6)
+COPY_WORDS = 6
+
+
+def _is_copy(told: dict[tuple[str, str], list], ticker: str, item: Any) -> bool:
+    """Whether another outlet's copy of this headline already counts for this company. `item` must come newest first."""
+    title = re.sub(r"[.!]$", "", " ".join(unicodedata.normalize("NFKC", item.headline).split()).lower())
+    if len(title.split()) < COPY_WORDS:
+        return False
+    kept = told.setdefault((ticker, title), [])
+    if any(source != item.source and at - item.published_at <= COPY_WINDOW for source, at in kept):
+        return True
+    kept.append((item.source, item.published_at))
+    return False
 
 
 def _article_key(item: dict) -> tuple[str, str]:
@@ -581,7 +600,8 @@ def _compute_and_persist_hype(
             key = (item.headline, item.source, _address(item.url))
             if key not in latest or item.published_at > latest[key].published_at:
                 latest[key] = item
-        for item in latest.values():
+        told: dict[tuple[str, str], list] = {}
+        for item in sorted(latest.values(), key=lambda story: story.published_at, reverse=True):
             # Map to all relevant tickers
             matches = map_news_to_tickers(
                 headline=item.headline,
@@ -591,7 +611,8 @@ def _compute_and_persist_hype(
                 companies=companies,
             )
             for ticker, relevance, score in matches:
-                if ticker in ticker_to_items:
+                # Only a story that counts can stand for its copies, so the relevance is looked at first.
+                if ticker in ticker_to_items and not (relevance in ("high", "medium") and _is_copy(told, ticker, item)):
                     ticker_to_items[ticker].append((ticker, relevance, score))
 
         # Compute hype per ticker

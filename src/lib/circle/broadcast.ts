@@ -104,7 +104,8 @@ export interface BroadcastIo {
 
 export interface BroadcastResult {
   readId: string;
-  status: 'sent' | 'already_sent' | 'no_members' | 'board_unreadable' | 'circle_off' | 'too_early';
+  /** `not_sent`: copies were due and none went, because no slot could be reserved. */
+  status: 'sent' | 'not_sent' | 'already_sent' | 'no_members' | 'board_unreadable' | 'circle_off' | 'too_early';
   rehearsal: boolean;
   recipients: number;
   delivered: number;
@@ -120,6 +121,8 @@ export interface BroadcastResult {
   /** Same-slot delivery is unresolved. Never treat these copies as confirmed or send follow-ups. */
   sydneyUncertain?: number;
   sydneyUnreadable?: number;
+  /** Copies skipped, not sent, because the slot reservation did not answer. Tried again by the next firing. */
+  unreserved?: number;
   /** Whether the shared note was written (false = figures only). */
   note: boolean;
   /** How many copies carried a note written for that member. */
@@ -196,6 +199,7 @@ export async function sendCircleRead(kind: ReadKind, nowMs: number, io: Broadcas
   const short = io.short ? await io.short.prepare(kind, nowMs, { snapshot, headlines }).catch(() => null) : null;
   let sydneyUncertain = 0;
   let sydneyUnreadable = 0;
+  let unreserved = 0;
   const shortRecord = async (chatId: string) => (short ? await io.store.shortRead(chatId).catch(() => null) : null);
   // Who has had a short read before. Unreadable = nobody is told the look is new, so the line is never said twice.
   const told = short ? await io.store.shortTold().catch(() => null) : null;
@@ -241,11 +245,20 @@ export async function sendCircleRead(kind: ReadKind, nowMs: number, io: Broadcas
     }
     // One durable destination/slot gate is shared with personal editions and account reads.
     // A missing gate or unreadable reservation cannot authorize a scheduled private send.
-    const token = scheduled && !rehearsal && chatId
-      ? await io.destinationSlots?.reserve(chatId, sydneyDay(nowMs), kind).catch(() => null) ?? null
+    const gated = scheduled && Boolean(chatId);
+    let unavailable = gated && !io.destinationSlots;
+    const noAnswer = () => { unavailable = true; };
+    const token = gated && io.destinationSlots
+      ? await io.destinationSlots.reserve(chatId!, sydneyDay(nowMs), kind, noAnswer).catch(() => { noAnswer(); return null; })
       : null;
-    if (scheduled && !rehearsal && chatId && !token) {
+    if (gated && !token) {
       skipped += 1;
+      if (unavailable) {
+        // Nothing was handed over, so the copy is given back and the read is not marked done.
+        unreserved += 1;
+        tryLater = true;
+        await claims.releaseOnce(claim);
+      }
       return null;
     }
     io.step?.('send_copy');
@@ -401,7 +414,7 @@ export async function sendCircleRead(kind: ReadKind, nowMs: number, io: Broadcas
   if (!rehearsal && failed === 0 && !tryLater) await io.store.claimOnce(`read-done:${readId}`, ONCE_TTL);
   return {
     readId,
-    status: 'sent',
+    status: unreserved && !sent ? 'not_sent' : 'sent',
     rehearsal,
     recipients: recipients.length + (toGroup ? 1 : 0),
     delivered: sent,
@@ -411,6 +424,7 @@ export async function sendCircleRead(kind: ReadKind, nowMs: number, io: Broadcas
     unanswered,
     ...(sydneyUncertain ? { sydneyUncertain } : {}),
     ...(sydneyUnreadable ? { sydneyUnreadable } : {}),
+    ...(unreserved ? { unreserved } : {}),
     skipped,
     note: read.note !== null,
     ownNotes,

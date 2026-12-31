@@ -119,6 +119,17 @@ describe('the morning and evening read for connected accounts', () => {
     expect(release).not.toHaveBeenCalled();
   });
 
+  it('says not sent when no slot could be reserved, and the next firing sends it', async () => {
+    const { io, sent } = rig(tables([{ id: '1' }]));
+    const working = io.destinationSlots;
+    io.destinationSlots = { reserve: async (_chat, _day, _slot, onUnavailable) => { onUnavailable?.(); return null; }, release: async () => {} };
+    expect(await sendAccountReads(NINE, io)).toMatchObject({ status: 'not_sent', delivered: 0, skipped: 1, unreserved: 1 });
+    expect(sent).toHaveLength(0);
+    io.destinationSlots = working;
+    expect(await sendAccountReads(NINE + 30 * 60_000, io)).toMatchObject({ status: 'sent', delivered: 1 });
+    expect(sent).toHaveLength(1);
+  });
+
   it('sends nothing while it is switched off', async () => {
     vi.stubEnv('ACCOUNT_READS_ENABLED', '');
     const { io, sent } = rig(tables([{ id: '1' }]));
