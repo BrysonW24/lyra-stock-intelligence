@@ -182,7 +182,7 @@ export function SmallCapsList({ rows, themes: given, failed = false, fundNote, s
   const [picked, setPicked] = useState(params?.get('theme') ?? ALL);
   const [order, setOrder] = useState<Order>(params?.get('by') === 'rank' ? 'rank' : 'move');
   const [open, setOpen] = useState(params?.get('all') === '1');
-  const { status, closes, rows: priced } = useSmallCapCloses(rows.map((row) => row.symbol));
+  const { status, closes, rows: priced, again } = useSmallCapCloses(rows.map((row) => row.symbol));
   const index = useSp500();
   // A box on the map goes away once its theme is chosen, and so do the chips on every theme. The cursor goes to what
   // took their place: the chosen chip, or the first box.
@@ -193,6 +193,11 @@ export function SmallCapsList({ rows, themes: given, failed = false, fundNote, s
     chose.current = false;
     (page.current?.querySelector<HTMLElement>('button[aria-pressed="true"]') ?? page.current?.querySelector<HTMLElement>('[data-theme-block] button'))?.focus();
   }, [picked]);
+  // The button goes away while it reads, so focus moves to the page: a keyboard is not sent back to the top.
+  const readPrices = () => {
+    page.current?.focus({ preventScroll: true });
+    again?.();
+  };
 
   if (failed) {
     return (
@@ -257,7 +262,7 @@ export function SmallCapsList({ rows, themes: given, failed = false, fundNote, s
     );
 
   return (
-    <div ref={page} className="space-y-3 pb-28 xl:pb-6">
+    <div ref={page} tabIndex={-1} className="space-y-3 pb-28 outline-none xl:pb-6">
       <PageHeader title="Small companies" sub={chosen ? `${chosen} · ${nameCount(inChoice.length)}` : `${nameCount(rows.length)} in ${themeCount} ${themeCount === 1 ? 'theme' : 'themes'}`} backHref="/" />
       {fundNote ? <Notice kind="caution" headline={fundNote} lines={['Fund backing may be missing from the names below.']} /> : null}
       {unread && hasPrices ? (
@@ -265,6 +270,7 @@ export function SmallCapsList({ rows, themes: given, failed = false, fundNote, s
       ) : unread ? (
         <Notice kind="caution" icon={CircleAlert} headline="Prices could not be read just now" lines={['The list is in research order, without prices.']} />
       ) : null}
+      {again ? <Action quiet wide onClick={readPrices}>Try again<span className="sr-only"> to read the prices</span></Action> : null}
       {/* On every theme the map's boxes are the choices. The chips are for a theme already chosen, and for a map with no prices. */}
       {choice !== ALL || unread ? <Chips label="Theme" value={choice} onChange={choose} options={options} oneRow /> : null}
       {inChoice.length === 0 ? (

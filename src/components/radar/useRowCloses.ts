@@ -31,7 +31,12 @@ export function rowCloses({ currency, points }: DailyPriceSeries, nowMs: number)
   };
 }
 
-export type RowClosesRead = { status: 'reading' | 'failed' | 'read'; rows: Record<string, RowCloses> };
+export type RowClosesRead = {
+  status: 'reading' | 'failed' | 'read';
+  rows: Record<string, RowCloses>;
+  /** After a failed read only: asks once more, for the names still missing. */
+  again?: () => void;
+};
 
 /**
  * The price, the day's move and the 30-day line of each name on a list, for names Lyra's scan does not hold. One read
@@ -42,6 +47,7 @@ export type RowClosesRead = { status: 'reading' | 'failed' | 'read'; rows: Recor
 export function useRowCloses(symbols: readonly string[]): RowClosesRead {
   const key = [...new Set(symbols)].sort().join(',');
   const [read, setRead] = useState<RowClosesRead>({ status: 'reading', rows: {} });
+  const [turn, setTurn] = useState(0);
   const held = useRef(new Set<string>());
   useEffect(() => {
     if (!key) return undefined;
@@ -55,7 +61,7 @@ export function useRowCloses(symbols: readonly string[]): RowClosesRead {
     void requestHoldingCloses(missing, '1y').then((answer) => {
       if (!here) return;
       if (!answer) {
-        setRead((before) => ({ status: 'failed', rows: before.rows }));
+        setRead((before) => ({ status: 'failed', rows: before.rows, again: () => setTurn((last) => last + 1) }));
         return;
       }
       const now = Date.now();
@@ -71,7 +77,7 @@ export function useRowCloses(symbols: readonly string[]): RowClosesRead {
     return () => {
       here = false;
     };
-  }, [key]);
+  }, [key, turn]);
   // With no name to ask about there is nothing to wait for.
   return key ? read : { status: 'read', rows: read.rows };
 }
