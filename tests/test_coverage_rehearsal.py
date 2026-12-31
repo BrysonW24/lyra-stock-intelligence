@@ -129,6 +129,16 @@ def test_each_name_is_scored_by_the_added_names_code_or_given_a_plain_reason():
     assert summary["seconds a stock"]["middle"] == 1.0 and summary["minutes for this part"] == 0.1
 
 
+def test_a_name_the_market_has_traded_without_says_so_and_the_market_is_asked_once():
+    # Monday's prices, read after Wednesday's close.
+    monday = NOW - timedelta(days=2, hours=2)
+    yahoo = FakeYahoo({"LATE": bars("LATE", 400, monday), "LATER": bars("LATER", 400, monday), "SPY": bars("SPY", 3), "GOOD": bars("GOOD", 400)})
+    rows, stopped = rehearse([ticker("LATE"), ticker("LATER"), ticker("GOOD")], yahoo, load_settings(), now=NOW)
+    assert stopped is None and yahoo.asked == ["LATE", "SPY", "LATER", "GOOD"]
+    assert [row.get("why") for row in rows] == ["no new price since the market last traded"] * 2 + [None]
+    assert [row["bars"] for row in rows] == [400] * 3  # each name's own prices, never the market's
+
+
 class YFRateLimitError(Exception):
     """Named as yfinance names its own "too many requests" error, which is how the job knows it."""
 

@@ -471,7 +471,7 @@ def main() -> None:
             if settings.added_names_scoring_enabled:
                 extra = repository.load_added_tickers({t.symbol for t in tickers}, unowned_only=not active_user_ids)
             if extra:
-                added = read_added_names(provider, settings, extra)
+                added = read_added_names(provider, settings, extra, market_session=market_session)
                 from workers.stock_scanner import added_names as _added
 
                 LOGGER.info("Added names: scored=%s not_scored=%s skipped_by_reason=%s", len(added), len(extra) - len(added), _added.last_skips)
