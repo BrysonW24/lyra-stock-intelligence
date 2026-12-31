@@ -76,7 +76,7 @@ const changeValueSchema = z.object({
     )
     .optional(),
   messages: z.array(inboundMessageSchema).optional(),
-  statuses: z.array(z.record(z.unknown())).optional(),
+  statuses: z.array(z.record(z.string(), z.unknown())).optional(),
 });
 
 const webhookPayloadSchema = z.object({

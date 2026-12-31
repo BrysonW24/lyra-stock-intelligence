@@ -13,6 +13,12 @@ describe('welcome page copy is true (row 623)', () => {
     expect(html).not.toContain('+6 today');
   });
 
+  it('centres everything it places from the middle of the picture, so no chip runs under the next card', () => {
+    const placed = [...renderToStaticMarkup(<BrandHeroGlass />).matchAll(/class="([^"]*\btop-1\/2\b[^"]*)" style="([^"]*)"/g)];
+    expect(placed.length).toBe(2);
+    for (const [, , style] of placed) expect(style).toContain('translateY(-50%)');
+  });
+
   it('leads the AI card with what is free, keeps own-key as the option and the privacy line', () => {
     const html = renderToStaticMarkup(<UltimateGoals />);
     expect(html).not.toContain('keys you own');
