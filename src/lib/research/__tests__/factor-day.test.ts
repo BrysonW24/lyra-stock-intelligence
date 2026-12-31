@@ -5,16 +5,18 @@ import { HORIZONS, RULES_VERSION, factorDaysOn, isQuiet, saveFactorDay, type Fac
 import type { StoredFactors } from '../factors';
 import type { saveFactors } from '../save-factors';
 
-/** 5:30pm on Wednesday 30 December 2026 in New York. The close was 4pm, and the last hourly bar started at 3:30pm. */
-const NOW = new Date('2026-12-30T22:30:00Z');
+/** 6:05pm on Wednesday 30 December 2026 in New York, the job's first try. The close was 4pm, and the last hourly bar started at 3:30pm. */
+const NOW = new Date('2026-12-30T23:05:00Z');
 const DAY = '2026-12-30';
 const CLOSING_BAR = '2026-12-30T20:30:00.000Z';
 const SYMBOLS = ['AAA', 'BBB', 'CCC', 'DDD', 'EEE', 'FFF'];
 
 const scoresAt = (candle_time: string, symbols = SYMBOLS) => symbols.map((symbol, i) => ({ symbol, candle_time, final_score: 10 * (i + 1) }));
-/** Every store answered, and only the scores hold anything. */
+/** One figure of a company outside the scan, with no numbers in it: it says only when the fundamentals worker last read. */
+const figureReadAt = (read_at: string | null) => [{ symbol: 'ZZZ', snapshot_date: '2026-12-30', read_at, revenue_growth_yoy: null, operating_margin: null }];
+/** Every store answered, only the scores hold anything, and the evening's figures landed at 5:16pm in New York. */
 const stored = (more: Partial<StoredFactors> = {}): StoredFactors => ({
-  symbols: SYMBOLS, scores: scoresAt('2026-12-30T20:30:00Z'), company: [], funds: [], insiders: [], research: [], sessions: new Map(), news: [], closes: [], ...more,
+  symbols: SYMBOLS, scores: scoresAt('2026-12-30T20:30:00Z'), company: figureReadAt('2026-12-30T22:16:00Z'), funds: [], insiders: [], research: [], sessions: new Map(), news: [], closes: [], ...more,
 });
 
 /** Reads go through `read`, never through this. */
@@ -144,6 +146,34 @@ describe('a day that must not be saved', () => {
     const failing = vi.fn(async (): Promise<StoredFactors | null> => { throw new Error('down'); });
     expect(await run({ lastTry: true, read: failing, save: kept.save })).toEqual(notSaved('not-read'));
     expect(kept.calls).toEqual([]);
+  });
+
+  it("before the last try, waits for the evening's company figures, and half an hour more for the run to finish", async () => {
+    const kept = writer();
+    // None held, one with no stamp, one read at 3:10pm in New York, before the 4pm close, and one read five minutes ago.
+    for (const company of [[], figureReadAt(null), figureReadAt('2026-12-30T20:10:00Z'), figureReadAt('2026-12-30T23:00:00Z')]) {
+      const answer = await run({ read: reading(stored({ company })), save: kept.save });
+      expect(answer).toEqual(notSaved('evening-not-in'));
+      expect(isQuiet(answer)).toBe(false);
+    }
+    expect(kept.calls).toEqual([]);
+    // A figure read at the close itself is of the evening, and so is one read exactly half an hour ago.
+    expect(await run({ read: reading(stored({ company: figureReadAt('2026-12-30T21:00:00Z') })), save: kept.save })).toMatchObject({ status: 'saved', added: 6 });
+    expect(await run({ read: reading(stored({ company: figureReadAt('2026-12-30T22:35:00Z') })), save: writer().save })).toMatchObject({ status: 'saved', added: 6 });
+  });
+
+  it('on the last try, saves the day with the figures Lyra holds, though none was read since the close', async () => {
+    const kept = writer();
+    // 7:55pm in New York: a day not saved by midnight there is lost.
+    const late = { lastTry: true, now: new Date('2026-12-31T00:55:00Z'), save: kept.save };
+    expect(await run({ ...late, read: reading(stored({ company: figureReadAt('2026-12-30T20:10:00Z') })) })).toMatchObject({ status: 'saved', day: DAY, companies: 6, added: 6, unread: [] });
+    expect(await run({ ...late, read: reading(stored({ company: [] })) })).toMatchObject({ status: 'saved', added: 0, already: 6 });
+  });
+
+  it('is green when the evening is not in and an earlier run kept the day', async () => {
+    const answer = await run({ read: reading(stored({ company: [] })), held: async () => 6 });
+    expect(answer).toEqual({ status: 'held', day: DAY, companies: 6, reason: 'evening-not-in' });
+    expect(isQuiet(answer)).toBe(true);
   });
 
   it('saves nothing when no score in the factors is of the day', async () => {
