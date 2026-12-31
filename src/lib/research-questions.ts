@@ -8,7 +8,8 @@
  */
 import { researchQuestionsKey } from '@/lib/device-owner';
 import { endedListing } from '@/lib/ended-listings';
-import type { FoundEvidence, EvidenceRead } from '@/lib/research-evidence-types';
+import { KEPT_DAYS, type EvidenceRead, type FoundEvidence } from '@/lib/research-evidence-types';
+import { sessionDay } from '@/lib/saved-price-since';
 
 export type Side = 'backs' | 'weakens' | 'neither';
 export const SIDE_WORDS: Record<Side, string> = { backs: 'Backs it', weakens: 'Weakens it', neither: 'Neither' };
@@ -23,7 +24,8 @@ export interface Evidence extends FoundEvidence {
 /** One thing that would weaken it. A price or a score is watched at each finished close; anything else the reader checks. */
 export type Limit =
   /** `since` is the day it was set, when that was after the save: a price is in the shares of that day. */
-  | { kind: 'price' | 'score'; under: number; since?: string; hit?: { day: string; at: number } }
+  /** `hit.under` is the limit in the shares `hit.at` is in, so a later split leaves the two in step. */
+  | { kind: 'price' | 'score'; under: number; since?: string; hit?: { day: string; at: number; under?: number } }
   | { kind: 'own'; words: string };
 
 /** A price and a score with the closes they are from. */
@@ -51,6 +53,11 @@ export interface ResearchQuestion {
   /** The last look in which everything was read, and what that covered. */
   checkedAt?: string;
   checked?: string[];
+  /**
+   * For a kind Lyra clears after some days: the first day looked at without a break since. Set once the reader stayed away
+   * longer than it is kept, because what came and went before that day was never seen.
+   */
+  brokenTo?: Record<string, string>;
   /** What the answer it was saved from was read from. */
   sources?: { name: string; detail?: string; href?: string }[];
   /** With it the record is archived and nothing changes in it. */
@@ -158,7 +165,7 @@ export const editQuestion = (id: string, question: string, limits: Limit[], toda
   changeOne(id, (item) => (item.closed ? null : {
     ...item,
     question: question.trim().slice(0, QUESTION_LETTERS),
-    limits: limits.map((limit) => item.limits.find((was) => sameLimit(was, limit)) ?? (limit.kind === 'own' ? limit : { ...limit, since: today.toISOString().slice(0, 10) })),
+    limits: limits.map((limit) => item.limits.find((was) => sameLimit(was, limit)) ?? (limit.kind === 'own' ? limit : { ...limit, since: sessionDay(today.toISOString(), tickerNow(item.symbol) ?? item.symbol) ?? today.toISOString().slice(0, 10) })),
   }));
 
 /** `side` null puts it back with what is still to sort. */
@@ -219,11 +226,14 @@ export function withFound(item: ResearchQuestion, read: EvidenceRead, at: Date):
     .filter((piece) => !isNew(piece) && piece.day >= dayBefore(item.savedAt, LATE_DAYS))
     .slice(0, room)
     .map((piece) => ({ ...piece, early: true as const }));
+  const away = at.getTime() - Date.parse(item.checkedAt ?? item.savedAt);
+  const broken = read.read.filter((kind) => KEPT_DAYS[kind] !== undefined && away > KEPT_DAYS[kind]! * DAY_MS)
+    .map((kind) => [kind, dayBefore(at.toISOString(), KEPT_DAYS[kind]!)]);
   return {
     ...item,
     evidence: [...item.evidence, ...found, ...early].sort((a, b) => b.day.localeCompare(a.day)),
     seen: [...seen, ...fresh.map(({ id }) => short(id))],
-    ...(read.failed.length === 0 ? { checkedAt: at.toISOString(), checked: read.read } : {}),
+    ...(read.failed.length === 0 ? { checkedAt: at.toISOString(), checked: read.read, ...(broken.length > 0 ? { brokenTo: { ...item.brokenTo, ...Object.fromEntries(broken) } } : {}) } : {}),
   };
 }
 
@@ -258,7 +268,7 @@ interface Closes { dates: string[]; closes: (number | null)[]; lastDayFinished?:
 
 /** The day a limit counts from, on the exchange's own calendar where the save has one. */
 export const limitDay = (item: ResearchQuestion, limit: Limit): string =>
-  (limit.kind !== 'own' && limit.since) || item.atSave.priceDay || item.savedAt.slice(0, 10);
+  (limit.kind !== 'own' && limit.since) || item.atSave.priceDay || sessionDay(item.savedAt, item.symbol) || item.savedAt.slice(0, 10);
 
 /**
  * The limits with the first finished close that crossed each. `factorSince` is the new shares for each old one since a
@@ -280,6 +290,6 @@ export function withHits(item: ResearchQuestion, closes: Closes | null, factorSi
       const close = closes.closes[i];
       return day > from && typeof close === 'number' && close > 0 && close < limit.under / factor && !(i === last && closes.lastDayFinished === false);
     });
-    return place < 0 ? limit : { ...limit, hit: { day: closes.dates[place]!, at: closes.closes[place]! } };
+    return place < 0 ? limit : { ...limit, hit: { day: closes.dates[place]!, at: closes.closes[place]!, under: limit.under / factor } };
   });
 }

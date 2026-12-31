@@ -38,10 +38,11 @@ export function EvidenceTimeline({ item, now = new Date() }: { item: ResearchQue
       <span aria-hidden className="absolute top-[20px] h-[80px] border-l border-dashed border-ink-3" style={{ left: `${savedAt}%` }} />
       {dots.map((piece) => {
         const side = piece.side ?? 'new';
-        // Two of one day and side sit beside each other.
+        // Those of one day and side sit beside each other, and past six on top of the last, so none leaves the card.
         const spot = `${side}:${Math.round(place(piece.day) / 3)}`;
-        const before = taken.get(spot) ?? 0;
-        taken.set(spot, before + 1);
+        const held = taken.get(spot) ?? 0;
+        taken.set(spot, held + 1);
+        const before = Math.min(held, 5);
         const nudge = place(piece.day) > 70 ? -before * 10 : before * 10;
         const look = side === 'backs' ? 'top-[22px] bg-series-1' : side === 'weakens' ? 'top-[80px] bg-series-2' : 'top-[56px] border-2 border-ink-2 bg-panel';
         return <span key={piece.id} aria-hidden data-dot={side} className={`absolute h-[16px] w-[16px] -translate-x-1/2 rounded-full ${look}`} style={{ left: `calc(${place(piece.day)}% + ${nudge}px)` }} />;

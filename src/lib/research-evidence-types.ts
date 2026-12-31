@@ -12,6 +12,13 @@ export interface FoundEvidence {
   late?: true;
 }
 
+/**
+ * How many days back Lyra keeps each kind, where that is short enough to be missed between two visits: a headline is
+ * cleared after 10 days (scripts/prune-old-rows.sql), the filing list holds 30 (sec/filings-live.ts), and an investor's
+ * newest quarterly filing takes the place of the one before it.
+ */
+export const KEPT_DAYS: Readonly<Record<string, number>> = { headlines: 10, filings: 30, 'fund changes': 90 };
+
 export interface EvidenceRead {
   items: FoundEvidence[];
   /** What was read, in the reader's words: "filings", "headlines". What Lyra does not read for the company is in neither list. */

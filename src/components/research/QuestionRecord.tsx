@@ -8,6 +8,7 @@ import { TickerLogo } from '@/components/TickerLogo';
 import { EvidenceTimeline, countWords } from '@/components/research/EvidenceTimeline';
 import { ArchiveQuestionSheet, EditQuestionSheet, limitWords } from '@/components/research/QuestionSheets';
 import { SOURCES } from '@/components/research/QuestionRow';
+import { NotRead } from '@/components/research/QuestionsList';
 import { figuresOf, listed, lookWords, stampDay } from '@/components/research/question-words';
 import type { CurrentSnapshot } from '@/components/research/ResearchQueueView';
 import { endedListing } from '@/lib/ended-listings';
@@ -143,7 +144,7 @@ export function QuestionRecord({ id, current, unavailable }: { id: string; curre
         <PageHeader title="Your question" backHref="/saved?show=questions" />
         {read.state === 'read'
           ? <Notice headline="This question is not on this device." lines={['Questions are kept on the device they were saved on.']} link={{ label: 'Your questions', href: '/saved?show=questions' }} />
-          : <Notice kind="trouble" headline="Your questions did not load." lines={['Nothing was changed or deleted.', 'Reload the page to try again.']} />}
+          : <NotRead />}
       </>
     );
   }
@@ -236,7 +237,7 @@ function Opened({ item, state, current, unavailable }: { item: ResearchQuestion;
         backHref={closed ? '/saved?show=archive' : '/saved?show=questions'}
         mark={<TickerLogo symbol={shown} companyName={item.company} size={36} drawn />}
       />
-      {state.state === 'unread' ? <Notice kind="trouble" headline="Your questions did not load." lines={['Nothing was changed or deleted.']} /> : null}
+      {state.state === 'unread' ? <NotRead /> : null}
       {!closed && ended ? (
         <Notice headline={ended.now ? `${ended.symbol} is now ${ended.now}.` : `${ended.short}.`} lines={ended.now ? [ended.sentence, 'Your question moved with it.'] : [ended.sentence, 'Your question is kept as it was.']} />
       ) : null}
@@ -245,7 +246,7 @@ function Opened({ item, state, current, unavailable }: { item: ResearchQuestion;
           kind="caution"
           headline={hits.length === 1 ? 'One thing that would weaken it has happened.' : `${hits.length} things that would weaken it have happened.`}
           lines={hits.map((limit) => (limit.kind === 'price'
-            ? `${shown} closed at ${money(limit.hit!.at)} on ${dayLabel(limit.hit!.day)}, under your ${money(limit.under / (factorSince(limitDay(item, limit)) ?? 1))}.`
+            ? `${shown} closed at ${money(limit.hit!.at)} on ${dayLabel(limit.hit!.day)}, under your ${money(limit.hit!.under ?? limit.under)}.`
             : `${shown} scored ${limit.hit!.at} at the close of ${dayLabel(limit.hit!.day)}, under your ${limit.under}.`))}
         />
       ) : null}
@@ -264,6 +265,7 @@ function Opened({ item, state, current, unavailable }: { item: ResearchQuestion;
               <div role="status" className="mt-[12px]">
                 {found.kind === 'trouble' ? null : <p className="text-body font-semibold text-ink">{found.headline}</p>}
                 {found.kind !== 'trouble' && found.line ? <p className="text-small text-ink-3">{found.line}</p> : null}
+                {found.missing ? <p className="text-small text-ink-3">{found.missing}</p> : null}
                 <p className="text-small text-ink-2">{found.kind === 'trouble' ? `${countWords(item)}.` : `So far, ${count(item, 'backs')} back it and ${count(item, 'weakens')} weaken it.`}</p>
               </div>
             )}

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { lookWords } from '@/components/research/question-words';
 import { forgetOwner } from '@/lib/device-owner';
 import type { EvidenceRead, FoundEvidence } from '@/lib/research-evidence-types';
 import {
@@ -79,6 +80,26 @@ describe('what counts as new', () => {
     expect(only().checkedAt).toBe('2026-12-31T02:00:00.000Z');
   });
 
+  it('keeps the days nobody looked at after five weeks away, and the look after that does not lose them', () => {
+    save();
+    const all = (items: FoundEvidence[]): EvidenceRead => ({ items, read: ['filings', 'insider purchases', 'headlines'], failed: [] });
+    storeFound({ AMD: all([]) }, new Date(SAVED.getTime() + 5_000));
+    storeFound({ AMD: all([]) }, later('2026-12-14'));
+    expect(only().brokenTo).toBeUndefined();
+    storeFound({ AMD: all([]) }, later('2027-01-18'));
+    expect(only().brokenTo).toEqual({ headlines: '2027-01-08', filings: '2026-12-19' });
+    storeFound({ AMD: all([]) }, later('2027-01-19'));
+    expect(only().brokenTo).toEqual({ headlines: '2027-01-08', filings: '2026-12-19' });
+    const words = lookWords(only(), all([]), false);
+    expect([words.headline, words.missing]).toEqual(['Nothing new since Fri 8 Jan', 'Headlines from before Fri 8 Jan and filings from before Sat 19 Dec may be missing.']);
+  });
+
+  it('counts the break from the save when no look was ever complete', () => {
+    save();
+    storeFound({ AMD: { items: [], read: ['headlines'], failed: [] } }, later('2027-01-18'));
+    expect(only().brokenTo).toEqual({ headlines: '2027-01-08' });
+  });
+
   it('follows a changed ticker, and looks for nothing for a company that was bought', () => {
     expect([tickerNow('PSTG'), tickerNow('ANSS'), tickerNow('AMD')]).toEqual(['P', null, 'AMD']);
   });
@@ -116,6 +137,22 @@ describe('the record', () => {
     window.localStorage.setItem(PLAIN, JSON.stringify([{ ...only(), limits: crossed }]));
     editQuestion(id, 'Will it?', limitsFrom('Closes under US$190\nScore under 40'), later('2026-12-31'));
     expect(only().limits).toEqual([expect.objectContaining({ kind: 'price', hit: { day: '2026-12-30', at: 188.4 } }), { kind: 'score', under: 40, since: '2026-12-31' }]);
+  });
+});
+
+describe('a limit and the day it counts from', () => {
+  it('counts the first US close after an edit made on a Sydney afternoon', () => {
+    const id = save();
+    // 3pm on 31 Dec in Sydney is 11pm on 30 Dec in New York: the close of the 31st is still to come.
+    editQuestion(id, 'Will it?', limitsFrom('Closes under US$180'), new Date('2026-12-31T04:00:00Z'));
+    const [limit] = withHits(only(), { dates: ['2026-12-30', '2026-12-31'], closes: [170, 175] }, () => 1, {});
+    expect(limit).toMatchObject({ since: '2026-12-30', hit: { day: '2026-12-31', at: 175 } });
+  });
+
+  it('keeps the limit in the same shares as the close that crossed it', () => {
+    save();
+    const [limit] = withHits(only(), { dates: ['2026-12-30'], closes: [90] }, () => 2, {});
+    expect(limit).toMatchObject({ under: 190, hit: { at: 90, under: 95 } });
   });
 });
 

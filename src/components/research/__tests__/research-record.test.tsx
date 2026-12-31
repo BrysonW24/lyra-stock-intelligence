@@ -37,6 +37,8 @@ let evidence: EvidenceRead | null;
 let closes: number[];
 const asked: string[] = [];
 beforeEach(() => {
+  // Only the date stands still: how long ago a question was last checked changes what is said.
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-31T03:00:00Z') });
   installMemoryStorage();
   forgetOwner();
   forgetLooks();
@@ -56,6 +58,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   forgetOwner();
@@ -88,6 +91,22 @@ describe('the questions list', () => {
     expect(screen.getByText('Your questions did not load.')).toBeTruthy();
     expect(screen.queryByText('No questions saved yet')).toBeNull();
     expect(window.localStorage.getItem(KEY)).toBe('{broken');
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+    cleanup();
+    show({ question: 'q1' });
+    expect(screen.getByText('Your questions did not load.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+  });
+
+  it('speaks only for the days still kept after a long time away', async () => {
+    keep(question({ checkedAt: '2026-01-05T02:00:00Z' }));
+    show();
+    expect(await screen.findByText(/^Nothing new since /)).toBeTruthy();
+    expect(screen.queryByText('Nothing new')).toBeNull();
+    cleanup();
+    show({ question: 'q1' });
+    expect(await screen.findByText(/^Headlines from before .* may be missing\.$/)).toBeTruthy();
+    expect(screen.queryByText('Nothing new since you saved it')).toBeNull();
   });
 
   it('shows an example and one button before anything is saved, and asks the server nothing', () => {

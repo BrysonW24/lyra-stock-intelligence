@@ -30,6 +30,10 @@ export interface LookWords {
   kind: 'looking' | 'trouble' | 'none' | 'nothing' | 'found';
   headline: string;
   line?: string;
+  /** What may have come and gone while nobody looked. */
+  missing?: string;
+  /** The list's own few words for it. */
+  short?: string;
 }
 
 /** What is known of anything new. "Nothing new" is said only when everything Lyra reads for the company was read. */
@@ -41,9 +45,14 @@ export function lookWords(item: ResearchQuestion, look: Look | undefined, lookin
   if (look === 'failed') return { kind: 'trouble', headline: 'New evidence did not load.', line: last };
   if (look.failed.length > 0) return { kind: 'trouble', headline: look.read.length === 0 ? 'New evidence did not load.' : `${capital(listed(look.failed))} did not load.`, line: last };
   if (look.read.length === 0) return { kind: 'none', headline: 'Nothing new is looked for.', line: 'Lyra reads no filings or headlines for this company.' };
+  const broken = Object.entries(item.brokenTo ?? {}).sort(([, a], [, b]) => b.localeCompare(a));
+  const missing = broken.length > 0
+    ? { missing: `${capital(listed(broken.map(([kind, day]) => `${kind} from before ${dayLabel(day)}`)))} may be missing.` } : {};
   const fresh = newOnes(item).length;
-  if (fresh > 0) return { kind: 'found', headline: `${fresh} new to sort` };
-  return { kind: 'nothing', headline: 'Nothing new since you saved it', line: `${capital(listed(look.read))} checked ${stampDay(item.checkedAt ?? new Date().toISOString())}` };
+  if (fresh > 0) return { kind: 'found', headline: `${fresh} new to sort`, ...missing };
+  // After a break only the days still kept can be spoken for.
+  const since = broken[0] ? `Nothing new since ${dayLabel(broken[0][1])}` : null;
+  return { kind: 'nothing', headline: since ?? 'Nothing new since you saved it', short: since ?? 'Nothing new', ...missing, line: `${capital(listed(look.read))} checked ${stampDay(item.checkedAt ?? new Date().toISOString())}` };
 }
 
 /** The scan's price and score for a company, as the record keeps them. */
