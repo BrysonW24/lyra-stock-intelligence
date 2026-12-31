@@ -25,6 +25,8 @@ export interface ViewName {
 
 export interface SessionView {
   names: number;
+  /** Every name Lyra lists, read or not. Absent on a view kept from before it was carried. */
+  listed?: number;
   up: number;
   down: number;
   flat: number;
@@ -40,7 +42,7 @@ export interface SessionView {
 }
 
 /** A day move in percent; none without both closes and a positive previous one. */
-const percent = (now: number | undefined, before: number | undefined) =>
+export const percent = (now: number | undefined, before: number | undefined) =>
   now === undefined || before === undefined || !(before > 0) || !Number.isFinite(now) ? null : (now / before - 1) * 100;
 
 /** The value most entries share, the first met on a tie (Python's Counter.most_common). */
@@ -108,7 +110,7 @@ function countedByWorker(rows: SessionRow[]): Counted[] {
     }));
 }
 
-export function sessionView(facts: Pick<SessionFacts, 'rows'>, writer: 'worker' | 'solo'): SessionView {
+export function sessionView(facts: Pick<SessionFacts, 'rows'> & Partial<Pick<SessionFacts, 'listed'>>, writer: 'worker' | 'solo'): SessionView {
   const companies = new Map(demoDashboardData.tickers.map((ticker) => [ticker.symbol.toUpperCase(), ticker.companyName]));
   const named = (row: SessionRow): ViewName => ({ symbol: row.symbol, company: companies.get(row.symbol), group: groupName(row.category) });
   const counted = writer === 'worker' ? countedByWorker(facts.rows) : countedBySolo(facts.rows);
@@ -126,6 +128,7 @@ export function sessionView(facts: Pick<SessionFacts, 'rows'>, writer: 'worker' 
 
   return {
     names: counted.length,
+    listed: facts.listed,
     up: up.length,
     down: down.length,
     flat: moves.length - up.length - down.length,

@@ -39,7 +39,7 @@ describe('computeOrientation', () => {
 
   it('drops neutral news and names the user does not care about', () => {
     const o = computeOrientation({
-      news: [news({ tickers: ['NVDA'], sentiment: 'neutral' }), news({ tickers: ['ZZZZ'], sentiment: 'negative' })],
+      news: [news({ tickers: ['NVDA'], sentiment: 'neutral' }), news({ tickers: ['NVDA'], sentiment: 'unknown' }), news({ tickers: ['ZZZZ'], sentiment: 'negative' })],
       heldSymbols: ['NVDA'],
       watchedSymbols: [],
     });
