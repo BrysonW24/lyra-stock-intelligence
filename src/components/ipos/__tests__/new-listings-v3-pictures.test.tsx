@@ -335,7 +335,7 @@ describe('a listing opened on its own page', () => {
     rerender(price('2026-12-21'));
     expect(said()).not.toContain('+41.0%');
     await act(async () => {});
-    expect(said()).toBe('2026-12-21Its daily closes could not be read just now.');
+    expect(said()).toBe('2026-12-21Its daily closes could not be read just now.Try again');
   });
 
   it('reports a failed expansion without losing the previously dated returns', async () => {
@@ -371,6 +371,6 @@ describe('a listing opened on its own page', () => {
     expect(await open('NIL', '2026-12-10')).toBe('Listed 2026-12-10Lyra cannot measure it from its listing day.');
     cleanup();
     read.closes = null;
-    expect(await open('TOP', '2026-11-19')).toBe('Listed 2026-11-19Its daily closes could not be read just now.');
+    expect(await open('TOP', '2026-11-19')).toBe('Listed 2026-11-19Its daily closes could not be read just now.Try again');
   });
 });
