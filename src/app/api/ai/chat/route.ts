@@ -569,7 +569,7 @@ export async function POST(request: NextRequest) {
       if (typeof topic === 'object') return lessonAnswer(topic);
       if (topic === 'small') return SMALL_COMPANIES;
       if (topic === 'term') return NO_LESSON;
-      if (topic === 'hours' || topic === 'hours on another day') return hoursAnswer(new Date(), readerZone, zonePlace(readerZone), topic !== 'hours');
+      if (topic === 'hours') return hoursAnswer(new Date(), readerZone, zonePlace(readerZone), last?.content);
       const live = data.signals.filter((signal) => !signal.sample);
       if (topic === 'calendar') return calendarAnswer(await readCalendarForAi(), { now: new Date(), zone: readerZone, own, scanned: live.map((signal) => signal.symbol) });
       const close = soloMode ? closeAnswer(await soloCloseSetups(), topic) : null;

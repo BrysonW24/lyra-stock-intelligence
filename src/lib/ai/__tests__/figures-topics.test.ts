@@ -16,8 +16,8 @@ describe('what a question with no company is about', () => {
     ['What small companies stand out today?', 'small'], ['What changed on my watchlist?', 'watchlist'],
     ['What does RSI mean?', 'lesson rsi'], ["What's the P/E?", 'lesson earnings-per-share'], ['what is free cash flow', 'lesson free-cash-flow'],
     ['Is the market open today?', 'hours'], ['When does the ASX close?', 'hours'], ['what time do US markets open', 'hours'],
-    ['Is the ASX open on Australia Day?', 'hours on another day'], ['Is the market open on Monday?', 'hours on another day'], ['When does the market open tomorrow?', 'hours on another day'],
-    ['Will the market close higher today?', 'market'], ['What is a bear market?', 'term'], ['What are small caps?', 'term'], ['What does contango mean?', 'term'],
+    ['Is the ASX open on Australia Day?', 'hours'], ['Is the market open on Monday?', 'hours'], ['When does the market open tomorrow?', 'hours'],
+    ['Will the market close higher today?', 'market'], ['Will the market be up when it opens?', 'market'], ['What is a bear market?', 'term'], ['What are small caps?', 'term'], ['What does contango mean?', 'term'],
     ['How did the market close?', 'market'], ['What is the market doing today?', 'market'], ['What are small companies doing today?', 'small'],
   ])('%s', (question, topic) => expect(topicName(question)).toBe(topic));
 
@@ -61,11 +61,14 @@ describe('whether the market is open', () => {
     expect(at('2027-01-04T01:00:00Z').slice(0, 2)).toEqual(['- New York is shut until 1:30am Tue 5 Jan.', '- The ASX is open until 4:00pm Mon 4 Jan.']);
   });
 
-  it('says it is not about the day asked for', () => {
-    const { lines } = hoursAnswer(new Date('2026-12-31T17:24:00Z'), 'Australia/Sydney', 'Sydney', true);
-    expect(lines[0]).toBe('- This is how they stand now, not on the day you asked about.');
-    expect(lines).toHaveLength(4);
-  });
+  it.each([['Is the ASX open on Monday?', true], ['Is the market open next Friday?', true], ['Is the market open this Friday?', false], ['Is the market open today?', false]])(
+    'says so when the day asked about is not today: %s', (question, another) => {
+      // Friday 1 January in Sydney.
+      const { lines } = hoursAnswer(new Date('2026-12-31T17:24:00Z'), 'Australia/Sydney', 'Sydney', question);
+      expect(lines[0] === '- This is how they stand now, not on the day you asked about.').toBe(another);
+      expect(lines).toHaveLength(another ? 4 : 3);
+    },
+  );
 
   it('knows a day that closes early', () => {
     expect(at('2026-12-24T17:00:00Z')[0]).toBe('- New York is open until 5:00am Fri 25 Dec.');
