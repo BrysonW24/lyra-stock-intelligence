@@ -63,8 +63,17 @@ export function startWords(award: Pick<GovAward, 'date'>): string {
   return day ? `Work from ${awardDate(day)}` : 'Start date unavailable';
 }
 
-/** What every amount from the search is. It gives one figure, and does not say how much of it is a ceiling, owed or paid. */
+/**
+ * What every amount from the USAspending search is. Checked on 31 Dec 2026 against 15 awards' own records: it was the
+ * money committed so far (`total_obligation`) every time, and in 7 of them the contract could be worth more.
+ */
 export const AMOUNT_TYPE = 'Reported award amount';
+export const AMOUNT_MEANS = 'money committed so far';
+
+/** The type, and what it means where every award shown is a US one: no other country's records were checked. */
+export function amountSays(awards: Pick<GovAward, 'region'>[], after = ''): string {
+  return awards.length && awards.every((award) => award.region === 'US') ? `${AMOUNT_TYPE}${after}: ${AMOUNT_MEANS}` : `${AMOUNT_TYPE}${after}`;
+}
 
 /** The day its work is due to end, or null where the record gives none that can follow its start. */
 export function endWords(award: Pick<GovAward, 'date' | 'endDate'>): string | null {

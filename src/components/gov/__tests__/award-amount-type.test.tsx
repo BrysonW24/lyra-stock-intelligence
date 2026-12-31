@@ -2,7 +2,7 @@
 /** Every amount on Government contracts says what kind it is, and a contract over years is not read as one year of sales. */
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { endWords } from '@/components/gov/award-figures';
+import { amountSays, endWords } from '@/components/gov/award-figures';
 import { GovAwardsView } from '@/components/gov/GovAwardsView';
 import type { GovAward } from '@/lib/gov-awards';
 import { normaliseAward } from '@/lib/ingestion/usaspending';
@@ -25,10 +25,10 @@ const show = (one: GovAward) => {
 
 it('says it for the list, for each company and on an opened contract', () => {
   const { open } = show(award());
-  expect(screen.getByRole('region', { name: 'Every contract' }).textContent).toContain('Reported award amount for each');
+  expect(screen.getByRole('region', { name: 'Every contract' }).textContent).toContain('Reported award amount for each: money committed so far');
   expect(screen.getByRole('region', { name: 'Who is winning them' }).textContent).toContain('Each total adds up reported award amounts.');
   open();
-  expect(screen.getByRole('group', { name: 'Power works' }).textContent).toContain('Reported award amount');
+  expect(screen.getByRole('group', { name: 'Power works' }).textContent).toContain('Reported award amount: money committed so far');
   expect(screen.getByRole('region', { name: "AMSC's contracts" }).textContent).toContain('US$5.0M in reported award amounts');
 });
 
@@ -52,4 +52,10 @@ it('reads the end day from the record, and drops one that is missing, unreadable
   expect(read('2028-09-13').endDate).toBe('2028-09-13');
   for (const none of [null, undefined, '', 'soon']) expect(read(none)).not.toHaveProperty('endDate');
   expect(endWords(read('2024-01-01'))).toBeNull();
+});
+
+it('says what the amount means for US awards only', () => {
+  expect(amountSays([{ region: 'US' }], ' for each')).toBe('Reported award amount for each: money committed so far');
+  expect(amountSays([{ region: 'US' }, { region: 'AU' }], ' for each')).toBe('Reported award amount for each');
+  expect(amountSays([])).toBe('Reported award amount');
 });

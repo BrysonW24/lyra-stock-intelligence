@@ -15,7 +15,7 @@ import { safeSourceUrl } from '@/components/SourceLink';
 import type { GovAward } from '@/lib/gov-awards';
 import { dayLabel, writtenDay } from '@/lib/local-day';
 import type { WeekContract } from '@/lib/new-this-week';
-import { againstSales, AMOUNT_TYPE, amountWithCode, endWords, startWords, type Winner, type YearSales } from './award-figures';
+import { againstSales, amountSays, amountWithCode, endWords, startWords, type Winner, type YearSales } from './award-figures';
 import { awardTitle, companyOf, describedAs, whoLine, type AwardNames } from './awards-words';
 import { CompanyContractsCard, ContractRow, heardFor } from './ContractCards';
 
@@ -110,7 +110,7 @@ export function AwardDetail({ award, winner, sales, names, prices, readAt, hasSt
       <PageHeader title={awardTitle(award, names)} sub={whoLine(award, names)} onBack={close} />
       <div className="terminal-panel min-w-0 rounded-panel">
         <div className="p-[16px]">
-          <HeadlineFigure label={`${award.kind === 'grant' ? 'Grant' : 'Contract'} · ${startWords(award)}`} value={amountWithCode(award)} note={award.amountIssue || award.amountUsd === null ? undefined : AMOUNT_TYPE} />
+          <HeadlineFigure label={`${award.kind === 'grant' ? 'Grant' : 'Contract'} · ${startWords(award)}`} value={amountWithCode(award)} note={award.amountIssue || award.amountUsd === null ? undefined : amountSays([award])} />
           {against ? (
             <div className="mt-[16px]">
               <RangeBar bare label={`Against a year of its sales: ${against.words}`} head={{ name: 'Against a year of its sales', figure: against.words }} fills={[{ name: 'This contract', share: against.share, tone: 'ink' }]} />

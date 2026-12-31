@@ -9,7 +9,7 @@ import { Chips, Segmented } from '@/components/ScreenKitForms';
 import type { RowCloses, RowClosesRead } from '@/components/radar/useRowCloses';
 import { AWARDS_KEPT_EACH, type GovAward } from '@/lib/gov-awards';
 import { dayLabel } from '@/lib/local-day';
-import { AMOUNT_TYPE, amountWithCode, companiesIn, contractLine, countOf, startWords, totalOf, usd, type Winner } from './award-figures';
+import { AMOUNT_MEANS, amountSays, amountWithCode, companiesIn, contractLine, countOf, startWords, totalOf, usd, type Winner } from './award-figures';
 import { awardTitle, companyOf, type AwardNames } from './awards-words';
 
 const CARD = 'terminal-panel min-w-0 rounded-panel';
@@ -36,7 +36,7 @@ export function OnRecordCard({ awards, readAt, className = '' }: { awards: GovAw
         sub={`${countOf(awards.length, 'contract')} · ${countOf(companiesIn(awards), 'company', 'companies')}`}
         note={<>One dot a contract, on the day its work starts.<br />Each small company&apos;s {AWARDS_KEPT_EACH} largest, active in the last two years.</>}
       />
-      <p className="text-small text-ink-3">USAspending reports an award amount here without a separate ceiling or obligation breakdown.</p>
+      <p className="text-small text-ink-3">USAspending reports an award amount here without a separate ceiling or obligation breakdown: it is the {AMOUNT_MEANS}, and a contract&apos;s ceiling can be higher.</p>
       <ContractDates awards={awards} readAt={readAt} />
     </div>
   );
@@ -130,7 +130,7 @@ export function EveryContract({ awards, count, names, signed, order, onOrder, th
   return (
     <section aria-label="Every contract" className={`${CARD} ${className}`}>
       <h2 className={CARD_TITLE}>Every contract</h2>
-      {awards.length ? <p className="px-[16px] pb-[4px] text-xs text-ink-3">{AMOUNT_TYPE} for each</p> : null}
+      {awards.length ? <p className="px-[16px] pb-[4px] text-xs text-ink-3">{amountSays(awards, ' for each')}</p> : null}
       <div className="grid min-w-0 grid-cols-1 gap-[12px] px-[16px] pb-[8px] pt-[4px]">
         <Segmented<ContractOrder> label="Order the contracts" value={order} onChange={onOrder} options={[{ value: 'largest', label: 'Largest' }, { value: 'newest', label: 'Newest' }]} />
         {themes.length ? (
