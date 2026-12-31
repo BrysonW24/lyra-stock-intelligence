@@ -103,7 +103,7 @@ export function PortfolioFrame({ holdings, account = false, salesKept = false, b
   const whole = heldAndSold({ holdings, sold, market: known, actions, base });
   const names = uniqueNames(holdings).length;
   // A share bought in parts can have one part valued and another not: its name is then in the total and left out of it.
-  const inTotal = new Set(byName.map((row) => row.name));
+  const inTotal = new Set(byName.flatMap((row) => row.symbols ?? [row.name]));
   const notCounted = leftOut.map((name) => (inTotal.has(name) ? `part of ${name}` : name)).join(', ');
   const uncheckedNames = uniqueNames(holdings.filter((holding) => holding.splitCheck === 'failed' && isPriced(holding))).join(', ');
 
