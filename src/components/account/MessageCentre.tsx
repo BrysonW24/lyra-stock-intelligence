@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { Bell, ChevronDown, Mail, Moon, Smartphone, Sun } from 'lucide-react';
-import { doubtLine, type SentMessage } from '@/lib/messaging/centre';
+import { doubtLine, troubleWords, type SentMessage } from '@/lib/messaging/centre';
+import { requestSent, type SentRead } from '@/lib/messaging/request-sent';
 import { isSupabaseConfigured } from '@/lib/supabase/client';
 import { howItWorks } from '@/lib/how-it-works-links';
 import { PageHeader } from '@/components/ScreenKitForms';
@@ -14,23 +15,6 @@ import { kindOf, MessageWeek, weekOf } from '@/components/account/MessageWeek';
 const ONE_COLUMN = 'grid grid-cols-[minmax(0,1fr)] gap-[12px]';
 /** On a laptop the week stands beside the list, with the last line under it. */
 const COLUMNS = `${ONE_COLUMN} xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] xl:grid-rows-[auto_1fr] xl:items-start xl:gap-x-[16px]`;
-
-/** `signedOut` is a reader with no account open where accounts exist. Nothing was looked up, so the page never says there is nothing. */
-type Loaded = { status: 'ready'; signedOut?: true; messages: SentMessage[]; oldest?: string } | { status: 'unavailable' } | null;
-
-async function read(accounts: boolean): Promise<Loaded> {
-  if (!accounts) return { status: 'ready', messages: [] };
-  try {
-    const response = await fetch('/api/messages', { cache: 'no-store' });
-    const body = (await response.json()) as { ok?: boolean; demo?: boolean; messages?: SentMessage[]; oldest?: string };
-    if (response.status === 401) return { status: 'ready', signedOut: true, messages: [] };
-    if (body.demo) return { status: 'ready', messages: [] };
-    if (!response.ok || !body.ok || !body.messages) return { status: 'unavailable' };
-    return { status: 'ready', messages: body.messages, oldest: body.oldest };
-  } catch {
-    return { status: 'unavailable' };
-  }
-}
 
 function groupByDay(rows: SentMessage[]) {
   const now = new Date();
@@ -66,13 +50,6 @@ function outcomeLine(message: SentMessage): string {
 
 /** A whole hour is said short, as `shortClock` says the settings' hours: "7am", and "8:12am" as it is. */
 const clock = (at: string) => new Date(at).toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' }).replace(/\s/g, '').replace(/:00(?=[ap]m$)/i, '');
-
-/** What went wrong, said first on the row. The opened row says it in full, and what a doubt is. */
-function troubleWords(message: SentMessage): string | null {
-  if (message.outcome === 'failed') return 'Not delivered';
-  if (message.outcome === 'unconfirmed') return message.doubt === 'no_reason' ? 'No record that it arrived' : 'May not have arrived';
-  return null;
-}
 
 /** Why it came, in two or three words after the time. Anything centre.ts does not know (it falls back to "a Lyra alert") gets none. */
 function reasonWords(why: string): string | null {
@@ -190,8 +167,8 @@ function MessagesOutline() {
 
 export function MessageCentre() {
   const accounts = isSupabaseConfigured();
-  const [loaded, setLoaded] = useState<Loaded>(null);
-  const load = useCallback(async () => setLoaded(await read(accounts)), [accounts]);
+  const [loaded, setLoaded] = useState<SentRead | null>(null);
+  const load = useCallback(async () => setLoaded(await requestSent(accounts)), [accounts]);
 
   useEffect(() => {
     void load();

@@ -11,6 +11,7 @@ import { TickerLogo } from '@/components/TickerLogo';
 import { Toggle } from '@/components/Toggle';
 import { AlertChart } from '@/components/watchlist/AlertChart';
 import { LevelChecked } from '@/components/watchlist/LevelChecked';
+import { PastAlerts } from '@/components/watchlist/PastAlerts';
 import { accountSave } from '@/lib/account-save';
 import { isSupabaseConfigured } from '@/lib/supabase/client';
 import { WATCHLIST_EDIT_EVENT } from '@/lib/local-watchlist';
@@ -278,6 +279,7 @@ export function useBookAlerts({ kind, names, solo }: Book) {
                   checked={prefs.strongSetupAlerts} disabled={busy} quiet={!!setup} onChange={(strongSetupAlerts) => void save(() => ({ strongSetupAlerts }))} />
               ) : <SwitchRow name="Strong setup" second={`Score reaches ${STRONG_SCORE}`} action={{ label: 'Settings', href: settings }} />}
             </ul>
+            <PastAlerts key={`past-${selected.symbol}`} symbol={selected.symbol} />
           </>
         ) : (
           <>
