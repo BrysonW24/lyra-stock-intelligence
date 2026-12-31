@@ -3,7 +3,7 @@
 import { ChevronRight } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
-import { amount, available, labelOf, monthlyIndex, observation, shortLabel, when } from '@/components/economy/figure-words';
+import { amount, available, labelOf, monthlyIndex, observation, readable, shortLabel, when } from '@/components/economy/figure-words';
 import { HeadlineFigure, ICON, SourceLine } from '@/components/ScreenKit';
 import { SpanSwitch } from '@/components/ScreenKitForms';
 import { PriceChart } from '@/components/ScreenKitPrice';
@@ -23,7 +23,9 @@ type Reading = EconomyIndicator['history'][number];
 const shownCharts = (indicators: EconomyIndicator[]) =>
   CHARTS.flatMap((id) => {
     const indicator = indicators.find((i) => i.id === id);
-    return available(indicator) ? [indicator] : [];
+    // The last US figures read are drawn too: the tab says beside them that no new ones loaded, and the day they were read.
+    const shown = indicator?.agency === 'BLS' ? readable(indicator) : available(indicator);
+    return indicator && shown ? [indicator] : [];
   });
 
 /** False when no series of the tab could be read, so the tab says where the figures are instead. */
@@ -172,8 +174,9 @@ export function EconomyCharts({ indicators, usReadOn }: { indicators: EconomyInd
   const rest = charts.filter((i) => i !== lead);
   const spans = spansOf(historyOf(lead));
   const span = spans.includes(wanted) ? wanted : spans[spans.length - 1];
-  const hasUs = charts.some((i) => i.agency === 'BLS');
-  const sources = !hasUs ? 'ABS and RBA' : charts.every((i) => i.agency === 'BLS') ? PRICES_CREDIT.name : `ABS, RBA and ${PRICES_CREDIT.name}`;
+  const us = charts.filter((i) => i.agency === 'BLS');
+  const hasUs = us.length > 0;
+  const sources = !hasUs ? 'ABS and RBA' : us.length === charts.length ? PRICES_CREDIT.name : `ABS, RBA and ${PRICES_CREDIT.name}`;
   const newestYear = charts.map((i) => periodLabel(i.period).slice(-4)).sort().pop()!;
 
   return (
@@ -190,7 +193,10 @@ export function EconomyCharts({ indicators, usReadOn }: { indicators: EconomyInd
           </section>
         )}
         <SourceLine words={`Figures: ${sources}`} />
+        {!hasUs && <p className="text-xs text-ink-3">US figures did not load.</p>}
+        {us.some((i) => i.provenance === 'kept') && <p className="text-xs text-ink-3">New US figures did not load.</p>}
         {hasUs && usReadOn && <p className="text-xs text-ink-3">{`US figures were read on ${dayMonth(usReadOn)} ${usReadOn.slice(0, 4)}.`}</p>}
+        {us.map((i) => i.status && <p key={i.id} className="text-xs text-ink-3">{`The Bureau marks ${labelOf(i)} for ${shortLabel(i.period)} ${i.status}.`}</p>)}
         {hasUs && <p className="text-xs text-ink-3">{PRICES_CREDIT.note}</p>}
       </div>
     </div>

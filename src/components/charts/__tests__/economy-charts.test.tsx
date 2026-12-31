@@ -133,6 +133,31 @@ describe('the Economy tab on Production and Solo', () => {
     expect(within(screen.getByRole('region', { name: 'US unemployment' })).queryByRole('link')).toBeNull();
   });
 
+  it('says when US figures did not load, and when the ones drawn are the last ones read', () => {
+    const us = (over: Partial<EconomyIndicator>) => ind('usUnemployment', { label: 'US unemployment', value: 4.4, unit: 'percent', period: '2026-11', agency: 'BLS', annual: Number.NaN, annualSpan: '', ...over });
+    const draw = (indicators: EconomyIndicator[], readOn?: string) => render(<ChartsTabs portfolio={null} pageMode="supabase" defaultTab="Economy" economy={indicators} usReadOn={readOn} />);
+    draw([ind('gdp')]);
+    expect(screen.getByText('US figures did not load.')).toBeTruthy();
+    cleanup();
+    draw([ind('gdp'), us({ provenance: 'kept', kept: { readAt: '2026-12-20T15:00:00.000Z' } })], '2026-12-20');
+    expect(screen.queryByText('US figures did not load.')).toBeNull();
+    expect(screen.getByText('New US figures did not load.')).toBeTruthy();
+    expect(screen.getByText('US figures were read on 20 Dec 2026.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^US unemployment: 4\.4%, Nov 2026/ })).toBeTruthy();
+    cleanup();
+    draw([ind('gdp'), us({})], '2026-12-30');
+    expect(document.body.textContent).not.toContain('did not load');
+  });
+
+  it('gives the Bureau\u2019s own mark on a US figure, and none where it gave none', () => {
+    const us = ind('usUnemployment', { label: 'US unemployment', value: 4.4, unit: 'percent', period: '2026-11', agency: 'BLS', annual: Number.NaN, annualSpan: '', status: 'preliminary' });
+    economy([ind('gdp'), us]);
+    expect(screen.getByText('The Bureau marks US unemployment for Nov 2026 preliminary.')).toBeTruthy();
+    cleanup();
+    economy([ind('gdp'), { ...us, status: undefined }]);
+    expect(document.body.textContent).not.toContain('The Bureau marks');
+  });
+
   it('names only the Bureau when no Australian figure could be read, and never names it without a US one', () => {
     economy([missing('gdp'), ind('usUnemployment', { label: 'US unemployment', unit: 'percent', period: '2026-11', agency: 'BLS', annual: Number.NaN, annualSpan: '' })]);
     expect(document.body.textContent).toContain('Figures: US Bureau of Labor Statistics');

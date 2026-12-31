@@ -36,6 +36,17 @@ describe('usFiguresFrom', () => {
     expect(us.usFiguresFrom(answer(line('CUUR0000SA0', PRICES.slice(1))))).toEqual([]);
   });
 
+  it('keeps the Bureau\u2019s own mark, on a year\u2019s change too, and takes no other footnote for one', () => {
+    const marked = (seriesID: string, rows: [year: string, period: string, value: string, footnotes?: unknown][]) => ({ seriesID, data: rows.map(([year, period, value, footnotes]) => ({ year, period, value, footnotes })) });
+    const figures = us.usFiguresFrom({ status: 'REQUEST_SUCCEEDED', Results: { series: [
+      marked('CUUR0000SA0', [['2026', 'M11', '103', [{ code: 'P', text: 'Preliminary.' }]], ['2026', 'M10', '102', [{ code: 'X', text: 'A made-up note about how it was collected.' }]], ['2025', 'M11', '100'], ['2025', 'M10', '100', [{}]]]),
+      marked('CUUR0000SA0L1E', [['2026', 'M11', '104'], ['2025', 'M11', '100', [{ code: 'P', text: 'Preliminary.' }]]]),
+      marked('LNS14000000', [['2026', 'M11', '4.4', [{ code: 'R', text: 'Revised.' }]]]),
+    ] } });
+    expect(figures.map(({ id, status }) => [id, status])).toEqual([['usCpi', 'preliminary'], ['usCoreCpi', 'preliminary'], ['usUnemployment', 'revised']]);
+    expect(figures[0]!.history.map(({ status }) => status)).toEqual([undefined, 'preliminary']);
+  });
+
   it('refuses an answer that says it failed', () => {
     expect(() => us.usFiguresFrom({ status: 'REQUEST_NOT_PROCESSED', message: ['daily threshold'], Results: {} })).toThrow();
   });
@@ -51,6 +62,41 @@ describe('getUsFigures', () => {
     expect(read.indicators.map(({ id }) => id)).toEqual(['usUnemployment']);
     expect(fetched).toHaveBeenCalledTimes(1);
     expect(JSON.parse(String(fetched.mock.calls[0]![1].body))).toEqual({ seriesid: ['CUUR0000SA0', 'CUUR0000SA0L1E', 'LNS14000000'], startyear: '2017', endyear: '2026' });
+  });
+
+  it('gives the last figures read, marked kept with their day, when the Bureau does not answer', async () => {
+    vi.useFakeTimers({ now: new Date('2026-12-20T15:00:00Z') });
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json(answer(line('LNS14000000', JOBLESS)))));
+    expect((await us.getUsFigures()).indicators[0]!.provenance).toBe('live');
+    vi.setSystemTime(new Date('2026-12-22T15:00:00Z'));
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 503 })));
+    const read = await us.getUsFigures();
+    expect(read.readOn).toBe('2026-12-20');
+    expect(read.indicators).toEqual([expect.objectContaining({ id: 'usUnemployment', value: 4.4, period: '2026-11', provenance: 'kept', kept: { readAt: '2026-12-20T15:00:00.000Z' } })]);
+  });
+
+  it('keeps the newer figures when a reply stops at an earlier month', async () => {
+    vi.useFakeTimers({ now: new Date('2026-12-20T15:00:00Z') });
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json(answer(line('LNS14000000', JOBLESS)))));
+    await us.getUsFigures();
+    vi.setSystemTime(new Date('2026-12-21T15:00:00Z'));
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json(answer(line('LNS14000000', JOBLESS.slice(1))))));
+    await us.getUsFigures();
+    expect((await us.keptUsFigures(Date.now())).indicators[0]).toMatchObject({ value: 4.4, period: '2026-11' });
+  });
+
+  it('writes over nothing when the kept copy could not be read', async () => {
+    const cache = await import('@/lib/cache');
+    const saved = vi.spyOn(cache, 'cacheSet');
+    const unread = vi.spyOn(cache, 'cacheGetOrThrow').mockRejectedValue(new Error('away'));
+    try {
+      vi.stubGlobal('fetch', vi.fn(async () => Response.json(answer(line('LNS14000000', JOBLESS)))));
+      expect((await us.getUsFigures()).indicators).toHaveLength(1);
+      expect(saved).not.toHaveBeenCalled();
+    } finally {
+      saved.mockRestore();
+      unread.mockRestore();
+    }
   });
 
   it('gives nothing after a failed read, and does not ask again for six hours', async () => {
