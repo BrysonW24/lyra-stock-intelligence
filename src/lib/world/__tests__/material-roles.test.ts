@@ -69,6 +69,17 @@ describe('what a reader sees', () => {
     expect(sidesOf('Copper', linked, [row({ openedAgain: null })]).unread).toBe(3);
   });
 
+  it('says no hedge was found only from a yearly report that is clear about it', () => {
+    const report = { kind: 'yearly-report' as const, day: '2026-02-13', covers: 'Year to 31 Dec 2025', url: 'https://www.sec.gov/a' };
+    expect(sidesOf('Copper', [], [row({ source: report })]).noHedge).toBe(true);
+    expect(sidesOf('Copper', [], [row({ source: report, hedge: 'market' })]).noHedge).toBe(true);
+    // A release would not say, another company's report would not either, and "some raw materials" is not an answer.
+    expect(sidesOf('Copper', [], [row()]).noHedge).toBe(false);
+    expect(sidesOf('Copper', [], [row({ source: report, filedBy: 'Another Company' })]).noHedge).toBe(false);
+    expect(sidesOf('Copper', [], [row({ source: report }), row({ symbol: 'BBB', source: report, hedge: 'unclear' })]).noHedge).toBe(false);
+    expect(sidesOf('Copper', [], [row({ source: report }), row({ symbol: 'BBB', source: report, hedge: 'ahead' })]).noHedge).toBe(false);
+  });
+
   it('never makes a maker a buyer, and keeps each material to itself', () => {
     const sides = sidesOf('Copper', [], [row(), row({ symbol: 'BBB', material: 'Nickel' })]);
     expect([sides.makes.length, sides.buys.length]).toEqual([1, 0]);

@@ -63,6 +63,11 @@ export interface MaterialSidesRead {
   makes: MaterialRole[];
   buys: MaterialRole[];
   hedges: MaterialRole[];
+  /**
+   * A yearly report was read for this material and none earns the padlock. A release would not say, and a report that
+   * hedges without naming the metal is not clear, so with either the answer is still not known.
+   */
+  noHedge: boolean;
   /** Companies on a supply-chain link that uses the material, with no page read for it. */
   unread: number;
 }
@@ -70,12 +75,14 @@ export interface MaterialSidesRead {
 /** The sides of one material. `linked` is every company on a link that uses it. */
 export function sidesOf(material: string, linked: readonly { symbol: string }[] = [], rows?: readonly MaterialRole[]): MaterialSidesRead {
   const read = shownRoles(rows).filter((row) => row.material === material);
+  const hedges = read.filter(isHedged);
   const known = new Set(read.map((row) => row.symbol));
   return {
     material,
     makes: read.filter((row) => row.makes),
     buys: read.filter((row) => row.buys),
-    hedges: read.filter(isHedged),
+    hedges,
+    noHedge: hedges.length === 0 && read.some((row) => row.source.kind === 'yearly-report' && !row.filedBy) && !read.some((row) => row.hedge === 'unclear'),
     unread: new Set(linked.map(({ symbol }) => symbol).filter((symbol) => !known.has(symbol))).size,
   };
 }

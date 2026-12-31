@@ -287,7 +287,7 @@
     "material": "Uranium",
     "buys": true,
     "hedge": "ahead",
-    "says": "Hedges part of the fuel it needs",
+    "says": "Hedges part of the uranium it needs",
     "source": {
       "kind": "yearly-report",
       "day": "2026-02-27",
@@ -325,7 +325,7 @@
     "material": "Natural gas",
     "buys": true,
     "hedge": "ahead",
-    "says": "Hedges part of the fuel it needs",
+    "says": "Hedges part of the natural gas it needs",
     "source": {
       "kind": "yearly-report",
       "day": "2026-02-27",

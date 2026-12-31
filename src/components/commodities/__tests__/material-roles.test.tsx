@@ -35,7 +35,13 @@ describe('MaterialBoard', () => {
     expect(first!.textContent).toContain('+2');
     // Hedging back to the market price, or not clearly, is no hedge on the board.
     expect(first!.textContent).toContain('hedges: Wire Works');
-    expect(second!.textContent!.match(/not read yet/g)).toHaveLength(3);
+    expect(second!.textContent!.match(/not known yet/g)).toHaveLength(3);
+    expect(screen.queryByText('None in the reports read')).toBeNull();
+    cleanup();
+    // The one report read hedges back to the market price: no padlock, and not "not read" either.
+    render(<MaterialBoard sides={[sidesOf('Copper', [], ROWS.slice(0, 1))]} />);
+    expect(within(screen.getByRole('list', { name: 'Materials, maker to buyer' })).getByRole('link').textContent).toContain('hedges: none in the reports read');
+    expect(screen.getByText('None in the reports read')).toBeTruthy();
   });
 });
 
@@ -44,7 +50,9 @@ describe('MaterialSides', () => {
     const { container } = render(<MaterialSides sides={copper} />);
     expect(lane('Makes it').getAllByRole('button')).toHaveLength(1);
     expect(lane('Buys it').getAllByRole('button')).toHaveLength(3);
-    expect(lane('Buys it').getByText('2 more')).toBeTruthy();
+    // The linked companies nobody has read are on neither side: some of them may make it.
+    expect(screen.getByText('2 linked companies not read yet')).toBeTruthy();
+    expect(lane('Buys it').queryByText('Not read yet')).toBeNull();
     const locks = container.querySelectorAll('[data-padlock]');
     expect(locks).toHaveLength(1);
     expect(locks[0]!.closest('button')!.textContent).toContain('Wire Works, hedges');

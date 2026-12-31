@@ -2,7 +2,7 @@
 
 import { useState, type MouseEvent, type ReactNode } from 'react';
 import Link from 'next/link';
-import { ArrowDown, CircleDashed, Factory, Lock, Pickaxe, type LucideIcon } from 'lucide-react';
+import { ArrowDown, CircleDashed, Factory, Lock, Minus, Pickaxe, type LucideIcon } from 'lucide-react';
 import { LogoTile } from '@/components/LogoTile';
 import { Action, HeadlineFigure, ICON, IconTile, ListCard, PlainRow, SourceLine, Tag } from '@/components/ScreenKit';
 import { Sheet } from '@/components/ScreenKitForms';
@@ -44,13 +44,13 @@ function NotRead({ size = 20 }: { size?: number }) {
   return <CircleDashed aria-hidden size={size} strokeWidth={ICON.stroke} className="shrink-0 text-ink-3" />;
 }
 
-/** One side of one material on the board: its first company and how many more, or the dashed ring. */
-function Cell({ side, rows }: { side: string; rows: MaterialRole[] }) {
+/** One side of one material on the board: its first company and how many more, a dash where the reports read show none, or the dashed ring. */
+function Cell({ side, rows, none = false }: { side: string; rows: MaterialRole[]; none?: boolean }) {
   const first = rows[0];
   return (
     <span className="flex min-w-0 flex-wrap items-center gap-[4px] text-xs font-semibold text-ink-2">
-      <span className="sr-only">{`, ${side}: ${first ? rows.map((row) => row.name).join(', ') : 'not read yet'}`}</span>
-      {first ? <CompanyMark symbol={first.symbol} /> : <NotRead />}
+      <span className="sr-only">{`, ${side}: ${first ? rows.map((row) => row.name).join(', ') : none ? 'none in the reports read' : 'not known yet'}`}</span>
+      {first ? <CompanyMark symbol={first.symbol} /> : none ? <Minus aria-hidden data-none size={20} strokeWidth={ICON.stroke} className="shrink-0 text-ink-3" /> : <NotRead />}
       {rows.length > 1 ? <span aria-hidden>{`+${rows.length - 1}`}</span> : null}
     </span>
   );
@@ -105,14 +105,15 @@ export function MaterialBoard({ sides }: { sides: MaterialSidesRead[] }) {
                   className={`${GRID} min-h-[58px] px-[12px] py-[6px] transition hover:bg-well ${onScreen && side === beside ? 'bg-blue-tint' : ''}`}
                 >
                   <span className="min-w-0 break-words text-sub font-semibold text-ink">{side.material}</span>
-                  {SIDES.map(({ key, word }) => <Cell key={key} side={word.toLowerCase()} rows={side[key]} />)}
+                  {SIDES.map(({ key, word }) => <Cell key={key} side={word.toLowerCase()} rows={side[key]} none={key === 'hedges' && side.noHedge} />)}
                 </Link>
               </li>
             ))}
           </ul>
         </div>
         <p className="flex flex-wrap gap-x-[12px] gap-y-[4px] text-xs text-ink-2">
-          <Key icon={CircleDashed} tone="text-ink-3">Not read yet</Key>
+          <Key icon={CircleDashed} tone="text-ink-3">Not known yet</Key>
+          {sides.some((side) => side.noHedge) ? <Key icon={Minus} tone="text-ink-3">None in the reports read</Key> : null}
           <Key icon={Lock} tone="text-pending">Hedges: fixes a price ahead</Key>
         </p>
       </div>
@@ -127,7 +128,7 @@ export function MaterialBoard({ sides }: { sides: MaterialSidesRead[] }) {
   );
 }
 
-function Lane({ title, icon: Icon, tone, rows, hedged, unread = 0, onOpen }: { title: string; icon: LucideIcon; tone: string; rows: MaterialRole[]; /** The tickers that earn the padlock. */ hedged: ReadonlySet<string>; unread?: number; onOpen: (row: MaterialRole) => void }) {
+function Lane({ title, icon: Icon, tone, rows, hedged, onOpen }: { title: string; icon: LucideIcon; tone: string; rows: MaterialRole[]; /** The tickers that earn the padlock. */ hedged: ReadonlySet<string>; onOpen: (row: MaterialRole) => void }) {
   const words = 'text-xs leading-tight text-ink-2';
   return (
     <section aria-label={title} className="terminal-panel rounded-panel px-[12px] pb-[12px] pt-[12px]">
@@ -152,10 +153,9 @@ function Lane({ title, icon: Icon, tone, rows, hedged, unread = 0, onOpen }: { t
             </button>
           </li>
         ))}
-        {unread > 0 || rows.length === 0 ? (
+        {rows.length === 0 ? (
           <li className={`grid min-h-[64px] min-w-0 content-start justify-items-center gap-[4px] py-[4px] text-center ${words}`}>
             <span className="grid min-h-[44px] place-items-center"><NotRead size={36} /></span>
-            {unread > 0 ? <span>{`${unread}${rows.length > 0 ? ' more' : ''}`}</span> : null}
             <span>Not read yet</span>
           </li>
         ) : null}
@@ -183,7 +183,11 @@ export function MaterialSides({ sides, brief = false }: { sides: MaterialSidesRe
       <Down />
       <p aria-hidden className="grid min-h-[52px] place-items-center rounded-panel border border-line-strong bg-well px-[12px] text-center text-title font-bold text-ink">{material}</p>
       <Down />
-      <Lane title="Buys it" icon={Factory} tone="text-blue-info" rows={buys} hedged={hedged} unread={unread} onOpen={setOpened} />
+      <Lane title="Buys it" icon={Factory} tone="text-blue-info" rows={buys} hedged={hedged} onOpen={setOpened} />
+      {unread > 0 ? (
+        // Which side each is on is not known either, so they are counted apart from both.
+        <p data-unread className="flex items-center gap-[8px] text-sub text-ink-2"><NotRead />{`${unread} linked ${unread === 1 ? 'company' : 'companies'} not read yet`}</p>
+      ) : null}
       {sides.hedges.some((row) => row.hedge === 'ahead') ? (
         <p className="text-xs text-ink-2"><Key icon={Lock} tone="text-pending">Hedges: a price jump hurts less, for a while</Key></p>
       ) : null}
