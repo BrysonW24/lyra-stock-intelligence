@@ -185,10 +185,10 @@ function Opened({ item, state, current, unavailable }: { item: ResearchQuestion;
   }, [closed, unavailable, symbol, current, closes]);
 
   const older = !closed && symbol !== null && needsScoreDays(item, now);
-  const { days } = useScoreDays(older ? symbol : '');
-  const scoreDays = symbol ? days[symbol] : undefined;
-  const limits = useMemo(() => (closed ? item.limits : withHits(item, closes ?? null, factorSince, now, scoreDays ?? null)), [closed, item, closes, factorSince, now, scoreDays]);
-  const readFrom = (limit: Limit) => (limit.kind === 'score' ? scoreDays?.[0]?.day : closes?.dates[0]);
+  const { days: scoresBySymbol } = useScoreDays(older ? symbol : '');
+  const pastScores = symbol ? scoresBySymbol[symbol] : undefined;
+  const limits = useMemo(() => (closed ? item.limits : withHits(item, closes ?? null, factorSince, now, pastScores ?? null)), [closed, item, closes, factorSince, now, pastScores]);
+  const readFrom = (limit: Limit) => (limit.kind === 'score' ? pastScores?.[0]?.day : closes?.dates[0]);
   // A crossing is kept, so it is still said once the price comes back.
   const crossed = crossedOnes(limits).some((limit) => limit.hit.unseen || !item.limits.includes(limit));
   useEffect(() => {
@@ -315,7 +315,7 @@ function Opened({ item, state, current, unavailable }: { item: ResearchQuestion;
           {limits.length > 0 && !closed ? (
             <div className="order-3 min-w-0 lg:order-none">
               <ListCard title="What would weaken it" foot={watched && nowParts.length > 0 ? ['The upright line is your limit.', `Now ${listed(nowParts)}.`] : undefined}>
-                {limits.map((limit, index) => <LimitRow key={index} limit={limit} symbol={shown} now={now} checked={limit.kind === 'score' ? Boolean(scoreDays) : Boolean(closes) && splits !== null} reading={limit.kind === 'score' ? older && scoreDays === undefined : reading} factor={factorSince(limitDay(item, limit))} gone={symbol === null} wholeTime={readFrom(limit) !== undefined && readFrom(limit)! <= limitDay(item, limit)} scan={!unavailable} />)}
+                {limits.map((limit, index) => <LimitRow key={index} limit={limit} symbol={shown} now={now} checked={limit.kind === 'score' ? Boolean(pastScores) : Boolean(closes) && splits !== null} reading={limit.kind === 'score' ? older && pastScores === undefined : reading} factor={factorSince(limitDay(item, limit))} gone={symbol === null} wholeTime={readFrom(limit) !== undefined && readFrom(limit)! <= limitDay(item, limit)} scan={!unavailable} />)}
               </ListCard>
             </div>
           ) : null}
