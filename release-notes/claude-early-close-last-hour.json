@@ -1,0 +1,7 @@
+{
+  "title": "Scores keep the last hour of a short trading day",
+  "highlights": [
+    "The price source drops the last hour of a day that closed early, such as Christmas Eve. Lyra now uses the price it saved at the time, so scores count the whole day."
+  ],
+  "bump": "patch"
+}

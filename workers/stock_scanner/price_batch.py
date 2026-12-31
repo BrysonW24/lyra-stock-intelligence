@@ -10,13 +10,16 @@ ticker_health asks whether the symbol is still the company. This asks about the 
   as up to date.
 - missing_hours: how many hourly bars the last few sessions are short of. It is counted in the run's log and holds nothing back: a
   halted stock really has no bar for the hours it did not trade.
+- with_early_close_hour: once a day that closed early is over, the source stops sending its last hour. We saved that bar
+  while it was live, so it is put back before the name is scored.
 """
 
 from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Callable
-from datetime import date, datetime, timedelta
+from dataclasses import replace
+from datetime import date, datetime, time, timedelta
 
 from workers.stock_scanner.market_data import known_timezone
 from workers.stock_scanner.models import Candle
@@ -33,6 +36,8 @@ HOURS_CHECKED_SESSIONS = 5
 # The bars a scan still writes or measures a move from. A fault here refuses the set.
 NEWEST = timedelta(days=7)
 _HOURLY = "1h"
+# The last two hourly bars of a day that closes at 1pm.
+_EARLY_LAST, _EARLY_BEFORE = time(12, 30), time(11, 30)
 
 
 def _is_us_hourly(symbol: str, timeframe: str) -> bool:
@@ -132,3 +137,53 @@ def missing_hours(symbol: str, timeframe: str, candles: list[Candle]) -> int:
         checked += 1
         short += max(0, (4 if day in NYSE_EARLY_CLOSES else 7) - len(held.get(day, ())))
     return short
+
+
+def _early_hour(day: date, opened: time) -> datetime:
+    return datetime.combine(day, opened, tzinfo=NEW_YORK)
+
+
+def early_close_reader(
+    bars_at: Callable[[str, list[datetime]], list[Candle]], now: Callable[[], datetime], lookback_days: int,
+) -> Callable[[], dict[tuple[str, datetime], Candle]]:
+    """Reads our own saved bars for the end of each early-close day in the lookback, for every name at once and at most
+    once a run. A failed read is empty: the names are then scored on what the source sent, as before."""
+    kept: list[dict[tuple[str, datetime], Candle]] = []
+
+    def read() -> dict[tuple[str, datetime], Candle]:
+        if not kept:
+            today = now().astimezone(NEW_YORK).date()
+            days = [day for day in sorted(NYSE_EARLY_CLOSES) if today - timedelta(days=lookback_days + 1) <= day <= today]
+            try:
+                bars = bars_at(_HOURLY, [_early_hour(day, opened) for day in days for opened in (_EARLY_BEFORE, _EARLY_LAST)]) if days else []
+                kept.append({(bar.symbol, bar.candle_time): bar for bar in bars})
+            except Exception:  # noqa: BLE001 - one hour short is how these names were scored before
+                kept.append({})
+        return kept[0]
+
+    return read
+
+
+def with_early_close_hour(
+    symbol: str, timeframe: str, candles: list[Candle], saved: Callable[[], dict[tuple[str, datetime], Candle]],
+) -> list[Candle]:
+    """The bars with the last hour of each early-close day put back from our own store, where the source left it out.
+
+    Our bar goes in only when our bar for the hour before still has the source's price: after a split the source changes
+    its old prices and ours stay as they were, and one unadjusted hour would look like a crash. `symbol` is the
+    provider's; the bars and the store carry Lyra's own."""
+    if not candles or not _is_us_hourly(symbol, timeframe):
+        return candles
+    closes = {candle.candle_time: candle.close for candle in candles if candle.close}
+    first, last = min(map(_session, candles)), max(map(_session, candles))
+    added: dict[datetime, Candle] = {}
+    for day in NYSE_EARLY_CLOSES:
+        end, before = _early_hour(day, _EARLY_LAST), _early_hour(day, _EARLY_BEFORE)
+        if not first <= day <= last or end in closes or before not in closes:
+            continue
+        ours, ours_before = (saved().get((candles[0].symbol, when)) for when in (end, before))
+        if ours and ours.close and ours_before and ours_before.close and abs(ours_before.close / closes[before] - 1) <= RANGE_TOLERANCE:
+            added[end] = replace(ours, timeframe=timeframe)
+    if not added:
+        return candles
+    return sorted([candle for candle in candles if candle.candle_time not in added] + list(added.values()), key=lambda candle: candle.candle_time)

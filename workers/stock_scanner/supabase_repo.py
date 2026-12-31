@@ -998,6 +998,29 @@ class SupabaseRepository:
             return None
         return datetime.fromisoformat(str(rows[0]["candle_time"]).replace("Z", "+00:00")), float(rows[0]["close"])
 
+    def candles_at(self, timeframe: str, times: list[datetime]) -> list[Candle]:
+        """Every name's saved bars that opened at these moments. The scan asks for the last two hours of a day that
+        closed early, once a run (price_batch.early_close_reader)."""
+        if not self.client or not times:
+            return []
+        result = (
+            self.client.table("stock_candles")
+            .select("symbol, candle_time, open, high, low, close, volume")
+            .eq("timeframe", timeframe)
+            .in_("candle_time", [when.astimezone(timezone.utc).isoformat() for when in times])
+            .gt("close", 0)
+            .execute()
+        )
+        figure = lambda value: None if value is None else float(value)  # noqa: E731
+        return [
+            Candle(
+                symbol=row["symbol"], timeframe=timeframe, candle_time=datetime.fromisoformat(str(row["candle_time"]).replace("Z", "+00:00")),
+                open=figure(row["open"]), high=figure(row["high"]), low=figure(row["low"]), close=figure(row["close"]),
+                adjusted_close=None, volume=figure(row["volume"]), source="saved",
+            )
+            for row in result.data or []
+        ]
+
     def latest_close(self, symbol: str, timeframe: str) -> float | None:
         """Close of the newest stored candle, when it is recent enough to be what the name is worth now. None when
         never scanned, or when the name stopped: a review to 31 December must not end on October's last price."""
