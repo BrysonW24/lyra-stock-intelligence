@@ -302,6 +302,27 @@ describe('how many names are not up to date', () => {
     rows[0].stock_signals.shift();
     expect(assessScan(record, rows, 3, now)).toMatchObject({ status: 'partial', notUpToDate: 2 });
   });
+
+  it('does not count a name the next run has already refreshed', () => {
+    const record = run();
+    record.payload.symbols_scanned = ['AMD', 'NVDA'];
+    record.payload.symbols_not_scored = ['DELL'];
+    record.payload.scan_coverage.listed_count = 3;
+    const during = Date.parse('2026-12-22T15:40:00Z');
+    const newer = { candle_time: '2026-12-22T14:30:00Z', signal_score: 50 };
+    const rows = [...roster(), { ...roster()[0], symbol: 'AMD' }];
+    // AMD is saved with its new bar, and NVDA is not yet.
+    rows[2].stock_signals = [newer, { candle_time: close, signal_score: 0 }];
+    expect(assessScan(record, rows, 3, during)).toMatchObject({ status: 'partial', notUpToDate: 1 });
+    rows[1].stock_signals = [newer, { candle_time: close, signal_score: 0 }];
+    expect(assessScan(record, rows, 3, during)).toMatchObject({ status: 'partial', notUpToDate: 1 });
+    // A first score, with no bar before it, is not late either.
+    rows[2].stock_signals = [newer];
+    expect(assessScan(record, rows, 3, during)).toMatchObject({ status: 'partial', notUpToDate: 1 });
+    // One that was behind in the finished run still was, until the next run finishes.
+    rows[2].stock_signals = [newer, { candle_time: earlier, signal_score: 99 }];
+    expect(assessScan(record, rows, 3, during)).toMatchObject({ status: 'partial', notUpToDate: 2 });
+  });
 });
 
 describe('the latest shared saved bar', () => {

@@ -105,16 +105,22 @@ function commonSavedHour(rows: Listing[], count: number | null, now: number): st
   return match === undefined ? null : new Date(match).toISOString();
 }
 
-/** Listed names the run held back or missed, and names whose newest scored bar is behind the rest: each counted once. */
+/**
+ * Listed names the run held back or missed, and names whose newest scored bar is behind the rest: each counted once.
+ * The next run saves one name at a time, so a bar that closed after this run finished is newer, not late. Such a name is
+ * judged by its bar before that, which is the one this run could have saved.
+ */
 function countNotUpToDate(rows: Listing[], missed: Set<string>, tooNew: Set<string>, completedAt: number): number {
   const bars = rows.flatMap((row): (number | null)[] => {
     const name = row.symbol.trim().toUpperCase();
     if (missed.has(name)) return [null];
     if (tooNew.has(name)) return [];
-    const latest = Array.isArray(row.stock_signals) ? row.stock_signals[0] : undefined;
-    const at = latest && latest.signal_score != null && timestamp(latest.candle_time) ? Date.parse(latest.candle_time) : NaN;
-    // No scored bar, or one that had not closed when the run finished, is not an up to date one.
-    return [at + HOUR <= completedAt ? at : null];
+    const saved = Array.isArray(row.stock_signals) ? row.stock_signals : [];
+    if (!saved.length || saved[0].signal_score == null) return [null];
+    const bar = saved.find((signal) => !(Date.parse(signal.candle_time) + HOUR > completedAt));
+    // Only newer bars: this run has nothing to say about it.
+    if (!bar) return [];
+    return [bar.signal_score != null && timestamp(bar.candle_time) ? Date.parse(bar.candle_time) : null];
   });
   const newest = Math.max(...bars.filter((at): at is number => at !== null));
   return bars.filter((at) => at !== newest).length;
