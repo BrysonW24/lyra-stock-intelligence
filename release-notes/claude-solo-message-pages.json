@@ -1,7 +1,6 @@
 {
   "title": "Solo no longer points at messages it cannot send",
   "highlights": [
-    "In Solo, the Goal message page says it needs a free Community account and links to one. It used to offer a sign in that Solo does not have.",
     "In Solo, Messages offers a free account in place of Turn on alerts.",
     "In Solo, the times under Message times now say Not sent in Solo."
   ],

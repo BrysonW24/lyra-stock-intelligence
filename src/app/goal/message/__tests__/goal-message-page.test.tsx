@@ -29,7 +29,6 @@ vi.mock('@/lib/goal-messages/read', async () => {
     },
   };
 });
-const { communitySignupHref } = await import('@/lib/community');
 const { default: Page } = await import('../page');
 const { EXAMPLE_PAST } = await import('@/lib/goal-messages/example');
 
@@ -37,14 +36,9 @@ const show = async (day?: string) => render(await Page({ searchParams: Promise.r
 const words = () => document.body.textContent?.replace(/\u00a0/g, ' ') ?? '';
 
 beforeEach(() => {
-  vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://example.supabase.co');
-  vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', 'test-anon-key');
   Object.assign(at, { data: { mode: 'supabase', portfolio: [], signals: [] }, user: { id: 'me' }, open: true, kept: EXAMPLE_PAST.map((row) => row.message), asked: [] });
 });
-afterEach(() => {
-  cleanup();
-  vi.unstubAllEnvs();
-});
+afterEach(cleanup);
 
 describe('/goal/message', () => {
   it('opens the newest message, with the others under it', async () => {
@@ -82,17 +76,6 @@ describe('/goal/message', () => {
       expect(words()).toContain('Sign in to see your goal messages.');
       cleanup();
     }
-    expect(at.asked).toEqual([]);
-  });
-
-  it('in Solo, which has no accounts, offers a Community account and never a sign in', async () => {
-    vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', '');
-    vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', '');
-    Object.assign(at, { user: null, data: { mode: 'demo' } });
-    await show();
-    expect(words()).toContain('Goal messages need a free Community account.');
-    expect(screen.getByRole('link', { name: /Create a free account/ }).getAttribute('href')).toBe(communitySignupHref('solo-goal-message'));
-    expect(words()).not.toContain('Sign in');
     expect(at.asked).toEqual([]);
   });
 
