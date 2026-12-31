@@ -10,7 +10,10 @@ from __future__ import annotations
 import logging
 import os
 import re
+import time
 from collections import Counter
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any
 from urllib.parse import quote, urlsplit
@@ -27,6 +30,24 @@ from workers.stock_scanner.config import Settings
 from workers.stock_scanner.supabase_repo import SupabaseRepository
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass
+class HeldBack:
+    """Companies with a story this read could not store as it was sent. `failures` is how many of the run's failures are
+    only about those stories, so the other companies' reads are whole and can still be counted."""
+
+    companies: set[str] = field(default_factory=set)
+    failures: int = 0
+
+    def add(self, tickers: Iterable[str]) -> None:
+        self.companies.update(SAME_COMPANY.get(ticker, ticker) for ticker in tickers)
+
+    def whole(self, answered: list[str], failures: list[str]) -> list[str]:
+        """The companies whose read is stored whole. None when anything else failed: that could be any company's story."""
+        if len(failures) != self.failures:
+            return []
+        return [symbol for symbol in answered if SAME_COMPANY.get(symbol, symbol) not in self.companies]
 
 
 def run_intelligence_worker(settings: Settings, repo: SupabaseRepository) -> dict[str, Any]:
@@ -110,6 +131,8 @@ def run_intelligence_worker(settings: Settings, repo: SupabaseRepository) -> dic
         persisted_count = 0
         hype_count = 0
         save_failures: list[str] = []
+        held = HeldBack()
+        whole: list[str] = []
         # Keep this off for now: with it on, ticker_news_map gets no new tags, so stock pages get no new stories of their own.
         snapshot_enabled = os.getenv("ENABLE_NEWS_TAG_SNAPSHOT") == "true"
         if provider.is_live:
@@ -118,14 +141,25 @@ def run_intelligence_worker(settings: Settings, repo: SupabaseRepository) -> dic
             else:
                 # The messages read the snapshot whole, so it holds the names they may take news about and no others.
                 to_save = [item for item in scored_items if item["ticker"] in MESSAGE_NAMES] if snapshot_enabled else scored_items
-                persisted_count = _persist_news_to_supabase(repo, to_save, save_failures, snapshot=snapshot_enabled)
-            # A count must not date a partial read as complete.
-            if not save_failures:
-                hype_count = _compute_and_persist_hype(repo, all_news, companies, answered)
+                persisted_count = _persist_news_to_supabase(repo, to_save, save_failures, snapshot=snapshot_enabled, held=held)
+            # A count must not date a partial read as complete, and one company's clash must not stop the others' counts.
+            whole = held.whole(answered, save_failures)
+            if whole:
+                hype_count = _compute_and_persist_hype(repo, all_news, companies, whole)
         elif repo.enabled:
             logger.info("demo news provider (no FINNHUB_API_KEY) - fetched for shape, NOT persisted to live tables")
         summary["news_items_persisted"] = persisted_count
         summary["hype_scores_computed"] = hype_count
+
+        # Only for a company whose every story is saved: a count of part of them would pass for a quiet day. The snapshot
+        # path adds no tags to count.
+        days_error: Exception | None = None
+        if whole and story_days.switched_on() and repo.enabled and repo.client and not snapshot_enabled:
+            try:
+                summary["story_days_counted"] = story_days.count_story_days(repo.client, whole, started, finished, all_news)
+            except Exception as error:  # noqa: BLE001 - the stories are saved; the next read counts these days again
+                days_error = error
+                logger.error(f"Stories by day were not counted: {error}")
 
         # Nothing added is a failure when the database refused a write, and a pass when it already has every story
         # (_verified_articles): the 23:40 UTC read can come an hour after the nightly one, on a holiday with no news.
@@ -148,15 +182,11 @@ def run_intelligence_worker(settings: Settings, repo: SupabaseRepository) -> dic
             logger.error(summary["error"])
             return summary
 
-        # Only once every story is saved: a count of part of them would pass for a quiet day. The snapshot path adds no tags to count.
-        if story_days.switched_on() and provider.is_live and repo.enabled and repo.client and not snapshot_enabled:
-            try:
-                summary["story_days_counted"] = story_days.count_story_days(repo.client, answered, started, finished, all_news)
-            except Exception as error:  # noqa: BLE001 - the stories are saved; the next read counts these days again
-                summary["status"] = "failed"
-                summary["error"] = f"{persisted_count} news items were stored, but the stories by day were not counted: {error}"
-                logger.error(summary["error"])
-                return summary
+        if days_error:
+            summary["status"] = "failed"
+            summary["error"] = f"{persisted_count} news items were stored, but the stories by day were not counted: {days_error}"
+            logger.error(summary["error"])
+            return summary
 
         # What arrived is stored either way; a night where most calls were refused is not a success.
         if fetch_errors * 2 > len(tickers):
@@ -229,6 +259,7 @@ def _score_news_items(
 # One upsert of thousands of rows runs past the database's statement timeout (57014) and writes none of
 # them (row 630: news_items had 5,583 rows a day, ticker_news_map had none, ever). A small chunk finishes
 # well inside it. A chunk that fails is counted, the rest still go, and the run is then marked failed.
+# Each chunk is tried twice (_twice) before it counts as failed.
 NEWS_UPSERT_CHUNK = 200
 
 
@@ -244,6 +275,23 @@ def _save_in_chunks(rows: list[dict[str, Any]], save: Any, label: str, failures:
             failures.append(f"{label}: {len(chunk)} rows from {start} not saved ({error})")
             logger.error(failures[-1])
     return saved
+
+
+RETRY_PAUSE_SECONDS = 1
+
+
+def _twice(save: Callable[[list], Any]) -> Callable[[list], Any]:
+    """`save`, tried once more when it fails. Safe to repeat: both tables ignore a row they already have."""
+
+    def attempt(chunk: list) -> Any:
+        try:
+            return save(chunk)
+        except Exception as error:  # noqa: BLE001 - the second failure is raised, and counted by _save_in_chunks
+            logger.warning(f"{len(chunk)} rows not saved, trying once more ({type(error).__name__})")
+            time.sleep(RETRY_PAUSE_SECONDS)
+            return save(chunk)
+
+    return attempt
 
 
 def _address(raw: str | None) -> str | None:
@@ -271,7 +319,7 @@ def _reason_counts(reasons: Counter[str]) -> str:
     return ", ".join(f"{key}={count}" for key, count in sorted(reasons.items()))
 
 
-def _one_revision(scored: list[dict], failures: list[str]) -> list[dict]:
+def _one_revision(scored: list[dict], failures: list[str], held: HeldBack | None = None) -> list[dict]:
     """049 and 105 can store one article per headline and publisher. Do not mix two into one."""
     groups: dict[tuple, list[dict]] = {}
     for item in scored:
@@ -295,11 +343,15 @@ def _one_revision(scored: list[dict], failures: list[str]) -> list[dict]:
         else:
             selected.extend(current)
             continue
+        if held:
+            held.add(row["ticker"] for row in group)
         reports += len({(row["url"], row["published_at"], row["summary"]) for row in group})
     if conflicts:
         failures.append(f"news_items: {sum(conflicts.values())} ambiguous headline/source keys, "
                         f"{reports} reports withheld from this write ({_reason_counts(conflicts)})")
         logger.error(failures[-1])
+        if held:
+            held.failures += 1
     return selected
 
 
@@ -372,7 +424,13 @@ def _snapshot_keys_safe(client: Any, articles: dict[tuple, dict], failures: list
     return not rejected
 
 
-def _verified_articles(client: Any, records: list[dict], inserted: set[tuple], failures: list[str]) -> set[tuple]:
+# What can be wrong with one stored story while the database itself is well. Anything else could be about any company.
+ONE_STORY_REASONS = {"links", "summaries", "times", "key_too_long"}
+
+
+def _verified_articles(
+    client: Any, records: list[dict], inserted: set[tuple], failures: list[str], held: HeldBack | None = None
+) -> set[tuple]:
     """Ignore-duplicates proves only the legacy key matched, not which URL owns the tags.
 
     Check all ignored rows, including a mixed batch. Ask by time in bounded groups (as on
@@ -438,6 +496,8 @@ def _verified_articles(client: Any, records: list[dict], inserted: set[tuple], f
             failures.append("news_items: the database accepted the stories but does not have them "
                             f"as submitted in this read ({len(pending)} unmatched, {_reason_counts(reasons)})")
             logger.error(failures[-1])
+            if held and reasons.keys() <= ONE_STORY_REASONS:
+                held.failures += 1
     return {_article_key(row) for row in records} - pending.keys()
 
 
@@ -447,15 +507,18 @@ def _persist_news_to_supabase(
     failures: list[str] | None = None,
     *,
     snapshot: bool = False,
+    held: HeldBack | None = None,
 ) -> int:
     """
     Persist scored news items to Supabase.
 
-    Returns count of persisted items.
+    Returns count of persisted items. `held` gathers the companies whose stories could not be stored as sent.
     """
     if not repo.enabled or not scored_items:
         return 0
     failures = failures if failures is not None else []
+    # A snapshot is published whole or not at all, so one story held back holds every company back.
+    held = None if snapshot else held
 
     try:
         client = repo.client
@@ -463,7 +526,7 @@ def _persist_news_to_supabase(
             failures.append("news_items: no database connection, so nothing was saved")
             return 0
 
-        scored_items = _one_revision(scored_items, failures)
+        scored_items = _one_revision(scored_items, failures, held)
         if not scored_items or (snapshot and failures):
             # Publishing a partial generation would replace the last complete snapshot.
             return 0
@@ -516,9 +579,11 @@ def _persist_news_to_supabase(
                 accepted.extend(chunk)
                 return result
 
-            saved = _save_in_chunks(records, save_articles, "news_items", failures)
+            saved = _save_in_chunks(records, _twice(save_articles), "news_items", failures)
             logger.info(f"Persisted {saved} of {len(records)} news items to Supabase")
-            verified = _verified_articles(client, accepted, inserted, failures)
+            verified = _verified_articles(client, accepted, inserted, failures, held)
+            if held:
+                held.add(item["ticker"] for item in scored_items if _article_key(item) not in verified)
 
             # Build ticker_news_map
             ticker_news: dict[tuple, dict] = {}
@@ -542,7 +607,7 @@ def _persist_news_to_supabase(
                 # so the other unique index, (news_id, symbol), sees only NULLs and cannot clash.
                 tagged = _save_in_chunks(
                     ticker_rows,
-                    lambda chunk: client.table("ticker_news_map").upsert(chunk, on_conflict="ticker,headline,source", ignore_duplicates=True).execute(),
+                    _twice(lambda chunk: client.table("ticker_news_map").upsert(chunk, on_conflict="ticker,headline,source", ignore_duplicates=True).execute()),
                     "ticker_news_map",
                     failures,
                 )
