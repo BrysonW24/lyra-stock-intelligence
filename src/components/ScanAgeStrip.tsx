@@ -28,7 +28,7 @@ export function ScanAgeStrip({ run, start = null }: { run: ScanRead; start?: Sca
       : age.kind === 'failed'
         ? [age.at ? <>It stopped at <LocalTime iso={age.at} />.</> : null, 'Scores may be from an earlier scan.']
         : age.kind === 'behind'
-          ? ['Their scores may be from an earlier scan.']
+          ? ['Any score they show is from older prices.']
           : age.kind === 'skipped'
             ? ['Scores are from an earlier scan.']
             : ['Check the date beside each price.'];

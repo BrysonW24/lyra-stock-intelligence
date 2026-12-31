@@ -973,8 +973,6 @@ async function loadDashboardData(history?: DashboardPriceHistory): Promise<Dashb
     const tickers = mapTickers(universe.tickers.filter((ticker) => !endedListing(ticker.symbol)));
     const signals = latestSignals(universe.signals.filter((signal) => !endedListing(signal.symbol)), tickers);
     const pickedRun = pickLatestRun((runsResult.data ?? []) as unknown as RunRecord[]);
-    const late = latePrices(pickedRun.record, universe.tickers.filter((ticker) => !endedListing(ticker.symbol)));
-    const latestRun = { ...mapRun(pickedRun.record), late, ...(pickedRun.scanning ? { scanning: true } : {}) };
     const alerts = mapAlerts((alertsResult.data ?? []) as unknown as AlertRecord[]);
 
     // Recompute the signal brain from live prices ONCE, up front, and thread the SAME array into
@@ -987,6 +985,8 @@ async function loadDashboardData(history?: DashboardPriceHistory): Promise<Dashb
     // them (2026-08-14 audit). Empty is the truth; surfaces carry the empty state.
     const liveSignals = await applyLiveSignals(signals, 'db', history);
     const signalsBySymbol = new Map(liveSignals.map((signal) => [signal.symbol, signal]));
+    const late = latePrices(pickedRun.record, universe.tickers.filter((ticker) => !endedListing(ticker.symbol)), liveSignals);
+    const latestRun = { ...mapRun(pickedRun.record), late, ...(pickedRun.scanning ? { scanning: true } : {}) };
 
     // Live path: signal changes are derived from live signals or honestly EMPTY. The old
     // demo-substitution here put fabricated "NVDA score dropped" rows into the Live Wire

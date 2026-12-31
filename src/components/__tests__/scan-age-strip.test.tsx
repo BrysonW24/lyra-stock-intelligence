@@ -112,7 +112,7 @@ describe('the strip', () => {
     expect(container.firstChild).toBeNull();
     rerender(<ScanAgeStrip run={run(37)} />);
     expect(words(screen.getByTestId('scan-age'))).toContain('37 of 99 names are not up to date.');
-    expect(words(screen.getByTestId('scan-age'))).toContain('Their scores may be from an earlier scan.');
+    expect(words(screen.getByTestId('scan-age'))).toContain('Any score they show is from older prices.');
     expect(renderToString(<ScanAgeStrip run={run(37)} start={scanAge(run(37), NOW)} />)).toContain('37 of 99');
   });
 

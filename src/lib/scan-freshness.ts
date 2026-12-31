@@ -29,7 +29,7 @@ export type ScanAge =
   /** The scan is fresh, and more than one name in ten has no new price. */
   | { kind: 'behind'; late: number; of: number };
 
-/** What the frame knows of a scan. `late` is whose prices it left behind the rest (scan-coverage.ts). */
+/** What the frame knows of a scan. `late` is the names with no new price (scan-coverage.ts). */
 export type ScanRead = { status: string; finishedAt: string; late?: { names: readonly string[]; of: number } | null };
 
 /** "98 of 99": the names with a new price. */

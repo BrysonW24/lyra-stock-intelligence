@@ -1,7 +1,7 @@
 import { demoDashboardData } from '@/lib/demo-data';
 import { exchangeOf } from '@/lib/market-calendar';
 import { noScoreSentence, readUnscored, type NoScore } from '@/lib/no-score';
-import type { ScannerRun, ScannerRunStatus } from '@/types/scanner';
+import type { ScannerRun, ScannerRunStatus, SignalRow } from '@/types/scanner';
 
 /** The worker's v1 public-universe counts are one indivisible completed-run record. */
 export function readScanCoverage(
@@ -45,12 +45,15 @@ export function namesBehind(rows: readonly SavedBars[], missed: ReadonlySet<stri
 }
 
 /**
- * Whose prices the last finished scan left behind, of the US names it covers: what Stored data counts, worked out from the
- * rows a page has already read. Null when it is not known. Names scanned once a day, and Australian ones, are not counted.
+ * The US names with no new price, of those the hourly scan covers, worked out from the rows a page has already read. The
+ * scan left the name behind, and `shown`, the rows the page draws, has no newer price for it either: most screens score
+ * daily prices they read themselves (live-signals.ts), so a name late in the scan alone is not late on them. Stored data
+ * counts the scan alone. Null when it is not known. Names scanned once a day, and Australian ones, are not counted.
  */
 export function latePrices(
   run: { status: ScannerRunStatus; timeframe: string; finished_at: string | null; payload?: Record<string, unknown> | null } | null,
   tickers: readonly (SavedBars & { is_active?: boolean | null; scan_enabled?: boolean | null; scan_timeframe?: string | null })[],
+  shown: readonly Pick<SignalRow, 'symbol' | 'scoredOn' | 'priceDay' | 'sample'>[],
 ): ScannerRun['late'] {
   const finished = Date.parse(run?.finished_at ?? '');
   const scored = run?.payload?.symbols_scanned;
@@ -61,7 +64,10 @@ export function latePrices(
   const tooNew = new Set(unscored.tooLittleData);
   const recorded = new Set([...scored.map((name) => String(name).trim().toUpperCase()), ...tooNew]);
   const missed = new Set([...unscored.other, ...rows.map((row) => row.symbol.trim().toUpperCase()).filter((name) => !recorded.has(name))]);
-  return { names: namesBehind(rows, missed, tooNew, finished), of: rows.length };
+  const daily = shown.filter((row) => row.scoredOn === 'daily' && !row.sample && row.priceDay && exchangeOf(row.symbol) === 'US');
+  const newestDay = daily.map((row) => row.priceDay!).sort().at(-1);
+  const read = new Set(daily.filter((row) => row.priceDay === newestDay).map((row) => row.symbol.trim().toUpperCase()));
+  return { names: namesBehind(rows, missed, tooNew, finished).filter((name) => !read.has(name)), of: rows.length };
 }
 
 /**

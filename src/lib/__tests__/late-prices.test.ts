@@ -1,6 +1,6 @@
-/** Whose prices the last finished scan left behind: the count in the top bar, and the same one Stored data gives. */
+/** The names with no new price: the count in the top bar. Left behind by the scan, and not read by the page either. */
 import { describe, expect, it } from 'vitest';
-import { latePrices } from '@/lib/scan-coverage';
+import { latePrices as onPage } from '@/lib/scan-coverage';
 import { assessScan } from '@/lib/scan-health';
 
 const now = Date.parse('2026-12-22T02:50:00Z');
@@ -25,12 +25,32 @@ const row = (symbol: string, at: string | null = close, extra: object = {}) => (
   stock_signals: at ? [{ candle_time: at, signal_score: 60 }] : [], ...extra,
 });
 
+/** A page whose own daily read brought nothing, unless the test gives rows. */
+const latePrices = (scan: Parameters<typeof onPage>[0], rows: Parameters<typeof onPage>[1], shown: Parameters<typeof onPage>[2] = []) => onPage(scan, rows, shown);
+const drawn = (symbol: string, priceDay: string) => ({ symbol, scoredOn: 'daily' as const, priceDay });
+
 describe('latePrices', () => {
+  it('does not count a name the scan left behind when the page has read its newest price', () => {
+    const scan = run(['AMD', 'MU', 'NVDA'], ['DELL']);
+    const rows = [row('AMD', hourBefore), row('DELL', hourBefore), row('MU', null), row('NVDA')];
+    const shown = [drawn('AMD', '2026-12-21'), drawn('DELL', '2026-12-18'), drawn('NVDA', '2026-12-21')];
+    // DELL's own daily price stopped too, and MU was not read at all.
+    expect(latePrices(scan, rows, shown)).toEqual({ names: ['DELL', 'MU'], of: 4 });
+    // The day is the US names' own: an Australian close can be a day ahead.
+    expect(latePrices(scan, rows, [...shown, drawn('BHP.AX', '2026-12-22')])).toEqual({ names: ['DELL', 'MU'], of: 4 });
+    // A sample's day is made up, and a row still on the hourly scan's price has read nothing newer.
+    expect(latePrices(scan, rows, [{ ...drawn('AMD', '2026-12-21'), sample: true }, { symbol: 'DELL' }])).toEqual({ names: ['AMD', 'DELL', 'MU'], of: 4 });
+  });
+
+  it('does not count a name whose daily price is a day behind when the scan has its newest hour', () => {
+    expect(latePrices(run(['AMD', 'NVDA']), [row('AMD'), row('NVDA')], [drawn('AMD', '2026-12-18'), drawn('NVDA', '2026-12-21')])).toEqual({ names: [], of: 2 });
+  });
+
   it('names a company the scan held back, one an hour behind and one with no score, each once', () => {
     const scan = run(['AMD', 'MU', 'NVDA'], ['DELL']);
     const rows = [row('AMD', hourBefore), row('DELL', hourBefore), row('MU', null), row('NVDA')];
     expect(latePrices(scan, rows)).toEqual({ names: ['AMD', 'DELL', 'MU'], of: 4 });
-    // Stored data's own check gives the same number.
+    // With nothing newer on the page, it is the number Stored data's own check of the scan gives.
     expect(assessScan(scan, rows, rows.length, now)).toMatchObject({ status: 'partial', enabled: 4, notUpToDate: 3 });
   });
 
