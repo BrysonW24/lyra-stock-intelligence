@@ -154,7 +154,7 @@ function OpenedTheme({ theme, onBack }: { theme: Theme; onBack: () => void }) {
   );
 }
 
-export function ThemeRadar({ themes, day, newest = [], turning = { status: 'none' }, source }: {
+export function ThemeRadar({ themes, day, newest = [], turning = { status: 'none' }, source, evidence }: {
   themes: Theme[];
   /** Every theme's move and 30-day line, still being read when the page is sent. Left out, it is as if they could not be read. */
   day?: Promise<ThemesDay | null>;
@@ -162,6 +162,8 @@ export function ThemeRadar({ themes, day, newest = [], turning = { status: 'none
   turning?: TurningRead;
   /** Where the list's research is from. The Turning chart has a source line of its own. */
   source?: ReactNode;
+  /** The way in to New evidence, first under the page's name. The page writes it, as it knows the reader's day. */
+  evidence?: ReactNode;
 }) {
   const [view, setView] = useState<'list' | 'turning'>('list');
   const [sort, setSort] = useState<Sort>('confidence');
@@ -227,6 +229,7 @@ export function ThemeRadar({ themes, day, newest = [], turning = { status: 'none
     <>
       {/* The version 3 drawing has no line under the name: the first card and the tiles' own heading count the themes. */}
       <PageHeader title={TITLE} backHref="/" />
+      {evidence}
       {/* No database here (Solo): there will never be figures, so there is no switch. */}
       {turning.status === 'none' ? null : (
         <Segmented label="Show the themes as" value={view} onChange={setView} options={[{ value: 'list', label: 'List' }, { value: 'turning', label: 'Turning' }]} />
