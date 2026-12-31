@@ -37,7 +37,8 @@ def test_two_top_picks_are_too_few():
 
 
 def test_top_picks_of_a_few_companies_are_not_enough():
-    report = health(GOOD, companies=9)
+    # No two of the top picks tie, so which ten they are is plain.
+    report = health([(p - i / 10_000 if won else p, won, v) for i, (p, won, v) in enumerate(GOOD)], companies=9)
     assert report["live"]["top_companies"] == 9
     assert report["reading"] == "not yet"
     assert "top picks from 9 companies, 10 needed" in report["verdict"]
