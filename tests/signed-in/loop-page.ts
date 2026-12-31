@@ -44,3 +44,17 @@ export async function pictures(page: Page, info: TestInfo, name: string) {
 export async function started(control: Locator) {
   await expect.poll(() => control.evaluate((element) => Object.keys(element).some((key) => key.startsWith('__reactProps')))).toBe(true);
 }
+
+/**
+ * Presses a button that saves, and waits for what the page asks for next: itself again, with the change in it. Leaving
+ * before that answer is in makes Safari's engine call it failed, and Next.js then opens the page a second time by itself.
+ */
+export async function pressAndSettle(page: Page, button: Locator, said: string) {
+  const readAgain = page.waitForResponse((response) => {
+    const url = new URL(response.url());
+    return url.pathname === '/holdings' && url.searchParams.has('_rsc') && !response.request().headers()['next-router-prefetch'];
+  });
+  await button.click();
+  await expect(page.getByText(said)).toBeVisible();
+  await (await readAgain).finished();
+}
