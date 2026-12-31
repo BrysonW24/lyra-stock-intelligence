@@ -1166,8 +1166,10 @@ surfacing slowly and honestly. All in `workers/emerging_winner/` (stdlib, CI-por
 - **The first try waits for the evening's figures.** The first save of a day stands, and Nightly Maintenance
   (22:05 UTC) writes the company figures and the research run until about 22:45 UTC. So the first try is at 23:05
   UTC, after it and before the 23:40 UTC news read. The clock is not trusted alone: GitHub can start that run late,
-  so the first try saves nothing until a company figure has been read since the close (`evening-not-in`, red and
-  not paged). The second try saves the day with the figures held, each under its own date.
+  so the first try saves nothing until a company figure was read since the close and at least half an hour ago
+  (`evening-not-in`, red and not paged): one fresh figure says the run has started, and half an hour lets it
+  finish. Only the company figures are watched, not the research run. The second try saves the day with the
+  figures held, each under its own date.
 - **One switch on and the other off is red.** The job starts on the repository variable. If the app then answers
   `off`, the job fails and says so: a green run there would lose every day unseen.
 - **Known open half-loop:** no page and no test reads the rows back yet. `src/lib/research/read-factors.ts` is

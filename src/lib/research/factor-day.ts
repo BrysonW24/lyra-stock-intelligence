@@ -15,9 +15,11 @@
  * nothing is saved.
  *
  * THE EVENING'S COMPANY FIGURES. The first try is timed after Nightly Maintenance, which goes by GitHub's clock and can
- * start late. So before the day's last try, nothing is saved until a company figure has been read since the close:
- * a first save made too early would keep the day before's figures for good. On the last try the day is saved with
- * the figures Lyra holds, each under its own date.
+ * start late. So before the day's last try, nothing is saved until a company figure was read since the close and at
+ * least half an hour ago: one fresh figure says the evening run has started, and half an hour lets it finish. A first
+ * save made too early would keep the day before's figures for good. This watches the company figures only: a
+ * research run held up on its own is not seen. On the last try the day is saved with the figures Lyra holds, each
+ * under its own date.
  *
  * SAFE TO RUN TWICE. The writer adds only the companies the day lacks, so a second run changes no saved row. This job
  * never passes a correction: a correction is a new row beside the first, written by hand with its reason.
@@ -50,6 +52,8 @@ type Part = (typeof PARTS)[number];
 
 /** The last hourly bar starts half an hour before the close, on a short day too. */
 const HALF_HOUR_MS = 30 * 60_000;
+/** How long the evening run is given to finish once its first company figure is in: the research job's own limit. */
+const EVENING_RUN_MS = 30 * 60_000;
 
 export type NotSaved =
   /** A weekend or a US market holiday. Nothing is wrong. */
@@ -61,7 +65,7 @@ export type NotSaved =
   | 'not-read'
   /** Some stores did not answer, and this is not the day's last try, or the scores are among them. `detail` names them. */
   | 'partial-read'
-  /** No company figure has been read since the close, and this is not the day's last try. */
+  /** No company figure was read since the close and at least half an hour ago, and this is not the day's last try. */
   | 'evening-not-in'
   | 'no-companies'
   /** The scan is complete, and no company's score in the factors is of this day. */
@@ -159,9 +163,14 @@ async function tryToSave(deps: FactorDayDeps): Promise<FactorDay> {
   if (!stored) return no('not-read');
   const unread = PARTS.filter((part) => stored[part] === null);
   if (unread.length && (!lastTry || unread.includes('scores'))) return no('partial-read', unread.join(' '));
-  // The fundamentals worker stamps every figure it reads, so one stamp since the close means the evening run got there.
-  const sinceClose = (stored.company ?? []).some((row) => row.read_at !== null && Date.parse(row.read_at) >= close.getTime());
-  if (!lastTry && !sinceClose) return no('evening-not-in');
+  // The fundamentals worker stamps every figure it reads. One stamp since the close says the evening run has started,
+  // and half an hour on it has had time to finish.
+  const settled = now.getTime() - EVENING_RUN_MS;
+  const eveningIn = (stored.company ?? []).some((row) => {
+    const readAt = row.read_at === null ? NaN : Date.parse(row.read_at);
+    return readAt >= close.getTime() && readAt <= settled;
+  });
+  if (!lastTry && !eveningIn) return no('evening-not-in');
 
   const companies = companyFactors(stored, now);
   if (!companies.length) return no('no-companies');

@@ -5,8 +5,8 @@ import { HORIZONS, RULES_VERSION, factorDaysOn, isQuiet, saveFactorDay, type Fac
 import type { StoredFactors } from '../factors';
 import type { saveFactors } from '../save-factors';
 
-/** 5:30pm on Wednesday 30 December 2026 in New York. The close was 4pm, and the last hourly bar started at 3:30pm. */
-const NOW = new Date('2026-12-30T22:30:00Z');
+/** 6:05pm on Wednesday 30 December 2026 in New York, the job's first try. The close was 4pm, and the last hourly bar started at 3:30pm. */
+const NOW = new Date('2026-12-30T23:05:00Z');
 const DAY = '2026-12-30';
 const CLOSING_BAR = '2026-12-30T20:30:00.000Z';
 const SYMBOLS = ['AAA', 'BBB', 'CCC', 'DDD', 'EEE', 'FFF'];
@@ -148,17 +148,18 @@ describe('a day that must not be saved', () => {
     expect(kept.calls).toEqual([]);
   });
 
-  it("before the last try, waits for the evening's company figures", async () => {
+  it("before the last try, waits for the evening's company figures, and half an hour more for the run to finish", async () => {
     const kept = writer();
-    // None held, one with no stamp, and one read at 3:10pm in New York, before the 4pm close.
-    for (const company of [[], figureReadAt(null), figureReadAt('2026-12-30T20:10:00Z')]) {
+    // None held, one with no stamp, one read at 3:10pm in New York, before the 4pm close, and one read five minutes ago.
+    for (const company of [[], figureReadAt(null), figureReadAt('2026-12-30T20:10:00Z'), figureReadAt('2026-12-30T23:00:00Z')]) {
       const answer = await run({ read: reading(stored({ company })), save: kept.save });
       expect(answer).toEqual(notSaved('evening-not-in'));
       expect(isQuiet(answer)).toBe(false);
     }
     expect(kept.calls).toEqual([]);
-    // A figure read at the close itself is of the evening.
+    // A figure read at the close itself is of the evening, and so is one read exactly half an hour ago.
     expect(await run({ read: reading(stored({ company: figureReadAt('2026-12-30T21:00:00Z') })), save: kept.save })).toMatchObject({ status: 'saved', added: 6 });
+    expect(await run({ read: reading(stored({ company: figureReadAt('2026-12-30T22:35:00Z') })), save: writer().save })).toMatchObject({ status: 'saved', added: 6 });
   });
 
   it('on the last try, saves the day with the figures Lyra holds, though none was read since the close', async () => {
