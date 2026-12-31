@@ -119,18 +119,58 @@ export function ownKey(name: OwnName): string | null {
 }
 
 export const SAVED_QUESTIONS = 'lyra.savedPrompts.v1';
+export const SAVED_RESEARCH = 'lyra.researchQueue.v1';
+
+/** Where a list of the reader's own is kept: per account, with a visitor's apart. Solo has one local profile and its plain name. */
+function listKey(name: string): string | null {
+  if (!process.env.NEXT_PUBLIC_SUPABASE_URL) return name;
+  const who = owner();
+  const current = savedAccount();
+  if (who === 'unknown' || current === 'unknown' || (current?.id ?? null) !== who) return null;
+  return who ? `${name}:account:${who}` : `${name}:visitor`;
+}
 
 /**
  * Questions can contain private details. Older lists on a shared browser have no owner,
  * even if a profile was saved alongside them. Leave those lists untouched. Solo has
  * always used one local profile, so it keeps its original list.
  */
-export function savedQuestionKey(): string | null {
-  if (!process.env.NEXT_PUBLIC_SUPABASE_URL) return SAVED_QUESTIONS;
-  const who = owner();
-  const current = savedAccount();
-  if (who === 'unknown' || current === 'unknown' || (current?.id ?? null) !== who) return null;
-  return who ? `${SAVED_QUESTIONS}:account:${who}` : `${SAVED_QUESTIONS}:visitor`;
+export const savedQuestionKey = (): string | null => listKey(SAVED_QUESTIONS);
+
+/**
+ * Saved names and their notes. A list from before each account had its own goes to the one account shown to own what
+ * was stored here then, and to no other. With no such account it is left where it is, untouched.
+ */
+export function savedResearchKey(): string | null {
+  const key = listKey(SAVED_RESEARCH);
+  return key !== null && typeof page === 'string' ? bringResearch(key, page) : key;
+}
+
+/**
+ * Where this account's list is, once an earlier one of theirs is brought along. That one leaves its old place only when
+ * the new one reads back with every name in it. With no room for a copy it is used where it is.
+ */
+function bringResearch(key: string, account: string): string {
+  const store = window.localStorage;
+  let place = key;
+  try {
+    const earlier = store.getItem(SAVED_RESEARCH);
+    if (earlier === null || store.getItem(EARLIER) !== account) return key;
+    const list = JSON.parse(earlier) as unknown;
+    const kept = store.getItem(key);
+    const own = JSON.parse(kept ?? '[]') as unknown;
+    if (!Array.isArray(list) || !Array.isArray(own)) return key;
+    if (kept === null) place = SAVED_RESEARCH;
+    const symbol = (item: unknown) => (item as { symbol?: unknown } | null)?.symbol;
+    const text = JSON.stringify([...own, ...list.filter((item) => !own.some((mine) => symbol(mine) === symbol(item)))]);
+    store.setItem(key, text);
+    if (store.getItem(key) !== text) return place;
+    place = key;
+    store.removeItem(SAVED_RESEARCH);
+  } catch {
+    /* storage unavailable or full, or a list nobody can read: it stays where it is, and the next read tries again */
+  }
+  return place;
 }
 
 export function readOwn(name: OwnName): string | null {
