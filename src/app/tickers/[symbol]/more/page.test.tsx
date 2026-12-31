@@ -34,6 +34,7 @@ vi.mock('@/components/AppShell', () => ({ AppShell: ({ children }: { children: R
 vi.mock('@/components/ScanCoverageLine', () => ({ ScanCoverageLine: () => <p>scan coverage line</p> }));
 vi.mock('@/components/research/SaveButton', () => ({ SaveButton: () => <button type="button">Save for research</button> }));
 vi.mock('@/components/TickerChartView', () => ({ TickerChartView: () => null }));
+vi.mock('@/components/tickers/PriceAgainstFiledProfit', () => ({ PriceAgainstFiledProfit: ({ supplier }: { supplier: string | null }) => <p>price against filed profit, beside {supplier}</p> }));
 vi.mock('@/components/tickers/PriceAgainstOthers', () => ({ PriceAgainstOthers: () => <p>price against others</p> }));
 vi.mock('@/components/tickers/CompanyHealth', () => ({ CompanyHealth: () => <p>company health</p> }));
 vi.mock('@/components/tickers/ResearchSummary', () => ({ ResearchSummary: () => null }));
@@ -80,6 +81,19 @@ afterEach(() => {
 });
 
 describe('More about a name', () => {
+  it("puts Lyra's own P/E under the supplier's once the row is open, and never on a made-up row", async () => {
+    mocks.data.amd = { sample: false };
+    await open({ open: 'figures' });
+    expect(within(row('figures')).getByText('price against filed profit, beside a data supplier')).toBeTruthy();
+    cleanup();
+    await open();
+    expect(screen.queryByText(/price against filed profit/)).toBeNull();
+    cleanup();
+    mocks.data.amd = { sample: true };
+    await open({ open: 'figures' });
+    expect(screen.queryByText(/price against filed profit/)).toBeNull();
+  });
+
   it('names what each company row holds while it is shut, and never asks SEC for a shut row', async () => {
     await open();
     expect(row('figures').textContent).toContain('Market cap $4.45T · P/E 52.3x · stored 11 Dec 2026');

@@ -1,0 +1,72 @@
+import { Sentences } from '@/components/Sentences';
+import { dayLabel, localDayIso, writtenDay } from '@/lib/local-day';
+import { figuresAt, NO_FIGURE_WORDS, readCompanyValues, type CompanyValueRow } from '@/lib/sec/company-value';
+
+interface Asked {
+  symbol: string;
+  /** US dollars, and the day it is from (YYYY-MM-DD) when that is known. */
+  price: number;
+  priceDay: string | null;
+  /** The supplier's name when its own P/E is printed above, so the two can be told apart. */
+  supplier: string | null;
+}
+
+const times = (value: number) => value.toFixed(value >= 100 ? 0 : 1);
+const dollars = (value: number) => `US$${value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+/** Three figures of a large number, "14.7bn", so the sum done from the printed figures gives the printed answer. */
+function large(value: number): string {
+  const three = Number(value.toPrecision(3));
+  const [size, unit] = three >= 1e12 ? [1e12, 'tn'] : three >= 1e9 ? [1e9, 'bn'] : three >= 1e6 ? [1e6, 'm'] : [1, ''];
+  return `${Number((three / size).toPrecision(3)).toLocaleString('en-US')}${unit}`;
+}
+
+/** With these the nightly job found no one company at SEC for the name, so there is no list of reports to open. */
+const NOT_AT_SEC: ReadonlySet<string | null> = new Set(['not_with_sec', 'unclear_company']);
+/**
+ * SEC's list of the company's yearly and quarterly reports, which the profit and the shares are read from. A company that
+ * reports from abroad files other forms (20-F, 6-K), so its list is not narrowed to 10-K and 10-Q.
+ */
+function reportsUrl({ no_profit_reason: reason }: CompanyValueRow, symbol: string): string | null {
+  if (NOT_AT_SEC.has(reason)) return null;
+  return `https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=${encodeURIComponent(symbol)}${reason === 'foreign_accounts' ? '' : '&type=10-'}&dateb=&owner=include&count=10`;
+}
+
+/**
+ * Lyra's own P/E with every figure that makes it, the one Radar's chart draws, under the supplier's. The two can differ,
+ * so it says why. Nothing at all until the company's filings have been read.
+ */
+export function FiledProfitLines({ symbol, price, priceDay, supplier, row, now }: Asked & { row: CompanyValueRow | undefined; now: Date }) {
+  if (!row || !(price > 0)) return null;
+  const figure = figuresAt(price, row, now.getTime()).pricePerDollarOfProfit;
+  const headline = figure.value === null
+    ? 'Lyra has no P/E of its own from the SEC filings.'
+    : `By its own SEC filings, the price is ${times(figure.value)} times a year of profit.`;
+  const lines = figure.value === null
+    ? [`${NO_FIGURE_WORDS[figure.reason]}.`]
+    : [
+        `That is ${dollars(price)} a share${priceDay ? ` on ${dayLabel(priceDay)}` : ''}, times ${large(Number(row.diluted_shares))} shares, divided by US$${large(Number(row.profit_usd))} of profit.`,
+        `The profit is for ${writtenDay(figure.from)} to ${writtenDay(figure.to)}.`,
+        ...(supplier ? [`The P/E above is from ${supplier}, which gives no price day or profit period, so the two can differ.`] : []),
+      ];
+  const reports = reportsUrl(row, symbol);
+  return (
+    <section aria-label="Price against filed profit" className="mt-3 text-sub text-ink-2" data-testid="price-against-filed-profit">
+      <Sentences headline={headline} lines={lines} headlineClassName="text-ink" />
+      {reports ? (
+        <p className="mt-1 text-xs text-ink-3">
+          <a href={reports} target="_blank" rel="noopener noreferrer" className="inline-block py-[calc((44px-1lh)/2)] -my-[calc((44px-1lh)/2)] underline">
+            Its reports at SEC
+          </a>
+          , read {dayLabel(localDayIso(new Date(row.read_at)))}
+        </p>
+      ) : null}
+    </section>
+  );
+}
+
+/** Server component: what the nightly job last read from the company's filings, at the price on the page. */
+export async function PriceAgainstFiledProfit(asked: Asked) {
+  const rows = await readCompanyValues();
+  return <FiledProfitLines {...asked} row={rows[asked.symbol]} now={new Date()} />;
+}

@@ -16,15 +16,21 @@ export function isPreviousTradingDay(signal: Pick<SignalRow, 'symbol' | 'scoredD
     && adjacentSessions(pair.from, pair.to, exchangeOf(signal.symbol));
 }
 
-/** What a row says in place of its change when the earlier close is not the trading day before. */
+/** The two scores were worked out by different scoring rules, so the difference between them is not a change in the stock. Unknown rules are not a difference. */
+export function rulesChanged(signal: Pick<SignalRow, 'scoredOn' | 'dailyComparison' | 'scanComparison'>): boolean {
+  const rules = (signal.scoredOn === 'daily' ? signal.dailyComparison : signal.scanComparison)?.rules;
+  return !!rules?.before && !!rules.after && rules.before !== rules.after;
+}
+
+/** What a row says in place of its change when the earlier close is not the trading day before, or was scored by other rules. */
 export const NOT_COMPARED = 'not compared';
 
 type Compared = Pick<SignalRow, 'score' | 'scoreDelta' | 'scoredOn' | 'dailyComparison' | 'scanComparison'>;
 
-/** A row's change in score, or null when a trading day is missing between its two scores, whether from daily prices or from two scans. */
+/** A row's change in score, or null when a trading day is missing between its two scores or their rules differ, whether from daily prices or from two scans. */
 export function comparedDelta(signal: Compared): number | null {
   const missed = signal.scoredOn === 'daily' ? signal.dailyComparison === null : signal.scanComparison?.skipped;
-  return missed ? null : signal.scoreDelta;
+  return missed || rulesChanged(signal) ? null : signal.scoreDelta;
 }
 
 /** The same in words, for a row with no room to name the two days: "+3", "no change", "first scan" or "not compared". */
