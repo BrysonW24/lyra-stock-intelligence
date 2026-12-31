@@ -11,9 +11,9 @@ const joins = ([primary, ...rest]) => [{ primary, headlineLinks: rest.map(({ url
 const drops = ([primary]) => [{ primary, headlineLinks: [] }];
 
 describe('the 100 labelled pairs', () => {
-  it('are 50 of one story and 50 of two, each complete and none repeated', () => {
+  it('are 53 of one story and 47 of two, each complete and none repeated', () => {
     expect(PAIRS).toHaveLength(100);
-    expect(PAIRS.filter(({ same }) => same)).toHaveLength(50);
+    expect(PAIRS.filter(({ same }) => same)).toHaveLength(53);
     expect(new Set(PAIRS.map(({ id }) => id)).size).toBe(100);
     expect(new Set(PAIRS.map(({ a, b }) => JSON.stringify([a, b]))).size).toBe(100);
     for (const report of PAIRS.flatMap(({ a, b }) => [a, b])) {

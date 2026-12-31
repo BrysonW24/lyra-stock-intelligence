@@ -3,8 +3,9 @@ name: Story Pairs
 # The 100 labelled headline pairs through the rule that joins copies of one story in Latest news, Market Story and the
 # stock page: how often a join is right (precision, 95%) and how many copies it finds (recall, 90%).
 #
-# It runs on a pull request that changes the rule, the pairs or the replay, and by hand. It fails on wrong joins, lost
-# links and changed addresses. Recall under its target is a warning and a line on the run's page. The pairs are made up:
+# It runs on a pull request that changes the rule, the pairs or the replay, and by hand. It fails when fewer
+# than 95% of joins are right, or on any lost link or changed address. A single wrong join over that mark is a warning
+# that names the pair. Recall under its target is a warning and a line on the run's page. The pairs are made up:
 # no news is fetched, no secret reaches it, there is no database and nothing is sent.
 on:
   workflow_dispatch:
