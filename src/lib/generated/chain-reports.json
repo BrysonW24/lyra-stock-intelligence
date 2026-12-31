@@ -6,7 +6,8 @@
     "published": "2024-12-09",
     "url": "https://investors.coreweave.com/news/news-details/2024/CoreWeave-and-Dell-Technologies-Extend-Relationship-to-Deliver-AI-at-Scale/default.aspx",
     "finding": "Dell Technologies shipped racks with NVIDIA GB200 systems to CoreWeave.",
-    "limit": "CoreWeave reported the first shipment. It gave no total shipment count or evidence of a direct NVIDIA sale to CoreWeave."
+    "limit": "CoreWeave reported the first shipment. It gave no total shipment count or evidence of a direct NVIDIA sale to CoreWeave.",
+    "stage": "delivered"
   },
   {
     "id": "agi-hyperscalers",
@@ -15,7 +16,8 @@
     "published": "2024-12-02",
     "url": "https://investor.marvell.com/sec-filings/all-sec-filings/content/0001835632-24-000193/final2024_12x02xmarvell-.htm",
     "finding": "Marvell agreed to supply custom chips and networking components to Amazon Web Services. The agreement also covered AWS cloud infrastructure for Marvell to design chips.",
-    "limit": "The announcement gives no figures for sales under the five-year agreement."
+    "limit": "The announcement gives no figures for sales under the five-year agreement.",
+    "stage": "agreed"
   },
   {
     "id": "agi-gpu-accelerators",
@@ -24,7 +26,8 @@
     "published": "2024-09-26",
     "url": "https://blogs.oracle.com/cloud-infrastructure/announcing-ga-oci-compute-amd-mi300x-gpus",
     "finding": "Oracle Cloud Infrastructure made computing instances with AMD Instinct MI300X accelerators generally available.",
-    "limit": "Oracle gave no purchase terms or number of chips."
+    "limit": "Oracle gave no purchase terms or number of chips.",
+    "stage": "in_use"
   },
   {
     "id": "agi-semicap-equipment",
@@ -33,7 +36,8 @@
     "published": "2022-01-19",
     "url": "https://investor.asml.com/news-releases/news-release-details/intel-and-asml-strengthen-their-collaboration-drive-high-na-manufacturing-2025",
     "finding": "Intel placed an order with ASML for a TWINSCAN EXE:5200 lithography system.",
-    "limit": "The order alone cannot confirm when the machine arrived or entered production."
+    "limit": "The order alone cannot confirm when the machine arrived or entered production.",
+    "stage": "agreed"
   },
   {
     "id": "grid-transmission-equipment",
@@ -42,7 +46,9 @@
     "published": "2025-05-01",
     "url": "https://www.gevernova.com/news/press-releases/ge-vernova-deliver-extra-high-voltage-transformers-shunt-reactors-renewable-energy",
     "finding": "GE Vernova T&D India received an order from POWERGRID for transformers and shunt reactors.",
-    "limit": "The announcement projected deliveries in 2026 and 2027. Completion remains unconfirmed."
+    "limit": "The announcement projected deliveries in 2026 and 2027. Completion remains unconfirmed.",
+    "stage": "agreed",
+    "period": "2026 and 2027"
   },
   {
     "id": "space-rocket-engines",
@@ -51,7 +57,8 @@
     "published": "2022-10-31",
     "url": "https://www.blueorigin.com/news/blue-origin-completes-the-delivery-of-flight-engines-to-ula-for-vulcan-initial-launch",
     "finding": "Blue Origin delivered BE-4 engines to United Launch Alliance for the first Vulcan flight.",
-    "limit": "The report covers the first flight only. Later quantities and prices are unknown."
+    "limit": "The report covers the first flight only. Later quantities and prices are unknown.",
+    "stage": "delivered"
   },
   {
     "id": "space-launch-providers",
@@ -60,7 +67,9 @@
     "published": "2026-09-30",
     "url": "https://rocketlabcorp.com/updates/rocket-lab-secures-largest-ever-electron-commercial-deal-20-launch-contract-for-synspective/",
     "finding": "Rocket Lab agreed to launch 20 satellites for Synspective on Electron rockets.",
-    "limit": "The launches were scheduled for 2028 to 2031. The agreement alone cannot confirm any launch."
+    "limit": "The launches were scheduled for 2028 to 2031. The agreement alone cannot confirm any launch.",
+    "stage": "agreed",
+    "period": "2028 to 2031"
   },
   {
     "id": "q-hardware",
@@ -69,7 +78,9 @@
     "published": "2024-11-07",
     "url": "https://investors.ionq.com/news/news-details/2024/IonQ-Announces-Partnership-with-NKT-Photonics-for-Next-Generation-Laser-Systems-to-Power-Future-Quantum-Computers/",
     "finding": "NKT Photonics agreed to develop three prototype optical subsystems for IonQ.",
-    "limit": "Delivery was planned for 2025. This announcement leaves completion unconfirmed."
+    "limit": "Delivery was planned for 2025. This announcement leaves completion unconfirmed.",
+    "stage": "agreed",
+    "period": "2025"
   },
   {
     "id": "q-enablers",
@@ -87,7 +98,8 @@
     "published": "2024-06-27",
     "url": "https://investors.gxo.com/news-releases/news-release-details/gxo-signs-industry-first-multi-year-agreement-agility-robotics/",
     "finding": "GXO Logistics began deploying Digit robots from Agility Robotics at a SPANX facility.",
-    "limit": "GXO reported the start of deployment in 2024. The announcement gives no current fleet size."
+    "limit": "GXO reported the start of deployment in 2024. The announcement gives no current fleet size.",
+    "stage": "in_use"
   },
   {
     "id": "def-primes",
@@ -96,7 +108,8 @@
     "published": "2023-04-03",
     "url": "https://www.baesystems.com/en/article/manufacturing-advanced-block-4-f-35-electronic-warfare-systems-to-defeat-evolving-threats",
     "finding": "BAE Systems announced contracts to supply Lockheed Martin with electronic warfare systems for Lot 17 F-35 aircraft.",
-    "limit": "The earlier deliveries mentioned in the announcement do not establish delivery for Lot 17."
+    "limit": "The earlier deliveries mentioned in the announcement do not establish delivery for Lot 17.",
+    "stage": "agreed"
   },
   {
     "id": "rob-surgical-medical",
@@ -105,6 +118,7 @@
     "published": "2026-02-17",
     "url": "https://news.medtronic.com/2026-02-17-Medtronic-announces-first-surgery-with-Hugo-TM-robotic-assisted-surgery-system-in-the-U-S-performed-at-Cleveland-Clinic",
     "finding": "Medtronic reported the first US commercial surgery using its Hugo system at Cleveland Clinic.",
-    "limit": "The report describes an installation and a procedure. Purchase terms and later volumes remain unknown."
+    "limit": "The report describes an installation and a procedure. Purchase terms and later volumes remain unknown.",
+    "stage": "in_use"
   }
 ]

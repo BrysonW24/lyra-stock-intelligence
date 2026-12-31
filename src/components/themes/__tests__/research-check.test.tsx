@@ -91,6 +91,22 @@ describe('dated evidence, separately from the research scores', () => {
     expect(new URL(screen.getByRole('link').getAttribute('href')!).hostname).toBe(host);
   });
 
+  it('tells a deal from a delivery before the row is opened', () => {
+    const closed = (id: string) => {
+      const view = render(<RelationshipCheck id={id} inputs={[]} />);
+      const words = view.container.querySelector('summary')!.textContent;
+      view.unmount();
+      return words;
+    };
+    expect(closed('space-rocket-engines')).toMatch(/Delivered$/);
+    expect(closed('rob-surgical-medical')).toMatch(/In use$/);
+    expect(closed('agi-semicap-equipment')).toMatch(/Agreed, delivery not shown$/);
+    expect(closed('grid-transmission-equipment')).toMatch(/Agreed, delivery not shown · due 2026 and 2027$/);
+    expect(closed('semi-packaging-test')).toMatch(/Agreed, delivery not shown$/);
+    // A partnership with no sale in it has no stage of supply.
+    expect(closed('q-enablers')).toBe('Integration partnership · 30 Sep 2025');
+  });
+
   it('keeps a future announcement and an unnamed buyer out of the chain', () => {
     vi.setSystemTime(new Date('2026-09-29T00:00:00Z'));
     for (const id of ['space-launch-providers', 'agi-cooling-thermal', 'cyber-platforms']) {
