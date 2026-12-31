@@ -1020,13 +1020,14 @@ class SupabaseRepository:
         closed early, once a run (price_batch.early_close_reader)."""
         if not self.client or not times:
             return []
-        result = (
-            self.client.table("stock_candles")
+        rows = every_row(
+            lambda: self.client.table("stock_candles")
             .select("symbol, candle_time, open, high, low, close, volume")
             .eq("timeframe", timeframe)
             .in_("candle_time", [when.astimezone(timezone.utc).isoformat() for when in times])
             .gt("close", 0)
-            .execute()
+            .order("candle_time")
+            .order("symbol")
         )
         figure = lambda value: None if value is None else float(value)  # noqa: E731
         return [
@@ -1035,7 +1036,7 @@ class SupabaseRepository:
                 open=figure(row["open"]), high=figure(row["high"]), low=figure(row["low"]), close=figure(row["close"]),
                 adjusted_close=None, volume=figure(row["volume"]), source="saved",
             )
-            for row in result.data or []
+            for row in rows
         ]
 
     def latest_close(self, symbol: str, timeframe: str) -> float | None:

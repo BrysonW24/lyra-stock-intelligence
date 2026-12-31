@@ -92,17 +92,60 @@ def test_a_failed_read_leaves_every_name_as_sent_and_is_not_tried_again() -> Non
     asked.assert_called_once()
 
 
-def test_the_store_is_asked_for_those_moments_and_its_rows_become_bars() -> None:
+class _Rows:
+    """Answers like the database: the filters asked for, and never more than 1,000 rows at once."""
+
+    def __init__(self, rows):
+        self.rows, self.asked, self.span = rows, {}, (0, 999)
+
+    def table(self, name):
+        self.asked["table"] = name
+        return self
+
+    def select(self, _columns):
+        return self
+
+    def eq(self, column, value):
+        self.asked[column] = value
+        return self
+
+    def in_(self, column, values):
+        self.asked[column] = values
+        return self
+
+    gt = eq
+
+    def order(self, *_, **__):
+        return self
+
+    def range(self, first, last):
+        self.span = (first, min(last, first + 999))
+        return self
+
+    def limit(self, count):
+        return self.range(0, count - 1)
+
+    def execute(self):
+        return MagicMock(data=self.rows[self.span[0]:self.span[1] + 1])
+
+
+def _repository(client) -> SupabaseRepository:
     repository = SupabaseRepository.__new__(SupabaseRepository)
-    repository.client = MagicMock()
-    query = repository.client.table.return_value.select.return_value.eq.return_value.in_
-    query.return_value.gt.return_value.execute.return_value.data = [
-        {"symbol": "AAA", "candle_time": "2026-12-24T17:30:00+00:00", "open": "1.5", "high": 2, "low": 1, "close": "1.75", "volume": None},
-    ]
-    assert repository.candles_at("1h", [LAST.astimezone(NEW_YORK)]) == [Candle("AAA", "1h", LAST, 1.5, 2.0, 1.0, 1.75, None, None, "saved")]
-    assert query.call_args.args == ("candle_time", ["2026-12-24T17:30:00+00:00"])
-    repository.client = None
-    assert repository.candles_at("1h", [LAST]) == []
+    repository.client = client
+    return repository
+
+
+def test_the_store_is_asked_for_those_moments_and_its_rows_become_bars() -> None:
+    client = _Rows([{"symbol": "AAA", "candle_time": "2026-12-24T17:30:00+00:00", "open": "1.5", "high": 2, "low": 1, "close": "1.75", "volume": None}])
+    assert _repository(client).candles_at("1h", [LAST.astimezone(NEW_YORK)]) == [Candle("AAA", "1h", LAST, 1.5, 2.0, 1.0, 1.75, None, None, "saved")]
+    assert client.asked == {"table": "stock_candles", "timeframe": "1h", "candle_time": ["2026-12-24T17:30:00+00:00"], "close": 0}
+    assert _repository(None).candles_at("1h", [LAST]) == []
+
+
+def test_more_names_than_one_answer_holds_are_all_read() -> None:
+    row = {"candle_time": "2026-12-24T17:30:00+00:00", "open": 1, "high": 2, "low": 1, "close": 1.5, "volume": 1}
+    client = _Rows([{**row, "symbol": f"N{n:04}"} for n in range(2500)])
+    assert len({bar.symbol for bar in _repository(client).candles_at("1h", [LAST])}) == 2500
 
 
 def test_the_scan_scores_the_whole_day_and_writes_back_only_what_it_was_sent(monkeypatch) -> None:
