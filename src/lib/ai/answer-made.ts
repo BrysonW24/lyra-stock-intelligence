@@ -93,6 +93,9 @@ export type AnswerMadeInput = {
 };
 
 const MOST_NAMES = 4;
+/** A longer line, or one past the last of these, is not drawn (readAnswerMade). */
+const LONGEST_LINE = 200;
+const MOST_NOT_CHECKED = 32;
 export const NO_SCAN_READ = 'The scan, which was unavailable for this answer';
 
 const some = (names: string[]) => {
@@ -100,6 +103,18 @@ const some = (names: string[]) => {
   return `${names.slice(0, MOST_NAMES).join(', ')}${more > 0 ? ` and ${more} more` : ''}`;
 };
 const list = (words: string[]) => (words.length > 1 ? `${words.slice(0, -1).join(', ')} and ${words.at(-1)}` : words[0] ?? '');
+
+/** Every company with no room in this answer, over as many lines as keep each one short enough to be drawn. */
+function leftOutLines(names: readonly string[]): string[] {
+  const line = (some: string[]) => `Accounts, news and filings for ${list(some)}: ask about ${some.length === 1 ? 'it' : 'them'} next`;
+  const groups: string[][] = [];
+  for (const name of names) {
+    const last = groups.at(-1);
+    if (last && line([...last, name]).length <= LONGEST_LINE) last.push(name);
+    else groups.push([name]);
+  }
+  return groups.map(line);
+}
 
 export function answerMade(input: AnswerMadeInput): AnswerMade {
   const { book } = input;
@@ -127,7 +142,7 @@ export function answerMade(input: AnswerMadeInput): AnswerMade {
     ...(book.withheld ? ['Your holdings and watchlist, which you have not shared'] : []),
     ...(book.unread.length ? [`Your ${list(book.unread)}, which did not load`] : []),
     ...(input.researchFailed.length ? [`SEC accounts for ${some(input.researchFailed)}, which did not load`] : []),
-    ...(input.researchLeftOut?.length ? [`Accounts, news and filings for ${list(input.researchLeftOut)}: ask about ${input.researchLeftOut.length === 1 ? 'it' : 'them'} next`] : []),
+    ...leftOutLines(input.researchLeftOut ?? []),
     ...(input.lookups?.failed ?? []).map((name) => `${name}, which did not load`),
     ...(ownFailed.length ? [`Your ${list(ownFailed)}, which did not load`] : []),
     ...(input.funds === 'failed' ? ['Fund filings, which did not load'] : []),
@@ -149,8 +164,8 @@ export function answerMade(input: AnswerMadeInput): AnswerMade {
 export function readAnswerMade(value: unknown): AnswerMade | undefined {
   if (!value || typeof value !== 'object') return undefined;
   const made = value as Partial<AnswerMade>;
-  const lines = (list: unknown): list is string[] => Array.isArray(list) && list.every((line) => typeof line === 'string' && line.length > 0 && line.length <= 200);
+  const lines = (list: unknown): list is string[] => Array.isArray(list) && list.every((line) => typeof line === 'string' && line.length > 0 && line.length <= LONGEST_LINE);
   if (!lines(made.read) || !lines(made.notChecked) || made.read.length === 0 || made.notChecked.length === 0) return undefined;
   if (typeof made.chose !== 'string' || typeof made.filled !== 'string' || !made.chose || !made.filled) return undefined;
-  return { read: made.read.slice(0, 20), chose: made.chose, filled: made.filled, notChecked: made.notChecked.slice(0, 16) };
+  return { read: made.read.slice(0, 20), chose: made.chose, filled: made.filled, notChecked: made.notChecked.slice(0, MOST_NOT_CHECKED) };
 }

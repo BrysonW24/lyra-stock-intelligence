@@ -1173,6 +1173,7 @@ describe('Ask on Solo is given what the company page shows', () => {
       mocks.data = { ...solo(), signals: eight.map((symbol) => ({ ...nvda, symbol, companyName: names[symbol] ?? `Made Up ${symbol}` })) };
       const reply = await ask(`How do the accounts of ${eight.join(', ')} compare?`);
       expect(shown()).toContain('Not read for this answer: TSLA, INTC, CSCO, ADBE, NFLX.');
+      expect(reply.made?.notChecked).toContain('Accounts, news and filings for TSLA, INTC, CSCO, ADBE and NFLX: ask about them next');
       expect(reply.research?.map((entry) => entry.symbol)).toEqual(['NVDA', 'AMD', 'AVGO']);
     });
   });

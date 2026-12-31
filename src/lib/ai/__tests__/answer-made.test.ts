@@ -143,6 +143,17 @@ describe('what was not checked', () => {
     expect(answer.read.join(' ')).not.toContain('TSLA');
   });
 
+  it('keeps every line drawn, and every name in it, for a whole pasted watchlist', () => {
+    const names = Array.from({ length: 97 }, (_, at) => `T${String(at).padStart(3, '0')}.AX`);
+    const answer = made({ researchLeftOut: names, funds: 'failed', calendar: 'failed', listings: 'failed' });
+    const drawn = readAnswerMade(answer);
+    expect(drawn?.notChecked).toEqual(answer.notChecked);
+    const said = drawn!.notChecked.filter((line) => line.startsWith('Accounts, news and filings for'));
+    expect(said.length).toBeGreaterThan(1);
+    expect(said.flatMap((line) => line.match(/T\d{3}\.AX/g) ?? [])).toEqual(names);
+    expect(drawn!.notChecked).toContain('New listings, which did not load');
+  });
+
   it('says nothing of a list this copy does not hold', () => {
     const none = made({ funds: 'not-connected', calendar: 'none', listings: 'none' });
     expect([...none.read, ...none.notChecked].join(' ')).not.toMatch(/fund|calendar|listing/i);
