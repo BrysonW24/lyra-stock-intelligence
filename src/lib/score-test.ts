@@ -62,11 +62,27 @@
  * WHAT IS LEFT OUT IS COUNTED, from 31 December 2026. A setup whose company was bought before its 20 days were up has no
  * result, so it is in neither side of a comparison. `leftOut` counts those and names them. It moves no figure.
  *
+ * A COMPANY THAT IS BOUGHT, a rule set by the owner on 31 December 2026, after results had been seen and before any
+ * result it applies to. A Strong setup whose company was bought before its days were up has no price of its own to be
+ * read, so it was left out. For a result due on or after 18 January 2027 it counts at what one share was worth when the
+ * listing ended, or at the last close when that is not known, and both yardsticks run over the setup's full days
+ * (workers/stock_scanner/bought_out.py). A result due earlier stays left out. `boughtOut` says how many count this way.
+ * Watchlist setups are not counted this way: the rule was asked for, and given, for Strong ones.
+ *
  * The rows are the worker's own scores, made from HOURLY bars. Screens show a score remade from daily bars.
  *
  * Pure: it only averages rows the worker already labelled.
  */
 import { HORIZONS, MIN_SAMPLE_FOR_CONFIDENCE, WIN_THRESHOLD_PCT, type Horizon } from '@/lib/track-record';
+
+/** What a Strong setup came to when its company was bought before its days were up, as the nightly job worked it out. */
+export interface BoughtOutResult {
+  return: number;
+  scan: number | null;
+  index: number | null;
+  /** What one share became, or the last close when that is not known. */
+  priced: 'final' | 'last_close';
+}
 
 export interface ScoreTestRow {
   symbol?: string | null;
@@ -84,10 +100,14 @@ export interface ScoreTestRow {
   index_return_5d?: number | null;
   index_return_20d?: number | null;
   index_return_60d?: number | null;
+  bought_out?: Partial<Record<Horizon, BoughtOutResult>> | null;
 }
 
-/** The yardstick columns, kept apart so a read can go without them until migration 124 is applied. */
-export const YARDSTICK_COLUMNS = HORIZONS.flatMap((h) => [`scan_return_${h}`, `index_return_${h}`]).join(', ');
+/**
+ * The yardstick columns, kept apart so a read can go without them until migration 124 is applied. The bought-out results
+ * come with them, so no reader of the test can count without them.
+ */
+export const YARDSTICK_COLUMNS = [...HORIZONS.flatMap((h) => [`scan_return_${h}`, `index_return_${h}`]), 'bought_out:sample_horizon_bars->bought_out'].join(', ');
 
 export const NEW_SETUP_AFTER_DAYS = 7;
 /** Calendar days in the stretch a stock counts once in. */
@@ -211,6 +231,8 @@ export interface ScoreTest {
   firstCounting?: FirstCounting;
   /** Absent from an empty reply, and from one kept from before it was counted. */
   leftOut?: LeftOut;
+  /** Strong setups that count over 20 days by the bought-out rule. Absent on a reply kept from before the rule. */
+  boughtOut?: LeftOut & { atLastClose: number };
   bands: ScoreTestBand[];
   passMark: PassMark;
   /** While the mark is "too early": the comparison that cannot be told yet, the later one when both wait. */
@@ -380,8 +402,32 @@ function markOf(month: ScoreTestHorizon | undefined): PassMark {
   return ahead(rising) && ahead(falling) ? 'passed' : 'not_passed';
 }
 
+/** One Strong setup's result by the bought-out rule. Null for every other row, and where it has a price of its own. */
+export function boughtOutAt(row: ScoreTestRow, horizon: Horizon): BoughtOutResult | null {
+  const result = row.signal_status === 'strong_setup' && !isNumber(row[`return_${horizon}`]) ? row.bought_out?.[horizon] : null;
+  return result && isNumber(result.return) ? result : null;
+}
+
+/** The row as the test reads it: a bought-out result stands in the place its own price would have. */
+function asCounted(row: ScoreTestRow): ScoreTestRow {
+  const filled = HORIZONS.flatMap((h) => {
+    const result = boughtOutAt(row, h);
+    return result ? [[`return_${h}`, result.return], [`scan_return_${h}`, result.scan], [`index_return_${h}`, result.index]] : [];
+  });
+  return filled.length ? { ...row, ...Object.fromEntries(filled) } : row;
+}
+
+/** The counted Strong setups the rule gave a 20-day result, and how many of them at the last close. */
+function boughtOutOf(strong: readonly ScoreTestRow[]): LeftOut & { atLastClose: number } {
+  const counted = strong.flatMap((row) => {
+    const result = row.bought_out?.['20d'];
+    return result && row.return_20d === result.return && (isNumber(result.scan) || isNumber(result.index)) ? [{ symbol: row.symbol!, priced: result.priced }] : [];
+  });
+  return { setups: counted.length, symbols: [...new Set(counted.map((one) => one.symbol))].sort(), atLastClose: counted.filter((one) => one.priced === 'last_close').length };
+}
+
 export function testScore(rows: readonly ScoreTestRow[], restartedOn: string | null = SCORE_CHANGED_ON): ScoreTest {
-  const { live, from, setups: counted } = countedOnce(rows, restartedOn);
+  const { live, from, setups: counted } = countedOnce(rows.map(asCounted), restartedOn);
   if (!live.length) return { bands: [], passMark: 'too_early', waitingOn: null, listBeatFund: false };
   const byBand = new Map<string, ScoreTestRow[]>();
   for (const row of counted) byBand.set(row.signal_status, [...(byBand.get(row.signal_status) ?? []), row]);
@@ -409,6 +455,7 @@ export function testScore(rows: readonly ScoreTestRow[], restartedOn: string | n
     restartedOn,
     firstCounting: { setups: asFirstCounted.length, scan: firstMonth.scan, index: firstMonth.index, passMark: markOf(firstMonth) },
     leftOut: leftOutOf(live, byBand.get('strong_setup') ?? []),
+    boughtOut: boughtOutOf(byBand.get('strong_setup') ?? []),
     bands,
     passMark,
     waitingOn: passMark === 'too_early' ? waitingOnOf(month) : null,
