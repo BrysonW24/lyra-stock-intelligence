@@ -133,7 +133,7 @@ for (const width of [320, 375]) {
 const ACCOUNT = ['profile', 'notifications', 'schedule', 'messages', 'appearance', 'ai', 'knows', 'knows/where', 'read', 'data', 'data/handling', 'changes', 'advanced', 'how-it-works'].map((page) => `/account/${page}`);
 // Guides and what it opens. The lessons are ones whose pictures write words beside the drawing.
 const GUIDES = ['glossary', 'path', 'practice', 'progress', 'topics', 'topics/candle-closes', 'tracks', 'tracks/reading-a-chart', 'lesson/reading-a-chart/1', 'lesson/reading-a-chart/2', 'lesson/how-markets-fit-together/2'].map((page) => `/education/${page}`);
-// What a visitor can open of Goal, and two of Portfolio's own pages. Goal's form, months and limits need an account, so the signed-in suite's pictures show those.
+// What a visitor can open of Goal, and two of Portfolio's own pages. Goal's form, months and limits need an account, so nothing here checks those.
 const GOAL = ['/goal', '/goal/pictures', '/goal/why', '/portfolio/after-tax', '/portfolio/index-or-stocks'];
 for (const [paths, widths] of [
   [['/ask', '/saved', '/updates', '/updates/read', '/account', '/settings', '/settings/rules'], [320, 375, 430, 1280]],
