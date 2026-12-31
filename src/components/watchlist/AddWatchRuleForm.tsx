@@ -37,6 +37,12 @@ export function quoteLine(symbol: string, price: number, quotedCurrency: string 
   return quotedPriceLine(symbol, currency === 'unknown' ? formatNumber(price, 2) : formatSharePrice(price, currency), when);
 }
 
+/** As long as the listing check waits for one price (lib/listing-check.ts). */
+const LOOKUP_WAIT_MS = 12_000;
+/** Longer than the lookup: the account's own save checks the listing before it writes. */
+const SAVE_WAIT_MS = 20_000;
+const NOT_CONFIRMED = 'Lyra could not confirm this was saved, so check your connection and your list before trying again.';
+
 /** `scored` is Solo's own list of the names its scan scores. Without one, the form says nothing about scoring. */
 export function AddWatchRuleForm({ scored, watched, onTour = false }: { scored?: readonly string[]; /** The account's own rows: a name handed over that is already watched opens as an edit of its row. */ watched?: readonly WatchlistRow[]; /** Look around: a name is kept on this device, as a holding is, and comes along when an account is made. */ onTour?: boolean }) {
   const router = useRouter();
@@ -128,14 +134,18 @@ export function AddWatchRuleForm({ scored, watched, onTour = false }: { scored?:
   useEffect(() => {
     if (!shapeOk) return;
     let live = true;
+    // Typing on, or leaving, stops the lookup. One that never answers is stopped too, and reads as no price.
+    const stop = new AbortController();
+    let tooSlow: number | undefined;
     const timer = window.setTimeout(async () => {
+      tooSlow = window.setTimeout(() => stop.abort(), LOOKUP_WAIT_MS);
       let price: number | null = null;
       let currency: string | null = null;
       let asOf: string | null = null;
       let sessionDate: string | undefined;
       let source: string | undefined;
       try {
-        const body = (await (await requestTickerLookup(query, isSupabaseConfigured())).json()) as { valid?: boolean; price?: number | null; currency?: string | null; asOf?: string | null; sessionDate?: string; source?: string };
+        const body = (await (await requestTickerLookup(query, isSupabaseConfigured(), stop.signal)).json()) as { valid?: boolean; price?: number | null; currency?: string | null; asOf?: string | null; sessionDate?: string; source?: string };
         if (body.valid && typeof body.price === 'number') {
           price = body.price;
           currency = body.currency ?? null;
@@ -146,11 +156,14 @@ export function AddWatchRuleForm({ scored, watched, onTour = false }: { scored?:
       } catch {
         /* no price: said in words below */
       }
+      window.clearTimeout(tooSlow);
       if (live) setQuote({ symbol: query, price, currency, asOf, sessionDate, source });
     }, 450);
     return () => {
       live = false;
       window.clearTimeout(timer);
+      window.clearTimeout(tooSlow);
+      stop.abort();
     };
   }, [query, shapeOk]);
   // The render's one line under the add row: "NVDA is $127.53 now.", or when the price is from.
@@ -196,12 +209,16 @@ export function AddWatchRuleForm({ scored, watched, onTour = false }: { scored?:
     // A watched name typed again with nothing beside it: its rule is kept, and the message says so.
     const unchanged = replaced && !isEdit && price === '' && formData.notes === '' && !(scoreTyped.current && score !== '');
     setStatus({ type: 'loading' });
+    // A save with no answer is stopped, so the button is never left on "Adding...". What was typed stays.
+    const stop = new AbortController();
+    const tooSlow = window.setTimeout(() => stop.abort(), SAVE_WAIT_MS);
 
     try {
       const response = await accountSave('/api/watchlist', {
         method: editingId ? 'PATCH' : 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(editingId ? { id: editingId, ...formData } : formData),
+        signal: stop.signal,
       }, onTour ? 'device' : undefined);
 
       const result = (await response.json()) as {
@@ -284,11 +301,11 @@ export function AddWatchRuleForm({ scored, watched, onTour = false }: { scored?:
       setTimeout(() => {
         setStatus({ type: 'idle' });
       }, 2000);
-    } catch (err) {
-      setStatus({
-        type: 'error',
-        message: err instanceof Error ? err.message : 'Unknown error',
-      });
+    } catch {
+      // No clear answer came back, so it may or may not have been saved.
+      setStatus({ type: 'error', message: NOT_CONFIRMED });
+    } finally {
+      window.clearTimeout(tooSlow);
     }
   };
 

@@ -117,8 +117,10 @@ function levelCard(event: NotificationEvent, symbol: string, figures: Figures): 
   const up = side === 'above';
   const setOn = shortDay(figures.target_price_set_at, event.createdAt);
   const note = words(figures.level_note);
+  // A close on the level itself has reached it, not passed it.
+  const on = money(price, symbol) === money(level, symbol);
   return card(
-    `${up ? 'Rose above' : 'Fell below'} your ${roundMoney(level, symbol)} level`,
+    `${up ? 'Rose' : 'Fell'} ${on ? 'to' : up ? 'above' : 'below'} your ${roundMoney(level, symbol)} level`,
     companyLine(symbol, figures),
     [
       `${arrow(up)} <b>${escape(money(price, symbol))}</b> at the hourly close, ${read}`,
