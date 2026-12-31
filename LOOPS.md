@@ -484,7 +484,8 @@ app already holds.
                 pool off / busy  ->  the figures for what they asked about, never a made-up answer
 
   READ        circle-reads.yml (signed with UPDATES_PUBLISH_SECRET), both halves of daylight saving
-                ->  POST /api/circle/broadcast: before the read's Sydney time = too_early, done = stop
+                ->  POST /api/circle/broadcast: before the read's Sydney time = too_early, done = stop,
+                    more than three hours after it = too_late, not sent and the job fails
                 ->  the board, one short note from the pool (no figures in it - a sentence with a
                 number is dropped; advice drops the note)  ->  each member's copy (their regions
                 first, "Your names"), claimed once:read:<id>:<chat> right before it is sent and given

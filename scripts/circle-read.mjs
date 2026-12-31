@@ -155,6 +155,10 @@ if (status === 'circle_off') {
   console.log('::warning::circle-read: the circle is switched off on the app (no CIRCLE_INVITE_CODE) - nothing sent.');
   process.exit(0);
 }
+if (!goal && status === 'too_late') {
+  console.log(`::error::circle-read: skipped, not sent: this firing came ${lateBy} minutes after the read's Sydney time, too late to send it. Members not reached earlier get no copy.`);
+  process.exit(1);
+}
 if (status === 'too_early') {
   console.log("circle-read: this firing is before the read's Sydney time - a later firing sends it.");
   process.exit(0);

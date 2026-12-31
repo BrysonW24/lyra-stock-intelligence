@@ -28,6 +28,7 @@ const TOKEN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a
 
 export function destinationSlots(client: SupabaseLike | null): DestinationSlots {
   const rpc = (client as SlotClient | null)?.rpc?.bind(client);
+  const giveBack = async (token: string) => { if (rpc) await bounded(() => rpc('release_circle_destination_slot', { p_token: token })); };
   return {
     async reserve(chatId, sydneyDate, slot, onUnavailable) {
       const unavailable = () => { onUnavailable?.(); return null; };
@@ -37,17 +38,31 @@ export function destinationSlots(client: SupabaseLike | null): DestinationSlots 
       if (!Number.isFinite(parsed) || new Date(parsed).toISOString().slice(0, 10) !== sydneyDate) return unavailable();
       const hash = createHmac('sha256', key).update(chatId.trim()).digest('hex');
       const token = randomUUID();
-      const result = await bounded(() => rpc('reserve_circle_destination_slot', {
-        p_destination_hash: hash, p_day: sydneyDate, p_slot: slot, p_token: token,
-      }));
+      const asked = (async (): Promise<{ data: unknown; error: unknown }> => {
+        try {
+          return await rpc('reserve_circle_destination_slot', { p_destination_hash: hash, p_day: sydneyDate, p_slot: slot, p_token: token });
+        } catch { return { data: null, error: {} }; }
+      })();
+      const result = await bounded(() => asked);
       if (result && !result.error && result.data === token) return token;
       // No row, or the key already there: another sender has this slot. Anything else is not an answer.
       const taken = result && (result.error ? (result.error as { code?: string }).code === '23505' : result.data === null);
-      return taken ? null : unavailable();
+      if (taken) return null;
+      // The database may have kept the slot and only its answer was lost. Nothing is sent without that answer, so the
+      // slot is given back for the next try. Only this token is removed, never another sender's.
+      if (!result) {
+        // No answer yet: do not hold the send up, and give it back again if the answer still comes.
+        void giveBack(token);
+        void asked.then((late) => (late.data === token ? giveBack(token) : undefined));
+      } else if (!(result.error as { code?: string } | null)?.code) {
+        // An error with no database code is a lost connection. One with a code means that no row was kept.
+        await giveBack(token);
+      }
+      return unavailable();
     },
     async release(token) {
       if (!rpc || !TOKEN.test(token)) return;
-      await bounded(() => rpc('release_circle_destination_slot', { p_token: token }));
+      await giveBack(token);
       // An unknown result is not proof of release; the database keeps or removes only this token.
     },
   };

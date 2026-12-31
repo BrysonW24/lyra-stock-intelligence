@@ -138,6 +138,22 @@ def load_subscribers(client: Any) -> list[Subscriber]:
     return [subscriber for subscriber in (parse_subscriber(row) for row in rows) if subscriber]
 
 
+def without_scheduled_chats(client: Any, subscribers: list[Subscriber]) -> list[Subscriber]:
+    """Drop a Telegram chat whose account chose the scheduled briefings only: it already gets those.
+    When that choice cannot be read, no Telegram copy goes; email is untouched."""
+    if not any(subscriber.channel == "telegram" for subscriber in subscribers):
+        return subscribers
+    try:
+        chosen = client.table("user_alert_preferences").select("user_id").eq("frequency", "briefings_only").execute().data or []
+        users = [str(row.get("user_id")) for row in chosen if row.get("user_id")]
+        proofs = client.table("telegram_chat_proofs").select("chat_id").in_("user_id", users).execute().data or [] if users else []
+    except Exception as exc:  # noqa: BLE001 - an unread choice is never taken as a yes
+        LOGGER.warning("could not read who chose scheduled briefings (%s) - no Telegram copies", type(exc).__name__)
+        return [subscriber for subscriber in subscribers if subscriber.channel != "telegram"]
+    held = {str(row.get("chat_id")) for row in proofs}
+    return [subscriber for subscriber in subscribers if subscriber.channel != "telegram" or subscriber.chat_id not in held]
+
+
 # --------------------------------------------------------------------------------------------
 # What each person's copy says.
 
