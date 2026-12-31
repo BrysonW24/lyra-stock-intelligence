@@ -147,6 +147,26 @@ describe('buildScoreHistory', () => {
     expect(await buildLiveSession('NVDA', CLOSED)).toBeNull();
   });
 
+  it('calls a short answer for a company that has traded for years a failed read, not a new company', async () => {
+    const firstTraded = async (day: string | null) => {
+      const chart = yahooChart('2026-11-05', { periodDay: '2026-11-05' });
+      const [result] = chart.chart.result;
+      result!.timestamp = result!.timestamp.slice(-10);
+      const quote = result!.indicators.quote[0]!;
+      for (const key of ['close', 'high', 'low', 'volume'] as const) quote[key] = quote[key].slice(-10);
+      if (day) Object.assign(result!.meta, { firstTradeDate: Date.parse(`${day}T13:30:00Z`) / 1000 });
+      stubYahoo(chart);
+      return buildScoreLine('NVDA', 98, CLOSED);
+    };
+    // The first close sent is 27 October.
+    expect(await firstTraded('1999-01-22')).toBeNull();
+    expect((await firstTraded('2026-10-27'))!.since).toBe('2026-10-27');
+    // Its first days came without a close: still a new company.
+    expect((await firstTraded('2026-10-23'))!.since).toBe('2026-10-27');
+    // The source did not say, so nothing is claimed about it.
+    expect((await firstTraded(null))!.since).toBe('2026-10-27');
+  });
+
   it("calls each of the same sessions strong or not by the engine's own rule", async () => {
     stubYahoo(yahooChart('2026-11-05', { periodDay: '2026-11-05' }));
     const [strong, scores, live] = [await buildStrongDays('NVDA', 30, CLOSED), await buildScoreHistory('NVDA', 30, CLOSED), (await buildLiveSession('NVDA', CLOSED))!];

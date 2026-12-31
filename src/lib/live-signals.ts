@@ -63,6 +63,8 @@ interface Ohlcv {
    * so the series ends at the day before. Null or absent when the newest bar was read (row 629).
    */
   unreadStamp?: number | null;
+  /** When the company first traded, in epoch seconds, or null when Yahoo did not say. */
+  firstTrade?: number | null;
 }
 
 interface Snap {
@@ -219,6 +221,7 @@ async function readOhlcv(symbol: string, caching: Pick<RequestInit, 'cache'> & {
             currentTradingPeriod?: { regular?: { start?: number; end?: number } };
             regularMarketPrice?: number;
             regularMarketTime?: number;
+            firstTradeDate?: number | null;
           };
           indicators?: { quote?: Array<Record<string, (number | null)[]>> };
         }>;
@@ -262,7 +265,7 @@ async function readOhlcv(symbol: string, caching: Pick<RequestInit, 'cache'> & {
     const readAt = new Date(Number.isFinite(answered) ? answered : Date.now()).toISOString();
     const newestStamp = result?.timestamp?.[n - 1];
     const unreadStamp = n > 0 && lastClose == null && typeof newestStamp === 'number' && Number.isFinite(newestStamp) ? newestStamp : null;
-    return close.length >= least ? { close, high, low, volume, time, period, zone, readAt, unreadStamp, currency: result?.meta?.currency } : null;
+    return close.length >= least ? { close, high, low, volume, time, period, zone, readAt, unreadStamp, firstTrade: result?.meta?.firstTradeDate ?? null, currency: result?.meta?.currency } : null;
   } catch {
     return null;
   }
@@ -828,11 +831,23 @@ export interface ScoreRead {
   currency: string | null;
 }
 
-/** The scores of `buildScoreHistory` with their closes. Null when the prices could not be read, which is not the same as too few of them. */
+/** How far the first close may sit after the first day of trading: a new listing's first days can come without a close. */
+const FIRST_DAYS_MS = 7 * 86_400_000;
+
+/** Too few closes for a score, from a company that was trading well before the first of them: Yahoo left the rest out. */
+function cutShort({ close, time, firstTrade }: Ohlcv): boolean {
+  const from = time[0];
+  return close.length < CLOSES_TO_SCORE && typeof firstTrade === 'number' && from !== undefined && (from - firstTrade) * 1000 > FIRST_DAYS_MS;
+}
+
+/**
+ * The scores of `buildScoreHistory` with their closes. Null when the prices could not be read or came back cut short,
+ * which is not the same as a company too new to have enough of them.
+ */
 export async function buildScoreLine(symbol: string, days: number, nowMs: number = Date.now()): Promise<ScoreRead | null> {
   if (await isRetired(symbol)) return null;
   const ohlcv = await fetchOhlcv(symbol, { least: 1 });
-  if (!ohlcv) return null;
+  if (!ohlcv || cutShort(ohlcv)) return null;
   // A name too new for a score today has none on its past days either.
   const scores = ohlcv.close.length < CLOSES_TO_SCORE ? [] : scoresIn(ohlcv, days, nowMs);
   return {
