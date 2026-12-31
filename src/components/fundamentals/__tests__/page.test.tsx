@@ -21,7 +21,10 @@ vi.mock('@/lib/request-holding-closes', () => ({ requestHoldingCloses: async () 
 
 import FundamentalsPage from '@/app/fundamentals/page';
 
-beforeEach(() => getDashboardData.mockResolvedValue({}));
+// In braces: a function given back here is run as clean-up, and a mock is one.
+beforeEach(() => {
+  getDashboardData.mockResolvedValue({});
+});
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
