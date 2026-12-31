@@ -120,4 +120,24 @@ describe('the Economy tab on Production and Solo', () => {
     expect(screen.queryByTestId('economy-charts')).toBeNull();
     expect(document.body.textContent).toContain('No charts yet.');
   });
+
+  it('draws a US figure as a tile and says whose it is, when it was read and what the Bureau does not vouch for', () => {
+    const us = ind('usUnemployment', { label: 'US unemployment', value: 4.4, unit: 'percent', period: '2026-11', agency: 'BLS', annual: Number.NaN, annualSpan: '' });
+    render(<ChartsTabs portfolio={null} pageMode="supabase" defaultTab="Economy" economy={[ind('gdp'), us]} usReadOn="2026-12-30" />);
+    expect(screen.getByRole('region', { name: 'Growth over the year' })).toBeTruthy();
+    expect(document.body.textContent).toContain('Figures: ABS, RBA and US Bureau of Labor Statistics');
+    expect(document.body.textContent).toContain('US figures were read on 30 Dec 2026.');
+    expect(document.body.textContent).toContain('BLS.gov cannot vouch for the data');
+    fireEvent.click(within(screen.getByRole('region', { name: 'More economy charts' })).getByRole('button', { name: /^US unemployment: 4\.4%, Nov 2026/ }));
+    // It has no page of its own, so its number is not a link to one.
+    expect(within(screen.getByRole('region', { name: 'US unemployment' })).queryByRole('link')).toBeNull();
+  });
+
+  it('names only the Bureau when no Australian figure could be read, and never names it without a US one', () => {
+    economy([missing('gdp'), ind('usUnemployment', { label: 'US unemployment', unit: 'percent', period: '2026-11', agency: 'BLS', annual: Number.NaN, annualSpan: '' })]);
+    expect(document.body.textContent).toContain('Figures: US Bureau of Labor Statistics');
+    cleanup();
+    economy([ind('gdp')]);
+    expect(document.body.textContent).not.toContain('BLS');
+  });
 });

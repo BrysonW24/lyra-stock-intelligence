@@ -9,11 +9,13 @@ import { SpanSwitch } from '@/components/ScreenKitForms';
 import { PriceChart } from '@/components/ScreenKitPrice';
 import { SeriesTiles, type SeriesTile } from '@/components/ScreenKitSeriesTiles';
 import { markWords, priceMarks } from '@/components/tickers/candles';
+import { dayMonth } from '@/components/economy/economy-format';
 import { periodLabel } from '@/lib/economy/period';
 import type { EconomyIndicator } from '@/lib/economy/types';
+import { PRICES_CREDIT } from '@/lib/goal-range';
 
-/** The charts of the Economy tab in explore-charts-v3.html's order; the first one that could be read leads. */
-const CHARTS = ['gdp', 'gdpPerCapita', 'unemployment', 'cpi', 'cashRate'];
+/** The charts of the Economy tab in explore-charts-v3.html's order, then the US ones; the first one that could be read leads. */
+const CHARTS = ['gdp', 'gdpPerCapita', 'unemployment', 'cpi', 'cashRate', 'usCpi', 'usCoreCpi', 'usUnemployment'];
 
 const RANGES = [1, 2, 5, 10].map((years) => ({ years, value: `${years}Y` }));
 type Reading = EconomyIndicator['history'][number];
@@ -88,7 +90,7 @@ const yearlyOf = (i: EconomyIndicator) => when(i).startsWith('Year to');
  * The lead chart, as explore-charts-v3.html draws it: the figure, the period switch, then its stored series as an
  * ink line with its scale and its periods. Ink, not green or red: a rise in unemployment is not good news. The
  * figure opens its own page, which holds what the drawing leaves out: each reading, the series it came from and
- * when the next one is due. Where the figure is a year's growth and the series is each quarter's, the note says so.
+ * when the next one is due. A US figure has no page of its own yet, so it opens nothing. Where the figure is a year's growth and the series is each quarter's, the note says so.
  */
 function LeadChart({ indicator: i, spans, span, onSpan }: { indicator: EconomyIndicator; spans: string[]; span: string | undefined; onSpan: (span: string) => void }) {
   const shown = inSpan(historyOf(i), span);
@@ -103,10 +105,12 @@ function LeadChart({ indicator: i, spans, span, onSpan }: { indicator: EconomyIn
 
   return (
     <section className="terminal-panel rounded-panel p-[16px]" aria-label={label}>
-      <Link href={`/economy/${i.id}`} className="flex items-center gap-[12px]">
-        <span className="min-w-0 flex-1"><HeadlineFigure label={label} value={amount(i)} note={note} /></span>
-        <ChevronRight aria-hidden size={ICON.small} strokeWidth={ICON.stroke} className="shrink-0 text-ink-3" />
-      </Link>
+      {i.agency === 'BLS' ? <HeadlineFigure label={label} value={amount(i)} note={note} /> : (
+        <Link href={`/economy/${i.id}`} className="flex items-center gap-[12px]">
+          <span className="min-w-0 flex-1"><HeadlineFigure label={label} value={amount(i)} note={note} /></span>
+          <ChevronRight aria-hidden size={ICON.small} strokeWidth={ICON.stroke} className="shrink-0 text-ink-3" />
+        </Link>
+      )}
       {spans.length > 1 && span ? (
         <div className="mt-[8px]">
           <SpanSwitch label={`Period for ${labelOf(i)}`} value={span} onChange={onSpan} options={spans.map((value) => ({ value, label: value }))} />
@@ -156,10 +160,10 @@ function tileOf(i: EconomyIndicator, span: string | undefined, newestYear: strin
  * The Economy tab on Production and Solo, as explore-charts-v3.html frame 1 draws it: one chart leads, and every
  * other chart is a tile with its own small line. A tile puts its chart in the lead; the lead's figure opens that
  * figure's page. One period for the tab: the switch sets the lead's line and every tile's, and the tiles' card
- * says it once. Every line is a stored ABS or RBA series: nothing here is an example. From 1280 the lead sits
+ * says it once. Every line is a stored ABS, RBA or US Bureau of Labor Statistics series: nothing here is an example. From 1280 the lead sits
  * beside the tiles.
  */
-export function EconomyCharts({ indicators }: { indicators: EconomyIndicator[] }) {
+export function EconomyCharts({ indicators, usReadOn }: { indicators: EconomyIndicator[]; usReadOn?: string }) {
   const [chosen, setChosen] = useState<string | null>(null);
   const [wanted, setWanted] = useState('5Y');
   const charts = shownCharts(indicators);
@@ -168,6 +172,8 @@ export function EconomyCharts({ indicators }: { indicators: EconomyIndicator[] }
   const rest = charts.filter((i) => i !== lead);
   const spans = spansOf(historyOf(lead));
   const span = spans.includes(wanted) ? wanted : spans[spans.length - 1];
+  const hasUs = charts.some((i) => i.agency === 'BLS');
+  const sources = !hasUs ? 'ABS and RBA' : charts.every((i) => i.agency === 'BLS') ? PRICES_CREDIT.name : `ABS, RBA and ${PRICES_CREDIT.name}`;
   const newestYear = charts.map((i) => periodLabel(i.period).slice(-4)).sort().pop()!;
 
   return (
@@ -183,7 +189,9 @@ export function EconomyCharts({ indicators }: { indicators: EconomyIndicator[] }
             </div>
           </section>
         )}
-        <SourceLine words="Figures: ABS and RBA" />
+        <SourceLine words={`Figures: ${sources}`} />
+        {hasUs && usReadOn && <p className="text-xs text-ink-3">{`US figures were read on ${dayMonth(usReadOn)} ${usReadOn.slice(0, 4)}.`}</p>}
+        {hasUs && <p className="text-xs text-ink-3">{PRICES_CREDIT.note}</p>}
       </div>
     </div>
   );
