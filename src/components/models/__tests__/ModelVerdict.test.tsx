@@ -62,6 +62,17 @@ describe('ModelVerdict (post-run evidence surface)', () => {
     }
   });
 
+  it('shows the first chart whole in a small laptop\'s card, every figure inside it', () => {
+    render(<ModelVerdict />);
+    const chart = screen.getByRole('img', { name: /^Lift over chance by model and split/ });
+    const wide = Number(chart.getAttribute('viewBox')!.split(' ')[2]);
+    expect(wide).toBeLessThanOrEqual(688);
+    const lifts = [...chart.querySelectorAll('g > circle + text')];
+    expect(lifts).toHaveLength(loadModelEvidence().verdict.length);
+    // Each figure is about 36 wide at this size, from where it starts.
+    for (const lift of lifts) expect(Number(lift.getAttribute('x')) + 36, lift.textContent!).toBeLessThanOrEqual(wide);
+  });
+
   it('renders the full survivor-bias caveat from the artifact', () => {
     const ev = loadModelEvidence();
     render(<ModelVerdict />);

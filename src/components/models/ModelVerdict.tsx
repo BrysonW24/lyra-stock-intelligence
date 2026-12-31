@@ -149,7 +149,8 @@ const CLEAR = { stroke: 'var(--lyra-panel)', strokeWidth: 5, strokeLinejoin: 'ro
 function VerdictChart({ verdicts }: { verdicts: EvidenceVerdict[] }) {
   const rows = verdicts;
   if (!rows.length) return null;
-  const W = 720;
+  // Its card is 688 wide on a small laptop: any wider and the last figure starts cut off.
+  const W = 680;
   const rowH = 46;
   const padT = 22;
   const padB = 30;
