@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { saveRadarScoreDay, type RadarScoreDay, type RadarScoreDb } from '@/lib/market/radar-score-days';
 
 const live = vi.hoisted(() => vi.fn());
@@ -38,7 +38,7 @@ describe("keeping a session's Radar scores", () => {
     const answers: Record<string, unknown> = { ZED: read(70), ANT: read(70), TOP: read(91), LATE: read(55, '2026-12-29'), GONE: null, NIL: read(0) };
     live.mockImplementation(async (symbol: string) => answers[symbol] ?? null);
     const { db, table, saves } = store(Object.keys(answers));
-    expect(await saveRadarScoreDay(db, NOW)).toEqual({ status: 'saved', day: DAY, listed: 6, scored: 4, written: 6, changedSince: 0, top: ['TOP', 'ANT', 'ZED', 'NIL', 'GONE', 'LATE'] });
+    expect(await saveRadarScoreDay(db, NOW)).toEqual({ status: 'saved', day: DAY, listed: 6, scored: 4, unasked: 0, written: 6, changedSince: 0, top: ['TOP', 'ANT', 'ZED', 'NIL', 'GONE', 'LATE'] });
     expect(saves).toEqual([DAY]);
     expect(table.get('LATE')).toEqual({ symbol: 'LATE', score: null, missing: 'behind', scored_day: '2026-12-29' });
     expect(table.get('GONE')).toEqual({ symbol: 'GONE', score: null, missing: 'no-score', scored_day: null });
@@ -52,6 +52,37 @@ describe("keeping a session's Radar scores", () => {
     live.mockImplementation(async (symbol: string) => (symbol === 'BBB' ? read(80) : read(61)));
     expect(await saveRadarScoreDay(db, NOW)).toMatchObject({ status: 'saved', written: 1, changedSince: 1, top: ['BBB', 'AAA'] });
     expect(table.get('AAA')!.score).toBe(60);
+  });
+
+  describe('when the source is slow', () => {
+    beforeEach(() => void vi.useFakeTimers({ now: NOW }));
+    afterEach(() => void vi.useRealTimers());
+    const NAMES = Array.from({ length: 99 }, (_, at) => `N${String(at).padStart(2, '0')}`);
+    /** Each name takes the source's whole 8 seconds, eight at a time: 104 seconds for them all. */
+    const slow = () => live.mockImplementation((symbol: string) => new Promise((done) => setTimeout(() => done(read(50 + (Number(symbol.slice(1)) % 40))), 8_000)));
+
+    it('saves what it has read before the host stops it, and leaves the rest as gaps', async () => {
+      slow();
+      const { db, table } = store(NAMES);
+      const run = saveRadarScoreDay(db, NOW);
+      await vi.advanceTimersByTimeAsync(48_000);
+      expect(await run).toMatchObject({ status: 'saved', listed: 99, scored: 40, unasked: 59, written: 99 });
+      expect(table.get('N98')).toEqual({ symbol: 'N98', score: null, missing: 'no-score', scored_day: null });
+    });
+
+    it('asks about those gaps first the next time, so a slow second run still fills them', async () => {
+      slow();
+      const { db, table } = store(NAMES);
+      const first = saveRadarScoreDay(db, NOW);
+      await vi.advanceTimersByTimeAsync(48_000);
+      await first;
+      live.mockClear();
+      const second = saveRadarScoreDay(db, NOW);
+      await vi.advanceTimersByTimeAsync(48_000);
+      expect(await second).toMatchObject({ status: 'saved', written: 40 });
+      expect(live.mock.calls.slice(0, 8).map(([symbol]) => symbol)).toEqual(NAMES.slice(40, 48));
+      expect([...table.values()].filter(({ score }) => score !== null)).toHaveLength(80);
+    });
   });
 
   it('keeps an ASX name on its own last session when its market was shut that day', async () => {

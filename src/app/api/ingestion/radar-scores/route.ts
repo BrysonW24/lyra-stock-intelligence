@@ -33,6 +33,7 @@ export async function GET(req: Request) {
       kept: (day) => client.from('radar_score_days').select('symbol, score').eq('day', day).limit(1000),
     }, new Date());
     if (result.status === 'failed') console.error(`[radar-scores] not saved: ${result.reason}`);
+    if (result.status === 'saved' && result.unasked > 0) console.warn(`[radar-scores] out of time: ${result.unasked} of ${result.listed} names not asked about, left for the next run`);
     if (result.status === 'not-applied') console.info('[radar-scores] migration 168 is not applied, so nothing was saved');
     return reply(result, result.status === 'failed' ? 503 : 200);
   } catch {

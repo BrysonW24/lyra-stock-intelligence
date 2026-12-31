@@ -1,0 +1,7 @@
+{
+  "title": "Radar's nightly save copes with a slow price source",
+  "highlights": [
+    "When prices are slow to arrive, the scores already read are saved and the rest are asked for first an hour later."
+  ],
+  "bump": "patch"
+}
