@@ -2,6 +2,7 @@ import { storySession } from '@/lib/market-story/load';
 import { closeOn, exchangeOf, US_MARKET_CALENDAR_END, US_MARKET_CALENDAR_START, nyParts } from '@/lib/market-calendar';
 import { readScanCoverage } from '@/lib/scan-coverage';
 import { scanFreshness } from '@/lib/scan-freshness';
+import { hasEndedBy } from '@/lib/ended-listings';
 
 const HOUR = 3_600_000;
 // The database's clock and the app's are not the same clock. A finish time this far ahead is a
@@ -80,6 +81,21 @@ export function emptyScan(status: State, now: number): ScanHealth {
 function names(input: unknown): string[] | null {
   if (!Array.isArray(input) || !input.every((v) => typeof v === 'string' && v.trim())) return null;
   return input.map((v: string) => v.trim().toUpperCase());
+}
+
+/**
+ * The list without companies that have left the market: the worker leaves them out on contracts/ended-listings.json
+ * alone, so a row still switched on in the database is not a name the run missed. One the run did speak of stays, as
+ * the run began before the ending was known. A cut-off answer is passed on untouched, so it still reads as partial.
+ */
+export function withoutEnded(run: Run | null, rows: Listing[], count: number | null, now: number): { rows: Listing[]; count: number | null } {
+  if (count !== rows.length) return { rows, count };
+  const payload = run?.payload;
+  const coverage = payload?.scan_coverage as Record<string, unknown> | undefined;
+  const spokenOf = new Set([payload?.symbols_scanned, payload?.symbols_not_scored, payload?.symbols_failed, coverage?.price_only_symbols].flatMap((list) => names(list) ?? []));
+  const today = new Date(now).toISOString();
+  const kept = rows.filter((row) => spokenOf.has(row.symbol.trim().toUpperCase()) || !hasEndedBy(row.symbol, today));
+  return { rows: kept, count: kept.length };
 }
 
 // A partial write can leave different latest bars. Look for an actual shared

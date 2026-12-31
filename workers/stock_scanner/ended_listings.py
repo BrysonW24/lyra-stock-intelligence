@@ -38,6 +38,11 @@ def has_ended(symbol: str, today: date | None = None) -> bool:
     return ended is not None and ended <= (today or datetime.now(timezone.utc).date())
 
 
+def still_listed(rows: list[dict[str, Any]] | None) -> list[dict[str, Any]]:
+    """Database rows without the companies that have left. Every job that reads the scan list for itself uses this."""
+    return [row for row in rows or [] if not has_ended(str(row.get("symbol") or ""))]
+
+
 def retired_symbols(client: Any) -> frozenset[str]:
     """Every name nothing should price. When the database cannot be read, the names checked by hand still stand."""
     try:

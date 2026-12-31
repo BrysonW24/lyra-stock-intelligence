@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { cacheGet, cacheSet } from '@/lib/cache';
 import { getDashboardData } from '@/lib/data';
+import { hasEndedBy } from '@/lib/ended-listings';
 import { fetchAllRows, POSTGREST_PAGE_SIZE } from '@/lib/supabase/paging';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import type { ScannerRun } from '@/types/scanner';
@@ -33,7 +34,8 @@ async function activeScanSymbols(): Promise<string[] | null> {
     return from === 0 ? query.limit(POSTGREST_PAGE_SIZE) : query.range(from, to);
   });
   // Part of the list is not the active set: do not claim to know it.
-  return complete ? rows.map((row) => row.symbol) : null;
+  const today = new Date().toISOString();
+  return complete ? rows.map((row) => row.symbol).filter((symbol) => !hasEndedBy(symbol, today)) : null;
 }
 
 export async function GET(request: Request) {

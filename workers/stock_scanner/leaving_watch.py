@@ -72,7 +72,8 @@ def words(runs: list[dict[str, Any]], tickers: list[dict[str, Any]], now: dateti
     said = [f"notice-of-leaving-the-market-{tonight['leaving'][name]['form']}:{name}" for name in first_seen("leaving")]
     said += [f"not-in-sec-ticker-list:{name}" for name in first_seen("not_in_sec_list")]
     said += [f"now-on-{tonight['moved'][name].replace(' ', '-')}:{name}" for name in first_seen("moved")]
-    if now.weekday() == FRIDAY:
+    # The night's run is due at 22:05 UTC and can start late, after midnight: it is still Friday's.
+    if (now - timedelta(hours=12)).weekday() == FRIDAY:
         ended = [row for symbol, row in sorted(ENDED.items()) if has_ended(symbol, now.date())]
         said += [f"new-ticker-not-scanned:{row['now']}" for row in ended if row.get("now") and row["now"] not in scanned]
         silent = sum(row.get("is_active") is False and row["symbol"] not in ENDED for row in tickers)

@@ -8,7 +8,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from workers.stock_scanner import ended_listings, leaving_watch as lw, price_watch as pw
+from workers.company_value import main as company_value
+from workers.indicators import main as indicators
+from workers.market_events import main as market_events
+from workers.stock_scanner import ai_briefing, daily_read, ended_listings, leaving_watch as lw, price_watch as pw
 from workers.stock_scanner.supabase_repo import SupabaseRepository
 
 WEDNESDAY = datetime(2026, 12, 23, 23, 0, tzinfo=timezone.utc)
@@ -87,6 +90,9 @@ def test_fridays_name_what_is_half_switched_off_and_only_count_the_rest():
     assert lw.words([], rows, WEDNESDAY) == []
     said = lw.words([], rows, FRIDAY)
     assert said == ["new-ticker-not-scanned:LRCH", "switched-off-with-no-reason-on-the-list:1"]
+    # A run that starts after midnight UTC is still Friday night's, and Saturday night's says none of it.
+    assert lw.words([], rows, FRIDAY + timedelta(hours=4)) == said
+    assert lw.words([], rows, FRIDAY + timedelta(days=1)) == []
     # The name may be one reader's own, and the log is public.
     assert "MINE" not in " ".join(said)
 
@@ -127,6 +133,17 @@ def repo(**tables):
 
 def test_a_listed_name_is_not_scanned_though_the_database_has_it_on():
     assert [ticker.symbol for ticker in repo(stock_tickers=[on("KSTL"), on("OLDH")]).load_active_tickers()] == ["KSTL"]
+
+
+@pytest.mark.parametrize("read", [
+    indicators.scan_list,
+    market_events.universe_symbols,
+    ai_briefing.load_universe_symbols,
+    lambda client: [row["symbol"] for row in daily_read.load_universe(client, "1h")],
+    lambda client: company_value.names_with_prices(client)[1],
+])
+def test_nor_read_by_a_job_that_asks_for_the_list_itself(read):
+    assert list(read(repo(stock_tickers=[on("KSTL"), on("OLDH")]).client)) == ["KSTL"]
 
 
 def test_nor_scored_for_the_reader_who_holds_it():
