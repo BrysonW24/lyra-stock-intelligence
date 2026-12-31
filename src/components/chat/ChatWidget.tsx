@@ -263,6 +263,8 @@ export interface ChatMessage {
   actionStatus?: 'proposed' | 'running' | 'done' | 'undone' | 'failed' | 'demo' | 'dismissed';
   /** Why it failed, when there is more to say than "try again". */
   actionError?: string;
+  /** The answer to a save was lost, so it may have been saved: it is checked, never sent a second time. */
+  unsure?: boolean;
   /** A page that fixes why it failed, drawn as a link row. */
   actionLink?: { href: string; label: string };
   undoId?: string;
@@ -978,7 +980,7 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
   /** Confirm-to-act: the user explicitly approved, so deterministic code performs the reversible action. */
   const runAction = async (i: number) => {
     const msg = messages[i];
-    if (!msg.action || msg.actionStatus === 'running' || msg.actionStatus === 'done') return;
+    if (!msg.action || msg.actionStatus === 'running' || msg.actionStatus === 'done' || msg.unsure) return;
     // A ref, not the message state: a second tap before the re-render would still read the old status.
     if (runningActions.current.has(i)) return;
     runningActions.current.add(i);
@@ -1007,6 +1009,9 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
     )) return;
 
     setMessages((m) => m.map((x, j) => (j === i ? { ...x, actionStatus: 'running' } : x)));
+    // A second holding or trade is a second record. A watched name and a level are the same one however often they are sent.
+    const twiceDoubles = type === 'add_portfolio' || type === 'log_trade';
+    let answered = false;
     try {
       const watch = type === 'set_level' ? msg.action.watch : undefined;
       const endpoint = type === 'add_watchlist' || type === 'set_level' ? '/api/watchlist' : type === 'add_portfolio' ? '/api/portfolio' : '/api/trades';
@@ -1021,8 +1026,9 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
             ? { symbol, quantity, averageBuyPrice, source: 'chat' }
             : { side: msg.action.side ?? 'buy', symbol, notional: msg.action.notional ?? 0, shares: tradeShares, price: tradePrice, fee: msg.action.typedFee, tradedOn: msg.action.typedDate, timezone: deviceTimezone(), source: 'chat' };
       const res = await accountSave(endpoint, { method: watch ? 'PATCH' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
-      const data = (await res.json()) as { ok?: boolean; demo?: boolean; data?: { id?: string; quantity?: number; fillPrice?: number }; error?: string; code?: string };
-      let outcome: Pick<ChatMessage, 'actionStatus' | 'undoId' | 'actionError' | 'actionLink' | 'recorded' | 'actionNote'>;
+      const data = (await res.json()) as { ok?: boolean; demo?: boolean; data?: { id?: string; quantity?: number; fillPrice?: number }; error?: string; code?: string; unsure?: boolean };
+      answered = true;
+      let outcome: Pick<ChatMessage, 'actionStatus' | 'unsure' | 'undoId' | 'actionError' | 'actionLink' | 'recorded' | 'actionNote'>;
       if (data.ok) {
         const { quantity, fillPrice } = data.data ?? {};
         const recordedIn = (data.data as { currency?: string } | undefined)?.currency ?? tradeCurrency(symbol);
@@ -1060,6 +1066,8 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
       } else if (res.status === 401) {
         // Configured deploy, signed out: accounts DO exist here, so "sign in to save" is right.
         outcome = { actionStatus: 'demo' };
+      } else if (twiceDoubles && (data.unsure || (type === 'log_trade' && res.status >= 500))) {
+        outcome = { actionStatus: 'failed', unsure: true };
       } else {
         outcome = data.code === 'currency_not_set'
           ? { actionStatus: 'failed', actionError: "Your currency isn't set, so this trade was not logged.", actionLink: { href: '/onboarding?beat=capital&only=1', label: 'Set your currency' } }
@@ -1068,7 +1076,7 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
       }
       setMessages((m) => m.map((x, j) => (j === i ? { ...x, ...outcome } : x)));
     } catch {
-      setMessages((m) => m.map((x, j) => (j === i ? { ...x, actionStatus: 'failed' } : x)));
+      setMessages((m) => m.map((x, j) => (j === i ? { ...x, actionStatus: 'failed', unsure: twiceDoubles && !answered } : x)));
     }
   };
 
@@ -1418,6 +1426,19 @@ export function ChatWidget({ open, onClose, ask, pageFigures = false, page }: Ch
     const { symbol, type } = action;
     // The price alert card as ai-price-alert-card.html draws it. The other cards keep their own shape.
     const level = type === 'set_level';
+    if (m.actionStatus === 'failed' && m.unsure) {
+      const trade = type === 'log_trade';
+      return (
+        <div className="space-y-3">
+          <Notice
+            kind="caution"
+            headline={trade ? `Lyra could not confirm the ${symbol} trade was logged.` : `Lyra could not confirm ${symbol} was added.`}
+            lines={['It may have been saved.', 'Check before you add it again.']}
+          />
+          <NextSteps steps={[{ kind: 'go', label: trade ? 'Check your trade log' : 'Check your portfolio', href: trade ? '/trades' : '/portfolio' }]} />
+        </div>
+      );
+    }
     if (m.actionStatus === 'failed') {
       return (
         <div className="space-y-3">
