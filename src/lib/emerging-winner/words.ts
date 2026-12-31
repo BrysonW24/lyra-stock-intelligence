@@ -31,10 +31,10 @@ export function areaWords(key: string, label?: string): string {
   return AREA_WORDS[key] ?? label ?? key.replace(/_/g, ' ');
 }
 
-/** A count may cover only the visible page. Signed obligations can include reversals. */
+/** A count may cover only the visible page. Signed obligations can include reversals, and cover the two years before the reading. */
 export function subsignalWords(name: string): string {
   if (name === 'award_count') return 'Awards observed';
-  if (name === 'contract_value_usd') return 'Net obligations (USD)';
+  if (name === 'contract_value_usd') return 'Net obligations over 2 years (USD)';
   return name.replace(/_/g, ' ');
 }
 

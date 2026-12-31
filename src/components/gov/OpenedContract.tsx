@@ -15,7 +15,7 @@ import { safeSourceUrl } from '@/components/SourceLink';
 import type { GovAward } from '@/lib/gov-awards';
 import { dayLabel, writtenDay } from '@/lib/local-day';
 import type { WeekContract } from '@/lib/new-this-week';
-import { againstSales, amountWithCode, startWords, type Winner, type YearSales } from './award-figures';
+import { againstSales, amountSays, amountWithCode, endWords, overAYear, startWords, type Winner, type YearSales } from './award-figures';
 import { awardTitle, companyOf, describedAs, whoLine, type AwardNames } from './awards-words';
 import { CompanyContractsCard, ContractRow, heardFor } from './ContractCards';
 
@@ -104,19 +104,23 @@ const priced = (prices: RowClosesRead, symbol: string | undefined) => (symbol &&
 export function AwardDetail({ award, winner, sales, names, prices, readAt, hasStockPage, close }: OpenedProps & { award: GovAward; winner?: Winner; sales?: YearSales }) {
   const url = safeSourceUrl(award.source.url);
   const against = againstSales(award, sales);
+  const ends = endWords(award);
   return (
     <div className={VIEW}>
       <PageHeader title={awardTitle(award, names)} sub={whoLine(award, names)} onBack={close} />
       <div className="terminal-panel min-w-0 rounded-panel">
         <div className="p-[16px]">
-          <HeadlineFigure label={`${award.kind === 'grant' ? 'Grant' : 'Contract'} · ${startWords(award)}`} value={amountWithCode(award)} />
+          <HeadlineFigure label={`${award.kind === 'grant' ? 'Grant' : 'Contract'} · ${startWords(award)}`} value={amountWithCode(award)} note={award.amountIssue || award.amountUsd === null ? undefined : amountSays([award])} />
           {against ? (
             <div className="mt-[16px]">
               <RangeBar bare label={`Against a year of its sales: ${against.words}`} head={{ name: 'Against a year of its sales', figure: against.words }} fills={[{ name: 'This contract', share: against.share, tone: 'ink' }]} />
+              <p className="mt-[8px] text-small text-ink-3">An award can cover several years, so this is not the share of sales it brings in a year.</p>
             </div>
+          ) : sales && overAYear(award) ? (
+            <p className="mt-[8px] text-small text-ink-3">Its work lasts more than a year, so it is not set against one year of sales.</p>
           ) : null}
         </div>
-        <Facts className="border-t border-line" rows={[['From', award.agency], ['Theme', names.wholeTheme(award.theme)], ['Described as', describedAs(award, names)]]} />
+        <Facts className="border-t border-line" rows={[['From', award.agency], ...(ends ? [['Work due to end', ends] as [string, string]] : []), ['Theme', names.wholeTheme(award.theme)], ['Described as', describedAs(award, names)]]} />
       </div>
       {winner ? <CompanyContractsCard winner={winner} names={names} prices={prices} readAt={readAt} hasStockPage={hasStockPage} /> : null}
       {url ? <OpenRecord url={url} source={award.source.name} readAt={readAt} /> : NO_LINK}
