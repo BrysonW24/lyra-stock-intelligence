@@ -155,6 +155,31 @@ for (const [paths, widths] of [
   }
 }
 
+// A sheet grows over any page, one that does not follow the setting yet included.
+for (const [name, path, open] of [
+  ['Filter and sort', '/radar', (page: Page) => page.getByRole('button', { name: 'Filter and sort' })],
+  ['Try it with pretend money', '/visual-library/pretend-trade', (page: Page) => page.getByRole('region', { name: 'From a stock' }).getByRole('button', { name: 'Try it with pretend money' })],
+  ['Send feedback', '/feedback', (page: Page) => page.locator('section').filter({ hasText: 'What should Lyra do next?' }).getByRole('button', { name: 'Send feedback' })],
+] as const) for (const width of [320, 375, 430]) {
+  test(`the sheet ${name} holds twice the text at ${width}`, async ({ page }, info) => {
+    await page.setViewportSize({ width, height: 844 });
+    await asReturningVisitor(page);
+    await page.addInitScript(() => localStorage.setItem('lyra.tourSeen', 'true'));
+    await page.route('**/api/feedback', (route) => route.fulfill({ json: { publicRepo: 'example/repo', privateContact: false } }));
+    await page.route('**/api/feedback/mine*', (route) => route.fulfill({ json: { ok: true, raised: [], states: {}, readAt: null } }));
+    await page.goto(path);
+    await open(page).click();
+    const sheet = page.getByRole('dialog', { name });
+    await expect(sheet).toBeVisible();
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: `import-shots/larger-text-sheet-${name.replace(/\W+/g, '-')}-${info.project.name}-${width}.png` });
+    expect(await sheet.locator('h2').first().evaluate((one) => getComputedStyle(one).fontSize)).toBe('30px');
+    // The sheet scrolls down by itself, so what runs off its side would not move the page.
+    expect(await sheet.evaluate((one) => one.scrollWidth - one.clientWidth), 'nothing runs off the side of the sheet').toBeLessThanOrEqual(1);
+    expect(await faults(page)).toEqual([]);
+  });
+}
+
 test('a page that does not follow the setting yet keeps its size', async ({ page }) => {
   await asReturningVisitor(page);
   await page.goto('/calculators');
