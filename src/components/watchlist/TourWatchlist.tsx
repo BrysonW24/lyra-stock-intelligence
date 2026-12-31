@@ -1,6 +1,6 @@
 'use client';
 
-import { AddWatchRuleForm } from '@/components/watchlist/AddWatchRuleForm';
+import { AddName } from '@/components/watchlist/AddName';
 import { SoloWatchlistMetrics } from '@/components/watchlist/LocalWatchRules';
 import { WatchlistCounts } from '@/components/watchlist/WatchlistCounts';
 import { WatchlistHeading } from '@/components/watchlist/WatchlistIntro';
@@ -35,10 +35,8 @@ export function TourWatchlist({ sample, signals, groups, simple, start }: {
         simple={simple}
         groups={groups}
       />
-      {/* Under the names, as on the reader's own list. */}
-      <section id="watch-rule" data-holds-place className="scroll-mt-20 rounded-panel border border-line bg-panel px-[12px] pb-[2px] pt-[12px]">
-        <AddWatchRuleForm onTour />
-      </section>
+      {/* Under the names, as on the reader's own list. Over the sample the form stays open: those names are not the visitor's. */}
+      <AddName names={start === 'mine' ? undefined : 0} onTour />
     </>
   );
 }

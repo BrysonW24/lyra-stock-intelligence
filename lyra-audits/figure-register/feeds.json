@@ -11,6 +11,7 @@
       "expected_delay": "A bar is due one hour after it opens. From 7 to 30 December 2026 every bar was first saved within 29 minutes of closing, and half within about 23",
       "terms": "Yahoo's terms bar automated reading. Unofficial, with no service promise",
       "terms_read_in": "lyra-architecture/2026-12-24-company-page-sources.md",
+      "terms_read_on": "2026-12-24",
       "files": [
         "workers/stock_scanner/market_data.py",
         ".github/workflows/hourly-stock-scanner.yml"
@@ -60,6 +61,7 @@
       "expected_delay": "Not recorded",
       "terms": "Yahoo's terms bar automated reading. Unofficial, with no service promise",
       "terms_read_in": "lyra-architecture/2026-12-24-company-page-sources.md",
+      "terms_read_on": "2026-12-24",
       "files": [
         "src/lib/live-signals.ts",
         "src/lib/world/fetch.ts"
@@ -140,8 +142,9 @@
       "covers": "Australian shares, for signed-in accounts only. Off unless ENABLE_EODHD_ASX is true",
       "cadence": "When a page asks, up to 20 calls a day on the free plan",
       "expected_delay": "Not recorded",
-      "terms": "Not recorded. Needs the operator to read the source's terms.",
-      "terms_read_in": null,
+      "terms": "A personal plan bars showing the data to anyone else: that needs a commercial licence. The free plan is 20 calls a day",
+      "terms_read_in": "lyra-architecture/2026-12-31-source-terms.md",
+      "terms_read_on": "2026-12-31",
       "files": [
         "src/lib/market/eodhd-asx.ts",
         "src/lib/market/asx-close.ts"
@@ -157,6 +160,7 @@
       "expected_delay": "Not recorded",
       "terms": "The free key is for personal use. Showing the data, or anything worked out from it, to others needs written approval",
       "terms_read_in": "lyra-architecture/2026-12-24-company-page-sources.md",
+      "terms_read_on": "2026-12-24",
       "files": [
         "workers/finnhub_http.py",
         "workers/events_worker/main.py",
@@ -189,9 +193,10 @@
       "owner": "The operator",
       "covers": "US companies that file with the SEC. No Australian company",
       "cadence": "Daily for company facts and filing summaries, weeknights for investor filings, and when a page asks",
-      "expected_delay": "Not recorded",
-      "terms": "Not recorded. Needs the operator to read the source's terms.",
-      "terms_read_in": null,
+      "expected_delay": "Often one to three minutes after a filing's time stamp, longer when the site is busy, with no promise. Some filings begun after 5:30pm in New York (10pm for Forms 3, 4 and 5) come out the next business day",
+      "terms": "Free to read, copy and share, up to 10 requests a second from all machines together, with a named contact. Crawling the site is barred, and so is using the SEC's logo",
+      "terms_read_in": "lyra-architecture/2026-12-31-source-terms.md",
+      "terms_read_on": "2026-12-31",
       "files": [
         "src/lib/sec/client.ts",
         "workers/filing_summaries/filing_summary.py",
@@ -221,8 +226,9 @@
       "covers": "US federal contract awards",
       "cadence": "When a page asks, and once a day at 13:00 UTC",
       "expected_delay": "Defence awards run about 90 days late",
-      "terms": "Not recorded. Needs the operator to read the source's terms.",
+      "terms": "Not recorded. Its site refuses page readers, so a person needs to open it and look for limits on Dun & Bradstreet company data.",
       "terms_read_in": null,
+      "terms_read_on": null,
       "files": [
         "src/lib/ingestion/usaspending.ts",
         "src/lib/ingestion/new-contracts.ts"
@@ -239,8 +245,9 @@
       "covers": "Australian growth, prices, jobs, wages and population",
       "cadence": "Once a day at 01:50 UTC, and when a page asks",
       "expected_delay": "Set by the bureau's release calendar",
-      "terms": "Not recorded. Needs the operator to read the source's terms.",
+      "terms": "Not recorded. The bureau's site is switched off until 4 January 2027: read its copyright page then.",
       "terms_read_in": null,
+      "terms_read_on": null,
       "files": [
         "src/lib/economy/abs.ts",
         ".github/workflows/economy-figures.yml"
@@ -261,8 +268,9 @@
       "covers": "The Australian cash rate and board meeting dates",
       "cadence": "Once a day at 01:50 UTC, and when a page asks",
       "expected_delay": "Not recorded",
-      "terms": "Not recorded. Needs the operator to read the source's terms.",
-      "terms_read_in": null,
+      "terms": "May be shown for personal or commercial use, with 'Source: RBA' and the year, and without implying the RBA backs it. Other people's data on its site is not covered",
+      "terms_read_in": "lyra-architecture/2026-12-31-source-terms.md",
+      "terms_read_on": "2026-12-31",
       "files": [
         "src/lib/economy/rba.ts",
         ".github/workflows/economy-figures.yml"
@@ -281,8 +289,9 @@
       "covers": "Bitcoin",
       "cadence": "With the hourly scan",
       "expected_delay": "Not recorded",
-      "terms": "Not recorded. Needs the operator to read the source's terms.",
-      "terms_read_in": null,
+      "terms": "May be shown inside a product, not resold as a feed. Asks for 'Powered by CoinGecko' in plain sight, and for a kept copy to be encrypted and refreshed at least once a day",
+      "terms_read_in": "lyra-architecture/2026-12-31-source-terms.md",
+      "terms_read_on": "2026-12-31",
       "files": [
         "workers/stock_scanner/market_context.py"
       ],
@@ -296,9 +305,10 @@
       "owner": "The operator",
       "covers": "The crypto Fear and Greed Index",
       "cadence": "With the hourly scan",
-      "expected_delay": "Not recorded",
-      "terms": "Not recorded. Needs the operator to read the source's terms.",
-      "terms_read_in": null,
+      "expected_delay": "Worked out once a day, so it can be a day old",
+      "terms": "May be shown, with the source named, right beside the figure if the use is commercial. Must not pass for their own service",
+      "terms_read_in": "lyra-architecture/2026-12-31-source-terms.md",
+      "terms_read_on": "2026-12-31",
       "files": [
         "workers/stock_scanner/market_context.py"
       ],

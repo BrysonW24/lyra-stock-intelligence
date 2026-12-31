@@ -272,7 +272,7 @@ def test_the_same_headline_from_several_outlets_is_one_story(stories, count):
 def test_a_story_with_no_listed_word_has_an_unknown_tone_not_a_neutral_one():
     assert score_sentiment("Micron opens an office") == ("unknown", 0.0)
     assert score_sentiment("Micron holds steady")[0] == "neutral"
-    assert score_sentiment("Micron shares: strong demand, weak outlook, lawsuit")[0] == "neutral"
+    assert score_sentiment("Micron shares: strong demand, weak outlook, lawsuit")[0] == "mixed"
 
 
 def test_names_cut_to_one_word_are_never_trusted_unchecked():

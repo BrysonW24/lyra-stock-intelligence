@@ -2,8 +2,8 @@
  * The stored summary of one SEC filing (table filing_summaries, migration 117), written nightly by
  * workers/filing_summaries on open models: 2 to 6 lines, each with the verbatim passage it came from,
  * kept only when that passage is in the filing and a judge supports it. A filing with no row has no
- * summary, and the screen links to EDGAR as before. On the list, a failure to read (no database, the table
- * not applied yet, a timeout) links to EDGAR too. On a filing's own page it is said: not read is not "none".
+ * summary, and the screen links to EDGAR as before. On the list, a failure to read links to EDGAR too, and the list
+ * says once that it could not check. On a filing's own page it is said as well: not read is not "none".
  */
 import { createClient } from '@supabase/supabase-js';
 import { env } from '@/lib/env';
@@ -122,27 +122,36 @@ export async function readFilingSummary(accession: string): Promise<FilingSummar
 
 type Database = NonNullable<ReturnType<typeof client>>;
 
-/** The accessions a table answers for, asked about in groups. A group that fails reads as none. */
-export async function accessionsFound(accessions: string[], ask: (supabase: Database, group: string[]) => PromiseLike<{ data: unknown; error: unknown }>): Promise<Set<string>> {
+/** The filings found, and whether any part of the question went unanswered: one not found may then be there all the same. */
+export interface Found {
+  found: Set<string>;
+  unread: boolean;
+}
+
+/**
+ * The accessions a table answers for, asked about in groups. A group that fails is `unread`, and the others stand. A copy
+ * with no database keeps none, so there is nothing it failed to read.
+ */
+export async function accessionsFound(accessions: string[], ask: (supabase: Database, group: string[]) => PromiseLike<{ data: unknown; error: unknown }>): Promise<Found> {
   const wanted = [...new Set(accessions.filter(isAccession))];
   const supabase = client();
-  if (!supabase || !wanted.length) return new Set();
+  if (!supabase || !wanted.length) return { found: new Set(), unread: false };
   // The numbers go in the web address, so a month of filings is asked for in groups.
   const groups = Array.from({ length: Math.ceil(wanted.length / ASKED_AT_ONCE) }, (_, i) => wanted.slice(i * ASKED_AT_ONCE, (i + 1) * ASKED_AT_ONCE));
-  const found = await Promise.all(
+  const answers = await Promise.all(
     groups.map(async (group) => {
       try {
         const { data, error } = await withTimeout(ask(supabase, group), READ_MS);
-        return error || !Array.isArray(data) ? [] : data.map((row) => String((row as { accession: unknown }).accession));
+        return error || !Array.isArray(data) ? null : data.map((row) => String((row as { accession: unknown }).accession));
       } catch {
-        return [];
+        return null;
       }
     }),
   );
-  return new Set(found.flat());
+  return { found: new Set(answers.flatMap((group) => group ?? [])), unread: answers.includes(null) };
 }
 
-/** Which of these filings have a summary. An empty set on any failure: every row then links to EDGAR. */
-export function readSummarisedAccessions(accessions: string[]): Promise<Set<string>> {
+/** Which of these filings have a summary. A row with none, or not read, links to EDGAR. */
+export function readSummarisedAccessions(accessions: string[]): Promise<Found> {
   return accessionsFound(accessions, (supabase, group) => supabase.from('filing_summaries').select('accession').in('accession', group));
 }

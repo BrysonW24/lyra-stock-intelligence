@@ -123,8 +123,9 @@ describe('the last 30 days', () => {
     expect(within(month).getByRole('img', { name: 'By the day filed, 17 Nov to 16 Dec: 2 buys on 1 Dec and 15 Dec; 1 sale on 15 Dec' })).toBeTruthy();
     expect(within(month).getByText('Some trades may be missing.')).toBeTruthy();
     expect(shownText(month)).toContain('1 of the 2 companies');
-    // The card says it once: a row says only what was traded, as the drawing has it.
-    expect(rows().map((row) => shownText(row))).toEqual([expect.stringMatching(/Bought US\$250$/), expect.stringMatching(/Sold US\$200$/), expect.stringMatching(/Bought US\$250$/)]);
+    // The card says it once: a row says only what was traded, as the drawing has it. Newest first: the day filed, then
+    // the day traded, so the sale of 16 Nov leads the purchase of 5 Oct on the one filing.
+    expect(rows().map((row) => shownText(row))).toEqual([expect.stringMatching(/Sold US\$200$/), expect.stringMatching(/Bought US\$250$/), expect.stringMatching(/Bought US\$250$/)]);
   });
 
   it('keeps a valid sibling without counting a damaged record', () => {

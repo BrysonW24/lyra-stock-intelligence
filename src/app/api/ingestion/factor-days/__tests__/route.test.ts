@@ -60,7 +60,7 @@ describe('POST /api/ingestion/factor-days', () => {
     const response = await call('made-up-secret');
     expect(response.status).toBe(503);
     expect(await response.json()).toEqual({ ok: false, ...partial });
-    for (const reason of ['partial-read', 'not-read', 'not-applied', 'save-failed', 'before-the-close']) {
+    for (const reason of ['partial-read', 'evening-not-in', 'not-read', 'not-applied', 'save-failed', 'before-the-close']) {
       job.mockResolvedValue({ status: 'not-saved', day: '2026-12-30', reason });
       expect((await call('made-up-secret')).status).toBe(503);
     }
