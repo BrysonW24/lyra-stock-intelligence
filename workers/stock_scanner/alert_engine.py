@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from workers.stock_scanner.candle_persistence import exchange_zone
 from workers.stock_scanner.config import Settings
 from workers.stock_scanner.market_hours import follows
 from workers.stock_scanner.models import DEFAULT_MOVE_STEPS, PortfolioOverlay, SignalResult, WatchlistOverlay
@@ -67,6 +68,20 @@ def _price(value: float, symbol: str) -> str:
     return f"{prefix}{value:,.2f}"
 
 
+def _side(before: float, now: float, level: float) -> str | None:
+    """Which way a close reached or passed the level, or None. A close exactly on the level has reached it, so
+    the hour after it is not a second crossing. Compared to four decimals: a source can send 41.20 as 41.2000008."""
+    before, now, level = round(before, 4), round(now, 4), round(level, 4)
+    return "below" if before > level >= now else "above" if before < level <= now else None
+
+
+def _where(side: str, now: float, level: float, symbol: str) -> str:
+    """", below the US$120.00 level", or ", down to the US$120.00 level" when both print the same."""
+    said = _price(level, symbol)
+    word = side if _price(now, symbol) != said else "down to" if side == "below" else "up to"
+    return f"{word} the {said} level"
+
+
 def reader_level_decisions(
     overlays: list[WatchlistOverlay],
     previous_close: dict[str, float | None],
@@ -74,6 +89,11 @@ def reader_level_decisions(
 ) -> list[AlertDecision]:
     """A level the reader set on a watched name, crossed between the last two hourly closes. The words report
     their own rule and what the price did: never what to do about it.
+
+    The rule: a close at the level or past it is a crossing (`_side`). It can be told again the same way only once
+    the price has gone back past the level and reached it again, and after `cooldown_hours`. No distance is asked of
+    the way back. The key holds the exchange's own day: a Sydney session runs over UTC midnight, so with the UTC
+    date one morning's alert had the key of the day before and was never sent.
 
     `previous_time` is when the bar behind each previous close began. The scanner always gives it, and a
     crossing is then called only when that bar is the completed hour just before this one
@@ -87,7 +107,7 @@ def reader_level_decisions(
             continue
         if previous_time is not None and not follows(overlay.symbol, previous_time.get(overlay.symbol), overlay.candle_time):
             continue
-        side = "below" if before >= level > now else "above" if before <= level < now else None
+        side = _side(before, now, level)
         if not side:
             continue
         decisions.append(
@@ -96,7 +116,7 @@ def reader_level_decisions(
                 symbol=overlay.symbol,
                 alert_type=f"reader_level_{side}",
                 channel="multi_channel",
-                reason=f"{overlay.symbol} closed the hour at {_price(now, overlay.symbol)}, {side} the {_price(level, overlay.symbol)} level you set{_set_on(overlay)}{overlay.explanation.get('level_note', '')}.",
+                reason=f"{overlay.symbol} closed the hour at {_price(now, overlay.symbol)}, {_where(side, now, level, overlay.symbol)} you set{_set_on(overlay)}{overlay.explanation.get('level_note', '')}.",
                 cooldown_hours=12,
                 payload={
                     "target_price": level,
@@ -106,7 +126,7 @@ def reader_level_decisions(
                     "level_note": str(overlay.explanation.get("level_note", "")).strip(),
                     # The hour read. A message held overnight says this day, not the day it arrives.
                     "candle_time": overlay.candle_time.isoformat(),
-                    "dedupe_key": f"reader_level:{overlay.symbol}:{side}:{level:.2f}:{overlay.candle_time:%Y-%m-%d}",
+                    "dedupe_key": f"reader_level:{overlay.symbol}:{side}:{level:.2f}:{overlay.candle_time.astimezone(exchange_zone(overlay.symbol)):%Y-%m-%d}",
                 },
                 user_id=overlay.user_id,
             )

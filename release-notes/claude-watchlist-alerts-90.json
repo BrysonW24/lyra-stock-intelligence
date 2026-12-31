@@ -1,6 +1,8 @@
 {
   "title": "Old alerts stay quiet, and a moved level is heard",
   "highlights": [
+    "A price that closes exactly on your level now counts as reaching it, and the alert says so.",
+    "An Australian share that crosses your level at the open is no longer missed because it also crossed the day before.",
     "If you move a price level, an alert about the old level no longer keeps the new one quiet.",
     "An alert held for more than a day is no longer sent, and muting a name also ends its held alerts.",
     "If adding a name gets no answer, Lyra says so and keeps what you typed."
