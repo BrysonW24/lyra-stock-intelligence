@@ -63,6 +63,17 @@ export interface FactorReading {
   figures: Record<string, number>;
   /** The source's own day, YYYY-MM-DD: when the figure was true, never when it was asked for. */
   asOf: string | null;
+  /**
+   * The day the source made it public, YYYY-MM-DD: the latest, where a factor rests on several rows. A filing's is the
+   * day it was filed, a headline's the day it ran, a price's its own trading day. Null when the source gives no such
+   * day (company figures, contract totals, insiders with no trade filed), never a guess.
+   */
+  publicOn: string | null;
+  /**
+   * When Lyra read it from the source, as a full time, the latest of several rows. Null when the stored row does not
+   * say: prices and the score made from them, and contract totals, which carry only the research run's own time.
+   */
+  readAt: string | null;
   source: string;
   missing: MissingReason | null;
 }
@@ -101,19 +112,24 @@ export interface StoredFactors {
   symbols: readonly string[];
   /** Each part is null when it could not be read. */
   scores: readonly { symbol: string; candle_time: string; final_score: Numeric }[] | null;
-  company: readonly { symbol: string; snapshot_date: string; revenue_growth_yoy: Numeric; operating_margin: Numeric }[] | null;
+  company: readonly { symbol: string; snapshot_date: string; read_at: string | null; revenue_growth_yoy: Numeric; operating_margin: Numeric }[] | null;
   /** The tracked funds' filings, whole. */
-  funds: readonly Pick<FilingRow, 'manager_id' | 'period_end' | 'filing_date' | 'positions'>[] | null;
+  funds: readonly (Pick<FilingRow, 'manager_id' | 'period_end' | 'filing_date' | 'positions'> & { fetched_at: string | null })[] | null;
   insiders: readonly { symbol: string; as_of: string; read_at: string; value: unknown }[] | null;
   /** The nightly research run, which holds the two-year contract totals. */
   research: readonly { symbol: string; predicted_at: string; market_cap: Numeric; domains: unknown }[] | null;
   sessions: ReadonlyMap<string, StoredSeries> | null;
-  news: readonly { ticker: string | null; published_at: string; sentiment_score: Numeric }[] | null;
+  news: readonly { ticker: string | null; published_at: string; created_at: string | null; sentiment_score: Numeric }[] | null;
   /** The bar that closed each trading day of the last year. */
   closes: readonly { symbol: string; candle_time: string; close: Numeric }[] | null;
 }
 
-type Found = { figures: Record<string, number>; asOf: string } | { missing: MissingReason; asOf?: string };
+interface Dates {
+  asOf: string;
+  publicOn: string | null;
+  readAt: string | null;
+}
+type Found = ({ figures: Record<string, number> } & Dates) | ({ missing: MissingReason } & Partial<Dates>);
 type Finder = (symbol: string) => Found;
 
 const NONE: Found = { missing: 'not-collected' };
@@ -127,6 +143,9 @@ function num(value: Numeric): number | null {
 const mean = (values: readonly number[]) => values.reduce((sum, v) => sum + v, 0) / values.length;
 const dayOf = (at: string) => at.slice(0, 10);
 const marketDay = (at: string) => nyParts(new Date(at)).date;
+/** The newest of these, whatever zone each is written in. Null when any is missing: the newest is then not known. */
+const latest = (times: readonly (string | null)[]) =>
+  times.length && times.every((t) => t) ? new Date(Math.max(...times.map((t) => Date.parse(t!)))).toISOString() : null;
 const ageDays = (at: string, now: Date) => (now.getTime() - Date.parse(at)) / DAY_MS;
 
 /** The share of the others below, less the share above. Null with fewer than MIN_PEERS others. */
@@ -154,7 +173,8 @@ function technical({ scores }: StoredFactors, now: Date): Finder {
     const score = num(row?.final_score);
     if (!row || score === null) return NONE;
     const asOf = marketDay(row.candle_time);
-    return ageDays(row.candle_time, now) > NIGHTLY_DAYS ? { missing: 'too-old', asOf } : { figures: { score }, asOf };
+    const dates = { asOf, publicOn: asOf, readAt: null };
+    return ageDays(row.candle_time, now) > NIGHTLY_DAYS ? { missing: 'too-old', ...dates } : { figures: { score }, ...dates };
   };
 }
 
@@ -166,8 +186,8 @@ function financial({ company }: StoredFactors, now: Date): Finder {
     const [salesGrowthPct, operatingMarginPct] = [num(row?.revenue_growth_yoy), num(row?.operating_margin)];
     // Half of it would be a different measure from everybody else's.
     if (!row || salesGrowthPct === null || operatingMarginPct === null) return NONE;
-    const asOf = dayOf(row.snapshot_date);
-    return ageDays(asOf, now) > NIGHTLY_DAYS + 1 ? { missing: 'too-old', asOf } : { figures: { salesGrowthPct, operatingMarginPct }, asOf };
+    const dates = { asOf: dayOf(row.snapshot_date), publicOn: null, readAt: latest([row.read_at]) };
+    return ageDays(dates.asOf, now) > NIGHTLY_DAYS + 1 ? { missing: 'too-old', ...dates } : { figures: { salesGrowthPct, operatingMarginPct }, ...dates };
   };
 }
 
@@ -178,9 +198,9 @@ function funds({ funds: filings }: StoredFactors, now: Date): Finder {
   const counting = filings.filter((f) => f.period_end >= oldestCountingPeriod(now) && f.filing_date <= dayOf(now.toISOString()));
   const books = [...newest(counting, (f) => f.manager_id, (f) => f.period_end).values()];
   return (symbol) => {
-    const named = books.flatMap(({ period_end, positions }) => {
+    const named = books.flatMap(({ positions, ...filing }) => {
       const lines = (positions ?? []).filter((line) => line.symbol === symbol);
-      return lines.length ? [{ period_end, steps: lines.flatMap((line) => (line.comparison_verified ? FUND_STEP[line.action] ?? [] : [])) }] : [];
+      return lines.length ? [{ ...filing, steps: lines.flatMap((line) => (line.comparison_verified ? FUND_STEP[line.action] ?? [] : [])) }] : [];
     });
     // A fund that never names a company says nothing about it. With no filing at all, nothing was looked at.
     if (!named.length) return { missing: books.length ? 'not-applicable' : 'not-collected' };
@@ -188,7 +208,12 @@ function funds({ funds: filings }: StoredFactors, now: Date): Finder {
     if (!checked.length) return NONE;
     // A fund counts once, however many share classes it lists.
     const net = checked.map(({ steps }) => Math.sign(steps.reduce((sum, v) => sum + v, 0)));
-    return { figures: { netFunds: net.reduce((sum, v) => sum + v, 0), fundsNaming: net.length }, asOf: checked.map((one) => one.period_end).sort()[0]! };
+    return {
+      figures: { netFunds: net.reduce((sum, v) => sum + v, 0), fundsNaming: net.length },
+      asOf: checked.map((one) => one.period_end).sort()[0]!,
+      publicOn: checked.map((one) => one.filing_date).sort().pop()!,
+      readAt: latest(checked.map((one) => one.fetched_at)),
+    };
   };
 }
 
@@ -201,6 +226,13 @@ function insiderDollars(value: unknown): { bought: number; sold: number } | null
   return { bought: total(0), sold: Math.max(0, total(1) - total(2)) };
 }
 
+/** The day the newest purchase or sale was filed. A line holds [role, "b" or "s", day filed, ...]. */
+function newestFiled(value: unknown): string | null {
+  const lines = (value as { latest?: unknown } | null)?.latest;
+  const days = (Array.isArray(lines) ? lines : []).map((line: unknown) => (Array.isArray(line) ? line[2] : null)).filter((day): day is string => typeof day === 'string');
+  return days.sort().pop() ?? null;
+}
+
 function insiders({ insiders: facts }: StoredFactors, now: Date): Finder {
   if (!facts) return unread;
   const rows = newest(facts, (r) => r.symbol, (r) => r.read_at);
@@ -208,10 +240,11 @@ function insiders({ insiders: facts }: StoredFactors, now: Date): Finder {
     const row = rows.get(symbol);
     const dollars = insiderDollars(row?.value);
     if (!row || !dollars) return NONE;
-    const asOf = dayOf(row.as_of);
-    if (ageDays(row.read_at, now) > INSIDER_DAYS) return { missing: 'too-old', asOf };
+    // as_of is the day the filings were read up to. The day the newest one was filed is in the row itself.
+    const dates = { asOf: dayOf(row.as_of), publicOn: newestFiled(row.value), readAt: latest([row.read_at]) };
+    if (ageDays(row.read_at, now) > INSIDER_DAYS) return { missing: 'too-old', ...dates };
     const { bought, sold } = dollars;
-    return { figures: { balance: bought + sold ? (bought - sold) / (bought + sold) : 0, boughtUsd: bought, soldUsd: sold }, asOf };
+    return { figures: { balance: bought + sold ? (bought - sold) / (bought + sold) : 0, boughtUsd: bought, soldUsd: sold }, ...dates };
   };
 }
 
@@ -227,11 +260,11 @@ function awards({ research }: StoredFactors, now: Date): Finder {
   return (symbol) => {
     const row = rows.get(symbol);
     if (!row) return NONE;
-    const asOf = dayOf(row.predicted_at);
+    const dates = { asOf: dayOf(row.predicted_at), publicOn: null, readAt: null };
     // Totals over two years move slowly, so they keep as long as the company facts do.
-    if (ageDays(row.predicted_at, now) > FACT_DAYS) return { missing: 'too-old', asOf };
+    if (ageDays(row.predicted_at, now) > FACT_DAYS) return { missing: 'too-old', ...dates };
     const awardsUsd = awardDollars(row.domains)!;
-    return { figures: { shareOfValuePct: (awardsUsd / num(row.market_cap)!) * 100, awardsUsd }, asOf };
+    return { figures: { shareOfValuePct: (awardsUsd / num(row.market_cap)!) * 100, awardsUsd }, ...dates };
   };
 }
 
@@ -258,21 +291,23 @@ function neighbours({ sessions }: StoredFactors, now: Date, wanted: (theme: stri
       .map((theme) => stocks.filter((i) => i.symbol !== symbol && i.themes?.includes(theme)).flatMap((i) => moved.get(i.symbol) ?? []))
       .filter((group) => group.length >= MIN_NAMES);
     if (!groups.length) return NONE;
-    return { figures: { othersMovedPct: mean(groups.map((group) => mean(group.map((m) => m.pct)))) }, asOf: groups.flat().map((m) => m.latest).sort()[0]! };
+    const days = groups.flat().map((m) => m.latest).sort();
+    return { figures: { othersMovedPct: mean(groups.map((group) => mean(group.map((m) => m.pct)))) }, asOf: days[0]!, publicOn: days[days.length - 1]!, readAt: null };
   };
 }
 
 function news({ news: headlines }: StoredFactors, now: Date): Finder {
   if (!headlines) return unread;
-  const bySymbol = new Map<string, { tone: number; at: string }[]>();
-  for (const { ticker, published_at: at, sentiment_score } of headlines) {
+  const bySymbol = new Map<string, { tone: number; at: string; readAt: string | null }[]>();
+  for (const { ticker, published_at: at, created_at: readAt, sentiment_score } of headlines) {
     const [tone, age] = [num(sentiment_score), ageDays(at, now)];
-    if (ticker && tone !== null && age >= 0 && age <= NEWS_DAYS) bySymbol.set(ticker, [...(bySymbol.get(ticker) ?? []), { tone, at }]);
+    if (ticker && tone !== null && age >= 0 && age <= NEWS_DAYS) bySymbol.set(ticker, [...(bySymbol.get(ticker) ?? []), { tone, at, readAt }]);
   }
   return (symbol) => {
     const own = bySymbol.get(symbol);
     if (!own) return NONE;
-    return { figures: { averageTone: mean(own.map((h) => h.tone)), headlines: own.length }, asOf: dayOf(own.map((h) => new Date(h.at).toISOString()).sort().pop()!) };
+    const asOf = dayOf(latest(own.map((h) => h.at))!);
+    return { figures: { averageTone: mean(own.map((h) => h.tone)), headlines: own.length }, asOf, publicOn: asOf, readAt: latest(own.map((h) => h.readAt)) };
   };
 }
 
@@ -300,10 +335,11 @@ function downside({ closes }: StoredFactors, now: Date): Finder {
     if (!bars) return NONE;
     const last = new Date(bars[bars.length - 1]!.at).toISOString();
     const asOf = marketDay(last);
-    if (ageDays(last, now) > NIGHTLY_DAYS) return { missing: 'too-old', asOf };
+    const dates = { asOf, publicOn: asOf, readAt: null };
+    if (ageDays(last, now) > NIGHTLY_DAYS) return { missing: 'too-old', ...dates };
     // A shorter life has had fewer chances to fall, so it would look the safer.
-    if (bars[0]!.at > start + NIGHTLY_DAYS * DAY_MS) return { missing: 'not-applicable', asOf };
-    return { figures: { deepestFallPct: deepestFall(bars.map((bar) => bar.close)) }, asOf };
+    if (bars[0]!.at > start + NIGHTLY_DAYS * DAY_MS) return { missing: 'not-applicable', ...dates };
+    return { figures: { deepestFallPct: deepestFall(bars.map((bar) => bar.close)) }, ...dates };
   };
 }
 
@@ -339,7 +375,7 @@ export function companyFactors(stored: StoredFactors, now: Date, instruments: re
     const found = symbols.map(finders[factor]);
     const measured = found.flatMap((one) => ('figures' in one ? [one.figures] : []));
     return found.map((one): FactorReading => {
-      const base = { factor, source: SOURCES[factor], asOf: one.asOf ?? null };
+      const base = { factor, source: SOURCES[factor], asOf: one.asOf ?? null, publicOn: one.publicOn ?? null, readAt: one.readAt ?? null };
       if ('missing' in one) return { ...base, value: null, figures: {}, missing: one.missing };
       const places = PLACED[factor].map((name) => place(one.figures[name]!, measured.map((figures) => figures[name]!)));
       const value = places.includes(null) ? null : mean(places as number[]);
@@ -427,11 +463,11 @@ export async function readStoredFactors(
   // Twice the limit is asked for, so a figure that has just gone too old is told from one never held.
   const [scores, company, funds, insiders, research, news, closes, series] = await Promise.all([
     all<NonNullable<StoredFactors['scores']>[number]>('stock_signal_scores', 'symbol,candle_time,final_score', ['candle_time', 'symbol'], (q) => q.eq('timeframe', '1h').in('candle_time', closingBars(now, NIGHTLY_DAYS * 2))),
-    all<NonNullable<StoredFactors['company']>[number]>('fundamental_snapshots', 'symbol,snapshot_date,revenue_growth_yoy,operating_margin', ['snapshot_date', 'symbol'], (q) => q.gte('snapshot_date', dayOf(since(NIGHTLY_DAYS * 2))).lte('snapshot_date', dayOf(until))),
-    all<NonNullable<StoredFactors['funds']>[number]>('investor_filings', 'manager_id,period_end,filing_date,positions', ['period_end', 'manager_id'], (q) => q.gte('period_end', oldestCountingPeriod(now))),
+    all<NonNullable<StoredFactors['company']>[number]>('fundamental_snapshots', 'symbol,snapshot_date,read_at,revenue_growth_yoy,operating_margin', ['snapshot_date', 'symbol'], (q) => q.gte('snapshot_date', dayOf(since(NIGHTLY_DAYS * 2))).lte('snapshot_date', dayOf(until))),
+    all<NonNullable<StoredFactors['funds']>[number]>('investor_filings', 'manager_id,period_end,filing_date,fetched_at,positions', ['period_end', 'manager_id'], (q) => q.gte('period_end', oldestCountingPeriod(now))),
     all<NonNullable<StoredFactors['insiders']>[number]>('company_facts', 'symbol,as_of,read_at,value', ['symbol'], (q) => q.eq('fact', 'insiders').lte('read_at', until)),
     all<NonNullable<StoredFactors['research']>[number]>('emerging_winner_predictions', 'symbol,predicted_at,market_cap:payload->market_cap,domains:payload->domains', ['predicted_at', 'symbol'], (q) => q.in('symbol', symbols).gte('predicted_at', since(FACT_DAYS * 2)).lte('predicted_at', until)),
-    all<NonNullable<StoredFactors['news']>[number]>('ticker_news_map', 'ticker,published_at,sentiment_score', ['published_at', 'id'], (q) => q.gte('published_at', since(NEWS_DAYS)).lte('published_at', until)),
+    all<NonNullable<StoredFactors['news']>[number]>('ticker_news_map', 'ticker,published_at,created_at,sentiment_score', ['published_at', 'id'], (q) => q.gte('published_at', since(NEWS_DAYS)).lte('published_at', until)),
     yearOfCloses(),
     storedSessions(),
   ]);

@@ -40,7 +40,7 @@ describe('the nine factors', () => {
 
   it('says a failed read apart from nothing held', () => {
     expect(new Set(companyFactors(NOT_READ, NOW).flatMap((row) => row.readings.map((r) => r.missing)))).toEqual(new Set(['not-read']));
-    expect(readingsOf('news', {}).A).toEqual({ factor: 'news', source: 'Stored headlines, tone scored by Lyra', asOf: null, value: null, figures: {}, missing: 'not-collected' });
+    expect(readingsOf('news', {}).A).toEqual({ factor: 'news', source: 'Stored headlines, tone scored by Lyra', asOf: null, publicOn: null, readAt: null, value: null, figures: {}, missing: 'not-collected' });
   });
 
   it('gives no value when too few companies can be compared, and keeps the figure', () => {
@@ -59,15 +59,15 @@ describe('the nine factors', () => {
   });
 
   it('financial: the mean of the two places, and none from half of it', () => {
-    const company = SYMBOLS.map((symbol, i) => ({ symbol, snapshot_date: '2026-12-30', revenue_growth_yoy: String(i), operating_margin: 10 - i }));
+    const company = SYMBOLS.map((symbol, i) => ({ symbol, snapshot_date: '2026-12-30', read_at: '2026-12-30T22:15:54+00:00', revenue_growth_yoy: String(i), operating_margin: 10 - i }));
     expect(valuesOf('financial', { company })).toEqual(SYMBOLS.map(() => expect.closeTo(0, 10)));
-    const half = readingsOf('financial', { symbols: [...SYMBOLS, 'G'], company: [...company, { symbol: 'G', snapshot_date: '2026-12-30', revenue_growth_yoy: 50, operating_margin: null }] });
+    const half = readingsOf('financial', { symbols: [...SYMBOLS, 'G'], company: [...company, { symbol: 'G', snapshot_date: '2026-12-30', read_at: '2026-12-30T22:15:54+00:00', revenue_growth_yoy: 50, operating_margin: null }] });
     expect(half.G).toMatchObject({ value: null, missing: 'not-collected' });
   });
 
   it('funds: each fund counts once from its newest checked filing, holding is nought, and an unnamed company has none', () => {
     const line = (symbol: string, action: string, more = {}) => ({ cusip: symbol, symbol, name: symbol, weight_pct: null, action, comparison_verified: true, ...more });
-    const filing = (manager_id: string, period_end: string, positions: ReturnType<typeof line>[]) => ({ manager_id, period_end, filing_date: '2026-11-16', positions });
+    const filing = (manager_id: string, period_end: string, positions: ReturnType<typeof line>[]) => ({ manager_id, period_end, filing_date: manager_id === 'one' ? '2026-11-14' : '2026-11-16', fetched_at: manager_id === 'one' ? '2026-12-02T04:00:00+00:00' : '2026-11-17T04:00:00+00:00', positions });
     const funds = [
       filing('one', '2026-09-30', [line('A', 'new'), line('A', 'increase'), line('B', 'hold'), line('C', 'exit', { comparison_only: true }), line('H', 'increase', { comparison_verified: false })]),
       filing('two', '2026-09-30', [line('A', 'increase'), line('D', 'reduce', { comparison_only: true }), line('E', 'hold'), line('F', 'increase')]),
@@ -78,7 +78,8 @@ describe('the nine factors', () => {
     ];
     const read = readingsOf('funds', { symbols: [...SYMBOLS, 'G', 'H'], funds });
     expect(SYMBOLS.map((symbol) => read[symbol]!.figures.netFunds)).toEqual([2, 0, -1, -1, 0, 1]);
-    expect(read.A).toMatchObject({ value: 1, asOf: '2026-09-30' });
+    // The latest filing day and the latest read, from whichever fund each came.
+    expect(read.A).toMatchObject({ value: 1, asOf: '2026-09-30', publicOn: '2026-11-16', readAt: '2026-12-02T04:00:00.000Z' });
     expect(read.G).toMatchObject({ value: null, missing: 'not-applicable' });
     // Named, and the change was never checked.
     expect(read.H).toMatchObject({ value: null, missing: 'not-collected' });
@@ -128,13 +129,13 @@ describe('the nine factors', () => {
 
   it('news: the average of 30 days, with the newest headline\'s day', () => {
     const news = [
-      ...each([-1, -0.5, 0, 0.25, 0.5, 1], (ticker, sentiment_score) => ({ ticker, published_at: '2026-12-20T10:00:00+00:00', sentiment_score })),
-      { ticker: 'A', published_at: '2026-12-28T10:00:00+00:00', sentiment_score: 0.5 },
-      { ticker: 'F', published_at: '2026-11-01T10:00:00+00:00', sentiment_score: -1 },
-      { ticker: 'F', published_at: '2027-01-02T10:00:00+00:00', sentiment_score: -1 },
+      ...each([-1, -0.5, 0, 0.25, 0.5, 1], (ticker, sentiment_score) => ({ ticker, published_at: '2026-12-20T10:00:00+00:00', created_at: '2026-12-20T11:00:00+00:00', sentiment_score })),
+      { ticker: 'A', published_at: '2026-12-28T10:00:00+00:00', created_at: '2026-12-28T12:00:00+00:00', sentiment_score: 0.5 },
+      { ticker: 'F', published_at: '2026-11-01T10:00:00+00:00', created_at: '2026-11-01T12:00:00+00:00', sentiment_score: -1 },
+      { ticker: 'F', published_at: '2027-01-02T10:00:00+00:00', created_at: '2027-01-02T12:00:00+00:00', sentiment_score: -1 },
     ];
     const read = readingsOf('news', { news });
-    expect(read.A).toMatchObject({ figures: { averageTone: -0.25, headlines: 2 }, asOf: '2026-12-28' });
+    expect(read.A).toMatchObject({ figures: { averageTone: -0.25, headlines: 2 }, asOf: '2026-12-28', publicOn: '2026-12-28', readAt: '2026-12-28T12:00:00.000Z' });
     expect(read.F).toMatchObject({ value: 1, figures: { averageTone: 1, headlines: 1 } });
   });
 
@@ -146,6 +147,18 @@ describe('the nine factors', () => {
     const read = readingsOf('downside', { symbols: [...SYMBOLS, 'G'], closes });
     expect(SYMBOLS.map((symbol) => read[symbol]!.value)).toEqual(LADDER.map((v) => expect.closeTo(v, 10)));
     expect(read.G).toMatchObject({ value: null, missing: 'not-applicable' });
+  });
+
+  it('dates insiders by the day filed, not the day read, and leaves unknown days empty', () => {
+    const insiders = [
+      { symbol: 'A', as_of: '2026-12-29', read_at: '2026-12-29T06:45:00Z', value: { months: {}, latest: [['d', 's', '2026-11-18', 5, 1, 'x', 0], ['o', 's', '2026-12-23', 5, 1, 'x', 1]] } },
+      { symbol: 'B', as_of: '2026-12-29', read_at: '2026-12-29T06:45:00Z', value: { months: {}, latest: [] } },
+    ];
+    const read = readingsOf('insiders', { insiders });
+    expect(read.A).toMatchObject({ asOf: '2026-12-29', publicOn: '2026-12-23', readAt: '2026-12-29T06:45:00.000Z' });
+    expect(read.B).toMatchObject({ asOf: '2026-12-29', publicOn: null });
+    const company = [{ symbol: 'A', snapshot_date: '2026-12-30', read_at: null, revenue_growth_yoy: 1, operating_margin: 1 }];
+    expect(readingsOf('financial', { company }).A).toMatchObject({ asOf: '2026-12-30', publicOn: null, readAt: null });
   });
 
   it('counts who has each factor, and why the rest do not', () => {
