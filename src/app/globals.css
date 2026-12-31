@@ -576,6 +576,11 @@ pre[class*='font-mono'] {
  */
 [data-follows-text] { --lyra-text: var(--lyra-phone-text, 1); }
 [data-follows-text] :is(svg, [role='img']) { --lyra-text: 1; }
+/* A row's figure goes under its name where both do not fit, and a source's line wraps: neither is cut to dots. */
+html[data-larger-text] [data-follows-text] [data-name-row] { flex-wrap: wrap; row-gap: 4px; }
+html[data-larger-text] [data-follows-text] [data-name-row] > :nth-child(2) { min-width: min-content; }
+html[data-larger-text] [data-follows-text] [data-name-row] > :last-child { margin-left: auto; }
+html[data-larger-text] [data-follows-text] [data-whole-line] { white-space: normal; }
 @layer utilities {
   :where(html[data-larger-text] [data-follows-text]) :is(.text-\[7px\], .text-\[8px\], .text-\[8\.5px\], .text-\[9px\], .text-\[9\.5px\], .text-\[10px\], .text-\[10\.5px\], .text-\[11px\], .text-\[11\.5px\]) { font-size: calc(var(--lyra-type-floor) * var(--lyra-text)); }
   :where(html[data-larger-text] [data-follows-text]) .text-xs { font-size: calc(0.8rem * var(--lyra-text)); line-height: calc(1.15rem * var(--lyra-text)); }
@@ -592,8 +597,9 @@ pre[class*='font-mono'] {
   :where(html[data-larger-text] [data-follows-text]) .text-\[16px\] { font-size: calc(16px * var(--lyra-text)); }
   :where(html[data-larger-text] [data-follows-text]) .text-lg { font-size: calc(1.125rem * min(var(--lyra-text), 1.5)); line-height: calc(1.75rem * min(var(--lyra-text), 1.5)); }
   :where(html[data-larger-text] [data-follows-text]) .text-xl { font-size: calc(1.25rem * min(var(--lyra-text), 1.5)); line-height: calc(1.75rem * min(var(--lyra-text), 1.5)); }
-  :where(html[data-larger-text] [data-follows-text]) .text-title { font-size: calc(20px * min(var(--lyra-text), 1.5)); }
+  :where(html[data-larger-text] [data-follows-text]) :is(.text-title, .text-\[20px\]) { font-size: calc(20px * min(var(--lyra-text), 1.5)); }
   :where(html[data-larger-text] [data-follows-text]) .text-2xl { font-size: calc(1.5rem * min(var(--lyra-text), 1.3)); line-height: calc(2rem * min(var(--lyra-text), 1.3)); }
+  :where(html[data-larger-text] [data-follows-text]) .text-\[28px\] { font-size: calc(28px * min(var(--lyra-text), 1.3)); }
   :where(html[data-larger-text] [data-follows-text]) .text-3xl { font-size: calc(1.875rem * min(var(--lyra-text), 1.3)); line-height: calc(2.25rem * min(var(--lyra-text), 1.3)); }
   :where(html[data-larger-text] [data-follows-text]) .text-figure { font-size: calc(34px * min(var(--lyra-text), 1.3)); }
   :where(html[data-larger-text] [data-follows-text]) .leading-4 { line-height: calc(1rem * var(--lyra-text)); }
