@@ -15,6 +15,7 @@ import {
 } from '@/lib/small-cap-lifecycle';
 import { BACKING_CHECKS } from '@/lib/backing-checks';
 import { buildSignalIntelligence } from '@/lib/signal-intelligence';
+import { buildSmallCapDetail } from '@/lib/small-caps-view';
 import { SMART_MONEY, isExampleRow } from '@/lib/smart-money';
 import { getCapitalEvents, getSmallCapCompanies, type CapitalEvent, type ThemeCompany } from '@/lib/world-radar';
 import { buildEmergenceGrounding } from '@/lib/ai/chat-context';
@@ -217,11 +218,17 @@ describe('governmentBackedCount', () => {
     expect(governmentBackedCount([...kind('contract-notice'), event(first, 'US Army')])).toBe(before + 1);
   });
 
-  it('gives Energy Fuels and Novonix no government backer for loans that are still conditional', () => {
+  it('backs Energy Fuels and Novonix by the deal that was agreed, and lists the open loan without counting it', () => {
     for (const symbol of ['UUUU', 'NVX']) {
-      expect(backingFor(symbol).government, symbol).toBe(false);
-      const signals = buildSignalIntelligence().feed.filter(({ entity }) => entity === symbol);
-      expect(signals.filter(({ kind }) => kind === 'gov-award' || kind === 'capital-event'), symbol).toEqual([]);
+      const loan = getCapitalEvents().find((e) => e.symbol === symbol && e.type === 'conditional-loan')!;
+      const { government, sources } = backingFor(symbol);
+      expect(government, symbol).toBe(true);
+      for (const source of sources) expect(source.checkedOn, symbol).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      expect(sources.map(({ detail }) => detail), symbol).not.toContain(loan.summary);
+      expect(buildSignalIntelligence().feed.filter(({ entity, kind }) => entity === symbol && kind === 'capital-event'), symbol).toEqual([]);
+      const rows = buildSmallCapDetail(symbol, [])!.evidence;
+      expect(rows.filter(({ name, second }) => name === 'Conditional loan, not agreed yet' && second === loan.summary), symbol).toHaveLength(1);
+      for (const { detail } of sources) expect(rows.filter(({ second }) => second === detail), symbol).toHaveLength(1);
     }
   });
 
@@ -246,7 +253,7 @@ describe('example rows are not backing', () => {
 
   it('every checked row has a link and a check date, and counts for its company', () => {
     const checked = SMART_MONEY.filter((row) => !isExampleRow(row));
-    expect(checked.map((row) => row.ticker).sort()).toEqual(['BKSY', 'LUNR', 'NB', 'ONDS', 'RGTI']);
+    expect(checked.map((row) => row.ticker).sort()).toEqual(['BKSY', 'LUNR', 'NB', 'NVX', 'ONDS', 'RGTI', 'UUUU']);
     for (const row of checked) {
       expect(row.url, row.ticker).toMatch(/^https:/);
       expect(row.checkedOn, row.ticker).toMatch(/^\d{4}-\d{2}-\d{2}$/);
