@@ -354,7 +354,7 @@ export function SchedulePicker() {
                     />
                   </ul>
                   {form.quietHoursEnabled ? (
-                    <div className="grid grid-cols-2 gap-[12px] pb-[16px] pt-[4px]">
+                    <div data-stack className="grid grid-cols-2 gap-[12px] pb-[16px] pt-[4px]">
                       {(
                         [
                           ["quietStart", "From"],
@@ -379,7 +379,7 @@ export function SchedulePicker() {
                       ))}
                       {/* Someone could expect silence: the scheduled reads are not held (briefings-only skips them instead). */}
                       {fixed || !accounts ? null : (
-                        <p className="col-span-2 text-xs text-ink-3">
+                        <p className="col-span-full text-xs text-ink-3">
                           Scheduled summaries still arrive in these hours.
                         </p>
                       )}

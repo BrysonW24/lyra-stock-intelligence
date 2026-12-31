@@ -155,6 +155,16 @@ for (const [paths, widths] of [
   }
 }
 
+test('two boxes side by side go one under the other', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 844 });
+  await asReturningVisitor(page);
+  await page.goto('/account/profile');
+  const [currency, region] = [await page.locator('#acct-currency').boundingBox(), await page.locator('#acct-region').boundingBox()];
+  expect(region!.y).toBeGreaterThan(currency!.y + currency!.height - 1);
+  // "United States" at twice the text needs about 200px of the box.
+  expect(region!.width).toBeGreaterThan(220);
+});
+
 test('a page that does not follow the setting yet keeps its size', async ({ page }) => {
   await asReturningVisitor(page);
   await page.goto('/calculators');

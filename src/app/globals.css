@@ -586,7 +586,7 @@ html[data-larger-text] [data-follows-text] .overflow-x-auto > table.table-fixed 
 /* A row's figure goes under its name where both do not fit, and a source's line wraps: neither is cut to dots. */
 html[data-larger-text] [data-follows-text] [data-name-row] { flex-wrap: wrap; row-gap: 4px; }
 html[data-larger-text] [data-follows-text] [data-name-row] > :nth-child(2) { min-width: min-content; }
-html[data-larger-text] [data-follows-text] [data-name-row] > :last-child { margin-left: auto; }
+html[data-larger-text] [data-follows-text] [data-name-row] > :last-child { margin-left: auto; max-width: 100%; }
 html[data-larger-text] [data-follows-text] [data-whole-line] { white-space: normal; }
 /* A headline held to two or three lines shows all of them, and a word longer than its row goes on to the next line. */
 html[data-larger-text] [data-follows-text] { overflow-wrap: break-word; }
