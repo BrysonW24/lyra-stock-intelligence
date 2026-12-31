@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { countSend, typeForNotification } from '@/lib/messaging/ledger';
 import { logSend } from '@/lib/messaging/log';
 import { sendWebPush, type StoredPushSubscription } from '@/lib/push/server';
-import { buildIdempotencyKey, isReaderLevel, routeNotification, readerLevelMuteReason, retryMuteReason, PERIODIC_REPORT_TYPES, SAFETY_CRITICAL_TYPES } from './router';
+import { buildIdempotencyKey, isReaderLevel, quietHoursEndAfter, routeNotification, readerLevelMuteReason, retryMuteReason, PERIODIC_REPORT_TYPES, SAFETY_CRITICAL_TYPES } from './router';
 import { ALERT_RETRY_WINDOW_MS, recoveryOn, taggedKind, tagReason, type FailureKind } from './delivery-kind';
 import { renderNotificationText, renderNotificationPushBody } from './templates';
 import { buildTelegramTextForEvent } from './telegram-templates';
@@ -526,14 +526,17 @@ function eventFromRow(row: StoredEventRow): NotificationEvent {
 }
 
 /**
- * A quiet window repeats every day, so an alert held by one is let go within a day. One held longer was
- * kept by instant alerts being off or by the hourly limit, and by then it is old news.
+ * An alert may wait a day from when it could first have been sent: when it was made or, if that was in the
+ * reader's quiet hours, when those ended. One held longer is old news.
  */
 const HELD_ALERT_LIFE_MS = 24 * 60 * 60 * 1000;
 const HELD_TOO_LONG = 'held for more than a day';
 
-function heldTooLong(event: NotificationEvent, madeAt: string | null | undefined, now: Date): boolean {
-  return ordinaryChatAlert(event.type) && now.getTime() - Date.parse(madeAt ?? '') > HELD_ALERT_LIFE_MS;
+function heldTooLong(event: NotificationEvent, madeAt: string | null | undefined, prefs: NotificationPreferences, now: Date): boolean {
+  const made = new Date(madeAt ?? '');
+  if (!ordinaryChatAlert(event.type) || Number.isNaN(made.getTime())) return false;
+  const sendable = prefs.quietHoursEnabled ? quietHoursEndAfter(made, prefs.quietStart, prefs.quietEnd, prefs.timezone) : made;
+  return now.getTime() - sendable.getTime() > HELD_ALERT_LIFE_MS;
 }
 
 /**
@@ -579,7 +582,7 @@ export async function releaseHeldEvents(supabase: SupabaseLike, userId: string, 
         .eq('event_id', eventId).eq('user_id', userId).eq('channel', 'held').eq('status', 'held');
       if (error) throw new Error('Could not retire a held alert');
     };
-    if (heldTooLong(event, storedRow.created_at, now)) {
+    if (heldTooLong(event, storedRow.created_at, prefs, now)) {
       await retire(HELD_TOO_LONG);
       continue;
     }
