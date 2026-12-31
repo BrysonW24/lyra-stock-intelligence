@@ -369,10 +369,10 @@ export function ThemeDossier({ theme, backHref = '/themes', nodes, companies, ev
           );
         })}
         {companies.length > shownCompanies.length ? <PlainRow tall chevron name={`Show all ${companies.length}`} onClick={() => keepOpen({ all: true })} /> : null}
-        <PlainRow tall chevron name="See who supplies whom" href={`/supply-chain?theme=${theme.slug}`} />
+        <PlainRow tall chevron name="See the supply chain" href={`/supply-chain?theme=${theme.slug}`} />
       </LinedList>
 
-      {/* The render stops at See who supplies whom. The rest of the dossier waits one tap deeper, a row each. */}
+      {/* The render stops at See the supply chain. The rest of the dossier waits one tap deeper, a row each. */}
       <ListCard label="More about this theme">
         <OpeningRow name={`The case in ${RESEARCH_AS_OF}`}>
           <p className="text-sub text-ink-2">{theme.whyNow}</p>
