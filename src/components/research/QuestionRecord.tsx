@@ -17,15 +17,13 @@ import type { Split } from '@/lib/holding-splits';
 import { howItWorks } from '@/lib/how-it-works-links';
 import { dayLabel, localDayIso, noYear } from '@/lib/local-day';
 import type { ClosesBySymbol } from '@/lib/portfolio-lines';
-import { requestHoldingCloses } from '@/lib/request-holding-closes';
-import { requestPortfolioJson } from '@/lib/request-portfolio-json';
 import {
-  bringBack, count, deleteQuestion, limitDay, newOnes, OUTCOME_WORDS, SIDE_WORDS, sortEvidence, storeHits, tickerNow, withHits,
+  bringBack, count, crossedOnes, deleteQuestion, limitDay, newOnes, OUTCOME_WORDS, seenLimits, SIDE_WORDS, sortEvidence, storeHits, tickerNow, withHits,
   type Evidence, type Figures, type Limit, type ResearchQuestion, type Side,
 } from '@/lib/research-questions';
 import { splitFactorSince } from '@/lib/saved-price-since';
 import { tradeCurrency } from '@/lib/symbols';
-import { useEvidence, useQuestions } from '@/lib/use-research-questions';
+import { readPrices, useEvidence, useQuestions, type Prices } from '@/lib/use-research-questions';
 
 const PANEL = 'terminal-panel rounded-panel p-[16px]';
 const SIDES = (Object.keys(SIDE_WORDS) as Side[]).map((value) => ({ value, label: SIDE_WORDS[value] }));
@@ -33,19 +31,11 @@ const DOT: Record<Side, string> = { backs: 'bg-series-1', weakens: 'bg-series-2'
 
 /** A year of closes and the splits since the save, for one company. `closes` and `splits` are null when they were not read. */
 function usePrices(symbol: string | null): { closes: ClosesBySymbol[string]; splits: Split[] | null; reading: boolean } {
-  const [read, setRead] = useState<{ symbol: string; closes: ClosesBySymbol[string]; splits: Split[] | null } | null>(null);
+  const [read, setRead] = useState<(Prices & { symbol: string }) | null>(null);
   useEffect(() => {
     if (!symbol) return;
     let live = true;
-    void Promise.all([
-      requestHoldingCloses(symbol, '1y'),
-      requestPortfolioJson<{ actions?: Record<string, { splits?: Split[] } | null> }>('/api/holdings/actions', {
-        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ symbols: [symbol] }),
-      }),
-    ]).then(([closes, actions]) => {
-      const splits = actions?.actions?.[symbol]?.splits;
-      if (live) setRead({ symbol, closes: closes?.[symbol] ?? null, splits: Array.isArray(splits) ? splits : null });
-    });
+    void readPrices([symbol]).then((prices) => { if (live) setRead({ symbol, ...prices[symbol]! }); });
     return () => { live = false; };
   }, [symbol]);
   const mine = read?.symbol === symbol ? read : null;
@@ -195,9 +185,9 @@ function Opened({ item, state, current, unavailable }: { item: ResearchQuestion;
 
   const limits = useMemo(() => (closed ? item.limits : withHits(item, closes ?? null, factorSince, now)), [closed, item, closes, factorSince, now]);
   // A crossing is kept, so it is still said once the price comes back.
-  const crossed = limits.some((limit, index) => limit.kind !== 'own' && limit.hit && limit !== item.limits[index]);
+  const crossed = crossedOnes(limits).some((limit) => limit.hit.unseen || !item.limits.includes(limit));
   useEffect(() => {
-    if (crossed) storeHits(item.id, limits);
+    if (crossed) storeHits(item.id, seenLimits(limits));
   }, [crossed, item.id, limits]);
 
   const money = (price: number) => formatSharePrice(price, tradeCurrency(shown));
@@ -205,7 +195,7 @@ function Opened({ item, state, current, unavailable }: { item: ResearchQuestion;
   const early = closed ? [] : item.evidence.filter((piece) => piece.early && !piece.side);
   const sorted = item.evidence.filter((piece) => piece.side);
   const found = lookWords(item, symbol ? looks.get(symbol) : undefined, looking || looks.size === 0);
-  const hits = closed ? [] : limits.filter((limit): limit is Extract<Limit, { under: number }> => limit.kind !== 'own' && Boolean(limit.hit));
+  const hits = closed ? [] : crossedOnes(limits);
   const watched = limits.some((limit) => limit.kind !== 'own');
   const nowParts = [
     limits.some(({ kind }) => kind === 'price') && now.price !== undefined ? money(now.price) : null,
@@ -267,8 +257,8 @@ function Opened({ item, state, current, unavailable }: { item: ResearchQuestion;
           kind="caution"
           headline={hits.length === 1 ? 'One thing that would weaken it has happened.' : `${hits.length} things that would weaken it have happened.`}
           lines={hits.map((limit) => (limit.kind === 'price'
-            ? `${shown} closed at ${money(limit.hit!.at)} on ${dayLabel(limit.hit!.day)}, under your ${money(limit.hit!.under ?? limit.under)}.`
-            : `${shown} scored ${limit.hit!.at} at the close of ${dayLabel(limit.hit!.day)}, under your ${limit.under}.`))}
+            ? `${shown} closed at ${money(limit.hit.at)} on ${dayLabel(limit.hit.day)}, under your ${money(limit.hit.under ?? limit.under)}.`
+            : `${shown} scored ${limit.hit.at} at the close of ${dayLabel(limit.hit.day)}, under your ${limit.under}.`))}
         />
       ) : null}
       {problem ? <Notice kind="trouble" headline={problem} lines={['Nothing was changed, so try again.']} /> : null}

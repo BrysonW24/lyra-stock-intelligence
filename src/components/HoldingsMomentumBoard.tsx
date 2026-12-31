@@ -13,7 +13,7 @@ import { HoldingIntelSlide, type HoldingIntel } from '@/components/HoldingIntelS
 import { formatCompactMoney, formatSharePrice, formatSignedPercent, toneClass } from '@/lib/format';
 import { loadLocalHoldings } from '@/lib/local-portfolio';
 import { SAMPLE_READ_NOTE, sinceRead } from '@/components/tickers/ScanDeltaPanel';
-import { changeFields, comparedDelta, comparedText } from '@/lib/score-comparison';
+import { changeFields, comparedDelta, comparedText, rulesChanged } from '@/lib/score-comparison';
 import { byScoreDesc, isKnown } from '@/lib/score-words';
 
 interface HoldingsMomentumBoardProps {
@@ -51,6 +51,7 @@ export function readLine(scoreDelta: number | null, histDelta: number, since: st
 
 /** The same line for one row. Across a missing trading day it says so, as the change beside the score does, and describes no move. */
 export function rowReadLine(signal: SignalRow, solo: boolean): string {
+  if (!signal.sample && isKnown(signal.score) && rulesChanged(signal)) return 'Not compared - the scoring rules changed since the score before.';
   if (!signal.sample && changeFields(signal).changeLeftOut) return 'Not compared - Lyra has no score for the trading day before.';
   return readLine(signal.scoreDelta, signal.histDelta, sinceRead(signal, solo));
 }

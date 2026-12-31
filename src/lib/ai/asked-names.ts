@@ -95,3 +95,24 @@ export function everyAskedName(signals: readonly Pick<SignalRow, 'symbol' | 'com
 export function askedNames(signals: readonly Pick<SignalRow, 'symbol' | 'companyName'>[], typed: string, screen: string | null): string[] {
   return everyAskedName(signals, typed, screen).slice(0, ASKED_NAMES);
 }
+
+/** Words that point back at a company named earlier: "its debt", "is it profitable?", "and the insiders?", "what about them?". */
+const POINTS_BACK = /\b(?:it|its|they|their|theirs|them|that (?:one|company|stock|name)|the (?:company|stock|same))\b|^\s*(?:and|also|what about|how about)\b/i;
+
+/**
+ * The questions a follow-up is read with, oldest first. Ask reads the newest question and the one before it. When
+ * neither names a company and both point back ("what about its debt?", then "and its insiders?"), it goes back
+ * through the questions that also point back, to the last one that named a company. A question on the way that
+ * points back at nothing is a change of subject: the search stops there, and no company is carried past it.
+ * `names` gives the companies one question names.
+ */
+export function followedQuestions(questions: readonly string[], names: (question: string) => readonly string[]): string[] {
+  const lastTwo = questions.slice(-2);
+  if (questions.length < 3 || lastTwo.some((question) => names(question).length > 0 || !POINTS_BACK.test(question))) return lastTwo;
+  for (let at = questions.length - 3; at >= 0; at -= 1) {
+    const question = questions[at]!;
+    if (names(question).length > 0) return questions.slice(at);
+    if (!POINTS_BACK.test(question)) break;
+  }
+  return lastTwo;
+}

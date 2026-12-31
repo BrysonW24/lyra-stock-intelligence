@@ -227,7 +227,34 @@ SCORE_RULES_VERSION = "momentum_recovery_v1"
 """The name of the rules in calculate_score, stored on every scan as signal_type. The app holds the same
 word (src/lib/score-model.ts): change both when a rule or a weight changes, so old and new are never compared."""
 
+def rules_changed(before: Any, now: Any) -> bool:
+    """True when two scores were worked out by different rules, so the difference between them is not a
+    change in the stock. A name that was not kept is not a difference."""
+    return bool(before and now and before != now)
+
+
 _PARTS = ("rsi", "macd", "price_location", "trend", "volume")
+
+
+# The app's own names for the parts (FACTOR_NAMES in src/lib/score-change.ts), in the order of _PARTS. In a message the
+# first is "RSI": "Selling pressure +10" on its own reads as more selling, when the points are for less of it.
+PART_NAMES = ("RSI", "Momentum", "Price position", "Trend", "Trading volume")
+
+
+def score_moved(signal: SignalResult) -> str | None:
+    """"Momentum +8, Trading volume -2": the parts behind the score's change, largest first, for a message.
+    None unless both scores kept their five parts and the same rules, and the parts add up to both the score
+    and the change. The caller checks that no trading day was missed in between."""
+    kept = signal.raw_payload.get("compared_with") or {}
+    before, delta = kept.get("parts"), signal.signal_score_delta
+    now = {part: signal.raw_payload.get(f"{part}_score") for part in _PARTS}
+    if not before or not delta or kept.get("rules") != signal.signal_type or any(value is None for value in now.values()):
+        return None
+    moves = [(name, now[part] - before[part]) for part, name in zip(_PARTS, PART_NAMES)]
+    if sum(now.values()) != signal.signal_score or sum(points for _, points in moves) != delta:
+        return None
+    moves.sort(key=lambda move: -abs(move[1]))
+    return ", ".join(f"{name} {points:+.0f}" for name, points in moves if points)
 
 
 def compared_with(previous_signal: dict[str, Any] | None) -> dict[str, Any] | None:

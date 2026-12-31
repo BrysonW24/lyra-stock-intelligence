@@ -85,7 +85,7 @@ const LISTED: Record<Exchange, readonly [string, string]> = {
   ASX: [ASX_MARKET_CALENDAR_START, ASX_MARKET_CALENDAR_END],
 };
 /** The calendar can say whether this day was a session. Outside its years a weekday holiday reads as a trading day. */
-const listed = (day: string, exchange: Exchange) => day >= LISTED[exchange][0] && day <= LISTED[exchange][1];
+export const listed = (day: string, exchange: Exchange) => day >= LISTED[exchange][0] && day <= LISTED[exchange][1];
 const isWeekend = (day: string) => [0, 6].includes(new Date(`${day}T00:00:00Z`).getUTCDay());
 
 /** The sessions that have a close: every day handed over, but for a last day that is still trading. */

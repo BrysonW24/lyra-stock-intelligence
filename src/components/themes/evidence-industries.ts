@@ -19,11 +19,12 @@ export function industriesOf(rows: readonly IndustryRow[], symbols: readonly str
   }));
 }
 
-/** Null when the codes could not be read, which is not the same as a company having none. Never throws, so a page can pass it on unread. */
-export async function readEvidenceIndustries(symbols: readonly string[]): Promise<Record<string, string> | null> {
+/** Null when the codes could not be read, which is not the same as a company having none. 'none' with no database (Solo). Never throws, so a page can pass it on unread. */
+export async function readEvidenceIndustries(symbols: readonly string[]): Promise<Record<string, string> | 'none' | null> {
   try {
     const db = await createSupabaseServerClient();
-    const rows = db && (await readIndustries(db));
+    if (!db) return 'none';
+    const rows = await readIndustries(db);
     return rows ? industriesOf(rows, symbols, new Date()) : null;
   } catch {
     return null;

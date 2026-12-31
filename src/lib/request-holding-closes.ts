@@ -18,6 +18,9 @@ interface Kept {
 }
 const cache = new Map<string, Kept>();
 
+/** For tests: closes are otherwise kept for up to half an hour. */
+export const forgetCloses = () => cache.clear();
+
 async function post(symbols: string[], range: ClosesRange): Promise<ClosesBySymbol | null> {
   const response = await requestPortfolioJson<{ closes?: ClosesBySymbol }>('/api/holdings/closes', {
     method: 'POST',

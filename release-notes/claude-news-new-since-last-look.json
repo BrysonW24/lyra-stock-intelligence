@@ -1,0 +1,8 @@
+{
+  "title": "See which news is new since you last looked",
+  "highlights": [
+    "Latest news and News that matters now mark each story Lyra has read since you last opened that page, and say how many there are.",
+    "Only the times are kept, on your own device. Your first visit marks nothing."
+  ],
+  "bump": "patch"
+}

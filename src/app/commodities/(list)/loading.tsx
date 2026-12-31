@@ -28,12 +28,15 @@ export default function CommoditiesLoading() {
           <p role="status" className="sr-only">Loading the page</p>
           <div aria-hidden data-board-outline className="grid gap-[12px] xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] xl:items-start xl:gap-[16px]">
             <div className="grid gap-[12px]">
-              <span className={`block h-[104px] w-full rounded-panel ${SKELETON}`} />
+              <span className={`block h-[176px] w-full rounded-panel ${SKELETON}`} />
               <div className={`${CARD} grid gap-[12px]`}>
+                {/* The board's own heights: its line of headings, then 59px for each material. */}
+                <div className={`h-[12px] w-full ${SKELETON}`} />
                 {Array.from({ length: COMMODITIES.length }, (_, row) => (
-                  <span key={row} className={`block h-[46px] w-full ${SKELETON}`} />
+                  <span key={row} className={`block h-[47px] w-full ${SKELETON}`} />
                 ))}
               </div>
+              <span className={`block h-[24px] w-2/3 ${SKELETON}`} />
             </div>
             <span className={`hidden h-[360px] w-full rounded-panel xl:block ${SKELETON}`} />
           </div>
