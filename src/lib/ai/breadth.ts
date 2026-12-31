@@ -4,15 +4,10 @@
  * rose or fell must agree with that count; when it does not, code puts the true sentence in its place.
  * The walk of 18 Dec on Solo: "saw all 62 scanned names move higher, with 43 up, 17 down and 2 flat".
  *
- * On a site with accounts the count comes from the scan's own rows (scanDayLine), sorted by the same rule as Radar's
- * Movers strip. Without it a signed-in reader's "all 99 rose today, right?" had nothing to be checked against.
+ * On a site with accounts the count comes from the scan's own rows (scanDayLine in chat-context.ts), sorted by the same rule as Radar's
+ * Movers strip, for one day only. Without it a signed-in reader's "all 99 rose today, right?" had nothing to be checked against.
  */
 import { splitSentences } from '@/lib/ai/scan-basis';
-import { dayMove } from '@/lib/day-move';
-import { moveSession } from '@/lib/home-words';
-import { moveSide } from '@/lib/updates/flat-band';
-import { sessionLabel } from '@/lib/updates/view';
-import type { DashboardData } from '@/types/scanner';
 
 /** Hyphens and minus signs that are not the plain hyphen: U+2010 hyphen, U+2011 non-breaking hyphen, U+2212 minus. */
 const NOT_PLAIN = /[‐‑−]/g;
@@ -34,32 +29,6 @@ const DIRECTIONS = /\b(\d+) (?:closed|were) higher, (\d+) lower, (\d+) flat\b/;
 export function breadthIn(context: string): Breadth | null {
   const m = DIRECTIONS.exec(context);
   return m ? { up: Number(m[1]), down: Number(m[2]), flat: Number(m[3]) } : null;
-}
-
-/**
- * The scan's own count for one session, as a line for the model and for the check below. Null when no scanned name has a
- * move with a day. Names can be on different days (a company that stopped trading keeps its last one), so only the
- * day most of them share is counted. `listed` is the finished run's own number. Without it no coverage is claimed.
- */
-export function scanDayLine(data: Pick<DashboardData, 'signals' | 'latestRun'>): string | null {
-  const days = new Map<string, { read: number; open: boolean; up: number; down: number; flat: number }>();
-  for (const signal of data.signals) {
-    const session = signal.sample ? null : moveSession(signal);
-    if (!session) continue;
-    const day = days.get(session.day) ?? { read: 0, open: false, up: 0, down: 0, flat: 0 };
-    day.read += 1;
-    day.open ||= session.open;
-    const move = dayMove(signal.symbol, { signal });
-    if (move) day[moveSide(move.pct)] += 1;
-    days.set(session.day, day);
-  }
-  const [shared] = [...days].sort(([a, x], [b, y]) => y.read - x.read || b.localeCompare(a));
-  if (!shared) return null;
-  const [date, { read, open, up, down, flat }] = shared;
-  if (up + down + flat === 0) return null;
-  const listed = data.latestRun?.coverage?.listed;
-  const coverage = listed !== undefined && listed >= read ? `${read} of ${listed} listed names read. ` : '';
-  return `THE SCAN'S DAY (how many scanned names rose and fell in the session of ${sessionLabel(date)}, counted by code. It covers those names, not an index or the whole market. Never count them yourself): ${coverage}${up} ${open ? 'were' : 'closed'} higher, ${down} lower, ${flat} flat${open ? ', with the session still open' : ''}.`;
 }
 
 type Amount = 'all' | 'nearly-all' | 'most' | 'none';
@@ -148,7 +117,7 @@ function sessionCoverage(context: string): Coverage | undefined {
 
 type Correction = 'listed' | 'read' | false;
 
-function correctionFor(sentence: string, b: Breadth, coverage: Coverage | undefined): Correction {
+function correctionFor(sentence: string, b: Breadth, coverage: Coverage | undefined, day: string | undefined): Correction {
   if (sentence.trimEnd().endsWith('?')) return false;
   const measured = b.up + b.down + b.flat;
   const comparable = /^\s*(\d+) of (\d+) (?:comparable|measured) (?:names|stocks|shares) (rose|fell)[.!]?\s*$/i.exec(sentence);
@@ -181,35 +150,78 @@ function correctionFor(sentence: string, b: Breadth, coverage: Coverage | undefi
   }
   let correction: Correction = false;
   for (const match of sentence.matchAll(CLAIM)) {
-    const scope = claimCorrection(match, b, coverage);
+    const scope = claimCorrection(match, b, coverage, day);
     if (scope === 'listed') return scope;
     if (scope) correction = scope;
   }
   for (const match of sentence.matchAll(BARE_ALL)) {
-    const scope = bareCorrection(match, b, coverage);
+    const scope = bareCorrection(match, b, coverage, day);
     if (scope === 'listed') return scope;
     if (scope) correction = scope;
   }
   return correction;
 }
 
-/** A group smaller than the scan, a denial, or a size of move: the scan's count does not decide any of these. */
-function notTheWholeScan(match: RegExpMatchArray, amount: Amount): boolean {
+/** Between the names and the move, the words that leave the claim about the whole scan. Any other ("I own", "Buffett holds") names a group of its own. */
+const PLAIN = new Set(
+  ('have has had been be being is are was were do did all also each just now then today still again broadly generally mostly actually really together simply ' +
+    'strongly sharply slightly modestly solidly move moved moving close closed closing finish finished end ended ending go went going trade traded trading open opened ' +
+    'saw see seen show showed shown post posted record recorded make made manage managed to a an the and that which here session').split(' '),
+);
+/** Who scanned or lists them: Lyra, never the reader. "The names we scanned" is the scan. */
+const SCANNER = /\b(?:that\s+|which\s+)?(?:lyra|we|it)\s+(?:has\s+|have\s+)?(?:scans?|scanned|lists?|listed|covers?|covered|tracks?|tracked|reads?|measured?|checked)\b/gi;
+/** What "in", "from" or "of" may name and still mean the scan and its day. */
+const WHOLE = /^(?:(?:the|this|that|today['’]s|lyra['’]s|latest|last|whole|full|yesterday['’]s|previous|prior|\d+)\s+)*(?:scan(?:ned names)?|session|list|day|today|open|close|price|value|names|stocks|short|fact|total|summary|general|all|other words)\b/i;
+const MONTHS = 'jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?';
+const OTHER_TIME = new RegExp(
+  String.raw`\b(?:yesterday(?!['’]s close)|tomorrow|since|ever|so far|year to date|ytd|pre-?market|after[- ]hours|(?:19|20)\d\d|${MONTHS}|(?:last|past|previous|prior|next|this|the|a|every|each|\d+)\s+(?:(?:few|couple of|two|three|four|five|six|\d+)\s+)?(?:hours?|days|weeks?|fortnight|months?|quarters?|years?|decade)|(?:previous|prior|next)\s+(?:day|session)|day before)\b`,
+  'i',
+);
+const WEEKDAY = /\b(?:mon|tues|wednes|thurs|fri|satur|sun)day\b/gi;
+
+/** The session the counts are from, "Wednesday 30 December 2026", where the context names it. */
+function sessionDay(context: string): string | undefined {
+  const at = DIRECTIONS.exec(context)?.index ?? 0;
+  return /\bsession of ([A-Z][a-z]+ \d{1,2} [A-Z][a-z]+ \d{4})\b/.exec(context.slice(0, at).split('\n').slice(-2).join('\n'))?.[1];
+}
+
+/** True when the words around a claim put it on another day, or over a longer time, than the counts. */
+function anotherTime(words: string, day: string | undefined): boolean {
+  if (/\b(?:today|tonight|last session|this session)\b/i.test(words)) return false;
+  const [weekday, date, month, year] = (day ?? '').split(' ');
+  // The session's own date is not another time, however much of it is given.
+  // With no day in the context, a full date cannot be told from the session's, so it decides nothing.
+  const dated = day ? `(?:${date} ${month}|${month} ${date})(?:,? ${year})?` : String.raw`(?:\d{1,2} (?:${MONTHS}|may)|(?:${MONTHS}|may) \d{1,2})(?:,? \d{4})?`;
+  const rest = words.replace(new RegExp(String.raw`\b${dated}\b`, 'gi'), '');
+  if (OTHER_TIME.test(rest) || /\bMay\b/.test(rest)) return true;
+  return !!weekday && (rest.match(WEEKDAY) ?? []).some((named) => named.toLowerCase() !== weekday.toLowerCase());
+}
+
+/** A group smaller than the scan, another time, a denial, or a size of move: the scan's count does not decide any of these. */
+function notTheWholeScan(match: RegExpMatchArray, amount: Amount, day: string | undefined): boolean {
   const prefix = match.input?.slice(0, match.index) ?? '';
   const suffix = match.input?.slice((match.index ?? 0) + match[0].length) ?? '';
+  const after = suffix.split(/[.;:,]|\b(?:after|despite|following|but|while)\b/i)[0]!;
+  if (anotherTime(`${prefix.split(/[.;:]/).at(-1)} ${match[0]} ${after}`, day)) return true;
   // A sector or portfolio can move differently from the scan, even for listed stocks.
   if (/\b(?:holdings?|portfolio|watchlist|sector|industry)\s*[:,]?\s*$/i.test(prefix)) return true;
-  if (/^\s+(?:in|on|within|among|from)\s+(?:(?:the|a|your|my|our)\s+)?(?:[\w-]+\s+){0,3}(?:sector|industry|holdings?|portfolio|watchlist)\b/i.test(suffix)) return true;
+  if (/\b(?:I|you|he|she|they)(?:\s+|['’](?:ve|re|d)\s+)(?:\w+\s+)?(?:own|hold|held|have|bought|named|picked|chose|watch|follow|asked|added|saved|mentioned)\b/i.test(`${prefix} ${after}`)) return true;
+  const opening = /(?:^|[.;:,]\s*)(?:in|among|of|for|within|across)\s+([^.;:,]+),?\s*$/i.exec(prefix);
+  if (opening && !WHOLE.test(opening[1]!)) return true;
+  const place = /\s(?:in|within|among|from|across|of)\s+(.+)$/i.exec(after);
+  if (place && !WHOLE.test(place[1]!)) return true;
+  if (/\son\s+(?:(?:the|my|your|our)\s+)?(?:asx|nasdaq|nyse|dow|s&p|\w*\s*(?:watchlist|portfolio|exchange|index))\b/i.test(after)) return true;
+  if (/^\s+(?:that|which|with|whose|where)\b/i.test(after)) return true;
   // "Not all 99 rose" and "it is not true that all 99 rose" already say the claim is wrong.
   if (/\b(?:not|never|isn['’]t|wasn['’]t|didn['’]t)\b[^.;:,]{0,30}$/i.test(prefix)) return true;
   // "No name rose more than 15%" says how far, not how many.
   return amount === 'none' && /^\s+(?:by\s+)?(?:(?:more|less) than|over|under|at least|above|below|\d)/i.test(suffix);
 }
 
-function bareCorrection(match: RegExpMatchArray, b: Breadth, coverage: Coverage | undefined): Correction {
+function bareCorrection(match: RegExpMatchArray, b: Breadth, coverage: Coverage | undefined, day: string | undefined): Correction {
   const [, word, counted, moved, ended] = match;
   const amount = amountOf(word!);
-  if (notTheWholeScan(match, amount)) return false;
+  if (notTheWholeScan(match, amount, day)) return false;
   const named = Number(counted);
   const measured = b.up + b.down + b.flat;
   const side = new RegExp(`^(?:${VERB_UP})$`, 'i').test((moved ?? ended)!) ? 'up' : 'down';
@@ -218,7 +230,7 @@ function bareCorrection(match: RegExpMatchArray, b: Breadth, coverage: Coverage 
   return named === coverage?.listed ? 'listed' : false;
 }
 
-function claimCorrection(match: RegExpMatchArray, b: Breadth, coverage: Coverage | undefined): Correction {
+function claimCorrection(match: RegExpMatchArray, b: Breadth, coverage: Coverage | undefined, day: string | undefined): Correction {
   const [, word, counted, before, between, verb] = match;
   // 'In the scan' still means the whole read. Preserve any other qualifier,
   // including an extra restriction such as 'in the scan from my portfolio'.
@@ -228,9 +240,12 @@ function claimCorrection(match: RegExpMatchArray, b: Breadth, coverage: Coverage
   const named = counted ? Number(counted) : wordsOfCount(words);
   const measuredOnly = words.some((w) => MEASURED.has(w));
   if (!words.every((w) => MEASURED.has(w) || NEUTRAL.has(w))) return false;
-  if (notTheWholeScan(match, amountOf(word!))) return false;
+  if (notTheWholeScan(match, amountOf(word!), day)) return false;
   // "No name closed more than 15% higher" describes a threshold, not participation.
   if (/[\d%]|\b(?:more|less|over|under|than)\b/i.test(between ?? '')) return false;
+
+  const described = qualifiers.replace(SCANNER, '').toLowerCase().match(/[a-z'’-]+/g) ?? [];
+  if (!described.every((w) => PLAIN.has(w) || MEASURED.has(w) || NEUTRAL.has(w))) return false;
 
   const measured = b.up + b.down + b.flat;
   const wholeList = !measuredOnly && (words.includes('listed') || /\bLyra lists\b/i.test(between ?? ''));
@@ -276,7 +291,7 @@ const truthFor = (scope: Correction, b: Breadth, coverage: Coverage | undefined)
   coverage && scope === 'listed' ? listedSentence(b, coverage) : breadthSentence(b, coverage?.read);
 
 /** "Yes.", "That's right," and the like, at the start of an answer. */
-const AGREES = /^\s*(?:(?:yes|yep|yeah|correct|right|exactly|(?:that|you)(?:['’](?:s|re)| is| are) (?:right|correct|true))\s*(?:[,.!:]+\s*|$))+/i;
+const AGREES = /^\s*(?:(?:yes|yep|yeah)\s+(?=[a-z])|(?:yes|yep|yeah|correct|right|exactly|(?:that|you)(?:['’](?:s|re)| is| are) (?:right|correct|true))\s*(?:[,.!:;–—-]+\s*|$))+/i;
 
 /**
  * Each sentence whose claim about how many names rose or fell disagrees with the read's count is
@@ -286,7 +301,8 @@ export function checkBreadth(text: string, context: string): { text: string; cor
   const b = breadthIn(context);
   if (!b) return { text, corrected: 0 };
   const coverage = sessionCoverage(context);
-  const sentences = splitSentences(text).map((sentence) => ({ sentence, scope: correctionFor(sentence, b, coverage) }));
+  const day = sessionDay(context);
+  const sentences = splitSentences(text).map((sentence) => ({ sentence, scope: correctionFor(sentence, b, coverage, day) }));
   const wrong = sentences.filter(({ scope }) => scope);
   if (wrong.length === 0) return { text, corrected: 0 };
   const truth = truthFor(wrong.some(({ scope }) => scope === 'listed') ? 'listed' : 'read', b, coverage);
@@ -319,16 +335,16 @@ export function answerWrongCount(text: string, question: string, context: string
   const b = breadthIn(context);
   if (!b || b.up + b.down + b.flat === 0) return { text, corrected: false };
   const coverage = sessionCoverage(context);
+  const day = sessionDay(context);
   const scope = splitSentences(question)
     .map((sentence) => sentence.trim().replace(TAG, ''))
     .filter((sentence) => !sentence.endsWith('?') && !NOT_STATED.test(sentence))
-    .map((sentence) => correctionFor(sentence, b, coverage))
+    .map((sentence) => correctionFor(sentence, b, coverage, day))
     .find(Boolean);
   if (!scope) return { text, corrected: false };
   const rest = text.replace(AGREES, '').replace(/^[a-z]/, (letter) => letter.toUpperCase());
   const gives = (count: number, verbs: string) => new RegExp(String.raw`\b${count}\s+(?:[a-z]+\s+){0,3}?(?:${verbs})\b`, 'i').test(rest);
   if (gives(b.up, VERB_UP) && gives(b.down, VERB_DOWN)) return { text: rest, corrected: rest !== text };
-  const day = /\bsession of ([A-Z][a-z]+ \d{1,2} [A-Z][a-z]+ \d{4})\b/.exec(context.slice(0, DIRECTIONS.exec(context)!.index).split('\n').slice(-2).join('\n'))?.[1];
   const lead = ['That is not what the scan shows.', truthFor(scope, b, coverage), ...(day ? [`Those moves are from the session of ${day}.`] : [])].join('\n');
   return { text: rest ? `${lead}\n\n${rest}` : lead, corrected: true };
 }

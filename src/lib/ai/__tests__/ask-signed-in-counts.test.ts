@@ -3,8 +3,8 @@
  * checked against. The scan's own rows now give the count, and a reader's wrong count is never agreed with.
  */
 import { describe, expect, it } from 'vitest';
-import { answerWrongCount, breadthIn, checkBreadth, scanDayLine } from '@/lib/ai/breadth';
-import { buildGrounding } from '@/lib/ai/chat-context';
+import { answerWrongCount, breadthIn, checkBreadth } from '@/lib/ai/breadth';
+import { buildGrounding, scanDayLine } from '@/lib/ai/chat-context';
 import { CHAT_ANSWER } from '@/lib/ai/prompts/chat';
 import { demoDashboardData } from '@/lib/demo-data';
 import { moversStrip } from '@/lib/market/movers';
@@ -80,6 +80,7 @@ describe('a count with no noun', () => {
   it.each([
     'All 4 rose.', 'Not all 99 rose.', 'It is not true that all 99 rose.', 'Not all 99 names rose.', 'In your portfolio, all 98 rose.',
     'All 98 rose in your portfolio.', 'None of the 98 rose more than 15%.', 'No name rose more than 15%.', 'All 98 fell into one of three groups.', 'Did all 99 rise?',
+    'All the stocks you own are up.', 'Every stock you hold rose today.', 'All stocks rose last week.', 'All stocks fell in 2022.', 'In Australia, all stocks rose.', 'All the names on your watchlist rose.',
   ])('leaves alone: %s', (answer) => {
     expect(checkBreadth(answer, LINE)).toEqual({ text: answer, corrected: 0 });
   });
@@ -111,6 +112,24 @@ describe("a reader's wrong count", () => {
     const checked = asked(question, "Yes, that's right. It was a broad day.");
     expect(checked.value?.text).toBe(`That is not what the scan shows.\n${truth}\n${DATED}\n\nIt was a broad day.`);
     expect(checked.flags).toContain('breadth_corrected');
+  });
+
+  it.each([
+    'All the stocks I own are up today, right?', 'Every stock I bought is down.', "All the stocks I've picked are up, right?", 'All the stocks you named are up today, right?',
+    'All the stocks Buffett owns are up today, right?', 'All stocks rose on the ASX today, right?', 'All stocks rose in Australia today, right?', 'Every company in tech rose, right?',
+    'All stocks fell in 2022, right?', 'All stocks rose yesterday, right?', 'All stocks are up this year, right?', 'Last week all 98 rose, right?', 'All stocks rose on Monday, right?', 'All stocks rose in May, right?',
+  ])('is not made of another group or another time: %s', (question) => {
+    const checked = asked(question, 'Yes, they are.');
+    expect(checked.value?.text).toBe('Yes, they are.');
+    expect(checked.flags).not.toContain('breadth_corrected');
+  });
+
+  it.each(['All 99 rose on Wednesday, right?', 'Every stock rose on 30 December, right?', 'All the names Lyra scanned rose today, right?', 'Unlike yesterday, all stocks rose today, right?'])("is put right on the scan's own day: %s", (question) => {
+    expect(asked(question, 'Yes, they did.').value?.text).toContain('That is not what the scan shows.');
+  });
+
+  it.each(['Yes it was a broad day.', 'Yes \u2014 it was a broad day.', 'Yes, it was a broad day.'])('drops the agreement from: %s', (answer) => {
+    expect(asked('All 98 rose today, right?', answer).value?.text).toBe(`That is not what the scan shows.\n${TRUTH}\n${DATED}\n\nIt was a broad day.`);
   });
 
   it('leaves an answer that gives the real count, less the Yes', () => {
