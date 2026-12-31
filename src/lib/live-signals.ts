@@ -774,12 +774,20 @@ export interface ScoreDay {
   score: number;
 }
 
+interface FinishedScore {
+  day: string;
+  final: number;
+  close: number;
+}
+
 /** The engine's own score, unrounded, at each finished session of the last `days` calendar days, oldest first. */
-async function finishedScores(symbol: string, days: number, nowMs: number): Promise<Array<{ day: string; final: number }>> {
+async function finishedScores(symbol: string, days: number, nowMs: number): Promise<FinishedScore[]> {
   if (await isRetired(symbol)) return [];
   const ohlcv = await fetchOhlcv(symbol);
-  if (!ohlcv) return [];
+  return ohlcv ? scoresIn(ohlcv, days, nowMs) : [];
+}
 
+function scoresIn(ohlcv: Ohlcv, days: number, nowMs: number): FinishedScore[] {
   const { close } = ohlcv;
   const { rsi, macdLine, signal, hist } = indicatorsOf(close);
   const snapAt = (i: number) => buildSnap(ohlcv, rsi, macdLine, signal, hist, i);
@@ -788,12 +796,12 @@ async function finishedScores(symbol: string, days: number, nowMs: number): Prom
   if (!newest) return [];
   const cutoff = new Date(Date.parse(newest) - days * 86_400_000).toISOString().slice(0, 10);
 
-  const out: Array<{ day: string; final: number }> = [];
+  const out: FinishedScore[] = [];
   for (let i = end; i > 0; i--) {
     const day = sessionDayOf(ohlcv, i);
     const snap = snapAt(i);
     if (!day || day < cutoff || !snap) break;
-    out.push({ day, final: scoreSnap(snap, snapAt(i - 1)).final });
+    out.push({ day, final: scoreSnap(snap, snapAt(i - 1)).final, close: close[i]! });
   }
   return out.reverse();
 }
@@ -806,6 +814,26 @@ async function finishedScores(symbol: string, days: number, nowMs: number): Prom
  */
 export async function buildScoreHistory(symbol: string, days = 30, nowMs: number = Date.now()): Promise<ScoreDay[]> {
   return (await finishedScores(symbol, days, nowMs)).map(({ day, final }) => ({ day, score: Math.round(final) }));
+}
+
+/** A name's past scores with the close each was worked out at, for the line on its own page. */
+export interface ScoreRead {
+  days: Array<ScoreDay & { close: number }>;
+  /** The day of the first close the source sent. A year back for most names, and later for one that listed since. */
+  since: string | null;
+  currency: string | null;
+}
+
+/** The scores of `buildScoreHistory` with their closes. Null when the prices could not be read, which is not the same as too few of them. */
+export async function buildScoreLine(symbol: string, days: number, nowMs: number = Date.now()): Promise<ScoreRead | null> {
+  if (await isRetired(symbol)) return null;
+  const ohlcv = await fetchOhlcv(symbol);
+  if (!ohlcv) return null;
+  return {
+    days: scoresIn(ohlcv, days, nowMs).map(({ day, final, close }) => ({ day, score: Math.round(final), close })),
+    since: sessionDayOf(ohlcv, 0),
+    currency: ohlcv.currency ?? null,
+  };
 }
 
 /** Whether a name was a strong setup at one finished session, on the exchange's own day (YYYY-MM-DD). */
