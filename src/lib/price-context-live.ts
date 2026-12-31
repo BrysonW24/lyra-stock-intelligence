@@ -1,7 +1,7 @@
 /** Reads the newest stored price multiples of every scanned name, for priceContext. Stored rows only: no market call. */
 import { cacheGet, cacheSet } from '@/lib/cache';
 import { plainSourceName } from '@/lib/market/cap-currency';
-import { priceContext, type PriceContext, type PriceRow } from '@/lib/price-context';
+import { multiplesSince, priceContext, type PriceContext, type PriceRow } from '@/lib/price-context';
 import { SCANNED_NAMES } from '@/lib/sec/names';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 
@@ -9,8 +9,6 @@ import { createSupabaseServerClient } from '@/lib/supabase/server';
 const CACHE_KEY = 'fundamentals:price-multiples:v3';
 /** The rows change once a night. */
 const KEEP_SECONDS = 6 * 3_600;
-/** A name whose snapshot is older than this has stopped being read, so it is not compared. */
-const MAX_AGE_DAYS = 7;
 
 const num = (value: unknown): number | null => {
   const n = value === null || value === undefined || value === '' ? NaN : Number(value);
@@ -63,8 +61,7 @@ export function newestMultiples(rows: ReadonlyArray<{ symbol?: unknown; pe?: unk
 /** Null for a name with no figures to compare, and when they could not be read. */
 export async function getPriceContext(symbol: string, now = new Date()): Promise<PriceContext | null> {
   try {
-    const since = new Date(now.getTime() - MAX_AGE_DAYS * 86_400_000).toISOString().slice(0, 10);
-    const range = { since, today: now.toISOString().slice(0, 10) };
+    const range = { since: multiplesSince(now), today: now.toISOString().slice(0, 10) };
     // Recheck the stored snapshots when the UTC comparison day turns, even inside the six-hour hold.
     const cacheKey = `${CACHE_KEY}:${range.today}`;
     const cached = await cacheGet<PriceRow[]>(cacheKey);
