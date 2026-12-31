@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import math
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
@@ -66,6 +67,24 @@ def test_a_company_with_no_prices_keeps_its_last_reading_and_waits_its_turn() ->
     assert (quiet["score"], quiet["session_day"], quiet["read_at"]) == (61, "2026-12-23", "2026-12-23")
     assert quiet["tried_at"] > "2026-12-24"
     assert counts["scored"] == 1 and sum(counts["not_scored"].values()) == 1
+
+
+def test_a_company_the_market_has_traded_without_keeps_its_last_reading(monkeypatch) -> None:
+    # The real calendar would make this depend on the day it runs: four days back counts as one session here.
+    monkeypatch.setattr("workers.stock_scanner.price_batch.sessions_since", lambda last, now: (now.date() - last).days // 3)
+
+    class Stopped(Prices):
+        def fetch_ohlcv(self, symbol, _timeframe, _days):
+            read = super().fetch_ohlcv(symbol, _timeframe, _days)
+            return [replace(c, candle_time=c.candle_time - timedelta(days=4)) for c in read] if symbol == "AAA" else read
+
+    old = company("AAA", "2026-12-23", score=61, session_day="2026-12-23", read_at="2026-12-23")
+    prices = Stopped()
+    counts, [[late, fresh]] = run([old, company("BBB", "2026-12-24")], prices)
+    assert (late["score"], late["session_day"], late["read_at"]) == (61, "2026-12-23", "2026-12-23")
+    assert fresh["score"] is not None and counts["scored"] == 1
+    assert counts["not_scored"] == {"no new price since the market last traded": 1}
+    assert prices.asked == ["AAA", "SPY", "BBB"]
 
 
 def test_it_stops_when_yahoo_refuses_and_the_rest_come_first_next_time() -> None:
