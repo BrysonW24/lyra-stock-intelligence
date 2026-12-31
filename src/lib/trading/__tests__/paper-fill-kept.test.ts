@@ -1198,6 +1198,17 @@ describe('partial practice sale uses one atomic save', () => {
     expect(result).toMatchObject({ soldQuantity: 4 });
     db.saveStep = null;
   });
+  it('keeps the index price for the buy it sold in full, and not for the one still partly held', async () => {
+    expect((await executeBotRun(order(2), owner)).status).toBe('paper_executed');
+    vi.setSystemTime(new Date('2026-12-23T22:00:00Z'));
+    expect((await executeBotRun(order(3), owner)).status).toBe('paper_executed');
+    vi.setSystemTime(new Date('2026-12-24T22:00:00Z'));
+    db.saveStep = (args) => ({ data: { saved: true, quantity: args.p_quantity, request: args.p_request }, error: null });
+    db.tables.paper_trade_ideas = trades().map((trade) => ({ user_id: owner, paper_trade_id: trade.id, index_symbol: 'QQQ', index_entry_price: 600 }));
+    Object.assign(index, { closes: { '2026-12-24': 612.5 }, onRead: () => {} });
+    await saveClose({ supabase: (await createSupabaseServerClient())!, userId: owner }, { symbol: NAME, exitPrice: cheapest.close + 1, exitFee: 3, priceDay: '2026-12-24', quantity: 4, expectedShares: 5, selectionId: request });
+    expect(db.tables.paper_trade_ideas.map((idea) => idea.index_exit_price)).toEqual([612.5, undefined]);
+  });
   it('refuses a missing request ID and a stale share count without falling back to full close', async () => {
     expect((await executeBotRun(order(2), owner)).status).toBe('paper_executed');
     vi.setSystemTime(new Date('2026-12-23T22:00:00Z'));
