@@ -25,5 +25,11 @@ export const faults = (page: Page) => page.evaluate(() => {
   return found;
 });
 
+/** Words held to one line that run past the edge of their card, which the page itself does not scroll for. */
+export const pastCard = (page: Page) => page.evaluate(() => [...document.querySelectorAll<HTMLElement>('[data-follows-text] .terminal-panel *')]
+  .filter((one) => !one.childElementCount && one.innerText?.trim() && getComputedStyle(one).whiteSpace === 'nowrap' && !one.closest('.sr-only, [role="img"], svg, .overflow-x-auto, [data-tape]'))
+  .filter((one) => one.getBoundingClientRect().right > one.closest('.terminal-panel')!.getBoundingClientRect().right + 1)
+  .map((one) => one.outerHTML.slice(0, 160)));
+
 /** The size the first of these words is drawn at. */
 export const biggest = (page: Page, look: string) => page.locator(`[data-follows-text] ${look}`).filter({ visible: true }).first().evaluate((one) => parseFloat(getComputedStyle(one).fontSize));

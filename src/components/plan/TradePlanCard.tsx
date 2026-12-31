@@ -889,17 +889,19 @@ export function TradePlanCard({ symbols, late = NO_NAMES, lines, emptyWhy, onlyS
 /** A figure row. `sub` sits under the value, as drawn for "0.6% of the account". `plain` is the quiet label over a picture. */
 function Row({ label, value, sub, loss = false, plain = false }: { label: string; value: string; sub?: string; loss?: boolean; plain?: boolean }) {
   const tone = loss ? 'text-negative-soft' : plain ? 'font-semibold text-ink' : 'text-ink-2';
+  // With larger text a value made of words ("Add a stop and a target") may take two lines.
+  const words = /^[A-Z][a-z]/.test(value) ? '' : undefined;
   return (
     // The label gives way and wraps between words; a figure is never split ("97.56" over "%" at 320).
     <div data-name-row className={`flex items-center justify-between gap-3 text-sub ${plain ? 'min-h-[40px] py-[6px]' : 'min-h-[48px] py-2'}`}>
       <span className={`min-w-0 ${plain ? 'text-ink-2' : 'font-semibold text-ink'}`}>{label}</span>
       {sub ? (
         <span className="text-right">
-          <span className={`block whitespace-nowrap tabular-nums ${tone}`}>{value}</span>
+          <span data-whole-line={words} className={`block whitespace-nowrap tabular-nums ${tone}`}>{value}</span>
           <span className="block text-xs text-ink-3">{sub}</span>
         </span>
       ) : (
-        <span className={`whitespace-nowrap text-right tabular-nums ${tone}`}>{value}</span>
+        <span data-whole-line={words} className={`whitespace-nowrap text-right tabular-nums ${tone}`}>{value}</span>
       )}
     </div>
   );
