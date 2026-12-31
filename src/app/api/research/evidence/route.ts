@@ -14,7 +14,7 @@ import { createSupabaseServerClient } from '@/lib/supabase/server';
  */
 export const dynamic = 'force-dynamic';
 
-/** Each company is a few small reads. A reader with more open questions than this has the newest looked at. */
+/** Each company is a few small reads. A page with more to look at asks again for the rest (use-research-questions.ts). */
 const MOST = 12;
 
 export async function POST(request: NextRequest) {

@@ -9,7 +9,9 @@
 import { researchQuestionsKey } from '@/lib/device-owner';
 import { endedListing } from '@/lib/ended-listings';
 import { KEPT_DAYS, type EvidenceRead, type FoundEvidence } from '@/lib/research-evidence-types';
+import { currencySign } from '@/lib/format';
 import { sessionDay } from '@/lib/saved-price-since';
+import { tradeCurrency } from '@/lib/symbols';
 
 export type Side = 'backs' | 'weakens' | 'neither';
 export const SIDE_WORDS: Record<Side, string> = { backs: 'Backs it', weakens: 'Weakens it', neither: 'Neither' };
@@ -253,11 +255,16 @@ export const storeHits = (id: string, limits: Limit[]): boolean => changeOne(id,
 export const newOnes = (item: ResearchQuestion): Evidence[] => (item.closed ? [] : item.evidence.filter((piece) => !piece.side && !piece.early));
 export const count = (item: ResearchQuestion, side: Side): number => item.evidence.filter((piece) => piece.side === side).length;
 
-/** "Closes under US$190" and "Score under 50" are watched; any other line is the reader's own. One to a line. */
-export function limitsFrom(words: string): Limit[] {
+/**
+ * "Closes under US$190" and "Score under 50" are watched; any other line is the reader's own. One to a line. A price in
+ * a currency the company does not trade in is left to the reader: Lyra has no close to set beside it.
+ */
+export function limitsFrom(words: string, symbol: string): Limit[] {
+  const sign = currencySign(tradeCurrency(symbol));
   return words.split('\n').map((line) => line.trim().replace(/\.$/, '')).filter(Boolean).slice(0, 6).map((line): Limit => {
-    const price = /^(?:it |the price |price |share price )?(?:closes?|closing|falls?|drops?|goes|is)?\s*(?:under|below)\s+(?:US\$|A\$|\$)\s?(\d[\d,]*(?:\.\d+)?)$/i.exec(line);
-    if (price && Number(price[1]!.replace(/,/g, '')) > 0) return { kind: 'price', under: Number(price[1]!.replace(/,/g, '')) };
+    const price = /^(?:it |the price |price |share price )?(?:closes?|closing|falls?|drops?|goes|is)?\s*(?:under|below)\s+(US\$|A\$|\$)\s?(\d[\d,]*(?:\.\d+)?)$/i.exec(line);
+    const under = Number(price?.[2]?.replace(/,/g, ''));
+    if (price && sign && under > 0 && (price[1] === '$' || price[1]!.toUpperCase() === sign)) return { kind: 'price', under };
     const score = /^(?:the |its )?score\s+(?:falls?|drops?|goes|is)?\s*(?:under|below)\s+(\d{1,3})$/i.exec(line);
     if (score && Number(score[1]) > 0 && Number(score[1]) <= 100) return { kind: 'score', under: Number(score[1]) };
     return { kind: 'own', words: line };

@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Action, CompareTable, ListCard, Notice, PlainRow, SourceLine, Tag, TextAction } from '@/components/ScreenKit';
 import { ConfirmSheet, PageHeader, Segmented } from '@/components/ScreenKitForms';
 import { TickerLogo } from '@/components/TickerLogo';
-import { EvidenceTimeline, countWords } from '@/components/research/EvidenceTimeline';
+import { EvidenceTimeline, countWords, sideWords } from '@/components/research/EvidenceTimeline';
 import { ArchiveQuestionSheet, EditQuestionSheet, limitWords } from '@/components/research/QuestionSheets';
 import { SOURCES } from '@/components/research/QuestionRow';
 import { NotRead } from '@/components/research/QuestionsList';
@@ -94,9 +94,22 @@ function Sorted({ id, piece, fixed }: { id: string; piece: Evidence; fixed: bool
 }
 
 /** A limit's bar runs to today's figure and the upright line is the limit. A line of the reader's own has no bar. */
-function LimitRow({ limit, symbol, now, checked, reading, factor }: { limit: Limit; symbol: string; now: Figures; checked: boolean; reading: boolean; factor: number | null }) {
-  const name = limitWords(limit, symbol);
+function LimitRow({ limit, symbol, now, checked, reading, factor, gone, wholeTime, scan }: {
+  limit: Limit;
+  symbol: string;
+  now: Figures;
+  checked: boolean;
+  reading: boolean;
+  factor: number | null;
+  /** The company no longer trades on its own. */
+  gone: boolean;
+  /** The closes read go back to the day the limit counts from. */
+  wholeTime: boolean;
+  /** The scan was read, so a score it does not have is not there to check. */
+  scan: boolean;
+}) {
   if (limit.kind === 'own') {
+    const name = limitWords(limit, symbol);
     return (
       <li className="grid gap-[4px] py-[8px]">
         <div className="flex items-start justify-between gap-[12px]"><p className="min-w-0 break-words text-body text-ink">{name}</p><Tag>Yours</Tag></div>
@@ -107,12 +120,16 @@ function LimitRow({ limit, symbol, now, checked, reading, factor }: { limit: Lim
   const at = limit.kind === 'price' ? now.price : now.score;
   // The limit was typed in the shares of the day it was saved, and the price is in today's.
   const line = limit.kind === 'price' ? limit.under / (factor ?? 1) : limit.under;
+  const split = line !== limit.under;
+  const name = limitWords(split ? { ...limit, under: Math.round(line * 100) / 100 } : limit, symbol);
   const top = limit.kind === 'score' ? 100 : Math.max(line, at ?? 0) * 1.1;
   const under = at !== undefined && at < line;
   const state = limit.hit ? `Happened ${noYear(limit.hit.day)}`
+    : gone ? 'No longer watched'
+    : limit.kind === 'score' && at === undefined && scan ? 'No score to check'
     : at === undefined || (limit.kind === 'price' && !checked) ? (reading ? 'Checking' : 'Not checked just now')
       : under ? 'Under it now'
-        : limit.kind === 'score' ? 'Not at the last close' : 'Not happened';
+        : limit.kind === 'score' ? 'Not at the last close' : wholeTime ? 'Not happened' : 'Not in the last year';
   return (
     <li className="grid gap-[8px] py-[8px]">
       <div className="flex flex-wrap items-baseline justify-between gap-x-[12px]"><p className="text-body text-ink">{name}</p><p className="text-small text-ink-2">{state}</p></div>
@@ -122,6 +139,7 @@ function LimitRow({ limit, symbol, now, checked, reading, factor }: { limit: Lim
           <span className="absolute top-[-4px] h-[16px] w-[2px] bg-ink" style={{ left: `${Math.min(99, (line / top) * 100)}%` }} />
         </span>
       )}
+      {split ? <p className="text-small text-ink-3">{`You typed ${limitWords(limit, symbol).replace(/^Closes under /, '')}, before a share split.`}</p> : null}
     </li>
   );
 }
@@ -196,7 +214,9 @@ function Opened({ item, state, current, unavailable }: { item: ResearchQuestion;
 
   const change = item.atSave.price !== undefined && now.price !== undefined && factor !== null
     ? (now.price / (item.atSave.price / factor) - 1) * 100 : null;
-  const closeDays = [...new Set([item.atSave.priceDay, now.priceDay].filter((day): day is string => Boolean(day)))];
+  const days = (...from: (string | undefined)[]) => listed([...new Set(from.filter((day): day is string => Boolean(day)))].map(dayLabel));
+  const priceDays = days(item.atSave.priceDay, now.priceDay);
+  const scoreDays = days(item.atSave.scoreDay, now.scoreDay);
   const nowLabel = closed ? noYear(localDayIso(new Date(closed.at))) : 'Now';
   const savedLabel = noYear(localDayIso(new Date(item.savedAt)));
 
@@ -208,12 +228,13 @@ function Opened({ item, state, current, unavailable }: { item: ResearchQuestion;
         // The same two words on both would draw one column.
         names={[savedLabel, nowLabel === savedLabel ? `${nowLabel}, closed` : nowLabel]}
         rows={[
-          { measure: 'Price', values: [{ text: item.atSave.price !== undefined ? money(item.atSave.price) : 'Not kept' }, { text: now.price !== undefined ? money(now.price) : 'Not read' }] },
-          { measure: 'Score', values: [{ text: item.atSave.score !== undefined ? String(item.atSave.score) : 'None' }, { text: now.score !== undefined ? String(now.score) : 'None' }] },
+          { measure: 'Price', values: [{ text: item.atSave.price !== undefined ? money(item.atSave.price) : 'Not kept' }, { text: now.price !== undefined ? money(now.price) : closed ? 'Not kept' : symbol === null ? 'None' : 'Not read' }] },
+          { measure: 'Score', values: [{ text: item.atSave.score !== undefined ? String(item.atSave.score) : 'Not kept' }, { text: now.score !== undefined ? String(now.score) : closed ? 'Not kept' : unavailable ? 'Not read' : 'None' }] },
         ]}
       />
       <div className="grid gap-[4px] pt-[8px] text-small text-ink-3">
-        {closeDays.length > 0 ? <p>{`Prices of ${listed(closeDays.map(dayLabel))}.`}</p> : null}
+        {priceDays ? <p>{`${priceDays === scoreDays ? 'Prices and scores' : 'Prices'} of ${priceDays}.`}</p> : null}
+        {scoreDays && scoreDays !== priceDays ? <p>{`Scores of ${scoreDays}.`}</p> : null}
         {change === null ? null : <p>{Math.abs(change) < 0.05 ? 'The price is about the same.' : `The price is ${change > 0 ? 'up' : 'down'} ${formatSignedPercent(Math.abs(change)).replace(/^[+-]/, '')}.`}</p>}
         {(closed ? factor === null : !reading && symbol && splits === null) && item.atSave.price !== undefined && now.price !== undefined ? <p>The change is not shown, because share splits could not be checked.</p> : null}
         {factor !== null && factor !== 1 ? <p>A share split after the save is counted in the change, not in these two prices.</p> : null}
@@ -266,7 +287,7 @@ function Opened({ item, state, current, unavailable }: { item: ResearchQuestion;
                 {found.kind === 'trouble' ? null : <p className="text-body font-semibold text-ink">{found.headline}</p>}
                 {found.kind !== 'trouble' && found.line ? <p className="text-small text-ink-3">{found.line}</p> : null}
                 {found.missing ? <p className="text-small text-ink-3">{found.missing}</p> : null}
-                <p className="text-small text-ink-2">{found.kind === 'trouble' ? `${countWords(item)}.` : `So far, ${count(item, 'backs')} back it and ${count(item, 'weakens')} weaken it.`}</p>
+                <p className="text-small text-ink-2">{found.kind === 'trouble' ? `${countWords(item)}.` : `So far, ${sideWords(item).join(' and ')}.`}</p>
               </div>
             )}
           </section>
@@ -299,7 +320,7 @@ function Opened({ item, state, current, unavailable }: { item: ResearchQuestion;
           {limits.length > 0 && !closed ? (
             <div className="order-3 min-w-0 lg:order-none">
               <ListCard title="What would weaken it" foot={watched && nowParts.length > 0 ? ['The upright line is your limit.', `Now ${listed(nowParts)}.`] : undefined}>
-                {limits.map((limit, index) => <LimitRow key={index} limit={limit} symbol={shown} now={now} checked={Boolean(closes) && splits !== null} reading={reading} factor={factorSince(limitDay(item, limit))} />)}
+                {limits.map((limit, index) => <LimitRow key={index} limit={limit} symbol={shown} now={now} checked={Boolean(closes) && splits !== null} reading={reading} factor={factorSince(limitDay(item, limit))} gone={symbol === null} wholeTime={Boolean(closes?.dates[0] && closes.dates[0] <= limitDay(item, limit))} scan={!unavailable} />)}
               </ListCard>
             </div>
           ) : null}

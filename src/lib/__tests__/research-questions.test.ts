@@ -13,7 +13,7 @@ const SAVED = new Date('2026-12-05T02:00:00Z');
 const later = (day: string) => new Date(`${day}T02:00:00Z`);
 const piece = (id: string, day: string, more: Partial<FoundEvidence> = {}): FoundEvidence => ({ id, title: `Title ${id}`, source: 'SEC filing', day, href: `https://www.sec.gov/${id}`, ...more });
 const look = (items: FoundEvidence[], failed: string[] = []): EvidenceRead => ({ items, read: ['filings'], failed });
-const save = () => saveQuestion({ symbol: 'AMD', company: 'Advanced Micro Devices', question: 'Will sales keep growing?', atSave: { price: 214.5, priceDay: '2026-12-04', score: 61, scoreDay: '2026-12-04' }, limits: limitsFrom('Closes under US$190\nScore under 50\nA big customer leaves') }, SAVED) as string;
+const save = () => saveQuestion({ symbol: 'AMD', company: 'Advanced Micro Devices', question: 'Will sales keep growing?', atSave: { price: 214.5, priceDay: '2026-12-04', score: 61, scoreDay: '2026-12-04' }, limits: limitsFrom('Closes under US$190\nScore under 50\nA big customer leaves', 'AMD') }, SAVED) as string;
 const only = () => readQuestions().items[0]!;
 
 beforeEach(() => { installMemoryStorage(); forgetOwner(); });
@@ -21,11 +21,18 @@ afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); forgetOwner(); });
 
 describe('what would weaken it', () => {
   it('watches a price or a score and leaves any other line to the reader', () => {
-    expect(limitsFrom('Closes under US$1,190.50\nscore below 50\n\nA big customer leaves.')).toEqual([
+    expect(limitsFrom('Closes under US$1,190.50\nscore below 50\n\nA big customer leaves.', 'AMD')).toEqual([
       { kind: 'price', under: 1190.5 }, { kind: 'score', under: 50 }, { kind: 'own', words: 'A big customer leaves' },
     ]);
     // Not read as a price: it says something about a price and more besides.
-    expect(limitsFrom('Closes under US$190 for a month')).toEqual([{ kind: 'own', words: 'Closes under US$190 for a month' }]);
+    expect(limitsFrom('Closes under US$190 for a month', 'AMD')).toEqual([{ kind: 'own', words: 'Closes under US$190 for a month' }]);
+  });
+
+  it('watches a price only in the money the company trades in', () => {
+    expect(limitsFrom('Closes under A$190', 'AMD')).toEqual([{ kind: 'own', words: 'Closes under A$190' }]);
+    expect(limitsFrom('Closes under US$40', 'BHP.AX')).toEqual([{ kind: 'own', words: 'Closes under US$40' }]);
+    expect(limitsFrom('Closes under a$40', 'BHP.AX')).toEqual([{ kind: 'price', under: 40 }]);
+    expect(limitsFrom('Closes under $40', 'BHP.AX')).toEqual([{ kind: 'price', under: 40 }]);
   });
 
   it('counts only a finished close after the save, and in the shares of that day', () => {
@@ -135,7 +142,7 @@ describe('the record', () => {
     const id = save();
     const crossed = only().limits.map((limit) => (limit.kind === 'price' ? { ...limit, hit: { day: '2026-12-30', at: 188.4 } } : limit));
     window.localStorage.setItem(PLAIN, JSON.stringify([{ ...only(), limits: crossed }]));
-    editQuestion(id, 'Will it?', limitsFrom('Closes under US$190\nScore under 40'), later('2026-12-31'));
+    editQuestion(id, 'Will it?', limitsFrom('Closes under US$190\nScore under 40', 'AMD'), later('2026-12-31'));
     expect(only().limits).toEqual([expect.objectContaining({ kind: 'price', hit: { day: '2026-12-30', at: 188.4 } }), { kind: 'score', under: 40, since: '2026-12-31' }]);
   });
 });
@@ -144,7 +151,7 @@ describe('a limit and the day it counts from', () => {
   it('counts the first US close after an edit made on a Sydney afternoon', () => {
     const id = save();
     // 3pm on 31 Dec in Sydney is 11pm on 30 Dec in New York: the close of the 31st is still to come.
-    editQuestion(id, 'Will it?', limitsFrom('Closes under US$180'), new Date('2026-12-31T04:00:00Z'));
+    editQuestion(id, 'Will it?', limitsFrom('Closes under US$180', 'AMD'), new Date('2026-12-31T04:00:00Z'));
     const [limit] = withHits(only(), { dates: ['2026-12-30', '2026-12-31'], closes: [170, 175] }, () => 1, {});
     expect(limit).toMatchObject({ since: '2026-12-30', hit: { day: '2026-12-31', at: 175 } });
   });

@@ -35,6 +35,7 @@ const show = (props: Partial<Parameters<typeof SavedViews>[0]> = {}) =>
 /** The server's answers: the evidence, a year of closes and the split history. */
 let evidence: EvidenceRead | null;
 let closes: number[];
+let splits: { date: string; factor: number }[];
 const asked: string[] = [];
 beforeEach(() => {
   // Only the date stands still: how long ago a question was last checked changes what is said.
@@ -45,6 +46,7 @@ beforeEach(() => {
   asked.length = 0;
   evidence = { items: [], read: ['filings', 'headlines'], failed: [] };
   closes = [200, 210, 220];
+  splits = [];
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     const { symbols = [] } = JSON.parse(String(init?.body ?? '{}')) as { symbols?: string[] };
     if (url.includes('/evidence')) asked.push(...symbols);
@@ -52,7 +54,7 @@ beforeEach(() => {
     return new Response(JSON.stringify(
       url.includes('/evidence') ? { stored: true, evidence: of(evidence) }
         : url.includes('/closes') ? { closes: of({ dates: ['2026-12-04', '2026-12-29', '2026-12-30'], closes, lastDayFinished: true }) }
-          : { actions: of({ splits: [], dividends: [] }) },
+          : { actions: of({ splits, dividends: [] }) },
     ));
   });
 });
@@ -125,7 +127,7 @@ describe('one question', () => {
     const sort = await screen.findByRole('radiogroup', { name: 'Sort: A rival cuts its prices' });
     fireEvent.click(within(sort).getByRole('radio', { name: 'Weakens it' }));
     expect(screen.queryByRole('radiogroup', { name: 'Sort: A rival cuts its prices' })).toBeNull();
-    expect(screen.getByText('So far, 0 back it and 1 weaken it.')).toBeTruthy();
+    expect(screen.getByText('So far, 0 back it and 1 weakens it.')).toBeTruthy();
     expect(screen.getByRole('img', { name: /0 back it, 1 weakens it, 1 not sorted/ })).toBeTruthy();
     expect(readQuestions().items[0]!.evidence.find(({ id }) => id === 'h')?.side).toBe('weakens');
   });
@@ -181,6 +183,48 @@ describe('one question', () => {
   });
 });
 
+describe('what the page can and cannot back', () => {
+  it('says a price older than the closes it read was only checked for a year', async () => {
+    keep(question({ savedAt: '2025-06-02T02:00:00Z', atSave: { price: 200, priceDay: '2025-05-30' } }));
+    show({ question: 'q1' });
+    expect(await screen.findByText('Not in the last year')).toBeTruthy();
+    expect(screen.queryByText('Not happened')).toBeNull();
+    // No score was kept with it, which is not the same as having none.
+    expect(screen.getByText('Not kept')).toBeTruthy();
+  });
+
+  it('stops watching for a company that was bought', () => {
+    keep(question({ symbol: 'ANSS', company: 'Ansys', limits: [{ kind: 'price', under: 190 }, { kind: 'score', under: 50 }] }));
+    show({ question: 'q1' });
+    expect(screen.getAllByText('No longer watched')).toHaveLength(2);
+    expect(screen.queryByText('Not happened')).toBeNull();
+    expect(asked).toEqual([]);
+  });
+
+  it('names a limit in today\'s shares after a split, beside what was typed', async () => {
+    splits = [{ date: '2026-12-21', factor: 2 }];
+    closes = [200, 100, 110];
+    keep(question());
+    show({ question: 'q1', current: { AMD: { ...NOW, close: 110 } } });
+    expect(await screen.findByText('Closes under US$95')).toBeTruthy();
+    expect(screen.getByText('You typed US$190, before a share split.')).toBeTruthy();
+    expect(screen.getByText('Not happened')).toBeTruthy();
+  });
+
+  it('has no score to check for a company outside the scan', async () => {
+    keep(question({ limits: [{ kind: 'score', under: 50 }] }));
+    show({ question: 'q1', current: {} });
+    expect(await screen.findByText('No score to check')).toBeTruthy();
+  });
+
+  it('gives the scores their own day when it is not the price\'s', () => {
+    keep(question({ atSave: { price: 200, priceDay: '2026-12-04', score: 61, scoreDay: '2026-12-03' } }));
+    show({ question: 'q1' });
+    expect(screen.getByText('Prices of Fri 4 Dec and Wed 30 Dec.')).toBeTruthy();
+    expect(screen.getByText('Scores of Thu 3 Dec and Wed 30 Dec.')).toBeTruthy();
+  });
+});
+
 describe('an archived question', () => {
   it('counts a share split before the archive, and gives no change when splits were not read', () => {
     const closed = { at: '2026-12-20T02:00:00Z', outcome: 'held' as const, now: { price: 110, priceDay: '2026-12-18' } };
@@ -197,10 +241,10 @@ describe('an archived question', () => {
 });
 
 describe('a question archived with no price', () => {
-  it('says the price was not read, and does not blame share splits', () => {
+  it('says neither figure was kept, and does not blame share splits', () => {
     keep(question({ closed: { at: '2026-12-20T02:00:00Z', outcome: 'stopped', now: {} } }));
     show({ question: 'q1' });
-    expect(screen.getByText('Not read')).toBeTruthy();
+    expect(screen.getAllByText('Not kept')).toHaveLength(2);
     expect(screen.queryByText(/share splits could not be checked/)).toBeNull();
     expect(screen.queryByText(/The price is/)).toBeNull();
   });

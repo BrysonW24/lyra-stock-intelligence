@@ -5,10 +5,16 @@ const at = (day: string) => Date.parse(`${day.slice(0, 10)}T00:00:00Z`);
 /** The dots keep clear of the card's edges. */
 const EDGE = 4;
 
+/** "2 back it" and "1 weakens it". */
+export function sideWords(item: ResearchQuestion): [backs: string, weakens: string] {
+  const [backs, weakens] = [count(item, 'backs'), count(item, 'weakens')];
+  return [`${backs} ${backs === 1 ? 'backs' : 'back'} it`, `${weakens} ${weakens === 1 ? 'weakens' : 'weaken'} it`];
+}
+
 /** The line in numbers, said for a reader who does not see it: "2 back it, 2 weaken it, 2 not sorted". */
 export function countWords(item: ResearchQuestion): string {
-  const [backs, weakens, fresh] = [count(item, 'backs'), count(item, 'weakens'), newOnes(item).length];
-  return `${backs} ${backs === 1 ? 'backs' : 'back'} it, ${weakens} ${weakens === 1 ? 'weakens' : 'weaken'} it${fresh > 0 ? `, ${fresh} not sorted` : ''}`;
+  const fresh = newOnes(item).length;
+  return [...sideWords(item), ...(fresh > 0 ? [`${fresh} not sorted`] : [])].join(', ');
 }
 
 /**

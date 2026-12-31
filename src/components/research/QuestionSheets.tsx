@@ -28,7 +28,7 @@ function QuestionFields({ symbol, question, weakens, onQuestion, onWeakens }: {
   onQuestion: (value: string) => void;
   onWeakens: (value: string) => void;
 }) {
-  const limits = limitsFrom(weakens);
+  const limits = limitsFrom(weakens, symbol);
   return (
     <>
       <TextArea label="Your question" value={question} onChange={onQuestion} input={{ maxLength: QUESTION_LETTERS, required: true }} />
@@ -114,7 +114,7 @@ export function SaveQuestionSheet({ open, onClose, onSaved, symbol, company, fig
   const save = () => {
     if (!name || !question.trim()) return;
     const label = company ?? chosen?.name ?? undefined;
-    const id = saveQuestion({ symbol: name, ...(label ? { company: label } : {}), question, atSave, limits: limitsFrom(weakens), ...(sources?.length ? { sources } : {}) });
+    const id = saveQuestion({ symbol: name, ...(label ? { company: label } : {}), question, atSave, limits: limitsFrom(weakens, name), ...(sources?.length ? { sources } : {}) });
     if (id === null || id === 'full') return setFailed(id === 'full' ? 'full' : 'not');
     onSaved(id);
   };
@@ -129,7 +129,7 @@ export function SaveQuestionSheet({ open, onClose, onSaved, symbol, company, fig
           <>
             <QuestionFields symbol={name} question={question} weakens={weakens} onQuestion={setQuestion} onWeakens={setWeakens} />
             <Action type="submit" wide disabled={!question.trim()}>{failed === 'not' ? 'Try again' : 'Save'}</Action>
-            <p className="text-small text-ink-3">{keeps.length > 0 ? `Lyra keeps today's ${keeps.join(', ')} and dates beside it.` : 'Lyra keeps the date beside it.'}</p>
+            <p className="text-small text-ink-3">{keeps.length > 0 ? `Lyra keeps the latest ${keeps.join(' and ')} beside it, with ${keeps.length > 1 ? 'their dates' : 'its date'}.` : 'Lyra keeps the date beside it.'}</p>
           </>
         ) : null}
       </form>
@@ -165,7 +165,7 @@ export function EditQuestionSheet({ item, symbol, open, onClose }: { item: Resea
         onSubmit={(event) => {
           event.preventDefault();
           if (!question.trim()) return;
-          if (editQuestion(item.id, question, limitsFrom(weakens))) onClose();
+          if (editQuestion(item.id, question, limitsFrom(weakens, symbol))) onClose();
           else setFailed(true);
         }}
       >
