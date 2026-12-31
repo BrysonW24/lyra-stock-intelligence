@@ -1,7 +1,7 @@
 import { demoDashboardData } from '@/lib/demo-data';
-import { exchangeOf } from '@/lib/market-calendar';
+import { exchangeOf, nyParts } from '@/lib/market-calendar';
 import { noScoreSentence, readUnscored, type NoScore } from '@/lib/no-score';
-import type { ScannerRun, ScannerRunStatus, SignalRow } from '@/types/scanner';
+import type { LateName, ScannerRun, ScannerRunStatus, SignalRow } from '@/types/scanner';
 
 /** The worker's v1 public-universe counts are one indivisible completed-run record. */
 export function readScanCoverage(
@@ -68,6 +68,25 @@ export function latePrices(
   const newestDay = daily.map((row) => row.priceDay!).sort().at(-1);
   const read = new Set(daily.filter((row) => row.priceDay === newestDay).map((row) => row.symbol.trim().toUpperCase()));
   return { names: namesBehind(rows, missed, tooNew, finished).filter((name) => !read.has(name)), of: rows.length };
+}
+
+/** The names `latePrices` counted, each with the day of its last price: the page's own where it read one, else the scan's. */
+export function lateNames(
+  late: ScannerRun['late'],
+  tickers: readonly (SavedBars & { company_name?: string | null })[],
+  shown: readonly Pick<SignalRow, 'symbol' | 'scoredOn' | 'priceDay'>[],
+): LateName[] {
+  if (!late?.names.length) return [];
+  const key = (symbol: string) => symbol.trim().toUpperCase();
+  const rows = new Map(tickers.map((row) => [key(row.symbol), row]));
+  const read = new Map(shown.map((row) => [key(row.symbol), row]));
+  return late.names.map((symbol) => {
+    const row = rows.get(symbol);
+    const drawn = read.get(symbol);
+    const bar = Date.parse(row?.stock_signals?.[0]?.candle_time ?? '');
+    const scanned = Number.isFinite(bar) ? nyParts(new Date(bar)).date : null;
+    return { symbol, companyName: row?.company_name ?? symbol, priceDay: (drawn?.scoredOn === 'daily' ? drawn.priceDay : null) ?? scanned };
+  });
 }
 
 /**

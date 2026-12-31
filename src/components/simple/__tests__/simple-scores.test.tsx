@@ -42,6 +42,19 @@ describe('the bands', () => {
   });
 });
 
+describe('names with no new price', () => {
+  it('are in no band, and have a row of their own that opens them on the radar', () => {
+    const d = data([sig('A', 90), sig('B', 90, { late: true, status: 'weakening' })]);
+    const late = { ...d, late: [{ symbol: 'B', companyName: 'B Inc', priceDay: '2026-12-24' }], latestRun: { ...d.latestRun, late: { names: ['B'], of: 2 } } };
+    expect(scoreBands(late)).toMatchObject({ strong: 1, unscored: 0, atRisk: 0 });
+    render(<SimpleScores data={late} />);
+    expect(screen.getByRole('link', { name: 'Not up to date, 1 of 2: 1 name. Open it on the radar' }).getAttribute('href')).toBe('/radar?show=behind');
+    cleanup();
+    render(<SimpleScores data={d} />);
+    expect(screen.queryByText('Not up to date')).toBeNull();
+  });
+});
+
 describe('the card', () => {
   it('says how many names were scanned and when, when the scan is healthy', () => {
     const { container } = render(<SimpleScores data={data([sig('A', 90), sig('B', 40)])} />);

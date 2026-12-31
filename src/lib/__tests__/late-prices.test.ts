@@ -1,6 +1,6 @@
 /** The names with no new price: the count in the top bar. Left behind by the scan, and not read by the page either. */
 import { describe, expect, it } from 'vitest';
-import { latePrices as onPage } from '@/lib/scan-coverage';
+import { lateNames, latePrices as onPage } from '@/lib/scan-coverage';
 import { assessScan } from '@/lib/scan-health';
 
 const now = Date.parse('2026-12-22T02:50:00Z');
@@ -61,6 +61,16 @@ describe('latePrices', () => {
   it('does not call a name late because the next scan has already refreshed it, or the rest late beside it', () => {
     const rows = [row('AMD', '2026-12-22T14:30:00+00:00'), row('MU'), row('NVDA')];
     expect(latePrices(run(['AMD', 'MU', 'NVDA']), rows)).toEqual({ names: [], of: 3 });
+  });
+
+  it('dates each late name by its last price: the page\'s own read, else the scan\'s bar on the exchange\'s day', () => {
+    const rows = [{ ...row('DELL', '2026-12-18T00:30:00+00:00'), company_name: 'Dell' }, row('MU', null), row('SMCI', hourBefore)];
+    expect(lateNames({ names: ['DELL', 'MU', 'SMCI'], of: 9 }, rows, [drawn('SMCI', '2026-12-18')])).toEqual([
+      { symbol: 'DELL', companyName: 'Dell', priceDay: '2026-12-17' },
+      { symbol: 'MU', companyName: 'MU', priceDay: null },
+      { symbol: 'SMCI', companyName: 'SMCI', priceDay: '2026-12-18' },
+    ]);
+    expect(lateNames(null, rows, [])).toEqual([]);
   });
 
   it('counts only US names scanned by the hour', () => {

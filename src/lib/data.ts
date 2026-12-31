@@ -26,7 +26,7 @@ import { listingDay } from '@/lib/price-as-of';
 import { laterDate, readLevel, type SplitHistory } from '@/lib/level-splits';
 import { pickLatestRun } from '@/lib/latest-run';
 import { readUnscored } from '@/lib/no-score';
-import { latePrices, readScanCoverage } from '@/lib/scan-coverage';
+import { lateNames, latePrices, readScanCoverage } from '@/lib/scan-coverage';
 import { SAMPLE_LOTS, SAMPLE_WATCH } from '@/lib/sample-book';
 import { withPortfolioWeights } from '@/lib/portfolio-totals';
 import dashboardColumns from '@/lib/dashboard-columns.json';
@@ -983,9 +983,14 @@ async function loadDashboardData(history?: DashboardPriceHistory): Promise<Dashb
     // (fresh deploy, pre-first-scan, retention wipe) used to render fully-authored demo
     // rows under the green LIVE badge and feed the wire "live" change rows derived from
     // them (2026-08-14 audit). Empty is the truth; surfaces carry the empty state.
-    const liveSignals = await applyLiveSignals(signals, 'db', history);
+    const readSignals = await applyLiveSignals(signals, 'db', history);
+    const covered = universe.tickers.filter((ticker) => !endedListing(ticker.symbol));
+    const late = latePrices(pickedRun.record, covered, readSignals);
+    const lateRows = lateNames(late, covered, readSignals);
+    // Marked on the row, so every ranking and shortlist leaves out the same names.
+    const behind = new Set(lateRows.map((name) => name.symbol));
+    const liveSignals = readSignals.map((signal): SignalRow => (behind.has(signal.symbol.toUpperCase()) ? { ...signal, late: true } : signal));
     const signalsBySymbol = new Map(liveSignals.map((signal) => [signal.symbol, signal]));
-    const late = latePrices(pickedRun.record, universe.tickers.filter((ticker) => !endedListing(ticker.symbol)), liveSignals);
     const latestRun = { ...mapRun(pickedRun.record), late, ...(pickedRun.scanning ? { scanning: true } : {}) };
 
     // Live path: signal changes are derived from live signals or honestly EMPTY. The old
@@ -1078,6 +1083,7 @@ async function loadDashboardData(history?: DashboardPriceHistory): Promise<Dashb
       maxPositionPct: constraints?.maxPositionSizePct ?? undefined,
       latestRun,
       signals: liveSignals,
+      late: lateRows,
       alerts,
       tickers,
       retiredSymbols: [...retired],

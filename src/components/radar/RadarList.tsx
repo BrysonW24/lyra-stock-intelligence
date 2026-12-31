@@ -4,6 +4,7 @@ import { hasComparableScore } from '@/components/radar/comparable-score';
 import { AskedAbout } from '@/components/emerging-winner/AskedAbout';
 import { MoversStrip } from '@/components/radar/MoversStrip';
 import { Beside, OPENED_COLUMN, useBeside } from '@/components/radar/Beside';
+import { LateSheet, NotRanked, UpToDateLine } from '@/components/radar/LatePrices';
 import { LineRoom, LinedList } from '@/components/radar/LinedList';
 import { scanReasons } from '@/components/radar/scan-reasons';
 import { useIndustryMoves, useScanLines } from '@/components/radar/useScanLines';
@@ -37,7 +38,7 @@ import type { CapTier } from '@/lib/preferences/profile';
 import { useCompanyTiers } from '@/lib/use-company-tiers';
 import type { IndustryMoves } from '@/lib/market/against-industry-read';
 import type { ScanLines } from '@/lib/watch-lines';
-import type { SignalRow } from '@/types/scanner';
+import type { LateName, SignalRow } from '@/types/scanner';
 import { byChangeDesc, byScoreThenTicker, byTicker, isKnown, knownAsc, knownDesc, NO_SCORE_YET } from '@/lib/score-words';
 import { parseScoreBand, scoreBandEdge, scoreBandOf, type BandEdges, type ScoreBand } from '@/lib/score-bands';
 import { ScoreLabel } from '@/components/track-record/ScoreLabel';
@@ -229,6 +230,7 @@ function FromHome({ words, clear, onClear, mark }: { words: string; clear: strin
 
 export function RadarList({
   signals,
+  late,
   dots,
   topEight,
   lines,
@@ -247,6 +249,8 @@ export function RadarList({
   bandEdges,
 }: {
   signals: SignalRow[];
+  /** The names left out of `signals` for having no new price, of how many. `of` is null when that is not known; left out, nothing is said. */
+  late?: { names: readonly LateName[]; of: number | null };
   /** The same names on two measures at once, still being read when the list is drawn. Leave out where Lyra's own scan is not running. */
   dots?: { scan: Promise<StockDots | null>; sub: string; source: string };
   /** The top eight over five closes, still being worked out when the list is drawn. Leave out where no name has a daily score. */
@@ -347,6 +351,18 @@ export function RadarList({
   useEffect(() => {
     if (opened) readRecord();
   }, [opened, readRecord]);
+  // Home's row and a phone's strip open the names with no new price by address. Closing takes it out, so the same link opens them again.
+  const [lateOpen, setLateOpen] = useState(false);
+  useEffect(() => {
+    if (params.get('show') === 'behind') setLateOpen(true);
+  }, [params]);
+  const closeLate = () => {
+    setLateOpen(false);
+    const address = new URL(window.location.href);
+    if (address.searchParams.get('show') !== 'behind') return;
+    address.searchParams.delete('show');
+    window.history.replaceState(window.history.state, '', address);
+  };
   const beside = useBeside();
   const besideNow = useRef(beside);
   besideNow.current = beside;
@@ -555,9 +571,18 @@ export function RadarList({
     ) : null;
   // On a phone the opened name is its own view. On a laptop it sits beside the list, further down.
   if (openedSignal && !beside) return openedView('mx-auto max-w-3xl space-y-3 pb-28 outline-none xl:pb-6');
+  const behind = late?.names ?? [];
   const page = (body: ReactNode) => (
     <div className="mx-auto max-w-3xl space-y-3 pb-28 xl:max-w-none xl:pb-6">
       {header}
+      {!late ? null : late.of === null ? (
+        <p data-up-to-date className="text-sub text-ink-2">How many are up to date is not known.</p>
+      ) : (
+        <>
+          <UpToDateLine late={behind.length} of={late.of} onOpen={() => setLateOpen(true)} />
+          <LateSheet open={lateOpen && behind.length > 0} names={behind} of={late.of} onClose={closeLate} />
+        </>
+      )}
       <Beside opened={openedSignal ? openedView(`${OPENED_COLUMN} space-y-3`) : null}>{body}</Beside>
     </div>
   );
@@ -645,7 +670,9 @@ export function RadarList({
       ) : null}
 
       {signals.length === 0 ? (
-        <Notice headline="No names in today's scan" lines={['The scan has not scored any names yet.']} />
+        behind.length > 0
+          ? <Notice headline={`None of the ${formatNumber(late?.of ?? behind.length, 0)} has a new price`} lines={['Older scores are not shown as today’s.']} />
+          : <Notice headline="No names in today's scan" lines={['The scan has not scored any names yet.']} />
       ) : (
         <>
           <Chips label="Which names" value={show} onChange={setShow} options={SHOW} />
@@ -727,6 +754,8 @@ export function RadarList({
           )}
         </>
       )}
+
+      {behind.length > 0 ? <NotRanked names={behind} /> : null}
 
       {/* One tap from the list in score order, which is the order it is about. */}
       {topEight && sort === 'score' && signals.length > 0 ? <UpTheListRow list={topEight} /> : null}

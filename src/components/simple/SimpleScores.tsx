@@ -18,7 +18,9 @@ export function scoreBands(data: DashboardData) {
   const { alert, watchlist } = data.thresholds;
   const counts: Record<ScoreBand, number> = { strong: 0, watch: 0, below: 0 };
   let unscored = 0;
-  for (const signal of data.signals) {
+  // A name with no new price is in no band, here and on the radar: it has its own row.
+  const current = data.signals.filter((signal) => !signal.late);
+  for (const signal of current) {
     // The same rule the radar's band filter uses (lib/score-bands.ts), so a count opens a list of that length.
     const band = scoreBandOf(signal.score, { alert, watchlist });
     if (band) counts[band] += 1;
@@ -26,17 +28,17 @@ export function scoreBands(data: DashboardData) {
   }
   const { strong, watch, below } = counts;
   const closingIn = derivePrimeSetups(data.signals).closingInTotal;
-  const atRisk = data.signals.filter((signal) => signal.status === 'invalidated' || signal.status === 'weakening').length;
+  const atRisk = current.filter((signal) => signal.status === 'invalidated' || signal.status === 'weakening').length;
   return { strong, watch, below, unscored, closingIn, atRisk, edges: { alert, watchlist } };
 }
 
-/** A band row opens the radar showing only that band's names (home-widgets-extras.html). */
-function Band({ band, label, edge, value }: { band: ScoreBand; label: string; edge: string; value: number }) {
+/** A row opens the radar showing only its names (home-widgets-extras.html): one band's, or those with no new price. */
+function Band({ band, label, edge, value }: { band: ScoreBand | 'late'; label: string; edge: string; value: number }) {
   return (
     <Link
-      href={`/radar?band=${band}`}
+      href={band === 'late' ? '/radar?show=behind' : `/radar?band=${band}`}
       prefetch={false}
-      aria-label={`${label}, ${edge}: ${value} ${value === 1 ? 'name' : 'names'}. Open them on the radar`}
+      aria-label={`${label}, ${edge}: ${value} ${value === 1 ? 'name' : 'names'}. Open ${band === 'late' && value === 1 ? 'it' : 'them'} on the radar`}
       className="flex min-h-11 items-center justify-between gap-3 border-b border-line py-1.5 transition last:border-b-0 hover:bg-panel"
     >
       <div className="min-w-0">
@@ -96,6 +98,7 @@ export function SimpleScores({ data }: { data: DashboardData }) {
       <Band band="strong" label="Strong" edge={scoreBandEdge('strong', bands.edges)} value={bands.strong} />
       <Band band="watch" label="Watch" edge={scoreBandEdge('watch', bands.edges)} value={bands.watch} />
       <Band band="below" label="Below" edge={scoreBandEdge('below', bands.edges)} value={bands.below} />
+      {data.late?.length && run.late ? <Band band="late" label="Not up to date" edge={`${data.late.length} of ${run.late.of}`} value={data.late.length} /> : null}
       {bands.unscored > 0 && (
         <p className="py-1.5 text-xs text-ink-3" data-unscored>
           {bands.unscored} {bands.unscored === 1 ? 'name has' : 'names have'} no score yet, so {bands.unscored === 1 ? 'it is' : 'they are'} not in a band.
