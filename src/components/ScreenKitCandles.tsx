@@ -85,7 +85,7 @@ export function CandlesChart({ bars, marks, markWords, days, label, chosen, onCh
   return (
     <div className="grid gap-[8px]">
       <div className={`pb-[24px] pr-[48px] ${over ? 'pt-[40px]' : ''}`}>
-        <div className="relative h-[190px]" data-candles>
+        <div className="relative isolate h-[190px]" data-candles>
           <svg role="img" aria-label={label} viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 h-full w-full overflow-visible">
             {marks.map((mark) => (
               <line key={mark} x1="0" x2="100" y1={y(mark).toFixed(2)} y2={y(mark).toFixed(2)} className="stroke-line" strokeWidth={1} vectorEffect="non-scaling-stroke" />

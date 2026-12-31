@@ -30,6 +30,18 @@ for (const [width, theme] of [[320, 'light'], [375, 'dark'], [430, 'light'], [12
   });
 }
 
+test('a dot pressed near the foot of a phone brings its panel into view', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  await asReturningVisitor(page);
+  await page.goto('/visual-library/company-events');
+  const dot = page.getByRole('button', { name: /^3\. Sales up 22%/ });
+  // The dot 120px from the foot of the screen, so the panel under the chart opens below it.
+  await dot.evaluate((mark) => window.scrollBy({ top: mark.getBoundingClientRect().bottom - window.innerHeight + 120, behavior: 'instant' }));
+  await dot.click();
+  await expect(page.getByTestId('mark-card').getByRole('heading')).toBeInViewport({ ratio: 1 });
+  await expect(page.getByTestId('mark-card').locator('[data-marked]')).toBeInViewport({ ratio: 1 });
+});
+
 for (const [width, theme] of [[320, 'light'], [375, 'dark'], [430, 'light'], [1280, 'light']] as const) {
   test(`the split and the dividends at ${width} in ${theme}`, async ({ page, problems }) => {
     await page.setViewportSize({ width, height: 844 });

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { HeadlineFigure } from '@/components/ScreenKit';
 import { AgainstIndexChart, ChartKeys, type ChartPin } from '@/components/ScreenKitCharts';
 import { Sentences } from '@/components/Sentences';
@@ -25,7 +25,8 @@ const LOOKS: Array<{ value: ChartLook; label: string }> = [{ value: 'line', labe
  * panel under the chart (`stories`, by the dot's number).
  *
  * `marks` are the splits and dividends (mockups/company-page-dots-v3.html), on the line and on the candles. One panel is
- * open at a time. Without `marks` nothing is said of either.
+ * open at a time. Without `marks` nothing is said of either. A panel that opens below the screen is brought into view, and
+ * a screen reader hears that it opened, as the reader's place stays on the mark that was pressed.
  *
  * With `candles` a switch at the top changes the line for bars (mockups/chart-candles-v3.html). The line is what a new
  * reader sees, the choice is remembered on the device, and the span carries over. Where only closes are known the line
@@ -53,6 +54,11 @@ export function HowItIsDoingCard({ symbol, indexName, views, pins = [], stories 
     setOpenMark(null);
   };
   const [reading, setReading] = useState(false);
+  const panel = useRef<HTMLDivElement>(null);
+  // Only as far as it takes, and not at all when it is in view. No behaviour named: it slides or not as the reader's own setting asks (globals.css).
+  useEffect(() => {
+    panel.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [openDot, openMark]);
   const pickSpan = (next: Span) => {
     setSpan(next);
     setBar(null);
@@ -72,6 +78,8 @@ export function HowItIsDoingCard({ symbol, indexName, views, pins = [], stories 
   // As with a dot: a mark this span does not reach has no panel.
   const pressed = openMark === null ? undefined : [...splits, ...dividends].find(({ ids }) => ids.includes(openMark));
   const told = (pressed?.ids ?? []).flatMap((id) => marks?.stories[id] ?? []);
+  const opened = story?.title ?? told[0]?.title;
+  const pressable = (showing === 'line' && shown.length > 0) || splits.length > 0 || dividends.length > 0;
   const extras = {
     over: splits.length > 0 ? <SplitLines spots={splits} open={openMark} onOpen={pickMark} /> : undefined,
     under: dividends.length > 0 ? <DividendRail spots={dividends} open={openMark} onOpen={pickMark} /> : undefined,
@@ -90,14 +98,19 @@ export function HowItIsDoingCard({ symbol, indexName, views, pins = [], stories 
         ) : (
           <CandlesUnread symbol={symbol} />
         )}
+        {pressable ? <p role="status" data-opened className="sr-only">{opened ? `Opened under the chart: ${opened}` : ''}</p> : null}
         {onlyCloses && wanted === 'candles' ? (
           <p role="status" className="text-small text-ink-2">
             <Sentences plain headline="Candles need each day's open, high and low." lines={['Lyra has only the close for this one.']} />
           </p>
         ) : null}
       </section>
-      {story ? <DotCard story={story} /> : null}
-      {told[0] ? <ShareMarkCard story={told[0]} others={told.slice(1)} /> : null}
+      {story || told[0] ? (
+        // Clear of the row of jumps above and the bar at the foot of a phone.
+        <div ref={panel} className="min-w-0 scroll-mb-[96px] scroll-mt-[calc(122px+env(safe-area-inset-top))]">
+          {story ? <DotCard story={story} /> : <ShareMarkCard story={told[0]!} others={told.slice(1)} />}
+        </div>
+      ) : null}
       {showing === 'candles' && bars && barsView ? <CandleDetails candles={bars} view={barsView} chosen={bar} reading={reading} onLine={views.length > 0 ? () => setLook('line') : undefined} /> : null}
     </>
   );

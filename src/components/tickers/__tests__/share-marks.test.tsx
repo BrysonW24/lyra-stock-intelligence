@@ -105,6 +105,25 @@ describe('on the card', () => {
   afterEach(cleanup);
   const draw = (actions: CorporateActions | null) => render(<HowItIsDoingCard symbol="NWR" indexName="S&P 500" views={VIEWS} marks={marksOf(actions)} />);
 
+  it('brings an opened panel into view and says it opened, and leaves the page alone when it shuts', () => {
+    const put: Array<[Element, unknown]> = [];
+    Element.prototype.scrollIntoView = function (this: Element, how) { put.push([this, how]); };
+    try {
+      const { container } = draw(read({ dividends: FOUR, splits: [] }));
+      const said = container.querySelector('[data-opened]')!;
+      expect([put.length, said.getAttribute('role'), said.textContent]).toEqual([0, 'status', '']);
+      const mark = screen.getByRole('button', { name: 'Dividend, US$0.65, 21 December' });
+      fireEvent.click(mark);
+      const card = screen.getByTestId('mark-card');
+      expect(put).toEqual([[card.parentElement, { block: 'nearest' }]]);
+      expect(said.textContent).toBe(`Opened under the chart: ${card.querySelector('h3')!.textContent}`);
+      fireEvent.click(mark);
+      expect([put.length, said.textContent]).toEqual([1, '']);
+    } finally {
+      Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+    }
+  });
+
   it('one panel at a time: a dividend, then the split in its place, then neither', () => {
     draw(read({ dividends: FOUR, splits: [split('2026-08-06', '4-for-1')] }));
     fireEvent.click(screen.getByRole('button', { name: 'Dividend, US$0.65, 21 December' }));
