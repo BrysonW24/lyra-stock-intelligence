@@ -186,6 +186,29 @@ for (const width of [320, 375, 1280]) {
     }
   });
 
+  // Text only a little larger must not make more and narrower cards. The two longest words a card can end in are written in, since the sample book may hold neither.
+  for (const size of [1.06, 2]) test(`a score card holds its words at ${size} times the text at ${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await asReturningVisitor(page);
+    await page.addInitScript(() => {
+      localStorage.setItem('lyra.tourSeen', 'true');
+      localStorage.setItem('lyra.portfolio.holdings', JSON.stringify(['NVDA', 'GOOGL'].map((symbol) => ({ symbol, quantity: 10, averageBuyPrice: 100, purchaseDate: '2026-01-05' }))));
+    });
+    await page.goto('/charts');
+    await page.getByRole('main').getByRole('button', { name: 'Your book', exact: true }).click();
+    const cards = page.locator('section[aria-label$="what makes up each score"] a');
+    await expect(cards.first()).toBeVisible();
+    await page.evaluate((times) => document.documentElement.style.setProperty('--lyra-phone-text', String(times)), size);
+    for (const words of ['72 not compared', 'no score yet']) {
+      const over = await cards.evaluateAll((all, said) => all.filter((card) => {
+        const end = card.querySelector('[data-name-row]')!.lastElementChild!;
+        end.textContent = said;
+        return end.getBoundingClientRect().right > card.getBoundingClientRect().right || card.scrollWidth > card.clientWidth + 1;
+      }).length, words);
+      expect(over, words).toBe(0);
+    }
+  });
+
   // This build has no account, so the sales are answered here. Every figure is made up.
   test(`shares you sold hold twice the text at ${width}`, async ({ page }, info) => {
     await page.setViewportSize({ width, height: 844 });
