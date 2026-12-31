@@ -22,6 +22,7 @@ export interface RateItem {
   value: string;
   change: string;
   direction: 'up' | 'down' | 'flat';
+  /** What the rate is. Never what a move in it does to a share price: nothing here shows that. */
   implication: string;
   source: string;
   sourceUrl: string;
@@ -46,7 +47,7 @@ export const EXCHANGES_BOARD: BoardItem[] = [
 ];
 
 export const RATES_BOARD: RateItem[] = [
-  { key: 'rba', label: 'RBA cash rate', value: '3.85%', change: '-0.25', direction: 'down', implication: 'Cuts ease financial conditions - a tailwind for risk assets.', source: 'RBA', sourceUrl: 'https://www.rba.gov.au/statistics/cash-rate/' },
-  { key: 'us10y', label: 'US 10Y yield', value: '3.98%', change: '+0.08', direction: 'up', implication: 'Higher long yields pressure high-multiple, long-duration tech.', source: 'US Treasury', sourceUrl: 'https://home.treasury.gov/' },
-  { key: 'fed', label: 'US Fed funds', value: '4.50%', change: '0.00', direction: 'flat', implication: 'On hold - the market reads every word of the dot plot.', source: 'Federal Reserve', sourceUrl: 'https://www.federalreserve.gov/' },
+  { key: 'rba', label: 'RBA cash rate', value: '3.85%', change: '-0.25', direction: 'down', implication: 'The rate the RBA sets for overnight loans between banks.', source: 'RBA', sourceUrl: 'https://www.rba.gov.au/statistics/cash-rate/' },
+  { key: 'us10y', label: 'US 10Y yield', value: '3.98%', change: '+0.08', direction: 'up', implication: 'What the US government pays to borrow for ten years.', source: 'US Treasury', sourceUrl: 'https://home.treasury.gov/' },
+  { key: 'fed', label: 'US Fed funds', value: '4.50%', change: '0.00', direction: 'flat', implication: 'The overnight rate the Federal Reserve steers.', source: 'Federal Reserve', sourceUrl: 'https://www.federalreserve.gov/' },
 ];
