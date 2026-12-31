@@ -646,6 +646,8 @@ function mapWatchlist(
         targetBuyZone: level ?? item.target_price ?? null,
         ...(reading?.note ? { levelNote: reading.note } : {}),
         ...(unchecked ? { levelUnchecked: true } : {}),
+        ...(level !== null && latest ? { levelBarAt: latest.candle_time } : {}),
+        ...(level !== null && (item.target_price_set_at ?? item.created_at) ? { levelSetAt: (item.target_price_set_at ?? item.created_at)! } : {}),
         currentPrice,
         dayChangePct: dayMove(item.symbol, signal ? { signal } : { quote: scanPrice === null || readDay ? quote : undefined })?.pct ?? null,
         ...(signal && scanPrice !== null ? { moveDay: { priceDay: signal.priceDay, priceFinal: signal.priceFinal, asOf: signal.lastUpdated } } : {}),

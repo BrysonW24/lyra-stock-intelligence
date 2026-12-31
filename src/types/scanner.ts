@@ -290,6 +290,10 @@ export interface WatchlistRow {
   levelNote?: string;
   /** The level could not be checked: no trigger and no distance, and targetBuyZone is what was typed. */
   levelUnchecked?: boolean;
+  /** The start of the newest hourly bar the scan saved for this name: what its level was last compared with. */
+  levelBarAt?: string;
+  /** When the level was set. The scan leaves out a level set after the hour closed. */
+  levelSetAt?: string;
   currentPrice: number;
   /** The day's change in percent, or null when there is no day change yet (one daily bar, or no quote). */
   dayChangePct?: number | null;
