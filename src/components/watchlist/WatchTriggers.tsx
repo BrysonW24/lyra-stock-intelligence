@@ -5,6 +5,8 @@ import { NewOrLasting } from '@/components/NewOrLasting';
 import { HourlyBarsMark, hourlyMark } from '@/components/HourlyBarsMark';
 import { AsOfMark } from '@/components/tickers/AsOfMark';
 import { TapTip } from '@/components/TapTip';
+import { AskAbout } from '@/components/chat/AskAbout';
+import { askWatched } from '@/components/chat/card-questions';
 import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { ArrowUpRight, ChevronDown } from 'lucide-react';
@@ -26,7 +28,7 @@ import { usualScoreNote, watchRuleReason } from '@/lib/watch-rule-reason';
 import { useSoloQuotes } from '@/lib/use-solo-quotes';
 import { DEFAULT_TARGET_SIGNAL_SCORE, nearestFirst, nearPriceLevel } from '@/lib/watchlist-rule';
 import { useSplitHistory } from '@/lib/use-split-history';
-import type { LateName, SignalRow, SignalStatus, WatchlistRow } from '@/types/scanner';
+import type { DashboardData, LateName, SignalRow, SignalStatus, WatchlistRow } from '@/types/scanner';
 import { SCORE_BANDS_SENTENCE } from '@/lib/score-bands';
 import { TableHeading, sortedTableRows, useTableSort } from '@/components/tables/heading';
 import { FIXED_ACTION_CELL, FIXED_ACTION_HEAD, FIXED_KEY_CELL, FIXED_KEY_HEAD } from '@/components/tables/fit';
@@ -50,6 +52,8 @@ interface Props {
   /** The US names with no new price: theirs say the day of the last one, and no figure worked out from it. */
   late?: readonly LateName[];
   soloMode: boolean;
+  /** Whose page it is, for an opened name's "Ask about this". Left out, no row has one. */
+  page?: Pick<DashboardData, 'mode' | 'lookAround'>;
   /** The names are this device's, but the scores are the scan's: a visitor on Look around. */
   hostedScores?: boolean;
   /** Solo: names this list does not score and their own page does. */
@@ -384,6 +388,10 @@ export function WatchTriggers(props: Props) {
     const rule = { id, symbol: item.symbol, targetBuyPrice: item.targetBuyZone ?? undefined, targetSignalScore: item.targetSignalScore, notes: item.notes };
     return <AccountRowActions id={id} item={rule} />;
   }
+  /** An opened name's "Ask about this", last in it. None for a list kept on this device: its names stay there. */
+  const askRow = (item: Row) => (
+    <AskAbout ask={props.page && !props.soloMode ? askWatched(props.page, item.symbol, props.signals, !item.noScore && Number.isFinite(item.currentPrice) && !endedListing(item.symbol)) : null} />
+  );
   const { sort: tableSort, toggle: toggleTableSort } = useTableSort<'ticker' | 'day' | 'gap'>();
   const tableRows = sortedTableRows(watchlist, tableSort, (item, key) => {
     switch (key) {
@@ -527,6 +535,7 @@ export function WatchTriggers(props: Props) {
                       {item.notes && !item.watchOnly && <p className="mt-1 whitespace-normal break-words font-sans text-xs leading-5 text-ink-3">{item.notes}</p>}
                       {bell(item.symbol)}
                       {actionsFor(item)}
+                      {isOpen ? <div data-row-ask className="mt-3 max-w-[560px] whitespace-normal font-sans empty:hidden">{askRow(item)}</div> : null}
                     </td>
                   </tr>
                 </Fragment>
@@ -623,6 +632,7 @@ export function WatchTriggers(props: Props) {
                   {props.soloMode && item.scanned === false && !item.noScore && <p className="text-xs text-ink-3">{onPage(item) ? scoredOnPageWords(item.symbol) : 'priced, not scored'}</p>}
                   {item.notes && !item.watchOnly && <p className="break-words text-xs leading-5 text-ink-3">{item.notes}</p>}
                   {actionsFor(item)}
+                  {askRow(item)}
                 </>
               }
             />

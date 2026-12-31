@@ -62,7 +62,7 @@ export default async function WatchlistPage() {
           names={watchlist}
           foot={<AddName names={soloMode ? undefined : watchlist.length} scored={soloMode ? scoredNames(data.signals) : undefined} onOwnPage={onOwnPage} watched={watchlist} />}
         >
-          <WatchTriggers rows={watchlist} signals={data.signals} late={data.late} soloMode={soloMode} simple={simple} onOwnPage={onOwnPage} groups={groupsBySymbol(data.tickers ?? [])} news={news} />
+          <WatchTriggers rows={watchlist} signals={data.signals} late={data.late} soloMode={soloMode} page={{ mode: data.mode, lookAround: data.lookAround }} simple={simple} onOwnPage={onOwnPage} groups={groupsBySymbol(data.tickers ?? [])} news={news} />
         </WatchlistAlerts>
       </div>
     </AppShell>
