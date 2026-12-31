@@ -77,3 +77,33 @@ it.each([
 ])('holds back %s', (claim, reason) => {
   expect(companyContradiction(claim, stored)).toBe(reason);
 });
+
+// Short names, two companies in one sentence, and trading outside the session.
+const short = companyEvidence([
+  { ...base, symbol: 'MU', companyName: 'Micron Technology, Inc.', close: 251.37, priceChange1d: 3.04 },
+  { ...base, symbol: 'NVDA', companyName: 'NVIDIA Corporation', close: 187.54, priceChange1d: 1.2345 },
+  { ...base, symbol: 'TSM', companyName: 'Taiwan Semiconductor Manufacturing', close: 301.1, priceChange1d: 0.52 },
+  { ...base, symbol: 'DOW', companyName: 'Dow Inc.', close: 24.2, priceChange1d: -2.1 },
+  { ...base, symbol: 'QZX', companyName: 'Quartz Bay', close: 34.25, priceChange1d: 2.7 },
+  { ...base, symbol: 'QZY', companyName: 'Quartz Ridge', close: 87.5, priceChange1d: -1.8 },
+], []);
+
+it.each([
+  'Micron (MU) closed at US$251.37.', 'Micron rose 3%.', 'Nvidia rose 1.2%, while Micron rose 3%.', 'TSMC rose 0.5%.',
+  'Dow fell 0.4%.', 'Quartz rose 9%.', 'Micron, TSMC, and Nvidia rose 3%, 0.5% and 1.2%.',
+  'Nvidia rose 2% in premarket trading.', 'NVDA rose 2% pre-market.', 'NVDA fell 1% in extended trading.',
+])('leaves alone %s', (claim) => {
+  expect(companyContradiction(claim, short)).toBeUndefined();
+});
+
+it.each([
+  ['Micron (MU) closed at US$187.54.', 'close belongs to another company'],
+  ['Micron closed at US$187.54, and Nvidia closed at US$187.54.', 'close belongs to another company'],
+  ['Micron\u2019s shares closed at US$187.54.', 'close belongs to another company'],
+  ['Micron rose 3%, while Nvidia fell 1.2%.', 'move contradicts this company\u2019s daily change'],
+  ['Micron rose 1.2%.', 'move contradicts this company\u2019s daily change'],
+  ['TSMC (TSM) fell 0.5%.', 'move contradicts this company\u2019s daily change'],
+  ['Overall, Nvidia rose 3%.', 'move contradicts this company\u2019s daily change'],
+])('stops %s', (claim, reason) => {
+  expect(companyContradiction(claim, short)).toBe(reason);
+});

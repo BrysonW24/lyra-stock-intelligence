@@ -17,7 +17,7 @@ const EVERYDAY = new Set(
 const GENERAL = new Set('advanced american analog applied australian bank check commonwealth digital first general global international national new pacific palo southern super taiwan texas the united western'.split(' '));
 
 /** What people call a company the scan lists under another name: Google is Alphabet there, TSMC is Taiwan Semiconductor. */
-const ALSO_CALLED: Readonly<Record<string, readonly string[]>> = { GOOGL: ['google'], GOOG: ['google'], META: ['facebook'], TSM: ['tsmc'] };
+export const ALSO_CALLED: Readonly<Record<string, readonly string[]>> = { GOOGL: ['google'], GOOG: ['google'], META: ['facebook'], TSM: ['tsmc'] };
 
 const LEGAL_WORDS = /\b(?:inc|corp|corporation|ltd|limited|plc|co|holdings?|group|class [a-z])\b/gi;
 const words = (text: string) => text.match(/[A-Za-z0-9]+/g) ?? [];
