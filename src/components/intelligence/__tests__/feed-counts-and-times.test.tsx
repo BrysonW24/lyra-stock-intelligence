@@ -99,9 +99,9 @@ describe('a company the newest read got no answer for', () => {
 
   it('is said on the card, and not when none was left out', () => {
     const { container, rerender } = render(<IntelligenceFeed source="live" feed={[item({})]} hypeMap={hypeMap} leftOut={1} />);
-    expect(container.textContent).toContain('1 company has no count from this read, so it is left out.');
+    expect(container.textContent).toContain('1 company has only an older count, so it is left out.');
     rerender(<IntelligenceFeed source="live" feed={[item({})]} hypeMap={hypeMap} leftOut={3} />);
-    expect(container.textContent).toContain('3 companies have no count from this read, so they are left out.');
+    expect(container.textContent).toContain('3 companies have only an older count, so they are left out.');
     rerender(<IntelligenceFeed source="live" feed={[item({})]} hypeMap={hypeMap} />);
     expect(container.textContent).not.toContain('left out');
   });
