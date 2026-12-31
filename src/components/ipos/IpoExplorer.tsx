@@ -19,6 +19,7 @@ import { ChoiceList, OpeningRow, PageHeader, Segmented, Sheet } from '@/componen
 import { SKELETON } from '@/components/phone/Figure';
 import { ArrowUpDown, CalendarX } from 'lucide-react';
 import { TableHeading, sortedTableRows, useTableSort } from '@/components/tables/heading';
+import { oneOf, onOrOff, useKeptChoice, type Fit } from '@/components/use-kept-choice';
 import {
   compareIpoDates,
   hasListingDay,
@@ -66,6 +67,11 @@ const SORTS: { value: SortKey; label: string; menu: string }[] = [
   { value: 'proceedsUsdM', label: 'Amount raised', menu: 'Sort: Raised' },
   { value: 'revenueGrowthPct', label: 'Revenue growth', menu: 'Sort: Rev growth' },
 ];
+const SORT_KEYS = SORTS.map(({ value }) => value);
+/** What a kept choice may be: one the page offers. A sort can also be none, which is the page's own order. */
+const keptSort: Fit<SortKey | null> = (kept) => (kept === null ? null : oneOf(SORT_KEYS)(kept));
+const keptStatus = oneOf<IpoStatus | 'all'>(['all', 'recent', 'priced', 'upcoming', 'filed', 'unconfirmed']);
+const keptTab = oneOf(['recent', 'upcoming'] as const);
 
 function billions(usdM: number): string {
   // '-' for unmeasured - the live sync writes placeholder zeros which map to NaN, and
@@ -201,7 +207,10 @@ function OpenedListing({ ipo, runs, status, column, onClose }: { ipo: IpoCompany
 }
 
 export function IpoExplorer({ ipos: given, source, updatedAt }: IpoExplorerProps) {
-  const [phoneAll, setPhoneAll] = useState(false);
+  // The choices here are kept with the page's place in history, so Back from a listing's page finds the list as it
+  // was left. Opening a listing beside the list writes the address, which clears the entry: they are put back on the
+  // next draw.
+  const [phoneAll, setPhoneAll] = useKeptChoice('ipos.all', false, onOrOff);
   // Closes are read for the listings on show: the recent ones, then the rest of the year a read covers once Show all is pressed.
   // Each name is a question to the price source and to the shared store. A sample has none: its figures are made up.
   const listed = useMemo(() => {
@@ -219,17 +228,19 @@ export function IpoExplorer({ ipos: given, source, updatedAt }: IpoExplorerProps
     setOpened(symbol);
     keepInAddress(symbol);
   };
-  const [statusFilter, setStatusFilter] = useState<IpoStatus | 'all'>('all');
-  const [categoryFilter, setCategoryFilter] = useState<IpoCategory | 'all'>('all');
-  const [chosenSort, setSortKey] = useState<SortKey | null>(null);
+  const [statusFilter, setStatusFilter] = useKeptChoice<IpoStatus | 'all'>('ipos.status', 'all', keptStatus);
+  // A kept sector counts only while a listing here is in it: a filter that returns nothing is not a choice.
+  const [categoryFilter, setCategoryFilter] = useKeptChoice<IpoCategory | 'all'>('ipos.sector', 'all', (kept) =>
+    kept === 'all' ? 'all' : given.find((ipo) => ipo.category === kept)?.category);
+  const [chosenSort, setSortKey] = useKeptChoice<SortKey | null>('ipos.sort', null, keptSort);
   // A figure is offered to sort by only when a listing holds one: with none, every row ties and the choice means nothing.
   const sorts = useMemo(() => SORTS.filter(({ value }) => value === 'ipoDate' || all.some((i) => Number.isFinite(i[value] ?? Number.NaN))), [all]);
   const sortable = (key: SortKey) => (sorts.some(({ value }) => value === key) ? key : undefined);
   const chosen = chosenSort ? sortable(chosenSort) : undefined;
   const sortKey = chosen ?? 'ipoDate';
-  const { sort: headingSort, toggle: toggleHeadingSort, clear: clearHeadingSort } = useTableSort<SortKey>();
+  const { sort: headingSort, toggle: toggleHeadingSort, clear: clearHeadingSort } = useTableSort<SortKey>(null, { as: 'ipos.heading', keys: SORT_KEYS });
   // Phone only: the Recent or Upcoming tab, and the Sort sheet. The desktop table and its filters are as they were.
-  const [tab, setTab] = useState<'recent' | 'upcoming'>('recent');
+  const [tab, setTab] = useKeptChoice<'recent' | 'upcoming'>('ipos.tab', 'recent', keptTab);
   // Recent opens on the best first, once there is a change since the first close to order by.
   const phoneSort = chosen ?? (tab === 'recent' && Object.keys(runs).length > 0 ? sortable('returnSinceIpoPct') : undefined) ?? 'ipoDate';
   const [sortOpen, setSortOpen] = useState(false);
