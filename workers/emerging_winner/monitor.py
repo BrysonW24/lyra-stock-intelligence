@@ -42,7 +42,8 @@ _ARTIFACT_PATH = os.path.join(
 
 def verify_drift_guard(path: str = _ARTIFACT_PATH) -> dict:
     """Re-run every frozen fixture through the deployed classifier and report the max probability error.
-    max_error ~0 means training-time and serving-time inference agree exactly."""
+    max_error ~0 means training-time and serving-time inference agree exactly. With no fixture to run, or a
+    probability that is not a number, nothing was proved, so that is a failure and never a pass."""
     from .classifier import _classify_trained, load_champion_model
     from .domains import DomainResult
 
@@ -50,7 +51,10 @@ def verify_drift_guard(path: str = _ARTIFACT_PATH) -> dict:
     if model is None:
         return {"ok": False, "reason": "no champion artifact", "max_error": None, "n": 0}
     with open(os.path.abspath(path)) as fh:
-        fixtures = json.load(fh).get("fixtures", [])
+        fixtures = json.load(fh).get("fixtures") or []
+    if not fixtures:
+        return {"ok": False, "reason": "no fixtures in the artifact", "max_error": None, "n": 0,
+                "model_version": model.model_version}
     max_error = 0.0
     for fx in fixtures:
         domains = [
@@ -58,7 +62,11 @@ def verify_drift_guard(path: str = _ARTIFACT_PATH) -> dict:
             for k, s in zip(FEATURE_ORDER, fx["scores"])
         ]
         got = _classify_trained(domains, model).probability
-        max_error = max(max_error, abs(got - fx["probability"]))
+        error = abs(got - fx["probability"])
+        if not math.isfinite(error):  # max() would keep the 0 and call it a match
+            return {"ok": False, "reason": "a fixture's probability is not a number", "max_error": None,
+                    "n": len(fixtures), "model_version": model.model_version}
+        max_error = max(max_error, error)
     return {"ok": max_error < 1e-6, "max_error": max_error, "n": len(fixtures),
             "model_version": model.model_version}
 
@@ -347,7 +355,8 @@ if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     rep = run_monitor()
     dg = rep["drift_guard"]
-    print(f"drift-guard: ok={dg['ok']} max_error={dg['max_error']} n={dg['n']} ({dg.get('model_version')})")
+    print(f"drift-guard: ok={dg['ok']} max_error={dg['max_error']} n={dg['n']} ({dg.get('model_version')})"
+          + (f" - {dg['reason']}" if dg.get("reason") else ""))
     s = rep["summary"]
     if s.get("n"):
         print(f"ledger: {s['n']} predictions | mean similarity {s['mean_similarity']} | "
