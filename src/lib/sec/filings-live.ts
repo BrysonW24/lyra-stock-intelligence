@@ -276,6 +276,25 @@ export async function keptRecentFilings(nowMs: number = Date.now()): Promise<Kep
   };
 }
 
+/**
+ * The kept filings of the last 30 days for these companies, in one read, asking SEC nothing. `read` counts those whose
+ * list was read, matched and undisputed: a company outside the scan never is. Null when none was, which is not "no filings".
+ */
+export async function keptFilingsFor(symbols: readonly string[], nowMs: number = Date.now()): Promise<{ read: number; readAt: string; filings: Omit<LiveFiling, 'name'>[] } | null> {
+  const wanted = new Set(symbols);
+  const kept = await cacheGet<Record<string, CompanyFilings>>(CACHE_KEY);
+  const companies = SCANNED_NAMES.flatMap(([symbol]) => {
+    const company = wanted.has(symbol) ? checkedCompany(symbol, kept?.[symbol], nowMs) : undefined;
+    return company && !company.unclear && !company.notListed && !company.conflicting ? [company] : [];
+  });
+  if (!companies.length) return null;
+  return {
+    read: companies.length,
+    readAt: companies.map((company) => company.readAt).sort()[0]!,
+    filings: inWindow(companies.flatMap((company) => company.filings), nowMs),
+  };
+}
+
 export interface FilingsReadOptions {
   budgetMs?: number;
   nowMs?: number;

@@ -2,12 +2,13 @@
  * New evidence this week, across every theme: what came out, which companies are due a check, and what is still open.
  * One read for the whole list, by the same rules each theme's own page uses (theme-library.ts). Nothing is fetched.
  */
+import type { FilingQuestion } from '@/lib/theme-filings';
 import { roleBasis, roleReviewDue } from '@/lib/theme-library';
 import { getThemeCompanies, getThemes, type ThemeCompany } from '@/lib/world-radar';
 
 /**
  * Where a company stands today. It has one state, the first of these that is true:
- *   question    a publication put its place in the theme in doubt
+ *   question    a publication, or a new SEC filing, put its place in the theme in doubt
  *   no-source   nothing published stands behind its place
  *   old         its source is over a year old
  *   new         its source came out in the seven days to today
@@ -22,7 +23,10 @@ export interface EvidenceCompany {
   state: EvidenceState;
   /** The day its source came out, or null where it has none. Never the day Lyra read it. */
   published: string | null;
+  /** Its `openQuestion` is the filing's, where a filing asked it. */
   company: ThemeCompany;
+  /** The filing behind its question. Absent where Lyra's own check asked it. */
+  filing?: FilingQuestion;
 }
 
 export interface EvidenceTheme {
@@ -54,7 +58,10 @@ const DUE_SHOWN = 6;
 const dayBefore = (today: string, days: number) => new Date(Date.parse(`${today}T00:00:00Z`) - days * DAY_MS).toISOString().slice(0, 10);
 const bySymbol = (a: EvidenceCompany, b: EvidenceCompany) => a.symbol.localeCompare(b.symbol);
 
-function read(company: ThemeCompany, today: string, weekStart: string): EvidenceCompany {
+/** A question from Lyra's own check stands before one from a filing: it was asked with the source read. */
+function read(given: ThemeCompany, today: string, weekStart: string, asked: FilingQuestion | undefined): EvidenceCompany {
+  const filing = given.openQuestion ? undefined : asked;
+  const company = filing ? { ...given, openQuestion: filing.question } : given;
   const basis = roleBasis(company, today);
   const published = basis.kind === 'published' ? basis.date : null;
   const state: EvidenceState = company.openQuestion
@@ -66,13 +73,13 @@ function read(company: ThemeCompany, today: string, weekStart: string): Evidence
         : basis.date >= weekStart
           ? 'new'
           : 'current';
-  return { symbol: company.symbol, name: company.name, theme: company.theme, state, published, company };
+  return { symbol: company.symbol, name: company.name, theme: company.theme, state, published, company, ...(filing ? { filing } : {}) };
 }
 
-/** `today` is a plain day, such as "2026-12-31". */
-export function evidenceWeek(today: string, companies: ThemeCompany[] = getThemeCompanies()): EvidenceWeek {
+/** `today` is a plain day, such as "2026-12-31". `asked` is what new filings put in question, by ticker (theme-filings.ts). */
+export function evidenceWeek(today: string, companies: ThemeCompany[] = getThemeCompanies(), asked: Record<string, FilingQuestion> = {}): EvidenceWeek {
   const weekStart = dayBefore(today, 6);
-  const all = companies.map((company) => read(company, today, weekStart)).sort(bySymbol);
+  const all = companies.map((company) => read(company, today, weekStart, asked[company.symbol])).sort(bySymbol);
   const count = (...states: EvidenceState[]) => all.filter(({ state }) => states.includes(state)).length;
   const dated = all.filter((one): one is EvidenceCompany & { published: string } => one.published !== null);
   const cameOut = dated.filter(({ published }) => published >= weekStart).sort((a, b) => a.published.localeCompare(b.published) || bySymbol(a, b));
