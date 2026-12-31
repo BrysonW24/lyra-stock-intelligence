@@ -1014,9 +1014,10 @@ export type PinKind = 'buy' | 'sell' | 'dividend' | 'results' | 'insider';
  * list of figures, so a mark always sits on its true date. `title` is the label's bold line ("Bought · 3 Nov
  * 2024") and `detail` the line under it ("20 NVDA at US$141.20"). A mark has a `kind`, drawn as that kind's
  * shape, or a `number`, drawn as a numbered dot whose number leads the matching row in a list under the
- * chart (`NumberDot`), as ticker-v3.html draws What is new.
+ * chart (`NumberDot`), as ticker-v3.html draws What is new. `href` is what the mark came from, for the caller to
+ * link once it is open: the mark itself only opens its words.
  */
-export type ChartPin = { at: number; title: string; detail?: string } & ({ kind: PinKind; number?: undefined } | { number: number; kind?: undefined });
+export type ChartPin = { at: number; title: string; detail?: string; href?: string } & ({ kind: PinKind; number?: undefined } | { number: number; kind?: undefined });
 
 /**
  * A number on an ink dot, 20px: the mark on the line and the same mark at the start of its row, so a reader

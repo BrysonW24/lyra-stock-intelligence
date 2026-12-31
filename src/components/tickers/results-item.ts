@@ -1,7 +1,7 @@
 import { dayWords, usdShort, type NewItem } from '@/components/tickers/what-is-new';
 import { writtenDay } from '@/lib/local-day';
 import { isAccession } from '@/lib/sec/filing-accession';
-import { filingUrl, type IndexedFiling } from '@/lib/sec/filing-index';
+import { acceptedInstant, filingUrl, type IndexedFiling } from '@/lib/sec/filing-index';
 import { againstYearEarlier, type Quarter, type QuarterFigure } from '@/lib/sec/quarters';
 
 /**
@@ -65,6 +65,8 @@ export function newestResults(kept: KeptQuarters | null, filings: readonly Index
   if (before === null || before <= 0 || !value) return null;
   const filing = filings.find((entry) => entry.accession === sales.accession);
   const { periodEnd } = pair.latest;
+  // The report's own filing, not an amendment or another day's copy: its day must be the day the figure came from.
+  const accepted = filing && filing.filed === sales.filed ? acceptedInstant(filing) : null;
   return {
     id: `results:${sales.filed}:${sales.accession}`,
     kind: 'results',
@@ -75,7 +77,7 @@ export function newestResults(kept: KeptQuarters | null, filings: readonly Index
     // The report itself, or its page on SEC's site when the filing list has not been read.
     href: filing ? filingUrl(kept.cik, filing) : `https://www.sec.gov/Archives/edgar/data/${kept.cik}/${sales.accession.replace(/-/g, '')}/${sales.accession}-index.htm`,
     day: sales.filed,
-    // A filing day with no time: SEC's own time for it has a zone Lyra has not checked.
-    dated: { kind: 'published', day: sales.filed },
+    // The moment SEC accepted the report. Without it there is a day and no time, so no dot.
+    dated: accepted ? { kind: 'published', at: accepted } : { kind: 'published', day: sales.filed },
   };
 }

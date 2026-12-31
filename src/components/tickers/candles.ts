@@ -36,6 +36,8 @@ export interface CandlePin {
   number: number;
   title: string;
   detail: string;
+  /** What its row opens, on the source's own site. */
+  href?: string;
 }
 
 export interface CandleView {
@@ -194,9 +196,9 @@ function viewOf(span: Span, slots: CandleSlot[], each: 'day' | 'week', note: str
     days: footDays(slots, span),
     missing: missingWords(slots, each),
     usual: traded.length >= 3 ? { label: span === '1M' ? 'Usual this month' : each === 'week' ? 'Usual week' : 'Usual', shares: middle(traded) } : null,
-    pins: dots.flatMap(({ number, session, title, detail }) => {
+    pins: dots.flatMap(({ number, session, title, detail, href }) => {
       const at = slots.findIndex((slot) => slot.from <= session && session <= slot.to);
-      return at < 0 ? [] : [{ at, number, title, detail }];
+      return at < 0 ? [] : [{ at, number, title, detail, href }];
     }),
   };
 }
