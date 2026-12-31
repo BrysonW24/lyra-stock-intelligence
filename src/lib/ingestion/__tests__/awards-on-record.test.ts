@@ -4,7 +4,7 @@ import { ON_RECORD_DAYS, searchedCompanies, stillOnRecord } from '@/lib/ingestio
 
 const NOW = new Date('2026-12-31T06:00:00Z');
 const LAST = '2026-12-30 13:01:05.226+00';
-const row = (id: string, tickers: string[], read_at: unknown, kind = 'contract') => ({ id, tickers, read_at, kind });
+const row = (id: string, tickers: string[], read_at: unknown, kind = 'contract', amount_usd: unknown = 100) => ({ id, tickers, read_at, kind, amount_usd, source_url: id });
 const ids = (rows: { id: string }[]) => rows.map(({ id }) => id);
 
 describe('contracts still on record', () => {
@@ -17,6 +17,17 @@ describe('contracts still on record', () => {
     const old = row('gone', ['FEIM'], '2026-12-21 13:00:28+00');
     expect(ids(stillOnRecord([old], NOW))).toEqual(['gone']);
     expect(ids(stillOnRecord([old], NOW, [row('elsewhere', ['feim'], LAST)]))).toEqual([]);
+  });
+
+  it('keeps a contract that bigger ones only pushed out of a full answer, or whose amount was never stored', () => {
+    // As on record for Frequency Electronics on 31 Dec 2026: a US$140K contract took the place of a US$500 one.
+    const full = [['a', '18366017'], ['b', '314325.76'], ['c', '139919']].map(([id, usd]) => row(id!, ['FEIM'], LAST, 'contract', usd));
+    const old = (usd: unknown) => row('old', ['FEIM'], '2026-12-21 13:00:28+00', 'contract', usd);
+    for (const usd of [500, 139_919, null]) expect(ids(stillOnRecord([old(usd), ...full], NOW))).toContain('old');
+    // At its old amount this one would have had a place, so that amount no longer stands.
+    expect(ids(stillOnRecord([old(200_000), ...full], NOW))).toEqual(['a', 'b', 'c']);
+    // A place was free, and the same contract read twice does not fill it.
+    expect(ids(stillOnRecord([old(500), ...full.slice(1)], NOW, full.slice(1)))).toEqual(['b', 'c']);
   });
 
   it('drops a company\'s last answer once it is too old to speak for today', () => {

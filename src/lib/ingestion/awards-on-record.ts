@@ -1,9 +1,12 @@
+import { AWARDS_KEPT_EACH } from '@/lib/gov-awards';
+
 /**
- * Which saved contracts their company's last search still stands behind.
+ * Which saved contracts their company's last search does not speak against.
  *
- * Each company is searched whole, and every contract that answer kept is saved with that answer's own time. A contract
- * the next answer left out keeps its old row, with the amount it had then: its money may have been taken back since. The
- * Contracts page has already dropped it, so no other screen may go on showing it. Nothing is deleted.
+ * A search keeps a company's largest few contracts, saved with that answer's own time. One the next answer left out keeps
+ * its old row, with the amount it had then. Not being in the answer is not being off the record: with the answer full, a
+ * contract no larger than those in it was only pushed out, and stays. One that would have had a place had its old amount
+ * still stood does not: its money may have been taken back since. Nothing is deleted.
  */
 type Row = Record<string, unknown>;
 
@@ -16,6 +19,7 @@ const DAY_MS = 86_400_000;
 const SAME_ANSWER_MS = 60_000;
 
 const tickersOf = (row: Row) => (Array.isArray(row.tickers) ? row.tickers.map((ticker) => String(ticker).toUpperCase()) : []);
+const amountOf = (row: Row) => (row.amount_usd === null || row.amount_usd === undefined ? NaN : Number(row.amount_usd));
 const readAt = (row: Row) => (typeof row.read_at === 'string' ? Date.parse(row.read_at) : NaN);
 
 /** The companies whose searched contracts are among the rows. */
@@ -23,8 +27,9 @@ export const searchedCompanies = (rows: readonly Row[]): string[] =>
   [...new Set(rows.filter((row) => row.kind === SEARCHED_KIND).flatMap(tickersOf))];
 
 /**
- * The rows without any contract its company's newest answer left out. `answers` are rows to date that answer by, for a
- * caller whose own rows were cut by day. A row that names no company, or has no time, is left for the caller to judge.
+ * The rows without any contract that should have been in its company's newest answer and was not. `answers` are rows of
+ * that answer, for a caller whose own rows were cut by day. Rows need kind, tickers, read_at, amount_usd and source_url.
+ * A row that names no company, or has no time, is left for the caller to judge.
  */
 export function stillOnRecord<T extends Row>(rows: readonly T[], now: Date, answers: readonly Row[] = []): T[] {
   const newest = new Map<string, number>();
@@ -33,10 +38,24 @@ export function stillOnRecord<T extends Row>(rows: readonly T[], now: Date, answ
     if (row.kind !== SEARCHED_KIND || Number.isNaN(at)) continue;
     for (const ticker of tickersOf(row)) newest.set(ticker, Math.max(at, newest.get(ticker) ?? at));
   }
+  /** The amounts in each company's newest answer, by contract: the caller's rows and `answers` can hold the same one. */
+  const held = new Map<string, Map<unknown, number>>();
+  for (const row of [...rows, ...answers]) {
+    if (row.kind !== SEARCHED_KIND) continue;
+    for (const ticker of tickersOf(row)) {
+      if (!(newest.get(ticker)! - readAt(row) <= SAME_ANSWER_MS)) continue;
+      held.set(ticker, (held.get(ticker) ?? new Map<unknown, number>()).set(row.source_url, amountOf(row)));
+    }
+  }
+  /** True when the answer was full and nothing in it is known to be smaller, so this one may only have been pushed out. */
+  const pushedOut = (row: Row, ticker: string) => {
+    const amounts = [...(held.get(ticker)?.values() ?? [])];
+    return amounts.length >= AWARDS_KEPT_EACH && !amounts.some((amount) => amount < amountOf(row));
+  };
   return rows.filter((row) => {
     const at = readAt(row);
     const tickers = tickersOf(row);
     if (row.kind !== SEARCHED_KIND || Number.isNaN(at) || !tickers.length) return true;
-    return now.getTime() - at <= ON_RECORD_DAYS * DAY_MS && tickers.some((ticker) => newest.get(ticker)! - at <= SAME_ANSWER_MS);
+    return now.getTime() - at <= ON_RECORD_DAYS * DAY_MS && tickers.some((ticker) => newest.get(ticker)! - at <= SAME_ANSWER_MS || pushedOut(row, ticker));
   });
 }

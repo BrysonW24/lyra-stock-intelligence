@@ -100,7 +100,7 @@ export async function readMarketPart(client: SupabaseLike | null, ms: number, io
       companyInputs(client, ms),
       // The week's largest contracts, and those small companies won, are in the same table under kinds of their own.
       // Enough for three contracts from each company searched, so each one's newest answer is here to judge its others by.
-      optional<Award & Record<string, unknown>>(client, (db) => db.from('gov_awards').select('kind,tickers,read_at,agency,recipient,award_date,amount_text,source_url').neq('kind', 'new_contract').neq('kind', SMALL_CONTRACT_KIND).order('award_date', { ascending: false }).limit(120)),
+      optional<Award & Record<string, unknown>>(client, (db) => db.from('gov_awards').select('kind,tickers,read_at,amount_usd,agency,recipient,award_date,amount_text,source_url').neq('kind', 'new_contract').neq('kind', SMALL_CONTRACT_KIND).order('award_date', { ascending: false }).limit(120)),
       optional<NonNullable<MarketInputs['funds']>[number]>(client, (db) =>
         db.from('investor_filings').select('manager_id,period_end,filing_date,form,cik,accession,positions').order('filing_date', { ascending: false }).limit(32),
       ),

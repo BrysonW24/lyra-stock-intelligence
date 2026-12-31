@@ -11,7 +11,7 @@
  * - an award matched to no ticker or to more than one, since the match is by company name and unsure;
  * - an award with no date, or any item whose link is not on its source's own site;
  * - the second copy of a contract that both award readers stored (the copy with its signing date is kept);
- * - a contract its company's last search no longer returned (see awards-on-record.ts);
+ * - a contract its company's last search should have returned and did not (see awards-on-record.ts);
  * - what an award was for, when the record does not say.
  * Lyra stores no person's name or title for an insider, so none is returned.
  */
@@ -234,11 +234,11 @@ export async function readSourcedReasons(db: ReasonsDb | null, symbols: readonly
   const [insiderFrom, awardFrom, today] = [since(INSIDER_WINDOW_DAYS), since(AWARD_WINDOW_DAYS), day(now)];
   const between = (reason: SourcedReason | null, from: string) => (reason && reason.date >= from && reason.date <= today ? reason : null);
   const table = (name: string) => db.from(name) as Query;
-  // The rows are cut by the day work starts, so a company's newest answer may have none among them: ask when it was.
+  // The rows are cut by the day work starts, so a company's newest answer may not be among them: ask for it.
   const onRecord = async (found: Row[]) => {
     const companies = searchedCompanies(found);
     if (!companies.length) return found;
-    const answers = await rows(() => table('gov_awards').select('kind, tickers, read_at').eq('kind', SEARCHED_KIND)
+    const answers = await rows(() => table('gov_awards').select('kind, tickers, amount_usd, source_url, read_at').eq('kind', SEARCHED_KIND)
       .overlaps('tickers', companies).order('read_at', { ascending: false }).limit(companies.length * ROWS_PER_NAME));
     return stillOnRecord(found, now, answers);
   };

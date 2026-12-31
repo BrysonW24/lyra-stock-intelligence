@@ -1,8 +1,5 @@
 {
-  "title": "Contracts that dropped off the record stop showing",
-  "highlights": [
-    "A US government contract no longer stays on a stock's page after the last search for that company stopped returning it.",
-    "The stock page, the full read and Ask now leave out the same contracts the Contracts page does."
-  ],
+  "title": "A contract whose amount no longer stands stops showing",
+  "highlights": ["When the last search for a company should have returned a saved US government contract and did not, the stock page, the full read and Ask stop showing it at its old amount.", "A contract that bigger ones only pushed out of the three Lyra keeps still shows."],
   "bump": "patch"
 }
