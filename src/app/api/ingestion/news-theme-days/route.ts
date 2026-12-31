@@ -6,8 +6,8 @@ import { createSupabaseServiceClient } from '@/lib/supabase/server';
 
 /**
  * Keeps the day's stories by theme (src/lib/news/theme-days.ts), from the timer in vercel.json. It runs after the evening
- * news read, and again after the early morning one in case the first left a company out. It answers with counts only. A
- * whole count is never changed.
+ * news read, and again after the early morning one in case the first left a company out. It answers with counts and
+ * tickers only. A whole count is never changed.
  */
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -40,7 +40,7 @@ export async function GET(req: Request) {
       kept: (sessions) => client.from('news_theme_days').select('session, minutes, complete, stories, themes, companies, unread').in('session', sessions),
     }, new Date());
     if (result.status === 'failed') console.error(`[news-theme-days] not saved: ${result.reason}`);
-    if (result.status === 'saved' && !result.complete) console.warn(`[news-theme-days] part of a count: ${result.unread} of ${result.companies} companies not read since the close`);
+    if (result.status === 'saved' && !result.complete) console.warn(`[news-theme-days] part of a count: ${result.unread.length} of ${result.companies} companies not read whole since the close (${result.unread.join(', ')})`);
     if (result.status === 'not-applied') console.info('[news-theme-days] migration 179 is not applied, so nothing was saved');
     return reply(result, result.status === 'failed' ? 503 : 200);
   } catch {

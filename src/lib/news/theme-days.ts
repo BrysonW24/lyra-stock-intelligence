@@ -16,8 +16,11 @@ import { APP_VERSION } from '@/lib/version';
 /** One saved session, as the table holds it. */
 export interface ThemeDayRow extends SessionCount {
   companies: number;
-  /** Companies with no whole read since the close. */
-  unread: number;
+  /**
+   * The companies with no whole read since the close, by ticker. The source did not answer for one, or the news job could
+   * not store one of its stories as it was sent: `hype_scores` does not say which.
+   */
+  unread: string[];
 }
 
 export type SavedThemeDay =
@@ -27,7 +30,7 @@ export type SavedThemeDay =
       complete: boolean;
       stories: number;
       companies: number;
-      unread: number;
+      unread: string[];
       /** 1 when this run added or replaced the row, 0 when the kept one stands. */
       written: number;
       /** Like sessions kept so far, out of the 20 a change needs, and why no change can be given yet. */
@@ -80,9 +83,9 @@ export async function saveThemeDay(db: ThemeDayDb, now: Date): Promise<SavedThem
     .filter((symbol) => exchangeOf(symbol) === 'US' && !hasEndedBy(symbol, session));
   if (followed.length === 0) return { status: 'no-names' };
   const readAt = new Map(((reads.data ?? []) as Array<{ ticker: string; computed_at: string }>).map((row) => [row.ticker, Date.parse(row.computed_at)]));
-  const unread = followed.filter((symbol) => !((readAt.get(countedAs(symbol)) ?? 0) >= close.getTime() + READ_AFTER_MS)).length;
+  const unread = followed.filter((symbol) => !((readAt.get(countedAs(symbol)) ?? 0) >= close.getTime() + READ_AFTER_MS)).sort();
   // With no company read since the close, the news job has not run. Nothing is saved, so an empty count never stands for the session.
-  if (unread === followed.length) return { status: 'failed', reason: 'no-news-read' };
+  if (unread.length === followed.length) return { status: 'failed', reason: 'no-news-read' };
 
   // From a day before the close, which holds the whole of the session's own day; the counting keeps to that day.
   const { rows, complete } = await db.tags(new Date(close.getTime() - DAY_MS).toISOString(), close.toISOString());
@@ -90,7 +93,7 @@ export async function saveThemeDay(db: ThemeDayDb, now: Date): Promise<SavedThem
   const listed = new Set(followed);
   const ours = rows.filter((row) => row.ticker && listed.has(row.ticker));
   const usable = ours.filter((row) => row.headline && row.source && row.published_at);
-  const count = countSession(usable.map((row) => ({ ...row, symbols: [row.ticker!] })), clock, unread === 0 && usable.length === ours.length);
+  const count = countSession(usable.map((row) => ({ ...row, symbols: [row.ticker!] })), clock, unread.length === 0 && usable.length === ours.length);
 
   const saved = await db.save({ ...count, companies: followed.length, unread }, APP_VERSION);
   if (saved.error) return failed('save', saved.error);

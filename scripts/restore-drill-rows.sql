@@ -46,7 +46,7 @@ insert into made_up values
   ('news_theme_days', 'stories', '{i}'),
   ('news_theme_days', 'themes', $v$'{"ai": {"weight": 1, "stories": 1, "mostlyOne": null}}'$v$),
   ('news_theme_days', 'companies', '99'),
-  ('news_theme_days', 'unread', '0'),
+  ('news_theme_days', 'unread', $v$array[]::text[]$v$),
   ('price_closes', 'state', $v$case when {i} = 4 then 'missing' else 'closed' end$v$),
   ('filing_comparisons', 'state', $v$'compared'$v$),
   ('filing_comparisons', 'sections', $v$'[{"item": "made up é"}]'$v$),
