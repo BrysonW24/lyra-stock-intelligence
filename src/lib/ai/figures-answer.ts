@@ -129,7 +129,7 @@ const NOT_A_NAME_ALONE = new Set(
 /** A name with nothing round it: "Rivian?", "Rocket Lab". */
 const NAME_ALONE = /^\s*([A-Z][a-z][\w&-]*(?: [A-Z][\w&-]*){0,2})\s*[?.!]*\s*$/;
 /** A name a question opens on, beside another: "Rivian or NVDA?". */
-const NAME_FIRST = /^\s*([A-Z][a-z][\w&-]*(?: [A-Z][\w&-]*){0,2})(?=\s*,|\s+(?:and|or|vs\.?|versus)\s)/;
+const NAME_FIRST = /^\s*(?!(?:Compare|Is|Are|Was|Were|Do|Does|Did|Has|Have|Can|Could|Should|Will|Would|Why|How|What|Which|Who|When|Where|And|Or|But|Tell|Show|Give|If|The|Any|Both)\b)([A-Z][a-z][\w&-]*(?: [A-Z][\w&-]*){0,2})(?=\s*,|\s+(?:and|or|vs\.?|versus)\s)/;
 
 function nameAlone(question: string): string[] {
   const name = NAME_ALONE.exec(question)?.[1];
@@ -142,17 +142,25 @@ function nameAlone(question: string): string[] {
  */
 function namesBeside(question: string, isKnown: (words: string) => boolean): string[] {
   const first = NAME_FIRST.exec(question)?.[1];
-  const compares = /^\s*compare\b/i.test(question);
-  return [...(first && !NOT_A_COMPANY.has(first.toLowerCase()) ? [first] : []), ...namesWritten(question)].filter((name) => {
-    if (isKnown(name)) return false;
+  const join = /^\s*compare\b/i.test(question) ? 'and|or|with|to' : 'and|or';
+  const leftOf = new RegExp(String.raw`([\w.&-]+(?: [\w.&-]+)?)(?:\s*,|\s+(?:${join}))\s+$`, 'i');
+  const rightOf = new RegExp(String.raw`^(?:\s*,|\s+(?:${join}))\s+([\w.&-]+(?: [\w.&-]+)?)`, 'i');
+  const candidates = [...(first && !NOT_A_COMPANY.has(first.toLowerCase()) ? [first] : []), ...namesWritten(question).filter((name) => !first?.endsWith(` ${name}`))].filter((name) => !isKnown(name));
+  const beside = (name: string, found: readonly string[]) => {
     const at = question.indexOf(name);
     const before = question.slice(0, at);
     const after = question.slice(at + name.length);
-    if (compares || /\b(?:vs\.?|versus|against|than)\s+$/i.test(before) || /^\s+(?:vs\.?|versus)\s/i.test(after)) return true;
-    const left = /([\w.&-]+(?: [\w.&-]+)?)(?:\s*,|\s+(?:and|or))\s+$/i.exec(before)?.[1];
-    const right = /^(?:\s*,|\s+(?:and|or))\s+([\w.&-]+(?: [\w.&-]+)?)/i.exec(after)?.[1];
-    return [left, right].some((words) => words !== undefined && isKnown(words));
-  });
+    if (/\b(?:vs\.?|versus|against|than)\s+$/i.test(before) || /^\s+(?:vs\.?|versus)\s/i.test(after)) return true;
+    return [leftOf.exec(before)?.[1], rightOf.exec(after)?.[1]].some((words) => words !== undefined && (isKnown(words) || found.some((other) => words.includes(other))));
+  };
+  // Once more for each name found, so the last of "NVDA, Rivian and Lucid" is joined through the one before it.
+  let found: string[] = [];
+  for (let more = true; more;) {
+    const next = candidates.filter((name) => found.includes(name) || beside(name, found));
+    more = next.length > found.length;
+    found = next;
+  }
+  return found;
 }
 
 function signalLine(signal: SignalRow): string {
@@ -207,7 +215,8 @@ function namesIn(question: string, live: readonly SignalRow[]): string[] {
   const typedShort = new Set(scanned.map((symbol) => symbol.split('.')[0]!));
   const written = [...extractSymbols(question), ...tickersWritten(question)].filter((word) => has.has(word) || !typedShort.has(word));
   const known = [...new Set([...written, ...scanned])];
-  const others = known.length > 0 ? namesBeside(question, (words) => scannedIn(words).length > 0 || tickersWritten(words).length > 0) : [...namesWritten(question), ...nameAlone(question)];
+  const alone = nameAlone(question);
+  const others = known.length > 0 ? namesBeside(question, (words) => scannedIn(words).length > 0 || tickersWritten(words).length > 0) : alone.length > 0 ? alone : namesWritten(question);
   return [...new Set([...known, ...others])];
 }
 

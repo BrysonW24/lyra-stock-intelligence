@@ -13,7 +13,7 @@ import { ASX_MARKET_CALENDAR_END, closeOf, clockOn, US_MARKET_CALENDAR_END, type
 import { lastOpening } from '@/lib/trading/trade-splits';
 import { sessionLabel } from '@/lib/updates/view';
 
-export type FiguresTopic = 'market' | 'calendar' | 'radar' | 'small' | 'watchlist' | 'hours' | 'term' | EducationModule;
+export type FiguresTopic = 'market' | 'calendar' | 'radar' | 'small' | 'watchlist' | 'hours' | 'hours on another day' | 'term' | EducationModule;
 
 /** What is printed, and the page it came from. */
 export interface TopicAnswer {
@@ -31,7 +31,8 @@ const LESSONS = new Map(EDUCATION_MODULES.flatMap((lesson) =>
 
 /** "What is a bear market?" asks what the words mean, not how the market went. */
 const TERM = /^\s*(?:what(?:'s|\u2019s| is) an? (?!good\b|best\b)[\w/&-]+(?: [\w/&-]+){0,2}|what are small[- ](?:caps?|companies)|what does (?!(?:it|this|that|they|these|those)\b).+ mean)\s*[?.!]*\s*$/i;
-const HOURS = /^\s*(?:(?:and|so)\s+)?(?:is|are|will|(?:when|what time) (?:is|are|will|do|does))\b.*\b(?:markets?|asx|nyse|nasdaq|wall street|stock exchange)\b.*\b(?:opens?|shut|closed?|closes)\b/i;
+const HOURS = /^\s*(?:(?:and|so)\s+)?(?:is|are|will|(?:when|what time) (?:is|are|will|do|does))\b.*\b(?:markets?|asx|nyse|nasdaq|wall street|stock exchange)\b.*\b(?:opens?|shut|closed?|closes)\b(?!\s+(?:higher|lower|up|down|flat|above|below|near|green|red|stronger|weaker|in the)\b)/i;
+const ANOTHER_DAY = /\b(?:tomorrow|yesterday|weekend|(?:mon|tues|wednes|thurs|fri|satur|sun)days?|day after|next week|holidays?|christmas|boxing day|new year|easter|thanksgiving|(?:australia|anzac|independence|labou?r|memorial|presidents) day|january|february|march|april|june|july|august|september|october|november|december|in may|may \d|\d+ may)\b/i;
 
 /** What a question that names no company is about, or null when it is none of these. */
 export function askedTopic(question: string): FiguresTopic | null {
@@ -40,7 +41,7 @@ export function askedTopic(question: string): FiguresTopic | null {
   if (/\bcalendar\b/i.test(question)) return 'calendar';
   if (/\bmy watchlist\b/i.test(question)) return 'watchlist';
   if (OWN.test(question)) return null;
-  if (HOURS.test(question)) return 'hours';
+  if (HOURS.test(question)) return ANOTHER_DAY.test(question) ? 'hours on another day' : 'hours';
   if (TERM.test(question)) return 'term';
   if (/\bsmall[- ](?:caps?|compan(?:y|ies))\b/i.test(question)) return 'small';
   if (/\bradar\b/i.test(question)) return 'radar';
@@ -89,7 +90,7 @@ export function closeAnswer(close: CloseSetups | null, topic: 'market' | 'radar'
 const EXCHANGES: ReadonlyArray<[Exchange, name: string, knownTo: string]> = [['US', 'New York', US_MARKET_CALENDAR_END], ['ASX', 'The ASX', ASX_MARKET_CALENDAR_END]];
 
 /** Whether each exchange is trading now, and when that changes, on the reader's clock. From the exchanges' own lists of closed and short days. */
-export function hoursAnswer(now: Date, zone: string, place: string): TopicAnswer {
+export function hoursAnswer(now: Date, zone: string, place: string, anotherDay = false): TopicAnswer {
   const when = (at: Date) => `${at.toLocaleTimeString('en-AU', { timeZone: zone, hour: 'numeric', minute: '2-digit' }).replace(/\s/g, '').toLowerCase()} ${dayLabel(localDayIso(at, zone))}`;
   const lines = EXCHANGES.map(([exchange, name, knownTo]) => {
     const closes = closeOf(clockOn(new Date(lastOpening(now, exchange)), exchange).date, exchange);
@@ -98,7 +99,7 @@ export function hoursAnswer(now: Date, zone: string, place: string): TopicAnswer
     // Past the end of the list a holiday would be taken for a trading day.
     return next === undefined || clockOn(new Date(next), exchange).date > knownTo ? `- ${name} is shut, and its next opening is not known here.` : `- ${name} is shut until ${when(new Date(next))}.`;
   });
-  return { lines: [...lines, `Times are ${place} time.`], link: { href: '/calendar', label: 'Open the calendar' } };
+  return { lines: [...(anotherDay ? ['- This is how they stand now, not on the day you asked about.'] : []), ...lines, `Times are ${place} time.`], link: { href: '/calendar', label: 'Open the calendar' } };
 }
 
 export const NO_LESSON: TopicAnswer = { lines: ['- There is no lesson on that here, and explaining it needs a model.'], link: { href: '/education', label: 'Open Learn' } };

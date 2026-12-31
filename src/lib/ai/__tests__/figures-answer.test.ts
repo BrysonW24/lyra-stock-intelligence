@@ -231,7 +231,16 @@ describe('a company the scan does not know', () => {
     },
   );
 
-  it.each(['Why did NVDA fall when Blackwell slipped?', 'Did NVDA rise after Jensen Huang spoke?', 'How did NVDA do in December and January?', 'Compare NVDA and AMD'])(
+  it('is one name when it has two words and opens the question', () => {
+    expect(ask('Rocket Lab or NVDA?')).toContain('- Rocket Lab: no live figures');
+  });
+
+  it.each(['Compare NVDA, Rivian and Lucid', 'Compare Rivian and Lucid with NVDA'])('is said for each of two: %s', (question) => {
+    expect(ask(question)).toContain('- NVDA: score 82');
+    expect(ask(question)).toContain('- Rivian, Lucid: no live figures');
+  });
+
+  it.each(["Compare NVDA's Data Center and Gaming", 'Why did NVDA fall when Blackwell slipped?', 'Did NVDA rise after Jensen Huang spoke?', 'How did NVDA do in December and January?', 'Compare NVDA and AMD'])(
     'is not made out of a product, a person or a month in a question about another company: %s', (question) => {
       expect(ask(question)).toContain('- NVDA: score 82');
       expect(ask(question)).not.toContain('no live figures');
