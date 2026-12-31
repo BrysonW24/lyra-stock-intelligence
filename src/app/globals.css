@@ -572,13 +572,13 @@ pre[class*='font-mono'] {
 /*
  * Larger text (src/lib/text-size.ts). When the reader's phone or browser asks for larger text, <html> says so and how much,
  * and a page marked `data-follows-text` grows its words with it. Home, a stock's page, Radar, Portfolio, the watchlist, Ask as a page, Saved, Updates,
- * Account with every page under it, Settings, Calculators, Guides, Goal, New listings, Calendar and Small caps with every page under them, and Portfolio's After tax and Index fund or stocks are marked so far, and so are the shared sheet and side panel, over any page; the bars and every other page keep their size. Nothing here applies at the usual size. Big figures and titles grow less, as
+ * Account with every page under it, Settings, Calculators, Guides, Goal, New listings, Calendar, Small caps and World with every page under them, and Portfolio's After tax and Index fund or stocks are marked so far, and so are the shared sheet and side panel, over any page; the bars and every other page keep their size. Nothing here applies at the usual size. Big figures and titles grow less, as
  * Apple's do, so an amount still fits a phone. A drawn chart keeps its own labels: its figures are also in words.
  */
 [data-follows-text] { --lyra-text: var(--lyra-phone-text, 1); }
 [data-follows-text] :is(svg, [role='img'], [data-dot-plot], [data-rate-chart] > div) { --lyra-text: 1; }
-/* Most charts write their figures and days beside the drawing, each placed on it and held to one line, in a gutter made for the usual size. The day written in a date box is not one of them. A map of blocks is as tall whatever it holds. */
-[data-follows-text] :is(.absolute.whitespace-nowrap:not([data-day-words]), [data-worst], [data-shaded-word], :has(> [data-shaded-word]), [data-theme-block]) { --lyra-text: 1; }
+/* Most charts write their figures and days beside the drawing, each placed on it and held to one line, in a gutter made for the usual size. The day written in a date box is not one of them. A map of blocks is as tall whatever it holds. data-keeps-size is any other drawing whose words sit in boxes of a set size. */
+[data-follows-text] :is(.absolute.whitespace-nowrap:not([data-day-words]), [data-worst], [data-shaded-word], :has(> [data-shaded-word]), [data-theme-block], [data-keeps-size]) { --lyra-text: 1; }
 /* Side by side at the usual size, one under the other at a larger one: Radar's strips, a holding's tiles, the watchlist's one-line form, and
    any pair of tiles or buttons marked data-stack. */
 html[data-larger-text] [data-follows-text] :is([data-strip], [data-one-line], [data-stack]) { grid-template-columns: minmax(0, 1fr); }
@@ -598,6 +598,13 @@ html[data-larger-text] [data-follows-text] [data-pair-row] > :last-child { margi
 /* A headline held to two or three lines shows all of them, and a word longer than its row goes on to the next line. */
 html[data-larger-text] [data-follows-text] { overflow-wrap: break-word; }
 html[data-larger-text] [data-follows-text] :is(.line-clamp-2, .line-clamp-3) { display: block; overflow: visible; -webkit-line-clamp: none; }
+/* World: its tiles widen with their names, a route's name, count and steps go one under the other, and so do the steps a laptop sets side by side. */
+html[data-larger-text] [data-follows-text] [data-trend-tiles] { grid-template-columns: repeat(auto-fill, minmax(calc(74px * var(--lyra-text)), 1fr)); }
+html[data-larger-text] [data-follows-text] [data-lines] { grid-template-columns: minmax(0, 1fr); }
+html[data-larger-text] [data-follows-text] [data-lines] > * { grid-column: auto; order: 0; }
+html[data-larger-text] [data-follows-text] [data-steps] { grid-auto-flow: row; grid-auto-columns: auto; }
+/* Market mood's row is one height at the usual size, so nothing under it moves. At a larger one it is as tall as its words. */
+html[data-larger-text] [data-follows-text] [data-mood-row] { height: auto; min-height: calc(76px * var(--lyra-text)); padding-block: 8px; }
 /* The example in an empty box grows with what is typed there: as big as it, or three quarters where it was a small one. */
 html[data-larger-text] [data-follows-text] :is(input, textarea)::placeholder { font-size: 0.75em; }
 html[data-larger-text] [data-follows-text] .placeholder\:text-body::placeholder { font-size: 1em; }

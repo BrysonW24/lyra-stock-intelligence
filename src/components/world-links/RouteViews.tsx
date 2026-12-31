@@ -46,7 +46,7 @@ export function RoutesList({ routes }: { routes: Route[] }) {
         {routes.map((route) => (
           <li key={route.id}>
             <Link href={`/world/then/${route.id}?ahead=${tab}`} prefetch={false} className="flex min-h-[72px] items-center gap-[12px] py-[10px] xl:min-h-[60px]">
-              <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-[12px] gap-y-[6px] xl:grid-cols-[200px_minmax(0,1fr)_auto]">
+              <span data-lines className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-[12px] gap-y-[6px] xl:grid-cols-[200px_minmax(0,1fr)_auto]">
                 <b className="text-body font-semibold text-ink">{route.name}</b>
                 <span className="text-small text-ink-3 xl:order-last">{timesWords(tab === 'long' ? (route.long.unread ? null : route.long.cases.length) : route.cases[tab])}</span>
                 <span className="col-span-2 flex flex-wrap items-center gap-[2px] min-[360px]:gap-[4px] xl:col-span-1">
@@ -105,7 +105,7 @@ function Cases({ name, cases }: Pick<Route['long'], 'name' | 'cases'>) {
   return (
     <section aria-label={`${name}, each past case`} className="terminal-panel rounded-card px-[16px] pb-[12px] xl:max-w-[640px]">
       <h2 className="pb-[4px] pt-[12px] text-body font-[650] text-ink">{`${name}, each past case`}</h2>
-      <ul>
+      <ul data-keeps-size>
         {cases.map((one) => (
           <li key={one.from} aria-label={`From ${monthLabel(one.from)}: ended ${signed(one.end)}, between ${signed(one.low)} and ${signed(one.high)}`} className="flex h-[34px] items-center gap-[12px]">
             <span aria-hidden className="w-[60px] shrink-0 text-small text-ink-3">{monthLabel(one.from)}</span>
@@ -145,7 +145,7 @@ export function RoutePage({ route, start }: { route: Route; start: Tab }) {
         </>
       ) : (
         <section aria-label="What tended to follow" className="terminal-panel rounded-card px-[16px] pt-[16px]">
-          <ol className="xl:grid xl:auto-cols-fr xl:grid-flow-col xl:gap-[12px]">
+          <ol data-steps className="xl:grid xl:auto-cols-fr xl:grid-flow-col xl:gap-[12px]">
             {[null, ...route.steps].map((step, i, all) => (
               <li key={step?.chart ?? 'trigger'} className="grid grid-cols-[36px_minmax(0,1fr)] gap-x-[12px] xl:grid-cols-1 xl:content-start xl:gap-y-[8px]">
                 <span aria-hidden className="flex flex-col items-center xl:flex-row">

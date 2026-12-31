@@ -1,37 +1,14 @@
 import type { Page } from '@playwright/test';
+import { biggest, faults } from './larger-text-faults';
 import { asReturningVisitor, expect, expectNoCrash, test } from './support';
 
 /**
  * A browser whose reader set its text to twice the usual size. Home, a stock's page, Radar, Portfolio, the watchlist, Ask,
- * Saved, Updates, Account, Settings, Calculators, Guides, Goal, New listings, Calendar, Small caps and two of Portfolio's own pages grow their words with it, and nothing runs off the side or is cut off by its box. A page that does not follow the setting yet is as it was.
+ * Saved, Updates, Account, Settings, Calculators, Guides, Goal, New listings, Calendar, Small caps, World and two of Portfolio's own pages grow their words with it, and nothing runs off the side or is cut off by its box. A page that does not follow the setting yet is as it was.
  * An iPhone's own setting is read another way (text-size.test.ts), and needs a real iPhone to check.
  */
 test.use({ launchOptions: { args: ['--blink-settings=defaultFontSize=32'] } });
 
-const faults = (page: Page) => page.evaluate(() => {
-  const found: string[] = [];
-  const over = document.documentElement.scrollWidth - document.documentElement.clientWidth;
-  if (over > 1) {
-    const wide = [...document.querySelectorAll('[data-follows-text] *')].filter((one) => one.getBoundingClientRect().right > innerWidth + 1 && !one.closest('[data-tape]'));
-    found.push(`scrolls ${over}px sideways: ${wide.slice(-3).map((one) => one.outerHTML.slice(0, 160)).join(' | ')}`);
-  }
-  for (const one of document.querySelectorAll<HTMLElement>('[data-follows-text] *')) {
-    if (!one.innerText?.trim() || one.closest('[data-tape], .sr-only, [role="img"]')) continue;
-    const { overflowY } = getComputedStyle(one);
-    if ((overflowY === 'hidden' || overflowY === 'clip') && one.clientHeight > 1 && one.scrollHeight > one.clientHeight + 2) found.push(`cut off below: ${one.outerHTML.slice(0, 160)}`);
-  }
-  for (const table of document.querySelectorAll<HTMLElement>('[data-follows-text] table')) {
-    const box = table.parentElement!;
-    if (table.offsetWidth > box.clientWidth + 1 && getComputedStyle(box).overflowX === 'visible') found.push(`runs off its box: ${table.outerHTML.slice(0, 160)}`);
-  }
-  // A ticker, or the line that says where the prices come from, is never cut to dots.
-  for (const one of document.querySelectorAll<HTMLElement>('[data-follows-text] *')) {
-    if (one.childElementCount || one.scrollWidth <= one.clientWidth + 1 || getComputedStyle(one).textOverflow !== 'ellipsis') continue;
-    if (/^[A-Z]{1,6}(\.AX)?$/.test(one.innerText.trim()) || one.closest('[data-moved-foot]')) found.push(`cut to dots: ${one.outerHTML.slice(0, 160)}`);
-  }
-  return found;
-});
-const biggest = (page: Page, look: string) => page.locator(`[data-follows-text] ${look}`).filter({ visible: true }).first().evaluate((one) => parseFloat(getComputedStyle(one).fontSize));
 
 for (const width of [320, 375, 430, 1280]) {
   for (const [name, path] of [['Home', '/'], ["a stock's page", '/tickers/NVDA'], ['a stock Lyra does not scan', '/tickers/ZZZZQQ']] as const) {
@@ -133,12 +110,14 @@ for (const width of [320, 375]) {
 const ACCOUNT = ['profile', 'notifications', 'schedule', 'messages', 'appearance', 'ai', 'knows', 'knows/where', 'read', 'data', 'data/handling', 'changes', 'advanced', 'how-it-works'].map((page) => `/account/${page}`);
 // Guides and what it opens. The lessons are ones whose pictures write words beside the drawing.
 const GUIDES = ['glossary', 'path', 'practice', 'progress', 'topics', 'topics/candle-closes', 'tracks', 'tracks/reading-a-chart', 'lesson/reading-a-chart/1', 'lesson/reading-a-chart/2', 'lesson/how-markets-fit-together/2'].map((page) => `/education/${page}`);
-// What a visitor can open of Goal, and two of Portfolio's own pages. Goal's form, months and limits need an account, so nothing here opens those: only the form's date box is checked, below.
+// What a visitor can open of Goal, and two of Portfolio's own pages. Goal's form, months and limits need an account, so tests/signed-in/larger-text.shots.ts opens those.
 const GOAL = ['/goal', '/goal/pictures', '/goal/why', '/portfolio/after-tax', '/portfolio/index-or-stocks'];
 for (const [paths, widths] of [
   [['/ask', '/saved', '/updates', '/updates/read', '/account', '/settings', '/settings/rules'], [320, 375, 430, 1280]],
   [['/calculators', '/education', '/education/topics/rsi', '/education/lesson/reading-a-chart/4'], [320, 375, 430, 1280]],
   [['/ipos', '/calendar', '/small-caps'], [320, 375, 430, 1280]],
+  // What a visitor sees of World is its empty pages. The full ones are in tests/signed-in/larger-text.shots.ts.
+  [['/world', '/world/links', '/world/then', '/world/mood'], [320]],
   [[...ACCOUNT, ...GUIDES, ...GOAL], [320]],
 ] as const) {
   for (const path of paths) for (const width of widths) {
