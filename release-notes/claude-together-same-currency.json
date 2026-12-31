@@ -1,0 +1,5 @@
+{
+  "title": "Portfolio keeps to one currency",
+  "highlights": ["How your holdings move together now gives its amounts in the same dollars as the total at the top of Portfolio. Before, a total in US dollars could be followed by Australian dollar amounts for the same shares."],
+  "bump": "patch"
+}

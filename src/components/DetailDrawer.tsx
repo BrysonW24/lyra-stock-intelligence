@@ -86,6 +86,7 @@ export function DetailDrawer({ open, onClose, title, subtitle, badge, back = fal
         role="dialog"
         aria-modal="true"
         aria-label={title}
+        data-follows-text
         className={`absolute right-0 top-0 flex h-full w-full max-w-[440px] flex-col overflow-y-auto border-l border-line ${back ? 'bg-ground' : 'bg-chrome'} shadow-2xl transition-transform duration-300 ${
           shown ? 'translate-x-0' : 'translate-x-full'
         }`}

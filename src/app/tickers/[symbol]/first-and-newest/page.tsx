@@ -28,11 +28,13 @@ export default async function FirstNewestPage(props: FirstNewestPageProps) {
   const symbol = await nameOf(props);
   const [data, query] = await Promise.all([getDashboardData(), props.searchParams]);
   const signal = data.signals.find((row) => row.symbol.toUpperCase() === symbol);
+  // Scanned, but its last price is too old for a row: its accounts are still here.
+  const late = data.late?.find((name) => name.symbol === symbol);
   // As the stock page: a sample row is not a real company's read, and a name not on the scan has no card to open this from.
   const none =
     data.unavailable ? null
     : data.mode !== 'supabase' || signal?.sample ? 'They come from company accounts, and sample data has none.'
-    : !signal ? `Lyra does not scan ${symbol}, so it does not read its accounts.`
+    : !signal && !late ? `Lyra does not scan ${symbol}, so it does not read its accounts.`
     : null;
   const read = data.unavailable || none !== null ? null : await readMoneyOnce(symbol);
   const quarters = read?.state === 'ok' ? read.money?.pairs : undefined;

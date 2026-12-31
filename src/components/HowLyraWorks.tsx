@@ -410,6 +410,7 @@ export function HowLyraWorks({ feedback = false }: { /** Feedback becomes a GitH
                 <p>Solo sends no alerts.</p>
                 <p>On Solo, scores are recomputed from daily prices.</p>
                 <p>{SOLO_NOT_SCORED_NOTE}</p>
+                <p>Some of them have a score on their own page.</p>
               </>
             }
           >

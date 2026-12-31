@@ -272,6 +272,20 @@ describe.skipIf(LIVE)('the blind run asks what the app would ask (no model is ca
     expect(later.some((row) => row.kind === 'results')).toBe(false);
   });
 
+  it('names the source of the growth figures and the months they cover, as the app does', async () => {
+    const figures = { symbol: 'NFGR', day: '2026-12-18', revenueGrowthPct: 12.4, epsGrowthPct: 9.1, operatingMarginPct: 14.2 };
+    try {
+      mocks.world = withStored({ accounts: [], snapshots: [{ ...figures, provider: 'Finnhub company profile and metrics' }] });
+      const sent = await sentFor('How fast are sales growing at NFGR?');
+      expect(sent).toContain('Finnhub snapshot, 2026-12-18');
+      expect(sent).toContain('Growth here is the last 12 months against the 12 before');
+      mocks.world = withStored({ accounts: [], snapshots: [figures] });
+      expect(await sentFor('How fast are sales growing at NFGR?')).toContain('(provider unknown)');
+    } finally {
+      mocks.world = SMALL;
+    }
+  });
+
   it('answers "Should I buy it?" as the app does, from the stored insider trades, and asks no one else', async () => {
     mocks.world = withStored({ accounts: [], insiders: [{ symbol: 'NFGR', readAt: '2026-12-18T21:10:00Z', trades: [{ side: 'sell', date: '2026-12-10', shares: 2000, priceUsd: 15 }] }] });
     const send = vi.fn(says('never asked'));

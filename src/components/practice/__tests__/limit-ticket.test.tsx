@@ -286,3 +286,30 @@ describe("an order's own screen", () => {
     expect(button('Cancel the pretend order')).toBeTruthy();
   });
 });
+
+describe('the company before a kind is picked', () => {
+  const accounts = (on: boolean) => {
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', on ? 'https://example.supabase.co' : '');
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', on ? 'test-anon-key' : '');
+  };
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('does not say a price is missing on a copy with no accounts, where none was asked for', async () => {
+    accounts(false);
+    replies.offer = [{ body: { ok: false, wait: true, reason: 'A waiting order is kept in an account, and this copy of Lyra has none.' } }];
+    await picker();
+    expect(await screen.findByText('Price not read yet')).toBeTruthy();
+    expect(screen.queryByText('No price read')).toBeNull();
+  });
+
+  it.each([
+    ['did not come', { status: 500, body: { ok: false, reason: 'Lyra could not read a price just now, so try again.' } }],
+    ['is too old to try', { body: { ok: false, wait: true, reason: 'The latest price Lyra has for this is from 26 Oct, so it can’t be tried yet.' } }],
+  ])('says so when a price was asked for and %s', async (_, reply) => {
+    accounts(true);
+    replies.offer = [reply];
+    await picker();
+    expect(await screen.findByText('No price read')).toBeTruthy();
+    expect(screen.queryByText('Price not read yet')).toBeNull();
+  });
+});

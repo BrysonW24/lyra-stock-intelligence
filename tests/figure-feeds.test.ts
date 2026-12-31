@@ -11,6 +11,7 @@ interface Feed {
   expected_delay: string;
   terms: string;
   terms_read_in: string | null;
+  terms_read_on: string | null;
   files: string[];
   figures: string[];
 }
@@ -40,7 +41,14 @@ describe('the outside sources behind the figures', () => {
     const known = new Set(figures.map((figure) => figure.id));
     expect(feed.figures.filter((id) => !known.has(id))).toEqual([]);
     // Terms nobody has read are said to be so: a claim about them names the page it was read in.
-    if (!feed.terms_read_in) expect(feed.terms).toMatch(/^Not recorded/);
+    // Terms change, so read ones carry the day they were read, and unread ones say what stands in the way.
+    if (feed.terms_read_in) {
+      expect(feed.terms).not.toMatch(/^Not recorded/);
+      expect(feed.terms_read_on).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    } else {
+      expect(feed.terms).toMatch(/^Not recorded\. \S/);
+      expect(feed.terms_read_on).toBeNull();
+    }
   });
 
   it('lists each source once', () => {

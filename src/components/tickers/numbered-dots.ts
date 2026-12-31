@@ -17,7 +17,7 @@ import { whereADotSits, type ChartSessions } from '@/components/tickers/where-a-
  */
 const MOST = 5;
 /** A press area is 44px, and the line is 206px on the narrowest phone, 320px wide: closer than this share of the line and two dots share one. */
-const TOO_CLOSE = 44 / 206;
+export const TOO_CLOSE = 44 / 206;
 
 export interface NumberedDot {
   number: number;
@@ -38,7 +38,7 @@ export interface NumberedDots {
 const NONE: NumberedDots = { dots: [], rows: {} };
 
 /** The day on the chart as a place in the view's own line, or -1 when the view does not reach it. */
-function placeIn(view: DoingView, dates: readonly string[], session: string): number {
+export function placeIn(view: DoingView, dates: readonly string[], session: string): number {
   const last = dates.indexOf(view.through);
   const place = dates.indexOf(session) - (last - view.own.length + 1);
   return last >= 0 && dates.includes(session) && place >= 0 && place < view.own.length ? place : -1;

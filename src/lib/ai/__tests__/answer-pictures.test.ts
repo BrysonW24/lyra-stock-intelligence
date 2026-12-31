@@ -170,7 +170,7 @@ describe("a company's five checks", () => {
   it('draws the debt and the most that passes when that check fails', () => {
     const drawn = accountsPicture('ADBE', { ...sound, longTermDebt: 6.2e9 })!;
     expect(drawn.pulse).toBe('4 of 5 checks pass, 1 fails');
-    expect(drawn.accounts.fails).toEqual([{ name: 'Can cover its long-term debt', why: 'Debt is more than cash plus four years of free cash' }]);
+    expect(drawn.accounts.fails).toEqual([{ name: 'Can cover its long-term debt', why: 'Long-term debt is more than cash plus four years of free cash' }]);
     expect(drawn.accounts.debt).toMatchObject({ owedWords: 'US$6.2bn', lineWords: 'US$5.1bn' });
   });
 
@@ -178,7 +178,7 @@ describe("a company's five checks", () => {
     const drawn = accountsPicture('ADBE', { ...sound, netIncome: -2e8, freeCashFlow: -5e8, longTermDebt: 6.2e9, revenueGrowth: -4, sharesGrowth: 7.5 })!;
     expect(drawn.pulse).toBe('0 of 5 checks pass, 5 fail');
     expect(drawn.accounts.fails.map(({ why }) => why)).toEqual([
-      'It lost US$200m in the year', 'It spent US$500m more than it brought in', 'Debt is more than its cash, and no free cash came in', 'Sales fell 4.0% on the year before', 'Its share count rose 7.5% in a year',
+      'It lost US$200m in the year', 'It spent US$500m more than it brought in', 'Long-term debt is more than its cash, and no free cash came in', 'Sales fell 4.0% on the year before', 'Its share count rose 7.5% in a year',
     ]);
     expect(drawn.accounts.debt!.lineWords).toBe('US$1.1bn');
   });

@@ -31,7 +31,7 @@ const ITEM = { id: 'a-buy', kind: 'insider', title: 'An officer bought shares', 
 const QUARTER = { accession: '0000000077-26-000002', form: '10-Q', filed: '2026-11-20' };
 const YEAR = { accession: '0000000077-26-000001', form: '10-K', filed: '2026-02-04' };
 const LINK = /What changed in its/;
-const FAILED = 'Lyra could not check what changed in its reports.';
+const FAILED = 'Lyra could not check this just now.';
 const draw = async (symbol = 'NVDA') => render(await WhatIsNew({ symbol }));
 
 beforeEach(() => {
@@ -50,6 +50,7 @@ it('opens what changed in the newest report, under the dated rows, with its sour
   const link = within(rows[1]!).getByRole('link', { name: LINK });
   expect(link.getAttribute('href')).toBe(`/filings/${QUARTER.accession}/changes`);
   expect(link.getAttribute('target')).toBeNull();
+  expect(screen.queryByRole('button')).toBeNull();
   expect(link.textContent).toBe('What changed in its quarterly reportSEC filing, 20 Nov 2026 · against the same quarter last year');
 });
 
@@ -94,6 +95,24 @@ it.each([
   expect(screen.queryByRole('link', { name: LINK })).toBeNull();
   expect(screen.getByText(FAILED)).toBeTruthy();
   expect(screen.getByText('An officer bought shares')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+});
+
+it('says it could not check when nothing else is new, and opens nothing', async () => {
+  mocks.rows.mockResolvedValue([]);
+  mocks.answer.mockRejectedValue(new Error('no answer'));
+  await draw();
+  const rows = within(screen.getByTestId('ticker-what-is-new')).getAllByRole('listitem');
+  expect(rows.map((row) => row.textContent)).toEqual([`What changed in its reports${FAILED}`]);
+  expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+  expect(screen.queryByRole('link')).toBeNull();
+});
+
+it('leaves the card out when nothing is new and the company has no compared report', async () => {
+  mocks.rows.mockResolvedValue([]);
+  mocks.answer.mockResolvedValue({ data: [], error: null });
+  await draw();
+  expect(screen.queryByTestId('ticker-what-is-new')).toBeNull();
 });
 
 it('asks nothing for a name Lyra does not scan', async () => {

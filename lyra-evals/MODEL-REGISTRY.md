@@ -86,10 +86,15 @@ company ranking (`src/lib/research/rank.ts`).
    Scoring it on days already saved is allowed for study and is never a reading.
 5. **What a pass takes.** `workers/emerging_winner/monitor.py` uses the lines above: the top 5%, a lift of at
    least 2.0x with the low end of its 90% range at 1.5x or more, and a calibration error of 0.05 or less. It
-   also needs at least ten top picks, which is 200 finished ones, and must be clearly ahead of ranking the same
+   also needs at least ten top picks, which is 200 finished ones, from at least ten companies. Those two tens were
+   chosen on 31 December 2026, before any live result. It must also be clearly ahead of ranking the same
    picks by volatility alone. That only makes it a candidate. The arrived bar still applies. Volatility is
    saved with each pick from this change on, so earlier picks cannot be compared, and the count is shown.
-6. **"Ahead, could be luck" and "too early" change nothing.** They promote nothing and remove nothing.
+6. **A failed reading can come from being too sure.** The model learned from a history where about 13 picks in 100
+   won. If live picks win nearer 3 in 100, its probabilities are too high and the reading fails, however well it
+   orders them. The failed line gives the lift, the calibration error and the number of picks, so the owner can
+   see which it was.
+7. **"Ahead, could be luck" and "too early" change nothing.** They promote nothing and remove nothing.
 
 ---
 

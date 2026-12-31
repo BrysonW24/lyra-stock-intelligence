@@ -61,7 +61,7 @@ export function championBacktest(raw: Artifact = artifact as Artifact): Champion
   return { top: Math.round(top * 100), every: Math.round(every * 100), highest: Math.round(highest * 100), from: years[0]!, to: years.at(-1)! };
 }
 
-const day = (iso: string) => {
+export const day = (iso: string) => {
   const d = new Date(`${iso}T00:00:00Z`);
   return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 };

@@ -128,8 +128,8 @@ export function IntelligenceFeed({ book, feed, hypeMap, source = 'sample', updat
             ...(name ? [{ value: 'name' as const, label: name }] : []),
           ]} />
           {talkedShown ? (
-            <TalkedAbout names={hypeNames} companies={names} prices={prices} leftOut={leftOut}
-              sub={`${inRead} ${inRead === 1 ? 'story' : 'stories'} in this read${read ? ` · read ${read}` : ''}`} />
+            <TalkedAbout names={hypeNames} companies={names} prices={prices} leftOut={leftOut} sample={!live}
+              sub={live ? `${inRead} ${inRead === 1 ? 'story' : 'stories'} in this read${read ? ` · read ${read}` : ''}` : `${inRead} sample ${inRead === 1 ? 'story' : 'stories'}`} />
           ) : scope !== 'mine' ? (
             <p className="text-sub text-ink-2">Story counts have not been computed yet, so nothing is shown rather than sample values.</p>
           ) : null}
