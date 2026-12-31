@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { actionStateFacts } from '@/lib/action-state-facts';
 import { demoDashboardData } from '@/lib/demo-data';
 import { signalsForStory } from '@/lib/market-story/load';
+import { derivePrimeSetups, risingNote } from '@/lib/prime-setups';
 import { changeFields, watchedChange } from '@/lib/score-comparison';
 import { setupChanges } from '@/lib/setup-changes';
 import type { SignalRow } from '@/types/scanner';
@@ -34,6 +35,14 @@ describe('a change across a missing trading day, outside the Radar table', () =>
   it('does not make a name new above the strong line', () => {
     expect(setupChanges([gapped], 70)).toEqual([]);
     expect(setupChanges([scanned], 70)).toEqual([{ symbol: 'SCAN', score: 75, kind: 'New' }]);
+  });
+
+  it('does not mark a name as rising or closing in', () => {
+    const quiet = { status: 'no_signal' as const, score: 60, rsi: 50, rsiDelta: 1, histDelta: 1, volumeRatio: 1.2 };
+    expect(risingNote({ ...scanned, ...quiet })).toBe('No signal yet, rising');
+    expect(risingNote({ ...gapped, ...quiet })).toBeNull();
+    const { approaching } = derivePrimeSetups([{ ...gapped, ...quiet }, { ...scanned, ...quiet }]);
+    expect(approaching.map((x) => x.signal.symbol)).toEqual(['SCAN']);
   });
 
   it('does not reach the market story as a figure', () => {
