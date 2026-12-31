@@ -5,12 +5,13 @@ import type { ReactNode } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import NewEvidenceError from '@/app/themes/new-evidence/error';
 import { NewEvidence } from '@/components/themes/NewEvidence';
-import { industriesOf } from '@/components/themes/evidence-industries';
+import { industriesOf, readEvidenceIndustries } from '@/components/themes/evidence-industries';
 import type { ThemeCompany } from '@/lib/world-radar';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {}, back: () => {} }), usePathname: () => '/themes/new-evidence', useSearchParams: () => new URLSearchParams() }));
+const { refresh, database } = vi.hoisted(() => ({ refresh: vi.fn(), database: { now: null as unknown } }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {}, back: () => {}, refresh }), usePathname: () => '/themes/new-evidence', useSearchParams: () => new URLSearchParams() }));
 vi.mock('next/link', () => ({ default: ({ href, children, className }: { href: string; children: ReactNode; className?: string }) => <a href={href} className={className}>{children}</a> }));
-vi.mock('@/lib/supabase/server', () => ({ createSupabaseServerClient: async () => null }));
+vi.mock('@/lib/supabase/server', () => ({ createSupabaseServerClient: async () => database.now }));
 
 const company = (symbol: string, name: string, theme: string, over: Partial<ThemeCompany> = {}): ThemeCompany => ({
   symbol, name, theme, nodes: [], sizeBucket: 'mid', exposure: 'direct', whyItMatters: '', evidence: 0, evidenceSummary: `${name} said so.`,
@@ -36,7 +37,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-async function draw(today: string, industries: Record<string, string> | null = {}) {
+async function draw(today: string, industries: Record<string, string> | 'none' | null = {}) {
   await act(async () => void render(<NewEvidence today={today} industries={Promise.resolve(industries)} companies={COMPANIES} />));
 }
 const region = (name: string) => within(screen.getByRole('region', { name }));
@@ -130,6 +131,38 @@ it('says a quiet week is quiet, and which sources turn a year old next', async (
   expect(screen.getByText('The last one was Birch, Wed 2 Dec.')).toBeTruthy();
   expect(region('Turns a year old next').getAllByRole('button').map((one) => one.textContent)[0]).toBe('XGGGGum22 Jan');
   expect(screen.queryByRole('region', { name: 'What came out' })).toBeNull();
+});
+
+it('asks for the industries again where it is, and draws them on the same tab once they are in', async () => {
+  const page = (industries: Record<string, string> | null) => <NewEvidence today="2026-12-03" industries={Promise.resolve(industries)} companies={COMPANIES} />;
+  let view!: ReturnType<typeof render>;
+  await act(async () => void (view = render(page(null))));
+  await act(async () => void fireEvent.click(screen.getByRole('radio', { name: 'By industry' })));
+  refresh.mockClear();
+  await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Try again' })));
+  expect(refresh).toHaveBeenCalledTimes(1);
+  await act(async () => view.rerender(page({ XAAA: 'Software' })));
+  expect(screen.getByRole('region', { name: 'Software' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+});
+
+it('says there are no industries where there is no database, with nothing to ask again', async () => {
+  await draw('2026-12-03', 'none');
+  await act(async () => void fireEvent.click(screen.getByRole('radio', { name: 'By industry' })));
+  expect(screen.getByText('Industries are not connected on this site.')).toBeTruthy();
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+});
+
+it('tells no database from a read that failed', async () => {
+  database.now = null;
+  expect(await readEvidenceIndustries(['XAAA'])).toBe('none');
+  const answer = (result: unknown) => ({ from: () => ({ select: () => ({ eq: () => ({ limit: async () => result }) }) }) });
+  database.now = answer({ data: null, error: { message: 'down' } });
+  expect(await readEvidenceIndustries(['XAAA'])).toBeNull();
+  database.now = answer({ data: [], error: null });
+  expect(await readEvidenceIndustries(['XAAA'])).toEqual({});
+  database.now = null;
 });
 
 it('takes an industry only from a code read lately', () => {

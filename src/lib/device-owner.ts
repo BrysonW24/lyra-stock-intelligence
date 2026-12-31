@@ -15,6 +15,7 @@ export const OWN_NAMES = [
   'lyra.onboarding.progress',
   'lyra.onboarding.summary',
   'lyra.trade.planned-reason',
+  'lyra.news.seen',
   'lyra.account.profile',
 ] as const;
 export type OwnName = (typeof OWN_NAMES)[number];

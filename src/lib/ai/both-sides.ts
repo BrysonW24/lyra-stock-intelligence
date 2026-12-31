@@ -1,8 +1,10 @@
 /**
  * A read of one company gives a fact, what goes the other way and what to check next. The prompt asks for all
  * three; when an answer leaves one out, code adds it from the same stored evidence. No figure comes from a model.
+ * Two or three companies read together get one line each for the other side, from the same evidence, and a company
+ * Lyra holds nothing against is said to be a gap, never a good sign.
  *
- * Left alone: a one-fact question, a refusal, two companies at once, and an answer that already has them.
+ * Left alone: a one-fact question, a refusal, and an answer that already has them.
  * Which side is "the other way" follows the scan: a score that fell is set beside what went right.
  * The lines never say the accounts back up the score or argue against it, since it reads price and volume only.
  */
@@ -12,13 +14,20 @@ import { writtenDay } from '@/lib/local-day';
 import { splitSentences } from '@/lib/sentences';
 import type { HealthId } from '@/lib/sec/health';
 
-export interface Sides {
+export interface Side {
   symbol: string;
   /** The day's change in the scan, for an answer with no figure in it. */
   fact: string | null;
   against: { text: string; given: (sentences: string[]) => boolean } | null;
   next: string;
 }
+
+/** Every company read for one answer, when there are two or more: its sides, or null where Lyra holds nothing that goes the other way. */
+export interface ComparedSides {
+  compared: { symbol: string; side: Side | null }[];
+}
+
+export type Sides = Side | ComparedSides;
 
 const WOULD_SHOW: Record<HealthId, string> = {
   profit: 'a profit',
@@ -28,10 +37,18 @@ const WOULD_SHOW: Record<HealthId, string> = {
   shares: 'a steady share count',
 };
 
-/** One company's two sides, from what Lyra holds. Null when it holds nothing that goes the other way. */
+/**
+ * The sides of what was read, from what Lyra holds: one company's, or each company's when two or three were read.
+ * Null when it holds nothing that goes the other way for any of them: a list of gaps alone is no answer.
+ */
 export function sidesOf(research: CompanyResearch[]): Sides | null {
-  const [entry] = research;
-  if (!entry || research.length !== 1) return null;
+  if (research.length === 1) return sideOf(research[0]!);
+  const compared = research.map((entry) => ({ symbol: entry.symbol, side: sideOf(entry) }));
+  return compared.some(({ side }) => side?.against) ? { compared } : null;
+}
+
+/** One company's two sides. Null when Lyra holds nothing that goes the other way. */
+function sideOf(entry: CompanyResearch): Side | null {
   const { symbol, lines } = entry;
   const scan = lines.find((line) => line.title === 'Score changes');
   const change = Number(/ ([+-]?\d+(?:\.\d+)?) points\.$/.exec(scan?.detail ?? '')?.[1] ?? NaN);
@@ -79,9 +96,36 @@ const BROAD = /\bhow(?:['’]s| is| are| has)\b.*\b(?:doing|going|looking|perfor
 const REFUSES = /^(?:(?:sorry|unfortunately),? )?(?:but )?(?:I|Lyra)\b[^.]{0,20}?(?:\b(?:cannot|do not|does not|will not|unable)\b|n['’]t\b)/i;
 const SAYS_NEXT = /\b(?:(?:to|worth) (?:check|watch)(?:ing)?|check next|watch for|next (?:annual |quarterly )?(?:report|results|accounts|quarter|earnings|scan|session|filing)|(?:would|could) (?:weaken|change) (?:this|that|the (?:read|picture|view)))\b/i;
 
+/** A question that sets companies beside each other. */
+const COMPARES = /\bcompar(?:e|es|ed|ing|ison)\b|\bvs\b|\bversus\b|\bside by side\b|\bstacks? up\b|\bdiffer(?:s|ence|ences)?\b|\bagainst\b/i;
+/** Said of a compared company with nothing held against it, so its silence is not read as a pass. */
+const NOTHING_HELD = ['Lyra holds nothing that goes the other way.', 'That is a gap in what it holds, not a good sign.'];
+
+/** The sentences that name a company by its ticker. */
+const about = (symbol: string, sentences: string[]): string[] => sentences.filter((one) => one.split(/[^A-Za-z0-9.]+/).some((word) => word.replace(/\.$/, '') === symbol));
+
+/** Two or three companies: a line each for the other side the answer left out, then what to check next for each. */
+function withEachSide(text: string, question: string, { compared }: ComparedSides, sentences: string[]): { text: string; added: string[] } {
+  if (!BROAD.test(question) && !COMPARES.test(question)) return { text, added: [] };
+  const leftOut = compared.filter(({ symbol, side }) => side?.against && !side.against.given(about(symbol, sentences)));
+  const other = leftOut.length === 0 ? [] : compared.flatMap(({ symbol, side }) => {
+    const named = `${symbol}: `;
+    if (!side?.against) return [`- ${named}${NOTHING_HELD.join(' ')}`];
+    if (!leftOut.some((one) => one.symbol === symbol)) return [];
+    return [`- ${side.against.text.startsWith(named) ? side.against.text : named + side.against.text}`];
+  });
+  const next = sentences.some((one) => SAYS_NEXT.test(one)) ? [] : compared.flatMap(({ side }) => (side?.against ? [`- ${side.next}`] : []));
+  const lines = [...(other.length ? ['The other side:', ...other] : []), ...(next.length ? ['What to check next:', ...next] : [])];
+  return lines.length
+    ? { text: `${text.trimEnd()}\n\n${lines.join('\n')}`, added: [...(other.length ? ['other_side'] : []), ...(next.length ? ['next_check'] : [])] }
+    : { text, added: [] };
+}
+
 export function withBothSides(text: string, question: string, sides: Sides | null | undefined): { text: string; added: string[] } {
-  if (!sides?.against || !text.trim() || !BROAD.test(question) || REFUSES.test(text.trim())) return { text, added: [] };
+  if (!sides || !text.trim() || REFUSES.test(text.trim())) return { text, added: [] };
   const sentences = text.split('\n').flatMap((line) => splitSentences(line));
+  if ('compared' in sides) return withEachSide(text, question, sides, sentences);
+  if (!sides.against || !BROAD.test(question)) return { text, added: [] };
   const lines: [string, string][] = [];
   if (sides.fact && !/\d/.test(text)) lines.push(['fact', `From the scan: ${sides.fact}`]);
   if (!sides.against.given(sentences)) lines.push(['other_side', `The other side: ${sides.against.text}`]);

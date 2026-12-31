@@ -372,7 +372,7 @@ export const CONTEXT_SERIES: EconomySeriesDef[] = [
     id: 'termsOfTrade',
     label: 'Terms of trade',
     unit: 'yearChange',
-    measures: 'Export prices against import prices, against a year ago; higher means exports buy more imports.',
+    measures: "Export prices against import prices, against a year ago; higher means exports buy more imports; worked out from the rounded index, so it can sit 0.1 from the ABS's own figure.",
     sourceUrl: `${RBA_STATS}tables/`,
     source: { agency: 'RBA', table: 'h1', seriesId: 'GOPITT', frequency: 'quarterly', yearChange: true },
   },
