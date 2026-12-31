@@ -24,6 +24,8 @@ export interface ReasonSent {
   stop: string | null;
   from: string;
   days: PaperTryChecks['days'];
+  /** An earlier save had been kept with other words, and those are the ones shown. */
+  first?: boolean;
 }
 export type ReasonState = 'saving' | 'saved' | 'failed';
 
@@ -122,6 +124,7 @@ export function ReasonAfterBuy({ sent, state, onAgain, onLeave }: { sent: Reason
         {wrong ? <WordsRow name="Wrong if">{wrong}</WordsRow> : null}
         <li className="py-[8px]"><LookAgainDays from={sent.from} days={sent.days} value={given.lookAgainDays ?? null} /></li>
       </ListCard>
+      {sent.first ? <p className="text-xs text-ink-3">Your first words had already been kept, so they stay.</p> : null}
       <p role="status" className="text-xs text-ink-3">{state === 'saved' ? 'You can add a note later.' : 'Saving your reason...'}</p>
     </>
   );

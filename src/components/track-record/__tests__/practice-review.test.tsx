@@ -37,7 +37,7 @@ describe('the reason, checked', () => {
     const card = screen.getByRole('heading', { name: 'Your reason, checked' }).closest('section') as HTMLElement;
     expect(within(card).getByText('It trails the index fund')).toBeTruthy();
     expect(within(card).getByText('It did not')).toBeTruthy();
-    expect(card.textContent).toContain('TXN +9.6%, fund +6.3%');
+    expect(card.textContent).toContain('TXN +9.6%, fund +6.3%, to 22 Dec');
     expect(card.textContent).toContain('You wrote, 28 SepFar more people than usual are trading it.');
   });
 
@@ -68,11 +68,22 @@ describe('the reason, checked', () => {
   });
 
   it('says a late review was due, and waits for them to open it', () => {
-    show(trade(), ready(), undefined, new Date('2026-12-31T18:00:00Z'));
+    show(trade(), ready({ reasons: { a: REASON } }), undefined, new Date('2026-12-31T18:00:00Z'));
     expect(text()).toContain('Your review was due 22 Dec.');
     expect(screen.queryByText('What would you change?')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Do my review' }));
     expect(screen.getByRole('button', { name: 'Save my review' })).toBeTruthy();
+  });
+
+  it('never says a review was due for a trade with no reason written', () => {
+    show(trade(), ready(), undefined, new Date('2026-12-31T18:00:00Z'));
+    expect(text()).not.toContain('was due');
+    expect(screen.getByRole('button', { name: 'Save my review' })).toBeTruthy();
+  });
+
+  it('dates the comparison by the day they picked, not by a later result', () => {
+    show(trade(), ready({ reasons: { a: { ...REASON, lookAgainDays: 5 } } }));
+    expect(text()).toContain('TXN +1.0%, fund +0.5%, to 5 Oct');
   });
 
   it('shows a review already kept, with no way to change it', () => {

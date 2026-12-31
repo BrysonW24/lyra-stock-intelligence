@@ -33,7 +33,7 @@ function checkWords(check: WrongCheck, symbol: string, money: Money, now: Date):
       return { icon: Check, line: 'It never did', under: `Lowest close ${money(check.lowest)}, ${dayOf(check.on, now)}` };
     case 'trailed':
     case 'did_not_trail':
-      return { icon: check.found === 'trailed' ? X : Check, line: check.found === 'trailed' ? 'It did' : 'It did not', under: `${symbol} ${moveWords(check.pct).text}, fund ${moveWords(check.fundPct).text}` };
+      return { icon: check.found === 'trailed' ? X : Check, line: check.found === 'trailed' ? 'It did' : 'It did not', under: `${symbol} ${moveWords(check.pct).text}, fund ${moveWords(check.fundPct).text}, to ${dayOf(check.on, now)}` };
     case 'own_words':
       return { icon: Minus, line: 'Only you can say', under: 'Lyra does not check your own words' };
     case 'not_known':
@@ -100,9 +100,11 @@ export function TradeReview({ trade, notes, prices, pricesWait, onRetry, onSave,
   const [opened, setOpened] = useState(false);
   if (notes.state === 'failed') {
     return (
-      <p className="text-sub text-ink-3">
-        Your reason and review did not load. Nothing was lost. <TextAction label="Try again" onClick={onRetry} />
-      </p>
+      <div className="text-sub text-ink-3">
+        <p>Your reason and review did not load.</p>
+        <p>Nothing was lost.</p>
+        <TextAction label="Try again" onClick={onRetry} />
+      </div>
     );
   }
   // Loading says nothing: most trades have no reason, and the answer above does not wait for one.
@@ -124,7 +126,8 @@ export function TradeReview({ trade, notes, prices, pricesWait, onRetry, onSave,
       </ListCard>
     );
   }
-  const late = !review && reviewIsLate(trade, finish, now);
+  // With no reason written, or a trade from before Lyra asked for one, no review was ever due.
+  const late = reason !== null && !review && reviewIsLate(trade, finish, now);
   return (
     <>
       {late ? <Notice kind="caution" headline={`Your review was due ${dayOf(finish.on, now)}.`} lines={['It stays here until you do it.']} /> : null}

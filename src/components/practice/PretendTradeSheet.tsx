@@ -12,7 +12,7 @@ import { forgetBuy, keepBuy, unansweredBuy, untilSettled, type SentBuy } from '@
 import { dayInWords } from '@/lib/local-day';
 import { moneyNamed, wholeMoneyNamed } from '@/lib/money-named';
 import type { DollarLine } from '@/lib/trading/paper-dollar';
-import { NO_ANSWERS, reasonGiven, type ReasonDraft, type ReasonGiven } from '@/lib/trading/paper-reasons';
+import { NO_ANSWERS, givenOf, reasonGiven, sameReason, type KeptReason, type ReasonDraft, type ReasonGiven } from '@/lib/trading/paper-reasons';
 import { PAPER_BOT_MAX_SHARES } from '@/lib/trading/paper-bot-link';
 import { quoteChange } from '@/lib/quote-change';
 import type { PaperTryChecks, PaperTryFill, PaperTryNoOffer, PaperTryOffer, PaperTrySize } from '@/lib/trading/paper-try';
@@ -206,8 +206,12 @@ export function PretendTradeSheet({ symbol, cameFrom, plan, goalQuote, onClose }
   /** Keeps the reason for a trade already bought. It goes on after the sheet is closed, since the trade is theirs either way. */
   const keepReason = async (sent: ReasonSent) => {
     if (here.current) setWritten({ sent, state: 'saving' });
-    const reply = await post<{ ok: true }>({ action: 'reason', orderId: sent.orderId, reason: sent.given }, NOTES_ADDRESS);
-    if (here.current) setWritten({ sent, state: reply?.answer.ok ? 'saved' : 'failed' });
+    const reply = await post<{ ok: true; kept?: KeptReason }>({ action: 'reason', orderId: sent.orderId, reason: sent.given }, NOTES_ADDRESS);
+    if (!here.current) return;
+    if (!reply?.answer.ok) return setWritten({ sent, state: 'failed' });
+    // One kept before this save stands: the first try can be kept though its answer was lost.
+    const given = reply.answer.kept ? givenOf(reply.answer.kept) : sent.given;
+    setWritten({ sent: { ...sent, given, first: !sameReason(given, sent.given) }, state: 'saved' });
   };
 
   const buy = async (offer: PaperTryOffer, size: PaperTrySize) => {

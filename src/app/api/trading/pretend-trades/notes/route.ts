@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { rateLimitShared } from '@/lib/ratelimit';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
-import { ReasonInput, ReviewInput, type TradeNotesRead } from '@/lib/trading/paper-reasons';
+import { ReasonInput, ReviewInput, type KeptReason, type KeptReview, type TradeNotesRead } from '@/lib/trading/paper-reasons';
 import { readTradeNotes, saveReason, saveReview } from '@/lib/trading/paper-reasons-repo';
 
 export const dynamic = 'force-dynamic';
@@ -12,7 +12,8 @@ export const dynamic = 'force-dynamic';
  * address names no trade, no stock and no person. It is never saved anywhere, asks no model, sends no message, and can
  * neither buy nor sell. A sign-in that could not be checked is a failed read, never "nobody is signed in".
  */
-export type NoteSavedReply = { ok: true } | { ok: false; signIn?: true };
+/** `kept`: one was there already and stands, so it is what the page shows. */
+export type NoteSavedReply<Kept = KeptReason | KeptReview> = { ok: true; kept?: Kept } | { ok: false; signIn?: true };
 
 const PRIVATE = { 'Cache-Control': 'private, no-store' };
 const read = (body: TradeNotesRead, status = body.state === 'failed' ? 503 : 200) => NextResponse.json(body, { status, headers: PRIVATE });
@@ -64,7 +65,7 @@ export async function POST(request: Request) {
     if (!asked.success) return saved({ ok: false }, 400);
     const { data } = asked;
     const result = data.action === 'reason' ? await saveReason(client, userId, data.orderId, data.reason) : await saveReview(client, userId, data.tradeId, data.review);
-    if (result.saved) return saved({ ok: true });
+    if (result.saved) return saved({ ok: true, ...(result.kept ? { kept: result.kept } : {}) });
     return saved({ ok: false }, result.why === 'no_trade' ? 404 : 503);
   } catch {
     return saved({ ok: false }, 503);

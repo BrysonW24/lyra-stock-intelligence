@@ -16,8 +16,11 @@ const REVIEWS = 'paper_trade_reviews';
 const NO_TABLE = new Set(['PGRST205', '42P01']);
 const ALREADY = '23505';
 
-/** 'off': the tables are not there. 'no_trade': no such trade of theirs. */
-export type NoteSaved = { saved: true } | { saved: false; why: 'off' | 'no_trade' | 'failed' };
+/**
+ * 'off': the tables are not there. 'no_trade': no such trade of theirs. `kept` is there only when one had been kept
+ * before this save: that one stands, so the page shows it and never the words just sent.
+ */
+export type NoteSaved<Kept> = { saved: true; kept?: Kept } | { saved: false; why: 'off' | 'no_trade' | 'failed' };
 
 /** The days the sheet offers, or null when a reason cannot be kept, so it is never asked for and then lost. */
 export async function reasonDays(client: SupabaseClient | null, symbol: string, priceDay: string): Promise<Array<{ days: ResultDays; on: string }> | null> {
@@ -34,10 +37,10 @@ export async function reasonDays(client: SupabaseClient | null, symbol: string, 
   }
 }
 
-const failure = (code: string | undefined): NoteSaved => ({ saved: false, why: code && NO_TABLE.has(code) ? 'off' : 'failed' });
+const failure = (code: string | undefined): { saved: false; why: 'off' | 'failed' } => ({ saved: false, why: code && NO_TABLE.has(code) ? 'off' : 'failed' });
 
-/** The reason for the trade an order became. Sent twice, as when an answer was lost, the first stands and is a success. */
-export async function saveReason(client: SupabaseClient, userId: string, orderId: string, given: ReasonGiven): Promise<NoteSaved> {
+/** The reason for the trade an order became. Sent twice, as when an answer was lost, the first stands and is what comes back. */
+export async function saveReason(client: SupabaseClient, userId: string, orderId: string, given: ReasonGiven): Promise<NoteSaved<KeptReason>> {
   const { data, error } = await client.from('paper_trades').select('id').eq('user_id', userId).eq('source_order_id', orderId).limit(1);
   if (error) return failure(undefined);
   const tradeId = (data as Array<{ id: string }> | null)?.[0]?.id;
@@ -50,15 +53,22 @@ export async function saveReason(client: SupabaseClient, userId: string, orderId
     wrong_words: given.wrongWords ?? null,
     look_again_days: given.lookAgainDays ?? null,
   });
-  return !refused || refused.code === ALREADY ? { saved: true } : failure(refused.code);
+  if (!refused) return { saved: true };
+  if (refused.code !== ALREADY) return failure(refused.code);
+  const first = await readOne<ReasonRow>(client, REASONS, REASON_COLUMNS, userId, tradeId);
+  return first ? { saved: true, kept: reasonOf(first) } : failure(undefined);
 }
 
-export async function saveReview(client: SupabaseClient, userId: string, tradeId: string, given: ReviewGiven): Promise<NoteSaved> {
+export async function saveReview(client: SupabaseClient, userId: string, tradeId: string, given: ReviewGiven): Promise<NoteSaved<KeptReview>> {
   const { data, error } = await client.from('paper_trades').select('id').eq('user_id', userId).eq('id', tradeId).limit(1);
   if (error) return failure(undefined);
   if (!(data as unknown[] | null)?.length) return { saved: false, why: 'no_trade' };
   const { error: refused } = await client.from(REVIEWS).insert({ paper_trade_id: tradeId, user_id: userId, would_change: given.change, note: given.note ?? null });
-  return !refused || refused.code === ALREADY ? { saved: true } : failure(refused.code);
+  if (!refused) return { saved: true };
+  if (refused.code !== ALREADY) return failure(refused.code);
+  const first = await readOne<ReviewRow>(client, REVIEWS, REVIEW_COLUMNS, userId, tradeId);
+  const kept = first && reviewOf(first);
+  return kept ? { saved: true, kept } : failure(undefined);
 }
 
 interface ReasonRow {
@@ -76,7 +86,23 @@ interface ReviewRow {
   reviewed_at: string;
 }
 
+const REASON_COLUMNS = 'paper_trade_id, why, wrong_if, wrong_words, look_again_days, written_at';
+const REVIEW_COLUMNS = 'paper_trade_id, would_change, note, reviewed_at';
+
 const isChange = (value: string): value is Change => CHANGES.some((each) => each.value === value);
+const reasonOf = (row: ReasonRow): KeptReason => ({
+  why: row.why,
+  wrongIf: row.wrong_if as WrongIf | null,
+  wrongWords: row.wrong_words,
+  lookAgainDays: RESULT_DAYS.find((days) => days === row.look_again_days) ?? null,
+  writtenAt: row.written_at,
+});
+const reviewOf = (row: ReviewRow): KeptReview | null => (isChange(row.would_change) ? { change: row.would_change, note: row.note, reviewedAt: row.reviewed_at } : null);
+
+async function readOne<T>(client: SupabaseClient, table: string, columns: string, userId: string, tradeId: string): Promise<T | null> {
+  const { data, error } = await client.from(table).select(columns).eq('user_id', userId).eq('paper_trade_id', tradeId).limit(1);
+  return error ? null : (data as unknown as T[] | null)?.[0] ?? null;
+}
 
 async function readAll<T>(client: SupabaseClient, table: string, columns: string, userId: string): Promise<T[] | 'off' | 'failed'> {
   let absent = false;
@@ -92,27 +118,19 @@ async function readAll<T>(client: SupabaseClient, table: string, columns: string
 export async function readTradeNotes(client: SupabaseClient, userId: string): Promise<TradeNotesRead> {
   try {
     const [reasons, reviews] = await Promise.all([
-      readAll<ReasonRow>(client, REASONS, 'paper_trade_id, why, wrong_if, wrong_words, look_again_days, written_at', userId),
-      readAll<ReviewRow>(client, REVIEWS, 'paper_trade_id, would_change, note, reviewed_at', userId),
+      readAll<ReasonRow>(client, REASONS, REASON_COLUMNS, userId),
+      readAll<ReviewRow>(client, REVIEWS, REVIEW_COLUMNS, userId),
     ]);
     if (reasons === 'off' || reviews === 'off') return { state: 'off' };
     if (reasons === 'failed' || reviews === 'failed') return { state: 'failed' };
     return {
       state: 'ready',
-      reasons: Object.fromEntries(
-        reasons.map((row): [string, KeptReason] => [
-          row.paper_trade_id,
-          {
-            why: row.why,
-            wrongIf: row.wrong_if as WrongIf | null,
-            wrongWords: row.wrong_words,
-            lookAgainDays: RESULT_DAYS.find((days) => days === row.look_again_days) ?? null,
-            writtenAt: row.written_at,
-          },
-        ]),
-      ),
+      reasons: Object.fromEntries(reasons.map((row): [string, KeptReason] => [row.paper_trade_id, reasonOf(row)])),
       reviews: Object.fromEntries(
-        reviews.flatMap((row): Array<[string, KeptReview]> => (isChange(row.would_change) ? [[row.paper_trade_id, { change: row.would_change, note: row.note, reviewedAt: row.reviewed_at }]] : [])),
+        reviews.flatMap((row): Array<[string, KeptReview]> => {
+          const review = reviewOf(row);
+          return review ? [[row.paper_trade_id, review]] : [];
+        }),
       ),
     };
   } catch {

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { NoteSavedReply } from '@/app/api/trading/pretend-trades/notes/route';
 import { NOTES_ADDRESS } from '@/components/practice/ReasonQuestions';
-import type { ReviewGiven, TradeNotesRead } from '@/lib/trading/paper-reasons';
+import type { KeptReview, ReviewGiven, TradeNotesRead } from '@/lib/trading/paper-reasons';
 
 /** What the signed-in reader wrote about their own pretend trades, for Did it pay, Practice review and the Trade log. */
 export type TradeNotesState = TradeNotesRead | { state: 'loading' };
@@ -45,10 +45,12 @@ export function useTradeNotes(wanted: boolean): { notes: TradeNotesState; retry:
         body: JSON.stringify({ action: 'review', tradeId, review: given }),
         signal: AbortSignal.timeout(LIMIT_MS),
       });
-      const reply = (await response.json()) as NoteSavedReply;
+      const reply = (await response.json()) as NoteSavedReply<KeptReview>;
       if (!reply?.ok) return false;
+      // One kept before this save stands, so it is the one shown.
+      const kept = reply.kept ?? { change: given.change, note: given.note ?? null, reviewedAt: new Date().toISOString() };
       setRead((now) =>
-        now.state === 'ready' ? { ...now, reviews: { ...now.reviews, [tradeId]: { change: given.change, note: given.note ?? null, reviewedAt: new Date().toISOString() } } } : now,
+        now.state === 'ready' ? { ...now, reviews: { ...now.reviews, [tradeId]: kept } } : now,
       );
       return true;
     } catch {

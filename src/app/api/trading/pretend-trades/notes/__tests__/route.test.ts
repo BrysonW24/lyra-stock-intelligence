@@ -95,9 +95,9 @@ describe('keeping a reason', () => {
     expect(db.inserted).toEqual([]);
   });
 
-  it('counts a reason already kept as kept, and leaves the first as it was', async () => {
+  it('answers a second save with the first, which stands', async () => {
     db.tables.paper_trade_reasons = [reasonRow('reader-a', MINE)];
-    expect(await (await ask('order-a')).json()).toEqual({ ok: true });
+    expect(await (await ask('order-a', { why: 'Other words' })).json()).toEqual({ ok: true, kept: { why: 'Busy', wrongIf: 'own', wrongWords: 'Sales fall', lookAgainDays: 60, writtenAt: '2026-09-28T15:00:00Z' } });
     expect(db.inserted).toEqual([]);
   });
 
@@ -128,6 +128,12 @@ describe('keeping a review', () => {
     expect((await post({ action: 'review', tradeId: THEIRS, review: { change: 'luck' } })).status).toBe(404);
     expect((await post({ action: 'review', tradeId: MINE, review: { change: 'everything' } })).status).toBe(400);
     expect(db.inserted).toHaveLength(1);
+  });
+
+  it('answers a second review with the first, which stands', async () => {
+    db.tables.paper_trade_reviews = [{ user_id: 'reader-a', paper_trade_id: MINE, would_change: 'luck', note: null, reviewed_at: '2026-12-23T00:00:00Z' }];
+    expect(await (await post({ action: 'review', tradeId: MINE, review: { change: 'crowd' } })).json()).toEqual({ ok: true, kept: { change: 'luck', note: null, reviewedAt: '2026-12-23T00:00:00Z' } });
+    expect(db.inserted).toEqual([]);
   });
 
   it('takes twenty saves a minute from one person', async () => {

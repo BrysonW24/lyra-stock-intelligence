@@ -158,6 +158,12 @@ describe('practice before a real buy', () => {
     expect(practisedBefore(held, 'NVDA', '2026-10-01')).toBeNull();
   });
 
+  it('leaves out a day that could still be the same one: Tuesday in Sydney is Monday in New York', () => {
+    expect(practisedBefore([trade()], 'TXN', '2026-09-29')).toBeNull();
+    expect(practisedBefore([trade()], 'TXN', '2026-09-30')?.id).toBe('a');
+    expect(practisedBefore([trade({ symbol: 'BHP.AX' })], 'BHP.AX', '2026-09-29')?.id).toBe('a');
+  });
+
   it('gives the sale, else the latest check, else nothing', () => {
     expect(practiceSoFar(trade())).toEqual({ on: '2026-12-22', move: { pct: 9.6, indexPct: 6.3 } });
     expect(practiceSoFar(trade({ sold: { on: '2026-10-01', move: null } }))).toBeNull();

@@ -117,6 +117,19 @@ describe('once answered', () => {
     expect(sent.filter(({ body }) => body.action === 'buy')).toHaveLength(1);
   });
 
+  it('shows the words kept first when the first save got through but its answer was lost', async () => {
+    await answer();
+    answers.push(BOUGHT);
+    press(/^Buy 7/);
+    await waitFor(() => expect(text()).toContain('Your reason was not saved.'));
+    fireEvent.change(screen.getByLabelText('Why this one?'), { target: { value: 'Edited words' } });
+    answers.push({ ok: true, kept: { ...GIVEN, wrongWords: null, writtenAt: '2026-12-31T00:00:00Z' } });
+    press('Save my reason again');
+    await waitFor(() => expect(text()).toContain('Your first words had already been kept, so they stay.'));
+    expect(text()).toContain(GIVEN.why);
+    expect(text()).not.toContain('Edited words');
+  });
+
   it('can be left out after it fails', async () => {
     await answer();
     answers.push(BOUGHT);

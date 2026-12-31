@@ -146,7 +146,8 @@ export type WrongCheck =
   /** `close` is in the shares the trade was bought in, as the stop is. */
   | { found: 'under'; on: string; close: number }
   | { found: 'never_under'; on: string; lowest: number }
-  | { found: 'trailed' | 'did_not_trail'; pct: number; fundPct: number }
+  /** To the finish, which can be before the page's own newest result. */
+  | { found: 'trailed' | 'did_not_trail'; on: string; pct: number; fundPct: number }
   | { found: 'own_words' }
   /** Some day's price could not be read, so "never" cannot be said. */
   | { found: 'not_known' };
@@ -158,7 +159,7 @@ export function checkWrongIf(trade: PretendTrade, reason: KeptReason, finish: Fi
     const { move } = finish;
     if (!move || move.indexPct === null) return { found: 'not_known' };
     const [pct, fundPct] = [onePlace(move.pct), onePlace(move.indexPct)];
-    return { found: pct < fundPct ? 'trailed' : 'did_not_trail', pct, fundPct };
+    return { found: pct < fundPct ? 'trailed' : 'did_not_trail', on: finish.on, pct, fundPct };
   }
   const line = prices?.share;
   if (!trade.stop || !trade.boughtPrice || line?.state !== 'ready') return { found: 'not_known' };
@@ -236,6 +237,12 @@ export function practiceReview(trades: readonly PretendTrade[], notes: TradeNote
 const NUMBERS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'];
 /** "9 finished trades". */
 export const finishedWords = (count: number): string => `${count} finished trade${count === 1 ? '' : 's'}`;
+/** A reason kept earlier, as the sheet holds one. */
+export const givenOf = ({ why, wrongIf, wrongWords, lookAgainDays }: KeptReason): ReasonGiven => ({
+  ...(why ? { why } : {}), ...(wrongIf ? { wrongIf } : {}), ...(wrongWords ? { wrongWords } : {}), ...(lookAgainDays ? { lookAgainDays } : {}),
+});
+export const sameReason = (a: ReasonGiven, b: ReasonGiven): boolean => a.why === b.why && a.wrongIf === b.wrongIf && a.wrongWords === b.wrongWords && a.lookAgainDays === b.lookAgainDays;
+
 /** "Nine trades cannot show what works." It is as true of ninety: these are one person's own picks. */
 export const cannotShow = (count: number): string => `${NUMBERS[count] ?? count} trade${count === 1 ? '' : 's'} cannot show what works.`;
 
@@ -247,11 +254,13 @@ export function nextCheck(trades: readonly PretendTrade[]): { on: string; first:
 }
 
 /**
- * The practice trade to show under a real buy: the latest in the same stock bought on an earlier day. The same day says
- * nothing about which came first. It never says the practice caused the trade.
+ * The practice trade to show under a real buy: the latest in the same stock that surely came before it. The practice day
+ * is the exchange's and the real day is the reader's own, so a Tuesday in Sydney can still be Monday in New York. A
+ * share from another market therefore needs a whole day between the two. It never says the practice caused the trade.
  */
 export function practisedBefore(trades: readonly PretendTrade[], symbol: string, realDay: string): PretendTrade | null {
-  return trades.filter((trade) => trade.symbol === symbol && trade.boughtOn < realDay).sort((a, b) => b.boughtOn.localeCompare(a.boughtOn))[0] ?? null;
+  const gapDays = exchangeOf(symbol) === 'ASX' ? 0 : 1;
+  return trades.filter((trade) => trade.symbol === symbol && plusDays(trade.boughtOn, gapDays) < realDay).sort((a, b) => b.boughtOn.localeCompare(a.boughtOn))[0] ?? null;
 }
 
 /** Where a practice trade has got to: its sale, or Lyra's latest check. Null before the first result. */
