@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { accountsPicture, answerSources, asksAboutAccounts, asksHowBookWent, bookPicture, pulseLine, rowsPulse, type AnswerSourcesInput } from '@/lib/ai/answer-pictures';
+import { bookDayLines } from '@/lib/ai/chat-context';
 import { monthFall } from '@/lib/ai/month-fall';
 import type { MarketContextSnapshot } from '@/lib/market-context';
 import type { AnnualFigures } from '@/lib/sec/parse';
@@ -85,6 +86,56 @@ describe('what moved the portfolio', () => {
   it("is never drawn from sample data, a failed read, a device's book or an empty one", () => {
     for (const more of [{ mode: 'demo' }, { mode: 'solo' }, { unavailable: true }, { portfolio: [] }] as Partial<DashboardData>[]) expect(bookPicture({ ...two, ...more }, null, NOW)).toBe(null);
     expect(bookPicture(book([holding('AAA', 1010)], []), null, NOW)).toBe(null);
+  });
+});
+
+describe('the same day, in the lines Ask is given', () => {
+  const lines = (...given: Parameters<typeof bookDayLines>) => bookDayLines(...given)!.split('\n');
+
+  it("gives the whole move, then each holding's part in money with its own price move and day", () => {
+    const given = lines(book([holding('AAA', 1050), holding('BBB', 490)], [signal('AAA', 5), signal('BBB', -2)]), null, NOW);
+    expect(given[0]).toMatch(/^YOUR PORTFOLIO'S DAY \(worked out by code/);
+    expect(given.slice(1)).toEqual([
+      '- The whole portfolio: up 2.7% on Thursday (+US$40).',
+      '- AAA: +US$50 of that, its price +5.0% on Thursday.',
+      '- BBB: -US$10 of that, its price -2.0% on Thursday.',
+      'Lyra does not know why a price moved. Say which holdings moved the portfolio and by how much, and never give a cause.',
+    ]);
+  });
+
+  it('says the same figures as the bars under the answer', () => {
+    const data = book([holding('AAA', 1010), holding('BHP.AX', 1010)], [signal('AAA', 1), signal('BHP.AX', 1)], { baseCurrency: 'AUD', fx: { asOf: '24 Dec', usdPer: { AUD: 0.5 } } });
+    const drawn = bookPicture(data, market(0.4), NOW)!;
+    const given = bookDayLines(data, market(0.4), NOW)!;
+    expect(given).toContain(`- The whole portfolio: ${drawn.pulse} (`);
+    for (const { name, text } of drawn.book.bars) expect(given).toContain(`- ${name}: ${text} of that`);
+  });
+
+  it('names a holding with no move as left out, and gives money and no percent for a part of the book', () => {
+    const given = lines(book([holding('AAA', 1010), holding('CCC', 400)], [signal('AAA', 1)]), market(-1.4), NOW);
+    expect(given[1]).toBe('- The whole portfolio: up US$10 on Thursday, from 1 of 2 holdings.');
+    expect(given).toContain('- No move to count for CCC: left out of these figures, and never unmoved.');
+    expect(given.join(' ')).not.toMatch(/CCC: [+-]/);
+  });
+
+  it('names twelve at most, the largest moves first, and adds up the rest', () => {
+    const names = Array.from({ length: 14 }, (_, place) => `N${String(place).padStart(2, '0')}`);
+    const given = lines(book(names.map((name, place) => holding(name, 1010 * (place + 1))), names.map((name) => signal(name, 1))), null, NOW);
+    const named = given.filter((line) => /^- N\d\d:/.test(line));
+    expect(named).toHaveLength(12);
+    expect(named[0]).toMatch(/^- N13: \+US\$140 of that/);
+    expect(given).toContain('- 2 other holdings: +US$30 together.');
+  });
+
+  it('says no move was read, and never a flat day, for a book with none', () => {
+    const given = bookDayLines(book([holding('AAA', 1010)], []), null, NOW)!;
+    expect(given).toMatch(/^YOUR PORTFOLIO'S DAY: no day's move was read for any holding/);
+    expect(given).toContain('never call it a flat or unchanged day');
+  });
+
+  it("is never given from sample data, a failed read, a device's book or an empty one", () => {
+    const two = book([holding('AAA', 1010), holding('BBB', 490)], [signal('AAA', 1), signal('BBB', -2)]);
+    for (const more of [{ mode: 'demo' }, { mode: 'solo' }, { unavailable: true }, { portfolio: [] }] as Partial<DashboardData>[]) expect(bookDayLines({ ...two, ...more }, null, NOW)).toBe(null);
   });
 });
 

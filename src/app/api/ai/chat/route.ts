@@ -54,6 +54,7 @@ import { askedNames, everyAskedName, followedQuestions } from '@/lib/ai/asked-na
 import { mayAskForRanking, rankedCompanies, rankedReply, rankingAsk, rankingRefusal } from '@/lib/ai/ranked-answer';
 import { readRankingFactors } from '@/lib/ai/ranked-live';
 import {
+  bookDayLines,
   buildGrounding,
   buildSoloDeviceGrounding,
   type ChatProfile,
@@ -821,6 +822,9 @@ export async function POST(request: NextRequest) {
       addStoredResearch(entries, new Date(), questions.at(-1)).catch(() => entries),
     ]);
     const research = evidence.filter((entry) => entry.lines.length);
+    // "What moved my portfolio today?": the bars under that answer are drawn by code, and these are the same sum in
+    // words, under the same test, so the answer cannot give another figure than its own picture.
+    const bookDay = card?.holdings && last?.role === 'user' && asksHowBookWent(last.content) ? bookDayLines(withoutSplitDoubt(data, card), market) : null;
     const completion = await askModel(
       CHAT_ANSWER,
       {
@@ -828,7 +832,10 @@ export async function POST(request: NextRequest) {
         actionsEnabled: Boolean(agentActions),
         tone: toneFor(profileForTone),
         limits: constraintsBlock,
-        dashboard: buildGrounding(withoutSplitDoubt(data, card), new Date(), market, { cardOwnsBook: cardOwnsBook(card), screen, timeZone: readerZone, soloMode, closeSetups, fundMoves, fundStatus, ipoRead, calendarRead, economyRead, deviceNames: deviceBookNames(soloContext), asked, signedOut: !authenticated && !soloMode, shortlist: shortlistNeeded(questions, screen, plan), typed: questions.join('\n') }),
+        dashboard: [
+          buildGrounding(withoutSplitDoubt(data, card), new Date(), market, { cardOwnsBook: cardOwnsBook(card), screen, timeZone: readerZone, soloMode, closeSetups, fundMoves, fundStatus, ipoRead, calendarRead, economyRead, deviceNames: deviceBookNames(soloContext), asked, signedOut: !authenticated && !soloMode, shortlist: shortlistNeeded(questions, screen, plan), typed: questions.join('\n') }),
+          ...(bookDay ? [bookDay] : []),
+        ].join('\n'),
         research: researchText(research, leftOut),
         companies: companyEvidence(data.signals, research),
         sides: sidesOf(research),

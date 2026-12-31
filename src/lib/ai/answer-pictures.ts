@@ -1,12 +1,13 @@
 /**
  * The pictures ask-v3.html draws in an answer: the pulse line (frames 4, 5 and 5b), what moved the reader's portfolio
  * (frame 5), a company's five checks (frame 5b) and where the answer came from (frame 6). Pure, and all of it code's: the
- * AI is given none of it and writes none of it. The sums are Portfolio's own (`dayParts`) and the company page's own
- * (`companyHealth`), so Ask cannot say another figure than those pages do.
+ * AI writes none of it. The sums are Portfolio's own (`dayParts`) and the company page's own (`companyHealth`), so Ask
+ * cannot say another figure than those pages do. One sum is also given to the AI: what moved the portfolio
+ * (`bookDayFigures`), so the words over those bars give the same figures.
  */
 import { usdShort } from '@/components/tickers/what-is-new';
 import { dayMove } from '@/lib/day-move';
-import { formatWholeMoney } from '@/lib/format';
+import { formatSignedPercent, formatWholeMoney } from '@/lib/format';
 import { moveDayWords, moveSession } from '@/lib/home-words';
 import { HOW_IT_WORKS_PAGE, howItWorks } from '@/lib/how-it-works-links';
 import { DEFAULT_DAY_ZONE, localDayIso, withWeekday, writtenDay } from '@/lib/local-day';
@@ -77,14 +78,16 @@ function againstIndex(pct: number, sources: Parameters<typeof moveSession>[0][],
 
 type BookData = Pick<DashboardData, 'portfolio' | 'signals' | 'fx' | 'baseCurrency' | 'cashAvailable' | 'mode' | 'unavailable' | 'retiredSymbols'>;
 
+/** An account's own saved book, and not a sample one or a read that failed. */
+const ownBook = (data: BookData): boolean => !data.unavailable && data.mode === 'supabase' && data.portfolio.length > 0;
+
 /**
- * The signed-in reader's whole book over its latest session. Null when there is no account's book, or when no move was
- * read for any of it: the answer then has its words alone. A holding whose shares may not count a split, or with no
- * price or no move, is named as left out and never drawn as unmoved.
+ * The book's latest session, summed once: the bars and the lines the model is given are both read from it, so they
+ * cannot give two figures. Null when there is no account's book, or when no move was read for any of it.
  */
-export function bookPicture(data: BookData, market: MarketContextSnapshot | null, now: Date = new Date()): { pulse: string; book: BookPicture; sources: AskSource[] } | null {
+function bookDay(data: BookData, market: MarketContextSnapshot | null, now: Date) {
   const holdings = data.portfolio;
-  if (data.unavailable || data.mode !== 'supabase' || !holdings.length) return null;
+  if (!ownBook(data)) return null;
   const signals = new Map(data.signals.filter((signal) => !signal.sample).map((signal) => [signal.symbol, signal]));
   const moveOf = (holding: PortfolioHolding) => dayMove(holding.symbol, { signal: signals.get(holding.symbol), holding });
   const counts = (holding: PortfolioHolding) => !holding.retired && !holding.splitCheck && !holding.splitUnclear && isPriced(holding);
@@ -103,6 +106,18 @@ export function bookPicture(data: BookData, market: MarketContextSnapshot | null
     flat ? `flat ${figure.when}` : `${upOrDown(figure.money, size)} ${figure.when}`,
     whole ? againstIndex(figure.pct!, read.map(dayOf), market) : `, from ${figure.read} of ${figure.of} holdings`,
   ].join('');
+  return { holdings, signals, total, figure, pushes, read, pulse, moveOf };
+}
+
+/**
+ * The signed-in reader's whole book over its latest session. Null when there is no account's book, or when no move was
+ * read for any of it: the answer then has its words alone. A holding whose shares may not count a split, or with no
+ * price or no move, is named as left out and never drawn as unmoved.
+ */
+export function bookPicture(data: BookData, market: MarketContextSnapshot | null, now: Date = new Date()): { pulse: string; book: BookPicture; sources: AskSource[] } | null {
+  const day = bookDay(data, market, now);
+  if (!day) return null;
+  const { holdings, signals, total, figure, pushes, read, pulse } = day;
 
   const { own, rest } = barsThatFit(pushes, BARS);
   const bar = (name: string, money: number) => ({ name, money, text: signedMoney(money, figure.currency), ...(Math.round(money) === 0 ? { plain: true as const } : {}) });
@@ -132,6 +147,48 @@ export function bookPicture(data: BookData, market: MarketContextSnapshot | null
         ...(when ? { detail: when === 'now' ? 'Read while the market is open' : when } : {}),
       },
     ],
+  };
+}
+
+/** The most holdings named one by one in the lines the model is given, as HOLDINGS names. The rest are one figure. */
+const NAMED = 12;
+
+export interface BookDay {
+  /** The whole book's move, as the pulse line says it: "up 2.7% on Thursday". */
+  whole: string;
+  /** The same move in money, when it is every holding's. A part of the book says its money in `whole`. */
+  wholeMoney: string | null;
+  /** Each counted holding's part of it in money, the largest move first, with its own price move and that move's day. */
+  parts: { symbol: string; money: string; price: string | null }[];
+  /** The holdings past those named, added together. */
+  rest: { count: number; money: string } | null;
+  /** Holdings with no move to count: never unmoved. */
+  leftOut: string[];
+}
+
+/**
+ * The same session as figures, for the lines the model is given (`bookDayLines` in chat-context.ts): its words and the
+ * bars under them are then one sum. 'unread' is a book with no move read for any of it. Null when there is no account's book.
+ */
+export function bookDayFigures(data: BookData, market: MarketContextSnapshot | null, now: Date = new Date()): BookDay | 'unread' | null {
+  if (!ownBook(data)) return null;
+  const day = bookDay(data, market, now);
+  if (!day) return 'unread';
+  const { figure, pushes, read, pulse, moveOf } = day;
+  const money = (value: number) => signedMoney(value, figure.currency);
+  const largest = [...pushes].sort((a, b) => Math.abs(b.money) - Math.abs(a.money) || a.symbol.localeCompare(b.symbol));
+  const rest = largest.slice(NAMED);
+  const price = (symbol: string) => {
+    const holding = read.find((held) => held.symbol === symbol);
+    const move = holding ? moveOf(holding) : null;
+    return move ? `${formatSignedPercent(move.pct)} ${moveDayWords([move.day], now)}` : null;
+  };
+  return {
+    whole: pulse,
+    wholeMoney: figure.pct === null ? null : money(figure.money),
+    parts: largest.slice(0, NAMED).map((push) => ({ symbol: push.symbol, money: money(push.money), price: price(push.symbol) })),
+    rest: rest.length ? { count: rest.length, money: money(rest.reduce((sum, push) => sum + push.money, 0)) } : null,
+    leftOut: figure.leftOut,
   };
 }
 
