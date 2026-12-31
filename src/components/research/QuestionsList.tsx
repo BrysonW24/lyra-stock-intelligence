@@ -43,7 +43,7 @@ export function QuestionsList({ current }: { current: Record<string, CurrentSnap
   const read = useQuestions();
   const { looks, looking, keeps, again } = useEvidence(read);
   const scores = useMemo(() => current && Object.fromEntries(Object.entries(current).map(([symbol, row]) => [symbol, figuresOf(row)])), [current]);
-  const { limits, unchecked, checking, again: lookAtLimits } = useLimits(read, scores);
+  const { limits, unchecked, unscored, checking, again: lookAtLimits } = useLimits(read, scores);
   const [saving, setSaving] = useState(false);
   if (read === null) return <Outline />;
 
@@ -109,10 +109,10 @@ export function QuestionsList({ current }: { current: Record<string, CurrentSnap
           const said = fresh > 0 ? null
             : !quiet ? looked
               : checking.has(item.id) ? 'Checking'
-                : unchecked.has(item.id) ? nothing.replace(/^Nothing new/, 'No new evidence')
+                : unchecked.has(item.id) || unscored.has(item.id) ? nothing.replace(/^Nothing new/, 'No new evidence')
                   : under ? null : looked;
           const tag = [fresh > 0 ? `${fresh} new` : null, under ? UNDER_LIMIT : null].filter(Boolean).join(' · ');
-          return <QuestionRow key={item.id} item={item} second={[moved, said, unchecked.has(item.id) ? 'Limit not checked' : null].filter(Boolean).join(' · ') || undefined} tag={tag ? { label: tag } : undefined} />;
+          return <QuestionRow key={item.id} item={item} second={[moved, said, unchecked.has(item.id) ? 'Limit not checked' : null, unscored.has(item.id) ? 'No score to check' : null].filter(Boolean).join(' · ') || undefined} tag={tag ? { label: tag } : undefined} />;
         })}
       </ListCard>
       <Action wide onClick={() => setSaving(true)}>Save a question</Action>

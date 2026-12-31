@@ -128,10 +128,11 @@ const priceRead = (prices: Prices | undefined): boolean => Boolean(prices?.close
 /**
  * The limits of every open question, looked at away from its own page, so one that was crossed is noticed without
  * opening it. `scores` holds the scan's score by ticker, or is null when the scan was not read. `only` looks for one
- * company. `limits` is by question; one in `unchecked` has a limit whose price or score did not load.
+ * company. `limits` is by question; one in `unchecked` has a limit whose price or score did not load,
+ * and one in `unscored` has a score limit on a company the scan gave no score.
  */
 export function useLimits(read: QuestionsRead | null, scores: Record<string, Figures> | null, only?: string): {
-  limits: ReadonlyMap<string, Limit[]>; unchecked: ReadonlySet<string>; checking: ReadonlySet<string>; again: () => void;
+  limits: ReadonlyMap<string, Limit[]>; unchecked: ReadonlySet<string>; unscored: ReadonlySet<string>; checking: ReadonlySet<string>; again: () => void;
 } {
   const [prices, setPrices] = useState<Record<string, Prices>>({});
   const items = read?.items;
@@ -153,6 +154,7 @@ export function useLimits(read: QuestionsRead | null, scores: Record<string, Fig
     const limits = new Map<string, Limit[]>();
     const crossed = new Map<string, Limit[]>();
     const unchecked = new Set<string>();
+    const unscored = new Set<string>();
     const checking = new Set<string>();
     for (const { item, symbol, price, score } of watched) {
       const known = prices[symbol];
@@ -161,8 +163,9 @@ export function useLimits(read: QuestionsRead | null, scores: Record<string, Fig
       if (now.some((limit, index) => limit !== item.limits[index])) crossed.set(item.id, now);
       if (price && !known) checking.add(item.id);
       else if ((price && !priceRead(known)) || (score && scores === null)) unchecked.add(item.id);
+      if (score && scores !== null && scores[symbol]?.score === undefined) unscored.add(item.id);
     }
-    return { limits, crossed, unchecked, checking };
+    return { limits, crossed, unchecked, unscored, checking };
   }, [watched, prices, scores]);
 
   // A crossing is kept with its question, so it is still said once the price comes back.
@@ -171,5 +174,5 @@ export function useLimits(read: QuestionsRead | null, scores: Record<string, Fig
   }, [looked]);
 
   const again = useCallback(() => setPrices((was) => Object.fromEntries(Object.entries(was).filter(([, one]) => priceRead(one)))), []);
-  return { limits: looked.limits, unchecked: looked.unchecked, checking: looked.checking, again };
+  return { limits: looked.limits, unchecked: looked.unchecked, unscored: looked.unscored, checking: looked.checking, again };
 }

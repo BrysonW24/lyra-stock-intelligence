@@ -10,6 +10,7 @@ import type { CurrentSnapshot } from '@/components/research/ResearchQueueView';
 import { forgetOwner } from '@/lib/device-owner';
 import type { EvidenceRead } from '@/lib/research-evidence-types';
 import { readQuestions, type ResearchQuestion } from '@/lib/research-questions';
+import { forgetCloses } from '@/lib/request-holding-closes';
 import { forgetLooks } from '@/lib/use-research-questions';
 import { installMemoryStorage } from '../../../../tests/setup/memory-storage';
 
@@ -45,6 +46,7 @@ beforeEach(() => {
   installMemoryStorage();
   forgetOwner();
   forgetLooks();
+  forgetCloses();
   asked.length = 0;
   evidence = { items: [], read: ['filings', 'headlines'], failed: [] };
   closes = [200, 210, 220];
@@ -132,6 +134,7 @@ describe('a limit crossed while its question was closed', () => {
     expect(screen.queryByText('Nothing new')).toBeNull();
     await crossedOnce();
     cleanup();
+    forgetCloses();
     closes = [200, 210, 220];
     show();
     expect(await screen.findByText('Went under your limit')).toBeTruthy();
@@ -186,6 +189,16 @@ describe('a limit crossed while its question was closed', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByText('Went under your limit')).toBeTruthy();
     expect(screen.queryByText(/not checked/)).toBeNull();
+  });
+
+  it('says there is no score to check, and not that nothing is new, for a company with no score', async () => {
+    keep(question({ symbol: 'ZZZZ', limits: [{ kind: 'score', under: 50 }] }));
+    show();
+    expect(await screen.findByText('No new evidence · No score to check')).toBeTruthy();
+    expect(screen.queryByText('Nothing new')).toBeNull();
+    cleanup();
+    render(<QuestionsOnStock symbol="ZZZZ" score={null} />);
+    expect(await screen.findByText('Your question · no score to check')).toBeTruthy();
   });
 
   it('does not call a score checked when the scan was not read', async () => {

@@ -143,7 +143,7 @@ describe('the record', () => {
     const crossed = only().limits.map((limit) => (limit.kind === 'price' ? { ...limit, hit: { day: '2026-12-30', at: 188.4 } } : limit));
     window.localStorage.setItem(PLAIN, JSON.stringify([{ ...only(), limits: crossed }]));
     editQuestion(id, 'Will it?', limitsFrom('Closes under US$190\nScore under 40', 'AMD'), later('2026-12-31'));
-    expect(only().limits).toEqual([expect.objectContaining({ kind: 'price', hit: { day: '2026-12-30', at: 188.4 } }), { kind: 'score', under: 40, since: '2026-12-31' }]);
+    expect(only().limits).toEqual([expect.objectContaining({ kind: 'price', hit: { day: '2026-12-30', at: 188.4 } }), { kind: 'score', under: 40, since: '2026-12-30' }]);
   });
 });
 

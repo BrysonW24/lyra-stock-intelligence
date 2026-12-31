@@ -45,7 +45,7 @@ export function QuestionsOnStock({ symbol, score, scoreDay }: { symbol: string; 
   const read = useQuestions();
   useEvidence(read, symbol);
   const scores = useMemo((): Record<string, Figures> => scoresOf([{ symbol, score: score ?? null, scoredDay: scoreDay }]), [symbol, score, scoreDay]);
-  const { limits, unchecked } = useLimits(read, scores, symbol);
+  const { limits, unchecked, unscored } = useLimits(read, scores, symbol);
   const mine = (read?.state === 'read' ? read.items : []).filter((item) => !item.closed && (tickerNow(item.symbol) ?? item.symbol).toUpperCase() === symbol.toUpperCase());
   if (mine.length === 0) return null;
   return (
@@ -58,7 +58,7 @@ export function QuestionsOnStock({ symbol, score, scoreDay }: { symbol: string; 
             <QuestionRow
               key={item.id}
               item={item}
-              second={['Your question', fresh > 0 ? `${fresh} new` : null, unchecked.has(item.id) ? 'limit not checked' : null].filter(Boolean).join(' · ')}
+              second={['Your question', fresh > 0 ? `${fresh} new` : null, unchecked.has(item.id) ? 'limit not checked' : null, unscored.has(item.id) ? 'no score to check' : null].filter(Boolean).join(' · ')}
               tag={under ? { label: UNDER_LIMIT } : undefined}
             />
           );
