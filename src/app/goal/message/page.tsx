@@ -12,7 +12,6 @@ import { getsGoalMessages } from '@/lib/goal-messages/owner';
 import { closesReader, readKeptMessages, readPictures } from '@/lib/goal-messages/read';
 import { becameOf } from '@/lib/goal-messages/since';
 import { dayLabel } from '@/lib/local-day';
-import { isSupabaseConfigured } from '@/lib/supabase/client';
 import { createSupabaseServerClient, createSupabaseServiceClient } from '@/lib/supabase/server';
 
 export const metadata = { title: 'Goal message' };
@@ -24,6 +23,7 @@ export const dynamic = 'force-dynamic';
  * nothing is saved, and nothing is sent.
  */
 export default async function GoalMessagePage({ searchParams }: { searchParams?: Promise<{ day?: string }> }) {
+  const solo = !(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
   const [data, params, client] = await Promise.all([getDashboardData(), searchParams, createSupabaseServerClient().catch(() => null)]);
   const user = client ? ((await client.auth.getUser().catch(() => null))?.data.user ?? null) : null;
   const mine = client !== null && user !== null && data.mode === 'supabase' && data.lookAround !== true;
@@ -50,7 +50,7 @@ export default async function GoalMessagePage({ searchParams }: { searchParams?:
     <AppShell data={data}>
       <div className="mx-auto max-w-3xl space-y-[16px] pb-28 text-ink lg:max-w-[1160px] xl:pb-6">
         <PageHeader title="Goal message" sub={day ? dayLabel(day) : undefined} backHref="/goal" />
-        {!isSupabaseConfigured() ? (
+        {solo ? (
           // Solo has no accounts, so a Sign in button there opens a page that says so.
           <Notice headline="Goal messages need a free Community account." lines={['Your goal works here without one.']} link={{ label: 'Create a free account', href: communitySignupHref('solo-goal-message') }} />
         ) : !mine ? (
