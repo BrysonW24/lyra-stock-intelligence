@@ -15,7 +15,7 @@ export const usualScoreNote = (score: number): string => (score === DEFAULT_TARG
  * target. The engine's confirmation notes (volume, momentum) are context after this, never the lead -
  * a name that is above the buy price is not "not ready because volume is weak".
  */
-export function watchRuleReason(item: WatchlistRow): string | null {
+export function watchRuleReason(item: WatchlistRow, /** The list does not score it, and its own page does. */ onPage = false): string | null {
   if (item.levelUnchecked) return null;
   const currency = tradeCurrency(item.symbol);
   const parts: string[] = [];
@@ -28,7 +28,7 @@ export function watchRuleReason(item: WatchlistRow): string | null {
     );
   }
   if (!isKnown(item.signalScore)) {
-    parts.push(`${item.symbol} has ${NO_SCORE_YET}, so the score gate is not checked.`);
+    parts.push(onPage ? 'This list does not check the score.' : `${item.symbol} has ${NO_SCORE_YET}, so the score gate is not checked.`);
     return parts.join(' ');
   }
   const short = item.targetSignalScore - item.signalScore;
