@@ -22,7 +22,7 @@ vi.mock('@/lib/supabase/server', () => {
       then: (resolve: (value: unknown) => unknown) => resolve(answer()),
       upsert: async (row: Record<string, unknown>) => (db.writes.push(row), { error: null }),
     };
-    for (const step of ['select', 'eq']) node[step] = () => node;
+    for (const step of ['select', 'eq', 'in', 'gte', 'order', 'range']) node[step] = () => node;
     return node;
   };
   const server = () => {

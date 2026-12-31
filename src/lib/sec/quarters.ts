@@ -109,6 +109,20 @@ interface Reported {
   revisions: Revision[];
 }
 
+/** Compare explicitly zoned SEC clocks in UTC. Parse whole seconds to preserve any finer source
+ * precision separately. Date.parse alone can roll an impossible day or 24:00 into the next day. */
+function acceptanceInstant(text: string | undefined): string | null {
+  if (!text) return null;
+  const match = /^(\d{4}-\d\d-\d\dT(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d)(?:\.(\d+))?(Z|[+-]\d\d:?\d\d)$/.exec(text);
+  if (!match) return null;
+  const day = text.slice(0, 10);
+  if (!isDay(day) || new Date(day).toISOString().slice(0, 10) !== day) return null;
+  const seconds = Date.parse(match[1]! + match[3]!);
+  if (!Number.isFinite(seconds)) return null;
+  const fraction = (match[2] ?? '').replace(/0+$/, '');
+  return `${new Date(seconds).toISOString().slice(0, 19)}.${fraction}`;
+}
+
 /**
  * The figure first reported for one period, with what later filings said instead. Null when the first
  * figure is not known: an amendment came first, one filing gives two figures, or two filings of one
@@ -121,12 +135,27 @@ function firstReported(rows: Seen[], accepted: Record<string, string>): Reported
     if (seen && seen.val !== row.val) return null;
     byFiling.set(row.accession, row);
   }
-  const key = (row: Seen) => accepted[row.accession] ?? '';
-  const ordered = [...byFiling.values()].sort((a, b) => a.filed.localeCompare(b.filed) || key(a).localeCompare(key(b)));
-  const first = ordered[0];
+  // The accession selects a stable citation for matching amounts. It never establishes chronology.
+  const timed = [...byFiling.values()].map((row) => ({ row, at: acceptanceInstant(accepted[row.accession]) }));
+  // One missing time makes that day's order unknown. In particular an amendment without a time
+  // must not sort before a matching original merely because the missing time sorts first.
+  const incomplete = new Set(timed.filter(({ at }) => at === null).map(({ row }) => row.filed));
+  timed.sort((a, b) => a.row.filed.localeCompare(b.row.filed)
+    || (incomplete.has(a.row.filed) ? 0 : a.at!.localeCompare(b.at!))
+    || Number(ORIGINAL_FORMS.has(b.row.form)) - Number(ORIGINAL_FORMS.has(a.row.form))
+    || a.row.accession.localeCompare(b.row.accession));
+  const first = timed[0]?.row;
   if (!first || !ORIGINAL_FORMS.has(first.form)) return null;
-  const sameDay = ordered.filter((row) => row.filed === first.filed);
-  if (sameDay.some((row) => row.val !== first.val) && sameDay.some((row) => !accepted[row.accession])) return null;
+  const sameDay = timed.filter(({ row }) => row.filed === first.filed);
+  if (sameDay.some(({ row }) => row.val !== first.val)) {
+    // Every change on the first day needs a known instant and one amount at that instant.
+    const amounts = new Map<string, number>();
+    for (const { row, at } of sameDay) {
+      if (at === null || (amounts.has(at) && amounts.get(at) !== row.val)) return null;
+      amounts.set(at, row.val);
+    }
+  }
+  const ordered = timed.map(({ row }) => row);
   const revisions: Revision[] = [];
   let last = first.val;
   for (const row of ordered.slice(1)) {

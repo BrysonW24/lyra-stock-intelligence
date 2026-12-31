@@ -200,8 +200,39 @@ describe("Today's scan, drawn to its render", () => {
     expect(within(chips).getByRole('button', { name: 'All' }).getAttribute('aria-pressed')).toBe('true');
   });
 
+  const paired = (signal: SignalRow, from = '2026-12-10'): SignalRow => ({
+    ...signal,
+    scoredDay: '2026-12-11',
+    dailyComparison: { symbol: signal.symbol, from, to: '2026-12-11', before: signal.scoreBreakdown },
+  });
+
+  it('ranks only measured changes and keeps new, missing and stale rows out of the rise filter', () => {
+    const signals = [
+      row('NEW', 99, 'strong_setup', { scoreDelta: null, dailyComparison: null }),
+      paired(row('GAP', 83, 'strong_setup', { scoreDelta: 23 }), '2026-12-09'),
+      row('MISS', 72, 'watchlist_setup', { scoreDelta: 12, dailyComparison: null }),
+      paired(row('OK', 68, 'watchlist_setup', { scoreDelta: 8 })),
+      paired(row('DOWN', 51, 'no_signal', { scoreDelta: -1 })),
+    ];
+    const { container } = draw({ signals });
+    expect(tickers(container)[0]).toBe('/tickers/NEW');
+    fireEvent.click(screen.getByRole('button', { name: 'Filter and sort' }));
+    const sort = within(screen.getByRole('dialog', { name: 'Filter and sort' }));
+    fireEvent.click(sort.getByRole('radio', { name: 'Biggest score change' }));
+    fireEvent.click(sort.getByRole('button', { name: 'Show 5 names' }));
+    expect(tickers(container)).toEqual(['/tickers/OK', '/tickers/DOWN', '/tickers/GAP', '/tickers/MISS', '/tickers/NEW']);
+    fireEvent.click(screen.getByRole('button', { name: 'Filter and sort' }));
+    const filter = within(screen.getByRole('dialog', { name: 'Filter and sort' }));
+    fireEvent.click(filter.getByRole('button', { name: 'Score up 8 or more' }));
+    fireEvent.click(filter.getByRole('button', { name: 'Show 1 name' }));
+    expect(tickers(container)).toEqual(['/tickers/OK']);
+  });
+
   it('filters and sorts in one sheet, where Show is the one gradient button', () => {
-    const { container } = draw();
+    const { container } = draw({ signals: SIGNALS.map((signal) => ({
+      ...signal, scoredDay: '2026-12-11',
+      dailyComparison: { symbol: signal.symbol, from: '2026-12-10', to: '2026-12-11', before: signal.scoreBreakdown },
+    })) });
     fireEvent.click(screen.getByRole('button', { name: 'Filter and sort' }));
     const sheet = screen.getByRole('dialog', { name: 'Filter and sort' });
     expect(within(sheet).getAllByRole('button').filter((button) => button.closest('[role="group"]')?.getAttribute('aria-label') === 'Show only').map((chip) => chip.textContent)).toEqual([
@@ -411,6 +442,7 @@ describe('the chart and the current Radar list', () => {
   const openChart = async (list: ReturnType<typeof upTheList>) => {
     const { container } = await act(async () => draw({ signals, topEight: Promise.resolve(list) }));
     fireEvent.click(screen.getByRole('button', { name: 'Show all 10' }));
+    expect(screen.getByText('Compare stocks with scores at all five closes')).toBeTruthy();
     await act(async () => { fireEvent.click(screen.getByText('Up the list')); });
     return container;
   };
@@ -426,6 +458,7 @@ describe('the chart and the current Radar list', () => {
     fireEvent.click(within(screen.getByRole('group', { name: 'Which names' })).getByRole('button', { name: 'Strong' }));
     expect(tickers(container)).toEqual(['/tickers/A', '/tickers/B']);
     expect(screen.getByText(/List filters don’t change this chart/)).toBeTruthy();
+    expect(screen.getByText('The scores on the right are for the last close shown.')).toBeTruthy();
     expect(screen.getByRole('img', { name: /scored at all five closes/i })).toBe(chart);
   });
 
@@ -444,7 +477,6 @@ describe('the chart and the current Radar list', () => {
     await openChart(upTheList(rows));
     const chart = screen.getByRole('img', { name: /scored at all five closes/i });
     expect(chart.getAttribute('aria-label')).toContain('I left after Monday');
-    expect(screen.getByText('Scores on the right show the top eight at the last close.')).toBeTruthy();
     expect(chart.querySelector('[data-dot-of="I"]')).toBeTruthy();
     expect(within(chart).queryByText(/^I [0-9]/)).toBeNull();
     expect(within(chart).getByText('H 55')).toBeTruthy();

@@ -70,7 +70,38 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+const dailyScore: SignalRow = {
+  ...signal, scoredOn: 'daily', scoredDay: '2026-12-11',
+  dailyComparison: { symbol: signal.symbol, from: '2026-12-10', to: '2026-12-11',
+    before: { ...signal.scoreBreakdown, macdScore: 21 } },
+};
+
 describe('a name opened on the radar', () => {
+  it('does not rank or label a skipped session as a previous-day rise', () => {
+    const valid = { ...dailyScore, scoreDelta: 8,
+      dailyComparison: { ...dailyScore.dailyComparison!, before: { ...signal.scoreBreakdown, macdScore: 19 } } };
+    const gap = { ...valid, symbol: 'GAP', scoreDelta: 17, dailyComparison: null };
+    render(<RadarList signals={[gap, valid]} groups={{}} portfolioSymbols={[]} watchlistSymbols={[]} solo={false} readAt={signal.lastUpdated} readToday />);
+    fireEvent.click(screen.getByRole('button', { name: 'Filter and sort' }));
+    const sheet = within(screen.getByRole('dialog', { name: 'Filter and sort' }));
+    fireEvent.click(sheet.getByRole('radio', { name: 'Biggest score change' }));
+    fireEvent.click(sheet.getByRole('button', { name: 'Show 2 names' }));
+    expect(rowOf('NVDA').compareDocumentPosition(rowOf('GAP')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Filter and sort' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Score up 8 or more' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Show 1 name' }));
+    expect(rowOf('GAP')).toBeUndefined();
+    fireEvent.click(rowOf('NVDA'));
+    expect(scoreLine()).toContain('up 8 since the previous trading day');
+    expect(words(screen.getByText('The trading day before').closest('li'))).toContain('80');
+    cleanup();
+    window.history.replaceState(null, '', '/radar?name=GAP');
+    render(<RadarList signals={[gap, valid]} groups={{}} portfolioSymbols={[]} watchlistSymbols={[]} solo={false} readAt={signal.lastUpdated} readToday />);
+    expect(scoreLine()).toBe('88Strong · no comparable prior score');
+    expect(screen.queryByText('The trading day before')).toBeNull();
+    expect(screen.queryByText('What changed in the score')).toBeNull();
+  });
+
   it('shows offsetting factors in a comparable pair without treating a score as a return', () => {
     const daily = {
       ...signal, sample: false, scoredOn: 'daily' as const, scoredDay: '2026-12-11',
@@ -134,8 +165,14 @@ describe('a name opened on the radar', () => {
     expect(partLines()[4]!.replace(/, \d+ of 100$/, '')).toBe('Long-term trendAbove 200-day');
   });
 
+  it('labels a previous available close without inventing an adjacent day', () => {
+    render(<WhyItScored signal={{ ...signal, scoredOn: 'daily', scoredDay: '2026-12-11', dailyComparison: null }} record={null} />);
+    expect(screen.getByText('Previous available close')).toBeTruthy();
+    expect(screen.queryByText('The trading day before')).toBeNull();
+  });
+
   it('dates a daily score by its close, and says when prices were read', () => {
-    render(<WhyItScored signal={{ ...signal, scoredOn: 'daily', scoredDay: '2026-12-11' }} record={null} />);
+    render(<WhyItScored signal={dailyScore} record={null} />);
     expect(words(screen.getByRole('link', { name: 'How it works' }).closest('p'))).toBe('Scored at the Fri 11 Dec close, Yahoo Finance prices read 9:05am, 14 Dec · How it works');
     expect(screen.getByText('The trading day before')).toBeTruthy();
     cleanup();
@@ -396,7 +433,7 @@ describe('guards on the opened name (#1107)', () => {
   });
 
   it('on Solo says the change is since the previous trading day, since Solo reads daily prices and keeps no scan', () => {
-    render(<WhyItScored signal={{ ...signal, scoreDelta: 37 }} record={null} solo />);
+    render(<WhyItScored signal={{ ...dailyScore, scoreDelta: 37 }} record={null} solo />);
     expect(screen.getByText('Strong · up 37 since the previous trading day')).toBeTruthy();
     expect(screen.queryByText('Last scan')).toBeNull();
     expect(screen.queryByText(/since the last scan/)).toBeNull();

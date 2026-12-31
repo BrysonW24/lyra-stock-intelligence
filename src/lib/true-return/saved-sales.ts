@@ -21,6 +21,8 @@ export interface SavedSale {
   /** When it was saved, to the microsecond: every sale saved with one press of Save has the same one. */
   savedAt: string;
   broker: string | null;
+  /** Only a missing detail is reported. A saved zero is a known cost. */
+  missingPurchase?: 'cost' | 'date' | 'both' | 'partial';
 }
 
 const BROKERS: Record<string, string> = { commsec: 'CommSec', stake: 'Stake', ibkr: 'Interactive Brokers' };
@@ -58,8 +60,16 @@ export function savedSales(lots: SavedLot[]): SavedSale[] {
       const [first] = pieces;
       const shares = sum(pieces, ({ quantity }) => quantity);
       const price = priceOf(first.fingerprint);
+      const incomplete = pieces.filter((lot) => lot.cost === null || lot.boughtOn === null);
+      const missingPurchase: SavedSale['missingPurchase'] = !incomplete.length ? undefined
+        : incomplete.length !== pieces.length ? 'partial'
+        : incomplete.every((lot) => lot.cost === null && lot.boughtOn === null) ? 'both'
+        : incomplete.every((lot) => lot.cost === null) ? 'cost'
+        : incomplete.every((lot) => lot.boughtOn === null) ? 'date'
+        : 'partial';
       return {
         id: first.id,
+        ...(missingPurchase ? { missingPurchase } : {}),
         symbol: first.symbol,
         currency: first.currency,
         shares,

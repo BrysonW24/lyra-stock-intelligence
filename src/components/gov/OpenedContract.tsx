@@ -73,7 +73,7 @@ export function NewContractDetail({ contract, name, hasStockPage, close }: { con
     <div className={VIEW}>
       <PageHeader title={contractTitle(contract, name)} sub={`${symbol} · ${name}`} onBack={close} />
       <div className="terminal-panel rounded-card p-[16px]">
-        <HeadlineFigure label="New contract" value={contractAmount(contract)} note={`Committed so far · signed ${dayLabel(contract.awardedOn)} ${contract.awardedOn.slice(0, 4)}`} />
+        <HeadlineFigure label="New contract" value={contractAmount(contract)} note={`Reported award amount · signed ${dayLabel(contract.awardedOn)} ${contract.awardedOn.slice(0, 4)}`} />
         <p className="mt-[8px]"><DayMark word="New" day={contract.awardedOn} heard={heardFor(contract.awardedOn)} /></p>
       </div>
       <Facts className="terminal-panel rounded-card" rows={[['From', contract.agency], ['Described as', contract.description]]} />

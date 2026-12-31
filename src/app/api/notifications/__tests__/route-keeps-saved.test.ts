@@ -10,7 +10,10 @@ const upserts: Array<Record<string, unknown>> = [];
 vi.mock('@/lib/supabase/server', () => ({
   createSupabaseServerClient: vi.fn(async () => ({
     auth: { getUser: async () => ({ data: { user: { id: 'u1' } } }) },
-    from: () => ({
+    from: (table: string) => table === 'notification_deliveries' ? {
+      select() { return this; }, eq() { return this; }, in() { return this; }, gte() { return this; },
+      order() { return this; }, range: async () => ({ data: [], error: null }),
+    } : ({
       upsert: (payload: Record<string, unknown>) => {
         upserts.push(payload);
         return Promise.resolve({ error: null });

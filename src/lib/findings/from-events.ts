@@ -153,7 +153,7 @@ export function findingFromEvent(ev: NotificationEventRow, now: Date = new Date(
   // A theme's own alert repeats its theme here without the prefix: it is the same name, not a second one.
   if (ev.related_entity_id && ev.related_entity_type && isKind(ev.related_entity_type) && ![symbol, themeId, ev.theme].includes(ev.related_entity_id)) {
     entities.push({ id: ev.related_entity_id, type: ev.related_entity_type, name: ev.related_entity_id.replace(/^[a-z_]+:/, '') });
-    if (symbol) relationships.push({ fromEntityId: symbol, toEntityId: ev.related_entity_id, relationshipType: 'supplies', confidence: 0.6, evidenceIds: [`ev-${ev.id}`] });
+    // A related name does not establish a directed commercial supply relationship.
   }
 
   const evidence: EvidenceItem[] = [

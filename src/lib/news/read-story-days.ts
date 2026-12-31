@@ -7,6 +7,7 @@ import type { IntelligenceItem } from '@/lib/intelligence';
 import { storyItem, type NewsRow } from '@/lib/intelligence-live';
 import { fetchAllRows } from '@/lib/supabase/paging';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { indexStoredArticles, storedArticleKey } from './stored-article';
 import { DAYS_BACK, type StoryTag } from './story-days';
 
 /** A second share class of a company is counted under the first: SAME_COMPANY in workers/intelligence_worker/company_names.py. */
@@ -35,15 +36,13 @@ export const readStoryTags = cache(async (symbol: string): Promise<StoryRead | n
     // A day early, so the first day is whole in New York; the counting keeps to the days read.
     const since = new Date(Date.parse(readAt) - (DAYS_BACK + 2) * DAY_MS).toISOString();
     const { rows, complete } = await fetchAllRows<StoryTag>((from, to) =>
-      db.from('ticker_news_map').select('headline, source, published_at').eq('ticker', symbol).gte('published_at', since)
+      db.from('ticker_news_map').select('ticker, headline, source, published_at').eq('ticker', symbol).gte('published_at', since)
         .order('published_at', { ascending: false }).order('headline').order('source').range(from, to));
     return complete ? { status: 'read', tags: rows.filter((row) => row.headline && row.source && row.published_at), readAt } : { status: 'unavailable' };
   } catch {
     return { status: 'unavailable' };
   }
 });
-
-const keyOf = ({ headline, source }: { headline?: string | null; source?: string | null }) => JSON.stringify([headline, source]);
 
 /**
  * The stored story behind each tag, in the same order, for its link. A tag whose story is no longer stored keeps its
@@ -59,8 +58,11 @@ export async function readStories(symbol: string, tags: readonly StoryTag[]): Pr
     // Asked for by time and matched by headline here: a headline with a quote and a comma in it breaks a request.
     const answers = await Promise.all(asked.map((some) => fetchAllRows<NewsRow>((from, to) => db.from('news_items').select('*').in('published_at', some).order('id').range(from, to))));
     if (answers.some((answer) => !answer.complete)) return null;
-    const found = new Map(answers.flatMap((answer) => answer.rows).map((row) => [keyOf(row), storyItem(row, [symbol])]));
-    return tags.map((tag) => ({ tag, story: found.get(keyOf(tag)) ?? null }));
+    const found = indexStoredArticles(answers.flatMap((answer) => answer.rows));
+    return tags.map((tag) => {
+      const row = found.get(storedArticleKey(tag));
+      return { tag, story: row ? storyItem(row, [symbol]) : null };
+    });
   } catch {
     return null;
   }

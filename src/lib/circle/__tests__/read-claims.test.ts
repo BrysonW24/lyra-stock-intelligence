@@ -154,6 +154,7 @@ function friendsRead(k: ReturnType<typeof keeper>, durable: boolean, outcome: (c
   const moves = board().moves;
   const io: BroadcastIo = {
     store: k.store,
+    destinationSlots: { reserve: async () => 'ticket', release: async () => {} },
     claims: durable ? k.claims : undefined,
     send: async (chatId) => {
       sent.push(chatId);

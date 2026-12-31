@@ -29,6 +29,15 @@ const PAGE = 12;
 
 /** The last 30 days in two pictures: bought against sold by value, and a mark for each day either was filed. */
 function ThirtyDaysCard({ trades, scanned, read, partial }: { trades: InsiderTrade[]; scanned: string; /** Whose filings were read. */ read: string; partial: boolean }) {
+  if (partial) {
+    return (
+      <section aria-label="Insider filings in the last 30 days" className="terminal-panel min-w-0 rounded-panel p-[16px] pt-[12px]">
+        <h2 className="text-body font-[650] text-ink">Insider filings in the last 30 days</h2>
+        <p className="mt-[8px] text-sub text-ink-2">Some trades may be missing. Only the filings checked are shown.</p>
+        <p className="mt-[8px] text-xs text-ink-3">{read}</p>
+      </section>
+    );
+  }
   const { bought, sold, dots, ticks, said } = thirtyDays(scanned, trades);
   const title = `${trades.length.toLocaleString('en-AU')} insider ${trades.length === 1 ? 'trade' : 'trades'} in 30 days`;
   return (
@@ -57,7 +66,6 @@ function ThirtyDaysCard({ trades, scanned, read, partial }: { trades: InsiderTra
         </>
       ) : null}
       <p className="mt-[8px] text-xs text-ink-3">{read}</p>
-      {partial ? <p className="text-xs text-ink-3">Records with incomplete details are excluded.</p> : null}
     </section>
   );
 }
@@ -116,7 +124,7 @@ export function CapitalFlowsView({ feed = { status: 'empty' }, companies = {}, i
   // Lyra's own name for a scanned company, else the issuer's name as SEC lists it on the filing.
   const nameOf = (symbol: string) => companies[symbol] ?? trades.find((trade) => trade.symbol === symbol && trade.company)?.company;
   const openedView = (className: string) => openRow ? (
-    <InsiderRowView key={openRow.id} row={openRow} trades={trades} name={nameOf(openRow.symbol)} industry={industries[openRow.symbol]} zone={zone} onBack={close} view={view} className={className} />
+    <InsiderRowView key={openRow.id} row={openRow} trades={trades} notRead={ready.notReadBySymbol[openRow.symbol] ?? null} name={nameOf(openRow.symbol)} industry={industries[openRow.symbol]} zone={zone} onBack={close} view={view} className={className} />
   ) : null;
   if (openRow && !beside) return openedView('mx-auto max-w-3xl pb-28 xl:pb-6');
 
@@ -139,6 +147,9 @@ export function CapitalFlowsView({ feed = { status: 'empty' }, companies = {}, i
   }));
   const range = oneScale([...drawn.values()]);
   const read = readWords(ready.scanned, zone);
+  const checked = ready.partial
+    ? `The scan has complete records for ${ready.covered} of the ${ready.candidates} companies.`
+    : `Filings read for ${ready.covered} of the ${ready.candidates} companies in the Rising names scan`;
   const priced = shown.some(({ symbol }) => prices.rows[symbol]);
   return (
     <div className={frame}>
@@ -147,18 +158,20 @@ export function CapitalFlowsView({ feed = { status: 'empty' }, companies = {}, i
       <div className="grid gap-3 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] xl:grid-rows-[auto_1fr] xl:items-start xl:gap-[16px]">
         {openedView(`${OPENED_COLUMN} xl:col-start-2 xl:row-span-2 xl:row-start-1`) ?? (
           <div className="min-w-0 xl:col-start-2 xl:row-start-1">
-            <ThirtyDaysCard trades={trades} scanned={ready.scanned} partial={ready.partial} read={`Filings read for ${ready.covered} of the ${ready.candidates} companies in the Rising names scan`} />
+            <ThirtyDaysCard trades={trades} scanned={ready.scanned} partial={ready.partial} read={checked} />
           </div>
         )}
         <div ref={list} className="min-w-0 space-y-3 xl:col-start-1 xl:row-span-2 xl:row-start-1">
           {rows.length === 0 ? (
-            <p role="status" className="text-sub text-ink-2">No matching trades in the filings Lyra read.</p>
+            <p role="status" className="text-sub text-ink-2">
+              {ready.partial ? 'No matching trades could be confirmed from the available filings.' : 'No matching trades in the filings Lyra read.'}
+            </p>
           ) : (
             <>
               <LinedList title="Newest first" lines drawn={drawn.size > 0} range={range}>
                 {shown.map((row) => {
                   const price = prices.rows[row.symbol]?.price;
-                  const did = didWords(row);
+                  const did = ready.notReadBySymbol[row.symbol] === 0 ? didWords(row) : `${didWords(row)} in checked filings`;
                   return (
                     <TickerRow
                       key={row.id}

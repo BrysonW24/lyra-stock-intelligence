@@ -6,6 +6,13 @@ describe('theme evidence publication link', () => {
   it('accepts a dated public HTTPS publication', () => {
     expect(themePublication('https://www.sec.gov/press/story', '2026-12-29')).toBe('https://www.sec.gov/press/story');
   });
+  it('rejects an impossible or future publication while retaining a dated later source', () => {
+    expect(themePublication('https://www.sec.gov/press/story', '2026-02-30')).toBeNull();
+    expect(themePublication('https://www.sec.gov/press/story', '2099-01-01')).toBeNull();
+    expect(themePublication('https://www.sec.gov/press/story', '2026-07-20')).toBe('https://www.sec.gov/press/story');
+    expect(themePublication('https://www.sec.gov/', '2026-07-20')).toBeNull();
+    expect(themePublication('https://www.sec.gov/press/story', undefined)).toBeNull();
+  });
   it('offers a working link format for every company with a citation', () => {
     const companies = getThemeCompanies().filter((c) => c.sourceUrl || c.sourceDate);
     expect(companies.length).toBeGreaterThan(0);

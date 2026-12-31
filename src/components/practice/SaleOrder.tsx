@@ -137,7 +137,7 @@ export function SaleOrder({ order, share, cancelling, trouble, onCancel, onRetry
       <>
         <section className={CARD}>
           <HeadlineFigure label={`Sold ${dayInWords(outcome.on)}`} value={share(price)} unit="a share" tone={made === null || made === 0 ? 'flat' : made < 0 ? 'down' : 'up'}
-            change={made === null ? undefined : `${signedMoneyNamed(made, currency)} on this trade`} note={made === null ? undefined : 'Before fees'} />
+            change={made === null ? undefined : `${signedMoneyNamed(made, currency)} price change before fees`} note={made === null ? undefined : 'Fees and currency costs can change this result. Your practice account shows the overall realised total.'} />
           {pictured({ price, gap: jumped })}
           {sells === 'limit' ? (
             <Says bold={day && limit !== null && day.open >= limit ? 'The day opened at your price or over it.' : 'Your price was reached.'} lines={[day ? `The day's high was ${share(day.high)}.` : null, 'A real order can still miss.']} />

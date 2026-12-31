@@ -27,6 +27,7 @@ import { ideaForSave, noteIndexAtSale, noteLyrasReading, type PaperIdea } from '
 import { beforeCurrencyCost, currencyCostOn, isOverCash, paperRates, paysCurrencyCost, practiceRoom, ratesFrom, type BeforeCurrencyCost, type PaperRates } from './paper-money';
 import { getPaperAccountSummary as getInMemorySummary, emptyPaperAccountSummary, computeTradeAnalytics, withPriceSessions, type PaperAccountSummary } from './paper-account-store';
 import { buyBecame, buyDay, exchangeDay, heldInLaterShares, soldBuyBecame, type SavedBuy, type SplitsOf } from './trade-splits';
+import { planPracticeSale, pricePracticeSale } from './practice-fifo';
 import { readTradeSplits } from './trade-splits-read';
 import { orderDays } from './order-rules';
 import { SELL_KINDS, setAsideFor, usesStop, type SellKind, type WaitingLine } from './waiting-orders';
@@ -154,7 +155,7 @@ export function withResults<Row extends ClosedRow>(closed: Row[], accountCurrenc
       unknown.add(sale[0]!.symbol);
       continue;
     }
-    const counted = inLaterShares(sale, factors).map((row) => ({ ...row, exitCurrencyCost: paysCurrencyCost(row) ? currencyCostOn(price * row.quantity, row.symbol, accountCurrency) ?? 0 : 0 }));
+    const counted = inLaterShares(sale, factors).map((row) => ({ ...row, exitCurrencyCost: paysCurrencyCost(row) ? currencyCostOn(price, row.symbol, accountCurrency, row.quantity) ?? 0 : 0 }));
     const made = realisedForClose(counted, price, commissionFor(round2(price * counted.reduce((sum, row) => sum + row.quantity, 0))));
     rows.push(...sale.map((row, i) => ({ ...row, realised_pnl: row.realised_pnl ?? made[i]! })));
   }
@@ -680,6 +681,7 @@ function validSessionDate(day: string): boolean {
 }
 
 export interface KeptClose {
+  soldQuantity?: number;
   realisedPnl: number | null;
   exitPrice: number;
   currencyCost: number | null;
@@ -687,10 +689,12 @@ export interface KeptClose {
 }
 
 /** Sell everything held in one share, by hand. False: there is no account to save to. */
-export async function persistCloseIfAuthed(symbol: string, exitPrice: number, exitFee: number, priceDay: string | null): Promise<false | CloseNotKept | KeptClose> {
+export interface SaleSelection { quantity: number; expectedShares: number; selectionId?: string }
+
+export async function persistCloseIfAuthed(symbol: string, exitPrice: number, exitFee: number, priceDay: string | null, selection?: SaleSelection): Promise<false | CloseNotKept | KeptClose> {
   const writer = await resolveWriter().catch(() => 'not_saved' as const);
   if (!writer || writer === 'not_saved') return writer;
-  const kept = await saveClose(writer, { symbol, exitPrice, exitFee, priceDay });
+  const kept = await saveClose(writer, { symbol, exitPrice, exitFee, priceDay, ...selection });
   return kept === 'nothing_held' ? 'not_saved' : kept;
 }
 
@@ -708,9 +712,13 @@ export async function persistCloseIfAuthed(symbol: string, exitPrice: number, ex
  * that order was placed on are, and it waits while their splits cannot be read, since nobody pressed anything. Its fee
  * is worked out here, from the shares it sold.
  */
-export async function saveClose({ supabase, userId }: PaperWriter, { symbol, exitPrice, exitFee, priceDay, order }: { symbol: string; exitPrice: number; exitFee: number | null; priceDay: string | null; order?: OrderSale }): Promise<CloseNotKept | 'nothing_held' | KeptClose> {
+export async function saveClose({ supabase, userId }: PaperWriter, { symbol, exitPrice, exitFee, priceDay, order, quantity, expectedShares, selectionId }: { symbol: string; exitPrice: number; exitFee: number | null; priceDay: string | null; order?: OrderSale } & Partial<SaleSelection>): Promise<CloseNotKept | 'nothing_held' | KeptClose> {
   let started = false;
   try {
+    if (quantity !== undefined || expectedShares !== undefined || selectionId !== undefined) {
+      if (order || !selectionId || !quantity || !expectedShares || !Number.isFinite(quantity) ||
+          !Number.isFinite(expectedShares) || quantity <= 0 || quantity >= expectedShares) return 'not_saved';
+    }
     const account = await getOrCreateAccount(supabase, userId);
     if (!account || account === 'no_currency') return 'not_saved';
     const sym = symbol.toUpperCase();
@@ -745,13 +753,56 @@ export async function saveClose({ supabase, userId }: PaperWriter, { symbol, exi
     const stayingQty = staying.reduce((sum, t) => sum + Number(t.quantity), 0);
     const { data: held, error: heldErr } = await supabase.from('paper_positions').select('quantity').eq('paper_account_id', account.id).eq('symbol', sym).maybeSingle();
     if (heldErr) return 'not_saved';
+    if (quantity !== undefined && expectedShares !== undefined && quantity < expectedShares) {
+      // A split purchase, its remaining position and the sale receipt must commit together.
+      // This operation is practice-only. There is no fallback to the legacy multi-write close.
+      if (!selectionId || !priceDay || !held || !open.length || Math.abs(Number(held.quantity) - openQty) > 1e-8 ||
+          !(exitPrice > 0) || !Number.isFinite(exitPrice) || exitFee === null || !Number.isFinite(exitFee) || exitFee < 0) return 'not_saved';
+      const factors = allKnown(open.map((row) => buyBecame(row, priceDay, () => null))) ??
+        await readTradeSplits([sym], sym).then((splits) => allKnown(open.map((row) => buyBecame(row, priceDay, splits))));
+      if (!factors || factors.some((n) => !Number.isFinite(n) || n <= 0)) return 'not_saved';
+      const adjusted = inLaterShares(open, factors);
+      const total = adjusted.reduce((sum, row) => sum + row.quantity, 0);
+      if (Math.abs(total - expectedShares) > 1e-8 || !(quantity < total) ||
+          adjusted.some((row) => !Number.isFinite(row.entry_price) || row.entry_price <= 0 || !row.entry_time || row.fees === null)) return 'not_saved';
+      const plan = planPracticeSale(adjusted.map((r) => ({ ...r, entry_time: r.entry_time ?? null })), quantity);
+      if (!plan?.length) return 'not_saved';
+      const byId = new Map(adjusted.map((r, index) => [r.id, { row: r, index }]));
+      const priced = plan.map((piece) => {
+        const { row, index } = byId.get(piece.id)!;
+        const sold = Number(piece.sold.toFixed(10));
+        const buy = open[index]!;
+        const originalSold = piece.remaining ? Number((sold / factors[index]!).toFixed(10)) : Number(buy.quantity);
+        const conversion = paysCurrencyCost(row) ? currencyCostOn(exitPrice, sym, account.currency, sold) : 0;
+        if (conversion === null) throw Error('Unknown practice sale currency');
+        return { id: row.id, sold, originalSold, originalPrice: Number(buy.entry_price),
+          originalQuantity: Number(buy.quantity), entryFee: Number(buy.fees), conversion };
+      });
+      if (priced.some((p) => !(p.originalSold > 0) || p.originalSold > p.originalQuantity)) return 'not_saved';
+      const allocation = pricePracticeSale(priced, quantity, exitPrice, exitFee);
+      if (!allocation) return 'not_saved';
+      const { pieces, net } = allocation;
+      const cost = priced.reduce((sum, row) => sum + row.conversion, 0);
+      const original = open.map((r, i) => ({ id: r.id, quantity: Number(r.quantity), fees: Number(r.fees),
+        price: Number(r.entry_price), entered: r.entry_time, factor: factors[i] }));
+      started = true;
+      const { data, error } = await supabase.rpc('save_practice_sale', {
+        p_account: account.id, p_symbol: sym, p_request: selectionId, p_price: exitPrice,
+        p_quantity: quantity, p_fee: exitFee, p_expected: expectedShares, p_original: original, p_pieces: pieces,
+      });
+      if (error) return ['PGRST202', '42883', '22023', '40001', '42501', '23505'].includes(error.code) ? 'not_saved' : 'unsure';
+      if (!data || data.saved !== true || Number(data.quantity) !== quantity || data.request !== selectionId) return 'unsure';
+      const before = beforeCurrencyCost(sym, pieces.map(({ id }) => byId.get(id)!.row), account.currency);
+      await snapshotEquity(supabase, userId, account).catch(() => undefined);
+      return { realisedPnl: round2(net), exitPrice, currencyCost: round2(cost), soldQuantity: quantity, ...(before ? { beforeCurrencyCost: before } : {}) };
+    }
     // More shares held than there are open trades: an earlier close kept some of the sale and stopped. This
     // finishes it, and those shares keep the price and profit they were saved with.
     const earlier = await newestSales(supabase, account.id, sym, Number(held?.quantity ?? 0) - openQty - stayingQty);
     if (earlier === 'unread') return 'not_saved';
     if (order && open.length === 0 && earlier.quantity === 0) return 'nothing_held';
     const totalQty = openQty + earlier.quantity;
-    const saleCost = (row: { quantity: number; risk_snapshot?: unknown }, price: number) => (paysCurrencyCost(row) ? currencyCostOn(price * Number(row.quantity), sym, account.currency) : 0);
+    const saleCost = (row: { quantity: number; risk_snapshot?: unknown }, price: number) => (paysCurrencyCost(row) ? currencyCostOn(price, sym, account.currency, Number(row.quantity)) : 0);
     // The splits are only read when one could be there: a day has passed between the buy's price and the sale's.
     const became = (row: SavedBuy, splitsOf: SplitsOf) => (priceDay ? buyBecame(row, priceDay, splitsOf) : soldBuyBecame(row, now, splitsOf));
     const splitsOf = await readTradeSplits(open.some((row) => became(row, () => null) === null) ? [sym] : [], sym);

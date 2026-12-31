@@ -115,6 +115,7 @@ export async function POST(request: NextRequest) {
           average_buy_price: averageBuyPrice,
           brokerage_fee: brokerageFee,
           purchase_date: body.purchaseDate || null,
+          ...(symbol.endsWith('.AX') ? { currency: 'AUD' } : {}),
           notes: body.notes || null,
           is_active: true,
         },
@@ -164,14 +165,6 @@ export async function GET() {
 }
 
 /**
- * True when the database has no add_holdings_if_absent (migration 098 not applied): PostgREST says
- * PGRST202 when the function is not in its schema cache, Postgres says 42883 (undefined function).
- */
-function isMissingFunction(error: { code?: string | null; message?: string | null }): boolean {
-  return error.code === 'PGRST202' || error.code === '42883';
-}
-
-/**
  * PUT /api/portfolio - add a list of holdings to the user's book. Used by setup.
  *
  * It only adds. A listed ticker the book already holds is left exactly as it is, every lot of it,
@@ -183,8 +176,7 @@ function isMissingFunction(error: { code?: string | null; message?: string | nul
  *   1. Resolve every symbol and build the new rows; if none can be saved, change nothing.
  *   2. One call to add_holdings_if_absent (migration 098): under a per-account lock it reads which
  *      listed tickers are already held (an ACTIVE row) and inserts only the others, so two runs at
- *      once cannot both add a ticker. Until 098 is applied it falls back to a read then an insert,
- *      with a logged warning. Nothing is ever switched off, so there is nothing to roll back.
+ *      once cannot both add a ticker. A missing or uncertain response must never start a second write.
  * Holdings with quantity <= 0, or a typed price that is not above 0, are skipped (not rejected) so
  * that a partial save never silently drops the whole batch. No price at all saves the holding with no cost.
  */
@@ -288,62 +280,36 @@ export async function PUT(request: NextRequest) {
         notes: row.notes,
       })),
     });
-    if (!rpcError) {
-      const answer = (result ?? {}) as { added?: unknown; already_held?: unknown; inserted?: unknown };
-      const asList = (value: unknown) => (Array.isArray(value) ? value.map(String) : []);
-      return NextResponse.json({
-        ok: true,
-        inserted: typeof answer.inserted === 'number' ? answer.inserted : 0,
-        skipped,
-        added: typedFor(asList(answer.added)),
-        alreadyHeld: typedFor(asList(answer.already_held)),
-      });
-    }
-    if (!isMissingFunction(rpcError)) {
+    if (rpcError) {
+      if (rpcError.code === 'PGRST202' || rpcError.code === '42883') {
+        return NextResponse.json(
+          { ok: false, error: 'Saving holdings is temporarily unavailable. Nothing was added. Try again later.' },
+          { status: 503 },
+        );
+      }
       return NextResponse.json(
-        { ok: false, error: saveRefused(rpcError, 'portfolio.put', NOT_SAVED) },
+        { ok: false, error: saveRefused(rpcError, 'portfolio.put', rpcError.code ? NOT_SAVED : 'Lyra could not confirm the save. Check your portfolio before trying again.') },
         { status: 400 },
       );
     }
-    // The function is not installed yet (098 not applied): the old read-then-insert, which two runs
-    // at the same moment can both pass. Logged so the gap is visible until the migration lands.
-    console.warn(
-      JSON.stringify({ at: 'portfolio.put', event: 'add_holdings_if_absent_missing', fallback: 'read_then_insert', code: rpcError.code ?? null }),
-    );
-
-    // Fallback step 1: which of the listed tickers the book already holds. Those are left alone, every lot.
-    const listed = Array.from(new Set(rows.map(({ row }) => row.symbol)));
-    const { data: activeRows, error: readError } = await supabase
-      .from('portfolio_positions')
-      .select('symbol')
-      .eq('user_id', user.id)
-      .eq('is_active', true)
-      .in('symbol', listed);
-    if (readError) {
+    const answer = (result ?? {}) as { added?: unknown; already_held?: unknown; inserted?: unknown };
+    const names = (values: unknown): string[] =>
+      Array.isArray(values) && values.every((s) => typeof s === 'string') ? values : [];
+    const added = names(answer.added);
+    const already = names(answer.already_held);
+    const sentSymbols = new Set(rows.map(({ row }) => row.symbol));
+    const returned = [...added, ...already];
+    if (!Array.isArray(answer.added) || !Array.isArray(answer.already_held)
+      || answer.added.length !== added.length || answer.already_held.length !== already.length
+      || returned.length !== sentSymbols.size || new Set(returned).size !== sentSymbols.size
+      || returned.some((symbol) => !sentSymbols.has(symbol))
+      || answer.inserted !== rows.filter(({ row }) => added.includes(row.symbol)).length) {
       return NextResponse.json(
-        { ok: false, error: saveRefused(readError, 'portfolio.put.read', 'Could not read your portfolio, so nothing was changed.') },
-        { status: 400 },
+        { ok: false, error: 'Lyra could not confirm the save. Check your portfolio before trying again.' },
+        { status: 502 },
       );
     }
-    const held = new Set((activeRows ?? []).map((r) => String((r as { symbol: unknown }).symbol)));
-    const fresh = rows.filter(({ row }) => !held.has(row.symbol));
-    const alreadyHeld = typedFor(held);
-    const added = typedFor(fresh.map(({ row }) => row.symbol));
-
-    if (fresh.length === 0) {
-      return NextResponse.json({ ok: true, inserted: 0, skipped, added, alreadyHeld });
-    }
-
-    // Fallback step 2: insert the new ones. Nothing was switched off, so a failure leaves the book as it was.
-    const { data, error: insertError } = await supabase.from('portfolio_positions').insert(fresh.map(({ row }) => row)).select();
-    if (insertError) {
-      return NextResponse.json(
-        { ok: false, error: saveRefused(insertError, 'portfolio.put', NOT_SAVED) },
-        { status: 400 },
-      );
-    }
-
-    return NextResponse.json({ ok: true, inserted: data?.length ?? 0, skipped, added, alreadyHeld });
+    return NextResponse.json({ ok: true, inserted: answer.inserted, skipped, added: typedFor(added), alreadyHeld: typedFor(already) });
   } catch (err) {
     return NextResponse.json({ ok: false, error: err instanceof Error ? err.message : 'Unknown error' }, { status: 500 });
   }

@@ -9,6 +9,8 @@ interface Report {
 }
 
 const COPY_WINDOW_MS = 6 * 60 * 60 * 1000;
+// Only an editorial label, optionally after a numbered update, marks a correction.
+const CORRECTION_LABEL = /^\s*(?:update\s+\d+\s*[:–—-]\s*)?(?:corrected|correction|corrects)\s*[:–—-]\s*/i;
 
 /** Comparison only. The reader always opens the original address, with its query and fragment intact. */
 export function reportAddress(raw?: string | null): URL | null {
@@ -31,7 +33,7 @@ export function reportAddress(raw?: string | null): URL | null {
 
 /** The publisher explicitly labels a correction and gives it a child URL of the original article. */
 function correctedAddress(url: URL, title: string): { href: string; direct: boolean } | null {
-  if (!/\b(corrected|correction|corrects)\s*[:\-–—]/i.test(title)) return null;
+  if (!CORRECTION_LABEL.test(title)) return null;
   const parent = new URL(url);
   const direct = /^\/.+\/[^/]+\/correction$/i.test(url.pathname) && !/(?:^|[\W_])(?:live|liveblog|timeline|rolling)(?:$|[\W_])/i.test(url.pathname);
   if (direct) parent.pathname = parent.pathname.slice(0, parent.pathname.lastIndexOf('/'));
@@ -41,7 +43,7 @@ function correctedAddress(url: URL, title: string): { href: string; direct: bool
 }
 
 function sameCorrectionSubject(correction: string, original: string): boolean {
-  const words = (text: string): string[] => titleKey(text.replace(/^\s*(?:corrected|correction|corrects)\s*[:\-–—]\s*/i, '')).match(/[a-z]{2,}/g) ?? [];
+  const words = (text: string): string[] => titleKey(text.replace(CORRECTION_LABEL, '')).match(/[a-z]{2,}/g) ?? [];
   const a = words(correction);
   const b = words(original);
   return a[0] === b[0] && a.filter((word) => b.includes(word)).length >= 3;
@@ -145,6 +147,27 @@ export function groupReports<T>(items: readonly T[], describe: (item: T) => Repo
     return { item, report, url, page, time: Date.parse(report.publishedAt) };
   }).sort((a, b) => b.time - a.time);
 
+  // Same-address corrections are registered before a syndicated copy can
+  // consume their row. Equal-time conflicting versions have no known order.
+  const corrections = new Map<string, number>();
+  const tied = new Set<string>();
+  const seenVersions = new Map<string, Map<number, Set<string>>>();
+  for (const { report, url, time } of newest) {
+    if (!url || !Number.isFinite(time) || /(?:^|[\W_])(?:live|liveblog|timeline|rolling)(?:$|[\W_])/i.test(url.pathname)) continue;
+    const key = JSON.stringify([[...report.symbols].sort(), report.publisher?.trim().toLowerCase() ?? '', url.href]);
+    const title = titleKey(report.title);
+    const times = seenVersions.get(key) ?? new Map<number, Set<string>>();
+    const versions = times.get(time) ?? new Set<string>();
+    versions.add(title);
+    times.set(time, versions);
+    seenVersions.set(key, times);
+    if (CORRECTION_LABEL.test(report.title)) corrections.set(key, Math.max(time, corrections.get(key) ?? -Infinity));
+  }
+  for (const [key, times] of seenVersions)
+    for (const [time, titles] of times)
+      if (titles.size > 1 && [...titles].some((title) => CORRECTION_LABEL.test(title)))
+        tied.add(JSON.stringify([key, time]));
+
   for (const { item, report, time, url, page } of newest) {
     const group: ReportGroup<T> = { primary: item, headlineLinks: [] };
     if (url && Number.isFinite(time)) {
@@ -155,6 +178,10 @@ export function groupReports<T>(items: readonly T[], describe: (item: T) => Repo
       // headline in the identity; ordinary article permalinks retain URL deduplication.
       const rolling = /(?:^|[\W_])(?:live|liveblog|timeline|rolling)(?:$|[\W_])/i.test(url.pathname);
       const identity = JSON.stringify([scope, publisher, url.href, rolling ? title : '']);
+      const addressKey = JSON.stringify([[...report.symbols].sort(), publisher, url.href]);
+      const correctedHere = corrections.get(addressKey);
+      // An older copy of a tied correction must not decide the disputed amount.
+      if (tied.has(JSON.stringify([addressKey, time])) || (correctedHere !== undefined && time < correctedHere)) continue;
       const replacement = correctedAddresses.get(JSON.stringify([scope, publisher, url.href]));
       if (links.has(identity) || (replacement && (replacement.direct || sameCorrectionSubject(replacement.title, report.title)))) continue;
       const key = scope + title;
@@ -175,22 +202,21 @@ export function groupReports<T>(items: readonly T[], describe: (item: T) => Repo
           if (url.search || other.url.search || url.hash || other.url.hash) return false;
           return detailed || compactCopy(title, report.symbols, report.title, other.title);
         });
-        if (duplicate) {
-          const related = duplicate.group.headlineLinks;
-          if (report.url && publisher && duplicate.publisher && publisher !== duplicate.publisher &&
-              url.hostname !== duplicate.url.hostname && !url.username && !url.password &&
-              !duplicate.url.username && !duplicate.url.password &&
-              !/\b(?:corrected|correction|corrects)\b/i.test(duplicate.title) &&
-              !/\b(?:corrected|correction|corrects)\b/i.test(report.title) &&
-              related.length < 2 && !related.some((link) => reportAddress(link.url)?.href === url.href)) {
-            related.push({ name: report.publisher.trim(), url: report.url, publishedAt: report.publishedAt });
-          }
-          continue;
-        }
         // Past the limit, keep looking for links to displayed headlines.
         // A later correction must still prevent a retracted link from resurfacing.
         const corrected = correctedAddress(url, report.title);
         if (corrected) correctedAddresses.set(JSON.stringify([scope, publisher, corrected.href]), { title: report.title, direct: corrected.direct });
+        if (duplicate) {
+          const related = duplicate.group.headlineLinks;
+          if (report.url && publisher && duplicate.publisher &&
+              url.hostname !== duplicate.url.hostname && !url.username && !url.password &&
+              !duplicate.url.username && !duplicate.url.password &&
+              !CORRECTION_LABEL.test(duplicate.title) && !CORRECTION_LABEL.test(report.title) &&
+              !related.some((link) => reportAddress(link.url)?.href === url.href)) {
+            related.push({ name: report.publisher.trim(), url: report.url, publishedAt: report.publishedAt });
+          }
+          continue;
+        }
         if (selected.length >= limit) continue;
         // Only selected rows can suppress a later candidate. A discarded copy
         // cannot serve as a bridge between two otherwise separate reports.

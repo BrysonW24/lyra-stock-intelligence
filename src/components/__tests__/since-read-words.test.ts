@@ -16,11 +16,24 @@ import { demoDashboardData } from '@/lib/demo-data';
 import type { SignalRow } from '@/types/scanner';
 
 const base = demoDashboardData.signals[0];
-const row = (over: Partial<SignalRow>): SignalRow => ({ ...base, ...over });
+const row = (over: Partial<SignalRow>): SignalRow => ({
+  ...base,
+  scoredDay: '2026-12-11',
+  dailyComparison: { symbol: over.symbol ?? base.symbol, from: '2026-12-10', to: '2026-12-11', before: base.scoreBreakdown },
+  ...over,
+});
 const DAILY = 'since the previous trading day';
 const SCAN = 'since the last scan';
 
 describe('which two reads a change compares', () => {
+  it('names the available close when the pair is missing or belongs to another session', () => {
+    for (const solo of [true, false]) {
+      for (const extra of [{ dailyComparison: null }, { scoredDay: '2026-12-14' }]) {
+        expect(sinceRead(row({ scoredOn: 'daily', ...extra }), solo)).toBe('since the previous available close');
+      }
+    }
+  });
+
   it('is the previous trading day for a row scored on daily prices', () => {
     expect(sinceRead(row({ scoredOn: 'daily' }), false)).toBe(DAILY);
   });

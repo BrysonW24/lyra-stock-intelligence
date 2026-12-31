@@ -120,6 +120,46 @@ describe('the map', () => {
     expect(opens()).toBe('/graph?inv=company:XVOX1');
   });
 
+  it.each([
+    { target: 'AAA', key: 'Enter', reversed: false },
+    { target: 'BBB', key: ' ', reversed: true },
+  ])('identifies and opens $target by keyboard when two companies share a name and have no ticker', ({ target, key, reversed }) => {
+    const entities = live.entities.map((e): Entity => e.type === 'company'
+      ? { type: 'company', id: e.id, name: 'Arc', summary: `Details for ${e.id}` }
+      : e);
+    const finding = { ...live, entities: reversed ? entities.reverse() : entities };
+    const page = render(<InvestigationGraph findings={[finding]} />);
+    const chips = within(screen.getByRole('group', { name: 'Show names by kind' }));
+    fireEvent.click(chips.getByText('Bottlenecks'));
+    fireEvent.click(chips.getByText('Companies'));
+    const map = within(screen.getByRole('group', { name: 'Map of how the names connect' }));
+    const tag = map.getByRole('button', { name: `Arc (${target}), company` });
+    expect(tag).toBe(onMap(target));
+    expect(map.getByRole('button', { name: `Arc (${target === 'AAA' ? 'BBB' : 'AAA'}), company` })).not.toBe(tag);
+    fireEvent.keyDown(tag, { key });
+    expect(tag.getAttribute('aria-pressed')).toBe('true');
+    const row = within(selected()).getByRole('button');
+    expect(words(row)).toContain(`Arc (${target})`);
+    fireEvent.click(row);
+    expect(opens()).toBe(`/graph?inv=company:${target}`);
+    inv = new URLSearchParams(window.location.search).get('inv');
+    page.rerender(<InvestigationGraph findings={[finding]} />);
+    expect(heading()).toContain(`Arc (${target})`);
+    expect(words(screen.getByRole('region', { name: `More about Arc (${target})` }))).toContain(`Details for ${target}`);
+    // The inner detail is reached through the real link and drawer stack, not just the outer page title.
+    fireEvent.click(within(screen.getByRole('region', { name: `What Arc (${target}) links to` })).getByRole('button'));
+    inv = new URLSearchParams(window.location.search).get('inv');
+    page.rerender(<InvestigationGraph findings={[finding]} />);
+    const drawer = screen.getByRole('dialog', { name: 'Investigation detail' });
+    expect(within(drawer).getByRole('heading', { level: 2 }).textContent).toBe('Bottleneck X');
+    fireEvent.click(within(drawer).getByRole('button', { name: (name) => name.includes(`Arc (${target})`) }));
+    inv = new URLSearchParams(window.location.search).get('inv');
+    page.rerender(<InvestigationGraph findings={[finding]} />);
+    expect(within(drawer).getByRole('heading', { level: 2 }).textContent).toBe(`Arc (${target})`);
+    expect(words(drawer)).toContain(`Details for ${target}`);
+    expect(closes).not.toHaveBeenCalled();
+  });
+
   it('has a chip for each kind, which fades the others and selects within it', () => {
     render(<InvestigationGraph />);
     const chips = within(screen.getByRole('group', { name: 'Show names by kind' }));

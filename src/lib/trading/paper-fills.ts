@@ -296,7 +296,7 @@ export interface CloseRun {
  * `settle` brings the waiting orders up to date. It is called only when one waits to sell these shares: a stop or a
  * limit already reached sold them on its own day, so that is saved before a sale at today's price.
  */
-export async function runClose(symbol: string, owner: string | null, settle?: () => Promise<unknown>): Promise<CloseRun> {
+export async function runClose(symbol: string, owner: string | null, settle?: () => Promise<unknown>, request?: { quantity: number; expectedShares: number; selectionId?: string; expectedPrice?: number }): Promise<CloseRun> {
   const sym = symbol.toUpperCase();
   const data = await getDashboardData();
   let summary = await getPaperAccountSummaryAuthAware(sym);
@@ -308,15 +308,20 @@ export async function runClose(symbol: string, owner: string | null, settle?: ()
   const pos = summary.positions.find((p) => p.symbol === sym);
   if (!pos || pos.quantity <= 0) return { status: 'no_position', symbol: sym };
 
+  if (request && (!Number.isFinite(request.quantity) || request.quantity <= 0 || request.quantity > request.expectedShares || request.expectedShares !== pos.quantity)) return { status: 'error', symbol: sym, error: 'Your practice shares changed. Read your holding again before selling.' };
+  const soldQuantity = request?.quantity ?? pos.quantity;
   const signal = data.signals.find((s) => s.symbol === sym);
   // A sale at the price paid would be kept as a trade that broke even, which nobody measured. A sample price is not a price.
   const referencePrice = markPrice(signal);
   if (!signal || !referencePrice) return { status: 'error', symbol: sym, error: "Lyra has no price for this share right now, so it can't be sold yet.\nYour holding is unchanged." };
+  if (request?.expectedPrice !== undefined && referencePrice !== request.expectedPrice) {
+    return { status: 'error', symbol: sym, error: 'The price changed. Open the sale again to check it. No shares were sold.' };
+  }
   const intent = buildPaperOrderIntent({
     userId: 'local',
     symbol: sym,
     side: 'sell',
-    quantity: pos.quantity,
+    quantity: soldQuantity,
     referencePrice,
     signalSnapshot: snapshotOf(signal),
     evidenceRefs: [],
@@ -328,17 +333,21 @@ export async function runClose(symbol: string, owner: string | null, settle?: ()
   if (!report.passed) return { status: 'blocked_by_risk', symbol: sym, report };
 
   const simulated = simulatePaperFill(intent, referencePrice, summary.currency ?? null);
-  const kept = await persistCloseIfAuthed(sym, simulated.fillPrice, simulated.simulatedFee, priceDayOf(signal)); // durable if authed
+  const closeArgs = [sym, simulated.fillPrice, simulated.simulatedFee, priceDayOf(signal)] as const;
+  const kept = request
+    ? await persistCloseIfAuthed(...closeArgs, { quantity: request.quantity, expectedShares: request.expectedShares, selectionId: request.selectionId })
+    : await persistCloseIfAuthed(...closeArgs);
   if (typeof kept === 'string') return { status: 'error', symbol: sym, error: CLOSE_NOT_KEPT[kept] };
-  if (!kept && siteHasAccounts()) return { status: 'error', symbol: sym, error: CLOSE_NOT_KEPT.not_saved };
+  if (!kept && (siteHasAccounts() || request)) return { status: 'error', symbol: sym, error: CLOSE_NOT_KEPT.not_saved };
+  const actualQuantity = (kept && kept.soldQuantity) || soldQuantity;
   // The price the account kept, which is an earlier one when this finished an earlier close.
-  const fill = kept ? { ...simulated, fillPrice: kept.exitPrice, notional: round2(kept.exitPrice * simulated.quantity), currencyCost: kept.currencyCost } : simulated;
+  const fill = kept ? { ...simulated, fillPrice: kept.exitPrice, quantity: actualQuantity, notional: round2(kept.exitPrice * actualQuantity), currencyCost: kept.currencyCost } : simulated;
   // The figure comes from the reader's own saved trades; the session store only on a site with no accounts.
   const realisedPnl = kept ? kept.realisedPnl : closePaperPosition(sym, fill.fillPrice, fill.simulatedFee)?.realisedPnl;
   recordFlag(owner, {
     kind: 'fill',
     symbol: sym,
-    message: `Paper closed ${pos.quantity} ${sym} @ ${moneyNamed(fill.fillPrice, fill.currency)} · realised ${realisedWords(realisedPnl, fill.currency)}`,
+    message: `Paper closed ${actualQuantity} ${sym} @ ${moneyNamed(fill.fillPrice, fill.currency)} · realised ${realisedWords(realisedPnl, fill.currency)}`,
   });
   // Said only for the price this sale was made at: a close that finished an earlier one kept that one's price.
   const oldDay = fill.fillPrice === simulated.fillPrice ? oldPriceDay(signal) : null;

@@ -1,0 +1,24 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
+const source=read('src/components/research/ResearchQueueView.tsx');
+const page=read('src/app/saved/page.tsx');
+const extract=(name)=>source.match(new RegExp('function '+name+'\\([^\\n]+\\{\\n([\\s\\S]*?)\\n\\}'))?.[1];
+const now=new Function('symbol','cur','listDay','sharedCloseDay','sourceTimeWords',extract('nowLabel'));
+const saved=new Function('item','dayLabel',extract('savedLabel'));
+const label=(cur,listDay,day,time)=>now('NVDA',cur,listDay,()=>day,()=>time);
+assert.match(page,/if \(s.sample\) continue/);
+assert.match(source,/figures.join\(' · '\) \|\| 'Unavailable'/);
+assert.match(source,/Prices could not be read just now/);
+assert.match(source,/Saved on this device/);
+assert.equal(saved({savedPriceDay:'2026-12-18',savedPriceFinal:true},()=> 'Fri 18 Dec'),'When saved, Fri 18 Dec close');
+assert.equal(label({close:110,score:null,closeAt:'2026-12-18T21:00:00Z'},null,null,'Fri 18 Dec close'),'Fri 18 Dec close');
+assert.equal(label({close:110,score:null,closeAt:'2026-12-21T21:00:00Z'},'Mon 21 Dec close','Mon 21 Dec close',null),'Now');
+console.log('PASS controls: sample excluded, outage notice, device-local save, saved date, stale dated close, recent Now');
+const actual=label(undefined,null,null,null);
+console.log('Missing current snapshot label:',actual);
+assert.equal(actual,'Unavailable','Missing current figures must not be headed Latest');
+
+assert.equal(label({close:0,score:null,closeAt:'2026-12-21T21:00:00Z'},'Mon','Mon',null),'Unavailable');
+assert.equal(label({close:0,score:0,closeAt:'2026-12-21T21:00:00Z'},'Mon','Mon',null),'Now');
+assert.equal(label({close:Infinity,score:null},null,null,null),'Unavailable');

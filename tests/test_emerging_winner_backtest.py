@@ -191,3 +191,13 @@ def test_future_filed_share_count_is_not_a_historical_feature():
     # The newer period end is not enough: the filing did not exist at the split cutoff.
     assert shares_outstanding_asof(bundle, "2026-01-01") == 100_000_000.0
     assert shares_outstanding_asof(bundle, "2026-02-01") == 10_000_000.0
+
+
+def test_future_only_filing_has_no_historical_share_count():
+    from workers.emerging_winner.history_source import shares_outstanding_asof
+
+    bundle = {"dei:EntityCommonStockSharesOutstanding:shares": [
+        {"end": "2025-12-31", "filed": "2026-02-01", "val": 10_000_000.0},
+    ]}
+    assert shares_outstanding_asof(bundle, "2026-01-01") is None
+    assert shares_outstanding_asof(bundle, "2026-02-01") == 10_000_000.0

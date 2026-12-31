@@ -128,7 +128,8 @@ import { POST as pressButton } from '@/app/api/trading/paper-bot/route';
 import { signClaim } from '../intent-signing';
 import { buildPaperOrderIntent } from '../order-intent-builder';
 import { listFlags } from '../notifications-store';
-import { getPaperAccountSummaryAuthAware } from '../paper-account-repo';
+import { getPaperAccountSummaryAuthAware, saveClose } from '../paper-account-repo';
+import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { getPaperAccountSummary as sessionStore, recordPaperFill } from '../paper-account-store';
 import { executeBotRun, proposeBotRun, runClose } from '../paper-bot';
 import { runPaperBotCommand } from '../paper-bot-commands';
@@ -402,6 +403,24 @@ describe('closing a pretend position', () => {
     expect((await runClose(NAME, owner)).status).toBe('closed');
     expect(position()).toBeUndefined();
     expect(trades()[0].exit_time).toBeTruthy();
+  });
+
+  it('refuses a quote changed after selection without saving a partial sale', async () => {
+    await executeBotRun(order(2), owner);
+    const before = structuredClone(db.tables);
+    scan.change = (row: SignalRow) => [{ ...row, close: row.close + 1 }];
+    const result = await runClose(NAME, owner, undefined, { quantity: 1, expectedShares: 2, expectedPrice: cheapest.close, selectionId: 'selection-1' });
+    expect(result).toMatchObject({ status: 'error', symbol: NAME });
+    expect(result.error).toContain('price changed');
+    expect(db.tables).toEqual(before);
+    expect(flags()).toHaveLength(1);
+  });
+
+  it('keeps omitted selection on the legacy full close path', async () => {
+    await executeBotRun(order(2), owner);
+    const result = await runClose(NAME, owner);
+    expect(result).toMatchObject({ status: 'closed', fill: { quantity: 2 } });
+    expect(position()).toBeUndefined();
   });
 
   it('is not closed when the sale is refused, and the shares are still held', async () => {
@@ -1150,5 +1169,52 @@ describe('the cash in a practice account', () => {
     account(5000, 'AUD');
     expect(JSON.stringify((await propose(1)).verdict)).toContain('no exchange rate');
     expect(runTradeReadiness).not.toHaveBeenCalled();
+  });
+});
+// Partial-sale RPC acceptance over the existing isolated account fake.
+describe('partial practice sale uses one atomic save', () => {
+  beforeEach(() => {
+    db.user = owner;
+    db.saveStep = null;
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-22T22:00:00Z'));
+  });
+  afterEach(() => { db.saveStep = null; vi.useRealTimers(); });
+  const request = '11111111-1111-4111-8111-111111111111';
+  it('plans FIFO across two lots and allocates one sale fee', async () => {
+    expect((await executeBotRun(order(2), owner)).status).toBe('paper_executed');
+    vi.setSystemTime(new Date('2026-12-23T22:00:00Z'));
+    expect((await executeBotRun(order(3), owner)).status).toBe('paper_executed');
+    vi.setSystemTime(new Date('2026-12-24T22:00:00Z'));
+    const rpc = vi.fn((args: Record<string, unknown>) => ({ data: { saved: true, quantity: args.p_quantity, request: args.p_request }, error: null }));
+    db.saveStep = rpc;
+    const result = await saveClose({ supabase: (await createSupabaseServerClient())!, userId: owner }, { symbol: NAME, exitPrice: cheapest.close + 1, exitFee: 3, priceDay: new Date().toISOString().slice(0, 10), quantity: 4, expectedShares: 5, selectionId: request });
+    expect(rpc).toHaveBeenCalledTimes(1);
+    const args = rpc.mock.calls[0]![0];
+    expect(args).toMatchObject({ p_quantity: 4, p_expected: 5, p_request: request });
+    const pieces = args.p_pieces as Array<{ sold: number; sale_fee: number }>;
+    expect(pieces.map((p) => p.sold)).toEqual([2, 2]);
+    expect(pieces.reduce((sum, p) => sum + p.sale_fee, 0)).toBe(3);
+    expect(result).toMatchObject({ soldQuantity: 4 });
+    db.saveStep = null;
+  });
+  it('refuses a missing request ID and a stale share count without falling back to full close', async () => {
+    expect((await executeBotRun(order(2), owner)).status).toBe('paper_executed');
+    vi.setSystemTime(new Date('2026-12-23T22:00:00Z'));
+    expect((await executeBotRun(order(3), owner)).status).toBe('paper_executed');
+    vi.setSystemTime(new Date('2026-12-24T22:00:00Z'));
+    const rpc = vi.fn((args: Record<string, unknown>) => ({ data: { saved: true, quantity: args.p_quantity, request: args.p_request }, error: null }));
+    db.saveStep = rpc;
+    const input = { symbol: NAME, exitPrice: cheapest.close + 1, exitFee: 3, priceDay: new Date().toISOString().slice(0, 10), quantity: 4, expectedShares: 5 };
+    const writer = { supabase: (await createSupabaseServerClient())!, userId: owner };
+    expect(await saveClose(writer, input)).toBe('not_saved');
+    const selectionId = '22222222-2222-4222-8222-222222222222';
+    expect(await saveClose(writer, { ...input, expectedShares: 6, selectionId })).toBe('not_saved');
+    expect(await saveClose(writer, { ...input, quantity: 5, selectionId })).toBe('not_saved');
+    expect(await saveClose(writer, { ...input, quantity: undefined, expectedShares: undefined, selectionId })).toBe('not_saved');
+    expect(rpc).not.toHaveBeenCalled();
+    expect(trades()).toHaveLength(2);
+    expect(position()).toMatchObject({ quantity: 5 });
+    db.saveStep = null;
   });
 });

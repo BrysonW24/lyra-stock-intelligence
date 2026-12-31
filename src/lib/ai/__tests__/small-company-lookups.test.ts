@@ -92,7 +92,7 @@ describe('what the lookups say', () => {
 
   it('gives a small company its evidence, each with source and day, and its risk', () => {
     const { text } = look('What small caps stand out today and why?');
-    expect(text).toContain('US$12,500,000 (US$12.5 million) committed so far, signed 2026-12-01');
+    expect(text).toContain('US$12,500,000 (US$12.5 million) reported, signed 2026-12-01');
     expect(text).toContain('(USAspending)');
     expect(text).toContain('headline of 2026-12-25, Example Wire: Redwire opens a plant');
     expect(text).toMatch(/^RISK RDW \(Redwire\), Lyra's notes of June 2026: .+/m);
@@ -101,7 +101,7 @@ describe('what the lookups say', () => {
 
   it('lists the week\'s contracts with what the source leaves out', () => {
     const { text } = look('Any government contracts this week?');
-    expect(text).toContain('2026-12-22: Example Agency to Halden Works, US$38,000,000 (US$38 million) committed so far');
+    expect(text).toContain('2026-12-22: Example Agency to Halden Works, US$38,000,000 (US$38 million) reported');
     expect(text).toContain('Defense contracts come late.');
     expect(text).toContain('Lyra reads no Australian contracts');
   });

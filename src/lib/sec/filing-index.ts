@@ -9,7 +9,7 @@
  * Whose list it is has been checked before this is called (./identity.ts).
  */
 import { archiveUrl, type Submissions } from './client';
-import { isAccession } from './filing-accession';
+import { isAccession, reconcileAccessions } from './filing-accession';
 
 export interface IndexedFiling {
   accession: string;
@@ -46,7 +46,11 @@ const YEAR_GAP = [350, 380] as const;
 
 const isDay = (day: unknown): day is string =>
   typeof day === 'string' && /^\d{4}-\d\d-\d\d$/.test(day) && Number.isFinite(Date.parse(day)) && new Date(day).toISOString().startsWith(day);
-const isTime = (time: unknown): time is string => typeof time === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d/.test(time) && isDay(time.slice(0, 10));
+// Keep the supplied time and offset. Date.parse alone rolls 24:00 and some impossible days forward.
+const CLOCK = /^\d{4}-\d\d-\d\dT(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|[+-](?:[01]\d|2[0-3]):?[0-5]\d)?$/;
+const isTime = (time: unknown): time is string => typeof time === 'string' && CLOCK.test(time) && isDay(time.slice(0, 10));
+export { isDay as isFilingDay, isTime as isAcceptanceTime };
+
 /** A file name in the filing's own folder, with SEC's optional viewer folder in front. */
 const isDoc = (doc: unknown): doc is string => typeof doc === 'string' && /^(?:xsl[\w-]+\/)?[\w-][\w.-]*\.(?:html?|xml|txt)$/i.test(doc);
 
@@ -56,12 +60,26 @@ const isResults = (items: string | undefined) => (items ?? '').split(',').some((
 const daysBetween = (later: string, earlier: string) => Math.round((Date.parse(later) - Date.parse(earlier)) / DAY_MS);
 const within = (days: number, [low, high]: readonly [number, number]) => days >= low && days <= high;
 
-/** Did SEC accept `a` before `b`? Known only from two acceptance times, or from two different filing days. */
+const ZONE = /(?:Z|[+-]\d\d:?\d\d)$/;
+
+/** For comparison only. Keep the source offset on the filing and retain precision beyond milliseconds.
+ * A zone-less SEC clock stays local. Never let the server's timezone choose an instant for it. */
+export function acceptanceKey(time: string): string {
+  const zone = ZONE.exec(time)?.[0] ?? '';
+  const seconds = time.slice(0, 19);
+  const fraction = time.slice(19, time.length - zone.length).slice(1).replace(/0+$/, '');
+  const stamp = zone && zone !== 'Z' ? new Date(seconds + zone).toISOString().slice(0, 19) : seconds;
+  return `${stamp}.${fraction}`;
+}
+
+/** A display tie-break by accession is never evidence of an earlier acceptance. */
 function acceptedBefore(a: IndexedFiling, b: IndexedFiling): boolean {
-  if (a.acceptedAt && b.acceptedAt) return a.acceptedAt < b.acceptedAt;
+  if (a.acceptedAt && b.acceptedAt && ZONE.test(a.acceptedAt) === ZONE.test(b.acceptedAt)) {
+    return acceptanceKey(a.acceptedAt) < acceptanceKey(b.acceptedAt);
+  }
   return a.filed < b.filed;
 }
-const orderKey = (filing: IndexedFiling) => filing.acceptedAt ?? filing.filed;
+const orderKey = (filing: IndexedFiling) => filing.acceptedAt ? acceptanceKey(filing.acceptedAt) : filing.filed;
 
 export type YearEarlierReport = { state: 'filed'; filing: IndexedFiling } | { state: 'none' } | { state: 'unknown' };
 
@@ -110,7 +128,8 @@ export function reachedIndex(submissions: Submissions, nowMs: number): ReachedIn
   /** A report SEC lists that could not be read: the list then has a hole, and its reach is not known. */
   let hole = false;
 
-  const byAccession = new Map<string, IndexedFiling | null>();
+  const { first, disputed } = reconcileAccessions(submissions);
+  const listed: IndexedFiling[] = [];
   (recent?.form ?? []).forEach((form, i) => {
     const kind = typeof form === 'string' ? baseForm(form) : '';
     const periodic = kind === '10-K' || kind === '10-Q' || kind === '20-F';
@@ -125,25 +144,34 @@ export function reachedIndex(submissions: Submissions, nowMs: number): ReachedIn
     const accepted = recent?.acceptanceDateTime?.[i];
     const acceptedAt = isTime(accepted) ? accepted : null;
     if (filed <= start) return;
-    if (filed > end || (acceptedAt !== null && acceptedAt.slice(0, 10) > end)) {
+    if (disputed.has(accession) || filed > end || (acceptedAt !== null && acceptedAt.slice(0, 10) > end)) {
       hole = true;
       return;
     }
+    if (first.get(accession) !== i) return;
     const reported = recent?.reportDate?.[i];
-    const entry: IndexedFiling = { accession, form, filed, period: isDay(reported) && reported <= filed ? reported : null, acceptedAt, doc };
-    const seen = byAccession.get(accession);
-    // One accession written two ways: neither is believed.
-    if (seen === undefined) byAccession.set(accession, entry);
-    else if (seen === null || JSON.stringify(seen) !== JSON.stringify(entry)) {
-      byAccession.set(accession, null);
-      hole = true;
-    }
+    listed.push({ accession, form, filed, period: isDay(reported) && reported <= filed ? reported : null, acceptedAt, doc });
   });
 
-  const listed = [...byAccession.values()]
-    .filter((filing): filing is IndexedFiling => filing !== null)
-    .sort((a, b) => orderKey(b).localeCompare(orderKey(a)) || b.accession.localeCompare(a.accession));
-  const all = listed.slice(0, MAX_FILINGS);
+  const all = linkedReports(listed);
+
+  /** The list is whole from the day after its oldest entry: a cut can fall in the middle of that day. */
+  const dayAfter = (day: string) => new Date(Date.parse(day) + DAY_MS).toISOString().slice(0, 10);
+  // An empty `files` is SEC saying nothing older exists. Otherwise the recent list may have been cut at its oldest day.
+  const older = submissions.filings?.files;
+  const oldest = (recent?.filingDate ?? []).filter(isDay).sort()[0];
+  const cuts = [dayAfter(start)];
+  if (!(Array.isArray(older) && older.length === 0)) cuts.push(oldest ? dayAfter(oldest) : '');
+  if (listed.length > all.length) cuts.push(dayAfter(all.map((filing) => filing.filed).sort()[0]!));
+  return { filings: all, reach: hole || cuts.includes('') ? null : cuts.sort().at(-1)! };
+}
+
+/** Rebuild the order and links from source fields, including on v1 indexes saved before offsets were compared. */
+export function linkedReports(reports: readonly IndexedFiling[]): IndexedFiling[] {
+  const all: IndexedFiling[] = reports
+    .map(({ accession, form, filed, period, acceptedAt, doc }) => ({ accession, form, filed, period, acceptedAt, doc }))
+    .sort((a, b) => orderKey(b).localeCompare(orderKey(a)) || b.accession.localeCompare(a.accession))
+    .slice(0, MAX_FILINGS);
   const originals = all.filter((filing) => !isAmendment(filing.form) && filing.period !== null);
   /** The one original report of these kinds whose period ended `gap` days before this one's, accepted before it. */
   const oneBefore = (filing: IndexedFiling, kinds: string[], gap: readonly [number, number]): string | undefined => {
@@ -179,14 +207,5 @@ export function reachedIndex(submissions: Submissions, nowMs: number): ReachedIn
     const original = byId.get(filing.amends)!;
     (original.amendedBy ??= []).push(filing.accession);
   }
-
-  /** The list is whole from the day after its oldest entry: a cut can fall in the middle of that day. */
-  const dayAfter = (day: string) => new Date(Date.parse(day) + DAY_MS).toISOString().slice(0, 10);
-  // An empty `files` is SEC saying nothing older exists. Otherwise the recent list may have been cut at its oldest day.
-  const older = submissions.filings?.files;
-  const oldest = (recent?.filingDate ?? []).filter(isDay).sort()[0];
-  const cuts = [dayAfter(start)];
-  if (!(Array.isArray(older) && older.length === 0)) cuts.push(oldest ? dayAfter(oldest) : '');
-  if (listed.length > all.length) cuts.push(dayAfter(all.map((filing) => filing.filed).sort()[0]!));
-  return { filings: all, reach: hole || cuts.includes('') ? null : cuts.sort().at(-1)! };
+  return all;
 }

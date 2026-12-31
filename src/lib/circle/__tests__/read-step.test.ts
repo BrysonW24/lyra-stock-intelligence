@@ -57,7 +57,7 @@ describe('the step a friends read stops at', () => {
   async function stopsAt(broken: string): Promise<{ steps: ReadStep[]; sent: number }> {
     const steps: ReadStep[] = [];
     let sent = 0;
-    const answers: Record<string, unknown> = { isClaimed: false, members: [member], ownerIds: [], lastRead: null, claimOnce: true };
+    const answers: Record<string, unknown> = { isClaimed: false, members: [member], getMember: member, ownerIds: [], lastRead: null, claimOnce: true };
     const store = new Proxy({}, {
       get: (_, name: string) => async (key?: string) => {
         if (name === broken || (name === 'claimOnce' && key?.startsWith(broken))) throw new CircleStoreUnreachable();
@@ -66,6 +66,7 @@ describe('the step a friends read stops at', () => {
     });
     const io = {
       store, step: (step: ReadStep) => void steps.push(step),
+      destinationSlots: { reserve: async () => 'ticket', release: async () => {} },
       send: async () => { sent += 1; if (broken === 'send') throw new Error('broken'); return { status: 'sent' }; },
       snapshot: async () => { if (broken === 'snapshot') throw new Error('broken'); return board; },
       headlines: async () => [], ipos: async () => [], holdings: async () => [], writer: { ready: () => false, write: async () => null },
@@ -220,6 +221,17 @@ describe('what the scheduled run prints', () => {
   });
 
   const goal = (fields: object) => fire(200, { status: 'sent', day: '2026-12-28', delivered: 0, failed: 0, skipped: 0, ...fields }, '--goal');
+
+  it('does not pass an incomplete goal on a blind skip or invent a source', async () => {
+    const problem = { ideasUnread: true, missingSources: [] };
+    const accepted = await goal({ ...problem, delivered: 1, recipients: 1 });
+    const skipped = await goal({ ...problem, skipped: 1 });
+    const proven = await goal({ ...problem, skipped: 1, acceptedEarlier: 1 });
+    expect([accepted.code, skipped.code, proven.code]).toEqual([1, 1, 0]);
+    expect(accepted.out).toContain('"sourceDiagnosis":"unknown"');
+    expect(skipped.out).not.toContain('accepted_earlier');
+    expect(proven.out).toContain('accepted_earlier');
+  });
 
   it('separates a deferral, one acceptance without company data and a later skip', async () => {
     const missing = { ideasUnread: true, missingSources: ['insiders', 'sales', 'private details'], why: 'private details' };

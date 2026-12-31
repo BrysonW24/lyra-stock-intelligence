@@ -17,7 +17,7 @@ const Asked = z.discriminatedUnion('action', [
   z.object({ action: z.literal('offer'), symbol }).strict(),
   z.object({ action: z.literal('place'), id, symbol, shares: z.number().int().min(1).max(PAPER_BOT_MAX_SHARES), limit: price }).strict(),
   z.object({ action: z.literal('sell_offer'), symbol }).strict(),
-  z.object({ action: z.literal('sell_now'), symbol, shares: price, price }).strict(),
+  z.object({ action: z.literal('sell_now'), symbol, shares: price, quantity: price.optional(), selectionId: id.optional(), price }).strict(),
   z.object({ action: z.literal('sell'), id, symbol, sells: z.enum(SELL_KINDS), stop: price.optional(), limit: price.optional() }).strict(),
   z.object({ action: z.literal('view'), id }).strict(),
   z.object({ action: z.literal('cancel'), id }).strict(),

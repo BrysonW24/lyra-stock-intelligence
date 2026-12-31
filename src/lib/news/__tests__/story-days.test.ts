@@ -47,6 +47,44 @@ describe('a count a day', () => {
     expect(twice.map(({ headline, source }) => [headline, source])).toEqual([[later!.headline, 'Wire'], [one!.headline, 'Wire'], [one!.headline, 'Ledger']]);
   });
 
+  it('keeps issuers, publication days and independent same-day bulletins in either input order', () => {
+    const a = { headline: 'Board statement', ticker: 'A', source: 'Business Desk', published_at: '2026-12-13T04:59:00Z' };
+    const b = { ...a, ticker: 'B', published_at: '2026-12-13T05:00:00Z' };
+    const next = { ...b, ticker: 'A' };
+    const later = { ...next, published_at: '2026-12-13T06:00:00Z' };
+    const dates = ['2026-12-12', '2026-12-13'];
+    const tags = [a, b, { ...a }, next, later];
+    const expected = [later, next, b, a].map((row, i) => ({ ...row, day: i === 3 ? dates[0] : dates[1] }));
+    for (const order of [tags, [...tags].reverse()]) {
+      expect(storiesRead(order, dates)).toEqual(expected);
+      expect(storyDays(order, dates).map((d) => [d.stories, d.outlets])).toEqual([[1, 1], [3, 1]]);
+    }
+  });
+
+  it('counts tracked copies once without losing the original URL, another bulletin or a correction', () => {
+    const a = { headline: 'Board statement', source: 'Desk', ticker: 'A', published_at: '2026-12-17T15:00:00Z',
+      url: 'https://desk.invalid/news?id=1#item' };
+    const copy = { ...a, url: 'https://desk.invalid/news?id=1&utm_source=mail#item' };
+    const other = { ...a, url: 'https://desk.invalid/news?id=2#item' };
+    const correction = { ...a, headline: 'Correction: Board statement', published_at: '2026-12-17T16:00:00Z' };
+    const tags = [a, copy, correction, other];
+    const expected = [correction, a, other].map((row) => ({ ...row, day: '2026-12-17' }));
+    expect(storiesRead(tags, DAYS)).toEqual(expected);
+    expect(storiesRead([...tags].reverse(), DAYS)).toEqual(expected);
+    expect(storiesRead([copy], DAYS)[0]?.url).toBe(copy.url);
+    const newer = { ...copy, published_at: '2026-12-17T16:30:00Z' };
+    for (const order of [[newer, a], [a, newer]]) {
+      expect(storiesRead(order, DAYS)).toEqual([{ ...newer, day: '2026-12-17' }]);
+    }
+  });
+
+  it('never infers a publication day from missing, unzoned or unread evidence', () => {
+    const invalid = ['', 'bad', '2026-12-18', '2026-12-18T12:00:00', '2026-12-26T00:00:00Z'];
+    invalid.push('2026-11-31T17:00:00Z', '2026-12-17T24:00:00Z');
+    const tags = invalid.map((published_at) => ({ headline: 'Notice', source: 'Wire', published_at }));
+    expect(storiesRead(tags, ['2026-12-01', ...DAYS])).toEqual([]);
+  });
+
   it('ranks outlets by stories, then by name, and counts each once as they join', () => {
     const tags = [...ran('2026-12-16', 1, 'Ward'), ...ran('2026-12-17', 2, 'Beacon'), ...ran('2026-12-18', 1, 'Ward'), ...ran('2026-12-18', 1, 'Atlas')];
     expect(outletsOf(tags)).toEqual([{ name: 'Beacon', stories: 2 }, { name: 'Ward', stories: 2 }, { name: 'Atlas', stories: 1 }]);

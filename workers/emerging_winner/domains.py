@@ -296,7 +296,7 @@ def domain_government(f: dict) -> DomainResult:
     ctx = _ctx(f, "government")
     if not ctx:
         return DomainResult("government", "Government / policy", None, "unavailable",
-                            "no government contract records for this name yet", [])
+                            "government contract coverage unavailable for this name", [])
     subs = [
         SubSignal("award_count", ctx.get("award_count"), _scale(ctx.get("award_count"), 0, 5)),
         SubSignal("contract_value_usd", ctx.get("contract_value_usd"), _scale(ctx.get("contract_value_usd"), 0, 100_000_000)),

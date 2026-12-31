@@ -3,7 +3,7 @@ import { fakeSupabase, type Answer, type Call } from '@/lib/__tests__/fake-supab
 import { actionKeyboard, parseActionData, runAction, type Action } from '../telegram-actions';
 
 const run = (action: Action, answer: (call: Call) => Answer) => {
-  const db = fakeSupabase(answer);
+  const db = fakeSupabase(call => call.table === 'notification_deliveries' ? { data: [] } : answer(call));
   return { db, reply: runAction(action, { client: db.client as never, chatId: '77', base: 'https://lyra.example', now: new Date('2026-12-07T01:00:00Z') }) };
 };
 const paired = (call: Call): Answer =>

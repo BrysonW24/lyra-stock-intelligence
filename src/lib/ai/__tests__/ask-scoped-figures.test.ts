@@ -1,0 +1,40 @@
+import { expect, it } from 'vitest';
+import { companyEvidence } from '@/lib/ai/guardrails/company-claims';
+import { CHAT_ANSWER, type ChatInput } from '@/lib/ai/prompts/chat';
+import { demoDashboardData } from '@/lib/demo-data';
+
+const base = { ...demoDashboardData.signals[0]!, sample: false, priceDay: '2026-12-11', priceFinal: true };
+const input: ChatInput = {
+  conversation: [{ role: 'user', content: 'What did the 4 comparable names do? Compare QZX and QZY at the close.' }],
+  actionsEnabled: false, tone: '', limits: '', card: '', deviceBook: '', history: '', docs: '',
+  companies: companyEvidence([
+    { ...base, symbol: 'QZX', companyName: 'Quartz Bay', score: 73, close: 34.25, priceChange1d: 2.7 },
+    { ...base, symbol: 'QZY', companyName: 'Quartz Ridge', score: 48, close: 87.50, priceChange1d: -1.8 },
+  ], []),
+  dashboard: [
+    '- The session: Prices for 6 of the 9 names Lyra lists. 2 closed higher, 1 lower, 1 flat.',
+    'NAMES ASKED ABOUT, OR WHOSE PAGE IS OPEN:',
+    '- QZX: score 73. QZX is Quartz Bay. Lyra scan close on 2026-12-11: USD 34.25 per share. Price +2.7% on Fri 11 Dec.',
+    '- QZY: score 48. QZY is Quartz Ridge. Lyra scan close on 2026-12-11: USD 87.50 per share. Price -1.8% on Fri 11 Dec.',
+  ].join('\n'),
+};
+const rendered = CHAT_ANSWER.render(input);
+const check = (claim: string) => CHAT_ANSWER.check(claim, input, rendered);
+
+it.each([
+  '2 of 4 comparable names rose.', 'QZX closed at USD 34.25.', 'QZX rose 2.7%.', 'QZY fell 1.8%.',
+])('keeps the grounded claim %s', (claim) => {
+  expect(check(claim).value?.text).toBe(claim);
+});
+
+it.each([
+  '1 of 4 comparable names rose.',
+  'Of the four comparable names, all rose.',
+  'All 6 names had a comparable move.',
+  'Lyra read prices for all 9 listed names.',
+  'QZX closed at USD 87.50.',
+  'QZX fell 1.8%.',
+  'QZX fell 2.7%.',
+])('withholds or corrects a claim that misuses a grounded figure: %s', (claim) => {
+  expect(check(claim).value?.text ?? '').not.toContain(claim);
+});

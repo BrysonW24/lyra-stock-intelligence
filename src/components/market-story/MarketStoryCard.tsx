@@ -20,6 +20,8 @@ import { panelClass } from '@/lib/ui';
 const EMPTY_MOVED = 'No market snapshot read yet.';
 const EMPTY_WHY = 'No company events read yet.';
 
+const FULL_STORY_READ_TTL_MS = 5 * 60_000;
+
 /** One column on a phone. On a laptop two fixed stacks side by side, as market-story-v3.html draws them. */
 const COLUMNS = 'grid grid-cols-[minmax(0,1fr)] items-start gap-[12px] xl:grid-cols-2 xl:gap-x-[16px]';
 const STACK = 'grid grid-cols-[minmax(0,1fr)] gap-[12px]';
@@ -70,6 +72,17 @@ export function MarketStoryCard({ full = false }: { full?: boolean }) {
       live = false;
     };
   }, [attempt, full]);
+
+  // A long-lived /story tab must not keep a once-fresh market read indefinitely.
+  // Drop the old view before asking again; a failed refresh leaves the error state.
+  useEffect(() => {
+    if (!full || loaded.state !== 'ready') return;
+    const timer = window.setTimeout(() => {
+      setLoaded({ state: 'loading' });
+      setAttempt((value) => value + 1);
+    }, FULL_STORY_READ_TTL_MS);
+    return () => window.clearTimeout(timer);
+  }, [full, loaded]);
 
   const story = useMemo<Story | null>(() => {
     if (loaded.state !== 'ready') return null;

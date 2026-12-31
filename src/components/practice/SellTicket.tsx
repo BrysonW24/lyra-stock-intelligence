@@ -158,6 +158,9 @@ function SellNow({ offer, again, busy, setBusy, company, onKind, onClose }: Tick
   const [said, setSaid] = useState<{ headline: string; lines?: string[]; look?: boolean; signIn?: boolean } | null>(null);
   const [sold, setSold] = useState<Extract<SoldNow, { ok: true }> | null>(null);
   const here = useRef(true);
+  const sending = useRef(false);
+  const [selectionId] = useState(() => crypto.randomUUID());
+  const [typedQuantity, setTypedQuantity] = useState(String(offer.shares));
   const done = useRef<HTMLDivElement>(null);
   useEffect(() => {
     here.current = true;
@@ -169,12 +172,17 @@ function SellNow({ offer, again, busy, setBusy, company, onKind, onClose }: Tick
 
   const { currency, shares, oldDay, now } = offer;
   const old = oldDay ? oldPriceDayWords(oldDay) : null;
+  const quantity = Number(typedQuantity);
+  const validQuantity = typedQuantity.trim() !== '' && Number.isFinite(quantity) && quantity > 0 && quantity <= shares && /^\d+(?:\.\d{1,6})?$/.test(typedQuantity.trim());
+  const partial = validQuantity && quantity < shares;
   const sell = async () => {
-    if (busy) return;
+    if (busy || sending.current || !validQuantity) return;
+    sending.current = true;
     setBusy(true);
     setSaid(null);
-    const reply = await post<Extract<SoldNow, { ok: true }>>({ action: 'sell_now', symbol: offer.symbol, shares, price: offer.price }, ORDERS_ADDRESS);
+    const reply = await post<Extract<SoldNow, { ok: true }>>({ action: 'sell_now', symbol: offer.symbol, shares, ...(partial ? { quantity, selectionId } : {}), price: offer.price }, ORDERS_ADDRESS);
     if (!here.current) return;
+    sending.current = false;
     setBusy(false);
     if (reply?.answer.ok) return setSold(reply.answer as Extract<SoldNow, { ok: true }>);
     const refused = reply?.answer as (Refused & Partial<Extract<SoldNow, { ok: false }>>) | undefined;
@@ -197,10 +205,13 @@ function SellNow({ offer, again, busy, setBusy, company, onKind, onClose }: Tick
     <>
       {company}
       <ListCard label="The kind of order"><KindRow sale kind="market" picked disabled={busy || said?.look} onClick={onKind} /></ListCard>
+      <TextField label="Shares to sell" inputMode="decimal" value={typedQuantity} onChange={setTypedQuantity} error={typedQuantity.trim() && !validQuantity ? `Enter more than 0 and no more than ${sharesWords(shares)}.` : undefined} input={{ autoComplete: 'off' }} />
+      <p className="text-small text-ink-2"><span className="block">{sharesWords(shares)} held.</span><span className="block">{validQuantity ? `${sharesWords(shares - quantity)} would remain.` : 'Choose a valid amount to sell.'}</span></p>
+      {partial ? <p className="text-small text-ink-2">Lyra sells the oldest practice shares first. Their buy fees are shared by quantity, with one sale fee.</p> : null}
       <div className={FIGURES_WHOLE}>
         <ListCard label="What it brings in">
-          <KeyValueRow label={`Sells ${sharesWords(shares)}`} second={now.currencyCost ? 'Less the fee and currency cost' : 'Less the fee'} value={now.bringsIn === null ? 'Not known' : moneyNamed(now.bringsIn, offer.account)} />
-          <KeyValueRow label="Against what you paid" second="Before fees" value={signedMoneyNamed((now.price - offer.paid) * shares, currency)} />
+          <KeyValueRow label={`Sells ${validQuantity ? sharesWords(quantity) : '—'}`} second={partial ? 'Worked out after the sale' : now.currencyCost ? 'Less the fee and currency cost' : 'Less the fee'} value={partial || !validQuantity || now.bringsIn === null ? 'Not known' : moneyNamed(now.bringsIn, offer.account)} />
+          {!partial && validQuantity ? <KeyValueRow label="Against what you paid" second="Before fees" value={signedMoneyNamed((now.price - offer.paid) * shares, currency)} /> : null}
         </ListCard>
       </div>
       {old ? <Notice kind="caution" headline={`The latest price Lyra has is from ${old}.`} lines={[`It was ${priceWords(offer.price, currency)}.`, 'The price now may be very different.']} /> : null}
@@ -209,7 +220,7 @@ function SellNow({ offer, again, busy, setBusy, company, onKind, onClose }: Tick
       {said ? <Notice kind="caution" headline={said.headline} lines={said.lines} /> : null}
       {said?.signIn ? <Action block href="/auth/login">Sign in</Action>
         : said?.look ? <Action block quiet onClick={onClose}>Back to your practice account</Action>
-        : <Action block disabled={busy} onClick={() => void sell()}>{busy ? 'Selling...' : `Close ${sharesWords(shares)} ${old ? `at the ${old} price` : 'with pretend money'}`}</Action>}
+        : <Action block disabled={busy || !validQuantity} onClick={() => void sell()}>{busy ? 'Selling...' : `${partial ? 'Sell' : 'Close'} ${validQuantity ? sharesWords(quantity) : 'shares'} ${old ? `at the ${old} price` : 'with pretend money'}`}</Action>}
     </>
   );
 }

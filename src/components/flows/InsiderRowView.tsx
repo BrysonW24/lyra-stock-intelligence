@@ -121,11 +121,13 @@ function FilingRow({ trade }: { trade: InsiderTrade }) {
 /**
  * A row of the feed opened, as explore-flows-v3.html frame 3 draws it: the company's price, the price again with a mark
  * on each day a trade like it was filed, who it was, and the form itself. Several filings are a row each. `trades` is
- * every trade in the 30 days.
+ * the trades found in the filings checked for the last 30 days.
  */
-export function InsiderRowView({ row, trades, name, industry, zone, onBack, view, className = '' }: {
+export function InsiderRowView({ row, trades, notRead, name, industry, zone, onBack, view, className = '' }: {
   row: InsiderRow;
   trades: InsiderTrade[];
+  /** Unchecked forms in the scan's 90 days. Null if the count or details were incomplete. */
+  notRead: number | null;
   name?: string;
   industry?: string;
   zone: string;
@@ -139,15 +141,22 @@ export function InsiderRowView({ row, trades, name, industry, zone, onBack, view
   const one = row.trades.length === 1;
   const days = [...new Set(trades.flatMap((trade) => (trade.symbol === row.symbol && trade.side === row.side ? [trade.filed] : [])))].sort();
   const read = newest.readAt ? readWords(newest.readAt, zone) : '';
-  const activity = <PlainRow tall name="Last 30 days" second={companyWords(trades, row.symbol, row.side)} />;
+  const activity = notRead === 0
+    ? <PlainRow tall name="Last 30 days" second={companyWords(trades, row.symbol, row.side)} />
+    : <PlainRow tall name="Last 30 days" second="Other trades may be missing." />;
   return (
     <div ref={view} tabIndex={-1} className={`min-w-0 space-y-3 outline-none ${className}`}>
-      <PageHeader title={titleOf(row)} sub={[row.symbol, name, industry].filter(Boolean).join(' · ')} mark={<LogoTile symbol={row.symbol} name={name} />} onBack={onBack} />
+      <PageHeader title={notRead !== 0 && !one ? `${titleOf(row)} shown` : titleOf(row)} sub={[row.symbol, name, industry].filter(Boolean).join(' · ')} mark={<LogoTile symbol={row.symbol} name={name} />} onBack={onBack} />
+      {notRead !== 0 ? (
+        <Notice headline="Only checked filings are shown." lines={[notRead === null
+          ? 'Lyra could not confirm full filing coverage.'
+          : `Lyra did not check ${notRead} Form 4 ${notRead === 1 ? 'filing' : 'filings'} in the 90-day scan.`]} />
+      ) : null}
       <PriceFigure closes={closes} />
       <section aria-label={filedWords(row)} className="terminal-panel grid min-w-0 gap-[12px] rounded-panel p-[16px]">
         <div>
           <h2 className="text-body font-[650] text-ink">{filedWords(row)}</h2>
-          <p className="text-xs text-ink-3">{`A ${row.side === 'buy' ? 'ring' : 'triangle'} for each day with an insider ${row.side === 'buy' ? 'buy' : 'sale'} filed, last 30 days`}</p>
+          <p className="text-xs text-ink-3">{`A ${row.side === 'buy' ? 'ring' : 'triangle'} for each day with an insider ${row.side === 'buy' ? 'buy' : 'sale'} filed${notRead === 0 ? '' : ' in the forms checked'}, last 30 days`}</p>
         </div>
         <Segmented label="Price range" value={range} onChange={setRange} options={RANGES.map(({ value, label }) => ({ value, label }))} />
         <MarkedPrice row={row} days={days} closes={closes} range={range} />

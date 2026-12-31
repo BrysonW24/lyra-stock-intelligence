@@ -172,6 +172,15 @@ export default async function OverviewPage({ searchParams }: { searchParams?: Pr
   const inBase = book.currency === baseCurrency;
   const goalCurrency = savedGoal.state === 'saved' ? savedGoal.goal.currency : baseCurrency;
   const equity = book.value + cashAvailable;
+  // A priced subtotal still belongs on Home. Only a complete balance can place the reader on their goal path.
+  const accountBook = data.mode === 'supabase' && data.portfolio.length > 0;
+  const cashUnknown = accountBook && (baseCurrency === null || constraints?.unread === true || !Number.isFinite(constraints?.cashAvailable));
+  const incomplete = accountBook && (cashUnknown || data.unavailable === true || !(book.whole ?? !book.note));
+  const sharesOnly = cashUnknown && setupStatus.signedIn && !data.unavailable && !constraints?.unread
+    && baseCurrency !== null && constraints?.cashAvailable === null && book.valued.length > 0;
+  const uncounted = noneCounted(data.portfolio, book);
+  const bookNote = [leftOutNote(book.note, uncounted), book.gainNote].filter(Boolean).join('. ');
+  const totalsNote = [sharesOnly && 'Shares only. No cash balance saved.', bookNote].filter(Boolean).join(' ') || null;
   // A goal that could not be read is never "no goal", nor is it when only the older dollar figure, kept with the
   // reader's settings, could not be. While the goal is unread that figure is not drawn as the goal either: it may differ.
   const figureUnread = figureNotRead(constraints);
@@ -195,12 +204,12 @@ export default async function OverviewPage({ searchParams }: { searchParams?: Pr
   const direct = directCallsAllowed({ email: user?.email, solo: soloMode });
   const portfolioActions = computePortfolioActions({
     holdings: data.portfolio,
-    cashAvailable,
-    equity,
+    cashAvailable: incomplete ? null : cashAvailable,
+    equity: incomplete ? null : equity,
     riskComfort: constraints?.riskComfort ?? null,
     maxPositionPct: constraints?.maxPositionSizePct ?? null,
     // Only a reader who can set a target is sent to the goal panel about it.
-    goalBehind: goal.pace === 'behind' && setupStatus.signedIn,
+    goalBehind: !incomplete && goal.pace === 'behind' && setupStatus.signedIn,
     direct,
   });
   // The owner's own direct calls are kept so how they turned out can be measured (rows 287, 288).
@@ -213,14 +222,13 @@ export default async function OverviewPage({ searchParams }: { searchParams?: Pr
   // on the demo tour - fabricated headlines never touch a real holding.
   const intelIsLive = intel?.source === 'live';
   const orientationNews = intelIsLive || data.mode === 'demo' ? (intel?.feed ?? []) : [];
-  const uncounted = noneCounted(data.portfolio, book);
   // Ones to watch against the reader's own limit: only for a goal of their own, and never on a total that leaves something out.
-  const ownSize = data.mode === 'supabase' && !data.unavailable && savedGoal.state === 'saved' && inBase
+  const ownSize = !incomplete && data.mode === 'supabase' && !data.unavailable && savedGoal.state === 'saved' && inBase
     ? watchSize({ cash: cashAvailable, total: equity, currency: book.currency, whole: book.whole ?? !book.note, maxPositionPct: constraints?.maxPositionSizePct ?? null })
     : null;
   const cockpitEmpty = data.portfolio.length === 0 && cashAvailable <= 0;
   // The reader's own plan. A goal that could not be read leaves the card as it was, never "no goal".
-  const goalPlan = goalCardPlan({ saved: savedGoal, live: data.mode === 'supabase' && !data.unavailable, baseCurrency, bookCurrency: book.currency, equity: cockpitEmpty ? null : equity, note: book.note, whole: book.whole, uncounted, today: localDayIso(new Date()), months: goalMonths, colour: goalColour });
+  const goalPlan = goalCardPlan({ saved: savedGoal, cashUnknown, live: data.mode === 'supabase' && !data.unavailable, baseCurrency, bookCurrency: book.currency, equity: cockpitEmpty ? null : equity, note: book.note, whole: book.whole, uncounted, today: localDayIso(new Date()), months: goalMonths, colour: goalColour });
   // The same rule for the calendar: stored dates, or sample ones on the marked demo only. Null means it was not
   // read or holds no dates, and then no card says who reports today or that nobody does.
   const reportDates = calendar && !calendar.unavailable && calendar.events.length > 0 && (calendar.source === 'live' || data.mode === 'demo') ? calendar.events : null;
@@ -258,7 +266,7 @@ export default async function OverviewPage({ searchParams }: { searchParams?: Pr
   const nextName = nextIdea?.state === 'idea' ? nextIdea.idea.symbol : null;
   // A scan that could not be read says nothing about whether it can be tried: the sheet asks again.
   const cannotTry = nextName && !data.unavailable ? whyNotTry(data.signals.find((row) => row.symbol === nextName), nextName, new Date()) : null;
-  const goalMet = savedGoal.state === 'saved' && savedGoal.goal.kind === 'amount' && savedGoal.goal.currency === book.currency && !uncounted && equity >= savedGoal.goal.targetValue;
+  const goalMet = !incomplete && savedGoal.state === 'saved' && savedGoal.goal.kind === 'amount' && savedGoal.goal.currency === book.currency && !uncounted && equity >= savedGoal.goal.targetValue;
 
   // One gradient button on Home: the first day's setup row, else the first goal, else Connect Telegram while it is offered.
   const gradientHolder = homeGradientHolder(setupStatus, Boolean(user) && !soloMode && account.telegramConnected === false, firstGoal === 'none');
@@ -278,7 +286,7 @@ export default async function OverviewPage({ searchParams }: { searchParams?: Pr
     // Your own money first, then what needs you, then the opportunities, then the market (founder, 24 Dec; Lyra-comms, 25 Dec).
     sampleBook ? { id: 'book', node: <TourHomeBook data={data} sample={sampleBook} market={marketContext} start={tour} /> } : calmWidget('book'),
     // Right under Your portfolio, where the way to a first goal was (first-goal-v3.html). Off until there is a goal.
-    { id: 'goal-cockpit', node: <>{currencyNotice}<SimpleGoal uncounted={uncounted} goal={goal} actions={portfolioActions} currency={book.currency} bookValue={book.value} cash={cashAvailable} totalsNote={[leftOutNote(book.note, uncounted), book.gainNote].filter(Boolean).join('. ') || null} currentTarget={goalTarget} accountCurrency={baseCurrency} goalCurrency={goalCurrency} canSetTarget={setupStatus.signedIn} noTarget={setupStatus.signedIn || goalUnread ? undefined : 'signed-out'} isEmptyState={cockpitEmpty} noHoldings={data.portfolio.length === 0} editing={Boolean(asked)} sample={data.mode === 'demo'} plan={goalPlan} goalUnread={goalUnread} cashUnread={Boolean(constraints?.unread)} next={nextIdea ? <GoalNextIdea read={nextIdea} reached={goalMet} trying={paperAccount ? paperAccount.positions.some(({ symbol }) => symbol === nextName) : null} cannotTry={cannotTry} twoTaps={GOAL_CARD_TRADES_KEPT} /> : null} /></> },
+    { id: 'goal-cockpit', node: <>{currencyNotice}<SimpleGoal incomplete={incomplete} uncounted={uncounted} goal={goal} actions={portfolioActions} currency={book.currency} bookValue={book.value} cash={cashAvailable} totalsNote={totalsNote} currentTarget={goalTarget} accountCurrency={baseCurrency} goalCurrency={goalCurrency} canSetTarget={setupStatus.signedIn} noTarget={setupStatus.signedIn || goalUnread ? undefined : 'signed-out'} isEmptyState={cockpitEmpty} noHoldings={data.portfolio.length === 0} editing={Boolean(asked)} sample={data.mode === 'demo'} plan={goalPlan} goalUnread={goalUnread} cashUnread={Boolean(constraints?.unread)} next={nextIdea ? <GoalNextIdea read={nextIdea} reached={goalMet} trying={paperAccount ? paperAccount.positions.some(({ symbol }) => symbol === nextName) : null} cannotTry={cannotTry} twoTaps={GOAL_CARD_TRADES_KEPT} /> : null} /></> },
     {
       id: 'needs-you',
       node: (

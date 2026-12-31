@@ -14,7 +14,7 @@ const closesRead = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/request-holding-closes', () => ({ requestHoldingCloses: closesRead }));
 
 import { SecFundamentalsView } from '../SecFundamentalsView';
-import { usd, yearBefore } from '../company-figures';
+import { filingMargins, quality, usd, yearBefore } from '../company-figures';
 
 type Ok = Extract<FundamentalsRow, { state: 'ok' }>;
 const NVDA: Ok = {
@@ -28,9 +28,17 @@ const ROWS: FundamentalsRow[] = [NVDA, { symbol: 'TSM', name: 'Taiwan Semiconduc
 /** The drawing's own company: every figure is there. */
 const AAPL: Ok = {
   symbol: 'AAPL', name: 'Apple', state: 'ok', readAt: '2026-12-23T00:06:00Z', cik: 320193,
-  figures: { form: '10-K', filed: '2026-11-03', periodEnd: '2026-09-26', revenue: 479e9, revenueGrowth: 15.1, grossMargin: 48.8, operatingMargin: 33, netIncome: 132e9, freeCashFlow: 136e9, cash: 36.3e9, longTermDebt: 78.1e9 },
+  figures: { form: '10-K', filed: '2026-11-03', periodEnd: '2026-09-26', revenue: 479e9, revenueGrowth: 15.1, grossMargin: 48.8, operatingMargin: 33, marginFiling: { accession: '0000320193-26-000001', filed: '2026-11-03', periodEnd: '2026-09-26', gross: 48.8, operating: 33 }, netIncome: 132e9, freeCashFlow: 136e9, cash: 36.3e9, longTermDebt: 78.1e9 },
 };
-const company = (symbol: string, figures: Partial<Ok['figures']>, name = `${symbol} Inc`): Ok => ({ ...AAPL, symbol, name, cik: undefined, figures: { ...AAPL.figures, ...figures } });
+const company = (symbol: string, figures: Partial<Ok['figures']>, name = `${symbol} Inc`): Ok => ({ ...AAPL, symbol, name, cik: undefined, figures: {
+    ...AAPL.figures,
+    marginFiling: {
+      ...AAPL.figures.marginFiling!,
+      gross: figures.grossMargin === undefined ? 48.8 : figures.grossMargin ?? undefined,
+      operating: figures.operatingMargin === undefined ? 33 : figures.operatingMargin ?? undefined,
+    },
+    ...figures,
+  } });
 
 /** Sixty finished days ending on `last`, as /api/holdings/closes sends them. The newest close is 159, the one before 158. */
 function closesTo(last: string, extra: { closes?: number[] } = {}) {
@@ -208,6 +216,20 @@ describe('a company opened', () => {
     expect(said(sheet)).toContain('from 0 to 80');
     // Drawn by the page and not inside the opened company, whose column would hold it under the app's bar.
     expect(opened().contains(sheet)).toBe(false);
+  });
+
+  it('withholds margins and the score when the numbers come from different filings', () => {
+    const row = company('MIX', { marginFiling: { ...AAPL.figures.marginFiling!, filed: '2026-11-04' } });
+    expect(filingMargins(row)).toEqual({ gross: null, operating: null });
+    expect(quality(row)).toBeNull();
+    render(<SecFundamentalsView rows={[row]} />);
+    openRow(0);
+    const detail = said(card('What it keeps of each dollar'));
+    expect(detail).toContain('Gross margin Not verified');
+    expect(detail).toContain('Operating margin Not verified');
+    expect(detail).not.toContain('48.8%');
+    expect(filingMargins(company('DIFF', { grossMargin: 80, marginFiling: AAPL.figures.marginFiling })).gross).toBeNull();
+    expect(filingMargins(company('ZERO', { grossMargin: 0 })).gross).toBe(0);
   });
 
   it('draws a fall against the larger year, and a loss on a dollar in red', () => {

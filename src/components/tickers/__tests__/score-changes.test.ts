@@ -23,6 +23,17 @@ function read(i: number) {
 }
 
 describe('daily score attribution', () => {
+  it('does not bridge a missing session even when the numbers add up', () => {
+    const row = read(1);
+    expect(scoreChanges({ ...row, dailyComparison: { ...row.dailyComparison, from: '2026-12-09' } })).toBeNull();
+  });
+
+  it('rejects an impossible date even when the numeric components agree', () => {
+    const row = read(1);
+    expect(scoreChanges({ ...row, scoredDay: '2026-02-30',
+      dailyComparison: { ...row.dailyComparison, from: '2026-02-27', to: '2026-02-30' } })).toBeNull();
+  });
+
   it('reconciles 100 synthetic pairs from the scoring engine, including offsetting moves', () => {
     for (let i = 0; i < 100; i++) {
       const row = read(i);

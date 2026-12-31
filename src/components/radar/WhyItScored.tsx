@@ -6,6 +6,7 @@ import { Action, ListCard, PlainRow, SourceLine } from '@/components/ScreenKit';
 import { FactorCard, ScoreHead, type Factor } from '@/components/ScreenKitCards';
 import { OpeningRow, PageHeader } from '@/components/ScreenKitForms';
 import { DataLabel } from '@/components/phone/DataLabel';
+import { hasComparableScore } from '@/components/radar/comparable-score';
 import { OpenedPrice } from '@/components/radar/OpenedPrice';
 import { scannedWords } from '@/components/radar/words';
 import { formatNumber } from '@/lib/format';
@@ -17,6 +18,7 @@ import type { TickerPageMode } from '@/lib/ticker-screen';
 import { MIN_SAMPLE_FOR_CONFIDENCE, WIN_THRESHOLD_PCT, dateWithAge, roseCount, type TrackRecordGroup } from '@/lib/track-record';
 import type { ScoreBreakdown, SignalRow, SignalStatus } from '@/types/scanner';
 import { FIRST_SCAN, isKnown, NO_CHANGE, STATUS_WORD } from '@/lib/score-words';
+import { isPreviousTradingDay } from '@/lib/score-comparison';
 import { readBasis, sinceRead } from '@/components/tickers/ScanDeltaPanel';
 import { ScoreLabel } from '@/components/track-record/ScoreLabel';
 
@@ -74,14 +76,15 @@ function factorsOf(signal: SignalRow): Factor[] {
 }
 
 /**
- * The score's change against what it was read against: the previous trading day for a daily read
+ * The score's change against what it was read against: the previous available close for a daily read
  * (always on Solo, which has no scan), the last scan for a stored hourly scan. A sample row compares
  * nothing, so it gets no change words: the example label above says its figures are made up.
  */
-function changeWords(signal: SignalRow, solo: boolean): string | null {
+function changeWords(signal: SignalRow, solo: boolean, comparable: boolean): string | null {
   const since = sinceRead(signal, solo);
   if (!since) return null;
   if (!isKnown(signal.scoreDelta)) return FIRST_SCAN;
+  if (!comparable) return 'no comparable prior score';
   const step = Math.round(signal.scoreDelta);
   if (step === 0) return `${NO_CHANGE} ${since}`;
   return `${step > 0 ? 'up' : 'down'} ${Math.abs(step)} ${since}`;
@@ -104,7 +107,7 @@ function ScoreBefore({ signal, solo }: { signal: SignalRow; solo: boolean }) {
   const basis = readBasis(signal, solo);
   if (basis === 'sample' || !isKnown(signal.score) || !isKnown(signal.scoreDelta)) return null;
   // The render's "Last scan" where the score before was a scan's; a daily score is measured against a close, and says so.
-  return <PlainRow tall name={basis === 'daily' ? 'The trading day before' : 'Last scan'} value={String(Math.round(signal.score) - Math.round(signal.scoreDelta))} />;
+  return <PlainRow tall name={basis === 'daily' ? (isPreviousTradingDay(signal) ? 'The trading day before' : 'Previous available close') : 'Last scan'} value={String(Math.round(signal.score) - Math.round(signal.scoreDelta))} />;
 }
 
 /** What names with this status went on to do over 20 trading days, from the labelled outcomes, and what that counts on a tap. */
@@ -138,7 +141,7 @@ function HowItHasDone({ signal, record, solo, example }: { signal: SignalRow; re
       <li>
         <ScoreLabel />
       </li>
-      <ScoreBefore signal={signal} solo={solo} />
+      {(hasComparableScore(signal, solo) || (readBasis(signal, solo) === 'daily' && isKnown(signal.score) && isKnown(signal.scoreDelta))) ? <ScoreBefore signal={signal} solo={solo} /> : null}
       {counted && to ? (
         <OpeningRow name="How this is counted">
           <div className="space-y-[8px]">
@@ -213,7 +216,8 @@ export function WhyItScored({
   onRetry?: () => void;
   onBack?: () => void;
 }) {
-  const line = [STATUS_WORD[signal.status], changeWords(signal, solo)].filter(Boolean).join(' · ');
+  const comparable = hasComparableScore(signal, solo);
+  const line = [STATUS_WORD[signal.status], changeWords(signal, solo, comparable)].filter(Boolean).join(' · ');
   const scored = isKnown(signal.score);
   return (
     <>
@@ -229,7 +233,7 @@ export function WhyItScored({
           {scored ? <p className="text-sub text-ink-3">The breakdown of this score is not available.</p> : null}
         </section>
       )}
-      {!example ? <ScoreChanges signal={signal} /> : null}
+      {!example && comparable ? <ScoreChanges signal={signal} /> : null}
       <HowItHasDone signal={signal} record={record} solo={solo} example={example} />
       {!solo && !example && record?.kind === 'error' ? (
         <Action quiet wide onClick={onRetry}>

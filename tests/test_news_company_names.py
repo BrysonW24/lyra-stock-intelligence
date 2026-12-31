@@ -247,6 +247,7 @@ def test_names_cut_to_one_word_are_never_trusted_unchecked():
 
 
 def test_the_published_snapshot_holds_the_message_names_only(monkeypatch):
+    monkeypatch.setattr(worker, "_news_key_rows", lambda _client, _keys: [])
     sent = {}
 
     class Client(Saved):

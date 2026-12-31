@@ -67,6 +67,17 @@ describe('fundamentalsLines', () => {
     expect(lines.filter((line) => line.label.includes('P/E')).map((line) => line.value)).toEqual(['Not meaningful', 'Not meaningful']);
   });
 
+  it('withholds nonpositive sales multiples without rounding tiny positives to zero', () => {
+    const display = (price_to_sales: number | string | null) =>
+      fundamentalsLines(mapFundamentalsRow({ ...ROW, price_to_sales })!)
+        .find((line) => line.label === 'Price / sales')?.value;
+    expect(display(null)).toBeUndefined();
+    expect(display(0)).toBe('Not meaningful');
+    expect(display(-1)).toBe('Not meaningful');
+    expect(display(0.004)).toBe('0.0040x');
+    expect(display('28.4')).toBe('28.4x');
+  });
+
   it('leaves blanks out and calls a loss-making P/E not meaningful', () => {
     const f = mapFundamentalsRow({ ...ROW, pe: -12 })!;
     const lines = fundamentalsLines(f);

@@ -9,9 +9,9 @@ const news = [
   { id: '1', headline: 'Same headline', source: 'First', published_at: '2026-12-12T11:00:00Z' },
   { id: '2', headline: 'Same headline', source: 'Second', published_at: '2026-12-12T10:00:00Z' },
 ];
-const firstPage = Array.from({ length: 1000 }, (_, i) => ({ ticker: `A${i}`, headline: 'Same headline', source: 'First' }));
-const nextPage = [{ ticker: 'ZZZ', headline: 'Same headline', source: 'First' },
-  { ticker: 'BHP.AX', headline: 'Same headline', source: 'Second' }];
+const firstPage = Array.from({ length: 1000 }, (_, i) => ({ ticker: `A${i}`, headline: 'Same headline', source: 'First', published_at: news[0]!.published_at }));
+const nextPage = [{ ticker: 'ZZZ', headline: 'Same headline', source: 'First', published_at: news[0]!.published_at },
+  { ticker: 'BHP.AX', headline: 'Same headline', source: 'Second', published_at: news[1]!.published_at }];
 const mapped = [
   { ...news[0], tickers: [...firstPage.map((row) => row.ticker), 'ZZZ'] },
   { ...news[1], tickers: ['BHP.AX'] },

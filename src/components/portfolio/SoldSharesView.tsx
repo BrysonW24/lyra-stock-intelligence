@@ -25,6 +25,13 @@ function savedWhen(at: string): string {
   return `${writtenDay(localDayIso(when, deviceTimezone()))}, ${time}`;
 }
 
+const purchaseNote = {
+  both: 'No purchase record. Excluded from gains and tax estimates.',
+  cost: 'Cost not known. Excluded from gains and tax estimates.',
+  date: 'Purchase date missing. Excluded from gains and tax estimates.',
+  partial: 'Some purchase details are missing. Only shares with a known cost and purchase date can count towards gains and tax estimates.',
+};
+
 /** What was sold, at what price, and when. No figure is cut or broken over two lines. */
 function SaleWords({ sale }: { sale: SavedSale }) {
   return (
@@ -170,7 +177,10 @@ export function SoldSharesView() {
           <ListCard title="Newest first">
             {sales.map((sale) => (
               <li key={sale.id} data-sale className={ROW}>
-                <SaleWords sale={sale} />
+                <div className="min-w-0 flex-1">
+                  <SaleWords sale={sale} />
+                  {sale.missingPurchase && <p className="mt-1 text-small text-ink-2">{purchaseNote[sale.missingPurchase]}</p>}
+                </div>
                 <TextAction label="Remove" ariaLabel={`Remove ${shares(sale.shares)} ${sale.symbol} sold ${writtenDay(sale.soldOn)}`} disabled={busy} onClick={() => ask([sale], null)} />
               </li>
             ))}
@@ -187,7 +197,7 @@ export function SoldSharesView() {
                 </li>
               ))}
             </ListCard>
-            <p className="px-1 text-small text-ink-3">While you hold shares, your return on Portfolio counts these sales and names any it leaves out.</p>
+            <p className="px-1 text-small text-ink-3">This is your saved sale history. A sale with unknown purchase cost or date is excluded from gains and tax estimates for those shares. Sales with known purchase cost and date can count. A missing sale price leaves proceeds unavailable here. Portfolio shows which sales count towards your return while you hold shares.</p>
           </div>
         </div>
       )}
@@ -204,7 +214,7 @@ export function SoldSharesView() {
               {asking.sales.slice(0, NAMED).map((sale) => <li key={sale.id} className={ROW}><SaleWords sale={sale} /></li>)}
             </ul>
             {asking.sales.length > NAMED && <p className="text-sub text-ink-2">And {asking.sales.length - NAMED} more from this import.</p>}
-            <p className="text-sub text-ink-2">Your return on Portfolio stops counting {them}.</p>
+            <p className="text-sub text-ink-2">{asking.sales.every((sale) => sale.missingPurchase && sale.missingPurchase !== 'partial') ? `Gains and tax estimates are already excluded for these sales because purchase details are missing.` : `Your return on Portfolio stops counting ${them}.`}</p>
             <p className="text-sub text-ink-2">Your holdings do not change.</p>
             <p className="text-sub text-ink-2">To get {them} back later, import the file again.</p>
             <p className="text-small text-ink-3">Lyra keeps a record marked as removed until you delete your account.</p>

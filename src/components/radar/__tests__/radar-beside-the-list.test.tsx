@@ -127,6 +127,57 @@ describe('beside the list on a laptop', () => {
     expect((document.activeElement?.closest('li')?.textContent ?? 'nothing').slice(0, 24)).toContain('NWRX');
   });
 
+  async function reopenSeventh(missing: boolean) {
+    const signals = ['ZETA', 'FOXT', 'BRAV', 'ECHO', 'DELT', 'CHAR', 'ALFA'].map((symbol) => {
+      const first = symbol === 'ZETA';
+      const gap = missing && first;
+      const scoreBreakdown = { rsiScore: 25, macdScore: first ? 17 : 16, priceLocationScore: 15, trendScore: 5, volumeScore: 15 };
+      const before = { ...scoreBreakdown, rsiScore: 0, macdScore: first ? 30 : 29, volumeScore: 10 };
+      return daily(symbol, first ? 77 : 76, 'strong_setup', {
+        scoreBreakdown, scoreDelta: gap ? 25 : 17,
+        dailyComparison: gap ? null : { symbol, from: '2026-12-22', to: '2026-12-23', before },
+      });
+    });
+    draw({ signals }); await settle();
+    press('ZETA'); await settle();
+    await sortBy('Biggest score change');
+    expect(screen.queryByText('ZETA', { selector: 'li > button .truncate' })).toBeNull();
+    fireEvent.click(within(view(/^Why ZETA/)).getByRole('button', { name: /back/i })); await settle();
+    const order = within(screen.getByRole('region', { name: 'Biggest score change first' }));
+    expect(order.getAllByRole('button').map((button) => button.querySelector('.truncate')?.textContent))
+      .toEqual(['ALFA', 'BRAV', 'CHAR', 'DELT', 'ECHO', 'FOXT', 'ZETA']);
+    expect(document.activeElement).toBe(rowOf('ZETA').querySelector('button'));
+    // jsdom does not generate a native button click from an Enter key event.
+    fireEvent.click(document.activeElement!); await settle();
+    expect(new URL(window.location.href).searchParams.get('name')).toBe('ZETA');
+    expect(view(/^Why ZETA scored 77/).textContent).toContain(missing ? 'no comparable prior score' : 'up 17 since the previous trading day');
+  }
+
+  it('Back reveals and reopens a tied mover beyond the six shown', () => reopenSeventh(false));
+  it('Back keeps an unpaired rise behind measured movers when reopening', () => reopenSeventh(true));
+
+  for (const [filter, action] of [['Strong', 'Filter and sort'], ['Portfolio', 'Show all 4']] as const) {
+    it(`Back focuses ${action} when ${filter} hides the open name, and Enter activates it`, async () => {
+      draw(); await settle();
+      press('QTMX'); await settle();
+      fireEvent.click(chip(filter)); await settle();
+      const back = within(view(/^Why QTMX/)).getByRole('button', { name: /back/i });
+      back.focus();
+      fireEvent.click(back); await settle();
+      expect(chip(filter).getAttribute('aria-pressed')).toBe('true');
+      expect(screen.queryByText('QTMX', { selector: 'li > button .truncate' })).toBeNull();
+      const button = screen.getByRole('button', { name: action });
+      expect(document.activeElement).toBe(button);
+      // Supply the native Enter click that jsdom omits.
+      if (fireEvent.keyDown(button, { key: 'Enter' })) fireEvent.click(button);
+      fireEvent.keyUp(button, { key: 'Enter' });
+      await settle();
+      expect(new URL(window.location.href).searchParams.get('name')).toBeNull();
+      if (filter === 'Strong') expect(screen.getByRole('dialog', { name: action })).toBeTruthy();
+      else expect(rowOf('QTMX')).toBeTruthy();
+    });
+  }
+
   it('Back with nothing changed lands on the row of the name that was open', async () => {
     draw(); await settle();
     press('QTMX'); await settle();

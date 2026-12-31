@@ -108,7 +108,7 @@ describe("this week's contracts", () => {
     fireEvent.click(row());
     const view = screen.getByRole('group', { name: 'Claims records' });
     expect(view.textContent).toContain('AAA · Alder');
-    expect(view.textContent).toContain('Committed so far · signed Tue 22 Dec 2026');
+    expect(view.textContent).toContain('Reported award amount · signed Tue 22 Dec 2026');
     expect(view.textContent).toContain('Department of Veterans Affairs');
     expect(marks()).toEqual(['New · 22 Dec']);
     expect(view.querySelector('a[href="/tickers/AAA"]')?.textContent).toContain('Open the stock');

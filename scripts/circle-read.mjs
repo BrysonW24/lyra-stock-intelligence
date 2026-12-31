@@ -82,7 +82,8 @@ if (goal && res.status === 200) {
   const covered = salesLimited && status === 'sent' && delivered > 0 && ideas === delivered &&
     recipients === delivered && !failed && !waiting && !blocked && !claimHeld && !uncertain && !refused &&
     !retryable && !unrecorded && !rehearsal && !flags.has('--rehearsal') && page == null;
-  const summary = { http: res.status, day, salesLimited, rehearsal: rehearsal === true, ...totals, ideasUnread: ideasUnread === true, missingSources, page: typeof page === 'boolean' ? page : undefined };
+  const sourceDiagnosis = ideasUnread ? (missingSources.length ? 'named' : 'unknown') : 'none';
+  const summary = { http: res.status, day, salesLimited, rehearsal: rehearsal === true, ...totals, ideasUnread: ideasUnread === true, missingSources, sourceDiagnosis, page: typeof page === 'boolean' ? page : undefined };
   let outcome = status;
   if (status === 'sent') {
     if (failed) outcome = delivered ? 'partial' : uncertain ? 'uncertain' : 'failed';
@@ -109,7 +110,7 @@ if (goal && res.status === 200) {
   } else if (ideasUnread) {
     const deferred = status === 'ideas_unreadable';
     const detail = deferred ? 'Deferred to the next firing.' : delivered ? (ideas ? 'Company data incomplete. Check the counts before any action.' : 'Telegram accepted a message without a company.') : 'No new acceptance.';
-    console.log(`::${deferred || priorOnly ? 'warning' : 'error'} title=Goal company data::Check ${missingSources.join(', ') || 'company inputs'}. ${detail}`);
+    console.log(`::${deferred || priorOnly ? 'warning' : 'error'} title=Goal company data::Check ${missingSources.join(', ') || 'unknown source or eligibility (legacy response)'}. ${detail}`);
     if (!deferred && !priorOnly) process.exit(1);
   }
   if (unrecorded || failed) process.exit(1);

@@ -20,6 +20,21 @@ export function loadSavedPrompts(): string[] {
   }
 }
 
+/**
+ * Re-read an already verified owner key. Null means the read failed, while an absent entry is a valid empty list.
+ */
+export function readSavedPrompts(key: string): string[] | null {
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (raw === null) return [];
+    const list: unknown = JSON.parse(raw);
+    if (!Array.isArray(list) || list.some((item) => typeof item !== 'string')) return null;
+    return list.slice(0, MAX);
+  } catch {
+    return null;
+  }
+}
+
 /** Refuse writes if saved state cannot be read; otherwise an unreadable old list could be erased. */
 export function tryToggleSavedPrompt(prompt: string, displayed?: string[]): { list: string[]; persisted: boolean; action: 'save' | 'remove' } {
   const q = prompt.trim();

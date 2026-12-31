@@ -23,18 +23,39 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 // Read on the morning of Thu 17 Dec (Sydney), from the finished session of Wed 16 Dec in New York.
 const read: Record<string, CurrentSnapshot> = {
-  AAA: { score: 72, scoreDelta: 1, close: 110, closeAt: '2026-12-16T21:30:00Z', priceDay: '2026-12-16', priceFinal: true, companyName: 'Triple A', status: 'watch' },
+  AAA: { score: 72, scoreDelta: 1, close: 110, closeAt: '2026-12-16T21:30:00Z', priceDay: '2026-12-16', priceFinal: true, scoreDay: '2026-12-16', companyName: 'Triple A', status: 'watch' },
 };
 
 describe('/saved close day', () => {
   const keep = (symbol: string) => toggleSave({ symbol, kind: 'ticker', savedScore: 60, savedPrice: 100, savedAt: new Date().toISOString() });
 
+  it.each([0, Infinity])('withholds an unusable current price of %s without losing the saved figures', async (close) => {
+    keep('AAA');
+    const current = { AAA: { ...read.AAA!, score: null, close } };
+    const { container } = render(<ResearchQueueView current={current} watchlist={[]} mode="solo" />);
+    fireEvent.click(await screen.findByText('Triple A'));
+    expect(screen.getAllByText('Current figures unavailable')).toHaveLength(1);
+    expect(screen.queryByText('Unavailable')).toBeNull();
+    expect(container.textContent).toContain('score 60');
+    expect(container.textContent).not.toMatch(/Infinity|∞|Latest/);
+  });
+
+  it('keeps a true zero score when the price is missing', async () => {
+    keep('AAA');
+    const current = { AAA: { ...read.AAA!, score: 0, close: 0 } };
+    render(<ResearchQueueView current={current} watchlist={[]} mode="solo" />);
+    fireEvent.click(await screen.findByText('Triple A'));
+    expect(screen.getByText('score 0 (Wed 16 Dec close)')).toBeTruthy();
+    expect(screen.getByText('Recorded score')).toBeTruthy();
+  });
+
   it('says Wed 16 Dec under the list and Now on the row, never the 17th the price was read', async () => {
     keep('AAA');
     const { container } = render(<ResearchQueueView current={read} watchlist={[]} mode="solo" />);
-    await waitFor(() => expect(container.textContent).toContain('Scores at the last close, Wed 16 Dec, from Yahoo Finance prices.'));
+    await waitFor(() => expect(container.textContent).toContain('Prices: Yahoo Finance, Wed 16 Dec close. Scores: Lyra, Wednesday\'s close.'));
     fireEvent.click(screen.getByText('Triple A'));
     expect(screen.getByText('Now')).toBeTruthy();
+    expect(container.textContent).toContain('score 72 (Wed 16 Dec close)');
     expect(container.textContent).not.toMatch(/17 Dec/);
   });
 
@@ -62,7 +83,7 @@ describe('/saved close day', () => {
 
   it('names no day for the scores when one came without it, and no scores where no name has one', async () => {
     keep('AAA');
-    const open = { ...read.AAA!, priceFinal: false };
+    const open = { ...read.AAA!, priceFinal: false, scoreDay: undefined };
     const { container, rerender } = render(<ResearchQueueView current={{ AAA: open }} watchlist={[]} mode="solo" />);
     await waitFor(() => expect(container.textContent).toContain('Prices: Yahoo Finance, session open. Scores: Lyra, not every close was recorded.'));
     rerender(<ResearchQueueView current={{ AAA: { ...open, score: null } }} watchlist={[]} mode="solo" />);
@@ -119,7 +140,7 @@ describe('the day a saved price was from', () => {
   it("names the price's own session, not the day of the tap", () => {
     const text = show({ savedPriceDay: '2026-12-11', savedPriceFinal: true, savedScoreDay: '2026-12-11' });
     expect(text).toContain('When saved, Fri 11 Dec close');
-    expect(text).toContain('score 60 · US$100');
+    expect(text).toContain('score 60 (Fri 11 Dec close) · US$100');
   });
 
   it('gives no day to a save from before the day was kept', () => {
@@ -131,7 +152,7 @@ describe('the day a saved price was from', () => {
     const day = '2026-12-15';
     const daily = { AAA: { ...read.AAA!, scoreDay: day } };
     expect(show({ savedScoreDay: '2026-12-11' }, daily, 'supabase')).toContain('1 scoring higher');
-    for (const [item, now] of [[{ savedScoreDay: '2026-12-11' }, read], [{}, daily]] as const) {
+    for (const [item, now] of [[{ savedScoreDay: '2026-12-11' }, { AAA: { ...read.AAA!, scoreDay: undefined } }], [{}, daily]] as const) {
       cleanup();
       window.localStorage.clear();
       const text = show(item, now, 'supabase');

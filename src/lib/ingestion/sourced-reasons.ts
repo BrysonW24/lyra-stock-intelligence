@@ -53,7 +53,7 @@ export type SourcedReason =
       dateIs?: 'started';
       /** What was bought, in the record's own words, 140 characters at most. */
       purpose?: string;
-      /** The money committed so far, not a ceiling. */
+      /** The reported award amount at the time of the read. */
       amountUsd?: number;
       sourceUrl: string;
       readAt: string;

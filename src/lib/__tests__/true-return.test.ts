@@ -153,6 +153,17 @@ describe('one return in Australian dollars', () => {
     expect(row.indices).toEqual(['S&P 500', 'ASX 200']);
   });
 
+  it('excludes an early US sale with unavailable purchase-day FX while preserving a real zero AUD gain', () => {
+    const audSale = gone({ symbol: 'CBA.AX', currency: 'AUD', boughtOn: '2026-01-05', soldOn: '2026-03-02', cost: 198, worth: 198 });
+    const usSale = gone({ symbol: 'AMD', currency: 'USD', boughtOn: '2026-01-05', soldOn: '2026-03-02', cost: 1000, worth: 1300 });
+    const lateRate = series([['2026-02-02', 1.4], ['2026-03-02', 1.6], ['2026-12-23', 1.25]]);
+    const row = trueReturnInAud(parcelsOf([], sold(audSale, usSale)), both, null, lateRate)!;
+    expect(row.counted).toEqual(['CBA.AX']);
+    expect(row.sold).toMatchObject({ cost: 198, gain: 0 });
+    expect(row.yoursPct).toBe(0);
+    expect(row.leftOut).toMatchObject([{ symbol: 'AMD', currency: 'USD', soldOn: '2026-03-02', reason: 'early' }]);
+  });
+
   it('puts each dividend in at the rate of its own day', () => {
     const funds = { indices: both.indices, funds: { USD: fund, AUD: asx } };
     const actions: ActionsBySymbol = { NVDA: paid([['2026-02-02', 2], ['2026-03-02', 2]]) };

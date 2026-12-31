@@ -234,7 +234,7 @@ describe('Behind the read', () => {
   it('links the insider line to the newest filing that carries a trade', () => {
     const trade = { date: '2026-12-10', side: 'sell' as const, shares: 100, price_usd: 10, value_usd: 1000 };
     const filing = (filed: string, url: string, transactions = [trade]) => ({ filed, url, read_at: '2026-12-20T00:00:00Z', transactions });
-    const line = (filings: ReturnType<typeof filing>[]) => companyLines('NVDA', now, { insiders: { status: 'available', predictedAt: '2026-12-20T00:00:00Z', notRead: 0, filings } })[0];
+    const line = (filings: ReturnType<typeof filing>[], withIdentity = true) => companyLines('NVDA', now, { ...(withIdentity ? { accounts } : {}), insiders: { status: 'available', predictedAt: '2026-12-20T00:00:00Z', notRead: 0, filings } }).find(item => item.title.startsWith('SEC insider'));
     const older = filing('2026-12-02', 'https://www.sec.gov/Archives/edgar/data/1045810/000104581026000101/form4.xml');
     const newer = filing('2026-12-11', 'https://www.sec.gov/Archives/edgar/data/1045810/000104581026000117/form4.xml');
     const empty = filing('2026-12-15', 'https://www.sec.gov/Archives/edgar/data/1045810/000104581026000120/form4.xml', []);
@@ -243,6 +243,7 @@ describe('Behind the read', () => {
       more: ['Reported sale on 2026-12-10, filed 2026-12-11: 100 shares for US$1,000.'],
       url: 'https://www.sec.gov/Archives/edgar/data/1045810/000104581026000117/form4.xml',
     });
+    expect(line([newer], false)).toBeUndefined();
     expect(line([filing('', newer.url)])).toBeUndefined();
     expect(line([newer])?.more?.[0]).toContain('on 2026-12-10, filed 2026-12-11');
     expect(line([older])?.more).toBeUndefined(); // its transaction is later than its filing

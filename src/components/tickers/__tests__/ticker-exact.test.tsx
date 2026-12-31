@@ -220,7 +220,9 @@ describe('the ticker page, as its render draws it', () => {
   });
 
   it('gives the score its own close beside a price that is still moving', () => {
-    const open = { ...read, priceFinal: false, priceDay: '2026-12-11', scoredDay: '2026-12-10' };
+    const open = { ...read, priceFinal: false, priceDay: '2026-12-11', scoredDay: '2026-12-10',
+      dailyComparison: { symbol: read.symbol, from: '2026-12-09', to: '2026-12-10', before: read.scoreBreakdown },
+    };
     const line = (signal: typeof open) => renderToStaticMarkup(<PriceSourceLine {...priceTime(signal, 'supabase', NOW)} now={NOW} />).replace(/\u00a0/g, ' ');
     expect(line(open)).toMatch(/Prices: Yahoo Finance, read [^·]+ · Score: Lyra, Thu 10 Dec close · Research, not advice/);
     // No score, or no day kept for it: none is claimed.

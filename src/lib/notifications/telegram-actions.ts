@@ -89,7 +89,11 @@ export async function runAction(action: Action, ctx: { client: SupabaseLike | nu
       const muted = [...new Set([...earlier, action.symbol])];
       const { error } = await client.from('user_alert_preferences').upsert({ user_id: userId, muted_symbols: muted, updated_at: ctx.now.toISOString() }, { onConflict: 'user_id' });
       if (error) return { text: 'That could not be saved - try again in a minute.' };
+      // Load after the save because the dispatcher also builds these keyboards.
+      const { retireMutedLevelRetries } = await import('./dispatch');
+      const retired = await retireMutedLevelRetries(client, userId, { muted_symbols: [action.symbol] }, ctx.now);
       await recordMuted(client, userId, 'telegram', action.symbol);
+      if (!retired) return { text: 'The name is muted. Save the mute again before restoring alerts because older retries could not be checked.' };
       return {
         text: `Alerts about ${action.symbol} are muted. /muted lists your muted names.`,
         keyboard: { inline_keyboard: [[{ text: 'Undo', callback_data: `${PREFIX}:u:${action.symbol}` }]] },

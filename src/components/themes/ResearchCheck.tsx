@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import checks from '@/lib/generated/theme-checks.json';
 import { localDayIso, writtenDay } from '@/lib/local-day';
+import chainReports from '@/lib/generated/chain-reports.json';
 
 type Check = (typeof checks)[number];
 
@@ -19,13 +20,19 @@ function useSydneyDay() {
   return day;
 }
 
+function Publication({ check }: { check: Pick<Check, 'url' | 'publisher' | 'published'> }) {
+  return (
+    <a className="inline-flex min-h-[44px] items-center text-sub text-blue-info underline underline-offset-2"
+      href={check.url} target="_blank" rel="noopener noreferrer">
+      {check.publisher} · {writtenDay(check.published)}
+    </a>
+  );
+}
+
 function Evidence({ check, day }: { check: Check; day: string }) {
   return (
     <>
-      <a className="inline-flex min-h-[44px] items-center text-sub text-blue-info underline underline-offset-2"
-        href={check.url} target="_blank" rel="noopener noreferrer">
-        {check.publisher} · {writtenDay(check.published)}
-      </a>
+      <Publication check={check} />
       <p className="text-xs text-ink-3">
         Checked {writtenDay(check.checked)} · {day > check.due ? 'Review overdue since' : 'Review due'} {writtenDay(check.due)}
       </p>
@@ -56,7 +63,7 @@ export function ResearchCheck({ slug }: { slug: string }) {
 // Companies which merely share this stage must never inherit the relationship.
 const examples: Record<string, { source: string; supplier: string; customer: string; basis: string; limit: string }> = {
   'semi-foundries': {
-    source: 'semiconductors', supplier: 'TSMC', customer: 'NVIDIA', basis: 'NVIDIA says its Vera Rubin chips use TSMC manufacturing.',
+    source: 'agi-infrastructure', supplier: 'TSMC', customer: 'NVIDIA', basis: 'NVIDIA says its Vera Rubin chips use TSMC manufacturing.',
     limit: 'A change of foundry for a later chip would break this link for that design.',
   },
   'agi-advanced-packaging': {
@@ -71,6 +78,22 @@ const examples: Record<string, { source: string; supplier: string; customer: str
 
 export function RelationshipCheck({ id, inputs }: { id: string; inputs: string[] }) {
   const day = useSydneyDay();
+  // Past reports have a publication day only. Never borrow a theme's review date or imply a current contract.
+  const report = chainReports.find((item) => item.id === id);
+  if (report && day >= report.published) {
+    return (
+      <details className="terminal-panel rounded-card px-[16px]">
+        <summary className="min-h-[44px] cursor-pointer py-3 text-sub font-semibold text-ink">
+          {report.kind} · {writtenDay(report.published)}
+        </summary>
+        <div className="space-y-2 pb-3 text-sub text-ink-2">
+          <p>{report.finding}</p>
+          <p>{report.limit}</p>
+          <Publication check={report} />
+        </div>
+      </details>
+    );
+  }
   const example = Object.hasOwn(examples, id) ? examples[id] : undefined;
   const check = checks.find((item) => item.slug === example?.source);
   if (!example || !check || (day && day < check.checked)) {

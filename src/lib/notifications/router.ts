@@ -253,11 +253,17 @@ function muteReason(event: NotificationEvent, prefs: NotificationPreferences): s
   return null;
 }
 
+// Only retire a retry for a saved mute. A quiet window can end while a retry is still useful.
+export function retryMuteReason(event: NotificationEvent, prefs: NotificationPreferences): string | null {
+  if (SAFETY_CRITICAL_TYPES.has(event.type)) return null;
+  return muteReason(event, prefs)
+    ?? (isReaderLevel(event) && prefs.levelAlerts === false ? DROP_REASONS.levelAlertsDisabled : null);
+}
+
 // A temporary score filter can outrank a mute in the router. A sweep still needs
 // the saved mute reason to retire a price crossing without changing routing order.
 export function readerLevelMuteReason(event: NotificationEvent, prefs: NotificationPreferences): string | null {
-  if (!isReaderLevel(event) || SAFETY_CRITICAL_TYPES.has(event.type)) return null;
-  return muteReason(event, prefs) ?? (prefs.levelAlerts === false ? DROP_REASONS.levelAlertsDisabled : null);
+  return isReaderLevel(event) ? retryMuteReason(event, prefs) : null;
 }
 
 /**

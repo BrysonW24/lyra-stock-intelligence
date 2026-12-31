@@ -195,6 +195,14 @@ export function storedFacts({ spec, row, industry, dated, coming }: StoredItem, 
     // The same region the row's own line gives: an index reads its market ("Taiwan"), never the session it is filed under.
     if (key === 'region') return subjectParts(row.subject, value, indexes).region;
     if (key === 'direction' && typeof value === 'string') return DIRECTION[value.toLowerCase()] ?? capital(value).replace(/[_-]+/g, ' ');
+    if (key === 'price_to_sales') {
+      if (value == null || (typeof value === 'string' && !value.trim())) return '';
+      // Numeric columns can arrive as decimal strings. Reject other text before coercing it.
+      if (typeof value === 'string' && !/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(value.trim())) return '';
+      const multiple = numberOf(value);
+      if (!Number.isFinite(multiple) || multiple <= 0) return 'Not meaningful';
+      return multiple < 0.005 ? multiple.toPrecision(2) : String(round(multiple));
+    }
     if (NUMBERS.has(key) && typeof value === 'number') return String(round(value) + 0);
     return text(value);
   };

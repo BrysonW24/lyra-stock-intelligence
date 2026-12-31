@@ -98,6 +98,40 @@ describe('reading SEC EDGAR for a ticker page', () => {
     expect(calls.some((url) => url.includes('CIK0001045810.json'))).toBe(true);
   });
 
+  it.each([
+    { reason: 'issuer', issuer: '88', period: '2026-12-02', form: '4' },
+    { reason: 'period', issuer: '77', period: '2026-11-30', form: '4' },
+    { reason: 'amendment', issuer: '77', period: '2026-12-02', form: '4/A' },
+  ])('withholds an archive $reason conflict but keeps the separate filing and repeated lots', async ({ issuer, period, form }) => {
+    // Oldest first in submissions, newest first when fetched. Compare each document with its own row.
+    const recent = {
+      form: ['4', '4'], filingDate: ['2026-12-03', '2026-12-05'], reportDate: ['2026-12-01', '2026-12-02'],
+      accessionNumber: ['0000000077-26-000001', '0000000077-26-000002'], primaryDocument: ['own.xml', 'own.xml'],
+    };
+    const valid = 'https://www.sec.gov/Archives/edgar/data/77/000000007726000001/own.xml';
+    const lot = tx('P', '2', '10', 'A');
+    const fetchImpl: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url.endsWith('company_tickers.json')) return Response.json({ 0: { cik_str: 77, ticker: 'TEST' } });
+      if (url.includes('/submissions/')) return Response.json({ cik: 77, tickers: ['TEST'], filings: { recent } });
+      const good = url === valid;
+      return new Response(`<ownershipDocument>
+        <documentType>${good ? '4' : form}</documentType>
+        <periodOfReport>${good ? '2026-12-01' : period}</periodOfReport>
+        <issuer><issuerCik>${good ? '0000000077' : issuer}</issuerCik></issuer>
+        <reportingOwner><reportingOwnerId><rptOwnerCik>88</rptOwnerCik></reportingOwnerId></reportingOwner>
+        <nonDerivativeTable>${lot}${lot}</nonDerivativeTable>
+      </ownershipDocument>`);
+    };
+    const read = await readForm4FromSec('TEST', { nowMs: NOW, fetchImpl, spacingMs: 0 });
+    const buy = { date: '2026-12-01', side: 'buy', shares: 2, price_usd: 10, value_usd: 20 };
+    expect(read).toMatchObject({
+      status: 'available', filingsInWindow: 2, notRead: 1,
+      filings: [{ url: valid, filed: '2026-12-03', transactions: [buy, buy] }],
+    });
+    expect(await keptForm4Read('TEST')).toEqual(read);
+  });
+
   it('never asks SEC about an ASX, Tokyo or London listing', async () => {
     const calls: string[] = [];
     for (const symbol of ['BHP.AX', '7203.T', 'SHEL.L', 'SHOP.TO', 'BMW.DE']) {

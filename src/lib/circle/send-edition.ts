@@ -1,6 +1,6 @@
+import type { DestinationSlots } from './destination-slot';
 import { randomUUID } from 'node:crypto';
 import { BRIEFINGS_ONLY, SYDNEY } from '@/lib/notifications/briefing-mode';
-import { withProvenTelegram } from '@/lib/notifications/chat-proof';
 import { recoveryOn, taggedKind, tagReason } from '@/lib/notifications/delivery-kind';
 import { isWithinQuietHours } from '@/lib/notifications/router';
 import type { sendTelegramMessage } from '@/lib/notifications/telegram';
@@ -39,8 +39,12 @@ const laterWait = (elapsedMs: number, toGo: number) => Math.min(READ_WAIT_MS, Ma
 
 interface IO extends LiveSources {
   client: SupabaseLike;
+  destinationSlots: DestinationSlots;
   now: () => number;
   send: typeof sendTelegramMessage;
+  /** Independent confirmation of the first attempt's owner, chat and uninterrupted pairing.
+   * Current recipient discovery alone cannot provide it. Absent proof holds the retry. */
+  matchesFirstPairing?: (eventId: string, user: string, chat: string) => Promise<boolean>;
   app: string;
   /** Daily closes for the reader's own names, one by one. Without it a name shows the scan's close. */
   prices?: (symbols: string[]) => Promise<Array<InstrumentMove | null>>;
@@ -111,9 +115,53 @@ async function optedIn(client: SupabaseLike, ms: number) {
       .eq('is_verified', true)
       .eq('is_active', true),
   );
-  const proven = await withProvenTelegram(client, pref.user_id, channels);
+  // Keep the original service-side proof timestamp in memory for this invocation.
+  // STOP and a fresh link can leave the same account and chat between parts.
+  const proofs = await rows<{ chat_id: string; proven_at: string }>(
+    client.from('telegram_chat_proofs').select('chat_id,proven_at').eq('user_id', pref.user_id),
+  ).catch(() => []);
+  const proven = channels.filter((c) => c.channel_type === 'telegram' && proofs.some((p) => p.chat_id === c.destination));
   const chat = proven[0]?.destination;
-  return proven.length === 1 && chat && /^[1-9]\d+$/.test(chat) ? { pref, chat } : null;
+  if (proven.length !== 1 || !chat || !/^[1-9]\d+$/.test(chat)) return null;
+  const matching = proofs.filter((p) => p.chat_id === chat);
+  const provenAt = matching[0]?.proven_at;
+  if (matching.length !== 1 || typeof provenAt !== 'string' || !Number.isFinite(Date.parse(provenAt))) return null;
+  return { pref, chat, provenAt };
+}
+
+type Pairing = { user: string; chat: string; provenAt: string };
+
+const DELIVERY_FIELDS = 'event_id,user_id,channel,status,error_message,idempotency_key,attempt,provider_message_id,delivered_at';
+interface Delivery {
+  event_id: string;
+  user_id: string;
+  channel: string;
+  status: string;
+  error_message: string | null;
+  idempotency_key: string | null;
+  attempt: number | null;
+  provider_message_id: string | null;
+  delivered_at: string | null;
+}
+
+const firstDeliveryKey = (eventId: string) => `sydney-read/${eventId}:telegram`;
+
+// A later part can only have been attempted after the first was accepted. If its receipt
+// is all that remains, a refusal of that part cannot reopen the whole edition.
+function editionRefusal(eventId: string, deliveries: Delivery[], user?: string) {
+  if (!deliveries.length || deliveries.length > 2 || deliveries.some((row) =>
+    row.event_id !== eventId || (user !== undefined && row.user_id !== user) || row.channel !== 'telegram' ||
+    row.status !== 'failed' || row.provider_message_id != null || row.delivered_at != null
+  )) return null;
+  const key = firstDeliveryKey(eventId);
+  const first = deliveries.find((row) => row.idempotency_key === key);
+  if (!first || (first.attempt != null && first.attempt !== 1)) return null;
+  const firstKind = taggedKind(first.error_message);
+  if (deliveries.length === 1) return firstKind === 'unknown' ? null : firstKind;
+  const retry = deliveries.find((row) => row.idempotency_key === key + ':retry1');
+  if (firstKind !== 'refused_retry' || retry?.attempt !== 2 || retry.user_id !== first.user_id) return null;
+  const retryKind = taggedKind(retry.error_message);
+  return retryKind === 'unknown' ? null : retryKind;
 }
 
 /**
@@ -121,18 +169,19 @@ async function optedIn(client: SupabaseLike, ms: number) {
  * retry or a missing receipt gives no proof either way. Only clear refusals of every attempt
  * let the next edition show that content again. This is not a count of confirmed deliveries.
  */
-export async function possiblyShown<T extends { id: string }>(client: SupabaseLike, reads: T[]): Promise<T[]> {
+export async function possiblyShown<T extends { id: string; dedupe_key?: string }>(client: SupabaseLike, reads: T[]): Promise<T[]> {
   if (!reads.length) return reads;
   try {
-    const attempts = await rows<{ event_id: string; status: string; error_message: string | null }>(
+    const attempts = await rows<Delivery>(
       client
         .from('notification_deliveries')
-        .select('event_id,status,error_message')
+        .select(DELIVERY_FIELDS)
         .in('event_id', reads.map((r) => r.id))
         .eq('channel', 'telegram'),
     );
-    return reads.filter(({ id }) => {
+    return reads.filter(({ id, dedupe_key }) => {
       const forRead = attempts.filter((row) => row.event_id === id);
+      if (!dedupe_key || dedupe_key.startsWith('sydney-read/')) return !editionRefusal(id, forRead);
       return !forRead.length || forRead.some((row) => {
         const kind = row.status === 'failed' ? taggedKind(row.error_message) : null;
         return kind !== 'refused_retry' && kind !== 'refused_final';
@@ -197,15 +246,13 @@ export async function sydneyReadForChat(client: SupabaseLike, chatId: string, sl
     if (!events.length) return 'clear';
     const event = events[0]?.id;
     if (!event || events.length !== 1) return 'unreadable';
-    const attempts = await rows<{ status: string; error_message: string | null }>(
-      client.from('notification_deliveries').select('status,error_message').eq('event_id', event).eq('channel', 'telegram').limit(3),
+    const attempts = await rows<Delivery>(
+      client.from('notification_deliveries').select(DELIVERY_FIELDS).eq('event_id', event).eq('channel', 'telegram').limit(3),
     );
     if (attempts.some((row) => row.status === 'sent')) return 'sent';
-    // Only the first attempt and a single possible retry can be present without a delivered first part.
-    if (!attempts.length || attempts.length > 2) return 'uncertain';
-    const kinds = attempts.map((row) => row.status === 'failed' ? taggedKind(row.error_message) : null);
-    if (kinds.some((kind) => !kind || kind === 'unknown')) return 'uncertain';
-    return kinds.includes('refused_final') ? 'refused' : 'clear';
+    const refusal = editionRefusal(event, attempts, user);
+    if (!refusal) return 'uncertain';
+    return refusal === 'refused_final' ? 'refused' : 'clear';
   } catch {
     return 'unreadable';
   }
@@ -215,13 +262,12 @@ export async function sydneyReadForChat(client: SupabaseLike, chatId: string, sl
  * Whether a claimed slot may be tried once more: its one and only delivery row is a refusal that is
  * safe to retry. An unknown outcome, a second row of any kind, or a failed lookup all mean no.
  */
-async function refusedOnce(client: SupabaseLike, eventId: string): Promise<boolean> {
+async function refusedOnce(client: SupabaseLike, eventId: string, user: string): Promise<boolean> {
   try {
-    const tries = await rows<{ channel: string; status: string; error_message: string | null }>(
-      client.from('notification_deliveries').select('channel,status,error_message').eq('event_id', eventId).limit(5),
+    const tries = await rows<Delivery>(
+      client.from('notification_deliveries').select(DELIVERY_FIELDS).eq('event_id', eventId).limit(2),
     );
-    const only = tries[0];
-    return tries.length === 1 && only?.channel === 'telegram' && only.status === 'failed' && taggedKind(only.error_message) === 'refused_retry';
+    return tries.length === 1 && tries[0]?.attempt === 1 && editionRefusal(eventId, tries, user) === 'refused_retry';
   } catch {
     return false;
   }
@@ -247,6 +293,14 @@ function failureReason(sent: Attempt): string | null {
   return 'Telegram acceptance unknown.\nCheck delivery before any further action.';
 }
 
+async function retryBound(io: IO, eventId: string, user: string, chat: string): Promise<boolean> {
+  try {
+    return (await io.matchesFirstPairing?.(eventId, user, chat)) === true;
+  } catch {
+    return false;
+  }
+}
+
 export async function sendEdition(io: IO) {
   const ms = io.now();
   const window = currentEdition(ms);
@@ -260,7 +314,8 @@ export async function sendEdition(io: IO) {
   const claimed = recent.find((r) => r.dedupe_key === key);
   const recovery = recoveryOn();
   // The slot claim is never given back. The ten-past firing may adopt it once, only after a refusal.
-  if (claimed && !(recovery && (await refusedOnce(client, claimed.id)))) return 'already_claimed';
+  if (claimed && (!recovery || !(await refusedOnce(client, claimed.id, user)) ||
+    !(await retryBound(io, claimed.id, user, reader.chat)))) return 'already_claimed';
   const previous = new Set((await possiblyShown(client, recent)).flatMap((r) => r.payload?.editionKeys ?? []));
   // Only the morning has room for company moves and contracts, and they are its slowest read.
   const [market, scan, company, own, goalCompany, funds] = await Promise.all([
@@ -285,6 +340,7 @@ export async function sendEdition(io: IO) {
     !confirmed ||
     confirmed.pref.user_id !== user ||
     confirmed.chat !== reader.chat ||
+    confirmed.provenAt !== reader.provenAt ||
     ready?.slot !== window.slot ||
     ready.date !== window.date
   )
@@ -307,7 +363,8 @@ export async function sendEdition(io: IO) {
       ],
     ],
   };
-  if (claimed) return retryEdition(io, ms, claimed.id, user, confirmed.chat, edition, body, replyMarkup);
+  const pairing = { user, chat: reader.chat, provenAt: reader.provenAt };
+  if (claimed) return retryEdition(io, ms, claimed.id, pairing, edition, body, replyMarkup);
   const { data: event, error } = await client
     .from('notification_events')
     .insert({
@@ -327,7 +384,7 @@ export async function sendEdition(io: IO) {
   if (error?.code === '23505') return 'already_claimed';
   if (error || !event?.id) throw new Error('claim_failed');
   const attemptedAt = new Date(io.now()).toISOString();
-  const sent = await sendFirst(io, ms, event.id, user, confirmed.chat, edition, replyMarkup);
+  const sent = await sendFirst(io, ms, event.id, pairing, edition, replyMarkup);
   // Why it failed: the sender has already taken the bot token out of its reason.
   const failure = failureReason(sent);
   const { error: logError } = await client.from('notification_deliveries').insert({
@@ -337,35 +394,55 @@ export async function sendEdition(io: IO) {
     status: failure === null ? 'sent' : 'failed',
     // The later friends read needs proof of refusal even when Sydney retries are off.
     error_message: failure === null ? null : tagReason(sent.failureKind ?? 'unknown', failure),
-    idempotency_key: 'sydney-read/' + event.id + ':telegram',
+    idempotency_key: firstDeliveryKey(event.id),
     delivered_at: failure === null ? new Date(io.now()).toISOString() : null,
     // The message number is the only proof of delivery Lyra can hold.
     ...(recovery ? { provider_message_id: sent.providerMessageId ?? null, attempt: 1, attempted_at: attemptedAt } : {}),
   });
   if (logError || failure !== null) throw new Error('check_delivery');
-  return sendRest(io, ms, event.id, user, confirmed.chat, edition, replyMarkup);
+  return sendRest(io, ms, event.id, pairing, edition, replyMarkup);
 }
 
 /** The buttons go under the read's last message. */
 const buttonsOn = (edition: Edition, part: number, replyMarkup: unknown) => (part === edition.messages.length - 1 ? { replyMarkup } : {});
 
 // A claim write or Telegram's answer can outlast a slot, or the reader can stop in between.
-async function stillDue(io: IO, startedAt: number, user: string, chat: string) {
+async function stillDue(io: IO, startedAt: number, pairing: Pairing, retryEvent?: string) {
+  const { user, chat, provenAt } = pairing;
+  if (retryEvent !== undefined && !(await retryBound(io, retryEvent, user, chat))) return false;
   const reader = await optedIn(io.client, io.now());
   const original = currentEdition(startedAt);
   const current = currentEdition(io.now());
-  return reader?.pref.user_id === user && reader.chat === chat && original && current?.date === original.date && current.slot === original.slot;
+  return reader?.pref.user_id === user && reader.chat === chat && reader.provenAt === provenAt && original && current?.date === original.date && current.slot === original.slot;
 }
 
-async function sendFirst(io: IO, startedAt: number, eventId: string, user: string, chat: string, edition: Edition, replyMarkup: unknown, retry = false): Promise<Attempt> {
-  if (!(await stillDue(io, startedAt, user, chat))) {
+async function sendFirst(io: IO, startedAt: number, eventId: string, pairing: Pairing, edition: Edition, replyMarkup: unknown, retry = false): Promise<Attempt> {
+  const { user, chat } = pairing;
+  if (!(await stillDue(io, startedAt, pairing, retry ? eventId : undefined))) {
     return { status: 'failed', failureKind: 'refused_final', errorMessage: 'not sent: the reader or schedule changed' };
   }
+  const window = currentEdition(startedAt);
+  if (!window) return { status: 'failed', failureKind: 'refused_final', errorMessage: 'Read window closed.' };
+  // A different linked user or another briefing sender can hold this same destination.
+  // Keep the slot across all parts, crashes, and uncertain Telegram outcomes.
+  const token = await io.destinationSlots.reserve(chat, window.date, window.slot).catch(() => null);
+  if (!token) return { status: 'failed', failureKind: 'unknown', errorMessage: 'Destination slot unavailable.' };
+  const due = () => stillDue(io, startedAt, pairing, retry ? eventId : undefined);
+  if (!(await due())) {
+    return { status: 'failed', failureKind: 'refused_final', errorMessage: 'Reader or schedule changed.' };
+  }
   const timeoutMs = readWait(io.now() - startedAt);
-  if (timeoutMs < TOO_LATE_MS) return { status: 'failed', failureKind: 'refused_retry', errorMessage: 'not sent: the read ran out of time' };
-  return attempt(io.send, chat, edition.messages[0]!, eventId + (retry ? ':telegram:retry1' : ':telegram'), {
+  if (timeoutMs < TOO_LATE_MS) {
+    await io.destinationSlots.release(token);
+    return { status: 'failed', failureKind: 'refused_retry', errorMessage: 'not sent: the read ran out of time' };
+  }
+  const sent = await attempt(io.send, chat, edition.messages[0]!, eventId + (retry ? ':telegram:retry1' : ':telegram'), {
     userId: user, eventId, parseMode: 'HTML', ...buttonsOn(edition, 0, replyMarkup), ...(retry ? { attempt: 2 } : {}), timeoutMs,
   });
+  if (sent.status === 'failed' && sent.failureKind === 'refused_retry' && sent.providerMessageId == null && await due()) {
+    await io.destinationSlots.release(token);
+  }
+  return sent;
 }
 
 /**
@@ -376,13 +453,14 @@ async function sendFirst(io: IO, startedAt: number, eventId: string, user: strin
  * One that timed out counts as shown. One that Telegram refused, or that was never sent, does not, and the
  * next read may still show what it held.
  */
-async function sendRest(io: IO, startedAt: number, eventId: string, user: string, chat: string, edition: Edition, replyMarkup: unknown): Promise<'sent' | 'paused'> {
+async function sendRest(io: IO, startedAt: number, eventId: string, pairing: Pairing, edition: Edition, replyMarkup: unknown, retry = false): Promise<'sent' | 'paused'> {
+  const { user, chat } = pairing;
   const recovery = recoveryOn();
   let missed = false;
   for (let part = 1; part < edition.messages.length; part += 1) {
     // STOP or a new pairing can land while Telegram answers the previous part. Never
     // continue this private read to a different reader or chat, including after a retry.
-    if (!(await stillDue(io, startedAt, user, chat))) {
+    if (!(await stillDue(io, startedAt, pairing, retry ? eventId : undefined))) {
       if (missed) throw new Error('check_delivery');
       return 'paused';
     }
@@ -425,14 +503,15 @@ async function retryEdition(
   io: IO,
   startedAt: number,
   eventId: string,
-  user: string,
-  chat: string,
+  pairing: Pairing,
   edition: Edition,
   body: string,
   replyMarkup: unknown,
 ) {
   const { client } = io;
-  const retryKey = 'sydney-read/' + eventId + ':telegram:retry1';
+  const { user } = pairing;
+  if (!(await stillDue(io, startedAt, pairing, eventId))) return 'paused';
+  const retryKey = firstDeliveryKey(eventId) + ':retry1';
   const { error: claimError } = await client.from('notification_deliveries').insert({
     event_id: eventId,
     user_id: user,
@@ -447,7 +526,7 @@ async function retryEdition(
   if (claimError) throw new Error('claim_failed');
   // What this try shows, so the next read does not repeat it. Losing this write loses nothing sent.
   await client.from('notification_events').update({ title: edition.label, body, payload: { editionKeys: edition.keys[0] ?? [] } }).eq('id', eventId);
-  const sent = await sendFirst(io, startedAt, eventId, user, chat, edition, replyMarkup, true);
+  const sent = await sendFirst(io, startedAt, eventId, pairing, edition, replyMarkup, true);
   const failure = failureReason(sent);
   const { error: logError } = await client
     .from('notification_deliveries')
@@ -459,5 +538,5 @@ async function retryEdition(
     })
     .eq('idempotency_key', retryKey);
   if (logError || failure !== null) throw new Error('check_delivery');
-  return sendRest(io, startedAt, eventId, user, chat, edition, replyMarkup);
+  return sendRest(io, startedAt, eventId, pairing, edition, replyMarkup, true);
 }

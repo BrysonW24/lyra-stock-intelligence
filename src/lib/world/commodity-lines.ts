@@ -12,11 +12,14 @@ import { readRecordedCloses } from './stored';
 export const LINE_WINDOW_DAYS = 183;
 
 /** Keyed by the material's name in content/commodities.jsonl. A material with fewer than two recorded closes has no key. */
-export async function readCommodityLines(nowMs: number = Date.now(), fetchImpl?: typeof fetch, url?: string, key?: string): Promise<Record<string, ClosesLine>> {
+export async function readCommodityLines(nowMs?: number, fetchImpl?: typeof fetch, url?: string, key?: string): Promise<Record<string, ClosesLine>> {
   const futures = recordedCommodityFutures();
   if (futures.length === 0) return {};
-  // Left undefined, the reader falls back to its own defaults: the app's fetch and its configured database.
-  const read = await readRecordedCloses(futures.map((future) => future.symbol), nowMs, fetchImpl, url, key, LINE_WINDOW_DAYS);
+  // An explicit replay needs the same observation cutoff and local session rule as its price.
+  const symbols = futures.map((future) => future.symbol);
+  const read = nowMs === undefined
+    ? await readRecordedCloses(symbols, undefined, fetchImpl, url, key, LINE_WINDOW_DAYS)
+    : await readRecordedCloses(symbols, nowMs, fetchImpl, url, key, LINE_WINDOW_DAYS, new Date(nowMs).toISOString().slice(0, 10), 'exact');
   if (read.status !== 'ok') return {};
   const lines: Record<string, ClosesLine> = {};
   for (const { name, symbol } of futures) {

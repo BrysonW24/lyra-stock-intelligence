@@ -180,6 +180,26 @@ describe('a link opened as its own screen', () => {
   const link = chainOf('agi-infrastructure').find((each) => each.node.id === id)!;
   const theme = getTheme('agi-infrastructure')!;
 
+  it('keeps the Bluefors partnership separate from the FORM and BRKR ticker rows', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-30T01:00:00Z'));
+    try {
+      const { container } = render(<SupplyChainLink id="q-enablers" />);
+      const rows = within(screen.getByRole('region', { name: 'Companies at this link' }));
+      const hrefs = rows.getAllByRole('link').map((a) => a.getAttribute('href'));
+      expect(hrefs).toEqual(expect.arrayContaining(['/tickers/FORM', '/tickers/BRKR']));
+      for (const href of hrefs) expect(href).toMatch(/^\/tickers\//);
+      const report = container.querySelector('details')!;
+      expect(report.textContent).toContain('Delft Circuits and Bluefors');
+      expect(report.textContent).toContain('sales to customers unconfirmed');
+      expect(report.textContent).not.toMatch(/FormFactor|SK hynix|Bruker|\b(FORM|BRKR)\b/);
+      expect(new URL(report.querySelector('a')!.href).hostname).toBe('bluefors.com');
+      await screen.findByText('Prices could not be read just now.');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('names the link, its theme and its place, and draws how tight it is beside the chain\'s average', () => {
     render(<SupplyChainLink id={id} />);
     const chain = chainOf(theme.slug);

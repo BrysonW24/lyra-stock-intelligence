@@ -72,7 +72,7 @@ export function circleConfigFromEnv(env: NodeJS.ProcessEnv = process.env): Circl
     ownerCode: code(env.CIRCLE_OWNER_CODE),
     maxMembers: Number.isFinite(max) && max >= 1 ? Math.min(Math.floor(max), 200) : 12,
     botUsername: env.TELEGRAM_BOT_USERNAME?.trim().replace(/^@/, '') || null,
-    groupChatId: /^-?\d{1,20}$/.test(group) ? group : null,
+    groupChatId: /^-[1-9]\d{0,19}$/.test(group) ? group : null,
   };
 }
 

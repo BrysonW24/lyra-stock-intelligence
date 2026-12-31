@@ -52,7 +52,7 @@ describe('the rows of the small companies an answer names', () => {
 
   it('gives the newest stored contract with its source and day', () => {
     const stored = { of: [first.symbol], reasons: { [first.symbol]: [award(first.symbol, '2026-09-15'), award(first.symbol, '2026-11-04')] } } as unknown as StoredReasons;
-    expect(draw(answer(first), { stored })[0]!.reason).toEqual({ fact: 'Example Agency: US$48m committed so far', source: 'Contract signed 4 Nov, USAspending' });
+    expect(draw(answer(first), { stored })[0]!.reason).toEqual({ fact: 'Example Agency: US$48m reported', source: 'Contract signed 4 Nov, USAspending' });
   });
 
   it('never lets a read that failed, or was not made, read as none', () => {

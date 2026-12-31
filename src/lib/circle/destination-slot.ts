@@ -1,0 +1,46 @@
+/** One durable copy per destination and Sydney day across Circle senders. Server only. */
+import { createHmac, randomUUID } from 'node:crypto';
+import type { SupabaseLike } from '@/lib/subscribe-store';
+
+export interface DestinationSlots {
+  reserve(chatId: string, sydneyDate: string, slot: string): Promise<string | null>;
+  release(token: string): Promise<void>;
+}
+
+type SlotClient = SupabaseLike & {
+  rpc?: (name: string, args: Record<string, unknown>) => PromiseLike<{ data: unknown; error: unknown }>;
+};
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const SLOTS = new Set(['morning', 'noon', 'evening']);
+const CHAT = /^[1-9][0-9]*$/;
+const RPC_TIMEOUT_MS = 5_000;
+const bounded = async <T>(call: () => PromiseLike<T>): Promise<T | null> => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try { return await Promise.race([Promise.resolve().then(call), new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), RPC_TIMEOUT_MS); })]); }
+  catch { return null; }
+  finally { if (timer) clearTimeout(timer); }
+};
+const TOKEN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+export function destinationSlots(client: SupabaseLike | null): DestinationSlots {
+  const rpc = (client as SlotClient | null)?.rpc?.bind(client);
+  return {
+    async reserve(chatId, sydneyDate, slot) {
+      const key = process.env.CIRCLE_DESTINATION_SLOT_KEY;
+      if (!rpc || !key || key.length < 32 || !CHAT.test(chatId.trim()) || !DAY.test(sydneyDate) || !SLOTS.has(slot)) return null;
+      const parsed = Date.parse(`${sydneyDate}T00:00:00Z`);
+      if (!Number.isFinite(parsed) || new Date(parsed).toISOString().slice(0, 10) !== sydneyDate) return null;
+      const hash = createHmac('sha256', key).update(chatId.trim()).digest('hex');
+      const token = randomUUID();
+      const result = await bounded(() => rpc('reserve_circle_destination_slot', {
+        p_destination_hash: hash, p_day: sydneyDate, p_slot: slot, p_token: token,
+      }));
+      return result && !result.error && result.data === token ? token : null;
+    },
+    async release(token) {
+      if (!rpc || !TOKEN.test(token)) return;
+      await bounded(() => rpc('release_circle_destination_slot', { p_token: token }));
+      // An unknown result is not proof of release; the database keeps or removes only this token.
+    },
+  };
+}
