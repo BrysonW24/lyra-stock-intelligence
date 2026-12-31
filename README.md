@@ -61,15 +61,15 @@ Lyra is in beta. Ask for a feature, ask for a change or report a bug from inside
 
 [Open the slide (PDF)](docs/screens/lyra-capabilities.pdf) · [Phone version](docs/screens/capabilities-mobile.png) · [Browse the slide’s 48 in text](docs/screens/README.md#tools-and-views)
 
-The slide was drawn before the menu was regrouped. Today Lyra has 43 pages in five groups. **Explore** in the bottom bar lists most of them, and the rest open from Settings, from the foot of the menu or by their own address:
+The slide was drawn before the menu was regrouped. Today Lyra has more than 40 pages in five groups. **Explore** in the bottom bar lists most of them, and the rest open from Settings, from the foot of the menu or by their own address:
 
-- **Your desk** · what you own and act on. Home, Portfolio, Watchlist, Plan a trade, Your trades and How you trade.
+- **Your desk** · what you own and act on. Home, Portfolio, Watchlist, Plan a trade, Your trades, How you trade and Set a goal.
 - **Discover** · find the next opportunity. Today’s scan, Themes, Rising names, Small companies, New listings, Calendar, Latest news, What Lyra found, Well-known investors and Smart Money.
-- **Research** · dig into the evidence. Updates, News that matters, Charts, Compare names, Company figures, Company filings, Insiders and expansion, Government contracts, Who supplies whom, Connections map, The world today, Commodities, Australian Economy and Stored data, plus the Evening Brief when it is switched on.
-- **Practice** · test ideas with no real money. How past signals did, Test a rule, What-if tests, Practice account and Calculators.
+- **Research** · dig into the evidence. Updates, News that matters, Charts, Compare names, Company figures, Company filings, Insiders and expansion, Government contracts, Supply chains, Connections map, The world today, Commodities, Australian Economy and Stored data, plus the Evening Brief when it is switched on.
+- **Practice** · test ideas with no real money. Track Record, Test a rule, What-if tests, Practice account and Calculators.
 - **Learn** · get better, tune the rules. Guides, AI models, Saved, Scan list, Appearance and What’s New. Live trading is listed as switched off.
 
-Themes follows eleven themes, Cybersecurity among them. **Ask** in the bottom bar answers a question about a stock or the scan in plain words, and the [scoring rules](docs/walkthroughs/05-understand-the-score.md) work without it.
+Themes groups companies by what they work on, Cybersecurity among them. **Ask** in the bottom bar answers a question about a stock or the scan in plain words, and the [scoring rules](docs/walkthroughs/05-understand-the-score.md) work without it.
 
 ## Inside the running apps
 
@@ -80,10 +80,10 @@ Themes follows eleven themes, Cybersecurity among them. **Ask** in the bottom ba
   <a href="docs/screens/lyra-score.png"><img src="docs/screens/lyra-score.png" width="318" alt="Cognizant’s score opened: 75, strong, beaten down and turning up, with RSI 47, MACD improving, 10.9% above its 60-day low and a strong trend"></a>
 </p>
 
-**Would acting on the score have worked?** Lyra shows its own record, and today that answer is too early to say. Themes groups companies by what they work on, Cybersecurity among them.
+**Would acting on the score have worked?** Lyra shows its own record, and on 25 December 2026 the answer was too early to say.
 
 <p align="center">
-  <a href="docs/screens/lyra-track-record.png"><img src="docs/screens/lyra-track-record.png" width="318" alt="How past signals did. Does the score beat simply holding? Too early to say, with four-week bars against the average scanned stock"></a>
+  <a href="docs/screens/lyra-track-record.png"><img src="docs/screens/lyra-track-record.png" width="318" alt="Track Record, headed How past signals did when this was taken. Does the score beat simply holding? Too early to say, with four-week bars against the average scanned stock"></a>
   <a href="docs/screens/lyra-themes.png"><img src="docs/screens/lyra-themes.png" width="318" alt="Themes: eleven themes and the companies in them, with Power Grid, Semiconductors and Cybersecurity at the top"></a>
 </p>
 

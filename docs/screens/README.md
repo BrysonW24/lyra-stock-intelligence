@@ -51,11 +51,11 @@ Cognizant scored **75 out of 100**, exactly where strong setups start. It had be
 ### Check the record and the themes
 
 <p align="center">
-  <a href="lyra-track-record.png"><img src="lyra-track-record.png" width="318" alt="How past signals did. Does the score beat simply holding? Too early to say, with four-week bars against the average scanned stock"></a>
+  <a href="lyra-track-record.png"><img src="lyra-track-record.png" width="318" alt="Track Record, headed How past signals did when this was taken. Does the score beat simply holding? Too early to say, with four-week bars against the average scanned stock"></a>
   <a href="lyra-themes.png"><img src="lyra-themes.png" width="318" alt="Themes: eleven themes and the companies in them, with Power Grid, Semiconductors and Cybersecurity at the top"></a>
 </p>
 
-**How past signals did** compares the score with simply holding. On this day its answer was **too early to say**. Themes are written research, and the page says how recent it is.
+**Track Record**, called How past signals did when this was taken, compares the score with simply holding. On this day its answer was **too early to say**. Themes are written research, and the page says how recent it is.
 
 ### Watch a level or ask a question
 
