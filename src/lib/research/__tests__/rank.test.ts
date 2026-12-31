@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { rank } from '../rank';
+import { WEIGHTS_VERSION, rank } from '../rank';
 
 it('applies each horizon without redistributing missing weight', () => {
   const rows = [{ symbol: 'AAA', factors: [1, -1] }];
@@ -25,4 +25,18 @@ it('keeps measured zero, drops absent or inactive evidence and resolves ties by 
   expect(actual[1]?.factors.slice(0, 2)).toEqual([null, 0]);
   expect(rank([...rows].reverse(), 'recovery')).toEqual(actual);
   expect(rows[0]?.symbol).toBe('ZZZ');
+});
+
+// A new weight needs a new name, and its own line of weights here.
+it('is under a weights name that changes when a weight does', () => {
+  const nine = Array.from({ length: 9 }, (_, i) => i);
+  const weightsOf = (horizon: Parameters<typeof rank>[1]) =>
+    nine.map((i) => rank([{ symbol: 'AAA', factors: nine.map((j) => (i === j ? 1 : null)) }], horizon)[0]?.coverage ?? 0);
+  expect({ [WEIGHTS_VERSION]: [weightsOf('recovery'), weightsOf('six-month'), weightsOf('three-year')] }).toEqual({
+    'weights-1': [
+      [55, 5, 0, 0, 0, 0, 10, 10, 20],
+      [25, 20, 8, 7, 3, 5, 10, 10, 12],
+      [10, 40, 5, 5, 3, 8, 7, 7, 15],
+    ],
+  });
 });
