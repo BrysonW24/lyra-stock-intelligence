@@ -341,7 +341,7 @@ def test_says_why_a_name_has_no_figure_and_never_keeps_another_companys_file() -
     for column in ("no_profit_reason", "no_value_reason"):
         assert {symbol: row[column] for symbol, row in database.rows.items()} == {"AAA": "unclear_company", "BHP.AX": "not_with_sec", "BRK.B": "share_classes"}
     assert sec.ciks() == [1]
-    assert lines[0].endswith("no stored price, so not read: NEW")
+    assert lines[0].endswith("1 with no stored price, so not read")
 
 
 def test_the_log_gives_counts_and_tickers_and_no_figure() -> None:
