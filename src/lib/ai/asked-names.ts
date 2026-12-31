@@ -117,19 +117,34 @@ export function followedQuestions(questions: readonly string[], names: (question
   return lastTwo;
 }
 
+const POINTERS = String.raw`its?|they|theirs?|them|that (?:one|company|stock|name)|the (?:company|stock|same)`;
 /** A word that stands for a company named earlier. "The stock market" is not one. */
-const STANDS_FOR_IT = /\b(?:its?|they|theirs?|them|that (?:one|company|stock|name)|the (?:company|stock|same))\b(?! market)/i;
+const STANDS_FOR_IT = new RegExp(String.raw`\b(?:${POINTERS})\b(?! market)`, 'i');
 /** What a question is about when it is not that company: the reader's own book, the market, a list, a date. */
-const ANOTHER_SUBJECT = /\b(?:my|mine|portfolio|holdings?|watchlist|markets?|index|indices|economy|calendar|today|tomorrow|week|setups?|radar|scan|small (?:caps?|companies)|companies|stocks|sectors?|themes?|goal|tax)\b/i;
+const ANOTHER_SUBJECT = /\b(?:my|mine|portfolio|holdings?|watchlist|markets?|index|indices|economy|calendar|tomorrow|week|setups?|radar|scan|small (?:caps?|companies)|companies|stocks|sectors?|themes?|goal|tax)\b/i;
 /** A name with a capital inside the question. One that Lyra did not know is still another company, never the one before. */
 const A_NAME = /\S\s+(?!I\b)[A-Z][a-z]/;
+const FIGURES = 'scores?|rsi|macd|volume|price|move|momentum|trend|signal|status|debts?|cash|revenue|sales|earnings|profits?|margins?|results?|fundamentals?|valuation|dividends?|insiders?|filings?|news|risks?|chart|peers?';
+const OPENING = String.raw`^\s*(?:(?:and|also|so|but|ok|okay)\s+)*`;
 /** "And the score?", "what about debt?": no word stands for the company, so only a question about one of these is still about it. */
-const A_FIGURE_NEXT = /^\s*(?:and|also|what about|how about)\s+(?:(?:the|any|on|for|what about|how about)\s+)*(?:latest |last |recent )?(?:scores?|rsi|macd|volume|price|move|momentum|trend|signal|status|debts?|cash|revenue|sales|earnings|profits?|margins?|results?|fundamentals?|valuation|dividends?|insiders?|filings?|news|risks?|chart|peers?)\b/i;
+const A_FIGURE_NEXT = new RegExp(String.raw`^\s*(?:and|also|what about|how about)\s+(?:(?:the|any|on|for|what about|how about)\s+)*(?:latest |last |recent )?(?:${FIGURES})\b`, 'i');
+/** "The price of gold", "news about rivian": the figure is something else's. */
+const A_FIGURE_OF_ANOTHER = new RegExp(String.raw`\b(?:${FIGURES})\s+(?:of|for|about|in|on)\s+(?!(?:${POINTERS})\b)\w`, 'i');
+/** The word a question opens on: "what about RIVIAN and its debt?", "is GOLD cheaper than it?". */
+const OPENS_ON = new RegExp(String.raw`${OPENING}(?:(?:what|how) about|tell me about|(?:how|what|where|when|why)(?: is|'s| are| was| were| has| have| did| does| do| will)|is|are|was|were|does|do|did|has|have|will)\s+(?:(?:the|a|an|any)\s+)?(?:latest |last |recent )?([a-z][\w.&-]*)`, 'i');
+/** Words that open a question without being what it is about. Any other word there may be a company Lyra does not know. */
+const OPENS_ON_IT = new RegExp(String.raw`^(?:${FIGURES}|its?|they|theirs?|them|that|this|company|stock|same|there|i|you|we|now|today|people|anyone|analysts?|investors?|traders?|managers?|funds?|driver|reason|cause|outlook|difference|chance|best|worst|main|biggest|good|bad|big|great|right|wrong|moved?|happened|\w+ing)$`, 'i');
+
+/** "And bitcoin, is it up?". */
+const SET_APART = /^\s*(?:and|also|but)\s+(?:the\s+)?([a-z][\w.&-]*),/i;
 
 function stillAboutIt(question: string): boolean {
   const at = question.search(STANDS_FOR_IT);
   const before = at < 0 ? question : question.slice(0, at);
-  return (at >= 0 || A_FIGURE_NEXT.test(question)) && !ANOTHER_SUBJECT.test(before) && !A_NAME.test(before);
+  const opensOn = (question.match(SET_APART) ?? question.match(OPENS_ON))?.[1];
+  return (at >= 0 || A_FIGURE_NEXT.test(question))
+    && !ANOTHER_SUBJECT.test(before) && !A_NAME.test(before) && !A_FIGURE_OF_ANOTHER.test(before)
+    && (opensOn === undefined || OPENS_ON_IT.test(opensOn));
 }
 
 /**

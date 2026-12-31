@@ -213,7 +213,9 @@ export function figuresOnlyAnswer(
   const lines: string[] = [(answered ? TOPIC_LEADS : FIGURES_ONLY_LEADS)[reason], ...(answered ?? [])];
   const peerQuestion = /\bpeers?\b/i.test(question);
   const activityQuestion = /\bwhat does\b[^?]{0,90}\bdo\b|\bwhat (kind|type) of business\b/i.test(question);
-  const resultQuestion = /\b(revenue|sales|earnings|profit|margin|filing|report|results?|business|fundamentals?|debts?|cash|balance sheet)\b/i.test(question);
+  // "How much cash should I keep?" is about the reader's own money, never a company's.
+  const debtOrCash = named.length > 0 && /(?<!\bmy )\b(debts?|cash|balance sheet)\b/i.test(question);
+  const resultQuestion = debtOrCash || /\b(revenue|sales|earnings|profit|margin|filing|report|results?|business|fundamentals?)\b/i.test(question);
   const companyQuestion = peerQuestion || activityQuestion || resultQuestion;
   if (companyQuestion && wanted.length === 1) {
     const row = bySymbol.get(wanted[0]!);

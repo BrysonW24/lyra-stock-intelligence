@@ -229,7 +229,8 @@ describe('a follow-up that names no company', () => {
 
   it.each([
     'And what is its score?', 'what about its debt?', 'Is it oversold?', 'Should I sell it?', 'and the RSI?', 'what about debt?',
-    'Does it beat the market?', 'How does it compare with my holdings?',
+    'Does it beat the market?', 'How does it compare with my holdings?', 'and the price today?', 'why did it fall today?',
+    'what is driving it?', 'What do analysts think of it?', 'is now a good time to buy it?', 'tell me about its business', 'and any insiders?', 'And the price of it?',
   ])('is about the company named before it, not one the reader holds: %s', (question) => {
     const answer = after(["What is NVDA's RSI?"], question);
     expect(answer).toContain('- NVDA: score 82');
@@ -254,11 +255,24 @@ describe('a follow-up that names no company', () => {
     expect(answer).not.toContain('NVDA');
   });
 
-  it.each(['And the market?', 'What moved the market, and why did it fall?', 'And how is the stock market?', 'What about Rivian?', 'What about Rivian and its debt?', 'what happened today?'])(
+  it.each(['And the market?', 'What moved the market, and why did it fall?', 'And how is the stock market?', 'What about Rivian?', 'What about Rivian and its debt?', 'what happened today?',
+    // Typed small on a phone, a name Lyra does not know is still another company.
+    'what about rivian and its debt?', 'how about rivian, is it cheap?', 'is rivian cheaper than it?', 'how is rivian doing and is it cheap?', 'and bitcoin, is it up?',
+    // A figure of something else is about that something else.
+    'And the price of gold?', 'What about the price of oil?', 'what about the price of oil and is it up?', 'and news about rivian?'])(
     'does not give the earlier company for another subject: %s', (question) => {
       expect(after(["What is NVDA's RSI?"], question, [])).not.toContain('NVDA');
     },
   );
+
+  it.each(['How much cash should I keep?', 'Can I pay off my debt?'])("does not take the reader's own money for a company's: %s", (question) => {
+    expect(after([], question)).not.toContain('cannot verify');
+    expect(after(["What is NVDA's RSI?"], question)).not.toContain('cannot verify');
+  });
+
+  it('still says a debt it is asked for by name is not in the scan', () => {
+    expect(after([], 'How much debt does NVDA have?')).toContain("cannot verify the company's business results");
+  });
 
   it('stops at a change of subject', () => {
     expect(after(["What is NVDA's RSI?", 'what happened today?'], 'and what is its score?', [])).not.toContain('NVDA');
