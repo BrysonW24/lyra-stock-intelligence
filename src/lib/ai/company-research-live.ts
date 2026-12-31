@@ -15,6 +15,7 @@ import type { AnnualFigures } from '@/lib/sec/parse';
 import { readSecCompany, type FundamentalsRow } from '@/lib/sec/read';
 import { keptFilingIndex, type CompanyFilingIndex } from '@/lib/sec/filings-live';
 import { archiveUrl } from '@/lib/sec/client';
+import { otherForm4Lines, type Form4Other } from '@/lib/sec/form4-codes';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { insiderLine } from '@/lib/ticker-more';
 import { currentAnnualFiling, FILING_DATES_UNVERIFIED, knownDay, sourceText, usdInWords, type ResearchLine, type CompanyResearch } from './company-research';
@@ -100,6 +101,7 @@ export const NO_ACCOUNTS: Record<'none' | 'pending' | 'failed' | 'unclear', stri
 };
 /** "In the last 90 days" is counted from the read, so an old read is left out. */
 const INSIDER_DAYS = 14;
+const INSIDER_TITLE = 'SEC insider filings, read ';
 
 /** A transaction detail needs an original SEC document for the issuer, not a search page. */
 function filingLink(href: string | undefined, cik?: number) {
@@ -120,6 +122,37 @@ function filingDetails(filing: Extract<InsiderFilingsRead, { status: 'available'
     const total = value.toLocaleString('en-US', { maximumFractionDigits: 2 });
     return [`Reported ${side === 'buy' ? 'purchase' : 'sale'} on ${date}, filed ${filing.filed}: ${quantity} ${shares === 1 ? 'share' : 'shares'} for US$${total}.`];
   }).slice(0, 3);
+}
+
+/** The most lines on grants, exercises and the like one answer is given. */
+const OTHER_LINES = 4;
+
+/**
+ * A grant, an option exercise or shares withheld for tax, named as what it is and never as a purchase or a sale. Only
+ * from this company's own SEC filings in the 90 days, newest first, a line for each kind on each filing day.
+ */
+function otherDetails(other: readonly Form4Other[], read: number, cik: number | undefined): { lines: string[]; url?: string } {
+  if (cik === undefined) return { lines: [] };
+  const own = other
+    .filter(({ filed, url }) => knownDay(filed, read) && read - Date.parse(filed) < 90 * DAY && filingLink(url, cik))
+    .sort((a, b) => b.filed.localeCompare(a.filed));
+  const lines = [...new Set(own.map(({ filed }) => filed))].flatMap((day) =>
+    otherForm4Lines(own.filter(({ filed }) => filed === day)).map((line) => `Not a purchase or a sale, filed ${day}: ${line}.`));
+  const left = lines.length - OTHER_LINES;
+  return {
+    lines: left > 0 ? [...lines.slice(0, OTHER_LINES), `Lyra left out ${left} older ${left === 1 ? 'line' : 'lines'} like these.`] : lines,
+    url: own[0]?.url,
+  };
+}
+
+/** A question about shares an insider was given, or gave up, rather than bought or sold. */
+const ASKS_OTHER_CODES = /\b(?:grant(?:s|ed)?|(?:stock|share|equity) awards?|vest(?:s|ed|ing)?|exercis(?:e|es|ed|ing)|gift(?:s|ed)?|withheld)\b/i;
+const NOT_KEPT = 'This read keeps purchases and sales only. It does not hold grants, option exercises, gifts or shares withheld for tax, so it cannot say whether there were any.';
+
+/** The nightly scan keeps no other codes, so a question about a grant is told that, never that there was none. */
+function sayNotKept(lines: ResearchLine[], insiders: CompanyFacts['insiders'], question: string): ResearchLine[] {
+  if (insiders?.status !== 'available' || insiders.origin !== 'scan' || !ASKS_OTHER_CODES.test(question)) return lines;
+  return lines.map((line) => (line.title.startsWith(INSIDER_TITLE) ? { ...line, more: [...(line.more ?? []), NOT_KEPT] } : line));
 }
 
 function annualMargins({ marginFiling, periodEnd, filed, grossMargin, operatingMargin }: AnnualFigures) {
@@ -189,9 +222,11 @@ export function companyLines(symbol: string, now: number, { accounts, price, ins
       if (insiders.filings.some((filing) => !knownDay(filing.filed, read)
         || (cik !== undefined && filingLink(filing.url) && !filingLink(filing.url, cik)))) return lines;
       // Without a verified issuer CIK, a syntactically valid archive URL could belong to another company.
-      const url = cik !== undefined ? filingLink(newest?.url, cik) : undefined;
-      const more = newest && url ? filingDetails(newest, read) : [];
-      lines.push({ title: 'SEC insider filings, read ' + new Date(insiders.predictedAt).toISOString().slice(0, 10), detail: insiderLine(insiders) + '.', ...(more.length ? { more } : {}), ...(url ? { url } : {}) });
+      const tradeUrl = cik !== undefined ? filingLink(newest?.url, cik) : undefined;
+      const other = otherDetails(insiders.other ?? [], read, cik);
+      const more = [...(newest && tradeUrl ? filingDetails(newest, read) : []), ...other.lines];
+      const url = newest ? tradeUrl : other.url;
+      lines.push({ title: INSIDER_TITLE + new Date(insiders.predictedAt).toISOString().slice(0, 10), detail: insiderLine(insiders) + '.', ...(more.length ? { more } : {}), ...(url ? { url } : {}) });
     }
   }
   return lines;
@@ -282,6 +317,6 @@ export async function addStoredResearch(entries: CompanyResearch[], now: Date, q
     return { feed, source };
   };
   return entries.map(({ symbol, lines }, index) => ({
-    symbol, lines: [...(sinceResults ? [sinceResultsLine(dated[index])] : []), ...lines, ...companyLines(symbol, now.getTime(), { ...facts[index]!, filingIndex: filingIndexes[index] }), ...storedLines(symbol, now.getTime(), newsOf(symbol, index), companies[index], contracts)],
+    symbol, lines: [...(sinceResults ? [sinceResultsLine(dated[index])] : []), ...lines, ...sayNotKept(companyLines(symbol, now.getTime(), { ...facts[index]!, filingIndex: filingIndexes[index] }), facts[index]!.insiders, question), ...storedLines(symbol, now.getTime(), newsOf(symbol, index), companies[index], contracts)],
   }));
 }
