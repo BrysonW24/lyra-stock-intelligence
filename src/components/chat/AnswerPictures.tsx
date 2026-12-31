@@ -91,7 +91,7 @@ export function AccountsRows({ accounts }: { accounts: AccountsPicture }) {
       {debt ? (
         <li data-debt className="border-b border-line pb-[8px] pt-[12px]">
           <RangeBar
-            fills={[{ name: 'Debt', share: debt.owed / full, tone: 'accent', figure: debt.owedWords }]}
+            fills={[{ name: 'Long-term debt', share: debt.owed / full, tone: 'accent', figure: debt.owedWords }]}
             mark={{ at: debt.line / full, name: 'The most that passes', figure: debt.lineWords }}
             label={`Long-term debt ${debt.owedWords}, against ${debt.lineWords}, the most that passes`}
           />
