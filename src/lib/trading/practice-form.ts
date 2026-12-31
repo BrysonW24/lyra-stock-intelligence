@@ -44,12 +44,15 @@ async function sharesThatFit(symbol: string, signals: readonly SignalRow[]): Pro
   return { quantity: 1, noneFit: noneFit ?? 'It does not pass the checks.' };
 }
 
+/** The same for the form and for Ask's practice card, so the two never name a different number. Null when it could not be worked out in time. */
+export const practiceShares = (symbol: string, signals: readonly SignalRow[]) => inTime(sharesThatFit(symbol, signals).catch(() => null), null, ACCOUNT_LIMIT_MS);
+
 /** What the form opens on, from the page's address. Null when the address names no company. */
 export async function practiceFormStart(params: Parameters<typeof readPaperBotStart>[0], signals: readonly SignalRow[]): Promise<PracticeFormStart | null> {
   const start = readPaperBotStart(params);
   if (!start) return null;
   if (sharesNamed(params) !== null) return { ...start, cameFrom: start.fromAsk ? 'ask' : 'small_caps' };
-  const fit = await inTime(sharesThatFit(start.symbol, signals).catch(() => null), null, ACCOUNT_LIMIT_MS);
+  const fit = await practiceShares(start.symbol, signals);
   return { ...start, cameFrom: start.fromAsk ? 'ask' : 'message', ...fit };
 }
 
