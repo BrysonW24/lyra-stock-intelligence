@@ -28,12 +28,13 @@ from typing import Any, Mapping
 
 from workers.stock_scanner.call_outcomes import label_calls
 from workers.stock_scanner.config import Settings, load_settings
+from workers.stock_scanner.ended_listings import ended_on
 from workers.stock_scanner.log_safety import describe_error
 from workers.stock_scanner.logger import get_logger
 from workers.stock_scanner.market_data import MarketDataProvider, create_provider
 from workers.stock_scanner.notification_dispatch import dispatch_notification
 from workers.stock_scanner.outcome_baseline import INDEX_SYMBOL, CloseSeries, Yardsticks, is_us_name
-from workers.stock_scanner.outcome_days import HORIZON_DAYS, marked, price_time_on_day, read_by_day
+from workers.stock_scanner.outcome_days import HORIZON_DAYS, exchange_day, marked, price_time_on_day, read_by_day
 from workers.stock_scanner.outcome_engine import (
     WIN_THRESHOLD_PCT,
     OutcomeResult,
@@ -281,7 +282,26 @@ def load_yardsticks(
         LOGGER.warning("Outcome yardsticks skipped, labels kept: %s", describe_error(exc))
         return None
 
-    return Yardsticks(scanned, load_index(provider, timeframe, start, now), HORIZON_DAYS)
+    return Yardsticks(scanned, load_index(provider, timeframe, start, now), HORIZON_DAYS, load_left(repo, timeframe, start))
+
+
+def load_left(repo: SupabaseRepository, timeframe: str, start: datetime) -> dict[str, CloseSeries] | None:
+    """The stored closes of each US name that has left the scan, or None when they cannot be read.
+
+    A ticker can pass to another company, so a name's closes stop the day before its own listing ended.
+    """
+    try:
+        left: dict[str, CloseSeries] = {}
+        for symbol in repo.load_left_symbols():
+            if not is_us_name(symbol) or symbol == INDEX_SYMBOL:
+                continue
+            ended = ended_on(symbol)
+            closes = repo.load_closes_from(symbol, timeframe, start)
+            left[symbol] = CloseSeries.build((at, close) for at, close in closes if ended is None or exchange_day(symbol, at) < ended)
+        return left
+    except Exception as exc:  # noqa: BLE001 - the yardsticks are extra
+        LOGGER.warning("Names that left the scan could not be read: %s", describe_error(exc))
+        return None
 
 
 def load_index(provider: MarketDataProvider, timeframe: str, start: datetime, now: datetime) -> CloseSeries | None:

@@ -11,6 +11,7 @@ import { ChunkReloadReset } from '@/components/ChunkReloadReset';
 import { HashLinkHistory } from '@/components/HashLinkHistory';
 import { NotificationEngagementBeacon } from '@/components/NotificationEngagementBeacon';
 import ExternalLinkBoundary from '@/components/native/ExternalLinkBoundary';
+import { TEXT_SIZE_SCRIPT } from '@/lib/text-size';
 import { THEME_INIT_SCRIPT, THEME_COLOR } from '@/lib/theme';
 import { SETUP_FIRST_DRAW_SCRIPT } from '@/lib/setup-first-draw';
 import { CHUNK_GUARD_SCRIPT } from '@/lib/chunk-reload';
@@ -75,7 +76,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         {/* No-FOUC theme: light is served; this takes it off before paint for someone who chose
             dark. Runs synchronously in <head>. It also notes who has put Home's setup row away or finished it,
             so the row is right in the first paint (lib/setup-first-draw). */}
-        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT + SETUP_FIRST_DRAW_SCRIPT }} />
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT + TEXT_SIZE_SCRIPT + SETUP_FIRST_DRAW_SCRIPT }} />
         {/* A deploy while a tab is open (or loading) removes that page's script files: reload once, or say so. */}
         <script dangerouslySetInnerHTML={{ __html: CHUNK_GUARD_SCRIPT }} />
       </head>

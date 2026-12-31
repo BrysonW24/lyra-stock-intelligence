@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { File as FiledReport } from 'lucide-react';
 import { CompanyFiguresView } from '@/components/fundamentals/CompanyFiguresView';
 import { QualityWords } from '@/components/fundamentals/QualityWords';
@@ -9,7 +9,7 @@ import { useOpenedRow } from '@/components/data/useOpenedRow';
 import { FALLBACK_ZONE, formatDay } from '@/components/LocalTime';
 import { Beside, OPENED_COLUMN, useBeside } from '@/components/radar/Beside';
 import { useRowCloses, type RowCloses } from '@/components/radar/useRowCloses';
-import { Action, EmptyState, ListCard, SourceLine, TickerRow } from '@/components/ScreenKit';
+import { Action, EmptyState, ListCard, SourceLine, TextAction, TickerRow } from '@/components/ScreenKit';
 import { Chips, OpeningRow, PageHeader, Sheet } from '@/components/ScreenKitForms';
 import { RowBar } from '@/components/ScreenKitPlan';
 import { Sentences } from '@/components/Sentences';
@@ -80,6 +80,12 @@ export function SecFundamentalsView({ rows, industries = {} }: { rows: Fundament
   const onScreen = all ? ranked : ranked.slice(0, FIRST);
   listed.push(...onScreen.map((row) => row.symbol));
   const prices = useRowCloses(listed);
+  const page = useRef<HTMLDivElement>(null);
+  // The button goes away while it reads, so focus moves to the page: a keyboard is not sent back to the top.
+  const readPrices = () => {
+    page.current?.focus({ preventScroll: true });
+    prices.again?.();
+  };
 
   const explain = (
     <Sheet open={explained} title="How quality is worked out" onClose={() => setExplained(false)}>
@@ -117,7 +123,7 @@ export function SecFundamentalsView({ rows, industries = {} }: { rows: Fundament
   ].filter(Boolean).join(' · ');
 
   return (
-    <div className={PAGE}>
+    <div ref={page} tabIndex={-1} className={`${PAGE} outline-none`}>
       <PageHeader title="Company figures" sub="Latest annual figures, as filed" backHref="/" />
       <Chips oneRow label="Rank companies by" value={by} options={RANK_NAMES.map((name) => ({ value: name, label: RANKS[name].chip }))} onChange={setBy} />
       <Beside opened={company(OPENED_COLUMN)}>
@@ -152,7 +158,8 @@ export function SecFundamentalsView({ rows, industries = {} }: { rows: Fundament
         {/* A read that failed or has not happened is said on the page; the rest is one tap deeper. */}
         {failed.length || pending.length || prices.status === 'failed' ? (
           <div className="space-y-1 text-xs leading-relaxed text-ink-3">
-            {prices.status === 'failed' ? <p role="status">Prices could not be read just now.</p> : null}
+            {prices.status === 'failed' ? <p role="status">{priced.length > 0 ? 'Some prices could not be read just now.' : 'Prices could not be read just now.'}</p> : null}
+            {prices.again ? <TextAction label="Try again" ariaLabel="Try again to read the prices" onClick={readPrices} /> : null}
             {failed.length ? <p>Data unavailable - SEC did not answer for: {failed.join(', ')}.</p> : null}
             {pending.length ? <p><Sentences plain headline={`Not read yet: ${pending.join(', ')}.`} lines={['Reload in a minute.']} /></p> : null}
           </div>

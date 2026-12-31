@@ -170,14 +170,14 @@ describe('US scanner coverage', () => {
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); kept.clear(); });
 
 describe('public health probe', () => {
-  function setup(record = run(), fail: false | 'list' | 'run' | 'list-timeout' = false, rows = roster()) {
+  function setup(record = run(), fail: false | 'list' | 'run' | 'list-timeout' = false, rows = roster(), total?: number) {
     vi.spyOn(Date, 'now').mockReturnValue(now);
     const refused = () => Response.json({ message: 'sensitive DB error' }, { status: 403 });
     const read = vi.fn(async (url: string) => {
       if (url.includes('stock_scanner_runs')) return fail === 'run' ? refused() : Response.json([record]);
       if (fail === 'list') return refused();
       if (fail === 'list-timeout') throw new DOMException('The operation timed out.', 'TimeoutError');
-      return Response.json(rows, { headers: { 'content-range': '0-1/2' } });
+      return Response.json(rows, { headers: { 'content-range': `0-${rows.length - 1}/${total ?? rows.length}` } });
     });
     vi.stubGlobal('fetch', read);
     return read;
@@ -194,6 +194,27 @@ describe('public health probe', () => {
     expect(query.get('scan_enabled')).toBe('eq.true');
     expect(query.get('stock_signals.timeframe')).toBe('eq.1h');
     expect(query.get('stock_signals.limit')).toBe('2');
+  });
+
+  it('a company that left the market and is still switched on does not make the scan partial', async () => {
+    const left = { ...roster()[0], symbol: 'QRVO' };
+    setup(run(), false, [...roster(), left]);
+    expect((await (await GET()).json()).scan).toMatchObject({ status: 'current', enabled: 2, verifiedScores: 2 });
+    // A name still trading that the run missed does, and so does an answer that was cut off.
+    kept.clear();
+    setup(run(), false, [...roster(), { ...left, symbol: 'AMD' }]);
+    expect((await (await GET()).json()).scan.status).toBe('partial');
+    kept.clear();
+    setup(run(), false, [...roster(), left], 4);
+    expect((await (await GET()).json()).scan.status).toBe('partial');
+  });
+
+  it('a run that still held the company back stays partial until the next one', async () => {
+    const record = run();
+    record.payload.symbols_not_scored = ['QRVO'];
+    record.payload.scan_coverage.listed_count = 3;
+    setup(record, false, [...roster(), { ...roster()[0], symbol: 'QRVO' }]);
+    expect((await (await GET()).json()).scan.status).toBe('partial');
   });
 
   it.each(['list', 'list-timeout'] as const)('keeps the run\'s finish time when the %s read fails, and says the check failed', async (fail) => {
@@ -268,6 +289,60 @@ describe('public health probe', () => {
     } finally {
       Object.assign(env, { NEXT_PUBLIC_SUPABASE_ANON_KEY: key });
     }
+  });
+});
+
+describe('how many names are not up to date', () => {
+  it('counts a name whose newest bar is behind the rest, one with no score and one the run held back', () => {
+    const behind = roster();
+    behind[1].stock_signals.shift();
+    expect(assessScan(run(), behind, 2, now)).toMatchObject({ status: 'partial', enabled: 2, notUpToDate: 1 });
+    const empty = roster();
+    empty[1].stock_signals = [];
+    expect(assessScan(run(), empty, 2, now)).toMatchObject({ status: 'partial', notUpToDate: 1 });
+
+    const held = run();
+    held.payload.symbols_scanned = ['NVDA'];
+    held.payload.symbols_not_scored = ['DELL'];
+    held.signals_created = held.tickers_scanned = held.payload.scan_coverage.scored_count = 1;
+    expect(assessScan(held, roster(), 2, now)).toMatchObject({ status: 'partial', notUpToDate: 1 });
+    expect(assessScan(run(), roster(), 2, now).notUpToDate).toBeUndefined();
+  });
+
+  it('counts a held-back name and a behind name in the same scan, each once', () => {
+    const record = run();
+    record.payload.symbols_scanned = ['AMD', 'NVDA'];
+    record.payload.symbols_not_scored = ['DELL'];
+    record.payload.scan_coverage.listed_count = 3;
+    const rows = [...roster(), { ...roster()[0], symbol: 'AMD' }];
+    expect(assessScan(record, rows, 3, now)).toMatchObject({ status: 'partial', enabled: 3, notUpToDate: 1 });
+    // AMD's newest score is an hour behind NVDA's.
+    rows[2].stock_signals.shift();
+    expect(assessScan(record, rows, 3, now)).toMatchObject({ status: 'partial', enabled: 3, notUpToDate: 2 });
+    // The held-back name's own old bar does not count it twice.
+    rows[0].stock_signals.shift();
+    expect(assessScan(record, rows, 3, now)).toMatchObject({ status: 'partial', notUpToDate: 2 });
+  });
+
+  it('does not count a name the next run has already refreshed', () => {
+    const record = run();
+    record.payload.symbols_scanned = ['AMD', 'NVDA'];
+    record.payload.symbols_not_scored = ['DELL'];
+    record.payload.scan_coverage.listed_count = 3;
+    const during = Date.parse('2026-12-22T15:40:00Z');
+    const newer = { candle_time: '2026-12-22T14:30:00Z', signal_score: 50 };
+    const rows = [...roster(), { ...roster()[0], symbol: 'AMD' }];
+    // AMD is saved with its new bar, and NVDA is not yet.
+    rows[2].stock_signals = [newer, { candle_time: close, signal_score: 0 }];
+    expect(assessScan(record, rows, 3, during)).toMatchObject({ status: 'partial', notUpToDate: 1 });
+    rows[1].stock_signals = [newer, { candle_time: close, signal_score: 0 }];
+    expect(assessScan(record, rows, 3, during)).toMatchObject({ status: 'partial', notUpToDate: 1 });
+    // A first score, with no bar before it, is not late either.
+    rows[2].stock_signals = [newer];
+    expect(assessScan(record, rows, 3, during)).toMatchObject({ status: 'partial', notUpToDate: 1 });
+    // One that was behind in the finished run still was, until the next run finishes.
+    rows[2].stock_signals = [newer, { candle_time: earlier, signal_score: 99 }];
+    expect(assessScan(record, rows, 3, during)).toMatchObject({ status: 'partial', notUpToDate: 2 });
   });
 });
 

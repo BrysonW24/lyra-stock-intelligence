@@ -56,6 +56,32 @@ describe('the scan line', () => {
     expect(first).not.toContain('11 min');
   });
 
+  it('names with no new price: the count beside the time in grey, and amber above one in ten', () => {
+    const late = (count: number, of: number) => ({ names: Array.from({ length: count }, (_, i) => `N${i}`), of });
+    const { rerender } = render(<ScanWords run={{ ...run(12), late: late(1, 99) }} />);
+    expect(line().textContent).toBe('Scanned 12 min ago· 98 of 99 up to date');
+    expect(line().querySelector('.sr-only')!.textContent).toBe(' up to date');
+    expect(line().title).toContain('1 of 99 names is not up to date.');
+    expect(amber()).toBe(false);
+
+    rerender(<ScanWords run={{ ...run(12), late: late(10, 100) }} />);
+    expect(amber()).toBe(false);
+    rerender(<ScanWords run={{ ...run(12), late: late(11, 100) }} />);
+    expect(line().textContent).toBe('89 of 100 up to date');
+    expect(line().title).toContain('11 of 100 names are not up to date.');
+    expect(amber()).toBe(true);
+
+    // None late, or not known: the line is as it was. An old or failed scan says that alone.
+    for (const none of [late(0, 99), null]) {
+      rerender(<ScanWords run={{ ...run(12), late: none }} />);
+      expect(line().textContent).toBe('Scanned 12 min ago');
+    }
+    rerender(<ScanWords run={{ ...run(5 * 60 + 10), late: late(40, 99) }} />);
+    expect(line().textContent).toBe('Data is 5 hours old');
+    rerender(<ScanWords run={{ ...run(10, 'failed'), late: late(1, 99) }} />);
+    expect(line().textContent).toBe('Last scan failed');
+  });
+
   it('is not drawn on a phone, whose strip says a late scan in words', () => {
     render(<ScanWords run={run(11)} />);
     expect(line().className.split(' ')).toEqual(expect.arrayContaining(['hidden', 'sm:inline-flex']));

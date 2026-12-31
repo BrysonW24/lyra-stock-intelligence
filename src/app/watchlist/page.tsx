@@ -2,7 +2,7 @@ import { cookies } from 'next/headers';
 import { parseViewMode, VIEW_MODE_COOKIE } from '@/lib/view-mode';
 import { WatchlistCounts } from '@/components/watchlist/WatchlistCounts';
 import { AppShell } from '@/components/AppShell';
-import { AddWatchRuleForm } from '@/components/watchlist/AddWatchRuleForm';
+import { AddName } from '@/components/watchlist/AddName';
 import { SoloWatchlistMetrics } from '@/components/watchlist/LocalWatchRules';
 import { WatchTriggers } from '@/components/watchlist/WatchTriggers';
 import { TourWatchlist } from '@/components/watchlist/TourWatchlist';
@@ -32,7 +32,7 @@ export default async function WatchlistPage() {
   if (sample) {
     return (
       <AppShell data={data}>
-        <div className="mx-auto max-w-3xl space-y-[12px] pb-28 xl:max-w-none xl:pb-6">
+        <div data-follows-text className="mx-auto max-w-3xl space-y-[12px] pb-28 xl:max-w-none xl:pb-6">
           <TourWatchlist sample={sample} signals={data.signals} groups={groupsBySymbol(data.tickers ?? [])} simple={simple} start={tourShown((await cookies()).get(TOUR_NAMES_COOKIE)?.value)} />
         </div>
       </AppShell>
@@ -47,8 +47,8 @@ export default async function WatchlistPage() {
     <AppShell data={data}>
       {/* One order on every width (v3 review, money screens, 4: names before forms): the name with Add beside it,
           the counts in one line, the list with its one muted line on where it all comes from (WatchTriggers draws
-          both), then the alerts line and the add form. */}
-      <div className="mx-auto max-w-3xl space-y-[12px] pb-28 xl:max-w-none xl:pb-6">
+          both), then the alerts line and the add form, folded into one row once there are names. */}
+      <div data-follows-text className="mx-auto max-w-3xl space-y-[12px] pb-28 xl:max-w-none xl:pb-6">
         <WatchlistHeading />
         {soloMode ? (
           <SoloWatchlistMetrics signals={data.signals} simple={simple} />
@@ -58,11 +58,7 @@ export default async function WatchlistPage() {
 
         <WatchlistAlerts
           names={watchlist}
-          foot={
-            <section id="watch-rule" data-holds-place className="scroll-mt-20 rounded-panel border border-line bg-panel px-[12px] pb-[2px] pt-[12px]">
-              <AddWatchRuleForm scored={soloMode ? scoredNames(data.signals) : undefined} watched={watchlist} />
-            </section>
-          }
+          foot={<AddName names={soloMode ? undefined : watchlist.length} scored={soloMode ? scoredNames(data.signals) : undefined} watched={watchlist} />}
         >
           <WatchTriggers rows={watchlist} signals={data.signals} soloMode={soloMode} simple={simple} groups={groupsBySymbol(data.tickers ?? [])} news={news} />
         </WatchlistAlerts>

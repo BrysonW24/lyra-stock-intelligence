@@ -3,13 +3,17 @@ import { ChevronRight } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 import { LogoTile } from '@/components/LogoTile';
 import { Action, ICON, ListCard, Notice, SourceLine } from '@/components/ScreenKit';
+import { TryAgain } from '@/components/TryAgain';
 import { PageHeader } from '@/components/ScreenKitForms';
 import { FiledPrice } from '@/components/filings/OpenedFiling';
+import { ChangedCard } from '@/components/filings/ChangedCard';
 import { COUNTED_FROM } from '@/components/filings/filed-figure';
 import { filingTitle } from '@/components/filings/filings-words';
 import { getDashboardData } from '@/lib/data';
 import { companyLine, groupsBySymbol } from '@/lib/group-names';
-import { FORM_WORDS, keptFilingsOf } from '@/lib/sec/filings-live';
+import { readFilingComparison } from '@/lib/sec/filing-comparison';
+import { filingUrl } from '@/lib/sec/filing-index';
+import { FORM_WORDS, keptFilingIndex, keptFilingsOf } from '@/lib/sec/filings-live';
 import { SCANNED_NAMES } from '@/lib/sec/names';
 import { accessionFromUrl, checkWords, isAccession, readFilingSummary, readMinutes } from '@/lib/sec/filing-summaries';
 
@@ -22,32 +26,66 @@ const day = new Intl.DateTimeFormat('en-AU', { day: 'numeric', month: 'short', y
 export default async function FilingSummaryPage({ params }: { params: Promise<{ accession: string }> }) {
   const { accession } = await params;
   if (!isAccession(accession)) notFound();
-  const [data, summary] = await Promise.all([getDashboardData(), readFilingSummary(accession)]);
+  const [data, summary, comparison] = await Promise.all([getDashboardData(), readFilingSummary(accession), readFilingComparison(accession)]);
 
-  if (!summary) {
+  const nameOf = (symbol: string) => SCANNED_NAMES.find(([listed]) => listed === symbol)?.[1];
+  const aboutOf = (symbol: string) => [symbol, companyLine(nameOf(symbol), groupsBySymbol(data.tickers ?? [])[symbol])].filter(Boolean).join(' · ');
+
+  if (!summary || summary === 'unread') {
+    // A report compared but not summarised is still known by its company and form, and leads with what changed.
+    const report = comparison && comparison !== 'unread' ? comparison : null;
     return (
       <AppShell data={data}>
-        <div className="mb-3"><PageHeader title="Filing" sub={`Accession ${accession}`} backHref="/filings" /></div>
+        <div className="mb-3">{report ? (
+          <PageHeader title={filingTitle(report.form, FORM_WORDS[report.form] ?? report.form)} sub={aboutOf(report.symbol)} mark={<LogoTile symbol={report.symbol} name={nameOf(report.symbol)} />} backHref="/filings" />
+        ) : <PageHeader title="Filing" sub={`Accession ${accession}`} backHref="/filings" />}</div>
         <div className="mx-auto max-w-3xl space-y-3 pb-28 xl:pb-6">
-          <Notice headline="Lyra has not summarised this filing." lines={['Only new filings from the companies Lyra scans are summarised, and only when every line can be checked against the filing.', 'The filing itself is on SEC EDGAR.']} />
-          <Action wide external href={`https://www.sec.gov/edgar/search/#/q=%22${accession}%22`}>Find it on SEC EDGAR</Action>
+          {report ? <ChangedCard comparison={report} /> : null}
+          {summary === 'unread' ? (
+            <>
+              <Notice kind="trouble" headline="Lyra could not check for a summary." lines={['The filing itself is on SEC EDGAR.']} />
+              <TryAgain />
+            </>
+          ) : <Notice headline="Lyra has not summarised this filing." lines={['Only new filings from the companies Lyra scans are summarised, and only when every line can be checked against the filing.', 'The filing itself is on SEC EDGAR.']} />}
+          {report ? <Action wide external href={report.url}>Open on SEC EDGAR</Action> : (
+            <Action wide external href={`https://www.sec.gov/edgar/search/#/q=%22${accession}%22`}>Find it on SEC EDGAR</Action>
+          )}
         </div>
       </AppShell>
     );
   }
 
   // The summary keeps the form alone. The list Lyra has already read says what a current report covers ("Results").
-  const listed = await keptFilingsOf(summary.symbol).catch(() => null);
+  const [listed, index] = await Promise.all([
+    keptFilingsOf(summary.symbol).catch(() => null),
+    keptFilingIndex(summary.symbol).catch(() => null),
+  ]);
+  // The newest amendment SEC's list ties to this report. The summary is of the report as first filed.
+  const amendedBy = index?.filings.find((filing) => filing.accession === accession)?.amendedBy?.at(-1);
+  const amendment = index?.filings.find((filing) => filing.accession === amendedBy);
   const covers = listed?.filings.find((filing) => accessionFromUrl(filing.url) === accession)?.covers ?? FORM_WORDS[summary.form] ?? summary.form;
-  const name = SCANNED_NAMES.find(([symbol]) => symbol === summary.symbol)?.[1];
-  const about = companyLine(name, groupsBySymbol(data.tickers ?? [])[summary.symbol]);
   return (
     <AppShell data={data}>
       <div className="mb-3">
-        <PageHeader title={filingTitle(summary.form, covers)} sub={[summary.symbol, about].filter(Boolean).join(' · ')} mark={<LogoTile symbol={summary.symbol} name={name} />} backHref="/filings" />
+        <PageHeader title={filingTitle(summary.form, covers)} sub={aboutOf(summary.symbol)} mark={<LogoTile symbol={summary.symbol} name={nameOf(summary.symbol)} />} backHref="/filings" />
       </div>
       <article className="mx-auto max-w-3xl space-y-3 pb-28 xl:pb-6">
+        {index && amendment ? (
+          <Notice
+            kind="caution"
+            headline={`Amended on ${day.format(new Date(amendment.filed))}.`}
+            lines={['This summary is of the first version.']}
+            link={{ label: `Open the ${amendment.form} on SEC EDGAR`, href: filingUrl(index.cik, amendment), external: true }}
+          />
+        ) : null}
         <FiledPrice symbol={summary.symbol} form={summary.form} filed={summary.filed} covers={covers} />
+        {comparison === 'unread' && ['10-K', '10-Q'].includes(summary.form) ? (
+          <>
+            <Notice headline="Lyra could not check what changed." />
+            <TryAgain />
+          </>
+        ) : null}
+        {comparison && comparison !== 'unread' ? <ChangedCard comparison={comparison} /> : null}
         <ListCard title="What the filing says" sub={`AI summary · ${readMinutes(summary)} min read`} foot={['Each line opens the passage it came from.']}>
           {summary.lines.map((line) => (
             <li key={line.quote} className="border-b border-line last:border-b-0">

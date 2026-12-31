@@ -5,6 +5,7 @@
 - `status` is the audit verdict when it was written: `PROVEN` (traced and run), `READ-ONLY-CHECKED` (traced in code), `BROKEN` (a defect was found). A `BROKEN` figure may have been fixed since: when you fix one, update its `evidence` and `status` in the same pull request.
 - `files` are the repo paths named by the component, loader and writer. `tests/figure-register.test.ts` runs one test per figure: every field present, the status valid, every named file still on disk. A rename or a deleted file turns that figure's test red, so the register cannot quietly describe code that is gone.
 - Rounding, adjustment and session are written into `unit_currency` and `max_age_and_labelled` where the audit recorded them; they are not separate fields yet.
+- `feeds.json` lists each outside source behind the figures: who looks after it, the names it covers, how often it is read, how late it can be and what its terms were found to say. "Not recorded" means nobody has measured or read it yet, so never fill it with a guess. `tests/figure-feeds.test.ts` holds it to the register: a figure whose source names a provider must be under that provider's feed.
 - A new figure on screen gets a new entry here (id continues the letter of its area).
 
 Item D1 (tap a figure to see its source and time) reads this register; item E3 (the 11px and 44px check at 375) is a separate gate.

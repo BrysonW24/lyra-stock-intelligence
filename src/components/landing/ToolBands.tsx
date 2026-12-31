@@ -55,7 +55,7 @@ export function ToolBands({ briefingOn }: { briefingOn: boolean }) {
                   return (
                     <li key={item.href} className={`text-center text-[13px] leading-[1.25] ${INK} ${folds && index >= PHONE_ROW - 1 ? 'hidden lg:block' : ''}`}>
                       <span aria-hidden className="mx-auto mb-[6px] grid h-[46px] w-[46px] place-items-center rounded-[13px] text-white" style={tile(TILE[group.id])}>
-                        <Icon size={22} strokeWidth={1.75} />
+                        <Icon aria-hidden size={22} strokeWidth={1.75} />
                       </span>
                       {item.label}
                     </li>

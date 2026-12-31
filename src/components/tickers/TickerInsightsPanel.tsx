@@ -45,6 +45,8 @@ export interface TickerIntelProps {
   newsSource: 'live' | 'sample' | 'unavailable';
   /** When this company's own news was last read; that read covers seven days. Not given when it never was. */
   newsReadAt?: string | null;
+  /** A later read took other companies' news and not all of this one's: stories since `newsReadAt` may be missing. */
+  newsBehind?: true;
   /** The page's own data mode - sample content may only render on the demo tour. */
   pageMode: 'demo' | 'solo' | 'supabase';
 }
@@ -60,7 +62,7 @@ export function NextCatalyst({ symbol, events, eventsSource, pageMode, now, zone
   return (
     <div className="rounded-cell border border-line-strong bg-panel p-2.5">
       <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-accent">
-        <CalendarClock size={12} /> Next catalyst
+        <CalendarClock aria-hidden size={12} /> Next catalyst
         {showEvents && eventsSource === 'sample' ? <SampleChip /> : null}
       </p>
       {eventsSource === 'unavailable' ? <CardLoadFailure message="Earnings calendar did not load." /> : !showEvents ? (

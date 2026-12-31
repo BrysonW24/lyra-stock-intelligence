@@ -3,10 +3,12 @@
 import { Action, HeadlineFigure, ListCard, Notice, SourceLine } from '@/components/ScreenKit';
 import { ChartKeys, SplitBar } from '@/components/ScreenKitCharts';
 import { Chips } from '@/components/ScreenKitForms';
+import { TryAgain } from '@/components/TryAgain';
 import { SCANNED_NAMES } from '@/lib/sec/names';
 import { useBookSymbols } from '@/components/briefing/useDeviceSymbols';
 import { useOpenedRow } from '@/components/data/useOpenedRow';
 import { Beside, OPENED_COLUMN, useBeside } from '@/components/radar/Beside';
+import { RetryPrices } from '@/components/radar/RetryPrices';
 import { useRowCloses, type RowPrice } from '@/components/radar/useRowCloses';
 import type { BriefingBook } from '@/lib/updates/book';
 import { useState } from 'react';
@@ -29,20 +31,30 @@ const STEP = 15;
 /** What a chip that finds nothing says. */
 const NONE: Record<string, string> = { mine: 'No filings for your companies', results: 'No results filed', annual: 'No annual reports filed' };
 
+/** Which of the two lists were not read in full. */
+export interface Unchecked {
+  summaries: boolean;
+  comparisons: boolean;
+}
+
+const uncheckedWords = ({ summaries, comparisons }: Unchecked) => `Lyra could not check for ${[summaries ? 'summaries' : '', comparisons ? 'what changed in reports' : ''].filter(Boolean).join(' or ')}.`;
+
 /** One row's own name. GOOGL and GOOG are one company, so SEC's one filing is listed under each ticker: the name needs both. */
 const filingId = (filing: LiveFiling) => `${filing.symbol}:${accessionFromUrl(filing.url) ?? filing.url}`;
 
 /**
  * What the scanned companies filed with SEC in the last 30 days (row 524), as explore-filings-v3.html draws it: the
  * count over a bar split by kind, four chips, then a card a day whose rows lead with the company, its price and the
- * day's move. On a phone a row opens the filing on SEC EDGAR, or its checked summary in Lyra where one is stored
- * (migration 117). On a laptop it opens beside the list, with what the price has done since. Nothing is summarised or
+ * day's move. On a phone a row opens the filing on SEC EDGAR, or its page in Lyra where a checked
+ * summary (migration 117) or a comparison with the report a year before (migration 173) is stored. On a laptop it opens beside the list, with what the price has done since. Nothing is summarised or
  * invented here.
  */
 export function LiveFilingsSection({
   board,
   book,
   summarised = [],
+  compared = [],
+  unchecked,
   groups = {},
   read,
   prices = {},
@@ -51,6 +63,10 @@ export function LiveFilingsSection({
   book?: BriefingBook;
   /** The accessions with a stored, checked summary. */
   summarised?: string[];
+  /** The accessions of the reports set against the one a year before. */
+  compared?: string[];
+  /** Said once above the list: a row with no page in Lyra may have one. */
+  unchecked?: Unchecked;
   /** Each scanned name's group, for the opened filing's second line: "AMAT · Applied Materials · Semiconductors". */
   groups?: Record<string, string>;
   /** When the list was read, in the reader's zone: "5:35pm, 13 Dec". */
@@ -59,9 +75,15 @@ export function LiveFilingsSection({
   prices?: Record<string, RowPrice>;
 }) {
   const hasSummary = new Set(summarised);
-  const summaryOf = (filing: LiveFiling) => {
+  const hasComparison = new Set(compared);
+  const pagesOf = (filing: LiveFiling) => {
     const accession = accessionFromUrl(filing.url);
-    return accession && hasSummary.has(accession) ? `/filings/${accession}` : null;
+    const page = `/filings/${accession}`;
+    return {
+      summary: accession && hasSummary.has(accession) ? page : null,
+      changes: accession && hasComparison.has(accession) ? `${page}/changes` : null,
+      inLyra: accession && (hasSummary.has(accession) || hasComparison.has(accession)) ? page : null,
+    };
   };
   const symbols = useBookSymbols(book);
   const [selected, setSelected] = useState('');
@@ -101,8 +123,9 @@ export function LiveFilingsSection({
   const closes = useRowCloses(listed.flatMap(({ symbol }) => (prices[symbol] ? [] : [symbol])));
   const priceOf = (symbol: string) => prices[symbol] ?? closes.rows[symbol]?.price;
   const source = [read ? `Filings: SEC EDGAR, read ${read}` : 'Filings: SEC EDGAR', listed.some(({ symbol }) => priceOf(symbol)) ? 'Prices: Yahoo Finance' : ''].filter(Boolean).join(' · ');
+  const openedPages = openFiling ? pagesOf(openFiling) : null;
   const openedView = (className?: string) =>
-    openFiling ? <OpenedFiling key={opened} filing={openFiling} group={groups[openFiling.symbol]} summary={summaryOf(openFiling)} onBack={close} view={view} className={className} /> : null;
+    openFiling ? <OpenedFiling key={opened} filing={openFiling} group={groups[openFiling.symbol]} summary={openedPages?.summary} changes={openedPages?.changes} onBack={close} view={view} className={className} /> : null;
 
   if (board.unavailable) {
     // Nothing was kept from an earlier read, so nothing is shown in its place.
@@ -158,6 +181,7 @@ export function LiveFilingsSection({
               <div className="grid gap-2">
                 <p>Lyra counts annual and quarterly reports, company updates and registration statements.</p>
                 <p>We exclude amendments such as 10-K/A and 10-Q/A.</p>
+                {board.amended?.length ? <p>Filed an amendment in the last 30 days: {board.amended.map(companyLabel).join(', ')}.</p> : null}
                 <p>We count each filing once per ticker.</p>
                 <p>A company with two share classes can appear twice.</p>
               </div>
@@ -165,6 +189,12 @@ export function LiveFilingsSection({
           </div>
           {every.length > 0 ? (
             <Chips label="Show filings" options={options} value={chip} onChange={(value) => { setSelected(value); setShown(FIRST); }} />
+          ) : null}
+          {every.length > 0 && (unchecked?.summaries || unchecked?.comparisons) ? (
+            <div className="space-y-[8px]">
+              <Notice kind="caution" headline={uncheckedWords(unchecked)} lines={['Some may be missing from this list.', 'The links to SEC EDGAR still work.']} />
+              <TryAgain />
+            </div>
           ) : null}
           {every.length === 0 ? null : visible.length === 0 ? (
             <Notice
@@ -177,14 +207,14 @@ export function LiveFilingsSection({
                 <ListCard key={day} title={withWeekday(day)}>
                   {filings.map((filing) => {
                     const id = filingId(filing);
-                    const summary = summaryOf(filing);
+                    const { inLyra } = pagesOf(filing);
                     return (
                       <FilingRow
                         key={id}
                         filing={filing}
                         price={priceOf(filing.symbol)}
-                        href={summary ?? filing.url}
-                        external={!beside && !summary}
+                        href={inLyra ?? filing.url}
+                        external={!beside && !inLyra}
                         onOpen={beside ? () => open(id) : undefined}
                         picked={beside && id === opened}
                       />
@@ -200,6 +230,12 @@ export function LiveFilingsSection({
           ) : null}
           {board.notListed?.length ? (
             <p className="text-small text-ink-3">No SEC ticker match for {board.notListed.join(', ')}.</p>
+          ) : null}
+          {closes.status === 'failed' ? (
+            <div>
+              <p role="status" className="text-xs text-ink-3">{listed.some(({ symbol }) => priceOf(symbol)) ? 'Some prices could not be read just now.' : 'Prices could not be read just now.'}</p>
+              <RetryPrices again={closes.again} />
+            </div>
           ) : null}
           <SourceLine source={source} />
         </Beside>

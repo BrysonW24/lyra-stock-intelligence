@@ -44,12 +44,23 @@
  * MEANINGFUL_EDGE_PCT, so its line would read "not passed". The pass mark, the costs, the yardsticks, the counting and
  * every threshold did not change.
  *
+ * WHO THE AVERAGE SCANNED STOCK COUNTS, written down on 31 December 2026, after results had been seen and before any
+ * result it applies to. The average was taken over the names scanned on the night it was measured, so a company that is
+ * bought dropped out of days it was scanned on. For a result read to a price on or after 18 January 2027 it also counts
+ * the names that have left since, wherever their own price is stored at both ends (LEAVERS_COUNT_FROM in
+ * workers/stock_scanner/outcome_baseline.py). Earlier results are measured as before: a recent average is still
+ * taken again each night over the names scanned that night. Worked out before the change, counting them in every
+ * Strong 20-day result would take the gap after costs from -0.07 to -0.08 (Qorvo and Varonis), or -0.09 with Qorvo alone.
+ *
  * A TICKER THAT CHANGES HANDS, written down on 26 December 2026, before any saved row was affected. When a company is
  * bought or renamed its ticker can pass to another company (contracts/ended-listings.json holds the day). This test does
  * not look at that: it would count a setup flagged on or after the day, and a result read on or after it, as any other.
  * Checked that day against all five tickers in the file, the record held neither. The ideas card (picks-proof.ts) leaves
  * both out, so the two would stop counting the same setups once one is saved. Leaving them out here too can move the pass
  * mark, so it is decided before such a row is counted, and never after seeing which way it moves the result.
+ *
+ * WHAT IS LEFT OUT IS COUNTED, from 31 December 2026. A setup whose company was bought before its 20 days were up has no
+ * result, so it is in neither side of a comparison. `leftOut` counts those and names them. It moves no figure.
  *
  * The rows are the worker's own scores, made from HOURLY bars. Screens show a score remade from daily bars.
  *
@@ -180,6 +191,16 @@ export interface FirstCounting {
   passMark?: PassMark;
 }
 
+/**
+ * Strong setups whose 20 days are over and that are in neither comparison: no result, or neither yardstick to set it
+ * against. One with a single yardstick is counted against that one, so it is not left out.
+ */
+export interface LeftOut {
+  setups: number;
+  /** Each company once, A to Z. */
+  symbols: string[];
+}
+
 export interface ScoreTest {
   /** The bars the tested score was made from. This and the three below are absent from an empty or older cached reply. */
   basis?: 'hourly';
@@ -188,6 +209,8 @@ export interface ScoreTest {
   /** The day the test last started again because the score changed; null when it never has. */
   restartedOn?: string | null;
   firstCounting?: FirstCounting;
+  /** Absent from an empty reply, and from one kept from before it was counted. */
+  leftOut?: LeftOut;
   bands: ScoreTestBand[];
   passMark: PassMark;
   /** While the mark is "too early": the comparison that cannot be told yet, the later one when both wait. */
@@ -286,6 +309,18 @@ function compare(setups: ScoreTestRow[], horizon: Horizon, yardstick: 'scan' | '
   };
 }
 
+/** Days a result may lag the newest one before it is missing: the two exchanges close on different holidays. */
+const RESULT_LAG_DAYS = 7;
+
+/** A setup is over once setups a week newer than it have their results. One still running is not left out. */
+function leftOutOf(live: readonly ScoreTestRow[], strong: readonly ScoreTestRow[]): LeftOut {
+  const newest = live.reduce((latest, row) => (isNumber(row.return_20d) ? Math.max(latest, timeOf(row)) : latest), -Infinity);
+  const missing = strong.filter(
+    (row) => timeOf(row) < newest - RESULT_LAG_DAYS * DAY_MS && !(isNumber(row.return_20d) && (isNumber(row.scan_return_20d) || isNumber(row.index_return_20d))),
+  );
+  return { setups: missing.length, symbols: [...new Set(missing.map((row) => String(row.symbol)))].sort() };
+}
+
 /** The scan gap one stretch at a time, on the same setups and stretches as the verdict, so the two cannot disagree. */
 function stretchGaps(setups: ScoreTestRow[], from: number): StretchGap[] {
   const byStretch = new Map<number, number[]>();
@@ -373,6 +408,7 @@ export function testScore(rows: readonly ScoreTestRow[], restartedOn: string | n
     startedOn: new Date(from).toISOString().slice(0, 10),
     restartedOn,
     firstCounting: { setups: asFirstCounted.length, scan: firstMonth.scan, index: firstMonth.index, passMark: markOf(firstMonth) },
+    leftOut: leftOutOf(live, byBand.get('strong_setup') ?? []),
     bands,
     passMark,
     waitingOn: passMark === 'too_early' ? waitingOnOf(month) : null,

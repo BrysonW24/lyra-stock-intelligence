@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ExternalLink, Newspaper } from 'lucide-react';
-import { briefingAgeLabel, briefingDayLabel, briefingHasStopped, briefingSections, itemStyle, storyId, type Briefing, type BriefingItem } from '@/lib/briefing';
+import { briefingAgeLabel, briefingDayLabel, briefingHasStopped, briefingSections, briefingStamp, itemStyle, storyId, type Briefing, type BriefingItem } from '@/lib/briefing';
 import { onDemoTour } from '@/lib/account-save';
 import type { BriefingBook } from '@/lib/updates/book';
 import { itemSymbols, personalise } from '@/lib/updates/personalise';
@@ -374,7 +374,9 @@ export function BriefingView({ briefings, source, failed = false, companies = {}
   const only = picked.date === shown.date && groups.some((group) => group.key === picked.section) ? picked.section : 'all';
   const lost = place.story ? 'That story is not in these briefings.' : place.edition && !evening && place.edition !== shown.date ? 'That evening is not in these briefings.' : null;
   const priced = shown.items.some(({ lyraSymbols: [symbol] }) => symbol && prices[symbol]);
-  const sourceLine = <SourceLine source={[researchLine(shown), priced ? 'Prices: Yahoo Finance' : ''].filter(Boolean).join(' · ') || undefined} />;
+  // When the research for this edition ended: nothing later is in it. A saved edition says its own time.
+  const ended = shown.savedCopy ? '' : briefingStamp(shown.generatedAt);
+  const sourceLine = <SourceLine source={[ended && `Research finished ${ended} Sydney`, researchLine(shown), priced ? 'Prices: Yahoo Finance' : ''].filter(Boolean).join(' · ') || undefined} />;
 
   return frame(
     <>
@@ -388,7 +390,7 @@ export function BriefingView({ briefings, source, failed = false, companies = {}
           <Action quiet wide onClick={() => window.location.reload()}>Try again</Action>
         </>
       ) : (
-        <Notice kind={age.stopped ? 'caution' : 'info'} headline={`The last briefing is ${age.words}.`} facts={[briefingDayLabel(shown.date)]} />
+        <Notice kind={age.stopped ? 'caution' : 'info'} headline={`The last briefing is ${age.words}.`} facts={[briefingDayLabel(shown.date), ...(age.stopped ? ['The evening AI briefing is paused'] : [])]} />
       )) : null}
       {!evening && age?.stopped ? <Action quiet wide href="/updates">Read Updates instead</Action> : null}
       {lost ? <Notice headline={lost} lines={[failed ? 'Only the editions that loaded are shown.' : 'They are the newest ones Lyra holds.']} /> : null}

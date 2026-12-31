@@ -5,7 +5,7 @@
  */
 import { standingOn } from '@/lib/goal';
 import type { SavedGoal } from '@/lib/goal-input';
-import { roadStart, type GoalNow } from '@/lib/goal-now';
+import { NOT_ALL_COUNTED, roadStart, type GoalNow } from '@/lib/goal-now';
 import type { SavedGoalRead } from '@/lib/goal-saved';
 import { wholeMoneyNamed } from '@/lib/money-named';
 import { priceDayOf, priceSources } from '@/lib/price-as-of';
@@ -80,6 +80,8 @@ export function loopGoal({ saved, live, unread, now, today, priced = null, cash 
   if ('lines' in start) return { state: 'no_standing', lines: start.lines };
   // The amount they typed with the goal never moves, so against a rising path it would only ever fall behind. Your goal leaves it out too.
   if (start.given) return { state: 'no_standing', lines: [NOTHING_HELD] };
+
+  if (now.whole === false) return { state: 'no_standing', lines: NOT_ALL_COUNTED };
 
   const have = start.amount;
   const standing = standingOn(goal, today, have);

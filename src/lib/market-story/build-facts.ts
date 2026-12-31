@@ -1,12 +1,13 @@
 import type { Fact, FactSource } from './types';
-import { groupReports, reportAddress } from './distinct-reports';
+import { groupReports, reportAddress, type HeadlineLink } from './distinct-reports';
 import { daysUntilInZone, formatCalendarDate, formatInZone } from './zone';
 import { worldEventFacts, type WorldEvent } from './world-events';
 import { ASX_MARKET_HALF_DAYS, closeOn, isTradingDayOn, exchangeOf } from '@/lib/market-calendar';
 import { dayLabel, localDayIso } from '@/lib/local-day';
 import { figureNewsThrough, figuresSession, figureWhen, type StoryFigure } from './figure-day';
 import type { MarketContextSnapshot } from '@/lib/market-context';
-import { changeText, isKnown, NO_SCORE_YET } from '@/lib/score-words';
+import { watchedChange } from '@/lib/score-comparison';
+import { isKnown, NO_SCORE_YET } from '@/lib/score-words';
 
 export interface StorySnapshot {
   capturedAt: string;
@@ -32,6 +33,8 @@ export interface StorySignal {
   score: number | null;
   /** null = a first scan (nothing to compare with). */
   scoreDelta: number | null;
+  /** A change was read, but it spans a missing trading day. */
+  changeLeftOut?: true;
   status: string;
   /** NaN when the day's move is not known: it is never told as 0.0% and never ranked. */
   priceChange1d: number;
@@ -315,7 +318,7 @@ function rollingId(text: string): string {
  */
 function supersededFigures(
   headlines: StoryHeadline[], moved: Set<string>, inTime: (symbol: string, at: string) => boolean,
-  namesIssuer: (text: string) => boolean,
+  namesIssuer: (text: string) => boolean, onDisputed: (report: HeadlineLink) => void,
 ): Set<StoryHeadline> {
   const stale = new Set<StoryHeadline>();
   const label = /^\s*(?:correction|corrected|corrects)\s*[:–—-]\s*/i;
@@ -352,13 +355,15 @@ function supersededFigures(
     if (before.replace(figure, '#').toLowerCase() !== after.replace(figure, '#').toLowerCase()) continue;
     if (namesIssuer(after)) continue;
     stale.add(old);
-    if (Date.parse(next.at) === Date.parse(old.at)) stale.add(next);
+    if (Date.parse(next.at) !== Date.parse(old.at)) continue;
+    stale.add(next);
+    onDisputed({ name: next.source.trim(), url: next.url, publishedAt: next.at });
   }
   return stale;
 }
 
 /** Beat 2: why - only a quoted, dated, linked source. */
-function whyFacts(input: StoryInputs, moved: Fact[], asset: CrossAsset | undefined): Fact[] {
+function whyFacts(input: StoryInputs, moved: Fact[], asset: CrossAsset | undefined, onDisputed: (report: HeadlineLink) => void): Fact[] {
   // A single report window cannot explain two different dates. Keep the dated moves themselves.
   const snapshot = input.snapshot;
   if (snapshot?.source === 'live' && snapshot.days && moved.some((f) => f.kind === 'index_move') && !figuresSession(snapshot)) return [];
@@ -399,7 +404,7 @@ function whyFacts(input: StoryInputs, moved: Fact[], asset: CrossAsset | undefin
   const out: Fact[] = [];
   const fresh = input.headlines.filter((h) => withinWindow(h.at) && /^https:\/\//.test(h.url));
   const superseded = supersededFigures(fresh, movedSymbols, inTime, (text) =>
-    input.signals.some((s) => names(text, s.symbol.toUpperCase(), s.companyName)),
+    input.signals.some((s) => names(text, s.symbol.toUpperCase(), s.companyName)), onDisputed,
   );
   for (const h of fresh) {
     if (superseded.has(h)) continue;
@@ -451,7 +456,7 @@ function whyFacts(input: StoryInputs, moved: Fact[], asset: CrossAsset | undefin
     url: fact.source.url,
     symbols: fact.symbols,
     official: fact.kind === 'macro_release',
-  }), 2);
+  }), 2, onDisputed);
   const selected = groups.map(({ primary, headlineLinks }) => headlineLinks.length ? { ...primary, headlineLinks } : primary);
   // Different publishers can claim one ordinary address. Keep both selected
   // facts addressable while leaving every already-unique article id unchanged.
@@ -477,11 +482,11 @@ function yoursFacts(input: StoryInputs): Fact[] {
       id: `name_read:${sym}:${r.lastUpdated}`,
       kind: 'name_read' as const,
       beat: 'yours' as const,
-      text: `${sym} (${held ? 'held' : 'watched'}): ${isKnown(r.score) ? `score ${Math.round(r.score)} (${isKnown(r.scoreDelta) && Math.round(r.scoreDelta) !== 0 ? signed(r.scoreDelta) : changeText(r.scoreDelta, r.score)})${scoreWhen(r)}` : NO_SCORE_YET}, ${STATUS_WORDS[r.status] ?? r.status.replace(/_/g, ' ')}, ${isKnown(r.priceChange1d) ? `${pct(r.priceChange1d)} ${moveWhen(r)}` : "day's move not read"}.`,
+      text: `${sym} (${held ? 'held' : 'watched'}): ${isKnown(r.score) ? `score ${Math.round(r.score)} (${isKnown(r.scoreDelta) && Math.round(r.scoreDelta) !== 0 ? signed(r.scoreDelta) : watchedChange({ ...r, signalScore: r.score })})${scoreWhen(r)}` : NO_SCORE_YET}, ${STATUS_WORDS[r.status] ?? r.status.replace(/_/g, ' ')}, ${isKnown(r.priceChange1d) ? `${pct(r.priceChange1d)} ${moveWhen(r)}` : "day's move not read"}.`,
       values: {
         symbol: sym,
         score: isKnown(r.score) ? Math.round(r.score) : NO_SCORE_YET,
-        scoreDelta: isKnown(r.scoreDelta) ? Math.round(r.scoreDelta) : changeText(r.scoreDelta, r.score),
+        scoreDelta: isKnown(r.scoreDelta) ? Math.round(r.scoreDelta) : watchedChange({ ...r, signalScore: r.score }),
         // The close the score counts to, kept only where the sentence says it.
         ...(closeDay ? { scoreDay: closeDay } : {}),
         ...(isKnown(r.priceChange1d) ? { change: r.priceChange1d } : {}),
@@ -557,12 +562,12 @@ function nextFacts(input: StoryInputs): Fact[] {
   }));
 }
 
-/** Every fact the day supports, built by code from stored data. */
-export function buildFacts(raw: StoryInputs): Fact[] {
+/** Every fact the day supports, built by code from stored data. `disputed` gathers the reports left out because two versions carry one time. */
+export function buildFacts(raw: StoryInputs, disputed: HeadlineLink[] = []): Fact[] {
   const input: StoryInputs = { ...raw, signals: raw.signals.filter((s) => s.dataSource === 'live'), catalysts: raw.catalysts.filter((c) => c.dataSource === 'live') };
   const asset = biggestCrossAsset(input.snapshot);
   const moved = [...movedFacts(input, asset), ...nameMoveFacts(input)];
   const { symbols } = focusSymbols(input);
   const agree = [...crossoverFacts(input.crossovers, new Set(symbols)), ...worldEventFacts(input.worldEvents ?? [], input.now)];
-  return [...moved, ...whyFacts(input, moved, asset), ...agree, ...yoursFacts(input), ...nextFacts(input)];
+  return [...moved, ...whyFacts(input, moved, asset, (report) => disputed.push(report)), ...agree, ...yoursFacts(input), ...nextFacts(input)];
 }

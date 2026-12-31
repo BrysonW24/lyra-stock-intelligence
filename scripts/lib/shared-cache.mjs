@@ -11,10 +11,20 @@ const WARNINGS = {
   memory: 'the shared cache is not set up, so each copy of the app keeps its own',
 };
 
-/** Null when the shared cache works, or what to warn. */
+/** Said from this share of the month's requests on: days are left to act, not hours. */
+const WARN_FROM = 0.8;
+
+/** Null when there is room, or no count to go by. Only a share worked out here is said, never what the site answered. */
+function nearlyUsed(use) {
+  if (!Number.isSafeInteger(use?.requests) || !Number.isSafeInteger(use?.limit) || use.requests < 0 || use.limit <= 0) return null;
+  const share = use.requests / use.limit;
+  return share < WARN_FROM ? null : `the shared cache has used about ${Math.round(share * 100)}% of the requests its plan allows this month`;
+}
+
+/** Null when the shared cache works and has room, or what to warn. */
 export function cacheWarning(health) {
   const cache = health?.cache;
-  if (cache === 'upstash') return null;
+  if (cache === 'upstash') return nearlyUsed(health.cacheUse);
   return Object.hasOwn(WARNINGS, cache) ? WARNINGS[cache] : 'health did not say whether the shared cache works';
 }
 

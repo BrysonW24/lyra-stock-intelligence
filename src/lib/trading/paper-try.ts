@@ -81,6 +81,9 @@ export interface PaperTryOffer {
   priceFrom: string;
   /** The exchange's day the price is from (YYYY-MM-DD). It can be today's, so it is not always a close. A price with no day is refused, so an offer always has one. */
   priceDay: string;
+  /** The price's own time stamp, and whether it is a finished day's close: what sets it apart from another price of the same day. */
+  priceAt?: string;
+  priceFinal?: boolean;
   /** The session that price is from, so the practice ticket can name its day. */
   from?: OrderPriceFrom;
   /** The share's own currency. */
@@ -99,6 +102,8 @@ export interface PaperTryOffer {
   /** The smallest amount there is. With less practice cash than that, `sizes` is empty. */
   smallest: number;
   sizes: PaperTrySize[];
+  /** The days a reason can be looked at again. Left out where no reason can be kept, and then none is asked for. */
+  reasonDays?: PaperTryChecks['days'];
 }
 
 /** No offer, and why. `wait`: trying again now cannot help. `needsCurrency`: the person has to choose their currency first. */
@@ -234,6 +239,8 @@ export async function offerPaperTry(input: { symbol: string; shares?: number; ca
     price,
     priceFrom: priceSources([{}]),
     priceDay,
+    ...(signal.lastUpdated ? { priceAt: signal.lastUpdated } : {}),
+    ...(signal.priceFinal ? { priceFinal: true } : {}),
     from: orderPriceFrom({ signals: [signal] }, intent.symbol),
     currency,
     move: moveOf(signal, now),

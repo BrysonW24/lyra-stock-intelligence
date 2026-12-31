@@ -9,6 +9,12 @@ const figures = (patch: Partial<AnnualFigures> = {}): AnnualFigures => ({
 const result = (patch: Partial<AnnualFigures>, id: string) => companyHealth(figures(patch)).checks.find((check) => check.id === id)!.result;
 
 describe('company health', () => {
+  it('does not ask a bank about its debt or its spare cash', () => {
+    const health = companyHealth(figures({ bank: true, freeCashFlow: null, longTermDebt: 316_020, cash: 1 }));
+    expect(health.checks.map(({ id }) => id)).toEqual(['profit', 'sales', 'shares']);
+    expect(healthWords(health)).toBe('Passes 3 of 3 checks');
+  });
+
   it('passes a sound company on all five', () => {
     expect(healthWords(companyHealth(figures()))).toBe('Passes 5 of 5 checks');
   });

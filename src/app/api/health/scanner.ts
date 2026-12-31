@@ -2,7 +2,7 @@ import { createClient } from '@supabase/supabase-js';
 import { env } from '@/lib/env';
 import { cacheGet, cacheSet } from '@/lib/cache';
 import { POSTGREST_PAGE_SIZE } from '@/lib/supabase/paging';
-import { assessScan, emptyScan, expectedScanBar, runFinishedAt, type ScanHealth } from '@/lib/scan-health';
+import { assessScan, emptyScan, expectedScanBar, runFinishedAt, withoutEnded, type ScanHealth } from '@/lib/scan-health';
 import { scanFreshness } from '@/lib/scan-freshness';
 
 export { assessScan, expectedScanBar, type ScanHealth };
@@ -75,7 +75,8 @@ async function readFresh(url: string, key: string): Promise<ScanHealth> {
     if (roster.status !== 'fulfilled' || roster.value.error) {
       return { ...emptyScan('failed', now), completedAt: runFinishedAt(run.value.data, now) };
     }
-    return assessScan(run.value.data, roster.value.data ?? [], roster.value.count, now);
+    const listed = withoutEnded(run.value.data, roster.value.data ?? [], roster.value.count, now);
+    return assessScan(run.value.data, listed.rows, listed.count, now);
   } catch {
     return emptyScan('failed', Date.now());
   }

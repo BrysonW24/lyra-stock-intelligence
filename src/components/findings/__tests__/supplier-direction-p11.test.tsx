@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, it, vi } from 'vitest';
 import { findingFromEvent, type NotificationEventRow } from '@/lib/findings/from-events';
-import { buildInvestigationGraph } from '@/lib/findings/graph';
+import { buildInvestigationGraph, supplyLinks } from '@/lib/findings/graph';
+import type { SupplyStep } from '@/lib/findings/supply-stage';
 import type { Finding } from '@/lib/findings/types';
 import { InvestigationDrawerStack } from '../InvestigationDrawerStack';
 
@@ -84,6 +85,56 @@ it('retains ordinary theme exposure', () => {
   const f = project('grid', 'Grid equipment', { related_entity_type: null, related_entity_id: null, theme: 'grid' });
   assert.deepEqual(buildInvestigationGraph([f]).edges.map(e => [e.from, e.relationshipType, e.to]),
     [['XMAKE', 'exposed_to', 'theme:grid']]);
+});
+
+it('says the day of the newest record behind a supply, and says so when there is none', () => {
+  const f = confirmed();
+  const drawn = (finding: Finding) => {
+    render(<InvestigationDrawerStack finding={finding} stack={[{ type: 'company', id: 'XMAKE' }]} onPush={() => {}} onBack={() => {}} onClose={() => {}} />);
+    const link = screen.getByRole('button', { name: /^Open XBUY/ });
+    const said = [link.getAttribute('aria-label'), link.textContent];
+    cleanup();
+    return said;
+  };
+  const dated = { ...f, evidence: f.evidence.map(e => ({ ...e, eventDate: '2026-10-10' })) };
+  for (const said of drawn(dated)) assert.match(said ?? '', /Newest record 10 Oct 2026/);
+  const undated = { ...f, evidence: f.evidence.map(e => ({ ...e, eventDate: '' })) };
+  for (const said of drawn(undated)) assert.match(said ?? '', /Record has no date/);
+  const bare = { ...f, relationships: f.relationships.map(r => ({ ...r, evidenceIds: [] })) };
+  for (const said of drawn(bare)) assert.match(said ?? '', /No source, unverified/);
+});
+
+it('words a plan, a deal and a delivery differently, from both ends', () => {
+  const f = confirmed();
+  const proof = f.evidence[0]!.id;
+  const said = (steps: SupplyStep[] | undefined, focus = 'XMAKE') => {
+    const finding = { ...f, relationships: f.relationships.map(r => ({ ...r, ...(steps ? { steps } : {}) })) };
+    render(<InvestigationDrawerStack finding={buildInvestigationGraph([finding]).merged} stack={[{ type: 'company', id: focus }]} onPush={() => {}} onBack={() => {}} onClose={() => {}} />);
+    const words = screen.getByRole('button', { name: /^Open X/ }).textContent ?? '';
+    cleanup();
+    return words;
+  };
+  assert.match(said([{ stage: 'planned', evidenceId: proof }]), /XMAKE plans to supply XBUY.*Planned, not agreed or delivered/);
+  assert.match(said([{ stage: 'agreed', period: '2027', evidenceId: proof }]), /XMAKE agreed to supply XBUY.*Agreed, delivery not shown · due 2027/);
+  assert.match(said([{ stage: 'agreed', evidenceId: proof }], 'XBUY'), /XBUY is to be supplied by XMAKE/);
+  assert.match(said([{ stage: 'delivered', evidenceId: proof }]), /XMAKE has supplied XBUY.*Delivered/);
+  assert.match(said([{ stage: 'delivered', evidenceId: proof }], 'XBUY'), /XBUY has been supplied by XMAKE/);
+  assert.match(said(undefined), /Planned or delivered: not recorded/);
+  // A stage whose record is not here is not claimed.
+  assert.match(said([{ stage: 'delivered', evidenceId: 'gone' }]), /not recorded/);
+});
+
+it('keeps both stages when a deal is later delivered, and reads as delivered', () => {
+  const step = (id: string, stage: SupplyStep['stage']): Finding => {
+    const f = project(id, delivery);
+    const proof = f.evidence[0]!.id;
+    return { ...f, relationships: [{ fromEntityId: 'XMAKE', toEntityId: 'XBUY', relationshipType: 'supplies', evidenceIds: [proof], confidence: 1, steps: [{ stage, evidenceId: proof }] }] };
+  };
+  for (const findings of [[step('deal', 'agreed'), step('shipped', 'delivered')], [step('shipped', 'delivered'), step('deal', 'agreed')]]) {
+    const { edges } = buildInvestigationGraph(findings);
+    assert.deepEqual(edges[0]!.steps!.map(each => each.stage).sort(), ['agreed', 'delivered']);
+    assert.equal(supplyLinks('XMAKE', edges)[0]!.step!.stage, 'delivered');
+  }
 });
 
 // Exercise the actual connection button from both the individual finding and the map.

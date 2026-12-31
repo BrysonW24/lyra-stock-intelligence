@@ -3,7 +3,7 @@ import { LIFECYCLE_LABEL, REAL_BACKING_ONLY, buildLifecycleCandidates } from '@/
 import { fundStatusWords, quarterEnded, type FundFilingsStatus, type StoredFundMove } from '@/lib/world-radar';
 import { buildSignalIntelligence, topConvergence } from '@/lib/signal-intelligence';
 import { companyChainPosition, traceThemeChain } from '@/lib/value-chain';
-import { crowdingWord, getNode, getTheme, getThemes, scoreThemeCompanies, type ScoredCompany, type SupplyChainNode } from '@/lib/world-radar';
+import { capitalEventWords, crowdingWord, getCapitalEvents, getNode, getTheme, getThemes, isAgreed, scoreThemeCompanies, type ScoredCompany, type SupplyChainNode } from '@/lib/world-radar';
 import { dayLabel } from '@/lib/local-day';
 import type { MomentumRow } from '@/lib/daily-scores';
 import type { ScannerRun } from '@/types/scanner';
@@ -39,8 +39,8 @@ export type SmallCapsView = {
 /** One line of the opened name: a name, at most one muted line under it, and a value. */
 export type SmallCapLine = { name: string; second?: string; value?: string };
 
-/** An outside page behind the evidence: whose it is, its address and the day it was checked. */
-export type SmallCapSource = { name: string; href: string; checkedOn: string };
+/** An outside page behind the evidence: whose it is, its address and the day it was checked. No day when none is on record. */
+export type SmallCapSource = { name: string; href: string; checkedOn?: string };
 
 /** One part of the research score: what it reads, in words, and how full its bar is. No share is a part not measured. */
 export type SmallCapPart = { name: string; reading: string; share: number | null };
@@ -232,6 +232,14 @@ export function buildSmallCapDetail(symbol: string, signals: MomentumRow[], scan
       if (source.url && source.checkedOn) sources.push({ name: source.sourceName ?? source.name, href: source.url, checkedOn: source.checkedOn });
       if (source.kind !== 'government' || !source.detail.trim()) continue;
       evidence.push({ name: source.name, second: source.detail.trim(), value: backingDate(source.date) });
+    }
+    // A deal still open is listed so nobody misses it, and says so. It counts as no backing.
+    for (const deal of getCapitalEvents()) {
+      if (deal.symbol !== company.symbol || isAgreed(deal)) continue;
+      const kind = capitalEventWords({ ...deal, beneficiary: undefined });
+      evidence.push({ name: `${kind.charAt(0).toUpperCase()}${kind.slice(1)}, not agreed yet`, second: deal.summary, value: backingDate(deal.date) });
+      // The row above gives the day, so the source drops its own. No day was kept for checking it, so none is given.
+      if (!sources.some((source) => source.href === deal.sourceUrl)) sources.push({ name: deal.sourceName.replace(/ \(\d{4}-\d{2}-\d{2}\)$/, ''), href: deal.sourceUrl });
     }
     for (const note of check?.notes ?? []) {
       evidence.push({ name: note.name, second: note.text, value: backingDate(note.date) });

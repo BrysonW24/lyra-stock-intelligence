@@ -104,7 +104,9 @@ export interface BroadcastIo {
 
 export interface BroadcastResult {
   readId: string;
-  status: 'sent' | 'already_sent' | 'no_members' | 'board_unreadable' | 'circle_off' | 'too_early';
+  /** `not_sent`: copies were due and none went, because no slot could be reserved. */
+  /** `too_late`: the firing came hours after the read's time, so it was not sent. */
+  status: 'sent' | 'not_sent' | 'too_late' | 'already_sent' | 'no_members' | 'board_unreadable' | 'circle_off' | 'too_early';
   rehearsal: boolean;
   recipients: number;
   delivered: number;
@@ -120,6 +122,8 @@ export interface BroadcastResult {
   /** Same-slot delivery is unresolved. Never treat these copies as confirmed or send follow-ups. */
   sydneyUncertain?: number;
   sydneyUnreadable?: number;
+  /** Copies skipped, not sent, because the slot reservation did not answer. Tried again by the next firing. */
+  unreserved?: number;
   /** Whether the shared note was written (false = figures only). */
   note: boolean;
   /** How many copies carried a note written for that member. */
@@ -157,15 +161,23 @@ function delivered(result: DeliveryRecord): boolean {
   return result.status === 'sent' || result.status === 'demo_logged' || result.status === 'suppressed';
 }
 
+/** A read this many minutes past its time is old news: three hours, as for the account reads. */
+const LATEST_BY = 180;
+
+/** An evening firing that starts after midnight belongs to the day before. The morning read has no such case. */
+const afterMidnight = (kind: ReadKind, nowMs: number) => kind === 'evening' && sydneyMinutes(nowMs) < SEND_AT.evening - 12 * 60;
+
 export async function sendCircleRead(kind: ReadKind, nowMs: number, io: BroadcastIo, options: { rehearsal?: boolean; force?: boolean } = {}): Promise<BroadcastResult> {
   const rehearsal = options.rehearsal === true;
   const force = options.force === true;
-  const readId = readIdFor(kind, sydneyDate(nowMs));
-  const lateBy = sydneyMinutes(nowMs) - SEND_AT[kind];
+  const scheduled = !rehearsal && !force;
+  // Twelve hours back is the evening before, whether or not the clocks changed overnight.
+  const overnight = scheduled && afterMidnight(kind, nowMs);
+  const readId = readIdFor(kind, sydneyDate(overnight ? nowMs - DAY_MS / 2 : nowMs));
+  const lateBy = sydneyMinutes(nowMs) - SEND_AT[kind] + (overnight ? 24 * 60 : 0);
   const empty = { readId, rehearsal, recipients: 0, delivered: 0, failed: 0, blocked: 0, skipped: 0, held: 0, unanswered: 0, note: false, ownNotes: 0, short: 0, missing: 0, lateBy };
 
   if (!io.circleOn) return { ...empty, status: 'circle_off' };
-  const scheduled = !rehearsal && !force;
   if (scheduled && lateBy < 0) return { ...empty, status: 'too_early' };
   io.step?.('check_if_sent');
   if (scheduled && (await io.store.isClaimed(`read-done:${readId}`))) return { ...empty, status: 'already_sent' };
@@ -177,6 +189,7 @@ export async function sendCircleRead(kind: ReadKind, nowMs: number, io: Broadcas
   const recipients = rehearsal ? everyone.filter((member) => owners.has(member.chatId)) : everyone.filter((member) => wants(member, kind));
   const toGroup = /^-[1-9]\d{0,19}$/.test(io.groupChatId ?? '') && !rehearsal;
   if (!recipients.length && !toGroup) return { ...empty, status: 'no_members' };
+  if (scheduled && lateBy > LATEST_BY) return { ...empty, status: 'too_late' };
 
   io.step?.('read_markets');
   const snapshot = await io.snapshot();
@@ -196,6 +209,7 @@ export async function sendCircleRead(kind: ReadKind, nowMs: number, io: Broadcas
   const short = io.short ? await io.short.prepare(kind, nowMs, { snapshot, headlines }).catch(() => null) : null;
   let sydneyUncertain = 0;
   let sydneyUnreadable = 0;
+  let unreserved = 0;
   const shortRecord = async (chatId: string) => (short ? await io.store.shortRead(chatId).catch(() => null) : null);
   // Who has had a short read before. Unreadable = nobody is told the look is new, so the line is never said twice.
   const told = short ? await io.store.shortTold().catch(() => null) : null;
@@ -241,11 +255,20 @@ export async function sendCircleRead(kind: ReadKind, nowMs: number, io: Broadcas
     }
     // One durable destination/slot gate is shared with personal editions and account reads.
     // A missing gate or unreadable reservation cannot authorize a scheduled private send.
-    const token = scheduled && !rehearsal && chatId
-      ? await io.destinationSlots?.reserve(chatId, sydneyDay(nowMs), kind).catch(() => null) ?? null
+    const gated = scheduled && Boolean(chatId);
+    let unavailable = gated && !io.destinationSlots;
+    const noAnswer = () => { unavailable = true; };
+    const token = gated && io.destinationSlots
+      ? await io.destinationSlots.reserve(chatId!, sydneyDay(nowMs), kind, noAnswer).catch(() => { noAnswer(); return null; })
       : null;
-    if (scheduled && !rehearsal && chatId && !token) {
+    if (gated && !token) {
       skipped += 1;
+      if (unavailable) {
+        // Nothing was handed over, so the copy is given back and the read is not marked done.
+        unreserved += 1;
+        tryLater = true;
+        await claims.releaseOnce(claim);
+      }
       return null;
     }
     io.step?.('send_copy');
@@ -355,7 +378,13 @@ export async function sendCircleRead(kind: ReadKind, nowMs: number, io: Broadcas
     }
     // The Sydney reads have this look, so that chat has seen it too.
     if ((mine && result && delivered(result)) || already) await nowTold(member.chatId);
-    if (result && telegramBlocked(result) && !rehearsal) await io.store.saveMember({ ...member, paused: true, pausedBy: 'blocked' });
+    if (result && telegramBlocked(result) && !rehearsal) {
+      // From their record as it is now: the copy above is minutes old, and a change made since must not be undone.
+      const latest = await io.store.getMember(member.chatId).catch(() => null);
+      if (latest && latest.joinedAt === member.joinedAt && !latest.removing && !latest.paused) {
+        await io.store.saveMember({ ...latest, paused: true, pausedBy: 'blocked' });
+      }
+    }
     // A "take a look" cue follows the read, when something new touches a name they hold.
     const cue = got && !rehearsal && io.cues && io.updatesUrl ? planCues(member, events, sydneyDate(nowMs), io.updatesUrl.replace(/\/updates$/, '')) : null;
     if (cue && await mayHandOff()) {
@@ -397,7 +426,7 @@ export async function sendCircleRead(kind: ReadKind, nowMs: number, io: Broadcas
   if (!rehearsal && failed === 0 && !tryLater) await io.store.claimOnce(`read-done:${readId}`, ONCE_TTL);
   return {
     readId,
-    status: 'sent',
+    status: unreserved && !sent ? 'not_sent' : 'sent',
     rehearsal,
     recipients: recipients.length + (toGroup ? 1 : 0),
     delivered: sent,
@@ -407,6 +436,7 @@ export async function sendCircleRead(kind: ReadKind, nowMs: number, io: Broadcas
     unanswered,
     ...(sydneyUncertain ? { sydneyUncertain } : {}),
     ...(sydneyUnreadable ? { sydneyUnreadable } : {}),
+    ...(unreserved ? { unreserved } : {}),
     skipped,
     note: read.note !== null,
     ownNotes,

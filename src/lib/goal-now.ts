@@ -24,12 +24,16 @@ export interface GoalNow {
   empty: boolean;
   /** There are holdings and none is in the total, so the amount is not what they have. */
   uncounted: boolean;
+  /** There are holdings and no cash balance was ever saved. A saved 0 is an answer; this is not, so the amount is shares alone. */
+  cashUnknown?: boolean;
 }
 
 /** Holdings, but none with a price (or a rate into the book's currency): the total is then cash alone, or nothing, and says nothing about the reader. */
 export const noneCounted = (holdings: PortfolioHolding[], book: Pick<Book, 'valued'>): boolean => holdings.length > 0 && book.valued.length === 0;
 /** With no total on the screen there is nothing for "Not in this total" to point to. */
 export const leftOutNote = (note: string | null, uncounted: boolean): string | null => (uncounted && note ? note.replace('Not in this total:', 'Left out:') : note);
+/** A total that leaves a holding out can start a road, and cannot say whether the reader is ahead or behind. */
+export const NOT_ALL_COUNTED = ['Some of your holdings could not be added up.', 'So there is nothing to compare with your path.'];
 const NONE_COUNTED = 'None of your holdings could be added up yet.';
 const NO_ROAD = 'The road starts from what you have now, so none is drawn.';
 
@@ -39,17 +43,20 @@ export function goalNow(
   fx: Parameters<typeof bookTotals>[3],
 ): GoalNow {
   const base = money?.baseCurrency ?? null;
-  const cash = base !== null && typeof money?.cashAvailable === 'number' ? money.cashAvailable : 0;
+  const savedCash = typeof money?.cashAvailable === 'number' && Number.isFinite(money.cashAvailable) ? money.cashAvailable : null;
+  const cash = base !== null && savedCash !== null ? savedCash : 0;
   const book = bookTotals(holdings, base, cash, fx);
-  return { amount: Math.max(0, book.value + cash), currency: book.currency, note: book.note, prices: heldPriceWords(book.valued.map(({ holding }) => holding)), whole: book.whole ?? !book.note, empty: holdings.length === 0 && cash <= 0, uncounted: noneCounted(holdings, book) };
+  return { amount: Math.max(0, book.value + cash), currency: book.currency, note: book.note, prices: heldPriceWords(book.valued.map(({ holding }) => holding)), whole: book.whole ?? !book.note, empty: holdings.length === 0 && cash <= 0, uncounted: noneCounted(holdings, book), cashUnknown: holdings.length > 0 && savedCash === null };
 }
 
-export type RoadStart = { amount: number; /** Nothing is saved in Lyra, so it is the amount they gave with the goal. */ given: boolean } | { lines: string[]; /** What would let it be drawn. */ fix: 'holdings' | 'goal' };
+export type RoadStart = { amount: number; /** Nothing is saved in Lyra, so it is the amount they gave with the goal. */ given: boolean } | { lines: string[]; /** What would let it be drawn. */ fix: 'holdings' | 'cash' | 'goal' };
 
 /** Where the road starts, or why it can't be drawn from here. */
 export function roadStart(goal: SavedGoal, now: GoalNow): RoadStart {
   if (now.empty) return { amount: goal.startAmount, given: true };
   if (now.uncounted) return { lines: [NONE_COUNTED, NO_ROAD], fix: 'holdings' };
+  // Home holds the road back for the same reason: shares alone are not what they have.
+  if (now.cashUnknown) return { lines: ['No cash balance saved.', NO_ROAD], fix: 'cash' };
   if (now.currency === goal.currency) return { amount: now.amount, given: false };
   return { lines: [`Your goal is in ${currencyWord(goal.currency)}.`, `Your holdings are added up in ${currencyWord(now.currency)}, so no road is drawn.`], fix: 'goal' };
 }

@@ -3,6 +3,7 @@
 import { Clock } from 'lucide-react';
 import { Fragment, useEffect, useState } from 'react';
 import { OpeningRow, PageHeader, Segmented, Sheet } from '@/components/ScreenKitForms';
+import { RetryPrices } from '@/components/radar/RetryPrices';
 import { Action, ListCard, Notice, PlainRow, SourceLine, Tag, TickerRow } from '@/components/ScreenKit';
 import { ChartKeys, CheckDots, MoveBars, SplitBar, oneScale, percentFromStart, type LineRange } from '@/components/ScreenKitCharts';
 import { SampleNote } from '@/components/SampleNote';
@@ -199,7 +200,7 @@ function ManagerMoves({ inv, moves, year, smallCapSet, names }: { inv: Investor;
           </div>
         </section>
       ) : null}
-      <LinedList title="The names today" lines={priced.length > 0 && closes.status !== 'failed'} drawn={drawn.size > 0} range={range}>
+      <LinedList title="The names today" lines={priced.length > 0 && (closes.status !== 'failed' || drawn.size > 0)} drawn={drawn.size > 0} range={range}>
         {moves.map((move, i) => (
           <PositionRow
             key={`${move.symbol}-${move.action}-${i}`}
@@ -215,6 +216,8 @@ function ManagerMoves({ inv, moves, year, smallCapSet, names }: { inv: Investor;
       {newest || closes.status === 'failed' ? (
         <p data-price-source className="text-small text-ink-3">{newest ? `Daily closes: Yahoo Finance, to ${withWeekday(newest)}` : 'The prices could not be read just now.'}</p>
       ) : null}
+      {newest && closes.status === 'failed' ? <p role="status" className="text-small text-ink-3">Some prices could not be read just now.</p> : null}
+      <RetryPrices again={closes.again} />
     </>
   );
 }
@@ -235,6 +238,14 @@ function ManagerOpened({ inv, year, themesBySlug, smallCapSet, names, beside }: 
           A quarter is missing from our records: the changes shown are against the filing for the period ended {dayWritten(inv.comparedWithPeriod)}, not the quarter before.
         </p>
       )}
+      {sec && inv.addedLater?.map(({ filingDate, url }) => (
+        <div key={url} data-testid="added-later" className="text-xs text-ink-3">
+          <p>Holdings added in a later filing are not shown here.</p>
+          <a href={url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[44px] items-center text-blue-info underline underline-offset-2">
+            {`Filed ${dayWritten(filingDate)} (opens EDGAR)`}
+          </a>
+        </div>
+      ))}
       {sec && Date.now() - new Date(`${inv.periodEnd}T00:00:00Z`).getTime() > 135 * 86_400_000 && (
         <p className="text-xs text-accent">Last filed {dayWritten(inv.filingDate)}. This is the newest 13F we have, not a current picture.</p>
       )}
@@ -498,7 +509,7 @@ export function InvestorRadar({ investors, themesBySlug, smallCapSymbols, filing
           <>
             <LinedList
               title="Held by several"
-              lines={closes.status !== 'failed'}
+              lines={closes.status !== 'failed' || drawn.size > 0}
               drawn={drawn.size > 0}
               range={range}
               head={<p className="text-xs text-ink-3">{`Counts each manager's ${HOLDINGS_READ} largest holdings only${quarter ? `, for the quarter to ${dayWritten(quarter)}` : ''}.`}</p>}
@@ -526,6 +537,8 @@ export function InvestorRadar({ investors, themesBySlug, smallCapSymbols, filing
             {newest || closes.status === 'failed' ? (
               <p data-price-source className="text-small text-ink-3">{newest ? `Daily closes: Yahoo Finance, to ${withWeekday(newest)}` : 'The prices could not be read just now.'}</p>
             ) : null}
+            {newest && closes.status === 'failed' ? <p role="status" className="text-small text-ink-3">Some prices could not be read just now.</p> : null}
+            <RetryPrices again={closes.again} />
           </>
         ) : withPositions < 2 ? (
           <Notice headline="Not enough positions read" lines={['Fewer than two of these filings listed any positions.']} />

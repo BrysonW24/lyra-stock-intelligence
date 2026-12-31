@@ -4,6 +4,7 @@ import { useState, type ReactNode } from 'react';
 import { useBookSymbols, useDeviceBook } from '@/components/briefing/useDeviceSymbols';
 import { CalendarEventDrawer } from '@/components/calendar/CalendarEventDrawer';
 import type { CalendarNames } from '@/components/calendar/words';
+import { DisputedReports } from '@/components/market-story/HeadlineLinks';
 import { DetailDrawer } from '@/components/DetailDrawer';
 import { LocalTime } from '@/components/LocalTime';
 import { DataMark } from '@/components/phone/DataLabel';
@@ -16,9 +17,11 @@ import { TryAgain } from '@/components/TryAgain';
 import { ScoreLine } from '@/components/wire/ScoreLine';
 import { TodayCard } from '@/components/wire/TodayCard';
 import { WireRow, opensHere, type WirePrice } from '@/components/wire/WireRow';
-import { atWords, beforeWords, byDay, clockIn, dayHeading, sameDayAs, sourceWords } from '@/components/wire/words';
+import { atWords, beforeWords, byDay, clockIn, dayHeading, isAbout, sameDayAs, sourceWords } from '@/components/wire/words';
 import type { MarketDays } from '@/lib/calendar';
 import type { FeedItem, FeedKind } from '@/lib/feed';
+import type { DisputedReport } from '@/lib/market-story/distinct-reports';
+import { newWords, useNewSince } from '@/lib/news/use-new-since';
 import { STATUS_WORD } from '@/lib/score-words';
 import type { BriefingBook } from '@/lib/updates/book';
 import type { SignalRow } from '@/types/scanner';
@@ -112,6 +115,8 @@ export function LiveWire({
   todayIso,
   marketToday,
   newsReadAt,
+  newestOnly,
+  disputed,
   children,
 }: {
   items: FeedItem[];
@@ -140,6 +145,10 @@ export function LiveWire({
   marketToday?: MarketDays;
   /** When the headlines were last read. */
   newsReadAt?: string | null;
+  /** How many stories the news read stopped at, when it did: older ones are stored and not on this page. */
+  newestOnly?: number;
+  /** Reports left off because a correction and what it corrects carry one time. */
+  disputed?: DisputedReport[];
   /** What stands after the days and before the source line. */
   children?: ReactNode;
 }) {
@@ -154,6 +163,8 @@ export function LiveWire({
   // At the 1280px boundary, opening a sheet can remove the page scrollbar. Keep the
   // opened view in a column throughout that change, including in WebKit.
   const beside = useBeside('sheet');
+  const newSince = useNewSince('wire', newsReadAt);
+  const isNew = (item: FeedItem) => item.kind === 'news' && !item.sample && newSince(item.readAt);
 
   // Sample and live rows never share one list (row 518, D3): with any live row on the wire the
   // sample rows are left off; only a wire with no live row at all shows its samples, marked once.
@@ -163,12 +174,13 @@ export function LiveWire({
   const samplesLeftOut = items.length - kept.length;
   const list = kept.filter((item) => item.kind !== 'event' || !item.ticker || !unlisted.includes(item.ticker) || names.includes(item.ticker));
   const mine = scope === 'mine' && isLive;
-  const shown = list.filter((item) => (filter === 'all' || filter === item.kind) && (!mine || (item.ticker && names.includes(item.ticker))));
+  const shown = list.filter((item) => (filter === 'all' || filter === item.kind) && (!mine || isAbout(item, names)));
 
   const grouped = todayIso ? byDay(shown, zone) : null;
   const groups = grouped
     ? grouped.slice(0, days).map(({ day, items: all }) => ({ day, all, rows: whole.includes(day) ? all : all.slice(0, DAY_ROWS) }))
     : [{ day: '', all: shown.slice(0, limit), rows: shown.slice(0, limit) }];
+  const fresh = newWords(shown.filter(isNew).length);
   const older = grouped ? grouped.length > days : shown.length > limit;
 
   const opened = list.find((item) => item.id === openId) ?? null;
@@ -178,7 +190,7 @@ export function LiveWire({
   const inBook = (symbols: string[] | undefined) => !!eventTicker && !!symbols?.some((symbol) => symbol.toUpperCase() === eventTicker);
   const signal = opened?.kind === 'signal' ? opened : null;
   const sameDay = signal
-    ? list.filter((item) => item.kind === 'news' && !item.sample && item.ticker === signal.ticker && safeSourceUrl(item.url) && sameDayAs(signal, item, zone))
+    ? list.filter((item) => item.kind === 'news' && !item.sample && signal.ticker && isAbout(item, [signal.ticker]) && safeSourceUrl(item.url) && sameDayAs(signal, item, zone))
     : [];
   const empty = list.length === 0;
   const failedTab = !empty && shown.length === 0 && filter !== 'all' && unread.includes(filter) ? PART[filter] : null;
@@ -250,9 +262,10 @@ export function LiveWire({
           </>
         ) : (
           <div ref={listed} className="space-y-[12px]">
+            {fresh ? <p className="text-xs text-ink-3">{fresh}</p> : null}
             {groups.map(({ day, all, rows }) => (
               <ListCard key={day} title={todayIso && day ? dayHeading(day, todayIso) : undefined} label={day ? undefined : 'Newest first'}>
-                {rows.map((item) => <WireRow key={item.id} item={item} price={priceOf(item)} zone={zone} picked={openedBeside === item} onOpen={() => setOpenId(item.id)} />)}
+                {rows.map((item) => <WireRow key={item.id} item={item} price={priceOf(item)} zone={zone} picked={openedBeside === item} fresh={isNew(item)} onOpen={() => setOpenId(item.id)} />)}
                 {day && all.length > rows.length ? <PlainRow tall chevron name={`Show ${all.length - rows.length} more`} onClick={() => setWhole([...whole, day])} /> : null}
               </ListCard>
             ))}
@@ -272,6 +285,10 @@ export function LiveWire({
         {list.filter((item) => item.kind === 'signal' && !item.sample).length >= MOST_SIGNALS && (
           <p className="text-xs text-ink-3">{`Signals are the ${MOST_SIGNALS} largest score changes.`}</p>
         )}
+        {newestOnly && !empty && (filter === 'all' || filter === 'news') ? (
+          <p className="text-xs text-ink-3">{`News comes from the newest ${newestOnly} stored stories: open a company for its own latest.`}</p>
+        ) : null}
+        {filter === 'all' || filter === 'news' ? <DisputedReports reports={mine ? disputed?.filter(({ symbols }) => symbols?.some((symbol) => names.includes(symbol))) : disputed} zone={zone} /> : null}
         {children}
         {/* A signal change on show is about its score: the line is said once, here or in the change opened beside the list. */}
         {scored && !openedBeside && <ScoreLabel />}

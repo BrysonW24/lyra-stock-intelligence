@@ -316,7 +316,9 @@ alert's buttons, and any command the circle does not know go to the bot's own fl
    Vercel Production. Without them every answer is the figures-only fallback.
 2. Codes - set `CIRCLE_INVITE_CODE` and `CIRCLE_OWNER_CODE` (12+ characters each, letters, digits,
    `-` or `_`; `openssl rand -hex 12` makes one) on Vercel Production, and `UPDATES_PUBLISH_SECRET`
-   (32+ characters) on Vercel Production and as an Actions secret.
+   (32+ characters) on Vercel Production and as an Actions secret. Apply migration 165, then set
+   `CIRCLE_DESTINATION_SLOT_KEY` (32+ characters, `openssl rand -hex 32`) on Vercel Production. Without
+   both, no scheduled private read is sent and the job fails with "skipped, not sent".
 3. Redeploy, then re-register the webhook so button taps arrive: `npm run telegram:webhook`
    (`--check` reads the registration without changing it; `allowed_updates` must include
    `callback_query`).

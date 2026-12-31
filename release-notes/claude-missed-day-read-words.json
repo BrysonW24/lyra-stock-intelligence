@@ -1,0 +1,8 @@
+{
+  "title": "The daily read says nothing of change after a missed day",
+  "highlights": [
+    "When most stocks were not scanned the day before, the daily read no longer lists the few that were as what changed.",
+    "It also no longer says setups held steady, or that no names joined them, when there was nothing to compare with."
+  ],
+  "bump": "patch"
+}

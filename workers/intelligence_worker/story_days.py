@@ -21,13 +21,13 @@ from workers.intelligence_worker.news_provider import NewsItem
 
 logger = logging.getLogger(__name__)
 
-MIGRATION = "162"
+MIGRATION = "171"
 NEW_YORK = ZoneInfo("America/New_York")
 # How far back each read asks. DAYS_BACK in src/lib/news/story-days.ts is the same number.
 DAYS_BACK = 7
 # Goes up when company_names.py or relevance_engine.py changes which stories name a company, so days counted by two
-# rules are never set against each other.
-COUNTING_RULE = 1
+# rules are never set against each other. 2: a headline several outlets ran in one day counts once (migration 171).
+COUNTING_RULE = 2
 # The source sends about 250 stories at most, newest first, so a reply this long may stop short of the week it was asked for.
 FULL_REPLY = 240
 
@@ -86,12 +86,12 @@ def count_story_days(client: Any, answered: Iterable[str], started: datetime, fi
 def _count(client: Any, names: list[str], first: date, last: date) -> int | str:
     try:
         written = client.rpc(
-            "count_company_story_days",
+            "count_company_story_days_once",
             {"names": names, "first_day": first.isoformat(), "last_day": last.isoformat(), "counting_rule": COUNTING_RULE},
         ).execute().data
     except Exception as exc:  # noqa: BLE001 - only "no such function" means "not applied yet"
         if getattr(exc, "code", "") == "PGRST202":
-            logger.warning("count_company_story_days is not there yet (migration %s): no story counted by day", MIGRATION)
+            logger.warning("count_company_story_days_once is not there yet (migration %s): no story counted by day", MIGRATION)
             return f"waiting for migration {MIGRATION}"
         raise
     if type(written) is not int:

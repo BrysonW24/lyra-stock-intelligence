@@ -12,8 +12,9 @@ import { cacheGet, cacheSet } from '@/lib/cache';
 import { SCANNED_NAMES } from './names';
 import { archiveUrl, secCikMap, secGetter, SecRefused, submissionsUrl, SPACING_MS, type Submissions } from './client';
 import { accessionFromUrl, isAccession, reconcileAccessions } from './filing-accession';
-import { acceptanceKey, isAcceptanceTime, isFilingDay, linkedReports, reachedIndex, type IndexedFiling } from './filing-index';
+import { acceptanceKey, indexStart, isAcceptanceTime, isFilingDay, linkedReports, reachedIndex, type IndexedFiling } from './filing-index';
 import { companyNumber, sameCompany } from './identity';
+import { joinOlder, olderFiles, olderFileUrl } from './older-filings';
 
 const CACHE_KEY = 'sec:filings:v1';
 /** One company's indexed reports. A key of its own per company: three years of reports for every name is too much for one value. */
@@ -39,12 +40,16 @@ export const FORM_WORDS: Record<string, string> = {
 const ITEM_WORDS: Record<string, string> = {
   '1.01': 'material agreement',
   '1.02': 'agreement ended',
+  '1.03': 'bankruptcy or receivership',
+  '1.05': 'material cybersecurity incident',
   '2.01': 'acquisition or sale completed',
   '2.02': 'results of operations',
   '2.03': 'new debt',
   '2.05': 'restructuring costs',
   '2.06': 'impairment',
   '3.01': 'listing notice',
+  '4.01': 'change of auditor',
+  '4.02': 'earlier accounts no longer relied on',
   '5.02': 'director or officer change',
   '5.03': 'bylaw change',
   '5.07': 'shareholder vote',
@@ -84,6 +89,8 @@ interface CompanyFilings {
   notListed?: true;
   /** One accession has different metadata in the same list. Only the undisputed rows are kept. */
   conflicting?: true;
+  /** The days it filed an amendment to a form listed here. Amendments are not listed. Left out when there are none. */
+  amended?: string[];
   filings: Omit<LiveFiling, 'name'>[];
 }
 
@@ -97,6 +104,8 @@ export interface LiveFilingsBoard {
   notListed?: string[];
   /** Tickers with conflicting entries withheld from their otherwise matched lists. */
   conflicting?: string[];
+  /** Tickers that filed an amendment in the window, which is not in `rows`. */
+  amended?: string[];
   /** Every filing found in the window, before the list is cut to the newest few. Older boards lack it. */
   total?: number;
   /** Companies whose index has been read. */
@@ -170,10 +179,12 @@ function recentList(symbol: string, cik: number, submissions: Submissions, nowMs
   const out: CompanyFilings['filings'] = [];
   const { first, disputed } = reconcileAccessions(submissions);
   let conflicting = false;
+  const amended: string[] = [];
   (recent?.form ?? []).forEach((form, index) => {
     const filed = recent?.filingDate?.[index];
     const accession = recent?.accessionNumber?.[index];
     const doc = recent?.primaryDocument?.[index];
+    if (form.endsWith('/A') && FORM_WORDS[form.slice(0, -2)] && isFilingDay(filed) && filed > start && accession && !disputed.has(accession)) amended.push(filed);
     if (!FORM_WORDS[form] || !filed || !accession || !doc || filed <= start) return;
     if (disputed.has(accession)) {
       conflicting = true;
@@ -188,7 +199,7 @@ function recentList(symbol: string, cik: number, submissions: Submissions, nowMs
       period, acceptedAt,
     });
   });
-  return { readAt, filings: inWindow(out, nowMs), ...(conflicting ? { conflicting: true } : {}) };
+  return { readAt, filings: inWindow(out, nowMs), ...(conflicting ? { conflicting: true } : {}), ...(amended.length ? { amended } : {}) };
 }
 
 /** Reconcile source fields per saved company, before trimming old rows or rebuilding links.
@@ -317,6 +328,18 @@ async function pass({ budgetMs = 6_000, nowMs = Date.now(), fetchImpl = fetch, s
               kept[symbol] = same ? recentList(symbol, cik, submissions, nowMs, readAt) : { readAt, filings: [], unclear: true };
               // The same reply fills the report index, so no company is read twice for it. Another company's list leaves an empty one.
               await cacheSet(INDEX_KEY(symbol), { readAt, cik, ...(same ? reachedIndex(submissions, nowMs) : { filings: [], reach: null }) } satisfies CompanyFilingIndex, KEEP_SECONDS);
+              // A list cut inside the index's three years goes on in a further file. The index above stands if that read fails.
+              const files = same ? olderFiles(submissions, cik, indexStart(nowMs)) : null;
+              if (files?.length) {
+                const parts: unknown[] = [];
+                for (const file of files) {
+                  const answer = await get(olderFileUrl(file));
+                  if (!answer.ok) break;
+                  parts.push(await answer.json());
+                }
+                const whole = parts.length === files.length ? joinOlder(submissions, parts) : null;
+                if (whole) await cacheSet(INDEX_KEY(symbol), { readAt, cik, ...reachedIndex(whole, nowMs) } satisfies CompanyFilingIndex, KEEP_SECONDS);
+              }
             }
           } catch (error) {
             if (error instanceof SecRefused) refused = true;
@@ -334,6 +357,8 @@ async function pass({ budgetMs = 6_000, nowMs = Date.now(), fetchImpl = fetch, s
     }
   }
 
+  const start = windowStart(nowMs);
+  const amended = SCANNED_NAMES.flatMap(([symbol]) => (kept[symbol]?.amended?.some((filed) => filed > start) ? [symbol] : []));
   const names = new Map(SCANNED_NAMES.map(([symbol, name]) => [symbol, name]));
   const read = SCANNED_NAMES.filter(([symbol]) => kept[symbol]).length;
   // The window is applied again as the page is read, not only when each company was last read (up to
@@ -352,7 +377,7 @@ async function pass({ budgetMs = 6_000, nowMs = Date.now(), fetchImpl = fetch, s
   const [readAt] = SCANNED_NAMES.flatMap(([symbol]) => (kept[symbol] ? [kept[symbol].readAt] : [])).sort();
   const unclear = SCANNED_NAMES.flatMap(([symbol]) => (kept[symbol]?.unclear ? [symbol] : []));
   const notListed = SCANNED_NAMES.flatMap(([symbol]) => (kept[symbol]?.notListed ? [symbol] : []));
-  return { rows, older: all.slice(MAX_ROWS), total: all.length, read, pending: SCANNED_NAMES.length - read, unavailable: read === 0, readAt, ...(unclear.length ? { unclear } : {}), ...(notListed.length ? { notListed } : {}), ...(conflicting.length ? { conflicting } : {}) };
+  return { rows, older: all.slice(MAX_ROWS), total: all.length, read, pending: SCANNED_NAMES.length - read, unavailable: read === 0, readAt, ...(unclear.length ? { unclear } : {}), ...(notListed.length ? { notListed } : {}), ...(conflicting.length ? { conflicting } : {}), ...(amended.length ? { amended } : {}) };
 }
 
 /**

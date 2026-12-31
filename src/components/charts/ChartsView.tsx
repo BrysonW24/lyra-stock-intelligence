@@ -41,7 +41,8 @@ import { readBasis, sinceRead } from '@/components/tickers/ScanDeltaPanel';
 import { ScoreLabel } from '@/components/track-record/ScoreLabel';
 import type { EconomyIndicator } from '@/lib/economy/types';
 import type { ChartedRead } from '@/lib/world/charted';
-import { changeText, FIRST_SCAN, isKnown, NO_SCORE_YET, scoreText } from '@/lib/score-words';
+import { comparedDelta, comparedText, rulesChanged } from '@/lib/score-comparison';
+import { FIRST_SCAN, isKnown, NO_SCORE_YET, scoreText } from '@/lib/score-words';
 
 /**
  * Real factor card - replaces the fabricated 7-point score sparkline (2026-08-11 audit).
@@ -55,6 +56,8 @@ export function scoreChangeWords(signal: SignalRow, solo: boolean): string {
   if (readBasis(signal, solo) === 'sample') return 'sample figures';
   if (!isKnown(signal.score)) return NO_SCORE_YET;
   if (!isKnown(signal.scoreDelta)) return FIRST_SCAN;
+  if (rulesChanged(signal)) return 'scored by new rules, so not compared';
+  if (comparedDelta(signal) === null) return 'no score for the trading day before';
   const since = sinceRead(signal, solo);
   if (signal.scoreDelta === 0) return `unchanged ${since}`;
   return `${signal.scoreDelta > 0 ? 'up' : 'down'} ${Math.abs(signal.scoreDelta)} ${since}`;
@@ -68,11 +71,11 @@ export function FactorCard({ signal, solo }: { signal: SignalRow; solo: boolean 
       href={`/tickers/${signal.symbol}`}
       className="flex min-w-0 flex-col gap-1.5 rounded-cell border border-line bg-panel p-2 transition hover:border-line-hair"
     >
-      <div className="flex items-center gap-1.5">
+      <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
         <TickerLogo symbol={signal.symbol} companyName={signal.companyName} size={14} />
         <span className="truncate font-mono text-xs font-semibold text-ink">{signal.symbol}</span>
-        <span className={`ml-auto shrink-0 font-mono text-xs tabular-nums ${toneClass(signal.scoreDelta)}`}>
-          {isKnown(signal.score) ? `${scoreText(signal.score)} ${changeText(signal.scoreDelta, signal.score)}` : NO_SCORE_YET}
+        <span className={`ml-auto shrink-0 font-mono text-xs tabular-nums ${toneClass(comparedDelta(signal))}`}>
+          {isKnown(signal.score) ? `${scoreText(signal.score)} ${comparedText(signal)}` : NO_SCORE_YET}
         </span>
       </div>
       <p className="text-xs leading-snug text-ink-3">
@@ -101,7 +104,7 @@ export function FactorCard({ signal, solo }: { signal: SignalRow; solo: boolean 
  * the Economy / Markets / Commodities tabs give the macro backdrop. This component builds
  * the Portfolio tab from real data and hands the rest to ChartsTabs. Research only.
  */
-export function ChartsView({ data, economy, stored }: { data: DashboardData; economy?: EconomyIndicator[]; stored?: ChartedRead }) {
+export function ChartsView({ data, economy, usReadOn, stored }: { data: DashboardData; economy?: EconomyIndicator[]; usReadOn?: string; stored?: ChartedRead }) {
   const soloMode = !isSupabaseConfigured();
   const [personalData, setPersonalData] = useState(data);
   const [localWatchlist, setLocalWatchlist] = useState<LocalWatchItem[]>([]);
@@ -312,5 +315,5 @@ export function ChartsView({ data, economy, stored }: { data: DashboardData; eco
 
   // An empty book should open on public context. The demo has a clearly marked
   // sample Markets board; live and Solo have live ABS/RBA figures via Economy.
-  return <ChartsTabs portfolio={portfolio} signals={data.unavailable ? [] : data.signals} pageMode={data.mode} economy={economy} stored={stored} defaultTab={noBook ? (data.mode === 'demo' ? 'Markets' : 'Economy') : 'Portfolio'} />;
+  return <ChartsTabs portfolio={portfolio} signals={data.unavailable ? [] : data.signals} pageMode={data.mode} economy={economy} usReadOn={usReadOn} stored={stored} defaultTab={noBook ? (data.mode === 'demo' ? 'Markets' : 'Economy') : 'Portfolio'} />;
 }

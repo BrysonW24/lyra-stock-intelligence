@@ -1,7 +1,7 @@
 'use client';
 import { TAP } from '@/lib/tap';
 
-import { useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useRouter } from 'next/navigation';
 import { Flag, Search } from 'lucide-react';
 import { SuggestionNote } from '@/components/SuggestionNote';
@@ -30,6 +30,13 @@ function onRoomChange(notify: () => void) {
 const room = (): Room =>
   window.matchMedia?.(NARROW).matches ? 'narrow' : window.matchMedia?.(PHONE).matches ? 'phone' : window.matchMedia?.(LAPTOP).matches ? 'laptop' : 'wide';
 
+/** A stock was asked for here, and its page has not arrived yet. Each page draws its own search box, so this outlives one. */
+let landing = false;
+/** Puts the keyboard on the page's own content, past the bar, unless something there has it. The page stays where it is. */
+const landOnPage = () => {
+  if (document.activeElement === document.body) document.getElementById('main')?.focus({ preventScroll: true });
+};
+
 /**
  * Header ticker quick-search - a REAL control, not the old decorative "Search: NVDA" label
  * that looked interactive and did nothing (the 2026-07-27 audit V3 fix). Type a ticker, pick a
@@ -46,6 +53,14 @@ export function TickerQuickSearch({ daily = false }: { daily?: boolean } = {}) {
   // The server renders the desktop hint; a phone swaps to its own as it hydrates.
   const size = useSyncExternalStore<Room>(onRoomChange, room, () => 'wide');
   const hint = size === 'laptop' ? (daily ? HINT.phone : HINT.wide) : HINT[size];
+
+  // The page a search opened has arrived. The box that was typed in went with the last page, and the keyboard's place
+  // with it: it goes to the stock.
+  useEffect(() => {
+    if (!landing) return;
+    landing = false;
+    landOnPage();
+  }, []);
 
   const query = value.trim();
   const suggestions = useUniverseSearch(query, 6);
@@ -85,7 +100,11 @@ export function TickerQuickSearch({ daily = false }: { daily?: boolean } = {}) {
     setActiveIdx(-1);
     inputRef.current?.blur();
     captureInteraction({ eventType: 'ticker_search', entityType: 'ticker', entityId: clean });
-    router.push(`/tickers/${clean}`);
+    const address = `/tickers/${clean}`;
+    // Already on it: no new page is coming.
+    if (window.location.pathname === address) landOnPage();
+    else landing = true;
+    router.push(address);
   }
 
   // Never squeezed to nothing: at 768 the header left this 1px wide (row 641).
@@ -93,7 +112,7 @@ export function TickerQuickSearch({ daily = false }: { daily?: boolean } = {}) {
     <div className={`relative flex min-w-0 flex-1 items-center sm:min-w-[8rem] md:min-w-[10rem] ${daily ? 'lg:max-w-[380px]' : 'lg:max-w-[560px]'}`}>
       {/* A label, so a press on the icon or the padding lands in the field: the whole box is the target. */}
       <label className="flex h-11 w-full cursor-text items-center gap-[8px] rounded-control border border-line-strong bg-panel px-[12px] transition-all focus-within:border-blue-focus focus-within:ring-1 focus-within:ring-blue-focus">
-        <Search size={16} strokeWidth={1.75} className="shrink-0 text-ink-3" />
+        <Search aria-hidden size={16} strokeWidth={1.75} className="shrink-0 text-ink-3" />
         <input
           ref={inputRef}
           type="text"
@@ -139,6 +158,7 @@ export function TickerQuickSearch({ daily = false }: { daily?: boolean } = {}) {
           {goalPage ? (
             <button
               type="button"
+              tabIndex={-1}
               data-goal-page
               onMouseDown={(e) => {
                 e.preventDefault();
@@ -158,6 +178,8 @@ export function TickerQuickSearch({ daily = false }: { daily?: boolean } = {}) {
             <button
               key={s.symbol}
               type="button"
+              // The arrow keys and Return choose. Tab goes on: the list closes as the box is left, and took the keyboard with it.
+              tabIndex={-1}
               onMouseDown={(e) => {
                 e.preventDefault();
                 go(s.symbol);

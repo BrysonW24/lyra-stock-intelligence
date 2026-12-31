@@ -30,7 +30,7 @@ export function PortfolioDonut({ slices, size = 128 }: { slices: DonutSlice[]; s
 
   return (
     <div className="flex items-center gap-4">
-      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="shrink-0 -rotate-90">
+      <svg aria-hidden width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="shrink-0 -rotate-90">
         <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="#17202a" strokeWidth={stroke} />
         {segments.map((seg) => {
           const fraction = seg.value / total;

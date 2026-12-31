@@ -154,6 +154,7 @@ describe('the list', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Least crowded' }));
     const order = () => [...document.querySelectorAll('a[href^="/themes/"]')].map((link) => link.getAttribute('href'));
     const before = order();
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
     expect(before[0]).toBe(`/themes/${[...THEMES].sort((a, b) => a.crowdingRisk - b.crowdingRisk)[0]!.slug}`);
     await act(async () => arrive(DAY));
     expect(order()).toEqual(before);
@@ -165,6 +166,7 @@ describe('the list', () => {
     await list(Promise.resolve(null));
     expect(screen.getByText('Data unavailable')).toBeTruthy();
     expect(screen.getByText("Lyra could not read the themes' prices.")).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
     expect(document.querySelectorAll('a[href^="/themes/"]')).toHaveLength(THEMES.length);
     expect(document.querySelector('[data-tile-figure], [data-line], [data-skeleton]')).toBeNull();
     expect(said()).not.toContain('lines show 30 days');
@@ -243,6 +245,18 @@ describe('an opened theme', () => {
     expect(screen.queryByRole('region', { name: 'Power Grid, the day' })).toBeNull();
     expect(companies().getAllByText('Price not read').length).toBeGreaterThan(0);
     expect(document.querySelector('[data-line], [data-line-room], [data-lines-span]')).toBeNull();
+  });
+
+  it('reads the prices again when asked, and the card keeps focus', async () => {
+    read.closes = null;
+    await open();
+    read.closes = Object.fromEntries(GRID.map((symbol) => [symbol, moved(1)]));
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Try again to read the price' })));
+    const card = screen.getByRole('region', { name: 'Power Grid, the day' });
+    expect(within(card).getByRole('img')).toBeTruthy();
+    expect(document.activeElement).toBe(card);
+    expect(screen.queryByText('Data unavailable')).toBeNull();
+    expect(read.asked).toHaveLength(2);
   });
 
   it('gives no average when most of its companies have no closes', async () => {

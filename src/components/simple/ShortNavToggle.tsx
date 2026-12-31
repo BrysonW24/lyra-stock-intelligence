@@ -39,7 +39,7 @@ export function ShortNavToggle({ on }: { on: boolean }) {
       />
       <li aria-hidden data-bar-picture className="mb-[12px] flex min-h-[44px] items-center justify-around rounded-control bg-well text-ink-2">
         {BAR[checked ? "short" : "usual"].map((Icon, place) => (
-          <Icon key={place} size={ICON.body} strokeWidth={ICON.stroke} />
+          <Icon aria-hidden key={place} size={ICON.body} strokeWidth={ICON.stroke} />
         ))}
       </li>
     </>

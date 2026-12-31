@@ -166,7 +166,7 @@ export function FactBlock({ block, context }: { block: Block; context: FactConte
       return (
         <section className={CARD}>
           <ul>
-            <li className="border-b border-line"><MaybeLink href={`/supply-chain?theme=${context.slug}`}><IconTile icon={Link2} row /><Words title="See who supplies whom" /></MaybeLink></li>
+            <li className="border-b border-line"><MaybeLink href={`/supply-chain?theme=${context.slug}`}><IconTile icon={Link2} row /><Words title="See the supply chain" /></MaybeLink></li>
             <li><MaybeLink href={`/themes/${context.slug}/idea`}><IconTile icon={FileText} group="learn" row /><Words title="The longer idea" /></MaybeLink></li>
           </ul>
         </section>

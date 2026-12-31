@@ -29,7 +29,7 @@ export function SoloUpgradeCta({ headline, sub }: { headline?: string; sub?: str
         href={communitySignupHref('solo')}
         className="mt-2.5 inline-flex min-h-[44px] items-center gap-1.5 rounded-cell border border-blue/40 bg-blue/30 px-3 py-2 text-xs font-medium text-blue-info transition hover:bg-blue/40"
       >
-        Create my account <ArrowUpRight size={13} />
+        Create my account <ArrowUpRight aria-hidden size={13} />
       </a>
     </div>
   );

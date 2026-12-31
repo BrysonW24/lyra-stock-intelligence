@@ -8,6 +8,7 @@ import { dateWords } from "@/lib/date-words";
 import { scanTimeframe, scoreTimeframe } from "@/lib/format";
 import { howItWorks } from "@/lib/how-it-works-links";
 import { SCORE_COMPONENTS } from "@/lib/score-breakdown";
+import { SCORE_RULES, SCORE_RULES_VERSION } from "@/lib/score-model";
 
 export const metadata = { title: "Strategy rules" };
 
@@ -66,7 +67,7 @@ export default async function StrategyRulesPage() {
     <AppShell data={data}>
       {/* One 576px column, centred, as Advanced (the page this opens from) and Your activity sit on a
           laptop; before, the two cards ran the full width of the screen. 12px between the parts, as drawn. */}
-      <div data-page-column className="mx-auto max-w-xl space-y-[12px] pb-28 xl:pb-6">
+      <div data-page-column data-follows-text className="mx-auto max-w-xl space-y-[12px] pb-28 xl:pb-6">
         <PageHeader title="Strategy rules" backHref="/account/advanced" />
         <section aria-label="Score levels" className="terminal-panel rounded-panel px-[16px]">
           <div className="grid gap-[12px] pb-[12px] pt-[16px]">
@@ -110,6 +111,20 @@ export default async function StrategyRulesPage() {
             </ul>
           </OpeningRow>
         </ListCard>
+        <div id="points" className="scroll-mt-[16px]">
+          <ListCard title="What earns each point">
+            {[...SCORE_COMPONENTS].sort((a, b) => b.max - a.max).map(({ key, label, max }) => (
+              <OpeningRow key={key} name={label} chevron="right" second={`Up to ${max} points`} secondStays>
+                <ul>
+                  {SCORE_RULES.filter((rule) => rule.part === key).map((rule) => (
+                    <PlainRow key={rule.key} name={rule.words} value={String(rule.max)} />
+                  ))}
+                </ul>
+              </OpeningRow>
+            ))}
+            <PlainRow name="Rules in use" value={SCORE_RULES_VERSION.replace(/^.*_v/, "Version ")} />
+          </ListCard>
+        </div>
         <SourceLine words="Fixed rules, the same for everyone." href={howItWorks("score")} linkLabel="How the score works" />
       </div>
     </AppShell>

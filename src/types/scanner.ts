@@ -1,3 +1,4 @@
+import type { ScoreRuleKey } from '@/lib/score-model';
 export type SignalStatus =
   | 'strong_setup'
   | 'watchlist_setup'
@@ -36,6 +37,18 @@ export interface ScoreBreakdown {
   volumeScore: number | null;
 }
 
+/** The reading behind each part of a score. null = not measured. */
+export interface ScoreReadings {
+  rsi: number | null;
+  macdHistogram: number | null;
+  /** Percent above the 60-day low. */
+  distanceFromLow: number | null;
+  /** Percent above or below the 200-day average. */
+  priceVsSma200: number | null;
+  /** Times the 20-day average volume. */
+  volumeRatio: number | null;
+}
+
 export interface SignalRow {
   symbol: string;
   companyName: string;
@@ -55,7 +68,24 @@ export interface SignalRow {
   signalType: string;
   scoreBreakdown: ScoreBreakdown;
   /** Created only for adjacent sessions scored together in the same daily calculation. Never join stored scores. */
-  dailyComparison?: { symbol: string; from: string; to: string; before: ScoreBreakdown } | null;
+  dailyComparison?: {
+    symbol: string; from: string; to: string; before: ScoreBreakdown;
+    /** The rules each score was worked out with. Without them, or when they differ, the two are not compared. */
+    rules?: { before: string; after: string };
+    /** Only the rules whose points changed. */
+    moved?: { rule: ScoreRuleKey; before: number; after: number }[];
+    /** What the engine read on the earlier day. The later day's are this row's own. */
+    readings?: ScoreReadings;
+  } | null;
+  /** A stored scan's own earlier scan, as the worker kept it. Absent on scans from before it was kept. */
+  scanComparison?: {
+    from: string;
+    to: string;
+    rules: { before: string; after: string };
+    before: ScoreBreakdown;
+    /** A trading day was missed between the two scans, so the change in score is not one step. */
+    skipped?: true;
+  } | null;
   close: number;
   priceChange1h: number;
   /** The latest session's move in percent, against the session before it. NaN when that is not known, never 0. */
@@ -139,6 +169,8 @@ export interface ScannerRun {
    * read. They have no stored row (the database keeps only scored ones). Null when the run did not record them.
    */
   unscored?: { tooLittleData: string[]; other: string[] } | null;
+  /** The US names with no new price, from that run or on the page, of how many the run covers. Null when not known. */
+  late?: { names: string[]; of: number } | null;
   /** A newer scan has started and not finished: every figure above is from the last finished run. */
   scanning?: boolean;
 }
@@ -191,7 +223,7 @@ export interface PortfolioHolding {
   portfolioWeight: number;
   /** The score is the scan's own, from hourly prices, not the daily one the name's page shows. */
   hourlyScore?: true;
-  /** The only change read is a daily score's and the score is hourly, so there is none to show. Not a first scan. */
+  /** A change was read and cannot be shown: it is a daily score's beside an hourly one, or it spans a missing trading day or a change of scoring rules. Not a first scan. */
   changeLeftOut?: true;
   /** Set instead of portfolioWeight when two currencies are held: the weight within this holding's own. */
   currencyWeight?: number;
@@ -268,6 +300,8 @@ export interface WatchlistRow {
   alertScanScore?: number;
   /** A hand-added account name can have only its personal scan overlay, with no shared name-page score. */
   scanScoreOnly?: boolean;
+  /** A change was read, but it spans a missing trading day or a change of scoring rules. Not a first scan. */
+  changeLeftOut?: true;
   /** null = a first scan, or no score: never "+0" or "flat". */
   scoreDelta: number | null;
   /** True while the session is open: the score is a finished day's, beside a live price (see scoredThrough). */

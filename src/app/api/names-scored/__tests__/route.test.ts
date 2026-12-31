@@ -64,6 +64,11 @@ describe('how many names are scored', () => {
     expect(eq).toHaveBeenCalledWith('scan_enabled', true);
   });
 
+  it('leaves out a company that left the market, though its row is still switched on', async () => {
+    active.mockResolvedValue({ data: [{ symbol: 'NVDA' }, { symbol: 'QRVO' }], error: null });
+    expect(await activeBody()).toMatchObject({ activeSymbols: ['NVDA'] });
+  });
+
   it('does not claim an active name when provider state is unavailable', async () => {
     getDashboardData.mockResolvedValue({ mode: 'supabase', tickers: [{ symbol: 'NVDA', category: 'technology' }], signals: [{ symbol: 'NVDA' }] });
     active.mockResolvedValue({ data: null, error: { message: 'unavailable' } });

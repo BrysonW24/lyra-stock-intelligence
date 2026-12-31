@@ -165,11 +165,11 @@ export function AccountHub({ yourFeedback = false, viewMode, goal }: { /** Feedb
       <div className="grid grid-cols-[minmax(0,1fr)] gap-[12px] xl:grid-cols-2 xl:items-start">
         <div className="grid grid-cols-[minmax(0,1fr)] gap-[12px]">
           <section aria-label="You" className="terminal-panel rounded-panel px-[16px]">
-            <Link href="/account/profile" prefetch={loadsAhead('/account/profile')} className="flex min-h-[72px] items-center gap-[12px] py-[8px] transition hover:bg-panel">
+            <Link href="/account/profile" prefetch={loadsAhead('/account/profile')} data-name-row className="flex min-h-[72px] items-center gap-[12px] py-[8px] transition hover:bg-panel">
               {knowsWho ? (
                 <>
                   <span aria-hidden className="grid h-[56px] w-[56px] shrink-0 place-items-center rounded-full bg-well text-[34px] leading-none text-ink-3">
-                    {demoTour || nameFailed || unchecked ? <User size={28} strokeWidth={ICON.stroke} /> : device?.avatar}
+                    {demoTour || nameFailed || unchecked ? <User aria-hidden size={28} strokeWidth={ICON.stroke} /> : device?.avatar}
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block break-words text-body font-semibold text-ink">{name}</span>
@@ -201,7 +201,7 @@ export function AccountHub({ yourFeedback = false, viewMode, goal }: { /** Feedb
           {goal}
           <section aria-label="Your settings" className="terminal-panel rounded-panel">
             <h2 className="px-[16px] pb-[4px] pt-[12px] text-body font-[650] text-ink">Your settings</h2>
-            <ul className="grid grid-cols-2 gap-[8px] px-[16px] pb-[16px] pt-[8px]">
+            <ul data-stack className="grid grid-cols-2 gap-[8px] px-[16px] pb-[16px] pt-[8px]">
               <SettingTile name="Notifications" href="/account/notifications" icon={Bell} waiting={!knowsSession} value={soloMode ? 'Off' : demoTour ? NOT_SET : undefined} under="Where Lyra reaches you" />
               <SettingTile
                 name="Message times"

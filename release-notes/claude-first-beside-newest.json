@@ -1,0 +1,9 @@
+{
+  "title": "See when a company changed a figure after reporting it",
+  "highlights": [
+    "When a company later changes a quarter's sales or profit, How it makes money now says so and shows both amounts.",
+    "A new page, First and newest, sets the last eight quarters as first reported beside the newest figure, with the day of each report and a link to it.",
+    "Where only one of the two is known, the page says Not known and never fills the gap with the other figure."
+  ],
+  "bump": "patch"
+}

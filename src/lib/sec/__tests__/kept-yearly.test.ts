@@ -36,7 +36,7 @@ describe('keptYearly', () => {
 
   it('gives the figures kept from the last time the company was read', async () => {
     await readSecCompany('ZZAA', { nowMs: NOW, fetchImpl: sec as unknown as typeof fetch });
-    const { own } = await keptYearly('zzaa');
+    const { own } = await keptYearly('zzaa', NOW);
     expect(own).toMatchObject({ cik: 7, figures: { periodEnd: '2025-12-31', filed: '2026-02-03', revenue: 1000 } });
     expect(refused).not.toHaveBeenCalled();
   });

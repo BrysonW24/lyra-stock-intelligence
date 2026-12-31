@@ -25,8 +25,10 @@ export function PulseCard({ view }: { view: SessionView }) {
   if (view.middle === null || lines.length === 0) return null;
   // Names with no comparable close must never look like a flat move.
   const missing = view.names - view.up - view.down - view.flat;
+  // Radar counts every name on its latest day; this read holds one day, so it says how many of them it covers.
+  const partial = view.listed !== undefined && view.listed > view.names;
   const summary = [
-    `${view.names} ${view.names === 1 ? 'name' : 'names'} read`,
+    partial ? `${view.names} of ${view.listed} names read` : `${view.names} ${view.names === 1 ? 'name' : 'names'} read`,
     view.flat > 0 && `${view.flat} flat`,
     missing > 0 && `${missing} without a move reading`,
   ].filter(Boolean).join(' · ');
@@ -53,7 +55,7 @@ export function PulseCard({ view }: { view: SessionView }) {
           ]}
         />
       </div>
-      <dl className="mt-[12px] grid grid-cols-3 gap-[8px]">
+      <dl data-stack className="mt-[12px] grid grid-cols-3 gap-[8px]">
         {keys.map(({ figure, label }) => (
           <div key={label} className="flex flex-col-reverse">
             <dt className="text-xs text-ink-3">{label}</dt>
@@ -89,17 +91,24 @@ interface WorthALookProps {
   closes?: readonly DatedClose[] | null;
   /** What a Strong setup is worth so far (`ScoreLabel`), said before the name. */
   label?: ReactNode;
+  /**
+   * How many strong setups the page the last row opens will show, where that is not this read's own count. Solo's read
+   * covers every listed name and its Radar scores fewer, so the row gives Radar's number, and no number when it is none.
+   */
+  onRadar?: number;
 }
 
 /**
  * One setup, not the list: the highest-scored name that became strong at this close, with one fact
  * that could go wrong beside it. Radar holds every strong name. A close with no new one says so.
  */
-export function WorthALook({ view, quote, closes, label }: WorthALookProps) {
+export function WorthALook({ view, quote, closes, label, onRadar }: WorthALookProps) {
   const fresh = view.strong.filter((name) => name.isNew);
   const pick = fresh[0];
   const line = (closes ?? []).map(({ close }) => close);
   const risk = pick && closes !== undefined ? setupRisk(closes) : null;
+  const there = onRadar ?? view.strong.length;
+  const radarWords = there === 1 ? '1 strong setup' : there === 0 && onRadar !== undefined ? undefined : `All ${there} strong setups`;
   return (
     <ListCard title="Worth a look">
       <li className="pb-[6px] text-xs text-ink-3">{`${fresh.length} new strong ${fresh.length === 1 ? 'setup' : 'setups'}`}</li>
@@ -136,7 +145,7 @@ export function WorthALook({ view, quote, closes, label }: WorthALookProps) {
           )}
         </li>
       ) : null}
-      <PlainRow tall chevron name="Open radar" second={view.strong.length === 1 ? '1 strong setup' : `All ${view.strong.length} strong setups`} href="/radar" />
+      <PlainRow tall chevron name="Open radar" second={radarWords} href="/radar" />
     </ListCard>
   );
 }

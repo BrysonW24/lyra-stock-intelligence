@@ -13,7 +13,7 @@ import type { IntelligenceItem } from '@/lib/intelligence';
  * is about, then how those names moved, as a bar and in words. The whole row is one tap. A story about one name has
  * that name's own move in place of a bar, which would be all one colour.
  */
-export function StoryRow({ item, href, moves, prices }: { item: IntelligenceItem; href: string; moves?: StoryMoves | null; prices: Record<string, NamePrice> }) {
+export function StoryRow({ item, href, moves, prices, fresh = false }: { item: IntelligenceItem; href: string; moves?: StoryMoves | null; prices: Record<string, NamePrice>; /** Read by Lyra since the reader last opened the page. */ fresh?: boolean }) {
   const [only] = item.tickers;
   const one = item.tickers.length === 1;
   const words = !moves ? [] : one ? [`${only} ${prices[only!]?.sub ?? ''}`.trim()] : moveCounts(moves);
@@ -30,8 +30,9 @@ export function StoryRow({ item, href, moves, prices }: { item: IntelligenceItem
           <ChevronRight aria-hidden size={ICON.small} strokeWidth={ICON.stroke} className="shrink-0 text-ink-3" />
         </span>{' '}
         {moves && !one ? <MovesBar moves={moves} /> : null}
-        {words.length > 0 ? (
+        {fresh || words.length > 0 ? (
           <span className="flex flex-wrap gap-[6px]">
+            {fresh ? <><Tag>New</Tag>{' '}</> : null}
             {/* The space is for a screen reader, which would run the counts together. */}
             {words.map((word) => <Fragment key={word}><Tag kind="plain">{word}</Tag>{' '}</Fragment>)}
           </span>

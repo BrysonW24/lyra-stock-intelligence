@@ -24,8 +24,10 @@ import json
 import logging
 import math
 import os
+from datetime import date, timedelta
 from typing import Optional
 
+from .backtest import _symbol_bootstrap_ci, paired_delta_ci
 from .dataset import FEATURE_ORDER, HORIZON_TRADING_DAYS, label_from_outcome
 from .train import average_precision, calibration_bins, expected_calibration_error, precision_at_k
 
@@ -115,7 +117,16 @@ def _index(rows: list[dict], key: str, fields: tuple[str, ...]) -> dict[str, Opt
     return result
 
 
-def _matched(predictions: list[dict], outcomes: list[dict]) -> tuple[list[tuple[float, int]], dict]:
+def _volatility(prediction: dict) -> Optional[float]:
+    """The volatility kept with the pick. None for one made before it was kept (January 2027)."""
+    value = prediction.get("volatility")
+    if value is None:
+        value = (prediction.get("payload") or {}).get("volatility")
+    return float(value) if type(value) in (int, float) and math.isfinite(value) and value > 0 else None
+
+
+def _matched(predictions: list[dict], outcomes: list[dict]) -> tuple[list[tuple[float, int, str, Optional[float]]], dict]:
+    """Each result that counts: its probability, whether it won, its company and its volatility on the day."""
     by_id = _index(predictions, "id", ("symbol", "probability"))
     eligible = _eligible_outcomes(outcomes)
     results = _index(eligible, "prediction_id", ("symbol", "barrier_hit", "still_listed", "liquidity_grew"))
@@ -137,7 +148,7 @@ def _matched(predictions: list[dict], outcomes: list[dict]) -> tuple[list[tuple[
         quality = (outcome.get("still_listed"), outcome.get("liquidity_grew"))
         if barrier == "up_100" and not any(v is False for v in quality) and not all(v is True for v in quality):
             continue
-        pairs.append((float(prob), label_from_outcome(outcome)))
+        pairs.append((float(prob), label_from_outcome(outcome), symbol, _volatility(pred)))
     missing_ids = sum(not _identity(o.get("prediction_id")) for o in eligible)
     return pairs, {
         "outcome_rows": len(outcomes),
@@ -153,17 +164,55 @@ def _matched(predictions: list[dict], outcomes: list[dict]) -> tuple[list[tuple[
 
 def matured_pairs(predictions: list[dict], outcomes: list[dict]) -> list[tuple[float, int]]:
     """One observed probability and determined winner label per prediction at the model horizon."""
-    return _matched(predictions, outcomes)[0]
+    return [(prob, won) for prob, won, _, _ in _matched(predictions, outcomes)[0]]
 
 
-def model_health(predictions: list[dict], outcomes: list[dict], k_frac: float = 0.1,
+MIN_MATURED_PAIRS = 20
+# The pass line: the interim waypoint and the calibration guardrail of lyra-evals/MODEL-REGISTRY.md, written down before
+# any live result. All of them together make the model a candidate and no more: the arrived bar there is higher still.
+TOP_SHARE = 0.05        # the record's measure is the top 5%
+MIN_TOP_PICKS = 10      # with fewer, one lucky pick decides it and a range means little
+PASS_LIFT = 2.0
+PASS_LIFT_LOW = 1.5     # the low end of the 90% range
+PASS_CALIBRATION = 0.05
+# 252 trading days is about 366 calendar days. A few more, so a window is never called over before it is.
+WINDOW_CALENDAR_DAYS = 370
+
+
+def separate_picks(dated: list[dict], today: date) -> set[str]:
+    """The predictions that are separate evidence: their year is over, and no company counts twice in one year.
+
+    A pick that doubles is marked the day it does, while one that goes nowhere waits the full year. Counting
+    results as they arrive would fill the first months with big movers, so a pick counts only once its year is
+    over, whatever it did. The same company picked night after night is one result, not many: its first pick
+    counts, then the next one made after that year."""
+    window = timedelta(days=WINDOW_CALENDAR_DAYS)
+    counted: dict[str, date] = {}
+    ids: set[str] = set()
+    for row in sorted(dated, key=lambda r: (str(r.get("predicted_at")), _identity(r.get("id")))):
+        pid, symbol = _identity(row.get("id")), row.get("symbol")
+        try:
+            made = date.fromisoformat(str(row.get("predicted_at"))[:10])
+        except ValueError:
+            continue
+        if not pid or not isinstance(symbol, str) or not symbol.strip() or made + window > today:
+            continue
+        if symbol in counted and made < counted[symbol] + window:
+            continue
+        counted[symbol] = made
+        ids.add(pid)
+    return ids
+
+
+def model_health(predictions: list[dict], outcomes: list[dict], k_frac: float = TOP_SHARE,
                  *, older_predictions: Optional[list[dict]] = None) -> dict:
     """Report recent volume separately from all matched, matured outcomes."""
     pairs, coverage = _matched(predictions + (older_predictions or []), outcomes)
     report: dict = {"summary": summarize_predictions(predictions), "matured": len(pairs), "coverage": coverage}
-    if len(pairs) >= 20:  # need a minimum before calibration means anything
-        p = [pr for pr, _ in pairs]
-        y = [lb for _, lb in pairs]
+    if len(pairs) >= MIN_MATURED_PAIRS:  # need a minimum before calibration means anything
+        p = [row[0] for row in pairs]
+        y = [row[1] for row in pairs]
+        symbols = [row[2] for row in pairs]
         base = sum(y) / len(y)
         prec, k = precision_at_k(y, p, k_frac)
         report["live"] = {
@@ -175,12 +224,16 @@ def model_health(predictions: list[dict], outcomes: list[dict], k_frac: float = 
             "ece": round(expected_calibration_error(y, p), 4),  # adaptive (equal-mass) ECE
             "k": k,
             "calibration": calibration_bins(y, p),  # equal-mass reliability bins
+            "lift_range": _symbol_bootstrap_ci(y, p, symbols, k_frac)["lift_at_k"],  # 90%, by company
+            "brier": round(sum((a - b) ** 2 for a, b in zip(p, y)) / len(y), 6),
+            "base_rate_brier": round(base * (1 - base), 6),  # what always saying the base rate would score
+            "against_volatility": _against_volatility(pairs, k_frac),
         }
+        report["reading"], report["verdict"] = _read(report["live"])
         if coverage["excluded"]:
-            report["verdict"] = "Incomplete outcome coverage. Stay shadow-live."
-        else:
-            report["verdict"] = _verdict(report["live"])
+            _set_incomplete(report)
     else:
+        report["reading"] = "too early"
         report["verdict"] = (
             f"shadow-live: {len(pairs)} matured pairs (< 20). Keep logging; calibration is not yet "
             "meaningful. The model stays behind the shadow gate."
@@ -188,25 +241,67 @@ def model_health(predictions: list[dict], outcomes: list[dict], k_frac: float = 
     return report
 
 
-def _verdict(live: dict) -> str:
-    lift = live.get("lift_at_k")
+def _set_incomplete(report: dict) -> None:
+    """A result that is missing can stop a pass. It never hides a failed reading."""
+    if report["reading"] == "failed":
+        return
+    report["reading"], report["verdict"] = "incomplete", "Incomplete outcome coverage. Stay shadow-live."
+
+
+def _against_volatility(rows: list[tuple[float, int, str, Optional[float]]], k_frac: float) -> dict:
+    """The model against ranking by volatility alone, on the same picks. Only picks that kept their volatility can be
+    compared, and how many did is always said."""
+    known = [row for row in rows if row[3] is not None]
+    result: dict = {"compared": len(known), "of": len(rows), "k": max(1, int(len(known) * k_frac)) if known else 0}
+    won = [row[1] for row in known]
+    if not known or not 0 < sum(won) < len(won):
+        return result
+    delta = paired_delta_ci(won, [row[3] for row in known], [row[0] for row in known], [row[2] for row in known], k_frac)
+    return {**result, "lift_ahead": delta["point_delta_lift_at_k"], "lift_ahead_range": delta["lift_at_k"]}
+
+
+def _read(live: dict) -> tuple[str, str]:
+    """One reading of the live picks: failed, not yet, or a candidate."""
     calib = live.get("calibration") or []
-    # Mean absolute calibration error over bins (weighted by n).
     tot = sum(b["n"] for b in calib)
     if not tot:
-        return "Calibration unavailable. Stay shadow-live."
+        return "unavailable", "Calibration unavailable. Stay shadow-live."
+    if not 0 < live["base_rate"] < 1:
+        return "too early", "Every pick ended the same way, so nothing can be told apart. Stay shadow-live."
     ece = sum(abs(b["predicted"] - b["actual"]) * b["n"] for b in calib) / tot
-    if lift and lift >= 2.0 and ece <= 0.1:
-        return f"calibrated (ECE {ece:.3f}) with {lift}x lift - candidate to earn surfacing (founder-gated)."
-    return f"not yet earned: lift {lift}, ECE {ece:.3f}. Stay shadow-live."
+    # The record's failed reading: probabilities no better than saying the base rate every time.
+    if live["brier"] >= live["base_rate_brier"]:
+        return "failed", (f"FAILED READING: probabilities no better than the base rate (Brier {live['brier']} against "
+                          f"{live['base_rate_brier']}). It orders and recommends nothing until the owner decides "
+                          "(lyra-evals/MODEL-REGISTRY.md).")
+    lift, low = live["lift_at_k"], live["lift_range"]["p05"]
+    against = live["against_volatility"]
+    ahead = (against.get("lift_ahead_range") or {}).get("p05")
+    short = []
+    if live["k"] < MIN_TOP_PICKS:
+        short.append(f"{live['k']} top picks, {MIN_TOP_PICKS} needed")
+    if lift < PASS_LIFT or low is None or low < PASS_LIFT_LOW:
+        short.append(f"lift {lift}x with a low end of {low}, {PASS_LIFT}x and {PASS_LIFT_LOW} needed")
+    if ece > PASS_CALIBRATION:
+        short.append(f"calibration error {ece:.3f}, {PASS_CALIBRATION} or less needed")
+    if against["k"] < MIN_TOP_PICKS or ahead is None:
+        short.append(f"too few picks kept their volatility to compare ({against['compared']} of {against['of']})")
+    elif ahead <= 0:
+        short.append(f"not clearly ahead of volatility alone (low end {ahead})")
+    if short:
+        return "not yet", f"not yet earned: {'; '.join(short)}. Stay shadow-live."
+    return "candidate", (f"calibrated (ECE {ece:.3f}) with {lift}x lift, low end {low}, ahead of volatility alone - candidate to earn "
+                         "surfacing (founder-gated; the arrived bar still applies).")
 
 
 # --- worker (demo-safe) ---------------------------------------------------------------------------
 
-def run_monitor() -> dict:
+def run_monitor(today: Optional[date] = None) -> dict:
     """Read the ledger and produce the health report. Demo-safe: no Supabase -> reports drift-guard only."""
+    today = today or date.today()
     drift = verify_drift_guard()
     older = []
+    separate: Optional[set[str]] = None
     ledger = "unavailable"
     try:
         from .repo import EmergingWinnerRepo
@@ -219,17 +314,33 @@ def run_monitor() -> dict:
         missing = sorted(needed - recent - {""})
         if missing:
             older = repo.fetch_predictions_by_ids(missing)
+        # Enough results to be scored: from here only separate evidence may be.
+        if len(matured_pairs(predictions + older, outcomes)) >= MIN_MATURED_PAIRS:
+            cutoff = (today - timedelta(days=WINDOW_CALENDAR_DAYS)).isoformat() + "T23:59:59Z"
+            separate = separate_picks(repo.fetch_predictions_before(cutoff), today)
         if repo.enabled:
             ledger = "read"
     except Exception as exc:  # pragma: no cover - env/dependency degrades to drift-only
         logger.warning("ledger read unavailable: %s", exc)
-        predictions, outcomes = [], []
-    report = model_health(predictions, outcomes, older_predictions=older)
+        predictions, outcomes, older, separate = [], [], [], None
+    results = outcomes if separate is None else [o for o in outcomes if _identity(o.get("prediction_id")) in separate]
+    report = model_health(predictions, results, older_predictions=older)
+    if separate is not None:
+        # A pick whose year is over with no result may be a company that failed, so it is never dropped quietly.
+        no_result = len(separate - {_identity(o.get("prediction_id")) for o in _eligible_outcomes(results)})
+        report["coverage"].update(separate_picks=len(separate), no_result=no_result, not_separate=len(outcomes) - len(results))
+        if no_result and "live" in report:
+            _set_incomplete(report)
     report["coverage"].update(ledger=ledger, recent_prediction_limit=1000)
     if ledger == "unavailable":
-        report["verdict"] = "Ledger unavailable. Stay shadow-live."
+        report["reading"], report["verdict"] = "unavailable", "Ledger unavailable. Stay shadow-live."
     report["drift_guard"] = drift
     return report
+
+
+def needs_attention(report: dict) -> bool:
+    """The job goes red when the served model is not the trained one, or a reading failed. Not for a model still waiting."""
+    return not report["drift_guard"]["ok"] or report["reading"] == "failed"
 
 
 if __name__ == "__main__":
@@ -244,3 +355,4 @@ if __name__ == "__main__":
     else:
         print("ledger: no predictions yet (demo mode or empty ledger)")
     print(f"verdict: {rep['verdict']}")
+    raise SystemExit(1 if needs_attention(rep) else 0)

@@ -318,7 +318,7 @@ export function PlainRow({
         </span>
       ) : (
         <>
-          <span className="flex items-baseline justify-between gap-3">
+          <span data-name-row={value ? '' : undefined} className="flex items-baseline justify-between gap-3">
             {/* 16px by pixels: on the 15px root, `text-base` paints 15px. */}
             <span className={`min-w-0 break-words font-semibold text-ink ${big ? 'text-[16px] leading-6' : 'text-sm'}`}>{name}</span>
             {value ? <span className={`shrink-0 ${figure}`}>{value}</span> : null}
@@ -572,7 +572,7 @@ export function ScoreChip({
   const inside = word === 'inside' && band !== 'none';
   // As every render's .score: 28px high, 44px at least, 8px in, 8px corners.
   const chip = (
-    <span className={`relative inline-grid h-[28px] min-w-11 grid-flow-col place-items-center gap-[6px] overflow-hidden rounded-[8px] px-[8px] font-mono text-sm font-bold tabular-nums ${look}`}>
+    <span className={`relative inline-grid min-h-[28px] min-w-11 grid-flow-col place-items-center gap-[6px] overflow-hidden rounded-[8px] px-[8px] font-mono text-sm font-bold tabular-nums ${look}`}>
       <span className="sr-only">Score </span>
       {score == null ? '-' : Math.round(score)}
       {inside ? <span>{said}</span> : null}
@@ -783,7 +783,7 @@ export function KeyValueRow({ label, value, second }: { label: string; value: st
 /** A label and its value on one line, as in a row's opened area: "You hold" (muted) ... "20 at $120.20" (bold). */
 export function KeyValueLine({ label, value }: { label: string; value: string }) {
   return (
-    <p className="flex items-baseline justify-between gap-[12px]">
+    <p data-name-row className="flex items-baseline justify-between gap-[12px]">
       <span className="min-w-0 text-ink-3">{label}</span>
       <b className="shrink-0 text-right tabular-nums">{value}</b>
     </p>
@@ -1195,16 +1195,18 @@ export function TickerRow({
   ) : (
     inside
   );
+  // At larger text a row of one line lets its figure go under the name (globals.css), so a ticker is never cut.
+  const oneLine = twoLines ? undefined : '';
   const head = onOpen ? (
-    <button type="button" onClick={onOpen} aria-current={picked || undefined} className={`${frame} w-full text-left transition${picked ? '' : ' hover:bg-panel'}`}>
+    <button type="button" data-name-row={oneLine} onClick={onOpen} aria-current={picked || undefined} className={`${frame} w-full text-left transition${picked ? '' : ' hover:bg-panel'}`}>
       {body}
     </button>
   ) : href ? (
-    <Link href={href} prefetch={prefetch} aria-current={picked || undefined} className={`${frame} transition${picked ? '' : ' hover:bg-panel'}`}>
+    <Link href={href} data-name-row={oneLine} prefetch={prefetch} aria-current={picked || undefined} className={`${frame} transition${picked ? '' : ' hover:bg-panel'}`}>
       {body}
     </Link>
   ) : (
-    <div className={frame}>{body}</div>
+    <div data-name-row={oneLine} className={frame}>{body}</div>
   );
   // The line between rows sits on the li: on the head, the row's only child, `last:` always matched it.
   if (!extra) return <li data-picked={picked || undefined} className={`border-b border-line last:border-b-0${picked ? PICKED : ''}`}>{head}</li>;
@@ -1242,7 +1244,7 @@ export function FactLine({ facts, join = 'dot', end }: { facts: Fact[]; join?: F
         {facts.map((fact, index) => (
           <Fragment key={`${index}-${fact.text}`}>
             {index > 0 ? ' ' : null}
-            <span className={`whitespace-nowrap ${factLook(fact)}`}>{fact.text}</span>
+            <span data-whole-line className={`whitespace-nowrap ${factLook(fact)}`}>{fact.text}</span>
           </Fragment>
         ))}
         {end ? (
@@ -1257,7 +1259,7 @@ export function FactLine({ facts, join = 'dot', end }: { facts: Fact[]; join?: F
   return (
     <p className="flex flex-wrap items-baseline gap-x-1.5 font-mono text-sub tabular-nums">
       {facts.map((fact, index) => (
-        <span key={`${index}-${fact.text}`} className="inline-flex items-baseline gap-x-1.5 whitespace-nowrap">
+        <span key={`${index}-${fact.text}`} data-whole-line className="inline-flex items-baseline gap-x-1.5 whitespace-nowrap">
           {index > 0 ? <span aria-hidden className="text-ink-3">·</span> : null}
           <span className={factLook(fact)}>{fact.text}</span>
         </span>

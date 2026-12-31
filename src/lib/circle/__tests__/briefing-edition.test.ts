@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { buildWorldSnapshot, type DailyBars, type InstrumentMove, type WorldSnapshot } from '@/lib/world/compute';
 import { WORLD_INSTRUMENTS } from '@/lib/world/instruments';
@@ -8,6 +9,7 @@ import { disconnectChat } from '@/lib/notifications/telegram-pairing';
 import { visibleText } from '@/lib/notifications/telegram-templates';
 import { currentEdition, type Inputs, type Scan } from '../briefing-edition';
 import { NOTE_CHARS } from '../morning-note';
+import { firstPairingCheck, pairingMark } from '../first-pairing';
 import { possiblyShown, readWait, sendEdition, sydneyReadForChat } from '../send-edition';
 import { loadAccountReaders } from '../account-reads';
 import owed from '../../../../tests/fixtures/scheduled_read_owed.json';
@@ -252,6 +254,9 @@ describe('through the real sender', () => {
 });
 
 describe('private delivery', () => {
+  // A setting one test turns on is never left on for the next.
+  afterEach(() => vi.unstubAllEnvs());
+
   it('holds the slot claim after Telegram accepts but the receipt insert fails', async () => {
     const { io, tables } = setup();
     io.now = () => morning;
@@ -277,6 +282,23 @@ describe('private delivery', () => {
     io.now = () => morning + 10 * 60_000;
     expect(await sendEdition(io)).toBe('already_claimed');
     expect(io.send).toHaveBeenCalledOnce();
+  });
+
+  it.each(['on', 'off'])('sends nothing twice when the app restarts while Telegram has the message, recovery %s', async (mode) => {
+    const { io, tables } = setup();
+    vi.stubEnv('DELIVERY_RECOVERY', mode);
+    try {
+      // The first run hands the message over and is stopped before any answer: it never finishes.
+      const cut = vi.fn(() => new Promise<never>(() => {}));
+      void sendEdition({ ...io, now: () => morning, send: cut }).catch(() => undefined);
+      await vi.waitFor(() => expect(cut).toHaveBeenCalledOnce());
+      // A new run knows only what the database holds.
+      for (const minutes of [5, 10, 14]) {
+        expect(await sendEdition({ ...io, client: fakeSupabase(tables), now: () => morning + minutes * 60_000 }).catch(() => 'held')).not.toBe('sent');
+      }
+      expect(io.send).not.toHaveBeenCalled();
+      expect(tables.notification_events).toHaveLength(1);
+    } finally { vi.unstubAllEnvs(); }
   });
 
   it('a missing morning receipt never reissues morning while noon keeps a separate claim', async () => {
@@ -827,6 +849,29 @@ describe('private delivery', () => {
     expect(everyWord(io)).not.toContain('US$48.20 · -2.1%');
   });
 
+  it("keeps Telegram's message number with recovery off too", async () => {
+    const { tables, io } = setup();
+    io.now = () => morning;
+    io.send.mockResolvedValueOnce({ status: 'sent', providerMessageId: '77' }).mockResolvedValue({ status: 'sent', providerMessageId: '78' });
+    expect(await sendEdition(io)).toBe('sent');
+    expect(tables.notification_deliveries!.map((row) => row.provider_message_id)).toEqual(['77', '78']);
+  });
+
+  it('sends at the next firing when the slot could not be reserved, to the same pairing only', async () => {
+    vi.stubEnv('DELIVERY_RECOVERY', 'on');
+    vi.stubEnv('CIRCLE_DESTINATION_SLOT_KEY', 'fictional-key-for-edition-tests-0123456789');
+    const { tables, io } = setup();
+    const live = { ...io, pairingMark, matchesFirstPairing: firstPairingCheck(io.client as never) };
+    live.now = () => morning;
+    io.destinationSlots.reserve.mockImplementationOnce(async (...args: unknown[]) => { (args[3] as () => void)(); return null; });
+    await expect(sendEdition(live)).rejects.toThrow('check_delivery');
+    expect(io.send).not.toHaveBeenCalled();
+    expect(tables.notification_deliveries![0]!.error_message).toContain('[refused_retry]');
+    live.now = () => morning + 10 * 60_000;
+    expect(await sendEdition(live)).toBe('sent');
+    expect(io.send).toHaveBeenCalledTimes(2);
+  });
+
   it('with recovery off, a refusal keeps its classification but enables no Sydney retry', async () => {
     const { tables, io } = setup();
     io.now = () => morning;
@@ -906,6 +951,86 @@ describe('private delivery', () => {
     expect(await sendEdition(io)).toBe('paused');
     expect(io.world).not.toHaveBeenCalled();
     expect(io.send).not.toHaveBeenCalled();
+  });
+
+  const mark = (why: string) => createHash('sha256').update(`sydney-read/2026-12-16/noon/not-sent/${why}`).digest('hex');
+  const marks = (tables: Record<string, Row[]>) => (tables.read_claims ?? []).map((row) => row.claim_hash);
+
+  it.each([
+    [{ frequency: 'hourly' }, 'off'],
+    [{ mute_all: true }, 'muted'],
+    [{ alert_mode: 'muted' }, 'muted'],
+    [{ muted_until: '2027-01-01' }, 'muted'],
+    [{ telegram_enabled: false }, 'telegram_off'],
+    [{ quiet_end: '13:00:00' }, 'quiet_hours'],
+  ])('keeps why a due read was held for %j, as a hash and nothing else', async (patch, why) => {
+    const { pref, io, tables } = setup();
+    Object.assign(pref, patch);
+    await sendEdition(io);
+    expect(tables.read_claims).toEqual([expect.objectContaining({ claim_hash: mark(why), state: 'held' })]);
+    expect(JSON.stringify(tables.read_claims)).not.toMatch(/only|muted|noon/);
+    expect(tables.notification_events ?? []).toHaveLength(0);
+  });
+
+  it('writes the mark the nightly watch looks for', () => {
+    // The same hash is held in tests/test_schedule_watch.py.
+    expect(mark('muted')).toBe('05fcdd035c2142172c8ebd5d66d7b419e3c6cb64328c747b9518586f57102a28');
+  });
+
+  it('keeps no mark for a read that was sent, and still sends in a slot that was held at first', async () => {
+    const { pref, io, tables } = setup();
+    pref.mute_all = true;
+    expect(await sendEdition(io)).toBe('paused');
+    pref.mute_all = false;
+    io.now = () => noon + 10 * 60_000;
+    expect(await sendEdition(io)).toBe('sent');
+    expect(marks(tables)).toEqual([mark('muted')]);
+  });
+
+  it('tells a lost chat, a new pairing and a read that was not ready apart', async () => {
+    const lost = setup();
+    lost.tables.telegram_chat_proofs = [];
+    await sendEdition(lost.io);
+    expect(marks(lost.tables)).toEqual([mark('no_chat')]);
+
+    const paired = setup();
+    paired.io.world.mockImplementation(async () => {
+      paired.tables.telegram_chat_proofs![0]!.proven_at = new Date(noon).toISOString();
+      return world();
+    });
+    await sendEdition(paired.io);
+    expect(marks(paired.tables)).toEqual([mark('changed')]);
+
+    const slow = setup();
+    let clock = noon;
+    slow.io.now = () => clock;
+    slow.io.world.mockImplementation(async () => ((clock = noon + 54_000), world()));
+    expect(await sendEdition(slow.io)).toBe('unavailable');
+    expect(marks(slow.tables)).toEqual([mark('not_ready')]);
+  });
+
+  it('keeps a failed read of the chat proof apart from a reader with no chat', async () => {
+    const { io, tables } = setup();
+    const from = io.client.from.bind(io.client);
+    io.client.from = ((table: string) => {
+      if (table !== 'telegram_chat_proofs') return from(table);
+      const away = { select: () => away, eq: () => away, then: (done: (r: unknown) => unknown) => Promise.resolve({ data: null, error: { message: 'away' } }).then(done) };
+      return away;
+    }) as unknown as typeof io.client.from;
+    expect(await sendEdition(io)).toBe('paused');
+    expect(marks(tables)).toEqual([mark('proof_unread')]);
+    expect(io.send).not.toHaveBeenCalled();
+  });
+
+  it('gives the same answer when the mark cannot be kept', async () => {
+    const { pref, io } = setup();
+    pref.mute_all = true;
+    const from = io.client.from.bind(io.client);
+    io.client.from = ((table: string) => {
+      if (table === 'read_claims') throw new Error('away');
+      return from(table);
+    }) as typeof io.client.from;
+    expect(await sendEdition(io)).toBe('paused');
   });
 
   it('holds a fresh pairing of the same chat during composition before claiming', async () => {

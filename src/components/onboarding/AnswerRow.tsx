@@ -26,7 +26,7 @@ export function AnswerRow({ name, second, icon, picture, picked, onClick }: {
         </span>
         {/* The kit's pick mark (ChoiceList mark="pick"): 24px, a 1.5px ring, the tick at 14px. */}
         <span aria-hidden className={`grid h-[24px] w-[24px] shrink-0 place-items-center rounded-full border-[1.5px] ${picked ? 'border-blue bg-blue text-white' : 'border-line-strong bg-panel'}`}>
-          {picked && <Check size={14} strokeWidth={3} />}
+          {picked && <Check aria-hidden size={14} strokeWidth={3} />}
         </span>
       </button>
     </li>

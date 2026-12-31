@@ -29,6 +29,7 @@ import {
 import { LabSelect, type LabOption } from '@/components/models/lab/LabSelect';
 import { CAP_BANDS, type RunResult, type LabResult } from '@/lib/models/lab';
 import { isSaved, toggleSave, QUEUE_EVENT } from '@/lib/research-queue';
+import { notStoredWords } from '@/components/research/SaveButton';
 import type { SignalRow } from '@/types/scanner';
 import { isStoredRead } from '@/lib/bar-basis';
 import { isSupabaseConfigured } from '@/lib/supabase/client';
@@ -254,28 +255,40 @@ function TagPill({ children }: { children: React.ReactNode }) {
 /** Save to the real research queue (src/lib/research-queue.ts) - the same store the Saved page reads. */
 function SaveGhost({ result }: { result: LabResult }) {
   const [saved, setSaved] = useState(false);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
-    setSaved(isSaved(result.symbol));
-    const sync = () => setSaved(isSaved(result.symbol));
+    const sync = () => {
+      setSaved(isSaved(result.symbol));
+      setFailed(false);
+    };
+    sync();
     window.addEventListener(QUEUE_EVENT, sync);
-    return () => window.removeEventListener(QUEUE_EVENT, sync);
+    window.addEventListener('storage', sync);
+    return () => {
+      window.removeEventListener(QUEUE_EVENT, sync);
+      window.removeEventListener('storage', sync);
+    };
   }, [result.symbol]);
 
   return (
+    <>
     <button
       type="button"
-      onClick={() =>
-        setSaved(
-          toggleSave({
+      onClick={() => {
+        const now = toggleSave(
+          {
             symbol: result.symbol,
             kind: 'ticker',
             label: result.companyName !== result.symbol ? result.companyName : undefined,
             savedScore: result.headlineValue,
             savedAt: new Date().toISOString(),
-          }),
-        )
-      }
+          },
+          !saved,
+        );
+        setSaved(now);
+        setFailed(now === saved);
+      }}
       aria-pressed={saved}
       title={saved ? 'Saved to your research queue' : 'Save to your research queue'}
       className={`inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-400 ${
@@ -284,8 +297,10 @@ function SaveGhost({ result }: { result: LabResult }) {
           : 'border-ink/12 bg-ink/[0.03] text-ink-2 hover:border-ink/25 hover:text-ink-title'
       }`}
     >
-      {saved ? <BookmarkCheck size={12} /> : <Bookmark size={12} />} {saved ? 'Saved' : 'Save'}
+      {saved ? <BookmarkCheck aria-hidden size={12} /> : <Bookmark aria-hidden size={12} />} {saved ? 'Saved' : 'Save'}
     </button>
+    {failed ? <p role="alert" className="order-last col-span-full text-sm text-negative">{notStoredWords(saved)}</p> : null}
+    </>
   );
 }
 
@@ -439,7 +454,7 @@ function CandidateCard({ result, rank, focus, source, sample, scanned }: { resul
       {/* Primary risk */}
       <div className="mt-2.5 flex items-start justify-between gap-2 rounded-lg border border-ink/8 bg-ink/[0.02] px-2.5 py-1.5">
         <span className="flex min-w-0 items-start gap-1.5 text-xs text-ink-2">
-          <AlertTriangle size={12} className="mt-0.5 shrink-0 text-accent" />
+          <AlertTriangle aria-hidden size={12} className="mt-0.5 shrink-0 text-accent" />
           <span className="min-w-0">
             <span className="mr-1 text-xs font-semibold uppercase tracking-wide text-ink-3">Primary risk</span>
             {r.primaryRisk}
@@ -467,11 +482,11 @@ function CandidateCard({ result, rank, focus, source, sample, scanned }: { resul
           {detailOpen ? 'Close finding' : 'Open finding'}
         </button>
         <SaveGhost result={r} />
-        <GhostLink href="/comparison" icon={<GitCompare size={12} />} label="Compare" />
+        <GhostLink href="/comparison" icon={<GitCompare aria-hidden size={12} />} label="Compare" />
       </div>
       <div className="mt-1.5 grid grid-cols-2 gap-1.5">
         <AskGhost symbol={r.symbol} sample={sample} scanned={scanned} />
-        <GhostLink href="/paper-bot" icon={<Bot size={12} />} label="Practice account" />
+        <GhostLink href="/paper-bot" icon={<Bot aria-hidden size={12} />} label="Practice account" />
       </div>
 
       {/* Full finding decode */}
@@ -595,7 +610,7 @@ export function RadarDetail({ s }: { s: SignalRow }) {
       <Section title="Provenance">
         <p className="text-xs text-ink-3">Deterministic score (TS + Python golden-vector parity). Scored {scoredWhen(s)}{s.sample ? '' : <MarkedText text=", on Yahoo Finance prices" />}.</p>
         <Link href={`/tickers/${s.symbol}`} className="mt-1.5 inline-flex min-h-11 items-center gap-1 text-xs text-blue-info hover:underline">
-          Open full ticker view <ArrowRight size={12} />
+          Open full ticker view <ArrowRight aria-hidden size={12} />
         </Link>
       </Section>
     </>
@@ -701,7 +716,7 @@ function EwDetail({ r, focus }: { r: EmergingWinnerResult; focus: string[] }) {
               <p key={i} className="text-[12px] text-ink-2">{f.text}</p>
             ) : (
               <div key={i} className="flex items-baseline justify-between gap-2 text-xs">
-                <span className="truncate text-ink-2">{f.label}</span>
+                <span className="min-w-0 break-words text-ink-2">{f.label}</span>
                 <span className="flex shrink-0 items-baseline gap-2">
                   <span className="font-mono text-ink-2">{f.value}</span>
                   {f.score != null ? <span className="w-8 text-right font-mono text-xs text-ink-dim">{Math.round(f.score)}</span> : null}
@@ -757,7 +772,7 @@ function EwDetail({ r, focus }: { r: EmergingWinnerResult; focus: string[] }) {
           {r.engine_version} · {sydneyDayTime(r.generated_at)}
         </p>
         <Link href="/emerging-winners" className="mt-1.5 inline-flex min-h-11 items-center gap-1 text-xs text-blue-info hover:underline">
-          Open the full card in Rising names <ArrowRight size={12} />
+          Open the full card in Rising names <ArrowRight aria-hidden size={12} />
         </Link>
       </Section>
     </>

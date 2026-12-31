@@ -6,11 +6,11 @@ import { MoversStrip } from '@/components/radar/MoversStrip';
 import { Beside, OPENED_COLUMN, useBeside } from '@/components/radar/Beside';
 import { LineRoom, LinedList } from '@/components/radar/LinedList';
 import { scanReasons } from '@/components/radar/scan-reasons';
-import { useScanLines } from '@/components/radar/useScanLines';
+import { useIndustryMoves, useScanLines } from '@/components/radar/useScanLines';
 import { ScanCard, ScanCardPending, type ScanGroup, type ScanView } from '@/components/radar/ScanDots';
 import { UpTheListRow } from '@/components/radar/UpTheList';
 import { WhyItScored, type StatusRecord } from '@/components/radar/WhyItScored';
-import { allDaily, rowMove, scannedWords, scoredLabel } from '@/components/radar/words';
+import { allDaily, orderWords, rowMove, scannedWords, scoredLabel } from '@/components/radar/words';
 import type { StockDots } from '@/lib/market/dot-plot';
 import type { UpTheList } from '@/lib/market/up-the-list';
 import type { TrackRecordGroup } from '@/lib/track-record';
@@ -35,9 +35,10 @@ import { loadDeviceProfile } from '@/lib/preferences/device';
 import { isPennyPrice } from '@/lib/preferences/penny';
 import type { CapTier } from '@/lib/preferences/profile';
 import { useCompanyTiers } from '@/lib/use-company-tiers';
+import type { IndustryMoves } from '@/lib/market/against-industry-read';
 import type { ScanLines } from '@/lib/watch-lines';
 import type { SignalRow } from '@/types/scanner';
-import { byChangeDesc, byScoreDesc, isKnown, NO_SCORE_YET } from '@/lib/score-words';
+import { byChangeDesc, byScoreThenTicker, byTicker, isKnown, knownAsc, knownDesc, NO_SCORE_YET } from '@/lib/score-words';
 import { parseScoreBand, scoreBandEdge, scoreBandOf, type BandEdges, type ScoreBand } from '@/lib/score-bands';
 import { ScoreLabel } from '@/components/track-record/ScoreLabel';
 import { themeMark } from '@/components/themes/theme-icons';
@@ -173,9 +174,6 @@ function placeIn(state: unknown): Place | null {
   return typeof row === 'number' && Number.isInteger(row) && row >= 0 && typeof top === 'number' && Number.isFinite(top) && top >= 0 ? { row, top } : null;
 }
 
-/** Smallest first. A figure the scan does not have goes after every one it has. */
-const knownFirst = (a: number, b: number) => (isKnown(a) && isKnown(b) ? a - b : isKnown(a) ? -1 : isKnown(b) ? 1 : 0);
-
 /** A test DOM without scrolling skips it. */
 const scrollPage = (top: number) => document.documentElement.scrollTo?.({ top, behavior: 'instant' });
 
@@ -234,6 +232,7 @@ export function RadarList({
   dots,
   topEight,
   lines,
+  industryMoves,
   groups,
   themes = {},
   portfolioSymbols,
@@ -254,6 +253,8 @@ export function RadarList({
   topEight?: Promise<UpTheList | null>;
   /** Each name's last 30 days of closes, still being read when the list is drawn. A name with none has no line. */
   lines?: Promise<ScanLines>;
+  /** Each name's last move against its industry, still being worked out when the list is drawn. A name with none has no row. */
+  industryMoves?: Promise<IndustryMoves>;
   /** Each scanned name's group from the scan list, by its group name. A name without one shows its company alone. */
   groups: Record<string, string>;
   /** The Lyra theme of each name that is in one. */
@@ -289,7 +290,7 @@ export function RadarList({
     if (!on) setSetupsFromHome(false);
   };
   const sortId = useId();
-  const [sort, setSort] = useState<Sort>('score');
+  const [picked, setSort] = useState<Sort>('score');
   // A score band from Home. It applies on top of "Which names" (both must hold) and has its own clear.
   const [band, setBand] = useState<ScoreBand | null>(bandEdges ? initialBand ?? null : null);
   // Opened from Home's total, the whole list is out, so the count it opened with is the count in front of the reader.
@@ -350,6 +351,7 @@ export function RadarList({
   const besideNow = useRef(beside);
   besideNow.current = beside;
   const closes = useScanLines(lines);
+  const againstIndustry = useIndustryMoves(industryMoves);
   const lastOpened = useRef<string | null>(null);
   useEffect(() => {
     if (opened) {
@@ -391,7 +393,7 @@ export function RadarList({
   // after every draw and writes only on a difference, because a refresh of the page drops what an entry carried.
   useEffect(() => {
     if (!canKeep || (!beside && (opened || nameInAddress()))) return;
-    const radarList: Choices = { show, only, prime, setupsFromHome, sort, band, all, view: scanView, dot };
+    const radarList: Choices = { show, only, prime, setupsFromHome, sort: picked, band, all, view: scanView, dot };
     const kept = choicesIn(window.history.state);
     if (kept && CHOICES.every((choice) => kept[choice] === radarList[choice])) return;
     window.history.replaceState({ ...(window.history.state as Record<string, unknown> | null), radarList }, '');
@@ -401,7 +403,7 @@ export function RadarList({
     from.current = place;
     const address = new URL(window.location.href);
     address.searchParams.set(NAME, symbol);
-    const choices: Choices = { show, only, prime, setupsFromHome, sort, band, all, view: scanView, dot };
+    const choices: Choices = { show, only, prime, setupsFromHome, sort: picked, band, all, view: scanView, dot };
     if (!opened) {
       window.history.pushState({ radarName: symbol, radarList: choices, radarFrom: place }, '', address);
     } else {
@@ -455,8 +457,10 @@ export function RadarList({
     // On a first visit only: a reader who comes back keeps the sort they had chosen.
     if (chosen.includes('penny') && !returned.current) setSort('mine');
   }, []);
+  // A list kept on "My sizes first" by someone who has since cleared their sizes is a list by score, and says so.
+  const sort: Sort = picked === 'mine' && chosenSizes.length === 0 ? 'score' : picked;
   // Sizes come from the weekly reference list, asked for only when the reader sorts by them.
-  const { tiers, usdPer } = useCompanyTiers(sort === 'size' || sort === 'mine' ? signals.map((signal) => signal.symbol) : []);
+  const { tiers, usdPer, unread } = useCompanyTiers(sort === 'size' || sort === 'mine' ? signals.map((signal) => signal.symbol) : []);
   // The time is Sydney's on the first paint (server and browser agree), then the reader's own.
   const [zone, setZone] = useState('Australia/Sydney');
   useEffect(() => setZone(Intl.DateTimeFormat().resolvedOptions().timeZone || 'Australia/Sydney'), []);
@@ -476,14 +480,14 @@ export function RadarList({
       return KEEPS[only](signal);
     });
     // By ticker first, so names level on the chosen sort always come out in the same order, however the scan listed them.
-    const sorted = shown.sort((a, b) => a.symbol.localeCompare(b.symbol)).sort((a, b) => {
+    const sorted = shown.sort(byTicker).sort((a, b) => {
       // Biggest rise first; a first scan has no change, so it goes last.
       if (sort === 'change') return byChangeDesc(a, b);
-      if (sort === 'ticker') return a.symbol.localeCompare(b.symbol);
-      if (sort === 'low') return knownFirst(a.distanceFromLow, b.distanceFromLow);
-      if (sort === 'volume') return b.volumeRatio - a.volumeRatio;
-      if (sort === 'size') return (tiers.get(b.symbol)?.marketCapUsdM ?? -1) - (tiers.get(a.symbol)?.marketCapUsdM ?? -1) || byScoreDesc(a, b);
-      return byScoreDesc(a, b);
+      if (sort === 'ticker') return byTicker(a, b);
+      if (sort === 'low') return knownAsc(a.distanceFromLow, b.distanceFromLow);
+      if (sort === 'volume') return knownDesc(a.volumeRatio, b.volumeRatio);
+      if (sort === 'size') return (tiers.get(b.symbol)?.marketCapUsdM ?? -1) - (tiers.get(a.symbol)?.marketCapUsdM ?? -1) || byScoreThenTicker(a, b);
+      return byScoreThenTicker(a, b);
     });
     return sort === 'mine' ? bySizeChoice(sorted, (row) => row.symbol, tiers, chosenSizes, (row) => isPennyPrice(row.symbol, row.close, usdPer)) : sorted;
   }, [band, bandEdges, chosenSizes, held, inSetups, only, prime, saved, show, signals, solo, sort, tiers, usdPer]);
@@ -538,6 +542,7 @@ export function RadarList({
           signal={openedSignal}
           group={groups[openedSignal.symbol]}
           record={record}
+          industry={examples || openedSignal.sample === true ? undefined : againstIndustry[openedSignal.symbol]}
           solo={solo}
           mode={mode}
           example={examples || openedSignal.sample === true}
@@ -725,6 +730,13 @@ export function RadarList({
 
       {/* One tap from the list in score order, which is the order it is about. */}
       {topEight && sort === 'score' && signals.length > 0 ? <UpTheListRow list={topEight} /> : null}
+
+      {/* What the places are made from, and what settles a tie: said on the page, not left to be worked out. */}
+      {rows.length > 0 ? (
+        <div data-order-words className="text-xs text-ink-3">
+          {orderWords(rows, sort, solo, { unread, penny: chosenSizes.includes('penny') }).map((line) => <p key={line}>{line}</p>)}
+        </div>
+      ) : null}
 
       {/* The render's own words; examples have no price source, so they keep the kit's line. */}
       <SourceLine words={!examples && readAt ? `Prices: Yahoo Finance, ${allDaily(signals) ? 'read' : 'scanned'} ${scannedWords(readAt, zone)}` : undefined} />

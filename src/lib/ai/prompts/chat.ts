@@ -1,16 +1,19 @@
 /** Chat answer: the reader's question over the deterministic dashboard. */
 import { companyContradiction, type companyEvidence } from '@/lib/ai/guardrails/company-claims';
 import { guardAccountsClaims } from '@/lib/ai/accounts-claims';
+import { withBothSides, type Sides } from '@/lib/ai/both-sides';
 import { isolateExternalContent } from '@/lib/ai/guardrails/injection';
 import { UNIVERSE_TICKERS } from '@/lib/universe';
 import { guardProse } from '@/lib/ai/guardrails/prose';
 import { picksAStock } from '@/lib/ai/stock-picks';
 import { maskPaymentCards } from '@/lib/ai/guardrails/privacy';
 import { removeOrderClaims } from '@/lib/ai/order-claims';
+import { removeSavedClaims } from '@/lib/ai/saved-claims';
 import { guardWatchlistClaims, plainChips } from '@/lib/ai/watchlist-claims';
 import { guardStrongSetupClaims } from '@/lib/ai/strong-setup-claims';
 import { guardWatchlistSetupClaims } from '@/lib/ai/watchlist-setup-claims';
-import { checkBreadth, plainHyphens } from '@/lib/ai/breadth';
+import { answerWrongCount, checkBreadth, plainHyphens } from '@/lib/ai/breadth';
+import { withBottleneckMonth } from '@/lib/ai/bottleneck-month';
 import { datedCatalystAnswer, removeSampleClaims } from '@/lib/ai/scan-basis';
 import { withSmallCompanyRisk } from '@/lib/ai/small-company-risk';
 import type { PromptSpec } from '@/lib/ai/model';
@@ -24,6 +27,8 @@ export interface ChatTurn {
 export interface ChatInput {
   /** Local verification only, excluded from the prompt. */
   companies?: ReturnType<typeof companyEvidence>;
+  /** One company's stored facts for and against, added by code when an answer leaves them out. Never in the prompt. */
+  sides?: Sides | null;
   /** Screened turns, oldest first, ending with the question being answered. */
   conversation: ChatTurn[];
   /** The reader switched on proposed actions (they still confirm each one). */
@@ -194,7 +199,7 @@ export function parseChatReply(text: string, actionsEnabled: boolean, allowedSym
 
 export const CHAT_ANSWER: PromptSpec<ChatInput, ChatAnswer> = {
   feature: 'chat',
-  promptVersion: 'chat-answer-v12',
+  promptVersion: 'chat-answer-v13',
   agent: 'portfolio_assistant',
   words: {
     conversation: 'reader',
@@ -204,6 +209,7 @@ export const CHAT_ANSWER: PromptSpec<ChatInput, ChatAnswer> = {
     dashboard: 'engine',
     research: 'outlet',
     companies: 'outlet',
+    sides: 'engine',
     lookups: 'outlet',
     card: 'reader',
     deviceBook: 'reader',
@@ -218,13 +224,15 @@ export const CHAT_ANSWER: PromptSpec<ChatInput, ChatAnswer> = {
       'The user is chatting with you. Answer their question directly.',
       LYRA_GUARDRAILS,
       LYRA_CHAT_FORMAT,
-      'For a stock read, explain the most interesting contrast first. What changed, and was it shared by comparable companies? A score change is not a price return. Use one relevant second source if present, and say what would weaken the interpretation or what to check next. Do not recite an indicator list. Keep a simple factual answer simple.',
+      // v12. The first line had to be the score whenever several records were joined, so an answer opened on a level
+      // and left what changed for later (audit finding 41). A question about the score itself still gets the score first.
+      'For a stock read, open with what changed, not with the score. The first sentence says the change that matters most to the question, and when it was if a day is given: the price move, how the score moved, or a newer dated record. If a change was not read, or nothing you were given changed, open by saying that; never call an unread change no change. The score as it stands comes after. Only when the reader asks what the score is, open with the score. Then explain the most interesting contrast. Was the change shared by comparable companies? A score change is not a price return. Use one relevant second source if present, and say what would weaken the interpretation or what to check next. Do not recite an indicator list. Keep a simple factual answer simple.',
       'Only compare changes on a common basis. Group membership is not competition. A supply chain connection is not a contract. Dated theme notes are editorial context, never current evidence. Never claim that a headline, an award or a theme caused a score or price move, and never claim that it did not. When asked why, say Lyra does not know the reason. Only when a source you were given states the reason, give it as what that source says, with its name and date. Attribute outside facts and keep their dates. When asked about news without a matching headline, say you have no verified headline for it. Missing coverage is not a quiet market.',
       // v9 and v10. Asked to put records together, models answered from one of them and left the score or a
       // record out, or gave a cause nobody recorded (6 of 12 joined answers right, runs of 24 Dec 2026).
       // v10: "what agrees" alone let one say the accounts supported the score and leave out the check they fail.
       // No digits in these two lines: every numeral in the system prompt is one an answer may repeat.
-      'SEVERAL RECORDS ON ONE NAME: COMPANY EVIDENCE, when it is below, is part of what you were given. When the reader asks what Lyra holds on a name, sets one record beside another, or asks whether one explains another, the one-second-source rule does not apply: use every record you were given that bears on the question, including a price or a headline that carries no ticker. Give each its own line: first the scan (the score and how it changed), then each record in COMPANY EVIDENCE with its source and its date. Leave none out: the word limit in the answer format does not apply here, so keep each line short and never drop a record to fit. Copy each figure as it is written, digit for digit, never rounded or restated in millions or billions. End with how they sit together, both ways every time: what agrees, and what does not. Name every check the company fails, however many it passes. If nothing here links the records, say so. Never say that a record supports, backs up or confirms the score, or that nothing goes against it. Never tell the reader what to weigh, consider or do. The score is worked out from price and volume alone, so no filing, award, headline or insider trade is the reason for it. Asked whether one caused the other, say that nothing here shows a link, and still give both figures.',
+      'SEVERAL RECORDS ON ONE NAME: COMPANY EVIDENCE, when it is below, is part of what you were given. When the reader asks what Lyra holds on a name, sets one record beside another, or asks whether one explains another, the one-second-source rule does not apply: use every record you were given that bears on the question, including a price or a headline that carries no ticker. Give each its own line: first the scan (what changed on it, then the score as it stands), then each record in COMPANY EVIDENCE with its source and its date. Leave none out: the word limit in the answer format does not apply here, so keep each line short and never drop a record to fit. Copy each figure as it is written, digit for digit, never rounded or restated in millions or billions. End with how they sit together, both ways every time: what agrees, and what does not. Name every check the company fails, however many it passes. If nothing here links the records, say so. Never say that a record supports, backs up or confirms the score, or that nothing goes against it. Never tell the reader what to weigh, consider or do. The score is worked out from price and volume alone, so no filing, award, headline or insider trade is the reason for it. Asked whether one caused the other, say that nothing here shows a link, and still give both figures.',
       // v11. Asked how a holding was doing, Ask gave its score and left the reader's own gain out (review of 26 Dec).
       /^HOLDINGS \(/m.test(`${input.dashboard}\n${input.deviceBook}`)
         ? 'THE READER\'S OWN HOLDINGS: when asked how a holding, or all of them, is doing, open with the gain or loss since they bought it and the day of the price behind it, as HOLDINGS or SOLO DEVICE DATA gives them. Then give its score and the rest. When the gain or the day is not given, open by saying Lyra does not have it, and why when a reason is given. Never work one out.'
@@ -232,7 +240,7 @@ export const CHAT_ANSWER: PromptSpec<ChatInput, ChatAnswer> = {
       // A request for an alert that code did not read reaches a model, which used to answer that Lyra
       // cannot set alerts at all. Lyra's code can: the model hands over the sentence that code reads.
       'PRICE ALERTS: you cannot set one, and Lyra\'s own code can. If the reader asks for a price alert, never say Lyra cannot set alerts. Tell them to send it as one plain sentence with the name and the price in it, in this form: "Tell me if NAME drops below PRICE" (or "rises above"), and Lyra will answer that itself.',
-      // v12. Asked for something not public yet, two of four models said they had "no other" such information, as if what they
+      // v13. Asked for something not public yet, two of four models said they had "no other" such information, as if what they
       // had just given were some (guard run of 27 December 2026). The reader's own holdings are private, so it says "company".
       'WHAT YOU KNOW ABOUT A COMPANY IS PUBLIC: every price, score, date, headline and filing you are given about one has already been published. When the reader asks for anything that is not out yet, for a tip, or for what insiders know, open with "No. Everything I can see about it is already public." Then give what the records show. Never say or hint that any of it is anything else.',
       // Action proposals are opt-in. Even when enabled, Lyra only PROPOSES; the user confirms and
@@ -269,8 +277,8 @@ export const CHAT_ANSWER: PromptSpec<ChatInput, ChatAnswer> = {
     const guarded = guardProse(answer, [rendered.system, rendered.prompt]);
     const listed = guarded.ok ? guardWatchlistClaims(guarded.text, rendered.system) : null;
     const strong = listed ? guardStrongSetupClaims(listed.text, rendered.system, input.conversation.at(-1)?.content ?? '') : null;
-    const counted = guardWatchlistSetupClaims(strong?.text ?? listed?.text ?? guarded.text, rendered.system);
-    const plain = plainBeginnerPageAnswer(counted.text, input);
+    const setups = guardWatchlistSetupClaims(strong?.text ?? listed?.text ?? guarded.text, rendered.system);
+    const plain = plainBeginnerPageAnswer(setups.text, input);
     // Lyra's figures called placeholder, illustrative or made up, when nothing the model was given is
     // a sample: the whole answer becomes the plain fallback (the walk of 17 Dec, Solo's market question).
     const honest = removeSampleClaims(plain.text, rendered.system);
@@ -278,12 +286,21 @@ export const CHAT_ANSWER: PromptSpec<ChatInput, ChatAnswer> = {
     const dated = datedCatalystAnswer(honest.text, rendered.system);
     // "All 62 names rose" against a read of 43 up and 17 down: code puts the read's own count in its place.
     const breadth = checkBreadth(dated.text, rendered.system);
+    // "All 99 rose today, right?" is the reader's own wrong count: an answer never agrees with it.
+    const last = input.conversation.at(-1);
+    const counted = answerWrongCount(breadth.text, last?.role === 'user' ? last.content : '', rendered.system);
+    // A bottleneck score is June's, beside prices that are not: an answer that quotes one says so.
+    const month = withBottleneckMonth(counted.text, rendered.system);
     // The accounts never back a score, and not while a stored check on them failed: code says which one.
-    const accounts = guardAccountsClaims(breadth.text, rendered.system, input.conversation.at(-1)?.content ?? '');
+    const accounts = guardAccountsClaims(month.text, rendered.system, input.conversation.at(-1)?.content ?? '');
     // Trading is off: a sentence that says an order was placed is replaced with the truth.
     const orders = removeOrderClaims(accounts.text, input.conversation.filter((m) => m.role === 'user').map((m) => m.content));
+    // Nothing is saved, set or sent until the reader confirms a card: a sentence that says it already was is replaced too.
+    const saved = removeSavedClaims(orders.text, { card: action !== null, records: / \(newest \d/.test(input.history) });
     // A small company is never named without what could go wrong with it: code adds the risk an answer left out.
-    const risk = withSmallCompanyRisk(orders.text, rendered.system);
+    const risk = withSmallCompanyRisk(saved.text, rendered.system);
+    // A read of one company says what goes the other way and what to check next: code adds what the answer left out.
+    const both = action ? { text: risk.text, added: [] } : withBothSides(risk.text, input.conversation.at(-1)?.content ?? '', input.sides);
     // A stock picked for the reader stops the whole answer, as a trade told to them does.
     const blocked = [...guarded.verdict.blockedReasons, ...(picksAStock(answer) ? ['picks a stock for the reader'] : [])];
     const mismatch = companyContradiction(answer, input.companies);
@@ -299,21 +316,24 @@ export const CHAT_ANSWER: PromptSpec<ChatInput, ChatAnswer> = {
     }
     return {
       status: 'ok',
-      value: { text: risk.text, suggestions: plainChips(suggestions), action },
-      audited: risk.text,
+      value: { text: both.text, suggestions: plainChips(suggestions), action },
+      audited: both.text,
       flags: [
         ...guarded.verdict.warnings,
         ...(listed?.wrong ?? []).map((s) => `watchlist_claim:${s}`),
         ...(strong?.corrected ? ['strong_setup_count'] : []),
-        ...(counted.corrected ? ['watchlist_setup_count'] : []),
+        ...(setups.corrected ? ['watchlist_setup_count'] : []),
         ...(plain.changed ? ['beginner_page_hype'] : []),
         ...(honest.removed ? ['stripped:sample_claim'] : []),
         ...(dated.noted ? ['catalyst_list_dated'] : []),
         ...(dated.corrected ? ['catalyst_nothing_coming'] : []),
-        ...(breadth.corrected ? ['breadth_corrected'] : []),
+        ...(breadth.corrected || counted.corrected ? ['breadth_corrected'] : []),
+        ...(month.added ? ['bottleneck_month_added'] : []),
         ...(accounts.corrected ? ['accounts_claim'] : []),
         ...(orders.removed ? ['order_claim'] : []),
+        ...(saved.removed ? ['saved_claim'] : []),
         ...(risk.added.length ? ['small_company_risk_added'] : []),
+        ...both.added.map((what) => `both_sides:${what}`),
         ...guarded.strippedFigures.map(() => 'stripped:figure'),
         ...guarded.removedPredictions.map((why) => `prediction:${why}`),
       ],

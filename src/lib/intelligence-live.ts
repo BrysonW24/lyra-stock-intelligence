@@ -28,9 +28,13 @@ export type IntelligenceSource = 'live' | 'sample' | 'unavailable';
 export interface IntelligenceDataset {
   feed: IntelligenceItem[];
   hypeMap: Record<string, TickerHype>;
+  /** When each company was last counted, the ones with no story included. Absent when that is not known for all of them. */
+  countedAt?: Record<string, string>;
   /** 'live' = rows from the nightly sync; 'unavailable' = that read failed; 'sample' = no database. */
   source: IntelligenceSource;
   updatedAt: string | null;
+  /** How many stories the read stops at, when it reached that many: older ones are stored and not in `feed`. */
+  newestOnly?: number;
 }
 
 const SAMPLE: () => IntelligenceDataset = () => ({
@@ -46,7 +50,7 @@ const CATEGORIES: ReadonlySet<string> = new Set<IntelligenceCategory>([
   'Earnings', 'Product launch', 'AI announcement', 'Analyst upgrade', 'Analyst downgrade',
   'Partnership', 'Regulatory', 'Macro', 'Litigation', 'Guidance', 'M&A',
 ]);
-const SENTIMENTS: ReadonlySet<string> = new Set<Sentiment>(['positive', 'neutral', 'negative']);
+const SENTIMENTS: ReadonlySet<string> = new Set<Sentiment>(['positive', 'mixed', 'neutral', 'negative', 'unknown']);
 const RELEVANCES: ReadonlySet<string> = new Set<Relevance>(['high', 'medium', 'low']);
 const HYPE_TRENDS: ReadonlySet<string> = new Set<HypeImpact>(['rising', 'steady', 'cooling']);
 
@@ -54,10 +58,10 @@ const HYPE_TRENDS: ReadonlySet<string> = new Set<HypeImpact>(['rising', 'steady'
 // the live-read module carrying the fabrication fix had no tests). Each validator defaults an
 // unknown/absent value to a safe member rather than trusting raw DB text.
 export function asCategory(raw: unknown): IntelligenceCategory {
-  return typeof raw === 'string' && CATEGORIES.has(raw) ? (raw as IntelligenceCategory) : 'Macro';
+  return typeof raw === 'string' && CATEGORIES.has(raw) ? (raw as IntelligenceCategory) : 'Unclassified';
 }
 export function asSentiment(raw: unknown): Sentiment {
-  return typeof raw === 'string' && SENTIMENTS.has(raw) ? (raw as Sentiment) : 'neutral';
+  return typeof raw === 'string' && SENTIMENTS.has(raw) ? (raw as Sentiment) : 'unknown';
 }
 export function asRelevance(raw: unknown): Relevance {
   return typeof raw === 'string' && RELEVANCES.has(raw) ? (raw as Relevance) : 'medium';
@@ -179,6 +183,8 @@ export function storyItem(row: NewsRow, tickers: string[]): IntelligenceItem | n
 
 /** The newest stories the feed reads. Every scanned company's stories are stored, so this is about a day of them. */
 const FEED_STORIES = 240;
+/** The most counts asked for at once: one row for each company, so a few hundred today. */
+const COUNTS_READ = 1000;
 /** Story times asked about at once, so no one address grows too long. */
 const TIMES_ASKED = 60;
 
@@ -205,11 +211,12 @@ export async function getIntelligenceLive(): Promise<IntelligenceDataset> {
   try {
     const [snapshot, hype] = await Promise.all([
       supabase.from('news_tag_snapshot').select('articles').maybeSingle(),
-      supabase.from('hype_scores').select('ticker, recent_count, computed_at').order('recent_count', { ascending: false }).limit(1000),
+      supabase.from('hype_scores').select('ticker, recent_count, computed_at').order('recent_count', { ascending: false }).limit(COUNTS_READ),
     ]);
     const articles = snapshot.data?.articles as SnapshotArticle[] | undefined;
     const tickersByKey = new Map<string, Set<string>>();
     let newsRows: (NewsRow | SnapshotArticle)[];
+    let full = false;
     if (Array.isArray(articles)) {
       newsRows = articles;
     } else {
@@ -217,6 +224,7 @@ export async function getIntelligenceLive(): Promise<IntelligenceDataset> {
       if (snapshot.error && !['42P01', 'PGRST205'].includes(snapshot.error.code)) return noRows('unavailable');
       const news = await supabase.from('news_items').select('*').order('published_at', { ascending: false }).order('id').limit(FEED_STORIES);
       if (news.error) return noRows('unavailable');
+      full = (news.data ?? []).length >= FEED_STORIES;
       const stored = indexStoredArticles((news.data ?? []) as NewsRow[]);
       newsRows = [...stored.values()];
       // Avoid one long URL and page every matching association in a stable order. Asked for by time and matched by
@@ -241,8 +249,13 @@ export async function getIntelligenceLive(): Promise<IntelligenceDataset> {
     if (!newsRows.length) return noRows('live');
 
     const hypeMap: Record<string, TickerHype> = {};
+    const counts = hype.error ? [] : (hype.data ?? []) as HypeRow[];
+    // A full read may have stopped short of the companies with no story, so it cannot say who was never counted.
+    const countedAt = counts.length > 0 && counts.length < COUNTS_READ
+      ? Object.fromEntries(counts.flatMap((row) => row.ticker && row.computed_at ? [[row.ticker, row.computed_at]] : []))
+      : undefined;
     if (!hype.error) {
-      for (const row of (hype.data ?? []) as HypeRow[]) {
+      for (const row of counts) {
         // A company read and found with none is told on its own page, with the days read. Here it is not a count to rank.
         if (!row.ticker || !Number(row.recent_count)) continue;
         hypeMap[row.ticker] = {
@@ -278,8 +291,10 @@ export async function getIntelligenceLive(): Promise<IntelligenceDataset> {
     return {
       feed,
       hypeMap,
+      ...(countedAt ? { countedAt } : {}),
       source: 'live',
       updatedAt,
+      ...(full ? { newestOnly: FEED_STORIES } : {}),
     };
   } catch {
     return noRows('unavailable');

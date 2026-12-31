@@ -32,6 +32,18 @@ describe('/settings/rules', () => {
     expect(screen.getByRole('link', { name: 'How the score works' }).getAttribute('href')).toContain('/account/how-it-works#');
   });
 
+  it('lists what earns each point, and each part adds up to its most', async () => {
+    const page = await import('@/app/settings/rules/page');
+    const { container } = render(<>{await page.default()}</>);
+    // "What earns each point" on a score change opens this page here.
+    const card = within(container.querySelector<HTMLElement>('#points')!);
+    for (const [part, max, rules] of [['MACD', 30, 4], ['RSI', 25, 3], ['Price location', 15, 2], ['Trend', 15, 2], ['Volume', 15, 3]] as const) {
+      const rows = within(card.getByText(part).closest('details')!).getAllByRole('listitem', { hidden: true });
+      expect(rows).toHaveLength(rules);
+      expect(rows.reduce((sum, row) => sum + Number([...row.querySelectorAll('span')].at(-1)!.textContent), 0)).toBe(max);
+    }
+  });
+
   it('draws the levels on a scale from 0 to 100, from the same two values as the figures', async () => {
     board.data = { ...demoDashboardData, thresholds: { ...demoDashboardData.thresholds, watchlist: 55, alert: 80 } };
     const page = await import('@/app/settings/rules/page');

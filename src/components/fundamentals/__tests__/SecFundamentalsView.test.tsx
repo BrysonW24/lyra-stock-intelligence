@@ -176,6 +176,18 @@ describe('the list is its own bar chart', () => {
     expect(companyRows()).toHaveLength(3);
     expect(said()).not.toContain('Prices: Yahoo Finance');
   });
+
+  it('reads the prices again when asked, and keeps the reader on the page', async () => {
+    render(<SecFundamentalsView rows={THREE} />);
+    await settle();
+    closesRead.mockResolvedValue({ AAPL: closesTo('2020-01-08') });
+    fireEvent.click(screen.getByRole('button', { name: 'Try again to read the prices' }));
+    await settle();
+    expect(said()).toContain('US$159.00');
+    expect(screen.queryByText('Prices could not be read just now.')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Try again/ })).toBeNull();
+    expect(document.activeElement).not.toBe(document.body);
+  });
 });
 
 describe('a company opened', () => {
@@ -198,7 +210,7 @@ describe('a company opened', () => {
     expect(revenue.querySelectorAll('[data-range-fill]')[1]!.className).toContain('bg-ink-3');
     const kept = said(card('What it keeps of each dollar'));
     for (const words of ['Gross margin 48.8%', 'Operating margin 33.0%', 'Net income$132B', 'Free cash flow$136B', 'Cash$36.3B', 'Long-term debt$78.1B', 'Quality29 of 80']) expect(kept).toContain(words);
-    expect(said(opened())).toContain('10-K filed 3 Nov 2026 · SEC EDGAR, read 23 Dec 2026');
+    expect(said(opened())).toContain('10-K filed 3 Nov 2026 · SEC EDGAR, read 23 Dec 2026 · figures in US dollars');
     const report = within(opened()).getByRole('link', { name: 'Open the 10-K' });
     expect(report.getAttribute('href')).toContain('sec.gov/cgi-bin/browse-edgar');
     expect(report.getAttribute('href')).toContain('CIK=320193');
@@ -242,6 +254,13 @@ describe('a company opened', () => {
     expect(operating.className).toContain('bg-negative');
     expect(operating.style.width).toBe('12.5%');
     expect(said(card('What it keeps of each dollar'))).toContain('Operating margin -12.5%');
+  });
+
+  it('says a bank\'s free cash flow is not worked out, not that its filing leaves it out', () => {
+    render(<SecFundamentalsView rows={[company('BANK', { bank: true, freeCashFlow: null, sharesGrowth: -0.5 })]} />);
+    openRow(0);
+    expect(said(card('What it keeps of each dollar'))).toContain('Free cash flow-Not worked out for a bank');
+    expect(said(card('What it keeps of each dollar'))).not.toContain('Not in the filing');
   });
 
   it('says what a filing leaves out, and never works out a year it cannot', () => {

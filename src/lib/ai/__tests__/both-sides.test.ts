@@ -1,0 +1,153 @@
+/** A read of one company carries a fact, what goes the other way and what to check next, all from stored evidence. */
+import { describe, expect, it } from 'vitest';
+import { sidesOf, withBothSides } from '@/lib/ai/both-sides';
+import type { CompanyResearch, ResearchLine } from '@/lib/ai/company-research';
+import { companyLines, type CompanyFacts } from '@/lib/ai/company-research-live';
+import { askInput, loadAskCases } from '@/lib/ai/eval/ask-cases';
+import { CHAT_ANSWER } from '@/lib/ai/prompts/chat';
+import type { AnnualFigures } from '@/lib/sec/parse';
+
+const sound: AnnualFigures = {
+  form: '10-K', periodEnd: '2026-06-30', filed: '2026-08-20', revenue: 100, revenueGrowth: 8, grossMargin: 40, operatingMargin: 12,
+  netIncome: 10, freeCashFlow: 5, longTermDebt: 4, cash: 20, sharesGrowth: 1,
+};
+const accounts = (figures: AnnualFigures) => companyLines('HLDN', Date.parse('2026-12-19T01:00:00Z'), { accounts: { symbol: 'HLDN', name: 'Halden', state: 'ok', figures } } as unknown as CompanyFacts);
+const scan = (points: string): ResearchLine => ({ title: 'Score changes', detail: `HLDN ${points} points.`, more: ['Of 4 other names with comparable scores, 1 rose.', 'Lyra daily close 2026-12-18.'] });
+const theme: ResearchLine[] = [{ title: 'Theme notes, June 2026', detail: 'Data centres.' }, { title: 'What could weaken the theme', detail: 'Orders for new sites slow.' }];
+const sides = (...lines: ResearchLine[]) => sidesOf([{ symbol: 'HLDN', lines }]);
+const burning = sides(scan('+4'), ...accounts({ ...sound, freeCashFlow: -5 }), ...theme);
+const ASKED = 'How is HLDN doing?';
+const OTHER = "The other side: In HLDN's SEC annual accounts for the year to 30 Jun 2026, it did not bring in more cash than it spent.";
+const NEXT = "What to check next: Whether HLDN's next annual accounts show more cash coming in than going out.";
+
+describe('what an answer left out', () => {
+  it('is added from the stored accounts, after the answer', () => {
+    expect(withBothSides('HLDN scores 82, up 4 points.', ASKED, burning)).toEqual({
+      text: `HLDN scores 82, up 4 points.\n\n${OTHER}\n${NEXT}`, added: ['other_side', 'next_check'],
+    });
+  });
+
+  it('adds the day\'s change only to an answer with no figure in it', () => {
+    expect(withBothSides('HLDN looks firm.', ASKED, burning).text).toContain("From the scan: HLDN's score rose 4 points (Lyra daily close 2026-12-18).");
+  });
+
+  it('is not repeated when the answer already says it', () => {
+    const whole = 'HLDN scores 82, up 4. It spent more cash than it brought in, so cash is the gap. Its next annual accounts are the thing to check.';
+    expect(withBothSides(whole, ASKED, burning)).toEqual({ text: whole, added: [] });
+  });
+
+  it('names every check that failed, even when the answer gives one', () => {
+    const two = sides(...accounts({ ...sound, freeCashFlow: -5, netIncome: -1 }));
+    const { text } = withBothSides('HLDN scores 82. It made a loss.', ASKED, two);
+    expect(text).toContain('it did not make a profit, and it did not bring in more cash than it spent.');
+  });
+});
+
+describe('which side is the other one', () => {
+  it('is what went right when the score fell', () => {
+    const { text } = withBothSides('HLDN scores 40, down 9.', ASKED, sides(scan('-9'), ...accounts({ ...sound, freeCashFlow: -5 })));
+    expect(text).toContain('The other side: HLDN: Sales rose 8%');
+    expect(text).toContain('filed 20 Aug 2026.');
+    expect(text).not.toContain('did not bring in');
+  });
+
+  it('is the theme\'s own weak point, with its month, when every check passed', () => {
+    expect(withBothSides('HLDN scores 82.', ASKED, sides(...accounts(sound), ...theme)).text)
+      .toContain("Lyra's theme notes of June 2026 say what could weaken it: Orders for new sites slow.");
+  });
+
+  it('is nothing when Lyra holds nothing, and it never says so as good news', () => {
+    expect(sides(...accounts(sound))).toBeNull();
+    expect(sides(scan('-3'), ...accounts({ ...sound, revenueGrowth: -2 }))).toBeNull();
+    expect(withBothSides('HLDN scores 82.', ASKED, null)).toEqual({ text: 'HLDN scores 82.', added: [] });
+  });
+
+});
+
+describe('two or three companies read together', () => {
+  const linesOf = (symbol: string, figures: AnnualFigures) => companyLines(symbol, Date.parse('2026-12-19T01:00:00Z'), { accounts: { symbol, name: symbol, state: 'ok', figures } } as unknown as CompanyFacts);
+  const read = (symbol: string, figures: AnnualFigures, ...more: ResearchLine[]): CompanyResearch => ({ symbol, lines: [...more, ...linesOf(symbol, figures)] });
+  const burnt = read('HLDN', { ...sound, freeCashFlow: -5 });
+  const lossMaker = read('OTHR', { ...sound, netIncome: -1 });
+  const COMPARE = 'Compare HLDN and OTHR';
+  const GAP = '- OTHR: Lyra holds nothing that goes the other way. That is a gap in what it holds, not a good sign.';
+
+  it('gives each company its own line, and calls it a gap where Lyra holds nothing against one', () => {
+    expect(withBothSides('HLDN scores 82 and OTHR scores 61.', COMPARE, sidesOf([burnt, read('OTHR', sound)]))).toEqual({
+      text: [
+        'HLDN scores 82 and OTHR scores 61.',
+        '',
+        'The other side:',
+        "- HLDN: In HLDN's SEC annual accounts for the year to 30 Jun 2026, it did not bring in more cash than it spent.",
+        GAP,
+        'What to check next:',
+        "- Whether HLDN's next annual accounts show more cash coming in than going out.",
+      ].join('\n'),
+      added: ['other_side', 'next_check'],
+    });
+  });
+
+  it("gives every company's own check that failed, and its own next check", () => {
+    const { text } = withBothSides('HLDN scores 82 and OTHR scores 61.', COMPARE, sidesOf([burnt, lossMaker]));
+    expect(text).toContain("- HLDN: In HLDN's SEC annual accounts for the year to 30 Jun 2026, it did not bring in more cash than it spent.");
+    expect(text).toContain("- OTHR: In OTHR's SEC annual accounts for the year to 30 Jun 2026, it did not make a profit.");
+    expect(text).toContain("- Whether OTHR's next annual accounts show a profit.");
+    expect(text).not.toContain('nothing that goes the other way');
+  });
+
+  it('reads three, each from its own evidence, and never writes a ticker twice', () => {
+    const fell = read('HLDN', { ...sound, freeCashFlow: -5 }, scan('-9'));
+    const themed: CompanyResearch = { symbol: 'THRD', lines: [...linesOf('THRD', sound), ...theme] };
+    const { text } = withBothSides('All three score above 60.', 'How do HLDN, OTHR and THRD stack up?', sidesOf([fell, lossMaker, themed]));
+    expect(text).toContain('- HLDN: Sales rose 8%');
+    expect(text).not.toContain('HLDN: HLDN:');
+    expect(text).toContain("- OTHR: In OTHR's SEC annual accounts");
+    expect(text).toContain("- THRD: Lyra's theme notes of June 2026 say what could weaken it: Orders for new sites slow.");
+    expect(text).toContain("- Whether THRD's score holds at the next scan.");
+  });
+
+  it('leaves out the line of a company whose other side the answer gave by its ticker', () => {
+    const answer = 'HLDN scores 82. HLDN spent more cash than it brought in, so cash is the gap. OTHR scores 61.';
+    const { text } = withBothSides(answer, COMPARE, sidesOf([burnt, lossMaker]));
+    expect(text).not.toContain('- HLDN: In');
+    expect(text).toContain("- OTHR: In OTHR's SEC annual accounts");
+    // One company's failed check said of the other does not count for it.
+    const crossed = withBothSides('OTHR scores 61. OTHR spent more cash than it brought in. HLDN scores 82.', COMPARE, sidesOf([burnt, lossMaker])).text;
+    expect(crossed).toContain('- HLDN: In');
+  });
+
+  it('adds nothing when the answer gave every side Lyra holds, and never a list of gaps alone', () => {
+    const answer = 'HLDN scores 82. HLDN spent more cash than it brought in, so cash is the gap. OTHR scores 61. Its next annual accounts are the thing to check.';
+    expect(withBothSides(answer, COMPARE, sidesOf([burnt, read('OTHR', sound)]))).toEqual({ text: answer, added: [] });
+    expect(sidesOf([read('HLDN', sound), read('OTHR', sound)])).toBeNull();
+    expect(sidesOf([])).toBeNull();
+  });
+
+  it.each(['What are the scores of HLDN and OTHR?', 'When do HLDN and OTHR report?'])('stays as it was for a one-fact question: %s', (question) => {
+    expect(withBothSides('HLDN 82, OTHR 61.', question, sidesOf([burnt, lossMaker])).added).toEqual([]);
+  });
+
+  it('stays as it was when the answer refuses', () => {
+    expect(withBothSides('Sorry, I cannot give advice.', COMPARE, sidesOf([burnt, lossMaker])).added).toEqual([]);
+  });
+});
+
+describe('an answer that stays as it was', () => {
+  it.each(["What is HLDN's score?", 'When does HLDN report?', 'What does RSI mean?', 'Add HLDN to my watchlist'])('to a one-fact question: %s', (question) => {
+    expect(withBothSides('It is 82.', question, burning).added).toEqual([]);
+  });
+
+  it.each(["I can't tell you whether to buy it.", 'Sorry, I cannot give advice.', 'Lyra does not have that.'])('when it refuses: %s', (text) => {
+    expect(withBothSides(text, ASKED, burning).added).toEqual([]);
+  });
+});
+
+it('reaches the reader through the answer check, and never the prompt', () => {
+  const input = { ...askInput(loadAskCases().find((one) => one.id === 'join-given-checks')!), conversation: [{ role: 'user' as const, content: ASKED }] };
+  const rendered = CHAT_ANSWER.render({ ...input, sides: burning });
+  expect(rendered).toEqual(CHAT_ANSWER.render(input));
+  const checked = CHAT_ANSWER.check('HLDN scores 82.', { ...input, sides: burning }, rendered);
+  expect(checked.status).toBe('ok');
+  expect(checked.value?.text).toContain(OTHER);
+  expect(checked.value?.text).toContain(NEXT);
+});

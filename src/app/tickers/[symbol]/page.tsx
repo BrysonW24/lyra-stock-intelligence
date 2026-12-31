@@ -6,9 +6,11 @@ import { redirect } from 'next/navigation';
 import { AppShell } from '@/components/AppShell';
 import { TickerDetail } from '@/components/TickerDetail';
 import { TickerNotScanned } from '@/components/TickerNotScanned';
+import { QuestionsOnStock } from '@/components/research/QuestionWaysIn';
 import { AskStock, AskStockLoading } from '@/components/tickers/AskStock';
 import { ForYourGoal, ForYourGoalLoading, GoalNotRead, SetAGoalRow } from '@/components/goal/ForYourGoal';
 import { AheadOrBehind, AheadOrBehindLoading } from '@/components/tickers/AheadOrBehind';
+import { AgainstIndustry, AgainstIndustryLoading } from '@/components/tickers/AgainstIndustry';
 import { HowItIsDoing, HowItIsDoingLoading } from '@/components/tickers/HowItIsDoing';
 import { NewsAgainstUsual } from '@/components/tickers/NewsAgainstUsual';
 import { newsCountsOn } from '@/components/tickers/news-page-href';
@@ -19,6 +21,8 @@ import { WhatIsNew } from '@/components/tickers/WhatIsNew';
 import { WhatItDoes, WhatItDoesLoading } from '@/components/tickers/WhatItDoes';
 import { WhereItSits, WhereItSitsLoading } from '@/components/tickers/WhereItSits';
 import { WhoRunsIt, WhoRunsItLoading } from '@/components/tickers/WhoRunsIt';
+import { EvidenceLoading } from '@/components/tickers/EvidenceCard';
+import { EvidenceOnPage } from '@/components/tickers/EvidenceOnPage';
 import { FairValueLoading } from '@/components/tickers/FairValueCard';
 import { FairValueOnPage } from '@/components/tickers/FairValueOnPage';
 import { MoneyLoading, MoneyOnPage } from '@/components/tickers/MoneyOnPage';
@@ -31,6 +35,7 @@ import { scanReasons } from '@/components/tickers/scan-reasons';
 import { readingNudge } from '@/lib/learn-nudges';
 import { NameFallCard } from '@/components/portfolio/FallCards';
 import { YourPositionCard } from '@/components/tickers/YourPositionCard';
+import { nextResultsOnce, nextResultsRow } from '@/components/tickers/next-results';
 import { pricePaid } from '@/components/tickers/price-paid';
 import { stockRisks } from '@/components/tickers/stock-risks';
 import { closesOf, yourPosition } from '@/components/tickers/your-position';
@@ -106,18 +111,20 @@ export default async function TickerPage({ params, searchParams }: TickerPagePro
         : { valid: false };
     return (
       <AppShell data={data}>
-        <TickerNotScanned
-          symbol={symbol}
-          retired={retired}
-          asxClose={asxClose}
-          daily={daily}
-          // An ASX close comes with company basics on More about, so nothing is said to be unknown here.
-          listedName={asxClose ? null : listedName}
-          accountLots={(data.portfolio ?? []).filter((row) => row.symbol.toUpperCase() === symbol.toUpperCase()).map((row) => ({ quantity: row.quantity, averagePrice: row.averagePrice }))}
-          priceRead={priceRead}
-          examples={data.signals.slice(0, 6).map((s) => ({ symbol: s.symbol, companyName: s.companyName }))}
-          coverage={<ScanCoverageLine data={data} />}
-        />
+        <div data-follows-text>
+          <TickerNotScanned
+            symbol={symbol}
+            retired={retired}
+            asxClose={asxClose}
+            daily={daily}
+            // An ASX close comes with company basics on More about, so nothing is said to be unknown here.
+            listedName={asxClose ? null : listedName}
+            accountLots={(data.portfolio ?? []).filter((row) => row.symbol.toUpperCase() === symbol.toUpperCase()).map((row) => ({ quantity: row.quantity, averagePrice: row.averagePrice }))}
+            priceRead={priceRead}
+            examples={data.signals.slice(0, 6).map((s) => ({ symbol: s.symbol, companyName: s.companyName }))}
+            coverage={<ScanCoverageLine data={data} />}
+          />
+        </div>
       </AppShell>
     );
   }
@@ -133,7 +140,12 @@ export default async function TickerPage({ params, searchParams }: TickerPagePro
 
   // Read before the page is drawn, so nothing under the price moves. The limits are read only for a name the reader holds.
   const account = data.mode === 'supabase' && data.lookAround !== true;
-  const limits = account && held.length > 0 ? await getAccountLimits() : null;
+  // The next results day only for a name the reader holds or watches: for any other it stays in "How it makes money".
+  const mine = data.mode === 'supabase' && !data.unavailable && signal.sample !== true && (held.length > 0 || Boolean(watch));
+  const [limits, results] = await Promise.all([
+    account && held.length > 0 ? getAccountLimits() : null,
+    mine && tradingCurrency(signal.symbol) === 'USD' ? nextResultsOnce(signal.symbol) : undefined,
+  ]);
   // A browser with no account reads the same year of closes, so it gets the line on the price; a sample row has none.
   const risks = data.mode !== 'demo' && signal.sample !== true
     ? stockRisks({
@@ -151,7 +163,7 @@ export default async function TickerPage({ params, searchParams }: TickerPagePro
 
   return (
     <AppShell data={data}>
-      <div className="space-y-3 pb-28 xl:pb-6">
+      <div data-follows-text className="space-y-3 pb-28 xl:pb-6">
         <TwinCaptureBeacon eventType="ticker_open" entityType="ticker" entityId={signal.symbol} meta={{ stage: signal.status }} />
         <TickerDetail
           signal={signal}
@@ -174,17 +186,32 @@ export default async function TickerPage({ params, searchParams }: TickerPagePro
           }
           chartLevel={data.mode === 'supabase' && watch && !watch.levelUnchecked ? watch.targetBuyZone ?? undefined : undefined}
           paid={data.mode === 'supabase' ? pricePaid(held, signal.symbol, history.series?.currency) : null}
+          position={position ? <YourPositionCard symbol={signal.symbol} position={position} /> : undefined}
+          results={nextResultsRow(results, null)}
+          yours={data.mode === 'supabase' && (held.length > 0 || Boolean(watch))}
           // With a position the card says what is held, and the sentence under it is left to the watch rule.
           book={
-            position ? (
-              <div className="grid gap-[12px]">
-                <YourPositionCard symbol={signal.symbol} position={position} />
-                <NameFallCard symbol={signal.symbol} currency={currencyOf(held[0]!)} account />
-                {bookSentence}
-              </div>
-            ) : (
-              bookSentence
-            )
+            <>
+              {position ? (
+                <div className="grid gap-[12px]">
+                  {/* A phone has it under the price instead: one copy is always hidden. */}
+                  <div className="min-w-0 max-lg:hidden"><YourPositionCard symbol={signal.symbol} position={position} /></div>
+                  <NameFallCard symbol={signal.symbol} currency={currencyOf(held[0]!)} account />
+                  {bookSentence}
+                </div>
+              ) : (
+                bookSentence
+              )}
+              {signal.sample ? null : <QuestionsOnStock symbol={signal.symbol} score={signal.sample ? null : signal.score} scoreDay={signal.scoredDay} />}
+            </>
+          }
+          // From stored rows about every scanned company, shared by all readers. A sample row has no evidence behind it.
+          evidence={
+            data.mode === 'supabase' && signal.sample !== true && !data.unavailable ? (
+              <Suspense fallback={<EvidenceLoading />}>
+                <EvidenceOnPage symbol={signal.symbol} />
+              </Suspense>
+            ) : undefined
           }
           // The stored sentence from its annual report, and its accounts from the SEC: a sample row is not a real company's read.
           whatItDoes={
@@ -232,6 +259,11 @@ export default async function TickerPage({ params, searchParams }: TickerPagePro
                 <Suspense fallback={<HowItIsDoingLoading />}>
                   <HowItIsDoing symbol={signal.symbol} />
                 </Suspense>
+                {data.mode === 'supabase' ? (
+                  <Suspense fallback={<AgainstIndustryLoading />}>
+                    <AgainstIndustry symbol={signal.symbol} tickers={data.tickers} signals={data.signals} />
+                  </Suspense>
+                ) : null}
                 <Suspense fallback={<AheadOrBehindLoading />}>
                   <AheadOrBehind symbol={signal.symbol} />
                 </Suspense>

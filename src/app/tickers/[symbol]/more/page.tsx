@@ -4,6 +4,7 @@ import { AppShell } from '@/components/AppShell';
 import { ScanCoverageLine } from '@/components/ScanCoverageLine';
 import { ListCard, Notice, PlainRow, SourceLine } from '@/components/ScreenKit';
 import { LinkChips, PageHeader } from '@/components/ScreenKitForms';
+import { SaveQuestionButton } from '@/components/research/SaveQuestion';
 import { SaveButton } from '@/components/research/SaveButton';
 import { ShareButton } from '@/components/native/ShareButton';
 import { TickerChartView } from '@/components/TickerChartView';
@@ -11,6 +12,7 @@ import { MoreRow } from '@/components/tickers/MoreRow';
 import { NextCatalyst, earningsLine } from '@/components/tickers/TickerInsightsPanel';
 import { FundamentalsPanel } from '@/components/tickers/TickerFundamentals';
 import { CompanyHealth } from '@/components/tickers/CompanyHealth';
+import { PriceAgainstFiledProfit } from '@/components/tickers/PriceAgainstFiledProfit';
 import { PriceAgainstOthers } from '@/components/tickers/PriceAgainstOthers';
 import { InsiderFilingsPanel } from '@/components/tickers/InsiderFilingsPanel';
 import { InsiderCount } from '@/components/tickers/InsiderCount';
@@ -26,6 +28,7 @@ import { getInsiderFilings, getInsiderFilingsKept } from '@/lib/emerging-winner/
 import { getTickerFundamentals } from '@/lib/fundamentals-live';
 import { readDailyScores } from '@/lib/daily-scores';
 import { localDayIso } from '@/lib/local-day';
+import { sourceName } from '@/lib/price-context';
 import { isRetired } from '@/lib/retired-symbols';
 import { EODHD_ASX_SOURCE, readAsxFundamentals } from '@/lib/market/eodhd-asx';
 import { listedByNameOnly } from '@/lib/market/listed-company';
@@ -161,6 +164,17 @@ export default async function TickerMorePage({ params, searchParams }: MorePageP
         <div className="flex flex-wrap items-center gap-2 lg:col-start-2 lg:row-start-1" data-testid="ticker-save-share">
           <SaveButton symbol={signal.symbol} label={signal.companyName} score={signal.score ?? undefined} price={signal.close}
             priceDay={priceDayOf(signal)} priceFinal={signal.priceFinal} scoreDay={signal.scoredDay} />
+          {/* A made-up row's figures are not the company's, so no question is kept beside them. */}
+          {signal.sample ? null : (
+            <SaveQuestionButton
+              symbol={signal.symbol}
+              company={signal.companyName}
+              figures={{
+                ...(signal.close > 0 ? { price: signal.close, priceDay: priceDayOf(signal) ?? undefined } : {}),
+                ...(isKnown(signal.score) ? { score: signal.score, scoreDay: signal.scoredDay ?? undefined } : {}),
+              }}
+            />
+          )}
           <ShareButton
             title={`${signal.symbol} on Lyra`}
             text={`${signal.symbol} (${signal.companyName}) - Lyra oversold-recovery signal, ${isKnown(signal.score) ? `score ${signal.score}` : NO_SCORE_YET}`}
@@ -184,6 +198,17 @@ export default async function TickerMorePage({ params, searchParams }: MorePageP
             <ul>
               <MoreRow id="figures" name="Company figures" line={figures.status === 'ok' ? `${figuresLine(figures)} · stored ${dayWords(figures.fundamentals.snapshotDate.slice(0, 10))}` : figuresLine(figures)} tone={figuresFailed ? 'trouble' : 'flat'} symbol={signal.symbol} open={open} view={view}>
                 <FundamentalsPanel symbol={signal.symbol} read={figures} />
+                {/* The P/E Lyra works out itself, with what makes it: the supplier's above cannot be traced. A made-up row has no filings. */}
+                {open.includes('figures') && !signal.sample ? (
+                  <Suspense fallback={null}>
+                    <PriceAgainstFiledProfit
+                      symbol={signal.symbol}
+                      price={signal.close}
+                      priceDay={priceDayOf(signal)}
+                      supplier={figures.status === 'ok' && figures.fundamentals.pe !== null ? sourceName(figures.fundamentals.source?.name) ?? 'a data supplier' : null}
+                    />
+                  </Suspense>
+                ) : null}
                 {/* Read from SEC only once the row is open; it follows the stored figures, so neither waits on the other. */}
                 {open.includes('figures') ? (
                   <Suspense fallback={null}>

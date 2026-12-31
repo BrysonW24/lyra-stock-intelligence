@@ -1,13 +1,15 @@
 // @vitest-environment jsdom
-/** The same synthetic scan reaches the published daily pulse and the rolling scan. */
+/** The same synthetic scan reaches the published daily pulse, the rolling scan and the figures Ask is given and checked by. */
 import { cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { RadarList } from '@/components/radar/RadarList';
 import { MarketReadView } from '@/components/updates/MarketReadView';
+import { checkBreadth } from '@/lib/ai/breadth';
 import { demoDashboardData } from '@/lib/demo-data';
 import type { LiveSessionBar } from '@/lib/live-signals';
 import { assembleFacts } from '@/lib/updates/facts';
 import { forgetLastReadForTests, latestReadForPage, type LatestRead } from '@/lib/updates/last-read';
+import { composeSoloRead } from '@/lib/updates/solo-read';
 import type { SignalRow } from '@/types/scanner';
 import { installMemoryStorage } from '../../../../tests/setup/memory-storage';
 
@@ -75,7 +77,7 @@ it.each([false, true])('accounts for every measured, flat and unread name on bot
   );
   const pulse = () => {
     const region = within(screen.getByRole('region', { name: 'Pulse' }));
-    expect(region.getByText('62 names read · 1 flat · 1 without a move reading')).toBeTruthy();
+    expect(region.getByText(`62 ${mixed ? 'of 99 ' : ''}names read · 1 flat · 1 without a move reading`)).toBeTruthy();
     expect(region.getByRole('img', { name: '46 higher, 14 lower, 1 flat' })).toBeTruthy();
   };
   const good = await load();
@@ -91,7 +93,17 @@ it.each([false, true])('accounts for every measured, flat and unread name on bot
   expect(strip.querySelectorAll('[data-side="flat"]')).toHaveLength(mixed ? 2 : 1);
   for (const row of rows.filter((item) => !Number.isFinite(item.signal.priceChange1d))) {
     expect(strip.querySelector(`[data-mover="${row.signal.symbol}"]`)).toBeNull();
+    expect(radar.getByText(/^No move was read for /).textContent).toContain(row.signal.symbol);
   }
+
+  // Ask is given the same session in words. The name with no previous close is neither a rise nor flat there.
+  const solo = composeSoloRead(facts);
+  const lines = solo.figures[0]!.lines;
+  expect(lines.slice(0, 2)).toEqual([`62 of ${rows.length} listed names read.`, '46 closed higher, 14 lower, 1 flat.']);
+  expect(solo.view).toMatchObject({ names: 62, listed: rows.length, up: 46, down: 14, flat: 1 });
+  const checked = checkBreadth('Most names fell.', `- The session: ${lines.join(' ')}`);
+  expect(checked.corrected).toBe(1);
+  expect(checked.text).toContain('46 rose, 14 fell and 1 was flat.');
 
   // An unavailable Radar scan clears its strip. Updates keeps only the verified edition.
   store.loadLatestRead.mockRejectedValueOnce(new Error('simulated timeout'));

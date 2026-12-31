@@ -11,6 +11,8 @@
  * cover about a year, and the latest filing of a period wins.
  */
 
+import { longTermDebt } from './debt';
+
 export interface FactRow {
   start?: string;
   end?: string;
@@ -42,12 +44,15 @@ export interface AnnualFigures {
   netIncome: number | null;
   freeCashFlow: number | null;
   cash: number | null;
+  /** The part due within a year included. Null when the filings give none, or only a part of it (`./debt`). */
   longTermDebt: number | null;
   /**
    * Change in the average diluted share count on the year before, in percent, as the newest report restates both (so a
    * split does not read as new shares). Left out when either year is missing, and on readings kept from before it was read.
    */
   sharesGrowth?: number;
+  /** True for a bank: it pays interest on customers' deposits, and holds more of them than its sales for a year. Left out for every other company. */
+  bank?: true;
 }
 
 const ANNUAL_FORMS = new Set(['10-K', '10-K/A', '10-KT', '20-F', '20-F/A', '40-F', '40-F/A']);
@@ -78,6 +83,18 @@ export interface Point {
 }
 
 export const days = (from: string, to: string) => (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS;
+
+/**
+ * The file as it stood at `nowMs`: a row filed later was not known yet. The latest filing of a year wins, so without this
+ * an amendment filed in May would be in a view of March.
+ */
+export function knownBy(facts: CompanyFacts, nowMs: number): CompanyFacts {
+  const day = new Date(nowMs).toISOString().slice(0, 10);
+  const filedBy = (units: Record<string, FactRow[]> = {}) =>
+    Object.fromEntries(Object.entries(units).map(([unit, rows]) => [unit, rows.filter((row) => !row.filed || row.filed <= day)] as const));
+  const concepts = Object.entries(facts.facts?.['us-gaap'] ?? {}).map(([concept, { units }]) => [concept, { units: filedBy(units) }] as const);
+  return { facts: { ...facts.facts, 'us-gaap': Object.fromEntries(concepts) } };
+}
 
 /** A concept's annual points, one per period end, oldest first. */
 export function annual(facts: CompanyFacts, concept: string, unit = 'USD'): Point[] {
@@ -211,8 +228,9 @@ function matchedMargins(facts: CompanyFacts, anchor: Point, now: number): Annual
     ...(operating !== undefined ? { operating } : {}) };
 }
 
-/** Null when there is no US-dollar annual figure recent enough to show. */
-export function parseCompanyFacts(facts: CompanyFacts, nowMs: number): AnnualFigures | null {
+/** The newest year as it was known at `nowMs`. Null when there is no US-dollar annual figure recent enough to show. */
+export function parseCompanyFacts(filed: CompanyFacts, nowMs: number): AnnualFigures | null {
+  const facts = knownBy(filed, nowMs);
   const revenueSeries = totalSales(facts);
   const incomeSeries = freshest(facts, NET_INCOME);
   const anchorSeries = revenueSeries.length && !(incomeSeries.length && days(revenueSeries.at(-1)!.end, incomeSeries.at(-1)!.end) > 200) ? revenueSeries : incomeSeries;
@@ -227,7 +245,8 @@ export function parseCompanyFacts(facts: CompanyFacts, nowMs: number): AnnualFig
   const operatingCash = at(facts, OPERATING_CASH, anchor.end);
   const capex = at(facts, CAPEX, anchor.end);
   const shares = sharesGrowth(facts, anchor.end);
-  const noncurrent = at(facts, ['LongTermDebtNoncurrent'], anchor.end);
+  const deposits = at(facts, ['Deposits'], anchor.end);
+  const bank = deposits !== null && at(facts, ['InterestExpenseDeposits'], anchor.end) !== null && deposits > Math.max(0, revenue ?? 0);
 
   return {
     periodEnd: anchor.end,
@@ -239,9 +258,11 @@ export function parseCompanyFacts(facts: CompanyFacts, nowMs: number): AnnualFig
     ...(marginFiling ? { marginFiling } : {}),
     operatingMargin: share(at(facts, ['OperatingIncomeLoss'], anchor.end), revenue),
     netIncome: at(facts, NET_INCOME, anchor.end),
-    freeCashFlow: operatingCash !== null && capex !== null ? operatingCash - capex : null,
+    // Loans and deposits run through a bank's operating cash, so it is not cash to spare.
+    freeCashFlow: !bank && operatingCash !== null && capex !== null ? operatingCash - capex : null,
     cash: at(facts, CASH, anchor.end),
-    longTermDebt: at(facts, ['LongTermDebt'], anchor.end) ?? (noncurrent === null ? null : noncurrent + (at(facts, ['LongTermDebtCurrent'], anchor.end) ?? 0)),
+    longTermDebt: longTermDebt((concept) => at(facts, [concept], anchor.end))?.amount ?? null,
     ...(shares === null ? {} : { sharesGrowth: shares }),
+    ...(bank ? { bank } : {}),
   };
 }

@@ -28,9 +28,20 @@ describe('a filing title', () => {
 
   it('keeps a current report that names no item, and an item the table does not know, in the read\'s own words', () => {
     expect(filingTitle('8-K', filingCovers('8-K', ''))).toBe('Current report');
-    expect(filingTitle('8-K', filingCovers('8-K', '4.01'))).toBe('Item 4.01');
+    expect(filingTitle('8-K', filingCovers('8-K', '3.03'))).toBe('Item 3.03');
     expect(filingTitle('8-K', filingCovers('8-K', '3.02'))).toBe('Unregistered share sale');
-    expect(filingTitle('8-K', filingCovers('8-K', '5.02,4.01'))).toBe('Director or officer change, item 4.01');
+    expect(filingTitle('8-K', filingCovers('8-K', '5.02,3.03'))).toBe('Director or officer change, item 3.03');
+  });
+
+  it.each([
+    ['1.03', 'Bankruptcy or receivership'],
+    ['1.05', 'Material cybersecurity incident'],
+    ['4.01', 'Change of auditor'],
+    ['4.02', 'Earlier accounts no longer relied on'],
+  ])('names item %s in words, in a new list and in one saved with its number', (item, title) => {
+    expect(filingTitle('8-K', filingCovers('8-K', `${item},9.01`))).toBe(title);
+    expect(filingTitle('8-K', `Current report: item ${item}`)).toBe(title);
+    expect(filingTitle('8-K', filingCovers('8-K', `5.02,${item}`))).toBe(`Director or officer change, ${title.charAt(0).toLowerCase()}${title.slice(1)}`);
   });
 
   it('keeps a form it has no title for as the read gave it', () => {

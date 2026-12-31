@@ -197,7 +197,8 @@ export function briefingFromRow(row: BriefingRunRow): Briefing | null {
   const cost = payload.cost_usd;
   return {
     date,
-    generatedAt: text(row.finished_at) || text(row.started_at) || null,
+    // A resend finishes later than the research did, so the research's own time comes first.
+    generatedAt: text(payload.researched_at) || text(row.finished_at) || text(row.started_at) || null,
     items,
     deskNotes: deskNotesFromPayload(payload),
     model: text(payload.model),

@@ -44,7 +44,7 @@ function SavedTick({ show }: { show: boolean }) {
   if (!show) return null;
   return (
     <span className="inline-flex items-center gap-1 font-mono text-xs text-positive">
-      <Check size={13} /> Saved
+      <Check aria-hidden size={13} /> Saved
     </span>
   );
 }
@@ -392,7 +392,7 @@ function PersonalSettings({ section }: { section: Exclude<SettingsSection, 'noti
               />
               <FieldError id="acct-email-error" message={profileProblems.email} />
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div data-stack className="grid grid-cols-2 gap-3">
               <div>
                 <label className={labelClass} htmlFor="acct-currency">Currency</label>
                 <select

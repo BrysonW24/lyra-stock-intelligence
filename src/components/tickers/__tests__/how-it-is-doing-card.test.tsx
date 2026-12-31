@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HowItIsDoing } from '../HowItIsDoing';
 import { HowItIsDoingCard } from '../HowItIsDoingCard';
+import type { DotStory } from '../dot-story';
 import { doingViews, type Closes } from '../how-it-is-doing';
 
 const mocks = vi.hoisted(() => ({ closes: vi.fn() }));
@@ -31,7 +32,7 @@ const DAYS = weekdays('2021-12-24', '2026-12-23');
 const NWR = steps(DAYS, 100, [['2026-09-22', 122], ['2026-11-20', 135], ['2026-12-01', 138]]);
 const INDEX = steps(DAYS, 5000, [['2026-09-22', 5400], ['2026-11-20', 5500], ['2026-12-01', 5550]]);
 
-beforeEach(() => vi.clearAllMocks());
+beforeEach(() => { vi.clearAllMocks(); window.sessionStorage.clear(); });
 afterEach(cleanup);
 
 describe('the How it is doing card', () => {
@@ -61,6 +62,43 @@ describe('the How it is doing card', () => {
     // 135 to 138 is +2%; 5500 to 5550 is +1%.
     expect(screen.getByText('Past month')).toBeTruthy();
     expect(screen.getByText('S&P 500 +1%, so 1 point ahead')).toBeTruthy();
+  });
+
+  it('says what its closes are adjusted for', () => {
+    render(<HowItIsDoingCard symbol="NWR" indexName="S&P 500" views={doingViews('NWR', NWR, 'S&P 500', INDEX)} />);
+    expect(screen.getByText('Adjusted for share splits, not for dividends.')).toBeTruthy();
+  });
+
+  it('opens on the range last chosen for the same stock, so Back does not lose it, and on the year for another', () => {
+    const card = (symbol: string) => render(<HowItIsDoingCard symbol={symbol} indexName="S&P 500" views={doingViews(symbol, NWR, 'S&P 500', INDEX)} />);
+    card('NWR');
+    fireEvent.click(screen.getByRole('radio', { name: '3M' }));
+    cleanup();
+    card('NWR');
+    expect(screen.getByText('Past 3 months')).toBeTruthy();
+    cleanup();
+    card('KSL');
+    expect(screen.getByText('Past year')).toBeTruthy();
+  });
+
+  it('opens a dot\'s panel under the chart, with its source, and no link when the address is not a web address', () => {
+    const views = doingViews('NWR', NWR, 'S&P 500', INDEX);
+    const pins = (href: string) => views.map(() => [{ at: 10, number: 1, title: 'US Army contract', detail: '11 Sep', href }]);
+    const stories = (href: string): Record<number, DotStory> => ({ 1: { number: 1, title: 'US Army contract', when: 'Signed Fri 11 Sep', unit: 'US$', days: [{ day: '2026-09-11', name: 'Fri 11 Sep', close: '122.00', move: { text: '+0.4%', tone: 'up' }, marked: true }], foot: ['Lyra does not say why a price moved.'], source: { label: 'Open the award record', href }, others: [] } });
+    const card = (href: string) => <HowItIsDoingCard symbol="NWR" indexName="S&P 500" views={views} pins={pins(href)} stories={stories(href)} />;
+    render(card('https://www.usaspending.gov/a'));
+    expect(screen.queryByRole('link')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '1. US Army contract, 11 Sep' }));
+    const panel = screen.getByRole('region', { name: 'Dot 1: US Army contract' });
+    expect(within(panel).getByRole('link', { name: /Open the award record/ }).getAttribute('href')).toBe('https://www.usaspending.gov/a');
+    expect(within(panel).getAllByRole('cell').map((cell) => cell.textContent)).toEqual(['122.00', '+0.4%']);
+    // Pressed again it closes.
+    fireEvent.click(screen.getByRole('button', { name: '1. US Army contract, 11 Sep' }));
+    expect(screen.queryByRole('region', { name: /^Dot 1/ })).toBeNull();
+    cleanup();
+    render(card('javascript:alert(1)'));
+    fireEvent.click(screen.getByRole('button', { name: '1. US Army contract, 11 Sep' }));
+    expect(screen.queryByRole('link')).toBeNull();
   });
 
   it('draws the stock alone, with no index name, when the index was not read', () => {

@@ -24,6 +24,7 @@ const show = async (symbol = 'NWR') => render(<>{await AheadOrBehind({ symbol })
 const card = () => screen.getByRole('region', { name: 'Ahead or behind' });
 
 beforeEach(() => {
+  window.sessionStorage.clear();
   vi.clearAllMocks();
   mocks.closes.mockImplementation(async (symbol: string) => (symbol.startsWith('^') ? INDEX : STOCK));
   mocks.line.mockResolvedValue(FUND);

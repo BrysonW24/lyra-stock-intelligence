@@ -7,10 +7,13 @@ import { DoneLine, Segmented, Sheet, TextField } from '@/components/ScreenKitFor
 import { levelOf, levelWrong, moreCouldFix, type LevelSide } from '@/components/practice/level';
 import { PinnedFoot } from '@/components/practice/PinnedFoot';
 import type { TryAsked } from '@/components/practice/PretendTradeHost';
+import { NOTES_ADDRESS, ReasonAfterBuy, ReasonQuestions, ReasonRow, type ReasonSent, type ReasonState } from '@/components/practice/ReasonQuestions';
 import { forgetBuy, keepBuy, unansweredBuy, untilSettled, type SentBuy } from '@/components/practice/unanswered-buy';
 import { dayInWords } from '@/lib/local-day';
 import { moneyNamed, wholeMoneyNamed } from '@/lib/money-named';
+import { scanTimeWords } from '@/lib/price-as-of';
 import type { DollarLine } from '@/lib/trading/paper-dollar';
+import { NO_ANSWERS, givenOf, reasonGiven, sameReason, type KeptReason, type ReasonDraft, type ReasonGiven } from '@/lib/trading/paper-reasons';
 import { PAPER_BOT_MAX_SHARES } from '@/lib/trading/paper-bot-link';
 import { quoteChange } from '@/lib/quote-change';
 import type { PaperTryChecks, PaperTryFill, PaperTryNoOffer, PaperTryOffer, PaperTrySize } from '@/lib/trading/paper-try';
@@ -122,6 +125,12 @@ export function PretendTradeSheet({ symbol, cameFrom, plan, goalQuote, onClose }
   const [dollar, setDollar] = useState(false);
   /** Back was pressed in the second view, so the reader's place goes back to the link that opened it. */
   const cameBack = useRef(false);
+  /** The three questions are showing. Nothing in them buys or changes the order. */
+  const [asking, setAsking] = useState(false);
+  const [reason, setReason] = useState<ReasonDraft>(NO_ANSWERS);
+  const leftReason = useRef(false);
+  /** The reason sent for the trade just bought, and whether it is kept. Apart from the trade: one never undoes the other. */
+  const [written, setWritten] = useState<{ sent: ReasonSent; state: ReasonState } | null>(null);
   /** What the last press of buy came to, when it bought nothing. `look`: it may have, so buying again is not offered. */
   const [trouble, setTrouble] = useState<{ said: Said; look?: boolean } | null>(null);
   const asked = useRef(0);
@@ -190,8 +199,20 @@ export function PretendTradeSheet({ symbol, cameFrom, plan, goalQuote, onClose }
   const again = () => {
     setTrouble(null);
     setDollar(false);
+    setAsking(false);
     setStep({ at: 'reading' });
     void read(planned ? count : null);
+  };
+
+  /** Keeps the reason for a trade already bought. It goes on after the sheet is closed, since the trade is theirs either way. */
+  const keepReason = async (sent: ReasonSent) => {
+    if (here.current) setWritten({ sent, state: 'saving' });
+    const reply = await post<{ ok: true; kept?: KeptReason }>({ action: 'reason', orderId: sent.orderId, reason: sent.given }, NOTES_ADDRESS);
+    if (!here.current) return;
+    if (!reply?.answer.ok) return setWritten({ sent, state: 'failed' });
+    // One kept before this save stands: the first try can be kept though its answer was lost.
+    const given = reply.answer.kept ? givenOf(reply.answer.kept) : sent.given;
+    setWritten({ sent: { ...sent, given, first: !sameReason(given, sent.given) }, state: 'saved' });
   };
 
   const buy = async (offer: PaperTryOffer, size: PaperTrySize) => {
@@ -211,7 +232,10 @@ export function PretendTradeSheet({ symbol, cameFrom, plan, goalQuote, onClose }
       idea: { cameFrom, ...(stopPrice ? { stopPrice } : {}), ...(targetPrice ? { targetPrice } : {}) },
     });
     keepBuy({ ...order, settledAt: Date.now() + ANSWER_LIMIT_MS }, answer.then(saysHowItEnded));
+    const stopWords = stopPrice ? moneyNamed(stopPrice, offer.currency) : null;
+    const given = offer.reasonDays ? reasonGiven(reason, stopWords !== null) : null;
     const reply = await answer;
+    if (reply?.answer.ok && given) void keepReason({ orderId: id, given, stop: stopWords, from: offer.priceDay, days: offer.reasonDays ?? [] });
     // Closed before the answer: nobody saw it, so the sheet finds out when it is opened again.
     if (!here.current) return;
     if (reply?.answer.ok) {
@@ -237,9 +261,16 @@ export function PretendTradeSheet({ symbol, cameFrom, plan, goalQuote, onClose }
 
   // One answer for the title and the body, so the second view's title is never over the trade.
   const second = dollar ? dollarOf(step, picked) : null;
+  const questions = asking && step.at === 'ready' && step.offer.reasonDays ? { offer: step.offer, days: step.offer.reasonDays } : null;
+  const leaveReason = () => {
+    leftReason.current = true;
+    setAsking(false);
+  };
   return (
-    <Sheet open title={second ? DOLLAR_TITLE : TITLE} onClose={onClose}>
-      {second ? (
+    <Sheet open title={questions ? 'Your reason' : second ? DOLLAR_TITLE : TITLE} onClose={onClose} onBack={questions ? leaveReason : undefined}>
+      {questions ? (
+        <ReasonQuestions draft={reason} stop={stopInWords(stop, questions.offer)} from={questions.offer.priceDay} days={questions.days} onChange={setReason} onDone={leaveReason} />
+      ) : second ? (
         <DollarView
           offer={second.offer}
           rate={second.rate}
@@ -264,8 +295,21 @@ export function PretendTradeSheet({ symbol, cameFrom, plan, goalQuote, onClose }
         </div>
       ) : step.at === 'done' ? (
         <div ref={done} tabIndex={-1} className="space-y-3 outline-none">
-          <Bought shares={step.shares} symbol={step.symbol} checks={step.checks} />
-          <Action block quiet onClick={onClose}>Done</Action>
+          <Bought
+            shares={step.shares}
+            symbol={step.symbol}
+            checks={step.checks}
+            reason={written ? (
+              <ReasonAfterBuy
+                sent={written.sent}
+                state={written.state}
+                onAgain={(again: ReasonGiven) => void keepReason({ ...written.sent, given: again })}
+                onLeave={() => setWritten(null)}
+              />
+            ) : null}
+          />
+          {written?.state === 'failed' ? null : <Action block quiet onClick={onClose}>Done</Action>}
+          {written ? <Small>No real money and no real order.</Small> : null}
         </div>
       ) : (
         <Ready
@@ -283,6 +327,15 @@ export function PretendTradeSheet({ symbol, cameFrom, plan, goalQuote, onClose }
             if (!buying) setDollar(true);
           }}
           cameBack={cameBack}
+          reason={step.offer.reasonDays ? (
+            <ReasonRow
+              given={reasonGiven(reason, stopInWords(stop, step.offer) !== null)}
+              cameBack={leftReason}
+              onOpen={() => {
+                if (!buying && !trouble?.look) setAsking(true);
+              }}
+            />
+          ) : null}
         />
       )}
     </Sheet>
@@ -300,12 +353,17 @@ export const breakBeforeDay = (move: string) => move.replace(/ (?!on |last )/g, 
 /** The words on the left never squeeze a figure or a day onto two lines. */
 const WHOLE_FIGURES = '[&_[data-key-value]>b]:shrink-0 [&_[data-key-value]>b]:whitespace-nowrap';
 
-export function Bought({ shares, symbol, checks }: { shares: number; symbol: string; checks?: PaperTryChecks | null }) {
+export function Bought({ shares, symbol, checks, reason = null }: { shares: number; symbol: string; checks?: PaperTryChecks | null; /** The reader's own reason, which has the days in it, in place of the list of them. */ reason?: ReactNode }) {
   const fund = checks?.index ? FUND[checks.index] : null;
   return (
     <>
       <DoneLine>{shares.toLocaleString('en-AU')} {symbol} bought with pretend money</DoneLine>
-      {checks === undefined ? (
+      {reason ? (
+        <>
+          {reason}
+          <Action block quiet href={RESULTS}>See it in Track Record</Action>
+        </>
+      ) : checks === undefined ? (
         <Action block href={RESULTS}>See it in Track Record</Action>
       ) : checks ? (
         <>
@@ -346,10 +404,22 @@ function changedQuote(offer: PaperTryOffer, card: TryAsked['goalQuote']): string
   const sameMove = offer.dayChangePct === undefined || move === quoteChange(offer.dayChangePct)?.text;
   const price = moneyNamed(card.value, card.currency);
   if (card.day === offer.priceDay && card.currency === offer.currency && price === moneyNamed(offer.price, offer.currency) && sameMove) return null;
-  return `Your goal card showed ${price}${move ? ` (${move})` : ''} on ${dayInWords(card.day)}.`;
+  const shown = `Your goal card showed ${price}${move ? ` (${move})` : ''}`;
+  // The card's price is always a close (closingScan). Its stamp is when the day's last bar began, so the time is compared and never shown.
+  const cardTime = card.day === offer.priceDay ? scanTimeWords(card.at, offer.symbol) : null;
+  if (!cardTime) return `${shown} on ${dayInWords(card.day)}.`;
+  const offerTime = scanTimeWords(offer.priceAt, offer.symbol);
+  const here = offer.priceFinal || offerTime === cardTime ? " The price here is another read of the same close." : offerTime ? ` The price here is from ${offerTime}.` : '';
+  return `${shown} as the close of ${dayInWords(card.day)}.${here}`;
 }
 
-function Ready({ offer, goalQuote, picked, onPick, shares, levels, buying, trouble, troubleRef, onBuy, onDollar, cameBack }: {
+/** The stop typed on the sheet, in words, when it is one the buy would take. Null otherwise. */
+function stopInWords(typed: string, offer: PaperTryOffer): string | null {
+  const price = levelOf(typed);
+  return price && !levelWrong(typed, offer.price, 'stop') ? moneyNamed(price, offer.currency) : null;
+}
+
+function Ready({ offer, goalQuote, picked, onPick, shares, levels, buying, trouble, troubleRef, onBuy, onDollar, cameBack, reason }: {
   offer: PaperTryOffer;
   goalQuote?: TryAsked['goalQuote'];
   picked: number | null;
@@ -364,6 +434,8 @@ function Ready({ offer, goalQuote, picked, onPick, shares, levels, buying, troub
   /** Opens the second view. */
   onDollar: () => void;
   cameBack: RefObject<boolean>;
+  /** The row that opens the three questions, where a reason can be kept. */
+  reason: ReactNode;
 }) {
   const { account, currency } = offer;
   const earlier = changedQuote(offer, goalQuote);
@@ -418,6 +490,7 @@ function Ready({ offer, goalQuote, picked, onPick, shares, levels, buying, troub
           </div>
           <p className="mt-1 text-xs text-ink-3">Kept as a note: nothing is sold and no alert is sent.</p>
         </div>
+        {reason}
         {trouble ? <div ref={troubleRef}><Notice kind="caution" headline={trouble.said.headline} lines={trouble.said.lines} /></div> : null}
       </>
     );
