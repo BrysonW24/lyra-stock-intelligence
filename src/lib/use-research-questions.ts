@@ -183,7 +183,7 @@ export function useLimits(read: QuestionsRead | null, scores: Record<string, Fig
     const checking = new Set<string>();
     for (const { item, symbol, price, score } of watched) {
       const known = prices[symbol];
-      const now = withHits(item, known?.closes ?? null, (day) => (known?.splits ? splitFactorSince(known.splits, day, null) : null), scores?.[symbol] ?? {}, days[symbol]);
+      const now = withHits(item, known?.closes ?? null, (day) => (known?.splits ? splitFactorSince(known.splits, day, null) : null), scores?.[symbol] ?? {}, days[symbol] ?? null);
       limits.set(item.id, now);
       if (now.some((limit, index) => limit !== item.limits[index])) crossed.set(item.id, now);
       const older = needsScoreDays(item, scores?.[symbol] ?? {});

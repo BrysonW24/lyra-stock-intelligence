@@ -52,7 +52,7 @@ beforeEach(() => {
   forgetLooks();
   forgetCloses();
   forgetScoreHistory();
-  scoreDays = [{ day: '2026-10-01', score: 60 }, { day: '2026-12-29', score: 66 }, { day: '2026-12-30', score: 68 }];
+  scoreDays = [{ day: '2026-10-01', score: 72 }, { day: '2026-12-29', score: 71 }, { day: '2026-12-30', score: 68 }];
   scoresAsked = [];
   asked.length = 0;
   evidence = { items: [], read: ['filings', 'headlines'], failed: [] };
@@ -214,6 +214,35 @@ describe('a limit crossed while its question was closed', () => {
       cleanup();
       render(<QuestionsOnHome signals={SCAN} />);
       expect(await screen.findByText('Scored 47 at the close of Wed 23 Dec')).toBeTruthy();
+    });
+
+    it('keeps the first close under the limit, not the newest, when the score is still under it', async () => {
+      const STILL = [{ day: '2026-12-09', score: 61 }, { day: '2026-12-10', score: 47 }, { day: '2026-12-30', score: 44 }];
+      const now = { AMD: { ...NOW, score: 44 } };
+      const kept = () => readQuestions().items[0]!.limits[0];
+      under50();
+      scoreDays = STILL;
+      show({ current: now });
+      expect(await screen.findByText('Went under your limit')).toBeTruthy();
+      await waitFor(() => expect(kept()).toMatchObject({ hit: { day: '2026-12-10', at: 47 } }));
+      cleanup();
+      forgetScoreHistory();
+      under50();
+      show({ question: 'q1', current: now });
+      expect(await screen.findByText('Happened 10 Dec')).toBeTruthy();
+      expect(kept()).toMatchObject({ hit: { day: '2026-12-10', at: 47 } });
+    });
+
+    it('keeps no day while the closes behind it are not read, and says the score is under now', async () => {
+      under50();
+      scoreDays = null;
+      show({ question: 'q1', current: { AMD: { ...NOW, score: 44 } } });
+      await waitFor(() => expect(scoresAsked).toEqual(['AMD']));
+      expect(await screen.findByText('Under it now')).toBeTruthy();
+      cleanup();
+      show({ current: { AMD: { ...NOW, score: 44 } } });
+      expect(await screen.findByText('No new evidence · Limit not checked')).toBeTruthy();
+      expect(readQuestions().items[0]!.limits[0]).not.toHaveProperty('hit');
     });
 
     it('is not called checked when the days between were not read, and is found on Try again', async () => {

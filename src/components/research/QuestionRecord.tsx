@@ -187,7 +187,7 @@ function Opened({ item, state, current, unavailable }: { item: ResearchQuestion;
   const older = !closed && symbol !== null && needsScoreDays(item, now);
   const { days } = useScoreDays(older ? symbol : '');
   const scoreDays = symbol ? days[symbol] : undefined;
-  const limits = useMemo(() => (closed ? item.limits : withHits(item, closes ?? null, factorSince, now, scoreDays)), [closed, item, closes, factorSince, now, scoreDays]);
+  const limits = useMemo(() => (closed ? item.limits : withHits(item, closes ?? null, factorSince, now, scoreDays ?? null)), [closed, item, closes, factorSince, now, scoreDays]);
   const readFrom = (limit: Limit) => (limit.kind === 'score' ? scoreDays?.[0]?.day : closes?.dates[0]);
   // A crossing is kept, so it is still said once the price comes back.
   const crossed = crossedOnes(limits).some((limit) => limit.hit.unseen || !item.limits.includes(limit));

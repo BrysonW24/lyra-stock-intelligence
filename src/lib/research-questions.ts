@@ -314,24 +314,26 @@ export const limitDay = (item: ResearchQuestion, limit: Limit): string =>
 /** The close a score limit counts after. */
 const scoreAfter = (item: ResearchQuestion, limit: Limit): string => (limit.kind !== 'own' && limit.since) || item.atSave.scoreDay || limitDay(item, limit);
 
-/** Whether a score limit has closes behind the newest one to look at: the newest does not cross it, or does not say its day. */
+/** Whether an open score limit has a close after the one it was set at, so the score at each close since is needed to say the first that crossed it. */
 export const needsScoreDays = (item: ResearchQuestion, now: Figures): boolean =>
   now.score !== undefined && item.limits.some((limit) => limit.kind === 'score' && !limit.hit
-    && (now.scoreDay === undefined || (now.scoreDay > scoreAfter(item, limit) && now.score! >= limit.under)));
+    && (now.scoreDay === undefined || now.scoreDay > scoreAfter(item, limit)));
 
 /**
- * The limits with the first finished close that crossed each. `scoreDays` is the score at each finished close, where it
- * was read, so a score that dipped and came back between two visits is found too. `factorSince` is the new shares for each old one since a
- * day: the closes are in today's shares and a limit was typed in the shares of the day it was set.
+ * The limits with the first finished close that crossed each. `factorSince` is the new shares for each old one since a
+ * day: the closes are in today's shares and a limit was typed in the shares of the day it was set. `scoreDays` is the
+ * score at each finished close. Null is not read, and then no score limit is said to be crossed: the day is kept for
+ * good, and the newest close may not be the first that crossed it.
  */
-export function withHits(item: ResearchQuestion, closes: Closes | null, factorSince: (day: string) => number | null, now: Figures, scoreDays: readonly { day: string; score: number }[] | null = null): Limit[] {
+export function withHits(item: ResearchQuestion, closes: Closes | null, factorSince: (day: string) => number | null, now: Figures, scoreDays: readonly { day: string; score: number }[] | null = []): Limit[] {
   return item.limits.map((limit) => {
     if (limit.kind === 'own' || limit.hit) return limit;
     const from = limitDay(item, limit);
     if (limit.kind === 'score') {
+      if (!scoreDays) return limit;
       const after = scoreAfter(item, limit);
       const newest = now.score !== undefined && now.scoreDay !== undefined ? [{ day: now.scoreDay, score: now.score }] : [];
-      const first = [...(scoreDays ?? []), ...newest].filter(({ day, score }) => day > after && score < limit.under).sort((a, b) => a.day.localeCompare(b.day))[0];
+      const first = [...scoreDays, ...newest].filter(({ day, score }) => day > after && score < limit.under).sort((a, b) => a.day.localeCompare(b.day))[0];
       return first ? { ...limit, hit: { day: first.day, at: first.score } } : limit;
     }
     const factor = factorSince(from);
