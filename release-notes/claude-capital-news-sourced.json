@@ -1,0 +1,1 @@
+{"title": "Capital news corrected and sourced", "highlights": ["Fifteen capital news rows had a wrong date, amount or name, or no source we could find. Each now matches a published release or filing.", "Rocket Lab's US$515M contract, for example, is from January 2024. We had listed it as March 2026."], "bump": "patch"}

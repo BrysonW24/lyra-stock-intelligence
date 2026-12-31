@@ -139,6 +139,10 @@ export interface CapitalEvent {
   geography?: string;
   summary: string;
   sourceName: string;
+  /** The page the event was read from. A row without one has not been traced to a publication. */
+  sourceUrl?: string;
+  /** ISO day the row was last compared with that page. */
+  checked?: string;
   relevance: number;
   smallCapRelevance: number;
 }

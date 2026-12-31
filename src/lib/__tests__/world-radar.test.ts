@@ -133,6 +133,21 @@ describe('raises and loans read as what they are', () => {
   });
 });
 
+describe('capital news happened when, and to whom, the row says', () => {
+  const events = getCapitalEvents();
+  it('links every event dated 2026 to the page it was read from', () => {
+    const recent = events.filter(({ date }) => date >= '2026-01-01');
+    expect(recent.length).toBeGreaterThan(0);
+    for (const { id, sourceUrl } of recent) expect(sourceUrl, id).toMatch(/^https:\/\/\S+$/);
+  });
+  it('dates an old award by its own day, and names the body that made it', () => {
+    const one = (symbol: string) => events.filter((event) => event.symbol === symbol).map(({ actor, date, amountUsdM }) => [actor, date, amountUsdM]);
+    expect(one('RKLB')).toEqual([['US Space Development Agency', '2024-01-08', 515]]);
+    expect(one('RDW')).toEqual([['US Air Force Research Laboratory', '2024-12-10', 45]]);
+    expect(one('LEU')).toEqual([['US Department of Energy', '2025-06-20', 110]]);
+  });
+});
+
 describe('capital news in plain words', () => {
   const [event] = getCapitalEvents();
   it('names the kind of deal and who the money went to, never the spender twice', () => {
