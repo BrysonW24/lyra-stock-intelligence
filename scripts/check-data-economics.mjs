@@ -84,6 +84,9 @@ const MONITORED = [
   // about 36,000 a year for 99 companies (3 MB). Kept: what is usual for a company, and what followed an earlier rise, are
   // worked from it. At 600 companies it is about 20 MB a year, so set a horizon before the list grows to that.
   { table: 'company_story_days', ageColumn: 'day', horizonDays: null, budgetMb: 10, prunedBy: 'keep', awaitingApply: true, feeds: 'nothing yet - the usual day on a stock news page, once that page is switched on' },
+  // The score Radar's list is ordered by, for each name after each session (migration 168, applied by hand): one ~110-byte
+  // row a name a weekday, about 3 MB a year for 99 names. Kept: a past list can't be rebuilt without it.
+  { table: 'radar_score_days', ageColumn: 'day', horizonDays: null, budgetMb: 10, prunedBy: 'keep', awaitingApply: true, feeds: 'nothing a reader sees yet - rebuilding a past Radar list from what it showed' },
   // Tonight's crossovers, rewritten each night (migration 101, applied by hand): a few dozen rows.
   { table: 'crossover_signals', ageColumn: 'read_at', horizonDays: null, budgetMb: 2, prunedBy: 'rewritten nightly (departed rows deleted)', awaitingApply: true, feeds: 'nothing yet - a ranked crossover view, once built' },
   // Insiders' open-market purchases (migration 125, applied by hand): one ~250-byte row a filing, a few hundred a year.
