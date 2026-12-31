@@ -7,7 +7,7 @@ vi.mock('@/lib/cache', () => ({
 }));
 
 import type { Submissions } from '../client';
-import { filingIndex, filingUrl, reachedIndex, yearEarlierReport } from '../filing-index';
+import { acceptedInstant, filingIndex, filingUrl, reachedIndex, yearEarlierReport } from '../filing-index';
 import { keptFilingIndex, keptFilingsOf, keptRecentFilings, readSecFilings, recentFilings } from '../filings-live';
 import { SCANNED_NAMES } from '../names';
 
@@ -357,5 +357,23 @@ describe('keeping the index', () => {
     await readSecFilings({ nowMs: NOW, fetchImpl: sec(() => list(YEARS)), spacingMs: 0 });
     expect(store.has('sec:filings:v1')).toBe(true);
     expect([...store.keys()].filter((key) => key.startsWith('sec:tickers'))).toEqual(['sec:tickers:all:v2']);
+  });
+});
+
+describe('the moment SEC accepted a filing', () => {
+  const at = (acceptedAt: string | null, filed = '2026-11-12') => acceptedInstant({ filed, acceptedAt });
+
+  it('is known when it fits the filing day: the same day up to 5:30pm New York, a later one after it', () => {
+    for (const time of ['2026-11-12T11:01:32.000Z', '2026-11-12T22:30:00.000Z', '2026-11-12T16:30:33-05:00']) expect(at(time)).toBe(time);
+    expect(at('2026-11-11T22:31:00.000Z')).toBe('2026-11-11T22:31:00.000Z'); // 5:31pm the evening before.
+    expect(at('2026-07-14T21:30:00.000Z', '2026-07-14')).toBe('2026-07-14T21:30:00.000Z'); // 5:30pm in summer time.
+    expect(at('2026-11-13T23:00:00.000Z', '2026-11-16')).toBe('2026-11-13T23:00:00.000Z'); // Friday evening, dated Monday.
+  });
+
+  it('is not known without a time or a zone, or when it does not fit the filing day', () => {
+    for (const time of [null, '', '2026-11-12', '2026-11-12T16:30:33', '2026-02-30T16:30:33Z']) expect(at(time)).toBeNull();
+    expect(at('2026-11-12T22:31:00.000Z')).toBeNull(); // After 5:30pm, yet dated the same day.
+    expect(at('2026-11-11T15:00:00.000Z')).toBeNull(); // In the morning, yet dated a day later.
+    expect(at('2026-11-13T15:00:00.000Z')).toBeNull(); // Dated before it was accepted.
   });
 });
