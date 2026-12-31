@@ -500,6 +500,7 @@
         "src/lib/bar-basis.ts",
         "src/lib/portfolio-lines.ts",
         "src/lib/comparison-lines.ts",
+        "src/lib/comparison-company.ts",
         "src/lib/steps.ts",
         "src/lib/day-steps.ts"
       ],
