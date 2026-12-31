@@ -404,8 +404,8 @@ function SavedActions({ symbol, watching: onAccountList, mode, canAdd = true, en
     // No box of its own: it only marks where the add's button and link are, for focus to follow.
     <div ref={place} className="contents">
       <RowActions>
-        <TextAction label={`Open ${symbol}`} href={ended ? `/tickers/${symbol}` : `/tickers/${symbol}/more?view=setup`} />
-        {ended?.now ? <TextAction label={`Open ${ended.now}`} href={`/tickers/${ended.now}`} /> : null}
+        {/* An ended ticker opens its own page, and the page of the ticker it became. */}
+        {[symbol, ended?.now].map((name) => (name ? <TextAction key={name} label={`Open ${name}`} href={`/tickers/${name}${ended ? '' : '/more?view=setup'}`} /> : null))}
         {!canAdd ? null : watching ? <TextAction label="On Watchlist" href="/watchlist" /> : <TextAction label="Add to Watchlist" onClick={add} disabled={busy} />}
         <TextAction label="Remove" ariaLabel={`Remove ${symbol}`} danger onClick={() => setStillSaved(!removeSaved(symbol))} />
       </RowActions>
