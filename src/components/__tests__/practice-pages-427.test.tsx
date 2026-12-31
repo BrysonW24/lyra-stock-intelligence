@@ -102,7 +102,8 @@ describe('Your trading twin while it learns (V4-047)', () => {
 describe('Government awards (V4-065)', () => {
   const base = { kind: 'contract' as const, recipient: 'R', tickers: [], theme: 'AI', summary: 's', why: 'w', source: { name: 'x', domain: 'x.gov', url: 'https://x.gov/' } };
   const awards: GovAward[] = [
-    { ...base, id: 'usa-pltr-1', region: 'US', agency: 'Live agency', amount: '$12M', date: '2026-12-01' },
+    // A live award links to its own record, which is what lets the total count it.
+    { ...base, id: 'usa-pltr-1', region: 'US', agency: 'Live agency', amount: '$12M', date: '2026-12-01', source: { name: 'USAspending', domain: 'usaspending.gov', url: 'https://www.usaspending.gov/award/CONT_AWD_1' } },
     { ...base, id: 'au-defence-aukus', region: 'AU', agency: 'AU example agency', amount: 'A$4.6B', date: '2026-06-01' },
     { ...base, id: 'us-chips-fab', region: 'US', agency: 'US example agency', amount: '$5.2B', date: '2026-05-01' },
   ];
