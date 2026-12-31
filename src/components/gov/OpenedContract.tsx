@@ -12,12 +12,14 @@ import { RangeBar } from '@/components/ScreenKitPlan';
 import type { RowClosesRead } from '@/components/radar/useRowCloses';
 import { firstSentence } from '@/components/simple/award-text';
 import { safeSourceUrl } from '@/components/SourceLink';
+import { subsidiariesOf, type AwardSubsidiary } from '@/lib/award-subsidiaries';
 import type { GovAward } from '@/lib/gov-awards';
 import { dayLabel, writtenDay } from '@/lib/local-day';
 import type { WeekContract } from '@/lib/new-this-week';
-import { againstSales, amountSays, amountWithCode, endWords, overAYear, startWords, type Winner, type YearSales } from './award-figures';
+import { againstSales, amountSays, amountWithCode, endWords, moneyRows, outsideSalesYear, overAYear, startWords, type Winner, type YearSales } from './award-figures';
 import { awardTitle, companyOf, describedAs, whoLine, type AwardNames } from './awards-words';
 import { CompanyContractsCard, ContractRow, heardFor } from './ContractCards';
+import { useAwardMoney } from './useAwardMoney';
 
 /** The source line's link, 44px to tap by padding with the margin taken back, so the line does not move. */
 export const HOW_IT_WORKS = (
@@ -105,6 +107,7 @@ export function AwardDetail({ award, winner, sales, names, prices, readAt, hasSt
   const url = safeSourceUrl(award.source.url);
   const against = againstSales(award, sales);
   const ends = endWords(award);
+  const record = useAwardMoney(award.source.url);
   return (
     <div className={VIEW}>
       <PageHeader title={awardTitle(award, names)} sub={whoLine(award, names)} onBack={close} />
@@ -118,9 +121,16 @@ export function AwardDetail({ award, winner, sales, names, prices, readAt, hasSt
             </div>
           ) : sales && overAYear(award) ? (
             <p className="mt-[8px] text-small text-ink-3">Its work lasts more than a year, so it is not set against one year of sales.</p>
+          ) : sales && outsideSalesYear(award, sales) ? (
+            <p className="mt-[8px] text-small text-ink-3">Its work falls outside the last year of sales Lyra holds, to {writtenDay(sales.yearTo)}, so the two are not compared.</p>
           ) : null}
         </div>
-        <Facts className="border-t border-line" rows={[['From', award.agency], ...(ends ? [['Work due to end', ends] as [string, string]] : []), ['Theme', names.wholeTheme(award.theme)], ['Described as', describedAs(award, names)]]} />
+        <Facts className="border-t border-line" rows={[['From', award.agency], ...(record.status === 'read' ? moneyRows(record.money, amountWithCode(award)) : []), ...(ends ? [['Work due to end', ends] as [string, string]] : []), ['Theme', names.wholeTheme(award.theme)], ['Described as', describedAs(award, names)]]} />
+        {record.status === 'reading' || record.status === 'failed' ? (
+          <p role="status" className="border-t border-line px-[16px] py-[12px] text-small text-ink-3">
+            {record.status === 'reading' ? 'Reading what it could be worth and what has been paid.' : 'USAspending did not give what it could be worth or what has been paid just now.'}
+          </p>
+        ) : null}
       </div>
       {winner ? <CompanyContractsCard winner={winner} names={names} prices={prices} readAt={readAt} hasStockPage={hasStockPage} /> : null}
       {url ? <OpenRecord url={url} source={award.source.name} readAt={readAt} /> : NO_LINK}
@@ -131,6 +141,23 @@ export function AwardDetail({ award, winner, sales, names, prices, readAt, hasSt
         {priced(prices, winner?.symbol)}
       </AwardsFoot>
     </div>
+  );
+}
+
+/** The businesses whose contracts are left out of a company's figures, each linked to the record that names its parent. */
+function NotCounted({ company, left }: { company: string; left: AwardSubsidiary[] }) {
+  if (!left.length) return null;
+  return (
+    <ListCard label="Not counted here">
+      {left.map((one) => (
+        <li key={one.uei}>
+          <a href={one.record} target="_blank" rel="noopener noreferrer" className="flex min-h-[52px] items-center justify-between gap-2 px-[16px] py-[12px] text-body text-ink">
+            <span className="min-w-0 break-words">{one.name}<span className="block text-small text-ink-3">USAspending names {company} as its parent. Checked {writtenDay(one.checkedOn)}.</span></span>
+            <ArrowUpRight aria-hidden size={16} className="shrink-0 text-ink-3" />
+          </a>
+        </li>
+      ))}
+    </ListCard>
   );
 }
 
@@ -145,6 +172,7 @@ export function CompanyDetail({ winner, names, prices, readAt, hasStockPage, clo
       <ListCard label={`Each contract to ${company}`}>
         {awards.map((award) => <ContractRow key={award.id} own award={award} names={names} onOpen={() => onOpen(award)} />)}
       </ListCard>
+      <NotCounted company={company} left={subsidiariesOf(symbol)} />
       <AwardsFoot>Contracts: USAspending{readAt && <>, read <LocalTime iso={readAt} /></>}{priced(prices, symbol)}</AwardsFoot>
     </div>
   );
