@@ -1,4 +1,4 @@
-"""An alert never gives a score's change across a trading day that was not scanned."""
+"""No message gives a score's change across a trading day that was not scanned."""
 from __future__ import annotations
 
 from datetime import datetime, timezone
@@ -6,9 +6,11 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
+from tests.test_digest_job import _snapshot
 from tests.test_signal_engine import settings, snapshot
 from workers.stock_scanner.alert_engine import signal_alert_decision
 from workers.stock_scanner.day_move import missed_a_session
+from workers.stock_scanner.digest_job import compose_digest
 from workers.stock_scanner.main import _as_told, _message_for_signal, _signal_dispatch_body
 from workers.stock_scanner.models import Ticker
 from workers.stock_scanner.signal_engine import calculate_signal
@@ -73,3 +75,16 @@ def test_the_scan_before_keeps_its_change_and_an_unreadable_time_changes_nothing
     assert "Previous score: 40/100" in _message_for_signal(told, AMD, told.previous_signal_score, "strong_setup")
     for before in (None, {}, {"candle_time": "not a time"}):
         assert _as_told(signal, before) is signal
+
+
+@pytest.mark.parametrize("before, said", [
+    (["2026-06-02T18:30:00+00:00", "2026-05-28T19:30:00+00:00"], "AMD 82/100 (+24)."),  # an hour earlier
+    (["2026-06-01T19:30:00+00:00"], "AMD 82/100 (+24)."),  # the trading day before
+    (["2026-05-29T19:30:00+00:00"], "AMD 82/100."),  # Monday was not scanned
+    ([], "AMD 82/100."),  # no earlier scan in the window, so its age is not known
+])
+def test_the_digest_gives_a_change_only_from_the_scan_before(before: list[str], said: str) -> None:
+    stamps = ["2026-06-02T19:30:00+00:00", *before]
+    rows = [{"symbol": "AMD", "candle_time": stamp, "signal_status": "strong_setup", "signal_score": 82, "signal_score_delta": 24} for stamp in stamps]
+    _, body, _ = compose_digest(_snapshot(rows), [], "today")
+    assert f"Top setups: {said}" in body
