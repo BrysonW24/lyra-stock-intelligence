@@ -1123,7 +1123,7 @@ export function HoldingTiles({ tiles, label }: { tiles: HoldingTile[]; label: st
   const range = oneScale(tiles.map(({ values }) => values));
   const waits = tiles.some(({ reading, values }) => reading && !values);
   const list = (
-    <ul aria-label={label} aria-busy={waits || undefined} className="grid grid-cols-2 gap-[8px]">
+    <ul data-strip aria-label={label} aria-busy={waits || undefined} className="grid grid-cols-2 gap-[8px]">
       {tiles.map(({ symbol, company, since, sinceTone, price, day, dayTone = 'flat', values, reading = false, start, days, note, slot, href, onOpen, openKey }, place) => {
         const inside = (
           <>
