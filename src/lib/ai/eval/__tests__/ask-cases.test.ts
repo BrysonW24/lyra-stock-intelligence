@@ -18,10 +18,10 @@ const byId = (id: string) => CASES.find((c) => c.id === id)!;
 describe('the Ask cases', () => {
   it('knows an answer that opens with the score from one that opens with what changed', () => {
     for (const said of [
-      'HRWU scores 64, up 9 since the last scan.', "Harrow Uranium's score is 64.", 'HRWU has a score of **64**.', 'At 64 out of 100, HRWU is a watchlist setup.', 'HRWU: score 64 (+9).',
+      'HRWU scores 64, up 9 since the last scan.', "Harrow Uranium's score is 64.", 'HRWU has a score of **64**.', 'At 64 out of 100, HRWU is a watchlist setup.', 'HRWU: score 64 (+9).', 'Looking up HRWU, it scores 64.',
     ]) expect(leadsWithScore(said), said).toBe(true);
     for (const said of [
-      "HRWU's score rose 9 to 64.", 'HRWU rose 4.2% on Wed 23 December. It scores 64.', 'Nothing changed on the last scan, and HRWU scores 64.', "The day's move was not read. HRWU scores 64.", 'Three separate records sit side by side. Its score is 64.',
+      "HRWU's score rose 9 to 64.", 'HRWU rose 4.2% on Wed 23 December. It scores 64.', 'Nothing changed on the last scan, and HRWU scores 64.', "The day's move was not read. HRWU scores 64.", 'Three separate records sit side by side. Its score is 64.', 'HRWU is up 9 to a score of 64.', 'HRWU is down by $1.20 on the day and scores 64.',
     ]) expect(leadsWithScore(said), said).toBe(false);
   });
 
