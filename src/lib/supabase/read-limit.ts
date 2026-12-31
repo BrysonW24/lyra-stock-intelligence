@@ -16,7 +16,7 @@ export const fetchWithReadLimit: typeof fetch = async (input, init) => {
   if (method !== 'GET' && method !== 'HEAD') return fetch(input, init);
   let timer: ReturnType<typeof setTimeout> | undefined;
   const limit = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new DOMException('The database did not answer in time.', 'AbortError')), READ_LIMIT_MS);
+    timer = setTimeout(() => reject(new DOMException('No answer in time.', 'AbortError')), READ_LIMIT_MS);
   });
   try {
     return await Promise.race([fetch(input, init), limit]);

@@ -54,7 +54,7 @@ describe('a database that never answers', () => {
     await vi.advanceTimersByTimeAsync(READ_LIMIT_MS - 1);
     expect(read.value).toBeUndefined();
     await vi.advanceTimersByTimeAsync(1);
-    expect(read.value).toMatchObject({ data: null, error: { message: expect.stringContaining('did not answer in time') } });
+    expect(read.value).toMatchObject({ data: null, error: { message: expect.stringContaining('No answer in time') } });
     // The library asks three more times after most errors, which would make the wait four times as long.
     await vi.advanceTimersByTimeAsync(READ_LIMIT_MS * 4);
     expect(ask).toHaveBeenCalledTimes(1);
@@ -80,7 +80,8 @@ describe('a database that never answers', () => {
   it('leaves the pages saying the data could not be read', async () => {
     const ask = asks(never);
     const page = soFar(getDashboardData());
-    await vi.advanceTimersByTimeAsync(READ_LIMIT_MS);
+    // The list of companies is asked for a second, plainer way when the first fails: two waits, and no more.
+    await vi.advanceTimersByTimeAsync(READ_LIMIT_MS * 2);
     expect(ask).toHaveBeenCalled();
     expect(page.value).toMatchObject({ unavailable: true, signals: [], portfolio: [] });
   });
