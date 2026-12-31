@@ -46,7 +46,8 @@
     "url": "https://www.ulalaunch.com/about/news/2022/04/05/amazon-signs-contract-with-united-launch-alliance-for-38-project-kuiper-launches-on-vulcan-centaur",
     "finding": "Amazon chose United Launch Alliance's Vulcan rocket for 38 launches of its Project Kuiper satellites.",
     "limit": "The agreement does not show how many of those launches have flown.",
-    "stage": "agreed"
+    "stage": "agreed",
+    "noPeriod": true
   },
   {
     "id": "space-launch-providers",
@@ -58,7 +59,8 @@
     "url": "https://press.aboutamazon.com/2022/4/amazon-secures-up-to-83-launches-from-arianespace-blue-origin-and-united-launch-alliance-for-project-kuiper",
     "finding": "Amazon agreed to buy 12 launches on Blue Origin's New Glenn rocket for Project Kuiper.",
     "limit": "Amazon can choose up to 15 more launches. Those are options, not orders.",
-    "stage": "agreed"
+    "stage": "agreed",
+    "period": "over five years"
   },
   {
     "id": "space-launch-providers",
@@ -119,7 +121,8 @@
     "url": "https://apptronik.com/news-collection/apptronik-and-mercedes-benz-enter-commercial-agreement",
     "finding": "Apptronik and Mercedes-Benz agreed to look for uses for the Apollo robot in Mercedes-Benz factories.",
     "limit": "The agreement gives no number of robots and no price.",
-    "stage": "agreed"
+    "stage": "agreed",
+    "noPeriod": true
   },
   {
     "id": "def-primes",
@@ -130,7 +133,8 @@
     "url": "https://www.f35.com/f35/news-and-features/RTXs_Pratt_Whitney_Awarded_6_Billion_F135_Production_Contract_to_Definitize_Lots_18_19_.html",
     "finding": "Pratt & Whitney won a US$6.6 billion contract for F135 engines, which power the F-35.",
     "limit": "The contract covers production lots 18 and 19. It does not show engines delivered.",
-    "stage": "agreed"
+    "stage": "agreed",
+    "noPeriod": true
   },
   {
     "id": "def-primes",
@@ -142,6 +146,7 @@
     "url": "https://www.boeing.com/features/2022/01/japan-upgrades-f-15-fleet",
     "finding": "Boeing and the US Air Force finalised a contract to upgrade Japan's F-15J fighters.",
     "limit": "The US Air Force signs for Japan under a foreign military sale. The article shows no finished aircraft.",
-    "stage": "agreed"
+    "stage": "agreed",
+    "noPeriod": true
   }
 ]

@@ -109,6 +109,21 @@ describe('dated evidence, separately from the research scores', () => {
     expect(closed('q-enablers')).toBe('Integration partnership · 30 Sep 2025');
   });
 
+  it('says a period is not stated only where the source was read for one, and only of a supply still to come', () => {
+    const all = [...chainReports, ...moreReports];
+    const said = all.filter((report) => 'noPeriod' in report && report.noPeriod);
+    expect(said.map(({ supplier }) => supplier).sort()).toEqual(['Apptronik', 'BAE Systems', 'Boeing', 'GE Hitachi', 'Pratt & Whitney', 'United Launch Alliance']);
+    for (const report of said) {
+      expect(report.stage).toBe('agreed');
+      expect(report.period).toBeUndefined();
+    }
+    const words = (id: string) => render(<RelationshipCheck id={id} inputs={[]} />).container.querySelector('summary')!.textContent;
+    expect(words('nuc-reactors-smr')).toMatch(/Agreed, delivery not shown · period not stated$/);
+    expect(words('agi-hyperscalers')).toMatch(/Agreed, delivery not shown · due over five years$/);
+    // ASML's page could not be opened, so nothing is said of its period either way.
+    expect(words('agi-semicap-equipment')).toMatch(/Agreed, delivery not shown$/);
+  });
+
   it('adds further named supplies under a stage that already has a record, the newest first', () => {
     const nodes = getThemes().flatMap((theme) => getNodesForTheme(theme.slug));
     expect(new Set(moreReports.map(({ url }) => url)).size).toBe(moreReports.length);
@@ -125,8 +140,8 @@ describe('dated evidence, separately from the research scores', () => {
     }
     const view = render(<MoreRelationships id="space-launch-providers" />);
     expect([...view.container.querySelectorAll('summary')].map((row) => row.textContent)).toEqual([
-      'United Launch Alliance for AmazonLaunch agreement · 5 Apr 2022Agreed, delivery not shown',
-      'Blue Origin for AmazonLaunch agreement · 5 Apr 2022Agreed, delivery not shown',
+      'United Launch Alliance for AmazonLaunch agreement · 5 Apr 2022Agreed, delivery not shown · period not stated',
+      'Blue Origin for AmazonLaunch agreement · 5 Apr 2022Agreed, delivery not shown · due over five years',
       'SpaceX for PlanetLaunch · 13 Jan 2022Delivered',
     ]);
     expect(view.getByText(/Those are options, not orders/)).toBeTruthy();
