@@ -49,6 +49,7 @@ vi.mock('@/lib/supabase/server', () => {
           select: () => ({
             single: async () => {
               db.inserts += 1;
+              if (db.rows.some(({ id }) => id === row.id)) return { data: null, error: { code: '23505', message: 'duplicate key value violates unique constraint' } };
               if (db.arrives) db.rows.push(row);
               return answer(row);
             },
@@ -64,8 +65,8 @@ vi.mock('@/lib/supabase/server', () => {
 import { DELETE, POST, PUT } from '@/app/api/portfolio/route';
 
 const request = (method: string, body: unknown) => new NextRequest('http://localhost/api/portfolio', { method, body: JSON.stringify(body) });
-const add = async () => {
-  const response = await POST(request('POST', { symbol: 'ZZA', quantity: 4, averageBuyPrice: 25 }));
+const add = async (more: Row = {}) => {
+  const response = await POST(request('POST', { symbol: 'ZZA', quantity: 4, averageBuyPrice: 25, ...more }));
   return { status: response.status, body: await response.json() };
 };
 const lost: Array<[typeof db.reply]> = [['throws'], [{ code: '', message: 'TypeError: fetch failed' }], [{ code: 'UND_ERR_SOCKET', message: 'other side closed' }]];
@@ -105,6 +106,36 @@ describe('adding a holding', () => {
     expect(body.ok).toBe(false);
     expect(body.unsure).toBeUndefined();
     expect(JSON.stringify(body)).not.toContain('statement');
+  });
+});
+
+describe('the same try sent again, because the screen never got its answer', () => {
+  const id = '6f0c2c1e-3b1a-4c55-9a3e-0d5b8f1f7a10';
+
+  it.each([[25], [null]])('is told as saved, and is there once (price %j)', async (averageBuyPrice) => {
+    await add({ id, averageBuyPrice });
+    expect((await add({ id, averageBuyPrice })).body).toMatchObject({ ok: true, data: { id, quantity: 4 } });
+    expect(db.rows).toHaveLength(1);
+  });
+
+  it.each([[{ quantity: 9 }], [{ purchaseDate: '2026-11-02' }]])('is not told as saved when what was typed has changed since (%j)', async (change) => {
+    await add({ id });
+    expect((await add({ id, ...change })).body).toEqual({ ok: false, error: 'Lyra already saved ZZA from your earlier try, so change it in your portfolio.' });
+    expect(db.rows).toMatchObject([{ quantity: 4 }]);
+  });
+
+  it('is not told as saved when it has been removed since', async () => {
+    await add({ id });
+    db.rows[0]!.is_active = false;
+    expect((await add({ id })).body.ok).toBe(false);
+  });
+
+  it('is a holding of its own when it comes with no id, or one that is not an id', async () => {
+    await add({ id: 'one' });
+    await add({ id: 'one' });
+    await add();
+    expect(new Set(db.rows.map((row) => row.id)).size).toBe(3);
+    expect(db.rows.some((row) => row.id === 'one')).toBe(false);
   });
 });
 

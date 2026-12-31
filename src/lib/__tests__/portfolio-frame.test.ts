@@ -32,8 +32,8 @@ describe('how the book is spread', () => {
     const none = { name: 'No theme listed', percent: 2 };
     expect(themeRows([...wide, none], 5)).toEqual([...wide.slice(0, 4), none]);
     expect(themeRows([none, wide[0]!], 5)).toEqual([wide[0], none]);
-    // With nothing left over there is no such row to show.
-    expect(themeRows(wide, 5)).toEqual(wide.slice(0, 4));
+    // With nothing left over there is no such row, and its place goes to the next theme.
+    expect(themeRows(wide, 5)).toEqual(wide.slice(0, 5));
   });
 
   it('adds no US dollar value when there is no rate', () => {

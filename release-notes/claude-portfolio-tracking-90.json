@@ -3,6 +3,7 @@
   "highlights": [
     "If the connection drops while you add, import or remove a holding, Lyra looks for it and tells you what it found, or asks you to check, instead of saying it was not saved.",
     "After a cut-off import, one press shows your holdings, and choosing Save again never adds a share twice.",
+    "When setup asks what you own and the connection drops, pressing the button again never adds the holding twice.",
     "Your goal no longer says ahead or behind when no cash balance is saved, or when a holding could not be added up.",
     "Set a goal says when the amount it fills in is your shares only, and never fills in 0 because no holding had a price.",
     "By theme always shows the part of your money in no theme, and says how much is counted in more than one."
