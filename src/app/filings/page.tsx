@@ -11,6 +11,7 @@ import { groupsBySymbol } from '@/lib/group-names';
 import { DEFAULT_DAY_ZONE } from '@/lib/local-day';
 import { savedZone } from '@/lib/local-day-server';
 import { readSecFilings } from '@/lib/sec/filings-live';
+import { readComparedAccessions } from '@/lib/sec/filing-comparison';
 import { accessionFromUrl, readSummarisedAccessions } from '@/lib/sec/filing-summaries';
 
 export const metadata = { title: 'Company filings' };
@@ -28,9 +29,14 @@ export default async function FilingsPage() {
     }
   }
 
-  // Which listed filings have a stored summary. Any failure reads as none: every row then opens SEC EDGAR.
+  // Which listed filings have a stored summary, and which reports a comparison. One that has none, or could not be
+  // checked, opens SEC EDGAR, and the list says when they could not be checked.
   const filings = [...live.rows, ...(live.older ?? [])];
-  const summarised = await readSummarisedAccessions(filings.map((row) => accessionFromUrl(row.url) ?? ''));
+  const numbers = (rows: typeof filings) => rows.map((row) => accessionFromUrl(row.url) ?? '');
+  const [summarised, compared] = await Promise.all([
+    readSummarisedAccessions(numbers(filings)),
+    readComparedAccessions(numbers(filings.filter(({ form }) => form === '10-K' || form === '10-Q'))),
+  ]);
   // The price and the day's move of the companies listed, from the scan the reader already has.
   const named = new Set(filings.map((row) => row.symbol));
   const prices = data.unavailable ? {} : scanPrices(data.signals.filter((signal) => named.has(signal.symbol)), data.mode);
@@ -48,7 +54,9 @@ export default async function FilingsPage() {
           <FilingsView
             live={live}
             book={bookFor(data)}
-            summarised={[...summarised]}
+            summarised={[...summarised.found]}
+            compared={[...compared.found]}
+            unchecked={{ summaries: summarised.unread, comparisons: compared.unread }}
             groups={groupsBySymbol(data.tickers ?? [])}
             read={read || undefined}
             prices={prices}

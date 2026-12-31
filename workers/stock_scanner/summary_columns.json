@@ -9,6 +9,7 @@
   "stock_signals": [
     "timeframe",
     "candle_time",
+    "signal_type",
     "signal_score",
     "previous_signal_score",
     "signal_status",

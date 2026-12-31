@@ -1,0 +1,7 @@
+{
+  "title": "A slow price source no longer holds up a long list",
+  "highlights": [
+    "The first visit after a close waits at most eight seconds more for newer prices. Any stock not read by then keeps its earlier price and day."
+  ],
+  "bump": "patch"
+}

@@ -148,7 +148,7 @@ describe('the read', () => {
     expect(answer).toMatchObject({ state: 'ready', latest: true, views: [{ ahead: 18 }, {}, {}, {}] });
     // After Thursday's close, Wednesday's is no longer the last one.
     expect(await readAgainstIndustry(db(), 'AMD', tickers, signals, new Date('2026-12-31T23:00:00Z'))).toMatchObject({ state: 'ready', latest: false });
-    expect(prices.recentCloses).toHaveBeenCalledWith('AMD', expect.any(Number), NOW.getTime(), { asRead: true, askAgain: true });
+    expect(prices.recentCloses).toHaveBeenCalledWith('AMD', expect.any(Number), NOW.getTime(), { askAgain: true });
   });
 
   it('reads nothing for an ASX company', async () => {
@@ -195,7 +195,7 @@ describe('the read', () => {
     expect(moves.AMD).toEqual({ ahead: 18, rose: 8, of: 12, day: TO, latest: true });
     expect(Object.keys(moves)).toHaveLength(13);
     expect(prices.recentCloses).toHaveBeenCalledTimes(13);
-    expect(prices.recentCloses.mock.calls.every(([, , , how]) => how.asRead && !how.askAgain)).toBe(true);
+    expect(prices.recentCloses.mock.calls.every(([, , , how]) => !how.askAgain)).toBe(true);
     expect(await readIndustryMoves(null, tickers, signals, NOW)).toEqual({});
   });
 });

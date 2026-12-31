@@ -10,7 +10,7 @@ import { parseShortNav, parseViewMode, SHORT_NAV_COOKIE, VIEW_MODE_COOKIE } from
 
 /**
  * The ticker page while it loads, as ticker-v3.html draws the page: the cards hold their sizes with grey bars, so nothing
- * jumps when the figures arrive. Who, the price card, the two buttons and the score card
+ * jumps when the figures arrive. Who, the row of jumps, the price card, the two buttons and the score card
  * sit where the page puts them, in one column on a phone and two from 1024 up. The app's header is drawn by each
  * page, so this frame keeps only its height and the logo; the search and the tabs arrive with the page.
  */
@@ -58,6 +58,10 @@ export default async function TickerLoading() {
               <Bar className="h-5 w-24" />
               <Bar className="h-3 w-36" />
             </div>
+          </div>
+          {/* The row of jumps keeps its place: 44px and its line, edge to edge. */}
+          <div aria-hidden data-testid="loading-jumps" className="-mx-[16px] flex h-[45px] items-center justify-between border-b border-line px-[16px] sm:justify-start sm:gap-[32px] md:-mx-[24px] md:px-[24px] lg:col-span-2">
+            {['w-8', 'w-8', 'w-14', 'w-11', 'w-9'].map((width, index) => <Bar key={index} className={`h-3 ${width}`} />)}
           </div>
           <Card label="price">
             <Bar className="h-9 w-40" />

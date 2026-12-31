@@ -14,6 +14,7 @@ import type { BriefingBook } from '@/lib/updates/book';
 import type { IntelligenceItem, TickerHype } from '@/lib/intelligence';
 import { sortIntelligenceFeed } from '@/lib/intelligence';
 import { companyStoriesOnce, storiesOnce } from '@/lib/news/one-story-once';
+import { newWords, useNewSince } from '@/lib/news/use-new-since';
 import { useRelativeTime } from '@/lib/use-relative-time';
 import { DEFAULT_DAY_ZONE, localDayIso } from '@/lib/local-day';
 
@@ -69,6 +70,7 @@ export function IntelligenceFeed({ book, feed, hypeMap, source = 'sample', updat
 
   // The samples are drawn as they are: none is a copy of another.
   const live = source === 'live';
+  const newSince = useNewSince('intelligence', live ? updatedAt : null);
   const inRead = useMemo(() => (live ? storiesOnce(feed).groups.length : feed.length), [feed, live]);
   const { stories, elsewhere, disputed } = useMemo(() => {
     const picked =
@@ -92,6 +94,7 @@ export function IntelligenceFeed({ book, feed, hypeMap, source = 'sample', updat
     if (name) window.history.pushState(null, '', '/intelligence');
   };
 
+  const fresh = newWords(stories.filter((item) => newSince(item.sourceReadAt)).length);
   const stale = source === 'live' && updatedAt !== null && Date.now() - Date.parse(updatedAt) > STALE_AFTER_MS;
   const hypeNames = scope === 'talked' ? talked : talked.slice(0, 3);
   const days = new Map<string, IntelligenceItem[]>();
@@ -134,6 +137,7 @@ export function IntelligenceFeed({ book, feed, hypeMap, source = 'sample', updat
 
         {scope !== 'talked' ? (
           <div className="min-w-0 space-y-[12px]">
+            {fresh ? <p className="text-xs text-ink-3">{fresh}</p> : null}
             {stories.length === 0 && disputed.length === 0 ? (
               <Notice headline={scope === 'mine' ? 'No stories on your names in this read.' : name ? `No stories on ${name} in this read.` : 'No stories in this read.'} />
             ) : (
@@ -141,7 +145,7 @@ export function IntelligenceFeed({ book, feed, hypeMap, source = 'sample', updat
                 <ListCard key={day} title={dayName(day)} label={`Stories from ${dayName(day)}`}>
                   {items.map((item) => (
                     <Fragment key={item.id}>
-                      <StoryRow item={item} href={storyHref(item.id, name)} moves={moves[item.id]} prices={prices} />
+                      <StoryRow item={item} href={storyHref(item.id, name)} moves={moves[item.id]} prices={prices} fresh={newSince(item.sourceReadAt)} />
                       {elsewhere.get(item)?.length ? <li className="border-b border-line last:border-b-0"><HeadlineLinks links={elsewhere.get(item)} zone={tz} /></li> : null}
                     </Fragment>
                   ))}

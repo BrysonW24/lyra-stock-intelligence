@@ -5,7 +5,7 @@ import { TickerLogo } from '@/components/TickerLogo';
 import { SourceFavicon } from '@/components/SourceFavicon';
 import { FILINGS_SAMPLE, listFilings } from '@/lib/filings';
 import { TRANSCRIPTS_SAMPLE, listTranscripts, type PassageSentiment } from '@/lib/transcripts';
-import { LiveFilingsSection } from './LiveFilingsSection';
+import { LiveFilingsSection, type Unchecked } from './LiveFilingsSection';
 import type { RowPrice } from '@/components/radar/useRowCloses';
 import type { LiveFilingsBoard } from '@/lib/sec/filings-live';
 
@@ -111,14 +111,16 @@ export function FilingsView({
   live,
   book,
   summarised,
+  compared,
+  unchecked,
   groups,
   read,
   prices,
-}: { live?: LiveFilingsBoard; book?: BriefingBook; summarised?: string[]; groups?: Record<string, string>; read?: string; prices?: Record<string, RowPrice> } = {}) {
+}: { live?: LiveFilingsBoard; book?: BriefingBook; summarised?: string[]; compared?: string[]; unchecked?: Unchecked; groups?: Record<string, string>; read?: string; prices?: Record<string, RowPrice> } = {}) {
   if (live) {
     return (
       <div className="space-y-[12px]">
-        <LiveFilingsSection board={live} book={book} summarised={summarised} groups={groups} read={read} prices={prices} />
+        <LiveFilingsSection board={live} book={book} summarised={summarised} compared={compared} unchecked={unchecked} groups={groups} read={read} prices={prices} />
         {TRANSCRIPTS_SAMPLE ? null : <TranscriptSection />}
       </div>
     );

@@ -1,0 +1,9 @@
+{
+  "title": "A stricter test for the company model",
+  "highlights": [
+    "The model that looks for early winners now has to meet the pass line in its own written record, with a range, before it can be put forward.",
+    "It also has to do clearly better than simply picking the shares that swing the most.",
+    "If its probabilities turn out no better than the average, the nightly check now says it failed."
+  ],
+  "bump": "patch"
+}

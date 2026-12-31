@@ -9,6 +9,7 @@ import { byLinks, linkedTo, nameOnMap } from '@/lib/findings/map-layout';
 import { EXAMPLE_CLOSES } from '@/lib/findings/demo-findings';
 import type { DrawerStackItem, DrawerType, Entity, Finding } from '@/lib/findings/types';
 import { openInAddress, parseStack } from '@/lib/findings/stack';
+import { RetryPrices } from '@/components/radar/RetryPrices';
 import { Action, EmptyState, ListCard, PlainRow, SourceLine, TickerRow } from '@/components/ScreenKit';
 import { Chips, OpeningRow, PageHeader } from '@/components/ScreenKitForms';
 import { LogoTile } from '@/components/LogoTile';
@@ -357,6 +358,7 @@ export function InvestigationGraph({ findings, industries = {} }: {
             </OpeningRow>
           </ListCard>
           {isLive && closes.status === 'failed' ? <p role="status" className="text-xs text-ink-3">Prices could not be read just now.</p> : null}
+          {isLive ? <RetryPrices again={closes.again} /> : null}
           <SourceLine source={drawnFrom(tickers.some((ticker) => closes.rows[ticker]))} />
         </div>
       </div>

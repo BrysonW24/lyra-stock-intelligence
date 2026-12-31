@@ -1,4 +1,4 @@
-import { asReturningVisitor, expect, test } from './support';
+import { asReturningVisitor, expect, readLocal, started, stubTickerLookup, test } from './support';
 import { contrast, parseColour, type Rgba } from './colour';
 
 /**
@@ -14,12 +14,19 @@ test.beforeEach(async ({ page }) => {
 });
 
 /** Tab until `done` says so, at most `limit` presses; fails loudly instead of looping. */
-async function tabUntil(page: import('@playwright/test').Page, done: () => Promise<boolean>, limit = 30) {
+async function tabUntil(page: import('@playwright/test').Page, done: () => Promise<boolean>, limit = 30, key: 'Tab' | 'Shift+Tab' = 'Tab') {
   for (let press = 1; press <= limit; press += 1) {
-    await page.keyboard.press('Tab');
+    await page.keyboard.press(key);
     if (await done()) return press;
   }
-  throw new Error(`not reached in ${limit} Tab presses`);
+  throw new Error(`not reached in ${limit} ${key} presses`);
+}
+
+/** Tab to one control, once the app has started on it. */
+async function tabTo(page: import('@playwright/test').Page, control: import('@playwright/test').Locator, key: 'Tab' | 'Shift+Tab' = 'Tab') {
+  await expect(control).toBeVisible();
+  await started(control);
+  await tabUntil(page, () => control.evaluate((element) => element === document.activeElement), 60, key);
 }
 
 test('the first Tab stop is "Skip to content", and Enter puts focus on the page', async ({ page }) => {
@@ -154,4 +161,77 @@ test('on the radar, after the skip link the Tab order stays in the page and reac
   );
   expect(outside, 'stops outside the page after the skip link').toEqual([]);
   expect(presses).toBeLessThanOrEqual(40);
+});
+
+// A laptop with a mouse, which is what decides where Ask puts the keyboard after a question.
+test.describe('the main tasks with keys only', () => {
+  test.use({ isMobile: false, hasTouch: false });
+
+  test('search, open a stock, save it, add a holding and ask, with the keyboard never lost', async ({ page }) => {
+    test.setTimeout(150_000);
+    await stubTickerLookup(page);
+    await page.addInitScript(() => localStorage.setItem('lyra.tourSeen', 'true'));
+    await page.route('**/api/ai/status', (route) => route.fulfill({ json: { hostedOpenAi: false, hostedOpenAiModel: '', sharedGoogle: false, freeAvailable: true } }));
+    await page.route('**/api/ai/chat', (route) => route.fulfill({ json: { ok: true, text: 'AMD was read an hour ago.', suggestions: [] } }));
+    const keys = page.keyboard;
+    const bar = page.getByRole('navigation', { name: 'Sections' });
+
+    // Search: the stock's page opens with the keyboard on its content, not on nothing.
+    await page.goto('/');
+    await tabTo(page, page.getByRole('textbox', { name: 'Search a ticker' }));
+    await keys.type('AMD');
+    await keys.press('Enter');
+    await expect(page).toHaveURL(/\/tickers\/AMD$/);
+    await expect(page.getByRole('heading', { level: 1, name: 'AMD' })).toBeVisible();
+    await expect(page.locator('main#main')).toBeFocused();
+
+    // Open the stock's own page, and save it. The keyboard stays on the button.
+    await tabTo(page, page.getByTestId('ticker-who'));
+    await keys.press('Enter');
+    await expect(page).toHaveURL(/\/tickers\/AMD\/more$/);
+    const save = page.getByRole('button', { name: 'Save for research' });
+    await tabTo(page, save);
+    await keys.press('Enter');
+    await expect(save).toHaveAttribute('aria-pressed', 'true');
+    await expect(save).toBeFocused();
+
+    // Add a holding. The form opens on its first box, and Tab goes from box to box past the names it suggests.
+    await tabTo(page, bar.getByRole('link', { name: 'Portfolio', exact: true }), 'Shift+Tab');
+    await keys.press('Enter');
+    await expect(page).toHaveURL(/\/portfolio$/);
+    await tabTo(page, page.getByRole('main').getByRole('button', { name: 'Add holding', exact: true }));
+    await keys.press('Enter');
+    const form = page.locator('#add-holding');
+    await expect(form.getByPlaceholder('Ticker', { exact: true })).toBeFocused();
+    await keys.type('AMD');
+    await expect(form.getByRole('button', { name: /^AMD/ })).toBeVisible();
+    await keys.press('Tab');
+    await expect(form.getByRole('button', { name: /^AMD/ })).toHaveCount(0);
+    await expect(form.getByPlaceholder('Quantity')).toBeFocused();
+    await keys.type('4');
+    await keys.press('Tab');
+    await expect(form.getByPlaceholder('Average buy price')).toBeFocused();
+    await keys.type('200');
+    await tabTo(page, form.getByRole('button', { name: 'Add holding', exact: true }));
+    await keys.press('Enter');
+    await expect.poll(() => readLocal(page, 'lyra.portfolio.holdings')).toEqual([expect.objectContaining({ symbol: 'AMD', quantity: 4, averageBuyPrice: 200 })]);
+    // The form has gone, and the keyboard is on the page's name.
+    await expect(page.locator('[data-portfolio-start]')).toBeFocused();
+
+    // Ask. The panel takes the keyboard, the box has it back after the answer, and closing gives it to the button.
+    const ask = bar.getByRole('button', { name: 'Ask Lyra' });
+    await tabTo(page, ask, 'Shift+Tab');
+    await keys.press('Enter');
+    const panel = page.getByRole('dialog', { name: 'Ask Lyra' });
+    await expect(panel).toBeVisible();
+    await expect.poll(() => panel.evaluate((element) => element.contains(document.activeElement))).toBe(true);
+    const box = panel.getByRole('textbox', { name: 'Message to Lyra' });
+    await tabTo(page, box);
+    await keys.type('What changed for AMD?');
+    await keys.press('Enter');
+    await expect(panel.getByText('AMD was read an hour ago.')).toBeVisible();
+    await expect(box).toBeFocused();
+    await keys.press('Escape');
+    await expect(ask).toBeFocused();
+  });
 });

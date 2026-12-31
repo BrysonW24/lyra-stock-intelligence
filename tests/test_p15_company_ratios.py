@@ -28,9 +28,20 @@ def test_another_pe_never_stands_in_for_the_main_one(main, stored) -> None:
 
 @pytest.mark.parametrize("pe", [0, -0.5, -40])
 def test_a_loss_or_a_nought_is_never_cheap(pe) -> None:
-    assert compute_valuation(_from_finnhub(peTTM=pe, epsGrowthTTMYoy=20)).valuation_flag == "fair"
+    assert compute_valuation(_from_finnhub(peTTM=pe, epsGrowthTTMYoy=20)).valuation_flag is None
     # It cannot cancel what the sales multiple says either.
     assert compute_valuation(_from_finnhub(peTTM=pe, epsGrowthTTMYoy=20, psTTM=28)).valuation_flag == "rich"
+
+
+@pytest.mark.parametrize("figures", [{}, {"peTTM": 30}, {"peTTM": 30, "epsGrowthTTMYoy": -5}, {"psTTM": 0}, {"psTTM": -2}, {"epsGrowthTTMYoy": 20}])
+def test_no_flag_when_nothing_it_reads_was_there(figures) -> None:
+    """It used to say fair, which a reader takes as a finding."""
+    assert compute_valuation(_from_finnhub(**figures)).valuation_flag is None
+
+
+@pytest.mark.parametrize("figures", [{"psTTM": 5}, {"peTTM": 20, "epsGrowthTTMYoy": 20}])
+def test_fair_needs_one_figure_behind_it(figures) -> None:
+    assert compute_valuation(_from_finnhub(**figures)).valuation_flag == "fair"
 
 
 def test_a_low_pe_is_still_cheap() -> None:

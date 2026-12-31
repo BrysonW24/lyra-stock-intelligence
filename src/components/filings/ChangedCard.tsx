@@ -28,14 +28,15 @@ function Sheet({ parts, side, x }: { parts: ComparedPart[]; side: 'removed' | 'a
 /** On a yearly or quarterly report's page: how many parts changed since the one a year before (filing-compare-v3.html, frame 1). */
 export function ChangedCard({ comparison }: { comparison: FilingComparison }) {
   const { parts, form, accession, state } = comparison;
-  const { unmatched } = counts(parts);
-  const { figure, short } = countWords(parts);
+  const { all, changed, unmatched } = counts(parts);
+  // Beside the picture there is room for a short figure only: "No words changed" at this size runs past the card at 320.
+  const { figure, short } = !changed && !unmatched ? { figure: `None of ${all}`, short: 'parts' } : countWords(parts);
   const compared = state === 'compared';
   return (
     <ListCard title={form === '10-K' ? 'Against last year’s report' : 'Against the same quarter last year'}>
       {compared ? (
         <li className="flex items-center gap-[12px] py-[12px] min-[360px]:gap-[16px]">
-          <svg role="img" aria-label={`Two reports side by side: ${short === 'parts' || short === 'matched parts' ? `${figure} ${short} changed` : figure}${unmatched ? `, ${unmatched} not matched` : ''}`} viewBox={`0 0 136 ${parts.length * 12 + 10}`} className="w-[119px] shrink-0 min-[360px]:w-[153px]">
+          <svg role="img" aria-label={`Two reports side by side: ${figure} ${short} changed${unmatched ? `, ${unmatched} not matched` : ''}`} viewBox={`0 0 136 ${parts.length * 12 + 10}`} className="w-[119px] shrink-0 min-[360px]:w-[153px]">
             <Sheet parts={parts} side="removed" x={0} />
             <Sheet parts={parts} side="added" x={76} />
           </svg>
