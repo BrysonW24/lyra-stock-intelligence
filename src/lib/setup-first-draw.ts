@@ -15,6 +15,9 @@
  * - lists: setup kept a list of skipped questions. skip-<question>: that one was skipped. skipped: any of them was.
  * - own-home: this device keeps its own order of Home (lib/command-layout), so the first drawing is left as sent and
  *   not given a phone's shorter Home. Lyra's old default, saved by Customise before 24 Dec 2026, is nobody's own.
+ *   The test here is a short one: a Home saved before that day that still opens with the Markets tape and then Your
+ *   portfolio is read as that old default, even with a card since taken off. Such a phone is shown the short Home for
+ *   one drawing and then its own. Before, it was shown a laptop's and then its own.
  *
  * With storage blocked there are no words, and the row stays as it was sent, which is also what the app then draws.
  * setup-first-draw.test.tsx holds this to what the app itself decides.

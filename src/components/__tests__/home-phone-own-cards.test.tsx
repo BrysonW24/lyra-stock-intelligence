@@ -156,6 +156,9 @@ describe('the page as the server sends it, before the width is known', () => {
     document.head.append(style);
   });
 
+  // This one reads the stylesheet's words, and is listed for it in tests/source-text-tests.json. The tests below run
+  // these rules with their width taken off, because this test browser applies no width: nothing else here holds them
+  // to narrow screens. In a real browser, "Home holds still" at 1280 goes red if a laptop is given them.
   it('has the rules, for narrow screens only', () => {
     expect(rules).toContain("[data-phone-first='off']");
     expect(rules).toContain("[data-phone-first='on']");

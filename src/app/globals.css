@@ -680,7 +680,8 @@ html[data-setup~='finished']:not([data-setup~='basics']) [data-setup-visitor] > 
  * screen, so it sends a laptop's cards in a laptop's order. Until the app has read the width, a narrow screen leaves out
  * the cards a phone keeps in Customise and draws the rest in the phone's order; the app then draws that same Home
  * itself, so nothing moves. A device that keeps its own Home ("own-home") is left as sent: the app is about to draw
- * that order, and the phone's would only be shown to be taken away.
+ * that order, and the phone's would only be shown to be taken away. The early script's test for it is a short one, and
+ * lib/setup-first-draw says which saved Home it misses.
  */
 @media (max-width: 1099.98px) {
   html:not([data-setup~='own-home']) [data-phone-first='off'] {
