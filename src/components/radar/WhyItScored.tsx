@@ -20,7 +20,7 @@ import type { TickerPageMode } from '@/lib/ticker-screen';
 import { MIN_SAMPLE_FOR_CONFIDENCE, WIN_THRESHOLD_PCT, dateWithAge, roseCount, type TrackRecordGroup } from '@/lib/track-record';
 import type { ScoreBreakdown, SignalRow, SignalStatus } from '@/types/scanner';
 import { FIRST_SCAN, isKnown, NO_CHANGE, STATUS_WORD } from '@/lib/score-words';
-import { isPreviousTradingDay } from '@/lib/score-comparison';
+import { isPreviousTradingDay, rulesChanged } from '@/lib/score-comparison';
 import { readBasis, sinceRead } from '@/components/tickers/ScanDeltaPanel';
 import { ScoreLabel } from '@/components/track-record/ScoreLabel';
 
@@ -143,7 +143,7 @@ function HowItHasDone({ signal, record, solo, example }: { signal: SignalRow; re
       <li>
         <ScoreLabel />
       </li>
-      {(hasComparableScore(signal, solo) || (readBasis(signal, solo) === 'daily' && isKnown(signal.score) && isKnown(signal.scoreDelta))) ? <ScoreBefore signal={signal} solo={solo} /> : null}
+      {(hasComparableScore(signal, solo) || (readBasis(signal, solo) === 'daily' && !rulesChanged(signal) && isKnown(signal.score) && isKnown(signal.scoreDelta))) ? <ScoreBefore signal={signal} solo={solo} /> : null}
       {counted && to ? (
         <OpeningRow name="How this is counted">
           <div className="space-y-[8px]">

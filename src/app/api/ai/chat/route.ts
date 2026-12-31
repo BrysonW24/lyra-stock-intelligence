@@ -50,7 +50,7 @@ import { companyRows } from '@/lib/ai/small-company-rows';
 import { accountsPicture, answerSources, asksAboutAccounts, asksHowBookWent, bookPicture, pulseLine, rowsPulse } from '@/lib/ai/answer-pictures';
 import { readSecCompany } from '@/lib/sec/read';
 import { priceWords, type PriceWords } from '@/lib/ai/price-words';
-import { askedNames, everyAskedName } from '@/lib/ai/asked-names';
+import { askedNames, everyAskedName, followedQuestions } from '@/lib/ai/asked-names';
 import { mayAskForRanking, rankedCompanies, rankedReply, rankingAsk, rankingRefusal } from '@/lib/ai/ranked-answer';
 import { readRankingFactors } from '@/lib/ai/ranked-live';
 import {
@@ -801,13 +801,16 @@ export async function POST(request: NextRequest) {
     // Listings the AI may mention come only from the stored table (never the sample file); a failed read is said, not read as "none".
     // Dated events come only from the stored calendar; a failed read is said, and an empty one is never "nothing is coming".
     // On an economy page, that page's ABS and RBA figures too; a slow or failed read is said there as "did not load".
-    const questions = screenedTurns.filter((turn) => turn.role === 'user').slice(-2).map((turn) => turn.content);
-    const asked = askedNames(data.signals, questions.join('\n'), screen);
-    // Prefer a typed name even when a different ticker is open. The previous question is useful for a follow-up.
+    const everyQuestion = screenedTurns.filter((turn) => turn.role === 'user').map((turn) => turn.content);
+    const questions = everyQuestion.slice(-2);
+    // "Tell me about Micron", "what about its debt?", "and its insiders?": the third is still about Micron.
+    const followed = followedQuestions(everyQuestion, (question) => askedNames(data.signals, question, null));
+    const asked = askedNames(data.signals, followed.join('\n'), screen);
+    // Prefer a typed name even when a different ticker is open. The earlier questions are useful for a follow-up.
     const current = askedNames(data.signals, questions.at(-1) ?? '', null);
     const entries = researchFor(data, current.length ? current : asked);
     // Every name, not the first few: a seventh is said to be left out, never dropped.
-    const leftOut = researchLeftOut(data, current.length ? everyAskedName(data.signals, questions.at(-1) ?? '', null) : everyAskedName(data.signals, questions.join('\n'), screen));
+    const leftOut = researchLeftOut(data, current.length ? everyAskedName(data.signals, questions.at(-1) ?? '', null) : everyAskedName(data.signals, followed.join('\n'), screen));
     // A question about small companies, contracts, raisings, past results or a goal gets what Lyra's own stores hold for it.
     const plan = lookupPlan(questions, screen);
     const calendar = readCalendarForAi();

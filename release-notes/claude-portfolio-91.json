@@ -1,0 +1,7 @@
+{
+  "title": "An undo that got no answer says so, and shows what really happened",
+  "highlights": [
+    "If the connection drops while you undo a change Lyra made, Lyra reads your list again. A change that was undone is marked Undone. If it was not, Lyra says it could not confirm it and you can try again."
+  ],
+  "bump": "patch"
+}

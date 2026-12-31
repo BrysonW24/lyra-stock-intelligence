@@ -3,16 +3,22 @@ import { screenReaderFaults } from './named';
 import { asReturningVisitor, expect, expectNoCrash, readLocal, started, stubTickerLookup, test } from './support';
 
 /**
- * The main tasks in both themes, on a phone, on a tablet, and on a laptop with everything at twice the size. journeys.e2e.ts
+ * The main tasks in both themes, on three phones, a tablet, a laptop, and a laptop with everything at twice the size. journeys.e2e.ts
  * proves what each task does; this proves it can be done here, with nothing off the side and nothing a screen reader
  * could not name. The browser's 200% makes a 1280 window 640 wide with every pixel doubled, which is what the last look is.
  * A phone's own larger text setting is not covered.
  */
 const LOOKS = [
+  { look: 'a small phone, dark', width: 320, height: 568, scale: 2, theme: 'dark' },
+  { look: 'a small phone, light', width: 320, height: 568, scale: 2, theme: 'light' },
+  { look: 'a narrow phone, dark', width: 375, height: 812, scale: 3, theme: 'dark' },
+  { look: 'a narrow phone, light', width: 375, height: 812, scale: 3, theme: 'light' },
   { look: 'a phone, dark', width: 390, height: 844, scale: 3, theme: 'dark' },
   { look: 'a phone, light', width: 390, height: 844, scale: 3, theme: 'light' },
   { look: 'a tablet, dark', width: 768, height: 1024, scale: 2, theme: 'dark' },
   { look: 'a tablet, light', width: 768, height: 1024, scale: 2, theme: 'light' },
+  { look: 'a laptop, dark', width: 1280, height: 800, scale: 1, theme: 'dark' },
+  { look: 'a laptop, light', width: 1280, height: 800, scale: 1, theme: 'light' },
   { look: 'a laptop at 200%, dark', width: 640, height: 450, scale: 2, theme: 'dark' },
   { look: 'a laptop at 200%, light', width: 640, height: 450, scale: 2, theme: 'light' },
 ] as const;

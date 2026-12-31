@@ -70,6 +70,15 @@ describe('The score verdict', () => {
     expect(said()).toMatch(/A gap of 1 point would (show from about \d+ \w{3} \d{4}|not show until about \w{3} \d{4})\./);
   });
 
+  it('counts and names finished setups with no result, and says nothing when there are none', () => {
+    const rows = setups(5, 8, 2, 1);
+    show(testScore(rows));
+    expect(said()).not.toContain('left out');
+    cleanup();
+    show(testScore([...rows, { ...rows[0], symbol: 'GONE', return_20d: null, scan_return_20d: null, index_return_20d: null }]));
+    expect(said()).toContain('1 finished Strong setup has no result to compare and is left out: GONE.');
+  });
+
   describe('the row of dots while it is too early', () => {
     const NOW = new Date('2026-12-25T01:00:00Z');
     const waiting = (over: object = {}): ScoreTest => ({ ...testScore([]), waitingOn: { yardstick: 'scan', detectablePct: 1.4, enoughFrom: '2027-04-19', spells: 6, spellsNeeded: 16, ...over } });

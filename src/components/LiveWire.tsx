@@ -21,6 +21,7 @@ import { atWords, beforeWords, byDay, clockIn, dayHeading, isAbout, sameDayAs, s
 import type { MarketDays } from '@/lib/calendar';
 import type { FeedItem, FeedKind } from '@/lib/feed';
 import type { DisputedReport } from '@/lib/market-story/distinct-reports';
+import { newWords, useNewSince } from '@/lib/news/use-new-since';
 import { STATUS_WORD } from '@/lib/score-words';
 import type { BriefingBook } from '@/lib/updates/book';
 import type { SignalRow } from '@/types/scanner';
@@ -162,6 +163,8 @@ export function LiveWire({
   // At the 1280px boundary, opening a sheet can remove the page scrollbar. Keep the
   // opened view in a column throughout that change, including in WebKit.
   const beside = useBeside('sheet');
+  const newSince = useNewSince('wire', newsReadAt);
+  const isNew = (item: FeedItem) => item.kind === 'news' && !item.sample && newSince(item.readAt);
 
   // Sample and live rows never share one list (row 518, D3): with any live row on the wire the
   // sample rows are left off; only a wire with no live row at all shows its samples, marked once.
@@ -177,6 +180,7 @@ export function LiveWire({
   const groups = grouped
     ? grouped.slice(0, days).map(({ day, items: all }) => ({ day, all, rows: whole.includes(day) ? all : all.slice(0, DAY_ROWS) }))
     : [{ day: '', all: shown.slice(0, limit), rows: shown.slice(0, limit) }];
+  const fresh = newWords(shown.filter(isNew).length);
   const older = grouped ? grouped.length > days : shown.length > limit;
 
   const opened = list.find((item) => item.id === openId) ?? null;
@@ -258,9 +262,10 @@ export function LiveWire({
           </>
         ) : (
           <div ref={listed} className="space-y-[12px]">
+            {fresh ? <p className="text-xs text-ink-3">{fresh}</p> : null}
             {groups.map(({ day, all, rows }) => (
               <ListCard key={day} title={todayIso && day ? dayHeading(day, todayIso) : undefined} label={day ? undefined : 'Newest first'}>
-                {rows.map((item) => <WireRow key={item.id} item={item} price={priceOf(item)} zone={zone} picked={openedBeside === item} onOpen={() => setOpenId(item.id)} />)}
+                {rows.map((item) => <WireRow key={item.id} item={item} price={priceOf(item)} zone={zone} picked={openedBeside === item} fresh={isNew(item)} onOpen={() => setOpenId(item.id)} />)}
                 {day && all.length > rows.length ? <PlainRow tall chevron name={`Show ${all.length - rows.length} more`} onClick={() => setWhole([...whole, day])} /> : null}
               </ListCard>
             ))}

@@ -3,6 +3,7 @@
 import { Landmark } from 'lucide-react';
 import { DayMarkLine } from '@/components/DayMark';
 import { LogoTile } from '@/components/LogoTile';
+import { RetryPrices } from '@/components/radar/RetryPrices';
 import { Action, EmptyState, HeadlineFigure, IconTile, ListCard, TickerRow } from '@/components/ScreenKit';
 import { DatesLine, Spark } from '@/components/ScreenKitCharts';
 import { Chips, Segmented } from '@/components/ScreenKitForms';
@@ -45,6 +46,7 @@ export function OnRecordCard({ awards, readAt, className = '' }: { awards: GovAw
 const lineOf = (row: RowCloses | undefined) => (row && row.line.length > 1 ? <Spark values={row.line} /> : undefined);
 /** Under a card with prices: what its lines cover, or that the prices were not read. */
 const NOT_READ = 'Prices could not be read just now.';
+const SOME_NOT_READ = 'Some prices could not be read just now.';
 /**
  * What a company's total adds up and leaves out, said once under its card. The ranking model's own figure is another
  * thing: the net of every contract change in two years, so it is named with its period (emerging-winner/words.ts).
@@ -66,8 +68,19 @@ export function WinnersCard({ winners, names, prices, all, onAll, onOpen }: { wi
       <ListCard
         title="Who is winning them"
         sub={shown.some(({ symbol }) => lineOf(prices.rows[symbol])) ? 'Lines show 30 days' : undefined}
-        foot={[...TOTALS_ARE, ...(prices.status === 'failed' ? [NOT_READ] : [])]}
-        actions={winners.length > FIRST_COMPANIES ? <Action quiet wide onClick={() => onAll(!all)}>{all ? 'Show fewer' : `Show all ${winners.length} companies`}</Action> : undefined}
+        foot={TOTALS_ARE}
+        actions={winners.length > FIRST_COMPANIES || prices.status === 'failed' ? (
+          <>
+            {/* The card draws its foot under its buttons, so what failed is said here, right over Try again. */}
+            {prices.status === 'failed' ? (
+              <div>
+                <p className="text-small leading-[1.4] text-ink-3">{shown.some(({ symbol }) => prices.rows[symbol]) ? SOME_NOT_READ : NOT_READ}</p>
+                <RetryPrices again={prices.again} />
+              </div>
+            ) : null}
+            {winners.length > FIRST_COMPANIES ? <Action quiet wide onClick={() => onAll(!all)}>{all ? 'Show fewer' : `Show all ${winners.length} companies`}</Action> : null}
+          </>
+        ) : undefined}
       >
         {shown.map((winner) => {
           const row = prices.rows[winner.symbol];
@@ -186,7 +199,9 @@ export function CompanyContractsCard({ winner, names, prices, readAt, hasStockPa
           href={hasStockPage ? `/tickers/${encodeURIComponent(symbol)}` : undefined}
         />
       </ul>
-      {prices.status === 'failed' ? <p className="px-[16px] pb-[12px] text-xs text-ink-3">{NOT_READ}</p> : null}
+      {/* The read is for every company on the page: this card says it failed only where its own price is missing. */}
+      {prices.status === 'failed' && !row ? <p className="px-[16px] pb-[12px] text-xs text-ink-3">{NOT_READ}</p> : null}
+      {prices.again && !row ? <div className="px-[16px]"><RetryPrices again={prices.again} /></div> : null}
     </section>
   );
 }

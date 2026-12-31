@@ -103,30 +103,50 @@ describe('recentCloses', () => {
     expect(closes.every(({ close }) => close !== null)).toBe(true);
   });
 
-  describe('for names set beside each other', () => {
+  describe('when the answer was kept from earlier', () => {
     afterEach(() => vi.useRealTimers());
-    /** An answer read while New York was open, kept since, then asked about after it shut. */
-    const keptFrom = (read: number, now: number) => {
+    /** An answer read while New York was open, kept since, then asked about at `now`. `down`: a second ask fails. */
+    const keptFrom = (read: number, now: number, { down = false }: { down?: boolean } = {}) => {
       vi.useFakeTimers({ toFake: ['Date'], now });
-      const fetched = vi.fn(async (_url: string, init?: RequestInit) => ({
-        ok: true,
-        json: async () => answer(priced(US)),
-        headers: { get: (name: string) => (name.toLowerCase() === 'date' ? new Date(init?.cache === 'no-store' ? now : read).toUTCString() : null) },
-      }));
+      const fetched = vi.fn(async (_url: string, init?: RequestInit) => {
+        const again = init?.cache === 'no-store';
+        return {
+          ok: !(down && again),
+          json: async () => answer(priced(US)),
+          headers: { get: (name: string) => (name.toLowerCase() === 'date' ? new Date(again ? now : read).toUTCString() : null) },
+        };
+      });
       vi.stubGlobal('fetch', fetched);
       return fetched;
     };
 
-    it('does not take a price kept from mid-session for the close, once the market has shut', async () => {
-      keptFrom(OPEN, SHUT);
-      expect((await recentCloses('NVDA', 30, SHUT))!.at(-1)?.day).toBe('2026-12-23');
-      expect((await recentCloses('NVDA', 30, SHUT, { asRead: true }))!.at(-1)?.day).toBe('2026-12-22');
+    it('does not take a price kept from mid-session for the close, while the answer is still inside its cache', async () => {
+      // Read three minutes before the close and asked about once it had settled: too new to be asked for again.
+      const now = Date.parse('2026-12-23T21:10:00Z');
+      const fetched = keptFrom(Date.parse('2026-12-23T20:57:00Z'), now);
+      expect((await recentCloses('NVDA', 30, now))!.at(-1)?.day).toBe('2026-12-22');
+      expect(fetched).toHaveBeenCalledTimes(1);
     });
 
-    it('asks again for an answer that has outlived its cache only when told to, and then has the close', async () => {
-      const fetched = keptFrom(OPEN, SHUT);
-      expect((await recentCloses('NVDA', 30, SHUT, { asRead: true, askAgain: true }))!.at(-1)?.day).toBe('2026-12-23');
+    it('does not take it for the close either when the source is down and the old answer has to stand', async () => {
+      const fetched = keptFrom(OPEN, SHUT, { down: true });
+      expect((await recentCloses('NVDA', 30, SHUT))!.at(-1)?.day).toBe('2026-12-22');
       expect(fetched).toHaveBeenCalledTimes(2);
+    });
+
+    it('asks again once a session has finished since the answer was read, and then has the close', async () => {
+      const fetched = keptFrom(OPEN, SHUT);
+      expect((await recentCloses('NVDA', 30, SHUT))!.at(-1)?.day).toBe('2026-12-23');
+      expect(fetched).toHaveBeenCalledTimes(2);
+    });
+
+    it('while no session has finished, asks again for an answer that has outlived its cache only when told to', async () => {
+      const later = OPEN + 60 * 60_000;
+      const fetched = keptFrom(OPEN, later);
+      expect((await recentCloses('NVDA', 30, later))!.at(-1)?.day).toBe('2026-12-22');
+      expect(fetched).toHaveBeenCalledTimes(1);
+      expect((await recentCloses('NVDA', 30, later, { askAgain: true }))!.at(-1)?.day).toBe('2026-12-22');
+      expect(fetched).toHaveBeenCalledTimes(3);
     });
   });
 

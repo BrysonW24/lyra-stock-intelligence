@@ -223,7 +223,7 @@ class EmergingWinnerRepo:
             batch = unique[offset:offset + 50]
             rows.extend(every_row(
                 lambda batch=batch: self.client.table("emerging_winner_predictions")
-                .select("id, symbol, probability")
+                .select("id, symbol, probability, volatility:payload->volatility")
                 .in_("id", batch)
                 .order("id"),
                 len(batch),

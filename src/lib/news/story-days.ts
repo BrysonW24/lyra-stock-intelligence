@@ -112,17 +112,23 @@ const COPY_WORDS = 6;
  * One day's stories with another outlet's copy of a headline left out: the rule of the saved count (migration 171) and
  * of "Most talked about" (`_is_copy` in workers/intelligence_worker/main.py). Newest first, a headline of six words or
  * more is a copy when a different outlet's, already counted, is within six hours of it. A shorter one always counts.
+ * `onCopy` hears of each copy left out and the story counted in its place.
  */
-export function countedOnce<T extends Pick<StoryTag, 'headline' | 'source' | 'published_at'>>(stories: readonly T[]): T[] {
-  const told = new Map<string, Array<{ source: string; at: number }>>();
+export function countedOnce<T extends Pick<StoryTag, 'headline' | 'source' | 'published_at'>>(stories: readonly T[], onCopy?: (copy: T, counted: T) => void): T[] {
+  const told = new Map<string, Array<{ story: T; at: number }>>();
   const order = (a: T, b: T) => Date.parse(b.published_at) - Date.parse(a.published_at) || (a.source < b.source ? -1 : a.source > b.source ? 1 : 0);
-  return [...stories].sort(order).filter(({ headline, source, published_at }) => {
+  return [...stories].sort(order).filter((story) => {
+    const { headline, source, published_at } = story;
     const title = headline.normalize('NFKC').replace(/\s+/g, ' ').trim().toLowerCase().replace(/[.!]$/, '');
     if (title.split(' ').length < COPY_WORDS) return true;
     const at = Date.parse(published_at);
     const kept = told.get(title) ?? [];
-    if (kept.some((one) => one.source !== source && one.at - at <= COPY_WINDOW_MS)) return false;
-    told.set(title, [...kept, { source, at }]);
+    const counted = kept.find((one) => one.story.source !== source && one.at - at <= COPY_WINDOW_MS);
+    if (counted) {
+      onCopy?.(story, counted.story);
+      return false;
+    }
+    told.set(title, [...kept, { story, at }]);
     return true;
   });
 }

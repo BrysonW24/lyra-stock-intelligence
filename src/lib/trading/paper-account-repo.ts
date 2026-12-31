@@ -688,6 +688,8 @@ export interface KeptClose {
   exitPrice: number;
   currencyCost: number | null;
   beforeCurrencyCost?: BeforeCurrencyCost;
+  /** The waiting order's own line was completed in the same save. */
+  orderFilled?: true;
 }
 
 /** Sell everything held in one share, by hand. False: there is no account to save to. */
@@ -850,6 +852,39 @@ export async function saveClose({ supabase, userId }: PaperWriter, { symbol, exi
     const soldQty = (counted ?? open).reduce((sum, row) => sum + Number(row.quantity), 0) + earlier.quantity;
     const fee = exitFee ?? commissionFor(round2(exitPrice * soldQty));
     const realisedRows = charged && realisedForClose(charged, exitPrice, totalQty > 0 ? (fee * openQty) / totalQty : fee);
+    const result = (): KeptClose => {
+      const before = beforeCurrencyCost(sym, [...open, ...earlier.rows], account.currency);
+      return {
+        // Worked out on the value sold, so it is not known either when the number of shares is not.
+        currencyCost: charged && round2(charged.reduce((sum, row) => sum + row.exitCurrencyCost, 0) + earlier.rows.reduce((sum, row) => sum + (saleCost(row, Number(row.exit_price)) ?? 0), 0)),
+        ...(before ? { beforeCurrencyCost: before } : {}),
+        realisedPnl: realisedRows && earlier.realisedPnl !== null ? round2(realisedRows.reduce((sum, pnl) => sum + pnl, earlier.realisedPnl)) : null,
+        // One price for the whole close: the average, when part of it was sold earlier at another one.
+        exitPrice: earlier.quantity ? Math.round(((earlier.proceeds + (soldQty - earlier.quantity) * exitPrice) / soldQty) * 10_000) / 10_000 : exitPrice,
+      };
+    };
+
+    // All of it or none (migration 174). A sale an older version left half saved is finished by the steps below instead.
+    if (open.length && held && earlier.quantity === 0 && Math.abs(Number(held.quantity) - openQty - stayingQty) <= 1e-8) {
+      started = true;
+      const results = new Map(open.map((row, i) => [row.id, realisedRows ? realisedRows[i]! : null]));
+      const { data, error: closeErr } = await supabase.rpc('save_practice_close', {
+        p_account: account.id, p_symbol: sym, p_price: exitPrice, p_quantity: soldQty,
+        p_lots: all.map((row) => ({ id: row.id, quantity: row.quantity, fees: row.fees, price: row.entry_price, entered: row.entry_time, sold: results.has(row.id), pnl: results.get(row.id) ?? null })),
+        ...(order ? { p_order: order.id, p_sold_at: order.soldAt } : {}),
+      });
+      if (!closeErr) {
+        if ((data as { saved?: boolean } | null)?.saved !== true) return 'unsure';
+        // The sale is kept, so a missed point on the line does not undo it.
+        await snapshotEquity(supabase, userId, account).catch(() => undefined);
+        await noteIndexAtSale({ tradeIds: open.map((trade) => trade.id), userId, symbol: sym, priceDay, atOpen: order?.atOpen });
+        return { ...result(), ...(order ? { orderFilled: true as const } : {}) };
+      }
+      // Until 174 is applied the function is not there, nothing was written, and the steps below save it.
+      if (closeErr.code !== 'PGRST202' && closeErr.code !== '42883') return afterError(closeErr);
+      started = false;
+    }
+
     for (const [i, t] of open.entries()) {
       const { error: rowErr } = await supabase
         .from('paper_trades')
@@ -879,15 +914,7 @@ export async function saveClose({ supabase, userId }: PaperWriter, { symbol, exi
     await snapshotEquity(supabase, userId, account);
     // Last, because it can wait on an outside price and the sale is already kept.
     await noteIndexAtSale({ tradeIds: open.map((trade) => trade.id), userId, symbol: sym, priceDay, atOpen: order?.atOpen });
-    const before = beforeCurrencyCost(sym, [...open, ...earlier.rows], account.currency);
-    return {
-      // Worked out on the value sold, so it is not known either when the number of shares is not.
-      currencyCost: charged && round2(charged.reduce((sum, row) => sum + row.exitCurrencyCost, 0) + earlier.rows.reduce((sum, row) => sum + (saleCost(row, Number(row.exit_price)) ?? 0), 0)),
-      ...(before ? { beforeCurrencyCost: before } : {}),
-      realisedPnl: realisedRows && earlier.realisedPnl !== null ? round2(realisedRows.reduce((sum, pnl) => sum + pnl, earlier.realisedPnl)) : null,
-      // One price for the whole close: the average, when part of it was sold earlier at another one.
-      exitPrice: earlier.quantity ? Math.round(((earlier.proceeds + (soldQty - earlier.quantity) * exitPrice) / soldQty) * 10_000) / 10_000 : exitPrice,
-    };
+    return result();
   } catch {
     return started ? 'unsure' : 'not_saved';
   }
