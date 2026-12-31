@@ -35,6 +35,12 @@ import { WORLD_INSTRUMENTS, type WorldInstrument } from '@/lib/world/instruments
 import { readStoredSessions, type StoredSeries } from '@/lib/world/stored';
 import type { RankingInput } from './rank';
 
+/**
+ * The name of these rules. Change it in the same commit as any change to how a figure is worked out, placed, aged or
+ * sourced: a saved result is only comparable with others under the same name.
+ */
+export const FACTORS_VERSION = 'factors-1';
+
 /** In the order rank.ts weighs them. */
 export const FACTORS = ['technical', 'financial', 'funds', 'insiders', 'awards', 'chain', 'theme', 'news', 'downside'] as const;
 export type Factor = (typeof FACTORS)[number];
@@ -372,7 +378,13 @@ export function closingBars(now: Date, days: number): string[] {
 const BARS_AT_ONCE = 50;
 const PAGES_AT_ONCE = 5;
 
-/** Reads everything the factors need. Null when even the list of scanned companies could not be read. */
+/**
+ * Reads everything the factors need. Null when even the list of scanned companies could not be read.
+ *
+ * Call it with the present time, and save the result if a day is to be looked back on. Each part is what was stored by
+ * then, so already public. A past `now` cannot rebuild that day: insider facts are replaced in place, and headlines,
+ * filings and prices are kept by their own dates, not by when they reached Lyra.
+ */
 export async function readStoredFactors(
   db: SupabaseLike,
   now: Date,
@@ -417,7 +429,7 @@ export async function readStoredFactors(
     all<NonNullable<StoredFactors['scores']>[number]>('stock_signal_scores', 'symbol,candle_time,final_score', ['candle_time', 'symbol'], (q) => q.eq('timeframe', '1h').in('candle_time', closingBars(now, NIGHTLY_DAYS * 2))),
     all<NonNullable<StoredFactors['company']>[number]>('fundamental_snapshots', 'symbol,snapshot_date,revenue_growth_yoy,operating_margin', ['snapshot_date', 'symbol'], (q) => q.gte('snapshot_date', dayOf(since(NIGHTLY_DAYS * 2))).lte('snapshot_date', dayOf(until))),
     all<NonNullable<StoredFactors['funds']>[number]>('investor_filings', 'manager_id,period_end,filing_date,positions', ['period_end', 'manager_id'], (q) => q.gte('period_end', oldestCountingPeriod(now))),
-    all<NonNullable<StoredFactors['insiders']>[number]>('company_facts', 'symbol,as_of,read_at,value', ['symbol'], (q) => q.eq('fact', 'insiders')),
+    all<NonNullable<StoredFactors['insiders']>[number]>('company_facts', 'symbol,as_of,read_at,value', ['symbol'], (q) => q.eq('fact', 'insiders').lte('read_at', until)),
     all<NonNullable<StoredFactors['research']>[number]>('emerging_winner_predictions', 'symbol,predicted_at,market_cap:payload->market_cap,domains:payload->domains', ['predicted_at', 'symbol'], (q) => q.in('symbol', symbols).gte('predicted_at', since(FACT_DAYS * 2)).lte('predicted_at', until)),
     all<NonNullable<StoredFactors['news']>[number]>('ticker_news_map', 'ticker,published_at,sentiment_score', ['published_at', 'id'], (q) => q.gte('published_at', since(NEWS_DAYS)).lte('published_at', until)),
     yearOfCloses(),

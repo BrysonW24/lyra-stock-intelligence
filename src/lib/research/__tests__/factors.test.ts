@@ -73,6 +73,8 @@ describe('the nine factors', () => {
       filing('two', '2026-09-30', [line('A', 'increase'), line('D', 'reduce', { comparison_only: true }), line('E', 'hold'), line('F', 'increase')]),
       filing('two', '2026-06-30', [line('F', 'exit')]),
       filing('three', '2025-09-30', [line('F', 'exit')]),
+      // The quarter had ended, and nobody could read this yet.
+      { ...filing('four', '2026-09-30', [line('F', 'exit')]), filing_date: '2027-01-04' },
     ];
     const read = readingsOf('funds', { symbols: [...SYMBOLS, 'G', 'H'], funds });
     expect(SYMBOLS.map((symbol) => read[symbol]!.figures.netFunds)).toEqual([2, 0, -1, -1, 0, 1]);
@@ -188,6 +190,7 @@ describe('readStoredFactors', () => {
     expect(stored!.news).toHaveLength(1500);
     expect(db.asked).toContainEqual(['stock_tickers', 'eq', 'scan_enabled', true]);
     expect(db.asked).toContainEqual(['ticker_news_map', 'lte', 'published_at', NOW.toISOString()]);
+    expect(db.asked).toContainEqual(['company_facts', 'lte', 'read_at', NOW.toISOString()]);
   });
 
   it('keeps a failed part apart from the rest, and gives up only without the list', async () => {
