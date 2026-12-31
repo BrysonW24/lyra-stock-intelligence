@@ -4,9 +4,10 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { ArrowUpRight } from 'lucide-react';
 import { DayMark } from '@/components/DayMark';
+import { LoadingBar } from '@/components/LoadingBars';
 import { LocalTime } from '@/components/LocalTime';
 import { LogoTile } from '@/components/LogoTile';
-import { HeadlineFigure, ListCard, PlainRow } from '@/components/ScreenKit';
+import { Action, HeadlineFigure, ListCard, PlainRow } from '@/components/ScreenKit';
 import { PageHeader } from '@/components/ScreenKitForms';
 import { RangeBar } from '@/components/ScreenKitPlan';
 import type { RowClosesRead } from '@/components/radar/useRowCloses';
@@ -16,10 +17,10 @@ import { subsidiariesOf, type AwardSubsidiary } from '@/lib/award-subsidiaries';
 import type { GovAward } from '@/lib/gov-awards';
 import { dayLabel, writtenDay } from '@/lib/local-day';
 import type { WeekContract } from '@/lib/new-this-week';
-import { againstSales, amountSays, amountWithCode, endWords, moneyRows, outsideSalesYear, overAYear, startWords, type Winner, type YearSales } from './award-figures';
+import { againstSales, amountSays, amountWithCode, endWords, MONEY_ROWS, moneyRows, outsideSalesYear, overAYear, startWords, type Winner, type YearSales } from './award-figures';
 import { awardTitle, companyOf, describedAs, whoLine, type AwardNames } from './awards-words';
 import { CompanyContractsCard, ContractRow, heardFor } from './ContractCards';
-import { useAwardMoney } from './useAwardMoney';
+import { useAwardMoney, type AwardMoneyRead } from './useAwardMoney';
 
 /** The source line's link, 44px to tap by padding with the margin taken back, so the line does not move. */
 export const HOW_IT_WORKS = (
@@ -39,7 +40,7 @@ export function contractTitle(contract: WeekContract, name: string): string {
 export const contractAmount = (contract: WeekContract) => (contract.amountText.startsWith('$') ? `US${contract.amountText}` : contract.amountText);
 
 /** What the record says, each thing under its own name. */
-function Facts({ rows, className }: { rows: [name: string, value: string][]; className: string }) {
+function Facts({ rows, className }: { rows: [name: string, value: ReactNode][]; className: string }) {
   return (
     <dl className={`divide-y divide-line px-[16px] ${className}`}>
       {rows.filter(([, value]) => value).map(([name, value]) => (
@@ -49,6 +50,32 @@ function Facts({ rows, className }: { rows: [name: string, value: string][]; cla
         </div>
       ))}
     </dl>
+  );
+}
+
+/**
+ * What the contract's own record adds, under what the list already gave. Its rows and both lines are drawn from the
+ * start, the values in grey until they are read, so nothing below moves when they come.
+ */
+function OnItsRecord({ read, listed }: { read: AwardMoneyRead; listed: string }) {
+  if (read.status === 'none') return null;
+  if (read.status === 'failed') {
+    return (
+      <div className="grid gap-[12px] border-t border-line px-[16px] py-[12px]">
+        <p role="status" className="text-small text-ink-3">USAspending did not give what it could be worth or its payments just now.</p>
+        <Action quiet wide onClick={read.again}>Try again</Action>
+      </div>
+    );
+  }
+  const rows = read.status === 'read' ? moneyRows(read.money, listed) : MONEY_ROWS.map((name): [string, ReactNode] => [name, <LoadingBar key={name} className="h-[1lh] w-[96px]" />]);
+  return (
+    <div aria-busy={read.status === 'reading'}>
+      <Facts className="border-t border-line" rows={rows} />
+      <div className="border-t border-line px-[16px] py-[12px] text-small text-ink-3">
+        <p>USAspending does not hold every payment, so the payments figure can be missing or too low.</p>
+        <p role="status">{read.status === 'read' ? <>Record read <LocalTime iso={read.money.readAt} /></> : 'Reading its record'}</p>
+      </div>
+    </div>
   );
 }
 
@@ -125,17 +152,8 @@ export function AwardDetail({ award, winner, sales, names, prices, readAt, hasSt
             <p className="mt-[8px] text-small text-ink-3">Its work falls outside the last year of sales Lyra holds, to {writtenDay(sales.yearTo)}, so the two are not compared.</p>
           ) : null}
         </div>
-        <Facts className="border-t border-line" rows={[['From', award.agency], ...(record.status === 'read' ? moneyRows(record.money, amountWithCode(award)) : []), ...(ends ? [['Work due to end', ends] as [string, string]] : []), ['Theme', names.wholeTheme(award.theme)], ['Described as', describedAs(award, names)]]} />
-        {record.status === 'reading' || record.status === 'failed' ? (
-          <p role="status" className="border-t border-line px-[16px] py-[12px] text-small text-ink-3">
-            {record.status === 'reading' ? 'Reading what it could be worth and the payments on its record.' : 'USAspending did not give what it could be worth or its payments just now.'}
-          </p>
-        ) : null}
-        {record.status === 'read' ? (
-          <p className="border-t border-line px-[16px] py-[12px] text-small text-ink-3">
-            {record.money.paidUsd === null ? '' : 'USAspending does not hold every payment, so that figure can be too low. '}Record read <LocalTime iso={record.money.readAt} />.
-          </p>
-        ) : null}
+        <Facts className="border-t border-line" rows={[['From', award.agency], ...(ends ? [['Work due to end', ends] as [string, string]] : []), ['Theme', names.wholeTheme(award.theme)], ['Described as', describedAs(award, names)]]} />
+        <OnItsRecord read={record} listed={amountWithCode(award)} />
       </div>
       {winner ? <CompanyContractsCard winner={winner} names={names} prices={prices} readAt={readAt} hasStockPage={hasStockPage} /> : null}
       {url ? <OpenRecord url={url} source={award.source.name} readAt={readAt} /> : NO_LINK}
@@ -149,18 +167,13 @@ export function AwardDetail({ award, winner, sales, names, prices, readAt, hasSt
   );
 }
 
-/** The businesses whose contracts are left out of a company's figures, each linked to the record that names its parent. */
+/** The businesses whose contracts are left out of a company's figures, each opening the record that names its parent. */
 function NotCounted({ company, left }: { company: string; left: AwardSubsidiary[] }) {
   if (!left.length) return null;
   return (
-    <ListCard label="Not counted here">
+    <ListCard title="Not counted here" sub="Contracts won under these names are left out of the figures above.">
       {left.map((one) => (
-        <li key={one.uei}>
-          <a href={one.record} target="_blank" rel="noopener noreferrer" className="flex min-h-[52px] items-center justify-between gap-2 px-[16px] py-[12px] text-body text-ink">
-            <span className="min-w-0 break-words">{one.name}<span className="block text-small text-ink-3">USAspending names {company} as its parent. Checked {writtenDay(one.checkedOn)}.</span></span>
-            <ArrowUpRight aria-hidden size={16} className="shrink-0 text-ink-3" />
-          </a>
-        </li>
+        <PlainRow key={one.uei} tall external name={one.name} second={`USAspending names ${company} as its parent. Checked ${writtenDay(one.checkedOn)}.`} href={one.record} />
       ))}
     </ListCard>
   );

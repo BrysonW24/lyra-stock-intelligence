@@ -83,6 +83,9 @@ export function endWords(award: Pick<GovAward, 'date' | 'endDate'>): string | nu
   return awardDate(award.endDate);
 }
 
+/** The rows every opened contract's record fills, by name, so they can be drawn before it is read. */
+export const MONEY_ROWS = ['Could be worth, with every option', 'Payments on the record', 'Record last changed'] as const;
+
 /**
  * The rows an opened contract's own record adds. Its payments are named as the record's, because it does not hold every
  * one: the two 2019 contracts checked on 31 Dec 2026 give none before mid-2021. Its committed amount is given again only where it has moved since the
@@ -90,11 +93,14 @@ export function endWords(award: Pick<GovAward, 'date' | 'endDate'>): string | nu
  */
 export function moneyRows(money: AwardMoney, listed: string): [name: string, value: string][] {
   const committed = money.committedUsd === null ? '' : usd(money.committedUsd);
+  const values = [
+    money.ceilingUsd === null ? 'Not clear on the record' : usd(money.ceilingUsd),
+    money.paidUsd === null ? 'Not given' : usd(money.paidUsd),
+    (money.changedOn && awardDate(money.changedOn)) || 'Not given',
+  ];
   return [
+    ...MONEY_ROWS.map((name, at): [string, string] => [name, values[at]!]),
     ...(committed && committed !== listed ? [['Committed, on the record now', committed] as [string, string]] : []),
-    ['Could be worth, with every option', money.ceilingUsd === null ? 'Not clear on the record' : usd(money.ceilingUsd)],
-    ['Payments on the record', money.paidUsd === null ? 'None given' : usd(money.paidUsd)],
-    ['Record last changed', (money.changedOn && awardDate(money.changedOn)) || ''],
   ];
 }
 

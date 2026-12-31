@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /** An opened contract's ceiling and recorded payments, from its own record, and sales of another year left uncompared. */
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { againstSales, moneyRows, outsideSalesYear } from '@/components/gov/award-figures';
 import { GovAwardsView } from '@/components/gov/GovAwardsView';
@@ -34,22 +34,34 @@ afterEach(() => {
 it('asks for the opened contract only, and gives its ceiling, the recorded payments and the day it changed', async () => {
   asked.mockResolvedValue({ money: MONEY });
   open();
-  expect(screen.getByText('Reading what it could be worth and the payments on its record.')).toBeTruthy();
-  expect(await screen.findByText('Payments on the record')).toBeTruthy();
+  // The rows are there from the start, in grey and under the rest, so nothing below them moves.
+  const names = () => [...document.querySelectorAll('dt')].map((name) => name.textContent);
+  const drawn = ['From', 'Work due to end', 'Theme', 'Described as', 'Could be worth, with every option', 'Payments on the record', 'Record last changed'];
+  const lines = () => screen.getByText(/USAspending does not hold every payment/).parentElement!.children.length;
+  expect(screen.getByText('Reading its record')).toBeTruthy();
+  expect(document.querySelectorAll('dd [data-skeleton]')).toHaveLength(3);
+  expect([names(), lines()]).toEqual([drawn, 2]);
+  expect(await screen.findByText(/^Record read/)).toBeTruthy();
+  expect([names(), lines()]).toEqual([drawn, 2]);
+  expect(document.querySelector('[data-skeleton]')).toBeNull();
   expect(said('Payments on the record')).toBe('US$76M');
   expect(said('Could be worth, with every option')).toBe('US$122M');
   expect(said('Record last changed')).toBe('1 Dec 2026');
-  expect(document.body.textContent).toContain('USAspending does not hold every payment, so that figure can be too low. Record read ');
+  expect(document.body.textContent).toContain('so the payments figure can be missing or too low.');
   expect(screen.queryByText('Committed, on the record now')).toBeNull();
   expect(asked.mock.calls.map(([url]) => url)).toEqual([`/api/gov-awards/money?record=${encodeURIComponent(URL_OF('MADEUP1'))}`]);
 });
 
-it('says a read that failed, and leaves the rows out', async () => {
-  asked.mockResolvedValue(null);
+it('says a read that failed, leaves the rows out, and tries again', async () => {
+  asked.mockResolvedValueOnce(null).mockResolvedValueOnce({ money: MONEY });
   open();
   expect(await screen.findByText('USAspending did not give what it could be worth or its payments just now.')).toBeTruthy();
   expect(screen.queryByText('Payments on the record')).toBeNull();
   expect(said('From')).toBe('NASA');
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  expect(screen.getByText('Reading its record')).toBeTruthy();
+  expect(await screen.findByText('US$76M')).toBeTruthy();
+  expect(asked).toHaveBeenCalledTimes(2);
 });
 
 it("asks nothing where the link is not to one contract's record", () => {
@@ -60,7 +72,7 @@ it("asks nothing where the link is not to one contract's record", () => {
 
 it('says a figure is missing, and names a committed amount that has moved', () => {
   expect(moneyRows({ ...MONEY, committedUsd: 95_000_000, ceilingUsd: null, paidUsd: null, changedOn: null }, 'US$90M')).toEqual([
-    ['Committed, on the record now', 'US$95M'], ['Could be worth, with every option', 'Not clear on the record'], ['Payments on the record', 'None given'], ['Record last changed', ''],
+    ['Could be worth, with every option', 'Not clear on the record'], ['Payments on the record', 'Not given'], ['Record last changed', 'Not given'], ['Committed, on the record now', 'US$95M'],
   ]);
   expect(moneyRows({ ...MONEY, paidUsd: 0 }, 'US$90M')).toContainEqual(['Payments on the record', 'US$0']);
 });
@@ -83,7 +95,10 @@ it('names the businesses whose contracts are not counted, with the record that s
   const { container } = render(<GovAwardsView awards={[award()]} readStatus="complete" companies={{ LUNR: 'Intuitive Machines' }} />);
   fireEvent.click(container.querySelector('[data-winners] li > button')!);
   const left = screen.getByRole('region', { name: 'Not counted here' });
+  expect(within(left).getByRole('heading', { name: 'Not counted here' })).toBeTruthy();
+  expect(within(left).getByText('Contracts won under these names are left out of the figures above.')).toBeTruthy();
   expect(left.textContent).toContain('Space Network Solutions LLC');
+  expect(within(left).getByRole('link', { name: /opens in a new tab/ })).toBeTruthy();
   expect(left.textContent).toContain('USAspending names Intuitive Machines as its parent. Checked 31 Dec 2026.');
   expect(left.querySelector('a')!.getAttribute('href')).toContain('/award/CONT_AWD_80GSFC23CA051');
   cleanup();
