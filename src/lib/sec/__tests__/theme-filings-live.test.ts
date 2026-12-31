@@ -11,7 +11,8 @@ import { SCANNED_NAMES } from '@/lib/sec/names';
 import { keptThemeFilings, readThemeFilings } from '@/lib/sec/theme-filings-live';
 
 const NOW = Date.parse('2026-12-31T00:00:00Z');
-const DAY = 86_400_000;
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
 const SCANNED = SCANNED_NAMES[0]![0];
 const NUMBERS: Record<string, number> = { ZZA: 101, ZZB: 102, ZZC: 103 };
 
@@ -95,20 +96,47 @@ it('does not count a ticker two companies share, a list about another company, o
   expect(await keptThemeFilings(['ZZA', 'ZZB', 'ZZC'], NOW)).toEqual({ kept: null, due: false });
 });
 
-it('stops when SEC refuses, keeps what it had, and still has the rest to read', async () => {
-  const refusing = sec({ refuse: 3 });
-  await read(['ZZA', 'ZZB', 'ZZC'], refusing);
-  const { kept, due } = await keptThemeFilings(['ZZA', 'ZZB', 'ZZC'], NOW);
+it('stops when SEC refuses, keeps what it had, and asks nothing more for an hour', async () => {
+  const all = ['ZZA', 'ZZB', 'ZZC'];
+  await read(all, sec({ refuse: 3 }));
+  const { kept, due } = await keptThemeFilings(all, NOW);
   expect(kept?.read).toBe(1);
-  expect(due).toBe(true);
+  expect(due).toBe(false);
+  const later = sec();
+  await read(all, later, NOW + HOUR - 1);
+  expect(later.asked).toEqual([]);
+  expect((await keptThemeFilings(all, NOW + HOUR)).due).toBe(true);
+  await read(all, later, NOW + HOUR);
+  expect(later.lists()).toBe(2);
+  expect((await keptThemeFilings(all, NOW + HOUR)).kept?.read).toBe(3);
+});
+
+it('rests an hour when SEC does not give its list of tickers', async () => {
+  await read(['ZZA'], sec({ refuse: 1 }));
+  const again = sec();
+  await read(['ZZA'], again, NOW + HOUR - 1);
+  expect(again.asked).toEqual([]);
+  await read(['ZZA'], again, NOW + HOUR);
+  expect(again.lists()).toBe(1);
+});
+
+it('does not ask again within the hour for a list that failed, and still reads the others', async () => {
+  const { 101: _missing, ...others } = LISTS;
+  const first = sec({ lists: others });
+  await read(['ZZA', 'ZZB'], first);
+  expect(first.lists()).toBe(2);
+  expect(await keptThemeFilings(['ZZA', 'ZZB'], NOW)).toMatchObject({ kept: { read: 1 }, due: false });
+  const again = sec();
+  await read(['ZZA', 'ZZB', 'ZZC'], again, NOW + HOUR - 1);
+  expect(again.asked.filter((url) => url.includes('/submissions/'))).toEqual([expect.stringContaining('CIK0000000103')]);
+  await read(['ZZA', 'ZZB'], again, NOW + HOUR);
+  expect((await keptThemeFilings(['ZZA', 'ZZB'], NOW + HOUR)).kept?.read).toBe(2);
 });
 
 it('keeps yesterday’s list when today’s read fails, with its own day', async () => {
   await read(['ZZA'], sec(), NOW - 2 * DAY);
   await read(['ZZA'], sec({ lists: {} }));
-  const { kept, due } = await keptThemeFilings(['ZZA'], NOW);
-  expect(kept).toMatchObject({ read: 1, readAt: '2026-12-29T00:00:00.000Z' });
-  expect(due).toBe(true);
+  expect((await keptThemeFilings(['ZZA'], NOW)).kept).toMatchObject({ read: 1, readAt: '2026-12-29T00:00:00.000Z' });
 });
 
 it('drops an 8-K once it is 30 days old, though its list was kept', async () => {
