@@ -2116,7 +2116,7 @@
     "exposure": "direct",
     "whyItMatters": "Financing would help NOVONIX expand battery material production.",
     "evidence": 45,
-    "evidenceSummary": "The company announced a conditional US loan offer of up to US$754.8 million. The announcement left final approval open.",
+    "evidenceSummary": "On 30 December 2026, NOVONIX said it was in default after missing a US$7 million debt payment. It had about US$20.8 million in cash the day before.",
     "financialQuality": 15,
     "liquidity": 30,
     "crowding": 20,
@@ -2127,8 +2127,10 @@
       "Large funding gap remains beyond the DOE loan",
       "Customer qualification and production ramp risk"
     ],
-    "sourceDate": "2024-12-17",
-    "sourceUrl": "https://ir.novonixgroup.com/static-files/f25f02fc-ef19-4562-832a-af60300e1516#page=6"
+    "sourceDate": "2026-12-30",
+    "sourceUrl": "https://www.sec.gov/Archives/edgar/data/1859795/000119312526513773/nvx-ex99_1.htm",
+    "openQuestion": "Can NOVONIX still pay for its plants?",
+    "roleChecked": "2027-01-01"
   },
   {
     "symbol": "ALB",
