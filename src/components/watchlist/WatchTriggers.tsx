@@ -32,7 +32,7 @@ import { TableHeading, sortedTableRows, useTableSort } from '@/components/tables
 import { FIXED_ACTION_CELL, FIXED_ACTION_HEAD, FIXED_KEY_CELL, FIXED_KEY_HEAD } from '@/components/tables/fit';
 import { RowLine, WatchChart, rowLines, useWatchCloses } from '@/components/watchlist/WatchLines';
 import { WatchlistSource, type BehindCount } from '@/components/watchlist/WatchlistIntro';
-import { withLateRows, type Behind } from '@/components/watchlist/late-rows';
+import { withLateRows, type Behind, type LateMarks } from '@/components/watchlist/late-rows';
 import { lastPriceWords } from '@/components/radar/LatePrices';
 import { endedListing } from '@/lib/ended-listings';
 import { companyLine } from '@/lib/group-names';
@@ -121,7 +121,7 @@ function ruleText(item: Row): string {
 }
 
 /** A Solo name saved with no price level: on the list with its price and score, and no level line. */
-type Row = WatchlistRow & { watchOnly?: boolean; behind?: Behind };
+type Row = WatchlistRow & LateMarks & { watchOnly?: boolean };
 
 type LocalQuote = { price?: number | null; changePercent?: number | null; asOf?: string | null; sessionDate?: string; source?: string };
 
@@ -240,7 +240,7 @@ function Reason({ item }: { item: Row }) {
   // Both were worked out from the old price.
   if (item.behind) return item.watchOnly && item.notes ? <p className="whitespace-normal break-words font-sans text-xs leading-5 text-ink-2">{item.notes}</p> : null;
   const reason = item.watchOnly ? item.notes : (item.levelNote ?? watchRuleReason(item));
-  const also = !item.watchOnly && !item.levelNote ? item.explanation?.missingConfirmation?.[0] : undefined;
+  const also = !item.watchOnly && !item.levelNote && !item.noScore ? item.explanation?.missingConfirmation?.[0] : undefined;
   if (!reason && !also) return null;
   return (
     <div data-watch-reason>
@@ -322,11 +322,11 @@ function Detail({ label, title, children }: { label: string; title?: string; chi
   );
 }
 
-/** An opened row whose name has no new price: the last one Lyra has with its own day, and why there is no score. */
-function LastPrice({ symbol, behind, source, readerZone }: { symbol: string; behind: Behind; source?: string; readerZone?: string }) {
+/** An opened row whose name has no new price: the last one Lyra has with its own day, where the row does not show one, and why there is no score. */
+function NoScoreForNow({ symbol, behind, source, readerZone }: { symbol: string; behind?: Behind; source?: string; readerZone?: string }) {
   return (
-    <div data-last-price className="grid gap-[4px] text-small text-ink-2">
-      {behind.price === null ? null : (
+    <div data-no-score-for-now className="grid gap-[4px] text-small text-ink-2">
+      {!behind || behind.price === null ? null : (
         <p>Last price {formatSharePrice(behind.price, tradeCurrency(symbol))} <PriceAsOf {...behind.stamp} source={source} readerZone={readerZone} /></p>
       )}
       <p>No score for now.</p>
@@ -356,7 +356,7 @@ export function WatchTriggers(props: Props) {
   }]);
   const signalOf = new Map(props.signals.map((signal) => [signal.symbol, signal]));
   // A name added by hand has the scan's score alone, and a row whose prices could not be read keeps it: both are hourly.
-  const hourly = (item: Row) => (item.behind || item.scanned === false || !isKnown(item.signalScore) ? undefined : item.scanScoreOnly ? <HourlyBarsMark /> : hourlyMark(signalOf.get(item.symbol)));
+  const hourly = (item: Row) => (item.noScore || item.scanned === false || !isKnown(item.signalScore) ? undefined : item.scanScoreOnly ? <HourlyBarsMark /> : hourlyMark(signalOf.get(item.symbol)));
   /** Under the opened row's readings, on the phone and in the table alike. */
   const readingsLine = (item: Row, className: string) => {
     const read = item.scanned !== false && [item.rsi, item.macdHistogram, item.volumeRatio].some(Number.isFinite);
@@ -481,10 +481,10 @@ export function WatchTriggers(props: Props) {
                     <td className={cell}>{item.dayChangePct == null ? <span className="font-sans text-ink-3">{NO_DAY_CHANGE}</span> : <span className={toneClass(item.dayChangePct)}>{formatSignedPercent(item.dayChangePct)}</span>}</td>
                     <td className={`${cell} whitespace-normal`} data-level-gap>{levelGapText(item)}</td>
                     <td className={cell}>
-                      {item.behind ? <span className="whitespace-normal font-sans text-ink-3">No score for now</span> : item.scanned === false ? '-' : <>{isKnown(item.signalScore) ? <>{item.signalScore} <span className={toneClass(item.scoreDelta)}>{watchedChange(item)}</span></> : NO_SCORE_YET} {hourly(item)}<AsOfMark open={item.scoreOpen} scoredThrough={item.scoredThrough} className="block font-sans" />{(item.alertScanScore != null || item.scanScoreOnly) && <span className="block text-xs text-ink-3">{item.scanScoreOnly ? 'Personal alert scan' : `Alert scan ${item.alertScanScore}`}</span>}</>}
+                      {item.noScore ? <span className="whitespace-normal font-sans text-ink-3">No score for now</span> : item.scanned === false ? '-' : <>{isKnown(item.signalScore) ? <>{item.signalScore} <span className={toneClass(item.scoreDelta)}>{watchedChange(item)}</span></> : NO_SCORE_YET} {hourly(item)}<AsOfMark open={item.scoreOpen} scoredThrough={item.scoredThrough} className="block font-sans" />{(item.alertScanScore != null || item.scanScoreOnly) && <span className="block text-xs text-ink-3">{item.scanScoreOnly ? 'Personal alert scan' : `Alert scan ${item.alertScanScore}`}</span>}</>}
                     </td>
                     <td className={cell}>
-                      {item.behind ? '-' : item.scanned === false ? <span className="text-ink-3">Not scored yet</span> : <StatusBadge status={item.signalStatus} />}
+                      {item.noScore ? '-' : item.scanned === false ? <span className="text-ink-3">Not scored yet</span> : <StatusBadge status={item.signalStatus} />}
                     </td>
                     <td className={`${cell} text-accent`}>{tableTriggerWord(item, props.soloMode)}</td>
                     <td className={`${cell} text-right ${FIXED_ACTION_CELL}`}>
@@ -578,7 +578,7 @@ export function WatchTriggers(props: Props) {
                 <>
                   {ended && <p className="text-small text-ink-2">{ended.sentence}</p>}
                   {closeDay && asOf(item, 'block')}
-                  {item.behind && !ended && <LastPrice symbol={item.symbol} behind={item.behind} source={item.priceSource} readerZone={readerZone} />}
+                  {item.noScore && !ended && <NoScoreForNow symbol={item.symbol} behind={item.behind} source={item.priceSource} readerZone={readerZone} />}
                   {/* No chart of old prices, as on the name's own page. */}
                   {!ended && !item.behind && chart(item)}
                   {score === null ? hourly(item) : (
@@ -588,7 +588,7 @@ export function WatchTriggers(props: Props) {
                       {hourly(item)}
                     </p>
                   )}
-                  {item.behind ? null : <StatTiles
+                  {item.noScore ? null : <StatTiles
                     tiles={[
                       { label: 'RSI', figure: formatNumber(item.rsi) },
                       { label: 'MACD Histogram', figure: formatNumber(item.macdHistogram, 2) },
@@ -596,7 +596,7 @@ export function WatchTriggers(props: Props) {
                     ]}
                   />}
                   {readingsLine(item, '')}
-                  {scanned && !item.behind && (
+                  {scanned && !item.noScore && (
                     <p className="font-mono text-xs text-ink-2">
                       <span className={toneClass(item.scoreDelta)}>{isKnown(item.signalScore) && isKnown(item.scoreDelta) ? `Score change ${watchedChange(item)}` : `Score: ${watchedChange(item)}`}</span>
                       <AsOfMark open={item.scoreOpen} scoredThrough={item.scoredThrough} className="block font-sans" />
@@ -608,7 +608,7 @@ export function WatchTriggers(props: Props) {
                   {ruleState && <p className="text-xs text-ink-2">{ruleState}</p>}
                   {item.levelNote && <p className="text-xs leading-5 text-accent">{item.levelNote}</p>}
                   {!item.levelNote && <Reason item={item} />}
-                  {props.soloMode && item.scanned === false && <p className="text-xs text-ink-3">priced, not scored</p>}
+                  {props.soloMode && item.scanned === false && !item.noScore && <p className="text-xs text-ink-3">priced, not scored</p>}
                   {item.notes && !item.watchOnly && <p className="break-words text-xs leading-5 text-ink-3">{item.notes}</p>}
                   {actionsFor(item)}
                 </>

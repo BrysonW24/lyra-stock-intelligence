@@ -55,12 +55,40 @@ it('keeps the last price with its own day in the opened row, with no score, read
   const { container } = render(<WatchTriggers rows={rows} signals={[]} late={late} soloMode={false} simple />);
   const wolf = list(container).children[3] as HTMLElement;
   fireEvent.click(within(wolf).getAllByRole('button')[0]!);
-  const last = wolf.querySelector('[data-last-price]')!;
+  const last = wolf.querySelector('[data-no-score-for-now]')!;
   expect(last.textContent).toMatch(/Last price .*102\.00.*24 Dec/);
   expect(last.textContent).toContain('No score for now.');
   expect(wolf.textContent).toContain('My note');
   expect(wolf.querySelector('[data-watch-chart]')).toBeNull();
   expect(wolf.textContent).not.toMatch(/RSI|Score change|Level gap|Old reason|Alert rule met|81/);
+});
+
+it('keeps a price asked for on its own that is newer than the last scan, with its move and gap, and leaves out only the score', () => {
+  // No scan for over five days, so no row in the scan: the price is a quote, dated by its own session.
+  const quoted = row('WOLF', '2026-12-30', { currentPrice: 110, distanceToTarget: 10, dayChangePct: 3.4, scanned: false, signalScore: 81, priceBarDay: undefined, priceSessionDate: '2026-12-30', rsi: Number.NaN } as Partial<WatchlistRow>);
+  const { container } = render(<WatchTriggers rows={[quoted, ...rows.slice(1)]} signals={[]} late={late} soloMode={false} simple />);
+  const wolf = [...list(container).children].find((item) => item.textContent?.includes('WOLF')) as HTMLElement;
+  expect(wolf.textContent).toMatch(/110\.00/);
+  expect(wolf.textContent).toContain('+3.4%');
+  expect(wolf.querySelector('[data-level-gap]')).toBeTruthy();
+  expect(wolf.textContent).not.toContain('Price from');
+  fireEvent.click(within(wolf).getAllByRole('button')[0]!);
+  expect(wolf.querySelector('[data-no-score-for-now]')?.textContent).toBe('No score for now.The last one used old prices.');
+  expect(wolf.textContent).not.toMatch(/81|RSI|24 Dec/);
+  // Every price is from one close, so the line under the list says that and nobody is left behind.
+  const words = container.querySelector('[data-watchlist-source]')!.textContent;
+  expect(words).toContain('Prices at the last close, Wed 30 Dec');
+  expect(words).not.toContain('no new price');
+});
+
+it('goes by the day of the price, whichever way it is dated', () => {
+  const quote = (more: Partial<WatchlistRow>) => withLateRows([row('WOLF', '2026-12-24', { priceBarDay: undefined, ...more } as Partial<WatchlistRow>)], late)[0]!;
+  expect(quote({ priceAsOf: '2026-12-30T20:00:00Z' }).behind).toBeUndefined();
+  expect(quote({ priceAsOf: '2026-12-30T20:00:00Z' }).signalScore).toBeNull();
+  expect(quote({ priceAsOf: '2026-12-24T18:00:00Z' }).behind?.day).toBe('2026-12-24');
+  expect(quote({ priceAsOf: null }).behind?.price).toBe(102);
+  // A rule on the score alone was met by the old score; one on a price level is measured again.
+  expect(quote({ priceAsOf: '2026-12-30T20:00:00Z', targetBuyZone: null }).triggerState).toBe('not_ready');
 });
 
 it('says the same in the wide table', () => {
