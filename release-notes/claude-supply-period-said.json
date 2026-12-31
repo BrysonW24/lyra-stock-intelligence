@@ -1,0 +1,5 @@
+{
+  "title": "Supply deals say when they are due",
+  "highlights": ["An agreed supply that is not shown as delivered now says when it is due, or that its source gives no period, where Lyra has checked."],
+  "bump": "patch"
+}

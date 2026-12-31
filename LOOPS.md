@@ -42,7 +42,7 @@ Companions: [`ARCHITECTURE.md`](./ARCHITECTURE.md) (structure - what exists),
 | 12b | Reader feedback (GitHub issues; the digest is OFF until `ENABLE_FEEDBACK_DIGEST`) | a reader posts from the feedback box, or approves the post Ask draws from their own words; `feedback-digest.yml` at 21:23 UTC every day | GitHub issues labelled `beta`; one comment a day on the pinned "Feedback digest" issue, none on a day with nothing | `/feedback-loop`, which starts from the digest and closes each issue with the version that fixes it; the reader, on the issue itself | `feedback-digest.test.mjs`, the workflow's failure pager |
 | 13 | Emerging Winner model lifecycle (shadow-live) | nightly 22:05 UTC (score + monitor); manual/periodic retrain | `emerging_winner_runs`, `emerging_winner_predictions`, `emerging_winner_outcomes`, frozen `emerging-winner-model.json` | `classify()` inference, `monitor.py` (drift-guard + live calibration), `assemble_training_rows` retrain, Emerging Winners surface | worker-failures reporter, append-only ledger trigger, drift guard (frozen == served), shadow gate, `check:data-economics` |
 | 14 | Indicators (deterministic facts for 200 market charts and 60 funds, and a checked daily read) | `indicators.yml` at 21:10 UTC Mon-Fri | `indicator_days` (one row per chart per new bar, kept 35 days), `indicator_summaries` (the day's compiled summary and its read, kept 400 days), `indicator_connections` (how the charts connect, 49 rows replaced in place), `stock_scanner_runs` rows with `job_name = indicators` (current count, rows written, charts not current or not read) | the next run (each chart's last stored session, so a change is reported once); the read step (the summary, once a day); no screen or message reads `read_text` yet | `test_indicator_facts.py`, `test_indicator_registry.py`, `test_indicator_job.py`, `test_indicator_read.py`, `check:data-economics` (both budgets), the workflow's failure pager |
-| 15 | Factor days (OFF until `FACTOR_DAYS_ENABLED`; migration 166) | `factor-days.yml` at 22:25 UTC Mon-Fri, then 00:55 UTC Tue-Sat as the same New York day's second try | `ranking_factor_days` (one packed row a company a trading day, never changed), `ranking_source_sets` (the nine sources of a row, kept once) | nothing yet: the forward test of the ranking will read each day as Lyra knew it then; no page reads it | `factor-day.test.ts`, `save-factors.test.ts`, `scripts/ranking-factor-days.sql`, the database's add-only triggers, `check:data-economics`, the workflow's failure pager |
+| 15 | Factor days (OFF until `FACTOR_DAYS_ENABLED`; migration 166) | `factor-days.yml` at 23:05 UTC Mon-Fri, then 00:55 UTC Tue-Sat as the same New York day's second try | `ranking_factor_days` (one packed row a company a trading day, never changed), `ranking_source_sets` (the nine sources of a row, kept once) | nothing yet: the forward test of the ranking will read each day as Lyra knew it then; no page reads it | `factor-day.test.ts`, `save-factors.test.ts`, `scripts/ranking-factor-days.sql`, the database's add-only triggers, `check:data-economics`, the workflow's failure pager |
 
 Loops 1-2-3-4 are one circle (scan -> label -> coach -> deliver -> engage). Loop 5 is its own
 circle. Loops 10-11-12 are the meta-circle that keeps the first nine honest.
@@ -1137,7 +1137,7 @@ surfacing slowly and honestly. All in `workers/emerging_winner/` (stdlib, CI-por
 ## 15. The factor-day loop - what the ranking knew, kept on the day
 
 ```text
-22:25 UTC Mon-Fri:   factor-days.yml -> POST /api/ingestion/factor-days     OFF until FACTOR_DAYS_ENABLED is 1
+23:05 UTC Mon-Fri:   factor-days.yml -> POST /api/ingestion/factor-days     OFF until FACTOR_DAYS_ENABLED is 1
 00:55 UTC Tue-Sat:     the same New York day, tried again                    (the repository variable starts the job,
                                                                              the app's own variable lets it save)
                        src/lib/research/factor-day.ts
@@ -1163,6 +1163,11 @@ surfacing slowly and honestly. All in `workers/emerging_winner/` (stdlib, CI-por
 - **Run twice, nothing changes.** The first assessment of a day stands. A second run adds only the companies the
   day lacks. A second run that cannot save (a later scan failed, say) looks whether the day is held, and is green
   when it is. The job never writes a correction: that is a new row beside the first, by hand, with its reason.
+- **The first try waits for the evening's figures.** The first save of a day stands, and Nightly Maintenance
+  (22:05 UTC) writes the company figures and the research run until about 22:45 UTC. So the first try is at 23:05
+  UTC, after it and before the 23:40 UTC news read.
+- **One switch on and the other off is red.** The job starts on the repository variable. If the app then answers
+  `off`, the job fails and says so: a green run there would lose every day unseen.
 - **Known open half-loop:** no page and no test reads the rows back yet. `src/lib/research/read-factors.ts` is
   written for them. The job is off until the founder sets `FACTOR_DAYS_ENABLED` to 1 in both places, after
   migration 166 is applied.
@@ -1216,7 +1221,7 @@ means no code reads it back. A pull request opened before this check is covered 
 | `vercel:/api/notifications/briefings` | 3g | The briefings-only account's Telegram reads: morning 8:00am, midday 12:00pm Monday to Friday, evening 6:00pm Sydney, one message each, with one retry before a slot is claimed. Each start also checks that a scan has finished in the last three hours on a US trading day, and tells the owner's ops chat once when not and once when scans are back (`src/lib/notifications/scan-late.ts`; needs `OPS_TELEGRAM_BOT_TOKEN` and `OPS_TELEGRAM_CHAT_ID` on the app's host). With the same pair it also tells the owner, once for each ticker, when two scans running have held a company back because the price source gives it another name (`src/lib/notifications/names-to-check.ts`). |
 | `vercel:/api/notifications/scan-watch` | 1 | twice an hour while the US market is open, Monday to Friday (13:25 to 22:55 UTC); asks whether a scan has finished in the last three hours and tells the owner's ops chat once, without a sound. Started by the app's host, so it still runs when GitHub starts nothing. Same check as the briefings job (`src/lib/notifications/scan-late.ts`), with a record of its own: a scan still missing at that job's next start is told again, with a sound |
 | `vercel:/api/ingestion/gov-awards` | 6 |  |
-| `vercel:/api/ingestion/radar-scores` | 7 | 02:40 and 03:40 UTC Tuesday to Saturday, hours after the New York close, the second to fill what the first could not read, asking about those names first; stops asking after 40 seconds and saves what it has; keeps the daily score of every listed name in `radar_score_days`, then reads the list back in Radar's order; does nothing until migration 168 is applied |
+| `vercel:/api/ingestion/radar-scores` | 7 | 02:40 and 03:40 UTC Tuesday to Saturday, hours after the New York close, the second to fill what the first could not read, asking about those names first; stops asking after 40 seconds and saves what it has; keeps the daily score of every listed name still trading in `radar_score_days`, then reads the list back in Radar's order; does nothing until migration 168 is applied |
 | `ci.yml` | 11 |  |
 | `broker-samples.yml` | 11 | nightly 20:40 UTC; loads the made-up broker files in `tests/fixtures/broker-samples` and checks the holdings, sold shares, splits and return read from them, then runs the import's own tests in `src/lib/portfolio-import`; pages the operator on a red; no secret, no database |
 | `tests-ahead.yml` | 11 | nightly 17:20 UTC; the unit and worker tests with the clock a day and a week ahead, so a test that fails on a coming date is found before it turns every pull request red; gates nothing; pages the operator on a red; no secret, no database |
@@ -1235,7 +1240,7 @@ means no code reads it back. A pull request opened before this check is covered 
 | `langfuse-smoke.yml` | none | hand-started proof that Langfuse tracing works: creates missing score configs, sends one synthetic metadata-only trace and fails unless it reads it back; nothing else reads it |
 | `free-content-review.yml` | 3l | scheduled runs are off until the variable FREE_CONTENT_REVIEW_ENABLED is 1; `mode: eval` checks the free judges against reference verdicts |
 | `fetch-logos.yml` | none | hand-started (a manual run starts it); fetches each ticker's logo from the provider, then opens the logos pull request (images and manifest); it closes when that pull request is merged, and nothing reads it back after that |
-| `factor-days.yml` | 15 | US trading days, 22:25 UTC and again at 00:55 UTC; the app keeps the day's nine ranking factors of every scanned company, and nothing from a scan that failed or covered only some names; the job does not start until the variable FACTOR_DAYS_ENABLED is 1, and saves nothing until migration 166 is applied |
+| `factor-days.yml` | 15 | US trading days, 23:05 UTC and again at 00:55 UTC; the app keeps the day's nine ranking factors of every scanned company, and nothing from a scan that failed or covered only some names; the job does not start until the variable FACTOR_DAYS_ENABLED is 1, and saves nothing until migration 166 is applied |
 <!-- loops-jobs:end -->
 
 ### Tables

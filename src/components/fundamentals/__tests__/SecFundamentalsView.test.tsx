@@ -210,7 +210,7 @@ describe('a company opened', () => {
     expect(revenue.querySelectorAll('[data-range-fill]')[1]!.className).toContain('bg-ink-3');
     const kept = said(card('What it keeps of each dollar'));
     for (const words of ['Gross margin 48.8%', 'Operating margin 33.0%', 'Net income$132B', 'Free cash flow$136B', 'Cash$36.3B', 'Long-term debt$78.1B', 'Quality29 of 80']) expect(kept).toContain(words);
-    expect(said(opened())).toContain('10-K filed 3 Nov 2026 · SEC EDGAR, read 23 Dec 2026');
+    expect(said(opened())).toContain('10-K filed 3 Nov 2026 · SEC EDGAR, read 23 Dec 2026 · figures in US dollars');
     const report = within(opened()).getByRole('link', { name: 'Open the 10-K' });
     expect(report.getAttribute('href')).toContain('sec.gov/cgi-bin/browse-edgar');
     expect(report.getAttribute('href')).toContain('CIK=320193');
@@ -257,7 +257,7 @@ describe('a company opened', () => {
   });
 
   it('says a bank\'s free cash flow is not worked out, not that its filing leaves it out', () => {
-    render(<SecFundamentalsView rows={[company('BANK', { bank: true, freeCashFlow: null })]} />);
+    render(<SecFundamentalsView rows={[company('BANK', { bank: true, freeCashFlow: null, sharesGrowth: -0.5 })]} />);
     openRow(0);
     expect(said(card('What it keeps of each dollar'))).toContain('Free cash flow-Not worked out for a bank');
     expect(said(card('What it keeps of each dollar'))).not.toContain('Not in the filing');

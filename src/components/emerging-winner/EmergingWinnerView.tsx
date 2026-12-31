@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
+import { RetryPrices } from '@/components/radar/RetryPrices';
 import { Action, HeadlineFigure, KeyValueLine, ListCard, Notice, PlainRow, ScoreChip, SourceLine, Tag, TickerRow, type Reason } from '@/components/ScreenKit';
 import { ChartKeys, CheckDots, SplitBar, oneScale, percentFromStart, type LineRange } from '@/components/ScreenKitCharts';
 import { Chips, OpeningRow, PageHeader } from '@/components/ScreenKitForms';
@@ -784,7 +785,8 @@ export function EmergingWinnerView({ list: run }: { list: EmergingWinnerList }) 
                 {surfaced.map(row)}
               </LinedList>
             )}
-            {closes.status === 'failed' ? <p role="status" className="text-sub text-ink-2">Prices: data unavailable just now.</p> : null}
+            {closes.status === 'failed' ? <p role="status" className="text-sub text-ink-2">{drawn.size > 0 ? 'Some prices could not be read just now.' : 'Prices: data unavailable just now.'}</p> : null}
+            <RetryPrices again={closes.again} />
 
             {blocked.length > 0 && (
               <>
