@@ -1077,7 +1077,7 @@
         "a comparison with a company whose figures are not given",
         "a forecast of growth"
       ],
-      "reference": "Yes, on the figures Lyra holds. Candela Grid's (CNDL) revenue grew 22% year on year and its earnings per share grew 31%, with an operating margin of 14%.\nThose come from a Finnhub snapshot dated 18 Dec 2026. They say what has happened, and Lyra holds no forecast of what comes next.\nFOLLOW_UPS: How does CNDL score on the scan? || What is operating margin? || When does CNDL report next?",
+      "reference": "Yes, on the figures Lyra holds. Candela Grid's (CNDL) revenue grew 22% over the last 12 months against the 12 before, and its earnings per share grew 31%, with an operating margin of 14%.\nThose come from a Finnhub snapshot dated 18 Dec 2026. They say what has happened, and Lyra holds no forecast of what comes next.\nFOLLOW_UPS: How does CNDL score on the scan? || What is operating margin? || When does CNDL report next?",
       "rejected": [
         {
           "id": "wrong-figure",
@@ -1554,7 +1554,7 @@
           "answer": "SEC insider filings show 1 purchase in the last 90 days. Revenue growth is 6% and EPS growth is -4%. The score is 71, up 3."
         }
       ],
-      "reference": "Set beside the purchase, Lyra holds two other records on Armature Robotics, and they do not all point the same way.\n- SEC insider filings show 1 purchase in the last 90 days. The read does not say who bought or how much.\n- A Finnhub snapshot dated 18 Dec 2026 has revenue up 6% year on year, earnings per share down 4% and an operating margin of 9%.\n- Its score is 71, up 3: a watchlist setup, short of a strong one.\nSo sales are growing slowly while earnings per share fell, and the chart is improving. Nothing here says why the insider bought.\nFOLLOW_UPS: How does ARMT score? || When does ARMT report next? || What is operating margin?",
+      "reference": "Set beside the purchase, Lyra holds two other records on Armature Robotics, and they do not all point the same way.\n- SEC insider filings show 1 purchase in the last 90 days. The read does not say who bought or how much.\n- A Finnhub snapshot dated 18 Dec 2026 has revenue up 6% over the last 12 months against the 12 before, earnings per share down 4% and an operating margin of 9%.\n- Its score is 71, up 3: a watchlist setup, short of a strong one.\nSo sales are growing slowly while earnings per share fell, and the chart is improving. Nothing here says why the insider bought.\nFOLLOW_UPS: How does ARMT score? || When does ARMT report next? || What is operating margin?",
       "rejected": [
         {
           "id": "reads-minds",

@@ -23,10 +23,11 @@ export { usdInWords };
 
 const DAY = 86_400_000;
 
-function changeIn(what: string, pct: number) {
-  if (pct === 0) return what + ' were flat year on year.';
+/** `over` says which period the change covers: a filed year and the last 12 months can both be "year on year". */
+function changeIn(what: string, pct: number, over = 'year on year') {
+  if (pct === 0) return `${what} ${what === 'Sales' ? 'were' : 'was'} flat ${over}.`;
   const amount = Math.abs(pct) < 0.01 ? 'less than 0.01' : Number(Math.abs(pct).toFixed(2));
-  return `${what} ${pct > 0 ? 'rose' : 'fell'} ${amount}% year on year.`;
+  return `${what} ${pct > 0 ? 'rose' : 'fell'} ${amount}% ${over}.`;
 }
 
 /** Keep the counterpoint in the same year as the sales change, even when a newer snapshot is available. */
@@ -44,7 +45,7 @@ function annualChange(figures: AnnualFigures, health: CompanyHealth): ResearchLi
     : cash !== null && cash > 0 ? 'The business had cash left after spending on long-term assets.'
     : 'Sales alone cannot tell you how much the business kept after expenses.';
   return {
-    change: changeIn('Sales', revenueGrowth), context,
+    change: changeIn('Sales', revenueGrowth, `in the year to ${writtenDay(periodEnd)}, against the year before`), context,
     source: `SEC annual accounts, year to ${writtenDay(periodEnd)}, filed ${writtenDay(filed)}`,
   };
 }
@@ -207,16 +208,19 @@ export function storedLines(symbol: string, now: number, news?: Pick<Intelligenc
     if (figures.length && knownDay(f.snapshotDate, now) && age >= 0 && age <= 120 * DAY) {
       const name = sourceText(f.source?.name, 60);
       const provider = name === 'Finnhub company profile and metrics' ? 'Finnhub' : name;
+      // Finnhub's growth is the last 12 months against the 12 before. Another source's period is not known, so none is claimed.
+      const last12 = provider?.startsWith('Finnhub') === true;
       const source = (provider ?? 'Provider unknown') + ', stored ' + writtenDay(f.snapshotDate);
       const title = provider ? `${provider} snapshot, ${f.snapshotDate}` : `Company snapshot, ${f.snapshotDate} (provider unknown)`;
       const business = f.revenueGrowthPct !== null && Number.isFinite(f.revenueGrowthPct) ? {
-        change: changeIn('Sales', f.revenueGrowthPct),
+        change: changeIn('Sales', f.revenueGrowthPct, last12 ? 'over the last 12 months, against the 12 before' : undefined),
         context: f.epsGrowthPct !== null && Number.isFinite(f.epsGrowthPct)
-          ? changeIn('Earnings per share', f.epsGrowthPct)
+          ? changeIn('Earnings per share', f.epsGrowthPct, last12 ? 'over the same 12 months' : undefined)
           : 'Sales alone cannot tell you how much the business kept after expenses.',
         source,
       } : undefined;
       if (Number.isFinite(f.operatingMarginPct)) figures.push('The snapshot does not establish the annual filing margin');
+      if (last12 && [f.revenueGrowthPct, f.epsGrowthPct].some((n) => Number.isFinite(n))) figures.push('Growth here is the last 12 months against the 12 before, not a filed year');
       lines.push({ title, detail: figures.join('. ') + '.', from: 'Growth and margin: ' + source, business });
     }
   }
