@@ -60,6 +60,14 @@ function levelsOf(active: StoredLot[], leaving: StoredLot[]): { each: Record<str
   };
 }
 
+/**
+ * Whether a saved holding can be corrected from a file. Until migration 164 nothing named a currency when a holding was
+ * saved, so an ASX one was marked with the column's default, US dollars, or with none. There that mark says nothing. Any
+ * other currency was put there by someone and still stops the save. replace_imported_holding keeps the same rule.
+ */
+const currencyFits = (symbol: string, saved: string | null | undefined): boolean =>
+  saved === undefined || (symbol.endsWith('.AX') ? ['AUD', 'USD', ''].includes(saved ?? '') : saved === 'USD');
+
 export async function POST(request: NextRequest) {
   try {
     const supabase = await createSupabaseServerClient();
@@ -117,7 +125,7 @@ export async function POST(request: NextRequest) {
       if (symbol !== typed) renamed.add(typed);
       const lots = book.filter((lot) => lot.symbol === symbol);
       const active = lots.filter((lot) => lot.is_active);
-      if (active.some(lot => lot.currency !== undefined && lot.currency !== (symbol.endsWith('.AX') ? 'AUD' : 'USD'))) {
+      if (active.some((lot) => !currencyFits(symbol, lot.currency))) {
         failed.push({ symbol, reason: 'Your saved holding is unchanged, so check the currency on your original statement.' });
         continue;
       }

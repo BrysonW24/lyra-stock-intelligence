@@ -87,7 +87,8 @@ export interface AccountReadsIo {
 }
 
 export interface AccountReadsResult {
-  status: 'sent' | 'off' | 'nobody_due' | 'board_unreadable';
+  /** `not_sent`: copies were due and none went, because no slot could be reserved. */
+  status: 'sent' | 'not_sent' | 'off' | 'nobody_due' | 'board_unreadable';
   rehearsal: boolean;
   recipients: number;
   delivered: number;
@@ -100,6 +101,8 @@ export interface AccountReadsResult {
   short: number;
   /** Still due when the route ran out of time: a later firing sends them. */
   waiting: number;
+  /** Copies skipped, not sent, because the slot reservation did not answer. Tried again by the next firing. */
+  unreserved?: number;
 }
 
 /** A read claim outlives the slot's three hours of lateness and its date. */
@@ -282,13 +285,28 @@ export async function sendAccountReads(nowMs: number, io: AccountReadsIo, option
             JSON.stringify([reader.names, reader.held, reader.mutedSymbols, reader.mutedThemes]);
       };
       const claim = `account-read:${slot.slot}:${slot.date}:${reader.chatId}`;
+      // The chat's slot, or null with the copy counted as skipped. No answer gives the claim back: nothing was handed over.
+      const reserve = async (): Promise<string | null> => {
+        let unavailable = !io.destinationSlots;
+        const noAnswer = () => { unavailable = true; };
+        const token = io.destinationSlots
+          ? await io.destinationSlots.reserve(reader.chatId, day, slot.slot, noAnswer).catch(() => { noAnswer(); return null; })
+          : null;
+        if (token) return token;
+        result.skipped += 1;
+        if (unavailable) {
+          result.unreserved = (result.unreserved ?? 0) + 1;
+          await claims.releaseOnce(claim);
+        }
+        return null;
+      };
       const keySuffix = rehearsal ? `:${nowMs}` : '';
 
       if (!rehearsal && !reader.told) {
         // Claims the slot too, so the announcement is the only message about it.
         if (!(await claims.claimOnce(claim, ONCE_TTL))) continue;
-        const token = await io.destinationSlots?.reserve(reader.chatId, day, slot.slot).catch(() => null) ?? null;
-        if (!token) { result.skipped += 1; continue; }
+        const token = await reserve();
+        if (!token) continue;
         if (!(await stillDue())) { result.skipped += 1; continue; }
         const told = await io.send(reader.chatId, ANNOUNCEMENT, `account-reads:told:${reader.userId}`, { userId: reader.userId, replyMarkup: { inline_keyboard: [stopRow] } });
         if (told.status === 'sent' || told.status === 'demo_logged') {
@@ -315,8 +333,8 @@ export async function sendAccountReads(nowMs: number, io: AccountReadsIo, option
         result.skipped += 1;
         continue;
       }
-      const token = !rehearsal ? await io.destinationSlots?.reserve(reader.chatId, day, slot.slot).catch(() => null) ?? null : null;
-      if (!rehearsal && !token) { result.skipped += 1; continue; }
+      const token = !rehearsal ? await reserve() : null;
+      if (!rehearsal && !token) continue;
       if (!rehearsal) copy.unsent = claim;
       result.recipients += 1;
       const moveOf = await prices();
@@ -402,5 +420,6 @@ export async function sendAccountReads(nowMs: number, io: AccountReadsIo, option
     console.warn(JSON.stringify({ at: 'account_reads', event: 'people_failed', people: stopped, ...result }));
     throw failure.error;
   }
-  return { ...result, status: unreadableBoard && !result.delivered && !result.announced ? 'board_unreadable' : 'sent' };
+  const none = !result.delivered && !result.announced;
+  return { ...result, status: none && result.unreserved ? 'not_sent' : none && unreadableBoard ? 'board_unreadable' : 'sent' };
 }
