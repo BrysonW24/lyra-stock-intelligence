@@ -490,7 +490,7 @@ async function datedFill({ supabase, userId }: PaperWriter, tradeId: string, rea
  * The trade, then the averaged position, then the order line and a point on the equity curve. `filledAt` is for a
  * waiting order, whose reason code is its own and no other order's.
  */
-export async function saveFill({ supabase, userId }: PaperWriter, simulated: PaperFill, intent: OrderIntent, idea?: PaperIdea, filledAt?: string): Promise<KeptFill | FillNotKept> {
+export async function saveFill({ supabase, userId }: PaperWriter, simulated: PaperFill, intent: OrderIntent, idea?: PaperIdea, filledAt?: string, atOpen?: boolean): Promise<KeptFill | FillNotKept> {
   let started = false;
   try {
     const account = await getOrCreateAccount(supabase, userId);
@@ -535,7 +535,7 @@ export async function saveFill({ supabase, userId }: PaperWriter, simulated: Pap
         // Another server, or this one before a restart, saved it. Telling it as a new fill would name a new price.
         if (kept.already_saved) return 'already_filled';
         await snapshotEquity(supabase, userId, account);
-        if (idea) await noteLyrasReading({ tradeId: kept.saved_trade_id, userId, fill, signal: intent.signalSnapshot, boughtAt: filledAt });
+        if (idea) await noteLyrasReading({ tradeId: kept.saved_trade_id, userId, fill, signal: intent.signalSnapshot, boughtAt: filledAt, atOpen });
         return { fill };
       }
       // Until 134 is applied the function is not there, nothing was written, and the steps below save it.
@@ -669,6 +669,8 @@ export interface OrderSale {
   /** The order sells the shares bought by then. Any bought since stay held. */
   placedAt: string;
   soldAt: string;
+  /** It sold as that day opened. */
+  atOpen?: boolean;
 }
 /** The reason kept on each trade an order sold, so a sale that stopped halfway can be finished and is never made twice. */
 export const orderReason = (id: string) => `order:${id}`;
@@ -876,7 +878,7 @@ export async function saveClose({ supabase, userId }: PaperWriter, { symbol, exi
     }
     await snapshotEquity(supabase, userId, account);
     // Last, because it can wait on an outside price and the sale is already kept.
-    await noteIndexAtSale({ tradeIds: open.map((trade) => trade.id), userId, symbol: sym, priceDay });
+    await noteIndexAtSale({ tradeIds: open.map((trade) => trade.id), userId, symbol: sym, priceDay, atOpen: order?.atOpen });
     const before = beforeCurrencyCost(sym, [...open, ...earlier.rows], account.currency);
     return {
       // Worked out on the value sold, so it is not known either when the number of shares is not.
