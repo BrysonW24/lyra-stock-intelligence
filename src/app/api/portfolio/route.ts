@@ -1,6 +1,7 @@
+import { randomUUID } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { readSave, BOOK_SAVE_BYTES } from '@/lib/api/body';
-import { saveRefused } from '@/lib/api/save-refused';
+import { definitelyRefused, saveRefused } from '@/lib/api/save-refused';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { ensureTickerExists } from '@/lib/supabase/ticker';
 import { markConfirmedAddUndone, recordConfirmedAdd } from '@/lib/changes/server';
@@ -54,11 +55,31 @@ const demoResponse = () =>
   );
 
 const NOT_SAVED = 'Lyra could not save the new holdings, so check your portfolio before you try again.';
+/** The answer to a write was lost, so it may have been saved. `unsure` tells the screen to read the holdings again. */
+const unsure = (error = 'Lyra could not confirm the save, so check your portfolio before trying again.') =>
+  NextResponse.json({ ok: false, unsure: true, error }, { status: 502 });
+/** Something failed before any write, or after one. The reader never gets a program's own words. */
+function failed(where: string, sent: boolean, error?: string) {
+  console.error(JSON.stringify({ at: where, event: 'save_failed', sent }));
+  return sent ? unsure(error) : NextResponse.json({ ok: false, error: 'Lyra could not save this, so nothing was changed.' }, { status: 500 });
+}
+
+type Client = NonNullable<Awaited<ReturnType<typeof createSupabaseServerClient>>>;
+/** The holding a lost answer was about, read back by the id it was sent with. Null when it is not there or cannot be read. */
+async function readBack(supabase: Client, userId: string, id: string) {
+  try {
+    const { data, error } = await supabase.from('portfolio_positions').select().eq('id', id).eq('user_id', userId).maybeSingle();
+    return error ? null : data;
+  } catch {
+    return null;
+  }
+}
 
 const unauthenticated = () =>
   NextResponse.json({ ok: false, error: 'Sign in to save your portfolio.' }, { status: 401 });
 
 export async function POST(request: NextRequest) {
+  let sent = false;
   try {
     const supabase = await createSupabaseServerClient();
     if (!supabase) return demoResponse();
@@ -105,10 +126,14 @@ export async function POST(request: NextRequest) {
     }
     const symbol = tickerResult.symbol;
 
-    const { data, error } = await supabase
+    // Named here and not by the database, so this very holding can be looked for if its answer is lost.
+    const id = randomUUID();
+    sent = true;
+    const { data: answered, error } = await supabase
       .from('portfolio_positions')
       .insert([
         {
+          id,
           user_id: user.id,
           symbol,
           quantity,
@@ -121,9 +146,15 @@ export async function POST(request: NextRequest) {
         },
       ])
       .select()
-      .single();
+      .single()
+      .then((answer) => answer, () => ({ data: null, error: { code: '', message: '' } }));
 
-    if (error) {
+    let data = answered;
+    if (error ? !definitelyRefused(error) && !/unique|foreign key/.test(error.message ?? '') : !data) {
+      // Never sent a second time: it is looked for, and only a holding that is there is called saved.
+      data = await readBack(supabase, user.id, id);
+      if (!data) return failed('portfolio.add', true, `Lyra could not confirm ${symbol} was saved, so check your portfolio before you try again.`);
+    } else if (error) {
       let friendlyError = saveRefused(error, 'portfolio.add', 'Lyra could not save this holding, so check your portfolio before you try again.');
       if (error.message?.includes('unique') || error.code === '23505') {
         friendlyError = `This holding was not saved, because Lyra already has ${symbol} saved at this price on this day, perhaps one you removed.`;
@@ -137,8 +168,8 @@ export async function POST(request: NextRequest) {
       await recordConfirmedAdd(supabase, user.id, { kind: 'add_portfolio', symbol, targetId: data.id, quantity, price: averageBuyPrice });
     }
     return NextResponse.json({ ok: true, data });
-  } catch (err) {
-    return NextResponse.json({ ok: false, error: err instanceof Error ? err.message : 'Unknown error' }, { status: 500 });
+  } catch {
+    return failed('portfolio.add', sent);
   }
 }
 
@@ -159,8 +190,8 @@ export async function GET() {
     if (error) return NextResponse.json({ ok: false, error: 'Could not read your portfolio.' }, { status: 500 });
     const held = Array.from(new Set((data ?? []).map((row) => String((row as { symbol: unknown }).symbol))));
     return NextResponse.json({ ok: true, held });
-  } catch (err) {
-    return NextResponse.json({ ok: false, error: err instanceof Error ? err.message : 'Unknown error' }, { status: 500 });
+  } catch {
+    return NextResponse.json({ ok: false, error: 'Could not read your portfolio.' }, { status: 500 });
   }
 }
 
@@ -181,6 +212,7 @@ export async function GET() {
  * that a partial save never silently drops the whole batch. No price at all saves the holding with no cost.
  */
 export async function PUT(request: NextRequest) {
+  let sentRows = false;
   try {
     const supabase = await createSupabaseServerClient();
     if (!supabase) return demoResponse();
@@ -270,6 +302,7 @@ export async function PUT(request: NextRequest) {
     // Step 1 (migration 098): the check and the insert in ONE database call, under a per-account
     // lock, so two setup runs at the same moment cannot both add the same ticker. The function runs
     // as the signed-in user (row-level security applies) and only ever for auth.uid().
+    sentRows = true;
     const { data: result, error: rpcError } = await supabase.rpc('add_holdings_if_absent', {
       p_holdings: rows.map(({ row }) => ({
         symbol: row.symbol,
@@ -287,10 +320,8 @@ export async function PUT(request: NextRequest) {
           { status: 503 },
         );
       }
-      return NextResponse.json(
-        { ok: false, error: saveRefused(rpcError, 'portfolio.put', rpcError.code ? NOT_SAVED : 'Lyra could not confirm the save, so check your portfolio before trying again.') },
-        { status: 400 },
-      );
+      if (!definitelyRefused(rpcError)) return failed('portfolio.put', true);
+      return NextResponse.json({ ok: false, error: saveRefused(rpcError, 'portfolio.put', NOT_SAVED) }, { status: 400 });
     }
     const answer = (result ?? {}) as { added?: unknown; already_held?: unknown; inserted?: unknown };
     const names = (values: unknown): string[] =>
@@ -304,18 +335,17 @@ export async function PUT(request: NextRequest) {
       || returned.length !== sentSymbols.size || new Set(returned).size !== sentSymbols.size
       || returned.some((symbol) => !sentSymbols.has(symbol))
       || answer.inserted !== rows.filter(({ row }) => added.includes(row.symbol)).length) {
-      return NextResponse.json(
-        { ok: false, error: 'Lyra could not confirm the save, so check your portfolio before trying again.' },
-        { status: 502 },
-      );
+      return unsure();
     }
     return NextResponse.json({ ok: true, inserted: answer.inserted, skipped, added: typedFor(added), alreadyHeld: typedFor(already) });
-  } catch (err) {
-    return NextResponse.json({ ok: false, error: err instanceof Error ? err.message : 'Unknown error' }, { status: 500 });
+  } catch {
+    return failed('portfolio.put', sentRows);
   }
 }
 
 export async function DELETE(request: NextRequest) {
+  let sent = false;
+  const NOT_SURE = 'Lyra could not confirm this holding was removed, so check your portfolio.';
   try {
     const supabase = await createSupabaseServerClient();
     if (!supabase) return demoResponse();
@@ -330,19 +360,21 @@ export async function DELETE(request: NextRequest) {
     }
 
     // RLS limits this to the user's own rows; the explicit user_id filter is belt-and-braces.
+    sent = true;
     const { error } = await supabase
       .from('portfolio_positions')
       .update({ is_active: false })
       .eq('id', body.id)
       .eq('user_id', user.id);
 
+    if (error && !definitelyRefused(error)) return failed('portfolio.remove', true, NOT_SURE);
     if (error) {
       return NextResponse.json({ ok: false, error: saveRefused(error, 'portfolio.remove', 'Lyra could not remove this holding, try again.') }, { status: 400 });
     }
 
     if (body.source === 'chat') await markConfirmedAddUndone(supabase, user.id, 'add_portfolio', body.id);
     return NextResponse.json({ ok: true });
-  } catch (err) {
-    return NextResponse.json({ ok: false, error: err instanceof Error ? err.message : 'Unknown error' }, { status: 500 });
+  } catch {
+    return failed('portfolio.remove', sent, NOT_SURE);
   }
 }

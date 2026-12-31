@@ -127,6 +127,31 @@ describe('/goal/why', () => {
     expect(text()).toContain('So there is nothing to compare with your path.');
   });
 
+  it('says neither ahead nor behind from shares alone: a cash balance never saved is not a saved 0', async () => {
+    at.data = { mode: 'supabase', portfolio: [lot], signals: [] };
+    at.money = { baseCurrency: 'AUD', cashAvailable: null };
+    render(await Page());
+    expect(text()).toContain('No cash balance saved.');
+    expect(text()).not.toMatch(/A\$/);
+    expect(screen.getByRole('link', { name: 'Add your cash' }).getAttribute('href')).toBe('/onboarding?beat=capital&only=1');
+    cleanup();
+    at.money = { baseCurrency: 'AUD', cashAvailable: 0 };
+    render(await reasonOf(await Page()));
+    expect(text()).toContain('BHP.AX has no price for 24 Jun.');
+  });
+
+  it('says neither ahead nor behind when a holding is left out of the total, however much is counted', async () => {
+    at.data = { mode: 'supabase', portfolio: [lot, { ...lot, symbol: 'ABC.AX', currentPrice: Number.NaN, marketValue: Number.NaN }], signals: [] };
+    for (const cashAvailable of [87_100, 260_000]) {
+      at.money = { baseCurrency: 'AUD', cashAvailable };
+      render(await Page());
+      expect(text()).toContain('Some of your holdings could not be added up.');
+      expect(text()).not.toContain('at or past your goal');
+      expect(screen.getByRole('link', { name: 'Open your holdings' }).getAttribute('href')).toBe('/holdings');
+      cleanup();
+    }
+  });
+
   it('says the goal is reached, or has no path, with the way back', async () => {
     at.money = { baseCurrency: 'AUD', cashAvailable: 260_000 };
     render(await Page());

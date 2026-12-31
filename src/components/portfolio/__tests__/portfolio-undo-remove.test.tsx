@@ -101,4 +101,13 @@ describe('undo a removed holding (row 617)', () => {
     unmount();
     expect(deletes().length).toBe(1);
   });
+
+  it('says to check when no answer comes to the removal, never a program’s own words', async () => {
+    render(<PortfolioView data={data} />);
+    await tap(removeButtons('NVDA')[0]);
+    fetchMock.mockImplementation(async () => { throw new TypeError('Failed to fetch'); });
+    await wait(UNDO_MS + 100);
+    expect(document.body.textContent).toContain('Could not reach Lyra, so check whether NVDA is still in your holdings.');
+    expect(document.body.textContent).not.toContain('Failed to fetch');
+  });
 });

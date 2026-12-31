@@ -249,7 +249,12 @@ export function ImportHoldings({ held, onView, onSaving }: {
           <TextAction label="Cancel" onClick={reset} />
         </div>
       )}
-      {trouble && <p role="alert" className="rounded-control bg-negative-tint p-3 text-sub text-negative-soft">{troubleWords(trouble)}</p>}
+      {trouble && (
+        <div className="grid gap-2">
+          <p role="alert" className="rounded-control bg-negative-tint p-3 text-sub text-negative-soft">{troubleWords(trouble)}</p>
+          {trouble.kind === 'unreachable' && onView && <Action quiet wide onClick={onView}>View holdings</Action>}
+        </div>
+      )}
       {unmatched && (
         <MatchColumns
           key={unmatched.file}

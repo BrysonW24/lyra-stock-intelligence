@@ -196,7 +196,7 @@ export function HoldingsEditor({ data }: { data: DashboardData }) {
 
   const send = async (url: string, method: string, body: unknown) => {
     const response = await accountSave(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }, 'device');
-    return (await response.json()) as { ok: boolean; demo?: boolean; error?: string; failed?: { reason: string }[] };
+    return (await response.json()) as { ok: boolean; demo?: boolean; error?: string; failed?: { reason: string }[]; unsure?: boolean; checkHoldings?: string[] };
   };
 
   const finish = (message: string) => {
@@ -236,6 +236,8 @@ export function HoldingsEditor({ data }: { data: DashboardData }) {
       if (!result.ok) {
         if (!result.demo) {
           setError(result.failed?.[0]?.reason || result.error || 'Could not save. Try again.');
+          // It may have been saved: the holdings are read again, and a new one that is there now can't be added twice.
+          if (result.unsure || result.checkHoldings?.length) router.refresh();
           return;
         }
         if (!addLocalHolding(holding)) {
@@ -245,7 +247,9 @@ export function HoldingsEditor({ data }: { data: DashboardData }) {
       }
       finish(`Saved ${symbol}.`);
     } catch {
-      setError('Could not save. Check your connection and try again.');
+      // No answer came, which is not the same as not saved.
+      setError('Could not reach Lyra, so check your holdings before you try again.');
+      router.refresh();
     } finally {
       setBusy(false);
     }
@@ -259,6 +263,7 @@ export function HoldingsEditor({ data }: { data: DashboardData }) {
         const result = await send('/api/portfolio', 'DELETE', { id: row.id });
         if (!result.ok) {
           setError(result.error || `Could not remove ${row.symbol}. Try again.`);
+          if (result.unsure) router.refresh();
           return;
         }
         setRows((prev) => prev.filter((r) => r.id !== row.id));
@@ -268,7 +273,8 @@ export function HoldingsEditor({ data }: { data: DashboardData }) {
       }
       finish(`Removed ${row.symbol}.`);
     } catch {
-      setError('Could not remove it. Check your connection and try again.');
+      setError(`Could not reach Lyra, so check whether ${row.symbol} is still in your holdings.`);
+      router.refresh();
     } finally {
       setBusy(false);
     }
