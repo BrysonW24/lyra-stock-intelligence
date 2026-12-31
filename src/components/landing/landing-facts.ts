@@ -278,6 +278,7 @@ export function sourceCards({ finnhub, asxFeed, worldEvents, solo = false }: Sou
       reads: [
         { source: 'Yahoo Finance', what: 'Share prices and volume for the scan, the indexes, dividends and world markets.' },
         ...(asxFeed ? [{ source: 'EODHD', what: 'Australian share prices.' }] : []),
+        { source: 'European Central Bank', what: 'The exchange rate between US and Australian dollars.' },
         ...(solo ? [] : [{ source: 'CoinGecko', what: 'The bitcoin price.' }, { source: 'Frankfurter', what: 'Exchange rates.' }]),
       ],
       sampleInSolo: false,

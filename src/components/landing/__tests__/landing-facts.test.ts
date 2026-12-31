@@ -118,13 +118,13 @@ describe('what it reads', () => {
   it('names in Solo only the price and company sources Solo reads itself', () => {
     const named = (solo: boolean) => Object.fromEntries(sourceCards({ finnhub: true, asxFeed: false, worldEvents: false, solo }).map((card) => [card.id, card]));
     const mine = named(true);
-    expect(mine.prices!.reads.map((read) => read.source)).toEqual(['Yahoo Finance']);
+    expect(mine.prices!.reads.map((read) => read.source)).toEqual(['Yahoo Finance', 'European Central Bank']);
     expect(mine.results!.reads.map((read) => read.source)).toEqual(['SEC EDGAR']);
     expect(mine.results!.marks.map((mark) => mark.name)).toEqual(['SEC']);
     // Its own key does read the headlines.
     expect(mine.news!.reads.map((read) => read.source)).toContain('Finnhub');
     const site = named(false);
-    expect(site.prices!.reads.map((read) => read.source)).toEqual(['Yahoo Finance', 'CoinGecko', 'Frankfurter']);
+    expect(site.prices!.reads.map((read) => read.source)).toEqual(['Yahoo Finance', 'European Central Bank', 'CoinGecko', 'Frankfurter']);
     expect(site.results!.reads.map((read) => read.source)).toEqual(['Finnhub', 'SEC EDGAR']);
   });
 
