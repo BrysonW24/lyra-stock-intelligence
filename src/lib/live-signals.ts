@@ -260,9 +260,10 @@ async function readOhlcv(symbol: string, caching: Pick<RequestInit, 'cache'> & {
         : null;
     const answered = Date.parse(res.headers?.get('date') ?? '');
     const readAt = new Date(Number.isFinite(answered) ? answered : Date.now()).toISOString();
-    const newestStamp = result?.timestamp?.[n - 1];
-    const unread = n > 0 && lastClose == null && typeof newestStamp === 'number' && Number.isFinite(newestStamp);
-    const unreadStamp = unread && !sameDay(time.at(-1), newestStamp, zone) ? newestStamp : null;
+    const lastSent = result?.timestamp?.[n - 1];
+    // An empty bar for a day that has already been read is not a newer day.
+    const newestStamp = typeof lastSent === 'number' && sameDay(time.at(-1), lastSent, zone) ? null : lastSent;
+    const unreadStamp = n > 0 && lastClose == null && typeof newestStamp === 'number' && Number.isFinite(newestStamp) ? newestStamp : null;
     return close.length >= 35 ? { close, high, low, volume, time, period, zone, readAt, unreadStamp, currency: result?.meta?.currency } : null;
   } catch {
     return null;
