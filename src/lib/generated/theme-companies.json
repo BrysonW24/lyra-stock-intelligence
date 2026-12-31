@@ -468,7 +468,7 @@
     "exposure": "direct",
     "whyItMatters": "IREN rents computing capacity to customers who need graphics processors.",
     "evidence": 60,
-    "evidenceSummary": "In 2025, IREN announced a five-year contract to provide Microsoft with cloud computing services. IREN planned to bring the graphics processors online in stages through 2026.",
+    "evidenceSummary": "IREN’s first data centre for Microsoft was in service by November 2026. Three more were still being built.",
     "financialQuality": 45,
     "liquidity": 62,
     "crowding": 60,
@@ -479,8 +479,9 @@
       "Bitcoin mining revenue is volatile and capital hungry",
       "Neocloud pricing could compress as supply arrives"
     ],
-    "sourceDate": "2025-11-03",
-    "sourceUrl": "https://iren.gcs-web.com/news-releases/news-release-details/iren-secures-97bn-ai-cloud-contract-microsoft"
+    "sourceDate": "2026-11-05",
+    "sourceUrl": "https://iren.gcs-web.com/news-releases/news-release-details/iren-reports-q1-fy27-results",
+    "roleChecked": "2026-12-31"
   },
   {
     "symbol": "RKLB",
@@ -520,9 +521,9 @@
     ],
     "sizeBucket": "small",
     "exposure": "direct",
-    "whyItMatters": "The mission tested whether instruments could run on the lunar surface.",
+    "whyItMatters": "Each landing tests whether equipment can reach the Moon and work there.",
     "evidence": 65,
-    "evidenceSummary": "Intuitive Machines said its IM-2 lander came to rest on its side and ran payloads before its batteries ran out.",
+    "evidenceSummary": "In November 2026, Intuitive Machines said it was focused on its next Moon mission, IM-3. It had about US$1.9 billion of work in its backlog.",
     "financialQuality": 35,
     "liquidity": 55,
     "crowding": 48,
@@ -533,8 +534,9 @@
       "Revenue concentrated in NASA programmes",
       "Cash burn requires periodic capital raises"
     ],
-    "sourceDate": "2025-03-07",
-    "sourceUrl": "https://investors.intuitivemachines.com/news-releases/news-release-details/intuitive-machines-executes-southernmost-lunar-landing-and"
+    "sourceDate": "2026-11-12",
+    "sourceUrl": "https://investors.intuitivemachines.com/news-releases/news-release-details/intuitive-machines-reports-third-quarter-2026-financial-results",
+    "roleChecked": "2026-12-31"
   },
   {
     "symbol": "RDW",
@@ -1002,7 +1004,7 @@
     "exposure": "direct",
     "whyItMatters": "AeroVironment makes unmanned aircraft for defence customers.",
     "evidence": 85,
-    "evidenceSummary": "The company announced three new versions of its Switchblade system.",
+    "evidenceSummary": "In August 2026, AeroVironment received a US$51 million US Army order for its Switchblade 600 systems. Part of it is for a US ally.",
     "financialQuality": 70,
     "liquidity": 70,
     "crowding": 66,
@@ -1013,8 +1015,9 @@
       "BlueHalo integration risk",
       "Cheaper FPV drones compress the value proposition"
     ],
-    "sourceDate": "2025-10-13",
-    "sourceUrl": "https://investor.avinc.com/news-releases/news-release-details/av-unveils-next-generation-switchblader-loitering-munitions"
+    "sourceDate": "2026-08-26",
+    "sourceUrl": "https://www.avinc.com/2026/08/26/av-receives-51-million-u-s-army-order-for-switchblade-600-loitering-munitions/",
+    "roleChecked": "2026-12-31"
   },
   {
     "symbol": "ONDS",
@@ -1116,7 +1119,7 @@
     "whyItMatters": "Serve develops robots that deliver orders without a driver.",
     "whatItDoes": "Sidewalk delivery robots for Uber Eats",
     "evidence": 45,
-    "evidenceSummary": "Serve announced its acquisition of Vayu Robotics to develop autonomous delivery technology.",
+    "evidenceSummary": "Serve had an average of 917 robots making deliveries each day in the third quarter of 2026. Some of them work inside hospitals.",
     "financialQuality": 15,
     "liquidity": 45,
     "crowding": 45,
@@ -1127,8 +1130,9 @@
       "Single-partner revenue concentration",
       "Per-delivery economics not yet demonstrated at scale"
     ],
-    "sourceDate": "2025-08-18",
-    "sourceUrl": "https://investors.serverobotics.com/news-releases/news-release-details/serve-robotics-acquires-vayu-robotics-pioneer-ai-foundation"
+    "sourceDate": "2026-11-05",
+    "sourceUrl": "https://investors.serverobotics.com/news-releases/news-release-details/serve-robotics-announces-third-quarter-2026-results",
+    "roleChecked": "2026-12-31"
   },
   {
     "symbol": "CRWD",
@@ -1191,9 +1195,9 @@
     ],
     "sizeBucket": "small",
     "exposure": "direct",
-    "whyItMatters": "Orders for small quantum computers give an early indication of demand for hardware.",
+    "whyItMatters": "Selling a complete quantum computer gives an early indication of demand for hardware.",
     "evidence": 30,
-    "evidenceSummary": "Rigetti reported orders for two nine-qubit systems alongside US$1.9 million of third-quarter 2025 revenue.",
+    "evidenceSummary": "In December 2026, Rigetti said C-DAC, a computing centre in India, had accepted a 108-qubit system. It expected to count the sale in that quarter.",
     "financialQuality": 15,
     "liquidity": 55,
     "crowding": 65,
@@ -1204,8 +1208,9 @@
       "Technology race against far better funded rivals",
       "Revenue does not yet support the market cap"
     ],
-    "sourceDate": "2025-11-10",
-    "sourceUrl": "https://investors.rigetti.com/news-releases/news-release-details/rigetti-computing-reports-third-quarter-2025-financial-results"
+    "sourceDate": "2026-12-29",
+    "sourceUrl": "https://investors.rigetti.com/news-releases/news-release-details/rigetti-deploys-indias-largest-operational-quantum-computer-108",
+    "roleChecked": "2026-12-31"
   },
   {
     "symbol": "GSAT",
@@ -1218,7 +1223,7 @@
     "exposure": "direct",
     "whyItMatters": "Globalstar connects remote devices through satellites in low Earth orbit.",
     "evidence": 78,
-    "evidenceSummary": "The company announced a service that lets connected devices both send and receive data.",
+    "evidenceSummary": "Globalstar had about 591,000 commercial subscribers for connected devices in the third quarter of 2026. Amazon has agreed to buy the company, and that is expected to close in 2027.",
     "financialQuality": 55,
     "liquidity": 55,
     "crowding": 55,
@@ -1229,8 +1234,9 @@
       "Apple could shift to alternative providers or in-house capacity",
       "New constellation execution depends on third-party launch and manufacturing"
     ],
-    "sourceDate": "2025-02-26",
-    "sourceUrl": "https://investors.globalstar.com/news-releases/news-release-details/globalstar-announces-two-way-satellite-iot-solution"
+    "sourceDate": "2026-11-05",
+    "sourceUrl": "https://investors.globalstar.com/news-releases/news-release-details/globalstar-announces-third-quarter-2026-financial-results/",
+    "roleChecked": "2026-12-31"
   },
   {
     "symbol": "PL",
@@ -1293,10 +1299,10 @@
     ],
     "sizeBucket": "small",
     "exposure": "direct",
-    "whyItMatters": "Building a space station requires assembly and testing on Earth first.",
+    "whyItMatters": "Building a space station takes years of design and testing on Earth first.",
     "whatItDoes": "Commercial space station (Starlab) and defence technology",
     "evidence": 55,
-    "evidenceSummary": "Starlab named Leidos to lead US assembly, integration and testing for the planned station.",
+    "evidenceSummary": "Voyager said the planned Starlab station had passed 39 milestones by the end of September 2026. It gave no launch date.",
     "financialQuality": 35,
     "liquidity": 50,
     "crowding": 40,
@@ -1307,9 +1313,10 @@
       "ISS transition timing is controlled by NASA, not the company",
       "Post-IPO lockup expiries and follow-on share supply"
     ],
-    "sourceDate": "2025-11-05",
-    "sourceUrl": "https://investors.voyagertechnologies.com/news/news-details/2025/Starlab-Names-Leidos-as-Primary-Assembly-Integration-and-Testing-Provider/default.aspx",
-    "openQuestion": "Voyager also leads the Starlab space station. No step here covers space stations yet."
+    "sourceDate": "2026-11-02",
+    "sourceUrl": "https://voyagertechnologies.com/press-releases/voyager-reports-record-third-quarter-2026-revenue-bookings-and-backlog/",
+    "openQuestion": "Voyager also leads the Starlab space station. No step here covers space stations yet.",
+    "roleChecked": "2026-12-31"
   },
   {
     "symbol": "FEIM",
@@ -1423,9 +1430,9 @@
     ],
     "sizeBucket": "mid",
     "exposure": "direct",
-    "whyItMatters": "Valmont supplies products for power lines and substations.",
+    "whyItMatters": "Valmont supplies products to electricity utilities.",
     "evidence": 75,
-    "evidenceSummary": "Its 2024 results described utility products for transmission, distribution and substation markets.",
+    "evidenceSummary": "Valmont’s sales to North American utilities reached US$469.6 million in the third quarter of 2026, up 23% from a year earlier.",
     "financialQuality": 78,
     "liquidity": 70,
     "crowding": 45,
@@ -1436,11 +1443,12 @@
       "Agriculture segment cyclicality masks grid growth",
       "Utility project timing is lumpy"
     ],
-    "sourceDate": "2025-02-18",
-    "sourceUrl": "https://investors.valmont.com/news-releases/news-release-details/valmont-reports-fourth-quarter-and-full-year-2024-results",
+    "sourceDate": "2026-10-20",
+    "sourceUrl": "https://investors.valmont.com/news-releases/news-release-details/valmont-reports-third-quarter-2026-results-and-raises-full-year",
     "scoredAs": {
       "exposure": "supplier"
-    }
+    },
+    "roleChecked": "2026-12-31"
   },
   {
     "symbol": "ITRI",
@@ -1452,9 +1460,9 @@
     ],
     "sizeBucket": "mid",
     "exposure": "direct",
-    "whyItMatters": "Itron helps utilities collect readings from electricity meters.",
+    "whyItMatters": "Itron helps utilities collect data from across the grid.",
     "evidence": 78,
-    "evidenceSummary": "Itron announced a contract with Greek grid operator HEDNO for meter data and network systems.",
+    "evidenceSummary": "In October 2026, Itron said a US utility, Duquesne Light, would start with 20,000 of its smart grid devices. The utility has more than 600,000 customers.",
     "financialQuality": 72,
     "liquidity": 72,
     "crowding": 45,
@@ -1465,8 +1473,9 @@
       "Component supply constraints have bitten before",
       "Utility budgets can favour wires over software"
     ],
-    "sourceDate": "2025-06-24",
-    "sourceUrl": "https://investors.itron.com/news-releases/news-release-details/hedno-advances-grid-modernization-itron-intelligent-edge"
+    "sourceDate": "2026-10-14",
+    "sourceUrl": "https://na.itron.com/w/duquesne-light-company-builds-foundation-for-grid-edge-intelligence-with-itron",
+    "roleChecked": "2026-12-31"
   },
   {
     "symbol": "AGX",
@@ -1662,7 +1671,7 @@
     "exposure": "supplier",
     "whyItMatters": "Reactors rely on instruments to monitor radiation and operating conditions.",
     "evidence": 70,
-    "evidenceSummary": "Mirion announced contracts to supply monitoring equipment for TerraPower’s Natrium demonstration project.",
+    "evidenceSummary": "Mirion said its nuclear power orders rose 105% in the third quarter of 2026. It did not give the amount.",
     "financialQuality": 60,
     "liquidity": 60,
     "crowding": 50,
@@ -1673,8 +1682,9 @@
       "New-build order timing is lumpy",
       "Medical segment dilutes the nuclear pure-play story"
     ],
-    "sourceDate": "2025-03-31",
-    "sourceUrl": "https://ir.mirion.com/news-events/press-releases/detail/150/mirion-technologies-awarded-contracts-for-terrapower-natrium-reactor-demonstration-project"
+    "sourceDate": "2026-10-27",
+    "sourceUrl": "https://ir.mirion.com/news-events/press-releases/detail/186/mirion-announces-third-quarter-2026-financial-results",
+    "roleChecked": "2026-12-31"
   },
   {
     "symbol": "SMR",
@@ -1877,7 +1887,7 @@
     "exposure": "direct",
     "whyItMatters": "Chip factories take years to build, so investment plans signal possible future capacity.",
     "evidence": 85,
-    "evidenceSummary": "Texas Instruments announced plans to invest over US$60 billion across seven US chip factories.",
+    "evidenceSummary": "Texas Instruments spent US$2.6 billion on factories and equipment in the year to September 2026. It received US$1.1 billion in US chip-making incentives over the same period.",
     "financialQuality": 90,
     "liquidity": 95,
     "crowding": 65,
@@ -1888,8 +1898,9 @@
       "Heavy capex compresses free cash flow near term",
       "Chinese domestic competition in commodity analog"
     ],
-    "sourceDate": "2025-06-18",
-    "sourceUrl": "https://www.ti.com/en-us/about-ti/newsroom/news-releases/2025/2025-06-18-texas-instruments-plans-to-invest-more-than-60-billion-to-manufacture-billions-of-foundational-semiconductors-in-the-u-s"
+    "sourceDate": "2026-10-21",
+    "sourceUrl": "https://www.ti.com/en-us/about-ti/newsroom/news-releases/2026/2026-10-21-ti-reports-third-quarter-2026-financial-results-and-shareholder-returns",
+    "roleChecked": "2026-12-31"
   },
   {
     "symbol": "NVTS",
@@ -1928,7 +1939,7 @@
     "exposure": "direct",
     "whyItMatters": "Packaging and testing turn manufactured chips into components ready for customers.",
     "evidence": 80,
-    "evidenceSummary": "Amkor announced work had begun on an Arizona facility with a planned investment of US$7 billion.",
+    "evidenceSummary": "In September 2026, Amkor raised its planned investment in Arizona to about US$12 billion. Building of the second phase is due to begin in late 2027.",
     "financialQuality": 70,
     "liquidity": 70,
     "crowding": 45,
@@ -1939,8 +1950,9 @@
       "Revenue concentration around smartphone customers",
       "Utilisation swings amplify earnings cyclicality"
     ],
-    "sourceDate": "2025-10-06",
-    "sourceUrl": "https://ir.amkor.com/news-releases/news-release-details/amkor-technology-breaks-ground-new-semiconductor-advanced"
+    "sourceDate": "2026-09-08",
+    "sourceUrl": "https://ir.amkor.com/news-releases/news-release-details/amkor-technology-announces-phase-2-arizona-advanced-packaging",
+    "roleChecked": "2026-12-31"
   },
   {
     "symbol": "FORM",
@@ -2378,7 +2390,7 @@
     "exposure": "direct",
     "whyItMatters": "Leonardo DRS sells equipment for detecting and countering drones.",
     "evidence": 82,
-    "evidenceSummary": "The company cited those programmes as a source of new orders in the third quarter of 2025.",
+    "evidenceSummary": "In October 2026, Leonardo DRS won a three-year contract for sensors that help counter drones, worth up to US$500 million. That is a limit. It must still compete for each order.",
     "financialQuality": 72,
     "liquidity": 58,
     "crowding": 45,
@@ -2389,8 +2401,9 @@
       "Program concentration in US Army sensing",
       "Columbia-class propulsion execution risk"
     ],
-    "sourceDate": "2025-10-29",
-    "sourceUrl": "https://investors.leonardodrs.com/news-releases/news-release-details/leonardo-drs-announces-financial-results-third-quarter-2025"
+    "sourceDate": "2026-10-14",
+    "sourceUrl": "https://www.leonardodrs.com/news/press-releases/leonardo-drs-awarded-jiatf-401-idiq-contract-to-accelerate-delivery-of-tactical-expeditionary-sensing-capabilities-for-critical-counter-uas-mission/",
+    "roleChecked": "2026-12-31"
   },
   {
     "symbol": "MRCY",
@@ -2403,7 +2416,7 @@
     "exposure": "supplier",
     "whyItMatters": "Mercury supplies electronic systems to defence programmes.",
     "evidence": 70,
-    "evidenceSummary": "Mercury reported US$1.4 billion of outstanding orders across its business at the end of fiscal 2025.",
+    "evidenceSummary": "Mercury reported just under US$2.1 billion of outstanding orders across its business in October 2026.",
     "financialQuality": 55,
     "liquidity": 55,
     "crowding": 40,
@@ -2414,11 +2427,12 @@
       "Program delays create lumpy quarters",
       "Customer concentration among the large primes"
     ],
-    "sourceDate": "2025-08-11",
-    "sourceUrl": "https://ir.mrcy.com/news-releases/news-release-details/mercury-systems-reports-fourth-quarter-and-fiscal-2025-results",
+    "sourceDate": "2026-11-10",
+    "sourceUrl": "https://ir.mrcy.com/news-releases/news-release-details/mercury-systems-reports-first-quarter-results-0",
     "scoredAs": {
       "exposure": "direct"
-    }
+    },
+    "roleChecked": "2026-12-31"
   },
   {
     "symbol": "HWM",
@@ -2459,7 +2473,7 @@
     "exposure": "supplier",
     "whyItMatters": "Aerospace and defence customers buy specialised metals from Carpenter Technology.",
     "evidence": 78,
-    "evidenceSummary": "Together those customers accounted for over 60% of fiscal 2025 revenue.",
+    "evidenceSummary": "Together those customers accounted for about 67% of sales, before surcharges, in the three months to September 2026.",
     "financialQuality": 78,
     "liquidity": 62,
     "crowding": 50,
@@ -2470,8 +2484,9 @@
       "Capacity expansion execution risk",
       "Nickel and titanium input cost volatility"
     ],
-    "sourceDate": "2025-07-31",
-    "sourceUrl": "https://ir.carpentertechnology.com/news-events/news/news-details/2025/Carpenter-Technology-Reports-Fourth-Quarter-and-Fiscal-Year-2025-Results/default.aspx"
+    "sourceDate": "2026-10-22",
+    "sourceUrl": "https://ir.carpentertechnology.com/news-events/news/news-details/2026/Carpenter-Technology-Reports-First-Quarter-Fiscal-Year-2027-Results/default.aspx",
+    "roleChecked": "2026-12-31"
   },
   {
     "symbol": "RCAT",
@@ -2539,7 +2554,7 @@
     "exposure": "direct",
     "whyItMatters": "Warehouse automation projects can take years to install.",
     "evidence": 88,
-    "evidenceSummary": "Symbotic reported about US$22.5 billion in backlog in September 2025. Walmart and GreenBox made up much of that work.",
+    "evidenceSummary": "In October 2026, Walmart agreed to more Symbotic automation at 25 US distribution centres. The first commitment is about US$6 billion over several years.",
     "financialQuality": 50,
     "liquidity": 70,
     "crowding": 60,
@@ -2550,8 +2565,9 @@
       "Past accounting restatements on system revenue recognition",
       "Complex share structure limits the tradable float"
     ],
-    "sourceDate": "2025-11-24",
-    "sourceUrl": "https://ir.symbotic.com/static-files/8d44e050-9519-4347-aa51-fc51e49c4a87"
+    "sourceDate": "2026-10-29",
+    "sourceUrl": "https://www.symbotic.com/news/walmart-and-symbotic-expand-commercial-agreement-to-support-supply-chain-transformation/",
+    "roleChecked": "2026-12-31"
   },
   {
     "symbol": "ISRG",
@@ -2640,7 +2656,7 @@
     "exposure": "supplier",
     "whyItMatters": "Mobile robots need to process images while they move.",
     "evidence": 60,
-    "evidenceSummary": "Ambarella identified autonomous robots as a potential use for its N1-655 chip. It gave no robotics sales figure.",
+    "evidenceSummary": "Ambarella launched its X7 chip in September 2026 and named mobile robots as one use. Customers could get samples. It gave no robotics sales figure.",
     "financialQuality": 50,
     "liquidity": 60,
     "crowding": 40,
@@ -2651,8 +2667,9 @@
       "Qualcomm and NVIDIA compete hard at the edge",
       "Customer concentration through ODM channels"
     ],
-    "sourceDate": "2025-02-26",
-    "sourceUrl": "https://investor.ambarella.com/static-files/2b5ac3b8-1b7d-4f9b-b14b-bfc2d5ac7c8f"
+    "sourceDate": "2026-09-15",
+    "sourceUrl": "https://www.ambarella.com/news/ambarella-launches-x7-its-first-standalone-ai-accelerator-to-add-physical-ai-to-any-host-processor/",
+    "roleChecked": "2026-12-31"
   },
   {
     "symbol": "AMPX",
