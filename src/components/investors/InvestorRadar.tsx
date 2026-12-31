@@ -3,6 +3,7 @@
 import { Clock } from 'lucide-react';
 import { Fragment, useEffect, useState } from 'react';
 import { OpeningRow, PageHeader, Segmented, Sheet } from '@/components/ScreenKitForms';
+import { oneOf, onOrOff, useKeptChoice } from '@/components/use-kept-choice';
 import { RetryPrices } from '@/components/radar/RetryPrices';
 import { Action, ListCard, Notice, PlainRow, SourceLine, Tag, TickerRow } from '@/components/ScreenKit';
 import { ChartKeys, CheckDots, MoveBars, SplitBar, oneScale, percentFromStart, type LineRange } from '@/components/ScreenKitCharts';
@@ -222,11 +223,14 @@ function ManagerMoves({ inv, moves, year, smallCapSet, names }: { inv: Investor;
   );
 }
 
+const keptShow = oneOf(['moves', 'holdings'] as const);
+
 /** An opened manager: what it did, what it holds, then what the filing leaves out. */
 function ManagerOpened({ inv, year, themesBySlug, smallCapSet, names, beside }: { inv: Investor; year: string; beside: boolean; themesBySlug: InvestorRadarProps['themesBySlug']; smallCapSet: Set<string>; names: Names }) {
   const moves = inv.moves.filter(isMove);
   const holdings = inv.moves.filter(stillHolds);
-  const [view, setView] = useState<'moves' | 'holdings'>(moves.length || !holdings.length ? 'moves' : 'holdings');
+  // Kept with the page's place in history under the manager's own name, so Back from a stock's page finds it as left.
+  const [view, setView] = useKeptChoice<'moves' | 'holdings'>(`investors.show.${inv.id}`, moves.length || !holdings.length ? 'moves' : 'holdings', keptShow);
   const rows = view === 'moves' ? moves : holdings;
   const sec = inv.source === 'sec';
   const filed = sec ? `filed ${dayShort(inv.filingDate, year)} for ${dayShort(inv.periodEnd, year)}` : `typed by hand for ${dayShort(inv.periodEnd, year)}`;
@@ -344,6 +348,7 @@ const HOLDINGS_READ = 15;
 
 /** Managers shown before "Show all". */
 const MANAGERS_TOP = 5;
+const keptView = oneOf(['manager', 'shared'] as const);
 
 /**
  * Investor Radar - what tracked elite managers disclosed in their latest filings.
@@ -352,8 +357,10 @@ const MANAGERS_TOP = 5;
  * All filing data is delayed and incomplete - research context, never copy-trading.
  */
 export function InvestorRadar({ investors, themesBySlug, smallCapSymbols, filingsConnected = true, companies = {}, groups = {}, opens = [] }: InvestorRadarProps) {
-  const [view, setView] = useState<'manager' | 'shared'>('manager');
-  const [allManagers, setAllManagers] = useState(false);
+  // Kept with the page's place in history, so Back from a stock's page finds the list as it was left. The manager
+  // open is in the address already: writing it there clears the entry, and the choices are put back on the next draw.
+  const [view, setView] = useKeptChoice<'manager' | 'shared'>('investors.view', 'manager', keptView);
+  const [allManagers, setAllManagers] = useKeptChoice('investors.all', false, onOrOff);
   const [opened, setOpened] = useState<string | null>(null);
   useEffect(() => setOpened(new URLSearchParams(window.location.search).get('manager')), []);
   const open = (id: string | null) => {
