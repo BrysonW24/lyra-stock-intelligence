@@ -37,7 +37,9 @@ import { buildEmergenceShortlist, LIFECYCLE_LABEL, REAL_BACKING_ONLY } from '@/l
 import { companyChainPosition } from '@/lib/value-chain';
 import { buildSignalIntelligence, topConvergence, type SignalConvergence } from '@/lib/signal-intelligence';
 import { buildScoreBreakdown } from '@/lib/score-breakdown';
-import { byScoreDesc, isKnown, knownScores, scorePhrase, scoreText } from '@/lib/score-words';
+import { changeFacts } from '@/lib/score-change';
+import { comparedPhrase, watchedPhrase } from '@/lib/score-comparison';
+import { byScoreDesc, isKnown, knownScores, scoreText } from '@/lib/score-words';
 import { currencyLabel, currencyWord } from '@/lib/money-named';
 // Listings are not read here: the bundled IPO file is a sample, and a hand-typed price must never reach the AI as "now".
 // Listings reach the AI through ipo-facts.ts (the stored table only), not from the bundled file.
@@ -287,7 +289,7 @@ export function buildSoloDeviceGrounding(context: SoloDeviceContext, data: Dashb
       lines.push(
         `- ${holding.symbol}: ${holding.quantity.toLocaleString('en-US', { maximumFractionDigits: 4 })} shares, ` +
           `${holding.averageBuyPrice > 0 ? `average ${inListingCurrency(holding.symbol, holding.averageBuyPrice)}` : 'no cost saved (so no gain or return is known)'}, ${priced}` +
-          `${weight}${signal ? `${scorePhrase(signal.score, signal.scoreDelta)}, ${plainStatus(signal.status)}` : 'no scan signal available'}.`,
+          `${weight}${signal ? `${comparedPhrase(signal)}, ${plainStatus(signal.status)}` : 'no scan signal available'}.`,
       );
     }
   }
@@ -303,7 +305,7 @@ export function buildSoloDeviceGrounding(context: SoloDeviceContext, data: Dashb
           ? `, target ${inListingCurrency(item.symbol, item.targetBuyPrice)}`
           : '';
       lines.push(
-        `- ${item.symbol}${target}${item.level ? LEVEL_WORDS[item.level] : ''}${signal ? `, ${scorePhrase(signal.score, signal.scoreDelta)}, RSI ${Math.round(signal.rsi)}, ${plainStatus(signal.status)}` : ', no scan signal available'}.`,
+        `- ${item.symbol}${target}${item.level ? LEVEL_WORDS[item.level] : ''}${signal ? `, ${comparedPhrase(signal)}, RSI ${Math.round(signal.rsi)}, ${plainStatus(signal.status)}` : ', no scan signal available'}.`,
       );
     }
   }
@@ -350,7 +352,7 @@ function soloMarketLines(close: CloseSetups | null): string[] {
 }
 
 const signalLine = (s: SignalRow, first = '') =>
-  `- ${s.symbol}: ${first}${scorePhrase(s.score, s.scoreDelta)}, RSI ${s.rsi.toFixed(1)} (${rsiBandWord(s.rsi).text}), MACD ${s.macdState}, vol ${formatVolumeRatio(s.volumeRatio)}, ${plainStatus(s.status)}`;
+  `- ${s.symbol}: ${first}${comparedPhrase(s)}, RSI ${s.rsi.toFixed(1)} (${rsiBandWord(s.rsi).text}), MACD ${s.macdState}, vol ${formatVolumeRatio(s.volumeRatio)}, ${plainStatus(s.status)}`;
 
 /** Only the named, non-sample row's finished close with its own verified exchange day and known listing currency. */
 function namedPublicClose(s: SignalRow, now: Date): string | null {
@@ -402,10 +404,12 @@ function askedNameLines(signals: SignalRow[], asked: string[], solo: boolean, he
         currentDay ? `Score bars through ${day}` : null,
         close,
         isKnown(s.score) && parts.length ? `Points: ${parts.map((part) => `${part.label} ${part.value} of ${part.max}`).join(', ')}` : null,
+        changeFacts(s)?.replace(/\.$/, ''),
         moveAndReasons(s, solo),
       ];
       return details.filter(Boolean).join('. ');
     }),
+    "Asked why a score changed, give the parts under 'Score change' with their two days, as the name's own page does. When the line says the change is not split, say that. Never give another reason for it.",
     "A name with reasons is one to watch: Home's Ones to watch list and its own page show those reasons, so give them when asked why it is there. Lyra does not know why a price moved: give the move, say so, and never say a dated item caused it or did not.",
   ];
 }
@@ -513,7 +517,7 @@ export function buildGrounding(
     for (const h of onePerName(data.portfolio).slice(0, 12)) {
       const sig = sigBy.get(h.symbol);
       const unscanned = h.scanned === false ? ', not scanned (price only)' : '';
-      lines.push(`- ${h.symbol}: ${holdingFigures(h, cardOwnsBook)}${unscanned}${sig ? `, ${scorePhrase(sig.score, sig.scoreDelta)}, ${plainStatus(sig.status)}` : ''}`);
+      lines.push(`- ${h.symbol}: ${holdingFigures(h, cardOwnsBook)}${unscanned}${sig ? `, ${comparedPhrase(sig)}, ${plainStatus(sig.status)}` : ''}`);
     }
   } else {
     lines.push(unseen ? 'HOLDINGS: not known, because this reader is not signed in and Lyra cannot see an account (never say they hold nothing).' : 'HOLDINGS: none added.');
@@ -528,7 +532,7 @@ export function buildGrounding(
     for (const w of data.watchlist.slice(0, 12)) {
       // No distance for a score-only rule or a level that could not be checked.
       const distance = Number.isFinite(w.distanceToTarget) ? `, ${Math.abs(w.distanceToTarget).toFixed(1)}% from target` : '';
-      lines.push(`- ${w.symbol}: ${scorePhrase(w.signalScore, w.scoreDelta)}, ${w.triggerState}${distance}`);
+      lines.push(`- ${w.symbol}: ${watchedPhrase(w)}, ${w.triggerState}${distance}`);
     }
   }
 
