@@ -716,7 +716,7 @@ function EwDetail({ r, focus }: { r: EmergingWinnerResult; focus: string[] }) {
               <p key={i} className="text-[12px] text-ink-2">{f.text}</p>
             ) : (
               <div key={i} className="flex items-baseline justify-between gap-2 text-xs">
-                <span className="truncate text-ink-2">{f.label}</span>
+                <span className="min-w-0 break-words text-ink-2">{f.label}</span>
                 <span className="flex shrink-0 items-baseline gap-2">
                   <span className="font-mono text-ink-2">{f.value}</span>
                   {f.score != null ? <span className="w-8 text-right font-mono text-xs text-ink-dim">{Math.round(f.score)}</span> : null}

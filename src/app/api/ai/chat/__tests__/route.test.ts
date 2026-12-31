@@ -782,6 +782,13 @@ describe('POST /api/ai/chat with the free pool', () => {
       expect(reply.action).toMatchObject({ type: 'set_level', symbol: 'NVDA', level: 1.5 });
       expect(reply.action).not.toHaveProperty('watch');
 
+      // Scanned, but its last price is too old for a row: said as that, with no card and no question the scan cannot answer.
+      mocks.data = { ...(mocks.data as DashboardData), signals: demoDashboardData.signals.filter((row) => row.symbol !== 'NVDA'), late: [{ symbol: 'NVDA', companyName: 'NVIDIA', priceDay: '2026-12-08' }] };
+      const late = await ask(question);
+      expect(late.text).toBe('Lyra has had no new price for NVDA since Tue 8 Dec.\nA price alert needs new prices to check.\nNothing was set.');
+      expect(late.suggestions).toEqual([]);
+      expect(late.action).toBeUndefined();
+
       // An account that could not be read is never offered a card built from the sample names.
       mocks.data = { ...demoDashboardData, mode: 'demo' } as DashboardData;
       expect((await ask(question)).action).toBeUndefined();
@@ -1261,7 +1268,7 @@ describe('a company snapshot with no annual accounts', () => {
     mocks.answerWith.mockResolvedValue({ ok: true, text, provider: 'groq', model: 'stub', usage: null, costUsd: 0, via: 'free_pool' });
     const reply = await ask('What do the sales and earnings figures for Candela Grid (CNDL) say about its score?', { ai: { ...AI, mode: 'free' } });
     expect(mocks.answerWith).toHaveBeenCalled();
-    expect(shown()).toContain('Finnhub snapshot, 2026-12-18: Revenue growth year on year 22%. EPS growth year on year 31%.');
+    expect(shown()).toContain('Finnhub snapshot, 2026-12-18: Revenue growth year on year 22% over the last 12 months. EPS growth year on year 31% over the last 12 months.');
     expect(shown()).not.toContain('SEC annual accounts, year to');
     expect(reply.ok).toBe(true);
     if (refused) {

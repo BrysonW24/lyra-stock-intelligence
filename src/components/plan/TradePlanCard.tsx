@@ -86,6 +86,8 @@ export interface PlanSymbolContext {
 interface Props {
   /** Names the reader holds or watches (account mode; Solo reads its own from this browser). */
   mine?: readonly string[];
+  /** The US names with no new price. One over five days old is in no list, though Lyra scans it. */
+  late?: readonly string[];
   symbols: PlanSymbolContext[];
   /** Each name's last 30 days of closes, still being read: the list opens without them. */
   lines?: Promise<ScanLines>;
@@ -220,7 +222,7 @@ export function heldIn(currency: string, holdings: readonly LocalHolding[], clos
   return { value: unvalued > 0 ? undefined : Math.round(sum * 100) / 100, unvalued, byName };
 }
 
-export function TradePlanCard({ symbols, lines, emptyWhy, onlySamples, defaultAccountSize, baseCurrency, defaultMaxPositionPct, hasCapitalOnFile, cashWithoutCurrency = false, heldValue, unvaluedHoldings = 0, heldByName, heldNames = NO_NAMES, allNames = false, soloMode = false, mine = NO_NAMES }: Props) {
+export function TradePlanCard({ symbols, late = NO_NAMES, lines, emptyWhy, onlySamples, defaultAccountSize, baseCurrency, defaultMaxPositionPct, hasCapitalOnFile, cashWithoutCurrency = false, heldValue, unvaluedHoldings = 0, heldByName, heldNames = NO_NAMES, allNames = false, soloMode = false, mine = NO_NAMES }: Props) {
   const sorted = useMemo(() => [...symbols].sort((a, b) => a.symbol.localeCompare(b.symbol)), [symbols]);
   // The reader's own names lead the list. Solo keeps them in this browser, so they are read after mount.
   const [ownNames, setOwnNames] = useState<readonly string[]>(mine);
@@ -259,7 +261,10 @@ export function TradePlanCard({ symbols, lines, emptyWhy, onlySamples, defaultAc
   const yours = sorted.filter((s) => own.has(s.symbol.toUpperCase()));
   const others = sorted.filter((s) => !own.has(s.symbol.toUpperCase()));
   const listed = new Set(sorted.map((s) => s.symbol.toUpperCase()));
-  const notScanned = [...own].filter((name) => !listed.has(name)).sort();
+  const unlisted = [...own].filter((name) => !listed.has(name)).sort();
+  // Scanned, but its last price is too old to plan from.
+  const noNewPrice = unlisted.filter((name) => late.includes(name));
+  const notScanned = unlisted.filter((name) => !late.includes(name));
   const [manualPrice, setManualPrice] = useState<string | null>(null);
   const [stopPrice, setStopPrice] = useState<number | string>('');
   const [targetPrice, setTargetPrice] = useState<number | string>('');
@@ -537,11 +542,14 @@ export function TradePlanCard({ symbols, lines, emptyWhy, onlySamples, defaultAc
             : <PickCard title="Scanned names" label="Scanned names" names={remaining} lines={closes} onPick={onPickSymbol} />
         )}
         {query && !results.length && <p className="text-sub text-ink-3">{valid ? `Use your own price for ${ticker}.` : 'Enter a ticker of up to 12 letters, digits, dots or dashes.'}</p>}
-        {!query && !allNames && notScanned.length > 0 && (
-          <p className="break-words text-xs text-ink-3" data-not-scanned>
-            {notScanned.join(', ')} {notScanned.length === 1 ? 'is' : 'are'} not in this list: Lyra does not scan {notScanned.length === 1 ? 'it' : 'them'}. Type {notScanned.length === 1 ? 'it' : 'one'} in the box above to plan from your own entry price.
+        {query || allNames ? null : [
+          { names: notScanned, why: 'Lyra does not scan', 'data-not-scanned': true },
+          { names: noNewPrice, why: 'Lyra has no new price for', 'data-no-new-price': true },
+        ].map(({ names, why, ...mark }) => names.length === 0 ? null : (
+          <p key={why} className="break-words text-xs text-ink-3" {...mark}>
+            {names.join(', ')} {names.length === 1 ? 'is' : 'are'} not in this list: {why} {names.length === 1 ? 'it' : 'them'}. Type {names.length === 1 ? 'it' : 'one'} in the box above to plan from your own entry price.
           </p>
-        )}
+        ))}
         <SourceLine source={priced ? `${priced} · ${NO_TRADES}` : SUMS} href={howItWorks('plan')} />
       </div>
     );

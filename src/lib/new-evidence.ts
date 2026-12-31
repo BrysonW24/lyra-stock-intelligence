@@ -101,17 +101,22 @@ export function evidenceWeek(today: string, companies: ThemeCompany[] = getTheme
   };
 }
 
+/** Why a company with a code on file is under no industry. Each is a group of its own, since neither means there is no code. */
+export const NOT_PLACED = { group: "In none of Lyra's industry groups", old: 'Industry last read over 35 days ago' } as const;
+
 /**
  * The same companies by the industry each files under. The caller gives the industry, from the code on the company's SEC
- * filings: it is never worked out from a theme. A company with none is under null, last, so a missing code is seen.
+ * filings: it is never worked out from a theme. The groups with no industry come last, and a company with no code is under
+ * null at the very end, so a missing code is seen.
  */
 export function evidenceByIndustry(companies: EvidenceCompany[], industryOf: (symbol: string) => string | null): { industry: string | null; companies: EvidenceCompany[] }[] {
   const groups = new Map<string | null, EvidenceCompany[]>();
+  const place = (industry: string | null) => (industry === null ? 3 : industry === NOT_PLACED.old ? 2 : industry === NOT_PLACED.group ? 1 : 0);
   for (const company of companies) {
     const industry = industryOf(company.symbol);
     groups.set(industry, [...(groups.get(industry) ?? []), company]);
   }
   return [...groups]
     .map(([industry, own]) => ({ industry, companies: own }))
-    .sort((a, b) => Number(a.industry === null) - Number(b.industry === null) || b.companies.length - a.companies.length || (a.industry ?? '').localeCompare(b.industry ?? ''));
+    .sort((a, b) => place(a.industry) - place(b.industry) || b.companies.length - a.companies.length || (a.industry ?? '').localeCompare(b.industry ?? ''));
 }

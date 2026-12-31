@@ -18,7 +18,8 @@
  *
  * A RESULT IS THE FLAGGED COMPANY'S OWN. A ticker can pass to another company when the first is bought or renamed
  * (contracts/ended-listings.json holds the day). A flag raised from that day on is `notItsOwn`. One raised before it whose
- * result would be read on or after it has no price of its own, so a figure saved for it is not used.
+ * result would be read on or after it has no price of its own, so a figure saved for it is not used. From 18 January 2027
+ * a bought-out idea is compared at what its shares became, by the market test's own rule and figures (`boughtOutAt`).
  * The market test (score-test.ts) does not leave these out: it and this count the same ideas while the record holds none.
  *
  * WHAT THE FIGURES ARE. Prices only: dividends are left out of both sides, never one. The fund is the Nasdaq-100
@@ -30,7 +31,7 @@ import { MARKET_DAY_ZONE } from '@/lib/calendar';
 import { endedListing } from '@/lib/ended-listings';
 import { localDayIso } from '@/lib/local-day';
 import { exchangeOf } from '@/lib/market-calendar';
-import { ROUND_TRIP_COST_PCT, SCORE_CHANGED_ON, STRETCH_DAYS, countedOnce, oncePerStretch, testScore, type PassMark, type ScoreTestRow } from '@/lib/score-test';
+import { ROUND_TRIP_COST_PCT, SCORE_CHANGED_ON, STRETCH_DAYS, boughtOutAt, countedOnce, oncePerStretch, testScore, type PassMark, type ScoreTestRow } from '@/lib/score-test';
 import { firstCountMark } from '@/lib/score-verdict';
 import { MIN_SAMPLE_FOR_CONFIDENCE, type Horizon } from '@/lib/track-record';
 import { tradingDayAfter } from '@/lib/trading/pretend-trades';
@@ -177,9 +178,10 @@ export function picksProof(
   };
 
   for (const row of saved) {
-    if (endedFirst(row, noPrice)) continue;
-    const result = row[`return_${horizon}`];
-    const held = row[`index_return_${horizon}`];
+    const paid = boughtOutAt(row, horizon);
+    if (!paid && endedFirst(row, noPrice)) continue;
+    const result = paid ? paid.return : row[`return_${horizon}`];
+    const held = paid ? paid.index : row[`index_return_${horizon}`];
     if (!isNumber(result)) unmeasured(row, noPrice);
     else if (!isNumber(held)) noFund.push(ideaOf(row));
     else finished.push({ ...ideaOf(row), pickPct: result - ROUND_TRIP_COST_PCT, fundPct: held });

@@ -1,6 +1,7 @@
 import { Sentences } from '@/components/Sentences';
 import { formatMarketCap, formatSessionDay } from '@/lib/format';
 import { getTickerFundamentals, type FundamentalsRead, type TickerFundamentals as Figures } from '@/lib/fundamentals-live';
+import { writtenDay } from '@/lib/local-day';
 import { panelClass, statCellClass, statLabelClass, statValueClass } from '@/lib/ui';
 
 interface Line {
@@ -51,7 +52,9 @@ export function FundamentalsPanel({ symbol, read }: { symbol: string; read: Fund
       <section className={`${panelClass} space-y-1 p-3`} aria-labelledby="fundamentals-title" data-testid="ticker-fundamentals">
         {title}
         <p className="text-[12px] text-ink-dim">
-          {read.status === 'none' ? `No company figures are stored for ${symbol} yet.` : 'Company figures could not be read just now.'}
+          {read.status === 'none' ? `No company figures are stored for ${symbol} yet.`
+            : read.status === 'old' ? `The last company figures stored for ${symbol} are from ${writtenDay(read.day)}, too old to show.`
+            : 'Company figures could not be read just now.'}
         </p>
       </section>
     );
