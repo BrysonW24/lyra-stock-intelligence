@@ -68,7 +68,7 @@ const add = async () => {
   const response = await POST(request('POST', { symbol: 'ZZA', quantity: 4, averageBuyPrice: 25 }));
   return { status: response.status, body: await response.json() };
 };
-const lost = [['throws' as const], [{ code: '', message: 'TypeError: fetch failed' }], [{ code: 'UND_ERR_SOCKET', message: 'other side closed' }]];
+const lost: Array<[typeof db.reply]> = [['throws'], [{ code: '', message: 'TypeError: fetch failed' }], [{ code: 'UND_ERR_SOCKET', message: 'other side closed' }]];
 
 beforeEach(() => {
   Object.assign(db, { rows: [], inserts: 0, arrives: true, reply: 'ok', blind: false });
