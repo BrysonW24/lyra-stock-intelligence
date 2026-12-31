@@ -154,10 +154,13 @@ export function ExploreMenu({ items, buckets, isActive, pinned, onNavigate, onFe
               )}
             </span>
             {mark ? (
-              // The tag stands under the name, so the name keeps the tile's width.
+              // The tag stands under the name, so the name keeps the tile's width. It keeps to one line: at 375 wide
+              // "Not on Solo" fits with 4px to spare, and a scrollbar that takes that room left it on two lines.
               <span className="flex min-w-0 max-w-full flex-col items-start gap-[4px]">
                 <span className="max-w-full break-words text-sub font-semibold leading-[1.25] text-ink">{item.label}</span>
-                <Tag kind={SOLO_TAG[mark]}>{mark}</Tag>
+                <span data-solo-tag className="whitespace-nowrap">
+                  <Tag kind={SOLO_TAG[mark]}>{mark}</Tag>
+                </span>
               </span>
             ) : (
               <span className="min-w-0 max-w-full break-words text-sub font-semibold leading-[1.25] text-ink">{item.label}</span>
