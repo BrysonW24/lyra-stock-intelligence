@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs';
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { NotScannedPrice } from '@/components/NotScannedPrice';
@@ -69,4 +70,12 @@ it('says how far the price moved from the close before, on both price cards, and
     expect(text).not.toContain('from the close before');
     expect(text).not.toContain('%');
   }
+});
+
+it('takes only a component from the browser file, as the page draws its card on the server', () => {
+  // These tests draw both files in one place, so a server call into a 'use client' file passes here and fails on the site.
+  const source = (file: string) => readFileSync(`src/components/${file}.tsx`, 'utf8');
+  expect(source('TickerNotScanned')).not.toContain("'use client'");
+  expect(source('NotScannedPrice')).toMatch(/^'use client';/);
+  expect(source('TickerNotScanned')).toContain("import { NotScannedPrice, type Lookup } from '@/components/NotScannedPrice';");
 });

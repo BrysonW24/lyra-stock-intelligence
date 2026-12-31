@@ -8,13 +8,14 @@ import { Sentences } from '@/components/Sentences';
 import { SourceLink } from '@/components/SourceLink';
 import { HeadlineFigure, ICON, ListCard, PlainRow, SourceLine, kitLabelClass } from '@/components/ScreenKit';
 import { endedListing } from '@/lib/ended-listings';
+import { MOVE_FROM, moveOf } from '@/lib/day-move';
 import { dayInWords } from '@/lib/local-day';
 import { HOURLY_SCREEN_LINES, ONCE_A_DAY_PRICES } from '@/lib/bar-basis';
 import type { DailyScore } from '@/lib/daily-scores';
 import { formatSharePrice, statusLabel } from '@/lib/format';
 import type { MarketQuote } from '@/lib/market/quote';
 import { OwnedNotScored, type OwnedLine } from '@/components/OwnedNotScored';
-import { MOVE_FROM, moveOf, NotScannedPrice, type Lookup } from '@/components/NotScannedPrice';
+import { NotScannedPrice, type Lookup } from '@/components/NotScannedPrice';
 import { ScoreLabel } from '@/components/track-record/ScoreLabel';
 import { getSmallCapCompanies } from '@/lib/world-radar';
 

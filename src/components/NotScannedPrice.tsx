@@ -4,9 +4,8 @@ import { useEffect, useState } from 'react';
 import { loadLocalHoldings, PORTFOLIO_CHANGED_EVENT } from '@/lib/local-portfolio';
 import { ownedLine, type OwnedLine } from '@/components/OwnedNotScored';
 import { requestTickerLookup } from '@/lib/request-quote';
-import { dayMove } from '@/lib/day-move';
+import { MOVE_FROM, moveOf } from '@/lib/day-move';
 import { formatSharePrice } from '@/lib/format';
-import { formatMove, moveSide } from '@/lib/updates/flat-band';
 import { dayInWords } from '@/lib/local-day';
 import { LocalTime } from '@/components/LocalTime';
 import { SourceLink } from '@/components/SourceLink';
@@ -24,15 +23,6 @@ export interface Lookup {
   sessionDate?: string;
   source?: string;
 }
-
-/** The price's move from the close before it, for a price that carries its own time. Null when the quote has none, never 0%. */
-export function moveOf(symbol: string, quote: Lookup): { figure: string; tone: 'up' | 'down' | 'flat' } | null {
-  const move = quote.asOf ? dayMove(symbol, { quote }) : null;
-  return move ? { figure: formatMove(move.pct), tone: moveSide(move.pct) } : null;
-}
-
-/** What the figure is measured from, on both price cards. */
-export const MOVE_FROM = 'from the close before';
 
 /**
  * Any company can be opened: a name Lyra does not score still shows its name and the exchange's own price,
