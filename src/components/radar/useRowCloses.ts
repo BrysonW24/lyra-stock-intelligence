@@ -60,7 +60,10 @@ export function useRowCloses(symbols: readonly string[]): RowClosesRead {
     setRead((before) => ({ status: 'reading', rows: before.rows }));
     void requestHoldingCloses(missing, '1y').then((answer) => {
       if (!here) return;
-      if (!answer) {
+      // The source answers null for a name it could not read. Null for every name, with no price on the page, is a failed read.
+      const asked = Object.values(answer ?? {});
+      const none = held.current.size === 0 && asked.length > 0 && asked.every((series) => !series);
+      if (!answer || none) {
         setRead((before) => ({ status: 'failed', rows: before.rows, again: () => setTurn((last) => last + 1) }));
         return;
       }
