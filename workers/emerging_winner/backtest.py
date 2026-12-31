@@ -1158,11 +1158,11 @@ EVIDENCE_GRADES = {
                 "this round had no spare data to fit it on. An A needs the chances to hold up "
                 "on live results."},
         {"dimension": "Process sophistication", "grade": "A",
-         "why": "Each model is trained only on the past and tested once on results kept aside. "
-                "Results from the same company are counted together, rivals are compared on the"
-                " same stocks, and every attempt is logged. The best evidence is a refusal: the"
-                " highest score so far, 2.13 times, was turned down because it did not clearly "
-                "beat the model in use."},
+         "why": "Each model is trained only on the past and tested once each round, on results "
+                "kept aside. Results from the same company are counted together, rivals are "
+                "compared on the same stocks, and every attempt is logged. The best evidence is"
+                " a refusal: the highest score so far, 2.13 times, was turned down because it "
+                "did not clearly beat the model in use."},
         {"dimension": "Estimator sophistication", "grade": "C+",
          "why": "The challenger, built from many small decision trees with its settings fixed "
                 "beforehand, beat the simpler kind of model in both rounds. It also has the "

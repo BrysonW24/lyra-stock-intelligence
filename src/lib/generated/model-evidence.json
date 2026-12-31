@@ -526,7 +526,7 @@
       {
         "dimension": "Process sophistication",
         "grade": "A",
-        "why": "Each model is trained only on the past and tested once on results kept aside. Results from the same company are counted together, rivals are compared on the same stocks, and every attempt is logged. The best evidence is a refusal: the highest score so far, 2.13 times, was turned down because it did not clearly beat the model in use."
+        "why": "Each model is trained only on the past and tested once each round, on results kept aside. Results from the same company are counted together, rivals are compared on the same stocks, and every attempt is logged. The best evidence is a refusal: the highest score so far, 2.13 times, was turned down because it did not clearly beat the model in use."
       },
       {
         "dimension": "Estimator sophistication",
