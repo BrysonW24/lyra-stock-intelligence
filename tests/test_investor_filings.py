@@ -383,6 +383,34 @@ def test_supplement_and_restatement_both_invalidate_cached_comparison(monkeypatc
         assert all(p["action"] == "unknown" and not p["comparison_verified"] for p in refreshed[0]["positions"])
 
 
+def _amended_current_quarter(*rows):
+    subs = json.loads(fake_get("submissions"))
+    for row in rows:
+        for key, value in zip(("form", "accessionNumber", "filingDate", "reportDate"), row):
+            subs["filings"]["recent"][key].append(value)
+    return subs
+
+
+def test_a_later_filing_that_only_adds_holdings_is_named_once_and_never_used(monkeypatch):
+    _, before = _import(monkeypatch)
+    assert "added_later" not in before[0]["positions"][0]
+    subs = _amended_current_quarter(("13F-HR/A", "0000000001-26-000003", "2026-11-20", "2026-09-30"))
+    doc = b"<amendmentType>NEW HOLDINGS</amendmentType>"
+    _, rows = _import(monkeypatch, stored=before, subs=subs, previous_cover=doc)
+    assert rows[0]["accession"] == "0000000001-26-000002"
+    assert rows[0]["positions"][0]["added_later"] == [{"accession": "0000000001-26-000003", "filing_date": "2026-11-20"}]
+    assert sum("added_later" in p for p in rows[0]["positions"]) == 1
+    assert {p["cusip"] for p in rows[0]["positions"]} <= {p["cusip"] for p in before[0]["positions"]}
+    # Stored once: the same filings the next night write nothing.
+    assert _import(monkeypatch, stored=rows, subs=subs, previous_cover=doc)[0]["current"] == 1
+
+
+def test_an_addition_to_the_quarter_before_is_not_named_on_this_one(monkeypatch):
+    subs = _amended_current_quarter(("13F-HR/A", "0000000001-26-000003", "2026-11-20", "2026-06-30"))
+    _, rows = _import(monkeypatch, subs=subs, previous_cover=b"<amendmentType>NEW HOLDINGS</amendmentType>")
+    assert "added_later" not in rows[0]["positions"][0]
+
+
 def test_changed_identifier_or_issuer_has_no_verified_move(monkeypatch):
     xml = CURRENT.replace("TESLA INC", "Intel Corp").replace("BROADCOM INC", "New Holding")
     _, rows = _import(monkeypatch, current=xml)
