@@ -83,6 +83,9 @@ describe('on Solo, the chat answers from the close Updates shows (row 560, 13 De
     const count = (closed: Record<string, unknown>) => buildGrounding(solo, NOW, undefined, { soloMode: true, closeSetups: { ...closeSetups, ...closed } }).match(/^WATCHLIST SETUPS: [^.]*\./m)?.[0];
     expect(count({ watchlist: 41 })).toBe('WATCHLIST SETUPS: 41 on the scan at the close of the US session of Friday 11 December 2026.');
     expect(count({})).toBeUndefined();
+    // From the scan itself: a name with no new price is in no band on Updates, so it is not one of the count.
+    const scanned = [row('MSFT', 'watchlist_setup', 61), row('SWKS', 'watchlist_setup', 58), { ...row('OLDP', 'watchlist_setup', 70), late: true as const }];
+    expect(buildGrounding({ ...demoDashboardData, signals: scanned, portfolio: [], watchlist: [] }, NOW)).toContain('WATCHLIST SETUPS: 2 on the scan.');
   });
 
   it('repairs "ADBE is the only one" to the two names Updates lists', () => {
