@@ -46,7 +46,7 @@ export default async function GoalMessagePage({ searchParams }: { searchParams?:
 
   return (
     <AppShell data={data}>
-      <div className="mx-auto max-w-3xl space-y-[16px] pb-28 text-ink lg:max-w-[1160px] xl:pb-6">
+      <div data-follows-text className="mx-auto max-w-3xl space-y-[16px] pb-28 text-ink lg:max-w-[1160px] xl:pb-6">
         <PageHeader title="Goal message" sub={day ? dayLabel(day) : undefined} backHref="/goal" />
         {!mine ? (
           <Notice headline="Sign in to see your goal messages." link={{ label: 'Sign in', href: '/auth/login' }} />

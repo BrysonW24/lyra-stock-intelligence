@@ -571,13 +571,13 @@ pre[class*='font-mono'] {
 /*
  * Larger text (src/lib/text-size.ts). When the reader's phone or browser asks for larger text, <html> says so and how much,
  * and a page marked `data-follows-text` grows its words with it. Home, a stock's page, Radar, Portfolio, the watchlist, Ask as a page, Saved, Updates,
- * Account with every page under it, Settings, Calculators and Guides with every page under it are marked so far, and so are the shared sheet and side panel, over any page; the bars and every other page keep their size. Nothing here applies at the usual size. Big figures and titles grow less, as
+ * Account with every page under it, Settings, Calculators, Guides and Goal with every page under them, and Portfolio's After tax and Index fund or stocks are marked so far, and so are the shared sheet and side panel, over any page; the bars and every other page keep their size. Nothing here applies at the usual size. Big figures and titles grow less, as
  * Apple's do, so an amount still fits a phone. A drawn chart keeps its own labels: its figures are also in words.
  */
 [data-follows-text] { --lyra-text: var(--lyra-phone-text, 1); }
 [data-follows-text] :is(svg, [role='img'], [data-dot-plot], [data-rate-chart] > div) { --lyra-text: 1; }
 /* Most charts write their figures and days beside the drawing, each placed on it and held to one line, in a gutter made for the usual size. */
-[data-follows-text] :is(.absolute.whitespace-nowrap, [data-shaded-word], :has(> [data-shaded-word])) { --lyra-text: 1; }
+[data-follows-text] :is(.absolute.whitespace-nowrap, [data-worst], [data-shaded-word], :has(> [data-shaded-word])) { --lyra-text: 1; }
 /* Side by side at the usual size, one under the other at a larger one: Radar's strips, a holding's tiles, the watchlist's one-line form, and
    any pair of tiles or buttons marked data-stack. */
 html[data-larger-text] [data-follows-text] :is([data-strip], [data-one-line], [data-stack]) { grid-template-columns: minmax(0, 1fr); }
@@ -590,6 +590,10 @@ html[data-larger-text] [data-follows-text] [data-name-row] { flex-wrap: wrap; ro
 html[data-larger-text] [data-follows-text] [data-name-row] > :nth-child(2) { min-width: min-content; }
 html[data-larger-text] [data-follows-text] [data-name-row] > :last-child { margin-left: auto; max-width: 100%; }
 html[data-larger-text] [data-follows-text] [data-whole-line] { white-space: normal; }
+/* A company's two bars go under its name and its figures, the whole width of the card, so every row's nought still lines up. */
+html[data-larger-text] [data-follows-text] [data-pair-row] { display: flex; flex-wrap: wrap; }
+html[data-larger-text] [data-follows-text] [data-pair-row] > :nth-child(2) { order: 1; flex-basis: 100%; }
+html[data-larger-text] [data-follows-text] [data-pair-row] > :last-child { margin-left: auto; }
 /* A headline held to two or three lines shows all of them, and a word longer than its row goes on to the next line. */
 html[data-larger-text] [data-follows-text] { overflow-wrap: break-word; }
 html[data-larger-text] [data-follows-text] :is(.line-clamp-2, .line-clamp-3) { display: block; overflow: visible; -webkit-line-clamp: none; }

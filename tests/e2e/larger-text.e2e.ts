@@ -3,7 +3,7 @@ import { asReturningVisitor, expect, expectNoCrash, test } from './support';
 
 /**
  * A browser whose reader set its text to twice the usual size. Home, a stock's page, Radar, Portfolio, the watchlist, Ask,
- * Saved, Updates, Account, Settings, Calculators and Guides grow their words with it, and nothing runs off the side or is cut off by its box. A page that does not follow the setting yet is as it was.
+ * Saved, Updates, Account, Settings, Calculators, Guides, Goal and two of Portfolio's own pages grow their words with it, and nothing runs off the side or is cut off by its box. A page that does not follow the setting yet is as it was.
  * An iPhone's own setting is read another way (text-size.test.ts), and needs a real iPhone to check.
  */
 test.use({ launchOptions: { args: ['--blink-settings=defaultFontSize=32'] } });
@@ -133,10 +133,12 @@ for (const width of [320, 375]) {
 const ACCOUNT = ['profile', 'notifications', 'schedule', 'messages', 'appearance', 'ai', 'knows', 'knows/where', 'read', 'data', 'data/handling', 'changes', 'advanced', 'how-it-works'].map((page) => `/account/${page}`);
 // Guides and what it opens. The lessons are ones whose pictures write words beside the drawing.
 const GUIDES = ['glossary', 'path', 'practice', 'progress', 'topics', 'topics/candle-closes', 'tracks', 'tracks/reading-a-chart', 'lesson/reading-a-chart/1', 'lesson/reading-a-chart/2', 'lesson/how-markets-fit-together/2'].map((page) => `/education/${page}`);
+// What a visitor can open of Goal, and two of Portfolio's own pages. Goal's form, months and limits need an account, so the signed-in suite's pictures show those.
+const GOAL = ['/goal', '/goal/pictures', '/goal/why', '/portfolio/after-tax', '/portfolio/index-or-stocks'];
 for (const [paths, widths] of [
   [['/ask', '/saved', '/updates', '/updates/read', '/account', '/settings', '/settings/rules'], [320, 375, 430, 1280]],
   [['/calculators', '/education', '/education/topics/rsi', '/education/lesson/reading-a-chart/4'], [320, 375, 430, 1280]],
-  [[...ACCOUNT, ...GUIDES], [320]],
+  [[...ACCOUNT, ...GUIDES, ...GOAL], [320]],
 ] as const) {
   for (const path of paths) for (const width of widths) {
     test(`${path} holds twice the text at ${width}`, async ({ page }, info) => {
