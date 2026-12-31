@@ -465,6 +465,28 @@ describe('POST /api/ai/chat with the free pool', () => {
     }
   });
 
+  it('answers the questions Ask suggests with no model, each from its own page and never with a holding', async () => {
+    mocks.poolAvailable = false;
+    mocks.closeSetups = { session: '2026-12-10', strong: [], covered: [live.symbol], figures: [{ title: 'The session', lines: ['28 closed higher, 31 lower, 2 flat.'] }] };
+    const soloContext = { holdings: [{ symbol: live.symbol, quantity: 1, averageBuyPrice: 10 }], watchlist: [{ symbol: other.symbol }] };
+    try {
+      for (const [question, said, href] of [
+        ['What does RSI mean?', 'Recent rises against recent falls', '/education/topics/rsi'], ['What moved the market today?', '28 closed higher', '/updates'],
+        ['What is on the calendar this week?', 'no live calendar', '/calendar'], ['What small companies stand out today?', 'needs a model', '/small-caps'],
+      ] as const) {
+        const reply = await ask(question, { soloContext });
+        expect(reply).toMatchObject({ ok: true, figuresOnly: true, link: { href } });
+        expect(reply.text).toContain(said);
+        expect(reply.text).not.toContain(live.symbol);
+        expect(reply).not.toHaveProperty('rows');
+      }
+      expect(mocks.answerWith).not.toHaveBeenCalled();
+    } finally {
+      mocks.poolAvailable = true;
+      mocks.closeSetups = null;
+    }
+  });
+
   it('stops an explicit AI-off request before model dispatch even with a reader key', async () => {
     const reply = await ask('What does the scan show?', { ai: { ...AI, mode: 'off', apiKey: 'synthetic-reader-key' } });
     expect(reply).toEqual({ ok: false, reason: 'disabled' });

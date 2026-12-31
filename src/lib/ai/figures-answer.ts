@@ -62,6 +62,12 @@ export const FIGURES_ONLY_LEADS: Record<FiguresReason, string> = {
   used_up: "Lyra's free answers are used up for the moment, so here are the engine's own figures without commentary.",
   unavailable: "Lyra's free model could not answer just now, so here are the engine's own figures without commentary.",
 };
+/** The same, over an answer that is not the scan's figures: the calendar, a lesson, a page to open. */
+export const TOPIC_LEADS: Record<FiguresReason, string> = {
+  not_configured: "A model is unavailable here, so this comes from Lyra's own pages.",
+  used_up: "Lyra's free answers are used up for the moment, so this comes from Lyra's own pages.",
+  unavailable: "Lyra's free model could not answer just now, so this comes from Lyra's own pages.",
+};
 export const FIGURES_ONLY_CLOSE = 'Ask again in a few minutes for a written answer.';
 /** The last line once the whole day's count is known to be spent: minutes would not help. `backAt` is "11am Sydney time". */
 export const figuresSpentClose = (backAt: string) => `Written answers come back at ${backAt}.`;
@@ -139,6 +145,21 @@ function countsLine(signals: SignalRow[]): string {
   return parts.length > 0 ? `- On the scan now: ${names} - ${parts.join(', ')}.` : `- On the scan now: ${names}.`;
 }
 
+/** The day's brief: its headline, whose figures they are, and its first lines. */
+export function briefLines(brief: DailyBrief): string[] {
+  return [
+    brief.headline,
+    ...(brief.sources?.length ? [`${brief.sources.join('. ')}.`] : []),
+    ...brief.lines.slice(0, MAX_BRIEF_LINES).map((line) => `- ${line.label}: ${line.text}`),
+  ];
+}
+
+/** The count of the scan and the close it is from. A sample gets no source. */
+export function scanCounts(live: SignalRow[], mode: DashboardData['mode']): string[] {
+  const from = mode === 'demo' ? null : scoreSource(live);
+  return [countsLine(live), ...(from ? [`${from}.`] : [])];
+}
+
 /**
  * The tickers a question names, by ticker, company or usual name, as Ask reads a question for a model. A name the scan
  * does not have is still a name, by its ticker or, when it is the only one, as it was written ("Rivian"): the reader's own book or the day's brief is never shown in its place.
@@ -176,6 +197,8 @@ export function figuresOnlyAnswer(
   backAt: string | null = null,
   /** The questions before this one, oldest first: one that names no company may be about theirs. */
   earlier: readonly string[] = [],
+  /** What a question that names no company is about, already in words (`figures-topics.ts`): never the reader's book in its place. */
+  topic: readonly string[] | null = null,
 ): string {
   const live = data.signals.filter((signal) => !signal.sample);
   const bySymbol = new Map(live.map((signal) => [signal.symbol.toUpperCase(), signal]));
@@ -183,10 +206,11 @@ export function figuresOnlyAnswer(
   const asked = named.filter((symbol) => bySymbol.has(symbol));
   const missing = named.filter((symbol) => !bySymbol.has(symbol)).slice(0, MAX_NAMES);
   // The reader's own book answers a question that named nothing - never one that named something else.
-  const own = named.length === 0 ? [...new Set(ownSymbols.map((symbol) => symbol.toUpperCase()))].filter((symbol) => bySymbol.has(symbol)) : [];
+  const answered = named.length === 0 ? topic : null;
+  const own = named.length === 0 && !answered ? [...new Set(ownSymbols.map((symbol) => symbol.toUpperCase()))].filter((symbol) => bySymbol.has(symbol)) : [];
   const wanted = (asked.length > 0 ? asked : own).slice(0, MAX_NAMES);
 
-  const lines: string[] = [FIGURES_ONLY_LEADS[reason]];
+  const lines: string[] = [(answered ? TOPIC_LEADS : FIGURES_ONLY_LEADS)[reason], ...(answered ?? [])];
   const peerQuestion = /\bpeers?\b/i.test(question);
   const activityQuestion = /\bwhat does\b[^?]{0,90}\bdo\b|\bwhat (kind|type) of business\b/i.test(question);
   // "How much cash should I keep?" is about the reader's own money, never a company's.
@@ -211,15 +235,11 @@ export function figuresOnlyAnswer(
   if (missing.length > 0) {
     lines.push(`- ${missing.join(', ')}: no live figures on the scan right now, so there is nothing to show for ${missing.length === 1 ? 'it' : 'them'}.`);
   }
-  if (wanted.length === 0 && missing.length === 0) {
+  if (wanted.length === 0 && missing.length === 0 && !answered) {
     if (brief && brief.lines.length > 0) {
-      lines.push(brief.headline);
-      if (brief.sources?.length) lines.push(`${brief.sources.join('. ')}.`);
-      for (const line of brief.lines.slice(0, MAX_BRIEF_LINES)) lines.push(`- ${line.label}: ${line.text}`);
+      lines.push(...briefLines(brief));
     } else if (live.length > 0) {
-      lines.push(countsLine(live));
-      const from = data.mode === 'demo' ? null : scoreSource(live);
-      if (from) lines.push(`${from}.`);
+      lines.push(...scanCounts(live, data.mode));
     } else {
       lines.push('- No live figures are available right now.');
     }
