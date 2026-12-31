@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { biggest, faults } from './larger-text-faults';
+import { biggest, faults, pastCard } from './larger-text-faults';
 import { asReturningVisitor, expect, expectNoCrash, test } from './support';
 
 /**
@@ -157,12 +157,17 @@ for (const width of [320, 375, 1280]) {
     await page.getByRole('textbox', { name: 'Ticker or company' }).fill('NVDA');
     await page.getByRole('textbox', { name: 'Ticker or company' }).press('Enter');
     await page.getByRole('textbox', { name: 'Price you would buy at' }).fill('100');
+    // With only a buy price, a row asks for the rest in words.
+    await expect(page.getByText('Add a stop and a target').first()).toBeVisible();
+    expect(await faults(page)).toEqual([]);
+    expect(await pastCard(page)).toEqual([]);
     await page.getByRole('textbox', { name: 'Get out at (stop)' }).fill('90');
     await page.getByRole('textbox', { name: 'Hope to sell at' }).fill('125');
     await expect(page.locator('[data-plan-line]')).toBeVisible();
     await page.locator('main summary').filter({ hasText: /^More/ }).click();
     await page.screenshot({ path: `import-shots/larger-text-a-plan-${info.project.name}-${width}.png`, fullPage: true });
     expect(await faults(page)).toEqual([]);
+    expect(await pastCard(page)).toEqual([]);
   });
 }
 
