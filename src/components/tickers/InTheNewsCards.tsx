@@ -236,7 +236,7 @@ export function WhoIsSayingIt({ symbol, outlets, since }: { symbol: string; outl
     <ListCard
       title="Who is saying it?"
       sub={`${storiesWords(total)} from ${outlets.length} ${outlets.length === 1 ? 'outlet' : 'outlets'} since ${dayWords(since)}`}
-      foot={['A story run by two outlets counts once for each.', 'Lyra cannot yet tell an original from a repeat.']}
+      foot={['Here, a story run by two outlets counts once for each.', 'Lyra cannot yet tell an original from a repeat.']}
     >
       {outlets.slice(0, OUTLETS).map((outlet) => (
         <PlainRow key={outlet.name} tall name={outlet.name} value={String(outlet.stories)} strong progress={outlet.stories / most} href={newsPageHref(symbol, { outlet: outlet.name })} chevron />
