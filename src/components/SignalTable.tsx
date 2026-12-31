@@ -36,7 +36,7 @@ import { RsiFigureSource } from '@/components/RsiFigureSource';
 import { loadDeviceProfile } from '@/lib/preferences/device';
 import type { CapTier } from '@/lib/preferences/profile';
 import { comparedDelta, comparedText } from '@/lib/score-comparison';
-import { byChangeDesc, byScoreDesc, isKnown, scoreText } from '@/lib/score-words';
+import { byChangeDesc, byScoreThenTicker, byTicker, isKnown, knownAsc, knownDesc, scoreText } from '@/lib/score-words';
 
 // Per-column plain-English help + the academy module it deep-links to. Native title=
 // tooltips read this on hover; the header "?" drawer renders the same set so the two
@@ -322,16 +322,17 @@ export function SignalTable({
 
         return true;
       })
+      // By ticker first, as Radar's list does, so names level on any sort come out A to Z.
+      .sort(byTicker)
       .sort((a, b) => {
         // Biggest rise first; a first scan, or one with no trading day before it, has no change, so it goes last.
         if (sort === 'delta') return byChangeDesc({ scoreDelta: comparedDelta(a) }, { scoreDelta: comparedDelta(b) });
-        if (sort === 'ticker') return a.symbol.localeCompare(b.symbol);
-        if (sort === 'rsi') return a.rsi - b.rsi;
-        if (sort === 'low') return a.distanceFromLow - b.distanceFromLow;
-        if (sort === 'volume') return b.volumeRatio - a.volumeRatio;
-        if (sort === 'size') return (tiers.get(b.symbol)?.marketCapUsdM ?? -1) - (tiers.get(a.symbol)?.marketCapUsdM ?? -1) || byScoreDesc(a, b);
-        // Match RadarList on equal scores. Size preferences keep their existing order.
-        return byScoreDesc(a, b) || (sort === 'score' ? a.symbol.localeCompare(b.symbol) : 0);
+        if (sort === 'ticker') return byTicker(a, b);
+        if (sort === 'rsi') return knownAsc(a.rsi, b.rsi);
+        if (sort === 'low') return knownAsc(a.distanceFromLow, b.distanceFromLow);
+        if (sort === 'volume') return knownDesc(a.volumeRatio, b.volumeRatio);
+        if (sort === 'size') return (tiers.get(b.symbol)?.marketCapUsdM ?? -1) - (tiers.get(a.symbol)?.marketCapUsdM ?? -1) || byScoreThenTicker(a, b);
+        return byScoreThenTicker(a, b);
       });
     return sort === 'mine' ? bySizeChoice(sorted, (row) => row.symbol, tiers, chosenSizes, (row) => isPennyPrice(row.symbol, row.close, usdPer)) : sorted;
   }, [chosenSizes, filter, portfolioSet, search, signals, sort, tiers, usdPer, watchlistSet]);
