@@ -25,7 +25,8 @@ import type { CardIdea } from '@/lib/loop/read-idea';
 import { historyWords, type SignalHistory } from '@/lib/outcomes';
 import { isPennyPrice, PENNY_UNDER_USD } from '@/lib/preferences/penny';
 import { RESEARCH_AS_OF } from '@/lib/research-as-of';
-import { byScoreDesc, isKnown, scorePhrase } from '@/lib/score-words';
+import { comparedPhrase } from '@/lib/score-comparison';
+import { byScoreDesc, isKnown } from '@/lib/score-words';
 import type { KeptFilings } from '@/lib/sec/filings-live';
 import { companyHealth, HEALTH_NAMES, SHARES_UP_PCT } from '@/lib/sec/health';
 import type { CompanyReading } from '@/lib/sec/read';
@@ -175,7 +176,7 @@ function scanWords(row: SignalRow | undefined, now: Date): string {
   const move = isKnown(row.priceChange1d) && when ? `price ${formatSignedPercent(row.priceChange1d)} ${when}` : "day's move not read";
   const penny = isPennyPrice(row.symbol, row.close) ? `, a share priced under US$${PENNY_UNDER_USD}` : '';
   const price = Number.isFinite(row.close) && row.close > 0 ? `${formatCurrency(row.close, 'USD')}${penny}, ` : '';
-  return `${price}${move}, ${scorePhrase(row.score, row.scoreDelta)}, ${plainStatus(row.status)} (Lyra's scan${scanDay(row) ? `, ${scanDay(row)}` : ''})`;
+  return `${price}${move}, ${comparedPhrase(row)}, ${plainStatus(row.status)} (Lyra's scan${scanDay(row) ? `, ${scanDay(row)}` : ''})`;
 }
 
 /** What could go wrong: the written risks first, then what its own filings say. */

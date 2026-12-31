@@ -103,6 +103,15 @@ export interface ThemeCompany {
   sourceUrl?: string;
   /** Publication day in YYYY-MM-DD, paired with sourceUrl. */
   sourceDate?: string;
+  /** The day this role was last read against its source. Absent: it was written with the rest of the research (RESEARCH_AS_OF). */
+  roleChecked?: string;
+  /** What a publication has put in question about this role. Set, the role waits at the front of the review queue. */
+  openQuestion?: string;
+  /**
+   * What the June research score was worked out with, where the theme, steps or tie have been corrected since. The label
+   * is right at once; the score waits for the research to be scored again, so a correction never moves it unseen.
+   */
+  scoredAs?: Partial<Pick<ThemeCompany, 'theme' | 'nodes' | 'exposure'>>;
   financialQuality: number;
   liquidity: number;
   /** 0-100, higher = the trade is more crowded/obvious. */
@@ -116,7 +125,7 @@ export interface CapitalEvent {
   id: string;
   /** ISO date. */
   date: string;
-  /** 'capex' | 'contract' | 'grant' | 'ppa' | 'offtake' | 'ma' | 'investment' | 'expansion'. */
+  /** 'capex' | 'contract' | 'grant' | 'ppa' | 'offtake' | 'ma' | 'investment' | 'expansion' | 'contract-notice' | 'conditional-loan' | 'proposed-grant' | 'loan' | 'commitment'. */
   type: string;
   /** Who is committing the capital (company or government body). */
   actor: string;
@@ -130,6 +139,8 @@ export interface CapitalEvent {
   geography?: string;
   summary: string;
   sourceName: string;
+  /** The publication the row rests on. It does not say anyone compared the row with the page. */
+  sourceUrl: string;
   relevance: number;
   smallCapRelevance: number;
 }
@@ -173,6 +184,8 @@ export interface Investor {
   source?: 'sec' | 'hand-typed';
   /** The filing's own EDGAR index page, built from the stored CIK and accession number. Absent when either is not in the expected shape. */
   filingUrl?: string;
+  /** Later amendments for this quarter that only add holdings, newest first. None of their holdings are in `moves`. */
+  addedLater?: { filingDate: string; url: string }[];
   /** Set when a quarter between this filing and the one its changes are compared with is not in our records. */
   comparedWithPeriod?: string;
   /** The period end of the stored filing this one's changes are compared with, when there is one. */
@@ -405,15 +418,16 @@ export function scoreCompany(
   momentum: number | undefined,
   events: CapitalEvent[] = CAPITAL_EVENTS,
 ): OpportunityBreakdown {
-  const theme = getTheme(company.theme);
-  const nodes = company.nodes.map(getNode).filter((n): n is SupplyChainNode => Boolean(n));
+  const scored = { ...company, ...company.scoredAs };
+  const theme = getTheme(scored.theme);
+  const nodes = scored.nodes.map(getNode).filter((n): n is SupplyChainNode => Boolean(n));
 
-  const themeFit = clamp(EXPOSURE_FIT[company.exposure] + Math.min(8, Math.max(0, nodes.length - 1) * 4));
+  const themeFit = clamp(EXPOSURE_FIT[scored.exposure] + Math.min(8, Math.max(0, nodes.length - 1) * 4));
   const bottleneck = clamp(nodes.length ? Math.max(...nodes.map((n) => n.bottleneck)) : 30);
   const momentumMeasured = typeof momentum === 'number' && Number.isFinite(momentum);
   const mom = clamp(momentumMeasured ? (momentum as number) : 50);
 
-  const isBeneficiary = events.some((e) => e.symbol === company.symbol);
+  const isBeneficiary = events.some((e) => e.symbol === company.symbol && isAgreed(e));
   const capitalFlow = clamp((theme?.capitalFlow ?? 50) + (isBeneficiary ? 12 : 0));
 
   const riskPenalty = clamp((company.crowding + company.hypeRisk + company.dilutionRisk) / 3) * 0.25;
@@ -535,6 +549,12 @@ export function bucketSmallCaps(scored: ScoredCompany[]): SmallCapBucket[] {
 const EVENT_WORDS: Record<string, [string, string?]> = {
   capex: ['capital spending'],
   contract: ['contract', 'with'],
+  // Meant, not yet signed: a notice is never written as a contract, nor a loan with conditions as money paid.
+  'contract-notice': ['notice of a contract', 'with'],
+  'conditional-loan': ['conditional loan', 'to'],
+  'proposed-grant': ['proposed grant', 'to'],
+  loan: ['loan', 'to'],
+  commitment: ['commitment', 'to'],
   grant: ['grant', 'to'],
   ppa: ['power purchase agreement', 'with'],
   offtake: ['supply deal', 'with'],
@@ -548,11 +568,12 @@ const EVENT_WORDS: Record<string, [string, string?]> = {
   'government-program': ['government programme', 'for'],
 };
 
-/**
- * What happened, in a few plain words, as a news row's title: "contract with Redwire". Who put the money
- * in is the row's second line, so a company spending on itself is not named twice. The amount, when the
- * event has one, goes before these words.
- */
+/** Kinds that are not final: a notice, preliminary terms, or a loan with conditions still to meet. */
+const NOT_AGREED: ReadonlySet<string> = new Set(['contract-notice', 'conditional-loan', 'proposed-grant']);
+
+/** True once both sides have agreed the deal. Only then is the money behind a company. */
+export const isAgreed = ({ type }: Pick<CapitalEvent, 'type'>): boolean => !NOT_AGREED.has(type);
+
 /**
  * Crowding and News in words, as the opened theme draws them ("Low", "Rising"). The cut points are the
  * ones the company scoring already uses for crowding: 40 and under is low, 70 and over is crowded.
@@ -564,6 +585,11 @@ export function newsWord(score: number): string {
   return score >= 70 ? 'Rising' : score <= 40 ? 'Quiet' : 'Steady';
 }
 
+/**
+ * What happened, in a few plain words, as a news row's title: "contract with Redwire". Who put the money
+ * in is the row's second line, so a company spending on itself is not named twice. The amount, when the
+ * event has one, goes before these words.
+ */
 export function capitalEventWords(event: CapitalEvent): string {
   const [word, joiner] = EVENT_WORDS[event.type] ?? [event.type.replace(/-/g, ' ')];
   const to = event.beneficiary && event.beneficiary !== event.actor ? event.beneficiary : undefined;

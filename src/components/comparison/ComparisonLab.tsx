@@ -21,6 +21,7 @@ import { dayLabel, localDayIso, noYear, sessionDayWords, withWeekday } from '@/l
 import type { ClosesBySymbol } from '@/lib/portfolio-lines';
 import { scoreDayWords } from '@/lib/mark-price';
 import { listingOf, priceDaysWords, sharedCloseDay } from '@/lib/price-as-of';
+import { byTicker } from '@/lib/score-words';
 import { formatListingPrice, formatNumber, formatSignedNumber, formatSignedPercent } from '@/lib/format';
 import { holdingsKey } from '@/lib/request-holding-actions';
 import { requestHoldingCloses } from '@/lib/request-holding-closes';
@@ -98,7 +99,7 @@ function orderNames(names: SignalRow[], m: Measure, direction: 'ascending' | 'de
     const y = m.read(b);
     if (known(x) !== known(y)) return known(x) ? -1 : 1;
     if (known(x) && known(y) && x !== y) return direction === 'descending' ? y - x : x - y;
-    return a.symbol.localeCompare(b.symbol);
+    return byTicker(a, b);
   });
 }
 
@@ -118,7 +119,8 @@ function freeSlot(picks: Chosen[]): number {
 const inOrder = (symbols: string[]): Chosen[] => symbols.map((symbol, slot) => ({ symbol, slot }));
 const list = (names: string[]) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0] ?? '');
 
-export function ComparisonLab({ data }: { data: DashboardData }) {
+/** `start` is the name a link brought the reader here for: it is chosen first, in place of their own names. */
+export function ComparisonLab({ data, start }: { data: DashboardData; start?: string }) {
   const scanned = data.signals;
   const bySymbol = useMemo(() => new Map(scanned.map((s) => [s.symbol, s])), [scanned]);
   const industry = useMemo(() => new Map(data.tickers.map((t) => [t.symbol, t.industry])), [data.tickers]);
@@ -129,8 +131,9 @@ export function ComparisonLab({ data }: { data: DashboardData }) {
     return [...new Set(holdings.map((holding) => holding.symbol.toUpperCase()).filter((symbol) => bySymbol.has(symbol)))].slice(0, 6);
   };
   const [portfolioMissing, setPortfolioMissing] = useState(false);
-  // Nothing is chosen for the reader: their own names, or the render's "Pick two names to compare".
-  const [picks, setPicks] = useState<Chosen[]>([]);
+  // Nothing is chosen for the reader: the name they came with, their own names, or the render's "Pick two names to compare".
+  const came = start !== undefined && bySymbol.has(start);
+  const [picks, setPicks] = useState<Chosen[]>(came ? inOrder([start]) : []);
   const selected = picks.map((pick) => pick.symbol);
   const [search, setSearch] = useState('');
   // The names stay in the order they were chosen, which is the order of the rows above, until a figure is tapped.
@@ -147,6 +150,7 @@ export function ComparisonLab({ data }: { data: DashboardData }) {
 
   // Start from the reader's own names when Lyra scans any of them.
   useEffect(() => {
+    if (came) return;
     const owned = portfolioNames();
     if (owned.length > 0) setPicks(inOrder(owned));
     // eslint-disable-next-line react-hooks/exhaustive-deps

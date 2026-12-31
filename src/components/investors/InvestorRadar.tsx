@@ -238,6 +238,14 @@ function ManagerOpened({ inv, year, themesBySlug, smallCapSet, names, beside }: 
           A quarter is missing from our records: the changes shown are against the filing for the period ended {dayWritten(inv.comparedWithPeriod)}, not the quarter before.
         </p>
       )}
+      {sec && inv.addedLater?.map(({ filingDate, url }) => (
+        <div key={url} data-testid="added-later" className="text-xs text-ink-3">
+          <p>Holdings added in a later filing are not shown here.</p>
+          <a href={url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[44px] items-center text-blue-info underline underline-offset-2">
+            {`Filed ${dayWritten(filingDate)} (opens EDGAR)`}
+          </a>
+        </div>
+      ))}
       {sec && Date.now() - new Date(`${inv.periodEnd}T00:00:00Z`).getTime() > 135 * 86_400_000 && (
         <p className="text-xs text-accent">Last filed {dayWritten(inv.filingDate)}. This is the newest 13F we have, not a current picture.</p>
       )}

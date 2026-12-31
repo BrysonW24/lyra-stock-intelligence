@@ -3,6 +3,7 @@ import { Sentences } from '@/components/Sentences';
 import { LocalTime } from '@/components/LocalTime';
 import { SourceLink } from '@/components/SourceLink';
 import type { InsiderFilingsRead } from '@/lib/emerging-winner/insider-filings';
+import { otherForm4Lines } from '@/lib/sec/form4-codes';
 
 const date = new Intl.DateTimeFormat('en-AU', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 const number = new Intl.NumberFormat('en-AU', { maximumFractionDigits: 2 });
@@ -67,6 +68,18 @@ export function InsiderFilingsPanel({ read }: { read: InsiderFilingsRead }) {
             </summary>
             <p><Sentences plain headline="Insiders can trade privately or on an exchange." lines={['Lyra checks up to six Form 4 filings over 90 days.']} /></p>
             <p className="mt-2">The totals exclude grants, option exercises, tax withholding and gifts.</p>
+            <p className="mt-2">Lyra doesn’t read the options table, so option grants may be missing.</p>
+            {read.other?.length ? (
+              <>
+                <p className="mt-2">Also in these filings, not counted:</p>
+                <ul className="mt-1 space-y-1">
+                  {otherForm4Lines(read.other).map((line) => <li key={line}>{line}</li>)}
+                </ul>
+              </>
+            ) : null}
+            {read.otherNotKept ? (
+              <p className="mt-2">{`Lyra did not check ${read.otherNotKept} ${read.otherNotKept === 1 ? 'filing' : 'filings'} for these.`}</p>
+            ) : null}
           </details>
         </>
       )}

@@ -32,6 +32,7 @@ import { TableHeading, sortedTableRows, useTableSort } from '@/components/tables
 import { FIXED_ACTION_CELL, FIXED_ACTION_HEAD, FIXED_KEY_CELL, FIXED_KEY_HEAD } from '@/components/tables/fit';
 import { RowLine, WatchChart, rowLines, useWatchCloses } from '@/components/watchlist/WatchLines';
 import { WatchlistSource } from '@/components/watchlist/WatchlistIntro';
+import { endedListing } from '@/lib/ended-listings';
 import { companyLine } from '@/lib/group-names';
 import { dayLabel } from '@/lib/local-day';
 import type { RowNewsMark } from '@/lib/news/against-usual';
@@ -424,6 +425,7 @@ export function WatchTriggers(props: Props) {
           <tbody className="divide-y divide-line">
             {tableRows.map((item, place) => {
               const isOpen = open.includes(item.symbol);
+              const ended = endedListing(item.symbol);
               // Its place, not its name: Vercel's page speeds send an element's id.
               const detailId = `watch-detail-${place}`;
               return (
@@ -432,7 +434,7 @@ export function WatchTriggers(props: Props) {
                     <td className={`${cell} font-semibold text-ink ${FIXED_KEY_CELL}`}>
                       <Link prefetch={false} href={`/tickers/${item.symbol}`} className="inline-flex min-h-[24px] min-w-[24px] items-center gap-1.5 rounded-cell focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-focus [@media(pointer:coarse)]:min-h-[44px] [@media(pointer:coarse)]:min-w-[44px]">
                         <TickerLogo symbol={item.symbol} companyName={item.companyName} size={16} />
-                        {item.symbol} <ArrowUpRight size={11} />
+                        {item.symbol} <ArrowUpRight aria-hidden size={11} />
                       </Link>
                       {newsMark(item.symbol, 'font-sans font-normal')}
                       <span className="block max-w-[11rem] whitespace-normal break-words font-sans font-normal text-ink-3">{item.companyName}</span>
@@ -443,8 +445,8 @@ export function WatchTriggers(props: Props) {
                         : formatSharePrice(item.targetBuyZone, tradeCurrency(item.symbol))}
                     </td>
                     <td className={cell}>
-                      {formatSharePrice(item.currentPrice, tradeCurrency(item.symbol))}
-                      {Number.isFinite(item.currentPrice) && <PriceAsOf {...priceStampOf(item)} source={item.priceSource} readerZone={readerZone} className="block" />}
+                      {ended ? <span className="whitespace-normal font-sans text-ink-3">{ended.short}, not priced</span> : formatSharePrice(item.currentPrice, tradeCurrency(item.symbol))}
+                      {!ended && Number.isFinite(item.currentPrice) && <PriceAsOf {...priceStampOf(item)} source={item.priceSource} readerZone={readerZone} className="block" />}
                     </td>
                     <td className={cell}>{item.dayChangePct == null ? <span className="font-sans text-ink-3">{NO_DAY_CHANGE}</span> : <span className={toneClass(item.dayChangePct)}>{formatSignedPercent(item.dayChangePct)}</span>}</td>
                     <td className={`${cell} whitespace-normal`} data-level-gap>{levelGapText(item)}</td>
@@ -464,7 +466,7 @@ export function WatchTriggers(props: Props) {
                         onClick={() => setOpen((current) => (current.includes(item.symbol) ? current.filter((s) => s !== item.symbol) : [...current, item.symbol]))}
                         className="grid h-11 w-11 place-items-center rounded-cell text-ink-3 transition hover:bg-line/40 hover:text-ink"
                       >
-                        <ChevronDown size={15} className={`transition-transform ${isOpen ? 'rotate-180' : ''}`} />
+                        <ChevronDown aria-hidden size={15} className={`transition-transform ${isOpen ? 'rotate-180' : ''}`} />
                       </button>
                     </td>
                   </tr>
@@ -497,14 +499,15 @@ export function WatchTriggers(props: Props) {
           const currency = tradeCurrency(item.symbol);
           const scanned = item.scanned !== false;
           const barReady = hasBar(item);
-          const hasPrice = Number.isFinite(item.currentPrice);
+          const ended = endedListing(item.symbol);
+          const hasPrice = !ended && Number.isFinite(item.currentPrice);
           const score = scanned && Number.isFinite(item.signalScore) ? item.signalScore : null;
           // A met rule has no tag: the render draws none, and the opened row says it (see metWords).
           const near = !item.watchOnly && !item.levelUnchecked && nearPriceLevel(item);
           const ruleState = item.watchOnly || item.levelUnchecked ? null : mobileTriggerText(item, props.soloMode);
           const move = item.dayChangePct == null ? null : `${formatSignedPercent(item.dayChangePct)} ${dayWords(item)}`;
           // With no price the row says so on a line of its own, and its corner is empty.
-          const facts: Fact[] | undefined = hasPrice ? undefined : [
+          const facts: Fact[] | undefined = hasPrice ? undefined : ended ? [{ text: `${ended.short}, not priced`, tone: 'muted' }] : [
             { text: 'Price unavailable', tone: 'muted' },
             move === null ? { text: NO_DAY_CHANGE, tone: 'muted' } : { text: move, tone: moveTone(item.dayChangePct ?? 0) },
           ];
@@ -543,8 +546,9 @@ export function WatchTriggers(props: Props) {
               }
               opened={
                 <>
+                  {ended && <p className="text-small text-ink-2">{ended.sentence}</p>}
                   {closeDay && asOf(item, 'block')}
-                  {chart(item)}
+                  {!ended && chart(item)}
                   {score === null ? hourly(item) : (
                     <p data-row-score className="flex flex-wrap items-center gap-[8px] text-small text-ink-3">
                       <ScoreChip score={score} word="inside" />

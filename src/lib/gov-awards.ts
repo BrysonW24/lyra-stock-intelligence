@@ -34,8 +34,10 @@ export interface GovAward {
   amountUsd?: number | null;
   /** A disputed value or an unidentifiable contract cannot contribute to totals. */
   amountIssue?: 'conflict' | 'unverified';
-  /** ISO date the award was announced. */
+  /** ISO date its work starts. Not the day it was signed or announced: USAspending's search does not give that here. */
   date: string;
+  /** ISO date its work is due to end, where the record gives one. Absent on older cache entries. */
+  endDate?: string;
   summary: string;
   why: string;
   source: AwardSource;

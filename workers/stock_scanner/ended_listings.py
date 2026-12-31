@@ -8,7 +8,7 @@ checked by hand (contracts/ended-listings.json, with what happened to each), and
 from __future__ import annotations
 
 import json
-from datetime import date
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -30,6 +30,17 @@ def ended_on(symbol: str) -> date | None:
     """The day the ticker stopped standing for the company; None for a name with nothing on record."""
     listing = ENDED.get(symbol.upper())
     return date.fromisoformat(listing["ended"]) if listing else None
+
+
+def has_ended(symbol: str, today: date | None = None) -> bool:
+    """Whether that day has come. From then on nothing scans, scores or alerts on the letters, whatever the database says."""
+    ended = ended_on(symbol)
+    return ended is not None and ended <= (today or datetime.now(timezone.utc).date())
+
+
+def still_listed(rows: list[dict[str, Any]] | None) -> list[dict[str, Any]]:
+    """Database rows without the companies that have left. Every job that reads the scan list for itself uses this."""
+    return [row for row in rows or [] if not has_ended(str(row.get("symbol") or ""))]
 
 
 def retired_symbols(client: Any) -> frozenset[str]:

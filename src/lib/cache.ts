@@ -122,6 +122,38 @@ const usedUpPlan = (said: string): boolean => /\brequests? limit exceeded/i.test
 /** The store turned the call away whatever it asked. Any other error is about one command, so the store is there. */
 const turnedAway = (status: number, why: StoreFailure): boolean => why === 'refused' || status === 429 || status >= 500;
 
+// --- How much of the month's plan is used --------------------------------------------------
+
+/**
+ * The plan allows so many requests a month, and the store says nothing until they are spent. So the live site keeps a
+ * count (src/lib/store-use.ts reads it). Counting each request would double them. Instead about one call in 500 adds
+ * for itself and the 499 like it: right on average, and close once there are many thousands. It works however many
+ * copies of the app run and however short their lives are. Both sites share the store, so they share the count.
+ */
+const COUNT_ONE_IN = 500;
+const COUNT_KEPT_SECONDS = 70 * 86_400;
+
+/** The month in UTC. The day the plan starts again is the store's own and is not known here. */
+export const storeUseKey = (now: Date): string => `${PREFIX}store-use:${now.toISOString().slice(0, 7)}`;
+
+/** Best effort, like every write here: a count that fails changes nothing for the call it follows. */
+async function countUse(cfg: { url: string; token: string }, requests: number): Promise<void> {
+  if (process.env.VERCEL_ENV !== 'production' || Math.random() * COUNT_ONE_IN >= 1) return;
+  const key = storeUseKey(new Date());
+  try {
+    await fetch(`${cfg.url}/pipeline`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${cfg.token}`, 'Content-Type': 'application/json' },
+      // The two requests of the count itself are in it.
+      body: JSON.stringify([['INCRBY', key, requests * COUNT_ONE_IN + 2], ['EXPIRE', key, COUNT_KEPT_SECONDS]]),
+      cache: 'no-store',
+      signal: AbortSignal.timeout(800),
+    });
+  } catch {
+    // The next one in 500 counts.
+  }
+}
+
 /** One request to the store. Every call but the health check goes through here. */
 async function send(cfg: { url: string; token: string }, path: '' | '/pipeline', body: unknown): Promise<unknown> {
   throwIfAway();
@@ -149,6 +181,7 @@ async function send(cfg: { url: string; token: string }, path: '' | '/pipeline',
   }
   if (res.ok && !said) {
     storeAnswered();
+    await countUse(cfg, path === '/pipeline' && Array.isArray(body) ? body.length : 1);
     return json;
   }
   const why = whyRefused(res.status, said);

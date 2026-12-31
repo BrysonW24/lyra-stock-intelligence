@@ -1,0 +1,8 @@
+{
+  "title": "Home and company pages follow your text size",
+  "highlights": [
+    "If you set larger text on your iPhone or in your browser, Home and each company's page now use it.",
+    "The other pages will follow."
+  ],
+  "bump": "patch"
+}

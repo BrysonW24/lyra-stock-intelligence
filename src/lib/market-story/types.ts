@@ -59,6 +59,8 @@ export interface Story {
   sourceCount: number;
   /** Gaps in what was read (a day of news that failed, a day cut at the limit). Empty when nothing is missing. */
   notes: string[];
+  /** Reports left out because a correction and what it corrects carry one time. Absent when there are none. */
+  disputed?: import('./distinct-reports').HeadlineLink[];
   /** True when at least two beats have facts; otherwise the story says what is missing and tells nothing. */
   enough: boolean;
 }

@@ -35,7 +35,7 @@ export interface LoopIdea {
   symbol: string;
   company: string;
   /** `change` is the move on the day the price is from (`priced.on`), which is not always today. */
-  price: { value: number; change: number | null; currency: string } | null;
+  price: { value: number; change: number | null; currency: string; /** The time stamp of the scan the price was read in. Missing when it was not kept. */ at?: string } | null;
   record: LoopRecord | null;
   /** Why it is worth a look, each a few words: "3 insiders bought US$2.6M". */
   reasons: string[];
@@ -119,7 +119,7 @@ export function loopIdea(pick: Pick): LoopIdea {
   return {
     symbol: pick.symbol,
     company: idea.company.trim(),
-    price: price ? { value: price.value, change: finite(price.change) ? price.change : null, currency: tradeCurrency(pick.symbol) } : null,
+    price: price ? { value: price.value, change: finite(price.change) ? price.change : null, currency: tradeCurrency(pick.symbol), ...(price.at ? { at: price.at } : {}) } : null,
     record: record ? recordOf(record) : null,
     reasons: tags(pick.why),
     risks: tags(pick.wrong),

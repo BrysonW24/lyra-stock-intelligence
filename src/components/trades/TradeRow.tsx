@@ -105,7 +105,7 @@ function Since({ changePct }: { changePct: number }) {
  * latest close, and the cash with what the share has done since. Tapping it opens the reader's reason with Undo beside
  * it. An undone trade keeps its cash, says Undone, and does not open.
  */
-export function TradeRow({ log, company, open, onToggle, since, room, range, undo }: {
+export function TradeRow({ log, company, open, onToggle, since, room, range, undo, practised = null }: {
   log: TradeLog;
   company?: string;
   open: boolean;
@@ -117,6 +117,8 @@ export function TradeRow({ log, company, open, onToggle, since, room, range, und
   range: LineRange | null;
   /** The way to undo it, beside the reason's own buttons. */
   undo: ReactNode;
+  /** The practice trade that came before this one, under the row (PractisedFirst.tsx). */
+  practised?: ReactNode;
 }) {
   const applied = log.status === 'applied';
   const currency = tradeCurrency(log.symbol, log.currency);
@@ -169,6 +171,7 @@ export function TradeRow({ log, company, open, onToggle, since, room, range, und
           </div>
         </div>
       ) : null}
+      {practised}
     </li>
   );
 }

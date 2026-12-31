@@ -22,6 +22,9 @@ export type OwnName = (typeof OWN_NAMES)[number];
 /** Which account the values still under a plain name belong to, once shown: its id, or 'several'. */
 const EARLIER = 'lyra.device.earlier';
 
+/** The account the earlier saved names go to: the first one here, or 'several' when something pointed to another. */
+const NAMES_FOR = 'lyra.device.saved-names';
+
 /** Earlier values that nobody here can be shown to own. Its being there says the browser was looked at once. */
 const ASIDE = 'lyra.device.set-aside';
 /** Only a signed-in person has these, so one of them says an account was used here before. */
@@ -119,18 +122,62 @@ export function ownKey(name: OwnName): string | null {
 }
 
 export const SAVED_QUESTIONS = 'lyra.savedPrompts.v1';
+export const SAVED_RESEARCH = 'lyra.researchQueue.v1';
+export const RESEARCH_QUESTIONS = 'lyra.researchQuestions.v1';
+
+/** Where a list of the reader's own is kept: per account, with a visitor's apart. Solo has one local profile and its plain name. */
+function listKey(name: string): string | null {
+  if (!process.env.NEXT_PUBLIC_SUPABASE_URL) return name;
+  const who = owner();
+  const current = savedAccount();
+  if (who === 'unknown' || current === 'unknown' || (current?.id ?? null) !== who) return null;
+  return who ? `${name}:account:${who}` : `${name}:visitor`;
+}
 
 /**
  * Questions can contain private details. Older lists on a shared browser have no owner,
  * even if a profile was saved alongside them. Leave those lists untouched. Solo has
  * always used one local profile, so it keeps its original list.
  */
-export function savedQuestionKey(): string | null {
-  if (!process.env.NEXT_PUBLIC_SUPABASE_URL) return SAVED_QUESTIONS;
-  const who = owner();
-  const current = savedAccount();
-  if (who === 'unknown' || current === 'unknown' || (current?.id ?? null) !== who) return null;
-  return who ? `${SAVED_QUESTIONS}:account:${who}` : `${SAVED_QUESTIONS}:visitor`;
+export const savedQuestionKey = (): string | null => listKey(SAVED_QUESTIONS);
+
+/** Research questions with their evidence. There was never a list of these from before each account had its own. */
+export const researchQuestionsKey = (): string | null => listKey(RESEARCH_QUESTIONS);
+
+/**
+ * Saved names and their notes. A list from before each account had its own goes to the account shown to own what was
+ * stored here then, or to the first account here when nothing points to another. Otherwise it is left where it is.
+ */
+export function savedResearchKey(): string | null {
+  const key = listKey(SAVED_RESEARCH);
+  return key !== null && typeof page === 'string' ? bringResearch(key, page) : key;
+}
+
+/**
+ * Where this account's list is, once an earlier one of theirs is brought along. That one leaves its old place only when
+ * the new one reads back with every name in it. With no room for a copy it is used where it is.
+ */
+function bringResearch(key: string, account: string): string {
+  const store = window.localStorage;
+  let place = key;
+  try {
+    const earlier = store.getItem(SAVED_RESEARCH);
+    if (earlier === null || (store.getItem(EARLIER) !== account && store.getItem(NAMES_FOR) !== account)) return key;
+    const list = JSON.parse(earlier) as unknown;
+    const kept = store.getItem(key);
+    const own = JSON.parse(kept ?? '[]') as unknown;
+    if (!Array.isArray(list) || !Array.isArray(own)) return key;
+    if (kept === null) place = SAVED_RESEARCH;
+    const symbol = (item: unknown) => (item as { symbol?: unknown } | null)?.symbol;
+    const text = JSON.stringify([...own, ...list.filter((item) => !own.some((mine) => symbol(mine) === symbol(item)))]);
+    store.setItem(key, text);
+    if (store.getItem(key) !== text) return place;
+    place = key;
+    store.removeItem(SAVED_RESEARCH);
+  } catch {
+    /* storage unavailable or full, or a list nobody can read: it stays where it is, and the next read tries again */
+  }
+  return place;
 }
 
 export function readOwn(name: OwnName): string | null {
@@ -186,6 +233,7 @@ function sortEarlier(account: Account | null): void {
   try {
     const store = window.localStorage;
     if (account) {
+      settleNames(account, store);
       bringStart(account);
       const seen = store.getItem(EARLIER);
       if (seen && seen !== account.id) store.setItem(EARLIER, 'several');
@@ -198,6 +246,32 @@ function sortEarlier(account: Account | null): void {
     setAside(account !== null);
   } catch {
     /* storage unavailable, or values nobody can read: the next load tries again */
+  }
+}
+
+/** True when anything stored here points to an account other than this one. */
+function another(account: Account, store: Storage): boolean {
+  const names = Array.from({ length: store.length }, (_, i) => store.key(i) ?? '');
+  const ids = names.map((name) => {
+    const own = OWN_NAMES.find((one) => name.startsWith(`${one}:`));
+    return own ? name.slice(own.length + 1) : /^lyra\.(?:(?:holding\.plans|trade\.reasons):|.+:account:)(.+)$/.exec(name)?.[1];
+  });
+  const earlier = store.getItem(EARLIER);
+  // 'several' is also written for one account whose email was never typed here, so it points to nobody.
+  if (earlier !== 'several') ids.push(earlier ?? undefined);
+  const aside = JSON.parse(store.getItem(ASIDE) ?? '{}') as Values;
+  const emails = [store.getItem('lyra.account.profile'), aside['lyra.account.profile'] ?? null].map(savedEmail);
+  return ids.some((id) => id && id !== account.id) || emails.some((email) => email && email !== plain(account.email));
+}
+
+/** Settled as the first page opens, before this account or a later one leaves anything of its own. */
+function settleNames(account: Account, store: Storage): void {
+  try {
+    if (store.getItem(SAVED_RESEARCH) === null || store.getItem(NAMES_FOR) !== null) return;
+    // Kept either way: what points to another account can be gone by the next page.
+    store.setItem(NAMES_FOR, another(account, store) ? 'several' : account.id);
+  } catch {
+    /* storage full, or values nobody can read: the names stay where they are, and the next load tries again */
   }
 }
 

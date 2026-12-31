@@ -44,7 +44,7 @@ const closesOf = (...closes: number[]) => ({ dates: ['2026-12-17', '2026-12-18',
 describe('a theme\'s chain, as explore-supply-chain-v3.html draws it', () => {
   it('heads the screen with the theme, names the tightest link in the first card, and says when it was written', () => {
     render(<SupplyChainGraph />);
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Who supplies whom');
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Supply chains');
     expect(sub()).toBe(plainThemeName(first.name));
     const tightest = chainOf(first.slug).find((link) => link.tightest)!;
     const chain = screen.getByRole('region', { name: 'Links in this chain' });
@@ -322,6 +322,9 @@ describe('How it works for the chain', () => {
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('How to read the chain');
     expect(screen.getByText('Each chain runs from demand down to the bottleneck.')).toBeTruthy();
     expect(screen.getByText('Supplier: its products are inputs to the industry.')).toBeTruthy();
+    // The order is a view of the industry, never a claim that one company here sells to the next.
+    expect(words(document.body)).toContain('It does not show that one company sells to another.');
+    expect(words(document.body)).not.toContain('feeds the one above');
     expect(screen.getByText(first.thesis)).toBeTruthy();
     expect(screen.getByRole('link', { name: `Open ${plainThemeName(first.name)}` }).getAttribute('href')).toBe(`/themes/${first.slug}`);
   });

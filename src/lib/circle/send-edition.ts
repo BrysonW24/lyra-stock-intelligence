@@ -45,6 +45,8 @@ interface IO extends LiveSources {
   /** Independent confirmation of the first attempt's owner, chat and uninterrupted pairing.
    * Current recipient discovery alone cannot provide it. Absent proof holds the retry. */
   matchesFirstPairing?: (eventId: string, user: string, chat: string) => Promise<boolean>;
+  /** The keyed mark of a first attempt's pairing, kept on the event for the check above. */
+  pairingMark?: (pairing: Pairing) => string | null;
   app: string;
   /** Daily closes for the reader's own names, one by one. Without it a name shows the scan's close. */
   prices?: (symbols: string[]) => Promise<Array<InstrumentMove | null>>;
@@ -273,6 +275,12 @@ async function refusedOnce(client: SupabaseLike, eventId: string, user: string):
   }
 }
 
+/** What the event keeps: what the read showed, and the mark of who its first attempt was for. */
+function kept(io: IO, pairing: Pairing, editionKeys: string[]) {
+  const mark = io.pairingMark?.(pairing);
+  return { editionKeys, ...(mark ? { pairingMark: mark } : {}) };
+}
+
 type Attempt = Pick<Awaited<ReturnType<IO['send']>>, 'status' | 'failureKind' | 'errorMessage' | 'providerMessageId'>;
 
 /** A missing answer cannot authorize a retry. Keep a reason even if the sender throws or returns blank text. */
@@ -283,6 +291,9 @@ async function attempt(send: IO['send'], ...args: Parameters<IO['send']>): Promi
     return { status: 'failed', failureKind: 'unknown', errorMessage: 'Telegram acceptance unknown after an interrupted send.' };
   }
 }
+
+/** Telegram's own number for a message it accepted, kept whether or not second tries are on. */
+const numberOf = (sent: Attempt) => (sent.providerMessageId ? { provider_message_id: sent.providerMessageId } : {});
 
 function failureReason(sent: Attempt): string | null {
   if (sent.status === 'sent') return null;
@@ -374,7 +385,7 @@ export async function sendEdition(io: IO) {
       title: edition.label,
       body,
       trigger_reason: 'Sydney briefing schedule',
-      payload: { editionKeys: edition.keys[0] ?? [] },
+      payload: kept(io, pairing, edition.keys[0] ?? []),
       dedupe_key: key,
       idempotency_key: randomUUID(),
       created_at: new Date(ms).toISOString(),
@@ -397,7 +408,7 @@ export async function sendEdition(io: IO) {
     idempotency_key: firstDeliveryKey(event.id),
     delivered_at: failure === null ? new Date(io.now()).toISOString() : null,
     // The message number is the only proof of delivery Lyra can hold.
-    ...(recovery ? { provider_message_id: sent.providerMessageId ?? null, attempt: 1, attempted_at: attemptedAt } : {}),
+    ...(recovery ? { provider_message_id: sent.providerMessageId ?? null, attempt: 1, attempted_at: attemptedAt } : numberOf(sent)),
   });
   if (logError || failure !== null) throw new Error('check_delivery');
   return sendRest(io, ms, event.id, pairing, edition, replyMarkup);
@@ -425,7 +436,15 @@ async function sendFirst(io: IO, startedAt: number, eventId: string, pairing: Pa
   if (!window) return { status: 'failed', failureKind: 'refused_final', errorMessage: 'Read window closed.' };
   // A different linked user or another briefing sender can hold this same destination.
   // Keep the slot across all parts, crashes, and uncertain Telegram outcomes.
-  const token = await io.destinationSlots.reserve(chat, window.date, window.slot).catch(() => null);
+  let unavailable = false;
+  const noAnswer = () => { unavailable = true; };
+  const slots = io.destinationSlots;
+  // Only a second try needs to know why there is no slot, so it is asked only when second tries are on.
+  const token = recoveryOn()
+    ? await slots.reserve(chat, window.date, window.slot, noAnswer).catch(() => { noAnswer(); return null; })
+    : await slots.reserve(chat, window.date, window.slot).catch(() => null);
+  // Nobody could say whether the slot is free, and nothing was handed to Telegram: safe to try again.
+  if (!token && unavailable) return { status: 'failed', failureKind: 'refused_retry', errorMessage: 'not sent: the send slot could not be reserved' };
   if (!token) return { status: 'failed', failureKind: 'unknown', errorMessage: 'Destination slot unavailable.' };
   const due = () => stillDue(io, startedAt, pairing, retry ? eventId : undefined);
   if (!(await due())) {
@@ -475,7 +494,7 @@ async function sendRest(io: IO, startedAt: number, eventId: string, pairing: Pai
     const failure = failureReason(sent);
     const kind = sent.failureKind ?? 'unknown';
     if (failure === null || kind === 'unknown') {
-      await io.client.from('notification_events').update({ payload: { editionKeys: edition.keys.slice(0, part + 1).flat() } }).eq('id', eventId);
+      await io.client.from('notification_events').update({ payload: kept(io, pairing, edition.keys.slice(0, part + 1).flat()) }).eq('id', eventId);
     }
     const { error } = await io.client.from('notification_deliveries').insert({
       event_id: eventId,
@@ -485,7 +504,7 @@ async function sendRest(io: IO, startedAt: number, eventId: string, pairing: Pai
       error_message: failure === null || !recovery ? failure : tagReason(kind, failure),
       idempotency_key: `sydney-read/${eventId}:${key}`,
       delivered_at: failure === null ? new Date(io.now()).toISOString() : null,
-      ...(recovery ? { provider_message_id: sent.providerMessageId ?? null, attempt: 1, attempted_at: attemptedAt } : {}),
+      ...(recovery ? { provider_message_id: sent.providerMessageId ?? null, attempt: 1, attempted_at: attemptedAt } : numberOf(sent)),
     });
     if (error || (failure !== null && kind !== 'unknown')) throw new Error('check_delivery');
     missed ||= failure !== null;
@@ -525,7 +544,7 @@ async function retryEdition(
   if (claimError?.code === '23505') return 'already_claimed';
   if (claimError) throw new Error('claim_failed');
   // What this try shows, so the next read does not repeat it. Losing this write loses nothing sent.
-  await client.from('notification_events').update({ title: edition.label, body, payload: { editionKeys: edition.keys[0] ?? [] } }).eq('id', eventId);
+  await client.from('notification_events').update({ title: edition.label, body, payload: kept(io, pairing, edition.keys[0] ?? []) }).eq('id', eventId);
   const sent = await sendFirst(io, startedAt, eventId, pairing, edition, replyMarkup, true);
   const failure = failureReason(sent);
   const { error: logError } = await client

@@ -190,7 +190,7 @@ export function ChartPackView({ read: held, asked, today, section }: {
           <OnlyAtTheRba />
           <Action wide quiet external href={CHART_PACK_PDF}>Open the RBA PDF</Action>
           <SourceLine words={`Opens the RBA's site in your browser · PDF, ${CHART_PACK_EDITION.pdf}`} />
-          <a className={externalClass} target="_blank" rel="noopener noreferrer" href={CHART_PACK_DATA_NOTES}>Where the RBA says each chart&rsquo;s data is <ArrowUpRight size={14} /></a>
+          <a className={externalClass} target="_blank" rel="noopener noreferrer" href={CHART_PACK_DATA_NOTES}>Where the RBA says each chart&rsquo;s data is <ArrowUpRight aria-hidden size={14} /></a>
           <p className="text-xs text-ink-3">The RBA publishes charts only.<br />These are Lyra&rsquo;s own drawings, not the RBA&rsquo;s, and imply no endorsement by it.</p>
         </div>
       </div>

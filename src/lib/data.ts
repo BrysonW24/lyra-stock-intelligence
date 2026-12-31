@@ -3,8 +3,10 @@ import { WATCHLIST_ALERTS_SENT } from '@/lib/notifications/watchlist-sending';
 import { cache } from 'react';
 import { cookies } from 'next/headers';
 import { isListed, readOwnNames } from '@/lib/added-names';
+import { endedListing } from '@/lib/ended-listings';
 import { demoDashboardData } from '@/lib/demo-data';
 import { isStoredRead } from '@/lib/bar-basis';
+import { scansFollowOn } from '@/lib/score-change';
 import { changeFields, comparedDelta } from '@/lib/score-comparison';
 import { byScoreDesc, isKnown } from '@/lib/score-words';
 import type { FxRates } from '@/lib/portfolio-totals';
@@ -237,14 +239,20 @@ export function withListings(rows: SignalRow[], tickers: readonly TickerSetting[
   return rows.map((row) => ({ ...row, ...listingOf(row.symbol, tickers) }));
 }
 
-/** The earlier scan the worker compared this one with (signal_engine.py, compared_with). Null when it kept none. */
+/** The earlier scan the worker compared this one with (signal_engine.py, compared_with). Null when it kept none, or kept only its time and no trading day was missed. */
 function scanComparisonOf(record: SignalRecord): SignalRow['scanComparison'] {
   const kept = record.raw_payload?.compared_with as { at?: unknown; rules?: unknown; parts?: Record<string, unknown> | null } | null | undefined;
-  if (typeof kept?.at !== 'string' || typeof kept.rules !== 'string' || !kept.parts || typeof kept.parts !== 'object') return null;
-  const part = (key: string) => nullableNumberFromPayload(kept.parts ?? null, key);
+  if (typeof kept?.at !== 'string' || typeof kept.rules !== 'string') return null;
+  const parts = kept.parts && typeof kept.parts === 'object' ? kept.parts : null;
+  const followsOn = scansFollowOn(record.symbol, kept.at, record.candle_time);
+  // An old scan can have its time and not its parts. The time alone still says that a trading day was missed.
+  if (!parts && followsOn) return null;
+  const part = (key: string) => nullableNumberFromPayload(parts, key);
   return {
     from: kept.at,
     to: record.candle_time,
+    // Worked out once here: lists sort by it.
+    ...(followsOn ? {} : { skipped: true as const }),
     rules: { before: kept.rules, after: record.signal_type },
     before: {
       rsiScore: part('rsi'), macdScore: part('macd'), priceLocationScore: part('price_location'),
@@ -960,8 +968,10 @@ async function loadDashboardData(history?: DashboardPriceHistory): Promise<Dashb
     }
 
     const retired = new Set(universe.retired ?? []);
-    const tickers = mapTickers(universe.tickers);
-    const signals = latestSignals(universe.signals, tickers);
+    // A name on the list of endings is retired whatever the database says: it is in no list, and an old score of it is no price.
+    for (const { symbol } of universe.tickers) if (endedListing(symbol)) retired.add(symbol);
+    const tickers = mapTickers(universe.tickers.filter((ticker) => !endedListing(ticker.symbol)));
+    const signals = latestSignals(universe.signals.filter((signal) => !endedListing(signal.symbol)), tickers);
     const pickedRun = pickLatestRun((runsResult.data ?? []) as unknown as RunRecord[]);
     const latestRun = { ...mapRun(pickedRun.record), ...(pickedRun.scanning ? { scanning: true } : {}) };
     const alerts = mapAlerts((alertsResult.data ?? []) as unknown as AlertRecord[]);
@@ -1016,6 +1026,7 @@ async function loadDashboardData(history?: DashboardPriceHistory): Promise<Dashb
       ...((positionsResult.data ?? []) as PortfolioPositionRecord[]).map((row) => row.symbol),
       ...((watchlistItemsResult.data ?? []) as WatchlistItemRecord[]).map((row) => row.symbol),
     ];
+    for (const symbol of ownSymbols) if (endedListing(symbol)) retired.add(symbol);
     // The companies this reader added themselves, which the list above leaves out for everyone.
     const listed = new Set([...tickers.map((ticker) => ticker.symbol), ...retired]);
     for (const row of userId ? await readOwnNames(ownSymbols.filter((symbol) => !listed.has(symbol))) : []) {

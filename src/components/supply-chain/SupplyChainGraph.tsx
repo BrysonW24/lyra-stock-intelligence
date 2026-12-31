@@ -9,7 +9,7 @@ import { Chips, PageHeader } from '@/components/ScreenKitForms';
 import { RangeBar } from '@/components/ScreenKitPlan';
 import { Sentences } from '@/components/Sentences';
 import { useRowCloses } from '@/components/radar/useRowCloses';
-import { RelationshipCheck } from '@/components/themes/ResearchCheck';
+import { MoreRelationships, RelationshipCheck } from '@/components/themes/ResearchCheck';
 import { RESEARCH_AS_OF } from '@/lib/research-as-of';
 import { plainThemeName, themeChipLabel } from '@/lib/small-caps-view';
 import { getTheme, getThemes, type ExposureType, type ThemeCompany } from '@/lib/world-radar';
@@ -82,7 +82,7 @@ export function SupplyChainGraph({ initialSlug }: { initialSlug?: string } = {})
 
   return (
     <div className="space-y-[12px]">
-      <PageHeader title="Who supplies whom" sub={plainThemeName(theme.name)} backFallback="/" />
+      <PageHeader title="Supply chains" sub={plainThemeName(theme.name)} backFallback="/" />
       <Chips oneRow label="Choose a theme" options={themes.map((t) => ({ value: t.slug, label: themeChipLabel(t.slug, t.name) }))} value={theme.slug} onChange={pick} />
       <div className="grid gap-[12px] xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] xl:items-start xl:gap-[16px]">
         <section aria-label="Links in this chain" className={`${CARD} min-w-0`}>
@@ -171,6 +171,7 @@ export function SupplyChainLink({ id }: { id: string }) {
       {closes.status === 'failed' ? <p role="status" className={CARD_LINE}>{pricesNotRead(priced)}</p> : null}
       <RetryPrices again={closes.again} />
       <RelationshipCheck id={id} inputs={link.node.commodities} />
+      <MoreRelationships id={id} />
       <section aria-label="What would break this" className={CARD}>
         <h2 className={`${CARD_TITLE} pb-[4px]`}>What would break this</h2>
         <p className="text-sub text-ink-2">

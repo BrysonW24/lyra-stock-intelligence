@@ -17,7 +17,7 @@ const EVERYDAY = new Set(
 const GENERAL = new Set('advanced american analog applied australian bank check commonwealth digital first general global international national new pacific palo southern super taiwan texas the united western'.split(' '));
 
 /** What people call a company the scan lists under another name: Google is Alphabet there, TSMC is Taiwan Semiconductor. */
-const ALSO_CALLED: Readonly<Record<string, readonly string[]>> = { GOOGL: ['google'], GOOG: ['google'], META: ['facebook'], TSM: ['tsmc'] };
+export const ALSO_CALLED: Readonly<Record<string, readonly string[]>> = { GOOGL: ['google'], GOOG: ['google'], META: ['facebook'], TSM: ['tsmc'] };
 
 const LEGAL_WORDS = /\b(?:inc|corp|corporation|ltd|limited|plc|co|holdings?|group|class [a-z])\b/gi;
 const words = (text: string) => text.match(/[A-Za-z0-9]+/g) ?? [];
@@ -74,9 +74,9 @@ export function stockOnPage(path: string | null | undefined): string | null {
 /**
  * The scanned names a question is about: the one whose page Ask was opened from, then the ones the reader wrote,
  * by ticker, company or the name most people use ("Google"). They are looked for in the scan's own rows, so any
- * name it scans can be found and none it does not scan is made up. Ask is given each one's row (buildGrounding, `asked`).
+ * name it scans can be found and none it does not scan is made up. All of them, however many.
  */
-export function askedNames(signals: readonly Pick<SignalRow, 'symbol' | 'companyName'>[], typed: string, screen: string | null): string[] {
+export function everyAskedName(signals: readonly Pick<SignalRow, 'symbol' | 'companyName'>[], typed: string, screen: string | null): string[] {
   const open = stockOnPage(screen);
   const said = new Set<string>();
   for (const line of typed.split('\n')) {
@@ -88,5 +88,10 @@ export function askedNames(signals: readonly Pick<SignalRow, 'symbol' | 'company
       if (tickers.has(symbol) || tickers.has(symbol.split('.')[0]!) || saysCompany(inLine, companyName, shouted) || ALSO_CALLED[symbol]?.some((name) => lower.has(name))) said.add(symbol);
     }
   }
-  return [...new Set([...signals.filter((s) => s.symbol === open).map((s) => s.symbol), ...said])].slice(0, ASKED_NAMES);
+  return [...new Set([...signals.filter((s) => s.symbol === open).map((s) => s.symbol), ...said])];
+}
+
+/** The first few of them, in the same order: Ask is given each one's row (buildGrounding, `asked`). */
+export function askedNames(signals: readonly Pick<SignalRow, 'symbol' | 'companyName'>[], typed: string, screen: string | null): string[] {
+  return everyAskedName(signals, typed, screen).slice(0, ASKED_NAMES);
 }

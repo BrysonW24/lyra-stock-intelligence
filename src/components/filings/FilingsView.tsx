@@ -21,7 +21,7 @@ function FilingsSection() {
     <section className="terminal-panel overflow-hidden rounded-md">
       <div className="flex items-center gap-2 border-b border-line px-3 py-2">
         <span className="grid h-7 w-7 shrink-0 place-items-center rounded-md border border-line-strong bg-panel text-blue-info">
-          <FileText size={14} />
+          <FileText aria-hidden size={14} />
         </span>
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.16em] text-ink-3">What changed · filings</p>
@@ -67,7 +67,7 @@ function TranscriptSection() {
     <section className="terminal-panel overflow-hidden rounded-md">
       <div className="flex items-center gap-2 border-b border-line px-3 py-2">
         <span className="grid h-7 w-7 shrink-0 place-items-center rounded-md border border-line-strong bg-panel text-[#a78bfa]">
-          <Quote size={14} />
+          <Quote aria-hidden size={14} />
         </span>
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.16em] text-ink-3">Transcript evidence</p>

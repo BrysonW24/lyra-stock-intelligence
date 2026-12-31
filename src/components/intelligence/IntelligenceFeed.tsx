@@ -1,9 +1,10 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { Action, ListCard, Notice, SourceLine } from '@/components/ScreenKit';
 import { Chips } from '@/components/ScreenKitForms';
+import { DisputedReports, HeadlineLinks } from '@/components/market-story/HeadlineLinks';
 import { useBookSymbols } from '@/components/briefing/useDeviceSymbols';
 import { StoryRow } from '@/components/intelligence/StoryRow';
 import { TalkedAbout } from '@/components/intelligence/TalkedAbout';
@@ -12,6 +13,7 @@ import { dayName, mostTalked, oneName, readWords, shortDay, storyHref } from '@/
 import type { BriefingBook } from '@/lib/updates/book';
 import type { IntelligenceItem, TickerHype } from '@/lib/intelligence';
 import { sortIntelligenceFeed } from '@/lib/intelligence';
+import { companyStoriesOnce, storiesOnce } from '@/lib/news/one-story-once';
 import { useRelativeTime } from '@/lib/use-relative-time';
 import { DEFAULT_DAY_ZONE, localDayIso } from '@/lib/local-day';
 
@@ -32,6 +34,10 @@ interface IntelligenceFeedProps {
   priceFrom?: string | null;
   /** How each story's names moved, by story id; null where no move was read. */
   moves?: Record<string, StoryMoves | null>;
+  /** Scanned names whose only story count is from an earlier read, so they are not ranked. */
+  leftOut?: number;
+  /** How many stories the read stops at, when it reached that many: older ones are stored and not in `feed`. */
+  newestOnly?: number;
 }
 
 const STORIES_PER_PAGE = 20;
@@ -45,9 +51,10 @@ type Scope = 'all' | 'mine' | 'talked' | 'name';
  * The news feed, as explore-intelligence-v3.html draws it: who is talked about most, each with its price and a bar for
  * how many stories name it, then the stories by day, each with how its names moved. On a laptop the stories sit beside
  * the names. A story opens on its own page; a name (?name=, from a row) shows only its stories, with its own chip, and
- * a story opened from there keeps the name for its back arrow.
+ * a story opened from there keeps the name for its back arrow. A headline several outlets ran is one row, with the others
+ * one tap down, and is counted once.
  */
-export function IntelligenceFeed({ book, feed, hypeMap, source = 'sample', updatedAt = null, zone, names = {}, prices = NO_PRICES, priceFrom = null, moves = NO_MOVES }: IntelligenceFeedProps) {
+export function IntelligenceFeed({ book, feed, hypeMap, source = 'sample', updatedAt = null, zone, names = {}, prices = NO_PRICES, priceFrom = null, moves = NO_MOVES, leftOut = 0, newestOnly }: IntelligenceFeedProps) {
   const name = oneName(useSearchParams()?.get('name'));
   const ago = useRelativeTime();
   const symbols = useBookSymbols(book);
@@ -60,16 +67,22 @@ export function IntelligenceFeed({ book, feed, hypeMap, source = 'sample', updat
 
   const talked = useMemo(() => mostTalked(hypeMap), [hypeMap]);
 
-  const stories = useMemo(() => {
+  // The samples are drawn as they are: none is a copy of another.
+  const live = source === 'live';
+  const inRead = useMemo(() => (live ? storiesOnce(feed).groups.length : feed.length), [feed, live]);
+  const { stories, elsewhere, disputed } = useMemo(() => {
     const picked =
       scope === 'name' && name ? feed.filter((item) => item.tickers.includes(name))
         : scope === 'mine' ? feed.filter((item) => item.tickers.some((t) => symbols.includes(t)))
           : feed;
+    const once: ReturnType<typeof storiesOnce> = !live ? { groups: picked.map((primary) => ({ primary, headlineLinks: [] })), disputed: [] }
+      : scope === 'name' && name ? companyStoriesOnce(name, picked, Infinity) : storiesOnce(picked);
     // Newest day first (in the reader's zone) so day headings run in order and today is never behind Show older;
     // relevance only breaks ties within a day.
-    return sortIntelligenceFeed([...picked]).sort((a, b) =>
+    const ordered = sortIntelligenceFeed(once.groups.map(({ primary }) => primary)).sort((a, b) =>
       localDayIso(new Date(b.publishedAt), tz).localeCompare(localDayIso(new Date(a.publishedAt), tz)));
-  }, [feed, scope, name, symbols, tz]);
+    return { stories: ordered, elsewhere: new Map(once.groups.map(({ primary, headlineLinks }) => [primary, headlineLinks])), disputed: once.disputed };
+  }, [feed, live, scope, name, symbols, tz]);
 
   const choose = (value: Scope) => {
     if (value === 'name') return;
@@ -112,8 +125,8 @@ export function IntelligenceFeed({ book, feed, hypeMap, source = 'sample', updat
             ...(name ? [{ value: 'name' as const, label: name }] : []),
           ]} />
           {talkedShown ? (
-            <TalkedAbout names={hypeNames} companies={names} prices={prices}
-              sub={`${feed.length} ${feed.length === 1 ? 'story' : 'stories'} in this read${read ? ` · read ${read}` : ''}`} />
+            <TalkedAbout names={hypeNames} companies={names} prices={prices} leftOut={leftOut}
+              sub={`${inRead} ${inRead === 1 ? 'story' : 'stories'} in this read${read ? ` · read ${read}` : ''}`} />
           ) : scope !== 'mine' ? (
             <p className="text-sub text-ink-2">Story counts have not been computed yet, so nothing is shown rather than sample values.</p>
           ) : null}
@@ -121,16 +134,23 @@ export function IntelligenceFeed({ book, feed, hypeMap, source = 'sample', updat
 
         {scope !== 'talked' ? (
           <div className="min-w-0 space-y-[12px]">
-            {stories.length === 0 ? (
+            {stories.length === 0 && disputed.length === 0 ? (
               <Notice headline={scope === 'mine' ? 'No stories on your names in this read.' : name ? `No stories on ${name} in this read.` : 'No stories in this read.'} />
             ) : (
               Array.from(days, ([day, items]) => (
                 <ListCard key={day} title={dayName(day)} label={`Stories from ${dayName(day)}`}>
-                  {items.map((item) => <StoryRow key={item.id} item={item} href={storyHref(item.id, name)} moves={moves[item.id]} prices={prices} />)}
+                  {items.map((item) => (
+                    <Fragment key={item.id}>
+                      <StoryRow item={item} href={storyHref(item.id, name)} moves={moves[item.id]} prices={prices} />
+                      {elsewhere.get(item)?.length ? <li className="border-b border-line last:border-b-0"><HeadlineLinks links={elsewhere.get(item)} zone={tz} /></li> : null}
+                    </Fragment>
+                  ))}
                 </ListCard>
               ))
             )}
             {stories.length > shown ? <Action quiet wide onClick={() => setShown((n) => n + STORIES_PER_PAGE)}>Show older</Action> : null}
+            {newestOnly ? <p className="text-xs text-ink-3">{`News comes from the newest ${newestOnly} stored stories: open a company for its own latest.`}</p> : null}
+            <DisputedReports reports={disputed} zone={tz} />
           </div>
         ) : null}
       </div>

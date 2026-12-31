@@ -1,0 +1,10 @@
+{
+  "title": "Counts that say what they cover",
+  "highlights": [
+    "Updates now says how many of the listed names its read covers, such as 62 of 99, so it can be set beside Radar.",
+    "Open the Movers strip on Radar to see which companies' moves could not be read.",
+    "Most talked about counts the same headline from several outlets within 6 hours as one story. A company with only an older count is left out, and the card says how many were.",
+    "A story whose tone is not known is no longer marked as neutral."
+  ],
+  "bump": "patch"
+}

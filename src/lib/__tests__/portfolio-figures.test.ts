@@ -230,6 +230,21 @@ describe('when the worth is from', () => {
     expect(worthWhen([{ symbol: 'NVDA', stamp: '2026-12-23T15:00:00Z' }], OPEN)).toBe('At 10:00 New York');
   });
 
+  it('either side of the early close on Christmas Eve, calls only a finished price the close', () => {
+    // Sydney shuts at 14:10 on 24 Dec 2026, which is 03:10Z.
+    const [before, after] = [new Date('2026-12-24T03:09:00Z'), new Date('2026-12-24T03:11:00Z')];
+    const read = { symbol: 'BHP.AX', priceDay: '2026-12-24' };
+    const running = { ...read, stamp: '2026-12-24T03:08:00Z', priceFinal: false };
+    const finished = { ...read, stamp: '2026-12-24T03:10:00Z', priceFinal: true };
+    const point = priceStampOf(held({ symbol: 'BHP.AX', currency: 'AUD', scanned: false, priceAsOf: '2026-12-24T03:08:00Z' }));
+    for (const price of [running, point]) expect(worthWhen([price], before)).toBe('now');
+    expect(worthWhen([running], after)).toBe('Read at 14:08 Sydney');
+    expect(worthWhen([point], after)).toBe('At 14:08 Sydney');
+    expect(worthWhen([finished], after)).toBe('At the Thu 24 Dec close');
+    // One of each is not one close.
+    expect(worthWhen([finished, { ...point, symbol: 'CBA.AX' }], after)).toBe('Each at its latest price');
+  });
+
   it('keeps the clock on an older quote and labels a mix of that quote and a close', () => {
     const later = new Date('2026-12-24T15:00:00Z');
     const point = priceStampOf(held({ scanned: false, priceAsOf: '2026-12-23T20:30:00Z' }));

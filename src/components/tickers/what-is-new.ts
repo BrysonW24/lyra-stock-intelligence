@@ -43,6 +43,8 @@ export interface NewItem {
   valueNote?: string;
   /** The filing or the award, on its source's own site. */
   href: string;
+  /** What its dot on the price line links, where that is not `href`: a page that gives the day the dot is on. */
+  dotHref?: string;
   /** The day the row is ordered by (YYYY-MM-DD). */
   day: string;
   /**

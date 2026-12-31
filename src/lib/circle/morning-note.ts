@@ -84,6 +84,9 @@ export function phoneRows(parts: Array<string | null | undefined | false>): stri
   return lines.join('\n');
 }
 
+/** One name: who it is, then its price and what follows. The price always starts a line, so it is in one place down the list. */
+export const nameRows = (who: Array<string | null | undefined | false>, facts: Array<string | null | undefined | false>) => [phoneRows(who), phoneRows(facts)].filter(Boolean).join('\n');
+
 /** Lead with the publisher so it cannot be stranded after the link. */
 export function newsLine({ text, url, source }: { text: string; url: string; source: string }): string {
   const publisher = source.trim();
@@ -364,9 +367,7 @@ export function holdingSection(held: Name[], details: (n: Name) => Array<string 
       const quote = n.last === null ? 'no price read' : dots([
         price(n.symbol, n.last), n.change !== null && formatChange(n.change),
       ]) + (n.trading ? ' so far' : '') + when;
-      const title = phoneRows([heading, industryWords(n.industry)]);
-      const change = phoneRows([quote, ...details(n)]);
-      return n.last === null || title.includes('\n') || change.includes('\n') ? `${title}\n${change}` : phoneRows([title, change]);
+      return nameRows([heading, industryWords(n.industry)], [quote, ...details(n)]);
     }),
   };
 }
@@ -482,8 +483,8 @@ function economy(indicators: readonly EconomyIndicator[] | undefined): Section |
     return one ? words(id === 'cashRate' ? one.value.toFixed(2) : one.value.toFixed(1), one.period ? ` (${shortPeriod(one.period)})` : '') : null;
   };
   const lines = [
-    phoneRows([read('cashRate', (v, p) => `Cash rate ${v}%${p}`), read('cpi', (v, p) => `inflation ${v}% a year${p}`)]),
-    phoneRows([read('unemployment', (v, p) => `Unemployment ${v}%${p}`), read('wages', (v, p) => `wages ${v}% a year${p}`)]),
+    phoneRows([read('cashRate', (v, p) => `Cash rate ${v}%${p}`), read('cpi', (v, p) => `Inflation ${v}% a year${p}`)]),
+    phoneRows([read('unemployment', (v, p) => `Unemployment ${v}%${p}`), read('wages', (v, p) => `Wages ${v}% a year${p}`)]),
   ].filter(Boolean);
   return lines.length ? { head: `📈 ${bold('Australian economy')}, latest figures`, lines } : null;
 }
@@ -604,7 +605,7 @@ export function composeMorning(date: string, ms: number, raw: MorningInputs, app
 
   const yours: Array<Section | null> = [
     holdingSection(held, (n) => [n.week !== null && `5 sessions ${formatChange(n.week)}`]),
-    watched.length ? { head: `👀 ${bold('Names you watch')}${day1(watchedDay)}`, lines: watched.map((n) => phoneRows([`${mark(n.change)} ${titled(n)}`, industryWords(n.industry), priced(n, watchedDay), againstLevel(n), scored(n)])) } : null,
+    watched.length ? { head: `👀 ${bold('Names you watch')}${day1(watchedDay)}`, lines: watched.map((n) => nameRows([`${mark(n.change)} ${titled(n)}`, industryWords(n.industry)], [priced(n, watchedDay), againstLevel(n), scored(n)])) } : null,
     setups.length && session
       ? {
           head: `🎯 ${bold('Setups turning up')} · ${esc(dayLabel(session))}`,

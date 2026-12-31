@@ -44,6 +44,11 @@ describe('the numbers on the line and on the rows', () => {
     expect(at('2026-11-12T21:30:00Z')).toEqual([{ number: 1, session: '2026-11-13', title: RESULTS.title, detail: 'Announced 12 Nov, first close after it 13 Nov · US$412m', href: RESULTS.href }]);
   });
 
+  it('hands results the notice that gives their day, not the report their row opens', () => {
+    const results = { ...RESULTS, dated: { kind: 'published' as const, at: '2026-11-12T12:00:00Z' }, dotHref: 'https://www.sec.gov/notice' };
+    expect(numbered(whatIsNew([], results)).dots.map((dot) => dot.href)).toEqual(['https://www.sec.gov/notice']);
+  });
+
   it('hands each mark on the line what its row opens', () => {
     const { dots } = numbered(whatIsNew([buy('2026-12-10')]));
     expect(pinsOn(longest, dots, dates).map((pin) => pin.href)).toEqual(['https://www.sec.gov/2026-12-10.xml']);

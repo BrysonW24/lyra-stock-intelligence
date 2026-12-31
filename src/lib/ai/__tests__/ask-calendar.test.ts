@@ -5,7 +5,7 @@
  * nothing is on Lyra's calendar in those 14 days.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ASK_CALENDAR_LINES, calendarGrounding } from '@/lib/ai/calendar-facts';
+import { ASK_CALENDAR_LINES, calendarGrounding, calendarNothingComing } from '@/lib/ai/calendar-facts';
 import { readCalendarForAi } from '@/lib/ai/ipo-read';
 import { buildGrounding, type SoloDeviceContext } from '@/lib/ai/chat-context';
 import { deviceBookNames } from '@/lib/ai/solo-context';
@@ -130,6 +130,58 @@ describe('the calendar block', () => {
   it('reaches the chat grounding ahead of the hand-kept catalyst list', () => {
     const dashboard = buildGrounding(SIGNED_IN, TODAY, undefined, { timeZone: 'Australia/Sydney', calendarRead: live([event({ ticker: HELD, date: '2026-12-21', title: 'Results' })]) });
     expect(dashboard.indexOf("CALENDAR (Lyra's stored calendar")).toBeLessThan(dashboard.indexOf('UPCOMING CATALYSTS'));
+  });
+});
+
+describe('the company asked about', () => {
+  const about = (asked: string[], events: CalendarEvent[], names = NAMES) =>
+    calendarGrounding(live(events), { now: TODAY, zone: 'Australia/Sydney', names, scanned: SCANNED, asked });
+  const busy = Array.from({ length: 10 }, (_, i) => event({ ticker: 'AAPL', date: `2026-12-${19 + i}`, title: `Apple ${i}` }));
+
+  it('comes first, soonest first, even when the reader\'s own names fill the list', () => {
+    const lines = about(['NVDA'], [...busy, event({ ticker: 'NVDA', date: '2026-12-30', title: 'Nvidia talk', type: 'conference' }), event({ ticker: 'NVDA', date: '2026-12-29', title: 'Nvidia results' })]).split('\n');
+    expect(lines[0]).toContain('only; the company asked about first, then your held and watched names, then scanned names, then market-wide dates;');
+    expect(lines.slice(1, 4)).toEqual([
+      '- NVDA earnings: Nvidia results on Tue 29 Dec (in 11 days; a scanned name; source: Nasdaq, read 17 Dec 2026)',
+      '- NVDA conference: Nvidia talk on Wed 30 Dec (in 12 days; a scanned name; source: Nasdaq, read 17 Dec 2026)',
+      '- AAPL earnings: Apple 0 on Sat 19 Dec (tomorrow; your name; source: Nasdaq, read 17 Dec 2026)',
+    ]);
+    expect(lines.filter((line) => / on [A-Z][a-z]{2} \d/.test(line))).toHaveLength(ASK_CALENDAR_LINES);
+    expect(lines.join('\n')).not.toContain('Your held and watched names: nothing');
+  });
+
+  it('gives its next date after the 14 days, with the year, when it has none inside them', () => {
+    const next = [event({ ticker: 'NVDA', date: '2027-01-20', title: 'Nvidia investor call', type: 'investor_day' }), event({ ticker: 'NVDA', date: '2027-01-13', title: 'Nvidia results' })];
+    const line = '- NVDA earnings: Nvidia results on Wed 13 Jan 2027 (in 26 days, after this window; a scanned name; source: Nasdaq, read 17 Dec 2026)';
+    const among = about(['NVDA'], [...busy, ...next]);
+    expect(among.split('\n')[1]).toBe(line);
+    expect(calendarNothingComing("Lyra's calendar has nothing for NVDA in the next 14 days.", among)).toBeNull();
+    const alone = about(['NVDA'], next);
+    expect(alone).toContain('nothing dated from today through Thu 31 Dec');
+    expect(alone.split('\n').at(-1)).toBe(line);
+    expect(alone).not.toContain('It shows nothing later than that');
+    expect(calendarNothingComing('NVDA has nothing coming up.', alone)).toBe("Lyra's calendar has nothing dated in the next 14 days.");
+    // Asked about another company, a date past the window is still left out.
+    expect(about(['AMD'], [...busy, ...next])).not.toContain('Nvidia');
+  });
+
+  it('is said to have nothing in the window, and an answer that says so stands', () => {
+    const block = about(['AMD'], busy);
+    expect(block.split('\n')[1]).toBe('- AMD, asked about: nothing on the calendar in this window.');
+    expect(calendarNothingComing("Lyra's calendar has nothing for AMD in the next 14 days.", block)).toBeNull();
+    expect(calendarNothingComing("Lyra's calendar has nothing for AMD, a US company, in the next 14 days.", block)).toBeNull();
+    // One quiet company does not clear another that has a date.
+    expect(calendarNothingComing("Lyra's calendar has nothing for AMD or AAPL in the next 14 days.", block)).toBe("Lyra's calendar does show dated events in the next 14 days.");
+    expect(calendarNothingComing("Lyra's calendar has nothing for AAPL in the next 14 days.", block)).toBe("Lyra's calendar does show dated events in the next 14 days.");
+  });
+
+  it('a name Lyra does not cover changes nothing', () => {
+    expect(about(['ZZZZ'], busy)).toBe(about([], busy));
+  });
+
+  it('reaches the chat grounding', () => {
+    const block = blockOf(buildGrounding(SIGNED_IN, TODAY, undefined, { timeZone: 'Australia/Sydney', calendarRead: twoNames, asked: ['MSFT'] }));
+    expect(block.split('\n')[1]).toMatch(/^- MSFT earnings: Microsoft results on Tue 22 Dec/);
   });
 });
 

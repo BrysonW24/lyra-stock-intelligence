@@ -8,6 +8,7 @@ import { lineRangeWords, oneScale } from '@/components/ScreenKitCharts';
 import { ChoiceList, PageHeader, Sheet, type Choice } from '@/components/ScreenKitForms';
 import { Sentences } from '@/components/Sentences';
 import { LoggedWords, LogTradeForm, type LoggedTrade, type TradeDraft } from '@/components/trades/LogTradeForm';
+import { PracticeReviewRow, PractisedFirst, usePractice } from '@/components/trades/PractisedFirst';
 import { TradeLine, TradeRow, type TradeLog } from '@/components/trades/TradeRow';
 import { TradesCard, TradesWaiting } from '@/components/trades/TradesCard';
 import { sinceTrade, tradeDayOf } from '@/components/trades/trade-lines';
@@ -27,6 +28,7 @@ import type { ClosesBySymbol } from '@/lib/portfolio-lines';
 import { holdingsKey } from '@/lib/request-holding-actions';
 import { requestHoldingCloses } from '@/lib/request-holding-closes';
 import { SOLO_TRADE_SENT } from '@/lib/solo-trade-words';
+import { isSupabaseConfigured } from '@/lib/supabase/client';
 import type { DashboardData } from '@/types/scanner';
 
 /**
@@ -120,6 +122,8 @@ export function TradeLogView({ solo = false, names = {}, data }: { solo?: boolea
   const [reversed, setReversed] = useState<(Pick<TradeLog, 'id' | 'symbol'> & { note?: string }) | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const closes = useCloses(logs);
+  // Practice is kept on an account only, so a log on this device, or none that could be read, asks for none.
+  const practice = usePractice(logs, !solo && !demo && !unread && Boolean(logs?.length) && isSupabaseConfigured());
 
   const load = useCallback(async () => {
     setError(null);
@@ -281,6 +285,7 @@ export function TradeLogView({ solo = false, names = {}, data }: { solo?: boolea
           room={since.has(log.id)}
           range={range}
           undo={<TextAction label={busyId === log.id ? 'Undoing...' : 'Undo trade'} disabled={busyId !== null} onClick={() => setUndoId(log.id)} />}
+          practised={practice.byTrade.has(log.id) ? <PractisedFirst trade={practice.byTrade.get(log.id)!} /> : null}
         />
       ))}
     </ListCard>
@@ -356,7 +361,7 @@ export function TradeLogView({ solo = false, names = {}, data }: { solo?: boolea
         // On a phone: the line, the trades, the small print. On a laptop the small print sits under the line, beside the trades.
         <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:grid-rows-[auto_1fr] lg:gap-x-4">
           <div className="min-w-0"><TradesCard trades={logs} data={data} /></div>
-          <div className="min-w-0 lg:col-start-2 lg:row-span-2 lg:row-start-1">{list}</div>
+          <div className="min-w-0 space-y-3 lg:col-start-2 lg:row-span-2 lg:row-start-1">{list}<PracticeReviewRow finished={practice.finished} /></div>
           <div className="min-w-0 lg:col-start-1 lg:row-start-2">{foot}</div>
         </div>
       )}

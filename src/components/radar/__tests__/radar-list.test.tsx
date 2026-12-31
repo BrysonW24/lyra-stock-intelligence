@@ -153,6 +153,97 @@ describe('coming back to the list', () => {
     window.history.replaceState(null, '', '/radar');
     expect(tickers(draw({ signals: [...level].reverse() }).container)).toEqual(order);
   });
+
+  it('puts a name with no volume read last on the volume sort, wherever the scan had it', async () => {
+    const read = [row('LOW', 90, 'strong_setup', { volumeRatio: 0.5 }), row('GAP', 80, 'no_signal', { volumeRatio: Number.NaN }), row('TOP', 70, 'no_signal', { volumeRatio: 3 }), row('MID', 60, 'no_signal', { volumeRatio: 1.2 })];
+    const order = ['/tickers/TOP', '/tickers/MID', '/tickers/LOW', '/tickers/GAP'];
+    for (const signals of [read, [...read].reverse(), [read[1]!, read[3]!, read[0]!, read[2]!]]) {
+      window.history.replaceState(kept('volume'), '', '/radar');
+      const view = draw({ signals });
+      await waitFor(() => expect(tickers(view.container)).toEqual(order));
+      view.unmount();
+    }
+  });
+
+  describe('by company size', () => {
+    afterEach(() => vi.unstubAllGlobals());
+    const words = () => [...document.querySelectorAll('[data-order-words] p')].map((line) => line.textContent);
+    /** The reference list: it answers for 40 names at most, whatever it is asked. Resolves `sizes` in US$ millions. */
+    const reference = (sizes: Record<string, number>, answers: (part: number) => boolean = () => true) => {
+      let part = 0;
+      const asked = vi.fn(async (url: string) => {
+        const symbols = new URL(url, 'https://lyra.test').searchParams.get('symbols')!.split(',').slice(0, 40);
+        const tiers = Object.fromEntries(symbols.filter((symbol) => sizes[symbol]).map((symbol) => [symbol, { tier: sizes[symbol]! >= 200_000 ? 'mega' : 'small', marketCapUsdM: sizes[symbol] }]));
+        return { ok: answers(part++), json: async () => ({ tiers, usdPer: {} }) };
+      });
+      vi.stubGlobal('fetch', asked);
+      return asked;
+    };
+
+    it('lists the largest first, then settles level names and names with no size by the score, and says so', async () => {
+      reference({ BIG: 900_000, TWA: 5_000, TWB: 5_000 });
+      window.history.replaceState(kept('size'), '', '/radar');
+      const { container } = draw({ signals: [row('NOA', 60, 'no_signal'), row('NOB', 90, 'strong_setup'), row('TWA', 40, 'no_signal'), row('TWB', 80, 'no_signal'), row('BIG', 10, 'no_signal')] });
+      await waitFor(() => expect(tickers(container)).toEqual(['/tickers/BIG', '/tickers/TWB', '/tickers/TWA', '/tickers/NOB', '/tickers/NOA']));
+      expect(words()).toEqual(['Names level on size, or with no size on file, go by the score, then A to Z.']);
+    });
+
+    it('knows the size of every name on a long list, not only the first 40 by ticker', async () => {
+      const long = Array.from({ length: 99 }, (_, at) => row(`N${String(at).padStart(2, '0')}`, 50, 'no_signal'));
+      const asked = reference(Object.fromEntries(long.map(({ symbol }, at) => [symbol, 1_000 + at])));
+      window.history.replaceState(kept('size'), '', '/radar');
+      const { container } = draw({ signals: long });
+      await waitFor(() => expect(tickers(container).slice(0, 3)).toEqual(['/tickers/N98', '/tickers/N97', '/tickers/N96']));
+      expect(asked).toHaveBeenCalledTimes(3);
+    });
+
+    it('uses no size at all when part of a long list did not answer', async () => {
+      const long = Array.from({ length: 50 }, (_, at) => row(`N${String(at).padStart(2, '0')}`, 50, 'no_signal'));
+      const asked = reference(Object.fromEntries(long.map(({ symbol }, at) => [symbol, 1_000 + at])), (part) => part === 0);
+      window.history.replaceState(kept('size'), '', '/radar');
+      const { container } = draw({ signals: long });
+      await waitFor(() => expect(asked).toHaveBeenCalledTimes(2));
+      await act(async () => {});
+      expect(tickers(container).slice(0, 2)).toEqual(['/tickers/N00', '/tickers/N01']);
+      expect(words()).toEqual(['Company sizes could not be read, so this is by the score, then A to Z.']);
+    });
+
+    it('still puts shares under US$5 first when no size could be read, and says both', async () => {
+      window.localStorage.setItem('lyra.preferences.v1', JSON.stringify({ capTiers: ['penny'] }));
+      reference({}, () => false);
+      const { container } = draw({ signals: SIGNALS.map((signal) => ({ ...signal, close: signal.symbol === 'BBB' ? 4.99 : 50 })) });
+      await waitFor(() => expect(words()).toEqual(['Company sizes could not be read.', 'US shares under US$5 are still first.', 'Each group goes by the score, then A to Z.']));
+      expect(tickers(container).slice(0, 2)).toEqual(['/tickers/BBB', '/tickers/HHH']);
+    });
+
+    it('is a list by score, and says so, when the reader kept their sizes first and has since cleared them', async () => {
+      const asked = reference({ AAA: 900_000 });
+      window.history.replaceState(kept('mine'), '', '/radar');
+      const { container } = draw();
+      await waitFor(() => expect(tickers(container)).toHaveLength(8));
+      expect(tickers(container)[0]).toBe('/tickers/HHH');
+      expect(words()).toEqual(['Ordered by the score from daily closes.', 'Names level on the score go A to Z.']);
+      expect(asked).not.toHaveBeenCalled();
+    });
+
+    it('says how the reader\'s own sizes are put first', async () => {
+      window.localStorage.setItem('lyra.preferences.v1', JSON.stringify({ capTiers: ['mega'] }));
+      reference({ BIG: 900_000, SML: 1_000 });
+      window.history.replaceState(kept('mine'), '', '/radar');
+      const { container } = draw({ signals: [row('NOA', 95, 'strong_setup'), row('SML', 90, 'strong_setup'), row('BIG', 10, 'no_signal')] });
+      await waitFor(() => expect(tickers(container)).toEqual(['/tickers/BIG', '/tickers/SML', '/tickers/NOA']));
+      expect(words()).toEqual(['Your sizes first, then the rest, then names with no size on file.', 'Each group goes by the score, then A to Z.']);
+    });
+  });
+
+  it('says which score the order is by, how many rows use the other one, and what settles a tie', () => {
+    const words = () => [...document.querySelectorAll('[data-order-words] p')].map((line) => line.textContent);
+    const daily = draw();
+    expect(words()).toEqual(['Ordered by the score from daily closes.', 'Names level on the score go A to Z.']);
+    daily.unmount();
+    draw({ signals: [row('HRS', 95, 'strong_setup', { scoredOn: undefined }), ...SIGNALS] });
+    expect(words()).toEqual(['Ordered by the score from daily closes.', '1 of 9 uses the hourly scan’s score instead.', 'Names level on the score go A to Z.']);
+  });
 });
 
 describe("Today's scan, drawn to its render", () => {

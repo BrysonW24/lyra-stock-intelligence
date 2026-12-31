@@ -1,8 +1,12 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { ScoreChanges } from '@/components/tickers/ScoreChanges';
 import { adjacentSessions } from '@/lib/market-calendar';
 import { computeLyraScore, LYRA_SCORE_WEIGHTS, SCORE_RULES, SCORE_RULES_VERSION, scoreRules, type ScoreInputs, type ScoreRuleKey } from '@/lib/score-model';
 import { comparedDelta, comparedText } from '@/lib/score-comparison';
 import { partsAfter, scoreChanges, whyNotSplit } from '@/lib/score-change';
+import type { SignalRow } from '@/types/scanner';
 import boundaries from '../../../contracts/score-rule-boundaries.json';
 
 const RULES = { before: SCORE_RULES_VERSION, after: SCORE_RULES_VERSION };
@@ -87,6 +91,15 @@ describe('daily score attribution', () => {
     const named = result.changes.flatMap(({ rules }) => rules);
     expect(named.map(({ rule }) => rule)).toEqual([each.rule]);
     expect(named[0].points).toBe(each.points);
+  });
+
+  it('shows a rule that stopped paying by its points, so its words are never read as what happened', () => {
+    const was = { ...inputs(0), rsiD1: 1, close: 101 };
+    const row = pairOf(was, { ...was, rsiD1: -1, close: 97 });
+    const text = renderToStaticMarkup(createElement(ScoreChanges, { signal: row as unknown as SignalRow })).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+    expect(text).toContain('RSI higher than the day before: 10 to 0 points');
+    expect(text).toContain('or half the points up to 5% below it: 10 to 5 points');
+    expect(text).not.toMatch(/(Gained|Lost) \d/);
   });
 
   it('has a boundary for every rule, and rules that add up to 100', () => {

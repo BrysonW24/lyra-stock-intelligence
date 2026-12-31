@@ -40,7 +40,8 @@ import { readGoalFor } from '@/lib/goal-size-read';
 import type { DashboardData } from '@/types/scanner';
 import { buildScoreHistory, type ScoreDay } from '@/lib/live-signals';
 import { getMarketContextLive } from '@/lib/market-context-live';
-import { currentAnnualFiling, researchFor, researchText } from '@/lib/ai/company-research';
+import { currentAnnualFiling, researchFor, researchLeftOut, researchText } from '@/lib/ai/company-research';
+import { sidesOf } from '@/lib/ai/both-sides';
 import { addStoredResearch, NO_ACCOUNTS } from '@/lib/ai/company-research-live';
 import { freeDaySpent } from '@/lib/ai/free-pool';
 import { lookupPlan, LOOKUPS_UNREAD, shortlistNeeded } from '@/lib/ai/small-company-lookups';
@@ -49,7 +50,9 @@ import { companyRows } from '@/lib/ai/small-company-rows';
 import { accountsPicture, answerSources, asksAboutAccounts, asksHowBookWent, bookPicture, pulseLine, rowsPulse } from '@/lib/ai/answer-pictures';
 import { readSecCompany } from '@/lib/sec/read';
 import { priceWords, type PriceWords } from '@/lib/ai/price-words';
-import { askedNames } from '@/lib/ai/asked-names';
+import { askedNames, everyAskedName } from '@/lib/ai/asked-names';
+import { mayAskForRanking, rankedCompanies, rankedReply, rankingAsk, rankingRefusal } from '@/lib/ai/ranked-answer';
+import { readRankingFactors } from '@/lib/ai/ranked-live';
 import {
   buildGrounding,
   buildSoloDeviceGrounding,
@@ -453,6 +456,26 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ ok: true, ...adviceRefusal(last.content, Boolean(soloContext?.withheld)) });
     }
 
+    // "Rank the companies over three years" and "Where does Micron rank?": every scanned company on the nine stored
+    // factors, written by code with how much was measured. No model is asked. A ranking question that asks for more
+    // than a place gets a plain answer to that and never the list: which to buy, what will return most, a measure
+    // Lyra does not rank by, a company it does not scan. With no stored figures on this deploy a ranking question
+    // goes on as it did before.
+    if (last?.role === 'user' && mayAskForRanking(last.content)) {
+      const data = await getDashboardData().catch(() => null);
+      const known = [...(data?.tickers ?? []), ...[...UNIVERSE_TICKERS, ...SEED_ASX_TICKERS].map((row) => ({ symbol: row.symbol, companyName: row.name }))];
+      // A company on the scan list with no signal row yet has factors and a place, so it is one of the ranked.
+      const inRanking = data ? rankedCompanies(data.signals, data.tickers ?? []) : [];
+      const asked = data ? rankingAsk(last.content, inRanking, known) : null;
+      if (asked && 'refuse' in asked) return NextResponse.json({ ok: true, ...rankingRefusal(asked.refuse, last.content, Boolean(soloContext?.withheld)) });
+      if (asked && data && data.mode === 'supabase' && !data.unavailable) {
+        // "Where does Tesla rank?" is answered from the scan's own list: no factor is read for it.
+        const onlyUnscanned = asked.symbols.length === 0 && asked.notScanned.length > 0;
+        const factors = onlyUnscanned ? ('unread' as const) : await readRankingFactors(new Date(), authenticated).catch(() => 'unread' as const);
+        if (factors) return NextResponse.json({ ok: true, ...rankedReply(asked, factors, inRanking), action: null });
+      }
+    }
+
     const soloMode = !(env.NEXT_PUBLIC_SUPABASE_URL && env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
     // A model can invent a pairing button even with the correct page guide. Use the
     // same deployment boundary as the screen and answer without dispatching a request.
@@ -783,6 +806,8 @@ export async function POST(request: NextRequest) {
     // Prefer a typed name even when a different ticker is open. The previous question is useful for a follow-up.
     const current = askedNames(data.signals, questions.at(-1) ?? '', null);
     const entries = researchFor(data, current.length ? current : asked);
+    // Every name, not the first few: a seventh is said to be left out, never dropped.
+    const leftOut = researchLeftOut(data, current.length ? everyAskedName(data.signals, questions.at(-1) ?? '', null) : everyAskedName(data.signals, questions.join('\n'), screen));
     // A question about small companies, contracts, raisings, past results or a goal gets what Lyra's own stores hold for it.
     const plan = lookupPlan(questions, screen);
     const calendar = readCalendarForAi();
@@ -801,8 +826,9 @@ export async function POST(request: NextRequest) {
         tone: toneFor(profileForTone),
         limits: constraintsBlock,
         dashboard: buildGrounding(withoutSplitDoubt(data, card), new Date(), market, { cardOwnsBook: cardOwnsBook(card), screen, timeZone: readerZone, soloMode, closeSetups, fundMoves, fundStatus, ipoRead, calendarRead, economyRead, deviceNames: deviceBookNames(soloContext), asked, signedOut: !authenticated && !soloMode, shortlist: shortlistNeeded(questions, screen, plan), typed: questions.join('\n') }),
-        research: researchText(research),
+        research: researchText(research, leftOut),
         companies: companyEvidence(data.signals, research),
+        sides: sidesOf(research),
         ...(lookups?.text ? { lookups: lookups.text } : {}),
         card: card ? renderContextCard(card) : '',
         deviceBook: soloGrounding,
@@ -931,6 +957,7 @@ export async function POST(request: NextRequest) {
           accountRead: data.mode === 'supabase' && !data.unavailable,
         }),
         research: research.map((entry) => entry.symbol),
+        researchLeftOut: leftOut,
         researchFailed: research.filter((entry) => entry.lines.some((line) => line.detail === NO_ACCOUNTS.failed || line.detail === NO_ACCOUNTS.pending)).map((entry) => entry.symbol),
         ...historyGiven(history),
         ...(lookups ? { lookups: { read: lookups.read, failed: lookups.failed } } : {}),

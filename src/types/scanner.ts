@@ -78,7 +78,14 @@ export interface SignalRow {
     readings?: ScoreReadings;
   } | null;
   /** A stored scan's own earlier scan, as the worker kept it. Absent on scans from before it was kept. */
-  scanComparison?: { from: string; to: string; rules: { before: string; after: string }; before: ScoreBreakdown } | null;
+  scanComparison?: {
+    from: string;
+    to: string;
+    rules: { before: string; after: string };
+    before: ScoreBreakdown;
+    /** A trading day was missed between the two scans, so the change in score is not one step. */
+    skipped?: true;
+  } | null;
   close: number;
   priceChange1h: number;
   /** The latest session's move in percent, against the session before it. NaN when that is not known, never 0. */

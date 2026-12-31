@@ -47,6 +47,8 @@ interface TickerDetailProps {
   risks?: Risk[];
   /** "For your goal" (goal-everything-v3.html), after the reasons on phones and under the buttons on laptops: what this share would mean for a signed-in reader's goal. */
   goal?: ReactNode;
+  /** "How much Lyra has read" (evidence-coverage-v3.html), straight after the reasons; absent for a sample row. */
+  evidence?: ReactNode;
   /** What the company does (ticker-v3.html), read by the page; absent for a sample row. */
   whatItDoes?: ReactNode;
   /** The "Who runs it" and "How it makes money" cards. On a phone they follow what the company does; on a laptop they are in the right column. */
@@ -78,7 +80,7 @@ interface TickerDetailProps {
   sourceLine?: ReactNode;
 }
 
-export function TickerDetail({ signal, intel, book, watching = false, tradeCheck = false, now, series, chartLevel, paid, risks = [], goal, whatItDoes, whoRunsIt, whereItSits, fairValue, money, doing, newsUsual, newsTalk, whatIsNew, watchTags, lesson, ask, sourceLine }: TickerDetailProps) {
+export function TickerDetail({ signal, intel, book, watching = false, tradeCheck = false, now, series, chartLevel, paid, risks = [], goal, evidence, whatItDoes, whoRunsIt, whereItSits, fairValue, money, doing, newsUsual, newsTalk, whatIsNew, watchTags, lesson, ask, sourceLine }: TickerDetailProps) {
   const mode = intel.pageMode;
   const unread = unreadPrice(signal, mode);
   const change = unread ? null : dayChangeLine(signal, mode);
@@ -93,7 +95,7 @@ export function TickerDetail({ signal, intel, book, watching = false, tradeCheck
   return (
     <section className="grid gap-[12px]">
       {/* ticker-v3.html's order on a phone: who, the price with its dated chart (v3 review), what could go wrong, the two buttons, the pretend trade, why it is one to watch with the score,
-          what the company does, who runs it, where it sits, its fair-value estimate, how it makes money, how it is doing, news this week against usual, news, what is new, your position, More about, the source line. That is the DOM order, so
+          how much Lyra has read, what the company does, who runs it, where it sits, its fair-value estimate, how it makes money, how it is doing, news this week against usual, news, what is new, your position, More about, the source line. That is the DOM order, so
           the keyboard and a screen reader meet it as a phone shows it. On a laptop it is two columns under the
           name: the price and the reading on the left; the buttons, your position, who runs it, where it sits, its fair-value estimate, how it makes money, More about and the source line on
           the right. The price card spans the buttons' row and the one under it, so a tall price card grows that
@@ -145,6 +147,7 @@ export function TickerDetail({ signal, intel, book, watching = false, tradeCheck
               }
             />
           </div>
+          {evidence ? <div className="min-w-0 empty:hidden" data-testid="ticker-evidence">{evidence}</div> : null}
           {goal ? <div className="min-w-0 lg:hidden" data-testid="ticker-goal-phone">{goal}</div> : null}
           {whatItDoes}
           {/* The drawing puts these two in the left order on a phone and in the right column on a laptop: one copy is always hidden. */}

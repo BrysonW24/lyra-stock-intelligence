@@ -25,7 +25,7 @@ export interface NumberedDot {
   session: string;
   title: string;
   detail: string;
-  /** What the dot's row opens: the filing or the award on its source's own site. */
+  /** The filing or the award on its source's own site: what the dot's row opens, or for results the notice that gives their day. */
   href?: string;
 }
 
@@ -70,7 +70,7 @@ export function numberDots(items: readonly NewItem[], longest: DoingView | undef
     if (newer && (newer.place - place) / (longest.own.length - 1) < TOO_CLOSE) newer.ids.push(item.id);
     else shared.push({ item, session, place, ids: [item.id] });
   }
-  const dots = shared.reverse().map(({ item, session }, index) => ({ number: index + 1, session, title: item.short ?? item.title, detail: detailOf(item, session), href: item.href }));
+  const dots = shared.reverse().map(({ item, session }, index) => ({ number: index + 1, session, title: item.short ?? item.title, detail: detailOf(item, session), href: item.dotHref ?? item.href }));
   return { dots, rows: Object.fromEntries(shared.flatMap(({ ids }, index) => ids.map((id) => [id, index + 1]))) };
 }
 

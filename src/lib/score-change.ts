@@ -1,5 +1,4 @@
-import { adjacentSessions, exchangeOf } from '@/lib/market-calendar';
-import { localDayIso } from '@/lib/local-day';
+import { adjacentSessions, exchangeOf, type Exchange } from '@/lib/market-calendar';
 import { SCORE_COMPONENTS } from '@/lib/score-breakdown';
 import { isPreviousTradingDay } from '@/lib/score-comparison';
 import { SCORE_RULES, SCORE_RULES_VERSION, type ScoreRuleKey } from '@/lib/score-model';
@@ -28,7 +27,7 @@ export interface FactorChange {
   after: number;
   points: number;
   /** The rules that gained or lost points. Empty when nothing moved, or for a stored scan, which keeps no rules. */
-  rules: { rule: ScoreRuleKey; words: string; points: number }[];
+  rules: { rule: ScoreRuleKey; words: string; before: number; after: number; points: number }[];
   /** "RSI 33.9 to 36.2". Absent when the earlier reading was not kept. */
   reading?: string;
 }
@@ -58,13 +57,16 @@ function readingWords(signal: ScoreChangeRow, was: ScoreReadings): Record<keyof 
   };
 }
 
+/** YYYY-MM-DD where each exchange is. Kept, because every scanned row is read through it. */
+const dayIn = (timeZone: string) => new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' });
+const EXCHANGE_DAY: Record<Exchange, Intl.DateTimeFormat> = { US: dayIn('America/New_York'), ASX: dayIn('Australia/Sydney') };
+
 /** Two stored scans may stand beside each other on one trading day or across two that follow on, never over a gap. */
-function scansFollowOn(symbol: string, from: string, to: string): boolean {
+export function scansFollowOn(symbol: string, from: string, to: string): boolean {
   const [start, end] = [new Date(from), new Date(to)];
   if (!(start.getTime() < end.getTime())) return false;
   const exchange = exchangeOf(symbol);
-  const zone = exchange === 'ASX' ? 'Australia/Sydney' : 'America/New_York';
-  const [first, last] = [localDayIso(start, zone), localDayIso(end, zone)];
+  const [first, last] = [EXCHANGE_DAY[exchange].format(start), EXCHANGE_DAY[exchange].format(end)];
   return first === last || adjacentSessions(first, last, exchange);
 }
 
@@ -96,7 +98,7 @@ function bridge(signal: ScoreChangeRow, pair: Pair): ScoreChange | null {
         || before < 0 || after < 0 || before > max || after > max) return null;
     const rules = (daily?.moved ?? []).flatMap((move) => {
       const rule = SCORE_RULES.find((each) => each.key === move.rule && each.part === key);
-      return rule ? [{ rule: rule.key, words: rule.words, points: move.after - move.before }] : [];
+      return rule ? [{ rule: rule.key, words: rule.words, before: move.before, after: move.after, points: move.after - move.before }] : [];
     });
     // The rules named must account for the whole of the part's move, or none of it is explained.
     if (daily?.moved && rules.reduce((total, rule) => total + rule.points, 0) !== after - before) return null;
@@ -128,4 +130,22 @@ export function whyNotSplit(signal: ScoreChangeRow): string | null {
 export function partsAfter(signal: ScoreChangeRow | undefined): string {
   const moved = signal ? scoreChanges(signal)?.changes.filter(({ points }) => points !== 0) ?? [] : [];
   return moved.length ? `: ${moved.map(({ key, points }) => `${FACTOR_NAMES[key]} ${signedPoints(points)}`).join(', ')}` : '';
+}
+
+/** "2026-12-10", or a stored scan's own time as "2026-12-11 15:30 UTC". */
+const endOf = (at: string) => (at.length === 10 ? at : `${new Date(at).toISOString().slice(0, 16).replace('T', ' ')} UTC`);
+
+/**
+ * What the stock page says about a change, on one line for Ask: the two days, then each part that moved with its
+ * rules and readings. When the change is not split, the reason. Null for a sample row or a name with no score.
+ */
+export function changeFacts(signal: ScoreChangeRow): string | null {
+  const change = scoreChanges(signal);
+  if (!change) return whyNotSplit(signal);
+  const moved = change.changes.filter(({ points }) => points !== 0);
+  const parts = moved.map(({ key, points, rules, reading }) => {
+    const behind = [...rules.map((rule) => `${rule.words} ${signedPoints(rule.points)}`), ...(reading ? [reading] : [])];
+    return `${FACTOR_NAMES[key]} ${signedPoints(points)}${behind.length ? ` (${behind.join('; ')})` : ''}`;
+  });
+  return `Score change from ${endOf(change.from)} to ${endOf(change.to)}: ${parts.length ? parts.join(', ') : 'no part gained or lost points'}.`;
 }

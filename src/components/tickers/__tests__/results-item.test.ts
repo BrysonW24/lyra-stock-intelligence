@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { olderResults, resultsItem, type KeptQuarters } from '@/components/tickers/results-item';
 import { whereADotSits } from '@/components/tickers/where-a-dot-sits';
-import type { IndexedFiling } from '@/lib/sec/filing-index';
+import { filingUrl, type IndexedFiling } from '@/lib/sec/filing-index';
 import type { Quarter, QuarterFigure } from '@/lib/sec/quarters';
 
 const NOW = new Date('2026-12-23T10:41:00Z');
@@ -76,6 +76,14 @@ describe('the results row', () => {
       expect(sits(notice(MORNING))).toEqual({ placed: true, session: '2026-10-22' });
       expect(sits(notice('2026-10-22T20:20:51.000Z'))).toEqual({ placed: true, session: '2026-10-23' }); // 4:20pm
       expect(row(notice(MORNING))).toMatchObject({ day: '2026-10-22', meta: 'Results to 30 Sep · announced 22 Oct' });
+    });
+
+    it('links the notice that gives its day, while the row links the report that gives the figure', () => {
+      const item = row(notice(MORNING));
+      expect(item.dotHref).toBe(filingUrl(1, notice(MORNING)));
+      expect(item.href).toBe(filingUrl(1, report));
+      expect(item.dotHref).not.toBe(item.href);
+      expect(row().dotHref).toBeUndefined();
     });
 
     it('says the evening they came out, when SEC dates the notice the next day', () => {

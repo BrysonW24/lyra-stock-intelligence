@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import replace
+from datetime import timedelta
 from unittest.mock import MagicMock
 
 from tests.test_scanner_safety import FRIEND, SYMBOLS, _Provider, _finished, _repo, _run
@@ -11,6 +12,7 @@ from workers.stock_scanner.models import PortfolioPosition, Ticker, WatchlistIte
 from workers.stock_scanner.supabase_repo import SupabaseRepository
 
 HELD = "ZZPRIVATE"
+LISTED = "ZZHLD"  # spelled as a US share is, which the one-session rule needs: HELD is too long to be one
 
 
 def _on():
@@ -65,6 +67,82 @@ def test_an_added_name_that_cannot_be_read_costs_nothing_else(monkeypatch) -> No
 
     assert _finished(repo)["status"] == "success"
     assert repo.save_portfolio_overlays.call_args.args[0] == []
+
+
+class _Stopped(_Provider):
+    """These names' newest bar is four days old; everything else is up to date."""
+
+    def __init__(self, *names):
+        super().__init__()
+        self.names, self.asked = names, []
+
+    def fetch_ohlcv(self, symbol, timeframe, lookback_days):
+        self.asked.append(symbol)
+        bars = super().fetch_ohlcv(symbol, timeframe, lookback_days)
+        return [replace(c, candle_time=c.candle_time - timedelta(days=4)) for c in bars] if symbol in self.names else bars
+
+
+def _book_of(symbol):
+    repo = _book()
+    repo.load_portfolio_positions.return_value = [PortfolioPosition(id="p1", symbol=symbol, quantity=2, average_buy_price=50.0, user_id=FRIEND)]
+    repo.load_added_tickers.return_value = [Ticker(symbol=symbol, provider_symbol=symbol)]
+    return repo
+
+
+def _four_days_is_one_session(monkeypatch) -> None:
+    # The real calendar would make these depend on the day they run. Its own tests are in test_price_batch.
+    monkeypatch.setattr("workers.stock_scanner.price_batch.sessions_since", lambda last, now: (now.date() - last).days // 3)
+
+
+def test_an_added_name_the_market_has_traded_without_is_not_scored(monkeypatch, caplog) -> None:
+    _four_days_is_one_session(monkeypatch)
+    repo, provider = _book_of(LISTED), _Stopped(LISTED, "ZZOTH")
+    repo.load_added_tickers.return_value = [Ticker(symbol=s, provider_symbol=s) for s in (LISTED, "ZZOTH")]
+    with caplog.at_level(logging.DEBUG):
+        _run(monkeypatch, repo, provider=provider, settings=_on())
+
+    assert repo.save_portfolio_overlays.call_args.args[0] == []
+    assert "Added names: scored=0 not_scored=2" in caplog.text and LISTED not in caplog.text
+    assert provider.asked.count("SPY") == 1
+    assert _finished(repo)["status"] == "success" and _finished(repo)["tickers_scanned"] == len(SYMBOLS)
+
+
+def test_an_added_name_is_still_scored_when_the_market_has_no_newer_bar_either(monkeypatch) -> None:
+    _four_days_is_one_session(monkeypatch)
+    repo = _book_of(LISTED)
+    _run(monkeypatch, repo, provider=_Stopped(LISTED, "SPY"), settings=_on())
+
+    [overlay] = repo.save_portfolio_overlays.call_args.args[0]
+    assert overlay.symbol == LISTED
+
+
+def test_a_newer_row_with_no_close_does_not_make_an_added_name_look_current(monkeypatch) -> None:
+    _four_days_is_one_session(monkeypatch)
+
+    class Unpriced(_Stopped):
+        def fetch_ohlcv(self, symbol, timeframe, lookback_days):
+            bars = super().fetch_ohlcv(symbol, timeframe, lookback_days)
+            return [*bars, replace(bars[-1], candle_time=bars[-1].candle_time + timedelta(days=4), close=None)] if symbol in self.names else bars
+
+    repo = _book_of(LISTED)
+    _run(monkeypatch, repo, provider=Unpriced(LISTED), settings=_on())
+    assert repo.save_portfolio_overlays.call_args.args[0] == []
+
+
+def test_an_added_name_with_an_impossible_price_is_not_scored_and_not_named(monkeypatch, caplog) -> None:
+    class UpsideDown(_Provider):
+        def fetch_ohlcv(self, symbol, timeframe, lookback_days):
+            bars = super().fetch_ohlcv(symbol, timeframe, lookback_days)
+            return [*bars[:-1], replace(bars[-1], high=1.0)] if symbol == HELD else bars
+
+    repo = _book()
+    with caplog.at_level(logging.DEBUG):
+        _run(monkeypatch, repo, provider=UpsideDown(), settings=_on())
+
+    assert repo.save_portfolio_overlays.call_args.args[0] == []
+    assert "Added names: scored=0 not_scored=1" in caplog.text and HELD not in caplog.text
+    # The shared names were read properly, so they are scored as usual.
+    assert _finished(repo)["status"] == "success" and _finished(repo)["tickers_scanned"] == len(SYMBOLS)
 
 
 def _alerted(repo) -> list[str]:

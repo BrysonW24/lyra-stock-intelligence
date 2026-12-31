@@ -21,6 +21,7 @@ import {
   getNode,
   scoreCompany,
   CAPITAL_EVENTS,
+  isAgreed,
   quarterEnded,
   type StoredFundMove,
   type ThemeCompany,
@@ -163,7 +164,8 @@ export function governmentBackedCount(events: CapitalEvent[] = CAPITAL_EVENTS): 
  * Build the backing profile for a symbol from every independent evidence source, so no backing
  * signal is left dangling:
  *   - government: a gov award naming the ticker, a smart-money row with a government backer, OR a
- *                 capital event whose ACTOR is a government body (NASA, DoD, DoE, SDA, Army, ...)
+ *                 capital event whose ACTOR is a government body (NASA, DoD, DoE, SDA, Army, ...).
+ *                 Only an agreed deal counts (`isAgreed`): a notice or a conditional loan is not backing
  *   - big-tech:   a smart-money big-tech/big-ai backer, or a capital event whose actor is a
  *                 hyperscaler / strategic big-tech (incl. telecom anchors like Verizon/AT&T)
  *   - smart-money: a tracked 13F investor holding the name (a new/increase/hold counts as conviction)
@@ -202,7 +204,7 @@ export function backingFor(symbol: string, events: CapitalEvent[] = CAPITAL_EVEN
   }
 
   for (const ev of events) {
-    if (ev.symbol?.toUpperCase() !== sym) continue;
+    if (ev.symbol?.toUpperCase() !== sym || !isAgreed(ev)) continue;
     if (GOVERNMENT_ACTORS.test(ev.actor)) {
       sources.push({ kind: 'government', name: ev.actor, detail: ev.summary, date: ev.date });
     } else if (HYPERSCALER_ACTORS.test(ev.actor)) {

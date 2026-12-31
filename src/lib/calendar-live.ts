@@ -12,6 +12,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { headers } from 'next/headers';
 import { unstable_rethrow } from 'next/navigation';
 import { isSoloHost, readCalendarFromMain } from '@/lib/calendar-public';
+import { hasEndedBy } from '@/lib/ended-listings';
 import { env } from '@/lib/env';
 import { hasListingDay, storedIpoStatus } from '@/lib/ipos';
 import { isDemoIpoRow } from '@/lib/ipos-demo-rows';
@@ -191,7 +192,7 @@ export async function readCalendarRows(supabase: Pick<SupabaseClient, 'from'>, n
     // Part of the dates would read as all of them, so a page that failed leaves the calendar unread.
     if (!company.complete || !market.complete) return unavailable;
 
-    const mapped = [...company.rows, ...market.rows].map(mapEventRow).filter((e): e is CalendarEvent => e !== null);
+    const mapped = [...company.rows, ...market.rows].map(mapEventRow).filter((e): e is CalendarEvent => e !== null && !hasEndedBy(e.ticker, e.date));
     // IPO read failure only loses the IPO class, never the whole live board.
     const ipoEvents = ipos.error
       ? []

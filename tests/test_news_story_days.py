@@ -92,7 +92,7 @@ def test_each_read_counts_the_companies_that_answered(read) -> None:
     summary = read(database)
     assert (summary["status"], summary["story_days_counted"]) == ("success", 16)
     [(name, args)] = database.asked
-    assert name == "count_company_story_days"
+    assert name == "count_company_story_days_once"
     assert args["names"] == ["AMD", "NVDA"] and args["counting_rule"] == story_days.COUNTING_RULE
     assert 6 <= (date.fromisoformat(args["last_day"]) - date.fromisoformat(args["first_day"])).days + 1 <= 8
 
@@ -172,8 +172,8 @@ def test_the_page_and_the_worker_go_back_the_same_days_and_the_call_names_what_t
     if page.exists():  # the page is built in its own pull request
         assert int(re.search(r"DAYS_BACK = (\d+)", page.read_text())[1]) == story_days.DAYS_BACK
     assert getattr(news_provider, "FULL_REPLY", story_days.FULL_REPLY) == story_days.FULL_REPLY
-    sql = (ROOT / "supabase/migrations/162_company_story_days.sql").read_text()
-    takes = re.search(r"function public\.count_company_story_days\(([^)]*)\)", sql)[1]
+    sql = (ROOT / "supabase/migrations/171_story_days_count_once.sql").read_text()
+    takes = re.search(r"function public\.count_company_story_days_once\(([^)]*)\)", sql)[1]
     database = _Database()
     story_days.count_story_days(database, ["NVDA"], at("2026-12-23T22:05:00"), at("2026-12-23T22:07:00"))
     assert [part.split()[0] for part in takes.split(", ")] == list(database.asked[0][1])

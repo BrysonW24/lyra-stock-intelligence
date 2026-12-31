@@ -2,8 +2,8 @@
  * The stored summary of one SEC filing (table filing_summaries, migration 117), written nightly by
  * workers/filing_summaries on open models: 2 to 6 lines, each with the verbatim passage it came from,
  * kept only when that passage is in the filing and a judge supports it. A filing with no row has no
- * summary, and the screen links to EDGAR as before. Any failure to read (no database, the table not
- * applied yet, a timeout) reads as "no summary", never as an error on the page.
+ * summary, and the screen links to EDGAR as before. On the list, a failure to read (no database, the table
+ * not applied yet, a timeout) links to EDGAR too. On a filing's own page it is said: not read is not "none".
  */
 import { createClient } from '@supabase/supabase-js';
 import { env } from '@/lib/env';
@@ -32,7 +32,7 @@ export interface FilingSummary {
 }
 
 const COLUMNS = 'accession,symbol,form,filed,edgar_url,lines,writer_model,judge_model,judge_independent,read_at,written_at';
-const READ_MS = 2_500;
+export const READ_MS = 2_500;
 /** The most filings one read asks about: about 2,300 letters of address. */
 const ASKED_AT_ONCE = 100;
 
@@ -89,28 +89,34 @@ export function checkWords(summary: FilingSummary): string[] {
     : [written, 'Each line was checked against its passage by the same model.', 'No second model checked it.'];
 }
 
-function client() {
+/** The database with the reader's public key, or null where this copy has none. */
+export function client() {
   const url = env.NEXT_PUBLIC_SUPABASE_URL;
   const key = env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   return url && key ? createClient(url, key, { auth: { persistSession: false } }) : null;
 }
 
-function withTimeout<T>(work: PromiseLike<T>, ms: number): Promise<T> {
+export function withTimeout<T>(work: PromiseLike<T>, ms: number): Promise<T> {
   return Promise.race([
     Promise.resolve(work),
     new Promise<T>((_, reject) => setTimeout(() => reject(new Error('timeout')), ms)),
   ]);
 }
 
-/** One filing's summary, or null (no row, no database, table not applied, too slow). */
-export async function readFilingSummary(accession: string): Promise<FilingSummary | null> {
+/**
+ * One filing's summary. Null only when the store answered and has none. 'unread' when it did not answer (no database,
+ * table not applied, too slow) or what it holds cannot be shown.
+ */
+export async function readFilingSummary(accession: string): Promise<FilingSummary | null | 'unread'> {
+  if (!isAccession(accession)) return null;
   const supabase = client();
-  if (!supabase || !isAccession(accession)) return null;
+  if (!supabase) return 'unread';
   try {
     const { data, error } = await withTimeout(supabase.from('filing_summaries').select(COLUMNS).eq('accession', accession).maybeSingle(), READ_MS);
-    return error ? null : summaryFromRow(data);
+    if (error) return 'unread';
+    return data ? summaryFromRow(data) ?? 'unread' : null;
   } catch {
-    return null;
+    return 'unread';
   }
 }
 

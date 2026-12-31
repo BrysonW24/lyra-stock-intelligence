@@ -120,13 +120,15 @@ class FinnhubNewsProvider:
     @staticmethod
     def _items(symbol: str, articles: Iterable[dict]) -> list[NewsItem]:
         items = []
+        undated = 0
         for article in articles:
             try:
-                published_ts = article.get("datetime", 0)
-                if isinstance(published_ts, int):
-                    published_at = datetime.fromtimestamp(published_ts, tz=timezone.utc)
-                else:
-                    published_at = datetime.now(timezone.utc)
+                # A story with no readable time is left out: any date given to it would be one the publisher never gave.
+                published_ts = article.get("datetime")
+                if not isinstance(published_ts, (int, float)) or published_ts <= 0:
+                    undated += 1
+                    continue
+                published_at = datetime.fromtimestamp(published_ts, tz=timezone.utc)
 
                 item = NewsItem(
                     symbol=symbol,
@@ -143,6 +145,8 @@ class FinnhubNewsProvider:
                 logger.warning(f"Failed to parse Finnhub article for {symbol}: {e}")
                 continue
 
+        if undated:
+            logger.warning(f"{undated} of {symbol}'s stories came with no time and were left out")
         return items
 
 

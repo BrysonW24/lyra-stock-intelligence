@@ -17,6 +17,7 @@ from workers.indicators.registry import load_registry
 from workers.indicators.sources import fetch_all
 from workers.indicators.turning import theme_companies
 from workers.stock_scanner.config import load_settings
+from workers.stock_scanner.ended_listings import still_listed
 from workers.stock_scanner.log_safety import describe_error
 from workers.stock_scanner.logger import get_logger
 from workers.stock_scanner.supabase_repo import SupabaseRepository, every_row
@@ -49,7 +50,7 @@ def table_missing(client: Any, table: str) -> bool:
 def scan_list(client: Any) -> list[str]:
     """Lyra's US scan list, for breadth (VI06, VI07)."""
     rows = client.table("stock_tickers").select("symbol").eq("is_active", True).eq("scan_enabled", True).execute().data
-    return sorted({str(row.get("symbol") or "").upper() for row in rows or [] if row.get("symbol")})
+    return sorted({str(row.get("symbol") or "").upper() for row in still_listed(rows) if row.get("symbol")})
 
 
 def stored_latest(client: Any, today: date) -> dict[str, tuple[str, float | None]]:

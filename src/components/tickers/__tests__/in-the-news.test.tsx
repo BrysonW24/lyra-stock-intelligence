@@ -72,6 +72,17 @@ describe('one company in the news', () => {
     expect(picks[1]!.getAttribute('href')).toBe('/tickers/NVDA/news?day=2026-12-17#stories');
   });
 
+  it('counts a headline two outlets ran once in its bar, and says why its list is longer', async () => {
+    const rows = rowsOf(WEEK);
+    const copy = { ...rows.ticker_news_map[0]!, headline: 'Nvidia opens a second plant in Arizona', published_at: '2026-12-18T15:00:00.000Z' };
+    const both = [{ ...copy, source: 'Ward' }, { ...copy, source: 'Beacon' }];
+    held.client = fakeSupabase({ ...rows, ticker_news_map: [...rows.ticker_news_map, ...both] });
+    await page({ pick: { day: '2026-12-18' } });
+    expect(card('How loud is it?').textContent).toContain('20 stories on Thu 17 Dec');
+    expect(within(card('How loud is it?')).getByRole('link', { name: 'Fri 18 Dec: 5 stories' })).toBeTruthy();
+    expect(card('What are they saying?').textContent).toContain("Fri 18 Dec: 5 stories, 6 with other outlets' copies, newest first");
+  });
+
   it('sets the price beside its index over the same days and says that is no proof', async () => {
     await page();
     const price = card('Did the price care?');

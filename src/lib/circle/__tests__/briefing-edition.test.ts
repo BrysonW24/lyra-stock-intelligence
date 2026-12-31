@@ -8,6 +8,7 @@ import { disconnectChat } from '@/lib/notifications/telegram-pairing';
 import { visibleText } from '@/lib/notifications/telegram-templates';
 import { currentEdition, type Inputs, type Scan } from '../briefing-edition';
 import { NOTE_CHARS } from '../morning-note';
+import { firstPairingCheck, pairingMark } from '../first-pairing';
 import { possiblyShown, readWait, sendEdition, sydneyReadForChat } from '../send-edition';
 import { loadAccountReaders } from '../account-reads';
 import owed from '../../../../tests/fixtures/scheduled_read_owed.json';
@@ -277,6 +278,23 @@ describe('private delivery', () => {
     io.now = () => morning + 10 * 60_000;
     expect(await sendEdition(io)).toBe('already_claimed');
     expect(io.send).toHaveBeenCalledOnce();
+  });
+
+  it.each(['on', 'off'])('sends nothing twice when the app restarts while Telegram has the message, recovery %s', async (mode) => {
+    const { io, tables } = setup();
+    vi.stubEnv('DELIVERY_RECOVERY', mode);
+    try {
+      // The first run hands the message over and is stopped before any answer: it never finishes.
+      const cut = vi.fn(() => new Promise<never>(() => {}));
+      void sendEdition({ ...io, now: () => morning, send: cut }).catch(() => undefined);
+      await vi.waitFor(() => expect(cut).toHaveBeenCalledOnce());
+      // A new run knows only what the database holds.
+      for (const minutes of [5, 10, 14]) {
+        expect(await sendEdition({ ...io, client: fakeSupabase(tables), now: () => morning + minutes * 60_000 }).catch(() => 'held')).not.toBe('sent');
+      }
+      expect(io.send).not.toHaveBeenCalled();
+      expect(tables.notification_events).toHaveLength(1);
+    } finally { vi.unstubAllEnvs(); }
   });
 
   it('a missing morning receipt never reissues morning while noon keeps a separate claim', async () => {
@@ -825,6 +843,29 @@ describe('private delivery', () => {
     expect(await sendEdition(io)).toBe('sent');
     expect(everyWord(io)).toContain('US$48.20');
     expect(everyWord(io)).not.toContain('US$48.20 · -2.1%');
+  });
+
+  it("keeps Telegram's message number with recovery off too", async () => {
+    const { tables, io } = setup();
+    io.now = () => morning;
+    io.send.mockResolvedValueOnce({ status: 'sent', providerMessageId: '77' }).mockResolvedValue({ status: 'sent', providerMessageId: '78' });
+    expect(await sendEdition(io)).toBe('sent');
+    expect(tables.notification_deliveries!.map((row) => row.provider_message_id)).toEqual(['77', '78']);
+  });
+
+  it('sends at the next firing when the slot could not be reserved, to the same pairing only', async () => {
+    vi.stubEnv('DELIVERY_RECOVERY', 'on');
+    vi.stubEnv('CIRCLE_DESTINATION_SLOT_KEY', 'fictional-key-for-edition-tests-0123456789');
+    const { tables, io } = setup();
+    const live = { ...io, pairingMark, matchesFirstPairing: firstPairingCheck(io.client as never) };
+    live.now = () => morning;
+    io.destinationSlots.reserve.mockImplementationOnce(async (...args: unknown[]) => { (args[3] as () => void)(); return null; });
+    await expect(sendEdition(live)).rejects.toThrow('check_delivery');
+    expect(io.send).not.toHaveBeenCalled();
+    expect(tables.notification_deliveries![0]!.error_message).toContain('[refused_retry]');
+    live.now = () => morning + 10 * 60_000;
+    expect(await sendEdition(live)).toBe('sent');
+    expect(io.send).toHaveBeenCalledTimes(2);
   });
 
   it('with recovery off, a refusal keeps its classification but enables no Sydney retry', async () => {

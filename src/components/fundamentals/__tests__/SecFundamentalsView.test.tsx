@@ -256,6 +256,13 @@ describe('a company opened', () => {
     expect(said(card('What it keeps of each dollar'))).toContain('Operating margin -12.5%');
   });
 
+  it('says a bank\'s free cash flow is not worked out, not that its filing leaves it out', () => {
+    render(<SecFundamentalsView rows={[company('BANK', { bank: true, freeCashFlow: null })]} />);
+    openRow(0);
+    expect(said(card('What it keeps of each dollar'))).toContain('Free cash flow-Not worked out for a bank');
+    expect(said(card('What it keeps of each dollar'))).not.toContain('Not in the filing');
+  });
+
   it('says what a filing leaves out, and never works out a year it cannot', () => {
     render(<SecFundamentalsView rows={[NVDA]} />);
     openRow(0);
