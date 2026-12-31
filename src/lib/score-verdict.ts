@@ -140,6 +140,21 @@ export function scoreVerdict(test: ScoreTest): ScoreVerdictWords {
   return { passMark, headline: VERDICT_HEADLINE[passMark], lines, kind: passMark === 'not_passed' ? 'caution' : 'info', short: VERDICT_SHORT[passMark], say: sayOf(test), detail };
 }
 
+/**
+ * v4-18: the one line under Radar's count on how past Strong setups did against the index fund, in the test's own
+ * words. Null until the test holds a real result against the fund, and then no line is drawn.
+ *
+ * A pass says the verdict's own sentence. Short of a pass, behind the fund and no clear difference are said as the
+ * test says them. Ahead of the fund without a pass is never said alone (the average scanned stock may have beaten the
+ * fund too), so that case has no line here: Track Record gives the whole account.
+ */
+export function fundLine(test: ScoreTest | null | undefined): string | null {
+  if (!test) return null;
+  if (test.passMark === 'passed') return sayOf(test);
+  const index = strongMonth(test)?.index;
+  return index && (index.verdict === 'behind' || index.verdict === 'no_clear_difference') ? verdictWords(index.verdict, 'a Nasdaq-100 fund') : null;
+}
+
 const DAY_MS = 86_400_000;
 
 /** More than a year off, a day is said by its month: the day would be false precision. */
