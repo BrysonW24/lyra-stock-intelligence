@@ -24,7 +24,7 @@ export const breadthWords = ({ fell, level, rose }: { fell: number; level: numbe
 /** How the stock did against each of the others, one by one. */
 export function placeAmong(symbol: string, mine: number, others: readonly Move[]): string {
   const under = others.filter(({ tenths }) => tenths < mine).length;
-  if (mine === 0) return under ? `${symbol} did not move. ${under} of them fell.` : `${symbol} did not move, and none of them fell.`;
+  if (mine === 0) return under ? `${symbol} did not move, and ${under} of them fell.` : `${symbol} did not move, and none of them fell.`;
   if (mine > 0) return under ? `${symbol} moved up more than ${under === others.length ? `all ${under}` : under} of them.` : `None of them did worse than ${symbol}.`;
   return under ? `${symbol} fell less than ${under === others.length ? `all ${under}` : under} of them.` : `None of them fell further than ${symbol}.`;
 }

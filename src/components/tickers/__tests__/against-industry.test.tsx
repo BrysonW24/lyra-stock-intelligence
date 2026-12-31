@@ -134,7 +134,7 @@ describe('the words', () => {
     [24, 'AMD moved up more than 10 of them.'],
     [-5, 'AMD fell less than 2 of them.'],
     [-20, 'None of them fell further than AMD.'],
-    [0, 'AMD did not move. 3 of them fell.'],
+    [0, 'AMD did not move, and 3 of them fell.'],
   ])('place a move of %i tenths among the others', (mine, words) => expect(placeAmong('AMD', mine, others)).toBe(words));
 
   it('count one and none as words, and give a day in another year its year', () => {
