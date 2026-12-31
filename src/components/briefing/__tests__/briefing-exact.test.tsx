@@ -48,6 +48,7 @@ describe('an edition', () => {
     render(<BriefingView briefings={[edition('2026-10-24', [item(LOAN)])]} source="live" book={none} />);
     const notice = screen.getByRole('status');
     expect(words(notice)).toContain('The last briefing is 50 days old. Sat 24 Oct');
+    expect(words(notice)).toContain('The evening AI briefing is paused');
     expect(screen.getByText('Sat 24 Oct · evening edition')).toBeTruthy();
     expect(card('1 item').textContent).toContain('Checked against its source');
     const stoppedLook = notice.className;
@@ -56,6 +57,7 @@ describe('an edition', () => {
     render(<BriefingView briefings={[edition('2026-12-12', [item(LOAN)])]} source="live" book={none} />);
     const usual = screen.getByRole('status');
     expect(words(usual)).toContain('The last briefing is from yesterday.');
+    expect(words(usual)).not.toContain('paused');
     expect(usual.className).not.toBe(stoppedLook);
     cleanup();
     render(<BriefingView briefings={[edition('2026-12-13', [item(LOAN)])]} source="live" book={none} />);

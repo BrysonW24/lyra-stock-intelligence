@@ -93,6 +93,15 @@ describe('the midday read', () => {
     expect(part(text, 'Names you watch')).toBe('👀 Names you watch · Fri 18 Dec\n🔻 Norvale Robotics (NVRB)\nUS$42.72 · -3.4%\n4.2% above the level you set, US$41.00');
   });
 
+  it('groups the names you watch by what they are doing', () => {
+    const watched = [{ symbol: 'BWCL', target_price: null }, { symbol: 'KSTL', target_price: null }, { symbol: 'NVRB', target_price: 41 }, { symbol: 'ZZZQ', target_price: null }];
+    const own = part(words('noon', { ...noon(), holdings: [], watched }), 'Names you watch').split('\n');
+    const at = (text: string) => own.findIndex((line) => line.includes(text));
+    const order = ['Near the level you set', 'NVRB', 'Up', 'KSTL', 'Down', 'BWCL', 'Flat, or no move read', 'ZZZQ'].map(at);
+    expect(order).not.toContain(-1);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+  });
+
   it('lists the setups within 5% of their low, and no other name', () => {
     expect(part(words('noon', noon()), 'Near their lows')).toBe('🎯 Near their lows · Fri 18 Dec\n2 within 5% of the 60-bar low\n2 at 2× average volume or more\n• Orrin Devices (ORDV)\nUS$88.60\n1.2% above low · volume 2.4×\n• Kestrel Micro (KSTL), yours\nUS$52.40 · +6.5%\n2.8% above low · volume 2.1×\nA low alone tells us little.');
   });
@@ -142,7 +151,7 @@ describe('the evening read', () => {
 
   it('gives the day’s closes, what is still open, and never an earlier day as today', () => {
     const text = words('evening', evening());
-    expect(part(text, 'Asia - ')).toBe('🌏 Asia - Mon 21 Dec close\nNikkei 225 100.00 (+1.1%)\nKOSPI 100.00 (+0.6%)\nTaiex 100.00 (+0.8%)\nShanghai 100.00 (-0.1%)\nHang Seng 100.00 (-0.6%, now)\nTech: Share 0 -2.6%\nShare 1 -1.9%\nShare 2 -1.2%\nShare 5 +1.2%');
+    expect(part(text, 'Asia - ')).toBe('🌏 Asia - Mon 21 Dec close\nNikkei 225 100.00 (+1.1%)\nKOSPI 100.00 (+0.6%)\nTaiex 100.00 (+0.8%)\nShanghai 100.00 (-0.1%)\nHang Seng 100.00 (-0.6%, now)');
     expect(text).not.toContain('Tencent');
     expect(part(text, 'Tech pulse')).toBe('🔻 Tech pulse, Asia: weak\n5 of 6 tech names are down today (average -1.0%).\n🔻 Biggest falls: Share 0 -2.6% · Share 1 -1.9% · Share 2 -1.2%\n🔺 Biggest gain: Share 5 +1.2%');
     expect(part(text, 'tonight')).toContain('US futures now\nS&P 500 +0.2%\nNasdaq 100 +0.3%');
@@ -161,6 +170,26 @@ describe('the evening read', () => {
     const own = part(words('evening', evening()), 'Your names');
     expect(own).toContain('A$38.72 · +0.3% (Mon 21 Dec)\n5 sessions +1.5%');
     expect(own).toContain('US$118.20 · -0.8%\nresults Wed 23 Dec');
+  });
+
+  it('names the watched companies with something to say, and counts the rest', () => {
+    const quietNames = ['AAAA', 'BBBB'];
+    const input = { ...evening(), watched: ['NVRB', ...quietNames].map((symbol) => ({ symbol, target_price: null })), prices: new Map([...prices(false), share('AAAA', 10, 0.4, 1, FRI), share('BBBB', 20, -1.9, 1, FRI)]) };
+    const own = part(words('evening', input), 'Names you watch');
+    expect(own).toContain('Norvale Robotics (NVRB)');
+    expect(own).toMatch(/\n2 more moved less than 2%, with nothing new\.$/);
+    expect(own).not.toMatch(/AAAA|BBBB/);
+    // A headline, or a level close by, brings a quiet name back.
+    const told = { ...input, headlines: [story(sixOf(MON), 1, 'A supply deal is signed', ['AAAA'])], watched: input.watched.map((w) => (w.symbol === 'BBBB' ? { ...w, target_price: 20.5 } : w)) };
+    expect(part(words('evening', told), 'Names you watch')).toMatch(/AAAA[\s\S]+BBBB/);
+    expect(part(words('evening', { ...input, watched: input.watched.slice(1) }), 'Names you watch')).toMatch(/\n2 moved less than 2%, with nothing new\.$/);
+  });
+
+  it('gives three headlines and counts the others', () => {
+    const headlines = [1, 2, 3, 4, 5].map((n) => story(sixOf(MON), n / 2, `Example company ${'x'.repeat(n)} opens a plant`));
+    const text = part(words('evening', { ...evening(), headlines }), 'Since midday');
+    expect(text.match(/opens a plant/g)).toHaveLength(3);
+    expect(text).toContain('• And 2 more');
   });
 
   it('has only what came in since midday', () => {

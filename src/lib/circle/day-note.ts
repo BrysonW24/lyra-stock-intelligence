@@ -29,6 +29,14 @@ const ASIA: Array<[exchange: string, name: string]> = [['JP', 'Japan'], ['KR', '
 /** A read goes out in the minutes after the hour, when a market that opens on the hour is not on the board yet. */
 const JUST_OPENED = 15 * 60_000;
 
+/** The evening is a short recap: this many headlines and filings, and the rest are counted. */
+const EVENING_NEWS = 3;
+const EVENING_FILINGS = 2;
+/** A watched name that moved less than this percent, with nothing new, is only counted in the evening. */
+const QUIET_MOVE = 2;
+/** Percent from the reader's own level that counts as near it, as in the morning. */
+const NEAR_LEVEL = 5;
+
 const weekend = (date: string) => [0, 6].includes(new Date(`${date}T12:00:00Z`).getUTCDay());
 const listed = (items: string[]) => (items.length > 1 ? `${items.slice(0, -1).join(', ')} and ${items.at(-1)}` : (items[0] ?? ''));
 const counted = (n: number) => ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'][n] ?? String(n);
@@ -73,13 +81,13 @@ function openNow(world: WorldSnapshot, at: Place, after = ''): Section | null {
 }
 
 /** A region that has traded today: its closes, then what is still open. Null when it has not. */
-function closedToday(world: WorldSnapshot, at: Place, date: string): Section | null {
+function closedToday(world: WorldSnapshot, at: Place, date: string, names = true): Section | null {
   const indices = mainIndices(world, at);
   if (!indices.some((m) => !m.trading && m.session === date)) return openNow(world, at);
   const today = world.moves.filter((m) => m.region === at.region && m.session === date && m.change1d !== null);
   return {
     head: `${at.emoji} ${bold(at.name)} - ${esc(dayLabel(date))} close`,
-    lines: [...indices.filter((m) => !m.trading).map((m) => gauge(m, date)), ...indices.filter((m) => m.trading).map((m) => gauge(m, date)), ...shares(today, (m) => chip(m, date))].filter(Boolean),
+    lines: [...indices.filter((m) => !m.trading).map((m) => gauge(m, date)), ...indices.filter((m) => m.trading).map((m) => gauge(m, date)), ...(names ? shares(today, (m) => chip(m, date)) : shares(today, (m) => chip(m, date)).slice(1))].filter(Boolean),
   };
 }
 
@@ -194,12 +202,14 @@ export function composeDay(slot: Slot, date: string, ms: number, raw: Omit<Morni
     !weekend(date) && !isTradingDayOn(date, 'ASX')
       ? { head: `${place('australia').emoji} ${bold('Australia')}`, lines: ['The ASX is shut today.'] }
       : world && (slot === 'noon' ? openNow(world, place('australia')) : closedToday(world, place('australia'), date));
+  const techPulse = world && slot === 'evening' ? asiaTech(world, date) : null;
   const markets: Array<Section | null | undefined> =
     slot === 'noon'
       ? [world && openNow(world, place('asia'), stillToOpen(world, date, ms)), australia, america(world, slot, date, ms), world && macroNow(world, slot, ms)]
       : [
-          world && asiaTech(world, date),
-          world && closedToday(world, place('asia'), date),
+          techPulse,
+          // The pulse above has just named the technology shares that moved most.
+          world && closedToday(world, place('asia'), date, !techPulse),
           australia,
           world && !weekend(date) ? (closedToday(world, place('europe'), date) ?? europeAhead(world, date, ms)) : null,
           america(world, slot, date, ms),
@@ -209,11 +219,11 @@ export function composeDay(slot: Slot, date: string, ms: number, raw: Omit<Morni
   // --- What came in since the read before ---
   const stories = articles(input, ms).filter((a) => a.symbols.every(allowed) && reachedSince(a, since, ms));
   const about = (a: { symbols: string[] }) => a.symbols.some((s) => mine.has(s));
-  const news = [...stories.filter(about), ...stories.filter((a) => !about(a))].slice(0, 8);
-  const filed = companyReports(input, ms)
+  const news = [...stories.filter(about), ...stories.filter((a) => !about(a))].slice(0, slot === 'evening' ? EVENING_NEWS : 8);
+  const filings = companyReports(input, ms)
     .filter((r) => inPast(r.at, ms, 3 * day) && r.readAt && Date.parse(r.readAt) > since && Date.parse(r.readAt) <= ms)
-    .sort((a, b) => Number(about(b)) - Number(about(a)))
-    .slice(0, 5);
+    .sort((a, b) => Number(about(b)) - Number(about(a)));
+  const filed = filings.slice(0, slot === 'evening' ? EVENING_FILINGS : 5);
   const inNews = new Set(news.flatMap((a) => a.symbols));
 
   // --- The reader's own names ---
@@ -233,6 +243,27 @@ export function composeDay(slot: Slot, date: string, ms: number, raw: Omit<Morni
     const state = levelGap(n) === null ? standing(n) : againstLevel(n);
     return phoneRows([`${arrow(n.change)} ${titled(n)}`, industryWords(n.industry), quote, state, ...details(n)]);
   };
+  const nearLevel = (n: Watched) => Math.abs(levelGap(n) ?? Infinity) <= NEAR_LEVEL;
+  // Midday groups the list by what each name is doing. One group alone needs no heading of its own.
+  const grouped = (names: Watched[]): string[] => {
+    const rest = names.filter((n) => !nearLevel(n));
+    const groups = ([
+      ['Near the level you set', names.filter(nearLevel)],
+      ['Up', rest.filter((n) => arrow(n.change) === arrow(1))],
+      ['Down', rest.filter((n) => arrow(n.change) === arrow(-1))],
+      ['Flat, or no move read', rest.filter((n) => ![arrow(1), arrow(-1)].includes(arrow(n.change)))],
+    ] as Array<[string, Watched[]]>).filter(([, list]) => list.length);
+    return groups.flatMap(([title, list]) => list.map((n, i) => (groups.length > 1 && i === 0 ? `${bold(title)}\n` : '') + watching(n)));
+  };
+  // The evening names the ones with something to say, and counts the rest.
+  const reported = new Set(filings.flatMap((r) => r.symbols));
+  const quietName = (n: Watched) =>
+    n.change !== null && Math.abs(n.change) < QUIET_MOVE && n.session !== null && n.session === watchedDay && !n.trading && !nearLevel(n) && !soon.has(n.symbol) && !reported.has(n.symbol) && !stories.some((a) => a.symbols.includes(n.symbol));
+  const brief = (names: Watched[]): string[] => {
+    const said = names.filter((n) => !quietName(n));
+    const left = names.length - said.length;
+    return [...said.map(watching), ...(left ? [`${left} ${said.length ? 'more ' : ''}moved less than ${QUIET_MOVE}%, with nothing new.`] : [])];
+  };
   const again = slot === 'noon' && usOpen(ms) && watched.some((n) => n.scan && levelGap(n) === null && n.scan.score !== null) ? ['US scores update after the open.'] : [];
 
   const low = [...days.values()].filter((d) => allowed(d.symbol) && d.status in SETUP && d.low !== null && d.low >= 0 && d.low <= 5).sort((a, b) => a.low! - b.low!);
@@ -241,7 +272,7 @@ export function composeDay(slot: Slot, date: string, ms: number, raw: Omit<Morni
 
   const yours: Array<Section | null> = [
     holdingSection(held, details, arrow),
-    watched.length ? { head: `👀 ${bold('Names you watch')}${watchedDay ? ` · ${esc(dayLabel(watchedDay))}` : ''}`, lines: [...watched.map(watching), ...again] } : null,
+    watched.length ? { head: `👀 ${bold('Names you watch')}${watchedDay ? ` · ${esc(dayLabel(watchedDay))}` : ''}`, lines: [...(slot === 'noon' ? grouped(watched) : brief(watched)), ...again] } : null,
     slot === 'noon' && low.length && session
       ? {
           head: `🎯 ${bold('Near their lows')} · ${esc(dayLabel(session))}`,
@@ -264,6 +295,7 @@ export function composeDay(slot: Slot, date: string, ms: number, raw: Omit<Morni
             ...news.map(newsLine),
             ...(stories.length > news.length ? [`• And ${stories.length - news.length} more`] : []),
             ...filed.map((r) => `• ${esc(called(r.symbols[0]!))} ${esc(r.said)}, ${esc(stamp(r.at))} · ${link(r.key, 'SEC filing')}`),
+            ...(filings.length > filed.length ? [`• And ${filings.length - filed.length} more SEC ${filings.length - filed.length === 1 ? 'filing' : 'filings'}`] : []),
           ],
           keys: [...news.flatMap((a) => [a.title, a.key]), ...filed.map((r) => r.key)],
         }

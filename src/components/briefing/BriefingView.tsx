@@ -388,7 +388,7 @@ export function BriefingView({ briefings, source, failed = false, companies = {}
           <Action quiet wide onClick={() => window.location.reload()}>Try again</Action>
         </>
       ) : (
-        <Notice kind={age.stopped ? 'caution' : 'info'} headline={`The last briefing is ${age.words}.`} facts={[briefingDayLabel(shown.date)]} />
+        <Notice kind={age.stopped ? 'caution' : 'info'} headline={`The last briefing is ${age.words}.`} facts={[briefingDayLabel(shown.date), ...(age.stopped ? ['The evening AI briefing is paused'] : [])]} />
       )) : null}
       {!evening && age?.stopped ? <Action quiet wide href="/updates">Read Updates instead</Action> : null}
       {lost ? <Notice headline={lost} lines={[failed ? 'Only the editions that loaded are shown.' : 'They are the newest ones Lyra holds.']} /> : null}
