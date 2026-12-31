@@ -2,12 +2,13 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { ScoreChanges } from '@/components/tickers/ScoreChanges';
-import { adjacentSessions } from '@/lib/market-calendar';
+import { adjacentSessions, exchangeOf } from '@/lib/market-calendar';
 import { computeLyraScore, LYRA_SCORE_WEIGHTS, SCORE_RULES, SCORE_RULES_VERSION, scoreRules, type ScoreInputs, type ScoreRuleKey } from '@/lib/score-model';
 import { comparedDelta, comparedText } from '@/lib/score-comparison';
 import { partsAfter, scoreChanges, whyNotSplit } from '@/lib/score-change';
-import type { SignalRow } from '@/types/scanner';
+import type { ScoreBreakdown, SignalRow } from '@/types/scanner';
 import boundaries from '../../../contracts/score-rule-boundaries.json';
+import real from './fixtures/score-pairs-100.json';
 
 const RULES = { before: SCORE_RULES_VERSION, after: SCORE_RULES_VERSION };
 
@@ -62,6 +63,34 @@ describe('daily score attribution', () => {
         expect(part.rules.reduce((sum, rule) => sum + rule.points, 0)).toBe(part.points);
       }
     }
+  });
+
+  it('accounts for every point between 100 pairs of real trading days in a row', () => {
+    expect(real.pairs).toHaveLength(100);
+    const partsOf = (points: number[]) => Object.fromEntries(real.parts.map((part, i) => [part, points[i]!])) as Record<keyof ScoreBreakdown, number>;
+    real.pairs.forEach((pair, i) => {
+      const where = `${pair.symbol} ${pair.to}`;
+      expect(adjacentSessions(pair.from, pair.to, exchangeOf(pair.symbol)), where).toBe(true);
+      // The file runs day after day, so a day's earlier score is the one the day before was given itself.
+      const last = real.pairs[i - 1];
+      if (last?.symbol === pair.symbol) expect([pair.from, pair.before], where).toEqual([last.to, last.after]);
+
+      const result = scoreChanges({
+        symbol: pair.symbol, scoredOn: 'daily', scoredDay: pair.to, score: pair.score, scoreDelta: pair.change, scoreBreakdown: partsOf(pair.after),
+        dailyComparison: {
+          symbol: pair.symbol, from: pair.from, to: pair.to, before: partsOf(pair.before), rules: { before: real.rules, after: real.rules },
+          moved: pair.moved.map(([rule, before, after]) => ({ rule: rule as ScoreRuleKey, before: before as number, after: after as number })),
+        },
+      });
+      expect(result, where).not.toBeNull();
+      expect(result!.changes.map(({ key }) => key).sort(), where).toEqual([...real.parts].sort());
+      expect(result!.changes.reduce((sum, { points }) => sum + points, 0), where).toBe(pair.change);
+      for (const { key, points, rules } of result!.changes) {
+        const at = real.parts.indexOf(key);
+        expect(points, where).toBe(pair.after[at]! - pair.before[at]!);
+        expect(rules.reduce((sum, rule) => sum + rule.points, 0), where).toBe(points);
+      }
+    });
   });
 
   it('withholds mixed, missing, out-of-range and unreconciled contributions', () => {

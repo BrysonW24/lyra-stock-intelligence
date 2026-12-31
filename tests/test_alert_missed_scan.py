@@ -1,4 +1,4 @@
-"""No message gives a score's change across a trading day that was not scanned."""
+"""No message gives a score's change across a trading day that was not scanned, or between two sets of scoring rules."""
 from __future__ import annotations
 
 from datetime import datetime, timezone
@@ -13,7 +13,8 @@ from workers.stock_scanner.day_move import missed_a_session
 from workers.stock_scanner.digest_job import compose_digest
 from workers.stock_scanner.main import _as_told, _message_for_signal, _signal_dispatch_body
 from workers.stock_scanner.models import Ticker
-from workers.stock_scanner.signal_engine import calculate_signal
+from workers.stock_scanner.signal_engine import SCORE_RULES_VERSION, calculate_signal
+from workers.stock_scanner.supabase_repo import SupabaseRepository
 
 NEW_YORK = ZoneInfo("America/New_York")
 AMD = Ticker("AMD", "AMD", "Advanced Micro Devices")
@@ -88,3 +89,60 @@ def test_the_digest_gives_a_change_only_from_the_scan_before(before: list[str], 
     rows = [{"symbol": "AMD", "candle_time": stamp, "signal_status": "strong_setup", "signal_score": 82, "signal_score_delta": 24} for stamp in stamps]
     _, body, _ = compose_digest(_snapshot(rows), [], "today")
     assert f"Top setups: {said}" in body
+
+
+def test_a_jump_is_not_told_when_the_scoring_rules_changed_between_the_two_scans() -> None:
+    # An hour apart, so no day was missed: only the rules differ.
+    an_hour_ago = {**earlier("2026-06-02T18:30:00+00:00", status="strong_setup"), "signal_type": "older_rules"}
+    signal = scanned(an_hour_ago)
+    assert signal.signal_score_delta >= settings().signal_change_threshold
+    told = _as_told(signal, an_hour_ago)
+    assert signal_alert_decision(told, an_hour_ago, settings()).should_send is False
+    assert _signal_dispatch_body(told).startswith(f"Score {signal.signal_score:.0f}/100, ")
+    assert "Previous score" not in _message_for_signal(told, AMD, told.previous_signal_score, "strong_setup")
+    # The same rules, or rules that were not kept, leave the change as it was.
+    for rules in (SCORE_RULES_VERSION, None):
+        before = {**an_hour_ago, "signal_type": rules}
+        assert signal_alert_decision(_as_told(signal, before), before, settings()).alert_type == "score_jump"
+
+
+@pytest.mark.parametrize("rules, said", [
+    ((SCORE_RULES_VERSION, "older_rules"), "AMD 82/100."),
+    ((SCORE_RULES_VERSION, SCORE_RULES_VERSION), "AMD 82/100 (+24)."),
+    ((SCORE_RULES_VERSION, None), "AMD 82/100 (+24)."),  # not kept, so not known to differ
+])
+def test_the_digest_gives_no_change_between_two_sets_of_rules(rules: tuple[str | None, ...], said: str) -> None:
+    stamps = ("2026-06-02T19:30:00+00:00", "2026-06-02T18:30:00+00:00")
+    rows = [
+        {"symbol": "AMD", "candle_time": stamp, "signal_type": rule, "signal_status": "strong_setup", "signal_score": 82, "signal_score_delta": 24}
+        for stamp, rule in zip(stamps, rules)
+    ]
+    _, body, _ = compose_digest(_snapshot(rows), [], "today")
+    assert f"Top setups: {said}" in body
+
+
+class _Asked:
+    """Keeps the columns a read was filtered on, and answers with one row."""
+
+    def __init__(self, row: dict) -> None:
+        self.row, self.filters = row, []
+
+    def __getattr__(self, name: str):
+        def step(*args, **_):
+            if name in ("eq", "lt"):
+                self.filters.append(args[0])
+            return self
+        return step
+
+    def execute(self):
+        return type("Result", (), {"data": [self.row]})()
+
+
+def test_the_scan_before_is_read_whatever_rules_scored_it() -> None:
+    """Read for one set only, a new set would be compared with the last scan of the old one for good."""
+    asked = _Asked({"signal_type": "older_rules"})
+    repo = SupabaseRepository.__new__(SupabaseRepository)
+    repo.client = asked
+    found = repo.get_previous_signal("AMD", "1h", datetime(2026, 6, 2, 19, 30, tzinfo=timezone.utc))
+    assert found == {"signal_type": "older_rules"}
+    assert asked.filters == ["symbol", "timeframe", "candle_time"]
