@@ -25,8 +25,8 @@ def test_reads_at_least_nine_in_ten_as_the_labeller_did(which):
     assert len(missed) <= 10, missed
 
 
-def test_a_miss_is_never_a_reading_the_story_does_not_support():
-    """What it cannot read it calls unknown: never the other side, and never one side of a story that has two or none."""
+def test_no_miss_on_these_two_sets_is_a_reading_the_story_does_not_support():
+    """On these headlines, what it cannot read it calls unknown: never the other side, and never one side of a story that has two or none."""
     wrong = [(tone, score_sentiment(headline)[0], headline) for _, tone, headline in ROWS if score_sentiment(headline)[0] not in (SAID[tone], "unknown")]
     assert wrong == []
 
@@ -43,6 +43,45 @@ def test_words_match_whole_and_a_denied_word_does_not_count():
     # May is a month. "may" is a maybe.
     assert score_sentiment("Aster Chips beat estimates in May")[0] == "positive"
     assert score_sentiment("Aster Chips may beat estimates")[0] == "unknown"
+
+
+@pytest.mark.parametrize(
+    "headline, said",
+    [
+        # A full stop in a short form is not the end of the headline.
+        ("Aster Inc. beats estimates but warns of weak demand", "mixed"),
+        ("Aster Corp. beats estimates but warns of weak demand", "mixed"),
+        ("U.S. chipmaker Aster Co. beats estimates but warns of weak demand", "mixed"),
+        # Words with another meaning.
+        ("Aster makes its own model the default assistant", "unknown"),
+        ("Aster prices $1 billion of senior secured notes", "unknown"),
+        ("Aster secured a five-year supply contract", "positive"),
+        ("US tariffs on chips raised to 50%", "unknown"),
+        ("Aster sees an explosion in AI demand", "unknown"),
+        ("Aster brings its Recall feature to more laptops", "unknown"),
+        ("Aster recalls 80,000 vans", "negative"),
+        ("Aster defaults on its bonds", "negative"),
+        # A loss that shrinks is good.
+        ("Aster net loss narrows", "positive"),
+        ("Aster posts narrower net loss", "positive"),
+        ("Aster reports net loss for the quarter", "negative"),
+        # What was done to a target or a forecast, in either order, both ways.
+        ("Aster price target raised to $110", "positive"),
+        ("Aster price target cut to $90", "negative"),
+        ("Aster rating lowered to hold", "negative"),
+        ("Aster guidance reduced for the year", "negative"),
+        ("Aster outlook lowered", "negative"),
+        ("Aster forecast cut again", "negative"),
+        ("Aster estimates trimmed at two brokers", "negative"),
+    ],
+)
+def test_the_faults_a_reader_found(headline, said):
+    assert score_sentiment(headline)[0] == said
+    assert score_sentiment(headline, "The company is based in Ohio.")[0] == said
+
+
+def test_the_whole_headline_is_read_as_one_when_it_comes_with_a_summary():
+    assert score_sentiment("Aster beats estimates. Shares fall", "More at eleven.")[0] == "mixed"
 
 
 def test_a_headline_with_only_one_of_its_two_sides_read_is_unknown():

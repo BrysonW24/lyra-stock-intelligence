@@ -14,8 +14,10 @@ from __future__ import annotations
 import re
 
 _FIGURES = r"(?:shares?|stock|profits?|revenues?|sales|earnings|income|orders?|order book|bookings|margins?|deliveries|deposits|subscriptions|occupancy|property values|cash flow|volumes)"
-_PLANS = r"(?:guidance|outlook|forecasts?|targets?|dividends?|estimates?)"
+_PLANS = r"(?:guidance|outlook|forecasts?|targets?|ratings?|dividends?|estimates?)"
 _FEW = r"(?:[\w'&%$.,-]+ ){0,3}"
+# The words between a plan and what was done to it ("target on Aster cut"). "Outlook after a cost cut" is two things.
+_OF = r"(?:(?!(?:after|as|on (?:cost|job)|despite|amid|and|but|while) )[\w'&.-]+ ){0,3}"
 
 # Each entry is one sign, however many of its words are found.
 _GOOD = (
@@ -26,7 +28,7 @@ _GOOD = (
     r"accelerat(?:es?|ed|ing|ion)",
     r"positive|upbeat|bullish|optimistic",
     r"momentum",
-    r"raised to",
+    rf"{_PLANS} {_OF}(?:raised|lifted|hiked|increased|boosted)|raised to (?:\w+ )?(?:buy|outperform|overweight)",
     rf"(?:rais(?:es?|ed|ing)|lift(?:s|ed)?|boost(?:s|ed)?|hik(?:es?|ed)|increas(?:es?|ed)) {_FEW}(?:{_PLANS}|buyback|sales|revenues?|profits?|income)",
     r"record[- ](?:\w+ )?(?:high|revenues?|sales|profits?|earnings|orders|quarter|year|backlog|bookings|results|deliveries|subscriptions|demand)",
     rf"(?:hits?|sets?|breaks?|broke) {_FEW}record(?! (?:date|low|loss))|all-time high|(?:largest|highest|strongest|best) ever",
@@ -39,7 +41,9 @@ _GOOD = (
     rf"(?:adds?|added|gains?|gained) {_FEW}(?:users|customers|members|subscribers)",
     r"partnership",
     rf"(?:lands?|landed|signs?|signed|clinch(?:es|ed)?|strikes?|struck) {_FEW}(?:deal|contract|order|agreement)",
-    r"wins?|awarded|secur(?:es|ed)",
+    r"wins?|awarded|secures",
+    # Not "senior secured notes", which is a kind of debt.
+    rf"secured (?!(?:notes?|bonds?|debt|loans?|credit|creditors?) ){_FEW}(?:contracts?|orders?|deal|approval|funding|grant|licen[cs]e|patent)",
     rf"(?:receives?|received|gets?|gains?|gained|granted) {_FEW}approval|approves|(?:approved|cleared) (?:by|for)",
     r"improv(?:es?|ed|ing|ement)",
     r"breakthrough",
@@ -58,24 +62,25 @@ _BAD = (
     r"declin(?:es?|ed|ing)(?! to\b)",
     rf"{_FIGURES} {_FEW}(?:falls?|fell|drop(?:s|ped)?|slid(?:es?)?|sinks?|sank|shrinks?|shrank)",
     r"plung(?:es?|ed|ing)|tumbl(?:es?|ed|ing)|slump(?:s|ed|ing)?|(?:dry|dries|dried) up",
-    r"(?:wider|widening|deeper|net|steep|heavy|bigger|larger) loss(?:es)?|loss(?:es)? (?:widen|deepen|grow|mount)(?:s|ed)?|(?:swings?|swung) to (?:\w+ )?loss|write-?downs?",
+    r"(?:wider|widening|deeper|steep|heavy|bigger|larger) (?:\w+ )?loss(?:es)?|(?:posts?|posted|reports?|reported|books?|booked) (?:(?!narrow|small)\w+ ){0,3}loss(?!(?:es)? narrow)|loss(?:es)? (?:widen|deepen|grow|mount)(?:s|ed)?|(?:swings?|swung) to (?:\w+ )?loss|write-?downs?",
     rf"(?:cut(?:s|ting)?|lower(?:s|ed|ing)?|reduc(?:es?|ed|ing)|slash(?:es|ed)?|trim(?:s|med)?|suspend(?:s|ed)?) {_FEW}(?:{_PLANS}|jobs|staff|workforce|output|production)",
+    rf"{_PLANS} {_OF}(?:cut|lowered|reduced|slashed|trimmed|suspended)",
     r"layoffs?|lays? off|laid off|job cuts",
     r"lawsuit(?! (?:(?:is|was) )?(?:thrown out|dismissed|dropped))|sued|class action|(?:rules|ruled) against",
     r"investigation|investigated|probe into|subpoena(?:ed|s)?|arrested|indicted|bribery",
     r"breach(?:es|ed)?|hacked|outages?",
-    r"recall(?:s|ed)?",
+    r"recall(?:s|ed) (?:[\d,.]+|about|nearly|some|over|more|all|certain|products?|vehicles?|cars?|trucks?)|(?:product|safety|vehicle|food|car) recalls?",
     r"warn(?:s|ed|ing)?",
     r"headwinds?|pressured|struggl(?:es?|ed|ing)",
     r"slowdown|slow(?:s|ed|ing)|stall(?:s|ed)?",
     r"disappoint(?:s|ed|ing)?|negative|bearish|concerns?",
     r"delay(?:s|ed)?|halt(?:s|ed)?",
-    r"bankruptcy|(?<!by )defaults?|defaulted|fraud|fined|fines|deficit",
+    r"bankruptcy|defaulted|defaults on|(?:calls|in|into) default|(?:loan|debt|bond|payment) defaults?|fraud|fined|fines|deficit",
     r"rejects?|rejected|refus(?:es?|ed) to|loses|lost|beaten (?:by|to)",
     r"fail(?:s|ed|ure)?(?! to\b)",
     rf"clos(?:es?|ed|ing) {_FEW}(?:stores|plants?|branches|factories|factory|mines?)|shut(?:s|ting)? down",
     rf"(?:drops?|dropped|scrap(?:s|ped)|cancel(?:s|led|ed)|abandon(?:s|ed)) {_FEW}(?:program|programme|project|trial)|cancell?ations",
-    r"(?:chemical|gas|oil) (?:leak|spill)|collaps(?:es?|ed)|contaminat(?:ed|ion)|explosion|injur(?:es|ed)|destroy(?:s|ed)",
+    r"(?:chemical|gas|oil) (?:leak|spill)|collaps(?:es?|ed)|contaminat(?:ed|ion)|explosion (?:at|hits|kills|injures|damages|rocks)|(?:plant|factory|refinery|gas|mine|pipeline) explosion|injur(?:es|ed)|destroy(?:s|ed)",
     r"walk(?:s|ed)? out|walkouts?|strike (?:threatens|threat|action|looms)",
     r"auditor (?:quits|resigns|resigned)",
     r"stripped of|revoked|bans?|banned|pulled from",
@@ -100,6 +105,8 @@ _UNSURE = re.compile(r"\b(?:may|(?i:might|could|would|whether|considers?|conside
 # A headline that turns on one of these says two things. With only one of them read, the reading would be half of it.
 _TURN = re.compile(r"\b(?:but|though|although|yet|while|even as)\b", re.IGNORECASE)
 _DENIED = re.compile(r"(?:\b(?:not|no|never|without|den(?:y|ies|ied)|rules? out|ruled out|fail(?:s|ed)? to)|n't) (?:[\w'-]+ ){0,2}$", re.IGNORECASE)
+# A full stop that ends a short form ("Inc.", "U.S.") does not end the sentence.
+_SHORT = re.compile(r"\b(Inc|Corp|Co|Cos|Ltd|Bros|Mr|Mrs|Ms|Dr|St|vs)\.|\b((?:[A-Z]\.){2,})")
 _SENTENCE = re.compile(r"(?:[^.!?]|[.](?=\S))+[.!?]*")
 
 
@@ -115,13 +122,18 @@ def _found(signs: tuple[re.Pattern[str], ...], sentence: str) -> set[int]:
     return {place for place, sign in enumerate(signs) if any(not _DENIED.search(sentence[: hit.start()]) for hit in sign.finditer(sentence))}
 
 
-def score_sentiment(text: str) -> tuple[str, float]:
+def _sentences(text: str) -> list[str]:
+    return _SENTENCE.findall(_SHORT.sub(lambda short: short.group(1) or short.group(2).replace(".", ""), text.replace("\u2019", "'")))
+
+
+def score_sentiment(text: str, summary: str | None = None) -> tuple[str, float]:
     """
-    Which way the text leans, and by how much.
+    Which way a story leans, and by how much. `text` is the headline when a summary is given; on its own, its first
+    sentence is the headline and the rest is the summary.
 
     - 'positive': score > 0.2
     - 'negative': score < -0.2
-    - 'mixed': good and bad signs in the first sentence, which is the headline, or about as many of each in all
+    - 'mixed': good and bad signs in the headline, or about as many of each in all
     - 'neutral': the text says things are holding as they were
     - 'unknown': no sign was found, or a headline that turns ("but", "while") had only one of its sides read
     Empty text has no story to read and stays 'neutral'; every real story has a headline, so none gets that answer.
@@ -133,15 +145,19 @@ def score_sentiment(text: str) -> tuple[str, float]:
     bad: set[int] = set()
     steady: set[int] = set()
     both = turns = False
-    for place, sentence in enumerate(_SENTENCE.findall(text.replace("\u2019", "'"))):
+    sentences = _sentences(text)
+    headline_ends = 1 if summary is None else len(sentences)
+    for place, sentence in enumerate(sentences + _sentences(summary or "")):
         if _UNSURE.search(sentence):
             continue
         ups, downs, says_both = _found(GOOD, sentence), _found(BAD, sentence), bool(_found(BOTH, sentence))
-        turns = turns or (place == 0 and bool(_TURN.search(sentence)))
-        both = both or says_both or (place == 0 and bool(ups) and bool(downs))
+        turns = turns or (place < headline_ends and bool(_TURN.search(sentence)))
+        both = both or says_both
         good |= ups
         bad |= downs
         steady |= _found(STEADY, sentence)
+        if place < headline_ends:
+            both = both or (bool(good) and bool(bad))
 
     total = len(good) + len(bad) + len(steady)
     score = (len(good) - len(bad)) / total if total else 0.0
