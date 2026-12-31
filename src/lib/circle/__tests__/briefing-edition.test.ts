@@ -1009,6 +1009,19 @@ describe('private delivery', () => {
     expect(marks(slow.tables)).toEqual([mark('not_ready')]);
   });
 
+  it('keeps a failed read of the chat proof apart from a reader with no chat', async () => {
+    const { io, tables } = setup();
+    const from = io.client.from.bind(io.client);
+    io.client.from = ((table: string) => {
+      if (table !== 'telegram_chat_proofs') return from(table);
+      const away = { select: () => away, eq: () => away, then: (done: (r: unknown) => unknown) => Promise.resolve({ data: null, error: { message: 'away' } }).then(done) };
+      return away;
+    }) as unknown as typeof io.client.from;
+    expect(await sendEdition(io)).toBe('paused');
+    expect(marks(tables)).toEqual([mark('proof_unread')]);
+    expect(io.send).not.toHaveBeenCalled();
+  });
+
   it('gives the same answer when the mark cannot be kept', async () => {
     const { pref, io } = setup();
     pref.mute_all = true;

@@ -86,7 +86,7 @@ interface Reader {
   muted_themes: string[] | null;
 }
 /** Why a read that was due was not sent. The nightly watch knows the first five (HELD_ON_PURPOSE, schedule_watch.py). */
-export type NotSent = 'off' | 'muted' | 'telegram_off' | 'quiet_hours' | 'no_chat' | 'changed' | 'not_ready';
+export type NotSent = 'off' | 'muted' | 'telegram_off' | 'quiet_hours' | 'no_chat' | 'proof_unread' | 'changed' | 'not_ready';
 
 /**
  * Keep why a due read was not sent, so a read held on purpose is told from one that was missed: a missed one leaves no
@@ -142,7 +142,9 @@ async function readerNow(client: SupabaseLike, ms: number): Promise<OptedIn | No
   // STOP and a fresh link can leave the same account and chat between parts.
   const proofs = await rows<{ chat_id: string; proven_at: string }>(
     client.from('telegram_chat_proofs').select('chat_id,proven_at').eq('user_id', pref.user_id),
-  ).catch(() => []);
+  ).catch(() => null);
+  // A read that failed is a fault, not a reader without a chat, so the nightly watch has to report it.
+  if (!proofs) return 'proof_unread';
   const proven = channels.filter((c) => c.channel_type === 'telegram' && proofs.some((p) => p.chat_id === c.destination));
   const chat = proven[0]?.destination;
   if (proven.length !== 1 || !chat || !/^[1-9]\d+$/.test(chat)) return 'no_chat';

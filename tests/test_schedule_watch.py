@@ -158,8 +158,9 @@ def test_a_slot_held_on_purpose_is_not_a_missed_one_and_the_public_log_does_not_
     with caplog.at_level("INFO"):
         assert _run(monkeypatch, rows, briefings=True, events=others, held=[sw.held_mark(noon, "muted")], now=CHECK) == 0
     assert "muted" not in caplog.text
-    # A read that was due and was not ready is still a miss, and so is a slot with no mark while another has one.
-    assert _run(monkeypatch, rows, briefings=True, events=others, held=[sw.held_mark(noon, "not_ready")], now=CHECK) == 1
+    # A fault is still a miss, and so is a slot with no mark while another has one.
+    for fault in ("not_ready", "changed", "proof_unread"):
+        assert _run(monkeypatch, rows, briefings=True, events=others, held=[sw.held_mark(noon, fault)], now=CHECK) == 1
     assert _run(monkeypatch, rows, briefings=True, events=(), held=[sw.held_mark(noon, "muted")], now=CHECK) == 1
 
 

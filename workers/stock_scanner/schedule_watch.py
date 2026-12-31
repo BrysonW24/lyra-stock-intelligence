@@ -60,7 +60,7 @@ BRIEFING_SLOTS = ((8, "morning"), (12, "noon"), (18, "evening"))
 BRIEFING_GRACE = timedelta(hours=1)  # the cron tries at :00 and :10; the row lands within the first minute
 BRIEFING_WATCHED = 3  # one day of editions
 BRIEFING_PREFIX = "sydney-read/"
-# src/lib/circle/send-edition.ts, NotSent: the ones that are the reader's own choice. "changed" and "not_ready" are not here.
+# src/lib/circle/send-edition.ts, NotSent: the ones that are the reader's own choice. "proof_unread", "changed" and "not_ready" are not here.
 HELD_ON_PURPOSE = ("off", "muted", "telegram_off", "quiet_hours", "no_chat")
 
 
