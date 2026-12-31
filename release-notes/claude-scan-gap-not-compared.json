@@ -1,7 +1,7 @@
 {
   "title": "No score change across a missed scan day",
   "highlights": [
-    "When a score comes from the hourly scan and a trading day was missed since the scan before, lists say \"not compared\" in place of a change."
+    "When a score comes from the scan and a trading day was missed since the scan before, lists say \"not compared\" in place of a change."
   ],
   "bump": "patch"
 }

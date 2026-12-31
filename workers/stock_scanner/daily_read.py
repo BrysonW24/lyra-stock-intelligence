@@ -57,6 +57,7 @@ from workers.stock_scanner.read_meaning import ReadMeaning, names_for, status_wo
 from workers.stock_scanner.supabase_repo import _NO_ECHO, SupabaseRepository
 from workers.stock_scanner.scheduled_send import CAPPED, send_counted
 from workers.stock_scanner.score_label import SCORE_FROM_HOURLY, SCORE_UNTESTED
+from workers.stock_scanner.signal_engine import rules_changed
 from workers.stock_scanner.small_names import has_small, may_be_named, own_symbols
 
 LOGGER = get_logger("stock_scanner.daily_read")
@@ -245,6 +246,7 @@ class TickerSession:
     open_pct: float | None = None  # first bar's close vs prior close
     late_pct: float | None = None  # close vs the first bar's close
     prior_score_time: datetime | None = None  # when the prior score was read
+    other_rules: bool = False  # the prior score was worked out by different scoring rules
 
 
 def ticker_session(row: dict[str, Any]) -> TickerSession | None:
@@ -292,6 +294,7 @@ def ticker_session(row: dict[str, Any]) -> TickerSession | None:
         prior_close_time=before[-1][0] if before else None,
         prior_close=before[-1][1] if before else None,
         prior_score_time=prior[0] if prior else None,
+        other_rules=prior is not None and rules_changed(prior[3].get("signal_type"), newest.get("signal_type")),
     )
 
 
@@ -421,7 +424,8 @@ def build_facts(rows: list[dict[str, Any]], settings: Settings, *, daily: bool =
     Reference bars are agreed across the universe: a ticker's moves count only against the prior
     close and first bar that most tickers share, so a name with a gap in its history is never
     reported as a move it did not make. Scores follow the same rule: one read before a trading day that
-    was not scanned is not the previous session's close, so that name is not said to have changed.
+    was not scanned is not the previous session's close, and one worked out by other scoring rules is not
+    comparable, so that name is not said to have changed.
 
     `daily` is for rows that carry one bar per session (close to close). Read as hourly, such a
     session's only bar is both its first bar and its close, so its whole move would be reported
@@ -438,7 +442,7 @@ def build_facts(rows: list[dict[str, Any]], settings: Settings, *, daily: bool =
     def missed(ticker: TickerSession) -> bool:
         return not daily and ticker.prior_score_time is not None and missed_a_session(ticker.prior_score_time, ticker.close_bar, NEW_YORK)
 
-    not_compared = {t.symbol for t in on_session if missed(t)}
+    not_compared = {t.symbol for t in on_session if missed(t) or t.other_rules}
     compared = not _mode([t.symbol in not_compared for t in on_session if t.prior_score_time is not None])
 
     tickers: list[TickerSession] = []
@@ -1142,8 +1146,8 @@ def compose_message(
 # --------------------------------------------------------------------------------------------
 # I/O - reads and the run ledger. Kept thin so everything above is testable without a database.
 
-_SIGNAL_SELECT_LEAN = "candle_time,signal_score,signal_status,volume_ratio:raw_payload->volume_ratio"
-_SIGNAL_SELECT_FULL = "candle_time,signal_score,signal_status,raw_payload"
+_SIGNAL_SELECT_LEAN = "candle_time,signal_type,signal_score,signal_status,volume_ratio:raw_payload->volume_ratio"
+_SIGNAL_SELECT_FULL = "candle_time,signal_type,signal_score,signal_status,raw_payload"
 _CANDLE_SELECT = "candle_time,close"
 SIGNALS_PER_TICKER = 8  # a full session (seven bars) plus the previous session's close
 CANDLES_PER_TICKER = 9  # a full session plus the previous session's last two bars

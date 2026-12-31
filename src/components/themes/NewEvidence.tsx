@@ -6,6 +6,7 @@ import { SKELETON } from '@/components/phone/Figure';
 import { Action, ICON, ListCard, Notice, SourceLine } from '@/components/ScreenKit';
 import { PageHeader, Segmented, Sheet } from '@/components/ScreenKitForms';
 import { SentencesText } from '@/components/Sentences';
+import { AskAgain } from '@/components/themes/AskAgain';
 import { EvidenceBadge, EvidenceKeys, EvidenceLogo, EvidenceStrip } from '@/components/themes/EvidenceMarks';
 import { themePublication } from '@/components/themes/ThemeDossier';
 import { noYear, sevenDaysTo, withWeekday, writtenDay } from '@/lib/local-day';
@@ -13,7 +14,8 @@ import { evidenceByIndustry, evidenceWeek, type EvidenceCompany, type EvidenceTh
 import { roleReviewDue } from '@/lib/theme-library';
 import { getThemes, type ThemeCompany } from '@/lib/world-radar';
 
-export type Industries = Promise<Record<string, string> | null>;
+/** 'none' where there is no database (Solo), so there is nothing to ask again. Null when the read failed. */
+export type Industries = Promise<Record<string, string> | 'none' | null>;
 
 /** What is open over the week. On a laptop the first two are on the page already, so only a theme takes its place. */
 type View = 'questions' | 'themes' | `theme:${string}`;
@@ -175,7 +177,13 @@ function IndustryRows({ week, industries, onOpen }: { week: EvidenceWeek; indust
   const read = use(industries);
   const list = week.themes.flatMap((theme) => theme.companies).filter(({ state }) => state === 'new' || state === 'question');
   if (!list.length) return <Notice icon={Info} headline="Nothing new, and no open question" />;
-  if (!read) return <Notice kind="trouble" icon={CircleAlert} headline="The industries did not load" lines={['The companies still show by theme.']} />;
+  if (read === 'none') return <Notice icon={Info} headline="Industries are not connected on this site." lines={['The companies still show by theme.']} />;
+  if (!read) return (
+    <>
+      <Notice kind="trouble" icon={CircleAlert} headline="The industries did not load" lines={['The companies still show by theme.']} />
+      <AskAgain />
+    </>
+  );
   return (
     <section aria-label="New, or with a question" className={CARD}>
       <h2 className={CARD_TITLE}>New, or with a question</h2>

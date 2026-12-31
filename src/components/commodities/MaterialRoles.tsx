@@ -198,7 +198,7 @@ export function MaterialSides({ sides, brief = false }: { sides: MaterialSidesRe
       <Lane title="Buys it" icon={Factory} tone="text-blue-info" rows={buys} hedged={hedged} onOpen={setOpened} />
       {unread > 0 ? (
         // Which side each is on is not known either, so they are counted apart from both.
-        <p data-unread className="flex items-center gap-[8px] text-sub text-ink-2"><NotRead />{`${unread} linked ${unread === 1 ? 'company' : 'companies'} not checked yet`}</p>
+        <p data-unread className="flex items-center gap-[8px] text-sub text-ink-2"><NotRead />{`${unread} linked ${unread === 1 ? 'company' : 'companies'} not checked twice yet`}</p>
       ) : null}
       {sides.hedges.some((row) => row.hedge === 'ahead') ? (
         <p className="text-xs text-ink-2"><Key icon={Lock} tone="text-pending">Hedges: a price jump hurts less, for a while</Key></p>

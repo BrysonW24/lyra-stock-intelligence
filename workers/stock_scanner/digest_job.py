@@ -45,6 +45,7 @@ from workers.stock_scanner.review_job import (
 )
 from workers.stock_scanner.score_label import SCORE_UNTESTED
 from workers.stock_scanner.same_company import saved_names
+from workers.stock_scanner.signal_engine import rules_changed
 from workers.stock_scanner.small_names import has_small, is_small, may_be_named, own_symbols
 from workers.stock_scanner.splits import YahooSplits, adjust_watchlist_for_splits
 from workers.stock_scanner.supabase_repo import SupabaseRepository
@@ -121,10 +122,12 @@ def day_moves(repo: Any, timeframe: str, rows: list[dict[str, Any]], now: dateti
 
 
 def score_change(row: dict[str, Any]) -> float | None:
-    """A name's change in score since the scan before, or None when that scan is too old to stand against:
-    a trading day was missed in between, or the digest's window holds no earlier scan to date it by."""
+    """A name's change in score since the scan before, or None when that scan cannot stand against it:
+    it was scored by other rules, a trading day was missed in between, or the digest's window holds no earlier scan to date it by."""
     delta = row.get("signal_score_delta")
     if delta is None:
+        return None
+    if rules_changed(row.get("rules_before"), row.get("signal_type")):
         return None
     if "scan_before" in row:
         before, latest = (previous_signal_time({"candle_time": row.get(key)}) for key in ("scan_before", "candle_time"))

@@ -1,7 +1,7 @@
 'use client';
 
 import { ChannelLogo } from '@/components/notifications/ChannelLogo';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { ArrowDown, ArrowUp, Minus, Plus, RefreshCw, SlidersHorizontal } from 'lucide-react';
 import { CardErrorBoundary } from '@/components/CardErrorBoundary';
@@ -16,12 +16,14 @@ import { HOME_WIDGET_TILES } from '@/components/home-widget-tiles';
 import {
   HOME_WIDGETS,
   HOME_WIDGET_GROUPS,
+  PHONE_HOME,
   addUnderBook,
   addWidget,
   clearCommandLayout,
   defaultLayout,
   heldFromFirstRow,
   inListOrder,
+  inPhoneOrder,
   isAustralianReader,
   loadCommandLayout,
   moveShown,
@@ -29,6 +31,7 @@ import {
   rowOverGoal,
   saveCommandLayout,
   stacksThenRest,
+  waitsOnPhone,
   widgetLabel,
   type CommandLayoutState,
 } from '@/lib/command-layout';
@@ -98,26 +101,35 @@ const QUIET_ICON_BUTTON =
  * the reader's order, and opens Customise to add, remove and reorder them. The choices are saved
  * on this device. The first paint is the plain default (the same on the server), in two columns where `startWide` says so; the reader's own
  * choices, and the Australia tape for a reader in Australia, apply after mount.
+ *
+ * A phone has its own shorter default (PHONE_HOME, version 4). The server cannot see the screen, so until the width is
+ * read the laptop's cards are sent with a mark on each (`data-phone-first`), and globals.css gives a narrow screen the
+ * phone's cards in the phone's order from them. Once the width is read the app draws that same Home itself, so nothing moves.
  */
 export function CommandLayout({ sections, leading, afterHeader, afterBook, asked, gradientHolder, startWide = false, alsoOn = NONE_ALSO_ON, guestWatchFirst = false }: CommandLayoutProps) {
   // A first visit has no width cookie. Keep the laptop's first pair together in the HTML
   // and let CSS put the two sample cards ahead of setup on narrow screens until measured.
   const [laptop, setLaptop] = useState<boolean | null>(guestWatchFirst && !startWide ? null : startWide);
+  // Whether the screen has been read as a phone's. Null until the app starts, unless the width note already says laptop.
+  const [narrow, setNarrow] = useState<boolean | null>(startWide ? false : null);
   const measuringGuest = laptop === null;
   const guestPhone = guestWatchFirst && laptop === false;
+  // A phone starts from its own shorter Home. A visitor's sample keeps the order Look around was given, with every card.
+  const phone = narrow === true && !guestWatchFirst;
+  const pageIds = useMemo(() => sections.map((s) => s.id), [sections]);
   const knownIds = useMemo(() => {
-    const ids = sections.map((s) => s.id);
-    if (!guestPhone || ids[0] !== 'book' || !ids.includes('watching')) return ids;
     // Change the default only. Loading a saved layout still honours its exact order and hidden cards.
-    const first = ['book', 'watching', 'moved'].filter((id) => ids.includes(id));
-    return [...first, ...ids.filter((id) => !first.includes(id))];
-  }, [sections, guestPhone]);
+    if (phone) return inPhoneOrder(pageIds);
+    if (!guestPhone || pageIds[0] !== 'book' || !pageIds.includes('watching')) return pageIds;
+    const first = ['book', 'watching', 'moved'].filter((id) => pageIds.includes(id));
+    return [...first, ...pageIds.filter((id) => !first.includes(id))];
+  }, [pageIds, guestPhone, phone]);
   const byId = useMemo(() => new Map(sections.map((s) => [s.id, s.node])), [sections]);
   const knownKey = knownIds.join(',');
 
   const alsoOnKey = alsoOn.join(',');
   const [loaded, setState] = useState<CommandLayoutState | null>(null);
-  const state = loaded ?? defaultLayout(knownIds, false, alsoOn);
+  const state = loaded ?? defaultLayout(knownIds, false, alsoOn, phone);
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
   const router = useRouter();
@@ -125,7 +137,10 @@ export function CommandLayout({ sections, leading, afterHeader, afterBook, asked
   useEffect(() => {
     const screen = window.matchMedia?.(HOME_WIDE_QUERY);
     if (!screen) { setLaptop(false); return; }
-    const sync = () => setLaptop(screen.matches);
+    const sync = () => {
+      setLaptop(screen.matches);
+      setNarrow(!screen.matches);
+    };
     sync();
     screen.addEventListener?.('change', sync);
     return () => screen.removeEventListener?.('change', sync);
@@ -142,9 +157,14 @@ export function CommandLayout({ sections, leading, afterHeader, afterBook, asked
 
   useEffect(() => {
     if (measuringGuest) return;
-    setState(loadCommandLayout(knownIds, isAustralianReader(), alsoOn));
+    // The width is read here as well. The first time this runs, the state above still holds what the server knew, and a
+    // phone must not be given a laptop's cards for one drawing on the way to its own.
+    const screen = window.matchMedia?.(HOME_WIDE_QUERY);
+    const phoneNow = screen ? !screen.matches && !guestWatchFirst : phone;
+    const ids = phoneNow === phone ? knownIds : phoneNow ? inPhoneOrder(pageIds) : pageIds;
+    setState(loadCommandLayout(ids, isAustralianReader(), alsoOn, phoneNow));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [knownKey, alsoOnKey, measuringGuest]);
+  }, [knownKey, alsoOnKey, measuringGuest, phone]);
 
   const persist = (next: CommandLayoutState) => {
     setState(next);
@@ -162,7 +182,7 @@ export function CommandLayout({ sections, leading, afterHeader, afterBook, asked
   }, [focusAfter, state]);
   const reset = () => {
     clearCommandLayout();
-    setState(defaultLayout(knownIds, isAustralianReader(), alsoOn));
+    setState(defaultLayout(knownIds, isAustralianReader(), alsoOn, phone));
   };
 
   const hiddenSet = new Set(state.hidden);
@@ -227,10 +247,20 @@ export function CommandLayout({ sections, leading, afterHeader, afterBook, asked
     if (id === 'watching') return 'max-[1100px]:order-[-2]';
     return id === 'moved' ? 'max-[1100px]:order-[-1]' : '';
   };
+  // Until the width is read, the laptop's cards are in the page for any screen. Each says what a phone does with it
+  // (globals.css): leave it in Customise, or draw it at its place in the phone's order. One the phone has no place for goes last.
+  const sentForAnyWidth = narrow === null && loaded === null && !guestWatchFirst;
+  const phoneFirst = (id: string): { 'data-phone-first'?: 'on' | 'off'; style?: CSSProperties } => {
+    if (!sentForAnyWidth) return {};
+    if (waitsOnPhone(id) && !alsoOn.includes(id)) return { 'data-phone-first': 'off' };
+    const at = PHONE_HOME.indexOf(id);
+    return { 'data-phone-first': 'on', style: { '--phone-at': at === -1 ? PHONE_HOME.length + 1 : at + 1 } as CSSProperties };
+  };
   const cell = (id: string) => inPlace.includes(id) ? (
     <div
       key={id}
       data-widget={id}
+      {...phoneFirst(id)}
       // A card still being sent holds only a <template>, which is not empty and would keep a place, and its gap, for nothing.
       className={`min-w-0 empty:hidden [&:not(:has(>:not(template)))]:hidden min-[1100px]:grow ${HOME_WIDGETS[id] && !HOME_WIDGETS[id].wide && id !== ownRow ? 'min-[1100px]:basis-[40%]' : 'min-[1100px]:col-span-2 min-[1100px]:basis-full'} ${early(id)} ${phoneOrder(id)}`}
     >

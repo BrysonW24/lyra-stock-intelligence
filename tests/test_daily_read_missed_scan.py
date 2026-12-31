@@ -150,3 +150,43 @@ def test_a_weekend_and_a_holiday_are_not_a_missed_session() -> None:
 
 def test_the_apps_own_daily_rows_are_counted_as_the_updates_page_counts_them() -> None:
     assert _facts(*EVERY, daily=True).prior_strong == _facts(daily=True).prior_strong == 2
+
+
+def _by_rules(before: str | None, now: str | None, *names: str, daily: bool = False) -> dr.SessionFacts:
+    """The usual made-up names with no day missed, where `names` were scored by `before` at the previous close."""
+    rows = _universe()
+    for row in rows:
+        for signal in row["stock_signals"]:
+            old = row["symbol"] in names and signal["candle_time"] == _ny(PRIOR, 15).isoformat()
+            signal["signal_type"] = before if old else now
+    facts = dr.build_facts(rows, _settings(), daily=daily)
+    assert facts is not None
+    return facts
+
+
+@pytest.mark.parametrize("daily", [False, True])
+def test_a_score_from_other_rules_is_not_what_changed(daily: bool) -> None:
+    facts = _by_rules("rules_one", "rules_two", *EVERY, daily=daily)
+    assert not facts.compared
+    assert facts.newly_strong == facts.lost_strong == facts.newly_watch == facts.score_risers == facts.score_fallers == []
+    assert not re.search(r", from \d", dr.build_sheet(facts).text)
+    assert facts.up == 2 and facts.down == 1  # the prices still compare
+
+
+def test_one_name_from_other_rules_leaves_only_that_name_out() -> None:
+    facts = _by_rules("rules_one", "rules_two", "NVDA")
+    assert facts.compared
+    told = facts.newly_strong + facts.lost_strong + facts.newly_watch + facts.score_risers + facts.score_fallers
+    assert "NVDA" not in [item.symbol for item in told]
+
+
+@pytest.mark.parametrize("before, now", [("rules", "rules"), (None, "rules"), ("rules", None), (None, None)])
+def test_the_same_rules_or_rules_not_kept_still_compare(before: str | None, now: str | None) -> None:
+    usual, facts = _facts(), _by_rules(before, now, *EVERY)
+    assert facts.compared and usual.score_risers
+    assert (facts.score_risers, facts.score_fallers, facts.newly_strong) == (usual.score_risers, usual.score_fallers, usual.newly_strong)
+
+
+def test_the_read_asks_for_the_rules_of_each_score() -> None:
+    for select in (dr._SIGNAL_SELECT_LEAN, dr._SIGNAL_SELECT_FULL):
+        assert "signal_type" in select.split(",")

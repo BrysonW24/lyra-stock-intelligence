@@ -26,8 +26,8 @@ export interface Evidence extends FoundEvidence {
 /** One thing that would weaken it. A price or a score is watched at each finished close; anything else the reader checks. */
 export type Limit =
   /** `since` is the day it was set, when that was after the save: a price is in the shares of that day. */
-  /** `hit.under` is the limit in the shares `hit.at` is in, so a later split leaves the two in step. */
-  | { kind: 'price' | 'score'; under: number; since?: string; hit?: { day: string; at: number; under?: number } }
+  /** `hit.under` is the limit in the shares `hit.at` is in, so a later split leaves the two in step. `hit.unseen` until the question is opened. */
+  | { kind: 'price' | 'score'; under: number; since?: string; hit?: { day: string; at: number; under?: number; unseen?: true } }
   | { kind: 'own'; words: string };
 
 /** A price and a score with the closes they are from. */
@@ -152,9 +152,21 @@ export interface NewQuestion {
   sources?: ResearchQuestion['sources'];
 }
 
-/** The new question's id, 'full' at the most Lyra keeps, or null when it was not stored. */
+const nowOf = (symbol: string) => (tickerNow(symbol) ?? symbol).toUpperCase();
+const plain = (words: string) => words.trim().slice(0, QUESTION_LETTERS).trim().replace(/\s+/g, ' ').toLowerCase();
+
+/**
+ * The question's id, 'full' at the most Lyra keeps, or null when it was not stored. The same words about the same company
+ * are one open question: the one already kept is given back, with any new limit added to it.
+ */
 export function saveQuestion(given: NewQuestion, now = new Date()): string | 'full' | null {
-  if (readQuestions().items.length >= MOST_QUESTIONS) return 'full';
+  const { items: before } = readQuestions();
+  const same = before.find((item) => !item.closed && nowOf(item.symbol) === nowOf(given.symbol) && plain(item.question) === plain(given.question));
+  if (same) {
+    const more = given.limits.filter((limit) => !same.limits.some((was) => sameLimit(was, limit)));
+    return more.length === 0 || editQuestion(same.id, same.question, [...same.limits, ...more], now) ? same.id : null;
+  }
+  if (before.length >= MOST_QUESTIONS) return 'full';
   const id = `${now.getTime().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
   const item: ResearchQuestion = { ...given, question: given.question.trim().slice(0, QUESTION_LETTERS), id, savedAt: now.toISOString(), evidence: [] };
   return write((items) => [item, ...items]) ? id : null;
@@ -250,6 +262,28 @@ export function storeFound(reads: Record<string, EvidenceRead>, at = new Date())
 
 /** Keep the day a limit was crossed, so it is still said after the price or the score comes back. */
 export const storeHits = (id: string, limits: Limit[]): boolean => changeOne(id, (item) => (item.closed ? null : { ...item, limits }));
+
+/** Keep crossings found away from the question's own page, by question. They are unseen until it is opened. False when not stored. */
+export const storeCrossed = (found: ReadonlyMap<string, Limit[]>): boolean =>
+  write((items) => items.map((item) => (item.closed || !found.has(item.id) ? item : {
+    ...item,
+    limits: item.limits.map((limit) => {
+      if (limit.kind === 'own' || limit.hit) return limit;
+      const now = found.get(item.id)!.find((one) => sameLimit(one, limit));
+      return now && now.kind !== 'own' && now.hit ? { ...limit, hit: { ...now.hit, unseen: true as const } } : limit;
+    }),
+  })));
+
+/** The limits once their question has been opened. */
+export const seenLimits = (limits: Limit[]): Limit[] =>
+  limits.map((limit) => {
+    if (limit.kind === 'own' || !limit.hit?.unseen) return limit;
+    const { unseen: _unseen, ...hit } = limit.hit;
+    return { ...limit, hit };
+  });
+
+export type Crossed = Extract<Limit, { under: number }> & { hit: NonNullable<Extract<Limit, { under: number }>['hit']> };
+export const crossedOnes = (limits: Limit[]): Crossed[] => limits.filter((limit): limit is Crossed => limit.kind !== 'own' && Boolean(limit.hit));
 
 /** Found and not sorted. What was there before the save is not new. */
 export const newOnes = (item: ResearchQuestion): Evidence[] => (item.closed ? [] : item.evidence.filter((piece) => !piece.side && !piece.early));

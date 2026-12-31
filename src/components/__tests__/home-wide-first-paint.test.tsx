@@ -76,11 +76,11 @@ describe('Home, told the screen was laptop width', () => {
     expect([...built].sort()).toEqual(DEFAULT_ON.filter((id) => id !== 'au-tape').sort());
   });
 
-  it('goes back to one column in the reader order when the screen is a phone after all', async () => {
+  it('goes back to one column, with a phone\'s own cards, when the screen is a phone after all', async () => {
     screenWidth(() => false);
     render(<CommandLayout sections={sections} startWide />);
     await waitFor(() => expect(document.querySelector('[data-home-wide]')).toBeNull());
-    expect(ids('[data-home-widgets] > [data-widget]')).toEqual(DEFAULT_ON.filter((id) => id !== 'au-tape'));
+    await waitFor(() => expect(ids('[data-home-widgets] > [data-widget]')).toEqual(['book', 'needs-you', 'watching', 'setups', 'movers', 'coming-up', 'alerts', 'telegram']));
   });
 
   it('still reaches two columns on a laptop that was told nothing', async () => {

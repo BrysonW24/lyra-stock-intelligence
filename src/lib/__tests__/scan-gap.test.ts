@@ -1,20 +1,24 @@
-/** A score from the hourly scan is compared with the scan before it, and that scan can be from before a missed trading day. */
+/** A score is compared with the one before it, and that one can be from before a missed trading day, or worked out by other rules. */
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { hasComparableScore } from '@/components/radar/comparable-score';
-import { sinceRead } from '@/components/tickers/ScanDeltaPanel';
+import { rowReadLine } from '@/components/HoldingsMomentumBoard';
+import { scoreChangeWords } from '@/components/charts/ChartsView';
+import { ScanDeltaPanel, sinceRead } from '@/components/tickers/ScanDeltaPanel';
 import { latestSignals, type SignalRecord } from '@/lib/data';
 import { whyNotSplit } from '@/lib/score-change';
-import { comparedDelta, comparedText } from '@/lib/score-comparison';
+import { changeFields, comparedDelta, comparedText } from '@/lib/score-comparison';
 import { setupChanges } from '@/lib/setup-changes';
 
 const PARTS = { rsi: 10, macd: 10, price_location: 10, trend: 10, volume: 10 };
 
 /** The row the app reads for a scan at `at`, compared by the scanner with the scan at `before`. */
-function scanned(before: string | null, at: string, symbol = 'NVDA', parts: typeof PARTS | null = PARTS) {
+function scanned(before: string | null, at: string, symbol = 'NVDA', parts: typeof PARTS | null = PARTS, rules = 'momentum_recovery_v1') {
   const record: SignalRecord = {
     symbol, timeframe: '1h', candle_time: at, signal_score: 75, signal_type: 'momentum_recovery_v1', signal_status: 'strong_setup',
     previous_signal_score: 58, signal_score_delta: 17, action_state: 'watch', lifecycle_state: 'upgraded', explanation: null,
-    raw_payload: before ? { compared_with: { at: before, rules: 'momentum_recovery_v1', parts } } : {},
+    raw_payload: before ? { compared_with: { at: before, rules, parts } } : {},
   };
   return latestSignals([record], [])[0]!;
 }
@@ -70,5 +74,43 @@ describe('a change between two hourly scans', () => {
 
   it('does not touch a row scored again on daily prices, which has its own check', () => {
     expect(comparedText({ ...scanned(THURSDAY, MONDAY), scoredOn: 'daily', dailyComparison: undefined })).toBe('+17');
+  });
+});
+
+describe('a change between two sets of scoring rules', () => {
+  const changed = () => scanned(FRIDAY, FRIDAY_LATER, 'NVDA', PARTS, 'older_rules');
+  const daily = (before: string) => ({
+    ...scanned(FRIDAY, FRIDAY_LATER), scoredOn: 'daily' as const, scoredDay: '2026-12-11',
+    dailyComparison: { symbol: 'NVDA', from: '2026-12-10', to: '2026-12-11', rules: { before, after: 'momentum_recovery_v1' },
+      before: { rsiScore: 10, macdScore: 10, priceLocationScore: 10, trendScore: 10, volumeScore: 10 } },
+  });
+
+  it('is left out on the same day, from two scans or from daily prices', () => {
+    for (const row of [changed(), daily('older_rules')]) {
+      expect(comparedDelta(row)).toBeNull();
+      expect(comparedText(row)).toBe('not compared');
+      expect(hasComparableScore(row, false)).toBe(false);
+      expect(changeFields(row)).toEqual({ scoreDelta: null, changeLeftOut: true });
+      expect(setupChanges([row], 70)).toEqual([]);
+      expect(whyNotSplit(row)).toContain('scoring rules changed');
+    }
+    expect(comparedText(daily('momentum_recovery_v1'))).toBe('+17');
+    expect(hasComparableScore(daily('momentum_recovery_v1'), false)).toBe(true);
+  });
+
+  it('is left out when the earlier scan kept its rules and not its parts', () => {
+    expect(comparedText(scanned(FRIDAY, FRIDAY_LATER, 'NVDA', null, 'older_rules'))).toBe('not compared');
+  });
+
+  it('is put down to the rules, not to a missing trading day', () => {
+    expect(scoreChangeWords(changed(), false)).toBe('scored by new rules, so not compared');
+    expect(rowReadLine(changed(), false)).toBe('Not compared - the scoring rules changed since the score before.');
+  });
+
+  it('prints no earlier score beside the new one', () => {
+    const panel = (row: ReturnType<typeof changed>) => renderToStaticMarkup(createElement(ScanDeltaPanel, { signal: row }));
+    expect(panel(scanned(FRIDAY, FRIDAY_LATER))).toContain('58');
+    expect(panel(changed())).not.toContain('58');
+    expect(panel(changed())).toContain('not compared');
   });
 });
