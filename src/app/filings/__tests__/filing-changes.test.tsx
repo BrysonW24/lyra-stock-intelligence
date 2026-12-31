@@ -140,3 +140,12 @@ it('leads the page of a report with no summary, under its own name and with its 
   expect(card.compareDocumentPosition(screen.getByText('Lyra has not summarised this filing.')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(screen.getByRole('link', { name: 'Open on SEC EDGAR' }).getAttribute('href')).toBe(COMPARISON_ROW.url);
 });
+
+it('has a short figure on the report’s own page when no words changed, so it stays inside the card', async () => {
+  reads.summary.mockResolvedValue(null);
+  reads.comparison.mockResolvedValue(comparisonFromRow({ ...COMPARISON_ROW, sections: [COMPARISON_ROW.sections[2]] }));
+  render(<>{await FilingSummaryPage({ params })}</>);
+  const card = within(screen.getByRole('region', { name: 'Against last year’s report' }));
+  expect(card.getByText('None of 1')).toBeTruthy();
+  expect(card.getByRole('img').getAttribute('aria-label')).toBe('Two reports side by side: None of 1 parts changed');
+});
