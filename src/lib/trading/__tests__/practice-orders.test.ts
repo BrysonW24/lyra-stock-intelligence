@@ -891,6 +891,17 @@ describe('a buy that waits for the open', () => {
     expect(trades()).toEqual([]);
   });
 
+  // The moments after the column is added: a read finds it, and a save is still told there is none.
+  it('buys nothing when the save alone is told there is no place for it, and waits when sent again', async () => {
+    const offered = await tryIt<PaperTryOffer>({ action: 'offer', symbol: 'AAPL', shares: 5 });
+    const pressed = { action: 'buy', id: offered.id, symbol: 'AAPL', quantity: 5, token: offered.sizes[0]!.token, idea: { cameFrom: 'stock_page' } };
+    db.fail['paper_orders.insert'] = { code: 'PGRST204' };
+    expect(await tryIt(pressed)).toMatchObject({ ok: false, reason: 'Nothing was bought because Lyra could not save it, so try again.' });
+    expect([trades(), rowsOf('paper_orders')]).toEqual([[], []]);
+    expect((await tryIt<Bought>(pressed)).waits).toBeDefined();
+    expect([trades().length, rowsOf('paper_orders').length]).toEqual([0, 1]);
+  });
+
   it('offers nothing while it cannot tell when a buy would happen', async () => {
     db.waitUnread = '57014';
     const said = { ok: false, reason: 'Lyra could not read your practice account, so try again.' };

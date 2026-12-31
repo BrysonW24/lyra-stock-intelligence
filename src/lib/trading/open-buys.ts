@@ -112,7 +112,6 @@ export async function placeOpenBuy(input: { signedIn: boolean; intent: OrderInte
       placed: keepPlaced(id, intent, price, priceDay, idea ?? null, reason), created_at: at, updated_at: at,
     }]);
     if (!error) return { id, opens: nextOpen(fill.symbol, at, now) };
-    if (NO_COLUMN.has(error.code)) return 'off';
     // It is there all the same when only the answer was lost, or when the same buy was sent twice at once.
     const after = await openBuyFor(intent.id);
     return after === 'unread' ? 'unsure' : after ? asPlaced(after, fill.symbol, now) : 'not_saved';
