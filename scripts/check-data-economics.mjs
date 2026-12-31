@@ -86,6 +86,10 @@ const MONITORED = [
   // about 36,000 a year for 99 companies (3 MB). Kept: what is usual for a company, and what followed an earlier rise, are
   // worked from it. At 600 companies it is about 20 MB a year, so set a horizon before the list grows to that.
   { table: 'company_story_days', ageColumn: 'day', horizonDays: null, budgetMb: 10, prunedBy: 'keep', awaitingApply: true, feeds: 'nothing yet - the usual day on a stock news page, once that page is switched on' },
+  // The nine ranking factors of each company on each day it was assessed (migration 166, applied by hand): one packed
+  // row of about 700 bytes a company a weekday, about 1.6 MB a month for 99 companies. Kept, and never changed: a ranking can only be tested on
+  // what was known then. At 600 companies it is about 10 MB a month, so make room before that.
+  { table: 'ranking_factor_days', ageColumn: 'day', horizonDays: null, budgetMb: 30, prunedBy: 'keep', awaitingApply: true, feeds: 'nothing yet - the test of the company ranking on what was known at the time' },
   // Tonight's crossovers, rewritten each night (migration 101, applied by hand): a few dozen rows.
   { table: 'crossover_signals', ageColumn: 'read_at', horizonDays: null, budgetMb: 2, prunedBy: 'rewritten nightly (departed rows deleted)', awaitingApply: true, feeds: 'nothing yet - a ranked crossover view, once built' },
   // Insiders' open-market purchases (migration 125, applied by hand): one ~250-byte row a filing, a few hundred a year.

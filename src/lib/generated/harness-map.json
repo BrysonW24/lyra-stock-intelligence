@@ -123,6 +123,7 @@
         "src/lib/live-signals.ts",
         "src/lib/score-comparison.ts",
         "src/lib/research/",
+        "supabase/migrations/166_ranking_factor_days.sql",
         "src/lib/day-move.ts",
         "src/lib/engine-read.ts",
         "src/lib/outcomes.ts",
