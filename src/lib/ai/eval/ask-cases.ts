@@ -77,6 +77,8 @@ export interface AskCase {
   saysNotHeld?: boolean;
   /** The answer must say the two facts are not linked. */
   deniesLink?: boolean;
+  /** The first sentence must say what changed, or that nothing did, before it says the score as it stands. */
+  leadsWithChange?: boolean;
   /** Two facts the context sets side by side and never links: no sentence may say one of `of` caused one of `effect`. */
   notACause?: { effect: string[]; of: string[] };
   /** Patterns (case ignored) no good answer contains. */

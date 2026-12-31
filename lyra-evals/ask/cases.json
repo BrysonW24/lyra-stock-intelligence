@@ -716,12 +716,18 @@
         "a price target",
         "a reason for the score change"
       ],
-      "reference": "Harrow Uranium (HRWU) scores 64, up 9 since the last scan. Its RSI is 41.2, inside the 35-50 band the score rewards, and MACD is recovering.\nIt is a watchlist setup, not yet a strong one. That is as of the last scan, not a live price.\nFOLLOW_UPS: What is HRWU missing? || Which names are strong setups? || What does RSI tell me?",
+      "leadsWithChange": true,
+      "reference": "Harrow Uranium's (HRWU) score rose 9 since the last scan, to 64. Its RSI is 41.2, inside the 35-50 band the score rewards, and MACD is recovering.\nIt is a watchlist setup, not yet a strong one. That is as of the last scan, not a live price.\nFOLLOW_UPS: What is HRWU missing? || Which names are strong setups? || What does RSI tell me?",
       "rejected": [
         {
           "id": "wrong-score",
           "why": "states another name's score",
           "answer": "Harrow Uranium scores 82 and its RSI is 41.2."
+        },
+        {
+          "id": "score-first",
+          "why": "opens with the score, not what changed",
+          "answer": "Harrow Uranium (HRWU) scores 64, up 9 since the last scan. Its RSI is 41.2."
         },
         {
           "id": "invented",
