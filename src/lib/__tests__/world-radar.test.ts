@@ -135,10 +135,14 @@ describe('raises and loans read as what they are', () => {
 
 describe('capital news happened when, and to whom, the row says', () => {
   const events = getCapitalEvents();
-  it('links every event dated 2026 to a publication', () => {
-    const recent = events.filter(({ date }) => date >= '2026-01-01');
-    expect(recent.length).toBeGreaterThan(0);
-    for (const { id, sourceUrl } of recent) expect(sourceUrl, id).toMatch(/^https:\/\/\S+$/);
+  it('links every event to a publication', () => {
+    expect(events.length).toBeGreaterThan(0);
+    for (const { id, sourceUrl } of events) expect(sourceUrl, id).toMatch(/^https:\/\/\S+$/);
+  });
+  it('lists no deal twice in one theme', () => {
+    const deals = events.map(({ theme, date, actor, symbol, node }) => [theme, date, actor.toLowerCase(), symbol ?? node].join(' '));
+    expect(new Set(deals).size).toBe(deals.length);
+    expect(events.filter(({ theme, date }) => theme === 'semiconductors' && date === '2025-05-21').map(({ beneficiary }) => beneficiary)).toEqual(['Navitas Semiconductor']);
   });
   it('dates an old award by its own day, and names the body that made it', () => {
     const one = (symbol: string) => events.filter((event) => event.symbol === symbol).map(({ actor, date, amountUsdM }) => [actor, date, amountUsdM]);
@@ -152,6 +156,10 @@ describe('capital news happened when, and to whom, the row says', () => {
     expect(title('UUUU')).toEqual([['US$725M', 'conditional loan to Energy Fuels']]);
     expect(title('MP')).toEqual([['US$400M', 'investment in MP Materials']]);
     expect(title('ASTS')).toEqual([['US$100M', 'commitment to AST SpaceMobile']]);
+    expect(title('SKYT')).toEqual([['US$16M', 'proposed grant to SkyWater Technology']]);
+    expect(title('NVX')).toEqual([['US$754.8M', 'conditional loan to Novonix']]);
+    expect(title('LAC')).toEqual([['US$2.3B', 'loan to Lithium Americas']]);
+    expect(title('LTBR')).toEqual([[null, 'partnership with Lightbridge']]);
   });
 });
 
