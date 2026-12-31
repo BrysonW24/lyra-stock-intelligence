@@ -5,7 +5,8 @@ import type { RowCloses, RowClosesRead } from '@/components/radar/useRowCloses';
 import { formatSignedPercent } from '@/lib/format';
 import type { ThemeCompany } from '@/lib/world-radar';
 
-export const PRICES_NOT_READ = 'Prices could not be read just now.';
+/** Said when a price read fails: over prices already on the page, it says only some are missing. */
+export const pricesNotRead = (somePriced: boolean) => `${somePriced ? 'Some prices' : 'Prices'} could not be read just now.`;
 
 /** A company's small chart: how far it moved over the line, then its last close and that day's move. */
 function tileOf(company: ThemeCompany, { price, line }: RowCloses): HoldingTile {
@@ -53,7 +54,7 @@ export function TightestCompanies({ title, companies, closes }: { title: string;
           ))}
         </ul>
       ) : null}
-      {closes.status === 'failed' && companies.length > 0 ? <p role="status" className="pt-[8px] text-xs text-ink-3">{PRICES_NOT_READ}</p> : null}
+      {closes.status === 'failed' && companies.length > 0 ? <p role="status" className="pt-[8px] text-xs text-ink-3">{pricesNotRead(priced.length > 0)}</p> : null}
       {companies.length > 0 ? <RetryPrices again={closes.again} /> : null}
     </section>
   );

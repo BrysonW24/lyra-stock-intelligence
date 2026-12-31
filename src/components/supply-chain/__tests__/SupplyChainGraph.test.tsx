@@ -17,6 +17,7 @@ vi.mock('@/components/AppShell', () => ({ AppShell: ({ children }: { children: R
 
 import { SupplyChainGraph, SupplyChainLink } from '@/components/supply-chain/SupplyChainGraph';
 import { SupplyChainReading } from '@/components/supply-chain/SupplyChainReading';
+import { TightestCompanies } from '@/components/supply-chain/TightestCompanies';
 import { asSentence, averageOf, chainOf, companiesAt, companiesAtTightest } from '@/components/supply-chain/chain';
 import { tierWord } from '@/lib/chain-tier';
 import { plainThemeName, themeChipLabel } from '@/lib/small-caps-view';
@@ -164,6 +165,14 @@ describe('who sits at the tightest link', () => {
     expect(within(card()).getAllByRole('link').map((row) => row.getAttribute('href'))).toEqual(at.map((symbol) => `/tickers/${symbol}`));
     expect(words(document.body)).not.toContain('Yahoo Finance');
     expect(words(card())).not.toContain('Lines show');
+  });
+
+  it('says only some prices could not be read when others are on the card', () => {
+    const companies = companiesAtTightest(chainOf(first.slug), first.slug);
+    const row = { price: { value: 'US$101.00', tone: 'up' as const }, line: [100, 101], to: '2026-12-23' };
+    render(<TightestCompanies title="Example" companies={companies} closes={{ status: 'failed', rows: { [companies[0]!.symbol]: row }, again: () => {} }} />);
+    expect(screen.getByRole('status').textContent).toBe('Some prices could not be read just now.');
+    expect(screen.getByRole('button', { name: 'Try again to read the prices' })).toBeTruthy();
   });
 
   it('says so where the research names no company at the tightest link, and asks for no price', () => {

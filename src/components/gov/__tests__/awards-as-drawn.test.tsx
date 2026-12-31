@@ -22,8 +22,9 @@ const AWARDS = [
   award('c', 'FEIM', 314_000, '2026-04-13'), award('d', 'UMAC', 6_000, '2026-08-27'), award('e', 'RCAT', 500, '2025-12-29'),
 ];
 const THEMES = { 'defence-drones': 'Defence & Drones', 'power-grid': 'Power Grid', 'space-economy': 'Space Economy' };
-const show = (extra: Partial<ComponentProps<typeof GovAwardsView>> = {}) =>
-  render(<GovAwardsView awards={AWARDS} companies={{ AMSC: 'American Superconductor', FEIM: 'Frequency Electronics' }} themes={THEMES} watchThemes={Object.keys(THEMES)} readStatus="complete" fetchedAt={NOW.toISOString()} {...extra} />);
+const page = (extra: Partial<ComponentProps<typeof GovAwardsView>> = {}) =>
+  <GovAwardsView awards={AWARDS} companies={{ AMSC: 'American Superconductor', FEIM: 'Frequency Electronics' }} themes={THEMES} watchThemes={Object.keys(THEMES)} readStatus="complete" fetchedAt={NOW.toISOString()} {...extra} />;
+const show = (extra: Partial<ComponentProps<typeof GovAwardsView>> = {}) => render(page(extra));
 
 /** Forty finished days ending on Wednesday 23 Dec, as /api/holdings/closes sends them, up 1% on the last. */
 function closesOf() {
@@ -144,6 +145,25 @@ describe('who is winning them', () => {
     expect(winners().textContent).toContain('Prices could not be read just now.');
     expect(winners().textContent).not.toContain('Lines show 30 days');
     expect(document.body.textContent).not.toContain('Prices: Yahoo Finance');
+  });
+
+  it('says only some prices could not be read when a company joins and its read fails, and never beside a price it has', async () => {
+    closesRead.mockResolvedValueOnce({ AMSC: closesOf() });
+    const { rerender } = show({ awards: AWARDS.slice(0, 2) });
+    await settle();
+    expect(winners().textContent).not.toContain('could not be read');
+    rerender(page({ awards: AWARDS.slice(0, 3) }));
+    await settle();
+    expect(closesRead).toHaveBeenLastCalledWith('FEIM', '1y');
+    expect(winners().textContent).toContain('Some prices could not be read just now.');
+    expect(within(winners()).getByRole('button', { name: 'Try again to read the prices' })).toBeTruthy();
+    const opened = (at: number) => {
+      fireEvent.click(within(winners()).getAllByRole('listitem')[at]!.querySelector('button')!);
+      return screen.getByRole('region', { name: /'s contracts$/ }).textContent;
+    };
+    expect(opened(0)).not.toContain('could not be read');
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(opened(1)).toContain('Prices could not be read just now.');
   });
 
   it('shows the three largest and offers the rest', () => {

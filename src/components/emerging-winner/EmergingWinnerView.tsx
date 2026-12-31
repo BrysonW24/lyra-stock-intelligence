@@ -785,7 +785,7 @@ export function EmergingWinnerView({ list: run }: { list: EmergingWinnerList }) 
                 {surfaced.map(row)}
               </LinedList>
             )}
-            {closes.status === 'failed' ? <p role="status" className="text-sub text-ink-2">Prices: data unavailable just now.</p> : null}
+            {closes.status === 'failed' ? <p role="status" className="text-sub text-ink-2">{drawn.size > 0 ? 'Some prices could not be read just now.' : 'Prices: data unavailable just now.'}</p> : null}
             <RetryPrices again={closes.again} />
 
             {blocked.length > 0 && (

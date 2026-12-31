@@ -46,6 +46,7 @@ export function OnRecordCard({ awards, readAt, className = '' }: { awards: GovAw
 const lineOf = (row: RowCloses | undefined) => (row && row.line.length > 1 ? <Spark values={row.line} /> : undefined);
 /** Under a card with prices: what its lines cover, or that the prices were not read. */
 const NOT_READ = 'Prices could not be read just now.';
+const SOME_NOT_READ = 'Some prices could not be read just now.';
 
 /** Companies shown before "Show all". */
 const FIRST_COMPANIES = 3;
@@ -58,7 +59,7 @@ export function WinnersCard({ winners, names, prices, all, onAll, onOpen }: { wi
       <ListCard
         title="Who is winning them"
         sub={shown.some(({ symbol }) => lineOf(prices.rows[symbol])) ? 'Lines show 30 days' : undefined}
-        foot={prices.status === 'failed' ? [NOT_READ] : undefined}
+        foot={prices.status === 'failed' ? [shown.some(({ symbol }) => prices.rows[symbol]) ? SOME_NOT_READ : NOT_READ] : undefined}
         actions={winners.length > FIRST_COMPANIES || prices.again ? (
           <>
             <RetryPrices again={prices.again} />
@@ -181,8 +182,9 @@ export function CompanyContractsCard({ winner, names, prices, readAt, hasStockPa
           href={hasStockPage ? `/tickers/${encodeURIComponent(symbol)}` : undefined}
         />
       </ul>
-      {prices.status === 'failed' ? <p className="px-[16px] pb-[12px] text-xs text-ink-3">{NOT_READ}</p> : null}
-      {prices.again ? <div className="px-[16px]"><RetryPrices again={prices.again} /></div> : null}
+      {/* The read is for every company on the page: this card says it failed only where its own price is missing. */}
+      {prices.status === 'failed' && !row ? <p className="px-[16px] pb-[12px] text-xs text-ink-3">{NOT_READ}</p> : null}
+      {prices.again && !row ? <div className="px-[16px]"><RetryPrices again={prices.again} /></div> : null}
     </section>
   );
 }
