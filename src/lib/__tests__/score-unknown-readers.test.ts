@@ -67,6 +67,20 @@ describe('the paper bot', () => {
     expect(runTradeReadiness).not.toHaveBeenCalled();
   });
 
+  it('tells a signed-in reader a price is too old before the review, without asking the model', async () => {
+    withSignals([{ ...row('BBB', 60, 1), priceDay: '2026-01-05' }]);
+    vi.mocked(runTradeReadiness).mockResolvedValue({ ok: true, result: { readiness: 'research_only', reasons: [] }, evidenceIds: [] } as never);
+    const ask = (kept: boolean) => proposeBotRun({ symbol: 'BBB', quantity: 1, creds: {} as never, owner: 'local', kept });
+    const run = await ask(true);
+    expect(run.status).toBe('blocked_missing_evidence');
+    expect(run.intent).toBeUndefined();
+    expect(JSON.stringify(run.verdict)).toContain('The latest price Lyra has for this is from');
+    expect(runTradeReadiness).not.toHaveBeenCalled();
+    // A visitor's order is kept nowhere, so it goes on as before.
+    await ask(false);
+    expect(runTradeReadiness).toHaveBeenCalledTimes(1);
+  });
+
   it('gives the readiness prompt the change in words: a first scan is "first scan", not a null', async () => {
     withSignals([row('BBB', 60, null)]);
     vi.mocked(runTradeReadiness).mockResolvedValue({ ok: true, result: { readiness: 'research_only', reasons: [] }, evidenceIds: [] } as never);
