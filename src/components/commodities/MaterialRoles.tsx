@@ -16,7 +16,7 @@ import { tickerLogoSources } from '@/lib/ticker-logos';
 /**
  * Who makes, buys or hedges each material, as explore-material-roles-v3.html draws it: one board for all ten, one
  * material with its makers over its buyers, and one company with the page that says so. The padlock is only for a page
- * that fixes or floors the price of this very material. A side with no page read says so and is never left blank.
+ * that fixes or floors the price of this very material. A side with no page checked says so and is never left blank.
  */
 
 const SIDES = [
@@ -78,6 +78,8 @@ export function MaterialBoard({ sides }: { sides: MaterialSidesRead[] }) {
   const onScreen = useBeside();
   const read = sides.filter((side) => side.makes.length + side.buys.length > 0);
   const beside = sides.find((side) => side.material === opened) ?? read[0];
+  // Worked out from the rows, so the line goes by itself once the first buyer or hedge shows.
+  const waiting = [sides.some((side) => side.buys.length > 0) ? null : 'buyers', sides.some((side) => side.hedges.length > 0 || side.noHedge) ? null : 'hedges'].filter((word) => word !== null).join(' and ');
   const open = (event: MouseEvent, material: string) => {
     if (!opensBeside(event)) return;
     event.preventDefault();
@@ -89,6 +91,10 @@ export function MaterialBoard({ sides }: { sides: MaterialSidesRead[] }) {
         <div className="terminal-panel rounded-panel p-[16px]">
           <h2 className="mb-[8px] text-body font-[650] text-ink">Who makes, buys and hedges each</h2>
           <HeadlineFigure label="Materials with a source" value={`${read.length} of ${sides.length}`} />
+          <div className="mt-[8px] grid gap-[4px] text-sub text-ink-2">
+            {waiting ? <p>{`${waiting[0]!.toUpperCase()}${waiting.slice(1)} are not shown yet.`}</p> : null}
+            <p>A company shows once its page has been checked twice.</p>
+          </div>
         </div>
         <div className="terminal-panel overflow-hidden rounded-panel">
           <div aria-hidden className={`${GRID} min-h-11 px-[12px] text-xs font-semibold text-ink`}>
@@ -162,7 +168,7 @@ function Lane({ title, icon: Icon, tone, rows, hedged, onOpen }: { title: string
         {rows.length === 0 ? (
           <li className={`grid min-h-[64px] min-w-0 content-start justify-items-center gap-[4px] py-[4px] text-center ${words}`}>
             <span className="grid min-h-[44px] place-items-center"><NotRead size={36} /></span>
-            <span>Not read yet</span>
+            <span>Not checked yet</span>
           </li>
         ) : null}
       </ul>
@@ -192,7 +198,7 @@ export function MaterialSides({ sides, brief = false }: { sides: MaterialSidesRe
       <Lane title="Buys it" icon={Factory} tone="text-blue-info" rows={buys} hedged={hedged} onOpen={setOpened} />
       {unread > 0 ? (
         // Which side each is on is not known either, so they are counted apart from both.
-        <p data-unread className="flex items-center gap-[8px] text-sub text-ink-2"><NotRead />{`${unread} linked ${unread === 1 ? 'company' : 'companies'} not read yet`}</p>
+        <p data-unread className="flex items-center gap-[8px] text-sub text-ink-2"><NotRead />{`${unread} linked ${unread === 1 ? 'company' : 'companies'} not checked yet`}</p>
       ) : null}
       {sides.hedges.some((row) => row.hedge === 'ahead') ? (
         <p className="text-xs text-ink-2"><Key icon={Lock} tone="text-pending">Hedges: a price jump hurts less, for a while</Key></p>
@@ -218,7 +224,7 @@ export function MaterialSides({ sides, brief = false }: { sides: MaterialSidesRe
               ))}
             </ListCard>
           ) : (
-            <ListCard title={`No page read for ${material.toLowerCase()} yet`} sub="A company shows here once its own page says so">
+            <ListCard title={`No page checked for ${material.toLowerCase()} yet`} sub="A company shows once its page has been checked twice">
               <PlainRow tall name="Back to all materials" href="/commodities" chevron />
             </ListCard>
           )}

@@ -47,14 +47,34 @@ describe('MaterialBoard', () => {
   });
 });
 
+describe('what the board does not show yet', () => {
+  const says = (rows: MaterialRole[]) => {
+    cleanup();
+    render(<MaterialBoard sides={[sidesOf('Copper', [], rows)]} />);
+    expect(screen.getByText('A company shows once its page has been checked twice.')).toBeTruthy();
+    return screen.queryByText(/not shown yet/)?.textContent ?? null;
+  };
+  it('names buyers and hedges in words until the first of each shows', () => {
+    const release = { ...ROWS[0]!.source, kind: 'release' as const };
+    const maker = row('ZZMA', 'Made Up Mines', { makes: true, source: release });
+    const buyer = row('ZZWA', 'Wire Works', { buys: true, source: release });
+    expect(says([maker])).toBe('Buyers and hedges are not shown yet.');
+    expect(says([maker, buyer])).toBe('Hedges are not shown yet.');
+    expect(says([{ ...maker, hedge: 'floor' }])).toBe('Buyers are not shown yet.');
+    expect(says([maker, { ...buyer, hedge: 'ahead' }])).toBeNull();
+    // A row still waiting for its second reader is not shown, so it does not take the words away.
+    expect(says([maker, { ...buyer, hedge: 'ahead', openedAgain: null }])).toBe('Buyers and hedges are not shown yet.');
+  });
+});
+
 describe('MaterialSides', () => {
   it('puts makers over buyers, a padlock on the one real hedge, and counts who is not read', () => {
     const { container } = render(<MaterialSides sides={copper} />);
     expect(lane('Makes it').getAllByRole('button')).toHaveLength(1);
     expect(lane('Buys it').getAllByRole('button')).toHaveLength(3);
     // The linked companies nobody has read are on neither side: some of them may make it.
-    expect(screen.getByText('2 linked companies not read yet')).toBeTruthy();
-    expect(lane('Buys it').queryByText('Not read yet')).toBeNull();
+    expect(screen.getByText('2 linked companies not checked yet')).toBeTruthy();
+    expect(lane('Buys it').queryByText('Not checked yet')).toBeNull();
     const locks = container.querySelectorAll('[data-padlock]');
     expect(locks).toHaveLength(1);
     expect(locks[0]!.closest('button')!.textContent).toContain('Wire Works, hedges');
@@ -97,9 +117,9 @@ describe('MaterialSides', () => {
 
   it('says so when no page has been read for a material', () => {
     render(<MaterialSides sides={platinum} />);
-    expect(lane('Makes it').getByText('Not read yet')).toBeTruthy();
-    expect(lane('Buys it').getByText('Not read yet')).toBeTruthy();
-    expect(screen.getByRole('heading', { name: 'No page read for platinum yet' })).toBeTruthy();
+    expect(lane('Makes it').getByText('Not checked yet')).toBeTruthy();
+    expect(lane('Buys it').getByText('Not checked yet')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'No page checked for platinum yet' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Back to all materials' }).getAttribute('href')).toBe('/commodities');
   });
 });

@@ -11,7 +11,7 @@
       "url": "https://investors.fcx.com/investors/news-releases/news-release-details/2025/Freeport-Provides-Update-on-Restart-Plans-for-Grasberg-Minerals-District/default.aspx"
     },
     "read": {
-      "by": "theme cards, 65e1cf55e",
+      "by": "commit 65e1cf55e",
       "on": "2026-12-29"
     },
     "openedAgain": {
@@ -31,7 +31,7 @@
       "url": "https://investors.mpmaterials.com/investor-news/news-details/2025/MP-Materials-Restores-U.S.-Rare-Earth-Magnet-Production/"
     },
     "read": {
-      "by": "theme cards, 65e1cf55e",
+      "by": "commit 65e1cf55e",
       "on": "2026-12-29"
     },
     "openedAgain": {
@@ -52,11 +52,11 @@
       "url": "https://www.cameco.com/invest/financial-information/quarterly-reports/2025/q4"
     },
     "read": {
-      "by": "theme cards, 65e1cf55e",
+      "by": "commit 65e1cf55e",
       "on": "2026-12-29"
     },
     "openedAgain": {
-      "by": "lyra-wave7-a",
+      "by": "lyra-reader-2",
       "on": "2026-12-31"
     }
   },
@@ -72,11 +72,11 @@
       "url": "https://investors.energyfuels.com/2025-12-29-Energy-Fuels-U-S-Uranium-Business-Continues-to-Deliver%2C-with-Year-End-Production-and-Sales-Exceeding-Guidance"
     },
     "read": {
-      "by": "theme cards, 65e1cf55e",
+      "by": "commit 65e1cf55e",
       "on": "2026-12-29"
     },
     "openedAgain": {
-      "by": "lyra-wave7-a",
+      "by": "lyra-reader-2",
       "on": "2026-12-31"
     }
   },
@@ -112,7 +112,10 @@
       "by": "lyra-wave7-a",
       "on": "2026-12-31"
     },
-    "openedAgain": null
+    "openedAgain": {
+      "by": "lyra-reader-2",
+      "on": "2026-12-31"
+    }
   },
   {
     "symbol": "FCX",

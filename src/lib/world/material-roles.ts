@@ -1,7 +1,7 @@
 /**
  * Who makes, buys or hedges each raw material, one row for a company and a material, each read from a page the company
  * published or filed. The rows live in content/material-roles.jsonl. A row says what its own page says and no more:
- * a company with no row is "not read yet", never "does not".
+ * a company with no row shown is "not checked yet", never "does not".
  */
 import rolesData from '@/lib/generated/material-roles.json';
 
@@ -68,7 +68,7 @@ export interface MaterialSidesRead {
    * hedges without naming the metal is not clear, so with either the answer is still not known.
    */
   noHedge: boolean;
-  /** Companies on a supply-chain link that uses the material, with no page read for it. */
+  /** Companies on a supply-chain link that uses the material, with no page checked for it. */
   unread: number;
 }
 
