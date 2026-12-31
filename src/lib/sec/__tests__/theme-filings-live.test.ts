@@ -53,7 +53,11 @@ function sec({ lists = LISTS, listed = Object.entries(NUMBERS), refuse = Infinit
   }) as unknown as typeof fetch;
   return { asked, fetchImpl, lists: () => asked.filter((url) => url.includes('/submissions/')).length };
 }
-const read = (symbols: string[], from: ReturnType<typeof sec>, nowMs = NOW) => readThemeFilings(symbols, { fetchImpl: from.fetchImpl, spacingMs: 0, nowMs });
+const read = (symbols: string[], from: ReturnType<typeof sec>, nowMs = NOW) => {
+  // The shared SEC reader's own rest after a refusal is minutes long, and this store never lets a note go by itself.
+  if (nowMs >= NOW + HOUR) store.delete('sec:refused:v1');
+  return readThemeFilings(symbols, { fetchImpl: from.fetchImpl, spacingMs: 0, nowMs });
+};
 
 beforeEach(() => store.clear());
 
