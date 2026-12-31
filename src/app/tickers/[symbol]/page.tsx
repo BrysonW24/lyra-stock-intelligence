@@ -6,6 +6,7 @@ import { redirect } from 'next/navigation';
 import { AppShell } from '@/components/AppShell';
 import { TickerDetail } from '@/components/TickerDetail';
 import { TickerNotScanned } from '@/components/TickerNotScanned';
+import { QuestionsOnStock } from '@/components/research/QuestionWaysIn';
 import { AskStock, AskStockLoading } from '@/components/tickers/AskStock';
 import { ForYourGoal, ForYourGoalLoading, GoalNotRead, SetAGoalRow } from '@/components/goal/ForYourGoal';
 import { AheadOrBehind, AheadOrBehindLoading } from '@/components/tickers/AheadOrBehind';
@@ -180,15 +181,18 @@ export default async function TickerPage({ params, searchParams }: TickerPagePro
           paid={data.mode === 'supabase' ? pricePaid(held, signal.symbol, history.series?.currency) : null}
           // With a position the card says what is held, and the sentence under it is left to the watch rule.
           book={
-            position ? (
-              <div className="grid gap-[12px]">
-                <YourPositionCard symbol={signal.symbol} position={position} />
-                <NameFallCard symbol={signal.symbol} currency={currencyOf(held[0]!)} account />
-                {bookSentence}
-              </div>
-            ) : (
-              bookSentence
-            )
+            <>
+              {position ? (
+                <div className="grid gap-[12px]">
+                  <YourPositionCard symbol={signal.symbol} position={position} />
+                  <NameFallCard symbol={signal.symbol} currency={currencyOf(held[0]!)} account />
+                  {bookSentence}
+                </div>
+              ) : (
+                bookSentence
+              )}
+              {signal.sample ? null : <QuestionsOnStock symbol={signal.symbol} />}
+            </>
           }
           // From stored rows about every scanned company, shared by all readers. A sample row has no evidence behind it.
           evidence={
