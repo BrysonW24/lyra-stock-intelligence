@@ -410,6 +410,24 @@ describe('POST /api/ai/chat with the free pool', () => {
     } finally { mocks.poolAvailable = true; }
   });
 
+  it('answers a follow-up about the company named before it, never one the reader holds, when no model can', async () => {
+    mocks.poolAvailable = false;
+    const nvda = { ...live, symbol: 'NVDA', companyName: 'NVIDIA Corporation', sample: false, score: 20 } as SignalRow;
+    const held = { ...live, symbol: 'CRM', companyName: 'Salesforce, Inc.', sample: false, score: 37 } as SignalRow;
+    mocks.data = { ...(mocks.data as DashboardData), signals: [nvda, held], portfolio: [], watchlist: [] };
+    try {
+      const reply = await ask('', {
+        messages: [{ role: 'user', content: "What is Nvidia's RSI?" }, { role: 'assistant', content: 'NVDA: score 20.' }, { role: 'user', content: 'And what is its score?' }],
+        soloContext: { holdings: [{ symbol: 'CRM', quantity: 5, averageBuyPrice: 200 }] },
+      });
+      expect(reply).toMatchObject({ ok: true, figuresOnly: true });
+      expect(reply.text).toContain('- NVDA: score 20');
+      expect(reply.text).not.toContain('CRM');
+      expect(reply.rows?.map(({ symbol }) => symbol)).toEqual(['NVDA']);
+      expect(mocks.answerWith).not.toHaveBeenCalled();
+    } finally { mocks.poolAvailable = true; }
+  });
+
   it('states the missing company source without borrowing another book or a sample row', async () => {
     mocks.poolAvailable = false;
     mocks.data = { ...(mocks.data as DashboardData), signals: [{ ...live, sample: true }], portfolio: [], watchlist: [] };
