@@ -63,7 +63,7 @@ export function MoversStrip({ signals, own, waits }: { signals: readonly SignalR
       </section>
     );
   }
-  const { total, up, down, flat, unread, dots, end, past, middle, middleAt, tallest } = strip;
+  const { total, up, down, flat, unread, unreadNames, dots, end, past, middle, middleAt, tallest } = strip;
   const { day, source } = moversWords(signals);
   const mine = dots.filter((dot) => own.has(dot.symbol)).sort((a, b) => Math.abs(b.move) - Math.abs(a.move) || a.symbol.localeCompare(b.symbol));
   const counts = [`${total} scanned`, flat && `${flat} flat`, unread && `${unread} unread`].filter(Boolean).join(' · ');
@@ -130,6 +130,7 @@ export function MoversStrip({ signals, own, waits }: { signals: readonly SignalR
         <Own mine={mine} waits={waits} />
         {off ? <p className="px-[16px] pb-[8px] text-sub text-ink-2">{off}</p> : null}
         <p className="px-[16px] pb-[8px] text-sub text-ink-2">Each dot shows one measured move.</p>
+        {unread > 0 && <p className="px-[16px] pb-[8px] text-sub text-ink-2">{`No move was read for ${unreadNames.join(', ')}.`}</p>}
         {flat > 0 && <p className="px-[16px] pb-[8px] text-sub text-ink-2">{`Moves under ${FLAT_BAND_PCT}% either way count as flat.`}</p>}
         <p className="px-[16px] pb-[12px] text-small text-ink-3">{source}</p>
       </div>
