@@ -231,10 +231,30 @@ describe('the trades', () => {
     expect(rows()).toHaveLength(12);
     expect(screen.getByText('Prices could not be read just now.')).toBeTruthy();
     expect(source().parentElement!.textContent).not.toContain('Yahoo');
+    // Another try asks again on the spot, and while it still fails the button stays.
+    const before = closesRead.mock.calls.length;
+    fireEvent.click(screen.getByRole('button', { name: 'Try again to read the prices' }));
+    expect(document.activeElement).not.toBe(document.body);
+    await settle();
+    expect(closesRead.mock.calls.length).toBe(before + 1);
+    expect(screen.getByRole('button', { name: 'Try again to read the prices' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Show more trades' }));
     await settle();
     expect(rows()).toHaveLength(13);
     expect(screen.queryByRole('button', { name: 'Show more trades' })).toBeNull();
+  });
+
+  it('says only some prices could not be read when the first twelve have theirs', async () => {
+    priced(closesTo());
+    const feed = buildInsiderFeed(scanned, 13, Array.from({ length: 13 }, (_, at) => ({ symbol: `EX${at}`, notRead: 0, filings: [form(at + 1, '2026-12-15')] })));
+    render(<CapitalFlowsView feed={feed} zone={SYDNEY} />);
+    await settle();
+    expect(screen.queryByText(/could not be read just now/)).toBeNull();
+    closesRead.mockResolvedValue(null);
+    fireEvent.click(screen.getByRole('button', { name: 'Show more trades' }));
+    await settle();
+    expect(screen.getByText('Some prices could not be read just now.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Try again to read the prices' })).toBeTruthy();
   });
 });
 

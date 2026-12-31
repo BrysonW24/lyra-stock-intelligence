@@ -1,7 +1,7 @@
 import { formatVolumeRatio } from '@/lib/format';
 import type { SignalRow } from '@/types/scanner';
 import { comparedDelta } from '@/lib/score-comparison';
-import { byChangeDesc, byScoreDesc, isKnown } from '@/lib/score-words';
+import { byChangeDesc, byScoreThenTicker, byTicker, isKnown } from '@/lib/score-words';
 
 export type PrimeTier = 'prime' | 'approaching';
 
@@ -131,9 +131,10 @@ function deriveAllSetups(signals: SignalRow[]): { prime: PrimeSetup[]; approachi
     .filter((x) => closingInRule(x.signal, x.confirming))
     .map((x) => ({ ...x, tier: 'approaching' as const }));
 
-  prime.sort((a, b) => byScoreDesc(a.signal, b.signal));
-  // Biggest rise first; a first scan, or a change that is not compared, goes last.
-  approaching.sort((a, b) => byChangeDesc({ scoreDelta: comparedDelta(a.signal) }, { scoreDelta: comparedDelta(b.signal) }));
+  // Radar's own order, so a tie is never settled by the order the scan came back in.
+  prime.sort((a, b) => byScoreThenTicker(a.signal, b.signal));
+  // Biggest rise first; a first scan, or a change that is not compared, goes last. Level names go A to Z.
+  approaching.sort((a, b) => byChangeDesc({ scoreDelta: comparedDelta(a.signal) }, { scoreDelta: comparedDelta(b.signal) }) || byTicker(a.signal, b.signal));
 
   return { prime, approaching };
 }

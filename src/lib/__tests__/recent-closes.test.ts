@@ -103,7 +103,7 @@ describe('recentCloses', () => {
     expect(closes.every(({ close }) => close !== null)).toBe(true);
   });
 
-  describe('for names set beside each other', () => {
+  describe('when the answer was kept from earlier', () => {
     afterEach(() => vi.useRealTimers());
     /** An answer read while New York was open, kept since, then asked about after it shut. */
     const keptFrom = (read: number, now: number) => {
@@ -119,13 +119,12 @@ describe('recentCloses', () => {
 
     it('does not take a price kept from mid-session for the close, once the market has shut', async () => {
       keptFrom(OPEN, SHUT);
-      expect((await recentCloses('NVDA', 30, SHUT))!.at(-1)?.day).toBe('2026-12-23');
-      expect((await recentCloses('NVDA', 30, SHUT, { asRead: true }))!.at(-1)?.day).toBe('2026-12-22');
+      expect((await recentCloses('NVDA', 30, SHUT))!.at(-1)?.day).toBe('2026-12-22');
     });
 
     it('asks again for an answer that has outlived its cache only when told to, and then has the close', async () => {
       const fetched = keptFrom(OPEN, SHUT);
-      expect((await recentCloses('NVDA', 30, SHUT, { asRead: true, askAgain: true }))!.at(-1)?.day).toBe('2026-12-23');
+      expect((await recentCloses('NVDA', 30, SHUT, { askAgain: true }))!.at(-1)?.day).toBe('2026-12-23');
       expect(fetched).toHaveBeenCalledTimes(2);
     });
   });

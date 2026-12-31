@@ -5,6 +5,7 @@ import { Notice, SourceLine } from '@/components/ScreenKit';
 import { oneScale, percentFromStart } from '@/components/ScreenKitCharts';
 import { Beside, useBeside, useCursorBeside } from '@/components/radar/Beside';
 import { LineRoom, LinedList } from '@/components/radar/LinedList';
+import { RetryPrices } from '@/components/radar/RetryPrices';
 import { useRowCloses, type RowPrice } from '@/components/radar/useRowCloses';
 import { useScanLines } from '@/components/radar/useScanLines';
 import { rowMove } from '@/components/radar/words';
@@ -213,6 +214,12 @@ export function FindingsFeed({ findings, book, statusesUnavailable = false, sign
                   />
                 ))}
               </LinedList>
+            </div>
+          ) : null}
+          {isLive && others.status === 'failed' ? (
+            <div>
+              <p role="status" className="text-xs text-ink-3">{priced ? 'Some prices could not be read just now.' : 'Prices could not be read just now.'}</p>
+              <RetryPrices again={others.again} />
             </div>
           ) : null}
           {/* The drawing's foot line. A reader's own findings come from their alerts and the prices from Yahoo Finance; the examples come from nowhere real. */}
