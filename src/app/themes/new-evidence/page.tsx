@@ -8,6 +8,8 @@ import { savedZone } from '@/lib/local-day-server';
 import { getThemeCompanies } from '@/lib/world-radar';
 
 export const metadata = { title: 'New evidence' };
+/** Room to finish reading SEC after the page has answered. */
+export const maxDuration = 60;
 
 export default async function NewEvidencePage() {
   const companies = getThemeCompanies();
