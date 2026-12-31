@@ -19,7 +19,7 @@ export function ScoreOverTimeLoading() {
       <span aria-hidden data-skeleton className={`block h-[78px] w-1/2 ${SKELETON}`} />
       <span aria-hidden data-skeleton className={`block h-[52px] ${SKELETON}`} />
       <ChartOutline tall={176} />
-      <p className="min-h-[54px] text-small text-ink-3">Working out its past scores.</p>
+      <p className="min-h-[80px] text-small text-ink-3">Working out its past scores.</p>
     </section>
   );
 }

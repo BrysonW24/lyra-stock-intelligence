@@ -2,6 +2,7 @@
   "title": "A newer stock says why it has no past scores",
   "highlights": [
     "A stock with too few closes for a score now says so under The score over time, with the day of its first close.",
+    "Under The score over time, a line says to press a day, then gives that day's score.",
     "The score over time holds its place while it loads, so what is under it moves less.",
     "On the Watchlist, adding a name after removing your last one no longer shuts the form on its own message.",
     "At larger text, each day's move under By theme fills its row."

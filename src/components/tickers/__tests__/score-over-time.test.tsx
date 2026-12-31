@@ -41,7 +41,9 @@ describe('the score over time', () => {
   it('opens a pressed day with two trading days either side', () => {
     show();
     // 30, 29, 28, 24, 23, 22, 21, 18, 17, 16, 15, 14 and then 11 December: Christmas Day is no trading day.
+    expect(screen.getByTestId('score-said').textContent).toBe('Press a day to read its score.');
     pressBack(12);
+    expect(screen.getByTestId('score-said').textContent).toBe('Fri 11 Dec: 77, up 11');
     const day = screen.getByTestId('score-day');
     expect(within(day).getByRole('heading').textContent).toBe('Fri 11 Dec: 77, up 11');
     expect(slider().getAttribute('aria-valuetext')).toBe('Fri 11 Dec: 77, up 11');
