@@ -1,0 +1,5 @@
+{
+  "title": "The insider trades test expects the newest trade first",
+  "highlights": ["The test now expects trades filed on the same day with the newest trade first, as the page lists them. Nothing in the app changes."],
+  "bump": "patch"
+}

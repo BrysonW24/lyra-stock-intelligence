@@ -124,7 +124,8 @@ describe('the last 30 days', () => {
     expect(within(month).getByText('Some trades may be missing.')).toBeTruthy();
     expect(shownText(month)).toContain('1 of the 2 companies');
     // The card says it once: a row says only what was traded, as the drawing has it.
-    expect(rows().map((row) => shownText(row))).toEqual([expect.stringMatching(/Bought US\$250$/), expect.stringMatching(/Sold US\$200$/), expect.stringMatching(/Bought US\$250$/)]);
+    // Newest first: by the day filed, then by the day traded. The sale of 16 Nov comes before the buy of 5 Oct filed with it.
+    expect(rows().map((row) => shownText(row))).toEqual([expect.stringMatching(/15 DecSold US\$200$/), expect.stringMatching(/15 DecBought US\$250$/), expect.stringMatching(/1 DecBought US\$250$/)]);
   });
 
   it('keeps a valid sibling without counting a damaged record', () => {
