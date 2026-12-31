@@ -533,8 +533,8 @@ export function TrainedOnWords({ demo }: { demo: boolean }) {
         <span className="font-semibold text-ink">What is still illustrative or missing.</span>{' '}
         The analogue library is unchanged: names marked &quot;(ref)&quot; are illustrative reference
         archetypes, not real tickers, until the real point-in-time snapshot store lands. A partial government
-        record may show awards while the net amount remains unknown. Net obligations include
-        funding changes and reversals. Payments and contract ceilings are separate figures.
+        record may show awards while the net amount remains unknown: net obligations include
+        funding changes and reversals, while payments and contract ceilings are separate figures.
         Nothing is promoted: the worst quarterly cohort precision is still weak and the
         live-calibration gate has no matured ledger pairs yet, so nothing here is surfaced as truth,
         advice, or a price target.

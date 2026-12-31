@@ -110,7 +110,7 @@ export function HoldingsEditor({ data }: { data: DashboardData }) {
     clearTimeout(attempt.timer);
     readAttempt.current = null;
     setRetrying(false);
-    setReadFeedback(data.unavailable ? 'Could not read your holdings again. Your edits are still here.' : 'Holdings read again.');
+    setReadFeedback(data.unavailable ? 'Could not read your holdings again, but your edits are still here.' : 'Holdings read again.');
     if (document.activeElement === attempt.opener || document.activeElement === document.body) {
       window.requestAnimationFrame(() => {
         if (document.activeElement === attempt.opener || document.activeElement === document.body) top.current?.focus();
@@ -129,7 +129,7 @@ export function HoldingsEditor({ data }: { data: DashboardData }) {
       if (readAttempt.current?.before !== before) return;
       readAttempt.current = null;
       setRetrying(false);
-      setReadFeedback('Could not confirm a new read. Your edits are still here. Try again.');
+      setReadFeedback('Could not confirm a new read, so try again: your edits are still here.');
     }, 8000);
     readAttempt.current = { before, opener, timer };
     try { startTransition(() => router.refresh()); }
@@ -137,7 +137,7 @@ export function HoldingsEditor({ data }: { data: DashboardData }) {
       clearTimeout(timer);
       readAttempt.current = null;
       setRetrying(false);
-      setReadFeedback('Could not start a new read. Your edits are still here. Try again.');
+      setReadFeedback('Could not start a new read, so try again: your edits are still here.');
     }
   };
 

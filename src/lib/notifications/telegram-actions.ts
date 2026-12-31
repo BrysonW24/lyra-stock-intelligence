@@ -93,7 +93,7 @@ export async function runAction(action: Action, ctx: { client: SupabaseLike | nu
       const { retireMutedLevelRetries } = await import('./dispatch');
       const retired = await retireMutedLevelRetries(client, userId, { muted_symbols: [action.symbol] }, ctx.now);
       await recordMuted(client, userId, 'telegram', action.symbol);
-      if (!retired) return { text: 'The name is muted. Save the mute again before restoring alerts because older retries could not be checked.' };
+      if (!retired) return { text: 'The name is muted, but older retries could not be checked, so save the mute again before restoring alerts.' };
       return {
         text: `Alerts about ${action.symbol} are muted. /muted lists your muted names.`,
         keyboard: { inline_keyboard: [[{ text: 'Undo', callback_data: `${PREFIX}:u:${action.symbol}` }]] },

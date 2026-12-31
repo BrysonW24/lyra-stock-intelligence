@@ -1,13 +1,16 @@
-/** Offline controls; copy into tests/ with the app's @ alias. S points to frozen statements39/221859b9d. */
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+/** Fictional statements: saved cash that is missing or zero, and exchange rates that are fresh, stale or missing. */
 import { describe, expect, it } from 'vitest';
 import { bookTotals, convert, fxFromAudUsd } from '@/lib/portfolio-totals';
 
-type Case = { id: string; cashAUD: number | null; pricesAUD: Record<string, number>; fx: { rate: number | null; day: string; state: string } };
-const source = process.env.S;
-if (!source) throw new Error('Set S to the frozen statements39/221859b9d directory');
-const cases = JSON.parse(readFileSync(join(source, 'inputs.json'), 'utf8')) as Case[];
+type Case = { id: string; cashAUD: number | null; fx: { rate: number | null; day: string; state: string } };
+const FRESH = { rate: 0.67, day: '2026-12-23', state: 'fresh' };
+const cases: Case[] = [
+  { id: 'S01', cashAUD: 100, fx: FRESH },
+  { id: 'S05', cashAUD: 100, fx: { rate: 0.65, day: '2026-12-11', state: 'stale' } },
+  { id: 'S06', cashAUD: 100, fx: { rate: null, day: '2026-12-23', state: 'missing' } },
+  { id: 'S07', cashAUD: null, fx: FRESH },
+  { id: 'S08', cashAUD: 0, fx: FRESH },
+];
 const byId = (id: string) => { const row = cases.find(c => c.id === id); if (!row) throw new Error(`missing ${id}`); return row; };
 
 describe('fictional statement cash and FX timing', () => {

@@ -1,5 +1,6 @@
 'use client';
 
+import { Sentences } from '@/components/Sentences';
 import { useState } from 'react';
 import { File } from 'lucide-react';
 import { Action, EmptyState, Notice, SourceLine, TickerRow } from '@/components/ScreenKit';
@@ -33,7 +34,7 @@ function ThirtyDaysCard({ trades, scanned, read, partial }: { trades: InsiderTra
     return (
       <section aria-label="Insider filings in the last 30 days" className="terminal-panel min-w-0 rounded-panel p-[16px] pt-[12px]">
         <h2 className="text-body font-[650] text-ink">Insider filings in the last 30 days</h2>
-        <p className="mt-[8px] text-sub text-ink-2">Some trades may be missing. Only the filings checked are shown.</p>
+        <p className="mt-[8px] text-sub text-ink-2"><Sentences plain headline="Some trades may be missing." lines={['Only the filings checked are shown.']} /></p>
         <p className="mt-[8px] text-xs text-ink-3">{read}</p>
       </section>
     );

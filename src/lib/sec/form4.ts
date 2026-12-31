@@ -144,6 +144,17 @@ function agreesWithIndex(xml: string, cik: number, period: string | undefined): 
   return (!type || type === '4') && (!period || !reported || period === reported);
 }
 
+/** The file with every comment taken out. Taking one out can bring the halves of another together, so it repeats. */
+function withoutComments(file: string): string {
+  let text = file;
+  let before: string;
+  do {
+    before = text;
+    text = text.replace(/<!--[\s\S]*?-->/g, '');
+  } while (text !== before);
+  return text;
+}
+
 /**
  * The last good SEC read for a name, if one is kept, without asking SEC: for a line that names the trades on a
  * closed row. Null when nothing is kept, so the caller says less rather than wait on SEC EDGAR.
@@ -191,7 +202,9 @@ export async function readForm4FromSec(symbol: string, options: Form4Options = {
       try {
         const res = await get(url, 'application/xml,text/xml');
         if (!res.ok) continue;
-        const xml = (await res.text()).replace(/<!--[\s\S]*?-->/g, '');
+        const xml = withoutComments(await res.text());
+        // A comment that never closes leaves the rest of the file in doubt, so it counts as not read.
+        if (xml.includes('<!--')) continue;
         const period = submissions.filings?.recent?.reportDate?.[first.get(entry.accession)!];
         if (!agreesWithIndex(xml, cik, period)) continue;
         const parsed = parseForm4Trades(xml);

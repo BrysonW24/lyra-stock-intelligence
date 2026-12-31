@@ -1,5 +1,6 @@
 'use client';
 
+import { Sentences } from '@/components/Sentences';
 import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { currencyLabel } from '@/lib/money-named';
@@ -45,7 +46,7 @@ export function troubleWords(trouble: Trouble): string {
     case 'unopened': return `Could not read ${title(trouble.files)}. Try choosing again.`;
     case 'device': return 'Could not save on this device. Check browser storage permissions and try again.';
     case 'refused': return trouble.why || 'Nothing was saved. Try again.';
-    case 'unreachable': return 'Could not reach Lyra. Check your holdings and sales before trying again.';
+    case 'unreachable': return 'Could not reach Lyra, so check your holdings and sales before trying again.';
   }
 }
 function waitWords(wait: Wait, holdings: boolean): string {
@@ -205,14 +206,14 @@ export function ImportHoldings({ held, onView, onSaving }: {
             )}
             {!!outcome.sales?.uncertain?.length && (
               <div>
-                <p>Lyra couldn’t confirm the sales of {outcome.sales.uncertain.join(', ')}. Check your saved sales before trying again.</p>
+                <p><Sentences plain headline={`Lyra couldn’t confirm the sales of ${outcome.sales.uncertain.join(', ')}.`} lines={['Check your saved sales before trying again.']} /></p>
                 <Action wide href="/portfolio/sold">View sales</Action>
               </div>
             )}
             {!!outcome.sales?.review?.length && (
               <div>
-                <p>Check {outcome.sales.review.join(', ')}. A sale has the same date and quantity but a different price. We kept your saved sales.</p>
-                <p>For a correction, remove the old sale first. For two separate sales, import a file that lists both.</p>
+                <p><Sentences plain headline={`Check ${outcome.sales.review.join(', ')}.`} lines={['A sale has the same date and quantity but a different price.', 'We kept your saved sales.']} /></p>
+                <p><Sentences plain headline="For a correction, remove the old sale first." lines={['For two separate sales, import a file that lists both.']} /></p>
                 <Action wide href="/portfolio/sold">Check saved sales</Action>
               </div>
             )}
@@ -422,7 +423,7 @@ export function ImportHoldings({ held, onView, onSaving }: {
             <div role="region" aria-label="Purchase cost warning" aria-live="polite" className="space-y-1 rounded-control bg-accent-tint p-3 text-sub text-ink-2">
               <p className={kitLabelClass}>Check before saving</p>
               <p className="font-semibold text-ink">Purchase cost unknown for {selectedMissingCost.join(', ')} in this import.</p>
-              <p>You can save these sales. Without a matching purchase, Lyra excludes them from gains and tax figures.</p>
+              <p><Sentences plain headline="You can save these sales." lines={['Without a matching purchase, Lyra excludes them from gains and tax figures.']} /></p>
               <p>To include earlier purchases, choose the purchase and sale files together.</p>
               {noPurchase.map((issue, index) => (
                 <p key={index}>{place(issue)}{issue.reason}</p>

@@ -280,7 +280,7 @@ export function tech(world: WorldSnapshot, allowed: (symbol: string) => boolean)
   const counted = pulseMoves(world);
   const over = fiveSessionsTo(counted, (session) => esc(dayLabel(session))) ?? 'five sessions';
   const mixed = pulseDays(counted).length > 1;
-  const week = (list: InstrumentMove[], up: boolean) => phoneRows(list.filter((m) => allowed(m.symbol) && m.change5d !== null && (up ? m.change5d > 0 : m.change5d < 0)).map((m) => `${label(m)} ${formatChange(m.change5d, m.unit)}${mixed ? ` (${esc(dayLabel(m.session))})` : ''}`));
+  const week = (list: InstrumentMove[], up: boolean) => dots(list.filter((m) => allowed(m.symbol) && m.change5d !== null && (up ? m.change5d > 0 : m.change5d < 0)).map((m) => `${label(m)} ${formatChange(m.change5d, m.unit)}${mixed ? ` (${esc(dayLabel(m.session))})` : ''}`));
   const falls = week(read.worst, false);
   const gains = week(read.best, true);
   return {
