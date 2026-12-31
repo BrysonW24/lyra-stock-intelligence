@@ -41,6 +41,8 @@ describe('what the model is given', () => {
 describe('an answer that quotes a bottleneck score', () => {
   it.each([
     ['The bottleneck is laser glass, at 82/100. Few make it.', `The bottleneck is laser glass, at 82/100. ${BOTTLENECK_MONTH} Few make it.`],
+    ['A fund bought in the quarter ended 30 June 2026.\nThe bottleneck is at 82/100.', `A fund bought in the quarter ended 30 June 2026.\nThe bottleneck is at 82/100. ${BOTTLENECK_MONTH}`],
+    ['The bottleneck is at 82/100. A fund bought in the quarter ended 30 June 2026.', `The bottleneck is at 82/100. ${BOTTLENECK_MONTH} A fund bought in the quarter ended 30 June 2026.`],
     ['It scores 71 today.\nIts tightest link is laser glass (82).', `It scores 71 today.\nIts tightest link is laser glass (82). ${BOTTLENECK_MONTH}`],
   ])('has the month put back: %s', (text, shown) => {
     expect(withBottleneckMonth(text, GIVEN)).toEqual({ text: shown, added: true });
@@ -49,6 +51,8 @@ describe('an answer that quotes a bottleneck score', () => {
   it.each([
     'The bottleneck is laser glass, at 82/100, scored in June 2026.',
     'Back in June the bottleneck was laser glass, at 82/100.',
+    'The bottleneck is laser glass, at 82/100. Lyra scored it back in June.',
+    'The bottleneck is laser glass, at 82/100.\nThose notes are from June 2026.',
     'The bottleneck is laser glass.',
     'It scores 82 today.',
     'The bottleneck eased and it rose 82%.',
