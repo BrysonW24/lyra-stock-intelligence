@@ -15,7 +15,7 @@ const PORTFOLIO_DAY: Starter = { q: 'What moved my portfolio today?', icon: Wall
 /** Ask is given each holding's stop and target, and whether its price is past either. */
 const PAST_PLAN: Starter = { q: 'Is any holding past its stop or target?', icon: Target, group: 'desk' };
 /** Ask is given how far each watched name is from its level. */
-const NEAR_LEVEL: Starter = { q: 'Which names I watch are closest to their level?', icon: Crosshair, group: 'practice' };
+const NEAR_LEVEL: Starter = { q: 'Which names on my watchlist are closest to their level?', icon: Crosshair, group: 'practice' };
 
 /** What Ask can read for this reader: a watched name, and a saved holding of an account's own. */
 export interface StarterReader {

@@ -29,7 +29,7 @@ vi.mock('next/link', () => ({
 
 const DAY = 'What moved my portfolio today?';
 const PLAN = 'Is any holding past its stop or target?';
-const LEVEL = 'Which names I watch are closest to their level?';
+const LEVEL = 'Which names on my watchlist are closest to their level?';
 const WATCHLIST = 'What changed on my watchlist?';
 const CALENDAR = 'What is on the calendar this week?';
 const MARKET = 'What moved the market today?';

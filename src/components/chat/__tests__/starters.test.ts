@@ -5,13 +5,14 @@ import { addRequest } from '@/lib/ai/add-request';
 import { asksForAdvice } from '@/lib/ai/advice-question';
 import { alertRequest } from '@/lib/ai/alert-request';
 import { asksHowBookWent } from '@/lib/ai/answer-pictures';
+import { askedTopic } from '@/lib/ai/figures-topics';
 import { asksForIdeas } from '@/lib/ai/idea-question';
 import { lookupPlan } from '@/lib/ai/small-company-lookups';
 
 const asks = (watches: boolean, holds = false) => starterQuestions({ watches, holds }).map((starter) => starter.q);
 const DAY = 'What moved my portfolio today?';
 const PLAN = 'Is any holding past its stop or target?';
-const LEVEL = 'Which names I watch are closest to their level?';
+const LEVEL = 'Which names on my watchlist are closest to their level?';
 
 describe('the starters', () => {
   it('open on the watchlist for someone who watches a name, and never ask about one that is not there', () => {
@@ -96,6 +97,12 @@ describe('the page Ask was opened from', () => {
     }
     // Only the first is about the day, so only it draws the day's bars.
     expect([PLAN, LEVEL].some(asksHowBookWent)).toBe(false);
+  });
+
+  it('is about the right names when no model answers: the watchlist question the names watched, the other two the holdings', () => {
+    // With the free answers spent Ask answers by code (figures-topics.ts). Null there leaves the reader's own holdings.
+    expect(askedTopic(LEVEL)).toBe('watchlist');
+    expect([DAY, PLAN].map(askedTopic)).toEqual([null, null]);
   });
 });
 
