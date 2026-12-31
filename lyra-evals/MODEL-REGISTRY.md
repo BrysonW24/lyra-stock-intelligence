@@ -83,7 +83,10 @@ company ranking (`src/lib/research/rank.ts`).
 3. **Going back.** Return to the last version that passed a reading. If none has, there is nothing to go
    back to, and it comes off.
 4. **A challenger** gets its name and its rules in a commit first. Its count starts at the next saved day.
-   Scoring it on days already saved is allowed for study and is never a reading.
+   Scoring it on days already saved is allowed for study and is never a reading. The ranking's challenger is
+   `even-1`: the same factors counted evenly, from 4 January 2027 (`src/lib/research/challenger.ts`, written
+   1 January 2027). It becomes a candidate only when it beats the ranking by more than luck on the same days, is
+   itself "ahead", and its worst period is no worse. The Emerging Winner engine has no live challenger yet.
 5. **What a pass takes.** `workers/emerging_winner/monitor.py` uses the lines above: the top 5%, a lift of at
    least 2.0x with the low end of its 90% range at 1.5x or more, and a calibration error of 0.05 or less. It
    also needs at least ten top picks, which is 200 finished ones, from at least ten companies. Those two tens were
