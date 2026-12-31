@@ -106,9 +106,10 @@ const MOVED = '(rose|fell) (?:by )?(\\d+(?:\\.\\d+)?)\\s*%';
 /**
  * The company, written as § by `asSubject`, opening a clause and followed at once by its close, its move or both.
  * Anything else that rose or fell in the sentence, such as an index or a second company, is not the company's own.
+ * "AMD's rose 22%", with no share or stock in it, carries on whatever the sentence before was about.
  */
 const OWN_FIGURES = new RegExp(
-  "(?:^\\W*(?:(?:and|but|as|while|today|overall|yes|meanwhile|however|still|also),? )?|[,;:] (?:(?:and|but|as|while|whereas|yet) )?| (?:while|whereas|but) |[%\\d] and )(?:(?:the )?shares (?:of|in) )?§(?: \\(§\\))?(?:'s)?(?: (?:shares?|stock|(?:share )?price))?(?: (?:also|only|just))? "
+  "(?:^\\W*(?:(?:and|but|as|while|today|overall|yes|meanwhile|however|still|also),? )?|[,;:] (?:(?:and|but|as|while|whereas|yet) )?| (?:while|whereas|but) |[%\\d] and )(?:(?:the )?shares (?:of|in) )?§(?: \\(§\\))?(?:(?:'s)? (?:shares?|stock|(?:share )?price))?(?: (?:also|only|just))? "
   + `(?:${CLOSED}|${MOVED})(?:,? and (?:it )?(?:${CLOSED}|${MOVED}))?`, 'gi');
 
 /** The sentence with the company's ticker and every name it goes by written as §. */
@@ -161,6 +162,156 @@ function wrongOwnFigure(line: string, company: Company): string | undefined {
   }
 }
 
+/** The sentence with every company in it written as its place in `records`, §0§, and the places it names. */
+function withPlaces(line: string, records: Company[]): { text: string; places: Set<number> } {
+  let text = line.replace(/§/g, '');
+  // Only what the sentence has in it is looked for: a pattern for every company Lyra scans takes seconds on a long answer.
+  const words = ` ${normal(text)} `;
+  const names = records.flatMap((r, at) => [...new Set([r.name.length >= 5 ? r.name : '', ...r.names])].filter((name) => name && words.includes(` ${name} `)).map((name) => ({ name, at })));
+  for (const { name, at } of names.sort((a, b) => b.name.length - a.name.length)) {
+    text = text.replace(new RegExp(`(^|[^\\p{L}\\p{N}§])${name.split(' ').join('[^\\p{L}\\p{N}§]+')}(?![\\p{L}\\p{N}§])`, 'giu'), `$1§${at}§`);
+  }
+  // "AI" is the subject, not C3.ai; one letter alone is no company either.
+  records.forEach(({ symbol }, at) => {
+    if (symbol.length < 2 || symbol === 'AI' || !text.includes(symbol)) return;
+    text = text.replace(new RegExp(`(^|[^A-Za-z0-9.§-])${symbol.replace(/[^A-Za-z0-9]/g, '\\$&')}(?![A-Za-z0-9§-]|\\.[A-Za-z0-9])`, 'g'), `$1§${at}§`);
+  });
+  text = text.replace(/§(\d+)§ \(§\1§\)/g, '§$1§');
+  return { text, places: new Set([...text.matchAll(/§(\d+)§/g)].map((m) => Number(m[1]))) };
+}
+
+const WHO = "§(\\d+)§(?:'s?)?(?::| -)?";
+const GROWING = 'grew|rose|up|increased';
+const VERB = `${GROWING}|fell|down|declined|dropped|shrank|decreased`;
+const METRIC = '(sales|revenues?|eps|earnings per share)';
+/** How a figure is said to have changed: "rose by", or "growth of" with no direction of its own. */
+const CHANGE = `(?:(?:growth )?(?:(?:is|was|were|has|have) )?(${VERB}) (?:by )?|growth(?: is| was| of| at|:)? )`;
+/** A percentage that is the change itself: "5% more than" and "5% of" are not. */
+const PERCENT = '([+-]?\\d+(?:\\.\\d+)?) ?(?:%|per cent\\b|percent\\b)(?! (?:more|less|faster|slower|higher|lower|below|above|of)\\b)';
+/** A score ends its clause: "48 checks" and "48 of 60" are something else. */
+const POINTS = '(\\d{1,3})(?=\\W*$|[;:)]|[,.](?!\\d)| (?:and|while|whereas|but|for|at|on|versus|against|with|out of 100)\\b)';
+/** Where a clause about one company can open. A company named anywhere else is not the one the figure is for. */
+const OPENS = "(?:^\\W*(?:(?:and|but|as|while|today|overall|yes|meanwhile|however|still|also),? )?|[,;:] (?:(?:and|but|as|while|whereas|yet|versus|against|compared (?:with|to)|than|more than|less than) )?| (?:while|whereas|but|versus|vs\\.?|against|compared (?:with|to)|shows?|says?|that) |(?<=[%\\d)]) and )(?:the )?";
+const SOURCE = '(?:(?:the |its )?(?:[A-Z][\\w&.-]* ){0,4}(?:annual accounts|snapshot)(?:,? (?:(?:for the )?year to |dated |as of |on )?(?:\\d{4}-\\d\\d-\\d\\d|\\d{1,2} [A-Z][a-z]{2} \\d{4}),?)? (?:shows?|says?|puts?|reports?)(?: that)? )';
+const OWN = '(?:(?:its|the|annual|yearly|full-year|total|latest|reported|own|posted|saw|had|has) ){0,3}';
+
+const OF_ONE = new RegExp(`${OPENS}${WHO} (${SOURCE})?${OWN}${METRIC} ${CHANGE}${PERCENT}`, 'gi');
+const OF_NONE = new RegExp(`\\b${METRIC} ${CHANGE}${PERCENT}`, 'gi');
+const SCORE_OF_ONE = new RegExp(`${OPENS}${WHO} (?:has |scored |scores |is |was |at )?(?:(?:a |its |the )?(?:Lyra |setup |current )?score (?:is |of |at |stands at )?)?${POINTS}`, 'gi');
+const SCORE_OF_NONE = new RegExp(`\\bscore (?:is |of |stands at )?${POINTS}`, 'gi');
+/** "AMD's rose 22%" and "AMD 22%" carry on the figure before. "AMD rose 22%" may be its price, so it does not. */
+const CARRIED = new RegExp(`${OPENS}§(\\d+)§(?:(?:'s?) (?:(?:(?:is|was|were|has) )?(${VERB}) (?:by )?|(?:is |was |at )?)|(?: at| -|:)? )${PERCENT}(?=\\W*$|[;:)]|[,.](?! ?\\d)| (?:and|while|whereas|but|versus|against|compared|respectively)\\b)(?!,? and [+-]?\\d)`, 'gi');
+const TRAILING = /^ (?:at|for) §(\d+)§/;
+const NEXT_TRAILING = new RegExp(`(?:,|,? and|,? but|,? while|,? versus|,? against|,? compared (?:with|to)) (?:(?:(${VERB}) )?(?:by )?${PERCENT}|${POINTS}) (?:at|for) §(\\d+)§`, 'gi');
+const LIST = new RegExp(`(§\\d+§(?:'s?)?(?:, §\\d+§(?:'s?)?)*,? (?:and|&) §\\d+§(?:'s?)?) ${OWN}${METRIC} ${CHANGE}((?:${PERCENT}(?:,? and |, )?)+)`, 'gi');
+const HEADING = /^\W*(?:the |Lyra )?(?:(sales|revenue|eps) growth|(scores?))(?: [^§:]{0,30})?:(?= §)/i;
+
+type Growth = 'sales' | 'eps';
+
+/**
+ * A sentence naming several companies: each growth figure and score is held against the company it is written for, so
+ * two companies' figures cannot change places. A figure whose company is not plain is left alone.
+ */
+function swappedFigure(line: string, records: Company[]): string | undefined {
+  const marked = withPlaces(line, records).text;
+  const kind = (word: string): Growth => (/^(?:sales|revenue)/i.test(word) ? 'sales' : 'eps');
+  const falls = (verb?: string) => Boolean(verb) && !new RegExp(`^(?:${GROWING})$`, 'i').test(verb!);
+  const guessed = /\b(?:if|would|could|might)\b/i.test(line);
+  const otherScore = /\b(?:previous|prior|earlier|last|was|from|threshold|below|above)\b/i.test(line);
+
+  const growth = (at: number, metric: Growth, falling: boolean, written: string, source?: string): string | undefined => {
+    const company = records[at];
+    if (guessed || !company?.reports.length) return;
+    const reports = source ? reportsFor(source, company.reports) : company.reports;
+    if (!reports.length) return 'unverified company source';
+    const said = (falling ? '-' : '') + written.replace(/^[+]/, '').replace(/^-/, falling ? '' : '-');
+    return reports.some((r) => r[metric] !== undefined && Math.sign(r[metric]!) === Math.sign(Number(said)) && roundsTo(said, r[metric]!))
+      ? undefined : 'company growth contradicts the dated figures';
+  };
+  const score = (at: number, written: string): string | undefined => {
+    const known = records[at]?.score ?? null;
+    return !otherScore && known !== null && known !== Number(written) ? 'score belongs to another company' : undefined;
+  };
+
+  for (const [, who, metric, verb, figures] of marked.matchAll(LIST)) {
+    const places = [...who!.matchAll(/§(\d+)§/g)].map((m) => Number(m[1]));
+    const said = [...figures!.matchAll(new RegExp(PERCENT, 'gi'))].map((m) => m[1]!);
+    if (places.length !== said.length) continue;
+    for (const [i, at] of places.entries()) {
+      const wrong = growth(at, kind(metric!), falls(verb), said[i]!);
+      if (wrong) return wrong;
+    }
+  }
+  // "NVDA and AMD" is not one company, so nothing after it is held against the second.
+  const text = marked.replace(/§\d+§(?:'s?)?(?:, §\d+§(?:'s?)?)*,? (?:and|or|&) §\d+§/g, '¤');
+
+  // What the next company's figure would carry on: the last one said, and whose it was.
+  let now: { metric: Growth | 'score'; falling: boolean; at: number | null } | null = null;
+  let end = 0;
+  const heading = HEADING.exec(text);
+  if (heading) {
+    now = { metric: heading[2] ? 'score' : kind(heading[1]!), falling: false, at: null };
+    end = heading[0].length - 1;
+  }
+  const next = (rule: RegExp) => {
+    rule.lastIndex = end;
+    return rule.exec(text);
+  };
+  for (;;) {
+    const carriesGrowth = now !== null && now.metric !== 'score';
+    const carriesScore = now?.metric === 'score';
+    const rules: [string, RegExpExecArray | null][] = [
+      ['one', next(OF_ONE)], ['score', next(SCORE_OF_ONE)], ['carried', carriesGrowth ? next(CARRIED) : null], ['trailing', now ? next(NEXT_TRAILING) : null],
+      ['none', next(OF_NONE)], ['scoreNone', next(SCORE_OF_NONE)],
+    ];
+    const found = rules.filter((f): f is [string, RegExpExecArray] => f[1] !== null
+      // "NVDA 48" is a score only where the sentence is already about scores.
+      && (f[0] !== 'score' || carriesScore || /score/i.test(f[1][0])))
+      .sort((a, b) => a[1].index - b[1].index)[0];
+    if (!found) return;
+    const [rule, m] = found;
+    const between = text.slice(end, m.index);
+    const stop = m.index + m[0].length;
+    const trailing = TRAILING.exec(text.slice(stop));
+    const at = trailing ? Number(trailing[1]) : null;
+    // Another measure said since then ends what can be carried: "margins of 40%, and AMD 22%".
+    const carries = !/\b(?:profits?|margins?|prices?|shares?|stock|cash|volume|income|RSI|sales|revenues?|eps|earnings)\b/i.test(between) && !(carriesScore && /\d/.test(between.replace(/out of 100/, '')));
+    let wrong: string | undefined;
+    if (!carries && (rule === 'carried' || rule === 'trailing' || (rule === 'score' && !/score/i.test(m[0])))) {
+      now = null;
+    } else if (rule === 'one') {
+      const [, who, own, metric, verb, percent] = m;
+      const place = at ?? Number(who);
+      const lead = own ?? new RegExp(`${SOURCE}$`, 'i').exec(text.slice(end, m.index + m[0].indexOf('§')))?.[0];
+      now = { metric: kind(metric!), falling: falls(verb), at: place };
+      wrong = growth(place, now.metric as Growth, now.falling, percent!, lead);
+    } else if (rule === 'score') {
+      now = { metric: 'score', falling: false, at: Number(m[1]) };
+      wrong = score(Number(m[1]), m[2]!);
+    } else if (rule === 'carried') {
+      const [, who, verb, percent] = m;
+      now = { metric: now!.metric, falling: verb ? falls(verb) : now!.falling, at: Number(who) };
+      wrong = growth(Number(who), now.metric as Growth, now.falling, percent!);
+    } else if (rule === 'trailing') {
+      const [, verb, percent, points, who] = m;
+      now = { metric: now!.metric, falling: verb ? falls(verb) : now!.falling, at: Number(who) };
+      if (now.metric === 'score' && points) wrong = score(Number(who), points);
+      else if (now.metric !== 'score' && percent) wrong = growth(Number(who), now.metric, now.falling, percent);
+    } else if (rule === 'none') {
+      // "NVDA sales rose 5% and EPS grew 3%": the same company, when nothing else comes between.
+      const [, metric, verb, percent] = m;
+      const place: number | null = at ?? (now?.at != null && /^(?:,|,? and|,? but|,? while) (?:its )?$/i.test(between) ? now.at : null);
+      now = place === null ? null : { metric: kind(metric!), falling: falls(verb), at: place };
+      if (place !== null) wrong = growth(place, kind(metric!), falls(verb), percent!);
+    } else {
+      now = at === null ? null : { metric: 'score', falling: false, at };
+      if (at !== null) wrong = score(at, m[1]!);
+    }
+    if (wrong) return wrong;
+    end = stop + (trailing && (rule === 'one' || rule === 'none' || rule === 'scoreNone') ? trailing[0].length : 0);
+  }
+}
+
 /**
  * Match explicit claims to the issuing company and metric, including direction.
  * A bag of allowed numbers alone accepts swapped sales and earnings. Where there are
@@ -182,11 +333,17 @@ export function companyContradiction(text: string, records: Company[] = []): str
     }
     const named = records.filter((r) => (r.name.length >= 5 && words.includes(' ' + r.name + ' '))
       || (r.symbol.length >= 2 && tokens.has(r.symbol)));
-    const target = named.length ? named : researched;
+    const places = [...withPlaces(line, records).places];
+    if (places.length > 1) {
+      const swapped = swappedFigure(line, records);
+      if (swapped) return swapped;
+      continue;
+    }
+    const target = named.length ? named : places.length ? [records[places[0]!]!] : researched;
     if (target.length !== 1) continue;
     const issuer = target[0]!;
     const score = /\bscore (?:is |of |was |stands at )?(\d{1,3})\b(?!\s*%)/i.exec(line);
-    if (score && named.length && issuer.score !== null && issuer.score !== Number(score[1]) && !/\b(?:previous|prior|earlier|last|was|from|threshold|below|above)\b/i.test(line)) return 'score belongs to another company';
+    if (score && (named.length || places.length) && issuer.score !== null && issuer.score !== Number(score[1]) && !/\b(?:previous|prior|earlier|last|was|from|threshold|below|above)\b/i.test(line)) return 'score belongs to another company';
     if (!issuer.reports.length) continue;
     // A second attribution starts a new group. Unlabelled metrics stay with the
     // current source, including “sales rose … and EPS grew …”.
