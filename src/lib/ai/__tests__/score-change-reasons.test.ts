@@ -48,6 +48,14 @@ it('says why a change is not split, and never compares across a missed day', asy
   expect(read.get('GAPD')).toMatchObject({ scoreChange: 'not compared', whyScoreChanged: whyNotSplit(gapped) });
 });
 
+it('says a watched name whose change was left out is not compared, not new', () => {
+  const [watched] = demoDashboardData.watchlist;
+  const line = (over: object) => buildGrounding({ ...demoDashboardData, mode: 'supabase', portfolio: [], signals: [], watchlist: [{ ...watched!, symbol: 'NVDA', signalScore: 57, scoreDelta: null, ...over }] }, NOW)
+    .split('\n').find((one) => one.startsWith('- NVDA: score'));
+  expect(line({ changeLeftOut: true })).toContain('score 57, not compared');
+  expect(line({})).toContain('score 57, first scan');
+});
+
 it('gives the same parts in the answer written with no model', () => {
   const answer = (signal: SignalRow) => figuresOnlyAnswer('Why did NVDA change?', { ...demoDashboardData, portfolio: [], watchlist: [], signals: [signal] }, null);
   expect(answer(row)).toContain('score 57 (+3: Momentum +8, Trading volume -5)');

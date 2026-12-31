@@ -38,8 +38,8 @@ import { companyChainPosition } from '@/lib/value-chain';
 import { buildSignalIntelligence, topConvergence, type SignalConvergence } from '@/lib/signal-intelligence';
 import { buildScoreBreakdown } from '@/lib/score-breakdown';
 import { changeFacts } from '@/lib/score-change';
-import { comparedPhrase } from '@/lib/score-comparison';
-import { byScoreDesc, isKnown, knownScores, scorePhrase, scoreText } from '@/lib/score-words';
+import { comparedPhrase, watchedPhrase } from '@/lib/score-comparison';
+import { byScoreDesc, isKnown, knownScores, scoreText } from '@/lib/score-words';
 import { currencyLabel, currencyWord } from '@/lib/money-named';
 // Listings are not read here: the bundled IPO file is a sample, and a hand-typed price must never reach the AI as "now".
 // Listings reach the AI through ipo-facts.ts (the stored table only), not from the bundled file.
@@ -532,7 +532,7 @@ export function buildGrounding(
     for (const w of data.watchlist.slice(0, 12)) {
       // No distance for a score-only rule or a level that could not be checked.
       const distance = Number.isFinite(w.distanceToTarget) ? `, ${Math.abs(w.distanceToTarget).toFixed(1)}% from target` : '';
-      lines.push(`- ${w.symbol}: ${scorePhrase(w.signalScore, w.scoreDelta)}, ${w.triggerState}${distance}`);
+      lines.push(`- ${w.symbol}: ${watchedPhrase(w)}, ${w.triggerState}${distance}`);
     }
   }
 

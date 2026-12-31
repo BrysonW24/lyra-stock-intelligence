@@ -36,3 +36,19 @@ export function comparedText(signal: Compared): string {
 export function comparedPhrase(signal: Compared): string {
   return comparedText(signal) === NOT_COMPARED ? `score ${scoreText(signal.score)}, ${NOT_COMPARED}` : scorePhrase(signal.score, signal.scoreDelta);
 }
+
+/** The change to copy from a scan row onto a holding or a watched name, marked when it was left out. */
+export function changeFields(signal: Compared): { scoreDelta: number | null; changeLeftOut?: true } {
+  const scoreDelta = comparedDelta(signal);
+  return scoreDelta === null && isKnown(signal.score) && isKnown(signal.scoreDelta) ? { scoreDelta, changeLeftOut: true } : { scoreDelta };
+}
+
+/** The change of a watched name, in the same words as a scan row's. */
+export function watchedChange(item: { signalScore: number | null; scoreDelta: number | null; changeLeftOut?: true }): string {
+  return item.changeLeftOut && isKnown(item.signalScore) ? NOT_COMPARED : changeText(item.scoreDelta, item.signalScore);
+}
+
+/** The score of a watched name with its change, for a line of a list. */
+export function watchedPhrase(item: Parameters<typeof watchedChange>[0]): string {
+  return watchedChange(item) === NOT_COMPARED ? `score ${scoreText(item.signalScore)}, ${NOT_COMPARED}` : scorePhrase(item.signalScore, item.scoreDelta);
+}

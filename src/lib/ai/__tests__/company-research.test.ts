@@ -2,6 +2,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { demoDashboardData } from '@/lib/demo-data';
 import { researchFor, researchText } from '@/lib/ai/company-research';
 import { addStoredResearch, companyLines, NO_ACCOUNTS, storedLines, usdInWords } from '@/lib/ai/company-research-live';
+import { SCORE_RULES_VERSION } from '@/lib/score-model';
 import { getIntelligenceLive, type IntelligenceDataset } from '@/lib/intelligence-live';
 import { getTickerFundamentals, type FundamentalsRead } from '@/lib/fundamentals-live';
 import type { NewContractList } from '@/lib/ingestion/new-contracts';
@@ -57,6 +58,17 @@ describe('Behind the read', () => {
     expect(researchFor(withoutIndustry, ['NVDA'])[0]?.lines.some((line) => line.comparison)).toBe(false);
     expect(researchFor(data, ['EXAMPLE', 'UNKNOWN'])).toEqual([]);
     expect(researchFor({ ...data, mode: 'demo' }, ['NVDA'])).toEqual([]);
+  });
+
+  it('names the parts behind the change, and compares no name across a missing trading day', () => {
+    const scoreBreakdown = { rsiScore: 20, macdScore: 20, priceLocationScore: 7, trendScore: 12, volumeScore: 5 };
+    const rules = { before: SCORE_RULES_VERSION, after: SCORE_RULES_VERSION };
+    const paired = row('NVDA', 9, { scoreBreakdown, dailyComparison: { symbol: 'NVDA', from: '2026-12-17', to: '2026-12-18', rules, before: { ...scoreBreakdown, macdScore: 11 } } });
+    const read = (rows: SignalRow[]) => researchText(researchFor({ ...data, signals: rows }, ['NVDA']));
+    expect(read([paired, ...signals.slice(1)])).toContain('NVDA +9 points: Momentum +9.');
+    expect(read([row('NVDA', 9, { dailyComparison: null }), ...signals.slice(1)])).not.toContain('Score changes');
+    // One of the only two peers has a gap, so too few are left to compare with.
+    expect(read([paired, row('AMD', 3, { dailyComparison: null }), ...signals.slice(2)])).not.toContain('Score changes');
   });
 
   it('keeps zero growth, names the snapshot date and uses the original article address only on the card', () => {
