@@ -40,6 +40,17 @@ beforeEach(() => { vi.clearAllMocks(); window.localStorage.clear(); window.sessi
 afterEach(cleanup);
 
 describe('the Line and Candles switch', () => {
+  it('says what a dot is on the candles: its row, or only the day where the page has no such row', () => {
+    const card = (rowsShown?: boolean) => render(<HowItIsDoingCard symbol="NWR" indexName="S&P 500" views={VIEWS} candles={candlesFrom(read(DAYS), DOT, NOW)} rowsShown={rowsShown} />);
+    const first = card();
+    pick('Candles');
+    expect(screen.getByText('Its row under What is new')).toBeTruthy();
+    first.unmount();
+    card(false);
+    expect(screen.getByText('What happened that day')).toBeTruthy();
+    expect(screen.queryByText('Its row under What is new')).toBeNull();
+  });
+
   it('opens on the line, and remembers candles on this device until the line is chosen again', () => {
     const first = show();
     expect(screen.getByRole('radio', { name: 'Line' }).getAttribute('aria-checked')).toBe('true');

@@ -258,7 +258,7 @@ export default async function TickerPage({ params, searchParams }: TickerPagePro
             data.mode !== 'demo' && signal.sample !== true ? (
               <>
                 <Suspense fallback={<HowItIsDoingLoading />}>
-                  <HowItIsDoing symbol={signal.symbol} />
+                  <HowItIsDoing symbol={signal.symbol} rowsShown={data.mode === 'supabase'} />
                 </Suspense>
                 {data.mode === 'supabase' ? (
                   <Suspense fallback={<AgainstIndustryLoading />}>
