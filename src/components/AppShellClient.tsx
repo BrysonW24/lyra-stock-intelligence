@@ -40,7 +40,7 @@ import { SIGN_IN, keepSignInReturn } from '@/lib/auth/sign-in-return';
 import { NavCustomizer } from '@/components/NavCustomizer';
 import { getPrimaryHrefs, setPrimaryHrefs, clearPrimaryHrefs, sanitizePrimaries } from '@/lib/nav-prefs';
 import { ExploreMenu } from '@/components/ExploreMenu';
-import { GOAL_PAGE, menuPages, NAV_BUCKETS, NAV_ITEMS, type NavItem } from '@/lib/nav-pages';
+import { GOAL_PAGE, menuPages, NAV_BUCKETS, NAV_ITEMS, searchPages, type NavItem } from '@/lib/nav-pages';
 import { DEFAULT_VIEW_MODE, SHORT_NAV_HREFS, SHORT_NAV_NAMES, SIMPLE_NAV_HREFS, SIMPLE_NAV_NAMES, type ViewMode } from '@/lib/view-mode';
 import type { LookingAround } from '@/lib/looking-around';
 import { isSupabaseConfigured } from '@/lib/supabase/client';
@@ -181,6 +181,8 @@ export function AppShellClient({ data, children, viewMode = DEFAULT_VIEW_MODE, s
   const exploreItems = NAV_ITEMS.filter(({ href }) => (showBriefingInExplore || href !== '/briefing') && !(soloMode && href === GOAL_PAGE));
   // The menu is the same in Simple and Full view: every page, under its plain name.
   const menuItems = menuPages(showBriefingInExplore, soloMode).map(named);
+  // What the box in the top bar can open by name: the menu's pages, and the few kept off it.
+  const findablePages = searchPages(showBriefingInExplore, soloMode).map(named);
   const primaryItems = primaryHrefs.map((href) => NAV_BY_HREF.get(href)).filter((i): i is NavItem => Boolean(i)).map(named);
 
   const phoneHrefs = short ? primaryHrefs : !isSimple && customPrimaries ? customPrimaries : PHONE_NAV_HREFS;
@@ -386,7 +388,12 @@ export function AppShellClient({ data, children, viewMode = DEFAULT_VIEW_MODE, s
             <Link href="/" aria-label="Lyra home" className={`-mx-[6px] flex min-h-11 min-w-11 shrink-0 items-center justify-center ${daily ? '' : 'xl:hidden'}`}>
               <BrandLogo size={32} />
             </Link>
-            <TickerQuickSearch daily={daily} />
+            {/* One search (v4-03): companies, the pages the words name, and a question handed to Ask. On Ask itself the page's own box takes questions. */}
+            <TickerQuickSearch
+              daily={daily}
+              pages={findablePages}
+              onAsk={pathname === ASK_PATH ? undefined : (words) => openLauncher('chat', { question: words, card: 'Search' })}
+            />
             {daily && (
               <nav aria-label="Sections" className="hidden flex-1 items-center lg:flex min-[1180px]:mx-[4px]">
                 {phoneItems.map((item) => (

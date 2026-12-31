@@ -23,6 +23,8 @@ export type ExploreItem = {
   gloss?: string;
   /** The name this page had before the plain one, so a search for it still finds the page. */
   was?: string;
+  /** Words people type when they are looking for what is on this page. Never shown: a search finds the page by them. */
+  find?: string;
 };
 export type ExploreBucket = { id: ExploreBucketId; label: string; icon: LucideIcon };
 
@@ -65,11 +67,11 @@ function usePhone(): boolean {
   return phone;
 }
 
-/** Does this page answer the search? Its plain name, its old name, its bar name or its one-line note. */
+/** Does this page answer the search? Its plain name, its old name, its bar name, its one-line note or the words people type for it. */
 export function matchesPage(item: ExploreItem, query: string): boolean {
   const q = query.trim().toLowerCase();
   if (!q) return false;
-  return [item.label, item.was, item.short, item.gloss].some((text) => text?.toLowerCase().includes(q));
+  return [item.label, item.was, item.short, item.gloss, item.find].some((text) => text?.toLowerCase().includes(q));
 }
 
 type Props = {
