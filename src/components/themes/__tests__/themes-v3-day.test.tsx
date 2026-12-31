@@ -245,6 +245,18 @@ describe('an opened theme', () => {
     expect(document.querySelector('[data-line], [data-line-room], [data-lines-span]')).toBeNull();
   });
 
+  it('reads the prices again when asked, and the card keeps focus', async () => {
+    read.closes = null;
+    await open();
+    read.closes = Object.fromEntries(GRID.map((symbol) => [symbol, moved(1)]));
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Try again to read the price' })));
+    const card = screen.getByRole('region', { name: 'Power Grid, the day' });
+    expect(within(card).getByRole('img')).toBeTruthy();
+    expect(document.activeElement).toBe(card);
+    expect(screen.queryByText('Data unavailable')).toBeNull();
+    expect(read.asked).toHaveLength(2);
+  });
+
   it('gives no average when most of its companies have no closes', async () => {
     read.closes = Object.fromEntries(GRID.map((symbol, at) => [symbol, at < 3 ? moved(1) : null]));
     await open();

@@ -7,8 +7,8 @@ import { changeWords, filingMargins, percent, quality, qualityWords, secFilingsU
 import { formatDay } from '@/components/LocalTime';
 import { LogoTile } from '@/components/LogoTile';
 import { SKELETON } from '@/components/phone/Figure';
-import { useCloses } from '@/components/radar/OpenedPrice';
-import { Action, HeadlineFigure, ICON, Notice, PlainRow, SourceLine } from '@/components/ScreenKit';
+import { ClosesNotRead, useCloses } from '@/components/radar/OpenedPrice';
+import { Action, HeadlineFigure, ICON, PlainRow, SourceLine } from '@/components/ScreenKit';
 import { StatTiles } from '@/components/ScreenKitCards';
 import { OpeningRow, PageHeader } from '@/components/ScreenKitForms';
 import { RangeBar, type RangeFill } from '@/components/ScreenKitPlan';
@@ -26,7 +26,7 @@ function LastClose({ symbol, label }: { symbol: string; label: string }) {
   const closes = useCloses(symbol, true);
   const points = closes.kind === 'read' ? closes.series.points : [];
   const last = points.at(-1);
-  if (closes.kind !== 'reading' && !last) return <Notice kind="trouble" headline="Data unavailable" lines={['The daily closes could not be read just now.']} />;
+  if (closes.kind !== 'reading' && !last) return <section aria-label={label}><ClosesNotRead again={closes.kind === 'failed' ? closes.again : undefined} /></section>;
   const before = points.at(-2);
   let figure: ReactNode = (
     <div aria-busy data-price-reading>

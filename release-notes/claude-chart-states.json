@@ -1,0 +1,8 @@
+{
+  "title": "Try again when a price chart does not load",
+  "highlights": [
+    "On Radar, Themes, Small caps, Fundamentals, Filings and Insider trades, a price that could not be read now has a Try again button.",
+    "On a company page, going back to a chart shows the range you had chosen straight away."
+  ],
+  "bump": "patch"
+}
