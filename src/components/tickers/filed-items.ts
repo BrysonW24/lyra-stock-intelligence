@@ -1,5 +1,6 @@
 import { dayWords, type NewItem } from '@/components/tickers/what-is-new';
 import { localDayIso } from '@/lib/local-day';
+import { acceptedInstant } from '@/lib/sec/filing-index';
 import type { LiveFiling } from '@/lib/sec/filings-live';
 
 /**
@@ -13,7 +14,7 @@ import type { LiveFiling } from '@/lib/sec/filings-live';
  *   for holders selling their own shares, and shares can be issued to pay for a company.
  * - A 6-K, which companies outside the US file, has no items, so it can make no row.
  */
-export type KeptFiling = Pick<LiveFiling, 'form' | 'filed' | 'covers' | 'url'>;
+export type KeptFiling = Pick<LiveFiling, 'form' | 'filed' | 'covers' | 'url' | 'acceptedAt'>;
 
 export interface KeptFilingList {
   readAt: string;
@@ -38,6 +39,7 @@ function said({ form, covers }: KeptFiling): Said | null {
 export function filedItems(kept: KeptFilingList | null): NewItem[] {
   return (kept?.filings ?? []).flatMap((filing) => {
     const words = said(filing);
+    const accepted = acceptedInstant(filing);
     return words ? [{
       id: `${words.kind}:${filing.filed}:${filing.url}`,
       kind: words.kind,
@@ -46,8 +48,8 @@ export function filedItems(kept: KeptFilingList | null): NewItem[] {
       meta: `${words.label} · ${dayWords(filing.filed)}`,
       href: filing.url,
       day: filing.filed,
-      // A filing day with no time, as for results: a row and no dot.
-      dated: { kind: 'published' as const, day: filing.filed },
+      // As for results: the moment SEC accepted it, or a day with no time, and then a row and no dot.
+      dated: accepted ? { kind: 'published' as const, at: accepted } : { kind: 'published' as const, day: filing.filed },
     }] : [];
   });
 }

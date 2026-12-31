@@ -274,7 +274,7 @@ export function goalIdeas(rows: GoalIdeaRows): Idea[] | null {
       symbol,
       company: company.company_name!.trim(),
       industry: company.industry!.trim(),
-      price: close ? { value: close, change: believed(day!.change), source: priceSource!, on: session! } : null,
+      price: close ? { value: close, change: believed(day!.change), source: priceSource!, on: session!, at: new Date(lastBar).toISOString() } : null,
       reasons,
       risks,
       ...(growth === null || !growthSource ? { salesUnknown: true as const } : {}),

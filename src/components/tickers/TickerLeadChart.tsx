@@ -1,9 +1,9 @@
 'use client';
 
-import { useState } from 'react';
 import { Segmented } from '@/components/ScreenKitForms';
 import { PriceChart } from '@/components/ScreenKitPrice';
 import { markWords, priceMarks } from '@/components/tickers/candles';
+import { useKeptRange } from '@/components/tickers/chart-choice';
 import { useChartLevel } from '@/components/tickers/useChartLevel';
 import { formatSharePrice, formatSignedPercent } from '@/lib/format';
 import { chartEventMap, type ChartEventInput } from '@/lib/chart-event-map';
@@ -28,7 +28,7 @@ function dayWords(date: string, newest: string): string {
  * Another page that opens a name draws the same chart with one price of its own (`marked`): Saved dashes the
  * price a name was saved at, and opens on the range that holds the day it was saved (`opensOn`).
  */
-export function TickerLeadChart({ symbol, series, solo = false, accountLevel, paid, marked, chartEvent, dayChangePct, opensOn = OPENS_ON }: {
+export function TickerLeadChart({ symbol, series, solo = false, accountLevel, paid, marked, chartEvent, dayChangePct, opensOn }: {
   symbol: string;
   series?: DailyPriceSeries;
   solo?: boolean;
@@ -41,10 +41,11 @@ export function TickerLeadChart({ symbol, series, solo = false, accountLevel, pa
   marked?: { name: string; value: number } | null;
   /** Verified event with original publication and session timing. */
   chartEvent?: ChartEventInput & { kind: 'earnings' | 'split' } | null;
-  /** The range the chart opens on. One this chart does not offer opens a month. */
+  /** The range the chart opens on, every time. One this chart does not offer opens a month. Without it the chart opens on a month, or on the range last chosen for this stock. */
   opensOn?: PriceRange;
 }) {
-  const [range, setRange] = useState<PriceRange>(LEAD_RANGES.some((option) => option.value === opensOn) ? opensOn : OPENS_ON);
+  const opens = LEAD_RANGES.find((option) => option.value === opensOn)?.value ?? OPENS_ON;
+  const [range, setRange] = useKeptRange<PriceRange>(opensOn ? null : `price:${symbol}`, opens, LEAD_RANGES.map((option) => option.value));
   const { level } = useChartLevel({ symbol, series, solo, accountLevel });
   if (!series || !canDrawAnyRange(series)) return null;
   const chosen = LEAD_RANGES.find((option) => option.value === range) ?? LEAD_RANGES[0]!;

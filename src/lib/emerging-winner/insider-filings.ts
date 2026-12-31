@@ -1,5 +1,6 @@
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { keptForm4Read, readForm4FromSec, type Form4Read } from '@/lib/sec/form4';
+import type { Form4Other } from '@/lib/sec/form4-codes';
 import type { EmergingWinnerResult } from './types';
 
 export type InsiderFilingsRead =
@@ -12,6 +13,8 @@ export type InsiderFilingsRead =
       origin?: 'scan' | 'sec';
       /** Filings in the 90-day window that were not read; left out for a scan stored before it kept the count. */
       notRead?: number;
+      /** Share lines that are not purchases or sales, when SEC EDGAR was read for this page. The scan does not keep them. */
+      other?: Form4Other[];
     }
   | { status: 'not-us' }
   | { status: 'unclear' }
@@ -57,7 +60,7 @@ export async function getInsiderFilings(symbol: string): Promise<InsiderFilingsR
 
 function fromSec(sec: Form4Read): InsiderFilingsRead {
   if (sec.status !== 'available') return sec;
-  return { status: 'available', filings: sec.filings, predictedAt: sec.readAt, origin: 'sec', notRead: sec.notRead };
+  return { status: 'available', filings: sec.filings, predictedAt: sec.readAt, origin: 'sec', notRead: sec.notRead, ...(sec.other?.length ? { other: sec.other } : {}) };
 }
 
 /**

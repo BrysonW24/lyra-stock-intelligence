@@ -1,9 +1,11 @@
+import { isStoredRead } from '@/lib/bar-basis';
 import { dateWords } from '@/lib/date-words';
 import { dayMove } from '@/lib/day-move';
 import { formatSignedPercent } from '@/lib/format';
 import { besideAName, moveSession, moveWithDay } from '@/lib/home-words';
 import { dayLabel, localDayIso, sessionDayWords } from '@/lib/local-day';
 import { listingOf } from '@/lib/price-as-of';
+import { isKnown } from '@/lib/score-words';
 import { figuresShown, type TickerPageMode } from '@/lib/ticker-screen';
 import type { SignalRow } from '@/types/scanner';
 
@@ -31,6 +33,23 @@ export const allDaily = (signals: readonly SignalRow[]): boolean => {
   const real = signals.filter((signal) => !signal.sample);
   return real.length > 0 && real.every((signal) => signal.scoredOn === 'daily' && Boolean(signal.scoredDay));
 };
+
+/**
+ * How the list is ordered, a sentence to a line: which score, where the list is by score, and what settles a tie.
+ * A row whose daily prices were not read keeps the hourly scan's score, so a list with both says how many.
+ */
+export function orderWords(signals: readonly SignalRow[], byScore: boolean, solo: boolean): string[] {
+  const ties = byScore ? 'Names level on the score go A to Z.' : 'Names that are level go A to Z.';
+  const real = signals.filter((signal) => !signal.sample && isKnown(signal.score));
+  if (!byScore || real.length === 0) return [ties];
+  const hourly = real.filter((signal) => isStoredRead(signal, solo)).length;
+  if (hourly === real.length) return ['Ordered by the score from the hourly scan.', ties];
+  return [
+    'Ordered by the score from daily closes.',
+    ...(hourly ? [`${hourly} of ${real.length} ${hourly === 1 ? 'uses' : 'use'} the hourly scan’s score instead.`] : []),
+    ties,
+  ];
+}
 
 /** A day's move that was not read. Never drawn as +0.0%: a missing figure is not a flat day. */
 export const MOVE_NOT_READ = 'Move not read';

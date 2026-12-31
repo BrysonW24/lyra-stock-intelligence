@@ -16,7 +16,7 @@ export function GlassPortfolioStack() {
 
   return (
     <div className="flex items-center justify-center w-full h-full min-h-[300px]">
-      <svg viewBox="0 0 300 300" className="w-full max-w-xs h-auto" xmlns="http://www.w3.org/2000/svg">
+      <svg role="img" aria-label="Example portfolio" viewBox="0 0 300 300" className="w-full max-w-xs h-auto" xmlns="http://www.w3.org/2000/svg">
         <defs>
           <filter id="stackGlow">
             <feGaussianBlur stdDeviation="2" result="coloredBlur" />

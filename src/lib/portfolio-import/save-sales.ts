@@ -3,6 +3,7 @@
  * A lost write receipt returns uncertain symbols so the reader can check before retrying.
  * Reads and writes go through the RLS client. A row is only ever added or marked undone.
  */
+import { definitelyRefused } from '@/lib/api/save-refused';
 import type { createSupabaseServerClient } from '@/lib/supabase/server';
 import { fetchAllRows } from '@/lib/supabase/paging';
 import { planBrokerImport, type SalesPlan, type SoldLot, type StoredLot } from '@/lib/true-return/sold-lots';
@@ -85,10 +86,8 @@ export async function saveSales(supabase: Client, userId: string, lots: SoldLot[
         return { added: 0, already: 0, uncertain: [...symbols] };
       }
       if (result.error || result.data !== insert.length) {
-        const code = result.error?.code ?? '';
-        // Only a recognised rejection is proof of a failed write. Transport
-        // errors can carry codes too, even when the transaction committed.
-        if (/^(?:(?:22|23|42)[0-9A-Z]{3}|40001|40P01|57014|PGRST202)$/.test(code)) return null;
+        // Only a recognised rejection is proof of a failed write.
+        if (result.error && definitelyRefused(result.error)) return null;
         return { added: 0, already: 0, uncertain: [...symbols] };
       }
     }

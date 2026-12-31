@@ -76,6 +76,36 @@ export async function noteIndexAtSale(input: { tradeIds: string[]; userId: strin
 }
 
 /**
+ * When part of one buy is sold, the shares sold are a new closed trade and the idea stays with the rest. This joins
+ * the two and keeps the index fund's price at that sale (paper_part_sales, migration 170). `orderId` is the sale's own
+ * id and `ideaTradeId` the buy it took part of; `soldInFull` are the buys the same sale closed whole. A price that
+ * could not be read is kept as null. Never throws: a failure never undoes the sale.
+ */
+export async function notePartSale(input: { orderId: string; ideaTradeId: string; soldInFull: string[]; userId: string; symbol: string; priceDay: string | null }): Promise<void> {
+  const failed = (code: string) => console.warn(JSON.stringify({ event: 'lyra.paper_part_sale_failed', code }));
+  const index = indexFor(input.symbol);
+  if (!index || !input.priceDay) return;
+  try {
+    const service = createSupabaseServiceClient();
+    if (!service) return;
+    const { data: idea, error: ideaError } = await service.from('paper_trade_ideas').select('index_symbol').eq('paper_trade_id', input.ideaTradeId).eq('user_id', input.userId).maybeSingle();
+    if (ideaError) return failed(ideaError.code ?? 'unknown');
+    if (!idea) return;
+    // The sale and the trades it closed carry the same instant, and it splits one buy at most.
+    const { data: order, error: orderError } = await service.from('paper_orders').select('filled_at').eq('id', input.orderId).eq('user_id', input.userId).maybeSingle();
+    if (orderError || !order?.filled_at) return failed(orderError?.code ?? 'no_order');
+    const { data: closed, error: closedError } = await service.from('paper_trades').select('id').eq('user_id', input.userId).eq('symbol', input.symbol).eq('exit_time', order.filled_at).eq('exit_reason', 'manual_close');
+    const sold = (closed ?? []).filter((row) => !input.soldInFull.includes(String(row.id)));
+    if (closedError || sold.length !== 1) return failed(closedError?.code ?? 'no_sold_part');
+    const at = idea.index_symbol === index ? await indexPriceOn(input.priceDay, index).catch(() => null) : null;
+    const { error } = await service.from('paper_part_sales').insert([{ paper_trade_id: sold[0]!.id, idea_trade_id: input.ideaTradeId, user_id: input.userId, index_exit_price: at }]);
+    if (error) failed(error.code ?? 'unknown');
+  } catch {
+    failed('threw');
+  }
+}
+
+/**
  * Write Lyra's part beside the reader's. The trade and the idea are already kept, so a failure here never
  * undoes them and is not told as one: the columns stay empty, which reads as "not known".
  */

@@ -112,7 +112,8 @@ export interface Idea {
   symbol: string;
   company: string;
   industry: string | null;
-  price: (Dated & { value: number; change: number | null }) | null;
+  /** `at` is the time stamp of the scan the price was read in, so two prices from one day can be told apart. */
+  price: (Dated & { value: number; change: number | null; at?: string }) | null;
   reasons: Reason[];
   risks: Risk[];
   /** How its sales are going could not be told, so the message says that. */

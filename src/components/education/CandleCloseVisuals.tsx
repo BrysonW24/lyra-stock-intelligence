@@ -12,7 +12,7 @@ export function CandleCloseVisuals() {
             One 5-minute candle represents five consecutive 1-minute candles stitched together.
           </p>
           <div className="mt-3 flex flex-col items-center rounded bg-panel p-3">
-            <svg viewBox="0 0 400 145" className="w-full max-w-[360px] overflow-visible">
+            <svg role="img" aria-label="Five one-minute candles from 00:20 to 00:24, and the one five-minute candle they make" viewBox="0 0 400 145" className="w-full max-w-[360px] overflow-visible">
               <line x1="10" y1="110" x2="390" y2="110" stroke="#1b2530" strokeDasharray="3" />
               <g transform="translate(10, 0)">
                 <line x1="30" y1="40" x2="30" y2="120" stroke="#43d18b" strokeWidth="1.5" />
@@ -58,7 +58,7 @@ export function CandleCloseVisuals() {
             <div className="flex flex-col items-center rounded bg-panel p-2 text-center">
               <p className="font-mono text-xs font-bold text-positive">Scenario A: Bullish Close</p>
               <p className="text-xs text-ink-3 mt-0.5">Buyers sustain control</p>
-              <svg viewBox="0 0 140 140" className="w-full max-w-[100px] mt-2 overflow-visible">
+              <svg role="img" aria-label="A candle that opens below $204 and closes above it" viewBox="0 0 140 140" className="w-full max-w-[100px] mt-2 overflow-visible">
                 <line x1="10" y1="50" x2="130" y2="50" stroke="#f3a33a" strokeDasharray="2" />
                 <text x="135" y="53" className="font-mono text-xs fill-blue-info">Reclaim ($204)</text>
                 <line x1="70" y1="15" x2="70" y2="120" stroke="#43d18b" strokeWidth="2" />
@@ -74,7 +74,7 @@ export function CandleCloseVisuals() {
             <div className="flex flex-col items-center rounded bg-panel p-2 text-center">
               <p className="font-mono text-xs font-bold text-negative">Scenario B: Fakeout Wick</p>
               <p className="text-xs text-ink-3 mt-0.5">Sellers reject the spike</p>
-              <svg viewBox="0 0 140 140" className="w-full max-w-[100px] mt-2 overflow-visible">
+              <svg role="img" aria-label="A candle that spikes above $204 and closes back below it" viewBox="0 0 140 140" className="w-full max-w-[100px] mt-2 overflow-visible">
                 <line x1="10" y1="50" x2="130" y2="50" stroke="#f3a33a" strokeDasharray="2" />
                 <text x="135" y="53" className="font-mono text-xs fill-blue-info">Reclaim ($204)</text>
                 <line x1="70" y1="15" x2="70" y2="120" stroke="#ff6b6b" strokeWidth="2" />

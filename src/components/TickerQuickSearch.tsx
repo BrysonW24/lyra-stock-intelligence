@@ -93,7 +93,7 @@ export function TickerQuickSearch({ daily = false }: { daily?: boolean } = {}) {
     <div className={`relative flex min-w-0 flex-1 items-center sm:min-w-[8rem] md:min-w-[10rem] ${daily ? 'lg:max-w-[380px]' : 'lg:max-w-[560px]'}`}>
       {/* A label, so a press on the icon or the padding lands in the field: the whole box is the target. */}
       <label className="flex h-11 w-full cursor-text items-center gap-[8px] rounded-control border border-line-strong bg-panel px-[12px] transition-all focus-within:border-blue-focus focus-within:ring-1 focus-within:ring-blue-focus">
-        <Search size={16} strokeWidth={1.75} className="shrink-0 text-ink-3" />
+        <Search aria-hidden size={16} strokeWidth={1.75} className="shrink-0 text-ink-3" />
         <input
           ref={inputRef}
           type="text"

@@ -325,6 +325,7 @@ export default function OnboardingPage() {
   const [moneyCurrency, setMoneyCurrency] = useState<SavedAnswer<string> | null>(null);
 
   const addedHoldings = useRef(new Set<string>());
+  const holdingsSentAs = useRef(new Map<string, string>());
   /**
    * The tickers the account already holds; null until read, or when it cannot be. The whole setup
    * only adds to a book: a held ticker is left alone and its row says so.
@@ -717,6 +718,7 @@ export default function OnboardingPage() {
       localMode,
       demoTour,
       added: addedHoldings.current,
+      sentAs: holdingsSentAs.current,
       untouched: Boolean(was && !was.firstAnswer && was.shown === shownNow),
       openedAlerts: was?.alerts,
     });

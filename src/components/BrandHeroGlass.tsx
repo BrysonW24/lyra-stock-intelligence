@@ -60,7 +60,7 @@ export function BrandHeroGlass() {
               className="flex items-center gap-2 rounded-xl border border-white/70 bg-white/70 px-2.5 py-2 shadow-[0_10px_24px_-14px_rgba(14,30,58,0.5)] backdrop-blur-md"
             >
               <span className="grid h-6 w-6 place-items-center rounded-md text-white" style={{ background: m.tone }}>
-                <m.icon size={13} />
+                <m.icon aria-hidden size={13} />
               </span>
               <span className="text-xs font-semibold text-[#0E1E3A]">{m.label}</span>
             </div>
@@ -75,7 +75,7 @@ export function BrandHeroGlass() {
           <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white to-transparent" />
           <div className="flex items-center justify-between">
             <span className="grid h-8 w-8 place-items-center rounded-lg bg-gradient-to-br from-[#1E63FF] to-[#5BC8FF] text-white shadow-[0_8px_18px_-6px_rgba(30,99,255,0.7)]">
-              <Sparkles size={15} />
+              <Sparkles aria-hidden size={15} />
             </span>
             <span className="rounded-full border border-[#1E63FF]/20 bg-[#1E63FF]/10 px-2 py-0.5 font-mono text-xs font-semibold text-[#1E63FF]">
               84 · strong
@@ -87,7 +87,7 @@ export function BrandHeroGlass() {
             {CHECKS.map((c) => (
               <div key={c} className="flex items-start gap-1.5">
                 <span className="mt-px grid h-3.5 w-3.5 shrink-0 place-items-center rounded-full bg-[#1FA971] text-white">
-                  <Check size={9} strokeWidth={3} />
+                  <Check aria-hidden size={9} strokeWidth={3} />
                 </span>
                 <span className="text-xs leading-snug text-[#3a4a63]">{c}</span>
               </div>
@@ -101,7 +101,7 @@ export function BrandHeroGlass() {
           style={{ transform: 'translateZ(100px)' }}
         >
           <span className="grid h-5 w-5 place-items-center rounded-full bg-[#1FA971] text-white">
-            <Check size={11} strokeWidth={3} />
+            <Check aria-hidden size={11} strokeWidth={3} />
           </span>
           <span className="text-xs font-semibold text-[#0E1E3A]">Strong setup</span>
         </div>

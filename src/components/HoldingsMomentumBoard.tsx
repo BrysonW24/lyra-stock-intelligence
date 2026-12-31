@@ -251,7 +251,7 @@ export function HoldingsMomentumBoard({ holdings, signals, tickers, intel = null
             href="/portfolio"
             className="inline-flex min-h-11 md:min-h-7 md:[@media(pointer:coarse)]:min-h-11 items-center gap-1 rounded-cell border border-line-strong bg-panel px-2 py-1 text-xs text-ink-2 transition hover:text-ink"
           >
-            Portfolio <ArrowUpRight size={12} />
+            Portfolio <ArrowUpRight aria-hidden size={12} />
           </Link>
         </div>
       </div>
@@ -273,7 +273,7 @@ export function HoldingsMomentumBoard({ holdings, signals, tickers, intel = null
                   <TickerLogo symbol={signal.symbol} companyName={signal.companyName} size={26} />
                   <span className="min-w-0">
                     <span className="flex items-center gap-1 font-mono text-sm font-semibold text-ink">
-                      {signal.symbol} <ArrowUpRight size={11} className="text-ink-3" />
+                      {signal.symbol} <ArrowUpRight aria-hidden size={11} className="text-ink-3" />
                     </span>
                     <span className="block max-w-[120px] truncate text-xs text-ink-3 sm:max-w-[180px]">{signal.companyName}</span>
                   </span>
@@ -302,7 +302,7 @@ export function HoldingsMomentumBoard({ holdings, signals, tickers, intel = null
                     title={isCollapsed ? `Expand ${signal.symbol}` : `Collapse ${signal.symbol}`}
                     className="grid h-11 w-11 place-items-center md:h-7 md:w-7 md:[@media(pointer:coarse)]:h-11 md:[@media(pointer:coarse)]:w-11 rounded-cell border border-line-strong bg-panel text-ink-3 transition hover:text-ink"
                   >
-                    <ChevronDown size={14} className={`transition-transform ${isCollapsed ? '' : 'rotate-180'}`} />
+                    <ChevronDown aria-hidden size={14} className={`transition-transform ${isCollapsed ? '' : 'rotate-180'}`} />
                   </button>
                 </div>
               </div>

@@ -21,6 +21,7 @@ import { dayLabel, localDayIso, noYear, sessionDayWords, withWeekday } from '@/l
 import type { ClosesBySymbol } from '@/lib/portfolio-lines';
 import { scoreDayWords } from '@/lib/mark-price';
 import { listingOf, priceDaysWords, sharedCloseDay } from '@/lib/price-as-of';
+import { byTicker } from '@/lib/score-words';
 import { formatListingPrice, formatNumber, formatSignedNumber, formatSignedPercent } from '@/lib/format';
 import { holdingsKey } from '@/lib/request-holding-actions';
 import { requestHoldingCloses } from '@/lib/request-holding-closes';
@@ -97,7 +98,7 @@ function orderNames(names: SignalRow[], m: Measure, direction: 'ascending' | 'de
     const y = m.read(b);
     if (known(x) !== known(y)) return known(x) ? -1 : 1;
     if (known(x) && known(y) && x !== y) return direction === 'descending' ? y - x : x - y;
-    return a.symbol.localeCompare(b.symbol);
+    return byTicker(a, b);
   });
 }
 

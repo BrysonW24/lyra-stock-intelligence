@@ -1,0 +1,9 @@
+{
+  "title": "A fair test for the new company ranking",
+  "highlights": [
+    "The rule for testing the research ranking is set before any result is read. It compares the highest ranked companies with the average one and an index fund.",
+    "The test says too early until enough separate periods have passed. Nothing in the app shows the ranking yet.",
+    "The Emerging Winner check now waits a full year before it counts a pick, and counts each company once in that year."
+  ],
+  "bump": "patch"
+}
