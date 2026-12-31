@@ -726,7 +726,7 @@ export function RadarList({
       {/* What the places are made from, and what settles a tie: said on the page, not left to be worked out. */}
       {rows.length > 0 ? (
         <div data-order-words className="text-xs text-ink-3">
-          {orderWords(rows, sort === 'score', solo).map((line) => <p key={line}>{line}</p>)}
+          {orderWords(rows, sort, solo).map((line) => <p key={line}>{line}</p>)}
         </div>
       ) : null}
 
