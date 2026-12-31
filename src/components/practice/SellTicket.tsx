@@ -1,5 +1,6 @@
 'use client';
 
+import { Sentences } from '@/components/Sentences';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { TrendingUp } from 'lucide-react';
 import { KindRow, OrderLine, WaitBar, youPaid, yourLimit, yourPrice, yourStop, type OwnLine, type SaleKind } from '@/components/practice/OrderPictures';
@@ -207,7 +208,7 @@ function SellNow({ offer, again, busy, setBusy, company, onKind, onClose }: Tick
       <ListCard label="The kind of order"><KindRow sale kind="market" picked disabled={busy || said?.look} onClick={onKind} /></ListCard>
       <TextField label="Shares to sell" inputMode="decimal" value={typedQuantity} onChange={setTypedQuantity} error={typedQuantity.trim() && !validQuantity ? `Enter more than 0 and no more than ${sharesWords(shares)}.` : undefined} input={{ autoComplete: 'off' }} />
       <p className="text-small text-ink-2"><span className="block">{sharesWords(shares)} held.</span><span className="block">{validQuantity ? `${sharesWords(shares - quantity)} would remain.` : 'Choose a valid amount to sell.'}</span></p>
-      {partial ? <p className="text-small text-ink-2">Lyra sells the oldest practice shares first. Their buy fees are shared by quantity, with one sale fee.</p> : null}
+      {partial ? <p className="text-small text-ink-2"><Sentences plain headline="Lyra sells the oldest practice shares first." lines={['Their buy fees are shared by quantity, with one sale fee.']} /></p> : null}
       <div className={FIGURES_WHOLE}>
         <ListCard label="What it brings in">
           <KeyValueRow label={`Sells ${validQuantity ? sharesWords(quantity) : '—'}`} second={partial ? 'Worked out after the sale' : now.currencyCost ? 'Less the fee and currency cost' : 'Less the fee'} value={partial || !validQuantity || now.bringsIn === null ? 'Not known' : moneyNamed(now.bringsIn, offer.account)} />

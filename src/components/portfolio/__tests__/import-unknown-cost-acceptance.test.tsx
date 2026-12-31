@@ -9,8 +9,8 @@ vi.mock('@/lib/supabase/client', async (original) => ({
   ...(await original<typeof import('@/lib/supabase/client')>()), isSupabaseConfigured: () => true,
 }));
 
-const header = 'Date,Reference,Type,Code,Quantity,Unit Price,Brokerage';
-const known = ['03/02/2025,N1,B,ZZA.AX,10,100,10', '04/05/2026,N2,S,ZZA.AX,-4,150,10'];
+const [header, ...known] = ['Date,Reference,Type,Code,Quantity,Unit Price,Brokerage',
+  '03/02/2025,N1,B,ZZA.AX,10,100,10', '04/05/2026,N2,S,ZZA.AX,-4,150,10'];
 const unknown = '04/05/2026,N3,S,ZZD.AX,-10,150,10';
 const actions = { actions: Object.fromEntries(['ZZA.AX', 'ZZD.AX'].map((symbol) => [symbol, { splits: [], closes: {}, dividends: [] }])) };
 

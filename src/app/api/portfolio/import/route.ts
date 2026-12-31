@@ -118,7 +118,7 @@ export async function POST(request: NextRequest) {
       const lots = book.filter((lot) => lot.symbol === symbol);
       const active = lots.filter((lot) => lot.is_active);
       if (active.some(lot => lot.currency !== undefined && lot.currency !== (symbol.endsWith('.AX') ? 'AUD' : 'USD'))) {
-        failed.push({ symbol, reason: 'Check the currency on your original statement. Your saved holding is unchanged.' });
+        failed.push({ symbol, reason: 'Your saved holding is unchanged, so check the currency on your original statement.' });
         continue;
       }
       if (active.length) {
@@ -201,7 +201,7 @@ export async function POST(request: NextRequest) {
         return { id: match?.id ?? null, ...values(row), ...(match?.is_active ? {} : carried()) };
       });
       if (ambiguous) {
-        failed.push({ symbol, reason: 'More than one past purchase matches. Check the dates and prices in your portfolio.' });
+        failed.push({ symbol, reason: 'More than one past purchase matches, so check the dates and prices in your portfolio.' });
         continue;
       }
       let result;
@@ -217,7 +217,7 @@ export async function POST(request: NextRequest) {
       }
       if (result.error || result.data !== rows.length) {
         const reason = result.error?.code === '40001'
-          ? 'Your portfolio changed during this save. Check the latest holdings before importing again.'
+          ? 'Your portfolio changed during this save, so check the latest holdings before importing again.'
           : result.error ? saveRefused(result.error, 'portfolio.import', notSaved(result.error)) : NOT_CONFIRMED;
         failed.push({ symbol, reason });
         if (reason === NOT_CONFIRMED) checkHoldings.push(symbol);
