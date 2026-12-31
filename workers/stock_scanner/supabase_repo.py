@@ -1131,7 +1131,8 @@ class SupabaseRepository:
 
     def load_latest_signals_snapshot(self, timeframe: str, since: datetime) -> list[dict[str, Any]]:
         """Most recent signal row per symbol within the window (client-side dedupe). `statuses` is every status
-        the symbol had at any reading in the window, so a week can be told from its last hour."""
+        the symbol had at any reading in the window, so a week can be told from its last hour. `scan_before` is
+        the time of the reading before the latest one, or None when the window holds no earlier one."""
         if not self.client:
             return []
         rows = _every_row(
@@ -1146,7 +1147,9 @@ class SupabaseRepository:
         for row in rows:
             symbol = str(row["symbol"])
             if symbol not in latest_by_symbol:
-                latest_by_symbol[symbol] = {**row, "statuses": []}
+                latest_by_symbol[symbol] = {**row, "statuses": [], "scan_before": None}
+            elif latest_by_symbol[symbol]["scan_before"] is None:
+                latest_by_symbol[symbol]["scan_before"] = row["candle_time"]
             seen = latest_by_symbol[symbol]["statuses"]
             if row["signal_status"] not in seen:
                 seen.append(row["signal_status"])

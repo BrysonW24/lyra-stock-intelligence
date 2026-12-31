@@ -1,0 +1,8 @@
+{
+  "title": "Messages no longer compare scores across a missed day",
+  "highlights": [
+    "If Lyra missed a trading day, a setup alert no longer gives the score's change, and no jump alert is sent.",
+    "The daily digest leaves that change out too.",
+    "A new strong setup is still told."
+  ]
+}
