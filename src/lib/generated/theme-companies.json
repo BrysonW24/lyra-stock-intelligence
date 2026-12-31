@@ -1193,31 +1193,6 @@
     "sourceUrl": "https://investors.rigetti.com/news-releases/news-release-details/rigetti-computing-reports-third-quarter-2025-financial-results"
   },
   {
-    "symbol": "IRDM",
-    "name": "Iridium Communications",
-    "theme": "space-economy",
-    "nodes": [
-      "space-comms-ground"
-    ],
-    "sizeBucket": "mid",
-    "exposure": "direct",
-    "whyItMatters": "Iridium provides infrastructure for satellite communications.",
-    "evidence": 88,
-    "evidenceSummary": "Iridium announced a five-year US Space Force contract with a US$85.8 million ceiling. Actual orders could be smaller.",
-    "financialQuality": 70,
-    "liquidity": 75,
-    "crowding": 45,
-    "hypeRisk": 25,
-    "dilutionRisk": 10,
-    "risks": [
-      "Starlink and direct-to-cell entrants pressure legacy niches",
-      "Leverage remaining from the constellation buildout",
-      "Growth deceleration in commodity IoT services"
-    ],
-    "sourceDate": "2025-12-02",
-    "sourceUrl": "https://investor.iridium.com/2025-12-02-Iridium-Awarded-5-Year-System-Infrastructure-Transformation-and-Hybridization-Contract-Worth-Up-to-85-8-Million"
-  },
-  {
     "symbol": "GSAT",
     "name": "Globalstar",
     "theme": "space-economy",
