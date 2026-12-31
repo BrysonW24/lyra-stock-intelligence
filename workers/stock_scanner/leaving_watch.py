@@ -8,10 +8,12 @@ A notice is a reason to look, never a decision: a company also files one for a b
 nothing is switched off here. What to do about one: read the company's own notice, then add it to
 contracts/ended-listings.json. That stops its scan, scores and alerts, and tells the people who hold it why.
 
-Named on the night it is first seen, then on Fridays while it is still scanned: a run that is red every night hides the
-next thing to break. Three loose ends are said on Fridays too: a name on the list still switched on in the database, a
-new ticker nobody scans, and names switched off with no reason on the list. The last is a count only: such a name may
-have been added by one reader, and this log is public.
+The same lists say two more things, as SEC keeps each company's ticker and exchange: a scanned name SEC no longer lists
+(it was renamed, or is gone), and one that now trades on another exchange than the one on file.
+
+Each is named once, on the night it is first seen: a run that is red every night hides the next thing to break. Two loose
+ends are said on Fridays until they are tied: a new ticker nobody scans, and names switched off with no reason on the
+list. The last is a count only: such a name may have been added by one reader, and this log is public.
 
 Run: python -m workers.stock_scanner.leaving_watch   (.github/workflows/nightly-maintenance.yml)
 """
@@ -49,22 +51,29 @@ def leaving_notice(submissions: dict[str, Any] | None, today: datetime) -> dict[
     return max(found, key=lambda notice: notice["filed"]) if found else None
 
 
+def moved_exchange(submissions: dict[str, Any] | None, symbol: str, on_file: str) -> str | None:
+    """The exchange SEC has this ticker on, when it is not the one on file. None when either is not known."""
+    exchanges = dict(zip((submissions or {}).get("tickers") or [], (submissions or {}).get("exchanges") or []))
+    now = str(exchanges.get(symbol) or "").upper()
+    return now if now and on_file and now != on_file.upper() else None
+
+
 def words(runs: list[dict[str, Any]], tickers: list[dict[str, Any]], now: datetime) -> list[str]:
     """What tonight's failure message should name. `runs` are the insider job's last two good ones, newest first."""
-    friday = now.weekday() == FRIDAY
     scanned = {row["symbol"] for row in tickers if row.get("is_active") and row.get("scan_enabled")}
-    tonight, before = ([(run.get("payload") or {}).get("leaving") or {} for run in runs] + [{}, {}])[:2]
+    tonight, before = ([run.get("payload") or {} for run in runs] + [{}, {}])[:2]
     started = _parse_time(runs[0].get("started_at")) if runs else None
     if started is None or now - started > TONIGHT:
         tonight = {}
-    said = [
-        f"notice-of-leaving-the-market-{notice['form']}:{symbol}"
-        for symbol, notice in sorted(tonight.items())
-        if symbol in scanned and not has_ended(symbol, now.date()) and (friday or symbol not in before)
-    ]
-    if friday:
+
+    def first_seen(kind: str) -> list[str]:
+        return [name for name in sorted(tonight.get(kind) or ()) if name in scanned and name not in (before.get(kind) or ()) and not has_ended(name, now.date())]
+
+    said = [f"notice-of-leaving-the-market-{tonight['leaving'][name]['form']}:{name}" for name in first_seen("leaving")]
+    said += [f"not-in-sec-ticker-list:{name}" for name in first_seen("not_in_sec_list")]
+    said += [f"now-on-{tonight['moved'][name].replace(' ', '-')}:{name}" for name in first_seen("moved")]
+    if now.weekday() == FRIDAY:
         ended = [row for symbol, row in sorted(ENDED.items()) if has_ended(symbol, now.date())]
-        said += [f"ended-but-still-switched-on:{row['symbol']}" for row in ended if row["symbol"] in scanned]
         said += [f"new-ticker-not-scanned:{row['now']}" for row in ended if row.get("now") and row["now"] not in scanned]
         silent = sum(row.get("is_active") is False and row["symbol"] not in ENDED for row in tickers)
         said += [f"switched-off-with-no-reason-on-the-list:{silent}"] if silent else []

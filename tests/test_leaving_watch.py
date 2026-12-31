@@ -50,13 +50,29 @@ def test_no_list_an_ordinary_one_and_an_old_notice_say_nothing(submissions):
     assert lw.leaving_notice(submissions, WEDNESDAY) is None
 
 
-def test_a_company_is_named_the_first_night_then_on_fridays():
+def test_a_company_is_named_once():
     first = [insider_run(WEDNESDAY, NOTICE), insider_run(WEDNESDAY - timedelta(days=1))]
     assert lw.words(first, [on("KSTL"), on("LRCH")], WEDNESDAY) == ["notice-of-leaving-the-market-25-NSE:KSTL"]
     second = [insider_run(WEDNESDAY, NOTICE), insider_run(WEDNESDAY - timedelta(days=1), NOTICE)]
     assert lw.words(second, [on("KSTL"), on("LRCH")], WEDNESDAY) == []
     friday = [insider_run(FRIDAY, NOTICE), insider_run(WEDNESDAY, NOTICE)]
-    assert lw.words(friday, [on("KSTL"), on("LRCH")], FRIDAY) == ["notice-of-leaving-the-market-25-NSE:KSTL"]
+    assert lw.words(friday, [on("KSTL"), on("LRCH")], FRIDAY) == []
+
+
+def test_a_new_ticker_and_a_new_exchange_are_named_once_too():
+    tonight = {"started_at": WEDNESDAY.isoformat(), "payload": {"not_in_sec_list": ["KSTL", "SAME"], "moved": {"LRCH": "NYSE AMERICAN"}}}
+    before = {"started_at": (WEDNESDAY - timedelta(days=1)).isoformat(), "payload": {"not_in_sec_list": ["SAME"]}}
+    rows = [on("KSTL"), on("SAME"), on("LRCH")]
+    assert lw.words([tonight, before], rows, WEDNESDAY) == ["not-in-sec-ticker-list:KSTL", "now-on-NYSE-AMERICAN:LRCH"]
+
+
+def test_an_exchange_has_moved_only_when_both_are_known():
+    sec = {"tickers": ["KSTL", "KSTLW"], "exchanges": ["NYSE", None]}
+    assert lw.moved_exchange(sec, "KSTL", "NASDAQ") == "NYSE"
+    assert lw.moved_exchange(sec, "KSTL", "nyse") is None
+    assert lw.moved_exchange(sec, "KSTL", "") is None
+    assert lw.moved_exchange(sec, "KSTLW", "NASDAQ") is None
+    assert lw.moved_exchange(None, "KSTL", "NASDAQ") is None
 
 
 def test_an_old_run_is_not_tonights_and_a_name_dealt_with_is_not_named():
@@ -70,7 +86,7 @@ def test_fridays_name_what_is_half_switched_off_and_only_count_the_rest():
     rows = [on("KSTL"), on("OLDH"), on("LONG", is_active=False), on("MINE", is_active=False)]
     assert lw.words([], rows, WEDNESDAY) == []
     said = lw.words([], rows, FRIDAY)
-    assert said == ["ended-but-still-switched-on:OLDH", "new-ticker-not-scanned:LRCH", "switched-off-with-no-reason-on-the-list:1"]
+    assert said == ["new-ticker-not-scanned:LRCH", "switched-off-with-no-reason-on-the-list:1"]
     # The name may be one reader's own, and the log is public.
     assert "MINE" not in " ".join(said)
 

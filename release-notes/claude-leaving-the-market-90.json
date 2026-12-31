@@ -1,8 +1,8 @@
 {
-  "title": "Your watchlist says why a company has gone",
+  "title": "Lyra tells you when a company has gone",
   "highlights": [
-    "If a company you watch was bought or changed its ticker, its row now says what happened and when.",
-    "Practice says so too, instead of saying a price is coming.",
+    "If a company you hold or watch was bought or changed its ticker, Home tells you once, with the source.",
+    "Its row on your watchlist and in Practice says what happened, instead of saying a price is coming.",
     "The calendar no longer shows results days for companies that have left the market."
   ],
   "bump": "patch"

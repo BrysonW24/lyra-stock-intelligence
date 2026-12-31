@@ -207,22 +207,25 @@ def test_a_run_after_a_long_stop_reads_the_week_and_the_missed_days_and_keeps_wh
                                                        "missed": {"since": ago(37), "before": ago(7), "left": ["CORK"]}}}]
 
 
-def test_a_notice_that_a_listing_is_ending_is_kept_on_the_run(monkeypatch) -> None:
+def test_what_sec_says_about_a_listing_is_kept_on_the_run(monkeypatch) -> None:
     today = datetime.now(timezone.utc).date()
     ago = lambda days: (today - timedelta(days=days)).isoformat()  # noqa: E731
     done: list[dict] = []
     repo = SimpleNamespace(enabled=True, client=Store(runs=[last_run(ago(1))]), create_run=lambda *_args: "run", finish_run=lambda _id, **how: done.append(how),
-                           load_active_tickers=lambda: [SimpleNamespace(symbol="ACME"), SimpleNamespace(symbol="BOLT")])
+                           load_active_tickers=lambda: [SimpleNamespace(symbol="ACME", exchange="NASDAQ"), SimpleNamespace(symbol="BOLT", exchange="NASDAQ"),
+                                                       SimpleNamespace(symbol="GONE", exchange="NYSE"), SimpleNamespace(symbol="ZZZ.AX", exchange="ASX")])
     notice = {"filings": {"recent": {"form": ["25-NSE"], "filingDate": [ago(1)], "accessionNumber": ["0001-26-000021"], "primaryDocument": ["a.xml"]}}}
     monkeypatch.setattr(job, "load_settings", lambda: None)
     monkeypatch.setattr(job, "SupabaseRepository", lambda _settings: repo)
     monkeypatch.setattr(job, "cik_by_symbol", lambda: {"ACME": 1, "BOLT": 2})
     monkeypatch.setattr(job, "SPACING_SECONDS", 0)
-    monkeypatch.setattr(job, "fetch_submissions", lambda cik: {1: notice, 2: filing(2, ago(2))}[cik])
+    monkeypatch.setattr(job, "fetch_submissions", lambda cik: {1: notice, 2: {**filing(2, ago(2)), "tickers": ["BOLT"], "exchanges": ["NYSE"]}}[cik])
     monkeypatch.setattr(job, "fetch_text", lambda url: form_for_url(url, trade()))
     job.main()
     assert done[0]["status"] == "success"
     assert done[0]["payload"]["leaving"] == {"ACME": {"form": "25-NSE", "filed": ago(1)}}
+    assert done[0]["payload"]["moved"] == {"BOLT": "NYSE"}
+    assert done[0]["payload"]["not_in_sec_list"] == ["GONE"]
 
 
 def test_a_partial_read_retries_only_expired_days_and_preserves_older_debt() -> None:
