@@ -21,7 +21,9 @@ import { buildTradePlan, renderTradePlanText, withMeasuredExpectancyOnly } from 
 import { askRateWords, rateForAsk, type AskRate } from '@/lib/ai/total-rate';
 import { tradingCurrency } from '@/lib/fx';
 import { onePerName } from '@/lib/portfolio-totals';
-import { byScoreDesc, changeText, isKnown, knownScores, NO_SCORE_YET } from '@/lib/score-words';
+import { changeFacts } from '@/lib/score-change';
+import { comparedText } from '@/lib/score-comparison';
+import { byScoreDesc, isKnown, knownScores, NO_SCORE_YET } from '@/lib/score-words';
 import { oneNameLimit } from '@/lib/size-limit';
 import { changesMoney } from '@/lib/symbols';
 
@@ -88,7 +90,9 @@ export async function readSignals(symbol?: string) {
   return signals.map((s) => ({
     symbol: s.symbol,
     score: isKnown(s.score) ? s.score : NO_SCORE_YET,
-    scoreChange: changeText(s.scoreDelta, s.score),
+    scoreChange: comparedText(s),
+    // The stock page's own account of the change, or why it gives none.
+    whyScoreChanged: changeFacts(s) ?? undefined,
     rsi: Math.round(s.rsi),
     macdState: s.macdState,
     volumeRatio: Number(s.volumeRatio.toFixed(2)),

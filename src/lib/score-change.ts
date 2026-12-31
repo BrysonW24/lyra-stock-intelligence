@@ -129,3 +129,21 @@ export function partsAfter(signal: ScoreChangeRow | undefined): string {
   const moved = signal ? scoreChanges(signal)?.changes.filter(({ points }) => points !== 0) ?? [] : [];
   return moved.length ? `: ${moved.map(({ key, points }) => `${FACTOR_NAMES[key]} ${signedPoints(points)}`).join(', ')}` : '';
 }
+
+/** "2026-12-10", or a stored scan's own time as "2026-12-11 15:30 UTC". */
+const endOf = (at: string) => (at.length === 10 ? at : `${new Date(at).toISOString().slice(0, 16).replace('T', ' ')} UTC`);
+
+/**
+ * What the stock page says about a change, on one line for Ask: the two days, then each part that moved with its
+ * rules and readings. When the change is not split, the reason. Null for a sample row or a name with no score.
+ */
+export function changeFacts(signal: ScoreChangeRow): string | null {
+  const change = scoreChanges(signal);
+  if (!change) return whyNotSplit(signal);
+  const moved = change.changes.filter(({ points }) => points !== 0);
+  const parts = moved.map(({ key, points, rules, reading }) => {
+    const behind = [...rules.map((rule) => `${rule.words} ${signedPoints(rule.points)}`), ...(reading ? [reading] : [])];
+    return `${FACTOR_NAMES[key]} ${signedPoints(points)}${behind.length ? ` (${behind.join('; ')})` : ''}`;
+  });
+  return `Score change from ${endOf(change.from)} to ${endOf(change.to)}: ${parts.length ? parts.join(', ') : 'no part gained or lost points'}.`;
+}

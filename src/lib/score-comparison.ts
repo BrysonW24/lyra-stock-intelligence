@@ -1,6 +1,6 @@
 import type { SignalRow } from '@/types/scanner';
 import { adjacentSessions, exchangeOf } from '@/lib/market-calendar';
-import { changeText, isKnown } from '@/lib/score-words';
+import { changeText, isKnown, scorePhrase, scoreText } from '@/lib/score-words';
 
 function dated(day: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return false;
@@ -30,4 +30,9 @@ export function comparedDelta(signal: Compared): number | null {
 export function comparedText(signal: Compared): string {
   if (isKnown(signal.score) && isKnown(signal.scoreDelta) && comparedDelta(signal) === null) return NOT_COMPARED;
   return changeText(signal.scoreDelta, signal.score);
+}
+
+/** The score with its change, "score 72 +3" or "score 72, not compared", for a line of a list. */
+export function comparedPhrase(signal: Compared): string {
+  return comparedText(signal) === NOT_COMPARED ? `score ${scoreText(signal.score)}, ${NOT_COMPARED}` : scorePhrase(signal.score, signal.scoreDelta);
 }
