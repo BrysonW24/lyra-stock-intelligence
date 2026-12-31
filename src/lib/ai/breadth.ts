@@ -117,7 +117,7 @@ function sessionCoverage(context: string): Coverage | undefined {
 
 type Correction = 'listed' | 'read' | false;
 
-function correctionFor(sentence: string, b: Breadth, coverage: Coverage | undefined, day: string | undefined): Correction {
+function correctionFor(sentence: string, b: Breadth, coverage: Coverage | undefined, day: string | undefined, asked: boolean): Correction {
   if (sentence.trimEnd().endsWith('?')) return false;
   const measured = b.up + b.down + b.flat;
   const comparable = /^\s*(\d+) of (\d+) (?:comparable|measured) (?:names|stocks|shares) (rose|fell)[.!]?\s*$/i.exec(sentence);
@@ -150,12 +150,12 @@ function correctionFor(sentence: string, b: Breadth, coverage: Coverage | undefi
   }
   let correction: Correction = false;
   for (const match of sentence.matchAll(CLAIM)) {
-    const scope = claimCorrection(match, b, coverage, day);
+    const scope = claimCorrection(match, b, coverage, day, asked);
     if (scope === 'listed') return scope;
     if (scope) correction = scope;
   }
   for (const match of sentence.matchAll(BARE_ALL)) {
-    const scope = bareCorrection(match, b, coverage, day);
+    const scope = bareCorrection(match, b, coverage, day, asked);
     if (scope === 'listed') return scope;
     if (scope) correction = scope;
   }
@@ -182,6 +182,8 @@ const AROUND = new Set(
 );
 /** Words that tie a claim to the scan's day whatever else is said beside it. */
 const THIS_DAY = /\b(?:today|tonight|session|scan(?:ned|s)?|(?:at|by) the close|an? \w+ day)\b/i;
+/** "During covid", "when covid hit": another event, not the session itself. */
+const OTHER_EVENT = /\b(?:during|throughout|when|whenever)\s+(?!(?:(?:the|this|that|today['’]s|\w+day['’]s)\s+)?(?:\w+\s+)?(?:session|day|scan)\b)/i;
 /** What follows one of these is another time or event, even beside a word that ties a claim to the day. */
 const DURING = /\b(?:during|throughout|amid|under|when|whenever)\b/i;
 /** A moment inside a day. The counts are of closes, or of the latest price, so they do not decide it. */
@@ -226,7 +228,7 @@ function anotherTime(words: string, day: string | undefined): boolean {
 }
 
 /** A group smaller than the scan, another time, a denial, or a size of move: the scan's count does not decide any of these. */
-function notTheWholeScan(match: RegExpMatchArray, amount: Amount, day: string | undefined): boolean {
+function notTheWholeScan(match: RegExpMatchArray, amount: Amount, day: string | undefined, asked: boolean): boolean {
   const prefix = match.input?.slice(0, match.index) ?? '';
   const suffix = match.input?.slice((match.index ?? 0) + match[0].length) ?? '';
   const after = suffix.split(/[.;:,]|\b(?:after|despite|following|but|while)\b/i)[0]!;
@@ -234,8 +236,13 @@ function notTheWholeScan(match: RegExpMatchArray, amount: Amount, day: string | 
   const before = prefix.split(/[.;:]/).at(-1)!;
   if (PART_OF_DAY.test(`${before} ${match[0]} ${clause}`)) return true;
   if (anotherTime(`${before} ${match[0]} ${after}`, day)) return true;
-  if (/^\s*(?:when(?:ever)?|once|if|until|during|through(?:out)?|amid|since|before|after|around|at|by|back)\b/i.test(before) && !aroundIsKnown(before, day)) return true;
-  if (!aroundIsKnown(`${prefix.split(/[.;:,]/).at(-1)} ${/\b(?:closed|finished|ended|today|session|scan)\b/i.test(match[0]) ? 'session' : ''} ${clause}`, day)) return true;
+  // In Lyra's own answer a reason often stands beside the claim ("rose on strong earnings"), so only a named other event
+  // leaves it alone. A reader may mean any time at all, so there every word has to be known.
+  if (!asked && OTHER_EVENT.test(`${before} ${clause}`) && !/\btoday\b/i.test(`${match[0]} ${clause}`)) return true;
+  if (asked) {
+    if (/^\s*(?:when(?:ever)?|once|if|until|during|through(?:out)?|amid|since|before|after|around|at|by|back)\b/i.test(before) && !aroundIsKnown(before, day)) return true;
+    if (!aroundIsKnown(`${prefix.split(/[.;:,]/).at(-1)} ${/\b(?:closed|finished|ended|today|session|scan)\b/i.test(match[0]) ? 'session' : ''} ${clause}`, day)) return true;
+  }
   if (GENERAL.test(match[0]) && !SEEN.test(prefix) && !/\b(?:today|session)\b/i.test(`${match[0]} ${after}`)) return true;
   // A sector or portfolio can move differently from the scan, even for listed stocks.
   if (/\b(?:holdings?|portfolio|watchlist|sector|industry)\s*[:,]?\s*$/i.test(prefix)) return true;
@@ -252,10 +259,10 @@ function notTheWholeScan(match: RegExpMatchArray, amount: Amount, day: string | 
   return amount === 'none' && /^\s+(?:by\s+)?(?:(?:more|less) than|over|under|at least|above|below|\d)/i.test(suffix);
 }
 
-function bareCorrection(match: RegExpMatchArray, b: Breadth, coverage: Coverage | undefined, day: string | undefined): Correction {
+function bareCorrection(match: RegExpMatchArray, b: Breadth, coverage: Coverage | undefined, day: string | undefined, asked: boolean): Correction {
   const [, word, counted, moved, ended] = match;
   const amount = amountOf(word!);
-  if (notTheWholeScan(match, amount, day)) return false;
+  if (notTheWholeScan(match, amount, day, asked)) return false;
   const named = Number(counted);
   const measured = b.up + b.down + b.flat;
   const side = new RegExp(`^(?:${VERB_UP})$`, 'i').test((moved ?? ended)!) ? 'up' : 'down';
@@ -264,7 +271,7 @@ function bareCorrection(match: RegExpMatchArray, b: Breadth, coverage: Coverage 
   return named === coverage?.listed ? 'listed' : false;
 }
 
-function claimCorrection(match: RegExpMatchArray, b: Breadth, coverage: Coverage | undefined, day: string | undefined): Correction {
+function claimCorrection(match: RegExpMatchArray, b: Breadth, coverage: Coverage | undefined, day: string | undefined, asked: boolean): Correction {
   const [, word, counted, before, between, verb] = match;
   // 'In the scan' still means the whole read. Preserve any other qualifier,
   // including an extra restriction such as 'in the scan from my portfolio'.
@@ -274,7 +281,7 @@ function claimCorrection(match: RegExpMatchArray, b: Breadth, coverage: Coverage
   const named = counted ? Number(counted) : wordsOfCount(words);
   const measuredOnly = words.some((w) => MEASURED.has(w));
   if (!words.every((w) => MEASURED.has(w) || NEUTRAL.has(w))) return false;
-  if (notTheWholeScan(match, amountOf(word!), day)) return false;
+  if (notTheWholeScan(match, amountOf(word!), day, asked)) return false;
   // "No name closed more than 15% higher" describes a threshold, not participation.
   if (/[\d%]|\b(?:more|less|over|under|than)\b/i.test(between ?? '')) return false;
 
@@ -336,7 +343,7 @@ export function checkBreadth(text: string, context: string): { text: string; cor
   if (!b) return { text, corrected: 0 };
   const coverage = sessionCoverage(context);
   const day = sessionDay(context);
-  const sentences = splitSentences(text).map((sentence) => ({ sentence, scope: correctionFor(sentence, b, coverage, day) }));
+  const sentences = splitSentences(text).map((sentence) => ({ sentence, scope: correctionFor(sentence, b, coverage, day, false) }));
   const wrong = sentences.filter(({ scope }) => scope);
   if (wrong.length === 0) return { text, corrected: 0 };
   const truth = truthFor(wrong.some(({ scope }) => scope === 'listed') ? 'listed' : 'read', b, coverage);
@@ -364,15 +371,24 @@ const OF_THEM = new RegExp(
   'i',
 );
 
+/** What a repeated claim goes on to say: "They did, but NVDA fell 3%." still tells the reader about NVDA. */
+const GOES_ON = /[,;:–—-]\s*(?:but|and|though|although|while)\s+(.+)$/is;
+
 /** The answer without the sentences at its start that only repeat the reader's wrong count. */
 function withoutEcho(text: string, b: Breadth): string {
   const sentences = splitSentences(text);
   const echoes = (sentence: string): boolean => {
-    if (!sentence.trim() || SAID_BACK.test(sentence)) return true;
+    if (SAID_BACK.test(sentence)) return true;
     const again = OF_THEM.exec(sentence);
     return !!again && !holds(amountOf(/^(?:every|each|all)/i.test(again[2] ?? 'all') ? 'all' : again[2]!), new RegExp(`^(?:${VERB_UP})$`, 'i').test(again[3]!) ? 'up' : 'down', b);
   };
-  while (sentences.length && echoes(sentences[0]!)) sentences.shift();
+  while (sentences.length) {
+    const first = sentences[0]!;
+    if (first.trim() && !echoes(first)) break;
+    sentences.shift();
+    const more = GOES_ON.exec(first)?.[1];
+    if (more) return [more.replace(/^[a-z]/, (letter) => letter.toUpperCase()), ...sentences].join('');
+  }
   return sentences.join('').trimStart();
 }
 
@@ -393,7 +409,7 @@ export function answerWrongCount(text: string, question: string, context: string
   const scope = splitSentences(question)
     .map((sentence) => sentence.trim().replace(TAG, ''))
     .filter((sentence) => !sentence.endsWith('?') && !NOT_STATED.test(sentence))
-    .map((sentence) => correctionFor(sentence, b, coverage, day))
+    .map((sentence) => correctionFor(sentence, b, coverage, day, true))
     .find(Boolean);
   if (!scope) return { text, corrected: false };
   const rest = text.replace(AGREES, '').replace(/^[a-z]/, (letter) => letter.toUpperCase());

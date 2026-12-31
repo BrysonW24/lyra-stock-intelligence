@@ -80,7 +80,7 @@ describe('a count with no noun', () => {
   it.each([
     'All 4 rose.', 'Not all 99 rose.', 'It is not true that all 99 rose.', 'Not all 99 names rose.', 'In your portfolio, all 98 rose.',
     'All 98 rose in your portfolio.', 'None of the 98 rose more than 15%.', 'No name rose more than 15%.', 'All 98 fell into one of three groups.', 'Did all 99 rise?',
-    'All the stocks you own are up.', 'All stocks go up over time.', 'Nearly all stocks fell during the covid crash.', 'All stocks were up at the open.', 'Every stock you hold rose today.', 'All stocks rose last week.', 'All stocks fell in 2022.', 'In Australia, all stocks rose.', 'All the names on your watchlist rose.',
+    'All the stocks you own are up.', 'All stocks go up over time.', 'Nearly all stocks fell during the covid crash.', 'When covid hit, all stocks fell.', 'All stocks were up at the open.', 'Every stock you hold rose today.', 'All stocks rose last week.', 'All stocks fell in 2022.', 'In Australia, all stocks rose.', 'All the names on your watchlist rose.',
   ])('leaves alone: %s', (answer) => {
     expect(checkBreadth(answer, LINE)).toEqual({ text: answer, corrected: 0 });
   });
@@ -89,7 +89,7 @@ describe('a count with no noun', () => {
     expect(checkBreadth('All 5 rose.', scanDayLine(scan(rows(5, 0, 0)))!)).toEqual({ text: 'All 5 rose.', corrected: 0 });
   });
 
-  it.each(['Every name closed higher as yields fell.', 'It was a strong day and every stock rose.', 'All names finished higher after the Fed cut rates.'])('puts right a claim about the day with a reason beside it: %s', (answer) => {
+  it.each(['All 99 names rose on strong earnings.', 'Every stock rose as yields fell.', 'Every stock rose during the session.', 'Every name closed higher as yields fell.', 'It was a strong day and every stock rose.', 'All names finished higher after the Fed cut rates.'])('puts right a claim about the day with a reason beside it: %s', (answer) => {
     expect(checkBreadth(answer, LINE).corrected).toBe(1);
   });
 
@@ -136,6 +136,11 @@ describe("a reader's wrong count", () => {
 
   it.each(['Yes, they did.', 'Yes, all of them rose.', 'They all rose today.', 'Yes. Every one of them rose, led by NVDA.', 'Yes, it did. They did.', 'Yes, most of them rose.', 'Absolutely, they did.', 'Yes, all 98 did.', 'Yes, they rose.'])('is not said back after it is put right: %s', (answer) => {
     expect(asked('All 98 rose today, right?', answer).value?.text).toBe(`That is not what the scan shows.\n${TRUTH}\n${DATED}`);
+  });
+
+  it.each([['They did, but NVDA fell 3% on a downgrade.', 'NVDA fell 3% on a downgrade.'], ['Yes, all of them rose, and volume was high. It was busy.', 'Volume was high. It was busy.']])('keeps what a repeated claim goes on to say: %s', (answer, more) => {
+    // Asked of the rule itself: the figure here is made up, and the whole check rightly refuses one it cannot find.
+    expect(answerWrongCount(answer, 'All 98 rose today, right?', LINE).text).toBe(`That is not what the scan shows.\n${TRUTH}\n${DATED}\n\n${more}`);
   });
 
   it.each(['They did not.', 'It was a mixed day.', 'All of them are listed in New York.'])('keeps a first sentence that says something else: %s', (answer) => {
