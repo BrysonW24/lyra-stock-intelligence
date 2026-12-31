@@ -329,7 +329,7 @@ export async function addStoredResearch(entries: CompanyResearch[], now: Date, q
     const { news: feed, newsSource: source } = withCompanyNews(symbol, shared ?? null, own[index] ?? null);
     return { feed, source };
   };
-  return entries.map(({ symbol, lines }, index) => ({
-    symbol, lines: [...(sinceResults ? [sinceResultsLine(dated[index])] : []), ...lines, ...sayNotKept(companyLines(symbol, now.getTime(), { ...facts[index]!, filingIndex: filingIndexes[index] }), facts[index]!.insiders, question), ...storedLines(symbol, now.getTime(), newsOf(symbol, index), companies[index], contracts)],
+  return entries.map(({ symbol, companyName, lines }, index) => ({
+    symbol, ...(companyName ? { companyName } : {}), lines: [...(sinceResults ? [sinceResultsLine(dated[index])] : []), ...lines, ...sayNotKept(companyLines(symbol, now.getTime(), { ...facts[index]!, filingIndex: filingIndexes[index] }), facts[index]!.insiders, question), ...storedLines(symbol, now.getTime(), newsOf(symbol, index), companies[index], contracts)],
   }));
 }

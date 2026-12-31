@@ -144,6 +144,9 @@ describe('Behind the read', () => {
     const work = addStoredResearch(researchFor(data, ['NVDA']), new Date(now));
     await vi.advanceTimersByTimeAsync(1201);
     expect(researchText(await work)).toContain('Operating margin 15.2%');
+    // The name the scan lists it under goes with it, so an answer that writes the name is read as this company's.
+    expect(researchFor(data, ['NVDA'])[0]?.companyName).toBe(signals[0]!.companyName);
+    expect((await work)[0]?.companyName).toBe(signals[0]!.companyName);
   });
 
   const accounts = {

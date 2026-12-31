@@ -2,7 +2,8 @@
  * A read of one company gives a fact, what goes the other way and what to check next. The prompt asks for all
  * three; when an answer leaves one out, code adds it from the same stored evidence. No figure comes from a model.
  * Two or three companies read together get one line each for the other side, from the same evidence, and a company
- * Lyra holds nothing against is said to be a gap, never a good sign.
+ * Lyra holds nothing against is said to be a gap, never a good sign. Which company a sentence is about is read from
+ * its ticker or the name people write, and a sentence with neither goes with the company named just before it.
  *
  * A read that opens with the score as it stands, and says no change in that sentence, gets the stored score change
  * put first. A question about the score itself keeps the score first.
@@ -12,6 +13,7 @@
  * The lines never say the accounts back up the score or argue against it, since it reads price and volume only.
  */
 import { accountsFromGrounding, DID_NOT, saysFailed } from '@/lib/ai/accounts-claims';
+import { ALSO_CALLED, writtenNames } from '@/lib/ai/asked-names';
 import { plainHyphens } from '@/lib/ai/breadth';
 import { researchText, type CompanyResearch } from '@/lib/ai/company-research';
 import { writtenDay } from '@/lib/local-day';
@@ -31,7 +33,8 @@ export interface Side {
 
 /** Every company read for one answer, when there are two or more: its sides, or null where Lyra holds nothing that goes the other way. */
 export interface ComparedSides {
-  compared: { symbol: string; side: Side | null }[];
+  /** `names` is what an answer may write for the company in place of its ticker. */
+  compared: { symbol: string; side: Side | null; names?: readonly string[] }[];
 }
 
 export type Sides = Side | ComparedSides;
@@ -50,7 +53,11 @@ const WOULD_SHOW: Record<HealthId, string> = {
  */
 export function sidesOf(research: CompanyResearch[]): Sides | null {
   if (research.length === 1) return sideOf(research[0]!);
-  const compared = research.map((entry) => ({ symbol: entry.symbol, side: sideOf(entry) }));
+  const compared = research.map((entry) => ({
+    symbol: entry.symbol,
+    side: sideOf(entry),
+    names: [...(entry.companyName ? writtenNames(entry.companyName) : []), ...(ALSO_CALLED[entry.symbol] ?? [])],
+  }));
   return compared.some(({ side }) => side?.against) ? { compared } : null;
 }
 
@@ -111,13 +118,41 @@ const COMPARES = /\bcompar(?:e|es|ed|ing|ison)\b|\bvs\b|\bversus\b|\bside by sid
 /** Said of a compared company with nothing held against it, so its silence is not read as a pass. */
 const NOTHING_HELD = ['Lyra holds nothing that goes the other way.', 'That is a gap in what it holds, not a good sign.'];
 
-/** The sentences that name a company by its ticker. */
-const about = (symbol: string, sentences: string[]): string[] => sentences.filter((one) => one.split(/[^A-Za-z0-9.]+/).some((word) => word.replace(/\.$/, '') === symbol));
+/** A sentence said of every compared company at once. */
+const OF_EVERY_ONE = /\b(?:both|each|neither|all (?:two|three|of them)|every one of them)\b/i;
+
+/** True when the sentence has the company in it: its ticker, or a name people write for it. A one-word name counts only with its capital, so "apple" the fruit and a price "target" are not companies. */
+function names(sentence: string, { symbol, names: written = [] }: ComparedSides['compared'][number]): boolean {
+  if (sentence.split(/[^A-Za-z0-9.]+/).some((word) => word.replace(/\.$/, '') === symbol)) return true;
+  return written.some((name) => {
+    const literal = name.replace(/[^A-Za-z0-9\s]/g, '\\$&');
+    const found = new RegExp(`(?<![A-Za-z0-9])${literal}(?![A-Za-z0-9])`, 'i').exec(sentence);
+    return Boolean(found && (/\s/.test(name) || /^[A-Z]/.test(found[0])));
+  });
+}
+
+/**
+ * Each compared company's sentences. A sentence with no company in it belongs to the one named just before it: an
+ * answer names a company once, as a heading or an opening sentence, then writes "its sales grew" under that. After
+ * a sentence that named two, the next one is nobody's, since "it" could be either.
+ */
+function sentencesOfEach(compared: ComparedSides['compared'], sentences: string[]): Map<string, string[]> {
+  const each = new Map<string, string[]>(compared.map(({ symbol }) => [symbol, []]));
+  let last: string[] = [];
+  for (const one of sentences) {
+    const named = compared.filter((company) => names(one, company)).map(({ symbol }) => symbol);
+    const every = named.length === 0 && OF_EVERY_ONE.test(one);
+    for (const symbol of named.length ? named : every ? [...each.keys()] : last) each.get(symbol)!.push(one);
+    if (named.length || every) last = named.length === 1 ? named : [];
+  }
+  return each;
+}
 
 /** Two or three companies: a line each for the other side the answer left out, then what to check next for each. */
 function withEachSide(text: string, question: string, { compared }: ComparedSides, sentences: string[]): { text: string; added: string[] } {
   if (!BROAD.test(question) && !COMPARES.test(question)) return { text, added: [] };
-  const leftOut = compared.filter(({ symbol, side }) => side?.against && !side.against.given(about(symbol, sentences)));
+  const about = sentencesOfEach(compared, sentences);
+  const leftOut = compared.filter(({ symbol, side }) => side?.against && !side.against.given(about.get(symbol) ?? []));
   const other = leftOut.length === 0 ? [] : compared.flatMap(({ symbol, side }) => {
     const named = `${symbol}: `;
     if (!side?.against) return [`- ${named}${NOTHING_HELD.join(' ')}`];
