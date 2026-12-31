@@ -18,6 +18,10 @@ _PLANS = r"(?:guidance|outlook|forecasts?|targets?|ratings?|dividends?|estimates
 _FEW = r"(?:[\w'&%$.,-]+ ){0,3}"
 # The words between a plan and what was done to it ("target on Aster cut"). "Outlook after a cost cut" is two things.
 _OF = r"(?:(?!(?:after|as|on (?:cost|job)|despite|amid|and|but|while) )[\w'&.-]+ ){0,3}"
+# What may follow a word for what was done to a plan. "Estimates on reduced costs" describes the costs, so it is not one.
+_DONE = r"(?= (?:to|by|at|for|from|in|on|again|after|as|amid|despite|and|but|while|one|two|three)\b| [$\d]|[,;:.!?]|$)"
+# A loss that is not of money.
+_BODY = r"(?:weight|hearing|vision|hair|bone|memory)"
 
 # Each entry is one sign, however many of its words are found.
 _GOOD = (
@@ -28,7 +32,7 @@ _GOOD = (
     r"accelerat(?:es?|ed|ing|ion)",
     r"positive|upbeat|bullish|optimistic",
     r"momentum",
-    rf"{_PLANS} {_OF}(?:raised|lifted|hiked|increased|boosted)|raised to (?:\w+ )?(?:buy|outperform|overweight)",
+    rf"{_PLANS} {_OF}(?:raised|lifted|hiked|increased|boosted){_DONE}|raised to (?:\w+ )?(?:buy|outperform|overweight)",
     rf"(?:rais(?:es?|ed|ing)|lift(?:s|ed)?|boost(?:s|ed)?|hik(?:es?|ed)|increas(?:es?|ed)) {_FEW}(?:{_PLANS}|buyback|sales|revenues?|profits?|income)",
     r"record[- ](?:\w+ )?(?:high|revenues?|sales|profits?|earnings|orders|quarter|year|backlog|bookings|results|deliveries|subscriptions|demand)",
     rf"(?:hits?|sets?|breaks?|broke) {_FEW}record(?! (?:date|low|loss))|all-time high|(?:largest|highest|strongest|best) ever",
@@ -62,9 +66,9 @@ _BAD = (
     r"declin(?:es?|ed|ing)(?! to\b)",
     rf"{_FIGURES} {_FEW}(?:falls?|fell|drop(?:s|ped)?|slid(?:es?)?|sinks?|sank|shrinks?|shrank)",
     r"plung(?:es?|ed|ing)|tumbl(?:es?|ed|ing)|slump(?:s|ed|ing)?|(?:dry|dries|dried) up",
-    r"(?:wider|widening|deeper|steep|heavy|bigger|larger) (?:\w+ )?loss(?:es)?|(?:posts?|posted|reports?|reported|books?|booked) (?:(?!narrow|small)\w+ ){0,3}loss(?!(?:es)? narrow)|loss(?:es)? (?:widen|deepen|grow|mount)(?:s|ed)?|(?:swings?|swung) to (?:\w+ )?loss|write-?downs?",
+    rf"(?:wider|widening|deeper|steep|heavy|bigger|larger) (?!{_BODY} )(?:\w+ )?loss(?:es)?|(?:posts?|posted|reports?|reported|books?|booked) (?:(?!narrow|small|{_BODY} )\w+ ){{0,3}}loss(?!(?:es)? narrow)|loss(?:es)? (?:widen|deepen|grow|mount)(?:s|ed)?|(?:swings?|swung) to (?:\w+ )?loss|write-?downs?",
     rf"(?:cut(?:s|ting)?|lower(?:s|ed|ing)?|reduc(?:es?|ed|ing)|slash(?:es|ed)?|trim(?:s|med)?|suspend(?:s|ed)?) {_FEW}(?:{_PLANS}|jobs|staff|workforce|output|production)",
-    rf"{_PLANS} {_OF}(?:cut|lowered|reduced|slashed|trimmed|suspended)",
+    rf"{_PLANS} {_OF}(?:cut|lowered|reduced|slashed|trimmed|suspended){_DONE}",
     r"layoffs?|lays? off|laid off|job cuts",
     r"lawsuit(?! (?:(?:is|was) )?(?:thrown out|dismissed|dropped))|sued|class action|(?:rules|ruled) against",
     r"investigation|investigated|probe into|subpoena(?:ed|s)?|arrested|indicted|bribery",

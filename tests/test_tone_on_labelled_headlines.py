@@ -73,6 +73,10 @@ def test_words_match_whole_and_a_denied_word_does_not_count():
         ("Aster outlook lowered", "negative"),
         ("Aster forecast cut again", "negative"),
         ("Aster estimates trimmed at two brokers", "negative"),
+        # A word that describes the costs was not done to the estimates.
+        ("Aster beats estimates on reduced costs", "positive"),
+        ("Aster misses estimates on increased costs", "negative"),
+        ("Aster reports weight loss drug data", "unknown"),
     ],
 )
 def test_the_faults_a_reader_found(headline, said):
