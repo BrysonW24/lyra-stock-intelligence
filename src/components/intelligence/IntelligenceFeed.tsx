@@ -1,6 +1,6 @@
 'use client';
 
-import { Fragment, useMemo, useState } from 'react';
+import { Fragment, useMemo } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { Action, ListCard, Notice, SourceLine } from '@/components/ScreenKit';
 import { Chips } from '@/components/ScreenKitForms';
@@ -10,6 +10,7 @@ import { StoryRow } from '@/components/intelligence/StoryRow';
 import { TalkedAbout } from '@/components/intelligence/TalkedAbout';
 import type { NamePrice, StoryMoves } from '@/components/intelligence/story-moves';
 import { dayName, mostTalked, oneName, readWords, shortDay, storyHref } from '@/components/intelligence/story-words';
+import { atLeast, oneOf, useKeptChoice } from '@/components/use-kept-choice';
 import type { BriefingBook } from '@/lib/updates/book';
 import type { IntelligenceItem, TickerHype } from '@/lib/intelligence';
 import { sortIntelligenceFeed } from '@/lib/intelligence';
@@ -47,6 +48,9 @@ const NO_PRICES: Record<string, NamePrice> = {};
 const NO_MOVES: Record<string, StoryMoves | null> = {};
 
 type Scope = 'all' | 'mine' | 'talked' | 'name';
+/** What Back reads back: a tab the reader can choose, and a count of stories no smaller than the page opens with. */
+const keptTab = oneOf(['all', 'mine', 'talked'] as const);
+const keptShown = atLeast(STORIES_PER_PAGE);
 
 /**
  * The news feed, as explore-intelligence-v3.html draws it: who is talked about most, each with its price and a bar for
@@ -60,11 +64,12 @@ export function IntelligenceFeed({ book, feed, hypeMap, source = 'sample', updat
   const ago = useRelativeTime();
   const symbols = useBookSymbols(book);
   const tz = zone ?? DEFAULT_DAY_ZONE;
-  const [tab, setTab] = useState<Exclude<Scope, 'name'>>('all');
+  // The tab, and how far "Show older" went, are there again on Back from a story.
+  const [tab, setTab] = useKeptChoice<Exclude<Scope, 'name'>>('intelligence.tab', 'all', keptTab);
   const canPersonalise = source === 'live' && symbols.length > 0;
   const scope: Scope = name ? 'name' : tab === 'mine' && !canPersonalise ? 'all' : tab;
   // A long read opens on the newest stories; the rest is one tap away, so the page is not a mile long.
-  const [shown, setShown] = useState(STORIES_PER_PAGE);
+  const [shown, setShown] = useKeptChoice('intelligence.shown', STORIES_PER_PAGE, keptShown);
 
   const talked = useMemo(() => mostTalked(hypeMap), [hypeMap]);
 

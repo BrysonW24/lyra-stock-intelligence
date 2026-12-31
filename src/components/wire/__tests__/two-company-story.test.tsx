@@ -77,6 +77,8 @@ describe('what the page leaves off', () => {
     };
     expect([shown('MU'), shown('BKRY')]).toEqual([true, false]);
     cleanup();
+    // A new visit, by a link. On the same visit "My names" would still be chosen: Back keeps it (use-kept-choice.ts).
+    window.history.pushState(null, '', window.location.href);
     render(<LiveWire items={wire(story('A bakery opens in Hobart', ['BKRY'], '12'))} disputed={disputed} {...PAGE} />);
     expect(screen.getByText(/^A report is left out here:/)).toBeTruthy();
     expect(screen.getByRole('link', { name: /^MU · North/ }).getAttribute('href')).toBe('https://north.example/articles/11');

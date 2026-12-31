@@ -40,7 +40,7 @@ import { WhatIfRow, WhatIfSellPage, whatIfOf } from '@/components/portfolio/What
 import { BookFigures } from '@/components/portfolio/BookFigures';
 import { HoldingTilesCard } from '@/components/portfolio/HoldingTilesCard';
 import { firstSpan } from '@/lib/portfolio-first-card';
-import type { LineSpan } from '@/lib/portfolio-lines';
+import { LINE_SPANS, type LineSpan } from '@/lib/portfolio-lines';
 import { HoldingsMapCard, HoldingsMapPending } from '@/components/portfolio/HoldingsMapCard';
 import { holdingsMap } from '@/lib/portfolio-map';
 import { AfterTaxRow } from '@/components/portfolio/AfterTaxRow';
@@ -81,6 +81,7 @@ import { HourlyBarsMark } from '@/components/HourlyBarsMark';
 import { isSupabaseConfigured } from '@/lib/supabase/client';
 import { AllColumnsButton, FIT_BOX, LIST_UNTIL, TABLE_FROM, hiddenColumns, showFrom, useAllColumns, useBoxRem, FIXED_KEY_HEAD, FIXED_KEY_CELL, FIXED_ACTION_HEAD, FIXED_ACTION_CELL, type ShowFrom } from '@/components/tables/fit';
 import { TableHeading, sortedTableRows, useTableSort } from '@/components/tables/heading';
+import { oneOf, useKeptChoice, type Fit } from '@/components/use-kept-choice';
 import { HoldingLine } from '@/components/portfolio/HoldingLine';
 import { LevelGap } from '@/components/ScreenKitTracks';
 import { LogTradeForm } from '@/components/trades/LogTradeForm';
@@ -117,7 +118,10 @@ const COLUMNS = {
 } as const satisfies Record<string, readonly [string, ShowFrom]>;
 const COLUMN_FROMS = Object.values(COLUMNS).map(([, from]) => from);
 type ColumnName = keyof typeof COLUMNS;
-type PortfolioSortKey = 'ticker' | 'qty' | 'pnl' | 'held' | 'signal';
+const SORT_KEYS = ['ticker', 'qty', 'pnl', 'held', 'signal'] as const;
+type PortfolioSortKey = (typeof SORT_KEYS)[number];
+/** The charts' period read back on Back: one the charts offer, or none picked yet. */
+const keptPeriod: Fit<LineSpan | null> = (kept) => (kept === null ? null : oneOf(LINE_SPANS)(kept));
 
 /**
  * The portfolio's first view (row 418): each holding by name, your plan, what it is worth, the gain
@@ -278,8 +282,9 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
     askedOf.current = null;
     openHolding(checkInKey(keyOf(held)));
   }, [holdings, readOnly, openHolding]);
-  // The charts' one period. Null until the reader picks one: the holdings can arrive after the page does.
-  const [period, setPeriod] = useState<LineSpan | null>(null);
+  // The charts' one period. Null until the reader picks one: the holdings can arrive after the page does. The one
+  // picked is there again on Back from a holding's page, as the table's order is.
+  const [period, setPeriod] = useKeptChoice<LineSpan | null>('portfolio.period', null, keptPeriod);
   const [lastTrade, setLastTrade] = useState('-');
   const [removing, setRemoving] = useState<string | null>(null);
   // The add form waits behind the one Add holding button; a link to #add-holding opens it, and #import opens it at the broker file.
@@ -310,7 +315,7 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
   const firstView = startShort && !moreColumns;
   const showAll = startShort ? moreColumns : allColumns;
   const [tableBox, tableBoxRem] = useBoxRem<HTMLDivElement>();
-  const { sort: tableSort, toggle: toggleTableSort } = useTableSort<PortfolioSortKey>();
+  const { sort: tableSort, toggle: toggleTableSort } = useTableSort<PortfolioSortKey>(null, { as: 'portfolio.sort', keys: SORT_KEYS });
   const firstViewColumns = FIRST_VIEW_HOLDING_COLUMNS.map((name) => COLUMNS[name][1]);
   const shortHidden = COLUMN_FROMS.length - firstViewColumns.length + (hiddenColumns(firstViewColumns, tableBoxRem) ?? 0);
   const shown = (name: ColumnName) =>
