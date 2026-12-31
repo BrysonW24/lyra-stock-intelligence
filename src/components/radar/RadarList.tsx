@@ -286,7 +286,7 @@ export function RadarList({
     if (!on) setSetupsFromHome(false);
   };
   const sortId = useId();
-  const [sort, setSort] = useState<Sort>('score');
+  const [picked, setSort] = useState<Sort>('score');
   // A score band from Home. It applies on top of "Which names" (both must hold) and has its own clear.
   const [band, setBand] = useState<ScoreBand | null>(bandEdges ? initialBand ?? null : null);
   // Opened from Home's total, the whole list is out, so the count it opened with is the count in front of the reader.
@@ -388,7 +388,7 @@ export function RadarList({
   // after every draw and writes only on a difference, because a refresh of the page drops what an entry carried.
   useEffect(() => {
     if (!canKeep || (!beside && (opened || nameInAddress()))) return;
-    const radarList: Choices = { show, only, prime, setupsFromHome, sort, band, all, view: scanView, dot };
+    const radarList: Choices = { show, only, prime, setupsFromHome, sort: picked, band, all, view: scanView, dot };
     const kept = choicesIn(window.history.state);
     if (kept && CHOICES.every((choice) => kept[choice] === radarList[choice])) return;
     window.history.replaceState({ ...(window.history.state as Record<string, unknown> | null), radarList }, '');
@@ -398,7 +398,7 @@ export function RadarList({
     from.current = place;
     const address = new URL(window.location.href);
     address.searchParams.set(NAME, symbol);
-    const choices: Choices = { show, only, prime, setupsFromHome, sort, band, all, view: scanView, dot };
+    const choices: Choices = { show, only, prime, setupsFromHome, sort: picked, band, all, view: scanView, dot };
     if (!opened) {
       window.history.pushState({ radarName: symbol, radarList: choices, radarFrom: place }, '', address);
     } else {
@@ -452,6 +452,8 @@ export function RadarList({
     // On a first visit only: a reader who comes back keeps the sort they had chosen.
     if (chosen.includes('penny') && !returned.current) setSort('mine');
   }, []);
+  // A list kept on "My sizes first" by someone who has since cleared their sizes is a list by score, and says so.
+  const sort: Sort = picked === 'mine' && chosenSizes.length === 0 ? 'score' : picked;
   // Sizes come from the weekly reference list, asked for only when the reader sorts by them.
   const { tiers, usdPer } = useCompanyTiers(sort === 'size' || sort === 'mine' ? signals.map((signal) => signal.symbol) : []);
   // The time is Sydney's on the first paint (server and browser agree), then the reader's own.

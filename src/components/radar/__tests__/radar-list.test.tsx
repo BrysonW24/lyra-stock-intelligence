@@ -207,6 +207,16 @@ describe('coming back to the list', () => {
       expect(tickers(container).slice(0, 2)).toEqual(['/tickers/N00', '/tickers/N01']);
     });
 
+    it('is a list by score, and says so, when the reader kept their sizes first and has since cleared them', async () => {
+      const asked = reference({ AAA: 900_000 });
+      window.history.replaceState(kept('mine'), '', '/radar');
+      const { container } = draw();
+      await waitFor(() => expect(tickers(container)).toHaveLength(8));
+      expect(tickers(container)[0]).toBe('/tickers/HHH');
+      expect(words()).toEqual(['Ordered by the score from daily closes.', 'Names level on the score go A to Z.']);
+      expect(asked).not.toHaveBeenCalled();
+    });
+
     it('says how the reader\'s own sizes are put first', async () => {
       window.localStorage.setItem('lyra.preferences.v1', JSON.stringify({ capTiers: ['mega'] }));
       reference({ BIG: 900_000, SML: 1_000 });
