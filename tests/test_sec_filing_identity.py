@@ -45,6 +45,59 @@ def test_a_trade_said_again_in_an_amended_form_is_listed_once_and_gives_no_net(m
     assert payload["insider_filings_not_read"] == 1
 
 
+def line(code, shares, direction="A"):
+    return f"""<nonDerivativeTransaction><transactionDate><value>2026-12-01</value></transactionDate>
+<transactionCoding><transactionCode>{code}</transactionCode></transactionCoding><transactionAmounts>
+<transactionShares><value>{shares}</value></transactionShares><transactionPricePerShare><value>10</value></transactionPricePerShare>
+<transactionAcquiredDisposedCode><value>{direction}</value></transactionAcquiredDisposedCode></transactionAmounts></nonDerivativeTransaction>"""
+
+
+def form(owner, lines):
+    return f"<ownershipDocument><reportingOwner><reportingOwnerId><rptOwnerCik>{owner}</rptOwnerCik></reportingOwnerId></reportingOwner>{lines}</ownershipDocument>"
+
+
+def both(monkeypatch, tmp_path, original, amendment, amended_day="2026-12-01"):
+    """What the nightly read keeps of a form and a later amended one. None stands for a document SEC does not give."""
+    texts = {ORIGINAL[2]: original, AMENDED[2]: amendment}
+    def fetched(_cik, accession, *_a, **_k):
+        text = texts[accession]
+        return None if text is None else {**form4_source.parse_form4_xml(text), "read_at": None}
+    monkeypatch.setattr(form4_source, "fetch_form4_parsed", fetched)
+    subs = listed(AMENDED, ORIGINAL)
+    subs["filings"]["recent"]["reportDate"] = [amended_day, "2026-12-01"]
+    read = form4_source.sponsorship_features(77, compact_submissions(subs), str(tmp_path), as_of="2026-12-10")
+    assert "insider_net_buy_usd" not in read
+    payload = run_engine("TEST", {"sponsorship": read}, generated_at="2026-12-10T01:00:00+00:00").to_dict()
+    trades = [f"{trade['side']} {trade['shares']:g}" for filing in payload["insider_filings"] for trade in filing["transactions"]]
+    return trades, [f"{other['code']} {other['shares']:g}" for other in payload["insider_other"]], payload["insider_filings_not_read"]
+
+
+@pytest.mark.parametrize(
+    ("original", "amendment"),
+    [
+        (form(1, line("S", 402, "D")), form(1, line("A", 402))),  # a sale corrected to an award
+        (form(1, line("A", 900)), form(1, line("A", 800))),  # an award at another share count
+        (form(1, line("P", 5)), None),  # the amended form could not be read
+        (form(1, line("P", 5)), "<not-xml"),
+    ],
+)
+def test_a_trade_that_may_have_been_corrected_is_not_kept_as_first_filed(monkeypatch, tmp_path, original, amendment):
+    assert both(monkeypatch, tmp_path, original, amendment) == ([], [], 2)
+
+
+@pytest.mark.parametrize(
+    ("amendment", "day"),
+    [
+        (form(2, line("P", 6)), "2026-12-01"),  # another insider's
+        (form(1, line("P", 5)), "2026-12-01"),  # the same trade said again
+        (form(1, "<derivativeTransaction></derivativeTransaction>"), "2026-12-01"),  # only options changed
+        (form(1, line("P", 6)), "2026-11-20"),  # for another day
+    ],
+)
+def test_a_trade_the_amended_form_does_not_correct_is_kept(monkeypatch, tmp_path, amendment, day):
+    assert both(monkeypatch, tmp_path, form(1, line("P", 5)), amendment, day) == (["buy 5"], [], 1)
+
+
 def test_without_an_amended_form_the_net_is_as_before(monkeypatch, tmp_path):
     assert flow(monkeypatch, tmp_path, ORIGINAL)["insider_net_buy_usd"] == 2000
 
