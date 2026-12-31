@@ -627,6 +627,22 @@ html[data-setup~='finished']:not([data-setup~='basics']) [data-setup-visitor] > 
 }
 
 /*
+ * Home on a phone, in the page as the server sends it (lib/command-layout, PHONE_HOME). The server cannot see the
+ * screen, so it sends a laptop's cards in a laptop's order. Until the app has read the width, a narrow screen leaves out
+ * the cards a phone keeps in Customise and draws the rest in the phone's order; the app then draws that same Home
+ * itself, so nothing moves. A device that keeps its own Home ("own-home") is left as sent: the app is about to draw
+ * that order, and the phone's would only be shown to be taken away.
+ */
+@media (max-width: 1099.98px) {
+  html:not([data-setup~='own-home']) [data-phone-first='off'] {
+    display: none !important;
+  }
+  html:not([data-setup~='own-home']) [data-phone-first='on'] {
+    order: var(--phone-at);
+  }
+}
+
+/*
  * A grid with only a breakpoint template has one implicit `auto` track below it, and auto tracks
  * grow to content width - which scrolled /watchlist and /simulation sideways (convention 03).
  */

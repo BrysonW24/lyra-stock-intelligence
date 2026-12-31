@@ -13,6 +13,8 @@
  * - finished: every step of a visitor's row is done.
  * - telegram-away: the Telegram card was closed.
  * - lists: setup kept a list of skipped questions. skip-<question>: that one was skipped. skipped: any of them was.
+ * - own-home: this device keeps its own order of Home (lib/command-layout), so the first drawing is left as sent and
+ *   not given a phone's shorter Home. Lyra's old default, saved by Customise before 24 Dec 2026, is nobody's own.
  *
  * With storage blocked there are no words, and the row stays as it was sent, which is also what the app then draws.
  * setup-first-draw.test.tsx holds this to what the app itself decides.
@@ -39,4 +41,7 @@ export const SETUP_FIRST_DRAW_SCRIPT =
   'p=!!(a.experienceLevel||a.riskComfort||a.tradedBefore==="no")&&m[0]!=="profile";' +
   'w.push("set-up");if(a.tradedBefore==="no")w.push("basics");if(q)w.push("lists");if(m.length)w.push("skipped");' +
   'm.forEach(function(b){w.push("skip-"+b)});if(p)w.push("profile");if(h&&v&&p&&!m.length)w.push("finished")}' +
+  // A Home arranged on this device. The old default opens on the Markets tape and then Your book, and carries no mark of a choice.
+  't=g("lyra.commandLayout.v2")||g("lyra.commandLayout.v1");' +
+  'if(t&&t.order&&t.order.length&&(t.bookFirst===true||!(t.order[0]==="markets-tape"&&t.order[1]==="book")))w.push("own-home");' +
   'if(w.length)document.documentElement.setAttribute("data-setup",w.join(" "))}catch(e){}})();';
