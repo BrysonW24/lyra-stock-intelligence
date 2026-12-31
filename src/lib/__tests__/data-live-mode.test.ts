@@ -498,4 +498,15 @@ describe('an account watch level changed since the last scan', () => {
     expect(row.distanceToTarget).toBe(100);
     expect(row.triggerState).toBe('not_ready');
   });
+
+  it('hands on the hour last read and when the level was set, and neither where no level is set', async () => {
+    const [scanned, set] = [2, 1].map((hours) => new Date(Date.now() - hours * 3_600_000).toISOString());
+    const item = { id: 'w1', symbol: 'ZZZ', target_price: 50, target_price_set_at: set, is_active: true };
+    tables.watchlist_items = { data: [item], error: null };
+    tables.watchlist_signal_overlay = { data: [{ watchlist_item_id: 'w1', symbol: 'ZZZ', candle_time: scanned, created_at: scanned, current_price: 100 }], error: null };
+    expect((await getDashboardData()).watchlist[0]).toMatchObject({ levelBarAt: scanned, levelSetAt: set });
+    tables.watchlist_items = { data: [{ ...item, target_price: null }], error: null };
+    const [bare] = (await getDashboardData()).watchlist;
+    expect([bare.levelBarAt, bare.levelSetAt]).toEqual([undefined, undefined]);
+  });
 });
