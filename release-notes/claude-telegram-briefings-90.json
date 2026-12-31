@@ -1,0 +1,9 @@
+{
+  "title": "Late, blocked and repeated briefings are handled more carefully",
+  "highlights": [
+    "A shared read that is more than three hours late is not sent, and the owner is told.",
+    "If a message is refused because you blocked the bot, a change you made in that moment is kept.",
+    "A chat set to scheduled briefings only no longer gets a second evening briefing, and that briefing is not sent during quiet hours."
+  ],
+  "bump": "patch"
+}

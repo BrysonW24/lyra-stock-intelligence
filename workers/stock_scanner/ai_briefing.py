@@ -41,7 +41,7 @@ from workers.stock_scanner.briefing_guard import (
     parse_desk_notes,
     parse_items,
 )
-from workers.stock_scanner.briefing_subscribers import SubscriberOutcome, deliver_to_subscribers, load_subscribers
+from workers.stock_scanner.briefing_subscribers import SubscriberOutcome, deliver_to_subscribers, load_subscribers, without_scheduled_chats
 from workers.stock_scanner.briefing_text import (
     TELEGRAM_LIMIT,
     THEME_STYLE,
@@ -78,6 +78,7 @@ from workers.stock_scanner.daily_read import (
     month_spend,
     parse_clock,
     quiet_now,
+    scheduled_chat,
 )
 from workers.stock_scanner.feedback import last_part_markup, taps_reach_the_webhook, webhook_takes_taps
 from workers.stock_scanner.fun_facts import FunFact, fact_for, fact_html
@@ -724,6 +725,11 @@ def run(now: datetime | None = None) -> int:
         LOGGER.info("Supabase is not configured - demo mode, no briefing.")
         return 0
     client = repository.client
+    if operator_chat and not rehearsal and scheduled_chat(client, settings.default_user_id, chat_id):
+        LOGGER.info("The operator's chat receives scheduled briefings only - no copy for it.")
+        operator_chat = False
+        if not settings.notification_dispatch_enabled and not subscriber_channels:
+            return 0
     force = rehearsal or _truthy("BRIEFING_FORCE")
     reader_zone = ZoneInfo(os.getenv("SUMMARY_TIMEZONE", "").strip() or DEFAULT_TIMEZONE)
     local_now = now.astimezone(reader_zone)
@@ -731,6 +737,10 @@ def run(now: datetime | None = None) -> int:
 
     if not force and not due(local_now, parse_clock(os.getenv("BRIEFING_SEND_AT", ""), parse_clock(DEFAULT_SEND_AT, clock_time(20, 0)))):
         LOGGER.info("Not yet the reader's send time (%s local) - nothing sent.", local_now.strftime("%H:%M"))
+        return 0
+
+    if not force and quiet_now(os.getenv("SUMMARY_QUIET_HOURS", DEFAULT_QUIET_HOURS), local_now):
+        LOGGER.info("Quiet hours (%s local) - nothing researched or sent.", local_now.strftime("%H:%M"))
         return 0
 
     month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
@@ -931,7 +941,7 @@ def run(now: datetime | None = None) -> int:
     subscribers = SubscriberOutcome()
     if kept:
         subscribers = deliver_to_subscribers(
-            client, load_subscribers(client), items=kept, day_label=day_label, desk_notes=desk_notes, today=today, settings=settings, silent=silent,
+            client, without_scheduled_chats(client, load_subscribers(client)), items=kept, day_label=day_label, desk_notes=desk_notes, today=today, settings=settings, silent=silent,
             generation_id=keyboard_id, fun_fact=fun_fact,
         )
 

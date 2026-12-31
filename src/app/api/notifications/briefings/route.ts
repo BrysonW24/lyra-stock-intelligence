@@ -1,5 +1,6 @@
 import { destinationSlots } from '@/lib/circle/destination-slot';
 import { timingSafeEqual } from 'node:crypto';
+import { firstPairingCheck, pairingMark } from '@/lib/circle/first-pairing';
 import { asxFeedPair } from '@/lib/circle/full-read-data';
 import { livePulse } from '@/lib/circle/pulse-live';
 import { sendEdition } from '@/lib/circle/send-edition';
@@ -57,6 +58,8 @@ export async function GET(req: Request) {
     const result = await sendEdition({
       client,
       destinationSlots: destinationSlots(client),
+      pairingMark,
+      matchesFirstPairing: firstPairingCheck(client),
       now: Date.now,
       send: sendTelegramMessage,
       headlines: marketHeadlines,
