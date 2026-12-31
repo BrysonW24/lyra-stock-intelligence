@@ -25,6 +25,8 @@ const db = vi.hoisted(() => ({
   wholeSale: false,
   /** Migration 178 is applied, so a market buy can wait for the open. */
   canWait: true,
+  /** Asking whether it is applied fails with this code, or throws: the database is there and did not answer. */
+  waitUnread: null as string | null,
   nextId: 1,
 }));
 const market = vi.hoisted(() => ({
@@ -46,9 +48,10 @@ function table(name: string) {
   let one = false;
   let sort: { column: string; up: boolean } | null = null;
   let most = Infinity;
-  let noColumn = false;
+  let asksToWait = false;
   const run = async () => {
-    if (noColumn) return { data: null, error: { code: '42703' } };
+    if (asksToWait && db.waitUnread === 'throws') throw new Error('fetch failed');
+    if (asksToWait && (db.waitUnread !== null || !db.canWait)) return { data: null, error: { code: db.waitUnread ?? '42703' } };
     const due = db.fail[`${name}.${action}`];
     const failure = due?.after ? undefined : due;
     if (due?.after) due.after -= 1;
@@ -72,7 +75,7 @@ function table(name: string) {
     return { data: one ? (result[0] ?? null) : result.map((row) => ({ ...row, price_day: (row.signal_snapshot as { priceDay?: string } | undefined)?.priceDay ?? null })), error: null };
   };
   const query = {
-    select: (columns = '*') => ((noColumn = name === 'paper_orders' && !db.canWait && /\bplaced\b/.test(columns)), query),
+    select: (columns = '*') => ((asksToWait = name === 'paper_orders' && /\bplaced\b/.test(columns)), query),
     insert: (given: Row | Row[]) => ((action = 'insert'), (payload = [given].flat()), query),
     upsert: (given: Row | Row[]) => ((action = 'insert'), (payload = [given].flat()), query),
     update: (given: Row) => ((action = 'update'), (payload = [given]), query),
@@ -272,7 +275,7 @@ describe('fifty complete paper-long journeys', () => {
 beforeEach(() => {
   visit += 1;
   reader = `reader-${visit}`;
-  Object.assign(db, { user: reader, signInError: null, tables: { profiles: [{ id: reader, base_currency: 'USD' }], paper_accounts: [{ id: 'acct', user_id: reader, name: 'Lyra Paper', starting_cash: 5000, currency: 'USD', created_at: '2026-12-01T00:00:00Z' }] }, fail: {}, before: null, saveFails: null, saveLost: false, wholeSale: false, canWait: true, nextId: 1 });
+  Object.assign(db, { user: reader, signInError: null, tables: { profiles: [{ id: reader, base_currency: 'USD' }], paper_accounts: [{ id: 'acct', user_id: reader, name: 'Lyra Paper', starting_cash: 5000, currency: 'USD', created_at: '2026-12-01T00:00:00Z' }] }, fail: {}, before: null, saveFails: null, saveLost: false, wholeSale: false, canWait: true, waitUnread: null, nextId: 1 });
   Object.assign(market, { price: 190, scanned: '2026-12-08T21:30:00Z', days: { AAPL: [TUESDAY] }, status: 'read', lastDayFinished: true, splits: [] as Split[], kept: null, asked: 0, never: false });
   vi.useFakeTimers({ toFake: ['Date'], now: new Date(PLACED) });
   vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://accounts.example');
@@ -871,6 +874,28 @@ describe('a buy that waits for the open', () => {
     expect(answer.waits).toBeUndefined();
     expect(trades()).toHaveLength(1);
     expect(waits()).toBeUndefined();
+    expect(await account()).not.toHaveProperty('buysWait');
+  });
+
+  // A statement timeout, a gateway with no code of its own, and a request that never got there.
+  it.each(['57014', '', 'throws'])('buys nothing at the price that has gone when it could not be read whether it can wait (%s)', async (code) => {
+    const offered = await tryIt<PaperTryOffer>({ action: 'offer', symbol: 'AAPL', shares: 5 });
+    db.waitUnread = code;
+    const pressed = { action: 'buy', id: offered.id, symbol: 'AAPL', quantity: 5, token: offered.sizes[0]!.token, idea: { cameFrom: 'stock_page' } };
+    expect(await tryIt(pressed)).toMatchObject({ ok: false, reason: 'Nothing was bought because Lyra could not save it, so try again.' });
+    expect(trades()).toEqual([]);
+    expect(rowsOf('paper_orders')).toEqual([]);
+    // The same press sent again, once it can be read, waits as it said it would.
+    db.waitUnread = null;
+    expect((await tryIt<Bought>(pressed)).waits).toMatchObject({ opens: { at: '2026-12-09T14:30:00.000Z' } });
+    expect(trades()).toEqual([]);
+  });
+
+  it('offers nothing while it cannot tell when a buy would happen', async () => {
+    db.waitUnread = '57014';
+    const said = { ok: false, reason: 'Lyra could not read your practice account, so try again.' };
+    expect(await tryIt({ action: 'offer', symbol: 'AAPL', shares: 5 })).toMatchObject(said);
+    expect(await ask({ action: 'offer', symbol: 'AAPL' })).toMatchObject(said);
     expect(await account()).not.toHaveProperty('buysWait');
   });
 

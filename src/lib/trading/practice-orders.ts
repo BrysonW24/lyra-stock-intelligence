@@ -31,7 +31,7 @@ import {
   type LimitRow, type OpenRow, type OrderRow, type PaperAccount, type PaperWriter, type SaleRow,
 } from './paper-account-repo';
 import type { PaperAccountSummary } from './paper-account-store';
-import { checkPracticeBuy, NO_CURRENCY, NO_RATE, type PaperFill } from './paper-fills';
+import { checkPracticeBuy, NO_CURRENCY, NO_RATE, UNREAD, type PaperFill } from './paper-fills';
 import { costIn, currencyCostOn, paperRates, practiceRoom, type PracticeRoom } from './paper-money';
 import { saveReason } from './paper-reasons-repo';
 import { buildOrder, moveOf, type PaperTryNoOffer, type PaperTryOffer } from './paper-try';
@@ -356,7 +356,7 @@ export function readPracticeAccount(goOn: (work: Promise<unknown>) => void): Pro
     const marked = summary.waiting?.map((order) => (!notChecked || notChecked.includes(order.id) ? { ...order, notChecked: true as const } : order));
     // As drawn (W11): an order nobody is checking comes before those that are.
     const waiting = marked?.sort((a, b) => Number('notChecked' in b) - Number('notChecked' in a));
-    return { ...summary, ...(buysWait ? { buysWait: true as const } : {}), ...(waiting ? { waiting } : {}), ...(finished === null ? { finishedNotRead: true as const } : finished.length ? { finished } : {}) };
+    return { ...summary, ...(buysWait === 'waits' ? { buysWait: true as const } : {}), ...(waiting ? { waiting } : {}), ...(finished === null ? { finishedNotRead: true as const } : finished.length ? { finished } : {}) };
   };
   return inTime(read(), null);
 }
@@ -381,7 +381,6 @@ export interface PracticeLimitOffer extends Pick<PaperTryOffer, 'symbol' | 'comp
 
 export const NO_ACCOUNTS = 'A waiting order is kept in an account, and this copy of Lyra has none.';
 export const TOO_MANY = `You have ${MOST_WAITING} orders waiting, which is the most there can be.`;
-export const UNREAD = 'Lyra could not read your practice account, so try again.';
 
 interface Checked {
   offer: PracticeLimitOffer;
@@ -403,7 +402,9 @@ async function check(symbol: string, now: Date): Promise<Checked | PaperTryNoOff
   if (!room) return { ok: false, reason: NO_RATE };
   const used = (await paperRates([name], room.currency)).used[0];
   const { firstDay, endsOn } = orderDays(name, now.toISOString());
-  const opens = (await openBuysKept()) ? { opens: nextOpen(name, now.toISOString(), now) } : {};
+  const kept = await openBuysKept();
+  if (kept === 'unread') return { ok: false, reason: UNREAD };
+  const opens = kept === 'waits' ? { opens: nextOpen(name, now.toISOString(), now) } : {};
   const line = prices && prices.currency === currency ? prices.points.filter((point) => point.date > plusDays(priceDay, -91)) : [];
   return {
     built, room,

@@ -188,10 +188,12 @@ export const NO_RATE = 'Lyra has no exchange rate it can use right now, so try a
 /** Their practice account waits for a currency. The sheet knows these words, and links to where it is set. */
 export const NO_CURRENCY = "Your currency isn't set, so set it in Your money first.";
 
+export const UNREAD = 'Lyra could not read your practice account, so try again.';
+
 /** What the reader's practice account has for this share, or why it cannot be told. */
 export async function readRoom(symbol: string): Promise<PracticeRoom | string> {
   const account = await getPaperAccountSummaryAuthAware();
-  if (!account) return 'Lyra could not read your practice account, so try again.';
+  if (!account) return UNREAD;
   if (account.needsCurrency) return NO_CURRENCY;
   return (await practiceRoom(account, symbol)) ?? NO_RATE;
 }

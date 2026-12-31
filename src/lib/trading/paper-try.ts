@@ -30,7 +30,7 @@ import { openBuyFor, openBuysKept, type WaitsForOpen } from './open-buys';
 import { nextOpen, type NextOpen } from './order-rules';
 import { orderSaved } from './paper-account-repo';
 import { PAPER_BOT_MAX_SHARES } from './paper-bot-link';
-import { checkPracticeBuy, executeBotRun, NO_CURRENCY, readRoom, simulatePaperFill, snapshotOf, type BotRun, type PaperFill } from './paper-fills';
+import { checkPracticeBuy, executeBotRun, NO_CURRENCY, readRoom, simulatePaperFill, snapshotOf, UNREAD, type BotRun, type PaperFill } from './paper-fills';
 import { indexFor, type PaperIdea } from './paper-idea';
 import { costIn, paperRates, shareOfAccount, type PracticeRoom } from './paper-money';
 import type { ReasonGiven } from './paper-reasons';
@@ -229,7 +229,9 @@ export async function offerPaperTry(input: { symbol: string; shares?: number; ca
   const built = await buildOrder(input.symbol, input.shares ?? 1, now, now);
   if ('reason' in built) return { ok: false, ...built };
   const { intent, signal, price, currency, priceDay } = built;
-  const opens = (await openBuysKept()) ? nextOpen(intent.symbol, now.toISOString(), now) : null;
+  const kept = await openBuysKept();
+  if (kept === 'unread') return { ok: false, reason: UNREAD };
+  const opens = kept === 'waits' ? nextOpen(intent.symbol, now.toISOString(), now) : null;
   const first = checkDays(intent.symbol, opens?.day ?? priceDay)[0]?.on ?? null;
   const [room, risk] = await Promise.all([
     readRoom(intent.symbol),

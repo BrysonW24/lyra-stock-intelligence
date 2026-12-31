@@ -28,15 +28,19 @@ export function openBuyId(userId: string, intentId: string): string {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-8${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
 }
 
-/** Whether a buy made now would wait, so the screen can say so before it is pressed. */
-export async function openBuysKept(): Promise<boolean> {
+/**
+ * Whether a buy made now would wait, so the screen can say so before it is pressed. 'off' only when nobody is signed in
+ * or the database has no place for it: a read that failed is 'unread', and nothing is bought on it.
+ */
+export async function openBuysKept(): Promise<'waits' | 'off' | 'unread'> {
   try {
     const writer = await resolveWriter();
-    if (!writer || writer === 'not_saved') return false;
+    if (!writer) return 'off';
+    if (writer === 'not_saved') return 'unread';
     const { error } = await writer.supabase.from('paper_orders').select('placed').limit(1);
-    return !error;
+    return !error ? 'waits' : NO_COLUMN.has(error.code) ? 'off' : 'unread';
   } catch {
-    return false;
+    return 'unread';
   }
 }
 
@@ -74,7 +78,8 @@ export async function placeOpenBuy(input: { intent: OrderIntent; fill: PaperFill
     if (!writer) return 'off';
     if (writer === 'not_saved') return writer;
     const { supabase, userId } = writer;
-    if (!(await openBuysKept())) return 'off';
+    const kept = await openBuysKept();
+    if (kept !== 'waits') return kept === 'off' ? kept : 'not_saved';
     const id = openBuyId(userId, intent.id);
     const before = await openBuyFor(intent.id);
     if (before === 'unread') return 'not_saved';
