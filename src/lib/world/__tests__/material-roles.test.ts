@@ -2,13 +2,13 @@
 import { describe, expect, it } from 'vitest';
 import { COMMODITIES } from '@/lib/commodities';
 import rows from '@/lib/generated/material-roles.json';
-import { DEAL_STEPS, hasSource, isHedged, shownRoles, sidesOf, type HedgeKind, type MaterialRole } from '@/lib/material-roles';
+import { DEAL_STEPS, hasSource, isHedged, shownRoles, sidesOf, type HedgeKind, type MaterialRole } from '@/lib/world/material-roles';
 
 const ALL = rows as MaterialRole[];
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const row = (over: Partial<MaterialRole> = {}): MaterialRole => ({
   symbol: 'AAA', name: 'Made Up Metals', material: 'Copper', makes: true, says: 'Mines copper',
-  source: { kind: 'release', day: '2026-01-02', url: 'https://example.com/a' }, readOn: '2026-12-30', openedAgainOn: '2026-12-31', ...over,
+  source: { kind: 'release', day: '2026-01-02', url: 'https://example.com/a' }, read: { by: 'lane one', on: '2026-12-30' }, openedAgain: { by: 'lane two', on: '2026-12-31' }, ...over,
 });
 
 describe('a row on the list', () => {
@@ -19,8 +19,13 @@ describe('a row on the list', () => {
     expect(each.source.url).toMatch(/^https:\/\//);
     expect(each.source.day).toMatch(DAY);
     // Nobody can read a page before it is out, nor open it again before it was first read.
-    expect(each.readOn >= each.source.day).toBe(true);
-    if (each.openedAgainOn) expect(each.openedAgainOn >= each.readOn).toBe(true);
+    expect(each.read.by.trim()).not.toBe('');
+    expect(each.read.on >= each.source.day).toBe(true);
+    if (each.openedAgain) {
+      expect(each.openedAgain.on >= each.read.on).toBe(true);
+      expect(each.openedAgain.by.trim()).not.toBe('');
+      expect(each.openedAgain.by).not.toBe(each.read.by);
+    }
     if (each.source.kind === 'yearly-report') {
       expect(new URL(each.source.url).hostname).toBe('www.sec.gov');
       expect(each.source.covers).toMatch(/^Year to \d{1,2} \w{3} \d{4}$/);
@@ -35,10 +40,11 @@ describe('a row on the list', () => {
 });
 
 describe('what a reader sees', () => {
-  it('leaves out a page only one lane has opened', () => {
-    expect(shownRoles([row({ openedAgainOn: null })])).toEqual([]);
+  it('leaves out a page only one lane has opened, however many times', () => {
+    expect(shownRoles([row({ openedAgain: null })])).toEqual([]);
+    expect(shownRoles([row({ openedAgain: { by: 'lane one', on: '2026-12-31' } })])).toEqual([]);
     expect(shownRoles([row()])).toHaveLength(1);
-    expect(shownRoles().every((each) => each.openedAgainOn)).toBe(true);
+    expect(shownRoles().every((each) => each.openedAgain)).toBe(true);
   });
 
   it('keeps the newest page of a company read twice, whichever comes first, but not one still unopened', () => {
@@ -46,7 +52,7 @@ describe('what a reader sees', () => {
     const newer = row({ says: 'Newer', source: { ...older.source, day: '2026-02-13', url: 'https://example.com/b' } });
     expect(shownRoles([older, newer])).toEqual([newer]);
     expect(shownRoles([newer, older])).toEqual([newer]);
-    expect(shownRoles([older, { ...newer, openedAgainOn: null }])).toEqual([older]);
+    expect(shownRoles([older, { ...newer, openedAgain: null }])).toEqual([older]);
   });
 
   it('gives the padlock only where this material has a price fixed ahead or a floor', () => {
@@ -60,7 +66,7 @@ describe('what a reader sees', () => {
     const linked = [{ symbol: 'AAA' }, { symbol: 'BBB' }, { symbol: 'CCC' }, { symbol: 'CCC' }];
     expect(sidesOf('Copper', linked, [row()]).unread).toBe(2);
     // Read, but not opened again yet: to a reader it is still not read.
-    expect(sidesOf('Copper', linked, [row({ openedAgainOn: null })]).unread).toBe(3);
+    expect(sidesOf('Copper', linked, [row({ openedAgain: null })]).unread).toBe(3);
   });
 
   it('never makes a maker a buyer, and keeps each material to itself', () => {

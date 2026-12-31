@@ -9,7 +9,7 @@ import { Sheet } from '@/components/ScreenKitForms';
 import { ProgressTrack } from '@/components/ScreenKitTracks';
 import { commoditySlug } from '@/lib/commodities';
 import { writtenDay } from '@/lib/local-day';
-import type { DealStep, MaterialRole, MaterialSidesRead } from '@/lib/material-roles';
+import type { DealStep, MaterialRole, MaterialSidesRead } from '@/lib/world/material-roles';
 import { opensBeside, useBeside } from '@/lib/open-beside';
 import { tickerLogoSources } from '@/lib/ticker-logos';
 

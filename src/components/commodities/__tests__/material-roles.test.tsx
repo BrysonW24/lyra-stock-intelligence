@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MaterialBoard, MaterialSides } from '@/components/commodities/MaterialRoles';
-import { sidesOf, type MaterialRole } from '@/lib/material-roles';
+import { sidesOf, type MaterialRole } from '@/lib/world/material-roles';
 
 vi.mock('next/link', () => ({ default: ({ href, children, ...rest }: { href: string; children: ReactNode }) => <a href={href} {...rest}>{children}</a> }));
 
@@ -12,7 +12,7 @@ afterEach(cleanup);
 
 const row = (symbol: string, name: string, over: Partial<MaterialRole> = {}): MaterialRole => ({
   symbol, name, material: 'Copper', says: `${name} says so`,
-  source: { kind: 'yearly-report', day: '2026-02-13', covers: 'Year to 31 Dec 2025', url: `https://www.sec.gov/${symbol}.htm` }, readOn: '2026-12-30', openedAgainOn: '2026-12-31', ...over,
+  source: { kind: 'yearly-report', day: '2026-02-13', covers: 'Year to 31 Dec 2025', url: `https://www.sec.gov/${symbol}.htm` }, read: { by: 'lane one', on: '2026-12-30' }, openedAgain: { by: 'lane two', on: '2026-12-31' }, ...over,
 });
 const ROWS = [
   row('ZZMA', 'Made Up Mines', { makes: true, hedge: 'market' }),

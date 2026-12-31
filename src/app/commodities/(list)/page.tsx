@@ -4,7 +4,7 @@ import { CommoditiesCard, CommoditiesFailed } from '@/components/CommoditiesCard
 import { MaterialBoard } from '@/components/commodities/MaterialRoles';
 import { COMMODITIES } from '@/lib/commodities';
 import { getDashboardData } from '@/lib/data';
-import { hasSource, sidesOf } from '@/lib/material-roles';
+import { hasSource, sidesOf } from '@/lib/world/material-roles';
 import { companiesExposedTo } from '@/lib/value-chain';
 import { readCommodityLines } from '@/lib/world/commodity-lines';
 import { readCommodityPrices } from '@/lib/world/commodity-prices';

@@ -30,21 +30,24 @@ export interface MaterialRole {
   /** How far a supply deal has got, and when it got there. */
   deal?: { step: DealStep; when: string };
   source: { kind: 'yearly-report' | 'release'; /** The day it was filed or published. */ day: string; covers?: string; url: string };
-  /** The day it was first read, and the day somebody else opened the same page. */
-  readOn: string;
-  openedAgainOn: string | null;
+  /** Who first read the page and when, then who else opened the same page. The second is never the first (material-roles.test.ts). */
+  read: PageCheck;
+  openedAgain: PageCheck | null;
 }
+
+/** One lane's own look at a page. For the record only: no screen prints it. */
+export type PageCheck = { by: string; on: string };
 
 const ALL = rolesData as MaterialRole[];
 
 /**
- * The rows a reader sees. A link shows only once a second pair of eyes has opened its page. A company read twice for
+ * The rows a reader sees. A link shows only once somebody other than its first reader has opened its page. A company read twice for
  * one material keeps its newest page.
  */
 export function shownRoles(rows: readonly MaterialRole[] = ALL): MaterialRole[] {
   const newest = new Map<string, MaterialRole>();
   for (const row of rows) {
-    if (!row.openedAgainOn) continue;
+    if (!row.openedAgain || row.openedAgain.by === row.read.by) continue;
     const key = `${row.material}:${row.symbol}`;
     const held = newest.get(key);
     if (!held || row.source.day > held.source.day) newest.set(key, row);

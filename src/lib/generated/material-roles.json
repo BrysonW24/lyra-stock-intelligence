@@ -10,8 +10,14 @@
       "day": "2025-11-18",
       "url": "https://investors.fcx.com/investors/news-releases/news-release-details/2025/Freeport-Provides-Update-on-Restart-Plans-for-Grasberg-Minerals-District/default.aspx"
     },
-    "readOn": "2026-12-29",
-    "openedAgainOn": "2026-12-31"
+    "read": {
+      "by": "theme cards, 65e1cf55e",
+      "on": "2026-12-29"
+    },
+    "openedAgain": {
+      "by": "lyra-wave7-a",
+      "on": "2026-12-31"
+    }
   },
   {
     "symbol": "MP",
@@ -24,8 +30,14 @@
       "day": "2025-01-22",
       "url": "https://investors.mpmaterials.com/investor-news/news-details/2025/MP-Materials-Restores-U.S.-Rare-Earth-Magnet-Production/"
     },
-    "readOn": "2026-12-29",
-    "openedAgainOn": "2026-12-31"
+    "read": {
+      "by": "theme cards, 65e1cf55e",
+      "on": "2026-12-29"
+    },
+    "openedAgain": {
+      "by": "lyra-wave7-a",
+      "on": "2026-12-31"
+    }
   },
   {
     "symbol": "CCJ",
@@ -39,8 +51,14 @@
       "covers": "Year to 31 Dec 2025",
       "url": "https://www.cameco.com/invest/financial-information/quarterly-reports/2025/q4"
     },
-    "readOn": "2026-12-29",
-    "openedAgainOn": "2026-12-31"
+    "read": {
+      "by": "theme cards, 65e1cf55e",
+      "on": "2026-12-29"
+    },
+    "openedAgain": {
+      "by": "lyra-wave7-a",
+      "on": "2026-12-31"
+    }
   },
   {
     "symbol": "UUUU",
@@ -53,8 +71,14 @@
       "day": "2025-12-29",
       "url": "https://investors.energyfuels.com/2025-12-29-Energy-Fuels-U-S-Uranium-Business-Continues-to-Deliver%2C-with-Year-End-Production-and-Sales-Exceeding-Guidance"
     },
-    "readOn": "2026-12-29",
-    "openedAgainOn": "2026-12-31"
+    "read": {
+      "by": "theme cards, 65e1cf55e",
+      "on": "2026-12-29"
+    },
+    "openedAgain": {
+      "by": "lyra-wave7-a",
+      "on": "2026-12-31"
+    }
   },
   {
     "symbol": "FCX",
@@ -67,8 +91,11 @@
       "day": "2025-11-18",
       "url": "https://investors.fcx.com/investors/news-releases/news-release-details/2025/Freeport-Provides-Update-on-Restart-Plans-for-Grasberg-Minerals-District/default.aspx"
     },
-    "readOn": "2026-12-31",
-    "openedAgainOn": null
+    "read": {
+      "by": "lyra-wave7-a",
+      "on": "2026-12-31"
+    },
+    "openedAgain": null
   },
   {
     "symbol": "UUUU",
@@ -81,8 +108,11 @@
       "day": "2025-12-29",
       "url": "https://investors.energyfuels.com/2025-12-29-Energy-Fuels-U-S-Uranium-Business-Continues-to-Deliver%2C-with-Year-End-Production-and-Sales-Exceeding-Guidance"
     },
-    "readOn": "2026-12-31",
-    "openedAgainOn": null
+    "read": {
+      "by": "lyra-wave7-a",
+      "on": "2026-12-31"
+    },
+    "openedAgain": null
   },
   {
     "symbol": "FCX",
@@ -97,8 +127,11 @@
       "covers": "Year to 31 Dec 2025",
       "url": "https://www.sec.gov/Archives/edgar/data/831259/000083125926000012/fcx-20251231.htm"
     },
-    "readOn": "2026-12-31",
-    "openedAgainOn": null
+    "read": {
+      "by": "lyra-draw-2",
+      "on": "2026-12-31"
+    },
+    "openedAgain": null
   },
   {
     "symbol": "SCCO",
@@ -112,8 +145,11 @@
       "covers": "Year to 31 Dec 2025",
       "url": "https://www.sec.gov/Archives/edgar/data/1001838/000110465926021492/scco-20251231x10k.htm"
     },
-    "readOn": "2026-12-31",
-    "openedAgainOn": null
+    "read": {
+      "by": "lyra-draw-2",
+      "on": "2026-12-31"
+    },
+    "openedAgain": null
   },
   {
     "symbol": "VRT",
@@ -128,8 +164,11 @@
       "covers": "Year to 31 Dec 2025",
       "url": "https://www.sec.gov/Archives/edgar/data/1674101/000167410126000008/vrt-20251231.htm"
     },
-    "readOn": "2026-12-31",
-    "openedAgainOn": null
+    "read": {
+      "by": "lyra-draw-2",
+      "on": "2026-12-31"
+    },
+    "openedAgain": null
   },
   {
     "symbol": "GM",
@@ -144,8 +183,11 @@
       "covers": "Year to 31 Dec 2025",
       "url": "https://www.sec.gov/Archives/edgar/data/1467858/000146785826000013/gm-20251231.htm"
     },
-    "readOn": "2026-12-31",
-    "openedAgainOn": null
+    "read": {
+      "by": "lyra-draw-2",
+      "on": "2026-12-31"
+    },
+    "openedAgain": null
   },
   {
     "symbol": "TSLA",
@@ -159,8 +201,11 @@
       "covers": "Year to 31 Dec 2025",
       "url": "https://www.sec.gov/Archives/edgar/data/1318605/000162828026003952/tsla-20251231.htm"
     },
-    "readOn": "2026-12-31",
-    "openedAgainOn": null
+    "read": {
+      "by": "lyra-draw-2",
+      "on": "2026-12-31"
+    },
+    "openedAgain": null
   },
   {
     "symbol": "ETN",
@@ -175,8 +220,11 @@
       "covers": "Year to 31 Dec 2025",
       "url": "https://www.sec.gov/Archives/edgar/data/1551182/000155118226000007/etn-20251231.htm"
     },
-    "readOn": "2026-12-31",
-    "openedAgainOn": null
+    "read": {
+      "by": "lyra-draw-2",
+      "on": "2026-12-31"
+    },
+    "openedAgain": null
   },
   {
     "symbol": "HUBB",
@@ -190,8 +238,11 @@
       "covers": "Year to 31 Dec 2025",
       "url": "https://www.sec.gov/Archives/edgar/data/48898/000162828026007500/hubb-20251231.htm"
     },
-    "readOn": "2026-12-31",
-    "openedAgainOn": null
+    "read": {
+      "by": "lyra-draw-2",
+      "on": "2026-12-31"
+    },
+    "openedAgain": null
   },
   {
     "symbol": "POWL",
@@ -206,8 +257,11 @@
       "covers": "Year to 30 Sep 2026",
       "url": "https://www.sec.gov/Archives/edgar/data/80420/000008042026000143/powl-20260930.htm"
     },
-    "readOn": "2026-12-31",
-    "openedAgainOn": null
+    "read": {
+      "by": "lyra-draw-2",
+      "on": "2026-12-31"
+    },
+    "openedAgain": null
   },
   {
     "symbol": "CEG",
@@ -221,8 +275,11 @@
       "covers": "Year to 31 Dec 2025",
       "url": "https://www.sec.gov/Archives/edgar/data/1868275/000186827526000032/ceg-20251231.htm"
     },
-    "readOn": "2026-12-31",
-    "openedAgainOn": null
+    "read": {
+      "by": "lyra-draw-2",
+      "on": "2026-12-31"
+    },
+    "openedAgain": null
   },
   {
     "symbol": "VST",
@@ -237,8 +294,11 @@
       "covers": "Year to 31 Dec 2025",
       "url": "https://www.sec.gov/Archives/edgar/data/1692819/000169281926000006/vistra-20251231.htm"
     },
-    "readOn": "2026-12-31",
-    "openedAgainOn": null
+    "read": {
+      "by": "lyra-draw-2",
+      "on": "2026-12-31"
+    },
+    "openedAgain": null
   },
   {
     "symbol": "CEG",
@@ -253,8 +313,11 @@
       "covers": "Year to 31 Dec 2025",
       "url": "https://www.sec.gov/Archives/edgar/data/1868275/000186827526000032/ceg-20251231.htm"
     },
-    "readOn": "2026-12-31",
-    "openedAgainOn": null
+    "read": {
+      "by": "lyra-draw-2",
+      "on": "2026-12-31"
+    },
+    "openedAgain": null
   },
   {
     "symbol": "VST",
@@ -269,8 +332,11 @@
       "covers": "Year to 31 Dec 2025",
       "url": "https://www.sec.gov/Archives/edgar/data/1692819/000169281926000006/vistra-20251231.htm"
     },
-    "readOn": "2026-12-31",
-    "openedAgainOn": null
+    "read": {
+      "by": "lyra-draw-2",
+      "on": "2026-12-31"
+    },
+    "openedAgain": null
   },
   {
     "symbol": "ALB",
@@ -284,8 +350,11 @@
       "covers": "Year to 31 Dec 2025",
       "url": "https://www.sec.gov/Archives/edgar/data/915913/000091591326000018/alb-20251231.htm"
     },
-    "readOn": "2026-12-31",
-    "openedAgainOn": null
+    "read": {
+      "by": "lyra-draw-2",
+      "on": "2026-12-31"
+    },
+    "openedAgain": null
   },
   {
     "symbol": "GM",
@@ -300,8 +369,11 @@
       "covers": "Year to 31 Dec 2025",
       "url": "https://www.sec.gov/Archives/edgar/data/1467858/000146785826000013/gm-20251231.htm"
     },
-    "readOn": "2026-12-31",
-    "openedAgainOn": null
+    "read": {
+      "by": "lyra-draw-2",
+      "on": "2026-12-31"
+    },
+    "openedAgain": null
   },
   {
     "symbol": "TSLA",
@@ -315,8 +387,11 @@
       "covers": "Year to 31 Dec 2025",
       "url": "https://www.sec.gov/Archives/edgar/data/1318605/000162828026003952/tsla-20251231.htm"
     },
-    "readOn": "2026-12-31",
-    "openedAgainOn": null
+    "read": {
+      "by": "lyra-draw-2",
+      "on": "2026-12-31"
+    },
+    "openedAgain": null
   },
   {
     "symbol": "GM",
@@ -331,8 +406,11 @@
       "covers": "Year to 31 Dec 2025",
       "url": "https://www.sec.gov/Archives/edgar/data/1467858/000146785826000013/gm-20251231.htm"
     },
-    "readOn": "2026-12-31",
-    "openedAgainOn": null
+    "read": {
+      "by": "lyra-draw-2",
+      "on": "2026-12-31"
+    },
+    "openedAgain": null
   },
   {
     "symbol": "TSLA",
@@ -346,8 +424,11 @@
       "covers": "Year to 31 Dec 2025",
       "url": "https://www.sec.gov/Archives/edgar/data/1318605/000162828026003952/tsla-20251231.htm"
     },
-    "readOn": "2026-12-31",
-    "openedAgainOn": null
+    "read": {
+      "by": "lyra-draw-2",
+      "on": "2026-12-31"
+    },
+    "openedAgain": null
   },
   {
     "symbol": "ETN",
@@ -362,8 +443,11 @@
       "covers": "Year to 31 Dec 2025",
       "url": "https://www.sec.gov/Archives/edgar/data/1551182/000155118226000007/etn-20251231.htm"
     },
-    "readOn": "2026-12-31",
-    "openedAgainOn": null
+    "read": {
+      "by": "lyra-draw-2",
+      "on": "2026-12-31"
+    },
+    "openedAgain": null
   },
   {
     "symbol": "HUBB",
@@ -377,8 +461,11 @@
       "covers": "Year to 31 Dec 2025",
       "url": "https://www.sec.gov/Archives/edgar/data/48898/000162828026007500/hubb-20251231.htm"
     },
-    "readOn": "2026-12-31",
-    "openedAgainOn": null
+    "read": {
+      "by": "lyra-draw-2",
+      "on": "2026-12-31"
+    },
+    "openedAgain": null
   },
   {
     "symbol": "MP",
@@ -393,8 +480,11 @@
       "covers": "Year to 31 Dec 2025",
       "url": "https://www.sec.gov/Archives/edgar/data/1801368/000180136826000008/mp-20251231.htm"
     },
-    "readOn": "2026-12-31",
-    "openedAgainOn": null
+    "read": {
+      "by": "lyra-draw-2",
+      "on": "2026-12-31"
+    },
+    "openedAgain": null
   },
   {
     "symbol": "GM",
@@ -413,8 +503,11 @@
       "covers": "Year to 31 Dec 2025",
       "url": "https://www.sec.gov/Archives/edgar/data/1801368/000180136826000008/mp-20251231.htm"
     },
-    "readOn": "2026-12-31",
-    "openedAgainOn": null
+    "read": {
+      "by": "lyra-draw-2",
+      "on": "2026-12-31"
+    },
+    "openedAgain": null
   },
   {
     "symbol": "AAPL",
@@ -433,8 +526,11 @@
       "covers": "Year to 31 Dec 2025",
       "url": "https://www.sec.gov/Archives/edgar/data/1801368/000180136826000008/mp-20251231.htm"
     },
-    "readOn": "2026-12-31",
-    "openedAgainOn": null
+    "read": {
+      "by": "lyra-draw-2",
+      "on": "2026-12-31"
+    },
+    "openedAgain": null
   },
   {
     "symbol": "ETN",
@@ -449,8 +545,11 @@
       "covers": "Year to 31 Dec 2025",
       "url": "https://www.sec.gov/Archives/edgar/data/1551182/000155118226000007/etn-20251231.htm"
     },
-    "readOn": "2026-12-31",
-    "openedAgainOn": null
+    "read": {
+      "by": "lyra-draw-2",
+      "on": "2026-12-31"
+    },
+    "openedAgain": null
   },
   {
     "symbol": "ETN",
@@ -465,7 +564,10 @@
       "covers": "Year to 31 Dec 2025",
       "url": "https://www.sec.gov/Archives/edgar/data/1551182/000155118226000007/etn-20251231.htm"
     },
-    "readOn": "2026-12-31",
-    "openedAgainOn": null
+    "read": {
+      "by": "lyra-draw-2",
+      "on": "2026-12-31"
+    },
+    "openedAgain": null
   }
 ]

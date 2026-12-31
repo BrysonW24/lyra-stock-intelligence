@@ -9,7 +9,7 @@ import { getDashboardData } from '@/lib/data';
 import { formatListingPrice, formatSignedPercent } from '@/lib/format';
 import { besideAName, DAY_NOT_KNOWN, moveDayWords, moveSession } from '@/lib/home-words';
 import { dayLabel } from '@/lib/local-day';
-import { sidesOf } from '@/lib/material-roles';
+import { sidesOf } from '@/lib/world/material-roles';
 import { companiesExposedTo, scannedCompaniesExposedTo } from '@/lib/value-chain';
 import { readCommodityLines } from '@/lib/world/commodity-lines';
 import { readCommodityPrices } from '@/lib/world/commodity-prices';
