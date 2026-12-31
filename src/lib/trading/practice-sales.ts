@@ -149,12 +149,13 @@ const NOT_SOLD = 'Nothing was sold';
 type SaleAsked = { symbol: string; quantity?: number; selectionId?: string };
 
 /**
- * The answer to a part sale that is saved already, or null when it is not. The same request sent again gets the sale
+ * The answer to a part sale that is saved already, or that may be, and null when it is not. The same request sent again gets the sale
  * it made, at the price it was made at. One id with other shares or another name on it is a different request.
  */
 async function alreadySold({ symbol, quantity, selectionId }: SaleAsked): Promise<SoldNow | null> {
   const sale = selectionId ? await savedSale(selectionId) : null;
   if (!sale) return null;
+  if (sale === 'unread') return { ok: false, look: true, reason: 'Lyra could not check whether this sale is saved, so look at your practice account first.' };
   if (sale.symbol !== symbol.trim().toUpperCase() || sale.quantity !== quantity) {
     return { ok: false, look: true, reason: 'Check your practice account and open a new sale to choose shares again.' };
   }

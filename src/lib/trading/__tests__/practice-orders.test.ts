@@ -824,6 +824,19 @@ describe('selling some of the shares', () => {
     expect(sold()).toHaveLength(1);
   });
 
+  it('never says nothing was sold when it could not read whether the sale is saved', async () => {
+    await part();
+    for (const unread of ['paper_orders.select', 'paper_trades.select']) {
+      db.fail[unread] = { code: '57014' };
+      const again = await part();
+      expect(again).toMatchObject({ ok: false, look: true, reason: 'Lyra could not check whether this sale is saved, so look at your practice account first.' });
+      db.fail = {};
+    }
+    expect(sold()).toHaveLength(1);
+    // Read again, it is found.
+    expect(await part()).toMatchObject({ ok: true, shares: 2 });
+  });
+
   it('never shows one reader the sale of another', async () => {
     await part();
     for (const row of [...rowsOf('paper_orders'), ...trades()]) row.user_id = 'someone-else';

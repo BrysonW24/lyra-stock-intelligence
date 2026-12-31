@@ -15,7 +15,7 @@ import { moneyNamed, wholeMoneyNamed } from '@/lib/money-named';
 import { isSupabaseConfigured } from '@/lib/supabase/client';
 import { tradeCurrency } from '@/lib/symbols';
 import { didItPay, drawnLines, type DrawnLines, type PointsAgainst } from '@/lib/trading/did-it-pay';
-import type { Level, Move, PretendTrade, ResultStep } from '@/lib/trading/pretend-trades';
+import type { Level, Move, PartSold, PretendTrade, ResultStep } from '@/lib/trading/pretend-trades';
 import { PRETEND_TRADES_ID, dayOf, indexNames, moveWords } from './PretendTrades';
 
 /**
@@ -233,6 +233,13 @@ function Picture({ trade, lines, fund, move, now }: { trade: PretendTrade; lines
   );
 }
 
+/** What a part sold before the rest made, with the fund over the same days: "+2.0%, fund +1.5%". */
+function partWords({ sold }: PartSold): string {
+  if (!sold.move) return 'Not known';
+  return `${moveWords(sold.move.pct).text}, ${sold.move.indexPct === null ? 'no fund price' : `fund ${moveWords(sold.move.indexPct).text}`}`;
+}
+const sharesWords = (count: number) => `${count} ${count === 1 ? 'share' : 'shares'}`;
+
 /** Where the price paid, the sale and the nightly checks are from, drawn or not. Said as the practice account says it (mark-price.ts). */
 const PRICES_FROM = 'Prices: Yahoo Finance';
 
@@ -251,6 +258,9 @@ function Result({ read, prices, lessons, now }: { read: Ready; prices: PricesSta
   const checkedOn = trade.sold && pay.after === null ? null : latestDay;
   const tags = trade.lyraReasons?.tags ?? null;
   const from = read.cameFrom ? CAME_FROM[read.cameFrom] : null;
+  const parts = read.parts ?? [];
+  // The answer above is for the shares left after the parts sold, so the shares it is for are said out of all bought.
+  const bought = read.shares === null ? null : Number((read.shares + parts.reduce((sum, part) => sum + part.shares, 0)).toFixed(6));
 
   return (
     <>
@@ -335,12 +345,20 @@ function Result({ read, prices, lessons, now }: { read: Ready; prices: PricesSta
           {/* The shares and their price first, the day under them, as drawn: side by side the day broke over four lines at 320. */}
           <p data-bought>
             <b className="block break-words tabular-nums text-ink">
-              {trade.boughtPrice === null ? 'No price' : read.shares !== null ? `${read.shares} ${read.shares === 1 ? 'share' : 'shares'} at ${money(trade.boughtPrice)}` : money(trade.boughtPrice)}
+              {trade.boughtPrice === null ? 'No price' : read.shares !== null ? `${parts.length ? `${read.shares} of ${sharesWords(bought!)}` : sharesWords(read.shares)} at ${money(trade.boughtPrice)}` : money(trade.boughtPrice)}
             </b>
             <span className="block text-ink-3">{`Bought ${dayOf(trade.boughtOn, now, true)}`}</span>
           </p>
           {trade.countedFrom !== trade.boughtOn ? <KeyValueLine label="Price from" value={dayOf(trade.countedFrom, now, true)} /> : null}
           {trade.sold ? <KeyValueLine label="Sold" value={dayOf(trade.sold.on, now, true)} /> : null}
+          {parts.length ? (
+            <div data-parts-sold>
+              {parts.map((part, at) => <KeyValueLine key={at} label={`Sold ${sharesWords(part.shares)}, ${dayOf(part.sold.on, now)}`} value={partWords(part)} />)}
+              <p className="text-xs text-ink-3">Sold before the rest, so not in the answer above</p>
+            </div>
+          ) : read.partsUnread ? (
+            <p className="text-xs text-ink-3">Lyra could not read whether some of the shares were sold earlier</p>
+          ) : null}
           {trade.boughtPrice !== null && (trade.stop || trade.target) ? (
             <div className="py-[10px]">
               <TradeBar {...tradeBar(trade, trade.boughtPrice, money, now)} />
