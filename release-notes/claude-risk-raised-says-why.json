@@ -1,0 +1,7 @@
+{
+  "title": "Portfolio says why a holding is flagged",
+  "highlights": [
+    "When a holding is marked Risk raised, Setup broken or Extended, Portfolio now gives what set it, such as how far its score fell. Before, it gave a general note about what a score leaves out."
+  ],
+  "bump": "patch"
+}

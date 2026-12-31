@@ -190,6 +190,12 @@ describe('a holding opened on a phone', () => {
     expect(notice.querySelector('.bg-accent-tint')).toBeTruthy();
   });
 
+  it('gives what raised the risk as its reason, not the note every score carries', () => {
+    const riskNotes = ['Signal is technical only and does not include earnings, filings, or news context'];
+    render(<PortfolioView data={book({ riskState: 'elevated_risk', signalScore: 45, scoreDelta: -12, explanation: { ...holding.explanation, riskNotes } })} />);
+    expect(plain(within(tapRow()).getByTestId('state-notice'))).toBe('Risk raised Its score fell 12 points, to 45.');
+  });
+
   it('puts what a share split did in the place of the state', () => {
     render(<PortfolioView data={book({ riskState: 'elevated_risk', splitNote: 'NVDA split 10 for 1 after you bought.' })} />);
     const opened = tapRow();

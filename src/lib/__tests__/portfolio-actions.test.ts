@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { computePortfolioActions, thresholdsForRisk } from '@/lib/portfolio-actions';
+import { computePortfolioActions, riskReason, thresholdsForRisk } from '@/lib/portfolio-actions';
 import type { PortfolioHolding } from '@/types/scanner';
 
 /** The gain and value behind a percentage on 1,000 paid: the loss mark works its own from these. */
@@ -111,5 +111,31 @@ describe('a default is called a default (V5-062)', () => {
   });
   it('with a risk setting, names it as the reader\'s own', () => {
     expect(detail('balanced')).toContain('for your risk setting');
+  });
+});
+
+describe('riskReason', () => {
+  const STANDING = 'Signal is technical only and does not include earnings, filings, or news context';
+  const why = (over: Partial<PortfolioHolding>, notes = [STANDING]) =>
+    riskReason(mk({ explanation: { triggeredBecause: [], missingConfirmation: [], riskNotes: notes, action: 'hold' }, ...over }));
+
+  it('says what set each flag, never the note both engines write on every name', () => {
+    expect(why({ riskState: 'elevated_risk', signalScore: 45, scoreDelta: -12 })).toBe('Its score fell 12 points, to 45.');
+    expect(why({ riskState: 'invalidated', signalScore: 41, scoreDelta: -36 })).toBe('Its score was 75 or more the scan before, and is now 41.');
+    expect(why({ riskState: 'overextended', unrealisedPnlPercent: 32.14, rsi: 74.2 })).toBe('It is up 32.1% on what you paid, and its RSI is 74, over 70.');
+  });
+
+  it('gives no figure that disagrees with the flag, as the score or the price can be newer than the scan that set it', () => {
+    expect(why({ riskState: 'elevated_risk', signalScore: 57, scoreDelta: 3 })).toBe('Its score fell at the scan that set this.');
+    expect(why({ riskState: 'elevated_risk', signalScore: 57, scoreDelta: null })).toBe('Its score fell at the scan that set this.');
+    expect(why({ riskState: 'elevated_risk', signalScore: null, scoreDelta: -12 })).toBe('Its score fell at the scan that set this.');
+    expect(why({ riskState: 'invalidated', signalScore: 66 })).toBe('Its score fell from 75 or more to under 60 in one scan.');
+    expect(why({ riskState: 'overextended', unrealisedPnlPercent: 18, rsi: 74 })).toBe('It was up over 20% on what you paid, with its RSI over 70, at the scan that set this.');
+    expect(why({ riskState: 'overextended', unrealisedPnlPercent: Number.NaN, rsi: 74 })).toContain('at the scan that set this');
+  });
+
+  it('keeps a reason written for the holding itself, and gives none for a state that is no flag', () => {
+    expect(why({ riskState: 'elevated_risk' }, [STANDING, 'Setup score fell from 71 to 55.'])).toBe('Setup score fell from 71 to 55.');
+    expect(why({ riskState: 'watch' })).toBeNull();
   });
 });

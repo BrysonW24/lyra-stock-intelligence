@@ -509,7 +509,7 @@ export const demoDashboardData: DashboardData = {
         'do_not_add',
         ['Position is profitable', 'Long trend remains intact'],
         ['Backend signal status is overextended', 'Score dropped by 12', 'MACD histogram is fading'],
-        ['Signal is technical only and does not include earnings, filings, or news context'],
+        ['It is up 18.0% on what you paid, and its score fell 12 points, to 54.'],
       ),
     },
     {

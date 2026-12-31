@@ -16,6 +16,7 @@ import { lossMark, lossMarkFrom, lossRead } from '@/lib/loss-mark';
 import { NO_COST, hasCost, isPriced, onePerName } from '@/lib/portfolio-totals';
 import type { ActionState, PortfolioHolding } from '@/types/scanner';
 import { FIRST_SCAN, isKnown, NO_SCORE_YET, SCORE_UNTESTED } from '@/lib/score-words';
+import { STRONG_SCORE, WATCH_SCORE } from '@/lib/score-bands';
 import { oneNameLimit } from '@/lib/size-limit';
 
 export type PortfolioActionKind =
@@ -93,6 +94,36 @@ export const RISK_READ: Record<PortfolioHolding['riskState'], string> = {
   neutral: 'No flag',
   low_risk: 'Low risk',
 };
+
+/** The one note both score engines write on every name. It says what a score leaves out, never why a name is flagged. */
+const STANDING_NOTE = /^Signal is technical only\b/;
+
+/** A fall in the score smaller than this flags nothing (SIGNAL_CHANGE_THRESHOLD in config.py). */
+const FELL_BY = 8;
+
+/**
+ * What set a holding's flag, by the rule that sets it (`risk_state_for` in portfolio_engine.py, and Solo's copy). A
+ * figure is given only when it agrees with the flag: the score and the price can be newer than the scan that set it.
+ * A note written for this holding is the reason; the standing note is not. Null for a state that is no flag.
+ */
+export function riskReason(holding: PortfolioHolding): string | null {
+  const own = holding.explanation.riskNotes.find((note) => !STANDING_NOTE.test(note));
+  if (own) return own;
+  const { signalScore: score, scoreDelta: change, unrealisedPnlPercent: gain, rsi } = holding;
+  if (holding.riskState === 'elevated_risk') {
+    if (isKnown(score) && isKnown(change) && -change >= FELL_BY) return `Its score fell ${Math.round(-change)} points, to ${Math.round(score)}.`;
+    return 'Its score fell at the scan that set this.';
+  }
+  if (holding.riskState === 'invalidated') {
+    if (isKnown(score) && score < WATCH_SCORE) return `Its score was ${STRONG_SCORE} or more the scan before, and is now ${Math.round(score)}.`;
+    return `Its score fell from ${STRONG_SCORE} or more to under ${WATCH_SCORE} in one scan.`;
+  }
+  if (holding.riskState === 'overextended') {
+    if (gain > 20 && rsi > 70) return `It is up ${gain.toFixed(1)}% on what you paid, and its RSI is ${rsi.toFixed(0)}, over 70.`;
+    return 'It was up over 20% on what you paid, with its RSI over 70, at the scan that set this.';
+  }
+  return null;
+}
 
 /**
  * The engine's state on a name. Without `direct`, each reads as what was measured: "buy review" is a
