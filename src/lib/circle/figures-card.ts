@@ -32,6 +32,8 @@ const WHEN: Record<CannotWrite, string> = {
 
 /** The line in place of figures, when nothing asked about could be read. */
 const NO_FIGURES = '/world shows every market right now.';
+/** The same line for a chat without the circle's commands. */
+export const NAME_ONE = 'Name a market or a company to see its latest figures.';
 
 export const MAX_FIGURE_ROWS = 6;
 
@@ -92,7 +94,7 @@ const plain = (html: string): string =>
     .replace(/&amp;/g, '&');
 
 /** The reply for these moves, in the order given, one row a name. */
-export function figuresCard(moves: InstrumentMove[], why: CannotWrite): FiguresCard {
+export function figuresCard(moves: InstrumentMove[], why: CannotWrite, none: string = NO_FIGURES): FiguresCard {
   const seen = new Set<string>();
   const unique = moves.filter((move) => (seen.has(move.symbol) ? false : Boolean(seen.add(move.symbol))));
   const day = sharedDay(unique);
@@ -102,6 +104,6 @@ export function figuresCard(moves: InstrumentMove[], why: CannotWrite): FiguresC
     .slice(0, MAX_FIGURE_ROWS);
   const dated = rows.length > 0 && day !== null ? `${escapeHtml(sessionLabel(day))} close · ` : '';
   // The head and the lines under the rows are this file's own words: no markup in them to escape.
-  const html = [`<b>${HEAD[why]}</b>`, '', ...(rows.length ? rows : [NO_FIGURES]), WHEN[why], `<i>${dated}${RESEARCH_SUFFIX}</i>`].join('\n');
+  const html = [`<b>${HEAD[why]}</b>`, '', ...(rows.length ? rows : [none]), WHEN[why], `<i>${dated}${RESEARCH_SUFFIX}</i>`].join('\n');
   return { html, text: plain(html), askAgain: why === 'busy' || why === 'unsure' };
 }
