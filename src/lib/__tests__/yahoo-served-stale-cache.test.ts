@@ -105,18 +105,35 @@ describe('a price answer older than its own cache is not read', () => {
     expect(calls[0]?.next).toEqual({ revalidate: 600 });
   });
 
+  /** Read once Thursday's close had settled, so Thursday is a finished day in it. */
+  const AFTER_THURSDAY = 'Thu, 17 Dec 2026 22:30:00 GMT';
   const list = (count: number) => Array.from({ length: count }, (_, i) => ({ ...demoDashboardData.signals[0]!, symbol: `NAME${i}` }));
 
   it('stops asking again when the source is down, and every name keeps its old figures', async () => {
-    const calls = stub(answer(chart(OPEN.thursday), 'Thu, 17 Dec 2026 20:30:00 GMT'), answer(null, null, false));
+    const calls = stub(answer(chart(OPEN.thursday), AFTER_THURSDAY), answer(null, null, false));
     const rows = await applyLiveSignals(list(40), 'demo');
     expect(rows.every((row) => row.scoredDay === '2026-12-17' && !row.sample)).toBe(true);
     // The eight already being read may each ask; nobody after them does.
     expect(calls.filter(({ cache }) => cache === 'no-store').length).toBeLessThanOrEqual(8);
   });
 
+  it('stops asking again when the source answers slowly, so a long list never waits on every name', async () => {
+    const calls = stub(answer(chart(OPEN.thursday), AFTER_THURSDAY), answer(chart(OPEN.friday), 'Sun, 20 Dec 2026 12:06:00 GMT'));
+    const quick = globalThis.fetch;
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => {
+      // Each second ask is answered, three seconds later.
+      if (init.cache === 'no-store') vi.setSystemTime(Date.now() + 3_000);
+      return quick(url, init);
+    }));
+    const rows = await applyLiveSignals(list(40), 'demo');
+    expect(rows.every((row) => !row.sample && ['2026-12-17', '2026-12-18'].includes(row.scoredDay ?? ''))).toBe(true);
+    const again = calls.filter(({ cache }) => cache === 'no-store').length;
+    expect(again).toBeGreaterThan(0);
+    expect(again).toBeLessThanOrEqual(8);
+  });
+
   it('puts a whole list on the right day', async () => {
-    stub(answer(chart(OPEN.thursday), 'Thu, 17 Dec 2026 20:30:00 GMT'), answer(chart(OPEN.friday), 'Sun, 20 Dec 2026 12:06:00 GMT'));
+    stub(answer(chart(OPEN.thursday), AFTER_THURSDAY), answer(chart(OPEN.friday), 'Sun, 20 Dec 2026 12:06:00 GMT'));
     expect((await applyLiveSignals(list(40), 'demo')).every((row) => row.scoredDay === '2026-12-18')).toBe(true);
   });
 

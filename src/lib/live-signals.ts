@@ -135,9 +135,14 @@ const CACHE_STALE_MS = 15 * 60_000;
 /** Second asks that may fail while one list is read before the rest of it stands on what it has. */
 const SECOND_ASK_MISSES = 3;
 
+/** The longest one list waits on second asks in all, from its first. A source that answers slowly never fails, so misses alone cannot stop it. */
+const SECOND_ASK_MS = 8_000;
+
 /** Shared by the names of one list, so a price source that hangs costs the page one timeout and not one per name. */
 interface SecondAsks {
   missed: number;
+  /** When the list stops asking again. Set by its first second ask. */
+  until?: number;
 }
 
 /**
@@ -170,7 +175,7 @@ function sessionFinishedSince(symbol: string, readAtMs: number, nowMs: number): 
  * stock's own page (`recentCloses` with `askAgain`).
  *
  * If the second ask fails, the old answer stands, dated by its own `readAt`. A list passes `asks`: after a few
- * failures the rest of its names are not asked for again.
+ * failures, or `SECOND_ASK_MS` after its first second ask, the rest of its names are not asked for again.
  */
 async function fetchOhlcv(symbol: string, { askAgain = false, asks }: { askAgain?: boolean; asks?: SecondAsks } = {}): Promise<Ohlcv | null> {
   const cached = await readOhlcv(symbol, { next: { revalidate: 600 } });
@@ -178,12 +183,14 @@ async function fetchOhlcv(symbol: string, { askAgain = false, asks }: { askAgain
   const now = Date.now();
   const readAt = Date.parse(cached.readAt);
   if (now - readAt <= CACHE_STALE_MS || !(askAgain || sessionFinishedSince(symbol, readAt, now))) return cached;
-  const fresh = await readOhlcv(symbol, { cache: 'no-store' });
+  const until = asks ? (asks.until ??= now + SECOND_ASK_MS) : now + YAHOO_TIMEOUT_MS;
+  if (now >= until) return cached;
+  const fresh = await readOhlcv(symbol, { cache: 'no-store' }, Math.min(YAHOO_TIMEOUT_MS, until - now));
   if (!fresh && asks) asks.missed += 1;
   return fresh ?? cached;
 }
 
-async function readOhlcv(symbol: string, caching: Pick<RequestInit, 'cache'> & { next?: { revalidate: number } }): Promise<Ohlcv | null> {
+async function readOhlcv(symbol: string, caching: Pick<RequestInit, 'cache'> & { next?: { revalidate: number } }, timeoutMs: number = YAHOO_TIMEOUT_MS): Promise<Ohlcv | null> {
   try {
     const url = chartAddress(symbol, 'range=1y&interval=1d');
     const res = await fetch(url, {
@@ -193,7 +200,7 @@ async function readOhlcv(symbol: string, caching: Pick<RequestInit, 'cache'> & {
       // A price source that hangs must not hang the page - or the chat route, which loads this
       // before it asks a model and has 60 seconds in all. Past the deadline the name is treated
       // as unavailable, exactly like any other failed fetch.
-      signal: AbortSignal.timeout(YAHOO_TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeoutMs),
     });
     if (!res.ok) return null;
     const json = (await res.json()) as {
