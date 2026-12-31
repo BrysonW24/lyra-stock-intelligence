@@ -1,0 +1,40 @@
+name: Story Pairs
+
+# The 100 labelled headline pairs through the rule that joins copies of one story in Latest news, Market Story and the
+# stock page: how often a join is right (precision, 95%) and how many copies it finds (recall, 90%).
+#
+# It runs on a pull request that changes the rule, the pairs or the replay, and by hand. It fails when fewer
+# than 95% of joins are right, or on any lost link or changed address. A single wrong join over that mark is a warning
+# that names the pair. Recall under its target is a warning and a line on the run's page. The pairs are made up:
+# no news is fetched, no secret reaches it, there is no database and nothing is sent.
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/story-pairs.yml'
+      - 'src/lib/market-story/distinct-reports.ts'
+      - 'scripts/replay-story-pairs.mjs'
+      - 'scripts/lib/story-pairs.mjs'
+      - 'tests/story-pairs.json'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: story-pairs-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  replay:
+    name: 100-pair replay
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+      # Nothing to install: Node reads the rule's own file, which imports nothing.
+      - name: Replay the pairs
+        run: node scripts/replay-story-pairs.mjs
