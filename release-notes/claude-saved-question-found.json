@@ -1,0 +1,5 @@
+{
+  "title": "Your saved questions are easier to find",
+  "highlights": ["Saved now says so when you have a question saved and no names, with a button to it. If you set a limit the price or score is already under, Lyra tells you before you save. The example limit is now near that company's own price."],
+  "bump": "patch"
+}

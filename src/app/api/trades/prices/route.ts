@@ -8,6 +8,7 @@ import { cacheGet, cacheSet } from '@/lib/cache';
 import { rateLimitShared } from '@/lib/ratelimit';
 import { isTickerSymbol } from '@/lib/recent-tickers';
 import { clientIp } from '@/lib/api/ai-guard';
+import { cleanBars } from '@/lib/world/compute';
 import { parseChart } from '@/lib/world/fetch';
 import type { PriceSeries } from '@/lib/trade-journal';
 
@@ -49,8 +50,9 @@ async function closes(request: NextRequest, asked: string) {
     const body: unknown = res.ok ? await res.json() : null;
     const bars = (await chartIsForAnotherCompany(symbol, body)) ? null : parseChart(body);
     if (!bars) return NextResponse.json({ ok: true, series: null });
-    const day = new Intl.DateTimeFormat('en-CA', { timeZone: bars.timezone, year: 'numeric', month: '2-digit', day: '2-digit' });
-    const series: PriceSeries = { dates: bars.times.map((time) => day.format(new Date(time * 1000))), closes: bars.closes };
+    // One close a day: the source can send the open day twice.
+    const { days, closes } = cleanBars(bars);
+    const series: PriceSeries = { dates: days, closes };
     await cacheSet(key, series, KEEP_SECONDS);
     return NextResponse.json({ ok: true, series });
   } catch {

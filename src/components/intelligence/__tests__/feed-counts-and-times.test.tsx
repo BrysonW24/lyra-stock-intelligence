@@ -91,17 +91,22 @@ describe('a company the newest read got no answer for', () => {
     expect(mostTalked(hypeMap).map(({ ticker }) => ticker)).toEqual(['NVDA', 'AMD']);
   });
 
-  it('is counted as left out while it is scanned and its count is under a week old', () => {
-    expect(leftOutOfRead(hypeMap, ['NVDA', 'AMD', 'TSM', 'GONE', 'NEVER'])).toBe(1);
-    expect(leftOutOfRead(hypeMap, ['NVDA', 'AMD'])).toBe(0);
-    expect(leftOutOfRead({ NVDA: { ticker: 'NVDA', recentCount: 3 } }, ['NVDA'])).toBe(0);
+  it('is counted as left out, and so is one never counted, but not one counted with no story', () => {
+    const countedAt = {
+      ...Object.fromEntries(Object.values(hypeMap).map(({ ticker, computedAt }) => [ticker, computedAt])),
+      QUIET: '2026-12-30T23:41:08Z', GOOGL: '2026-12-30T23:41:08Z',
+    };
+    expect(leftOutOfRead(countedAt, ['NVDA', 'AMD', 'QUIET', 'TSM', 'GONE', 'NEVER'])).toBe(3);
+    // Alphabet's two share classes are one company, counted under the first.
+    expect(leftOutOfRead(countedAt, ['NVDA', 'QUIET', 'GOOGL', 'GOOG'])).toBe(0);
+    expect(leftOutOfRead(undefined, ['NVDA'])).toBe(0);
   });
 
   it('is said on the card, and not when none was left out', () => {
     const { container, rerender } = render(<IntelligenceFeed source="live" feed={[item({})]} hypeMap={hypeMap} leftOut={1} />);
-    expect(container.textContent).toContain('1 company has only an older count, so it is left out.');
+    expect(container.textContent).toContain('1 company has no count from the newest read, so it is left out.');
     rerender(<IntelligenceFeed source="live" feed={[item({})]} hypeMap={hypeMap} leftOut={3} />);
-    expect(container.textContent).toContain('3 companies have only an older count, so they are left out.');
+    expect(container.textContent).toContain('3 companies have no count from the newest read, so they are left out.');
     rerender(<IntelligenceFeed source="live" feed={[item({})]} hypeMap={hypeMap} />);
     expect(container.textContent).not.toContain('left out');
   });

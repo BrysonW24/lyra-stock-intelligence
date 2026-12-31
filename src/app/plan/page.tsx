@@ -128,6 +128,7 @@ export default async function PlanPage({ searchParams }: Props) {
         emptyWhy={emptyWhy}
         onlySamples={onlySamples}
         mine={[...data.portfolio, ...data.watchlist].map((item) => item.symbol)}
+        late={data.late?.map((name) => name.symbol)}
         symbols={symbols}
         // Not waited for: the list opens at once and each line is drawn when they arrive.
         lines={readScanLines(data)}

@@ -73,7 +73,8 @@ function wordsFor(result: Result | null, loaded: Loaded): { done: boolean; lines
   const { kind, id } = result.unsure;
   const row = loaded?.status === 'ready' ? loaded.changes.find((change) => change.kind === kind && change.id === id) : undefined;
   if (row?.state === 'undone') return { done: true, lines: [undoneLine(row)] };
-  if (row?.state === 'gone') return { done: true, lines: [row.why ?? undoneLine(row)] };
+  // The row's own notice says why, and is read aloud too, so it is not said a second time.
+  if (row?.state === 'gone') return null;
   return {
     done: false,
     lines: ['Lyra could not confirm this was undone.', ...(row ? ['The list was read again and it is not undone.', 'You can try again.'] : ['Check the list before you try again.'])],

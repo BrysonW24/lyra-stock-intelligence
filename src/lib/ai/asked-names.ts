@@ -116,3 +116,74 @@ export function followedQuestions(questions: readonly string[], names: (question
   }
   return lastTwo;
 }
+
+const POINTERS = String.raw`its?|they|theirs?|them|that (?:one|company|stock|name)|the (?:company|stock|same)`;
+/** A word that stands for a company named earlier. "The stock market" is not one. */
+const STANDS_FOR_IT = new RegExp(String.raw`\b(?:${POINTERS})\b(?! market)`, 'i');
+/** What a question is about when it is not that company: the reader's own book, the market, a list, a date. */
+const ANOTHER_SUBJECT = /\b(?:my|mine|portfolio|holdings?|watchlist|markets?|index|indices|economy|calendar|tomorrow|week|setups?|radar|scan|small (?:caps?|companies)|companies|stocks|sectors?|themes?|goal|tax)\b/i;
+/** A name with a capital inside the question. One that Lyra did not know is still another company, never the one before. */
+const A_NAME = /\S\s+(?!I\b)[A-Z][a-z]/;
+const FIGURES = 'scores?|rsi|macd|volume|price|move|momentum|trend|signal|status|debts?|cash|revenue|sales|earnings|profits?|margins?|results?|fundamentals?|valuation|dividends?|insiders?|filings?|news|risks?|chart|peers?';
+const OPENING = String.raw`^\s*(?:(?:and|also|so|but|ok|okay)\s+)*`;
+/** "And the score?", "what about debt?": no word stands for the company, so only a question about one of these is still about it. */
+const A_FIGURE_NEXT = new RegExp(String.raw`^\s*(?:and|also|what about|how about)\s+(?:(?:the|any|on|for|what about|how about)\s+)*(?:latest |last |recent )?(?:${FIGURES})\b`, 'i');
+/** "The price of gold", "news about rivian": the figure is something else's. */
+const A_FIGURE_OF_ANOTHER = new RegExp(String.raw`\b(?:${FIGURES})\s+(?:of|for|about|in|on)\s+(?!(?:${POINTERS})\b)\w`, 'i');
+/** The word a question opens on: "what about RIVIAN and its debt?", "is GOLD cheaper than it?". */
+const OPENS_ON = new RegExp(String.raw`${OPENING}(?:(?:what|how) about|tell me about|(?:how|what|where|when|why)(?: is|'s| are| was| were| has| have| did| does| do| will)|is|are|was|were|does|do|did|has|have|will)\s+(?:(?:the|a|an|any)\s+)?(?:latest |last |recent )?([a-z][\w.&-]*)`, 'i');
+/** Words that open a question without being what it is about. Any other word there may be a company Lyra does not know. */
+const OPENS_ON_IT = new RegExp(String.raw`^(?:${FIGURES}|its?|they|theirs?|them|that|this|company|stock|same|there|i|you|we|now|today|people|anyone|analysts?|investors?|traders?|managers?|funds?|driver|reason|cause|outlook|difference|chance|best|worst|main|biggest|good|bad|big|great|right|wrong|moved?|happened|\w+ing)$`, 'i');
+
+/** "And bitcoin, is it up?". */
+const SET_APART = /^\s*(?:and|also|but)\s+(?:the\s+)?([a-z][\w.&-]*),/i;
+
+function stillAboutIt(question: string): boolean {
+  const at = question.search(STANDS_FOR_IT);
+  const before = at < 0 ? question : question.slice(0, at);
+  const opensOn = (question.match(SET_APART) ?? question.match(OPENS_ON))?.[1];
+  return (at >= 0 || A_FIGURE_NEXT.test(question))
+    && !ANOTHER_SUBJECT.test(before) && !A_NAME.test(before) && !A_FIGURE_OF_ANOTHER.test(before)
+    && (opensOn === undefined || OPENS_ON_IT.test(opensOn));
+}
+
+/**
+ * The companies a question that names none is still about: "What is Nvidia's RSI?", then "and what is its score?".
+ * Empty when it names one itself or speaks of something else first ("and my portfolio?", "what moved the market, and
+ * why did it fall?"). "Does it beat the market?" speaks of the company first. The search back stops at a change of
+ * subject. Stricter than a follow-up read for a model, which sees every question: here the figures printed are the answer.
+ */
+export function pointedAt(questions: readonly string[], names: (question: string) => readonly string[]): string[] {
+  if (names(questions.at(-1) ?? '').length > 0) return [];
+  for (let at = questions.length - 1; at > 0 && stillAboutIt(questions[at]!); at -= 1) {
+    const earlier = names(questions[at - 1]!);
+    if (earlier.length > 0) return [...earlier];
+  }
+  return [];
+}
+
+/** The newest question sets what it names beside something: "compare it with AMD", "vs AMD?", "how does AMD stack up?". */
+const SETS_BESIDE = /\bcompar(?:e|es|ed|ing|ison)\b|\bvs\b|\bversus\b|\bside by side\b|\bstacks? up\b|\bagainst\b/i;
+/** The same, said with a word that points back: "is AMD cheaper than it?", "AMD or that one?". "Than it was" points at no company. */
+const BESIDE_IT = /\b(?:than|or) (?:it|them|that one|the other one)\b(?! (?:was|is|did|does|used|had|has|were|are|will|would|can|could|might|should)\b)/i;
+/** What a company is set beside when it is not another company: its peers, its sector, the market, its own past, what was expected of it. */
+const NOT_A_COMPANY = /\b(?:peers?|rivals?|competitors?|sector|industry|market|index|benchmark|average|median|the rest|others|theme|s&p|nasdaq|asx|years?|quarters?|months?|weeks?|over time|history|historical|previous|prior|past|own|expectations?|estimates?|guidance|forecasts?|consensus|targets?)\b/i;
+
+/**
+ * The companies named earlier that the newest question sets its own company beside, in the order they were named.
+ * "Tell me about Nvidia", then "compare it with Dell": the answer needs Nvidia too, and the newest question names
+ * Dell alone. Empty unless the newest question names one company and sets it beside another it does not name. The
+ * earlier company is the last one named, found back through questions that point back, as a follow-up is. A change
+ * of subject on the way stops the search. `names` gives the companies one question names.
+ */
+export function setBeside(questions: readonly string[], names: (question: string) => readonly string[]): string[] {
+  const newest = questions.at(-1) ?? '';
+  const current = names(newest);
+  if (current.length !== 1 || !(BESIDE_IT.test(newest) || (SETS_BESIDE.test(newest) && !NOT_A_COMPANY.test(newest)))) return [];
+  for (let at = questions.length - 2; at >= 0; at -= 1) {
+    const earlier = names(questions[at]!);
+    if (earlier.length > 0) return earlier.filter((symbol) => !current.includes(symbol));
+    if (!POINTS_BACK.test(questions[at]!)) break;
+  }
+  return [];
+}

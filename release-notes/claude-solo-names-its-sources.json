@@ -1,0 +1,8 @@
+{
+  "title": "Welcome in Solo names only the sources it reads",
+  "highlights": [
+    "In Solo, the Prices and Company results cards no longer name sources only the full site reads.",
+    "The Prices card now names the European Central Bank, whose rate Lyra uses between US and Australian dollars."
+  ],
+  "bump": "patch"
+}

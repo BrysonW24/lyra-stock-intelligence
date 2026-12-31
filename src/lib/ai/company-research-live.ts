@@ -247,13 +247,15 @@ export function storedLines(symbol: string, now: number, news?: Pick<Intelligenc
   if (company?.status === 'ok' && company.fundamentals.symbol === symbol) {
     const f = company.fundamentals;
     const age = now - Date.parse(f.snapshotDate);
-    const metrics = [['Revenue growth year on year', f.revenueGrowthPct], ['EPS growth year on year', f.epsGrowthPct], ['Operating margin', f.operatingMarginPct]] as const;
-    const figures = metrics.flatMap(([label, n]) => Number.isFinite(n) ? [label + ' ' + Number(n!.toFixed(2)) + '%'] : []);
+    const name = sourceText(f.source?.name, 60);
+    const provider = name === 'Finnhub company profile and metrics' ? 'Finnhub' : name;
+    // Finnhub's growth is the last 12 months against the 12 before. Another source's period is not known, so none is claimed.
+    const last12 = provider?.startsWith('Finnhub') === true;
+    // The answer check reads 'growth year on year N%' back out of this line, so the period goes after the figure.
+    const over = last12 ? ' over the last 12 months' : '';
+    const metrics = [['Revenue growth year on year', f.revenueGrowthPct, over], ['EPS growth year on year', f.epsGrowthPct, over], ['Operating margin', f.operatingMarginPct, '']] as const;
+    const figures = metrics.flatMap(([label, n, period]) => Number.isFinite(n) ? [label + ' ' + Number(n!.toFixed(2)) + '%' + period] : []);
     if (figures.length && knownDay(f.snapshotDate, now) && age >= 0 && age <= 120 * DAY) {
-      const name = sourceText(f.source?.name, 60);
-      const provider = name === 'Finnhub company profile and metrics' ? 'Finnhub' : name;
-      // Finnhub's growth is the last 12 months against the 12 before. Another source's period is not known, so none is claimed.
-      const last12 = provider?.startsWith('Finnhub') === true;
       const source = (provider ?? 'Provider unknown') + ', stored ' + writtenDay(f.snapshotDate);
       const title = provider ? `${provider} snapshot, ${f.snapshotDate}` : `Company snapshot, ${f.snapshotDate} (provider unknown)`;
       const business = f.revenueGrowthPct !== null && Number.isFinite(f.revenueGrowthPct) ? {

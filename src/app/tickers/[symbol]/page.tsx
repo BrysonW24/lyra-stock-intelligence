@@ -88,7 +88,7 @@ export default async function TickerPage({ params, searchParams }: TickerPagePro
     // Beside the page's own reads, so whether there is a goal is known before the page is drawn and nothing moves.
     readSavedGoal(),
   ]);
-  const signal = data.signals.find((candidate) => candidate.symbol.toLowerCase() === symbol.toLowerCase());
+  const signal = data.signals.find((candidate) => candidate.symbol.toLowerCase() === symbol.toLowerCase()) ?? data.asked;
 
   // Not a bare 404: a name the user typed but Lyra has not scanned gets an honest destination -
   // "not in the current scan set", plus the names it IS covering - rather than a dead end
@@ -107,7 +107,7 @@ export default async function TickerPage({ params, searchParams }: TickerPagePro
     const priceRead = !quote || (!quote.valid && !quote.notFound)
       ? null
       : quote.valid && quote.price != null && !asxClose
-        ? { valid: true, price: quote.price, currency: quote.currency, name: quote.name, asOf: quote.asOf, sessionDate: quote.sessionDate, source: quote.source }
+        ? { valid: true, price: quote.price, currency: quote.currency, name: quote.name, changePercent: quote.changePercent, asOf: quote.asOf, sessionDate: quote.sessionDate, source: quote.source }
         : { valid: false };
     return (
       <AppShell data={data}>
@@ -174,7 +174,8 @@ export default async function TickerPage({ params, searchParams }: TickerPagePro
           risks={risks}
           // A goal belongs to an account, and a made-up row means nothing for one.
           goal={
-            !account || signal.sample === true || data.unavailable ? undefined : savedGoal.state === 'saved' ? (
+            // Nor does an old price, or the band of a score that is not shown.
+            !account || signal.sample === true || signal.late || data.unavailable ? undefined : savedGoal.state === 'saved' ? (
               <Suspense fallback={<ForYourGoalLoading />}>
                 <GoalOnStock size={readGoalSize({ symbol: signal.symbol, status: String(signal.status), goal: savedGoal.goal, data, prices: history.series ?? null })} />
               </Suspense>
@@ -257,7 +258,7 @@ export default async function TickerPage({ params, searchParams }: TickerPagePro
             data.mode !== 'demo' && signal.sample !== true ? (
               <>
                 <Suspense fallback={<HowItIsDoingLoading />}>
-                  <HowItIsDoing symbol={signal.symbol} />
+                  <HowItIsDoing symbol={signal.symbol} rowsShown={data.mode === 'supabase'} />
                 </Suspense>
                 {data.mode === 'supabase' ? (
                   <Suspense fallback={<AgainstIndustryLoading />}>
