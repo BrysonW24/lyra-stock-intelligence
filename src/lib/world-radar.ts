@@ -425,7 +425,7 @@ export function scoreCompany(
   const momentumMeasured = typeof momentum === 'number' && Number.isFinite(momentum);
   const mom = clamp(momentumMeasured ? (momentum as number) : 50);
 
-  const isBeneficiary = events.some((e) => e.symbol === company.symbol);
+  const isBeneficiary = events.some((e) => e.symbol === company.symbol && isAgreed(e));
   const capitalFlow = clamp((theme?.capitalFlow ?? 50) + (isBeneficiary ? 12 : 0));
 
   const riskPenalty = clamp((company.crowding + company.hypeRisk + company.dilutionRisk) / 3) * 0.25;
