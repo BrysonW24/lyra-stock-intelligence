@@ -69,7 +69,7 @@ describe('/usage page words (row 572)', () => {
 describe('/paper-bot alert line (row 572)', () => {
   it('says what it lists, and where else it goes, in full ink at 12px', () => {
     render(<FlagsPanel flags={[]} channels={['telegram']} />);
-    for (const line of [screen.getByText(/^Orders waiting for you/), screen.getByText('Also sent to Telegram.')]) {
+    for (const line of [screen.getByText(/^What Lyra flagged in this account/), screen.getByText('Also sent to Telegram.')]) {
       expect(classesOf(line)).toContain('text-ink-2');
       expect(classesOf(line)).toContain('text-xs');
     }

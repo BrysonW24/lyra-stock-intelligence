@@ -128,10 +128,34 @@ describe('Paper Bot uplift', () => {
     render(<PaperBotView />);
     await screen.findByText('$5,199.00');
     const row = within(screen.getByText('Practice alerts').closest('details') as HTMLDetailsElement);
-    expect(row.getByText('None to show')).toBeTruthy();
+    expect(await row.findByText('None to show')).toBeTruthy();
     expect(row.getByText('No alerts to show.')).toBeTruthy();
     expect(row.queryByRole('button')).toBeNull();
     expect(document.body.textContent).not.toMatch(/Notified when|Alerts on|Alerts off/);
+  });
+
+  it('never says there are no alerts before one read lands, or when it failed or nobody is signed in', async () => {
+    let answer: () => Promise<Response> = () => new Promise(() => {});
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL | Request) => (String(input) === '/api/trading/notifications' ? answer() : Response.json(account))));
+    const row = () => within(screen.getByText('Practice alerts').closest('details') as HTMLDetailsElement);
+    const said = async (line: string, inside: string) => {
+      render(<PaperBotView />);
+      await screen.findByText('$5,199.00');
+      expect(await row().findByText(line)).toBeTruthy();
+      expect(row().getByText(inside)).toBeTruthy();
+      expect(row().queryByText(/None to show|No alerts to show/)).toBeNull();
+      cleanup();
+    };
+    await said('Checking', 'Reading your alerts.');
+    const failed = 'Your alerts did not load.';
+    answer = async () => new Response(null, { status: 503 });
+    await said('Did not load', failed);
+    answer = async () => Response.json({});
+    await said('Did not load', failed);
+    answer = async () => { throw new Error('offline'); };
+    await said('Did not load', failed);
+    answer = async () => new Response(null, { status: 401 });
+    await said('Sign in to see them', 'Sign in to see your alerts.');
   });
 
   it('keeps Run command off until something is typed, then sends what was typed', async () => {
