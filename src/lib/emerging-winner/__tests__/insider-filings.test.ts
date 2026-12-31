@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { insiderLine } from '@/lib/ticker-more';
 import { getInsiderFilings, getInsiderFilingsKept } from '../insider-filings';
 
@@ -13,7 +13,9 @@ vi.mock('@/lib/sec/form4', () => ({ readForm4FromSec: mocks.sec, keptForm4Read: 
 const filing = { filed: '2026-12-05', url: 'https://www.sec.gov/a', read_at: null, transactions: [{ date: '2026-12-01', side: 'sell', shares: 100, price_usd: 120, value_usd: 12000 }] };
 const stored = (payload: Record<string, unknown>) => mocks.rows.mockResolvedValue({ data: [{ predicted_at: '2026-12-12T02:00:00Z', payload: { insider_filings: [filing], ...payload } }], error: null });
 
-beforeEach(() => vi.clearAllMocks());
+// The scans below were saved on 12 Dec: read three days later, they are recent.
+beforeEach(() => { vi.clearAllMocks(); vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-15T00:00:00Z') }); });
+afterEach(() => { vi.useRealTimers(); });
 
 describe('the scan\'s stored insider read', () => {
   it('cut short: the closed row and the open panel both get the count, without asking SEC', async () => {

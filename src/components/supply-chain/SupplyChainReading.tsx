@@ -3,7 +3,7 @@ import { PageHeader } from '@/components/ScreenKitForms';
 import { Sentences } from '@/components/Sentences';
 import { RESEARCH_AS_OF } from '@/lib/research-as-of';
 import { plainThemeName } from '@/lib/small-caps-view';
-import type { Theme } from '@/lib/world-radar';
+import { themeTie, type Theme } from '@/lib/world-radar';
 import { chainHref } from './chain';
 
 const CARD = 'terminal-panel space-y-[12px] rounded-panel p-[16px] text-sub leading-relaxed text-ink-2';
@@ -26,14 +26,15 @@ const READING: { lead: string; lines: string[] }[] = [
     lines: [`Each was set by hand in ${RESEARCH_AS_OF}, from written research.`, 'The tightest link in a chain has a bar in its own colour, and so does any link tied with it.'],
   },
   {
-    lead: 'Each company is marked by how it is exposed.',
+    lead: 'Each company has its tie to a theme beside it.',
     lines: [
       'These roles are research judgements.',
       'Check a filing or announcement for a named customer or contract.',
-      'Direct: the theme is its core business.',
-      'Supplier: its products are inputs to the industry.',
-      'Second-order: changes in this industry could affect it indirectly.',
-      "A company from another theme's research is marked for that theme, and the theme is named.",
+      `${themeTie({ exposure: 'direct' })}: it makes, builds or runs the finished thing.`,
+      `${themeTie({ exposure: 'supplier' })}: its products go into the finished thing, or help to make it.`,
+      `${themeTie({ exposure: 'second-order' })}: it buys the finished thing, invests in it or gains from it.`,
+      'A few companies have their own note instead.',
+      "A company can come from another theme's research, so the theme is named.",
     ],
   },
 ];

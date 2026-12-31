@@ -139,7 +139,7 @@ export function CompanyFiguresView({ row, tickers, industry, zone, onBack, onExp
         {`Open the ${figures.form}`}
         <ArrowUpRight aria-hidden size={ICON.small} strokeWidth={ICON.stroke} />
       </Action>
-      <SourceLine source={`${figures.form} filed ${writtenDay(figures.filed)} · SEC EDGAR, read ${formatDay(row.readAt, zone)}`} />
+      <SourceLine source={`${figures.form} filed ${writtenDay(figures.filed)} · SEC EDGAR, read ${formatDay(row.readAt, zone)} · figures in US dollars`} />
     </div>
   );
 }
