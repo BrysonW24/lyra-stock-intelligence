@@ -7,7 +7,7 @@ import { getDashboardData } from '@/lib/data';
 
 export const metadata = { title: 'Saved' };
 
-export default async function SavedPage({ searchParams }: { searchParams?: Promise<{ show?: string | string[]; question?: string | string[] }> } = {}) {
+export default async function SavedPage({ searchParams }: { searchParams?: Promise<{ show?: string | string[]; question?: string | string[] }> }) {
   const { show, question } = (await searchParams) ?? {};
   const data = await getDashboardData();
   const current: Record<string, CurrentSnapshot> = {};
