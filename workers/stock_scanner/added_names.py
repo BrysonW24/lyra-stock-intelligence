@@ -11,7 +11,8 @@ What anyone holds or watches is private and these names are only here because so
   - they raise no operator signal alert and never enter the radar, digest or track record.
 
 A US name the market has traded without for a session is not scored, the same as in the scan
-(price_batch.behind_reason); its last reading stays, under its own date.
+(price_batch.behind_reason); its last reading stays, under its own date. Impossible prices
+follow the scan's own rule too (price_batch.checked_bars): one in the newest week refuses the set, an older one is left out.
 
 Off unless ADDED_NAMES_SCORING_ENABLED is on. The owner is told only about what happens after a name
 is first scored: whatever was already true then is recorded in its overlay and never sent.
@@ -28,7 +29,7 @@ from math import isfinite
 
 from workers.stock_scanner.indicators import calculate_indicators
 from workers.stock_scanner.models import Candle, IndicatorSnapshot, SignalResult, Ticker
-from workers.stock_scanner.price_batch import behind_reason
+from workers.stock_scanner.price_batch import behind_reason, checked_bars
 from workers.stock_scanner.signal_engine import calculate_signal
 from workers.stock_scanner.ticker_health import unhealthy_reason
 
@@ -46,14 +47,18 @@ class AddedRead:
 
 def held_back(
     ticker: Ticker, candles: list[Candle], listing: dict | None, now: datetime, market_session: Callable[[], date | None],
-) -> tuple[str | None, str | None]:
-    """(why this is no longer a name we can score, why its price is behind the market), each None when it is not so."""
+) -> tuple[str | None, str | None, str | None]:
+    """(why this is no longer a name we can score, why its prices cannot be right, why they are behind the market), each
+    None when it is not so. Asked in the scan's own order, and only the first that holds is given."""
+    fit, fault = checked_bars(candles, now)
     # A recent row with no close cannot make an old price look current.
-    priced = [c for c in candles if c.close is not None and isfinite(c.close) and c.close > 0]
-    unhealthy = unhealthy_reason(ticker, priced or candles, listing, now)
-    if unhealthy or not priced:
-        return unhealthy, None
-    return None, behind_reason(ticker.provider_symbol or ticker.symbol, priced[0].timeframe, priced, now, market_session)
+    priced = [c for c in fit if c.close is not None and isfinite(c.close) and c.close > 0]
+    unhealthy = unhealthy_reason(ticker, priced or fit, listing, now)
+    if unhealthy:
+        return unhealthy, None, None
+    if fault or not priced:
+        return None, fault, None
+    return None, None, behind_reason(ticker.provider_symbol or ticker.symbol, priced[0].timeframe, priced, now, market_session)
 
 
 def _read_one(provider, settings, ticker: Ticker, now: datetime, market_session: Callable[[], date | None]) -> AddedRead | None:
@@ -67,7 +72,8 @@ def _read_one(provider, settings, ticker: Ticker, now: datetime, market_session:
     listing = listings.get(provider_symbol) if isinstance(listings, dict) else None
     if any(held_back(ticker, candles, listing, now, market_session)):
         return None
-    indicators = calculate_indicators(candles)
+    fit, _ = checked_bars(candles, now)  # without the older impossible bars
+    indicators = calculate_indicators(fit)
     if len(indicators) < 4:
         return None
     # No stored history for these names, so the bar before is scored here: it gives the change, and
@@ -130,7 +136,7 @@ def read_added_names(
                 if read:
                     reads[ticker.symbol] = read
                 else:
-                    skips["no_usable_read"] += 1  # no candles, an unhealthy listing, behind the market, or too little history
+                    skips["no_usable_read"] += 1  # no candles, an unhealthy listing, an impossible price, behind the market, or too little history
     finally:
         logging.disable(muted)
     last_skips = skips

@@ -69,6 +69,18 @@ def test_a_company_with_no_prices_keeps_its_last_reading_and_waits_its_turn() ->
     assert counts["scored"] == 1 and sum(counts["not_scored"].values()) == 1
 
 
+def test_a_company_with_an_impossible_price_keeps_its_last_reading() -> None:
+    class UpsideDown(Prices):
+        def fetch_ohlcv(self, symbol, _timeframe, _days):
+            read = super().fetch_ohlcv(symbol, _timeframe, _days)
+            return [*read[:-1], replace(read[-1], high=1.0)] if symbol == "AAA" else read
+
+    old = company("AAA", "2026-12-23", score=61, session_day="2026-12-23", read_at="2026-12-23")
+    counts, [[kept, _]] = run([old, company("BBB", "2026-12-24")], UpsideDown())
+    assert (kept["score"], kept["session_day"], kept["read_at"]) == (61, "2026-12-23", "2026-12-23")
+    assert counts["scored"] == 1 and counts["not_scored"] == {"its prices hold one that cannot be right": 1}
+
+
 def test_a_company_the_market_has_traded_without_keeps_its_last_reading(monkeypatch) -> None:
     # The real calendar would make this depend on the day it runs: four days back counts as one session here.
     monkeypatch.setattr("workers.stock_scanner.price_batch.sessions_since", lambda last, now: (now.date() - last).days // 3)
