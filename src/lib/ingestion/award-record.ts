@@ -1,4 +1,4 @@
-/** One contract's own USAspending record: what is committed, what it could reach and what has been paid. */
+/** One contract's own USAspending record: what is committed, what it could reach and the payments it holds. */
 import { cacheGet, cacheSet } from '@/lib/cache';
 import { AWARD_ID, type AwardMoney } from '@/lib/award-money';
 

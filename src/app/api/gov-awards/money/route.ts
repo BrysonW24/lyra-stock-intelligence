@@ -5,7 +5,7 @@ import { readAwardMoney } from '@/lib/ingestion/award-record';
 import { rateLimitShared } from '@/lib/ratelimit';
 
 /**
- * One opened contract's ceiling and money paid: `GET ?record=<its USAspending link>`. A public record, and nothing
+ * One opened contract's ceiling and recorded payments: `GET ?record=<its USAspending link>`. A public record, and nothing
  * about the reader is read or kept. Only a contract's own id is taken from the link, so no other address is asked.
  */
 export const runtime = 'nodejs';

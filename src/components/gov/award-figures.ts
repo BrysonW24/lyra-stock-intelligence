@@ -84,7 +84,8 @@ export function endWords(award: Pick<GovAward, 'date' | 'endDate'>): string | nu
 }
 
 /**
- * The rows an opened contract's own record adds. Its committed amount is given again only where it has moved since the
+ * The rows an opened contract's own record adds. Its payments are named as the record's, because it does not hold every
+ * one: the two 2019 contracts checked on 31 Dec 2026 give none before mid-2021. Its committed amount is given again only where it has moved since the
  * list was read. A figure the record leaves out is said to be missing, never shown as nought.
  */
 export function moneyRows(money: AwardMoney, listed: string): [name: string, value: string][] {
@@ -92,7 +93,7 @@ export function moneyRows(money: AwardMoney, listed: string): [name: string, val
   return [
     ...(committed && committed !== listed ? [['Committed, on the record now', committed] as [string, string]] : []),
     ['Could be worth, with every option', money.ceilingUsd === null ? 'Not clear on the record' : usd(money.ceilingUsd)],
-    ['Paid so far', money.paidUsd === null ? 'Not on the record' : usd(money.paidUsd)],
+    ['Payments on the record', money.paidUsd === null ? 'None given' : usd(money.paidUsd)],
     ['Record last changed', (money.changedOn && awardDate(money.changedOn)) || ''],
   ];
 }

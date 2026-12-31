@@ -4,7 +4,7 @@ export interface AwardMoney {
   committedUsd: number | null;
   /** What it could reach with every option taken up. Null where the record gives none, or one below what is committed. */
   ceilingUsd: number | null;
-  /** Paid out so far. Null where the record gives none, which is not the same as nothing paid. */
+  /** The payments the record holds, which can be fewer than were made. Null where the record gives none, which is not the same as nothing paid. */
   paidUsd: number | null;
   /** The day the record was last changed, YYYY-MM-DD. */
   changedOn: string | null;

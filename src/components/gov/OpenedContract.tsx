@@ -128,7 +128,12 @@ export function AwardDetail({ award, winner, sales, names, prices, readAt, hasSt
         <Facts className="border-t border-line" rows={[['From', award.agency], ...(record.status === 'read' ? moneyRows(record.money, amountWithCode(award)) : []), ...(ends ? [['Work due to end', ends] as [string, string]] : []), ['Theme', names.wholeTheme(award.theme)], ['Described as', describedAs(award, names)]]} />
         {record.status === 'reading' || record.status === 'failed' ? (
           <p role="status" className="border-t border-line px-[16px] py-[12px] text-small text-ink-3">
-            {record.status === 'reading' ? 'Reading what it could be worth and what has been paid.' : 'USAspending did not give what it could be worth or what has been paid just now.'}
+            {record.status === 'reading' ? 'Reading what it could be worth and the payments on its record.' : 'USAspending did not give what it could be worth or its payments just now.'}
+          </p>
+        ) : null}
+        {record.status === 'read' ? (
+          <p className="border-t border-line px-[16px] py-[12px] text-small text-ink-3">
+            {record.money.paidUsd === null ? '' : 'USAspending does not hold every payment, so that figure can be too low. '}Record read <LocalTime iso={record.money.readAt} />.
           </p>
         ) : null}
       </div>

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-/** An opened contract's ceiling and money paid, from its own record, and sales of another year left uncompared. */
+/** An opened contract's ceiling and recorded payments, from its own record, and sales of another year left uncompared. */
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { againstSales, moneyRows, outsideSalesYear } from '@/components/gov/award-figures';
@@ -31,14 +31,15 @@ afterEach(() => {
   window.history.replaceState(null, '');
 });
 
-it('asks for the opened contract only, and gives its ceiling, what is paid and the day it changed', async () => {
+it('asks for the opened contract only, and gives its ceiling, the recorded payments and the day it changed', async () => {
   asked.mockResolvedValue({ money: MONEY });
   open();
-  expect(screen.getByText('Reading what it could be worth and what has been paid.')).toBeTruthy();
-  expect(await screen.findByText('Paid so far')).toBeTruthy();
-  expect(said('Paid so far')).toBe('US$76M');
+  expect(screen.getByText('Reading what it could be worth and the payments on its record.')).toBeTruthy();
+  expect(await screen.findByText('Payments on the record')).toBeTruthy();
+  expect(said('Payments on the record')).toBe('US$76M');
   expect(said('Could be worth, with every option')).toBe('US$122M');
   expect(said('Record last changed')).toBe('1 Dec 2026');
+  expect(document.body.textContent).toContain('USAspending does not hold every payment, so that figure can be too low. Record read ');
   expect(screen.queryByText('Committed, on the record now')).toBeNull();
   expect(asked.mock.calls.map(([url]) => url)).toEqual([`/api/gov-awards/money?record=${encodeURIComponent(URL_OF('MADEUP1'))}`]);
 });
@@ -46,8 +47,8 @@ it('asks for the opened contract only, and gives its ceiling, what is paid and t
 it('says a read that failed, and leaves the rows out', async () => {
   asked.mockResolvedValue(null);
   open();
-  expect(await screen.findByText('USAspending did not give what it could be worth or what has been paid just now.')).toBeTruthy();
-  expect(screen.queryByText('Paid so far')).toBeNull();
+  expect(await screen.findByText('USAspending did not give what it could be worth or its payments just now.')).toBeTruthy();
+  expect(screen.queryByText('Payments on the record')).toBeNull();
   expect(said('From')).toBe('NASA');
 });
 
@@ -59,9 +60,9 @@ it("asks nothing where the link is not to one contract's record", () => {
 
 it('says a figure is missing, and names a committed amount that has moved', () => {
   expect(moneyRows({ ...MONEY, committedUsd: 95_000_000, ceilingUsd: null, paidUsd: null, changedOn: null }, 'US$90M')).toEqual([
-    ['Committed, on the record now', 'US$95M'], ['Could be worth, with every option', 'Not clear on the record'], ['Paid so far', 'Not on the record'], ['Record last changed', ''],
+    ['Committed, on the record now', 'US$95M'], ['Could be worth, with every option', 'Not clear on the record'], ['Payments on the record', 'None given'], ['Record last changed', ''],
   ]);
-  expect(moneyRows({ ...MONEY, paidUsd: 0 }, 'US$90M')).toContainEqual(['Paid so far', 'US$0']);
+  expect(moneyRows({ ...MONEY, paidUsd: 0 }, 'US$90M')).toContainEqual(['Payments on the record', 'US$0']);
 });
 
 it('compares a contract with sales only where some of its work falls in that year', () => {
