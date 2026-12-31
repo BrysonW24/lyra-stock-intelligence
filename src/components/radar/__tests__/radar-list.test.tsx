@@ -205,6 +205,15 @@ describe('coming back to the list', () => {
       await waitFor(() => expect(asked).toHaveBeenCalledTimes(2));
       await act(async () => {});
       expect(tickers(container).slice(0, 2)).toEqual(['/tickers/N00', '/tickers/N01']);
+      expect(words()).toEqual(['Company sizes could not be read, so this is by the score, then A to Z.']);
+    });
+
+    it('still puts shares under US$5 first when no size could be read, and says both', async () => {
+      window.localStorage.setItem('lyra.preferences.v1', JSON.stringify({ capTiers: ['penny'] }));
+      reference({}, () => false);
+      const { container } = draw({ signals: SIGNALS.map((signal) => ({ ...signal, close: signal.symbol === 'BBB' ? 4.99 : 50 })) });
+      await waitFor(() => expect(words()).toEqual(['Company sizes could not be read. US shares under US$5 are still first.', 'Each group goes by the score, then A to Z.']));
+      expect(tickers(container).slice(0, 2)).toEqual(['/tickers/BBB', '/tickers/HHH']);
     });
 
     it('is a list by score, and says so, when the reader kept their sizes first and has since cleared them', async () => {

@@ -455,7 +455,7 @@ export function RadarList({
   // A list kept on "My sizes first" by someone who has since cleared their sizes is a list by score, and says so.
   const sort: Sort = picked === 'mine' && chosenSizes.length === 0 ? 'score' : picked;
   // Sizes come from the weekly reference list, asked for only when the reader sorts by them.
-  const { tiers, usdPer } = useCompanyTiers(sort === 'size' || sort === 'mine' ? signals.map((signal) => signal.symbol) : []);
+  const { tiers, usdPer, unread } = useCompanyTiers(sort === 'size' || sort === 'mine' ? signals.map((signal) => signal.symbol) : []);
   // The time is Sydney's on the first paint (server and browser agree), then the reader's own.
   const [zone, setZone] = useState('Australia/Sydney');
   useEffect(() => setZone(Intl.DateTimeFormat().resolvedOptions().timeZone || 'Australia/Sydney'), []);
@@ -728,7 +728,7 @@ export function RadarList({
       {/* What the places are made from, and what settles a tie: said on the page, not left to be worked out. */}
       {rows.length > 0 ? (
         <div data-order-words className="text-xs text-ink-3">
-          {orderWords(rows, sort, solo).map((line) => <p key={line}>{line}</p>)}
+          {orderWords(rows, sort, solo, { unread, penny: chosenSizes.includes('penny') }).map((line) => <p key={line}>{line}</p>)}
         </div>
       ) : null}
 

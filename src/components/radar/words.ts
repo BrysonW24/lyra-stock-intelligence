@@ -38,7 +38,12 @@ export const allDaily = (signals: readonly SignalRow[]): boolean => {
  * How the list is ordered, a sentence to a line: which score, where the list is by score, and what settles a tie.
  * A row whose daily prices were not read keeps the hourly scan's score, so a list with both says how many.
  */
-export function orderWords(signals: readonly SignalRow[], sort: string, solo: boolean): string[] {
+export function orderWords(signals: readonly SignalRow[], sort: string, solo: boolean, sizes: { unread?: boolean; penny?: boolean } = {}): string[] {
+  if (sizes.unread && (sort === 'size' || sort === 'mine')) {
+    // A US share's price is on the row itself. An ASX one also needs the exchange rate, which comes with the sizes.
+    if (sort === 'mine' && sizes.penny) return ['Company sizes could not be read. US shares under US$5 are still first.', 'Each group goes by the score, then A to Z.'];
+    return ['Company sizes could not be read, so this is by the score, then A to Z.'];
+  }
   // Both size orders settle a tie on the score before the ticker, and every name with no known size is level.
   if (sort === 'size') return ['Names level on size, or with no size on file, go by the score, then A to Z.'];
   if (sort === 'mine') return ['Your sizes first, then the rest, then names with no size on file.', 'Each group goes by the score, then A to Z.'];

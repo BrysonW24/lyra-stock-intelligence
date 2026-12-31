@@ -10,15 +10,18 @@ const BATCH = 40;
  * Each symbol's size band (and its market value in US$ millions) from the weekly reference list, via the
  * `tiers` half of `/api/reference/stocks?symbols=`. Empty until it answers; a name the list does not know
  * is simply absent, never guessed. A long list is asked for in parts and used only once every part has answered:
- * with some of it missing, large companies would be listed as if their size were not known.
+ * with some of it missing, large companies would be listed as if their size were not known. `unread` says that no
+ * size could be read, which is not the same as a list that has none.
  */
-export function useCompanyTiers(symbols: readonly string[]): { tiers: Map<string, CompanySize>; usdPer: UsdRates } {
+export function useCompanyTiers(symbols: readonly string[]): { tiers: Map<string, CompanySize>; usdPer: UsdRates; unread: boolean } {
   const [tiers, setTiers] = useState<Map<string, CompanySize>>(new Map());
   const [usdPer, setUsdPer] = useState<UsdRates>({});
+  const [failed, setFailed] = useState(false);
   const key = [...new Set(symbols.map((symbol) => symbol.toUpperCase()))].sort().join(',');
   useEffect(() => {
     if (!key) return undefined;
     const controller = new AbortController();
+    setFailed(false);
     const asked = key.split(',');
     const parts = Array.from({ length: Math.ceil(asked.length / BATCH) }, (_, i) => asked.slice(i * BATCH, (i + 1) * BATCH).join(','));
     Promise.all(
@@ -28,12 +31,16 @@ export function useCompanyTiers(symbols: readonly string[]): { tiers: Map<string
       }),
     )
       .then((bodies) => {
-        if (controller.signal.aborted || bodies.some((body) => !body)) return;
+        if (controller.signal.aborted) return;
+        if (bodies.some((body) => !body)) return setFailed(true);
         setTiers(new Map(bodies.flatMap((body) => Object.entries(body?.tiers ?? {}))));
         setUsdPer(Object.assign({}, ...bodies.map((body) => body?.usdPer ?? {})) as UsdRates);
       })
-      .catch(() => undefined);
+      .catch(() => {
+        if (!controller.signal.aborted) setFailed(true);
+      });
     return () => controller.abort();
   }, [key]);
-  return { tiers, usdPer };
+  // Sizes read earlier are still good when a later read fails.
+  return { tiers, usdPer, unread: failed && tiers.size === 0 };
 }
