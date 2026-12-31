@@ -1,0 +1,7 @@
+{
+  "title": "The evening AI briefing no longer counts a missed copy as sent",
+  "highlights": [
+    "When the first try of the evening reached nobody, the second try is now reported as a problem, not as already sent. The edition still shows on the AI Briefing page."
+  ],
+  "bump": "patch"
+}
