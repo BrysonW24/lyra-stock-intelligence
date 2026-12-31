@@ -3,7 +3,7 @@ import { biggest, faults } from './larger-text-faults';
 import { asReturningVisitor, expect, expectNoCrash, test } from './support';
 
 /**
- * A browser whose reader set its text to twice the usual size. Home, a stock's page and every page under it, Market, How Lyra's AI works, Plan a trade, Radar, Portfolio, the watchlist, Ask,
+ * A browser whose reader set its text to twice the usual size. Home, a stock's page and every page under it, Market, How Lyra's AI works, Plan a trade, Sold shares, What's new, Charts, Radar, Portfolio, the watchlist, Ask,
  * Saved, Updates, Account, Settings, Calculators, Guides, Goal, New listings, Calendar, Small caps, World, Economy, Commodities, signing in, Support, the legal pages, the briefing sign-up and two of Portfolio's own pages grow their words with it, and nothing runs off the side or is cut off by its box. A page that does not follow the setting yet is as it was.
  * An iPhone's own setting is read another way (text-size.test.ts), and needs a real iPhone to check.
  */
@@ -115,7 +115,7 @@ const GOAL = ['/goal', '/goal/pictures', '/goal/why', '/portfolio/after-tax', '/
 for (const [paths, widths] of [
   [['/ask', '/saved', '/updates', '/updates/read', '/account', '/settings', '/settings/rules'], [320, 375, 430, 1280]],
   [['/calculators', '/education', '/education/topics/rsi', '/education/lesson/reading-a-chart/4'], [320, 375, 430, 1280]],
-  [['/ipos', '/calendar', '/small-caps', '/plan', '/plan?names=all'], [320, 375, 430, 1280]],
+  [['/ipos', '/calendar', '/small-caps', '/plan', '/plan?names=all', '/charts', '/whats-new', '/whats-new?tab=ideas', '/whats-new?tab=scout'], [320, 375, 430, 1280]],
   // A visitor has no counted stories, so tests/signed-in/larger-text.shots.ts opens the news and its coverage in full.
   [['events', 'evidence', 'fair-value', 'first-and-newest', 'industry', 'news', 'coverage', 'more', 'more?open=read,metrics,figures,insider,prices,outcomes'].map((page) => `/tickers/NVDA/${page}`), [320, 375, 1280]],
   [['/economy', '/economy/cpi', '/economy/chart-pack', '/economy/how-to-read', '/commodities', '/commodities/copper'], [320, 375, 430, 1280]],
@@ -162,6 +162,33 @@ for (const width of [320, 375, 1280]) {
     await expect(page.locator('[data-plan-line]')).toBeVisible();
     await page.locator('main summary').filter({ hasText: /^More/ }).click();
     await page.screenshot({ path: `import-shots/larger-text-a-plan-${info.project.name}-${width}.png`, fullPage: true });
+    expect(await faults(page)).toEqual([]);
+  });
+}
+
+for (const width of [320, 375, 1280]) {
+  test(`each tab of Charts holds twice the text at ${width}`, async ({ page }, info) => {
+    await page.setViewportSize({ width, height: 844 });
+    await asReturningVisitor(page);
+    await page.addInitScript(() => localStorage.setItem('lyra.tourSeen', 'true'));
+    await page.goto('/charts');
+    for (const tab of ['Your book', 'Markets', 'Commodities']) {
+      await page.getByRole('main').getByRole('button', { name: tab, exact: true }).click();
+      await page.waitForTimeout(500);
+      await page.screenshot({ path: `import-shots/larger-text-charts-${tab.replace(' ', '-')}-${info.project.name}-${width}.png`, fullPage: true });
+      expect(await faults(page), tab).toEqual([]);
+    }
+  });
+
+  // This build has no account, so the sales are answered here. Every figure is made up.
+  test(`shares you sold hold twice the text at ${width}`, async ({ page }, info) => {
+    await page.setViewportSize({ width, height: 844 });
+    await asReturningVisitor(page);
+    const sale = { shares: 4, price: 155, brokerage: 10, currency: 'AUD', soldOn: '2026-05-04', savedAt: '2026-12-25T03:14:00.654321+00:00', broker: 'CommSec' };
+    await page.route('**/api/portfolio/sales', (route) => route.fulfill({ json: { ok: true, sales: [{ ...sale, id: 'a', symbol: 'CBA.AX' }, { ...sale, id: 'b', symbol: 'BRK-B', shares: 1234, price: 1234.5678, currency: 'USD', brokerage: 1234.56 }] } }));
+    await page.goto('/portfolio/sold');
+    await expect(page.locator('[data-sale]')).toHaveCount(2);
+    await page.screenshot({ path: `import-shots/larger-text-sold-${info.project.name}-${width}.png`, fullPage: true });
     expect(await faults(page)).toEqual([]);
   });
 }

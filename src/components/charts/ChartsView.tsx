@@ -282,7 +282,7 @@ export function ChartsView({ data, economy, usReadOn, stored }: { data: Dashboar
       {[{ title: 'Holdings: what makes up each score', signals: holdingSignals }, { title: 'Watchlist: what makes up each score', signals: watchSignals }].map(({ title, signals }) => signals.length > 0 && (
         <section key={title} aria-label={title} className="space-y-[8px]">
           <GroupLabel>{title}</GroupLabel>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+          <div data-lane-tiles className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
             {signals.map((s) => (
               <FactorCard key={s.symbol} signal={s} solo={soloMode} />
             ))}
