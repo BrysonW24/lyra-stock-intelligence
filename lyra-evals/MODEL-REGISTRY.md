@@ -77,13 +77,19 @@ company ranking (`src/lib/research/rank.ts`).
 1. **What counts as a reading.** Only the fixed ones: the monitor from 20 separate finished picks, and the
    forward test at 6, 12, 24 and 48 separate periods. Nothing between them changes a decision, good or bad.
 2. **A failed reading.** The monitor finds probabilities no better than the base rate, or the forward test
-   says "behind". From that day it orders and recommends nothing until the owner decides. The result stays
+   says "behind". The monitor measures this by the Brier score against always saying the base rate, and the
+   nightly job goes red. From that day it orders and recommends nothing until the owner decides. The result stays
    on record.
 3. **Going back.** Return to the last version that passed a reading. If none has, there is nothing to go
    back to, and it comes off.
 4. **A challenger** gets its name and its rules in a commit first. Its count starts at the next saved day.
    Scoring it on days already saved is allowed for study and is never a reading.
-5. **"Ahead, could be luck" and "too early" change nothing.** They promote nothing and remove nothing.
+5. **What a pass takes.** `workers/emerging_winner/monitor.py` uses the lines above: the top 5%, a lift of at
+   least 2.0x with the low end of its 90% range at 1.5x or more, and a calibration error of 0.05 or less. It
+   also needs at least ten top picks, which is 200 finished ones, and must be clearly ahead of ranking the same
+   picks by volatility alone. That only makes it a candidate. The arrived bar still applies. Volatility is
+   saved with each pick from this change on, so earlier picks cannot be compared, and the count is shown.
+6. **"Ahead, could be luck" and "too early" change nothing.** They promote nothing and remove nothing.
 
 ---
 
@@ -93,7 +99,7 @@ Newest first. Full numbers + provenance per row in [`model-registry.json`](model
 
 | Version | Date | Layer | North star (holdout lift) | Status | One-line verdict |
 |---|---|---|---|---|---|
-| **`real-v1`** | 2026-07-31 | M2 classifier — **deployed champion** | **1.72x** [1.38, 2.05] | 🟡 CHAMPION (surfacing-gated) | First model to learn REAL out-of-time signal. Genuine but modest edge; worst regime still below random. |
+| **`real-v1`** | 2026-07-31 | M2 classifier — **deployed champion** | **1.72x** [1.38, 2.05] | 🟡 CHAMPION (surfacing-gated) | First model to learn REAL out-of-time signal. Genuine but modest edge; worst regime still below random. These are the figures of its first exam, on 31 July 2026. The later exam on more data gives 1.69x and a worst quarter of 1.33x, and those are the current ones above. |
 | `bootstrap-synthetic-v1` | 2026-07-31 | M2 classifier | 0.70x [0.47, 0.92] | ⚫ RETIRED (refuted) | Learned the hand-designed hypothesis faithfully — the hypothesis was wrong. Proved the lifecycle end to end. |
 | `reference-v1` | 2026-07-29 | M1 composite / fallback | 0.68x [0.49, 0.89] | 🔴 REFUTED as ranker (kept as feature layer) | Top picks contain *fewer* winners than random. Its legibility is what let the backtest refute it cleanly. |
 

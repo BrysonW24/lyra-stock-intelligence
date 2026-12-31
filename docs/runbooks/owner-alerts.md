@@ -70,7 +70,7 @@ One message a night, however many parts failed. The first words say which part.
 | `new-ticker-not-scanned:` | A company changed its ticker and Lyra does not scan the new one. | Add the new ticker. |
 | `switched-off-with-no-reason-on-the-list:` | That many companies are switched off, and their pages cannot say why. | Find them in `stock_tickers`, then follow the steps below. |
 | `events`, `fundamentals`, `intelligence`, `dividends`, `scout`, `insider_buys` or `crossover` | That job did not finish. | Open its step in the run. If only one failed, wait one night: it runs again. |
-| `emerging_winner`, `emerging_winner_outcomes` or `emerging_winner_monitor` | A step of the emerging winner record did not finish. | Open its step in the part named emerging-winner. |
+| `emerging_winner`, `emerging_winner_outcomes` or `emerging_winner_monitor` | A step of the emerging winner record did not finish. For the monitor it can also mean the model being served is not the one that was trained, or its probabilities did no better than the base rate. | Open its step in the part named emerging-winner. The line starting `verdict` or `drift-guard` says which. |
 
 ## Prices, scans and market data
 
