@@ -1,0 +1,93 @@
+/** Nothing is saved until the reader confirms a card: an answer never says it already was, and honest sentences stay. */
+import { describe, expect, it } from 'vitest';
+import { NOTHING_SAVED, NOT_SAVED_YET, removeSavedClaims } from '@/lib/ai/saved-claims';
+
+const NO_CARD = { card: false, records: false };
+
+const FALSE_CLAIMS = [
+  "I've logged it.",
+  "I've logged your $500 HLDN trade.",
+  'I have logged 20 HLDN shares at $41.',
+  'I just logged your buy.',
+  "I've recorded that purchase for you.",
+  "I've added HLDN to your portfolio.",
+  'I have saved it to your journal.',
+  'I went ahead and saved your note.',
+  "I've noted your trade.",
+  "I've set an alert for HLDN at $40.",
+  'I have set you to balanced.',
+  "I've updated your goal.",
+  "I've removed HLDN from your watchlist.",
+  "I've sent your feedback.",
+  "I've sent you a reminder.",
+  'Lyra has logged your trade.',
+  'Your trade has been logged.',
+  'Your HLDN buy has now been recorded.',
+  'Your price alert is now set.',
+  'Your purchase of 20 HLDN has been added.',
+  'It has been saved.',
+  "It's logged.",
+  "Yes, it's now saved.",
+  'Done.',
+  'Done!',
+  'All set!',
+  'Logged: 20 HLDN at $41.',
+  "Done, I've logged it.",
+  'I can confirm that your trade has been logged.',
+  "No problem, I've logged it.",
+  "As you asked, I've logged it.",
+  "**Done!**",
+];
+
+const HONEST = [
+  'I can log a trade you have made in HLDN.',
+  "I haven't logged anything.",
+  'I have not saved your trade.',
+  'Nothing has been saved.',
+  'Once you confirm, your trade has been logged for good.',
+  'It is added as soon as you tap Confirm.',
+  'Your trade has been logged once you confirm on the card.',
+  'To log it, send this: "I bought 20 HLDN at $41".',
+  'You said your trade has been logged.',
+  'Has your trade been logged?',
+  'Lyra has recorded 40 setups since June.',
+  'Your trades are saved in your account.',
+  'It is saved on this device only.',
+  'HLDN is in your portfolio.',
+  "I've set out the figures below.",
+  "I've saved the biggest change for last.",
+  "I've added the risk below.",
+  'The company recorded a loss of $4 million.',
+  'HLDN has added 5% this week.',
+  'The contract has been added to the list by the Navy.',
+  'A goal can be set on the Goal page.',
+  '- Logged: 12 Dec, 20 HLDN.',
+  'The scan is done once a day.',
+  'Noted.',
+];
+
+describe('a claim that something was saved, set or sent', () => {
+  it.each(FALSE_CLAIMS)('is replaced with the truth: %s', (sentence) => {
+    expect(removeSavedClaims(sentence, NO_CARD)).toEqual({ text: NOTHING_SAVED, removed: true });
+    expect(removeSavedClaims(sentence, { card: true, records: false }).text).toBe(NOT_SAVED_YET);
+  });
+
+  it.each(HONEST)('is not seen in an honest sentence: %s', (sentence) => {
+    expect(removeSavedClaims(sentence, NO_CARD)).toEqual({ text: sentence, removed: false });
+  });
+
+  it('keeps the rest of the answer, and says the truth once', () => {
+    expect(removeSavedClaims("Done. I've logged it. HLDN scores 78.\nYour trade has been logged.\nIt is up 5.", NO_CARD))
+      .toEqual({ text: `${NOTHING_SAVED} HLDN scores 78.\nIt is up 5.`, removed: true });
+  });
+
+  it('leaves its own two sentences alone', () => {
+    for (const own of [NOTHING_SAVED, NOT_SAVED_YET]) expect(removeSavedClaims(own, NO_CARD)).toEqual({ text: own, removed: false });
+  });
+
+  it("lets the reader's own trade log say what is in it, and still not that Lyra did it now", () => {
+    const records = { card: false, records: true };
+    expect(removeSavedClaims('Your HLDN buy has been logged since 12 Dec.', records).removed).toBe(false);
+    expect(removeSavedClaims("I've logged your HLDN buy.", records).text).toBe(NOTHING_SAVED);
+  });
+});

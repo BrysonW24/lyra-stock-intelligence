@@ -259,6 +259,21 @@ describe('POST /api/ai/chat with the free pool', () => {
     expect(reply.text).toContain("Risk for RDW, from Lyra's notes of June 2026: ");
   });
 
+  it('never tells the reader a trade was logged when nothing was saved, with a card under the answer and without one', async () => {
+    mocks.answerWith.mockResolvedValue({ ok: true, text: "I've logged your trade.\nRedwire makes solar arrays.", provider: 'groq', model: 'test', via: 'free_pool' });
+    const alone = await ask('What does Redwire do?', { agentActions: true });
+    expect(alone.action).toBeNull();
+    expect(alone.text).toContain('This answer saved or sent nothing');
+    expect(alone.text).not.toContain("I've logged");
+    expect(alone.text).toContain('Redwire makes solar arrays.');
+
+    mocks.answerWith.mockResolvedValue({ ok: true, text: "I've saved it. Redwire makes solar arrays.\nACTION: add_watchlist || RDW", provider: 'groq', model: 'test', via: 'free_pool' });
+    const beside = await ask('put RDW next to AMD on my watchlist', { agentActions: true });
+    expect(beside.action).toMatchObject({ type: 'add_watchlist', symbol: 'RDW' });
+    expect(beside.text).toContain('Nothing is saved yet: confirm it on the card.');
+    expect(beside.text).not.toContain("I've saved");
+  });
+
   it('builds the Do and Go steps by code from the name the answer was about, never a buy and never a name it did not mention', async () => {
     const live = { ...demoDashboardData.signals[0]!, symbol: 'ABCD', companyName: 'Real Co', sample: false, score: 78 };
     mocks.data = { ...demoDashboardData, mode: 'solo', signals: [live], watchlist: [] };

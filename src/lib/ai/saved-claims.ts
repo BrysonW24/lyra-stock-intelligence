@@ -1,0 +1,83 @@
+/**
+ * Lyra changes something only after the reader confirms it on a card, and that happens after the answer is written.
+ * So an answer that says it logged, saved, set or sent something is false when it is read. The sentence is replaced
+ * with the truth and the rest of the answer stays. An earlier card in the chat may have been confirmed, and an answer
+ * cannot see that, so the words speak only for this answer. Orders have their own check (order-claims.ts), and so
+ * does what is on the watchlist (watchlist-claims.ts).
+ */
+import { splitSentences } from '@/lib/sentences';
+
+export const NOTHING_SAVED = 'This answer saved or sent nothing: Lyra changes something only after you confirm it on a card.';
+export const NOT_SAVED_YET = 'Nothing is saved yet: confirm it on the card.';
+
+const JUST = String.raw`(?:(?:now|just|already|also|successfully|gone ahead and|went ahead and) )*`;
+const ME = String.raw`\bI(?:['’]ve| have)?`;
+const I_DID = `${ME} ${JUST}`;
+/** "Lyra has recorded 40 setups" is its own record, so said of Lyra the thing must be the reader's. */
+const LYRA = String.raw`\bLyra(?: has)?`;
+const LYRA_DID = `${LYRA} ${JUST}`;
+const RECORD = String.raw`(?:trade|buy|sale|purchase|holding|position|parcel|note|alert|reminder|goal|limit|risk (?:level|comfort)|settings?|profile|preferences?)s?`;
+const THING = String.raw`(?:(?:it|this|that|them|these|those)\b(?! (?:for last|out|aside))|(?:the|that|this|an?|your) (?:[\w$.,&-]+ ){0,4}?${RECORD}\b)`;
+const YOUR_THING = String.raw`your (?:[\w$.,&-]+ ){0,4}?${RECORD}\b`;
+const PLACE = String.raw`(?:to|in|into|on|onto|from) (?:your|the) (?:\w+ )?(?:portfolio|holdings|watch ?list|journal|trade log|log|notes|account|calendar|alerts)\b`;
+const KEPT = '(?:logged|recorded|saved|added|noted|updated|removed|deleted|stored)';
+const SET_UP = '(?:set(?: up)?|created)';
+/** "for 20 shares", "on HLDN": what stands between the thing and what was done to it. */
+const OF_IT = '(?: (?:of|for|on|in|at) [^,;:!?]{1,40}?)?';
+
+/** Lyra said to have done it. */
+const DID_IT = [
+  // "I've logged 20 HLDN at $41", "I logged your buy".
+  new RegExp(String.raw`${I_DID}logged\b`, 'i'),
+  new RegExp(String.raw`${I_DID}(?:${KEPT}|created|turned (?:on|off)) (?:${THING}|[^,;:.!?]{1,40}? ${PLACE})`, 'i'),
+  new RegExp(String.raw`${LYRA_DID}(?:${KEPT}|${SET_UP}) ${YOUR_THING}`, 'i'),
+  // "I set" alone can be a habit or a question, so setting needs "have" or "just".
+  new RegExp(String.raw`\bI(?:['’]ve ${JUST}| have ${JUST}| (?:(?:just|now|already) )+)(?:set|changed|switched)(?: up)? (?:you to\b|${THING})`, 'i'),
+  new RegExp(String.raw`${I_DID}(?:sent|emailed|messaged|forwarded|reported) (?:(?:it|this|that)\b|you (?:an?|the) (?:email|message|reminder|alert)\b|(?:your|the|an?) (?:\w+ )?(?:feedback|message|email|report|question|reminder|alert)\b)`, 'i'),
+];
+/** The thing said to be done: "Your trade has been logged", "Your alert is now set". A bare "is" is how things work. */
+const DONE_OF_IT = String.raw`(?:(?:has|have) (?:(?:now|just|already|also|successfully) )*been (?:(?:now|just|already|successfully) )*|(?:is|are) (?:(?:now|already|successfully|all) )+)`;
+const IT_IS_DONE = [
+  new RegExp(String.raw`\b(?:your|the|that|this) (?:[\w$.,&-]+ ){0,4}?${RECORD}${OF_IT} ${DONE_OF_IT}(?:${KEPT}|${SET_UP})\b`, 'i'),
+  new RegExp(String.raw`\b(?:it|that|this) ${DONE_OF_IT}(?:${KEPT}|set)\b`, 'i'),
+  new RegExp(String.raw`\b(?:it|that)(?:['’]s| is) (?:(?:all|now|already) )?(?:logged|recorded|saved|added|set)(?=\s*[.!]?\s*$)`, 'i'),
+];
+/** The whole statement: "Done.", "Logged: 20 HLDN at $41", "All set!". A list row is a record being read out. */
+const BARE = /^(?![-*•\d])\W*(?:all )?(?:done|logged|saved|added|recorded)(?=\s*[.!]?\s*$|\s*[!:,]\s|\s+-\s)|^\W*all set(?=\s*[.!]?\s*$)/i;
+
+/** Up to and including the claim: a condition, a denial, or somebody else's words. */
+const LEAVE = /\b(?:not|never|nothing|no|none|if|once|when|whenever|whether|until|unless|after|before|as soon as|would|could|can|will|cannot|you(?:['’]ve| have)? (?:said|say|told|asked|mentioned|wrote)|say|type|write|send (?:it|this)|example|(?:check|see|sure|verify) (?:that )?(?:your|the|it))\b|n['’]t\b/i;
+const OPENERS = /\bI(?: can|['’]m (?:happy|pleased|glad) to| am (?:happy|pleased|glad) to) (?:now )?(?:confirm|say|tell you|report)(?: that)?\b|\bno (?:problem|worries)\b|\bas you (?:asked|said)\b/gi;
+/** After the claim, still waiting on the reader: "it has been added once you confirm". "Once you asked" is not. */
+const WAITS = /^[^.!?]*\b(?:once|when|after|until|as soon as|if) you (?:confirm|tap|press|click|sign in|agree|approve|say)\b/i;
+
+/**
+ * Replaces the first such sentence with the truth and drops any more. `card`: a confirm card goes under this answer.
+ * `records`: the model was given the reader's own trade log and alerts, so "your trade has been logged" may be read
+ * from there. Lyra saying it did it just now is never true, so that is checked either way.
+ */
+export function removeSavedClaims(text: string, { card, records }: { card: boolean; records: boolean }): { text: string; removed: boolean } {
+  const claims = (sentence: string) => {
+    const said = sentence.replace(/\*\*/g, '').replace(/["“][^"”]*["”]/g, ' ').replace(OPENERS, ' ').trim();
+    if (/\?\s*$/.test(said)) return false;
+    return [...DID_IT, ...(records ? [] : IT_IS_DONE), BARE].some((rule) => {
+      const found = rule.exec(said);
+      if (found === null) return false;
+      const end = found.index + found[0].length;
+      return !LEAVE.test(said.slice(0, end)) && !WAITS.test(said.slice(end));
+    });
+  };
+  let removed = false;
+  const lines = text.split('\n').map((line) => {
+    const sentences = splitSentences(line);
+    if (!sentences.some(claims)) return line;
+    const kept = sentences.flatMap((sentence) => {
+      if (!claims(sentence)) return [sentence];
+      if (removed) return [];
+      removed = true;
+      return [`${/^- /.test(sentence) ? '- ' : ''}${card ? NOT_SAVED_YET : NOTHING_SAVED}`];
+    });
+    return kept.length > 0 ? kept.join(' ') : null;
+  });
+  return { text: removed ? lines.filter((line) => line !== null).join('\n') : text, removed };
+}
