@@ -1,9 +1,13 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { Split } from '@/lib/holding-splits';
+import type { ClosesBySymbol } from '@/lib/portfolio-lines';
+import { requestHoldingCloses } from '@/lib/request-holding-closes';
 import { requestPortfolioJson } from '@/lib/request-portfolio-json';
 import type { EvidenceRead } from '@/lib/research-evidence-types';
-import { QUESTIONS_EVENT, readQuestions, storeFound, tickerNow, type QuestionsRead } from '@/lib/research-questions';
+import { QUESTIONS_EVENT, readQuestions, storeCrossed, storeFound, tickerNow, withHits, type Figures, type Limit, type QuestionsRead } from '@/lib/research-questions';
+import { splitFactorSince } from '@/lib/saved-price-since';
 
 /** The stored questions, kept in step with this tab and the others. Null until this browser has been read. */
 export function useQuestions(): QuestionsRead | null {
@@ -98,4 +102,74 @@ export function useEvidence(read: QuestionsRead | null, only?: string): { looks:
     setTurn((n) => n + 1);
   }, [key]);
   return { looks, looking, keeps, again };
+}
+
+/** A year of closes and the split history for one company. Null is not read, never "none". */
+export interface Prices { closes: ClosesBySymbol[string]; splits: Split[] | null }
+/** The most names the split history answers for at once. */
+const SPLIT_BATCH = 30;
+
+export async function readPrices(symbols: string[]): Promise<Record<string, Prices>> {
+  const batches = Array.from({ length: Math.ceil(symbols.length / SPLIT_BATCH) }, (_, i) => symbols.slice(i * SPLIT_BATCH, (i + 1) * SPLIT_BATCH));
+  const [closes, ...answers] = await Promise.all([
+    requestHoldingCloses(symbols.join(','), '1y'),
+    ...batches.map((batch) => requestPortfolioJson<{ actions?: Record<string, { splits?: Split[] } | null> }>('/api/holdings/actions', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ symbols: batch }),
+    })),
+  ]);
+  return Object.fromEntries(symbols.map((symbol) => {
+    const splits = answers.find((answer) => answer?.actions?.[symbol])?.actions?.[symbol]?.splits;
+    return [symbol, { closes: closes?.[symbol] ?? null, splits: Array.isArray(splits) ? splits : null }];
+  }));
+}
+
+const priceRead = (prices: Prices | undefined): boolean => Boolean(prices?.closes) && prices!.splits !== null;
+
+/**
+ * The limits of every open question, looked at away from its own page, so one that was crossed is noticed without
+ * opening it. `scores` holds the scan's score by ticker, or is null when the scan was not read. `only` looks for one
+ * company. `limits` is by question; one in `unchecked` has a limit whose price or score did not load.
+ */
+export function useLimits(read: QuestionsRead | null, scores: Record<string, Figures> | null, only?: string): {
+  limits: ReadonlyMap<string, Limit[]>; unchecked: ReadonlySet<string>; checking: ReadonlySet<string>; again: () => void;
+} {
+  const [prices, setPrices] = useState<Record<string, Prices>>({});
+  const items = read?.items;
+  const watched = useMemo(() => (items ?? []).flatMap((item) => {
+    const symbol = tickerNow(item.symbol);
+    const waits = (kind: 'price' | 'score') => item.limits.some((limit) => limit.kind === kind && !limit.hit);
+    return item.closed || !symbol || (only && symbol !== tickerNow(only)) ? [] : [{ item, symbol, price: waits('price'), score: waits('score') }];
+  }), [items, only]);
+  const due = [...new Set(watched.filter(({ symbol, price }) => price && !prices[symbol]).map(({ symbol }) => symbol))].sort().join(',');
+
+  useEffect(() => {
+    if (!due) return;
+    let live = true;
+    void readPrices(due.split(',')).then((found) => { if (live) setPrices((was) => ({ ...was, ...found })); });
+    return () => { live = false; };
+  }, [due]);
+
+  const looked = useMemo(() => {
+    const limits = new Map<string, Limit[]>();
+    const crossed = new Map<string, Limit[]>();
+    const unchecked = new Set<string>();
+    const checking = new Set<string>();
+    for (const { item, symbol, price, score } of watched) {
+      const known = prices[symbol];
+      const now = withHits(item, known?.closes ?? null, (day) => (known?.splits ? splitFactorSince(known.splits, day, null) : null), scores?.[symbol] ?? {});
+      limits.set(item.id, now);
+      if (now.some((limit, index) => limit !== item.limits[index])) crossed.set(item.id, now);
+      if (price && !known) checking.add(item.id);
+      else if ((price && !priceRead(known)) || (score && scores === null)) unchecked.add(item.id);
+    }
+    return { limits, crossed, unchecked, checking };
+  }, [watched, prices, scores]);
+
+  // A crossing is kept with its question, so it is still said once the price comes back.
+  useEffect(() => {
+    if (looked.crossed.size > 0) storeCrossed(looked.crossed);
+  }, [looked]);
+
+  const again = useCallback(() => setPrices((was) => Object.fromEntries(Object.entries(was).filter(([, one]) => priceRead(one)))), []);
+  return { limits: looked.limits, unchecked: looked.unchecked, checking: looked.checking, again };
 }

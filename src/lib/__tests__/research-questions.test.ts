@@ -182,3 +182,38 @@ describe('storage', () => {
     expect(JSON.parse(window.localStorage.getItem(`${PLAIN}:visitor`)!)).toHaveLength(1);
   });
 });
+
+describe('the same question saved twice', () => {
+  const again = (more: Partial<Parameters<typeof saveQuestion>[0]> = {}) =>
+    saveQuestion({ symbol: 'AMD', question: '  will sales   keep growing? ', atSave: { price: 230 }, limits: [], ...more }, later('2026-12-20'));
+
+  it('opens the one already kept, with the figures and the limits of the first save', () => {
+    const first = save();
+    const before = only();
+    expect(again()).toBe(first);
+    expect(readQuestions().items).toEqual([before]);
+  });
+
+  it('keeps a limit typed the second time, counted from that day', () => {
+    const first = save();
+    const had = only().limits;
+    expect(again({ limits: [...had, { kind: 'price', under: 150 }] })).toBe(first);
+    expect(readQuestions().items).toHaveLength(1);
+    expect(only().limits).toEqual([...had, { kind: 'price', under: 150, since: '2026-12-19' }]);
+  });
+
+  it('is a new question for another company, other words, or once the first is archived', () => {
+    const first = save() as string;
+    expect(again({ symbol: 'MSFT' })).not.toBe(first);
+    expect(again({ question: 'Will margins hold?' })).not.toBe(first);
+    archiveQuestion(first, 'held', '', {}, 1);
+    expect(again()).not.toBe(first);
+    expect(readQuestions().items).toHaveLength(4);
+  });
+
+  it('gives no id when the added limit could not be stored', () => {
+    save();
+    vi.spyOn(window.localStorage, 'setItem').mockImplementation(() => { throw new Error('full'); });
+    expect(again({ limits: [{ kind: 'price', under: 150 }] })).toBeNull();
+  });
+});
