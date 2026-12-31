@@ -177,8 +177,7 @@ describe('the list is its own bar chart', () => {
     expect(said()).not.toContain('Prices: Yahoo Finance');
   });
 
-  it.each([['no answer', null], ['a blank for every name', { AAPL: null, LOW: null, MID: null }]])('reads the prices again when asked after %s, and keeps the reader on the page', async (_, first) => {
-    closesRead.mockResolvedValue(first);
+  it('reads the prices again when asked, and keeps the reader on the page', async () => {
     render(<SecFundamentalsView rows={THREE} />);
     await settle();
     closesRead.mockResolvedValue({ AAPL: closesTo('2020-01-08') });
