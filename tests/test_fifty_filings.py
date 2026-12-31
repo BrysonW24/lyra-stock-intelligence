@@ -1,4 +1,4 @@
-"""The 50 filings for the hand check: how the list is made up, and how each rule becomes one filing. Made-up filings."""
+"""The filings for the hand check: how the list is made up, and how a pin or a rule becomes one filing. Made-up filings."""
 import json
 import urllib.error
 from collections import Counter
@@ -8,12 +8,16 @@ from workers.filing_compare import fifty
 PLAN = json.loads(fifty.PICKS.read_text(encoding="utf-8"))
 
 
-def test_the_list_is_fifty_across_the_five_kinds():
+def test_the_list_is_the_49_labelled_filings_across_the_five_kinds():
     picks = PLAN["picks"]
-    assert [pick["id"] for pick in picks] == list(range(1, 51))
-    assert Counter(pick["kind"] for pick in picks) == {"quarterly": 10, "annual": 10, "current": 8, "ownership": 10, "institutional": 4, "amended": 8}
+    assert [pick["id"] for pick in picks] == [n for n in range(1, 51) if n != 48]  # no scanned company filed a 10-Q/A
+    assert Counter(pick["kind"] for pick in picks) == {"quarterly": 10, "annual": 10, "current": 8, "ownership": 10, "institutional": 4, "amended": 7}
     assert all(pick["form"].endswith("/A") == (pick["kind"] == "amended") for pick in picks)
-    assert {pick["code"] for pick in picks if pick["kind"] == "ownership"} == {"P", "A", "M", "S"}
+    labels = json.loads(fifty.PICKS.with_name("labels.json").read_text(encoding="utf-8"))["filings"]
+    assert [(pick["id"], pick["accession"], pick["form"]) for pick in picks] == [(row["id"], row["accession"], row["form"]) for row in labels]
+    assert len({pick["accession"] for pick in picks}) == 49
+    codes = {line["transaction_code"] for row in labels if row["form"] == "4" for line in row["lines"]}
+    assert {"P", "A", "M", "S"} <= codes
     assert all(pick["form"].removesuffix("/A") in fifty.QUESTIONS for pick in picks)
 
 
@@ -87,6 +91,28 @@ def test_a_rule_with_no_filing_is_missing_and_never_replaced(tmp_path):
     counts, picks, asked = run(tmp_path, {"form": "10-Q/A", "search": "scanned"}, {"form": "10-K", "company": "AAA"}, {"form": "10-K", "company": "ZZZ"})
     assert [pick["state"] for pick in picks] == ["missing"] * 3 and counts["saved"] == 0
     assert not [url for url in asked if "other.json" in url]
+
+
+def test_a_pinned_filing_is_that_one_or_missing_and_brings_the_form_it_amends(tmp_path):
+    counts, picks, _ = run(
+        tmp_path,
+        {"form": "10-Q", "cik": 77, "accession": A + "2"},
+        {"form": "10-K", "cik": 77, "accession": A + "2"},
+        {"form": "10-Q", "cik": 77, "accession": A + "8"},
+        {"form": "10-K/A", "cik": 77, "accession": A + "6", "amends": A + "2"},
+        {"form": "10-K/A", "cik": 77, "accession": A + "6", "amends": A + "8"},
+    )
+    assert [pick["state"] for pick in picks] == ["saved", "missing", "missing", "saved", "missing"]
+    assert picks[3]["original"]["accession"] == A + "2" and counts["saved"] == 2
+    assert (tmp_path / "companyfacts" / "77.json").exists()
+
+
+def test_a_13f_is_read_as_the_investors_job_reads_it():
+    line = "<infoTable><nameOfIssuer>MADE UP CO</nameOfIssuer><cusip>{}</cusip><value>{}</value><shrsOrPrnAmt><sshPrnamt>10</sshPrnamt><sshPrnamtType>SH</sshPrnamtType></shrsOrPrnAmt>{}</infoTable>"
+    table = "<informationTable>" + line.format("000000001", 500, "") + line.format("000000002", 900, "<putCall>Put</putCall>") + "</informationTable>"
+    read = fifty.holdings_read("<amendmentType>NEW HOLDINGS</amendmentType>", table, "2026-09-30")
+    assert read == {"lines": 2, "total_usd": 1400, "largest": {"name": "MADE UP CO", "kind": "put", "value_usd": 900}, "amendment_type": "NEW HOLDINGS"}
+    assert fifty.holdings_read("", "<other/>", "2026-09-30") == {"error": "ValueError"}
 
 
 def test_the_labels_are_blank_and_say_where_the_filing_is(tmp_path):
