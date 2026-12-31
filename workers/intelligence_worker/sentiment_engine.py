@@ -50,7 +50,10 @@ def score_sentiment(text: str) -> tuple[str, float]:
     - 'negative': score < -0.2
     - 'neutral': -0.2 <= score <= 0.2
     - 'unknown': no listed word was found, so nothing was read either way
+    Empty text has no story to read and stays 'neutral'; every real story has a headline, so none gets that answer.
     """
+    if not text:
+        return "neutral", 0.0
     text_lower = text.lower()
 
     positive_count = sum(1 for keyword in POSITIVE_KEYWORDS if keyword in text_lower)
