@@ -103,6 +103,10 @@ export interface ThemeCompany {
   sourceUrl?: string;
   /** Publication day in YYYY-MM-DD, paired with sourceUrl. */
   sourceDate?: string;
+  /** The day this role was last read against its source. Absent: it was written with the rest of the research (RESEARCH_AS_OF). */
+  roleChecked?: string;
+  /** What a publication has put in question about this role. Set, the role waits at the front of the review queue. */
+  openQuestion?: string;
   financialQuality: number;
   liquidity: number;
   /** 0-100, higher = the trade is more crowded/obvious. */
