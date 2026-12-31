@@ -23,6 +23,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import type { DashboardData } from '@/types/scanner';
 import { LegalLinks } from '@/components/LegalLinks';
 import type { ScanAge } from '@/lib/scan-freshness';
+import { FreshScan } from '@/components/FreshScan';
 import { ScanAgeStrip } from '@/components/ScanAgeStrip';
 import { ScanWords } from '@/components/ScanWords';
 import { APP_VERSION } from '@/lib/version';
@@ -434,7 +435,7 @@ export function AppShellClient({ data, children, viewMode = DEFAULT_VIEW_MODE, s
         )}
 
         {/* The header's scan mark is hidden under 640px: there the same thing is said in words. */}
-        {!signedOut && data.generatedFrom !== 'demo' && !data.unavailable ? <ScanAgeStrip run={data.latestRun} start={scanAgeAtStart} /> : null}
+        {!signedOut && data.generatedFrom !== 'demo' && !data.unavailable ? <><FreshScan run={data.latestRun} /><ScanAgeStrip run={data.latestRun} start={scanAgeAtStart} /></> : null}
 
         <OfflineBanner />
 

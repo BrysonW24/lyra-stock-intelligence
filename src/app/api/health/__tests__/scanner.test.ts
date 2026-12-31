@@ -271,6 +271,24 @@ describe('public health probe', () => {
   });
 });
 
+describe('how many names are not up to date', () => {
+  it('counts a name whose newest bar is behind the rest, one with no score and one the run held back', () => {
+    const behind = roster();
+    behind[1].stock_signals.shift();
+    expect(assessScan(run(), behind, 2, now)).toMatchObject({ status: 'partial', enabled: 2, notUpToDate: 1 });
+    const empty = roster();
+    empty[1].stock_signals = [];
+    expect(assessScan(run(), empty, 2, now)).toMatchObject({ status: 'partial', notUpToDate: 1 });
+
+    const held = run();
+    held.payload.symbols_scanned = ['NVDA'];
+    held.payload.symbols_not_scored = ['DELL'];
+    held.signals_created = held.tickers_scanned = held.payload.scan_coverage.scored_count = 1;
+    expect(assessScan(held, roster(), 2, now)).toMatchObject({ status: 'partial', notUpToDate: 1 });
+    expect(assessScan(run(), roster(), 2, now).notUpToDate).toBeUndefined();
+  });
+});
+
 describe('the latest shared saved bar', () => {
   it('shows an actual earlier common observation without verifying the partial refresh', () => {
     const rows = roster();

@@ -2,8 +2,8 @@
  * Is the newest finished scan older than it should be? If so, the owner is told once, and once more when
  * scans are back.
  *
- * It is asked at each start of the briefings job (api/notifications/briefings), beside the briefing and never
- * in its way: every step has a short limit, every failure is swallowed, and the briefing's answer does not
+ * It is asked twice an hour while the US market is open (api/notifications/scan-watch), and at each start of the
+ * briefings job (api/notifications/briefings), beside the briefing and never in its way: every step has a short limit, every failure is swallowed, and the briefing's answer does not
  * depend on it. Only the owner's ops chat is written to (owner-alert.ts). Without that chat set, nothing is
  * read, marked or sent.
  *
@@ -81,8 +81,8 @@ export async function takeSending(client: SupabaseLike, nowMs: number, row: stri
 }
 
 /** Sends, and only then records what the owner now knows. */
-async function tell(client: SupabaseLike, nowMs: number, state: 'held' | 'released', text: string): Promise<boolean> {
-  if (!(await takeSending(client, nowMs)) || !(await sendOwnerAlert(text))) return false;
+async function tell(client: SupabaseLike, nowMs: number, state: 'held' | 'released', text: string, silent: boolean): Promise<boolean> {
+  if (!(await takeSending(client, nowMs)) || !(await sendOwnerAlert(text, silent))) return false;
   try {
     await step(client.from(TABLE).upsert({ claim_hash: TOLD_ROW, state, claimed_at: new Date(nowMs).toISOString() }, { onConflict: 'claim_hash' }));
   } catch {
@@ -92,7 +92,7 @@ async function tell(client: SupabaseLike, nowMs: number, state: 'held' | 'releas
 }
 
 /** Never throws. The answer is for tests: the job's reply does not carry it. */
-export async function checkScanIsCurrent(client: SupabaseLike, nowMs: number): Promise<ScanCheck> {
+export async function checkScanIsCurrent(client: SupabaseLike, nowMs: number, { silent = false }: { silent?: boolean } = {}): Promise<ScanCheck> {
   try {
     if (!ownerAlertReady()) return 'off';
     const [finished, told] = await Promise.all([newestFinish(client), ownerTold(client)]);
@@ -101,7 +101,7 @@ export async function checkScanIsCurrent(client: SupabaseLike, nowMs: number): P
     if (nowMs - finished <= LATE_AFTER_MS) {
       if (!told) return 'current';
       const text = ['Lyra: scans are back.', `The newest one finished at ${sydneyTime(finished)}.`].join('\n');
-      return (await tell(client, nowMs, 'released', text)) ? 'told_back' : 'not_sent';
+      return (await tell(client, nowMs, 'released', text, silent)) ? 'told_back' : 'not_sent';
     }
 
     if (told) return 'already_told';
@@ -112,7 +112,7 @@ export async function checkScanIsCurrent(client: SupabaseLike, nowMs: number): P
       'The scheduled jobs on GitHub are the place to look.',
       'One more message comes when scans are back.',
     ].join('\n');
-    return (await tell(client, nowMs, 'held', text)) ? 'told_late' : 'not_sent';
+    return (await tell(client, nowMs, 'held', text, silent)) ? 'told_late' : 'not_sent';
   } catch {
     return 'unknown';
   }

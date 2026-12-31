@@ -1,0 +1,140 @@
+"""The bars themselves: an impossible set is refused whole, and a name the market has traded without is not scored."""
+
+from __future__ import annotations
+
+from dataclasses import replace
+from datetime import date, datetime, timedelta, timezone
+from unittest.mock import MagicMock
+
+import pytest
+
+from tests.test_scanner_safety import _finished, _Provider, _repo, _run
+from workers.stock_scanner.models import Candle
+from workers.stock_scanner.price_batch import batch_fault, behind_reason, market_session_reader, missing_hours
+
+AFTER_28_DEC = datetime(2026, 12, 29, 3, 0, tzinfo=timezone.utc)  # Monday's session is over in New York
+
+
+def bar(when: str, **more) -> Candle:
+    fields = {"open": 100.0, "high": 102.0, "low": 98.0, "close": 101.0, "adjusted_close": 101.0, "volume": 10.0}
+    return Candle(symbol="AAA", timeframe="1h", candle_time=datetime.fromisoformat(when), source="test", **{**fields, **more})
+
+
+def session(day: str, hours: int = 7) -> list[Candle]:
+    first = datetime.fromisoformat(f"{day}T14:30:00+00:00")
+    return [bar((first + timedelta(hours=n)).isoformat()) for n in range(hours)]
+
+
+@pytest.mark.parametrize(
+    ("bad", "said"),
+    [
+        ({"high": 97.0}, "high below the low"),
+        ({"close": 150.0}, "outside its own hour"),
+        ({"open": 50.0}, "outside its own hour"),
+        ({"volume": -1.0}, "negative volume"),
+    ],
+)
+def test_one_impossible_bar_refuses_the_whole_set(bad, said) -> None:
+    good = session("2026-12-28")
+    assert batch_fault(good, AFTER_28_DEC) is None
+    assert said in (batch_fault([*good[:-1], replace(good[-1], **bad)], AFTER_28_DEC) or "")
+
+
+def test_two_bars_for_one_hour_and_a_bar_from_the_future_are_refused() -> None:
+    good = session("2026-12-28")
+    assert "two bars" in (batch_fault([*good, good[2]], AFTER_28_DEC) or "")
+    assert "future" in (batch_fault([*good, bar("2026-12-29T14:30:00+00:00")], AFTER_28_DEC) or "")
+
+
+def test_rounding_and_a_bar_with_no_close_are_not_faults() -> None:
+    assert batch_fault([bar("2026-12-28T14:30:00+00:00", close=102.5), bar("2026-12-28T15:30:00+00:00", close=None)], AFTER_28_DEC) is None
+
+
+def test_a_name_that_missed_a_session_the_market_traded_is_held_back() -> None:
+    christmas_eve = session("2026-12-24", 4)
+    monday = lambda: date(2026, 12, 28)  # noqa: E731
+    assert behind_reason("AAA", "1h", christmas_eve, AFTER_28_DEC, monday) == "no new bar for 1 trading day, and the market has traded since"
+    assert behind_reason("AAA", "1h", session("2026-12-28"), AFTER_28_DEC, monday) is None
+    # Before Monday's session has ended nothing is late, and the holiday and the weekend never count.
+    assert behind_reason("AAA", "1h", christmas_eve, datetime(2026, 12, 28, 16, 0, tzinfo=timezone.utc), monday) is None
+
+
+@pytest.mark.parametrize("market", [date(2026, 12, 24), None])
+def test_nothing_is_held_when_the_market_has_no_newer_bar_either(market) -> None:
+    assert behind_reason("AAA", "1h", session("2026-12-24", 4), AFTER_28_DEC, lambda: market) is None
+
+
+def test_the_new_york_rule_is_not_used_for_sydney_or_for_daily_bars() -> None:
+    def never():
+        raise AssertionError("not asked")
+
+    old = session("2026-12-22")
+    assert behind_reason("BHP.AX", "1h", old, AFTER_28_DEC, never) is None
+    assert behind_reason("AAA", "1d", old, AFTER_28_DEC, never) is None
+    assert behind_reason("AAA", "1h", session("2026-12-28"), AFTER_28_DEC, never) is None
+
+
+def test_the_market_is_read_once_a_run_and_an_unreadable_one_holds_nothing() -> None:
+    provider = MagicMock()
+    provider.fetch_ohlcv.return_value = session("2026-12-28")
+    read = market_session_reader(provider, lambda: AFTER_28_DEC)
+    assert [read(), read()] == [date(2026, 12, 28)] * 2
+    assert provider.fetch_ohlcv.call_count == 1
+    provider.fetch_ohlcv.side_effect = ConnectionError("rate limited")
+    assert market_session_reader(provider, lambda: AFTER_28_DEC)() is None
+
+
+def test_missing_hours_are_counted_by_the_exchange_calendar() -> None:
+    whole = [*session("2026-12-21"), *session("2026-12-22"), *session("2026-12-23"), *session("2026-12-24", 4), *session("2026-12-28"), *session("2026-12-29", 1)]
+    assert missing_hours("AAA", "1h", whole) == 0
+    assert missing_hours("AAA", "1h", [c for c in whole if c.candle_time.day != 23]) == 7
+    assert missing_hours("AAA", "1h", [c for c in whole if (c.candle_time.day, c.candle_time.hour) != (28, 17)]) == 1
+    assert missing_hours("BHP.AX", "1h", whole[:3]) == 0
+
+
+# The whole scan.
+
+
+class _Changed(_Provider):
+    """One name's bars changed on the way in; every other name, the market's own included, is as it should be."""
+
+    def __init__(self, change):
+        super().__init__()
+        self.change = change
+
+    def fetch_ohlcv(self, symbol, timeframe, lookback_days):
+        bars = super().fetch_ohlcv(symbol, timeframe, lookback_days)
+        return self.change(bars) if symbol == "BBB" else bars
+
+
+def test_a_refused_set_stores_nothing_and_counts_as_not_scored(monkeypatch) -> None:
+    repo = _repo()
+    _run(monkeypatch, repo, provider=_Changed(lambda bars: [*bars[:-1], replace(bars[-1], high=1.0)]))
+
+    payload = _finished(repo)["payload"]
+    assert payload["symbols_not_scored"] == ["BBB"]
+    assert payload["scan_coverage"]["scored_count"] == 2 and payload["scan_coverage"]["listed_count"] == 3
+    assert "high below the low" in payload["not_scored_reasons"]["BBB"]
+    assert all(c.symbol != "BBB" for call in repo.save_candles.call_args_list for c in call.args[0])
+
+
+def test_a_name_that_stopped_trading_is_not_counted_as_scored(monkeypatch) -> None:
+    repo = _repo()
+    # The real calendar would make this depend on the day the test runs. Four days back counts as one session here.
+    monkeypatch.setattr("workers.stock_scanner.price_batch.sessions_since", lambda last, now: (now.date() - last).days // 3)
+    _run(monkeypatch, repo, provider=_Changed(lambda bars: [replace(c, candle_time=c.candle_time - timedelta(days=4)) for c in bars]))
+
+    payload = _finished(repo)["payload"]
+    assert payload["symbols_not_scored"] == ["BBB"]
+    assert payload["symbols_scanned"] == ["AAA", "CCC"]
+    assert payload["not_scored_reasons"]["BBB"].startswith("no new bar for 1 trading day")
+    assert _finished(repo)["status"] == "success"
+
+
+def test_a_bar_with_no_close_is_left_out_of_what_is_stored(monkeypatch) -> None:
+    repo = _repo()
+    _run(monkeypatch, repo, provider=_Changed(lambda bars: [replace(bars[0], close=None), *bars[1:]]))
+
+    stored = [c for call in repo.save_candles.call_args_list for c in call.args[0]]
+    assert len([c for c in stored if c.symbol == "BBB"]) == 89
+    assert all(c.close is not None for c in stored)
