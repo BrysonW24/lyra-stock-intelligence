@@ -21,7 +21,8 @@ import { watchReasons } from '@/lib/watch-reasons';
 import { deviceBookNames, sanitiseSoloContext } from '@/lib/ai/solo-context';
 import { readerInterests } from '@/lib/ai/reader-interests';
 import { withoutTradeTurns } from '@/lib/ai/trade-turns';
-import { figuresAbout, figuresOnlyAnswer } from '@/lib/ai/figures-answer';
+import { briefLines, figuresAbout, figuresOnlyAnswer, scanCounts } from '@/lib/ai/figures-answer';
+import { askedTopic, calendarAnswer, closeAnswer, lessonAnswer, NO_MARKET, NONE_WATCHED, SMALL_COMPANIES, type TopicAnswer } from '@/lib/ai/figures-topics';
 import { explicitlyAsked, isOfferable, offerText, tradeOfferText } from '@/lib/ai/action-offer';
 import { addReply, addRequest } from '@/lib/ai/add-request';
 import { asksWhereGoalIsSet, goalWayIn } from '@/lib/ai/goal-question';
@@ -562,6 +563,21 @@ export async function POST(request: NextRequest) {
       return { suggestions: steps.map((step) => step.text), nextSteps: steps };
     };
 
+    // The questions Ask suggests that are about no company. Null leaves the reader's own names, or the day's brief.
+    const topicFor = async (topic: ReturnType<typeof askedTopic>, data: Awaited<ReturnType<typeof getDashboardData>>, market: Awaited<ReturnType<typeof getMarketContextLive>> | null, own: string[]): Promise<TopicAnswer | null> => {
+      if (!topic || topic === 'watchlist') return null;
+      if (typeof topic === 'object') return lessonAnswer(topic);
+      if (topic === 'small') return SMALL_COMPANIES;
+      const live = data.signals.filter((signal) => !signal.sample);
+      if (topic === 'calendar') return calendarAnswer(await readCalendarForAi(), { now: new Date(), zone: readerZone, own, scanned: live.map((signal) => signal.symbol) });
+      const close = soloMode ? closeAnswer(await soloCloseSetups(), topic) : null;
+      if (close) return close;
+      if (topic === 'radar') return live.length ? { lines: scanCounts(live, data.mode), link: { href: '/radar', label: 'Open Radar' } } : null;
+      const read = market ?? (await getMarketContextLive());
+      const brief = read.source === 'live' ? buildDailyBrief(data, read) : null;
+      return brief?.lines.length ? { lines: briefLines(brief), link: NO_MARKET.link } : NO_MARKET;
+    };
+
     const figuresReply = async (data: Awaited<ReturnType<typeof getDashboardData>>, market: Awaited<ReturnType<typeof getMarketContextLive>> | null, usedUp = false) => {
       const ownSymbols = [...data.portfolio.map((holding) => holding.symbol), ...(soloContext?.holdings ?? []).map((holding) => holding.symbol)];
       const question = last?.role === 'user' ? last.content : '';
@@ -570,17 +586,23 @@ export async function POST(request: NextRequest) {
       // "And what is its score?" is about the company named before it, never one the reader holds.
       const before = said.length ? [] : figuresAbout(question, data.signals, earlier);
       const about = said.length ? said : data.signals.map((signal) => signal.symbol).filter((symbol) => before.includes(symbol.toUpperCase()));
+      const topic = about.length || before.length ? null : askedTopic(question);
+      const watched = [...(authenticated && !soloContext ? data.watchlist : []), ...(soloContext?.watchlist ?? [])].map((row) => row.symbol);
+      const watchedInScan = watched.filter((symbol) => data.signals.some((signal) => signal.symbol === symbol && !signal.sample));
+      const topical = topic === 'watchlist' && !watchedInScan.length ? NONE_WATCHED : await topicFor(topic, data, market, [...ownSymbols, ...watched]);
       const text = figuresOnlyAnswer(
         question,
         data,
         market?.source === 'live' ? buildDailyBrief(data, market) : null,
-        ownSymbols,
+        topic === 'watchlist' ? watchedInScan : ownSymbols,
         usedUp ? 'used_up' : creds.source === 'none' ? 'not_configured' : 'unavailable',
         // The pool also says it is out after a short stumble, so the count itself is asked.
         usedUp && (await freeDaySpent()) ? `${nextUtcMidnightClock(new Date(), readerZone)} ${zonePlace(readerZone)} time` : null,
         earlier,
+        topical?.lines ?? null,
       );
-      const named = answerRows(text, data);
+      // A name in the calendar or the day's brief is not one the question asked for: no row or chart of it.
+      const named: ReturnType<typeof answerRows> = topical ? { text } : answerRows(text, data);
       const research = researchFor(data, about).filter((entry) => entry.lines.length);
       const watching = new Set([...data.watchlist.map((row) => row.symbol), ...(soloContext?.watchlist ?? []).map((row) => row.symbol)]);
       // Read here only when the bars would be drawn: it says which holdings may not count a share split.
@@ -588,6 +610,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({
         ok: true,
         ...named,
+        ...(topical ? { link: topical.link } : {}),
         ...(research.length ? { research } : {}),
         ...(await answerChart(named.rows?.[0])),
         ...(await stepsAfter(data.signals.filter((signal) => !signal.sample).map((signal) => signal.symbol), { general: false, answered: text })),
