@@ -58,7 +58,7 @@ function QuartersChart({ quarters, measure }: { quarters: QuarterPair[]; measure
           {quarters.map((quarter) => {
             const standing = standingOf(quarter[measure]);
             return standing === 'same' || standing === 'changed' ? <span key={quarter.periodEnd} /> : (
-              <span key={quarter.periodEnd} data-not-known className="mx-px rounded-control bg-well pt-[4px] text-center text-[16px] font-bold leading-5 text-ink-2">?</span>
+              <span key={quarter.periodEnd} data-not-known className="mx-px rounded-control bg-track pt-[4px] text-center text-[16px] font-bold leading-5 text-ink-2">?</span>
             );
           })}
         </div>

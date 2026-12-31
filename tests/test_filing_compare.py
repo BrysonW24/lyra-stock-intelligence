@@ -117,6 +117,18 @@ def test_a_running_footer_and_header_are_not_passages(header):
     assert [(change["kind"], change["after"]) for change in talk["changes"]] == [("added", "We hired."), ("added", "We moved.")]
 
 
+@pytest.mark.parametrize("number", ["12", "Page 12", "Page 12 of 140", "- 12 -", "\u2013 12 \u2013", "\u201412\u2014"])
+def test_a_page_number_is_not_a_passage_however_it_is_written(number):
+    found, _ = sections(quarter(f"<p>Sales rose.</p><p>{number}</p><p>Costs fell.</p>"), "10-Q")
+    assert found[("I", "2")].paragraphs == ["Sales rose.", "Costs fell."]
+
+
+@pytest.mark.parametrize("line", ["Page 12 of the lease", "12 of 140", "- 12", "- 12 stores -"])
+def test_a_line_that_is_not_only_a_page_number_is_kept(line):
+    found, _ = sections(quarter(f"<p>Sales rose.</p><p>{line}</p><p>Costs fell.</p>"), "10-Q")
+    assert line in found[("I", "2")].paragraphs
+
+
 def test_lines_that_only_look_alike_are_kept():
     years = "<p>Sales in 2023</p><p>Sales in 2024</p><p>Sales in 2025</p>"
     found, _ = sections(quarter(years), "10-Q")

@@ -392,7 +392,7 @@ function PersonalSettings({ section }: { section: Exclude<SettingsSection, 'noti
               />
               <FieldError id="acct-email-error" message={profileProblems.email} />
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div data-stack className="grid grid-cols-2 gap-3">
               <div>
                 <label className={labelClass} htmlFor="acct-currency">Currency</label>
                 <select

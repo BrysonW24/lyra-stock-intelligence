@@ -1,0 +1,8 @@
+{
+  "title": "The company ranking gets a monthly check",
+  "highlights": [
+    "Once its days are being kept, Lyra checks each month whether its highest ranked companies did better than the average one.",
+    "If they did worse, the owner is told straight away."
+  ],
+  "bump": "patch"
+}

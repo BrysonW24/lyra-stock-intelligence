@@ -28,7 +28,7 @@ class ValuationMetrics:
     ev_to_revenue: float | None
     fcf_margin: float | None  # percent
     rule_of_40: float | None  # revenue growth % + fcf margin %; None when either is missing
-    valuation_flag: str  # 'rich' | 'fair' | 'cheap'
+    valuation_flag: str | None  # 'rich' | 'fair' | 'cheap'; None when nothing it reads was there
     growth_durability_flag: str | None  # 'growth_durable' | 'challenged' | 'unsustainable'; None without a Rule of 40
     quality_score: float | None  # 0-80, the same blend as src/lib/fundamentals.ts; None when a part is missing
 
@@ -47,7 +47,8 @@ def compute_valuation(fundamentals: Fundamentals) -> ValuationMetrics:
     Only positive P/S and P/E values count toward the flag. Keep the raw multiple in the result.
     - 'rich': EV/EBITDA > 30 OR P/E > (EPS growth * 1.2) OR P/S > 10
     - 'cheap': EV/EBITDA < 12 OR P/E < (EPS growth * 0.7) OR P/S < 2
-    - 'fair': Everything else
+    - 'fair': At least one of those three was there, and it is neither
+    - None: None of the three was there. A gap is not a fair price
 
     Growth Durability Flag (None when the Rule of 40 is not known):
     - 'growth_durable': Rule of 40 >= 40 (revGrowth + fcfMargin >= 40)
@@ -118,7 +119,9 @@ def compute_valuation(fundamentals: Fundamentals) -> ValuationMetrics:
         quality_score = min(max(blend, 0), 100)
 
     # === Valuation Flag (3-way: rich|fair|cheap) ===
-    valuation_flag = "fair"
+    # A P/E is only read against earnings that grew, so without that it says nothing here.
+    pe_counts = pe_ratio is not None and pe_ratio > 0 and fundamentals.eps_growth is not None and fundamentals.eps_growth > 0
+    measured = ev_to_ebitda is not None or pe_counts or (price_to_sales is not None and price_to_sales > 0)
 
     # Rich: expensive across multiple dimensions
     is_rich = False
@@ -148,7 +151,7 @@ def compute_valuation(fundamentals: Fundamentals) -> ValuationMetrics:
     elif is_cheap and not is_rich:
         valuation_flag = "cheap"
     else:
-        valuation_flag = "fair"
+        valuation_flag = "fair" if measured else None
 
     # === Growth Durability Flag ===
     # Rule of 40 benchmark: revenue growth + FCF margin should exceed 40 for durable growth

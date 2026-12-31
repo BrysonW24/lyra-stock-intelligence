@@ -132,6 +132,19 @@ describe('each event', () => {
     expect(document.querySelector('[data-price-source]')!.textContent).toBe('The prices could not be read just now.');
   });
 
+  it('keeps the prices and lines it has when more names fail, and says some could not be read', async () => {
+    const { rerender } = await draw();
+    read.closes = null;
+    rerender(<SmartMoneyCard live items={[...ITEMS, event('DDD', 'government', '2026-12-14T21:00:00Z')]} priced={['AAA', 'BBB', 'DDD']} {...READ} />);
+    await act(async () => {});
+    expect(asked).toEqual(['AAA,BBB', 'DDD']);
+    expect(rowOf('AAA').textContent).toContain('US$62.40');
+    expect(rowOf('AAA').querySelector('[data-line-room]')).toBeTruthy();
+    expect(document.querySelector('[data-price-source]')!.textContent).toBe('Daily closes: Yahoo Finance, to Wed 23 Dec');
+    expect(screen.getByText('Some prices could not be read just now.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Try again to read the prices' })).toBeTruthy();
+  });
+
   it('keeps both lines of a price while it is read, then says which name has none', async () => {
     read.closes = { AAA: CLOSES.AAA };
     render(<SmartMoneyCard live items={ITEMS} priced={['AAA', 'BBB']} {...READ} />);

@@ -314,6 +314,8 @@ export function AddHoldingForm({ onAdded, quiet = false }: { onAdded?: (message:
               <button
                 key={s.symbol}
                 type="button"
+                // The arrow keys and Return choose. Tab goes on to the next box: this list closes as the ticker is left.
+                tabIndex={-1}
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => pickSuggestion(s.symbol)}
                 onMouseEnter={() => setActiveIdx(i)}
@@ -335,7 +337,7 @@ export function AddHoldingForm({ onAdded, quiet = false }: { onAdded?: (message:
       <FieldError id="add-holding-symbol-error" message={problems.symbol} />
       </div>
       {/* Side by side, as portfolio.html draws them; one above the other where "Average buy price" would wrap. */}
-      <div className="grid gap-[12px] min-[360px]:grid-cols-2 min-[360px]:gap-[8px]">
+      <div data-stack className="grid gap-[12px] min-[360px]:grid-cols-2 min-[360px]:gap-[8px]">
       <div className="min-w-0">
       <label className="grid min-w-0">
         <span className={LABEL}>Quantity</span>

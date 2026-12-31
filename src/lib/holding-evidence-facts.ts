@@ -5,6 +5,7 @@
  */
 import { resultsItem, type KeptQuarters } from '@/components/tickers/results-item';
 import { usdShort } from '@/components/tickers/what-is-new';
+import { insidersFresh } from '@/lib/emerging-winner/insider-age';
 import type { InsiderFilingsRead } from '@/lib/emerging-winner/insider-filings';
 import type { EvidenceFact, Subject } from '@/lib/holding-evidence';
 import type { NewContractList } from '@/lib/ingestion/new-contracts';
@@ -140,15 +141,12 @@ export function yearFacts(row: FundamentalsRow | null, now: Date): EvidenceFact[
   return facts;
 }
 
-/** A read older than this says little about the last 90 days. */
-const INSIDERS_FRESH_DAYS = 14;
-
 /**
  * The insiders' trades when they were read lately enough to speak for the last 90 days. An old read, or one that found
  * no trade with filings still unread, says nothing: it is "not checked", never "no trades".
  */
 export function insidersRead(read: InsiderFilingsRead | null, now: Date) {
-  if (read?.status !== 'available' || !(daysSince(read.predictedAt, now) <= INSIDERS_FRESH_DAYS)) return null;
+  if (read?.status !== 'available' || !insidersFresh(read.predictedAt, now)) return null;
   return read.notRead && !read.filings.some((filing) => filing.transactions.length) ? null : read;
 }
 
