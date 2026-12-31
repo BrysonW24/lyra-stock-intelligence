@@ -121,6 +121,21 @@ describe('ModelVerdict (post-run evidence surface)', () => {
     }
   });
 
+  it('shows the leakage chart whole in a small laptop\'s card, no label cut off or touching the next', () => {
+    render(<ModelVerdict />);
+    const chart = screen.getByRole('img', { name: /^Leakage decomposition/ });
+    const wide = Number(chart.getAttribute('viewBox')!.split(' ')[2]);
+    expect(wide).toBeLessThanOrEqual(688);
+    // The first line under each bar, middle first: a letter is about 7.2 wide at this size.
+    const labels = [...chart.querySelectorAll('g > rect')].map((bar) => {
+      const words = [...bar.parentElement!.querySelectorAll('text[font-size="12"]')][0]!;
+      const half = (words.textContent!.length * 7.2) / 2;
+      return { from: Number(words.getAttribute('x')) - half, to: Number(words.getAttribute('x')) + half };
+    });
+    expect(labels).toHaveLength(loadModelEvidence().leakage!.length);
+    labels.forEach(({ to }, i) => expect(to).toBeLessThan(labels[i + 1]?.from ?? wide));
+  });
+
   it('hides the promotion justification behind a disclosure and reveals the recorded reason', () => {
     const ev = loadModelEvidence();
     render(<ModelVerdict />);
