@@ -8,6 +8,8 @@ interface Company {
   symbol: string;
   name: string;
   score: number | null;
+  close: number | null;
+  move: number | null;
   reports: GrowthReport[];
 }
 
@@ -23,8 +25,11 @@ const normal = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').t
 
 export function companyEvidence(signals: SignalRow[], entries: CompanyResearch[]): Company[] {
   const bySymbol = new Map(entries.map((e) => [e.symbol, e.lines]));
-  return signals.filter((s) => !s.sample).map(({symbol, companyName, score}) => {
-    const record: Company = { symbol, name: normal(companyName ?? ''), score: score ?? null, reports: [] };
+  return signals.filter((s) => !s.sample).map(({ symbol, companyName, score, close, priceChange1d, priceFinal, priceDay }) => {
+    const dated = priceFinal === true && Boolean(priceDay);
+    const record: Company = { symbol, name: normal(companyName ?? ''), score: score ?? null,
+      close: dated && Number.isFinite(close) && close > 0 ? close : null,
+      move: dated && Number.isFinite(priceChange1d) ? priceChange1d : null, reports: [] };
     for (const line of bySymbol.get(symbol) ?? []) {
       // Neither an article nor a user-supplied number can authorise a claim about the accounts.
       const annual = /^SEC annual accounts, year to (\d{4}-\d\d-\d\d)$/.exec(line.title);
@@ -97,6 +102,20 @@ export function companyContradiction(text: string, records: Company[] = []): str
     const issuer = target[0]!;
     const score = /\bscore (?:is |of |was |stands at )?(\d{1,3})\b(?!\s*%)/i.exec(line);
     if (score && named.length && issuer.score !== null && issuer.score !== Number(score[1]) && !/\b(?:previous|prior|earlier|last|was|from|threshold|below|above)\b/i.test(line)) return 'score belongs to another company';
+    // Only compare the named share's daily price. A sales change, a previous
+    // close or a multi-day move can legitimately differ from that observation.
+    if (named.length === 1 && !/\b(?:previous|prior|earlier|yesterday|week|month|year|quarter|since|sales|revenue|margin|earnings|profit|EPS|dividend|volume|score|index|sector|forecast|target)\b/i.test(line)) {
+      const closeClaim = /\bclosed at (?:USD|US\$|AUD|A\$|\$)\s*([\d,]+(?:\.\d+)?)\b/i.exec(line);
+      if (closeClaim && issuer.close !== null && Number(closeClaim[1]!.replace(/,/g, '')) !== issuer.close)
+        return 'close belongs to another company';
+      const moveClaim = /\b(rose|fell)\s+(?:by\s+)?(\d+(?:\.\d+)?)\s*%/i.exec(line);
+      if (moveClaim && issuer.move !== null) {
+        const signed = Number(moveClaim[2]) * (moveClaim[1]!.toLowerCase() === 'fell' ? -1 : 1);
+        const decimals = moveClaim[2]!.split('.')[1]?.length ?? 0;
+        if (Math.sign(signed) !== Math.sign(issuer.move) || Math.abs(signed - issuer.move) > 0.5 * 10 ** -decimals + 1e-9)
+          return 'move contradicts this company’s daily change';
+      }
+    }
     if (!issuer.reports.length) continue;
     // A second attribution starts a new group. Unlabelled metrics stay with the
     // current source, including “sales rose … and EPS grew …”.
