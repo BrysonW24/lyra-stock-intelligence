@@ -5,6 +5,7 @@ import { cookies } from 'next/headers';
 import { isListed, readOwnNames } from '@/lib/added-names';
 import { demoDashboardData } from '@/lib/demo-data';
 import { isStoredRead } from '@/lib/bar-basis';
+import { scansFollowOn } from '@/lib/score-change';
 import { changeFields, comparedDelta } from '@/lib/score-comparison';
 import { byScoreDesc, isKnown } from '@/lib/score-words';
 import type { FxRates } from '@/lib/portfolio-totals';
@@ -245,6 +246,8 @@ function scanComparisonOf(record: SignalRecord): SignalRow['scanComparison'] {
   return {
     from: kept.at,
     to: record.candle_time,
+    // Worked out once here: lists sort by it.
+    ...(scansFollowOn(record.symbol, kept.at, record.candle_time) ? {} : { skipped: true as const }),
     rules: { before: kept.rules, after: record.signal_type },
     before: {
       rsiScore: part('rsi'), macdScore: part('macd'), priceLocationScore: part('price_location'),
