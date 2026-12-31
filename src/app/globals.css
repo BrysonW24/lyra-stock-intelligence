@@ -570,14 +570,15 @@ pre[class*='font-mono'] {
 
 /*
  * Larger text (src/lib/text-size.ts). When the reader's phone or browser asks for larger text, <html> says so and how much,
- * and a page marked `data-follows-text` grows its words with it. Home, a stock's page, Radar, Portfolio and the watchlist are marked so far; the
- * bars, sheets and every other page keep their size. Nothing here applies at the usual size. Big figures and titles grow less, as
+ * and a page marked `data-follows-text` grows its words with it. Home, a stock's page, Radar, Portfolio, the watchlist, Ask as a page, Saved, Updates,
+ * Account with every page under it, and Settings are marked so far; the bars, sheets and every other page keep their size. Nothing here applies at the usual size. Big figures and titles grow less, as
  * Apple's do, so an amount still fits a phone. A drawn chart keeps its own labels: its figures are also in words.
  */
 [data-follows-text] { --lyra-text: var(--lyra-phone-text, 1); }
 [data-follows-text] :is(svg, [role='img'], [data-dot-plot]) { --lyra-text: 1; }
-/* Side by side at the usual size, one under the other at a larger one: Radar's strips, a holding's tiles, and the watchlist's one-line form. */
-html[data-larger-text] [data-follows-text] :is([data-strip], [data-one-line]) { grid-template-columns: minmax(0, 1fr); }
+/* Side by side at the usual size, one under the other at a larger one: Radar's strips, a holding's tiles, the watchlist's one-line form, and
+   any pair of tiles or buttons marked data-stack. */
+html[data-larger-text] [data-follows-text] :is([data-strip], [data-one-line], [data-stack]) { grid-template-columns: minmax(0, 1fr); }
 /* A figure held on one line may wrap. A table of set widths grows with its words, in a box that scrolls, so no words meet: from
    the width it names in --table-min, or from its box's. */
 html[data-larger-text] [data-follows-text] .text-figure { white-space: normal; }
@@ -585,8 +586,16 @@ html[data-larger-text] [data-follows-text] .overflow-x-auto > table.table-fixed 
 /* A row's figure goes under its name where both do not fit, and a source's line wraps: neither is cut to dots. */
 html[data-larger-text] [data-follows-text] [data-name-row] { flex-wrap: wrap; row-gap: 4px; }
 html[data-larger-text] [data-follows-text] [data-name-row] > :nth-child(2) { min-width: min-content; }
-html[data-larger-text] [data-follows-text] [data-name-row] > :last-child { margin-left: auto; }
+html[data-larger-text] [data-follows-text] [data-name-row] > :last-child { margin-left: auto; max-width: 100%; }
 html[data-larger-text] [data-follows-text] [data-whole-line] { white-space: normal; }
+/* A headline held to two or three lines shows all of them, and a word longer than its row goes on to the next line. */
+html[data-larger-text] [data-follows-text] { overflow-wrap: break-word; }
+html[data-larger-text] [data-follows-text] :is(.line-clamp-2, .line-clamp-3) { display: block; overflow: visible; -webkit-line-clamp: none; }
+/* A choice of two or three goes onto another line where it does not fit. */
+html[data-larger-text] [data-follows-text] [data-segments] { display: flex; flex-wrap: wrap; }
+html[data-larger-text] [data-follows-text] [data-segments] > * { flex: 1 1 auto; }
+/* The days of a week stay seven, or four, to a row and 44px to tap, so their short names stop growing a little sooner. */
+[data-follows-text] [data-days] { --lyra-text: min(var(--lyra-phone-text, 1), 1.6); }
 @layer utilities {
   :where(html[data-larger-text] [data-follows-text]) :is(.text-\[7px\], .text-\[8px\], .text-\[8\.5px\], .text-\[9px\], .text-\[9\.5px\], .text-\[10px\], .text-\[10\.5px\], .text-\[11px\], .text-\[11\.5px\]) { font-size: calc(var(--lyra-type-floor) * var(--lyra-text)); }
   :where(html[data-larger-text] [data-follows-text]) .text-xs { font-size: calc(0.8rem * var(--lyra-text)); line-height: calc(1.15rem * var(--lyra-text)); }

@@ -225,7 +225,7 @@ export function SwitchRow(props: { name: string; second?: ReactNode; icon?: Luci
   const second = needs ?? props.second;
   const secondId = useId();
   return (
-    <li className="flex min-h-[52px] items-center gap-[12px] border-b border-line py-1.5 last:border-b-0">
+    <li data-name-row={mark || icon ? '' : undefined} className="flex min-h-[52px] items-center gap-[12px] border-b border-line py-1.5 last:border-b-0">
       {mark ?? (icon ? <IconTile icon={icon} group={group} row /> : null)}
       <span className="min-w-0 flex-1">
         <span className="block text-body font-semibold text-ink">{name}</span>
@@ -546,7 +546,7 @@ export function Segmented<T extends string>({
   options: Option<T>[];
 }) {
   return (
-    <div role="radiogroup" aria-label={label} className="grid !auto-cols-[minmax(min-content,1fr)] grid-flow-col gap-[4px] rounded-control bg-well p-[4px]">
+    <div role="radiogroup" aria-label={label} data-segments className="grid !auto-cols-[minmax(min-content,1fr)] grid-flow-col gap-[4px] rounded-control bg-well p-[4px]">
       {options.map((option) => {
         const on = option.value === value;
         return (
