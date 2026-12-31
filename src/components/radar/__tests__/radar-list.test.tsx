@@ -212,7 +212,7 @@ describe('coming back to the list', () => {
       window.localStorage.setItem('lyra.preferences.v1', JSON.stringify({ capTiers: ['penny'] }));
       reference({}, () => false);
       const { container } = draw({ signals: SIGNALS.map((signal) => ({ ...signal, close: signal.symbol === 'BBB' ? 4.99 : 50 })) });
-      await waitFor(() => expect(words()).toEqual(['Company sizes could not be read. US shares under US$5 are still first.', 'Each group goes by the score, then A to Z.']));
+      await waitFor(() => expect(words()).toEqual(['Company sizes could not be read.', 'US shares under US$5 are still first.', 'Each group goes by the score, then A to Z.']));
       expect(tickers(container).slice(0, 2)).toEqual(['/tickers/BBB', '/tickers/HHH']);
     });
 

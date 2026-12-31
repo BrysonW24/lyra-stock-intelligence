@@ -41,7 +41,7 @@ export const allDaily = (signals: readonly SignalRow[]): boolean => {
 export function orderWords(signals: readonly SignalRow[], sort: string, solo: boolean, sizes: { unread?: boolean; penny?: boolean } = {}): string[] {
   if (sizes.unread && (sort === 'size' || sort === 'mine')) {
     // A US share's price is on the row itself. An ASX one also needs the exchange rate, which comes with the sizes.
-    if (sort === 'mine' && sizes.penny) return ['Company sizes could not be read. US shares under US$5 are still first.', 'Each group goes by the score, then A to Z.'];
+    if (sort === 'mine' && sizes.penny) return ['Company sizes could not be read.', 'US shares under US$5 are still first.', 'Each group goes by the score, then A to Z.'];
     return ['Company sizes could not be read, so this is by the score, then A to Z.'];
   }
   // Both size orders settle a tie on the score before the ticker, and every name with no known size is level.
