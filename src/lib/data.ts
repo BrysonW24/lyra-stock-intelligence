@@ -238,16 +238,20 @@ export function withListings(rows: SignalRow[], tickers: readonly TickerSetting[
   return rows.map((row) => ({ ...row, ...listingOf(row.symbol, tickers) }));
 }
 
-/** The earlier scan the worker compared this one with (signal_engine.py, compared_with). Null when it kept none. */
+/** The earlier scan the worker compared this one with (signal_engine.py, compared_with). Null when it kept none, or kept only its time and no trading day was missed. */
 function scanComparisonOf(record: SignalRecord): SignalRow['scanComparison'] {
   const kept = record.raw_payload?.compared_with as { at?: unknown; rules?: unknown; parts?: Record<string, unknown> | null } | null | undefined;
-  if (typeof kept?.at !== 'string' || typeof kept.rules !== 'string' || !kept.parts || typeof kept.parts !== 'object') return null;
-  const part = (key: string) => nullableNumberFromPayload(kept.parts ?? null, key);
+  if (typeof kept?.at !== 'string' || typeof kept.rules !== 'string') return null;
+  const parts = kept.parts && typeof kept.parts === 'object' ? kept.parts : null;
+  const followsOn = scansFollowOn(record.symbol, kept.at, record.candle_time);
+  // An old scan can have its time and not its parts. The time alone still says that a trading day was missed.
+  if (!parts && followsOn) return null;
+  const part = (key: string) => nullableNumberFromPayload(parts, key);
   return {
     from: kept.at,
     to: record.candle_time,
     // Worked out once here: lists sort by it.
-    ...(scansFollowOn(record.symbol, kept.at, record.candle_time) ? {} : { skipped: true as const }),
+    ...(followsOn ? {} : { skipped: true as const }),
     rules: { before: kept.rules, after: record.signal_type },
     before: {
       rsiScore: part('rsi'), macdScore: part('macd'), priceLocationScore: part('price_location'),

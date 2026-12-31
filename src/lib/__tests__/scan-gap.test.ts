@@ -3,17 +3,18 @@ import { describe, expect, it } from 'vitest';
 import { hasComparableScore } from '@/components/radar/comparable-score';
 import { sinceRead } from '@/components/tickers/ScanDeltaPanel';
 import { latestSignals, type SignalRecord } from '@/lib/data';
+import { whyNotSplit } from '@/lib/score-change';
 import { comparedDelta, comparedText } from '@/lib/score-comparison';
 import { setupChanges } from '@/lib/setup-changes';
 
 const PARTS = { rsi: 10, macd: 10, price_location: 10, trend: 10, volume: 10 };
 
 /** The row the app reads for a scan at `at`, compared by the scanner with the scan at `before`. */
-function scanned(before: string | null, at: string, symbol = 'NVDA') {
+function scanned(before: string | null, at: string, symbol = 'NVDA', parts: typeof PARTS | null = PARTS) {
   const record: SignalRecord = {
     symbol, timeframe: '1h', candle_time: at, signal_score: 75, signal_type: 'momentum_recovery_v1', signal_status: 'strong_setup',
     previous_signal_score: 58, signal_score_delta: 17, action_state: 'watch', lifecycle_state: 'upgraded', explanation: null,
-    raw_payload: before ? { compared_with: { at: before, rules: 'momentum_recovery_v1', parts: PARTS } } : {},
+    raw_payload: before ? { compared_with: { at: before, rules: 'momentum_recovery_v1', parts } } : {},
   };
   return latestSignals([record], [])[0]!;
 }
@@ -52,6 +53,15 @@ describe('a change between two hourly scans', () => {
     // Thursday 3pm and Friday 10am in Sydney.
     expect(comparedText(scanned('2026-12-10T04:00:00+00:00', '2026-12-10T23:00:00+00:00', 'CBA.AX'))).toBe('+17');
     expect(comparedText(scanned('2026-12-09T04:00:00+00:00', '2026-12-10T23:00:00+00:00', 'CBA.AX'))).toBe('not compared');
+  });
+
+  it('goes by the time alone when the earlier scan is too old to have its five parts', () => {
+    const gap = scanned(THURSDAY, MONDAY, 'NVDA', null);
+    expect(comparedText(gap)).toBe('not compared');
+    expect(whyNotSplit(gap)).toContain('not from trading days in a row');
+    const next = scanned(THURSDAY, FRIDAY, 'NVDA', null);
+    expect(comparedText(next)).toBe('+17');
+    expect(whyNotSplit(next)).toContain('were not kept');
   });
 
   it('stays on a row stored before the scanner kept the earlier scan, since nothing says a day was missed', () => {
