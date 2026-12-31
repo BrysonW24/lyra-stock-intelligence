@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { HeadlineFigure } from '@/components/ScreenKit';
 import { AgainstIndexChart, ChartKeys, type ChartPin } from '@/components/ScreenKitCharts';
 import { Sentences } from '@/components/Sentences';
@@ -10,6 +10,8 @@ import { CandleDetails, CandlesBody, CandlesUnread } from './CandleCards';
 import type { Candles } from './candles';
 import { DotCard } from './DotCard';
 import type { DotStory } from './dot-story';
+import type { ShareMarks } from './share-marks';
+import { DividendRail, MarksNote, ShareMarkCard, SplitLines } from './ShareMarks';
 import { useChartLook, useKeptRange, type ChartLook } from './chart-choice';
 import { ADJUSTED, SPANS, type DoingView, type Span } from './how-it-is-doing';
 
@@ -22,16 +24,34 @@ const LOOKS: Array<{ value: ChartLook; label: string }> = [{ value: 'line', labe
  * span's numbered dots, in the order of `views`: touch one for what happened that day and the closes around it, in a
  * panel under the chart (`stories`, by the dot's number).
  *
+ * `marks` are the splits and dividends (mockups/company-page-dots-v3.html), on the line and on the candles. One panel is
+ * open at a time. Without `marks` nothing is said of either.
+ *
  * With `candles` a switch at the top changes the line for bars (mockups/chart-candles-v3.html). The line is what a new
  * reader sees, the choice is remembered on the device, and the span carries over. Where only closes are known the line
  * stays and the card says why. A stock listed under a month ago has no line yet, so its few bars show with no switch.
  */
-export function HowItIsDoingCard({ symbol, indexName, views, pins = [], stories = {}, candles }: { symbol: string; indexName: string; views: DoingView[]; pins?: ChartPin[][]; stories?: Record<number, DotStory>; candles?: Candles }) {
+export function HowItIsDoingCard({ symbol, indexName, views, pins = [], stories = {}, marks, candles }: { symbol: string; indexName: string; views: DoingView[]; pins?: ChartPin[][]; stories?: Record<number, DotStory>; marks?: ShareMarks; candles?: Candles }) {
   const [look, setLook] = useChartLook();
   const [span, setSpan] = useKeptRange<Span>(`doing:${symbol}`, views[views.length - 1]?.span ?? '1M', SPANS);
   // The dot's own number, not its place: a shorter span shows fewer dots, and an open one that is still there stays open.
   const [openDot, setOpenDot] = useState<number | null>(null);
+  const [openMark, setOpenMark] = useState<string | null>(null);
   const [bar, setBar] = useState<number | null>(null);
+  // One panel at a time: opening one closes the other.
+  const pickDot = (next: number | null) => {
+    setOpenDot(next);
+    setOpenMark(null);
+  };
+  const pickMark = (next: string | null) => {
+    setOpenMark(next);
+    setOpenDot(null);
+    setBar(null);
+  };
+  const pickBar = (next: number) => {
+    setBar(next);
+    setOpenMark(null);
+  };
   const [reading, setReading] = useState(false);
   const pickSpan = (next: Span) => {
     setSpan(next);
@@ -46,15 +66,27 @@ export function HowItIsDoingCard({ symbol, indexName, views, pins = [], stories 
   const shown = (lineView && pins[views.indexOf(lineView)]) ?? [];
   // A dot the span does not reach has no panel: it is not on the chart to point at.
   const story = showing === 'line' && openDot !== null && shown.some((pin) => pin.number === openDot) ? stories[openDot] : undefined;
+  const here = showing === 'line' ? lineView && marks?.line[views.indexOf(lineView)] : bars && barsView ? marks?.bars[bars.views.indexOf(barsView)] : undefined;
+  const splits = here?.splits ?? [];
+  const dividends = here?.dividends ?? [];
+  // As with a dot: a mark this span does not reach has no panel.
+  const pressed = openMark === null ? undefined : [...splits, ...dividends].find(({ ids }) => ids.includes(openMark));
+  const told = (pressed?.ids ?? []).flatMap((id) => marks?.stories[id] ?? []);
+  const extras = {
+    over: splits.length > 0 ? <SplitLines spots={splits} open={openMark} onOpen={pickMark} /> : undefined,
+    under: dividends.length > 0 ? <DividendRail spots={dividends} open={openMark} onOpen={pickMark} /> : undefined,
+    dividends: dividends.length > 0,
+    note: marks ? <MarksNote none={marks.none} unread={marks.unread} /> : undefined,
+  };
   return (
     <>
       <section aria-label="How it is doing" data-testid="ticker-doing" className="terminal-panel grid gap-[8px] rounded-panel p-[16px]">
         <h2 className="text-body font-[650] text-ink">How it is doing</h2>
         {candles && views.length > 0 ? <Segmented label="Line or candles" value={showing} onChange={setLook} options={LOOKS} /> : null}
         {showing === 'line' ? (
-          lineView ? <LineBody symbol={symbol} indexName={indexName} views={views} view={lineView} shown={shown} onSpan={pickSpan} openDot={openDot} onDot={setOpenDot} /> : null
+          lineView ? <LineBody symbol={symbol} indexName={indexName} views={views} view={lineView} shown={shown} onSpan={pickSpan} openDot={openDot} onDot={pickDot} {...extras} /> : null
         ) : bars && barsView ? (
-          <CandlesBody symbol={symbol} candles={bars} view={barsView} onSpan={pickSpan} chosen={bar} onChoose={setBar} reading={reading} onReading={() => setReading(!reading)} />
+          <CandlesBody symbol={symbol} candles={bars} view={barsView} onSpan={pickSpan} chosen={bar} onChoose={pickBar} reading={reading} onReading={() => setReading(!reading)} {...extras} />
         ) : (
           <CandlesUnread symbol={symbol} />
         )}
@@ -65,13 +97,14 @@ export function HowItIsDoingCard({ symbol, indexName, views, pins = [], stories 
         ) : null}
       </section>
       {story ? <DotCard story={story} /> : null}
+      {told[0] ? <ShareMarkCard story={told[0]} others={told.slice(1)} /> : null}
       {showing === 'candles' && bars && barsView ? <CandleDetails candles={bars} view={barsView} chosen={bar} reading={reading} onLine={views.length > 0 ? () => setLook('line') : undefined} /> : null}
     </>
   );
 }
 
 /** The two lines, as the card has always drawn them. */
-function LineBody({ symbol, indexName, views, view, shown, onSpan, openDot, onDot }: { symbol: string; indexName: string; views: DoingView[]; view: DoingView; shown: ChartPin[]; onSpan: (span: Span) => void; openDot: number | null; onDot: (number: number | null) => void }) {
+function LineBody({ symbol, indexName, views, view, shown, onSpan, openDot, onDot, over, under, dividends, note }: { symbol: string; indexName: string; views: DoingView[]; view: DoingView; shown: ChartPin[]; onSpan: (span: Span) => void; openDot: number | null; onDot: (number: number | null) => void; over?: ReactNode; under?: ReactNode; dividends: boolean; note?: ReactNode }) {
   const open = shown.findIndex((pin) => pin.number === openDot);
   const first = shown[0]?.number;
   return (
@@ -80,8 +113,10 @@ function LineBody({ symbol, indexName, views, view, shown, onSpan, openDot, onDo
       {views.length > 1 ? (
         <SpanSwitch label="How far back" value={view.span} onChange={onSpan} options={views.map((option) => ({ value: option.span, label: option.span }))} />
       ) : null}
-      <AgainstIndexChart own={view.own} index={view.index} days={view.days} label={view.heard} pins={shown} pinWords={false} openPin={open < 0 ? null : open} onPin={(place) => onDot(place === null ? null : shown[place]?.number ?? null)} />
-      <ChartKeys label="Lines in the chart" keys={[{ name: symbol, slot: 'own' as const }, ...(view.index ? [{ name: indexName, slot: 'index' as const }] : []), ...(first === undefined ? [] : [{ name: 'Its row under What is new', slot: 'number' as const, number: first }])]} />
+      <AgainstIndexChart own={view.own} index={view.index} days={view.days} label={view.heard} pins={shown} pinWords={false} over={over} openPin={open < 0 ? null : open} onPin={(place) => onDot(place === null ? null : shown[place]?.number ?? null)} />
+      {under}
+      <ChartKeys label="Lines in the chart" keys={[{ name: symbol, slot: 'own' as const }, ...(view.index ? [{ name: indexName, slot: 'index' as const }] : []), ...(first === undefined ? [] : [{ name: 'Its row under What is new', slot: 'number' as const, number: first }]), ...(dividends ? [{ name: 'Dividend', slot: 'coin' as const }] : [])]} />
+      {note}
       <p className="text-xs text-ink-3">
         Yahoo Finance daily closes, to {writtenDay(view.through)}
         <span className="block">{ADJUSTED}</span>

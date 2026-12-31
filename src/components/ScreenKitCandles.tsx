@@ -8,8 +8,8 @@
  *
  * A place with no `range` keeps its room and has no bar: nothing is drawn in its place, and the caller says why.
  */
-import type { CSSProperties, MouseEvent } from 'react';
-import { FootDays, NumberDot } from '@/components/ScreenKitCharts';
+import type { CSSProperties, MouseEvent, ReactNode } from 'react';
+import { DividendCoin, FootDays, NumberDot } from '@/components/ScreenKitCharts';
 
 export interface CandleBar {
   range: { open: number; high: number; low: number } | null;
@@ -33,7 +33,7 @@ const box = (left: number, right: number, top: number, bottom: number) => `M${le
  * nearest bar, and the arrow keys walk along them. It is a range input laid over the plot, so a screen reader can walk
  * it too. The page still scrolls when a finger on it moves up or down.
  */
-export function CandlesChart({ bars, marks, markWords, days, label, chosen, onChoose, pins = [], sharesWords }: {
+export function CandlesChart({ bars, marks, markWords, days, label, chosen, onChoose, pins = [], sharesWords, over, under: below }: {
   bars: CandleBar[];
   /** Prices for the gridlines, top first. Every bar must fit between the first and the last. */
   marks: number[];
@@ -46,6 +46,10 @@ export function CandlesChart({ bars, marks, markWords, days, label, chosen, onCh
   /** Numbered dots, each over its own bar's highest price. */
   pins?: Array<{ at: number; number: number }>;
   sharesWords: (count: number) => string;
+  /** Drawn over the plot by percent of its width: a split's upright line, its tag in the 40px left above. */
+  over?: ReactNode;
+  /** Under the days along the foot, before the shares traded: the row of dividends. */
+  under?: ReactNode;
 }) {
   if (bars.length === 0 || marks.length < 2) return null;
   const top = marks[0]!;
@@ -80,7 +84,7 @@ export function CandlesChart({ bars, marks, markWords, days, label, chosen, onCh
   const last = bars.length - 1;
   return (
     <div className="grid gap-[8px]">
-      <div className="pb-[24px] pr-[48px]">
+      <div className={`pb-[24px] pr-[48px] ${over ? 'pt-[40px]' : ''}`}>
         <div className="relative h-[190px]" data-candles>
           <svg role="img" aria-label={label} viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 h-full w-full overflow-visible">
             {marks.map((mark) => (
@@ -102,6 +106,7 @@ export function CandlesChart({ bars, marks, markWords, days, label, chosen, onCh
             </span>
           ))}
           <FootDays days={days} />
+          {over}
           {pins.map((pin) => {
             const bar = bars[pin.at];
             if (!bar) return null;
@@ -141,6 +146,7 @@ export function CandlesChart({ bars, marks, markWords, days, label, chosen, onCh
           <span aria-hidden className="pointer-events-none absolute -inset-[4px] rounded-control peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-blue-focus" />
         </div>
       </div>
+      {below}
       {most > 0 ? (
         <div>
           <p className="text-sub text-ink-2">Shares traded</p>
@@ -162,13 +168,14 @@ export function CandlesChart({ bars, marks, markWords, days, label, chosen, onCh
 }
 
 /** What hollow and filled mean, and with `number` what a numbered dot is ("Its row under What is new"). */
-export function CandleKeys({ number, numberName }: { number?: number; numberName?: string }) {
+export function CandleKeys({ number, numberName, dividends = false }: { number?: number; numberName?: string; dividends?: boolean }) {
   const item = 'inline-flex min-h-[24px] items-center gap-[6px]';
   return (
     <ul aria-label="What the bars mean" className="flex flex-wrap gap-x-[12px] gap-y-[4px] text-small text-ink-2">
       <li className={item}><span aria-hidden className="h-[10px] w-[10px] shrink-0 rounded-[2px] border-2 border-positive bg-panel" />Hollow: ended higher</li>
       <li className={item}><span aria-hidden className="h-[10px] w-[10px] shrink-0 rounded-[2px] bg-negative" />Filled: ended lower</li>
       {number !== undefined && numberName ? <li className={item}><NumberDot number={number} />{numberName}</li> : null}
+      {dividends ? <li className={item}><DividendCoin small />Dividend</li> : null}
     </ul>
   );
 }
