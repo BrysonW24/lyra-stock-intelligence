@@ -56,17 +56,17 @@ describe('whether the market is open', () => {
   const at = (iso: string) => hoursAnswer(new Date(iso), 'Australia/Sydney', 'Sydney').lines;
 
   it('says each exchange apart, over a holiday and a weekend', () => {
-    expect(at('2026-12-31T17:24:00Z')).toEqual(['- New York is open until 8:00am Fri 1 Jan.', '- The ASX is shut. It next opens at 10:00am Mon 4 Jan.', 'Times are Sydney time.']);
-    expect(at('2027-01-04T01:00:00Z').slice(0, 2)).toEqual(['- New York is shut. It next opens at 1:30am Tue 5 Jan.', '- The ASX is open until 4:00pm Mon 4 Jan.']);
+    expect(at('2026-12-31T17:24:00Z')).toEqual(['- New York is open until 8:00am Fri 1 Jan.', '- The ASX is shut until 10:00am Mon 4 Jan.', 'Times are Sydney time.']);
+    expect(at('2027-01-04T01:00:00Z').slice(0, 2)).toEqual(['- New York is shut until 1:30am Tue 5 Jan.', '- The ASX is open until 4:00pm Mon 4 Jan.']);
   });
 
   it('knows a day that closes early', () => {
     expect(at('2026-12-24T17:00:00Z')[0]).toBe('- New York is open until 5:00am Fri 25 Dec.');
-    expect(at('2026-12-24T18:30:00Z')[0]).toBe('- New York is shut. It next opens at 1:30am Tue 29 Dec.');
+    expect(at('2026-12-24T18:30:00Z')[0]).toBe('- New York is shut until 1:30am Tue 29 Dec.');
   });
 
   it('gives no opening past the end of the list of closed days', () => {
-    expect(at('2027-12-31T06:00:00Z')[1]).toBe('- The ASX is shut. Its next opening is not known here.');
+    expect(at('2027-12-31T06:00:00Z')[1]).toBe('- The ASX is shut, and its next opening is not known here.');
   });
 });
 

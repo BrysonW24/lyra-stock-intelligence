@@ -96,7 +96,7 @@ export function hoursAnswer(now: Date, zone: string, place: string): TopicAnswer
     if (closes > now) return `- ${name} is open until ${when(closes)}.`;
     const next = Array.from({ length: 10 }, (_, day) => lastOpening(new Date(now.getTime() + (day + 1) * 86_400_000), exchange)).find((at) => at > now.getTime());
     // Past the end of the list a holiday would be taken for a trading day.
-    return next === undefined || clockOn(new Date(next), exchange).date > knownTo ? `- ${name} is shut. Its next opening is not known here.` : `- ${name} is shut. It next opens at ${when(new Date(next))}.`;
+    return next === undefined || clockOn(new Date(next), exchange).date > knownTo ? `- ${name} is shut, and its next opening is not known here.` : `- ${name} is shut until ${when(new Date(next))}.`;
   });
   return { lines: [...lines, `Times are ${place} time.`], link: { href: '/calendar', label: 'Open the calendar' } };
 }
