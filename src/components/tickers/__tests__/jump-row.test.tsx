@@ -85,7 +85,7 @@ it('stays over the words a chart opens: each plot keeps its own layers', () => {
   const day = (from: string, stories: number, loud: boolean) => ({ from, to: from, stories, loud });
   const { container } = render(
     <>
-      <PriceChart points={[1, 2, 3]} marks={[3, 1]} label="Price" event={{ at: 1, title: '2 Dec', detail: 'Contract' }} />
+      <PriceChart points={[1, 2, 3]} marks={[3, 1]} markWords={String} label="Price" event={{ at: 1, title: '2 Dec', detail: 'Contract' }} />
       <TalkBars bars={[day('2026-12-01', 3, true), day('2026-12-02', 1, false)]} stops={[0]} at={0} onChoose={() => {}} usual={null} label="Stories" />
     </>,
   );
