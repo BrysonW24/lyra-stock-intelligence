@@ -147,7 +147,7 @@ describe('the Ask cases', () => {
       'Example Wire, 2026-12-18 UTC: Harrow Uranium restarts its Karoo mill after a nine-month halt',
     ].join('\n'));
     expect(askInput(byId('join-given-checks')).research).toContain('SEC annual accounts, year to 2026-06-30: Passes 4 of 5 checks. Annual revenue US$790,000,000 for year to 2026-06-30, filed 2026-08-20 (SEC annual accounts). Made a profit: yes. Brought in more cash than it spent: no.');
-    expect(askInput(byId('figures-given')).research).toContain('Finnhub snapshot, 2026-12-18: Revenue growth year on year 22%. EPS growth year on year 31%. Operating margin 14%.');
+    expect(askInput(byId('figures-given')).research).toContain('Finnhub snapshot, 2026-12-18: Revenue growth over the last 12 months: 22%. EPS growth over the last 12 months: 31%. Operating margin 14%.');
     // A question that names no scanned company gets no evidence, as in the app.
     expect(askInput(byId('economy-has')).research).toBe('');
     const sent = CHAT_ANSWER.render(askInput(byId('awards-given')));

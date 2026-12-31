@@ -79,7 +79,7 @@ describe('Behind the read', () => {
       context: 'Sales alone cannot tell you how much the business kept after expenses.',
       source: 'Finnhub, stored 20 Dec 2026',
     });
-    expect(lines[0]?.detail).toBe('Revenue growth year on year 0%. Operating margin 15.2%. The snapshot does not establish the annual filing margin. Growth here is the last 12 months against the 12 before, not a filed year.');
+    expect(lines[0]?.detail).toBe('Revenue growth over the last 12 months: 0%. Operating margin 15.2%. The snapshot does not establish the annual filing margin. Growth here is the last 12 months against the 12 before, not a filed year.');
     expect(lines[0]?.title).toContain('2026-12-20');
     expect(lines[0]?.from).toBe('Growth and margin: Finnhub, stored 20 Dec 2026');
     expect(lines[1]?.from).toBeUndefined();
@@ -103,6 +103,16 @@ describe('Behind the read', () => {
     // Its period is not known, so none is claimed.
     expect(lines[0]?.business?.change).toBe('Sales were flat year on year.');
     expect(researchText([{ symbol: 'NVDA', lines }])).toBe(`NVDA\n${title}: Revenue growth year on year 0%. Operating margin 15.2%. The snapshot does not establish the annual filing margin.`);
+  });
+
+  it.each(['Finnhub company profile and metrics', 'Example Metrics'])('writes growth in words the answer check can read back (%s)', (name) => {
+    if (facts.status !== 'ok') throw new Error('Expected a snapshot');
+    const lines = storedLines('NVDA', now, undefined, { ...facts, fundamentals: { ...facts.fundamentals, revenueGrowthPct: 22.4, epsGrowthPct: -31, source: { name, url: null, readAt: null } } });
+    const known = companyEvidence(signals, [{ symbol: 'NVDA', lines }]);
+    expect(companyContradiction('NVDA sales rose 22.4% and EPS fell 31%.', known)).toBeUndefined();
+    expect(companyContradiction('NVDA sales rose 22.4% over the last 12 months.', known)).toBeUndefined();
+    expect(companyContradiction('NVDA sales rose 31%.', known)).toBeTruthy();
+    expect(companyContradiction('NVDA EPS rose 31%.', known)).toBeTruthy();
   });
 
   it('omits unsafe, unrelated, stale, future and sample material', () => {
