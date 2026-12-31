@@ -64,21 +64,56 @@ describe('the results row', () => {
   });
 
   describe('its dot', () => {
-    const CHART = { dates: ['2026-11-11', '2026-11-12', '2026-11-13'] };
-    const report = (acceptedAt: string | null, over: Partial<IndexedFiling> = {}): IndexedFiling => ({ accession: REPORT, form: '10-Q', filed: '2026-11-12', period: '2026-09-30', acceptedAt, doc: 'nwr-q3.htm', ...over });
-    const sits = (filing: IndexedFiling) => whereADotSits(resultsItem(kept(LATEST), [filing], NOW)!.dated!, CHART, 'NWR');
+    const CHART = { dates: ['2026-10-22', '2026-10-23', '2026-11-12', '2026-11-13'] };
+    const report: IndexedFiling = { accession: REPORT, form: '10-Q', filed: '2026-11-12', period: '2026-09-30', acceptedAt: '2026-11-12T21:30:33.000Z', doc: 'nwr-q3.htm' };
+    const notice = (acceptedAt: string | null, over: Partial<IndexedFiling> = {}): IndexedFiling => ({ accession: '0000000001-26-000007', form: '8-K', filed: '2026-10-22', period: '2026-10-22', acceptedAt, doc: 'notice.htm', ...over });
+    const row = (...notices: IndexedFiling[]) => resultsItem(kept(LATEST), [report, ...notices], NOW)!;
+    const sits = (...notices: IndexedFiling[]) => whereADotSits(row(...notices).dated!, CHART, 'NWR');
+    const WITHOUT = { placed: false, why: 'no-time' };
+    const MORNING = '2026-10-22T10:30:38.000Z'; // 6:30am New York
 
-    it('sits on the day of the filing when SEC took it before the close, and on the next session when after', () => {
-      expect(sits(report('2026-11-12T11:01:32.000Z'))).toEqual({ placed: true, session: '2026-11-12' }); // 6:01am New York
-      expect(sits(report('2026-11-12T21:30:33.000Z'))).toEqual({ placed: true, session: '2026-11-13' }); // 4:30pm
+    it('sits where the results were announced, not where the full report came weeks later', () => {
+      expect(sits(notice(MORNING))).toEqual({ placed: true, session: '2026-10-22' });
+      expect(sits(notice('2026-10-22T20:20:51.000Z'))).toEqual({ placed: true, session: '2026-10-23' }); // 4:20pm
+      expect(row(notice(MORNING))).toMatchObject({ day: '2026-10-22', meta: 'Results to 30 Sep · announced 22 Oct' });
     });
 
-    it('is left out when the time has no zone, does not fit the filing day, or is another filing\u2019s', () => {
-      const without = { placed: false, why: 'no-time' };
-      expect(sits(report('2026-11-12T16:30:33'))).toEqual(without);
-      expect(sits(report('2026-11-11T15:00:00.000Z'))).toEqual(without); // The morning before, for a filing dated the 12th.
-      expect(sits(report('2026-11-12T11:01:32.000Z', { accession: '0000000001-26-000010' }))).toEqual(without);
-      expect(sits(report('2026-11-13T11:01:32.000Z', { filed: '2026-11-13' }))).toEqual(without);
+    it('says the evening they came out, when SEC dates the notice the next day', () => {
+      const late = notice('2026-10-22T22:20:46.000Z', { filed: '2026-10-23' }); // 6:20pm
+      expect(row(late).meta).toBe('Results to 30 Sep · announced 22 Oct');
+      expect(sits(late)).toEqual({ placed: true, session: '2026-10-23' });
+    });
+
+    it('is left out with no notice: the report\u2019s own time is not when the results were news', () => {
+      expect(sits()).toEqual(WITHOUT);
+      expect(row()).toMatchObject({ day: '2026-11-12', meta: 'Results to 30 Sep · filed 12 Nov' });
+    });
+
+    it('is left out with two notices, since one may be an early sales or delivery count', () => {
+      expect(sits(notice(MORNING), notice('2026-10-02T13:00:00.000Z', { accession: '0000000001-26-000006', filed: '2026-10-02' }))).toEqual(WITHOUT);
+    });
+
+    it('takes no notice from the quarter before, from after the report, or a corrected one', () => {
+      expect(sits(notice('2026-09-30T13:00:00.000Z', { filed: '2026-09-30' }))).toEqual(WITHOUT);
+      expect(sits(notice('2026-11-13T14:00:00.000Z', { filed: '2026-11-13' }))).toEqual(WITHOUT);
+      expect(sits(notice(MORNING, { form: '8-K/A' }))).toEqual(WITHOUT);
+      expect(sits(notice(MORNING), notice('2026-07-23T10:30:00.000Z', { accession: '0000000001-26-000005', filed: '2026-07-23' }))).toEqual({ placed: true, session: '2026-10-22' });
+    });
+
+    it('is left out when the notice has no time, no zone, or one that does not fit its day', () => {
+      for (const at of [null, '2026-10-22T10:30:38', '2026-10-21T15:00:00.000Z']) expect(sits(notice(at))).toEqual(WITHOUT);
+    });
+
+    /** Quarter end, notice (day, SEC's time), report day, and the session: from the 30 filings checked on 31 Dec 2026. */
+    it.each([
+      ['NVDA', '2026-10-25', '2026-11-17', '2026-11-17T21:20:51.000Z', '2026-12-09', '2026-11-18'],
+      ['JPM', '2026-09-30', '2026-10-13', '2026-10-13T10:30:38.000Z', '2026-11-03', '2026-10-13'],
+      ['WMT', '2026-10-31', '2026-11-19', '2026-11-19T11:58:52.000Z', '2026-11-30', '2026-11-19'],
+      ['COST', '2026-11-22', '2026-12-10', '2026-12-10T21:20:01.000Z', '2026-12-16', '2026-12-11'],
+    ])('%s: the quarter to %s is marked where its notice of %s puts it', (symbol, periodEnd, filed, acceptedAt, reported, session) => {
+      const own: KeptQuarters = { cik: 1, newestEnd: periodEnd, quarters: [quarter(`2025${periodEnd.slice(4)}`, EARLIER), quarter(periodEnd, figure(412_000_000, reported))] };
+      const item = resultsItem(own, [{ ...report, filed: reported, period: periodEnd }, notice(acceptedAt, { filed })], new Date('2026-12-31T00:00:00Z'))!;
+      expect(whereADotSits(item.dated!, { dates: ['2026-10-13', '2026-10-14', '2026-11-18', '2026-11-19', '2026-12-01', '2026-12-10', '2026-12-11', '2026-12-17'] }, symbol)).toEqual({ placed: true, session });
     });
   });
 

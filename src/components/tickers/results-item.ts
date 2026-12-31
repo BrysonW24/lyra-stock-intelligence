@@ -1,6 +1,7 @@
 import { dayWords, usdShort, type NewItem } from '@/components/tickers/what-is-new';
 import { writtenDay } from '@/lib/local-day';
 import { isAccession } from '@/lib/sec/filing-accession';
+import { nyParts } from '@/lib/market-calendar';
 import { acceptedInstant, filingUrl, type IndexedFiling } from '@/lib/sec/filing-index';
 import { againstYearEarlier, type Quarter, type QuarterFigure } from '@/lib/sec/quarters';
 
@@ -11,7 +12,8 @@ import { againstYearEarlier, type Quarter, type QuarterFigure } from '@/lib/sec/
  * - The two figures are on one footing. A year-earlier quarter the company has since restated is read at the figure
  *   it gave last, up to the report the newest quarter came in. Where that figure is not known, or the newest quarter
  *   itself was restated, there is no fair comparison and no row.
- * - The day is the day the report was filed, and the row says so: many companies announce results earlier.
+ * - The day is the day the results were announced, when the company's own notice to SEC gives it (`announcedAt`). Without
+ *   that it is the day the report was filed, and the row says so: the results were often out weeks before.
  * - No row says the price moved because of the results.
  */
 export interface KeptQuarters {
@@ -28,6 +30,17 @@ const DAY_MS = 86_400_000;
 function onTheSameFooting(figure: QuarterFigure, filed: string): number | null {
   const last = (figure.revisions ?? []).filter((revision) => revision.filed <= filed).at(-1);
   return last ? last.value : figure.value;
+}
+
+/**
+ * The moment a quarter's results came out: when SEC accepted the company's results notice (an 8-K with item 2.02), which
+ * can come weeks before the full report. Null unless exactly one notice was filed after the quarter ended and by the day
+ * the report was. With none, the results may have come out unseen. With two, one may be early sales or a delivery count,
+ * and which one gave the results is not known.
+ */
+function announcedAt(filings: readonly IndexedFiling[], periodEnd: string, reportFiled: string): string | null {
+  const notices = filings.filter(({ form, filed }) => form === '8-K' && filed > periodEnd && filed <= reportFiled);
+  return notices.length === 1 ? acceptedInstant(notices[0]!) : null;
 }
 
 function salesWords(now: number, before: number): string {
@@ -65,19 +78,19 @@ export function newestResults(kept: KeptQuarters | null, filings: readonly Index
   if (before === null || before <= 0 || !value) return null;
   const filing = filings.find((entry) => entry.accession === sales.accession);
   const { periodEnd } = pair.latest;
-  // The report's own filing, not an amendment or another day's copy: its day must be the day the figure came from.
-  const accepted = filing && filing.filed === sales.filed ? acceptedInstant(filing) : null;
+  const announced = announcedAt(filings, periodEnd, sales.filed);
+  const day = announced ? nyParts(new Date(announced)).date : sales.filed;
   return {
     id: `results:${sales.filed}:${sales.accession}`,
     kind: 'results',
     title: salesWords(sales.value, before),
-    // A quarter that ended the year before it was filed says so: "Results to 31 Dec 2025 · filed 12 Feb".
-    meta: `Results to ${periodEnd.slice(0, 4) === sales.filed.slice(0, 4) ? dayWords(periodEnd) : writtenDay(periodEnd)} · filed ${dayWords(sales.filed)}`,
+    // A quarter that ended the year before says so: "Results to 31 Dec 2025 · filed 12 Feb".
+    meta: `Results to ${periodEnd.slice(0, 4) === day.slice(0, 4) ? dayWords(periodEnd) : writtenDay(periodEnd)} · ${announced ? 'announced' : 'filed'} ${dayWords(day)}`,
     value,
     // The report itself, or its page on SEC's site when the filing list has not been read.
     href: filing ? filingUrl(kept.cik, filing) : `https://www.sec.gov/Archives/edgar/data/${kept.cik}/${sales.accession.replace(/-/g, '')}/${sales.accession}-index.htm`,
-    day: sales.filed,
-    // The moment SEC accepted the report. Without it there is a day and no time, so no dot.
-    dated: accepted ? { kind: 'published', at: accepted } : { kind: 'published', day: sales.filed },
+    day,
+    // The full report's own time is never used: a dot there would say the results were news weeks after they were out.
+    dated: announced ? { kind: 'published', at: announced } : { kind: 'published', day: sales.filed },
   };
 }

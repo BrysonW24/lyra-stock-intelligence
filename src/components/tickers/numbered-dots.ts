@@ -45,11 +45,11 @@ function placeIn(view: DoingView, dates: readonly string[], session: string): nu
 }
 
 /**
- * "11 Sep · US$48m reported, read 24 Dec": the item's own day, then its amount when the source gave one. Results say it
- * is the day they were filed, since many companies announce them earlier. A dot on a later day than the item's own says
- * which day and why: "Filed 12 Nov, first close after it 13 Nov · US$412m".
+ * "11 Sep · US$48m reported, read 24 Dec": the item's own day, then its amount when the source gave one. Results have a
+ * dot only when their announcement has a time, and say so. A dot on a later day than the item's own says
+ * which day and why: "Announced 12 Nov, first close after it 13 Nov · US$412m".
  */
-const whenOf = (item: NewItem, session: string) => `${item.kind === 'results' ? 'Filed ' : ''}${dayWords(item.day)}${session > item.day ? `, first close after it ${dayWords(session)}` : ''}`;
+const whenOf = (item: NewItem, session: string) => `${item.kind === 'results' ? 'Announced ' : ''}${dayWords(item.day)}${session > item.day ? `, first close after it ${dayWords(session)}` : ''}`;
 const detailOf = (item: NewItem, session: string) => [whenOf(item, session), item.value ? `${item.value}${item.valueNote ? ` ${item.valueNote}` : ''}` : ''].filter(Boolean).join(' · ');
 
 /** `items` newest first, as `whatIsNew` gives them; `longest` is the longest span the card offers. */
