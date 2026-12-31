@@ -996,28 +996,15 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
       {/* The first chart of portfolio-v3.html: the holdings against the S&P 500 as a picture. A sample book's says it is one. */}
       {bookRead && !empty && !adding && !opened && readOnly && <AgainstIndexCard holdings={holdings} account={data.mode === 'supabase'} labels={SAMPLE_LABELS} />}
       {bookRead && !empty && !adding && !opened && !sampleBook && !pricesPending && !mineWaits && (
-        <>
-          <AgainstIndexCard
-            holdings={holdings}
-            account={data.mode === 'supabase'}
-            salesKept={salesKept}
-            period={period ?? firstSpan(holdings)}
-            onPeriod={setPeriod}
-            onOpen={phone ? (symbol) => openHolding(keyOf(holdings.find((holding) => holding.symbol === symbol)!)) : undefined}
-            hrefOf={(symbol) => (holdings.some((holding) => holding.symbol === symbol && openState(holding) === 'scanned') ? `/tickers/${symbol}` : undefined)}
-          />
-          <FallCards
-            holdings={holdings}
-            // A visitor's limit stays on this device, as their holdings do.
-            account={salesKept}
-            // A book in one currency is given in it, as its worth is.
-            currency={worth.length === 1 ? worth[0]!.currency : baseCurrency === 'USD' ? 'USD' : 'AUD'}
-            nowOf={nowOf}
-            onOpen={(symbol) => openHolding(fallKey(symbol))}
-          />
-          {/* In the total's own dollars, as the falls above are. */}
-          <TogetherCards holdings={holdings} account={salesKept} currency={worth.length === 1 ? worth[0]!.currency : baseCurrency === 'USD' ? 'USD' : 'AUD'} />
-        </>
+        <AgainstIndexCard
+          holdings={holdings}
+          account={data.mode === 'supabase'}
+          salesKept={salesKept}
+          period={period ?? firstSpan(holdings)}
+          onPeriod={setPeriod}
+          onOpen={phone ? (symbol) => openHolding(keyOf(holdings.find((holding) => holding.symbol === symbol)!)) : undefined}
+          hrefOf={(symbol) => (holdings.some((holding) => holding.symbol === symbol && openState(holding) === 'scanned') ? `/tickers/${symbol}` : undefined)}
+        />
       )}
       {bookRead && !empty && !adding && !opened && !mineWaits && (
       <div className="space-y-2">
@@ -1045,6 +1032,26 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
       </div>
       )}
 
+      {/* Facts about your own holdings (portfolio-v3.html, frame 1d). First under the index card and its notes: what needs
+          you is asked daily (v4-08). A sample is nobody's, so nothing in it needs a look. */}
+      {bookRead && !empty && !adding && !opened && !sampleBook && !mineWaits && !pricesPending && (
+        <NeedsALookCard
+          holdings={holdings}
+          calendar={calendar}
+          reader={{ place: soloMode ? 'solo' : onDevice ? 'visitor' : 'account', mode: data.mode, signals: data.signals, maxPositionPct: limits ? limits.maxPositionPct : sizeLimit.own ? sizeLimit.pct : null, riskComfort: limits?.riskComfort, limitsUnread: data.mode === 'supabase' && !onDevice && limits === null, unavailable: data.unavailable, fx: data.fx, baseCurrency }}
+          onDevice={onDevice}
+          hrefOf={(holding) => (openState(holding) === 'retired' ? undefined : `/tickers/${holding.symbol}`)}
+          onOpen={phone ? (holding) => openHolding(keyOf(holding)) : undefined}
+          onRest={showList}
+        />
+      )}
+
+      {/* What moved the day, over the holdings it moved (chart-waterfall-v3.html). Real figures only, so never a sample book. */}
+      {bookRead && !empty && !adding && !opened && !sampleBook && !pricesPending && !mineWaits && <DayStepsCard days={days} ask={(card, pushes) => askYourDay(data, card, pushes, (symbol) => (moves.has(symbol) ? moveDayWords([moves.get(symbol)!]) : null))} />}
+
+      {/* Straight after what moved it, as drawn. The page's own holdings, so never over a list kept on the device. */}
+      {inTheNews && bookRead && !empty && !adding && !opened && !sampleBook && !mineWaits ? inTheNews : null}
+
       {/* A small chart for each holding (portfolio-v3.html, 1c), on the first card's period. Kept in place under an opened
           holding, so Back finds the chart it came from. */}
       {bookRead && !empty && !adding && !sampleBook && !pricesPending && !mineWaits && (
@@ -1061,40 +1068,6 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
             keyOf={keyOf}
           />
         </div>
-      )}
-
-      {/* What moved the day, over the holdings it moved (chart-waterfall-v3.html). Real figures only, so never a sample book. */}
-      {bookRead && !empty && !adding && !opened && !sampleBook && !pricesPending && !mineWaits && <DayStepsCard days={days} ask={(card, pushes) => askYourDay(data, card, pushes, (symbol) => (moves.has(symbol) ? moveDayWords([moves.get(symbol)!]) : null))} />}
-
-      {/* Straight after what moved it, as drawn. The page's own holdings, so never over a list kept on the device. */}
-      {inTheNews && bookRead && !empty && !adding && !opened && !sampleBook && !mineWaits ? inTheNews : null}
-
-      {/* Then the same holdings by size (chart-heat-map-v3.html). Look around's sample is priced on the day's real prices, so it is drawn too, in its own words. */}
-      {bookRead && !empty && !adding && !opened && (!sampleBook || readOnly) && !mineWaits && (pricesPending ? <HoldingsMapPending names={uniqueNames(holdings).length} /> : (
-        <HoldingsMapCard
-          sample={readOnly}
-          holdings={holdings}
-          read={heldMap}
-          day={mapDay}
-          whenOf={(holding) => dayOfMove(moveSource(holding))}
-          hrefOf={(holding) => (openState(holding) === 'retired' ? undefined : stockPage(holding.symbol))}
-          onOpen={phone ? (holding) => openHolding(keyOf(holding)) : undefined}
-          onRest={showList}
-          source={eachDay ?? `Prices: ${from}`}
-        />
-      ))}
-
-      {/* Facts about your own holdings (portfolio-v3.html, frame 1d). A sample is nobody's, so nothing in it needs a look. */}
-      {bookRead && !empty && !adding && !opened && !sampleBook && !mineWaits && !pricesPending && (
-        <NeedsALookCard
-          holdings={holdings}
-          calendar={calendar}
-          reader={{ place: soloMode ? 'solo' : onDevice ? 'visitor' : 'account', mode: data.mode, signals: data.signals, maxPositionPct: limits ? limits.maxPositionPct : sizeLimit.own ? sizeLimit.pct : null, riskComfort: limits?.riskComfort, limitsUnread: data.mode === 'supabase' && !onDevice && limits === null, unavailable: data.unavailable, fx: data.fx, baseCurrency }}
-          onDevice={onDevice}
-          hrefOf={(holding) => (openState(holding) === 'retired' ? undefined : `/tickers/${holding.symbol}`)}
-          onOpen={phone ? (holding) => openHolding(keyOf(holding)) : undefined}
-          onRest={showList}
-        />
       )}
 
       {/* What the holdings paid last year, a year on (portfolio-v3.html, frame 1e). */}
@@ -1442,6 +1415,38 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
           {!opened && <Action quiet onClick={closePlan}>Done</Action>}
         </div>
       )}
+      {/* The deep dives, opened now and then, sit under the holdings (v4-08): how far it could fall, then what moves
+          together. Above the holdings they pushed what needs a look and what moved the day down the page. */}
+      {bookRead && !empty && !adding && !opened && !sampleBook && !pricesPending && !mineWaits && (
+        <>
+          <FallCards
+            holdings={holdings}
+            // A visitor's limit stays on this device, as their holdings do.
+            account={salesKept}
+            // A book in one currency is given in it, as its worth is.
+            currency={worth.length === 1 ? worth[0]!.currency : baseCurrency === 'USD' ? 'USD' : 'AUD'}
+            nowOf={nowOf}
+            onOpen={(symbol) => openHolding(fallKey(symbol))}
+          />
+          {/* In the total's own dollars, as the falls above are. */}
+          <TogetherCards holdings={holdings} account={salesKept} currency={worth.length === 1 ? worth[0]!.currency : baseCurrency === 'USD' ? 'USD' : 'AUD'} />
+        </>
+      )}
+
+      {/* Last of the deep dives: the same holdings by size (chart-heat-map-v3.html). Look around's sample is priced on the day's real prices, so it is drawn too, in its own words. */}
+      {bookRead && !empty && !adding && !opened && (!sampleBook || readOnly) && !mineWaits && (pricesPending ? <HoldingsMapPending names={uniqueNames(holdings).length} /> : (
+        <HoldingsMapCard
+          sample={readOnly}
+          holdings={holdings}
+          read={heldMap}
+          day={mapDay}
+          whenOf={(holding) => dayOfMove(moveSource(holding))}
+          hrefOf={(holding) => (openState(holding) === 'retired' ? undefined : stockPage(holding.symbol))}
+          onOpen={phone ? (holding) => openHolding(keyOf(holding)) : undefined}
+          onRest={showList}
+          source={eachDay ?? `Prices: ${from}`}
+        />
+      ))}
       {bookRead && !empty && !adding && !opened && !sampleBook && !mineWaits && <CompanyHealthCard holdings={holdings} hrefOf={stockPage} />}
       {bookRead && holdings.length > 0 && !adding && !opened && !mineWaits && (
         <ListCard title="Look closer">
