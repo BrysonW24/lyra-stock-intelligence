@@ -21,6 +21,8 @@ const READ_KEY = (symbol: string) => `sec:form4:v3:${symbol}`;
 const READ_KEEP_SECONDS = 6 * 3_600;
 const WINDOW_DAYS = 90;
 const MAX_DOCS = 6;
+/** Amended forms opened to see what they correct. Past this, a form they may correct is held back unread. */
+const MAX_AMENDED = 3;
 
 export interface Form4Trade {
   date: string | null;
@@ -139,7 +141,7 @@ function form4Window(submissions: Submissions, nowMs: number, windowDays: number
   const end = new Date(nowMs).toISOString().slice(0, 10);
   const start = new Date(nowMs - windowDays * 86_400_000).toISOString().slice(0, 10);
   const out: { accession: string; filed: string; doc: string }[] = [];
-  let amended = 0;
+  const amended: { accession: string; filed: string; doc: string }[] = [];
   (recent?.form ?? []).forEach((form, index) => {
     const filed = recent?.filingDate?.[index];
     const accession = recent?.accessionNumber?.[index];
@@ -153,13 +155,13 @@ function form4Window(submissions: Submissions, nowMs: number, windowDays: number
     if (first.get(accession) !== index) return;
     // An amended form can repeat the trades of the form it corrects. Its trades are not added, and it counts as unchecked.
     if (form === '4/A') {
-      amended += 1;
+      amended.push({ accession, filed, doc });
       return;
     }
     out.push({ accession, filed, doc });
   });
   const entries = out.sort((a, b) => b.filed.localeCompare(a.filed));
-  return { entries, total: entries.length + withheld.size + amended, amended, first };
+  return { entries, total: entries.length + withheld.size + amended.length, amended, first };
 }
 
 /** An archive response must not contradict its submissions row. Reporting owners have their own
@@ -173,6 +175,28 @@ function agreesWithIndex(xml: string, cik: number, period: string | undefined): 
   const type = textIn(xml, 'documentType');
   const reported = textIn(xml, 'periodOfReport');
   return (!type || type === '4') && (!period || !reported || period === reported);
+}
+
+/** Each share trade as the form writes it, whatever its code: what an amended form is compared by. */
+function shareLines(xml: string): string[] {
+  return [...xml.matchAll(/<nonDerivativeTransaction>([\s\S]*?)<\/nonDerivativeTransaction>/g)].map(([, block]) => [
+    textIn(block!, 'transactionDate'), textIn(block!, 'transactionCode'), textIn(block!, 'transactionAcquiredDisposedCode'),
+    numberIn(block!, 'transactionShares'), numberIn(block!, 'transactionPricePerShare'),
+  ].join('|'));
+}
+
+const ownersIn = (xml: string) => [...xml.matchAll(/<rptOwnerCik\b[^>]*>\s*(\d+)\s*<\/rptOwnerCik>/g)].map(([, cik]) => Number(cik));
+
+/**
+ * True when an amended form may correct the trades of this one: the same insider, and a share trade this one does not
+ * have. A form that repeats the same trades, or changes only options, corrects nothing shown here.
+ */
+export function mayCorrect(amendment: string, original: string): boolean {
+  const owners = ownersIn(original);
+  const amending = ownersIn(amendment);
+  if (owners.length && amending.length && !amending.some((owner) => owners.includes(owner))) return false;
+  const lines = new Set(shareLines(original));
+  return shareLines(amendment).some((line) => !lines.has(line));
 }
 
 /** The file with every comment taken out. Taking one out can bring the halves of another together, so it repeats. */
@@ -229,6 +253,8 @@ export async function readForm4FromSec(symbol: string, options: Form4Options = {
     const filings: Form4Filing[] = [];
     const other: Form4Other[] = [];
     let read = 0;
+    let refused = false;
+    const documents = new Map<string, { filed: string; period: string | undefined; xml: string; whole: boolean }>();
     for (const entry of entries.slice(0, MAX_DOCS)) {
       const url = archiveUrl(cik, entry.accession, entry.doc);
       try {
@@ -242,7 +268,9 @@ export async function readForm4FromSec(symbol: string, options: Form4Options = {
         const parsed = parseForm4Trades(xml);
         // Filing day sets the window. A delayed trade can predate it, but cannot follow the filing.
         const transactions = parsed.filter(({ date }) => date === null || (isFilingDay(date) && date <= entry.filed));
-        if (transactions.length === parsed.length) read += 1;
+        const whole = transactions.length === parsed.length;
+        if (whole) read += 1;
+        documents.set(url, { filed: entry.filed, period, xml, whole });
         for (const line of parseForm4Other(xml)) {
           // A day that cannot be right is not shown as one. The line itself is still what the form says.
           const date = isFilingDay(line.date) && line.date <= entry.filed ? line.date : null;
@@ -250,18 +278,42 @@ export async function readForm4FromSec(symbol: string, options: Form4Options = {
         }
         if (transactions.length) filings.push({ filed: entry.filed, url, read_at: new Date().toISOString(), transactions });
       } catch (error) {
-        if (error instanceof SecRefused || budget.aborted) break;
+        refused = error instanceof SecRefused;
+        if (refused || budget.aborted) break;
       }
     }
+    // A trade that was later corrected is not shown as it was first filed. An amended form that cannot be read may correct
+    // any form for the same period, so those are held back too.
+    const corrected = new Set<string>();
+    for (const [position, entry] of amended.sort((a, b) => b.filed.localeCompare(a.filed)).entries()) {
+      const period = submissions.filings?.recent?.reportDate?.[first.get(entry.accession)!];
+      const same = [...documents].filter(([, form]) => period && form.period === period && form.filed <= entry.filed);
+      if (!same.length) continue;
+      let xml: string | null = null;
+      if (position < MAX_AMENDED && !refused) {
+        try {
+          const res = await get(archiveUrl(cik, entry.accession, entry.doc), 'application/xml,text/xml');
+          const text = res.ok ? withoutComments(await res.text()) : '<!--';
+          xml = text.includes('<!--') || !text.includes('</ownershipDocument>') ? null : text;
+        } catch (error) {
+          refused = error instanceof SecRefused;
+        }
+      }
+      for (const [url, form] of same) if (xml === null || mayCorrect(xml, form.xml)) corrected.add(url);
+    }
+    for (const url of corrected) if (documents.get(url)!.whole) read -= 1;
+    const shown = filings.filter(({ url }) => !corrected.has(url));
+    const others = other.filter(({ url }) => !corrected.has(url));
+
     // Only amended forms in the window: the list was read, so the answer is that they were not checked.
-    if (total > amended && read === 0 && !filings.length) return { status: 'unavailable' };
+    if (total > amended.length && read === 0 && !filings.length && !corrected.size) return { status: 'unavailable' };
     const result: Form4Read = {
       status: 'available',
       readAt: new Date(nowMs).toISOString(),
-      filings,
+      filings: shown,
       filingsInWindow: total,
       notRead: total - read,
-      ...(other.length ? { other } : {}),
+      ...(others.length ? { other: others } : {}),
     };
     await cacheSet(READ_KEY(ticker), result, READ_KEEP_SECONDS);
     return result;
