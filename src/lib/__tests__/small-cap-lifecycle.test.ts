@@ -225,7 +225,10 @@ describe('governmentBackedCount', () => {
       expect(government, symbol).toBe(true);
       for (const source of sources) expect(source.checkedOn, symbol).toMatch(/^\d{4}-\d{2}-\d{2}$/);
       expect(sources.map(({ detail }) => detail), symbol).not.toContain(loan.summary);
-      expect(buildSignalIntelligence().feed.filter(({ entity, kind }) => entity === symbol && kind === 'capital-event'), symbol).toEqual([]);
+      // Whatever kind it would be given, no signal carries the open loan, and the agreed deal is there.
+      const signals = buildSignalIntelligence().feed.filter(({ entity }) => entity === symbol).map(({ detail }) => detail);
+      expect(signals, symbol).not.toContain(loan.summary);
+      for (const { detail } of sources) expect(signals, symbol).toContain(detail);
       const rows = buildSmallCapDetail(symbol, [])!.evidence;
       expect(rows.filter(({ name, second }) => name === 'Conditional loan, not agreed yet' && second === loan.summary), symbol).toHaveLength(1);
       for (const { detail } of sources) expect(rows.filter(({ second }) => second === detail), symbol).toHaveLength(1);
