@@ -1,0 +1,5 @@
+{
+  "title": "A watch rule alert on WhatsApp gives the stock's own score",
+  "highlights": ["When a rule on a watched name was met, the message printed a fixed 70. It now gives the score from the scan that met the rule."],
+  "bump": "patch"
+}
