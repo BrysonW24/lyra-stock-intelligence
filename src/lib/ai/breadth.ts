@@ -228,7 +228,7 @@ function anotherTime(words: string, day: string | undefined): boolean {
 }
 
 /** "Up to date", "up for review", "down from its high", "a red flag": the direction word is not a day's move. */
-const NOT_A_MOVE = /^(?:up|down)\s+(?:to|against|from|next|near|for (?!(?:the|this) (?:day|session)\b)|(?:and|or) (?:up|down|running))\b|^(?:red|green)\s+(?:flags?|lights?|zones?|bars?|candles?|energy)\b/i;
+const NOT_A_MOVE = /^(?:up|down)\s+(?:to\b|next\b|near\b|from (?!(?:(?:the|its|their|yesterday['’]s|previous|prior|last)\s+)*close\b)|against (?!(?:an?|the)\s+(?:[\w-]+\s+)?(?:markets?|index|backdrop|session|day)\b)|for (?!(?:(?:the|this|an?)\s+)?(?:[\w-]+\s+){0,2}(?:day|session)\b)|(?:and|or) (?:up|down|running)\b)|^(?:red|green)\s+(?:flags?|lights?|zones?|bars?|candles?|energy)\b/i;
 
 /** A group smaller than the scan, another time, a denial, or a size of move: the scan's count does not decide any of these. */
 function notTheWholeScan(match: RegExpMatchArray, amount: Amount, day: string | undefined, asked: boolean): boolean {
@@ -237,7 +237,8 @@ function notTheWholeScan(match: RegExpMatchArray, amount: Amount, day: string | 
   const after = suffix.split(/[.;:,]|\b(?:after|despite|following|but|while)\b/i)[0]!;
   const clause = suffix.split(/[.;:,]/)[0]!;
   const before = prefix.split(/[.;:]/).at(-1)!;
-  if (NOT_A_MOVE.test(`${/[a-z]+$/i.exec(match[0])?.[0] ?? ''}${suffix}`)) return true;
+  // "Closed up near the highs" is a move whatever follows it.
+  if (!/\b(?:closed|finished|ended)\b/i.test(match[0]) && NOT_A_MOVE.test(`${/[a-z]+$/i.exec(match[0])?.[0] ?? ''}${suffix}`)) return true;
   if (PART_OF_DAY.test(`${before} ${match[0]} ${clause}`)) return true;
   if (anotherTime(`${before} ${match[0]} ${after}`, day)) return true;
   // In Lyra's own answer a reason often stands beside the claim ("rose on strong earnings"), so only a named other event
