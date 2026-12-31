@@ -55,8 +55,12 @@ export function buildInvestigationGraph(findings: Finding[] = DEMO_FINDINGS): In
       const key = JSON.stringify([r.fromEntityId, r.toEntityId, r.relationshipType]);
       const existing = edgeMap.get(key);
       if (existing) {
+        // A claim with no record behind it never adds confidence to one that has a record.
+        const had = existing.evidenceIds.length > 0;
+        const has = evidenceIds.length > 0;
+        if (had === has) existing.confidence = Math.max(existing.confidence, r.confidence);
+        else if (has) existing.confidence = r.confidence;
         existing.evidenceIds = Array.from(new Set([...existing.evidenceIds, ...evidenceIds]));
-        existing.confidence = Math.max(existing.confidence, r.confidence);
       } else {
         edgeMap.set(key, {
           from: r.fromEntityId,
@@ -109,6 +113,24 @@ export function buildInvestigationGraph(findings: Finding[] = DEMO_FINDINGS): In
 
   return { nodes, edges, merged };
 }
+
+/** What one name supplies and who supplies it, from the links' own direction. `sourced` is false where no record is linked. */
+export interface SupplyLink {
+  id: string;
+  way: 'supplies' | 'supplied-by';
+  sourced: boolean;
+}
+export function supplyLinks(id: string, edges: GraphEdge[]): SupplyLink[] {
+  return edges.flatMap(({ from, to, relationshipType, evidenceIds }): SupplyLink[] => {
+    if (relationshipType !== 'supplies' || from === to) return [];
+    const sourced = evidenceIds.length > 0;
+    if (from === id) return [{ id: to, way: 'supplies', sourced }];
+    return to === id ? [{ id: from, way: 'supplied-by', sourced }] : [];
+  });
+}
+
+/** Said beside a supply link that no record stands behind. */
+export const UNVERIFIED = 'No source, unverified';
 
 /**
  * Each kind's colour on the connections map, for its dot in the key and in a row, from the kit's own values
