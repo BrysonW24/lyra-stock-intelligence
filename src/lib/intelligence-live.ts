@@ -48,7 +48,7 @@ const CATEGORIES: ReadonlySet<string> = new Set<IntelligenceCategory>([
   'Earnings', 'Product launch', 'AI announcement', 'Analyst upgrade', 'Analyst downgrade',
   'Partnership', 'Regulatory', 'Macro', 'Litigation', 'Guidance', 'M&A',
 ]);
-const SENTIMENTS: ReadonlySet<string> = new Set<Sentiment>(['positive', 'neutral', 'negative']);
+const SENTIMENTS: ReadonlySet<string> = new Set<Sentiment>(['positive', 'neutral', 'negative', 'unknown']);
 const RELEVANCES: ReadonlySet<string> = new Set<Relevance>(['high', 'medium', 'low']);
 const HYPE_TRENDS: ReadonlySet<string> = new Set<HypeImpact>(['rising', 'steady', 'cooling']);
 
@@ -59,7 +59,7 @@ export function asCategory(raw: unknown): IntelligenceCategory {
   return typeof raw === 'string' && CATEGORIES.has(raw) ? (raw as IntelligenceCategory) : 'Macro';
 }
 export function asSentiment(raw: unknown): Sentiment {
-  return typeof raw === 'string' && SENTIMENTS.has(raw) ? (raw as Sentiment) : 'neutral';
+  return typeof raw === 'string' && SENTIMENTS.has(raw) ? (raw as Sentiment) : 'unknown';
 }
 export function asRelevance(raw: unknown): Relevance {
   return typeof raw === 'string' && RELEVANCES.has(raw) ? (raw as Relevance) : 'medium';
