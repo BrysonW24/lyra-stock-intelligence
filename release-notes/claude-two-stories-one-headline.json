@@ -1,7 +1,7 @@
 {
-  "title": "Two stories with one headline",
+  "title": "Groundwork: two stories with one headline",
   "highlights": [
-    "Ready for a coming update: when one outlet runs two different stories under the same headline, Lyra will keep both, each with its own companies. Until then both are still left out."
+    "When one outlet runs two stories under the same headline, Lyra leaves both out today. The work to keep both is done and starts once the database is updated. Nothing changes on screen until then."
   ],
   "bump": "patch"
 }
