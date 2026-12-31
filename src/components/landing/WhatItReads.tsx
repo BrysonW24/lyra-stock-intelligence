@@ -134,7 +134,8 @@ const OUT_NAME = `text-[14px] font-bold lg:text-[18px] ${INK}`;
 /**
  * "What it reads": six kinds of source run into Lyra, and a score, a message and your decision come
  * out. Each card opens the sources by name and what Lyra reads from each. Under them, the news and
- * industry feeds. Solo reads public prices itself, so its other cards say they are samples there.
+ * industry feeds. Solo reads public prices and company filings itself, so its other cards say they are
+ * samples there.
  */
 export function WhatItReads({ cards, wall, soloMode }: { cards: SourceCard[]; wall: SourceMark[]; soloMode: boolean }) {
   return (

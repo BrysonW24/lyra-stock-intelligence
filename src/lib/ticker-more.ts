@@ -43,6 +43,8 @@ export function figuresLine(read: FundamentalsRead | null): string {
   if (read?.status === 'unavailable') return 'Did not load';
   if (read?.status === 'none') return 'None stored yet';
   if (read?.status === 'old') return `Too old to show, from ${writtenDay(read.day)}`;
+  // No database, so no nightly read: what the row opens to is read from SEC there and then.
+  if (read?.status === 'no_database') return 'Yearly accounts from SEC, for US-listed companies';
   if (read?.status !== 'ok') return 'Reported figures, from the nightly read';
   const { marketCapBillions, pe, source } = read.fundamentals;
   const parts = [
