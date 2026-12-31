@@ -133,7 +133,7 @@ for (const width of [320, 375]) {
 const ACCOUNT = ['profile', 'notifications', 'schedule', 'messages', 'appearance', 'ai', 'knows', 'knows/where', 'read', 'data', 'data/handling', 'changes', 'advanced', 'how-it-works'].map((page) => `/account/${page}`);
 // Guides and what it opens. The lessons are ones whose pictures write words beside the drawing.
 const GUIDES = ['glossary', 'path', 'practice', 'progress', 'topics', 'topics/candle-closes', 'tracks', 'tracks/reading-a-chart', 'lesson/reading-a-chart/1', 'lesson/reading-a-chart/2', 'lesson/how-markets-fit-together/2'].map((page) => `/education/${page}`);
-// What a visitor can open of Goal, and two of Portfolio's own pages. Goal's form, months and limits need an account, so nothing here checks those.
+// What a visitor can open of Goal, and two of Portfolio's own pages. Goal's form, months and limits need an account, so nothing here opens those: only the form's date box is checked, below.
 const GOAL = ['/goal', '/goal/pictures', '/goal/why', '/portfolio/after-tax', '/portfolio/index-or-stocks'];
 for (const [paths, widths] of [
   [['/ask', '/saved', '/updates', '/updates/read', '/account', '/settings', '/settings/rules'], [320, 375, 430, 1280]],
@@ -230,6 +230,29 @@ test('the words beside a chart keep their size, so none is cut off or meets anot
   const days = page.locator('[data-follows-text] [data-foot-day]').filter({ visible: true });
   await expect(days.first()).toBeVisible();
   expect(await days.evaluateAll((all) => [...new Set(all.map((one) => getComputedStyle(one).fontSize))])).toEqual(['12px']);
+});
+
+test('what is typed on a phone is as big as the words round it, and so is the example before it', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 844 });
+  await asReturningVisitor(page);
+  await page.addInitScript(() => localStorage.setItem('lyra.tourSeen', 'true'));
+  await page.goto('/calculators');
+  expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true);
+  await page.getByRole('list', { name: 'The six calculators' }).getByRole('button', { name: 'Compound interest' }).click();
+  const box = page.locator('[data-follows-text] input').filter({ visible: true }).first();
+  await expect(box).toBeVisible();
+  expect(await box.evaluate((one) => [getComputedStyle(one).fontSize, getComputedStyle(one, '::placeholder').fontSize])).toEqual(['32px', '32px']);
+});
+
+test('the day written in a date box is as big as the box beside it', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 844 });
+  await asReturningVisitor(page);
+  // Set a goal needs an account, so the same box is read where a visitor can open it, marked as that page is.
+  await page.goto('/visual-library');
+  await page.evaluate(() => document.querySelector('main')!.setAttribute('data-follows-text', ''));
+  const words = page.locator('[data-day-words]').first();
+  const size = () => words.evaluate((one) => [one, one.parentElement!.querySelector('input')!].map((each) => getComputedStyle(each).fontSize));
+  await expect.poll(size).toEqual(['32px', '32px']);
 });
 
 // A sheet grows over any page, one that does not follow the setting yet included.

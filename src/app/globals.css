@@ -59,14 +59,15 @@ textarea::placeholder {
  * so dense sub-16px inputs make the page jump and "go weird" the moment you tap
  * search / ticker fields. Force every editable control to 16px on touch devices
  * (coarse pointer) so focusing never triggers a zoom; desktop keeps dense sizing.
- * !important is the escape hatch needed to win over Tailwind's text-size utilities.
+ * !important is the escape hatch needed to win over Tailwind's text-size utilities. On a page that follows the
+ * reader's larger text it is 16px times that size, so what is typed grows with the words round it.
  */
 @media (pointer: coarse) {
   /* Only text-entry fields summon the keyboard + trigger the disruptive zoom; selects
      open a native picker, so they're free to be small. */
   input:not([type='checkbox']):not([type='radio']):not([type='range']),
   textarea {
-    font-size: 16px !important;
+    font-size: max(16px, 16px * var(--lyra-text, 1)) !important;
   }
 }
 
@@ -576,8 +577,8 @@ pre[class*='font-mono'] {
  */
 [data-follows-text] { --lyra-text: var(--lyra-phone-text, 1); }
 [data-follows-text] :is(svg, [role='img'], [data-dot-plot], [data-rate-chart] > div) { --lyra-text: 1; }
-/* Most charts write their figures and days beside the drawing, each placed on it and held to one line, in a gutter made for the usual size. A map of blocks is as tall whatever it holds. */
-[data-follows-text] :is(.absolute.whitespace-nowrap, [data-worst], [data-shaded-word], :has(> [data-shaded-word]), [data-theme-block]) { --lyra-text: 1; }
+/* Most charts write their figures and days beside the drawing, each placed on it and held to one line, in a gutter made for the usual size. The day written in a date box is not one of them. A map of blocks is as tall whatever it holds. */
+[data-follows-text] :is(.absolute.whitespace-nowrap:not([data-day-words]), [data-worst], [data-shaded-word], :has(> [data-shaded-word]), [data-theme-block]) { --lyra-text: 1; }
 /* Side by side at the usual size, one under the other at a larger one: Radar's strips, a holding's tiles, the watchlist's one-line form, and
    any pair of tiles or buttons marked data-stack. */
 html[data-larger-text] [data-follows-text] :is([data-strip], [data-one-line], [data-stack]) { grid-template-columns: minmax(0, 1fr); }
@@ -597,6 +598,9 @@ html[data-larger-text] [data-follows-text] [data-pair-row] > :last-child { margi
 /* A headline held to two or three lines shows all of them, and a word longer than its row goes on to the next line. */
 html[data-larger-text] [data-follows-text] { overflow-wrap: break-word; }
 html[data-larger-text] [data-follows-text] :is(.line-clamp-2, .line-clamp-3) { display: block; overflow: visible; -webkit-line-clamp: none; }
+/* The example in an empty box grows with what is typed there: as big as it, or three quarters where it was a small one. */
+html[data-larger-text] [data-follows-text] :is(input, textarea)::placeholder { font-size: 0.75em; }
+html[data-larger-text] [data-follows-text] .placeholder\:text-body::placeholder { font-size: 1em; }
 /* A choice of two or three goes onto another line where it does not fit. */
 html[data-larger-text] [data-follows-text] [data-segments] { display: flex; flex-wrap: wrap; }
 html[data-larger-text] [data-follows-text] [data-segments] > * { flex: 1 1 auto; }
