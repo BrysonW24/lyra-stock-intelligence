@@ -571,7 +571,7 @@ pre[class*='font-mono'] {
 
 /*
  * Larger text (src/lib/text-size.ts). When the reader's phone or browser asks for larger text, <html> says so and how much,
- * and a page marked `data-follows-text` grows its words with it. Home, a stock's page, Radar, Portfolio, the watchlist, Ask as a page, Saved, Updates,
+ * and a page marked `data-follows-text` grows its words with it. Home, a stock's page and the pages under it but More, Radar, Portfolio, the watchlist, Ask as a page, Saved, Updates,
  * Account with every page under it, Settings, Calculators, Guides, Goal, New listings, Calendar, Small caps, World, Economy, Commodities, signing in, Support, the legal pages and the briefing sign-up with every page under them, and Portfolio's After tax and Index fund or stocks are marked so far, and so are the shared sheet and side panel, over any page; the bars and every other page keep their size. Nothing here applies at the usual size. Big figures and titles grow less, as
  * Apple's do, so an amount still fits a phone. A drawn chart keeps its own labels: its figures are also in words.
  */
@@ -598,6 +598,11 @@ html[data-larger-text] [data-follows-text] [data-pair-row] > :last-child { margi
 /* A headline held to two or three lines shows all of them, and a word longer than its row goes on to the next line. */
 html[data-larger-text] [data-follows-text] { overflow-wrap: break-word; }
 html[data-larger-text] [data-follows-text] :is(.line-clamp-2, .line-clamp-3) { display: block; overflow: visible; -webkit-line-clamp: none; }
+/* A first and a newest figure stood beside each other with a line between them: the line goes over the second. */
+html[data-larger-text] [data-follows-text] [data-stack='lined'] { row-gap: 12px; }
+html[data-larger-text] [data-follows-text] [data-stack='lined'] > div + div { border-left-width: 0; border-top-width: 1px; padding: 12px 0 0; }
+/* A table whose names take what room the figures leave: each name keeps enough to be read, and the table scrolls in its box. */
+html[data-larger-text] [data-follows-text] [data-room-for-names] th[scope='row'] { min-width: calc(76px * var(--lyra-text)); }
 /* World: its tiles widen with their names, a route's name, count and steps go one under the other, and so do the steps a laptop sets side by side. */
 html[data-larger-text] [data-follows-text] [data-trend-tiles] { grid-template-columns: repeat(auto-fill, minmax(calc(74px * var(--lyra-text)), 1fr)); }
 /* A past case's month and how it ended stand over its bar, which keeps its height. */

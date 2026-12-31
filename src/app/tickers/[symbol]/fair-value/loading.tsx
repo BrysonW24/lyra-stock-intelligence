@@ -22,7 +22,7 @@ export default async function FairValuePageLoading() {
       </div>
       <main aria-busy="true" className="mx-auto w-full max-w-[1120px] px-[16px] py-[12px] md:px-[24px] md:py-4">
         <DemoConversionCta start={await lookingAroundNow()} />
-        <div className="grid gap-[12px]">
+        <div data-follows-text className="grid gap-[12px]">
           <FairValueHead />
           <FairValueLoading />
           <LoadingWatchdog />

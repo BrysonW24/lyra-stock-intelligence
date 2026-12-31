@@ -19,7 +19,7 @@ export default async function IndustryLoadingPage() {
       </div>
       <main aria-busy="true" className="mx-auto w-full max-w-[1120px] px-[16px] py-[12px] md:px-[24px] md:py-4">
         <DemoConversionCta start={await lookingAroundNow()} />
-        <div className="mx-auto grid w-full max-w-3xl gap-[12px] xl:max-w-[1160px]">
+        <div data-follows-text className="mx-auto grid w-full max-w-3xl gap-[12px] xl:max-w-[1160px]">
           <AgainstIndustryHead />
           <AgainstIndustryPageLoading />
           <p role="status" className="sr-only">Loading the comparison</p>

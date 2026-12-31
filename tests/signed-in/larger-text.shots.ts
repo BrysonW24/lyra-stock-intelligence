@@ -6,13 +6,15 @@ import { CHARTS } from '../../src/lib/world-today/registry';
 import { reader, signIn } from './session';
 
 /**
- * Twice the usual text on the pages only an account can open: World on a busy made-up day, and Goal's form, limits and
- * message. Then the way in, which only the build that knows about accounts draws. The visitor's pages are in tests/e2e/larger-text.e2e.ts. Pictures: signed-in-pictures/larger-text.
+ * Twice the usual text on the pages only an account can open: World on a busy made-up day, Goal's form, limits and
+ * message, and a company's stories in full. Then the way in, which only the build that knows about accounts draws. The visitor's pages are in tests/e2e/larger-text.e2e.ts. Pictures: signed-in-pictures/larger-text.
  */
 test.use({ launchOptions: { args: ['--blink-settings=defaultFontSize=32'] } });
 
 const WORLD = 'alerts-reader@example.test';
 const GOAL = 'goal-behind-reader@example.test';
+const NEWS = 'press-reader@example.test';
+const TALK = 'charts-reader@example.test';
 const LATE = CHARTS.find(({ kind, source }) => source === 'rba' && kind === 'yield')!.id;
 const TURNED = CHARTS.find(({ short }) => short === 'Singapore')!.id;
 
@@ -41,6 +43,8 @@ const SCREENS: { name: string; path: string; user: string; ready: (page: Page) =
   { name: 'goal-set', path: '/goal/set', user: GOAL, ready: async (page) => void (await expect(page.locator('[data-day-words]')).toBeVisible()) },
   { name: 'goal-limits', path: '/goal/limits', user: GOAL, ready: async () => {} },
   { name: 'goal-message', path: '/goal/message', user: GOAL, ready: async () => {} },
+  { name: 'company-news', path: '/tickers/SWKS/news', user: NEWS, ready: says('Its usual, 3') },
+  { name: 'company-coverage', path: '/tickers/AVGO/coverage', user: TALK, ready: async (page) => void (await expect(page.getByTestId('talk-others')).toBeVisible()) },
 ];
 
 for (const width of [320, 375, 1280]) for (const { name, path, user, ready } of SCREENS) {

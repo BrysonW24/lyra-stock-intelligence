@@ -3,7 +3,7 @@ import { biggest, faults } from './larger-text-faults';
 import { asReturningVisitor, expect, expectNoCrash, test } from './support';
 
 /**
- * A browser whose reader set its text to twice the usual size. Home, a stock's page, Radar, Portfolio, the watchlist, Ask,
+ * A browser whose reader set its text to twice the usual size. Home, a stock's page and the pages under it but More, Radar, Portfolio, the watchlist, Ask,
  * Saved, Updates, Account, Settings, Calculators, Guides, Goal, New listings, Calendar, Small caps, World, Economy, Commodities, signing in, Support, the legal pages, the briefing sign-up and two of Portfolio's own pages grow their words with it, and nothing runs off the side or is cut off by its box. A page that does not follow the setting yet is as it was.
  * An iPhone's own setting is read another way (text-size.test.ts), and needs a real iPhone to check.
  */
@@ -116,6 +116,8 @@ for (const [paths, widths] of [
   [['/ask', '/saved', '/updates', '/updates/read', '/account', '/settings', '/settings/rules'], [320, 375, 430, 1280]],
   [['/calculators', '/education', '/education/topics/rsi', '/education/lesson/reading-a-chart/4'], [320, 375, 430, 1280]],
   [['/ipos', '/calendar', '/small-caps'], [320, 375, 430, 1280]],
+  // A visitor has no counted stories, so tests/signed-in/larger-text.shots.ts opens the news and its coverage in full.
+  [['events', 'evidence', 'fair-value', 'first-and-newest', 'industry', 'news', 'coverage'].map((page) => `/tickers/NVDA/${page}`), [320, 375, 1280]],
   [['/economy', '/economy/cpi', '/economy/chart-pack', '/economy/how-to-read', '/commodities', '/commodities/copper'], [320, 375, 430, 1280]],
   // The forms themselves need the build that knows about accounts, so tests/signed-in/larger-text.shots.ts opens those.
   [['/auth/login', '/auth/signup', '/auth/forgot-pin', '/auth/new-pin', '/support', '/terms', '/privacy', '/disclaimer', '/feedback', '/subscribe'], [320, 1280]],

@@ -32,7 +32,7 @@ export default async function EvidencePage(props: EvidencePageProps) {
   const evidence = data.unavailable ? 'unread' : none === null ? await readEvidenceOnce(symbol) : null;
   return (
     <AppShell data={data}>
-      <div className="grid gap-[12px] pb-28 xl:pb-6" data-testid="evidence-screen">
+      <div className="grid gap-[12px] pb-28 xl:pb-6" data-follows-text data-testid="evidence-screen">
         <EvidenceHead symbol={symbol} companyName={signal?.companyName} />
         {none ? <Notice headline="There is nothing to show here." lines={[none]} /> : evidence === 'unread' ? <EvidenceUnread /> : <EvidenceScreen evidence={evidence} />}
       </div>
