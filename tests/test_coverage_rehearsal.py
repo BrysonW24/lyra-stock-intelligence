@@ -140,6 +140,13 @@ def test_a_name_with_an_impossible_price_is_not_scored_and_says_so():
     assert [row.get("why") for row in rows] == [None] + ["its prices hold one that cannot be right"] * 2
 
 
+def test_one_old_impossible_price_is_left_out_and_the_name_is_scored_without_it():
+    good = bars("GOOD", 400)
+    yahoo = FakeYahoo({"ODD": [replace(good[0], high=1.0), *good[1:]], "SHORT": good[1:]})
+    odd, short = rehearse([ticker("ODD"), ticker("SHORT")], yahoo, load_settings(), now=NOW)[0]
+    assert "why" not in odd and odd["score"] == short["score"]
+
+
 def test_a_name_the_market_has_traded_without_says_so_and_the_market_is_asked_once():
     # Monday's prices, read after Wednesday's close.
     monday = NOW - timedelta(days=2, hours=2)
