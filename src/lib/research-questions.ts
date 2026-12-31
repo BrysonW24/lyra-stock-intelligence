@@ -311,18 +311,28 @@ interface Closes { dates: string[]; closes: (number | null)[]; lastDayFinished?:
 export const limitDay = (item: ResearchQuestion, limit: Limit): string =>
   (limit.kind !== 'own' && limit.since) || item.atSave.priceDay || sessionDay(item.savedAt, item.symbol) || item.savedAt.slice(0, 10);
 
+/** The close a score limit counts after. */
+const scoreAfter = (item: ResearchQuestion, limit: Limit): string => (limit.kind !== 'own' && limit.since) || item.atSave.scoreDay || limitDay(item, limit);
+
+/** Whether a score limit has closes behind the newest one to look at: the newest does not cross it, or does not say its day. */
+export const needsScoreDays = (item: ResearchQuestion, now: Figures): boolean =>
+  now.score !== undefined && item.limits.some((limit) => limit.kind === 'score' && !limit.hit
+    && (now.scoreDay === undefined || (now.scoreDay > scoreAfter(item, limit) && now.score! >= limit.under)));
+
 /**
- * The limits with the first finished close that crossed each. `factorSince` is the new shares for each old one since a
+ * The limits with the first finished close that crossed each. `scoreDays` is the score at each finished close, where it
+ * was read, so a score that dipped and came back between two visits is found too. `factorSince` is the new shares for each old one since a
  * day: the closes are in today's shares and a limit was typed in the shares of the day it was set.
  */
-export function withHits(item: ResearchQuestion, closes: Closes | null, factorSince: (day: string) => number | null, now: Figures): Limit[] {
+export function withHits(item: ResearchQuestion, closes: Closes | null, factorSince: (day: string) => number | null, now: Figures, scoreDays: readonly { day: string; score: number }[] | null = null): Limit[] {
   return item.limits.map((limit) => {
     if (limit.kind === 'own' || limit.hit) return limit;
     const from = limitDay(item, limit);
     if (limit.kind === 'score') {
-      const after = limit.since ?? item.atSave.scoreDay ?? from;
-      return now.score !== undefined && now.scoreDay !== undefined && now.scoreDay > after && now.score < limit.under
-        ? { ...limit, hit: { day: now.scoreDay, at: now.score } } : limit;
+      const after = scoreAfter(item, limit);
+      const newest = now.score !== undefined && now.scoreDay !== undefined ? [{ day: now.scoreDay, score: now.score }] : [];
+      const first = [...(scoreDays ?? []), ...newest].filter(({ day, score }) => day > after && score < limit.under).sort((a, b) => a.day.localeCompare(b.day))[0];
+      return first ? { ...limit, hit: { day: first.day, at: first.score } } : limit;
     }
     const factor = factorSince(from);
     if (!closes || factor === null) return limit;

@@ -55,6 +55,13 @@ describe('what would weaken it', () => {
     expect(at(48, '2026-12-04')).not.toHaveProperty('hit');
     expect(at(48, '2026-12-30')).toMatchObject({ hit: { day: '2026-12-30', at: 48 } });
   });
+
+  it('finds the first close a score crossed at, after the save, though it has come back', () => {
+    save();
+    const at = (days: { day: string; score: number }[]) => withHits(only(), null, () => null, { score: 68, scoreDay: '2026-12-30' }, days)[1];
+    expect(at([{ day: '2026-12-04', score: 40 }, { day: '2026-12-29', score: 50 }])).not.toHaveProperty('hit');
+    expect(at([{ day: '2026-12-04', score: 40 }, { day: '2026-12-10', score: 49 }, { day: '2026-12-11', score: 42 }])).toMatchObject({ hit: { day: '2026-12-10', at: 49 } });
+  });
 });
 
 describe('what counts as new', () => {

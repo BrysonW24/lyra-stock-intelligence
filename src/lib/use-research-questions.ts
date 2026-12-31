@@ -1,12 +1,14 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { requestScoreHistory } from '@/components/wire/score-history';
 import type { Split } from '@/lib/holding-splits';
+import type { ScoreDay } from '@/lib/live-signals';
 import type { ClosesBySymbol } from '@/lib/portfolio-lines';
 import { requestHoldingCloses } from '@/lib/request-holding-closes';
 import { requestPortfolioJson } from '@/lib/request-portfolio-json';
 import type { EvidenceRead } from '@/lib/research-evidence-types';
-import { QUESTIONS_EVENT, readQuestions, storeCrossed, storeFound, tickerNow, withHits, type Figures, type Limit, type QuestionsRead } from '@/lib/research-questions';
+import { needsScoreDays, QUESTIONS_EVENT, readQuestions, storeCrossed, storeFound, tickerNow, withHits, type Figures, type Limit, type QuestionsRead } from '@/lib/research-questions';
 import { splitFactorSince } from '@/lib/saved-price-since';
 
 /** The stored questions, kept in step with this tab and the others. Null until this browser has been read. */
@@ -123,6 +125,26 @@ export async function readPrices(symbols: string[]): Promise<Record<string, Pric
   }));
 }
 
+/** The route reads one name at a time and answers 20 a minute, so a long list asks a few at once. */
+const SCORES_AT_ONCE = 4;
+
+/** The score at each finished close of the last three months, by company. Null when it was not read; absent until it is. `symbols` is joined by commas. */
+export function useScoreDays(symbols: string): { days: Record<string, ScoreDay[] | null>; again: () => void } {
+  const [days, setDays] = useState<Record<string, ScoreDay[] | null>>({});
+  const next = symbols.split(',').filter((symbol) => symbol && !(symbol in days)).slice(0, SCORES_AT_ONCE).join(',');
+  useEffect(() => {
+    if (!next) return;
+    let live = true;
+    const asked = next.split(',');
+    void Promise.all(asked.map(requestScoreHistory)).then((answers) => {
+      if (live) setDays((was) => ({ ...was, ...Object.fromEntries(asked.map((symbol, i) => [symbol, answers[i]!])) }));
+    });
+    return () => { live = false; };
+  }, [next]);
+  const again = useCallback(() => setDays((was) => Object.fromEntries(Object.entries(was).filter(([, read]) => read))), []);
+  return { days, again };
+}
+
 const priceRead = (prices: Prices | undefined): boolean => Boolean(prices?.closes) && prices!.splits !== null;
 
 /**
@@ -143,6 +165,9 @@ export function useLimits(read: QuestionsRead | null, scores: Record<string, Fig
   }), [items, only]);
   const due = [...new Set(watched.filter(({ symbol, price }) => price && !prices[symbol]).map(({ symbol }) => symbol))].sort().join(',');
 
+  const behind = [...new Set(watched.filter(({ item, symbol }) => needsScoreDays(item, scores?.[symbol] ?? {})).map(({ symbol }) => symbol))].sort().join(',');
+  const { days, again: scoresAgain } = useScoreDays(behind);
+
   useEffect(() => {
     if (!due) return;
     let live = true;
@@ -158,21 +183,25 @@ export function useLimits(read: QuestionsRead | null, scores: Record<string, Fig
     const checking = new Set<string>();
     for (const { item, symbol, price, score } of watched) {
       const known = prices[symbol];
-      const now = withHits(item, known?.closes ?? null, (day) => (known?.splits ? splitFactorSince(known.splits, day, null) : null), scores?.[symbol] ?? {});
+      const now = withHits(item, known?.closes ?? null, (day) => (known?.splits ? splitFactorSince(known.splits, day, null) : null), scores?.[symbol] ?? {}, days[symbol]);
       limits.set(item.id, now);
       if (now.some((limit, index) => limit !== item.limits[index])) crossed.set(item.id, now);
-      if (price && !known) checking.add(item.id);
-      else if ((price && !priceRead(known)) || (score && scores === null)) unchecked.add(item.id);
+      const older = needsScoreDays(item, scores?.[symbol] ?? {});
+      if ((price && !known) || (older && days[symbol] === undefined)) checking.add(item.id);
+      else if ((price && !priceRead(known)) || (score && scores === null) || (older && days[symbol] === null)) unchecked.add(item.id);
       if (score && scores !== null && scores[symbol]?.score === undefined) unscored.add(item.id);
     }
     return { limits, crossed, unchecked, unscored, checking };
-  }, [watched, prices, scores]);
+  }, [watched, prices, scores, days]);
 
   // A crossing is kept with its question, so it is still said once the price comes back.
   useEffect(() => {
     if (looked.crossed.size > 0) storeCrossed(looked.crossed);
   }, [looked]);
 
-  const again = useCallback(() => setPrices((was) => Object.fromEntries(Object.entries(was).filter(([, one]) => priceRead(one)))), []);
+  const again = useCallback(() => {
+    setPrices((was) => Object.fromEntries(Object.entries(was).filter(([, one]) => priceRead(one))));
+    scoresAgain();
+  }, [scoresAgain]);
   return { limits: looked.limits, unchecked: looked.unchecked, unscored: looked.unscored, checking: looked.checking, again };
 }

@@ -10,6 +10,7 @@ import type { CurrentSnapshot } from '@/components/research/ResearchQueueView';
 import { forgetOwner } from '@/lib/device-owner';
 import type { EvidenceRead } from '@/lib/research-evidence-types';
 import { readQuestions, type ResearchQuestion } from '@/lib/research-questions';
+import { forgetScoreHistory } from '@/components/wire/score-history';
 import { forgetCloses } from '@/lib/request-holding-closes';
 import { forgetLooks } from '@/lib/use-research-questions';
 import { installMemoryStorage } from '../../../../tests/setup/memory-storage';
@@ -38,6 +39,9 @@ const show = (props: Partial<Parameters<typeof SavedViews>[0]> = {}) =>
 /** The server's answers: the evidence, a year of closes and the split history. */
 let evidence: EvidenceRead | null;
 let closes: number[] | null;
+/** The score at each finished close, as the company's score line reads it. Null is a read that failed. */
+let scoreDays: { day: string; score: number }[] | null;
+let scoresAsked: string[];
 let splits: { date: string; factor: number }[];
 const asked: string[] = [];
 beforeEach(() => {
@@ -47,6 +51,9 @@ beforeEach(() => {
   forgetOwner();
   forgetLooks();
   forgetCloses();
+  forgetScoreHistory();
+  scoreDays = [{ day: '2026-10-01', score: 60 }, { day: '2026-12-29', score: 66 }, { day: '2026-12-30', score: 68 }];
+  scoresAsked = [];
   asked.length = 0;
   evidence = { items: [], read: ['filings', 'headlines'], failed: [] };
   closes = [200, 210, 220];
@@ -54,6 +61,10 @@ beforeEach(() => {
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     const { symbols = [] } = JSON.parse(String(init?.body ?? '{}')) as { symbols?: string[] };
     if (url.includes('/evidence')) asked.push(...symbols);
+    if (url.includes('/signals/history')) {
+      scoresAsked.push(...symbols);
+      return new Response(JSON.stringify(scoreDays ? { days: scoreDays } : { error: 'Too many lookups' }), { status: scoreDays ? 200 : 429 });
+    }
     const of = (value: unknown) => Object.fromEntries(symbols.map((symbol) => [symbol, value]));
     return new Response(JSON.stringify(
       url.includes('/evidence') ? { stored: true, evidence: of(evidence) }
@@ -189,6 +200,62 @@ describe('a limit crossed while its question was closed', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByText('Went under your limit')).toBeTruthy();
     expect(screen.queryByText(/not checked/)).toBeNull();
+  });
+
+  describe('by a score that came back before the reader did', () => {
+    const DIPPED = [{ day: '2026-12-22', score: 61 }, { day: '2026-12-23', score: 47 }, { day: '2026-12-24', score: 44 }, { day: '2026-12-30', score: 68 }];
+    const under50 = () => keep(question({ limits: [{ kind: 'score', under: 50 }] }));
+
+    it('is said in the list and on Home, with the first close that crossed it', async () => {
+      under50();
+      scoreDays = DIPPED;
+      show();
+      expect(await screen.findByText('Went under your limit')).toBeTruthy();
+      cleanup();
+      render(<QuestionsOnHome signals={SCAN} />);
+      expect(await screen.findByText('Scored 47 at the close of Wed 23 Dec')).toBeTruthy();
+    });
+
+    it('is not called checked when the days between were not read, and is found on Try again', async () => {
+      under50();
+      scoreDays = null;
+      show();
+      expect(await screen.findByText('No new evidence · Limit not checked')).toBeTruthy();
+      scoreDays = DIPPED;
+      fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+      expect(await screen.findByText('Went under your limit')).toBeTruthy();
+    });
+
+    it('says on the question how far back the scores were read', async () => {
+      under50();
+      show({ question: 'q1' });
+      expect(await screen.findByText('Not happened')).toBeTruthy();
+      cleanup();
+      forgetScoreHistory();
+      scoreDays = [{ day: '2026-12-24', score: 60 }, { day: '2026-12-30', score: 68 }];
+      show({ question: 'q1' });
+      expect(await screen.findByText('Not in the last three months')).toBeTruthy();
+      cleanup();
+      forgetScoreHistory();
+      scoreDays = null;
+      show({ question: 'q1' });
+      expect(await screen.findByText('Not at the last close')).toBeTruthy();
+    });
+
+    it('asks for no score days where the newest close is the one the limit was set at', async () => {
+      keep(question({ limits: [{ kind: 'score', under: 50, since: '2026-12-30' }] }));
+      show();
+      expect(await screen.findByText('Nothing new')).toBeTruthy();
+      expect(scoresAsked).toEqual([]);
+    });
+
+    it('asks for every company when there are more than it asks at once', async () => {
+      const names = ['AMD', 'NVDA', 'MSFT', 'AAPL', 'KO', 'PEP'];
+      keep(...names.map((symbol) => question({ id: symbol, symbol, limits: [{ kind: 'score', under: 50 }] })));
+      show({ current: Object.fromEntries(names.map((symbol) => [symbol, NOW])) });
+      await waitFor(() => expect(screen.getAllByText('Nothing new')).toHaveLength(6));
+      expect([...scoresAsked].sort()).toEqual([...names].sort());
+    });
   });
 
   it('says there is no score to check, and not that nothing is new, for a company with no score', async () => {

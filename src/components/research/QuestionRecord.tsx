@@ -18,12 +18,12 @@ import { howItWorks } from '@/lib/how-it-works-links';
 import { dayLabel, localDayIso, noYear } from '@/lib/local-day';
 import type { ClosesBySymbol } from '@/lib/portfolio-lines';
 import {
-  bringBack, count, crossedOnes, deleteQuestion, limitDay, newOnes, OUTCOME_WORDS, seenLimits, SIDE_WORDS, sortEvidence, storeHits, tickerNow, withHits,
+  bringBack, count, crossedOnes, deleteQuestion, limitDay, needsScoreDays, newOnes, OUTCOME_WORDS, seenLimits, SIDE_WORDS, sortEvidence, storeHits, tickerNow, withHits,
   type Evidence, type Figures, type Limit, type ResearchQuestion, type Side,
 } from '@/lib/research-questions';
 import { splitFactorSince } from '@/lib/saved-price-since';
 import { tradeCurrency } from '@/lib/symbols';
-import { readPrices, useEvidence, useQuestions, type Prices } from '@/lib/use-research-questions';
+import { readPrices, useEvidence, useQuestions, useScoreDays, type Prices } from '@/lib/use-research-questions';
 
 const PANEL = 'terminal-panel rounded-panel p-[16px]';
 const SIDES = (Object.keys(SIDE_WORDS) as Side[]).map((value) => ({ value, label: SIDE_WORDS[value] }));
@@ -119,7 +119,8 @@ function LimitRow({ limit, symbol, now, checked, reading, factor, gone, wholeTim
     : limit.kind === 'score' && at === undefined && scan ? 'No score to check'
     : at === undefined || (limit.kind === 'price' && !checked) ? (reading ? 'Checking' : 'Not checked just now')
       : under ? 'Under it now'
-        : limit.kind === 'score' ? 'Not at the last close' : wholeTime ? 'Not happened' : 'Not in the last year';
+        : limit.kind === 'score' && !checked ? (reading ? 'Checking' : 'Not at the last close')
+          : wholeTime ? 'Not happened' : limit.kind === 'score' ? 'Not in the last three months' : 'Not in the last year';
   return (
     <li className="grid gap-[8px] py-[8px]">
       <div className="flex flex-wrap items-baseline justify-between gap-x-[12px]"><p className="text-body text-ink">{name}</p><p className="text-small text-ink-2">{state}</p></div>
@@ -183,7 +184,11 @@ function Opened({ item, state, current, unavailable }: { item: ResearchQuestion;
     return typeof close === 'number' && close > 0 ? { ...scan, price: close, priceDay: closes.dates[last]! } : scan;
   }, [closed, unavailable, symbol, current, closes]);
 
-  const limits = useMemo(() => (closed ? item.limits : withHits(item, closes ?? null, factorSince, now)), [closed, item, closes, factorSince, now]);
+  const older = !closed && symbol !== null && needsScoreDays(item, now);
+  const { days } = useScoreDays(older ? symbol : '');
+  const scoreDays = symbol ? days[symbol] : undefined;
+  const limits = useMemo(() => (closed ? item.limits : withHits(item, closes ?? null, factorSince, now, scoreDays)), [closed, item, closes, factorSince, now, scoreDays]);
+  const readFrom = (limit: Limit) => (limit.kind === 'score' ? scoreDays?.[0]?.day : closes?.dates[0]);
   // A crossing is kept, so it is still said once the price comes back.
   const crossed = crossedOnes(limits).some((limit) => limit.hit.unseen || !item.limits.includes(limit));
   useEffect(() => {
@@ -310,7 +315,7 @@ function Opened({ item, state, current, unavailable }: { item: ResearchQuestion;
           {limits.length > 0 && !closed ? (
             <div className="order-3 min-w-0 lg:order-none">
               <ListCard title="What would weaken it" foot={watched && nowParts.length > 0 ? ['The upright line is your limit.', `Now ${listed(nowParts)}.`] : undefined}>
-                {limits.map((limit, index) => <LimitRow key={index} limit={limit} symbol={shown} now={now} checked={Boolean(closes) && splits !== null} reading={reading} factor={factorSince(limitDay(item, limit))} gone={symbol === null} wholeTime={Boolean(closes?.dates[0] && closes.dates[0] <= limitDay(item, limit))} scan={!unavailable} />)}
+                {limits.map((limit, index) => <LimitRow key={index} limit={limit} symbol={shown} now={now} checked={limit.kind === 'score' ? Boolean(scoreDays) : Boolean(closes) && splits !== null} reading={limit.kind === 'score' ? older && scoreDays === undefined : reading} factor={factorSince(limitDay(item, limit))} gone={symbol === null} wholeTime={readFrom(limit) !== undefined && readFrom(limit)! <= limitDay(item, limit)} scan={!unavailable} />)}
               </ListCard>
             </div>
           ) : null}
