@@ -194,7 +194,7 @@ def sec(url):
     if url == fs.SEC_TICKERS:
         return json.dumps({"0": {"ticker": "AMAT", "cik_str": 6951}}).encode()
     if "submissions" in url:
-        return json.dumps(submissions(("8-K", "2026-12-17", "0001-26-000001", "a.htm"))).encode()
+        return json.dumps({"cik": "0000006951", "tickers": ["AMAT"], **submissions(("8-K", "2026-12-17", "0001-26-000001", "a.htm"))}).encode()
     return FILING.encode()
 
 

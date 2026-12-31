@@ -9,13 +9,12 @@
  * copy shows the sample set, which only the demo tour draws.
  */
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { headers } from 'next/headers';
-import { unstable_rethrow } from 'next/navigation';
-import { isSoloHost, readCalendarFromMain } from '@/lib/calendar-public';
+import { readCalendarFromMain } from '@/lib/calendar-public';
 import { hasEndedBy } from '@/lib/ended-listings';
 import { env } from '@/lib/env';
 import { hasListingDay, storedIpoStatus } from '@/lib/ipos';
 import { isDemoIpoRow } from '@/lib/ipos-demo-rows';
+import { onSoloHost } from '@/lib/solo-host';
 import { fetchAllRows } from '@/lib/supabase/paging';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { CALENDAR_AHEAD_DAYS, getDemoCalendarEvents, type CalendarEvent, type EventImportance, type EventType } from '@/lib/calendar';
@@ -156,19 +155,6 @@ export async function readPublicCalendarRows(now: Date = new Date()): Promise<Ca
   const key = env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   if (!url || !key) return null;
   return readCalendarRows(createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } }), now);
-}
-
-/** Is this request for the public Solo site? Read from the request's own host, so no setting is needed. */
-async function onSoloHost(): Promise<boolean> {
-  try {
-    const requested = await headers();
-    return isSoloHost(requested.get('x-forwarded-host') ?? requested.get('host'));
-  } catch (error) {
-    // Next marks a page that reads the request as rendered per request by throwing; that must reach it.
-    unstable_rethrow(error);
-    // Outside a request (a script, a test): not the Solo site.
-    return false;
-  }
 }
 
 export async function readCalendarRows(supabase: Pick<SupabaseClient, 'from'>, now: Date): Promise<CalendarDataset> {

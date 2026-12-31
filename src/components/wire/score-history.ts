@@ -5,6 +5,9 @@ import type { ScoreDay } from '@/lib/live-signals';
 const KEEP_MS = 10 * 60_000;
 const kept = new Map<string, { at: number; answer: Promise<ScoreDay[] | null> }>();
 
+/** For tests: an answer is otherwise kept for ten minutes. */
+export const forgetScoreHistory = () => kept.clear();
+
 async function read(symbol: string): Promise<ScoreDay[] | null> {
   const response = await fetch('/api/signals/history', {
     method: 'POST',
