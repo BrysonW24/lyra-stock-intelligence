@@ -90,6 +90,12 @@ export interface EconomyIndicator {
   annual: number;
   /** The two periods `annual` spans, e.g. "2025-Q2 to 2026-Q2". Empty when NaN. */
   annualSpan: string;
+  /**
+   * What a chart of the figure draws, oldest first, where `chartHistory` would not show the figure itself: `annual` at
+   * every period the levels reach, for a figure headlined by its change over a year (its own series is each quarter's);
+   * and the last reading of each month, for a figure published every day. For a chart only: never used for a verdict.
+   */
+  lineHistory?: EconomyObservation[];
 }
 
 /**

@@ -41,6 +41,13 @@ describe('ColumnsChart', () => {
     expect(container.innerHTML).toBe('');
   });
 
+  it('draws a day that was not read as a band the height of the plot, told apart from nought', () => {
+    const { container } = render(<ColumnsChart label="Three days, one not read" columns={[{ name: 'Mon', value: 4, tone: 'soft' }, { name: 'Tue', value: null, tone: 'unread' }, { name: 'Wed', value: 0, tone: 'soft' }]} />);
+    const drawn = bars(container);
+    expect(drawn.map((bar) => bar.dataset.tone)).toEqual(['soft', 'unread']);
+    expect([drawn[1]!.dataset.column, drawn[1]!.style.height, drawn[1]!.className.includes('inset-y-0')]).toEqual(['Tue', '', true]);
+  });
+
   it('keeps nought at the foot when every figure is nought', () => {
     const { container } = render(<ColumnsChart label="Noughts" columns={[{ name: 'A', value: 0 }, { name: 'B', value: 0 }]} />);
     expect(px(container.querySelector('[data-gridline]'), 'top')).toBe(176);
@@ -97,9 +104,25 @@ describe('ColumnsChart', () => {
   });
 });
 
+it("leaves a level's name to the key under the chart when asked", () => {
+  const { container } = render(<ColumnsChart label="Two days" level={{ value: 3, name: 'Its usual, 3', inKey: true }} columns={[{ name: 'Mon', value: 4, tone: 'plain' }, { name: 'Tue', value: 2, tone: 'soft' }]} />);
+  expect(container.querySelector('[data-column-level]')).not.toBeNull();
+  expect(container.textContent).not.toContain('Its usual');
+  cleanup();
+  render(<ColumnKeys label="Keys" keys={[{ tone: 'soft', says: 'Usual day' }, { tone: 'level', says: 'Its usual, 3' }]} />);
+  expect(within(screen.getByRole('list', { name: 'Keys' })).getAllByRole('listitem').map((item) => [item.textContent, item.innerHTML.includes('border-dashed')])).toEqual([['Usual day', false], ['Its usual, 3', true]]);
+});
+
 describe('ColumnKeys', () => {
   it('says what each colour means, with its count', () => {
     render(<ColumnKeys label="What the colours mean" keys={[{ tone: 'negative', figure: '26', says: 'years fell' }, { tone: 'positive', figure: '72', says: 'years rose' }]} />);
     expect(within(screen.getByRole('list', { name: 'What the colours mean' })).getAllByRole('listitem').map((row) => row.textContent)).toEqual(['26 years fell', '72 years rose']);
+  });
+
+  it('marks a shaded day with a soft square, never the dot of a half-strength column', () => {
+    render(<ColumnKeys label="Keys" keys={[{ tone: 'soft', says: 'Usual day' }, { tone: 'shade', says: 'Unusual day' }]} />);
+    const [dot, square] = within(screen.getByRole('list', { name: 'Keys' })).getAllByRole('listitem').map((item) => item.querySelector('[aria-hidden]')!.className);
+    expect([dot!.includes('rounded-full'), square!.includes('rounded-full')]).toEqual([true, false]);
+    expect(square).toContain('bg-series-1/20');
   });
 });

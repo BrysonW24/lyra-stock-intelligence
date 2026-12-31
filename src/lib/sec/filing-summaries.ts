@@ -33,6 +33,8 @@ export interface FilingSummary {
 
 const COLUMNS = 'accession,symbol,form,filed,edgar_url,lines,writer_model,judge_model,judge_independent,read_at,written_at';
 const READ_MS = 2_500;
+/** The most filings one read asks about: about 2,300 letters of address. */
+const ASKED_AT_ONCE = 100;
 
 /** A stored row as the screen may show it, or null when anything in it is not what the worker writes. */
 export function summaryFromRow(row: unknown): FilingSummary | null {
@@ -117,11 +119,17 @@ export async function readSummarisedAccessions(accessions: string[]): Promise<Se
   const wanted = [...new Set(accessions.filter(isAccession))];
   const supabase = client();
   if (!supabase || !wanted.length) return new Set();
-  try {
-    const { data, error } = await withTimeout(supabase.from('filing_summaries').select('accession').in('accession', wanted), READ_MS);
-    if (error || !Array.isArray(data)) return new Set();
-    return new Set(data.map((row) => String((row as { accession: unknown }).accession)));
-  } catch {
-    return new Set();
-  }
+  // The numbers go in the web address, so a month of filings is asked for in groups. A group that fails reads as none.
+  const groups = Array.from({ length: Math.ceil(wanted.length / ASKED_AT_ONCE) }, (_, i) => wanted.slice(i * ASKED_AT_ONCE, (i + 1) * ASKED_AT_ONCE));
+  const found = await Promise.all(
+    groups.map(async (group) => {
+      try {
+        const { data, error } = await withTimeout(supabase.from('filing_summaries').select('accession').in('accession', group), READ_MS);
+        return error || !Array.isArray(data) ? [] : data.map((row) => String((row as { accession: unknown }).accession));
+      } catch {
+        return [];
+      }
+    }),
+  );
+  return new Set(found.flat());
 }

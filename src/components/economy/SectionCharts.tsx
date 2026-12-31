@@ -1,89 +1,132 @@
 'use client';
 
+import { useState } from 'react';
+import Link from 'next/link';
 import { LoadingBar } from '@/components/LoadingBars';
+import { LINES_SHOWN, ListCard, PlainRow } from '@/components/ScreenKit';
+import { ChartOutline, Spark } from '@/components/ScreenKitCharts';
+import { SpanSwitch } from '@/components/ScreenKitForms';
 import { Sentences } from '@/components/Sentences';
 import { TryAgain } from '@/components/TryAgain';
-import { IndicatorChart } from '@/components/economy/IndicatorCharts';
 import { keptWords } from '@/components/economy/economy-format';
-import { amount, labelOf, readable, when } from '@/components/economy/figure-words';
-import { figuresOf, isDrawn } from '@/lib/economy/chart-pack-figures';
+import { SKELETON } from '@/components/phone/Figure';
+import { drawnFigures, figuresOf, type PackFigure } from '@/lib/economy/chart-pack-figures';
 import type { PackChart, PackSection } from '@/lib/economy/chart-pack-map';
+import { economySeriesById } from '@/lib/economy/series';
 import type { EconomyIndicator, EconomyRead } from '@/lib/economy/types';
+import { FigureChart, RbaChart } from './FigureChart';
+import { CARD } from './TitledCard';
+import { FIRST_SPAN, lineOf, linesSaid, sharedSpans, smallLine } from './economy-lines';
+import { figureHref, tileOf } from './figure-tile';
+import { companionWords, drawnAmount, drawnName, figureName, readable, when } from './figure-words';
 
-function Credit({ chart }: { chart: PackChart }) {
-  // The chart's own caption already names the agency, the series and the period.
-  return <p className="break-words text-xs text-ink-3">RBA Chart Pack: {chart.title}<br />Lyra&rsquo;s own drawing, not the RBA&rsquo;s.</p>;
+/** A figure of the section with what was read of it, if anything was. */
+type Shown = PackFigure & { indicator?: EconomyIndicator };
+
+const nameOf = ({ id, indicator }: Shown) => (indicator ? drawnName(indicator) : figureName(id) ?? id);
+const agencyOf = ({ id, indicator }: Shown) => indicator?.agency ?? economySeriesById(id)?.source.agency ?? 'source';
+
+/** What a part of growth is a part of, which "+0.3 pts" alone does not say. */
+const ofWhat = (i: EconomyIndicator) => (i.unit === 'points' ? ' of GDP growth' : '');
+
+/** Where the series Lyra draws is not all that the RBA's chart shows, or is not what its title names. */
+const caveats = (chart: PackChart) => [chart.note, chart.part ? 'The RBA\u2019s chart has more lines than Lyra holds.' : undefined].filter((line) => line !== undefined);
+
+function SmallLines({ lines }: { lines: string[] }) {
+  return lines.length ? <p className="mt-[4px] text-small text-ink-3"><Sentences plain headline={lines[0]!} lines={lines.slice(1)} /></p> : null;
 }
 
 /**
  * Under a figure that could not be refreshed: when it was read. Nothing under one read just now. While the
  * agency is still being asked it says only the day, since nothing has failed yet.
  */
-function KeptLine({ indicator, reading }: { indicator: EconomyIndicator; reading: boolean }) {
-  const words = keptWords(indicator);
-  const [headline, ...lines] = reading ? words.slice(1) : words;
-  return headline ? <p className="text-xs text-ink-3"><Sentences plain headline={headline} lines={lines} /></p> : null;
-}
+const keptLines = (i: EconomyIndicator, reading: boolean) => (reading ? keptWords(i).slice(1) : keptWords(i));
 
-/** Where one figure and its chart will be: the line above the chart, then the chart. */
-function FigureBars({ chart }: { chart: PackChart }) {
+/**
+ * One of the two charts a section opens on, as economy-chart-pack-v3.html frame 2 draws it: its name, the figure and its
+ * period, the chart, then the credit, which ends with the RBA chart it stands for. Every reading is on the figure's own page.
+ */
+function ChartCard({ figure, period, reading }: { figure: Shown; period: string; reading: boolean }) {
+  const { chart, indicator: i } = figure;
+  const read = readable(i);
   return (
-    <div className="space-y-2 border-t border-line pt-3">
-      <LoadingBar className="h-4 w-[190px]" />
-      <LoadingBar className="h-[150px] w-full" />
-      <Credit chart={chart} />
-    </div>
+    <section aria-label={nameOf(figure)} className={CARD}>
+      <h2 className="text-body font-[650] text-ink">{nameOf(figure)}</h2>
+      {read ? (
+        <>
+          <p className="mt-[2px] text-sub text-ink-2">{[companionWords(i, []), `${drawnAmount(i)}${ofWhat(i)}`, when(i)].filter(Boolean).join(' · ')}</p>
+          <SmallLines lines={keptLines(i, reading)} />
+          <FigureChart indicator={i} period={period} rbaChart={chart.title} />
+          <SmallLines lines={caveats(chart)} />
+          <Link href={figureHref(i.id)} prefetch={false} aria-label={`View readings for ${nameOf(figure)}`} className="inline-flex min-h-11 items-center text-sub font-medium text-blue-info hover:underline">
+            View readings
+          </Link>
+        </>
+      ) : reading ? (
+        <div className="mt-[8px]">
+          <LoadingBar className="mb-[12px] h-4 w-[190px]" />
+          <ChartOutline />
+          <p className="text-small text-ink-3">{`${agencyOf(figure)} data`}<RbaChart title={chart.title} /></p>
+        </div>
+      ) : (
+        <>
+          <p className="mt-[8px] text-body font-semibold text-ink">Not read</p>
+          <p className="text-sub text-ink-2">The {agencyOf(figure)} did not answer just now.</p>
+          <p className="mt-[4px] text-small text-ink-3">{`${agencyOf(figure)} data`}<RbaChart title={chart.title} /></p>
+        </>
+      )}
+    </section>
   );
 }
 
-function DrawnChart({ chart, indicators, reading }: { chart: PackChart; indicators: EconomyIndicator[]; reading: boolean }) {
+/** One of the section's other figures: its name, the figure and its period, its small line, and its own page one tap down. */
+function FigureRow({ figure, reading, today }: { figure: Shown; reading: boolean; today?: string }) {
+  const { id, indicator: i } = figure;
+  const row = { tall: true, chevron: true, href: figureHref(id), name: nameOf(figure) };
+  if (reading && !readable(i)) return <PlainRow {...row} second="Reading" mark={<span aria-hidden data-skeleton className={`block h-[24px] w-[44px] shrink-0 ${SKELETON}`} />} />;
+  if (!i) return <PlainRow {...row} second="Not read" />;
+  const { figure: amount, note = [] } = tileOf(i, today, false);
+  const line = smallLine(i);
   return (
-    <li className="terminal-panel space-y-3 rounded-card p-[14px]">
-      <h3 className="text-body font-semibold text-ink">{chart.title}</h3>
-      <p className="text-sub text-ink-2">{chart.shows}</p>
-      {chart.note && <p className="text-xs text-ink-2">{chart.note}</p>}
-      {chart.part && <p className="text-xs text-ink-3">The RBA&rsquo;s chart has more lines than Lyra holds.<br />Lyra draws the ones below.</p>}
-      {chart.drawn.map((id) => {
-        const indicator = indicators.find((i) => i.id === id);
-        const agency = indicator?.agency ?? 'source';
-        if (!indicator || !readable(indicator)) {
-          if (reading) return <FigureBars key={id} chart={chart} />;
-          return (
-            <div key={id}>
-              <p className="text-sub font-semibold text-ink-2">Not available</p>
-              <p className="text-xs text-ink-3">The {agency} did not answer just now.</p>
-            </div>
-          );
-        }
-        return (
-          <div key={id} className="space-y-2 border-t border-line pt-3">
-            <p className="text-sub text-ink">
-              <span className="font-semibold">{labelOf(indicator)}</span> · <span className="font-mono">{amount(indicator)}</span> · {when(indicator)}
-            </p>
-            <KeptLine indicator={indicator} reading={reading} />
-            <IndicatorChart indicator={indicator} />
-            <Credit chart={chart} />
-          </div>
-        );
-      })}
-    </li>
+    <PlainRow
+      {...row}
+      second={[`${amount}${readable(i) ? ofWhat(i) : ''}`, ...(typeof note === 'string' ? [note] : note)].join(' · ')}
+      mark={line.length ? <Spark plain values={line.map((point) => point.value)} /> : undefined}
+    />
   );
 }
 
 /**
- * One section's charts. `reading` while the ABS and the RBA are still being asked: a figure held already shows
- * with its day, and one that is not is grey bars. Once they have been asked, a figure with no last good copy
- * says its agency did not answer, over one Try again.
+ * One section's figures, as economy-chart-pack-v3.html frames 2 and 2b draw them: one period switch for the page, two
+ * charts in full, then a row for each of the others. `reading` while the ABS and the RBA are still being asked: a figure
+ * held already shows with its day, and one that is not is a grey outline. Once they have been asked, a figure with no last
+ * good copy says its agency did not answer, over one Try again.
  */
-export function SectionCharts({ section, read, reading = false }: { section: PackSection; read?: EconomyRead; reading?: boolean }) {
+export function SectionCharts({ section, read, reading = false, today }: { section: PackSection; read?: EconomyRead; reading?: boolean; today?: string }) {
+  const [wanted, setWanted] = useState(FIRST_SPAN);
   const indicators = read ? figuresOf(read) : [];
-  const missing = !reading && section.charts.some((chart) => chart.drawn.some((id) => !readable(indicators.find((i) => i.id === id))));
+  const figures: Shown[] = drawnFigures(section).map((figure) => ({ ...figure, indicator: indicators.find((i) => i.id === figure.id) }));
+  const [charts, rows] = [figures.slice(0, 2), figures.slice(2)];
+  const spans = sharedSpans(charts.map(({ indicator }) => indicator).filter(readable).map(lineOf));
+  const period = spans.includes(wanted) ? wanted : spans[spans.length - 1] ?? FIRST_SPAN;
+  const missing = !reading && figures.some(({ indicator }) => !readable(indicator));
+  const lines = linesSaid(rows.map(({ indicator }) => indicator).filter((i) => i !== undefined));
+  // A row does not name the RBA's chart, so where Lyra's line is another series the card says so once, under the rows.
+  const opened = new Set(charts.map(({ chart }) => chart));
+  const others = [...new Set(rows.map(({ chart }) => chart))].filter((chart) => !opened.has(chart));
+  const foot = [...others.flatMap((chart) => chart.note ?? []), ...(others.some((chart) => chart.part) ? ['Some of the RBA\u2019s charts have more lines than Lyra holds.'] : []), 'Lyra\u2019s lines, from ABS and RBA data.'];
   return (
-    <div className="space-y-4" aria-busy={reading || undefined}>
+    <div className="min-w-0 space-y-[12px]" aria-busy={reading || undefined}>
       {reading && <p role="status" className="text-sub text-ink-2">Reading the latest ABS and RBA figures</p>}
-      <ul className="grid min-w-0 gap-3 md:grid-cols-2">
-        {section.charts.filter(isDrawn).map((chart) => <DrawnChart key={chart.title} chart={chart} indicators={indicators} reading={reading} />)}
-      </ul>
+      {spans.length > 1 ? <SpanSwitch label="Period for the charts" value={period} onChange={setWanted} options={spans.map((value) => ({ value, label: value }))} /> : null}
+      <div className={`grid min-w-0 gap-[12px] ${charts.length > 1 ? 'md:grid-cols-2 xl:grid-cols-1' : ''}`}>
+        {charts.map((figure) => <ChartCard key={figure.id} figure={figure} period={period} reading={reading} />)}
+      </div>
+      {rows.length ? (
+        <ListCard title={`${rows.length} more drawn by Lyra`} sub={lines ? <span className={LINES_SHOWN}>Lines show {lines}</span> : undefined} foot={foot}>
+          {rows.map((figure) => <FigureRow key={figure.id} figure={figure} reading={reading} today={today} />)}
+        </ListCard>
+      ) : null}
       {missing && <TryAgain />}
     </div>
   );

@@ -3,6 +3,7 @@
  * index and index fund figures a return is set against. The route takes nothing from the reader, so nothing about
  * the holdings is sent.
  */
+import { requestPortfolioJson } from './request-portfolio-json';
 import type { DailyRates } from '@/lib/market/aud-per-usd';
 import type { IndexSeries } from '@/lib/portfolio-frame';
 
@@ -23,9 +24,7 @@ let kept: { at: number; result: Promise<FrameMarket | null> } | null = null;
 export function requestPortfolioFrame(): Promise<FrameMarket | null> {
   if (kept && Date.now() - kept.at < TTL_MS) return kept.result;
   const mine: { at: number; result: Promise<FrameMarket | null> } = { at: Date.now(), result: Promise.resolve(null) };
-  mine.result = fetch('/api/portfolio/frame')
-    .then(async (response) => (response.ok ? ((await response.json()) as FrameMarket) : null))
-    .catch(() => null)
+  mine.result = requestPortfolioJson<FrameMarket>('/api/portfolio/frame')
     .then((body) => {
       const read = body?.indices ? body : null;
       if (!read && kept === mine) kept = null;

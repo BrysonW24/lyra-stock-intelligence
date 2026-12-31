@@ -8,6 +8,7 @@ import { priceWords } from '@/lib/ai/price-words';
 import { isStoredRead } from '@/lib/bar-basis';
 import { formatSignedPercent } from '@/lib/format';
 import { tradingCurrency } from '@/lib/fx';
+import type { GoalSize, NoGoalSize } from '@/lib/goal-size';
 import { dayInWords } from '@/lib/local-day';
 import { markPrice } from '@/lib/mark-price';
 import type { LookedAt } from '@/lib/circle/goal-ideas';
@@ -35,6 +36,13 @@ export interface IdeaReply {
 }
 
 const UNREAD_RISK: IdeaLine = { fact: 'Lyra could not check what could go wrong', source: 'Not read just now, which does not mean there is no risk' };
+
+const NOT_AGAINST_GOAL: Record<NoGoalSize | 'unread', string> = {
+  unread: 'Your goal or your cash could not be read, so this is not checked against them.',
+  no_cash: 'No cash is saved, so this is not checked against your goal.',
+  no_currency: 'No currency is saved, so this is not checked against your goal.',
+  not_whole: 'One of your holdings has no value yet, so this is not checked against your goal.',
+};
 
 const scanDay = (signal: SignalRow) => signal.scoredDay ?? priceDayOf(signal);
 
@@ -97,6 +105,16 @@ export async function buyReply(asked: BuyAsk, symbol: string, data: DashboardDat
   const text = [first, 'Here is what is on record.'].join(' ');
   const { tryStep, goStep } = stepsFor(symbol, 'Try it with pretend money');
   return { text, said: ideaAsText(text, idea), idea, suggestions: [], goStep, ...(usable(signal) ? { tryStep } : {}) };
+}
+
+/**
+ * The same answer with what the name would mean for the reader's goal, after the evidence. Where the sums could not be
+ * made, the note says so in the words of the reason: a part that is missing is never "no risk".
+ */
+export function withGoal(reply: IdeaReply, size: GoalSize | NoGoalSize | 'unread' | null): IdeaReply {
+  if (size === null) return reply;
+  const idea = typeof size === 'string' ? { ...reply.idea, note: [...reply.idea.note, NOT_AGAINST_GOAL[size]] } : { ...reply.idea, goal: size };
+  return { ...reply, idea, said: ideaAsText(reply.text, idea) };
 }
 
 /** A listed name with no row on the scan: there is nothing to weigh, and no price for a pretend trade. */

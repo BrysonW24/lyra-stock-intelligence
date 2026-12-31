@@ -1,0 +1,5 @@
+{
+  "title": "More reliable filing dates",
+  "highlights": ["Recent company filings now use the same date checks as the report index, even when you open a saved list."],
+  "bump": "patch"
+}

@@ -7,7 +7,8 @@ import { ArrowRight, ChevronDown, ExternalLink, ShieldCheck } from 'lucide-react
 import { TelegramCommands } from './TelegramCommands';
 import { BrandLogo } from '@/components/BrandLogo';
 import { PROD_ORIGIN } from '@/lib/community-contract';
-import { TelegramSignInLine, TelegramStatusCard } from '@/components/notifications/TelegramStatusCard';
+import { TelegramSignedOutCard, TelegramSoloCard } from '@/components/notifications/TelegramCard';
+import { TelegramStatusCard } from '@/components/notifications/TelegramStatusCard';
 
 type Mode = 'commands' | 'basic' | 'alerts' | 'invite' | 'expired';
 type Setup = { mode: Mode; ticket?: string };
@@ -46,8 +47,8 @@ function Step({ number, title, children }: { number: number; title: string; chil
 
 /**
  * /telegram: one guide for everyone, with the reader's own connection on top. Signed in, the page sits in
- * the app frame and shows the Telegram card from Notifications; signed out, a line to sign in; on Solo,
- * why setup continues on Lyra. From 1024px the example of what reaches you sits beside the guide.
+ * the app frame and shows the Telegram card from Notifications; signed out, a card to sign in, quiet because
+ * Open Telegram is this page's one main action; on Solo, why setup continues on Lyra. From 1024px the example of what reaches you sits beside the guide.
  */
 export function TelegramSetup({ bot, solo, signedIn = false, framed = false, preview }: {
   bot: string | null;
@@ -70,12 +71,14 @@ export function TelegramSetup({ bot, solo, signedIn = false, framed = false, pre
   const expired = setup?.mode === 'expired';
   const url = bot ? `https://t.me/${bot}${invite ? `?start=c${setup?.ticket}` : ''}` : null;
   const destination = solo ? `${PROD_ORIGIN}/account/notifications` : '/account/notifications';
-  const stepButton = signedIn && !solo && !invite ? plain : primary;
+  const stepButton = (signedIn && !solo && !invite) || (solo && alerts) ? plain : primary;
   const beside = Boolean(preview && setup && !invite && !expired);
+  // Reserve the guide's final column before reading the URL. Never show a preview for a private invite.
+  const reservePreview = !setup ? Boolean(preview) : beside;
   const Root = framed ? 'div' : 'main';
   return (
     <Root className={framed ? 'pb-28 pt-1 xl:pb-6' : 'min-h-screen bg-ground px-4 pb-12 pt-5 text-ink sm:pt-12'}>
-      <div className={`mx-auto max-w-[30rem] ${beside ? 'lg:grid lg:max-w-[58rem] lg:grid-cols-[minmax(0,30rem)_minmax(0,1fr)] lg:gap-x-10' : ''}`}>
+      <div className={`mx-auto max-w-[30rem] ${reservePreview ? 'lg:grid lg:max-w-[58rem] lg:grid-cols-[minmax(0,30rem)_minmax(0,1fr)] lg:gap-x-10' : ''}`}>
       <div className="min-w-0">
       {!framed && <div className="mb-5 flex items-center gap-3">
         <Link href="/welcome" aria-label="Lyra home" className="inline-flex min-h-11 min-w-11 items-center"><BrandLogo size={44} /></Link>
@@ -96,13 +99,15 @@ export function TelegramSetup({ bot, solo, signedIn = false, framed = false, pre
               : alerts ? 'Connect your own Lyra account to get personal alerts.'
                 : signedIn ? 'Get your Lyra messages in a private chat.' : 'Get market updates in a private chat without a Lyra account.'}
           </p>
-          {!invite && !solo && (signedIn ? <TelegramStatusCard /> : <TelegramSignInLine />)}
+          {!invite && !solo && (signedIn ? <TelegramStatusCard /> : <div className="mt-4"><TelegramSignedOutCard quiet /></div>)}
           {!invite && <nav aria-label="Setup type" className="mt-4 flex rounded-control border border-line bg-well p-1">
             {([['basic', 'Start'], ['alerts', 'Alerts'], ['commands', 'Commands']] as const).map(([mode, name]) => (
               <a key={mode} href={`#${mode}`} aria-current={mode === setup.mode ? 'page' : undefined}
                 className={`${tap} min-w-0 flex-1 !px-1 text-center ${mode === setup.mode ? 'bg-panel text-blue-info shadow-sm' : 'text-ink-2'}`}>{name}</a>
             ))}
           </nav>}
+          {/* Only on Alerts, as the Start path needs no account, and under the tabs so a tap on Alerts moves none of them. */}
+          {solo && alerts && <div className="mt-4"><TelegramSoloCard /></div>}
           {commands ? <TelegramCommands bot={bot} /> : <ol className="relative mt-6 before:absolute before:bottom-6 before:left-[13px] before:top-2 before:border-l before:border-line-strong">
             <Step number={1} title="Get Telegram">
               <p>If you already use Telegram, skip to step 2.</p><p>Otherwise, install it, sign in and come back here.</p>

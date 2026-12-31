@@ -53,7 +53,7 @@ export default async function VisualLibraryThisWeeksContractsPage({ searchParams
   const name = typeof state === 'string' ? state : 'two';
   return (
     <AppShell data={data}>
-      <div data-contracts-state={name} className="mx-auto max-w-3xl space-y-[12px] pb-28 xl:pb-6">
+      <div data-contracts-state={name} className="space-y-[12px] pb-28 xl:pb-6">
         <p className="text-small text-ink-3">Made-up companies and figures</p>
         {name === 'loading' ? <GovAwardsLoading title={TITLE} /> : <GovAwardsView {...((Object.hasOwn(STATES, name) ? STATES[name] : undefined) ?? STATES.two!)} />}
       </div>

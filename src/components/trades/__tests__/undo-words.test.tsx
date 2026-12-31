@@ -43,8 +43,9 @@ async function buy(shares: number) {
 /** Opens the undo sheet for the NVDA buy and returns it. */
 async function openUndo() {
   render(<TradeLogView solo />);
-  const row = (await screen.findByRole('button', { name: /BUY NVDA/ })).closest('tr')!;
-  fireEvent.click(within(row).getByRole('button', { name: 'Undo' }));
+  const opener = await screen.findByRole('button', { name: /BUY NVDA/ });
+  fireEvent.click(opener);
+  fireEvent.click(within(opener.closest('li')!).getByRole('button', { name: 'Undo trade' }));
   return screen.getByRole('dialog', { name: 'Undo this trade?' });
 }
 
@@ -59,8 +60,8 @@ describe('undo on the Trade log, with cash saved', () => {
     await buy(5);
     expect(cash()).toBe(4250);
     const sheet = await openUndo();
-    expect(text(sheet)).toContain('Your holding and any saved cash balance go back to what they were.');
-    fireEvent.click(within(sheet).getByRole('button', { name: 'Undo trade' }));
+    expect(text(sheet)).toContain('Your 5 NVDA shares come off Portfolio and US$750 goes back to cash.');
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Undo' }));
     expect(text(await status())).toContain('Your holdings and any saved cash balance have been restored.');
     expect(held()).toMatchObject({ quantity: 10, averageBuyPrice: 120 });
     expect(cash()).toBe(5000);
@@ -71,8 +72,8 @@ describe('undo on the Trade log, with cash saved', () => {
     addLocalHolding({ ...held()!, quantity: 12 });
     const sheet = await openUndo();
     expect(text(sheet)).toContain('You changed NVDA since this trade, so only its 10 shares come off.');
-    expect(text(sheet)).not.toContain('go back to what they were');
-    fireEvent.click(within(sheet).getByRole('button', { name: 'Undo trade' }));
+    expect(text(sheet)).not.toContain('come off Portfolio');
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Undo' }));
     const said = text(await status());
     expect(said).toContain("so Lyra only took the trade's shares off");
     expect(said).not.toContain('restored');
@@ -86,7 +87,7 @@ describe('undo on the Trade log, with cash saved', () => {
     const sheet = await openUndo();
     expect(text(sheet)).toContain('You hold 7 NVDA and this trade bought 10.');
     expect(text(sheet)).toContain("Lyra can't undo it.");
-    fireEvent.click(within(sheet).getByRole('button', { name: 'Undo trade' }));
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Undo' }));
     expect(text(await screen.findByRole('alert'))).toBe(["You hold 7 NVDA and this trade bought 10.", "Lyra can't undo it.", 'Nothing was changed.'].join(' '));
     expect(held()).toMatchObject({ quantity: 7 });
     expect(cash()).toBe(3500);

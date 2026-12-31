@@ -13,6 +13,7 @@
  * reported as unavailable. Never a stale constant in its place.
  */
 import { withRetry } from '@/lib/ai/resilience';
+import { localDayIso } from '@/lib/local-day';
 import type { FetchImpl } from './abs';
 import type { AbsSeriesSpec, RbaSeriesSpec } from './series';
 import { yearEarlier } from './period';
@@ -74,6 +75,8 @@ export function parseRbaSeries(csv: string, seriesId: string, frequency?: RbaSer
   const lines = csv.replace(/^﻿/, '').split(/\r?\n/);
   let column = -1;
   const out: EconomyObservation[] = [];
+  const byPeriod = new Map<string, number>();
+  let conflictingPeriod = false;
 
   for (const line of lines) {
     if (!line) continue;
@@ -92,11 +95,18 @@ export function parseRbaSeries(csv: string, seriesId: string, frequency?: RbaSer
     const period = frequency === 'daily' ? `${year}-${month}-${day}`
       : frequency === 'quarterly' ? `${year}-Q${Math.ceil(Number(month) / 3)}`
       : `${year}-${month}`;
-    out.push({ period, value });
+    const prior = byPeriod.get(period);
+    if (prior !== undefined && prior !== value) conflictingPeriod = true;
+    if (prior === undefined) {
+      byPeriod.set(period, value);
+      out.push({ period, value });
+    }
   }
 
   // No "Series ID" row, or the id is not in it: report nothing rather than a wrong column.
-  if (column < 0) return [];
+  // No source vintage identifies which conflicting revision was observable. Withhold
+  // the entire series so an older point cannot masquerade as the current release.
+  if (column < 0 || conflictingPeriod) return [];
   out.sort((a, b) => (a.period < b.period ? -1 : a.period > b.period ? 1 : 0));
   return out;
 }
@@ -131,6 +141,12 @@ export function parseRbaPublished(csv: string, seriesId: string): string | null 
   return null;
 }
 
+// A revision can keep every observation date. The table dates its column to a Sydney day,
+// without an intraday release time. Some columns supply no publication date.
+export function rbaPublishedBy(published: string | null, at: Date): boolean {
+  return published === null || (new Date(published).toJSON()?.slice(0, 10) === published && published <= localDayIso(at, 'Australia/Sydney'));
+}
+
 /** One column as read: its observations, and the day the RBA published them. */
 export interface RbaColumn {
   observations: EconomyObservation[];
@@ -154,6 +170,7 @@ export async function fetchRbaColumn(spec: RbaSeriesSpec, options: RbaFetchOptio
   const doFetch: FetchImpl =
     options.fetchImpl ?? ((url, init) => fetch(url, init) as unknown as ReturnType<FetchImpl>);
   const timeoutMs = options.timeoutMs ?? 8000;
+  const requestedAt = new Date();
 
   try {
     const { observations, published } = await withRetry(
@@ -167,9 +184,11 @@ export async function fetchRbaColumn(spec: RbaSeriesSpec, options: RbaFetchOptio
             throw new Error(`RBA ${spec.table} HTTP ${res.status}`);
           }
           const csv = await res.text();
+          const published = parseRbaPublished(csv, spec.seriesId);
+          if (!rbaPublishedBy(published, requestedAt)) return { observations: [], published };
           return {
             observations: withYearChange(parseRbaSeries(csv, spec.seriesId, spec.frequency), spec),
-            published: parseRbaPublished(csv, spec.seriesId),
+            published,
           };
         } catch (err) {
           if (controller.signal.aborted) throw new Error(`RBA ${spec.table} timeout`);

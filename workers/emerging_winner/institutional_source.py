@@ -27,6 +27,8 @@ def changes_by_symbol(filings: list[dict[str, Any]]) -> dict[str, float]:
     per_manager: dict[str, list[float]] = {}
     for row in newest.values():
         for position in row.get("positions") or []:
+            if position.get("comparison_only") or position.get("action") == "unknown":
+                continue  # Fund Moves compares a wider book than the listed top positions.
             symbol, prev = position.get("symbol"), position.get("prev_shares")
             if not symbol or prev is None or prev <= 0:
                 continue  # new positions and unknown history have no base to compare with

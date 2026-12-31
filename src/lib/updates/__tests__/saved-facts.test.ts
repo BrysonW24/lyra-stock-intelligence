@@ -155,6 +155,7 @@ describe('the figures of a saved read', () => {
 
   it("are left out when the saved facts are another read's, are missing, or cannot be read", async () => {
     expect(await withSavedFigures(saved, async () => facts('2026-12-23', 'other'))).toBe(saved);
+    expect(await withSavedFigures(saved, async () => facts('2026-12-22', 'wed'))).toBe(saved);
     expect(await withSavedFigures(saved, async () => null)).toBe(saved);
     expect(await withSavedFigures(saved, async () => { throw new Error('database away'); })).toBe(saved);
   });

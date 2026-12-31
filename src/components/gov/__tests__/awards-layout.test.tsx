@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
-/** Government contracts as explore-awards.html draws it: who the award names, its own view when opened, and the failed read. */
+/** Government contracts: who a contract names, its own view when opened, and the failed read. */
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GovAwardsView } from '@/components/gov/GovAwardsView';
 import { firstSentence, nameCase, sentenceCase } from '@/components/simple/award-text';
 import type { GovAward } from '@/lib/gov-awards';
+
+vi.mock('@/lib/request-holding-closes', () => ({ requestHoldingCloses: () => Promise.resolve(null) }));
 
 // The opened award is kept on the history entry, so each test starts from a plain one.
 afterEach(() => {
@@ -16,12 +18,23 @@ const award = (id: string, extra: Partial<GovAward> = {}): GovAward => ({
   id, region: 'US', kind: 'contract', agency: 'Department of Defense', recipient: 'AMERICAN SUPERCONDUCTOR CORP', tickers: ['AMSC'],
   theme: 'grid', amount: '$5M', amountUsd: 5_000_000, date: '2025-09-24', why: '',
   summary: 'SUPERCONDUCTOR MOTOR. PHASES I, II AND III.',
-  source: { name: 'USAspending', domain: 'usaspending.gov', url: 'https://www.usaspending.gov/award/1' },
+  source: { name: 'USAspending', domain: 'usaspending.gov', url: `https://www.usaspending.gov/award/${id}` },
   ...extra,
 });
 
 describe('Gov Awards', () => {
-  it('names the ticker, the company and its industry under each award, and the theme where no industry is known', () => {
+  it('distinguishes a limited search from a failed company or a confirmed empty result', () => {
+    const props = { recipientsSucceeded: 1, recipientsQueried: 1, truncatedRecipients: ['AMSC'], readStatus: 'partial' as const };
+    const { rerender } = render(<GovAwardsView awards={[]} {...props} />);
+    expect(screen.getByText(/Small company search incomplete/)).toBeTruthy();
+    expect(document.body.textContent).toContain('Some contracts for AMSC may be missing from these results.');
+    expect(document.body.textContent).not.toMatch(/did not answer|nothing matched/i);
+    rerender(<GovAwardsView awards={[award('usa-1')]} {...props} />);
+    expect(document.body.textContent).toContain('Some contracts for AMSC may be missing from these results.');
+    expect(screen.getByRole('region', { name: 'Every contract' })).toBeTruthy();
+  });
+
+  it('names the ticker under each contract, and the company and its industry, or its theme, once it is open', () => {
     render(
       <GovAwardsView
         awards={[award('usa-1'), award('usa-2', { tickers: ['FEIM'], amountUsd: 314_000, amount: '$314K' })]}
@@ -31,14 +44,19 @@ describe('Gov Awards', () => {
         readStatus="complete"
       />,
     );
-    const rows = within(screen.getByRole('region', { name: 'US government awards' })).getAllByRole('listitem');
-    expect(rows[0].textContent).toContain('AMSC · American Superconductor · Power');
-    expect(rows[1].textContent).toContain('FEIM · Frequency Electronics · Power grid');
+    const rows = within(screen.getByRole('region', { name: 'Every contract' })).getAllByRole('listitem');
+    expect(rows[0].textContent).toContain('AMSC · Work from 24 Sep 2025');
+    expect(rows[1].textContent).toContain('FEIM · Work from 24 Sep 2025');
+    fireEvent.click(within(rows[0]).getByRole('button'));
+    expect(screen.getByText('AMSC · American Superconductor · Power')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    fireEvent.click(screen.getByRole('button', { name: /US\$314K$/ }));
+    expect(screen.getByText('FEIM · Frequency Electronics · Power grid')).toBeTruthy();
   });
 
   it('says the date beside an award is the day its work begins, on its row and opened', () => {
     render(<GovAwardsView awards={[award('usa-1'), award('usa-2', { date: '1970-01-01' })]} readStatus="complete" />);
-    const rows = within(screen.getByRole('region', { name: 'US government awards' })).getAllByRole('listitem');
+    const rows = within(screen.getByRole('region', { name: 'Every contract' })).getAllByRole('listitem');
     expect(rows[0].textContent).toMatch(/Work from 24 Sept? 2025/);
     expect(rows[1].textContent).toContain('Start date unavailable');
     fireEvent.click(within(rows[0]).getByRole('button'));
@@ -47,7 +65,7 @@ describe('Gov Awards', () => {
 
   it('never says the work has started when its day is still to come', () => {
     render(<GovAwardsView awards={[award('usa-1', { date: '2099-01-05' })]} readStatus="complete" />);
-    const row = within(screen.getByRole('region', { name: 'US government awards' })).getAllByRole('listitem')[0];
+    const row = within(screen.getByRole('region', { name: 'Every contract' })).getAllByRole('listitem')[0];
     expect(row.textContent).toContain('Work from 5 Jan 2099');
     fireEvent.click(within(row).getByRole('button'));
     expect(document.body.textContent).toContain('Contract · Work from 5 Jan 2099');
@@ -63,10 +81,10 @@ describe('Gov Awards', () => {
 
   it('opens an award as its own view, under its own first sentence with who it names, and Back returns to its row', async () => {
     render(<GovAwardsView awards={[award('usa-1')]} companies={{ AMSC: 'American Superconductor' }} industries={{ AMSC: 'Power' }} readStatus="complete" />);
-    fireEvent.click(screen.getByRole('button', { name: /US\$5M/ }));
+    fireEvent.click(screen.getByRole('button', { name: /US\$5\.0M$/ }));
     // The award takes the list's place: one title on the screen, and no list behind it.
     expect(screen.getAllByRole('heading', { level: 1 }).map((heading) => heading.textContent)).toEqual(['Superconductor motor']);
-    expect(screen.queryByRole('region', { name: 'US government awards' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Every contract' })).toBeNull();
     expect(screen.queryByRole('dialog')).toBeNull();
     const drawer = screen.getByRole('group', { name: 'Superconductor motor' });
     expect(document.activeElement).toBe(drawer);
@@ -76,18 +94,18 @@ describe('Gov Awards', () => {
     expect(within(drawer).getByText('Open on USAspending', { exact: false })).toBeTruthy();
     fireEvent.click(within(drawer).getByRole('button', { name: 'Back' }));
     expect(screen.getAllByRole('heading', { level: 1 }).map((heading) => heading.textContent)).toEqual(['Government contracts']);
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: /US\$5M/ }));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: /US\$5\.0M$/ }));
     // The arrow also steps the device's history back off the award's entry, so its own Back leaves the page next.
     await waitFor(() => expect(window.history.state).toBeNull());
-    expect(screen.getByRole('region', { name: 'US government awards' })).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'Every contract' })).toBeTruthy();
   });
 
   it('returns to the list when the device goes back, and opens the award again when it goes forward', () => {
     render(<GovAwardsView awards={[award('usa-1')]} readStatus="complete" />);
-    fireEvent.click(screen.getByRole('button', { name: /US\$5M/ }));
+    fireEvent.click(screen.getByRole('button', { name: /US\$5\.0M$/ }));
     expect(window.history.state).toMatchObject({ lyraAward: 'usa-1' });
     fireEvent(window, new PopStateEvent('popstate', { state: null }));
-    expect(screen.getByRole('region', { name: 'US government awards' })).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'Every contract' })).toBeTruthy();
     fireEvent(window, new PopStateEvent('popstate', { state: { lyraAward: 'usa-1' } }));
     expect(screen.getByRole('group', { name: 'Superconductor motor' })).toBeTruthy();
     // A reload on an opened award keeps it open.
@@ -97,7 +115,7 @@ describe('Gov Awards', () => {
     expect(screen.getByRole('group', { name: 'Superconductor motor' })).toBeTruthy();
     // An award that is not on this list opens nothing.
     fireEvent(window, new PopStateEvent('popstate', { state: { lyraAward: 'usa-99' } }));
-    expect(screen.getByRole('region', { name: 'US government awards' })).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'Every contract' })).toBeTruthy();
   });
 
   it('draws the count, short chip names and a source line under the opened award', () => {
@@ -105,7 +123,7 @@ describe('Gov Awards', () => {
     expect(container.textContent).toContain('United States');
     expect(container.textContent).not.toContain('Live:');
     expect(screen.getByRole('button', { name: 'Defence' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: /US\$5M/ }));
+    fireEvent.click(screen.getByRole('button', { name: /US\$5\.0M$/ }));
     const drawer = screen.getByRole('group', { name: 'Superconductor motor' });
     // Found by address: jsdom throws resolving styles for a role lookup inside this view.
     expect(drawer.querySelector('a[href="/account/how-it-works"]')?.textContent).toBe('How it works');
@@ -125,7 +143,7 @@ describe('Gov Awards', () => {
     expect(screen.getByRole('link', { name: 'Back' }).getAttribute('href')).toBe('/');
     const alert = screen.getByRole('alert');
     expect(alert.textContent).toContain('This page did not load.');
-    expect(alert.textContent).toContain('Nothing is shown rather than something out of date.');
+    expect(alert.textContent).toContain('USAspending did not answer.');
     expect(screen.queryByText(/Superconductor motor/i)).toBeNull();
     expect(screen.getByRole('button', { name: 'Try again' }).className).toContain('w-full');
     const tried = screen.getByText('USAspending could not be read', { exact: false });
@@ -181,10 +199,12 @@ describe('award titles keep names and initials', () => {
         readStatus="complete"
       />,
     );
-    const rows = within(screen.getByRole('region', { name: 'US government awards' })).getAllByRole('listitem');
-    expect(rows[0].textContent).toContain('U.S. Army teaming with Lockheed Martin. More.');
+    const rows = within(screen.getByRole('region', { name: 'Every contract' })).getAllByRole('listitem');
+    // The row is its first sentence, the same words its opened view is headed by.
+    expect(rows[0].textContent).toContain('U.S. Army teaming with Lockheed Martin');
+    expect(rows[0].textContent).not.toContain('More.');
     expect(rows[1].textContent).toContain('American Superconductor');
-    fireEvent.click(screen.getByRole('button', { name: /US\$5M/ }));
+    fireEvent.click(screen.getByRole('button', { name: /US\$5\.0M$/ }));
     expect(screen.getByRole('heading', { level: 1, name: 'U.S. Army teaming with Lockheed Martin' })).toBeTruthy();
   });
 });
@@ -198,20 +218,20 @@ describe('a source that does not answer', () => {
     expect(note.querySelector('time')?.getAttribute('datetime')).toBe('2026-12-22T23:00:00Z');
     expect(note.querySelector('time')?.textContent).toMatch(/2[23] Dec/);
     expect(document.querySelector('[data-award="usa-1"]')).toBeTruthy();
-    expect(screen.queryByText('No live awards yet')).toBeNull();
+    expect(screen.queryByText(/No live awards yet|No matching contracts for the small companies Lyra tracks/)).toBeNull();
   });
 
   it('with none kept, names the source that did not answer', () => {
     render(<GovAwardsView readStatus="failed" fetchedAt="2026-12-22T23:00:00Z" />);
     expect(screen.getByRole('alert').textContent!.replace(/\s+/g, ' ')).toContain('USAspending did not answer.');
-    expect(screen.queryByText('No live awards yet')).toBeNull();
+    expect(screen.queryByText(/No live awards yet|No matching contracts for the small companies Lyra tracks/)).toBeNull();
   });
 
-  it.each([[true, 'Still reading USAspending', '4 of 30 companies read so far.'], [false, 'Not every company could be read', 'The rest did not answer.']])('a part with no matches never says there are none (still reading: %s)', (stillReading, headline, line) => {
+  it.each([[true, 'Still reading small company search', '4 of 30 companies read so far.'], [false, 'Small company search incomplete', 'The rest did not answer.']])('a part with no matches never says there are none (still reading: %s)', (stillReading, headline, line) => {
     render(<GovAwardsView readStatus="partial" recipientsSucceeded={4} recipientsQueried={30} stillReading={stillReading} />);
     expect(screen.getByText(headline)).toBeTruthy();
     expect(document.body.textContent).toContain(line);
     expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
-    expect(screen.queryByText('No live awards yet')).toBeNull();
+    expect(screen.queryByText(/No live awards yet|No matching contracts for the small companies Lyra tracks/)).toBeNull();
   });
 });

@@ -48,7 +48,7 @@ describe('/plan', () => {
     book.data = withSignals([sample]);
     const { container } = render(await PlanPage({}));
     expect(container.querySelector('[data-plan-empty]')?.textContent).toBe(
-      'The list is empty because the available prices are samples. You can type a ticker and enter your own price.',
+      'No names to list yet.The prices here are samples, so type any ticker above.',
     );
     expect(screen.getAllByRole('status').length).toBeGreaterThan(0);
     // As drawn, the title carries the Sample tag when the scan is sample data.
@@ -76,7 +76,7 @@ describe('/plan', () => {
     book.data = withSignals([]);
     const { container } = render(await PlanPage({}));
     expect(container.querySelector('[data-plan-empty]')?.textContent).toBe(
-      'The list has no scored names with a price yet. You can type a ticker and enter your own price.',
+      'No names to list yet.None has a score and a price yet, so type any ticker above.',
     );
   });
 
@@ -130,7 +130,8 @@ describe('/plan with a long scan list', () => {
 describe('/plan account size, signed in', () => {
   const held = { ...demoDashboardData.portfolio[0], symbol: 'HELD1', currency: 'USD', quantity: 100, marketValue: 9000, retired: false };
   const signedIn = (portfolio: DashboardData['portfolio']): DashboardData => ({ ...withSignals([live]), mode: 'supabase', baseCurrency: 'USD', cashAvailable: 1000, portfolio });
-  const limits = () => screen.getByRole('button', { name: /^Your limits/ }).textContent ?? '';
+  // The account is heard with the limits. The row shows the two limits alone.
+  const limits = () => (screen.getByRole('button', { name: /^Your limits/ }).getAttribute('aria-label') ?? '').replaceAll(', ', ' · ');
   beforeEach(() => {
     vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://example.supabase.co');
     vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', 'anon');
@@ -208,13 +209,14 @@ describe('/saved', () => {
     expect(now.closest('[hidden]')).not.toBeNull();
     fireEvent.click(within(liveRow).getByRole('button', { name: 'LIVE1 details' }));
     expect(now.closest('[hidden]')).toBeNull();
-    expect(liveRow.textContent).toContain('score +11');
+    // The score when saved is beside it; the change itself is the count of names scoring higher, which needs every name's score.
+    expect(within(liveRow).getByText('score 50')).toBeTruthy();
     // A sample close is not the current price: no price, no move and no score for that name.
     expect(sampleRow.textContent).not.toContain('Score 48');
     expect(sampleRow.textContent).not.toContain('score 48');
     expect(sampleRow.textContent).not.toContain('$25.00');
-    expect(sampleRow.textContent).toContain('score n/a');
-    expect(screen.queryByText(/improved/)).toBeNull();
+    expect(sampleRow.textContent).toContain('Saved 1 Dec');
+    expect(screen.queryByText(/scoring higher/)).toBeNull();
   });
 
   it('for a visitor on Look around, a stored scan row with no day change says the move was not read', async () => {

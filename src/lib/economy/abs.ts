@@ -89,6 +89,7 @@ export function parseAbsSeries(payload: unknown): EconomyObservation[] {
   if (timeIndex < 0) return [];
 
   const out: EconomyObservation[] = [];
+  let latestMissing = '';
   for (const [key, raw] of Object.entries(obs)) {
     const parts = key.split(':');
     if (parts.length !== dims.ids.length) continue;
@@ -98,13 +99,18 @@ export function parseAbsSeries(payload: unknown): EconomyObservation[] {
 
     // An observation is an array whose first element is the value; null means "not published".
     const value = Array.isArray(raw) ? raw[0] : raw;
-    if (typeof value !== 'number' || !Number.isFinite(value)) continue;
+    if (typeof value !== 'number' || !Number.isFinite(value)) {
+      if (period > latestMissing) latestMissing = period;
+      continue;
+    }
     out.push({ period, value });
   }
 
   // Period labels sort correctly as strings for both "2026-Q2" and "2026-09".
   out.sort((a, b) => (a.period < b.period ? -1 : a.period > b.period ? 1 : 0));
-  return out;
+  // An interior gap is fine. An unpublished last observation must not promote an older period
+  // to live, renew its cache or drive a verdict. Use the ordinary unavailable/kept path instead.
+  return latestMissing && latestMissing >= (out.at(-1)?.period ?? '') ? [] : out;
 }
 
 export interface AbsFetchOptions {

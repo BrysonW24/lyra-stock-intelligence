@@ -76,6 +76,12 @@ const RECENT_MS = 200 * 86_400_000;
 /** A price this many times the one when read, either way: a share split may have come between. */
 const SAME_PRICE = 1.5;
 
+/** False when the price has moved so far since the filings were read that a share split may have come between. */
+const samePrice = (price: number, row: CompanyValueRow): boolean => {
+  const moved = price / Number(row.price_at_read);
+  return moved < SAME_PRICE && moved > 1 / SAME_PRICE;
+};
+
 const known = (reason: string | null, otherwise: NoFigure): NoFigure => (reason && Object.hasOwn(NO_FIGURE_WORDS, reason) ? (reason as NoFigure) : otherwise);
 const count = (value: number | string | null): number | null => (value === null ? null : Number(value));
 
@@ -83,8 +89,7 @@ export function figuresAt(price: number, row: CompanyValueRow | undefined, nowMs
   const both = (reason: NoFigure, readAt?: string): CompanyFigures => ({ pricePerDollarOfProfit: { value: null, reason, readAt }, companyValue: { value: null, reason, readAt } });
   if (!row) return both('not_read_yet');
   const readAt = row.read_at;
-  const moved = price / Number(row.price_at_read);
-  if (!(moved < SAME_PRICE && moved > 1 / SAME_PRICE)) return both('price_changed', readAt);
+  if (!samePrice(price, row)) return both('price_changed', readAt);
   const recent = (day: string) => nowMs - Date.parse(day) <= RECENT_MS;
 
   const cover = count(row.cover_shares);
@@ -103,6 +108,17 @@ export function figuresAt(price: number, row: CompanyValueRow | undefined, nowMs
   else if (!diluted) pricePerDollarOfProfit = { value: null, reason: 'shares_not_known', from, to, readAt };
   else pricePerDollarOfProfit = { value: (price * diluted) / profit, from, to, readAt };
   return { pricePerDollarOfProfit, companyValue };
+}
+
+/**
+ * The newest quarter's average share count with those it may still issue, in today's shares, for a figure worked out a share.
+ * Null when it is not known, when the counts in the filings differ too far, when the row is old, or when a split may have
+ * come since it was read.
+ */
+export function dilutedSharesAt(price: number, row: CompanyValueRow | undefined, nowMs: number): number | null {
+  if (!row || row.no_value_reason === 'share_counts_differ' || !samePrice(price, row) || !(nowMs - Date.parse(row.read_at) <= RECENT_MS)) return null;
+  const diluted = count(row.diluted_shares);
+  return diluted !== null && Number.isFinite(diluted) && diluted > 0 ? diluted : null;
 }
 
 const CACHE_KEY = 'company-values:v1';

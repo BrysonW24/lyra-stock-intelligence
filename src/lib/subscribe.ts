@@ -6,8 +6,9 @@
  * briefing's own spine - the app's theme slugs (src/lib/generated/themes.json) and the four
  * standing desks (workers/stock_scanner/briefing_guard.py THEMES / STANDING_DESKS) - plus
  * 'holdings' = only the items that touch what I hold. Holdings are symbols as typed; the worker
- * matches them against each item's ticker and Lyra tags - nothing here looks a symbol up or
- * prices it, so a typo costs nothing and invents nothing.
+ * matches them against each item's ticker and Lyra tags - nothing here looks a symbol up, so a
+ * typo costs nothing and invents nothing. The form draws each one's price beside it (TypedNames), and
+ * a name it cannot price is still saved as typed.
  */
 
 export type SubscribeChannel = 'telegram' | 'email';

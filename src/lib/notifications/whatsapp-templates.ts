@@ -280,6 +280,15 @@ function eventSymbol(event: NotificationEvent): string {
   return (event.relatedEntityId || event.relatedEntityType || 'Portfolio').toString();
 }
 
+/**
+ * The score an alert is about, or null. A met watch rule is sent with a fixed relevance of 70, so its score is the
+ * one the scan gave, which the worker sends beside it (alert_engine.py).
+ */
+function eventScore(event: NotificationEvent): number | null {
+  const score = event.dedupeKey.startsWith('watchlist_upgrade:') ? event.payload?.scan_score : event.relevanceScore;
+  return typeof score === 'number' && Number.isFinite(score) ? Math.round(score) : null;
+}
+
 /** A short, deterministic state label derived from the event - never AI-originated. */
 function eventStateLabel(event: NotificationEvent): string {
   return (event.severity ?? 'medium').toString();
@@ -339,10 +348,10 @@ export function buildWhatsAppMessageForEvent(event: NotificationEvent, timeZone?
     // Signal-like events (signal_alert, theme_breakout, watchlist moves, discoveries, etc.) carry a
     // symbol-or-theme and a deterministic relevance score - everything the signal template needs.
     // The bare event carries no previous-scan delta, so the change is null (sent as "change not known",
-    // never a made-up +0), and a missing relevance score is null too.
+    // never a made-up +0), and a missing score is null too.
     return buildSignalAlertTemplate({
       symbol: eventSymbol(event),
-      signalScore: Number.isFinite(event.relevanceScore) ? Math.round(event.relevanceScore) : null,
+      signalScore: eventScore(event),
       scoreDelta: null,
       actionState: eventStateLabel(event),
       triggerReason: event.triggerReason || event.body,

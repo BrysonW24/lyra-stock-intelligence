@@ -21,7 +21,7 @@ describe('the scan\'s stored insider read', () => {
     const kept = await getInsiderFilingsKept('NVDA');
     expect(kept).toMatchObject({ status: 'available', origin: 'scan', notRead: 2 });
     expect(await getInsiderFilings('NVDA')).toEqual(kept);
-    expect(insiderLine(kept)).toBe('1 sale in the last 90 days, more not read');
+    expect(insiderLine(kept)).toBe('1 sale found in the last 90 days. Lyra did not check 2 Form 4 filings');
     expect(mocks.sec).not.toHaveBeenCalled();
     expect(mocks.kept).not.toHaveBeenCalled();
   });
@@ -33,7 +33,7 @@ describe('the scan\'s stored insider read', () => {
       stored(older);
       const read = await getInsiderFilingsKept('NVDA');
       expect(read).not.toHaveProperty('notRead');
-      expect(insiderLine(read)).toBe('1 sale in the last 90 days');
+      expect(insiderLine(read)).toBe('1 sale in the last 90 days · Coverage unknown');
     }
   });
 });

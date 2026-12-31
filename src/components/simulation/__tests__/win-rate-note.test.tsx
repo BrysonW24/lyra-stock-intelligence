@@ -33,7 +33,7 @@ afterEach(() => {
 
 function openLab() {
   render(<SimulationLab signals={demoDashboardData.signals} portfolio={demoDashboardData.portfolio} />);
-  fireEvent.click(screen.getByRole('button', { name: 'More' }));
+  fireEvent.click(screen.getByRole('button', { name: 'More boxes' }));
 }
 const note = async () => (await screen.findByRole('note')).textContent;
 
@@ -41,8 +41,8 @@ describe('Simulation lab honesty', () => {
   it('says the starting numbers are an example', () => {
     answer(record(0, 0));
     openLab();
-    expect(screen.getByText('Example numbers')).toBeTruthy();
-    expect(screen.getByText('Change them to your own.')).toBeTruthy();
+    expect(screen.getByText('Example')).toBeTruthy();
+    expect(screen.getByText('Pretend money. Sums from what you type.')).toBeTruthy();
   });
 
   it('sets the assumption beside the count Track Record holds, whatever it is', async () => {

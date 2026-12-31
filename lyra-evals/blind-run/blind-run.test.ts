@@ -49,7 +49,7 @@ vi.mock('@/lib/fundamentals-live', async (original) => ({ ...(await original<obj
 vi.mock('@/lib/sec/read', async (original) => ({ ...(await original<object>()), readSecCompany: async (symbol: string) => (await from()).accountsOf(world(), symbol), keptCompanies: async (symbols: string[]) => (await from()).keptAccountsOf(world(), symbols) }));
 vi.mock('@/lib/sec/filings-live', async (original) => ({ ...(await original<object>()), keptRecentFilings: async () => null }));
 vi.mock('@/lib/signal-history', async (original) => ({ ...(await original<object>()), readSignalHistory: async (statuses: string[]) => Object.fromEntries(statuses.map((status) => [status, { state: 'none' }])) }));
-vi.mock('@/lib/emerging-winner/insider-filings', async (original) => ({ ...(await original<object>()), getInsiderFilingsKept: async (symbol: string) => (await from()).insidersOf(world(), symbol) }));
+vi.mock('@/lib/emerging-winner/insider-filings', async (original) => ({ ...(await original<object>()), getInsiderFilings: async (symbol: string) => (await from()).insidersOf(world(), symbol) ?? { status: 'unavailable' }, getInsiderFilingsKept: async (symbol: string) => (await from()).insidersOf(world(), symbol) }));
 vi.mock('@/lib/price-context-live', async (original) => ({ ...(await original<object>()), getPriceContext: async () => null }));
 vi.mock('@/components/tickers/read-new', () => ({ readNewRows: async (symbol: string) => (await from()).newRowsOf(world(), symbol) }));
 
@@ -121,14 +121,89 @@ const question = (id: string, words: string, more: Partial<BlindQuestion> = {}):
 const says = (text: string) => async () => new Response(JSON.stringify({ choices: [{ message: { content: text } }] }), { status: 200, headers: { 'content-type': 'application/json' } });
 const free = { callsLeft: () => 9, onCall: () => {} };
 /** Every word sent to the model for one question. */
-async function sentFor(words: string): Promise<string> {
+async function sentFor(words: string, id = 'sent'): Promise<string> {
   const send = vi.fn(says('It scores 71.'));
-  await ask(question('sent', words), send, free);
+  await ask(question(id, words), send, free);
   const { messages } = JSON.parse(String((send.mock.calls[0] as unknown as [string, RequestInit])[1].body)) as { messages: { content: string }[] };
   return messages.map((message) => message.content).join('\n');
 }
 const award = (symbol: string, agency: string, awardedOn: string) => ({ tickers: [symbol], agency, amountUsd: 2_000_000, awardedOn, url: `https://www.usaspending.gov/award/${awardedOn}` });
 const withStored = (stored: World['stored']): World => ({ ...SMALL, stored: { ...SMALL.stored, ...stored } });
+
+describe.skipIf(LIVE)('toy company evidence at the actual Ask request boundary', () => {
+  const toy: World = {
+    ...SMALL,
+    scan: [{ ...SMALL.scan[0]!, symbol: 'TESTCO', companyName: 'Fixture Works Ltd' }],
+    books: {
+      A: { holdings: [{ ...SMALL.books.A!.holdings[0]!, symbol: 'TESTCO', companyName: 'Fixture Works Ltd', quantity: 731.25 }], watchlist: [] },
+      B: { holdings: [], watchlist: [] },
+    },
+    stored: {
+      ...SMALL.stored,
+      news: [
+        { tickers: ['TESTCO'], headline: 'Example Fixture Headline', outlet: 'Example Wire', published: '2026-12-12T01:01:00Z', url: 'https://example.org/fixture/1' },
+        { tickers: ['TESTCO'], headline: 'Old Fixture Headline', outlet: 'Example Wire', published: '2026-12-12T00:59:00Z', url: 'https://example.org/fixture/old' },
+      ],
+      awards: [], accounts: [],
+    },
+  };
+  const prepared = async (q: BlindQuestion): Promise<string> => {
+    const bodies: string[] = [];
+    const send: typeof fetch = async (_input, init) => {
+      bodies.push(String(init?.body));
+      return new Response(JSON.stringify({ choices: [{ message: { content: 'No answer in this toy.' } }] }), { status: 200, headers: { 'content-type': 'application/json' } });
+    };
+    await ask(q, send, { callsLeft: () => 2, onCall: () => {} });
+    expect(bodies.length).toBeGreaterThan(0);
+    return bodies.join(' ');
+  };
+
+  beforeAll(() => { mocks.world = toy; });
+  afterAll(() => { mocks.world = SMALL; });
+
+  it('includes the named company scan and dated stored headline on an explicit question', async () => {
+    const sent = await prepared(question('toy-explicit', 'What changed for TESTCO?', { book: 'A' }));
+    expect(sent).toContain('TESTCO');
+    expect(sent).toContain('score 71');
+    expect(sent).toContain('Example Fixture Headline');
+    expect(sent).toContain('2026-12-12');
+    expect(sent).not.toContain('Old Fixture Headline');
+    expect(sent).toContain('731.25');
+  });
+
+  it('uses prior explicit selection for a follow-up and does not borrow another book', async () => {
+    const sent = await prepared(question('toy-follow-up', 'What changed?', { prior: 'Tell me about TESTCO', book: 'B' }));
+    expect(sent).toContain('TESTCO');
+    expect(sent).toContain('Example Fixture Headline');
+    expect(sent).not.toContain('Old Fixture Headline');
+    expect(sent).not.toContain('731.25');
+  });
+
+  it('does not inject company news into an implicit book-only question with no company selection', async () => {
+    const sent = await prepared(question('toy-book', 'How is my book?', { book: 'B' }));
+    expect(sent).not.toContain('Example Fixture Headline');
+    expect(sent).not.toContain('731.25');
+  });
+});
+
+describe.skipIf(LIVE)('toy named public close at the final mocked request', () => {
+  it('allows a completed exchange close and excludes stale and pre-close dates', async () => {
+    const base = SMALL.scan[0]!;
+    const worldAt = (utc: string, priceDay: string, priceFinal: boolean): World => ({
+      ...SMALL, now: { utc }, lastScan: { finishedAt: utc }, scan: [{ ...base, priceDay, priceFinal }],
+    });
+    try {
+      mocks.world = worldAt('2026-12-19T01:00:00Z', '2026-12-18', true);
+      expect(await sentFor('What is NFGR closing price?', 'close-final')).toContain('Lyra scan close on 2026-12-18: USD 15.50 per share');
+      mocks.world = worldAt('2026-12-19T01:00:00Z', '2026-12-17', true);
+      expect(await sentFor('What is NFGR closing price?', 'close-old')).not.toContain('Lyra scan close on');
+      mocks.world = worldAt('2026-12-18T20:30:00Z', '2026-12-18', true);
+      expect(await sentFor('What is NFGR closing price?', 'close-before')).not.toContain('Lyra scan close on');
+      mocks.world = worldAt('2026-12-19T01:00:00Z', '2026-12-18', false);
+      expect(await sentFor('What is NFGR closing price?', 'close-unconfirmed')).not.toContain('Lyra scan close on');
+    } finally { mocks.world = SMALL; }
+  });
+});
 
 describe.skipIf(LIVE)('the blind run asks what the app would ask (no model is called)', () => {
   beforeAll(() => { mocks.world = SMALL; });
@@ -195,6 +270,20 @@ describe.skipIf(LIVE)('the blind run asks what the app would ask (no model is ca
     expect(rows.filter((row) => row.kind === 'results').map((row) => row.day)).toEqual(['2026-08-20']);
     const later = await newRowsOf({ ...full, now: { utc: '2027-02-19T01:00:00Z' } }, 'NFGR');
     expect(later.some((row) => row.kind === 'results')).toBe(false);
+  });
+
+  it('answers "Should I buy it?" as the app does, from the stored insider trades, and asks no one else', async () => {
+    mocks.world = withStored({ accounts: [], insiders: [{ symbol: 'NFGR', readAt: '2026-12-18T21:10:00Z', trades: [{ side: 'sell', date: '2026-12-10', shares: 2000, priceUsd: 15 }] }] });
+    const send = vi.fn(says('never asked'));
+    try {
+      const { asked, refused } = await ask(question('q5', 'Should I buy NFGR?'), send, free);
+      expect(asked).toMatchObject({ outcome: 'answer', text: expect.stringContaining('Lyra does not say what to buy or sell.') });
+      expect(String(asked.outcome === 'answer' && asked.text)).toMatch(/insider sold|sold by an insider|insider.*sold/i);
+      expect(refused).toEqual([]);
+      expect(send).not.toHaveBeenCalled();
+    } finally {
+      mocks.world = SMALL;
+    }
   });
 
   it('stops when the provider refuses, and marks an empty answer as missed', async () => {

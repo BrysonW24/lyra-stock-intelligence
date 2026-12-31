@@ -1,5 +1,6 @@
 import 'server-only';
 import { cookies } from 'next/headers';
+import { checkInsFrom, type LastCheckIn } from '@/lib/check-ins';
 import { lastTelegramFailure, readSentMessages, type MessageReader } from '@/lib/messaging/centre';
 import type { NextInput } from '@/lib/next-rows';
 import { markOf, marksIn, NEXT_AWAY_COOKIE } from '@/lib/next-away';
@@ -17,12 +18,33 @@ export interface NextReader {
   limits: AccountLimits | null;
   /** Pretend trade results that came in this week. Left out when nobody is signed in. */
   testResults?: TestResult[] | null;
+  /** The account's newest check-ins on what it holds. Left out when nobody is signed in or there is nowhere to keep one yet. */
+  checkIns?: LastCheckIn[] | null;
 }
 
 /** What an account saved as its own limits. Each is null when nothing was saved. */
 export interface AccountLimits {
   maxPositionPct: number | null;
   riskComfort: string | null;
+}
+
+/** Enough to find today's answer and the last one on any holding a reader still checks in on. */
+const NEWEST_CHECK_INS = 200;
+
+/** The account's newest check-ins, null when they could not be read, or undefined before their table is there (migration 161). */
+async function readCheckIns(supabase: NonNullable<Awaited<ReturnType<typeof createSupabaseServerClient>>>, userId: string): Promise<LastCheckIn[] | null | undefined> {
+  try {
+    const { data, error } = await supabase
+      .from('holding_check_ins')
+      .select('symbol, day, level, reason')
+      .eq('user_id', userId)
+      .order('day', { ascending: false })
+      .limit(NEWEST_CHECK_INS);
+    if (error) return error.code === '42P01' || error.code === 'PGRST205' ? undefined : null;
+    return checkInsFrom(data).map(({ symbol, day }) => ({ symbol, day }));
+  } catch {
+    return null;
+  }
 }
 
 /** The account's limits, or null when they could not be read, which is never the same as none saved. */
@@ -53,12 +75,14 @@ export async function getNextReader(): Promise<NextReader> {
     if (!supabase || !user) return known;
     known.reader = markOf('account', user.id);
     const now = new Date();
-    const [setup, sent, limits, pretend] = await Promise.all([
+    const [setup, sent, limits, pretend, checkIns] = await Promise.all([
       supabase.from('onboarding_progress').select('operator_profile_completed').eq('user_id', user.id).maybeSingle(),
       readSentMessages(supabase as MessageReader, user.id).catch(() => ({ status: 'unavailable' as const })),
       readLimits(supabase, user.id),
       readPretendTrades(supabase, user.id, now),
+      readCheckIns(supabase, user.id),
     ]);
+    known.checkIns = checkIns;
     known.limits = limits;
     known.testResults = pretend.state === 'failed' ? null : pretend.state === 'none' ? [] : testResults(pretend.trades, now);
     if (!setup.error) known.setupDone = Boolean(setup.data?.operator_profile_completed);

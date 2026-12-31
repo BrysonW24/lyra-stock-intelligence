@@ -7,6 +7,12 @@ const readSecFundamentals = vi.fn();
 vi.mock('@/lib/sec/read', () => ({ readSecFundamentals: () => readSecFundamentals() }));
 vi.mock('@/lib/data', () => ({ getDashboardData: async () => ({}) }));
 vi.mock('@/components/AppShell', () => ({ AppShell: ({ children }: { children: ReactNode }) => <>{children}</> }));
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: () => {}, refresh: () => {}, replace: () => {} }),
+  usePathname: () => '/fundamentals',
+  useSearchParams: () => new URLSearchParams(),
+}));
+vi.mock('@/lib/request-holding-closes', () => ({ requestHoldingCloses: async () => null }));
 
 import FundamentalsPage from '@/app/fundamentals/page';
 

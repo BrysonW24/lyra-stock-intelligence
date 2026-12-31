@@ -19,6 +19,7 @@ from typing import Any
 
 LOGGER = logging.getLogger(__name__)
 TOP_POSITIONS = 15
+MATERIAL_WEIGHT_PCT = 0.5
 # A share count that moves by less than this is "hold" (rounding, small corporate actions).
 HOLD_BAND = 0.05
 
@@ -34,19 +35,32 @@ def _text(node: ET.Element, name: str) -> str:
     return ""
 
 
-def parse_info_table(xml_text: str, period_end: str) -> list[dict[str, Any]]:
+def parse_info_table(xml_text: str, period_end: str, *, strict: bool = False) -> list[dict[str, Any]]:
     """Every line: {cusip, name, kind: 'shares'|'put'|'call'|'debt', shares, value_usd}."""
     scale = 1000 if period_end < "2023-01-01" else 1
     root = ET.fromstring(xml_text)
+    if strict and (_local(root.tag) != "informationTable" or not len(root) or "\ufffd" in xml_text):
+        raise ValueError("missing or malformed 13F information table")
     lines: list[dict[str, Any]] = []
+    seen = set()
     for node in root.iter():
         if _local(node.tag) != "infoTable":
             continue
         cusip = _text(node, "cusip").upper()
-        if not cusip:
-            continue
         kind_raw = _text(node, "putCall").lower()
         unit = _text(node, "sshPrnamtType").upper()
+        if strict:
+            # A skipped line can manufacture a disappearance. Fail closed in the importer.
+            cells = tuple((_local(c.tag), (c.text or "").strip()) for c in node.iter() if not len(c))
+            if (not re.fullmatch(r"[0-9A-Z*@#]{9}", cusip) or not _text(node, "nameOfIssuer")
+                    or kind_raw not in ("", "put", "call") or unit not in ("PRN", "SH")
+                    or not re.fullmatch(r"[0-9]{1,20}", _text(node, "value"))
+                    or not re.fullmatch(r"[0-9]{1,20}", _text(node, "sshPrnamt"))
+                    or int(_text(node, "sshPrnamt")) <= 0 or cells in seen):
+                raise ValueError("invalid or repeated 13F line")
+            seen.add(cells)
+        if not cusip:
+            continue
         kind = kind_raw if kind_raw in ("put", "call") else ("debt" if unit == "PRN" else "shares")
         try:
             value = float(_text(node, "value") or 0) * scale
@@ -54,6 +68,8 @@ def parse_info_table(xml_text: str, period_end: str) -> list[dict[str, Any]]:
         except ValueError:
             continue
         lines.append({"cusip": cusip, "name": _text(node, "nameOfIssuer"), "kind": kind, "shares": shares, "value_usd": value})
+    if strict and (len(lines) != len(root) or any(_local(n.tag) != "infoTable" for n in root)):
+        raise ValueError("unexpected 13F table layout")
     return fix_units(lines)
 
 
@@ -88,10 +104,11 @@ def aggregate(lines: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
         if line["kind"] == "shares":
             row["shares"] += line["shares"]
             row["value_usd"] += line["value_usd"]
-        elif line["kind"] == "put":
-            row["put_usd"] += line["value_usd"]
-        elif line["kind"] == "call":
-            row["call_usd"] += line["value_usd"]
+        elif line["kind"] in ("put", "call"):
+            row["has_option"] = True  # reported value can round to zero
+            row[line["kind"] + "_usd"] += line["value_usd"]
+        elif line["kind"] == "debt":
+            row["has_debt"] = True
     return dict(book)
 
 
@@ -109,33 +126,50 @@ def _action(shares: float, prev: float | None) -> str:
 
 
 def build_positions(current: dict[str, dict[str, Any]], previous: dict[str, dict[str, Any]] | None, top: int = TOP_POSITIONS) -> dict[str, Any]:
-    """The largest share positions with their change, exits from the previous top list, and options.
+    """Compare full share books. Preserve the short display list and flag analytical additions."""
+    def ranked_shares(book):
+        return sorted((c for c, r in book.items() if r["shares"] > 0), key=lambda c: -book[c]["value_usd"])
 
-    `previous` None means no earlier filing was read, so no action is claimed ('unknown').
-    """
-    total = sum(row["value_usd"] for row in current.values())
-    ranked = sorted((c for c, r in current.items() if r["shares"] > 0), key=lambda c: -current[c]["value_usd"])
-    positions: list[dict[str, Any]] = []
-    for cusip in ranked[:top]:
+    ranked = ranked_shares(current)
+    prior = previous or {}
+    prev_ranked = ranked_shares(prior)
+    total = sum(current[c]["value_usd"] for c in ranked)
+    prev_total = sum(prior[c]["value_usd"] for c in prev_ranked)
+    comparable = total > 0 and prev_total > 0
+    display, extra = [], []
+    for rank, cusip in enumerate(ranked):
         row = current[cusip]
-        prev_shares = previous[cusip]["shares"] if previous and cusip in previous else 0.0
-        positions.append({
-            "cusip": cusip,
-            "name": row["name"],
-            "shares": row["shares"],
-            "value_usd": row["value_usd"],
-            "weight_pct": round(row["value_usd"] / total * 100, 3) if total else None,
-            "action": _action(row["shares"], prev_shares) if previous is not None else "unknown",
-            "prev_shares": prev_shares if previous is not None else None,
+        before = prior.get(cusip, {})
+        prev_shares = before.get("shares", 0.0) if comparable else None
+        action = _action(row["shares"], prev_shares) if comparable else "unknown"
+        weight = row["value_usd"] * 100 / total if total else None
+        prev_weight = before.get("value_usd", 0) * 100 / prev_total if comparable else None
+        if rank >= top and (action not in ("increase", "reduce", "new")
+                            or max(weight, prev_weight) < MATERIAL_WEIGHT_PCT):
+            continue
+        (display if rank < top else extra).append({
+            "cusip": cusip, "name": row["name"], "shares": row["shares"], "value_usd": row["value_usd"],
+            "weight_pct": round(weight, 3) if weight is not None else None,
+            "prev_weight_pct": round(prev_weight, 6) if prev_weight is not None else None,
+            "action": action, "prev_shares": prev_shares,
         })
-    if previous is not None:
-        prev_ranked = sorted((c for c, r in previous.items() if r["shares"] > 0), key=lambda c: -previous[c]["value_usd"])[:top]
-        for cusip in prev_ranked:
-            if current.get(cusip, {}).get("shares", 0) <= 0:
-                held = current.get(cusip, {})
-                # No shares left but options on the issuer are still reported: not an exit.
-                action = "options_only" if held.get("put_usd", 0) > 0 or held.get("call_usd", 0) > 0 else "exit"
-                positions.append({"cusip": cusip, "name": previous[cusip]["name"], "shares": 0.0, "value_usd": 0.0, "weight_pct": 0.0, "action": action, "prev_shares": previous[cusip]["shares"]})
+    if comparable:
+        for rank, cusip in enumerate(prev_ranked):
+            held = current.get(cusip, {})
+            if held.get("shares", 0) > 0:
+                continue
+            if held.get("has_option") or held.get("put_usd") or held.get("call_usd"):
+                action = "options_only"
+            elif held.get("has_debt"):
+                action = "unknown"
+            else:
+                action = "exit"
+            (display if rank < top else extra).append({
+                "cusip": cusip, "name": prior[cusip]["name"], "shares": 0.0, "value_usd": 0.0,
+                "weight_pct": 0.0, "prev_weight_pct": round(prior[cusip]["value_usd"] * 100 / prev_total, 6),
+                "action": action, "prev_shares": prior[cusip]["shares"],
+            })
+    positions = display + [{**p, "comparison_only": True} for p in extra]
     options = []
     for cusip, row in current.items():
         for kind, key in (("put", "put_usd"), ("call", "call_usd")):

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cacheWarning } from '../../../scripts/lib/shared-cache.mjs';
-import { cached, cacheGet, cacheGetOrThrow, cacheSet, cacheBackendName, cacheBackendStatus, resetCacheForTests, storePrefix, upstashCommand, upstashPipeline } from '@/lib/cache';
+import { cached, cacheGet, cacheGetOrThrow, cacheSet, cacheBackendName, cacheBackendStatus, isStoreOverLimit, resetCacheForTests, storePrefix, upstashCommand, upstashPipeline } from '@/lib/cache';
 
 /**
  * The cache contract: Redis (Upstash REST) when configured, in-process fallback otherwise,
@@ -170,6 +170,15 @@ describe('cache', () => {
       expect(cacheWarning({ cache: status })).toMatch(/^the shared cache can't be reached: /);
     });
 
+    it('classifies only a typed quota refusal for the limited sales path', async () => {
+      stubUpstash(answers('slow down', 429) as unknown as typeof fetch);
+      expect(isStoreOverLimit(await cacheGetOrThrow('sales').catch((error: unknown) => error))).toBe(true);
+      resetCacheForTests();
+      stubUpstash(answers('bad gateway', 502) as unknown as typeof fetch);
+      expect(isStoreOverLimit(await cacheGetOrThrow('sales').catch((error: unknown) => error))).toBe(false);
+      expect(isStoreOverLimit(new Error('upstash over-limit'))).toBe(false);
+    });
+
     it('degrades to a miss (and computes) when Redis errors - never throws to the caller', async () => {
       stubUpstash((async () => {
         throw new Error('network down');
@@ -299,6 +308,21 @@ describe('cache', () => {
         state.now = usedUp;
         await cacheGet('page');
         expect(await cacheGet('page')).toBeNull();
+      });
+
+      it('reports throttling as over limit, but never treats a local fallback as shared while offline or after recovery', async () => {
+        const state = store(async () => new Response('Too many requests', { status: 429 }));
+        for (let i = 0; i < 3; i++) await cacheGet('page');
+        expect(await cacheBackendStatus()).toBe('upstash-unreachable-over-limit');
+        expect(await cacheSet('page', 7, 60)).toBe(false);
+        expect(await cacheGet('page')).toBe(7);
+        await expect(cacheGetOrThrow('page')).rejects.toThrow();
+        await expect(upstashCommand(['INCR', 'rl'])).rejects.toThrow();
+        expect(state.asked).toBe(4);
+        state.now = well;
+        expect(await cacheBackendStatus()).toBe('upstash');
+        expect(await cacheGetOrThrow('page')).toBe(1);
+        expect(await cacheGet('page')).toBe(1);
       });
 
       it('health asks the store itself, whatever was remembered', async () => {

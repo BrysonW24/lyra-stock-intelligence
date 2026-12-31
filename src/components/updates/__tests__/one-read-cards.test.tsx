@@ -68,6 +68,26 @@ const story = (agree: Fact[], next: Fact[]): Story => ({
 });
 
 describe('where sources agree and what is next', () => {
+  it('counts source families, keeps individual headlines on the story and says the next date once', () => {
+    const agreed = fact({
+      id: 'cluster', kind: 'crossover', beat: 'agree', values: { count: 2 },
+      text: '2 sources active on ACME: news and filings.',
+      source: { name: 'First long headline', url: null, readAt: '2026-12-19T00:00:00Z' },
+      moreSources: [{ name: 'Second long headline', url: null }, { name: 'SEC filing', url: null }],
+      observedAt: '2026-12-23T00:00:00Z',
+    });
+    const event = fact({ id: 'result', beat: 'next', text: 'Wed, 30 Dec: ACME reports.', values: { date: '2026-12-30' } });
+    render(<StoryPartsView story={story([agreed], [event])} today="2026-12-24" />);
+    const agree = screen.getByRole('region', { name: 'Where sources agree' });
+    expect(agree.querySelectorAll('[data-check="pass"]')).toHaveLength(2);
+    expect(agree.textContent).toContain('news and filings');
+    expect(agree.textContent).not.toContain('long headline');
+    expect(agree.textContent).toContain('read Wed 23 Dec');
+    const next = screen.getByRole('region', { name: 'What is next' });
+    const row = within(next).getByText('ACME reports.').closest('li');
+    expect(row?.textContent?.match(/30 Dec/g)).toHaveLength(1);
+  });
+
   it('names every source behind a line they agree on, and each date with who gave it', () => {
     const agreed = fact({
       id: 'x1', beat: 'agree', kind: 'crossover', text: 'Weaker cloud orders',
@@ -132,4 +152,16 @@ describe('where sources agree and what is next', () => {
     expect(next.textContent).toContain('Nothing dated in the next two weeks for your names.');
     expect(next.textContent).not.toContain('Today');
   });
+});
+
+it('keeps a long dated move separate from the full company and the line of closes', () => {
+  const nvda = { ...quote('NVIDIA Corporation', 'US$188.00', -1.9), moveText: '-1.9% on Wednesday' };
+  render(<YourNames book="account" held={['NVDA']} watched={[]} quotes={{ NVDA: nvda }} lines={{ NVDA: closes(200, 188) }} />);
+  const link = within(card()).getByText('NVDA').closest('a')!;
+  expect(link.getAttribute('href')).toBe('/tickers/NVDA');
+  const company = within(link).getByText(nvda.company).closest('[data-company]')!;
+  expect(company.querySelector('svg')).toBeTruthy();
+  expect(company.contains(within(link).getByText(nvda.moveText))).toBe(false);
+  expect(link.textContent).toContain(nvda.price);
+  expect(link.querySelector('[data-reasons]')).toBeNull();
 });

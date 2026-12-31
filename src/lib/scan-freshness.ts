@@ -18,7 +18,7 @@ export function scanFreshness(finishedAt: string, now: number = Date.now()): { s
 
 /** What to tell a reader about the scan behind the page, or null when it is fresh. */
 export type ScanAge =
-  /** No scan has finished yet. */
+  /** No usable finish time. Rows from a previous scan may still be available. */
   | { kind: 'none' }
   /** The newest scan stopped early; `at` is when, or null when no time was stored. */
   | { kind: 'failed'; at: string | null }

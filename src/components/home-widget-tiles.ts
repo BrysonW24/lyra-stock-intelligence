@@ -57,6 +57,7 @@ export const HOME_WIDGET_TILES: Record<string, [LucideIcon, TileGroup]> = {
   'next-best': [ListChecks, 'desk'],
   'paper-bot': [BookOpen, 'practice'],
   setups: [Target, 'research'],
+  'talked-about': [Newspaper, 'research'],
   prime: [Target, 'research'],
   signals: [Bell, 'research'],
   catalysts: [CalendarDays, 'research'],

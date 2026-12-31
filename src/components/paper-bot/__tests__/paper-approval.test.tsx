@@ -27,9 +27,14 @@ const button = (name: string) => screen.getByRole('button', { name });
 const approve = 'Approve practice fill';
 
 async function openDraft(...responses: (BotRun | Promise<Response>)[]) {
+  return openInMode({}, ...responses);
+}
+
+async function openInMode({ expireAfterFill, ...props }: { isTour?: boolean; guest?: boolean; expireAfterFill?: boolean }, ...responses: (BotRun | Promise<Response>)[]) {
   const requests: Array<{ action: string; intent?: Intent; token?: string }> = [];
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     if (url === '/api/trading/paper-account') {
+      if (expireAfterFill && requests.some((r) => r.action === 'execute')) return Response.json({ signedOut: true });
       return Response.json({ positions: [], equity: 500, startingEquity: 500, marketValue: 0, openPositions: 0, closedTrades: 0 });
     }
     if (url === '/api/trading/notifications') return Response.json({ flags: [], channels: [] });
@@ -40,14 +45,14 @@ async function openDraft(...responses: (BotRun | Promise<Response>)[]) {
     return next instanceof Promise ? next : Response.json(next);
   });
   // The draft opens from a link that names a company. The button opens the ticket (practice-ticket.test.tsx).
-  render(<PaperBotView start={{ symbol: 'NVDA', quantity: 10 }} />);
+  render(<PaperBotView {...props} start={{ symbol: 'NVDA', quantity: 10 }} />);
   expect(screen.queryByText(/Check the practice account before trying again/)).toBeNull();
   fireEvent.change(screen.getByRole('textbox', { name: 'Ticker' }), { target: { value: 'msft' } });
   fireEvent.change(screen.getByRole('textbox', { name: 'Shares' }), { target: { value: '3' } });
   expect(requests).toEqual([]);
   fireEvent.click(button('Review practice trade'));
   await screen.findByRole('region', { name: 'Practice trade checks' });
-  expect(requests).toMatchObject([{ action: 'propose', symbol: 'MSFT', quantity: 3, tour: false }]);
+  expect(requests).toMatchObject([{ action: 'propose', symbol: 'MSFT', quantity: 3, tour: props.isTour ?? false }]);
   return requests;
 }
 
@@ -63,6 +68,28 @@ it('keeps a blocked review on screen and only sends the proposal', async () => {
   fireEvent.click(button('Change the order'));
   expect(button('Review practice trade')).toBeTruthy();
   expect(requests.map((request) => request.action)).toEqual(['propose']);
+});
+
+it('shows how far a stopped order is over the free cash', async () => {
+  await openDraft({
+    ok: true, status: 'blocked_by_risk', intent: { ...pending, notionalValue: 950, status: 'blocked' },
+    report: { passed: false, requiresApproval: false, blocking: [
+      { id: 'cash', label: 'Cash check', detail: 'Insufficient practice cash.', passed: false, severity: 'error' },
+    ] },
+  });
+  expect(screen.getByText('190%')).toBeTruthy();
+  expect(screen.getByRole('img', { name: /^This order is (US)?\$950, and your free cash is \$500$/ })).toBeTruthy();
+  expect(document.querySelector<HTMLElement>('[data-range-mark]')?.style.left).toBe('52.6%');
+  expect(screen.getByText('Nothing was filled.').closest('p, div[role]')?.textContent).toMatch(/^Blocked\. Nothing was filled\. Lower the shares to try\sagain\.$/);
+});
+
+it('draws no bar for an order the cash does cover', async () => {
+  await openDraft({
+    ok: true, status: 'blocked_by_risk', intent: { ...pending, status: 'blocked' },
+    report: { passed: false, requiresApproval: false, blocking: [{ id: 'size', label: 'Size check', detail: 'Over your own limit.', passed: false, severity: 'error' }] },
+  });
+  expect(screen.getByText('Over your own limit.')).toBeTruthy();
+  expect(document.querySelector('[data-range-bar]')).toBeNull();
 });
 
 it('uses the replacement review for approval and waits for the approved intent and token before execution', async () => {
@@ -259,4 +286,46 @@ it("keeps the read's reasons, gaps and sources apart", async () => {
   cleanup();
   await openDraft({ ...proposal, verdict: { reasons: ['Volume is up.'], citations: [] } });
   expect(checks().textContent).toContain('Reasons, no source given');
+});
+
+it('gives a recovery step if approval cannot be confirmed and never executes', async () => {
+  const requests = await openDraft(proposal, Promise.resolve(Response.error()));
+  fireEvent.click(button(approve));
+  await screen.findByText('Check your connection and try again.');
+  expect(requests.map((request) => request.action)).toEqual(['propose', 'approve']);
+  expect(screen.queryByText('network')).toBeNull();
+});
+
+it('warns the reader to check their account before repeating an unconfirmed fill', async () => {
+  const requests = await openDraft(proposal, {
+    ok: true, status: 'approved', intent: { ...pending, status: 'approved' }, token: 'approved',
+  }, Promise.resolve(Response.error()));
+  fireEvent.click(button(approve));
+  await screen.findByText('Check the practice account before trying again.');
+  expect(requests.map((request) => request.action)).toEqual(['propose', 'approve', 'execute']);
+  expect(screen.queryByRole('heading', { name: 'Practice trade filled' })).toBeNull();
+});
+
+it.each([
+  [{ isTour: true }, 'Could not show the example fill.'],
+  [{ guest: true }, 'Could not show the practice fill.'],
+] as const)('does not direct an unsaved fill to a practice account in mode %o', async (props, message) => {
+  const requests = await openInMode(props, proposal, {
+    ok: true, status: 'approved', intent: { ...pending, status: 'approved' }, token: 'approved',
+  }, Promise.resolve(Response.error()));
+  fireEvent.click(button(approve));
+  await screen.findByText(message);
+  expect(screen.getByText('Nothing was saved.')).toBeTruthy();
+  expect(screen.queryByText(/Check the practice account before trying again/)).toBeNull();
+  expect(requests.map((request) => request.action)).toEqual(['propose', 'approve', 'execute']);
+});
+
+it('keeps an unknown signed-in result unconfirmed if the next account read is signed out', async () => {
+  await openInMode({ expireAfterFill: true }, proposal, {
+    ok: true, status: 'approved', intent: { ...pending, status: 'approved' }, token: 'approved',
+  }, Promise.resolve(Response.error()));
+  fireEvent.click(button(approve));
+  await screen.findByText('You are not signed in.');
+  expect(screen.getByText('Check the practice account before trying again.')).toBeTruthy();
+  expect(screen.queryByText('Nothing was saved.')).toBeNull();
 });

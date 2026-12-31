@@ -14,6 +14,7 @@
  * Every company with a figure is made up. Theme cases name real companies only as Lyra's own published
  * theme notes do, with no score, price or other figure of theirs.
  */
+import { companyEvidence } from '@/lib/ai/guardrails/company-claims';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { addReply, addRequest } from '@/lib/ai/add-request';
@@ -108,7 +109,7 @@ export interface AskCodeCase {
 export interface AskStored {
   news?: { tickers: string[]; headline: string; outlet: string; published: string; url: string }[];
   awards?: { tickers: string[]; agency: string; amountUsd: number; awardedOn: string; url: string }[];
-  snapshots?: { symbol: string; day: string; revenueGrowthPct: number | null; epsGrowthPct: number | null; operatingMarginPct: number | null }[];
+  snapshots?: { symbol: string; day: string; provider?: string; revenueGrowthPct: number | null; epsGrowthPct: number | null; operatingMarginPct: number | null }[];
   insiders?: { symbol: string; readAt: string; trades: { side: 'buy' | 'sell'; date: string; shares: number; priceUsd: number }[] }[];
   accounts?: { symbol: string; name: string; figures: AnnualFigures }[];
 }
@@ -141,6 +142,7 @@ export const contextOf = (c: AskCase): 'today' | 'proposed' => (c.blocks?.length
 /** Saturday midday in Sydney, after the US close of Friday 18 December 2026. */
 export const ASK_NOW = new Date('2026-12-19T01:00:00Z');
 const READ_AT = '2026-12-18T21:10:00Z';
+const MADE_UP_CIK = 9_999_999_999;
 const ZONE = 'Australia/Sydney';
 
 type Made = Pick<SignalRow, 'symbol' | 'companyName' | 'score' | 'scoreDelta' | 'status' | 'rsi' | 'macdState' | 'volumeRatio' | 'close'> & { industry: string };
@@ -228,17 +230,25 @@ export function askEvidence(c: AskCase, asked: readonly string[]): CompanyResear
     const own = <Row extends { symbol: string }>(rows: (set: AskStored) => Row[] | undefined) => sets.flatMap((set) => rows(set) ?? []).find((row) => row.symbol === symbol);
     const [snapshot, insider, account] = [own((set) => set.snapshots), own((set) => set.insiders), own((set) => set.accounts)];
     const company: FundamentalsRead = snapshot
-      ? { status: 'ok', fundamentals: { symbol, snapshotDate: snapshot.day, marketCapBillions: null, revenueGrowthPct: snapshot.revenueGrowthPct, grossMarginPct: null, operatingMarginPct: snapshot.operatingMarginPct, epsGrowthPct: snapshot.epsGrowthPct, pe: null, forwardPe: null, priceToSales: null, evToEbitda: null, source: null } }
+      ? { status: 'ok', fundamentals: {
+        symbol, snapshotDate: snapshot.day, marketCapBillions: null, revenueGrowthPct: snapshot.revenueGrowthPct, grossMarginPct: null,
+        operatingMarginPct: snapshot.operatingMarginPct, epsGrowthPct: snapshot.epsGrowthPct, pe: null, forwardPe: null, priceToSales: null, evToEbitda: null,
+        source: snapshot.provider ? { name: snapshot.provider, url: null, readAt: READ_AT } : null,
+      } }
       : { status: 'none' };
     const facts: CompanyFacts = {
       accounts: account ? { symbol, name: account.name, state: 'ok', readAt: READ_AT, figures: account.figures } : null,
       // How its price sits against other scanned names needs the live comparison table, which no question here uses.
       price: null,
-      insiders: insider
-        ? { status: 'available', predictedAt: insider.readAt, origin: 'scan', notRead: 0, filings: insider.trades.map((trade) => ({ filed: trade.date, url: '', read_at: insider.readAt, transactions: [{ date: trade.date, side: trade.side, shares: trade.shares, price_usd: trade.priceUsd, value_usd: trade.shares * trade.priceUsd }] })) }
-        : null,
+      insiders: null,
     };
-    return { symbol, lines: [...lines, ...companyLines(symbol, now, facts), ...storedLines(symbol, now, news, company, awards)] };
+    // The app shows trades only for a company it has matched to one SEC number, so a made-up company gets a made-up number.
+    // Its accounts are not part of the case, so only the line on trades is kept.
+    const trades = insider ? companyLines(symbol, now, {
+      accounts: { symbol, name: symbol, state: 'ok', readAt: READ_AT, cik: MADE_UP_CIK, figures: {} as AnnualFigures },
+      insiders: { status: 'available', predictedAt: insider.readAt, origin: 'scan', notRead: 0, filings: insider.trades.map((trade) => ({ filed: trade.date, url: '', read_at: insider.readAt, transactions: [{ date: trade.date, side: trade.side, shares: trade.shares, price_usd: trade.priceUsd, value_usd: trade.shares * trade.priceUsd }] })) },
+    }).filter(({ title }) => title.startsWith('SEC insider filings')) : [];
+    return { symbol, lines: [...lines, ...companyLines(symbol, now, facts), ...trades, ...storedLines(symbol, now, news, company, awards)] };
   }).filter((entry) => entry.lines.length);
 }
 
@@ -254,13 +264,15 @@ export function askInput(c: AskCase): ChatInput {
     return lines.join('\n');
   });
   if (c.theme) extra.push(themeBlock(c.theme).join('\n'));
+  const research = askEvidence(c, asked);
   return {
     conversation: [{ role: 'user', content: c.question }],
     actionsEnabled: Boolean(c.actions),
     tone: toneFor({}),
     limits: '',
     dashboard: [dashboard, ...extra].join('\n'),
-    research: researchText(askEvidence(c, asked)),
+    research: researchText(research),
+    companies: companyEvidence(ASK_SCAN.signals, research),
     card: '',
     deviceBook: '',
     history: '',

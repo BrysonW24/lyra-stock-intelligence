@@ -42,15 +42,20 @@ export function buildInvestigationGraph(findings: Finding[] = DEMO_FINDINGS): In
   const entityMap = new Map<string, Entity>();
   for (const f of findings) for (const e of f.entities) if (!entityMap.has(e.id)) entityMap.set(e.id, e);
 
+  const knownEvidence = new Set(findings.flatMap((f) => f.evidence.map((ev) => ev.id)));
+
   // 2. Dedup directed relationships by from|to|type; merge evidence + keep the strongest confidence.
   const edgeMap = new Map<string, GraphEdge>();
   for (const f of findings) {
     for (const r of f.relationships) {
       if (!entityMap.has(r.fromEntityId) || !entityMap.has(r.toEntityId)) continue;
-      const key = `${r.fromEntityId}|${r.toEntityId}|${r.relationshipType}`;
+      const evidenceIds = r.evidenceIds.filter((id) => knownEvidence.has(id));
+      if (r.evidenceIds.length > 0 && evidenceIds.length === 0) continue;
+      // IDs may contain delimiters. Keep both endpoints and the declared relationship distinct.
+      const key = JSON.stringify([r.fromEntityId, r.toEntityId, r.relationshipType]);
       const existing = edgeMap.get(key);
       if (existing) {
-        existing.evidenceIds = Array.from(new Set([...existing.evidenceIds, ...r.evidenceIds]));
+        existing.evidenceIds = Array.from(new Set([...existing.evidenceIds, ...evidenceIds]));
         existing.confidence = Math.max(existing.confidence, r.confidence);
       } else {
         edgeMap.set(key, {
@@ -58,7 +63,7 @@ export function buildInvestigationGraph(findings: Finding[] = DEMO_FINDINGS): In
           to: r.toEntityId,
           relationshipType: r.relationshipType,
           confidence: r.confidence,
-          evidenceIds: [...r.evidenceIds],
+          evidenceIds: [...evidenceIds],
         });
       }
     }
@@ -106,19 +111,33 @@ export function buildInvestigationGraph(findings: Finding[] = DEMO_FINDINGS): In
 }
 
 /**
- * Node colour by entity type: a theme token (src/styles/lyra-tokens.css), so the light theme gets darker
- * colours that read on it. As explore-graph.html draws them, from the kit's own values: company blue, theme
- * violet, bottleneck amber, agency green. This map is the one place amber is not a caution (Lyra-comms,
- * 21 Dec 2026). Commodities and investors are not in the drawing, so they take the two colours it leaves free.
+ * Each kind's colour on the connections map, for its dot in the key and in a row, from the kit's own values
+ * (src/styles/lyra-tokens.css). As explore-graph-v3.html draws them: a company blue, a theme violet, a bottleneck teal
+ * and an agency plain, so amber stays a caution and green stays good. The other kinds are not in the drawing: they are
+ * plain too, each with a ring of its own colour.
  */
 export const NODE_COLOR: Record<Entity['type'], string> = {
-  company: 'var(--lyra-node-company)',
-  theme: 'var(--lyra-node-theme)',
-  supply_chain_node: 'var(--lyra-node-chain)',
+  company: 'var(--lyra-blue)',
+  theme: 'var(--lyra-pending)',
+  supply_chain_node: 'var(--lyra-teal)',
+  government_agency: 'var(--lyra-line-strong)',
   commodity: 'var(--lyra-node-commodity)',
-  government_agency: 'var(--lyra-node-agency)',
-  investor: 'var(--lyra-node-investor)',
-  contract: 'var(--lyra-node-other)',
-  patent: 'var(--lyra-node-other)',
-  filing: 'var(--lyra-node-other)',
+  investor: 'var(--lyra-ink)',
+  contract: 'var(--lyra-ink-3)',
+  patent: 'var(--lyra-ink-3)',
+  filing: 'var(--lyra-ink-3)',
 };
+
+/** A name's tag on the map: its ground and its words, as the kit's own tags have them. A plain one takes a ring in its kind's colour. */
+export interface NodeTag {
+  ground: string;
+  words: string;
+  plain: boolean;
+}
+const PLAIN: NodeTag = { ground: 'var(--lyra-well)', words: 'var(--lyra-ink-2)', plain: true };
+const TINTED: Partial<Record<Entity['type'], NodeTag>> = {
+  company: { ground: 'var(--lyra-blue-tint)', words: 'var(--lyra-blue-info)', plain: false },
+  theme: { ground: 'var(--lyra-pending-tint)', words: 'var(--lyra-pending)', plain: false },
+  supply_chain_node: { ground: 'var(--lyra-teal-tint)', words: 'var(--lyra-teal)', plain: false },
+};
+export const nodeTag = (type: Entity['type']): NodeTag => TINTED[type] ?? PLAIN;

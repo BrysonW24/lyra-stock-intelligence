@@ -64,8 +64,14 @@ const COLUMNS =
 
 /** numeric columns arrive as strings from PostgREST; anything not a finite number is "not read". */
 function num(value: number | string | null | undefined): number | null {
-  if (value == null || value === '') return null;
-  const n = typeof value === 'number' ? value : Number(value);
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const text = value.trim();
+  const decimal = /^[+-]?(\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.exec(text);
+  if (!decimal) return null;
+  const n = Number(text);
+  // Underflow is missing data. A genuine zero has no nonzero digits before its exponent.
+  if (n === 0 && /[1-9]/.test(decimal[1]!)) return null;
   return Number.isFinite(n) ? n : null;
 }
 

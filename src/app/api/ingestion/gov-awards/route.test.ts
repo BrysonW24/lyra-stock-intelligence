@@ -40,6 +40,13 @@ it('answers with what is held, then stores what was read after the reply', async
   expect(mocks.store.mock.calls[1]![1]).toBe(rest.awards);
 });
 
+it('reports a clipped company even when all companies answered, without caching the partial reply', async () => {
+  mocks.read.mockResolvedValue(answer({ readStatus: 'partial', recipientsSucceeded: 30, truncatedRecipients: ['AMSC'] }));
+  const response = await GET();
+  expect(await response.json()).toMatchObject({ readStatus: 'partial', truncatedRecipients: ['AMSC'] });
+  expect(response.headers.get('cache-control')).toBe('no-store');
+});
+
 it('lets a whole answer be held, and answers inside the eight seconds Home gives it', async () => {
   mocks.read.mockResolvedValue(answer({ readStatus: 'complete', recipientsSucceeded: 30 }));
   const response = await GET();

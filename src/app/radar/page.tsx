@@ -1,9 +1,11 @@
 import { AppShell } from '@/components/AppShell';
 import { RadarList } from '@/components/radar/RadarList';
 import { getDashboardData } from '@/lib/data';
+import { themesOf } from '@/lib/emerging-winner/themes';
 import { groupsBySymbol } from '@/lib/group-names';
 import { readScanList } from '@/lib/market/scan-list';
 import { readUpTheList } from '@/lib/market/up-the-list-read';
+import { readScanLines } from '@/lib/watch-lines';
 import { scanWords, stockDots } from '@/lib/market/stock-dots';
 import { parseScoreBand } from '@/lib/score-bands';
 
@@ -40,7 +42,10 @@ export default async function RadarPage({ searchParams }: { searchParams: Promis
         signals={data.signals}
         dots={dots}
         topEight={topEight}
+        // Not waited for: the list is drawn at once and the 30-day lines join it. It never throws.
+        lines={data.unavailable ? undefined : readScanLines(data)}
         groups={groups}
+        themes={themesOf([...scanned])}
         portfolioSymbols={data.portfolio.map((holding) => holding.symbol)}
         watchlistSymbols={data.watchlist.map((item) => item.symbol)}
         solo={data.mode !== 'supabase'}

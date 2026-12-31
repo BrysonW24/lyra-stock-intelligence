@@ -4,7 +4,7 @@
  * that one at a dated rate before anything is added up.
  */
 import { cached } from '@/lib/cache';
-import { currencyCostFor } from '@/lib/edge/costs';
+import { practiceCurrencyCost } from './practice-decimal';
 import { fxRate, tradingCurrency, type FxRate } from '@/lib/fx';
 import { changesMoney } from '@/lib/symbols';
 import type { PaperAccountSummary } from './paper-account-store';
@@ -14,9 +14,9 @@ import { freeCash } from './waiting-orders';
  * What changing money costs on one side of a practice trade, in the share's own currency. 0 when the share is in
  * the account's. Null when either currency is not known: nothing is charged, and the screen says so.
  */
-export function currencyCostOn(notional: number, symbol: string, accountCurrency: string | null | undefined): number | null {
+export function currencyCostOn(price: number, symbol: string, accountCurrency: string | null | undefined, quantity = 1): number | null {
   const changes = changesMoney(tradingCurrency(symbol), accountCurrency?.toUpperCase());
-  return changes === null ? null : currencyCostFor(notional, changes);
+  return changes === null ? null : practiceCurrencyCost(price, changes, quantity);
 }
 
 /** How much of a holding or a sale was bought before practice trades paid the currency cost. That part never pays it. */

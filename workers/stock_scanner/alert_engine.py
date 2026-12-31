@@ -214,6 +214,9 @@ def watchlist_alert_decisions(
                     cooldown_hours=RULE_MET_COOLDOWN_HOURS,
                     payload={
                         **overlay.explanation,
+                        # The score that met the rule. Not named signal_score: _overlay_relevance (main.py) would then rank
+                        # the alert by it, and a reader's own floor could stop one that is sent today.
+                        "scan_score": overlay.signal_score,
                         # One key per rule, alert type and bar: the router tells a key once, for ever.
                         "dedupe_key": f"watchlist_upgrade:{overlay.symbol}:{overlay.watchlist_item_id or 'none'}:{int(overlay.candle_time.timestamp())}",
                     },
@@ -258,7 +261,8 @@ def pct_move_from_reference(current_price: float | None, reference_price: Any) -
 
 
 def normalise_thresholds(thresholds: Any = None) -> list[int]:
-    if not thresholds:
+    # A saved or filtered list can be empty. Only an absent list gets the default steps.
+    if thresholds is None:
         thresholds = DEFAULT_MOVE_STEPS
     out: set[int] = set()
     for raw in thresholds:

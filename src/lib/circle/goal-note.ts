@@ -169,6 +169,8 @@ export interface GoalNoteInput {
   own: OwnName[] | null;
   /** Companies to choose from, the strongest first. */
   ideas: Idea[] | null;
+  /** A filtered list during a sales outage cannot establish that nothing happened. */
+  salesLimited?: boolean;
   /** The keys earlier goal messages saved, with the day each went out. */
   past: Array<{ key: string; on: string }> | null;
   /** The keys of what the morning, midday and evening reads already showed, an `ideaKey` included. */
@@ -496,11 +498,11 @@ export function composeGoalNote(input: GoalNoteInput, app: string, practice: Pra
     };
   }
 
-  const known = allRead(input);
   const shut = isWeekend(date);
+  const pick = !shut && allRead(input) ? pickIdea(date, input, practice) : null;
+  const known = allRead(input) && (!input.salesLimited || Boolean(pick));
   // Neither the goal nor a company could be read: there is nothing to tell.
   if ((!known || shut) && goal.state === 'unread') return null;
-  const pick = known && !shut ? pickIdea(date, input, practice) : null;
   const standing = goalLine(goal, date);
   const price = pick && priceOf(pick, date);
   // Every figure from closing prices. When they share one close it is said once, at the foot.

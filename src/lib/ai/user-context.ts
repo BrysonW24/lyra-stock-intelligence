@@ -192,8 +192,8 @@ export function buildConstraintsBlock(c: UserConstraints, cardStatesGoal = false
 
   if (cash !== null) lines.push(`- Cash available to deploy: ${money(cash)}`);
   if (typeof c.maxPositionSizePct === 'number' && c.maxPositionSizePct > 0) {
-    const ceiling = cash !== null ? ` (= ${money(cash * (c.maxPositionSizePct / 100))} max per position)` : '';
-    lines.push(`- Max position size: ${c.maxPositionSizePct}% of cash${ceiling}`);
+    // As Portfolio flags it: a share of what is held. No amount is given, because the holdings are not here to take it from.
+    lines.push(`- Max position size: ${c.maxPositionSizePct}% of the value of all their holdings, with cash not counted. Lyra flags a holding that grows past it. It is not a share of their cash, so state no amount for it.`);
   }
   if (typeof c.defaultTradeAmount === 'number' && c.defaultTradeAmount > 0) lines.push(`- Typical trade size: ${money(c.defaultTradeAmount)}`);
   if (typeof c.monthlyContribution === 'number' && c.monthlyContribution > 0) lines.push(`- Monthly top-up: ${money(c.monthlyContribution)}`);

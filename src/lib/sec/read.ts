@@ -370,6 +370,21 @@ export async function keptCompanies(symbols: ReadonlyArray<string>): Promise<Rec
   return Object.fromEntries(entries);
 }
 
+/**
+ * The newest yearly figures kept for `symbol` and for every built-in name, asking SEC nothing. For a figure that sets one
+ * company beside the others: two reads of the store, however many names there are. A store that cannot be read is a throw,
+ * never "none kept".
+ */
+export async function keptYearly(symbol: string): Promise<{ own: CompanyReading | null; all: Record<string, CompanyReading> }> {
+  const ticker = secTicker(symbol);
+  const [board, alone] = await Promise.all([cacheGetOrThrow<Readings>(CACHE_KEY), ticker ? take<CompanyReading>(COMPANY_KEY(ticker), cacheGetOrThrow) : null]);
+  const all = board ?? {};
+  const own = [alone, ticker ? all[ticker] : null]
+    .filter((reading): reading is CompanyReading => Boolean(reading))
+    .sort((a, b) => b.readAt.localeCompare(a.readAt))[0];
+  return { own: own ?? null, all };
+}
+
 /** Companies one view of a list may read, one after another. The next view reads the next few. */
 const LIST_READS = 4;
 

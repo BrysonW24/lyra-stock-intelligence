@@ -417,17 +417,19 @@ export function TrackRecordView({ mine = false }: { mine?: boolean } = {}) {
   const pretendTrades = <PretendTradesCard read={pretend.read} onRetry={pretend.retry} mine={mine} />;
 
   return (
-    <div className={`mx-auto max-w-3xl space-y-[12px] pb-28 xl:pb-6 ${test ? 'xl:max-w-none' : ''}`}>
+    <div className={`mx-auto max-w-3xl space-y-[12px] pb-28 xl:pb-6 ${test || state === 'loading' ? 'xl:max-w-none' : ''}`}>
       <PageHeader title={TITLE} sub={calibration ? flagsWhen(calibration) : UNDER_TITLE} />
 
       {state === 'loading' && (
         // The shape the verdict card will take, so the page does not jump when it arrives.
-        <section aria-busy="true" aria-label="Does the score beat simply holding?" className="terminal-panel rounded-panel px-4 pt-4">
-          <p role="status" className="pb-[12px] text-sub text-ink-3">
-            Measuring the record...
-          </p>
-          <ChartOutline />
-        </section>
+        <div className="xl:grid xl:grid-cols-[2fr_3fr] xl:gap-[16px]">
+          <section aria-busy="true" aria-label="Does the score beat simply holding?" className="terminal-panel rounded-panel px-4 pt-4">
+            <p role="status" className="pb-[12px] text-sub text-ink-3">
+              Measuring the record...
+            </p>
+            <ChartOutline />
+          </section>
+        </div>
       )}
 
       {state === 'error' && (
@@ -457,20 +459,21 @@ export function TrackRecordView({ mine = false }: { mine?: boolean } = {}) {
             <Notice kind="caution" headline={`The newest signal is from ${dateWithAge(data.window.to)}.`} />
           )}
 
-          <div className={!test ? 'grid gap-[12px]' : `grid gap-[12px] xl:items-start xl:gap-[16px] ${withProof ? 'xl:grid-cols-[2fr_3fr] xl:grid-rows-[auto_1fr_auto]' : 'xl:grid-cols-[3fr_2fr]'}`}>
+          <div className={!test ? 'grid gap-[12px]' : `grid gap-[12px] xl:items-start xl:gap-[16px] ${withProof ? 'xl:grid-cols-[2fr_3fr] xl:grid-rows-[auto_auto_1fr]' : 'xl:grid-cols-[3fr_2fr]'}`}>
             {test ? <ScoreVerdictCard test={test} measuredAt={data.measuredAt} besideProof={withProof} /> : null}
-            {/* Under the verdict on a phone. On a laptop it is the wide side, beside the verdict and the rows. */}
-            {withProof ? (
-              <div className="min-w-0 xl:col-start-2 xl:row-span-2 xl:row-start-1">
-                {proof ? <ProofCard proof={proof} test={test} onOpen={ideas.show} /> : <ProofFailed trying={trying} onRetry={() => { setTrying(true); setAttempt((value) => value + 1); }} />}
-              </div>
-            ) : null}
-            {/* On a laptop the chart and its two cards are a row of their own under the verdict, side by side as drawn. */}
-            {test && calibration ? (
-              <div className={`min-w-0 ${withProof ? 'xl:col-start-2 xl:row-start-3' : 'xl:col-start-1 xl:row-start-2'}`}>
-                <StrongerFlagsCard calibration={calibration} passed={test.passMark === 'passed'} />
-              </div>
-            ) : null}
+            {/* The two charts stay together on the wide side even when a row opens on the left. */}
+            <div className={withProof ? 'contents xl:col-start-2 xl:row-span-3 xl:row-start-1 xl:grid xl:min-w-0 xl:grid-cols-1 xl:gap-[16px]' : 'contents'}>
+              {withProof ? (
+                <div className="min-w-0">
+                  {proof ? <ProofCard proof={proof} test={test} onOpen={ideas.show} /> : <ProofFailed trying={trying} onRetry={() => { setTrying(true); setAttempt((value) => value + 1); }} />}
+                </div>
+              ) : null}
+              {test && calibration ? (
+                <div className={withProof ? 'min-w-0' : 'min-w-0 xl:col-start-1 xl:row-start-2'}>
+                  <StrongerFlagsCard calibration={calibration} passed={test.passMark === 'passed'} />
+                </div>
+              ) : null}
+            </div>
             {calibration ? (
               <div className={`grid gap-[12px] empty:hidden ${withProof ? 'xl:col-start-1 xl:row-start-3' : 'xl:col-start-2 xl:row-start-2'}`}>
                 {/* On a phone it is one tap down, behind each bar. */}

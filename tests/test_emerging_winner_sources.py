@@ -18,7 +18,7 @@ from workers.emerging_winner.regime_source import (
     regime_by_date,
     regime_for_day,
 )
-from workers.emerging_winner.submissions_source import compact_submissions, theme_context_from_sic
+from workers.emerging_winner.submissions_source import company_identity, compact_submissions, theme_context_from_sic
 
 
 # --- theme (SIC) ------------------------------------------------------------------------------------
@@ -51,6 +51,25 @@ def test_compact_submissions_extracts_identity_and_form4_index():
     assert b["sic"] == 3674
     assert [e["filed"] for e in b["form4_index"]] == ["2026-07-01", "2026-06-15"]
     assert compact_submissions(None) == {}
+
+
+def test_the_company_is_kept_as_the_sec_has_it_on_file_with_the_exchange_of_the_share_scanned():
+    bundle = compact_submissions({
+        "name": "NORTHWIND ROBOTICS CORP", "sic": "3569", "sicDescription": "General Industrial Machinery & Equipment, NEC",
+        "tickers": ["NWR", "NWR-B", "NWRW"], "exchanges": ["Nasdaq", "NYSE", None],
+    })
+    industry = {"name": "NORTHWIND ROBOTICS CORP", "sic": 3569, "industry": "General Industrial Machinery & Equipment, NEC"}
+    assert company_identity("NWR", bundle) == {**industry, "exchange": "Nasdaq"}
+    assert company_identity("nwr-b", bundle) == {**industry, "exchange": "NYSE"}
+    # No exchange on file for the warrant, or for a ticker the file does not have: said as nothing, never as another's.
+    assert company_identity("NWRW", bundle) == company_identity("ELSE", bundle) == industry
+
+
+def test_a_file_that_says_nothing_of_the_company_gives_no_company():
+    assert company_identity("NWR", None) is None
+    assert company_identity("NWR", compact_submissions({"filings": {}})) is None
+    # A bundle kept on disk from before these were read.
+    assert company_identity("NWR", {"sic": None, "sic_description": None, "form4_index": []}) is None
 
 
 # --- narrative (market regime) -----------------------------------------------------------------------
@@ -132,6 +151,29 @@ def test_form4_parse_counts_only_discretionary_open_market_codes():
     assert out["n_transactions"] == 2, "the code-A grant must not count as intent"
 
 
+def test_form4_rejects_contradictory_direction_and_invalid_amounts():
+    def row(code, direction, shares, price):
+        return ("<nonDerivativeTransaction><transactionCoding><transactionCode>" + code
+                + "</transactionCode></transactionCoding><transactionAmounts><transactionShares><value>"
+                + shares + "</value></transactionShares><transactionPricePerShare><value>"
+                + price + "</value></transactionPricePerShare>"
+                + "<transactionAcquiredDisposedCode><value>" + direction
+                + "</value></transactionAcquiredDisposedCode></transactionAmounts></nonDerivativeTransaction>")
+
+    xml = "<ownershipDocument>" + "".join([
+        row("P", "A", "10", "2"), row("S", "D", "4", "3"),
+        row("P", "D", "10", "2"), row("S", "A", "10", "2"),
+        row("P", "A", "-10", "2"), row("S", "D", "10", "-2"),
+        row("P", "A", "Infinity", "2"), row("S", "D", "10", "NaN"),
+        row("P", "A", "1e308", "1e308"),
+    ]) + "</ownershipDocument>"
+    out = parse_form4_xml(xml)
+    assert out["n_transactions"] == 2
+    assert out["buy_usd"] == 20
+    assert out["sell_usd"] == 12
+    assert out["net_usd"] == 8
+
+
 def test_form4_parse_survives_garbage():
     assert parse_form4_xml("<not-xml")["n_transactions"] == 0
     assert parse_form4_xml("")["net_usd"] == 0.0
@@ -174,12 +216,12 @@ def test_sponsorship_cached_only_is_all_or_nothing(tmp_path):
     # Only one of the two window docs is cached -> unavailable, not a half-sum.
     _os.makedirs(tmp_path / "form4", exist_ok=True)
     (tmp_path / "form4" / "000120000001.json").write_text(
-        _json.dumps({"net_usd": 100000.0, "buy_usd": 100000.0, "sell_usd": 0.0, "n_transactions": 1}))
+        _json.dumps({"net_usd": 100000.0, "buy_usd": 100000.0, "sell_usd": 0.0, "n_transactions": 1, "identity": {"issuer_cik": 1234, "accession": "0001-20-000001", "document": "f.xml"}}))
     assert sponsorship_features(1234, bundle, str(tmp_path), as_of="2020-06-01",
                                 cached_only=True) is None
     # Both cached -> the full-window sum, no truncation field.
     (tmp_path / "form4" / "000120000002.json").write_text(
-        _json.dumps({"net_usd": -40000.0, "buy_usd": 0.0, "sell_usd": 40000.0, "n_transactions": 1}))
+        _json.dumps({"net_usd": -40000.0, "buy_usd": 0.0, "sell_usd": 40000.0, "n_transactions": 1, "identity": {"issuer_cik": 1234, "accession": "0001-20-000002", "document": "f.xml"}}))
     out = sponsorship_features(1234, bundle, str(tmp_path), as_of="2020-06-01", cached_only=True)
     assert out == {"insider_net_buy_usd": 60000.0, "form4_filings_90d": 2}
 

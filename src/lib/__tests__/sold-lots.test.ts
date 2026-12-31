@@ -92,6 +92,19 @@ describe('planSales', () => {
     expect(plan([...two].reverse(), kept(...two))).toEqual({ insert: [], undo: [], added: 0, already: 2 });
   });
 
+  it('keeps two equal same-day sales separate when their purchase lots arrive in opposite order', () => {
+    const first = sale({ shares: 2, price: 100, fee: 2, tradeNumber: 'commsec:51', pieces: [{ shares: 2, boughtOn: '2025-01-02', cost: 198 }] });
+    const second = sale({ shares: 2, price: 100, fee: 2, tradeNumber: 'commsec:52', pieces: [{ shares: 2, boughtOn: '2025-02-03', cost: 220 }] });
+    const stored = kept(first, second);
+    const reversed = soldLots([second, first]);
+    expect(planSales(reversed, stored)).toMatchObject({ insert: [], undo: [], added: 0, already: 2 });
+    const read = soldFromLots(reversed, { 'CBA.AX': { splits: [], closes: {} } }, '2026-12-25');
+    expect(read.parcels.map(({ tradeNumber, cost, worth }) => [tradeNumber, cost, worth]).sort()).toEqual([
+      ['commsec:51', 198, 198], ['commsec:52', 220, 198],
+    ]);
+    expect(read.leftOut).toEqual([]);
+  });
+
   it('keeps a sale with no purchase once, replaces it when a longer file shows the purchase, and not the other way', () => {
     const bare = soldLots([], [sale({ pieces: [] })]);
     const first = planSales(bare, []);
@@ -289,4 +302,23 @@ describe('soldFromLots', () => {
     expect(reasons([sale()], { 'CBA.AX': null })).toEqual([['split', 1490]]);
     expect(reasons([sale()], null)).toEqual([['checking', 1490]]);
   });
+});
+
+
+it('keeps an unmatched and a matched sale distinct through a corrected repeat', () => {
+  const bare = sale({ soldOn: '2026-05-04', pieces: [] });
+  const matched = sale({ soldOn: '2026-06-04' });
+  const first = soldLots([matched], [bare]);
+  const initial = planSales(first, []);
+  expect(initial).toMatchObject({ added: 2, already: 0, noPurchase: ['CBA.AX'] });
+  const stored = initial.insert.map((lot, i) => ({ ...lot, id: `initial-${i}` }));
+  expect(planSales(first, stored)).toMatchObject({ insert: [], undo: [], added: 0, already: 2, noPurchase: ['CBA.AX'] });
+  const corrected = soldLots([sale(), matched]);
+  const fix = planSales(corrected, stored);
+  expect(fix).toMatchObject({ added: 0, already: 2, undo: ['initial-1'] });
+  expect(fix.insert).toMatchObject([{ boughtOn: '2025-02-03', cost: 1010 }]);
+  expect(fix.noPurchase).toBeUndefined();
+  const finalRows = [...stored.filter((row) => !fix.undo.includes(row.id)), ...fix.insert.map((lot, i) => ({ ...lot, id: `corrected-${i}` }))];
+  expect(planSales(corrected, finalRows)).toMatchObject({ insert: [], undo: [], added: 0, already: 2 });
+  expect(soldFromLots(finalRows, { 'CBA.AX': { splits: [], closes: {} } }, '2026-12-23').leftOut).toEqual([]);
 });

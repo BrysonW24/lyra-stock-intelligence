@@ -89,6 +89,7 @@
         {
           "symbol": "CNDL",
           "day": "2026-12-18",
+          "provider": "Finnhub",
           "revenueGrowthPct": 22,
           "epsGrowthPct": 31,
           "operatingMarginPct": 14
@@ -96,6 +97,7 @@
         {
           "symbol": "ARMT",
           "day": "2026-12-18",
+          "provider": "Finnhub",
           "revenueGrowthPct": 6,
           "epsGrowthPct": -4,
           "operatingMarginPct": 9

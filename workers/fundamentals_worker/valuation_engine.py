@@ -44,6 +44,7 @@ def compute_valuation(fundamentals: Fundamentals) -> ValuationMetrics:
     - FCF margin clamped to 0–100 range.
 
     Valuation Flag (3-way rule):
+    Only positive P/S values count toward the flag. Keep the raw multiple in the result.
     - 'rich': EV/EBITDA > 30 OR P/E > (EPS growth * 1.2) OR P/S > 10
     - 'cheap': EV/EBITDA < 12 OR P/E < (EPS growth * 0.7) OR P/S < 2
     - 'fair': Everything else
@@ -138,7 +139,7 @@ def compute_valuation(fundamentals: Fundamentals) -> ValuationMetrics:
         eps_g = fundamentals.eps_growth
         if eps_g > 0 and pe_ratio < (eps_g * 0.7):
             is_cheap = True
-    if price_to_sales is not None and price_to_sales < 2:
+    if price_to_sales is not None and 0 < price_to_sales < 2:
         is_cheap = True
 
     if is_rich and not is_cheap:

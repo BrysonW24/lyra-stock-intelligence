@@ -18,9 +18,9 @@ export default async function ChartsPage() {
 
   return (
     <AppShell data={data}>
-      {/* explore-charts.html: one reading column at 1280. */}
-      <div className="mx-auto max-w-3xl space-y-[12px] pb-28 xl:pb-6">
-        <PageHeader title="Charts" sub={data.unavailable && data.mode === 'supabase' ? 'Could not load' : 'Any series Lyra holds, drawn'} />
+      {/* explore-charts-v3.html: one column on a phone; at 1280 the leading chart sits beside the tiles. */}
+      <div className="mx-auto max-w-3xl space-y-[12px] pb-28 xl:max-w-[1160px] xl:pb-6">
+        <PageHeader title="Charts" sub={data.unavailable && data.mode === 'supabase' ? 'Could not load' : 'Any series Lyra holds, drawn'} backHref="/" />
         <ChartsView data={data} economy={economy} stored={stored} />
       </div>
     </AppShell>

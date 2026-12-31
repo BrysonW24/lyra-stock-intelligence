@@ -41,6 +41,7 @@ async function send(members: CircleMember[], scannedPrices: BroadcastIo['scanned
   const sent = new Map<string, string>();
   await sendCircleRead('morning', NOW_MS, {
     store,
+    destinationSlots: { reserve: async () => 'ticket', release: async () => {} },
     send: async (chatId, text) => {
       sent.set(chatId, text);
       return { status: 'sent' } as DeliveryRecord;

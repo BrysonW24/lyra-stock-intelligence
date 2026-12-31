@@ -549,6 +549,7 @@ function mapPortfolio(
         currency: tradeCurrency(position.symbol, quote?.currency),
         // The quote's own time for a name the scan does not cover, as Solo keeps it: without it the day is not known.
         priceAsOf: overlay && scanPrice !== null ? overlay.candle_time : signal?.lastUpdated ?? quote?.asOf ?? null,
+        ...(scanPrice === null && !signal && quote?.price != null && !quote.sessionDate ? { pointQuote: true } : {}),
         ...(scanPrice === null && signal?.priceDay ? { priceBarDay: signal.priceDay, priceFinal: signal.priceFinal } : {}),
         ...(scanPrice === null && !signal && quote?.sessionDate ? { priceSessionDate: quote.sessionDate, priceSource: quote.source } : {}),
         // The quote that priced an unscanned name also carries its day's change. Without it here the book's move on
@@ -644,6 +645,7 @@ function mapWatchlist(
         targetSignalScore: item.target_signal_score ?? DEFAULT_TARGET_SIGNAL_SCORE,
         scanned,
         priceAsOf: overlay && scanPrice !== null ? overlay.candle_time : signal?.lastUpdated ?? quote?.asOf ?? null,
+        ...(scanPrice === null && !signal && quoted != null && !quote?.sessionDate ? { pointQuote: true } : {}),
         ...(scanPrice === null && signal?.priceDay ? { priceBarDay: signal.priceDay, priceFinal: signal.priceFinal } : {}),
         ...((!scanned || repriced) && !signal && quote?.sessionDate ? { priceSessionDate: quote.sessionDate, priceSource: quote.source } : {}),
         rsi: signal?.rsi ?? readings?.rsi ?? Number.NaN,
@@ -847,7 +849,7 @@ function unavailableDashboard(): DashboardData {
  * The day's rate for a total across the two currencies: the European Central Bank's, the same one the portfolio frame
  * and every other total use. Null (the currencies stay apart) when it could not be read.
  */
-async function bookFxRates(): Promise<FxRates | null> {
+export async function bookFxRates(): Promise<FxRates | null> {
   // Asked for here and not at the top: the reader is marked server-only, and this file is also read by code tests.
   const rate = await import('@/lib/market/aud-per-usd-read').then(({ latestAudPerUsd }) => latestAudPerUsd({ forPage: true })).catch(() => null);
   if (!rate) return null;

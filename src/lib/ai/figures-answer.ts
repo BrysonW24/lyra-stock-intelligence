@@ -138,6 +138,24 @@ export function figuresOnlyAnswer(
   const wanted = (asked.length > 0 ? asked : own).slice(0, MAX_NAMES);
 
   const lines: string[] = [FIGURES_ONLY_LEADS[reason]];
+  const peerQuestion = /\bpeers?\b/i.test(question);
+  const activityQuestion = /\bwhat does\b[^?]{0,90}\bdo\b|\bwhat (kind|type) of business\b/i.test(question);
+  const resultQuestion = /\b(revenue|sales|earnings|profit|margin|filing|report|results?|business|fundamentals?)\b/i.test(question);
+  const companyQuestion = peerQuestion || activityQuestion || resultQuestion;
+  if (companyQuestion && wanted.length === 1) {
+    const row = bySymbol.get(wanted[0]!);
+    const name = row?.companyName?.trim();
+    if (name && name.toUpperCase() !== wanted[0]) lines.push(`${name} (${wanted[0]}):`);
+  }
+  if (companyQuestion && wanted.length > 0) {
+    if (peerQuestion) {
+      lines.push('This scan cannot rank the company against peers.', 'Use comparable, dated reports from each company.');
+    } else if (activityQuestion && !resultQuestion) {
+      lines.push('This scan cannot tell what the company does.', 'Check the company description in its latest filing.');
+    } else {
+      lines.push("This scan cannot verify the company's business results.", 'Check a dated company report for the period you asked about.');
+    }
+  }
   for (const symbol of wanted) lines.push(signalLine(bySymbol.get(symbol)!));
   if (missing.length > 0) {
     lines.push(`- ${missing.join(', ')}: no live figures on the scan right now, so there is nothing to show for ${missing.length === 1 ? 'it' : 'them'}.`);

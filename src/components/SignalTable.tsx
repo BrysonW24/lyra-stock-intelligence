@@ -329,7 +329,8 @@ export function SignalTable({
         if (sort === 'low') return a.distanceFromLow - b.distanceFromLow;
         if (sort === 'volume') return b.volumeRatio - a.volumeRatio;
         if (sort === 'size') return (tiers.get(b.symbol)?.marketCapUsdM ?? -1) - (tiers.get(a.symbol)?.marketCapUsdM ?? -1) || byScoreDesc(a, b);
-        return byScoreDesc(a, b);
+        // Match RadarList on equal scores. Size preferences keep their existing order.
+        return byScoreDesc(a, b) || (sort === 'score' ? a.symbol.localeCompare(b.symbol) : 0);
       });
     return sort === 'mine' ? bySizeChoice(sorted, (row) => row.symbol, tiers, chosenSizes, (row) => isPennyPrice(row.symbol, row.close, usdPer)) : sorted;
   }, [chosenSizes, filter, portfolioSet, search, signals, sort, tiers, usdPer, watchlistSet]);

@@ -10,10 +10,13 @@ import { MarketEvents } from './MarketEvents';
 import { readMarketEvents } from './market-events';
 import { eventInZone } from '@/components/calendar/event-time';
 import type { CalendarNames } from '@/components/calendar/words';
+import { rowMove } from '@/components/radar/words';
+import type { WirePrice } from '@/components/wire/WireRow';
 import { marketDays, namesItsCompany } from '@/lib/calendar';
 import { companyLine, knownGroupName } from '@/lib/group-names';
 import { DEFAULT_DAY_ZONE, localDayIso } from '@/lib/local-day';
 import { savedZone } from '@/lib/local-day-server';
+import { figuresShown, priceText } from '@/lib/ticker-screen';
 
 export const metadata = { title: 'Latest news' };
 
@@ -55,9 +58,10 @@ export default async function WirePage() {
   );
   const items = wire.map((item) => {
     const ticker = item.ticker ? listed.get(item.ticker.toUpperCase()) : undefined;
+    const company = ticker && ticker.companyName !== ticker.symbol ? ticker.companyName : undefined;
     return {
       ...item,
-      ...(ticker && { who: companyLine(ticker.companyName === ticker.symbol ? null : ticker.companyName, knownGroupName(ticker.category)) }),
+      ...(ticker && { who: companyLine(company, knownGroupName(ticker.category)), company }),
       ...(item.event && { clock: clocks.get(item.event.id) }),
     };
   });
@@ -72,6 +76,16 @@ export default async function WirePage() {
     if (event.ticker && ticker) companies[event.ticker] = { company: ticker.companyName, group: knownGroupName(ticker.category) };
   }
 
+  // The price and the day's move of each name on the page that the scan holds, as Today's scan prints them. No price is
+  // read for this page: a name the scan does not hold has none here, and an example's figures stay on the demo tour.
+  const onPage = new Set(items.flatMap((item) => (item.ticker ? [item.ticker.toUpperCase()] : [])));
+  const prices: Record<string, WirePrice> = {};
+  for (const signal of data.signals ?? []) {
+    if (!onPage.has(signal.symbol) || !figuresShown(signal, data.mode) || !Number.isFinite(signal.close) || signal.close <= 0) continue;
+    const move = rowMove(signal, data.mode);
+    prices[signal.symbol] = { value: priceText(signal, data.mode), sub: move?.text, tone: move?.tone ?? 'flat', example: signal.sample };
+  }
+
   // A read that failed leaves the same empty list as a quiet day; the wire has to be told which.
   const unread: FeedKind[] = [
     ...(data.unavailable ? (['signal'] as const) : []),
@@ -81,7 +95,7 @@ export default async function WirePage() {
 
   return (
     <AppShell data={data}>
-      <div className="mb-3"><PageHeader title="Latest news" sub="Signal changes, headlines and events, newest first" /></div>
+      <div className="mb-3"><PageHeader title="Latest news" sub="Newest first" backHref="/" /></div>
       <div className="pb-28 xl:pb-6">
         <LiveWire
           book={bookFor(data)}
@@ -91,6 +105,8 @@ export default async function WirePage() {
           unlisted={dated.flatMap((event) => (event.ticker && !namesItsCompany(event, known) ? [event.ticker] : []))}
           signals={scanned}
           companies={companies}
+          prices={prices}
+          connected={intel.source === 'live' || calendar.source === 'live'}
           held={data.mode === 'demo' ? undefined : data.portfolio?.map((holding) => holding.symbol)}
           watched={data.mode === 'demo' ? undefined : data.watchlist?.map((row) => row.symbol)}
           zone={zone ?? DEFAULT_DAY_ZONE}

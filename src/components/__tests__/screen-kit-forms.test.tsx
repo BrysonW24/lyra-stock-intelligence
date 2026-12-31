@@ -21,6 +21,16 @@ describe('PageHeader', () => {
     render(<PageHeader title="Home" />);
     expect(screen.queryByRole('link')).toBeNull();
   });
+
+  it('puts one caution word beside the name, outside its heading, and Sample wins over it', () => {
+    const { rerender } = render(<PageHeader title="What-if tests" tag="Example" />);
+    const title = screen.getByRole('heading', { level: 1 });
+    expect(title.textContent).toBe('What-if tests');
+    expect(title.nextElementSibling?.textContent).toBe('Example');
+    rerender(<PageHeader title="What-if tests" tag="Example" sample />);
+    expect(screen.queryByText('Example')).toBeNull();
+    expect(screen.getByText('Sample')).toBeTruthy();
+  });
 });
 
 describe('SwitchRow', () => {
@@ -50,7 +60,7 @@ describe('SwitchRow', () => {
   });
 });
 describe('SwitchRow in the alerts sheet (K13)', () => {
-  it('puts a 36px tile first and a word where the switch goes, with the name 16px medium', () => {
+  it('puts a 36px tile first and a word where the switch goes, with the name 16px semibold as drawn', () => {
     const connect = vi.fn();
     const { container } = render(
       <ul>
@@ -68,7 +78,8 @@ describe('SwitchRow in the alerts sheet (K13)', () => {
     expect(screen.queryByRole('switch', { name: 'Telegram' })).toBeNull();
     fireEvent.click(word);
     expect(connect).toHaveBeenCalledOnce();
-    expect(screen.getByText('Telegram').className).toContain('text-body font-medium');
+    expect(screen.getByText('Telegram').className).toContain('text-body font-semibold');
+    expect(screen.getByText('This phone').className).toContain('text-body font-semibold');
   });
 });
 

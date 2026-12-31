@@ -181,7 +181,7 @@ def send_event_notices(
                     notification_type="capital_event",
                     url="/calendar",
                 )
-                kind = log_dispatch_outcome(LOGGER, "event radar", user_id, result, symbol=notice.symbol, kind_of=notice.kind)
+                kind = log_dispatch_outcome(LOGGER, "event radar", user_id, result, kind_of=notice.kind)
                 if kind == "reached":
                     sent += 1
         except Exception as exc:  # noqa: BLE001 - one reader's failure must not cost the others theirs

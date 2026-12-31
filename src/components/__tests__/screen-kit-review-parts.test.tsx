@@ -27,6 +27,20 @@ describe('StepStrip', () => {
     expect(screen.getByText('Stopped at 3 of 4')).toBeTruthy();
   });
 
+  it('takes the caller\'s words for a place that is not a run, printed and spoken', () => {
+    const { container } = render(<StepStrip done={2} of={5} label="Its step in the value chain" says="Step 2 of 5" />);
+    expect(states()).toEqual(['done', 'done', 'waiting', 'waiting', 'waiting']);
+    expect(screen.getByRole('progressbar').getAttribute('aria-valuetext')).toBe('Step 2 of 5');
+    expect(container.textContent).toBe('Step 2 of 5');
+  });
+
+  it('counts lessons with no word after the figures', () => {
+    render(<StepStrip bare done={2} of={6} label="Lessons done in Lyra itself" />);
+    expect(states().filter((state) => state === 'done')).toHaveLength(2);
+    expect(screen.getByRole('progressbar', { name: 'Lessons done in Lyra itself' }).getAttribute('aria-valuetext')).toBe('2 of 6');
+    expect(screen.getByText('2 of 6')).toBeTruthy();
+  });
+
   it('never says a finished run stopped', () => {
     render(<StepStrip done={4} of={4} stopped label="Steps done" />);
     expect(states()).toEqual(['done', 'done', 'done', 'done']);

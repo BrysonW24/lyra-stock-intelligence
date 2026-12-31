@@ -1,0 +1,9 @@
+{
+  "title": "More reliable insider totals, market updates and economic figures",
+  "highlights": [
+    "When Lyra reads only some filings, you can still see the trades it found. The score and timing summary leave out the incomplete total. Balanced trades no longer appear as net selling.",
+    "The briefing uses one reading per exchange. Lyra leaves out conflicting readings for the same session when it cannot establish which came last.",
+    "If an RBA table gives two different values for one period without a revision date, Lyra withholds the series."
+  ],
+  "bump": "patch"
+}

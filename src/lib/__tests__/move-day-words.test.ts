@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DAY_NOT_KNOWN, dayOfMove, latestSession, moveDayWords, moveWithDay } from '@/lib/home-words';
+import { besideAName, DAY_NOT_KNOWN, dayOfMove, latestSession, moveDayWords, moveWithDay } from '@/lib/home-words';
 import { dayChangeLine } from '@/lib/ticker-screen';
 import type { SignalRow } from '@/types/scanner';
 
@@ -8,6 +8,16 @@ beforeEach(() => void vi.useFakeTimers({ now: new Date('2026-12-21T06:00:00Z'), 
 afterEach(() => void vi.useRealTimers());
 
 const row = (extra: Partial<SignalRow>): SignalRow => ({ symbol: 'NVDA', close: 141.22, priceChange1d: 2.5, lastUpdated: '2026-12-18T21:00:00Z', ...extra }) as SignalRow;
+
+describe('a move short enough to sit beside a company', () => {
+  it('shortens the day, keeps the date of an older one, and leaves every other word alone', () => {
+    expect(besideAName('+1.2% on Wednesday')).toBe('+1.2% Wed');
+    expect(besideAName('-0.8% on Tue 8 Dec')).toBe('-0.8% Tue 8 Dec');
+    expect(besideAName('+1.2% today')).toBe('+1.2% today');
+    expect(besideAName('+1.2% last session')).toBe('+1.2% last session');
+    expect(besideAName(DAY_NOT_KNOWN)).toBe('Day not known');
+  });
+});
 
 describe("the word after a day's move", () => {
   it('names the day of a session that has closed, so Friday is never today on a Monday', () => {

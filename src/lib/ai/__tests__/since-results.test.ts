@@ -18,6 +18,7 @@ describe('what came after the last results', () => {
 
   it('gives the results, then only what is dated after they were filed', () => {
     const line = sinceResultsLine([later, results, same, before]);
+    expect(line.sinceResults).toBe(true);
     expect(line.detail).toContain('Sales up 12% on a year earlier, US$2.2bn');
     expect(line.more).toEqual(['US Army contract, US$48m so far (contract, 2026-12-01).']);
     expect(line.url).toBe(results.href);
@@ -27,5 +28,6 @@ describe('what came after the last results', () => {
     expect(sinceResultsLine([results, before]).more?.[0]).toMatch(/^No insider purchase or US government contract dated after them/);
     expect(sinceResultsLine([later]).detail).toMatch(/holds no recent dated results/);
     expect(sinceResultsLine(undefined).detail).toMatch(/did not load/);
+    expect(sinceResultsLine(undefined).sinceResults).toBe(true);
   });
 });

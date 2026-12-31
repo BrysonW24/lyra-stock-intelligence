@@ -118,3 +118,18 @@ describe('where a series is published', () => {
     expect(publicationOf(economySeriesById('cashRate')!)).toBe('statistical table F1.1');
   });
 });
+
+describe('RBA same-period numeric revisions without a source vintage', () => {
+  const csv = (rows: string) => `${head('A,B')}30/09/2025,4,8\n${rows}`;
+  it.each(['31/10/2026,4.2,9\n31/10/2026,4.8,9\n', '31/10/2026,4.8,9\n31/10/2026,4.2,9\n'])(
+    'withholds either conflicting row order instead of relabelling an old value current', (rows) => {
+      expect(parseRbaSeries(csv(rows), 'A')).toEqual([]);
+      expect(parseRbaSeries(csv(rows), 'B')).toEqual([{ period: '2025-09', value: 8 }, { period: '2026-10', value: 9 }]);
+    },
+  );
+  it('collapses identical repeated rows while preserving normal periods', () => {
+    expect(parseRbaSeries(csv('31/10/2026,4.2,9\n31/10/2026,4.2,9\n'), 'A')).toEqual([
+      { period: '2025-09', value: 4 }, { period: '2026-10', value: 4.2 },
+    ]);
+  });
+});

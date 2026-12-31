@@ -1,4 +1,43 @@
+import { flagCalibration, type FlagRow } from '../../src/lib/flag-calibration';
+import { picksProof } from '../../src/lib/picks-proof';
+import { testScore } from '../../src/lib/score-test';
 import { asReturningVisitor, expect, expectNoCrash, test } from './support';
+
+test('the fund and score charts stay together beside the verdict on desktop and under it on a phone', async ({ page, problems }) => {
+  await asReturningVisitor(page);
+  const now = new Date('2026-12-26T01:00:00Z');
+  const rows: FlagRow[] = Array.from({ length: 96 }, (_, i) => ({
+    symbol: `S${i}`, signal_status: 'strong_setup', signal_score: 77 + (i % 4) * 5,
+    signal_candle_time: new Date(Date.UTC(2026, 5, 15 + (i % 6) * 28, 15)).toISOString(),
+    return_1d: null, return_5d: null, return_20d: i % 2 ? 4 : -3, return_60d: null, scan_return_20d: 1, index_return_20d: 2,
+  }));
+  await page.route(/\/api\/track-record\?proof=1$/, (route) => route.fulfill({
+    json: {
+      ok: true, provenance: 'measured', totalOutcomes: rows.length, signalTypes: [], measuredAt: now.toISOString(),
+      groups: [{ signalStatus: 'strong_setup', totalRows: rows.length, horizons: [] }],
+      scoreTest: testScore(rows, null), calibration: flagCalibration(rows, now, null), proof: picksProof(rows, { now, raised: rows, restartedOn: null }),
+    },
+  }));
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/track-record');
+  const verdict = page.getByRole('region', { name: 'Does the score beat simply holding?' });
+  const fund = page.getByRole('region', { name: 'Every Strong idea, against the fund' });
+  const bands = page.getByRole('region', { name: 'Did stronger flags pay?' });
+  await expect(bands).toBeVisible();
+  for (const width of [1280, 375]) {
+    await page.setViewportSize({ width, height: 900 });
+    const left = (await verdict.boundingBox())!;
+    const first = (await fund.boundingBox())!;
+    const next = (await bands.boundingBox())!;
+    if (width === 1280) expect(first.x).toBeGreaterThanOrEqual(left.x + left.width);
+    else expect(first.y).toBeGreaterThanOrEqual(left.y + left.height);
+    expect(Math.abs(first.x - next.x)).toBeLessThan(2);
+    const gap = next.y - (first.y + first.height);
+    expect(gap).toBeGreaterThan(0);
+    expect(gap).toBeLessThanOrEqual(24);
+  }
+  expect(problems).toEqual([]);
+});
 
 /** Every state of "Every Strong idea, against the fund", with made-up figures: nothing is cut, runs off its card or is too small to press. */
 for (const [width, theme] of [[320, 'light'], [320, 'dark'], [375, 'light'], [430, 'dark'], [1280, 'light'], [1280, 'dark']] as const) {

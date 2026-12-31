@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import { CHARTS } from '../../playwright.signed-in.config';
 import { expect, test } from '../e2e/support';
 import { reader, signIn } from './session';
 
@@ -19,7 +20,10 @@ test('Home at 1280 ends its two columns near each other, each in the phone order
   await signIn(page, reader('alerts-reader@example.test'));
   // The phone order is read from the page itself, on a phone, so a card added to Home needs no change here.
   await page.setViewportSize({ width: 375, height: 812 });
-  await page.goto('/');
+  // A flat trading day correctly hides Biggest moves. Measure the full layout on the
+  // isolated charts server so a live quote cannot replace this reader's known move.
+  await page.goto(CHARTS);
+  await expect(page.locator('[data-widget="movers"] [data-movers] li').filter({ hasText: 'NVDA' })).toContainText('+1.8%');
   await expect(page.locator('[data-home-widgets] [data-widget="new-this-week"]')).toContainText('New this week');
   await allSent(page);
   const PHONE = await page.evaluate(() =>
@@ -31,7 +35,8 @@ test('Home at 1280 ends its two columns near each other, each in the phone order
   expect(PHONE.slice(0, 3), 'Ones to watch is third on a phone').toEqual(['book', 'needs-you', 'setups']);
 
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto('/');
+  await page.goto(CHARTS);
+  await expect(page.locator('[data-home-wide] [data-widget="movers"] [data-movers] li').filter({ hasText: 'NVDA' })).toContainText('+1.8%');
   await expect(page.locator('[data-home-wide]')).toBeVisible({ timeout: 30_000 });
   const left = page.locator('[data-home-stack="left"]');
   const right = page.locator('[data-home-stack="right"]');
@@ -39,6 +44,9 @@ test('Home at 1280 ends its two columns near each other, each in the phone order
   await expect(right).toBeVisible();
   // New this week arrives after the page: measured once it has its words.
   await expect(right.locator('[data-widget="new-this-week"]')).toContainText('New this week');
+  // Markets keeps room for its tiles while it reads, and is shorter when there is nothing to show, as on this made-up site.
+  // So this measures no reader with market figures yet: theirs is taller.
+  await expect(page.locator('[data-widget="world"] [aria-busy="true"]')).toHaveCount(0);
 
   await allSent(page);
   const read = () =>
@@ -57,7 +65,8 @@ test('Home at 1280 ends its two columns near each other, each in the phone order
     expect(side.ids).toEqual(PHONE.filter((id) => side.ids.includes(id)));
   }
   expect(first.left.ids).toContain('telegram');
-  // About 305px tall whatever it says, and what brings the left column down to the right one for a reader who owns something.
+  // As tall as the names it holds, 177px with one and 305px with five. It brings the left column down to the right one for a
+  // reader who owns something.
   expect(first.left.ids).toContain('moved');
   // Near each other: the blank beside the longer column is less than the smallest move could close, a short card's
   // height. It was about 650px.

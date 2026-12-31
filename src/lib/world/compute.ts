@@ -423,7 +423,27 @@ export function buildWorldSnapshot(
   nowMs: number,
   instruments: readonly WorldInstrument[] = WORLD_INSTRUMENTS,
 ): WorldSnapshot {
-  const described = instruments.map((instrument) => {
+  // A symbol has one source series. Equal definitions count once; conflicting
+  // definitions cannot safely choose a kind, region, unit or session by order.
+  const bySymbol = new Map<string, WorldInstrument[]>();
+  for (const instrument of instruments) {
+    const group = bySymbol.get(instrument.symbol) ?? [];
+    group.push(instrument);
+    bySymbol.set(instrument.symbol, group);
+  }
+  const identity = (item: WorldInstrument) => JSON.stringify([
+    item.label, item.region, item.market, item.kind, item.continent ?? null,
+    !!item.featured, !!item.tech, !!item.smallCap, item.exchange ?? null,
+    !!item.themeOnly, !!item.offBoard,
+    [...(item.themes ?? [])].sort(), [...(item.aliases ?? [])].sort(),
+  ]);
+  const unique: WorldInstrument[] = [];
+  const conflicts: string[] = [];
+  for (const [symbol, group] of bySymbol) {
+    if (group.every((item) => identity(item) === identity(group[0]!))) unique.push(group[0]!);
+    else if (group.some((item) => !isOffBoard(item))) conflicts.push(symbol);
+  }
+  const described = unique.map((instrument) => {
     const series = bars.get(instrument.symbol);
     return { instrument, move: series ? describeMove(instrument, series, nowMs) : null };
   });
@@ -439,7 +459,7 @@ export function buildWorldSnapshot(
 
   // A series well behind its region's day has stopped updating: it is missing, not last week's news.
   const moves: InstrumentMove[] = [];
-  const missing: string[] = [];
+  const missing: string[] = [...conflicts];
   for (const { instrument, move } of described) {
     const day = move ? (regionDay.get(move.region) ?? null) : null;
     const stale = move !== null && day !== null && move.session < day && weekdaysAfter(move.session, day, MAX_SESSIONS_BEHIND) > MAX_SESSIONS_BEHIND;

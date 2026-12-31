@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-/** The two counts say what each counts, a story row says where it is from, and its time is on the opened story. */
-import { cleanup, render, screen } from '@testing-library/react';
+/** The counts say what each counts, a story row says where it is from, and its time is on the opened story. */
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }), useSearchParams: () => new URLSearchParams() }));
@@ -16,22 +16,20 @@ const item = (over: Partial<IntelligenceItem>): IntelligenceItem => ({
 }) as IntelligenceItem;
 
 describe('/intelligence counts and rows', () => {
-  it('says what the story figure counts and what each name\'s count is, in the render\'s words', () => {
+  it('says how many stories the read holds and what each name\'s count is', () => {
     const feed = [item({}), item({ id: 'b', headline: 'Another', tickers: [] })];
     const { container } = render(<IntelligenceFeed source="live" feed={feed} hypeMap={{ NVDA: { ticker: 'NVDA', recentCount: 531, computedAt: '2026-12-16T10:00:00Z' } }}
-      names={{ NVDA: 'NVIDIA · Semiconductors' }} />);
-    expect(screen.getByText('Stories in this read')).toBeTruthy();
-    // One of the two is untagged here, so the note counts; a live read is always tagged and says it plainly.
-    expect(screen.getByText('1 tagged to the names in them')).toBeTruthy();
-    expect(screen.getByText('531')).toBeTruthy();
-    expect(screen.getByText('stories, 7 days')).toBeTruthy();
-    expect(screen.getByText('NVIDIA · Semiconductors')).toBeTruthy();
+      names={{ NVDA: 'NVIDIA' }} />);
+    expect(screen.getByText('2 stories in this read')).toBeTruthy();
+    expect(screen.getByText('531 stories in 7 days')).toBeTruthy();
+    expect(screen.getByText('NVIDIA')).toBeTruthy();
     expect(container.textContent).not.toMatch(/Relevant stories in the last news read|Stories loaded below|rising|cooling|hype/i);
   });
 
-  it('says "Tagged to the names in them" when every story is tagged', () => {
-    render(<IntelligenceFeed source="live" feed={[item({}), item({ id: 'b', headline: 'Another' })]} hypeMap={{}} />);
-    expect(screen.getByText('Tagged to the names in them')).toBeTruthy();
+  it('one story is one story, in the read and on a name', () => {
+    render(<IntelligenceFeed source="live" feed={[item({})]} hypeMap={{ NVDA: { ticker: 'NVDA', recentCount: 1 } }} />);
+    expect(screen.getByText('1 story in this read')).toBeTruthy();
+    expect(screen.getByText('1 story in 7 days')).toBeTruthy();
   });
 
   it('a story row says its source and how many names, opens its own page, and leaves its time to that page', () => {
@@ -47,9 +45,28 @@ describe('/intelligence counts and rows', () => {
 
   it('names the news source and when it was read, in the reader\'s zone, as the render\'s source line', () => {
     const { container } = render(<IntelligenceFeed source="live" zone="Australia/Sydney" feed={[item({})]} hypeMap={{}} updatedAt="2026-12-11T22:22:00Z" />);
-    expect(readWords('2026-12-11T22:22:00Z', 'Australia/Sydney')).toBe('12 Dec, 9:22am');
+    const later = new Date('2026-12-14T02:00:00Z');
+    expect(readWords('2026-12-11T22:22:00Z', 'Australia/Sydney', later)).toBe('Sat 12 Dec, 9:22am');
     // Plain characters only: no narrow no-break space (U+202F) or no-break space before am/pm.
-    expect(container.textContent).toContain('News: Finnhub, read 12 Dec, 9:22am · Most talked about counts news, not quality · How it works');
+    expect(container.textContent).toContain('News: Finnhub, read Sat 12 Dec, 9:22am · Most talked about counts news, not quality · Research');
+  });
+
+  it('says "today" for a read on the reader\'s own day, whatever the day is in London', () => {
+    // 11:30am on the 12th in Sydney is still the 12th in UTC, but the read was at 10:22pm UTC on the 11th.
+    expect(readWords('2026-12-11T22:22:00Z', 'Australia/Sydney', new Date('2026-12-12T00:30:00Z'))).toBe('today, 9:22am');
+    expect(readWords('2026-12-11T22:22:00Z', 'UTC', new Date('2026-12-12T00:30:00Z'))).toBe('Fri 11 Dec, 10:22pm');
+    expect(readWords('not a time', 'UTC')).toBe('');
+  });
+
+  it('says when it was read once: on the card of names where that shows, and on the last line where it does not', () => {
+    const { container } = render(<IntelligenceFeed source="live" zone="Australia/Sydney" feed={[item({})]} updatedAt="2026-12-11T22:22:00Z"
+      hypeMap={{ NVDA: { ticker: 'NVDA', recentCount: 4 } }} book={{ mode: 'account', symbols: ['NVDA'] }} />);
+    const times = () => container.textContent!.match(/read Sat 12 Dec, 9:22am/g);
+    expect(screen.getByText('1 story in this read · read Sat 12 Dec, 9:22am')).toBeTruthy();
+    expect(times()).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Yours' }));
+    expect(container.textContent).toContain('News: Finnhub, read Sat 12 Dec, 9:22am');
+    expect(times()).toHaveLength(1);
   });
 });
 

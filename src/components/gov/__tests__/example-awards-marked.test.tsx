@@ -1,10 +1,13 @@
 // @vitest-environment jsdom
 /** Audit V4-059: the awards page shows only live USAspending rows; with none, an honest empty state, never made-up examples. */
 import { cleanup, render } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
-import { GovAwardsView, isLiveAward } from '@/components/gov/GovAwardsView';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { isLiveAward } from '@/components/gov/award-figures';
+import { GovAwardsView } from '@/components/gov/GovAwardsView';
 import { listAwards, type GovAward } from '@/lib/gov-awards';
 import { resolveGovAwards, usaspendingWatchlist, type FetchImpl } from '@/lib/ingestion/usaspending';
+
+vi.mock('@/lib/request-holding-closes', () => ({ requestHoldingCloses: () => Promise.resolve(null) }));
 
 afterEach(cleanup);
 
@@ -23,7 +26,7 @@ describe('awards page shows no made-up rows', () => {
     expect(empty.textContent).toContain('USAspending.gov');
     expect(empty.textContent).toContain('AusTender');
     expect(empty.textContent).toContain('Last attempted');
-    expect(empty.textContent).not.toContain('nothing matched');
+    expect(empty.textContent).not.toContain('No matching contracts for the small companies Lyra tracks.');
     for (const a of sample) expect(container.textContent).not.toContain(a.summary);
     expect(container.querySelectorAll('a[href*="/tickers/"]')).toHaveLength(0);
     expect(sampleTickers.length).toBeGreaterThan(0);
@@ -59,7 +62,7 @@ describe('awards provider outcomes', () => {
     const { result, view } = await show(async () => ({ ok: true, status: 200, json: async () => ({ results: [] }) }));
     expect(result.readStatus).toBe('complete');
     expect(result.recipientsSucceeded).toBe(result.recipientsQueried);
-    expect(view.getByTestId('awards-empty').textContent).toContain('nothing matched');
+    expect(view.getByTestId('awards-empty').textContent).toContain('No matching contracts for the small companies Lyra tracks.');
   });
 
   it('calls complete provider failure a failed attempt, never a zero-match check', async () => {
@@ -68,7 +71,7 @@ describe('awards provider outcomes', () => {
     expect(result.recipientsSucceeded).toBe(0);
     expect(view.getByTestId('awards-empty').textContent).toContain('This page did not load.');
     expect(view.getByTestId('awards-empty').textContent).toContain('USAspending could not be read');
-    expect(view.getByTestId('awards-empty').textContent).not.toContain('nothing matched');
+    expect(view.getByTestId('awards-empty').textContent).not.toContain('No matching contracts for the small companies Lyra tracks.');
   });
 
   it('keeps successful awards and discloses failed company searches in a partial read', async () => {
@@ -84,6 +87,10 @@ describe('awards provider outcomes', () => {
     const { result, view } = await show(fetchImpl);
     expect(result.readStatus).toBe('partial');
     expect(result.recipientsSucceeded).toBe(1);
+    const missing = usaspendingWatchlist().slice(1).map(({ symbol }) => symbol);
+    expect(result.missingRecipients).toEqual(missing);
+    expect(view.getByText(missing.join(', '))).toBeTruthy();
+    expect(view.container.textContent).toContain('without a separate ceiling or obligation breakdown');
     expect(result.awards).toHaveLength(1);
     expect(view.queryByTestId('awards-empty')).toBeNull();
     expect(view.container.textContent).toContain('Real returned row');

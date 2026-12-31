@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { bookDividends, dayFigure, figureTiles, worthWhen, yearPaid, type BookFigures } from '@/lib/portfolio-figures';
-import { convert, type FxRates } from '@/lib/portfolio-totals';
+import { bookDividends, dayFigure, dayParts, figureTiles, worthWhen, yearPaid, type BookFigures } from '@/lib/portfolio-figures';
+import { latestMove } from '@/lib/portfolio-lines';
+import { priceStampOf } from '@/lib/price-as-of';
+import { bookTotals, convert, type FxRates } from '@/lib/portfolio-totals';
 import type { HoldingActions } from '@/lib/market/corporate-actions';
 import type { PortfolioHolding } from '@/types/scanner';
 
@@ -17,6 +19,42 @@ const into = (to: string, rate: FxRates | null) => (amount: number, from: string
 const tiles = (patch: Partial<BookFigures>) => figureTiles({ worth: [{ currency: 'AUD', value: 86_400 }], days: [], dividends: undefined, ...patch });
 
 describe('the day’s move under the total', () => {
+  it('reconciles the two sessions at a fixed FX rate, apart from cash, dividends and the exchange-rate move', () => {
+    const shortDay = '2026-12-24';
+    const before = new Date('2026-12-24T03:09:59Z');
+    const bell = new Date('2026-12-24T03:10:00Z');
+    const asx = held({ symbol: 'CBA.AX', currency: 'AUD', marketValue: 1030, currentPrice: 103,
+      priceAsOf: bell.toISOString(), priceBarDay: shortDay, priceFinal: true });
+    const us = held({ averagePrice: 50, marketValue: 490, currentPrice: 49,
+      priceAsOf: '2026-12-23T21:00:00Z', priceBarDay: '2026-12-23', priceFinal: true });
+    const point = priceStampOf(held({ symbol: 'CBA.AX', currency: 'AUD', scanned: false, priceAsOf: before.toISOString() }));
+    expect(worthWhen([point], before)).toBe('now');
+    expect(worthWhen([point], bell)).toBe('At 14:09 Sydney');
+    expect(worthWhen([point, priceStampOf(us)], bell)).toBe('Each at its latest price');
+    const lots = [asx, us];
+    const when = (rows: PortfolioHolding[]) => worthWhen(rows.map(priceStampOf), bell) ?? '';
+    const { figure, pushes } = dayParts(lots, moves({ 'CBA.AX': 3, NVDA: -2 }), 'AUD', 2, when);
+    expect(figure.when).toBe('At the US Wed 23 Dec and ASX Thu 24 Dec closes');
+    // Ten CBA up A$3, ten NVDA down US$1. Prior holdings were worth A$1,900
+    // at yesterday's A$1.80 rate. Revalue yesterday's US$500 at A$2 before measuring price moves.
+    const fxMove = 500 * (2 - 1.8);
+    const shares = bookTotals(lots, 'AUD', 300, fx);
+    expect(shares.value).toBe(2010);
+    expect(shares.value).toBeCloseTo(1900 + fxMove + figure.money);
+    expect(pushes.map(({ symbol }) => symbol)).toEqual(['CBA.AX', 'NVDA']);
+    expect(pushes[0]!.money).toBeCloseTo(30);
+    expect(pushes[1]!.money).toBeCloseTo(-20);
+    expect(figure.money).toBeCloseTo(10);
+    expect(figure.pct).toBeCloseTo(0.5);
+    expect(pushes.reduce((sum, push) => sum + push.points, 0)).toBeCloseTo(0.5);
+    const actions = { 'CBA.AX': paid('AUD', [['2026-09-01', 1]]), NVDA: paid('USD', [['2026-10-01', 0.25]]) };
+    expect(bookDividends(lots, actions, 'AUD', into('AUD', fx), bell).money).toBe(15);
+    // A single close is insufficient for one holding. Show only CBA's amount and no whole-book percentage.
+    const short = latestMove({ dates: ['2026-12-23'], closes: [49] });
+    expect(dayFigure(lots, moves({ 'CBA.AX': 3, NVDA: short?.changePct ?? null }), 'AUD', 2, when))
+      .toMatchObject({ leftOut: ['NVDA'], pct: null, money: 30, when: 'At the Thu 24 Dec close' });
+  });
+
   it('adds each holding’s move in the currency the total is printed in', () => {
     // CBA.AX: A$1,010 up 1% is A$10. NVDA: US$110 up 10% is US$10, A$20 at 0.5.
     const book = [held({ symbol: 'CBA.AX', currency: 'AUD', marketValue: 1010 }), held({ marketValue: 110 })];
@@ -190,6 +228,17 @@ describe('when the worth is from', () => {
     expect(worthWhen([{ ...nvda, stamp: '2026-12-23T15:00:00Z' }], OPEN)).toBe('Read at 10:00 New York');
     // A quote brings its own time.
     expect(worthWhen([{ symbol: 'NVDA', stamp: '2026-12-23T15:00:00Z' }], OPEN)).toBe('At 10:00 New York');
+  });
+
+  it('keeps the clock on an older quote and labels a mix of that quote and a close', () => {
+    const later = new Date('2026-12-24T15:00:00Z');
+    const point = priceStampOf(held({ scanned: false, priceAsOf: '2026-12-23T20:30:00Z' }));
+    const daily = priceStampOf(held({ priceBarDay: '2026-12-23', priceFinal: false, priceAsOf: point.stamp }));
+    const close = { symbol: 'AMD', sessionDate: '2026-12-23' };
+    expect(worthWhen([point], later)).toBe('Wed 23 Dec, 15:30 New York');
+    expect(worthWhen([daily], later)).toBe('Read Wed 23 Dec, 15:30 New York');
+    expect(worthWhen([point, close], later)).toBe('Each at its latest price');
+    expect(worthWhen([close, daily], later)).toBe('Each at its latest price');
   });
 
   it("names the close every price shares, whenever Lyra read it", () => {

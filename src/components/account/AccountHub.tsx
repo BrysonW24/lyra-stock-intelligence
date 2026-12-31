@@ -3,7 +3,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Bell, ChevronRight, Clock, Eye, History, Mail, ShieldCheck, SlidersHorizontal, Sparkles, Sun, User, type LucideIcon } from 'lucide-react';
+import { Bell, ChevronRight, Clock, Eye, History, Mail, Newspaper, ShieldCheck, SlidersHorizontal, Sparkles, Sun, User, type LucideIcon } from 'lucide-react';
 import { GitHubMark } from '@/components/GitHubMark';
 import { forgetCardChats } from '@/components/chat/card-answers';
 import { loadsAhead } from '@/components/kitLink';
@@ -11,6 +11,7 @@ import { LogoTile } from '@/components/LogoTile';
 import { AI_COMPANIES, type AiCompany } from '@/lib/ai/companies';
 import { SKELETON } from '@/components/phone/Figure';
 import { Action, ICON, ListCard, Notice, PlainRow, SourceLine, Tag } from '@/components/ScreenKit';
+import { ClockBar, type QuietSpan } from '@/components/ScreenKitDay';
 import { PageHeader } from '@/components/ScreenKitForms';
 import { loadAi, loadProfile } from '@/lib/account';
 import { loadAlertPrefs } from '@/lib/alert-prefs';
@@ -43,28 +44,7 @@ function sentAt({ morning, evening, morningDays, days }: Times): string[] {
   return slots.flatMap(([time, slotDays]) => (time && slotDays.length > 0 ? [time] : []));
 }
 
-/** How far through the day a "HH:MM" falls, in per cent. */
-const across = (time: string) => ((Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5))) / 1440) * 100;
-
-type Day = { sent: string[]; quiet: { from: string; to: string } | null };
-
-/** The day from midnight to midnight: quiet hours in grey, and a mark at each time something is sent. */
-function DayStrip({ sent, quiet }: Day) {
-  const from = quiet ? across(quiet.from) : 0;
-  const to = quiet ? across(quiet.to) : 0;
-  // Quiet hours that run past midnight are both ends of the day.
-  const spans = from <= to ? [[from, to]] : [[0, to], [from, 100]];
-  return (
-    <span aria-hidden data-day-strip className="relative my-[4px] block h-[8px] min-w-0 flex-1 rounded-full bg-track">
-      <span className="absolute inset-0 overflow-hidden rounded-full">
-        {spans.map(([start, end]) => (end > start ? <span key={start} data-quiet className="absolute inset-y-0 bg-ink-3" style={{ left: `${start}%`, width: `${end - start}%` }} /> : null))}
-      </span>
-      {sent.map((time) => (
-        <span key={time} data-sent className="absolute -inset-y-[4px] -ml-px w-[2px] bg-ink" style={{ left: `${across(time)}%` }} />
-      ))}
-    </span>
-  );
-}
+type Day = { sent: string[]; quiet: QuietSpan | null };
 
 /** One of the four settings: its name, what it is set to, and a small picture or a few words under that. */
 function SettingTile({ name, href, icon: Icon, value, under, waiting = false }: { name: string; href: string; icon: LucideIcon; value?: ReactNode; under?: ReactNode; /** Not known yet: an outline holds its place. */ waiting?: boolean }) {
@@ -229,7 +209,7 @@ export function AccountHub({ yourFeedback = false, viewMode, goal }: { /** Feedb
                 icon={Clock}
                 waiting={!knowsSession || !device}
                 value={soloMode ? device?.times || 'No times picked' : demoTour ? NOT_SET : unchecked ? 'Could not be read' : <Tag kind="caution">Not sending yet</Tag>}
-                under={soloMode && device?.times ? <DayStrip {...device.day} /> : undefined}
+                under={soloMode && device?.times ? <span className="my-[4px] block min-w-0 flex-1"><ClockBar {...device.day} /></span> : undefined}
               />
               <SettingTile name="AI" href="/account/ai" icon={Sparkles} waiting={!device} value={device?.keyFrom ? 'Your key' : undefined} under={device?.keyFrom ? <><LogoTile company={device.keyFrom} size="small" /><span className="min-w-0">{AI_COMPANIES[device.keyFrom].name}</span></> : 'Explains only'} />
               <SettingTile
@@ -256,6 +236,7 @@ export function AccountHub({ yourFeedback = false, viewMode, goal }: { /** Feedb
           <ListCard label="More">
             <PlainRow name="Messages" second="What Lyra sent you" href="/account/messages" icon={Mail} chevron />
             <PlainRow name="What Lyra knows" href="/account/knows" icon={Eye} chevron />
+            <PlainRow name="Your read" second="Not in use yet" href="/account/read" icon={Newspaper} chevron />
             <PlainRow name="Data and privacy" href="/account/data" icon={ShieldCheck} chevron />
             <PlainRow name="Changes Lyra made" href="/account/changes" icon={History} chevron />
             {yourFeedback ? <PlainRow name="Your feedback" href="/feedback" icon={GitHubMark} chevron /> : null}

@@ -5,7 +5,7 @@
  * test of malformed drafts with it: there is no box left to type in.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { DEFAULT_NOTIFICATION_PREFERENCES } from '@/lib/notifications/types';
 import { FEWER_FLOOR, floorFor, howMany, howManySends, MORE_FLOOR } from '@/components/notifications/how-many';
 import { PushNotificationSetup } from '../PushNotificationSetup';
@@ -38,7 +38,7 @@ function account(minRelevanceScore: number) {
 }
 
 const openSheet = async () => {
-  await screen.findByRole('button', { name: 'On' });
+  await screen.findByRole('switch', { name: 'Alerts' });
   const row = screen.getByRole('button', { name: /^How many/ });
   await waitFor(() => expect(row.matches(':disabled')).toBe(false));
   fireEvent.click(row);
@@ -89,7 +89,7 @@ describe('an account nobody touches', () => {
     render(<PushNotificationSetup />);
     const row = await openSheet();
     expect(row.textContent).toContain('Your own');
-    expect(row.textContent).toContain('Alerts scoring 55 or more, as it is set now');
+    expect(within(screen.getByRole('dialog', { name: 'How many' })).getByText('Alerts scoring 55 or more, as it is set now')).toBeTruthy();
     expect(screen.getAllByRole('radio')).toHaveLength(3);
     expect(chosen()).toEqual(['Your own']);
   });

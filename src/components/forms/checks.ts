@@ -13,6 +13,17 @@ export function emailProblem(value: string): string | null {
   return 'That does not look like an email address. Type it like name@example.com, or leave it empty.';
 }
 
+/**
+ * A long password made up by a phone or a browser, not a PIN. A page cannot ask for six digits instead: Apple passes over
+ * a site's own rules for any password under 12 characters. Its digits alone would be a PIN the reader never saw.
+ * A box is cut to 6 digits at every key, so only a paste or a fill is this long. Six digits on their own in it are a PIN
+ * someone pasted with its words.
+ */
+export const madeUpPassword = (typed: string): boolean => typed.length > 12 && /[a-z]/i.test(typed) && !/(^|\D)\d{6}(\D|$)/.test(typed);
+
+/** What a PIN box says when it was given one, on joining and on choosing a new PIN. */
+export const OWN_PIN = 'Choose 6 digits of your own, not the suggested password.';
+
 export function nameProblem(value: string): string | null {
   return value.trim().length > NAME_MAX ? `Keep the name to ${NAME_MAX} characters or fewer.` : null;
 }

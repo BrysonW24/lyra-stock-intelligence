@@ -7,6 +7,8 @@ import { Outline } from '@/components/updates/OneRead';
 import { dayLabel, localDayIso } from '@/lib/local-day';
 import { loadLocalHoldings } from '@/lib/local-portfolio';
 import { loadLocalWatchlist } from '@/lib/local-watchlist';
+import { sourceCount, sourceNames } from '@/lib/market-story/source-count';
+import { formatCalendarDate } from '@/lib/market-story/zone';
 import { composeStory } from '@/lib/market-story/compose';
 import { shiftDay, type StoryPayload } from '@/lib/market-story/load';
 import type { Fact, Story } from '@/lib/market-story/types';
@@ -36,9 +38,6 @@ export function publishedWords(fact: Fact, zone: string): string {
   return first === last ? `published ${dayLabel(first)}` : `published ${dayLabel(first)} to ${dayLabel(last)}`;
 }
 
-/** Every source behind a fact, once each. */
-const sourcesOf = (fact: Fact): string[] => [...new Set([fact.source, ...(fact.moreSources ?? [])].map((source) => source.name).filter(Boolean))];
-
 /**
  * Where sources agree and what is next, as updates-one-read-b-v3.html draws them: the two parts of the
  * market story (src/lib/market-story) that are not figures. Each line is a stored fact with its sources
@@ -63,14 +62,17 @@ export function StoryPartsView({ story, today }: { story: Story; today: string }
       <ListCard title="Where sources agree">
         {agree && agree.facts.length > 0 ? (
           agree.facts.map((fact) => {
-            const sources = sourcesOf(fact);
+            const count = sourceCount(fact);
+            // Crossover text already names the counted families. Individual links may be headlines.
+            const grouped = fact.kind === 'crossover' && typeof fact.values.count === 'number' && fact.values.count > 0;
+            const sources = grouped ? [] : sourceNames(fact);
             // A reported line says when it was published, beside who published it.
             // With no published time, the day Lyra read it.
-            const readAt = fact.source.readAt ?? fact.observedAt;
+            const readAt = grouped ? fact.observedAt || fact.source.readAt : fact.source.readAt ?? fact.observedAt;
             const day = publishedWords(fact, story.timeZone) || (readAt && Number.isFinite(Date.parse(readAt)) ? `read ${dayLabel(localDayIso(new Date(readAt), story.timeZone))}` : '');
             return (
               <li key={fact.id} className="flex min-h-[44px] items-center gap-3 border-t border-line py-[10px] first:border-t-0">
-                <CheckDots passed={sources.length} total={sources.length} quiet />
+                <CheckDots passed={count} total={count} quiet />
                 <div className="min-w-0">
                   <p className="text-sub text-ink">{fact.text}</p>
                   <p className="text-xs text-ink-3">{[sources.join(', '), day].filter(Boolean).join(' · ')}</p>
@@ -96,9 +98,11 @@ export function StoryPartsView({ story, today }: { story: Story; today: string }
         {next && next.facts.length > 0 ? (
           next.facts.map((fact) => {
             const day = dayOf(fact);
+            const prefix = day ? formatCalendarDate(day) + ': ' : '';
+            const title = prefix && fact.text.startsWith(prefix) ? fact.text.slice(prefix.length) : fact.text;
             return (
               <li key={fact.id} className="min-h-[44px] border-t border-line py-[10px]">
-                <p className="text-sub text-ink">{fact.text}</p>
+                <p className="text-sub text-ink">{title}</p>
                 <p className="text-xs text-ink-3">{[day ? dayLabel(day) : null, fact.source.name].filter(Boolean).join(' · ')}</p>
               </li>
             );

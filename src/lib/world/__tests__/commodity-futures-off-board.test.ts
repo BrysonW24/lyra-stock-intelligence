@@ -84,7 +84,9 @@ describe('Commodities prices with six futures on record', () => {
   const URL_ = 'https://db.example.supabase.co';
   const KEY = 'anon-key';
   /** world_sessions rows as PostgREST returns them: a numeric column can arrive as text. */
-  const rows = (symbol: string, closes: [string, number | string][]) => closes.map(([session_date, close]) => ({ symbol, session_date, close }));
+  const rows = (symbol: string, closes: [string, number | string][]) => closes.map(([session_date, close]) => ({
+    symbol, session_date, close, timezone: 'Etc/UTC', read_at: new Date(Date.parse(session_date) + 86_400_000).toISOString(),
+  }));
   const answering = (body: unknown) => vi.fn().mockResolvedValue(new Response(JSON.stringify(body)));
 
   beforeEach(() => resetRecordedClosesForTests());

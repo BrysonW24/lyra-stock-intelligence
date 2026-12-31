@@ -1,9 +1,0 @@
-{
-  "title": "Headlines that say what their figures say",
-  "highlights": [
-    "Australian Economy's headline now gives its two figures, such as \"Output grew 1.9%, and 0.5% per person\". It no longer says whether people are better off, which those two figures cannot show.",
-    "If the economy ever shrinks, Lyra's sentences about it no longer say it is getting bigger.",
-    "How your book is split says how many holdings its total counts, such as \"4 of 5 holdings\", when one has no price, and that each part is of the rest."
-  ],
-  "bump": "patch"
-}

@@ -56,13 +56,14 @@ function ModelRow({ entry, ran }: { entry: ModelEntry; ran: boolean }) {
         className="flex min-h-11 w-full items-center gap-3 px-3 py-2.5 text-left"
       >
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <span className="truncate text-[13px] font-semibold text-ink-title">{entry.name}</span>
-            <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${STAGE_STYLE[entry.stage]}`}>
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="break-words text-[13px] font-semibold text-ink-title">{entry.name}</span>
+            <span className={`max-w-full break-words rounded-full px-2 py-0.5 text-xs font-medium ${STAGE_STYLE[entry.stage]}`}>
               {ran && entry.stage === 'not-on' ? (entry.key === 'ew-m2-classifier' ? championWords().label : (RAN_STAGE_LABEL[entry.key] ?? 'Switched on')) : STAGE_LABEL[entry.stage]}
             </span>
           </div>
-          {!open ? <p className="mt-0.5 truncate text-xs text-ink-3">{entry.answers}</p> : null}
+          {entry.basis ? <span className="mt-1 block text-xs leading-relaxed text-ink-2">{entry.basis}</span> : null}
+          {!open && !entry.basis ? <span className="mt-0.5 block text-xs text-ink-3">{entry.answers}</span> : null}
         </div>
         <ChevronDown size={15} className={`shrink-0 text-ink-3 transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>

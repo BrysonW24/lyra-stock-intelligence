@@ -73,8 +73,9 @@ export async function GET() {
     {
       ok: !failed,
       source: resolved.source,
-      /** 'partial': some companies have no answer yet, so the awards here are not all of them. */
+      /** 'partial' includes replies cut short by the single-page or award limit. */
       readStatus: resolved.readStatus,
+      ...(resolved.truncatedRecipients?.length ? { truncatedRecipients: resolved.truncatedRecipients } : {}),
       fetchedAt: resolved.fetchedAt,
       counts: {
         total: resolved.awards.length,

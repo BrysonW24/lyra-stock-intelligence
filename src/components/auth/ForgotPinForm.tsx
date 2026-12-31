@@ -127,11 +127,12 @@ export function ForgotPinForm() {
           <TextField
             label="Email"
             type="email"
+            inputMode="email"
             placeholder="name@example.com"
             value={email}
             onChange={(typed) => { setEmail(typed); if (problem) setProblem(undefined); }}
             error={problem}
-            input={{ name: 'email', autoComplete: 'email' }}
+            input={{ name: 'email', autoComplete: 'email', autoCapitalize: 'none' }}
           />
           <div className="grid gap-2 pt-2">
             <Action type="submit" block disabled={sending}>

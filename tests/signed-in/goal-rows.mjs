@@ -3,11 +3,14 @@
  * set it today, one behind its path and one ahead, one aiming for US$900,000 in dollars, and two with no goal who set one in goal-setup.shots.ts (one to an engine). All they have is cash, so what they have now is one plain figure.
  * The dates move with the run, so the goal is always about seven and a half years away.
  */
+const SIZED = '00000000-0000-4000-8000-0000000905f2';
 const GOALS = [
   { reader: '00000000-0000-4000-8000-0000000905e7', cash: 91_400, start: 91_400, months: 0 },
   { reader: '00000000-0000-4000-8000-00000009beb1', cash: 70_000, start: 82_000, months: 6 },
   { reader: '00000000-0000-4000-8000-00000009a4ed', cash: 130_000, start: 82_000, months: 6 },
   { reader: '00000000-0000-4000-8000-0000000905d0', cash: 300_000, start: 280_000, months: 6, target: 900_000, currency: 'USD' },
+  // Two shares and US$5,000 in cash, with a limit of their own on one share and on a fall: about US$91,300 in all.
+  { reader: SIZED, cash: 5_000, start: 82_000, months: 6, currency: 'USD', limit: 15 },
 ];
 
 const NO_GOAL = ['00000000-0000-4000-8000-0000000900c4', '00000000-0000-4000-8000-0000000900a5'];
@@ -22,8 +25,13 @@ export function goalRows(now) {
       user_id: reader, target_kind: 'amount', target_value: target, target_date: dayOf(year + 7, month + 7, 0), starting_amount: start,
       started_on: dayOf(year, month - months, Math.min(day, 28)), monthly_addition: 500, addition_day: 1, currency,
     })),
-    operator_profiles: GOALS.map(({ reader, cash, target = 250_000 }) => ({ user_id: reader, cash_available: cash, monthly_contribution: 500, goal_target_amount: target }))
+    operator_profiles: GOALS.map(({ reader, cash, target = 250_000, limit = null }) => ({ user_id: reader, cash_available: cash, monthly_contribution: 500, goal_target_amount: target, max_position_size_pct: limit }))
       .concat(NO_GOAL.map((reader) => ({ user_id: reader, cash_available: 82_000, monthly_contribution: null, goal_target_amount: null }))),
+    account_fall_limits: [{ user_id: SIZED, limit_pct: 20 }],
+    portfolio_positions: [['MSFT', 120, 410], ['AAPL', 108, 190]].map(([symbol, quantity, average_buy_price], at) => ({
+      id: `70000000-0000-4000-8000-0000000905f${at}`, user_id: SIZED, symbol, quantity, average_buy_price, brokerage_fee: 3, purchase_date: '2026-02-03', target_allocation_pct: null, stop_loss_price: null,
+      take_profit_price: null, notes: null, is_active: true, is_enriched: true, needs_snapshot: false, created_at: '2026-02-03T00:00:00Z', updated_at: '2026-02-03T00:00:00Z',
+    })),
     profiles: [...GOALS, ...NO_GOAL.map((reader) => ({ reader }))].map(({ reader, currency = 'AUD' }) => ({ id: reader, display_name: 'Sample Reader', base_currency: currency, created_at: '2026-01-05T00:00:00Z' })),
   };
 }

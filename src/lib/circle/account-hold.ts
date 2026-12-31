@@ -15,10 +15,8 @@
  *   Telegram on whenever the link is active. The active link decides; a real disconnect removes it.
  * - The account is inside its quiet hours right now: held, `quiet`. A later firing sends it if the
  *   quiet hours have ended by then, as the account read waits for them to end.
- * - Any of it cannot be read: `unreadable`. `holdWithMemory` then answers from the last lookup
- *   that worked (kept three days in the shared store: which chats had stopped, nothing else), so a
- *   database fault does not cost every friend their read. Only with no such answer either is the
- *   copy held, and the caller makes that visible.
+ * - If the lookup fails, a remembered stop still holds. Otherwise the answer is `unreadable`
+ *   so the caller can retry. A missing stop tells us nothing about quiet hours.
  *
  * It can only make sends fewer.
  */
@@ -75,20 +73,19 @@ export interface StopMemory {
 }
 
 /**
- * The hold check with a memory. A lookup that works is the answer, and is remembered. When the
- * database cannot be read, the last remembered answer stands in: a chat that had stopped is held, any
- * other chat is sent as before (quiet hours are not remembered). `unreadable` is answered only when
- * there is no remembered answer either.
+ * Only a successful lookup outside quiet hours can clear a remembered stop. Quiet is temporary
+ * and must leave the stop record alone. The store has a shared freshness marker, so even a chat
+ * never checked can read as false. Only a positive stop is useful during an outage.
  */
 export function holdWithMemory(client: SupabaseLike, memory: StopMemory) {
   return async (chatId: string, nowMs: number): Promise<AccountHold | null> => {
     const hold = await accountHold(client, chatId, nowMs);
+    if (hold === 'quiet') return hold;
     if (hold !== 'unreadable') {
       await memory.rememberStop(chatId, hold === 'stopped').catch(() => undefined);
       return hold;
     }
     const known = await memory.lastKnownStop(chatId).catch(() => null);
-    if (known === null) return 'unreadable';
-    return known ? 'stopped' : null;
+    return known === true ? 'stopped' : 'unreadable';
   };
 }

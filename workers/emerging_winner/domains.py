@@ -296,7 +296,7 @@ def domain_government(f: dict) -> DomainResult:
     ctx = _ctx(f, "government")
     if not ctx:
         return DomainResult("government", "Government / policy", None, "unavailable",
-                            "no government contract records for this name yet", [])
+                            "government contract coverage unavailable for this name", [])
     subs = [
         SubSignal("award_count", ctx.get("award_count"), _scale(ctx.get("award_count"), 0, 5)),
         SubSignal("contract_value_usd", ctx.get("contract_value_usd"), _scale(ctx.get("contract_value_usd"), 0, 100_000_000)),
@@ -316,18 +316,27 @@ def domain_adoption(f: dict) -> DomainResult:
                    reason_if_empty="no customer take-up figures for this name")
 
 
+def complete_insider_net(sponsorship: dict) -> Optional[float]:
+    """Older feature snapshots can contain a partial sum alongside the read cap."""
+    if sponsorship.get("form4_read_truncated_to") is not None:
+        return None
+    return sponsorship.get("insider_net_buy_usd")
+
+
 def domain_sponsorship(f: dict) -> DomainResult:
     ctx = _ctx(f, "sponsorship")
     if not ctx:
         return DomainResult("sponsorship", "Sponsorship / smart money", None, "unavailable",
                             "no insider or large fund filings read for this name yet", [])
+    net = complete_insider_net(ctx)
     subs = [
-        SubSignal("insider_net_buy_usd", ctx.get("insider_net_buy_usd"), _scale(ctx.get("insider_net_buy_usd"), 0, 5_000_000)),
+        SubSignal("insider_net_buy_usd", net, _scale(net, 0, 5_000_000)),
         SubSignal("institutional_ownership_change_pct", ctx.get("institutional_ownership_change_pct"),
                   _scale(ctx.get("institutional_ownership_change_pct"), -5.0, 15.0)),
     ]
     return _finish("sponsorship", "Sponsorship / smart money", subs, expected=2,
-                   reason_if_empty="no insider or fund figures for this name")
+                   reason_if_empty="some insider filings were not read" if ctx.get("form4_read_truncated_to") is not None
+                   else "no insider or fund figures for this name")
 
 
 def domain_narrative(f: dict) -> DomainResult:
