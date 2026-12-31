@@ -46,6 +46,7 @@ from zoneinfo import ZoneInfo
 
 from workers.stock_scanner.ai_read_guard import FactSheet, guard_ai_read
 from workers.stock_scanner.config import Settings, load_settings
+from workers.stock_scanner.day_move import missed_a_session
 from workers.stock_scanner.feedback import buttons_live, message_keyboard
 from workers.stock_scanner.generation_record import PRODUCTION, REHEARSAL, Generation, prompt_version, record_generation
 from workers.stock_scanner.logger import get_logger
@@ -242,6 +243,7 @@ class TickerSession:
     day_pct: float | None = None  # close vs prior close - set by build_facts once the universe agrees on references
     open_pct: float | None = None  # first bar's close vs prior close
     late_pct: float | None = None  # close vs the first bar's close
+    prior_score_time: datetime | None = None  # when the prior score was read
 
 
 def ticker_session(row: dict[str, Any]) -> TickerSession | None:
@@ -288,6 +290,7 @@ def ticker_session(row: dict[str, Any]) -> TickerSession | None:
         first_bar_close=on_session[0][1] if on_session else None,
         prior_close_time=before[-1][0] if before else None,
         prior_close=before[-1][1] if before else None,
+        prior_score_time=prior[0] if prior else None,
     )
 
 
@@ -395,6 +398,8 @@ class SessionFacts:
     # True when the rows are one bar per session (the no-account app's engine scores daily bars):
     # there is no first hour to describe, and a session that is on the sheet at all is a whole one.
     daily: bool = False
+    # False when the session before was not scanned: nothing is then said about its close, or what changed since.
+    compared: bool = True
 
     @property
     def symbols(self) -> set[str]:
@@ -414,7 +419,8 @@ def build_facts(rows: list[dict[str, Any]], settings: Settings, *, daily: bool =
 
     Reference bars are agreed across the universe: a ticker's moves count only against the prior
     close and first bar that most tickers share, so a name with a gap in its history is never
-    reported as a move it did not make.
+    reported as a move it did not make. Scores follow the same rule: one read before a trading day that
+    was not scanned is not the previous session's close, so that name is not said to have changed.
 
     `daily` is for rows that carry one bar per session (close to close). Read as hourly, such a
     session's only bar is both its first bar and its close, so its whole move would be reported
@@ -428,6 +434,12 @@ def build_facts(rows: list[dict[str, Any]], settings: Settings, *, daily: bool =
     prior_time = _mode([t.prior_close_time for t in on_session if t.prior_close_time is not None])
     first_time = _mode([t.first_bar_time for t in on_session if t.first_bar_time is not None])
 
+    def missed(ticker: TickerSession) -> bool:
+        return not daily and ticker.prior_score_time is not None and missed_a_session(ticker.prior_score_time, ticker.close_bar, NEW_YORK)
+
+    not_compared = {t.symbol for t in on_session if missed(t)}
+    compared = not _mode([t.symbol in not_compared for t in on_session if t.prior_score_time is not None])
+
     tickers: list[TickerSession] = []
     for ticker in on_session:
         if ticker.close_bar != close_bar:
@@ -439,7 +451,8 @@ def build_facts(rows: list[dict[str, Any]], settings: Settings, *, daily: bool =
             else None
         )
         late_pct = _pct(ticker.close, ticker.first_bar_close) if ticker.first_bar_time == first_time and ticker.first_bar_time != close_bar else None
-        tickers.append(replace(ticker, day_pct=day_pct, open_pct=open_pct, late_pct=late_pct))
+        prior_score = None if ticker.symbol in not_compared else ticker.prior_score
+        tickers.append(replace(ticker, prior_score=prior_score, day_pct=day_pct, open_pct=open_pct, late_pct=late_pct))
 
     moves = [t for t in tickers if t.day_pct is not None]
     opens = [t.open_pct for t in tickers if t.open_pct is not None]
@@ -511,15 +524,16 @@ def build_facts(rows: list[dict[str, Any]], settings: Settings, *, daily: bool =
         status_counts=dict(Counter(t.status for t in tickers)),
         prior_strong=sum(1 for t in tickers if was_strong(t)),
         prior_watch=sum(1 for t in tickers if was_watch_or_better(t) and not was_strong(t)),
-        newly_strong=[transition(t) for t in by_score if t.status == "strong_setup" and not was_strong(t)],
+        newly_strong=[transition(t) for t in by_score if t.status == "strong_setup" and not was_strong(t) and t.symbol not in not_compared],
         lost_strong=[transition(t) for t in by_score if was_strong(t) and t.status != "strong_setup"],
-        newly_watch=[transition(t) for t in by_score if t.status == "watchlist_setup" and not was_watch_or_better(t)],
+        newly_watch=[transition(t) for t in by_score if t.status == "watchlist_setup" and not was_watch_or_better(t) and t.symbol not in not_compared],
         invalidated=[
             transition(t) for t in by_score if "invalidated" in t.bar_statuses and t.status not in ("strong_setup", "watchlist_setup")
         ],
         score_risers=[transition(t) for t in risers[:3] if t.score - t.prior_score >= SCORE_MOVE],
         score_fallers=[transition(t) for t in fallers[:3] if t.score - t.prior_score <= -SCORE_MOVE],
         daily=daily,
+        compared=compared,
     )
 
 
@@ -651,22 +665,27 @@ def build_meaning(facts: SessionFacts) -> ReadMeaning:
     counts = facts.status_counts
     failed = len(facts.invalidated)
     strong_now, watch_now = counts.get("strong_setup", 0), counts.get("watchlist_setup", 0)
+
+    def since(*values: int) -> frozenset[int]:
+        """Counts that need the session before: none when it was not scanned, so a nought is never stated."""
+        return frozenset(values) if facts.compared else frozenset()
+
     return ReadMeaning(
         counts={
             # A strong setup that failed is counted under "strong" too: the sheet's own words are
             # "a strong setup failed (6)".
             "strong": {
-                "any": frozenset({strong_now, facts.prior_strong, len(facts.newly_strong), len(facts.lost_strong), failed, counts.get("invalidated", 0)}),
+                "any": frozenset({strong_now, failed, counts.get("invalidated", 0)}) | since(facts.prior_strong, len(facts.newly_strong), len(facts.lost_strong)),
                 "now": frozenset({strong_now}),
-                "prior": frozenset({facts.prior_strong}),
-                "became": frozenset({len(facts.newly_strong)}),
+                "prior": since(facts.prior_strong),
+                "became": since(len(facts.newly_strong)),
                 "dropped": frozenset({len(facts.lost_strong), failed}),
             },
             "watchlist": {
-                "any": frozenset({watch_now, facts.prior_watch, len(facts.newly_watch)}),
+                "any": frozenset({watch_now}) | since(facts.prior_watch, len(facts.newly_watch)),
                 "now": frozenset({watch_now}),
-                "prior": frozenset({facts.prior_watch}),
-                "became": frozenset({len(facts.newly_watch)}),
+                "prior": since(facts.prior_watch),
+                "became": since(len(facts.newly_watch)),
             },
             "weakening": {"any": frozenset({counts.get("weakening", 0)})},
             "invalidated": {"any": frozenset({counts.get("invalidated", 0), failed})},
@@ -727,7 +746,8 @@ def build_sheet(facts: SessionFacts) -> FactSheet:
             f"{counts.get('weakening', 0)} weakening, {counts.get('invalidated', 0)} invalidated, {counts.get('no_signal', 0)} with no signal."
         )
     )
-    say(general(f"Setups at the previous session's close: {facts.prior_strong} strong, {facts.prior_watch} watchlist."))
+    if facts.compared:
+        say(general(f"Setups at the previous session's close: {facts.prior_strong} strong, {facts.prior_watch} watchlist."))
     for label, items in (
         ("Became strong setups over the session", facts.newly_strong),
         ("Dropped out of strong setup over the session", facts.lost_strong),
@@ -736,7 +756,7 @@ def build_sheet(facts: SessionFacts) -> FactSheet:
     ):
         if items:
             say(f"{label} ({general(str(len(items)))}): " + _listed(sheet, items) + ".")
-    if not (facts.newly_strong or facts.lost_strong or facts.newly_watch or facts.invalidated):
+    if facts.compared and not (facts.newly_strong or facts.lost_strong or facts.newly_watch or facts.invalidated):
         say("No setup changed status over the session.")
     if facts.score_risers:
         say("Biggest score rises over the session: " + ", ".join(_transition_text(sheet, item) for item in facts.score_risers) + ".")
@@ -837,7 +857,8 @@ def figure_sections(facts: SessionFacts) -> list[str]:
     # app's own daily scores and drawn on its Updates page, so there it would be false.
     if not facts.daily:
         lines.append(_h(SCORE_FROM_HOURLY))
-    lines.append(_h(f"Previous close: {facts.prior_strong} strong · {facts.prior_watch} on watch"))
+    if facts.compared:
+        lines.append(_h(f"Previous close: {facts.prior_strong} strong · {facts.prior_watch} on watch"))
     before_changes = len(lines)
     for mark, label, items in (
         ("⬆️", "New strong", facts.newly_strong),
@@ -853,7 +874,7 @@ def figure_sections(facts: SessionFacts) -> list[str]:
     for mark, label, items in (("📈", "Firming", facts.score_risers), ("📉", "Fading", facts.score_fallers)):
         if items:
             lines.append(_h(f"{mark} {label}: " + ", ".join(i.symbol for i in items)))
-    if len(lines) == before_changes:
+    if facts.compared and len(lines) == before_changes:
         lines.append("No status changes over the session")
     sections.append("\n".join(lines))
 
