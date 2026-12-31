@@ -17,6 +17,7 @@ import { orderPriceWords } from '@/lib/mark-price';
 import { moneyNamed, wholeMoneyNamed } from '@/lib/money-named';
 import { PAPER_BOT_MAX_SHARES } from '@/lib/trading/paper-bot-link';
 import type { PaperTryChecks, PaperTryFill, PaperTryOffer, PaperTrySize } from '@/lib/trading/paper-try';
+import { isSupabaseConfigured } from '@/lib/supabase/client';
 import type { PracticeLimitOffer } from '@/lib/trading/practice-orders';
 import type { UniverseTicker } from '@/lib/universe';
 import { useUniverseSearch } from '@/lib/use-universe-search';
@@ -164,8 +165,8 @@ function Chosen({ symbol, name, start, buying, setBuying, onChange, onKindPicked
   if (kind === 'market') return <Order symbol={symbol} buying={buying} setBuying={setBuying} onChange={onChange} onKind={() => pick(null)} onClose={onClose} />;
   if (kind === 'limit') return <LimitTicket read={read} again={again} start={start} placing={buying} setPlacing={setBuying} onKind={() => pick(null)} onCompany={onChange} onPlaced={onPlaced} onClose={onClose} />;
   const offer = read.at === 'ready' ? read.offer : null;
-  // `wait`: no price was asked for, as on a copy of Lyra with no accounts, so it is not said to be missing.
-  const unread = read.at === 'reading' ? 'Reading...' : read.at === 'stopped' && read.refused?.wait ? 'Price not read yet' : 'No price read';
+  // A copy of Lyra with no accounts turns a waiting order away before it asks for a price, so none is said to be missing.
+  const unread = read.at === 'reading' ? 'Reading...' : isSupabaseConfigured() ? 'No price read' : 'Price not read yet';
   return (
     <>
       <div className={NAME_WHOLE}>
