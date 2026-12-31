@@ -49,11 +49,11 @@ const open = (symbol: string) => fireEvent.click(screen.getByRole('button', { na
 const answer = (body: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(body), { status }));
 
 describe('Saved uplift', () => {
-  it('names the close the scores are from, read from the shown names', async () => {
+  it('names the close the prices are from, and says when no score day was recorded', async () => {
     keep('AAA');
     render(<ResearchQueueView current={now} watchlist={[]} mode="solo" />);
     expect(await screen.findByText(/^\+10\.0% since saved, /)).toBeTruthy();
-    expect(screen.getByText(/Saved on this device\. Scores at the last close, Fri 11 Dec, from Yahoo Finance prices\./)).toBeTruthy();
+    expect(screen.getByText(/Saved on this device\. Prices: Yahoo Finance, Fri 11 Dec close\. Scores: Lyra, not every close was recorded\./)).toBeTruthy();
     expect(closeDay.calls.at(-1)).toEqual([{ stamp: '2026-12-11T21:00:00Z', symbol: 'AAA' }]);
   });
 
