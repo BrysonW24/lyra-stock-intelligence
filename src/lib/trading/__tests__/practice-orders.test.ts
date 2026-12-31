@@ -21,6 +21,8 @@ const db = vi.hoisted(() => ({
   saveFails: null as string | null,
   /** The save lands and its answer is lost. */
   saveLost: false,
+  /** Migration 174 is applied, so a whole sale is one save. Without it the older steps run. */
+  wholeSale: false,
   nextId: 1,
 }));
 const market = vi.hoisted(() => ({
@@ -127,13 +129,38 @@ async function savePracticeSale(args: Row) {
   return { data: { saved: true, quantity: args.p_quantity, request: args.p_request }, error: null };
 }
 
+/** What save_practice_close does (migration 174): every purchase sold, the holding and the order line, or none of them. */
+async function savePracticeClose(args: Row) {
+  if (!db.wholeSale) return { data: null, error: { code: 'PGRST202' } };
+  if (db.saveFails) return { data: null, error: { code: db.saveFails } };
+  const lots = args.p_lots as Array<{ id: string; quantity: number; sold: boolean; pnl: number | null }>;
+  const open = rowsOf('paper_trades').filter((row) => row.symbol === args.p_symbol && !row.exit_time);
+  const position = rowsOf('paper_positions').find((row) => row.symbol === args.p_symbol);
+  if (!position || open.length !== lots.length || open.some((row) => !lots.some((lot) => lot.id === row.id && lot.quantity === row.quantity))) return { data: null, error: { code: '40001' } };
+  const now = (args.p_sold_at as string | undefined) ?? new Date().toISOString();
+  for (const lot of lots.filter((one) => one.sold)) {
+    Object.assign(open.find((row) => row.id === lot.id)!, { exit_time: now, exit_price: args.p_price, realised_pnl: lot.pnl, exit_reason: args.p_order ? `order:${args.p_order}` : 'manual_close' });
+  }
+  const left = open.filter((row) => !row.exit_time);
+  const quantity = left.reduce((sum, row) => sum + Number(row.quantity), 0);
+  if (left.length) Object.assign(position, { quantity, average_price: left.reduce((sum, row) => sum + Number(row.quantity) * Number(row.entry_price), 0) / quantity });
+  else db.tables.paper_positions = rowsOf('paper_positions').filter((row) => row !== position);
+  if (args.p_order) Object.assign(rowsOf('paper_orders').find((row) => row.id === args.p_order)!, { status: 'filled', filled_at: now });
+  else {
+    for (const row of rowsOf('paper_orders').filter((one) => one.symbol === args.p_symbol && one.side === 'sell' && one.status === 'open' && !one.filled_at)) row.status = 'cancelled';
+    add('paper_orders', { user_id: db.user, paper_account_id: args.p_account, symbol: args.p_symbol, side: 'sell', order_type: 'market', quantity: args.p_quantity, status: 'filled', reason_code: 'manual_close', filled_at: now });
+  }
+  if (db.saveLost) return { data: null, error: { code: '' } };
+  return { data: { saved: true, sold: lots.filter((one) => one.sold).length }, error: null };
+}
+
 vi.mock('@/lib/supabase/server', () => ({
   getSessionUser: async () => (db.user ? { id: db.user } : null),
   createSupabaseServiceClient: () => ({ from: table }),
   createSupabaseServerClient: async () => ({
     auth: { getUser: async () => ({ data: { user: db.user ? { id: db.user } : null }, error: db.signInError }) },
     from: table,
-    rpc: (name: string, args: Row) => (name === 'save_practice_sale' ? savePracticeSale(args) : savePaperFill(args)),
+    rpc: (name: string, args: Row) => (name === 'save_practice_close' ? savePracticeClose(args) : name === 'save_practice_sale' ? savePracticeSale(args) : savePaperFill(args)),
   }),
 }));
 vi.mock('@/lib/data', () => ({
@@ -237,7 +264,7 @@ describe('fifty complete paper-long journeys', () => {
 beforeEach(() => {
   visit += 1;
   reader = `reader-${visit}`;
-  Object.assign(db, { user: reader, signInError: null, tables: { profiles: [{ id: reader, base_currency: 'USD' }], paper_accounts: [{ id: 'acct', user_id: reader, name: 'Lyra Paper', starting_cash: 5000, currency: 'USD', created_at: '2026-12-01T00:00:00Z' }] }, fail: {}, before: null, saveFails: null, saveLost: false, nextId: 1 });
+  Object.assign(db, { user: reader, signInError: null, tables: { profiles: [{ id: reader, base_currency: 'USD' }], paper_accounts: [{ id: 'acct', user_id: reader, name: 'Lyra Paper', starting_cash: 5000, currency: 'USD', created_at: '2026-12-01T00:00:00Z' }] }, fail: {}, before: null, saveFails: null, saveLost: false, wholeSale: false, nextId: 1 });
   Object.assign(market, { price: 190, scanned: '2026-12-08T21:30:00Z', days: { AAPL: [TUESDAY] }, status: 'read', lastDayFinished: true, splits: [] as Split[], kept: null, asked: 0, never: false });
   vi.useFakeTimers({ toFake: ['Date'], now: new Date(PLACED) });
   vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://accounts.example');
@@ -1193,6 +1220,81 @@ describe('a sale that waits, once its price is reached', () => {
     expect(sold()).toEqual([]);
     expect(summary.waiting).toBeUndefined();
     expect(summary.finished).toBeUndefined();
+  });
+});
+
+describe('a whole sale kept in one save (migration 174)', () => {
+  beforeEach(() => {
+    db.wholeSale = true;
+    holding();
+  });
+  /** A write to these from the app itself would be one of the older steps. */
+  const noOlderSteps = () => {
+    for (const step of ['paper_trades.update', 'paper_positions.delete', 'paper_positions.update', 'paper_orders.insert']) db.fail[step] = { code: '42501' };
+  };
+  const noStepUsed = () => expect(Object.keys(db.fail)).toHaveLength(4);
+
+  it('sells by hand as before, and cancels the order that waited on the shares', async () => {
+    buyRow(2, 160, '2026-12-08T21:50:00Z', '2026-12-08');
+    await wait({ sells: 'stop', stop: 140 });
+    noOlderSteps();
+    expect(await sellNow({ shares: 8 })).toMatchObject({ ok: true, shares: 8, price: 149.85 });
+    noStepUsed();
+    expect(rowsOf('paper_positions')).toEqual([]);
+    expect(sold()).toHaveLength(2);
+    expect(orderRow().status).toBe('cancelled');
+    expect(rowsOf('paper_orders').filter((row) => row.reason_code === 'manual_close')).toMatchObject([{ quantity: 8, status: 'filled' }]);
+  });
+
+  it('makes the same profit as the older steps', async () => {
+    expect(await sellNow()).toMatchObject({ ok: true, made: -6.9 });
+  });
+
+  it('keeps nothing when it is refused, and can be pressed again', async () => {
+    const before = structuredClone(['paper_trades', 'paper_positions', 'paper_orders'].map(rowsOf));
+    db.saveFails = '40001';
+    expect((await sellNow()).ok).toBe(false);
+    expect(['paper_trades', 'paper_positions', 'paper_orders'].map(rowsOf)).toEqual(before);
+    db.saveFails = null;
+    expect((await sellNow()).ok).toBe(true);
+    expect(sold()).toHaveLength(1);
+  });
+
+  it('completes a waiting order with its sale, and leaves shares bought since', async () => {
+    await wait({ sells: 'stop', stop: 140 });
+    buyRow(2, 160, '2026-12-09T15:00:00Z', '2026-12-09');
+    comes(GAP);
+    noOlderSteps();
+    const summary = await account();
+    noStepUsed();
+    expect(sold()).toMatchObject([{ quantity: 6, exit_price: 125.87, exit_time: '2026-12-10T21:00:00.000Z', exit_reason: `order:${ID}`, realised_pnl: -150.78 }]);
+    expect(rowsOf('paper_positions')).toMatchObject([{ quantity: 2, average_price: 160 }]);
+    expect(orderRow()).toMatchObject({ status: 'filled', filled_at: '2026-12-10T21:00:00.000Z' });
+    expect(summary.waiting).toBeUndefined();
+    expect(summary.finished).toEqual([{ id: ID, symbol: 'AAPL', end: 'filled', on: '2026-12-10', sells: 'stop' }]);
+  });
+
+  it('is sold once when the answer was lost', async () => {
+    await wait({ sells: 'stop', stop: 140 });
+    comes(GAP);
+    db.saveLost = true;
+    await account();
+    db.saveLost = false;
+    const summary = await account();
+    expect(sold()).toHaveLength(1);
+    expect(orderRow().status).toBe('filled');
+    expect(summary.waiting).toBeUndefined();
+  });
+
+  it('finishes a sale the older steps left half saved', async () => {
+    db.wholeSale = false;
+    db.fail['paper_positions.delete'] = { code: '57014' };
+    expect((await sellNow()).ok).toBe(false);
+    expect(rowsOf('paper_positions')).toHaveLength(1);
+    db.wholeSale = true;
+    expect(await runPaperBotCommand('close AAPL', { source: 'none' } as unknown as AiCreds, reader, reader)).toMatchObject({ ok: true });
+    expect(rowsOf('paper_positions')).toEqual([]);
+    expect(sold()).toHaveLength(1);
   });
 });
 

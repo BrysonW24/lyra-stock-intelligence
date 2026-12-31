@@ -19,7 +19,7 @@ const MOVE = { up: 'text-positive', down: 'text-negative-soft', flat: 'text-ink-
 export function FilingRow({ filing, price, href, external = false, onOpen, picked = false }: {
   filing: LiveFiling;
   price?: RowPrice;
-  /** The filing on SEC EDGAR, or its summary in Lyra. Not followed with `onOpen`. */
+  /** The filing on SEC EDGAR, or its page in Lyra. Not followed with `onOpen`. */
   href: string;
   external?: boolean;
   onOpen?: () => void;

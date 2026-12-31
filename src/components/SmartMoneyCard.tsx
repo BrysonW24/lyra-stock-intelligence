@@ -8,6 +8,7 @@ import { DataMark } from '@/components/phone/DataLabel';
 import { Beside, OPENED_COLUMN, useBeside, useCursorBeside } from '@/components/radar/Beside';
 import { LineRoom, LinedList } from '@/components/radar/LinedList';
 import { ClosesPrice } from '@/components/radar/OpenedPrice';
+import { RetryPrices } from '@/components/radar/RetryPrices';
 import { useRowCloses } from '@/components/radar/useRowCloses';
 import { Action, HeadlineFigure, HeadlineRow, ListCard, Notice, PlainRow, TickerRow } from '@/components/ScreenKit';
 import { ChartKeys, DatesLine, oneScale, percentFromStart } from '@/components/ScreenKitCharts';
@@ -199,7 +200,7 @@ export function SmartMoneyCard({ items: given = EXAMPLE_ROWS, live = false, book
   const closes = useRowCloses(shown.filter(hasPrice).map((item) => item.ticker));
   const drawn = new Map(shown.filter(hasPrice).flatMap(({ ticker }) => (closes.rows[ticker] ? [[ticker, percentFromStart(closes.rows[ticker].line)] as const] : [])));
   const range = oneScale([...drawn.values()]);
-  const lines = shown.some(hasPrice) && closes.status !== 'failed';
+  const lines = shown.some(hasPrice) && (closes.status !== 'failed' || drawn.size > 0);
   // Both lines of a price keep their room while it is read, then say it was not. A name whose company is not confirmed has none to
   // wait for, and where the whole read failed the page says so once.
   const priceOf = (item: SmartMoneyItem) => {
@@ -259,6 +260,8 @@ export function SmartMoneyCard({ items: given = EXAMPLE_ROWS, live = false, book
       {newest || (shown.some(hasPrice) && closes.status === 'failed') ? (
         <p data-price-source className="text-small text-ink-3">{newest ? `Daily closes: Yahoo Finance, to ${withWeekday(newest)}` : 'The prices could not be read just now.'}</p>
       ) : null}
+      {newest && closes.status === 'failed' ? <p role="status" className="text-small text-ink-3">Some prices could not be read just now.</p> : null}
+      <RetryPrices again={closes.again} />
       {visible.length > limit && (
         <Action quiet wide onClick={() => setLimit((n) => n + PAGE)}>
           Show older

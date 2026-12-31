@@ -52,6 +52,7 @@ from .train import (
     precision_at_k_by_cohort,
     to_model_vector,
 )
+from .volatility import MIN_BARS as VOL_NULL_MIN_BARS, WINDOW_BARS as VOL_NULL_WINDOW_BARS, trailing_volatility
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 logger = logging.getLogger("emerging_winner.backtest")
@@ -505,10 +506,6 @@ def _score_rows(rows: list[dict], champion_path: str,
     return out
 
 
-VOL_NULL_WINDOW_BARS = 63  # pre-committed 2026-08-02: 3-month trailing window, annualised
-VOL_NULL_MIN_BARS = 40
-
-
 def _trailing_vol_scores(rows: list[dict], cache_dir: str) -> list[float]:
     """The volatility-only null: parameter-free trailing realised sigma at each row's entry date,
     STRICTLY from the price cache (never the network). Why this is a standing reference model: a
@@ -518,8 +515,6 @@ def _trailing_vol_scores(rows: list[dict], cache_dir: str) -> list[float]:
     label; this ranking is the right one (holdout 1.41x CI90[1.09, 1.73] at gen-2 - every skill
     claim must clear it, paired). Rows without enough cached bars score 0.0 (sinks to the bottom -
     conservative for the null)."""
-    import math as _math
-
     bars_by_symbol: dict[str, list] = {}
 
     def bars_for(symbol: str) -> list:
@@ -545,17 +540,7 @@ def _trailing_vol_scores(rows: list[dict], cache_dir: str) -> list[float]:
             scores.append(0.0)
             continue
         window = bars[max(0, idx - VOL_NULL_WINDOW_BARS):idx + 1]
-        rets = [
-            _math.log(b.close / a.close)
-            for a, b in zip(window, window[1:])
-            if a.close and b.close and a.close > 0 and b.close > 0
-        ]
-        if len(rets) < VOL_NULL_MIN_BARS:
-            scores.append(0.0)
-            continue
-        mu = sum(rets) / len(rets)
-        var = sum((x - mu) ** 2 for x in rets) / max(1, len(rets) - 1)
-        scores.append(_math.sqrt(var) * _math.sqrt(252.0))
+        scores.append(trailing_volatility([bar.close for bar in window]) or 0.0)
     return scores
 
 

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { askedNames, everyAskedName } from '@/lib/ai/asked-names';
+import { askedNames, everyAskedName, followedQuestions } from '@/lib/ai/asked-names';
 import { buildGrounding } from '@/lib/ai/chat-context';
 import { demoDashboardData } from '@/lib/demo-data';
 import { moveDayWords } from '@/lib/home-words';
@@ -154,5 +154,36 @@ describe('finding the names a question is about', () => {
     for (const page of ['/tickers/NVDA/more', '/tickers/nvda/events', '/emerging-winners/NVDA', '/small-caps/NVDA', '/ipos/NVDA']) expect(inScan('Why this score?', page), page).toEqual(['NVDA']);
     expect(askedNames(data.signals, 'What could go wrong?', '/tickers/BHP.AX/more')).toEqual(['BHP.AX']);
     for (const page of ['/tickers', '/ipos', '/small-caps', '/tickers/NVDA/other', '/watchlist/NVDA']) expect(inScan('Why this score?', page), page).toEqual([]);
+  });
+});
+
+describe('the questions a follow-up is read with', () => {
+  const names = (question: string) => askedNames(data.signals, question, null);
+  const followed = (...questions: string[]) => followedQuestions(questions, names);
+  const company = (...questions: string[]) => askedNames(data.signals, followed(...questions).join('\n'), null);
+
+  it('keeps the company three and four questions deep', () => {
+    expect(company('Tell me about Nvidia', 'What about its debt?', 'And its insiders?')).toEqual(['NVDA']);
+    expect(company('Tell me about Nvidia', 'What about its debt?', 'And its insiders?', 'Is it profitable?')).toEqual(['NVDA']);
+    expect(followed('Tell me about Nvidia', 'What about its debt?', 'And its insiders?')).toEqual(['Tell me about Nvidia', 'What about its debt?', 'And its insiders?']);
+  });
+
+  it('stops at a change of subject, on the way back or at the newest question', () => {
+    expect(company('Tell me about Nvidia', 'Which sectors look weak?', 'And its insiders?')).toEqual([]);
+    expect(company('Tell me about Nvidia', 'What about its debt?', 'Which sectors look weak?')).toEqual([]);
+    expect(company('Tell me about Nvidia', 'Which sectors look weak?', 'What about its debt?', 'And its insiders?')).toEqual([]);
+  });
+
+  it('takes the last company named, never an older one', () => {
+    expect(company('Tell me about Nvidia', 'And Dell?', 'What about its debt?', 'And its insiders?')).toEqual(['DELL']);
+    expect(followed('Tell me about Nvidia', 'What about its debt?', 'And Dell?')).toEqual(['What about its debt?', 'And Dell?']);
+  });
+
+  it('reads the newest question and the one before it as before', () => {
+    expect(followed('Tell me about Nvidia', 'And what would lift it?')).toEqual(['Tell me about Nvidia', 'And what would lift it?']);
+    expect(followed('Which sectors look weak?')).toEqual(['Which sectors look weak?']);
+    expect(followed()).toEqual([]);
+    // One question back needs no pointing word, as it never did.
+    expect(company('Which sectors look weak?', 'Tell me about Nvidia', 'What could go wrong?')).toEqual(['NVDA']);
   });
 });

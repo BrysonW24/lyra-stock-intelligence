@@ -4,6 +4,7 @@
  * York's: results after the close there come out the next morning in Sydney. An estimated day says "About" and whose
  * estimate it is. With no day ahead known the row is left out, as the drawing's notes ask.
  */
+import { cache } from 'react';
 import { env } from '@/lib/env';
 import { dayLabel, localDayIso, noYear } from '@/lib/local-day';
 import { isTickerSymbol } from '@/lib/recent-tickers';
@@ -86,3 +87,6 @@ export async function readNextResults(
     return null;
   }
 }
+
+/** The stored day, read once a page view: the price card and "How it makes money" both say it, so they cannot disagree. */
+export const nextResultsOnce = cache((symbol: string) => readNextResults(symbol));

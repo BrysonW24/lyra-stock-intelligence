@@ -1,10 +1,11 @@
 /**
- * Keeps the score Radar's list is ordered by, for every name it lists, once a New York session (`radar_score_days`,
- * migration 168). Radar works that score out when a page is opened, so without this a past list is gone.
+ * Keeps the score Radar's list is ordered by, for every name it lists that still trades, once a New York session
+ * (`radar_score_days`, migration 168). Radar works that score out when a page is opened, so without this a past list is gone.
  *
  * SERVER ONLY, for the daily job. It asks `buildLiveSignal`, which is what the list asks, so the two can't differ. A
  * name with no score is saved too, with the reason: a list that only kept what it ranked couldn't say what it missed.
  */
+import { hasEndedBy } from '@/lib/ended-listings';
 import { buildLiveSignal } from '@/lib/live-signals';
 import { exchangeOf, tradingDaysBetween } from '@/lib/market-calendar';
 import { lastFinishedSession } from '@/lib/price-as-of';
@@ -22,7 +23,7 @@ export type SavedRadarDay =
   | {
       status: 'saved';
       day: string;
-      /** Names listed, and how many of them had a score. */
+      /** Names listed that were still trading, and how many of them had a score. */
       listed: number;
       scored: number;
       /** Names there was no time to ask about. The next run asks about them first. */
@@ -56,8 +57,8 @@ const ASK_MS = 40_000;
 const NOT_APPLIED = new Set(['PGRST202', '42883', 'PGRST205', '42P01']);
 
 /**
- * A price answer older than this is not used. Whether a bar is a finished session is told by the clock, so an answer read
- * while the market was open would pass for the close hours later, and a kept score is never changed.
+ * A price answer older than this is not used. The job asks past the cache, so an old one means the source did not answer
+ * freshly, and a kept score is never changed.
  */
 const FRESH_MS = 15 * 60_000;
 
@@ -91,11 +92,12 @@ export async function saveRadarScoreDay(db: RadarScoreDb, now: Date): Promise<Sa
 
   const listed = await db.names();
   if (listed.error) return failed('names', listed.error);
-  const symbols = ((listed.data ?? []) as Array<{ symbol: string }>).map((row) => String(row.symbol));
-  if (symbols.length === 0) return { status: 'no-names' };
-
   // Any New York ticker gives New York's session.
   const day = lastFinishedSession('SPY', now);
+  // A company that had left the market by then has no score to keep, and is not a gap in the list.
+  const symbols = ((listed.data ?? []) as Array<{ symbol: string }>).map((row) => String(row.symbol)).filter((symbol) => !hasEndedBy(symbol, day));
+  if (symbols.length === 0) return { status: 'no-names' };
+
   // Asked before a hundred prices are: without the table there is nowhere to put them.
   const before = await db.kept(day);
   if (before.error) return failed('look', before.error);

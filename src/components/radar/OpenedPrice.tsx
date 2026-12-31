@@ -77,7 +77,7 @@ export function ClosesNotRead({ again, line = 'The daily closes could not be rea
   return (
     <div ref={place} className="grid gap-[12px]">
       <Notice kind="trouble" headline="Data unavailable" lines={[line]} />
-      {again ? <Action quiet wide onClick={retry}>Try again<span className="sr-only"> to read the price</span></Action> : null}
+      {again ? <Action quiet wide onClick={retry}>Try again{' '}<span className="sr-only">to read the price</span></Action> : null}
     </div>
   );
 }

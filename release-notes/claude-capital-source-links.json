@@ -1,0 +1,7 @@
+{
+  "title": "Capital news opens its source",
+  "highlights": [
+    "Each piece of capital news, on Themes and inside a theme, now has a link that opens the page it was read from."
+  ],
+  "bump": "patch"
+}

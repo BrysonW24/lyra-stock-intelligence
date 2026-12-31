@@ -158,7 +158,7 @@ export function SecFundamentalsView({ rows, industries = {} }: { rows: Fundament
         {/* A read that failed or has not happened is said on the page; the rest is one tap deeper. */}
         {failed.length || pending.length || prices.status === 'failed' ? (
           <div className="space-y-1 text-xs leading-relaxed text-ink-3">
-            {prices.status === 'failed' ? <p role="status">Prices could not be read just now.</p> : null}
+            {prices.status === 'failed' ? <p role="status">{priced.length > 0 ? 'Some prices could not be read just now.' : 'Prices could not be read just now.'}</p> : null}
             {prices.again ? <TextAction label="Try again" ariaLabel="Try again to read the prices" onClick={readPrices} /> : null}
             {failed.length ? <p>Data unavailable - SEC did not answer for: {failed.join(', ')}.</p> : null}
             {pending.length ? <p><Sentences plain headline={`Not read yet: ${pending.join(', ')}.`} lines={['Reload in a minute.']} /></p> : null}

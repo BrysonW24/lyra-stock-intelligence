@@ -39,6 +39,30 @@ describe('the scan before', () => {
     expect((await read('2026-12-22T16:00:00Z', bar('2026-12-21T20:30:00Z', 50, 62), bar('2026-12-22T15:30:00Z', 52, 71))).prior).toHaveLength(1);
   });
 
+  it('gives no earlier score or setup from other scoring rules, and still gives the price move', async () => {
+    const before = { ...bar('2026-12-21T20:30:00Z', 50, 62, 'no_signal'), signal_type: 'rules_one' };
+    const now = { ...bar(TUESDAY, 52, 71, 'strong_setup'), signal_type: 'rules_two' };
+    const { row, setups } = await page(AFTER, before, now);
+    expect(row).toMatchObject({ value: '+4.0%', note: expect.stringContaining('Score 71') });
+    expect(row).toMatchObject({ note: expect.not.stringContaining('62') });
+    expect(setups).toBeUndefined();
+    // The same rules, or rules that were not kept, still compare.
+    for (const signal_type of ['rules_two', null]) {
+      const same = await page(AFTER, { ...before, signal_type } as typeof before, now);
+      expect(same.row).toMatchObject({ note: expect.stringContaining('Score 62 to 71') });
+      expect(same.setups?.rows).toHaveLength(1);
+    }
+  });
+
+  it('asks the database for the rules of each scan', async () => {
+    const asked: string[] = [];
+    const db = fakeSupabase({ stock_signals: [bar(TUESDAY, 52, 71)] }) as unknown as SupabaseLike;
+    const watched = { from: (table: string) => { const query = db.from(table); const select = query.select.bind(query); query.select = ((columns: string) => { asked.push(columns); return select(columns); }) as typeof query.select; return query; } } as unknown as SupabaseLike;
+    await scanInputs(watched, Date.parse(AFTER));
+    expect(asked.some((columns) => columns.split(',').includes('signal_score'))).toBe(true);
+    for (const columns of asked.filter((each) => each.includes('signal_score'))) expect(columns.split(',')).toContain('signal_type');
+  });
+
   it('still gives the latest scan when it is the first', async () => {
     expect(await read(AFTER, bar(TUESDAY, 52, 71))).toMatchObject({ scans: [{ symbol: 'KSTL' }], prior: [] });
   });
