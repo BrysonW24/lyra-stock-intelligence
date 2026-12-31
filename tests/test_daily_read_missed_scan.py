@@ -1,6 +1,8 @@
 """The daily read never calls an older score "the previous session's close", nor says what changed since it."""
 from __future__ import annotations
 
+import re
+
 import pytest
 
 from tests.test_daily_read import PRIOR, _ny, _settings, _universe
@@ -31,8 +33,9 @@ def test_a_session_nobody_was_scanned_in_leaves_out_what_changed() -> None:
     assert not facts.compared
     assert facts.newly_strong == facts.lost_strong == facts.newly_watch == facts.score_risers == facts.score_fallers == []
     sheet, shown = dr.build_sheet(facts).text, "\n".join(dr.figure_sections(facts))
-    for words in ("previous session's close:", "Became strong", "Dropped out", "No setup changed status", "Biggest score", ", from "):
+    for words in ("previous session's close:", "Became strong", "Dropped out", "No setup changed status", "Biggest score"):
         assert words not in sheet
+    assert not re.search(r", from \d", sheet)  # a name's old score, as in "NVDA (score 82, from 50)"
     for words in ("Previous close:", "New strong", "Left strong", "Firming", "Fading", "No status changes"):
         assert words not in shown
     # What the session itself showed is still said: how many are strong now, the prices, and a setup that failed in it.
