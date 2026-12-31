@@ -1,7 +1,8 @@
 {
   "title": "A grouped midday message, a shorter evening one, and safer sending",
   "highlights": [
-    "Midday groups the names you watch: near the level you set, up, down, and the rest.",
+    "Midday groups the names you watch: near the level you set, up, down, and the rest, with a gap between groups.",
+    "In the full reads, each name's price starts its own line, so it is easy to find.",
     "The evening message is shorter: three headlines, two filings, and watched names with nothing new are counted, not listed.",
     "The AI Briefing page says when the evening AI briefing is paused.",
     "A shared read that is more than three hours late is not sent, and the owner is told.",

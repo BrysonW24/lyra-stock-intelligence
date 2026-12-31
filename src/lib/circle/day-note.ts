@@ -14,7 +14,7 @@ import { WORLD_INSTRUMENTS } from '@/lib/world/instruments';
 import { notableHtml } from '@/lib/world/text';
 import { articles, companyReports, day, hour, inPast, link, stamp, type Edition } from './briefing-edition';
 import { forReader, reachedSince, usOpen } from './daily-read';
-import { againstLevel, arrow, bold, chip, clock, comingUp, DATA_CENTRES, dayLabel, dots, formatChange, gauge, gaugeAt, GAUGES, holdingSection, industryWords, inMessages, newsLine, phoneRows, instant, label, level, levelGap, mostSession, price, readerNames, REGIONS, SETUP, TECH, TECH_NAMES, titled, type MorningInputs, type MorningNote, type Name, type Place, type Section, type Watched } from './morning-note';
+import { againstLevel, arrow, bold, chip, clock, comingUp, DATA_CENTRES, dayLabel, dots, formatChange, gauge, gaugeAt, GAUGES, holdingSection, industryWords, inMessages, nameRows, newsLine, instant, label, level, levelGap, mostSession, price, readerNames, REGIONS, SETUP, TECH, TECH_NAMES, titled, type MorningInputs, type MorningNote, type Name, type Place, type Section, type Watched } from './morning-note';
 import { pulse, pulseSentence } from './pulse';
 import { usSession } from './pulse-inputs';
 import contract from '../../../contracts/world/instruments.json';
@@ -241,7 +241,7 @@ export function composeDay(slot: Slot, date: string, ms: number, raw: Omit<Morni
     const when = n.session && n.session !== watchedDay ? ` (${dayLabel(n.session)})` : '';
     const quote = n.last === null ? 'no price read' : dots([price(n.symbol, n.last), n.change !== null && formatChange(n.change)]) + (n.trading ? ' so far' : '') + when;
     const state = levelGap(n) === null ? standing(n) : againstLevel(n);
-    return phoneRows([`${arrow(n.change)} ${titled(n)}`, industryWords(n.industry), quote, state, ...details(n)]);
+    return nameRows([`${arrow(n.change)} ${titled(n)}`, industryWords(n.industry)], [quote, state, ...details(n)]);
   };
   const nearLevel = (n: Watched) => Math.abs(levelGap(n) ?? Infinity) <= NEAR_LEVEL;
   // Midday groups the list by what each name is doing. One group alone needs no heading of its own.
@@ -253,7 +253,8 @@ export function composeDay(slot: Slot, date: string, ms: number, raw: Omit<Morni
       ['Down', rest.filter((n) => arrow(n.change) === arrow(-1))],
       ['Flat, or no move read', rest.filter((n) => ![arrow(1), arrow(-1)].includes(arrow(n.change)))],
     ] as Array<[string, Watched[]]>).filter(([, list]) => list.length);
-    return groups.flatMap(([title, list]) => list.map((n, i) => (groups.length > 1 && i === 0 ? `${bold(title)}\n` : '') + watching(n)));
+    // A blank line above every heading but the first, which already follows the section's own.
+    return groups.flatMap(([title, list], g) => list.map((n, i) => (groups.length > 1 && i === 0 ? `${g ? '\n' : ''}${bold(title)}\n` : '') + watching(n)));
   };
   // The evening names the ones with something to say, and counts the rest.
   const reported = new Set(filings.flatMap((r) => r.symbols));
@@ -281,7 +282,7 @@ export function composeDay(slot: Slot, date: string, ms: number, raw: Omit<Morni
             ...low.slice(0, 3).map((d) => {
               const company = companies.get(d.symbol)?.company_name;
               const name = `${company && company.trim().toUpperCase() !== d.symbol ? `${bold(company.slice(0, 40))} (${esc(d.symbol)})` : bold(d.symbol)}${mine.has(d.symbol) ? ', yours' : ''}`;
-              return phoneRows([`• ${name}`, dots([d.close !== null && price(d.symbol, d.close), d.change !== null && formatChange(d.change)]), dots([`${d.low!.toFixed(1)}% above low`, d.volume !== null && d.volume > 0 && `volume ${d.volume.toFixed(1)}×`])]);
+              return nameRows([`• ${name}`], [dots([d.close !== null && price(d.symbol, d.close), d.change !== null && formatChange(d.change)]), dots([`${d.low!.toFixed(1)}% above low`, d.volume !== null && d.volume > 0 && `volume ${d.volume.toFixed(1)}×`])]);
             }),
             'A low alone tells us little.',
           ],

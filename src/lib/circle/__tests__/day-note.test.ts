@@ -95,11 +95,23 @@ describe('the midday read', () => {
 
   it('groups the names you watch by what they are doing', () => {
     const watched = [{ symbol: 'BWCL', target_price: null }, { symbol: 'KSTL', target_price: null }, { symbol: 'NVRB', target_price: 41 }, { symbol: 'ZZZQ', target_price: null }];
-    const own = part(words('noon', { ...noon(), holdings: [], watched }), 'Names you watch').split('\n');
+    const text = words('noon', { ...noon(), holdings: [], watched });
+    const own = text.slice(text.indexOf('👀'), text.indexOf('🎯')).split('\n');
     const at = (text: string) => own.findIndex((line) => line.includes(text));
     const order = ['Near the level you set', 'NVRB', 'Up', 'KSTL', 'Down', 'BWCL', 'Flat, or no move read', 'ZZZQ'].map(at);
     expect(order).not.toContain(-1);
     expect(order).toEqual([...order].sort((a, b) => a - b));
+    // A blank line above every group but the first, which follows the section's own heading.
+    expect(own[order[0]! - 1]).toContain('Names you watch');
+    for (const heading of [2, 4, 6]) expect(own[order[heading]! - 1]).toBe('');
+  });
+
+  it('starts a line with the price of every name, however short the name is', () => {
+    const own = (slot: Slot, input: MorningInputs) => words(slot, { ...input, holdings: ['BBBB'], watched: [{ symbol: 'AAAA', target_price: null }], prices: new Map([share('AAAA', 10, 4.2, 1, FRI), share('BBBB', 20, -3.1, 1, FRI)]) });
+    for (const text of [own('noon', noon()), own('evening', evening())]) {
+      expect(text).toContain('🔺 AAAA\nUS$10.00 · +4.2%');
+      expect(text).toContain('🔻 BBBB\nUS$20.00 · -3.1%');
+    }
   });
 
   it('lists the setups within 5% of their low, and no other name', () => {
