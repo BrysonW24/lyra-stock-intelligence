@@ -1,0 +1,7 @@
+{
+  "title": "Saved asks before it removes a name with a note",
+  "highlights": [
+    "Removing a saved name that has a note now asks first, so your words are not lost by a slip.",
+    "A name with no note is still removed at once."
+  ]
+}

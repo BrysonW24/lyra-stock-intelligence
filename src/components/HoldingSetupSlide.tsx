@@ -4,7 +4,7 @@ import { missingLine } from '@/lib/reading-words';
 import type { ActionState, PortfolioHolding, SignalRow, TickerSetting } from '@/types/scanner';
 import { toneClass } from '@/lib/format';
 import { useDirectCalls } from '@/components/DirectCalls';
-import { comparedDelta, comparedText } from '@/lib/score-comparison';
+import { comparedDelta, comparedText, rulesChanged } from '@/lib/score-comparison';
 import { FIRST_SCAN, isKnown, NO_CHANGE, NO_SCORE_YET } from '@/lib/score-words';
 
 /** Human label + tone for the backend-owned action state. */
@@ -45,9 +45,10 @@ interface HoldingSetupSlideProps {
 }
 
 /** "at 72/100, with a +3 point change since the previous read." - or its first scan, no change, or no score yet. */
-function readWords(signal: Pick<SignalRow, 'score' | 'scoreDelta' | 'scoredOn' | 'dailyComparison'>): string {
+function readWords(signal: Pick<SignalRow, 'score' | 'scoreDelta' | 'scoredOn' | 'dailyComparison' | 'scanComparison'>): string {
   if (!isKnown(signal.score)) return `with ${NO_SCORE_YET}.`;
   if (!isKnown(signal.scoreDelta)) return `at ${signal.score}/100, its ${FIRST_SCAN}.`;
+  if (rulesChanged(signal)) return `at ${signal.score}/100, scored by new rules, so it is not compared with the score before.`;
   if (comparedDelta(signal) === null) return `at ${signal.score}/100, with no score for the trading day before.`;
   if (Math.round(signal.scoreDelta) === 0) return `at ${signal.score}/100, with ${NO_CHANGE} since the previous read.`;
   return `at ${signal.score}/100, with a ${comparedText(signal)} point change since the previous read.`;

@@ -1,10 +1,11 @@
 'use client';
 
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type RefObject } from 'react';
+import { createPortal } from 'react-dom';
 import { Bookmark } from 'lucide-react';
 import { hasEarlierList, loadQueue, QUEUE_EVENT, queueState, removeSaved, updateNote, type SavedItem } from '@/lib/research-queue';
 import { Action, IconTile, ListCard, Notice, RowActions, SourceLine, TextAction, TickerRow, kitChipClass, kitChipOnClass, type Reason } from '@/components/ScreenKit';
-import { compactFieldClass, fieldLabelClass } from '@/components/ScreenKitForms';
+import { ConfirmSheet, compactFieldClass, fieldLabelClass } from '@/components/ScreenKitForms';
 import { TryAgain } from '@/components/TryAgain';
 import { RowLine, SavedChart, savedLines, useSavedCloses } from '@/components/research/SavedLines';
 import { companyLine } from '@/lib/group-names';
@@ -260,8 +261,7 @@ export function ResearchQueueView({ current, watchlist, mode, unavailable = fals
                   {priceSince != null && splitSinceSaved(item.symbol, item.savedAt, history, cur?.closeAt) && (
                     <p className="text-xs text-ink-3">A share split since then is counted in the change, not in these two prices.</p>
                   )}
-                  <NoteField symbol={item.symbol} note={item.note ?? ''} />
-                  <SavedActions symbol={item.symbol} watching={watchlist.includes(item.symbol.toUpperCase())} mode={mode} canAdd={!unavailable} ended={ended} />
+                  <NoteAndActions symbol={item.symbol} note={item.note ?? ''} watching={watchlist.includes(item.symbol.toUpperCase())} mode={mode} canAdd={!unavailable} ended={ended} />
                 </>
               }
             />
@@ -326,9 +326,8 @@ function savedLabel(item: SavedItem): string {
  * The reader's note. It is stored when they leave the box, or leave the app with the box still open. What they typed
  * stays in the box when it was not stored.
  */
-function NoteField({ symbol, note }: { symbol: string; note: string }) {
+function NoteField({ symbol, note, box }: { symbol: string; note: string; box: RefObject<HTMLInputElement | null> }) {
   const [failed, setFailed] = useState(false);
-  const box = useRef<HTMLInputElement>(null);
   const stored = useRef(note);
   const problem = useId();
 
@@ -349,7 +348,7 @@ function NoteField({ symbol, note }: { symbol: string; note: string }) {
   useEffect(() => {
     if (box.current && box.current.value === stored.current) box.current.value = note;
     stored.current = note;
-  }, [note]);
+  }, [box, note]);
 
   useEffect(() => {
     const leaving = () => {
@@ -394,13 +393,28 @@ function EndedWords({ listing }: { listing: EndedListing }) {
   );
 }
 
+type ActionsProps = { symbol: string; watching: boolean; mode: DashboardData['mode']; canAdd?: boolean; ended?: EndedListing | null };
+
+/** The note and the actions under it. Remove asks first while there are words in the note, stored or only typed. */
+function NoteAndActions({ note, ...actions }: ActionsProps & { note: string }) {
+  const box = useRef<HTMLInputElement>(null);
+  return (
+    <>
+      <NoteField symbol={actions.symbol} note={note} box={box} />
+      <SavedActions {...actions} hasNote={() => Boolean(note.trim() || box.current?.value.trim())} />
+    </>
+  );
+}
+
 /**
  * Open, Add to Watchlist and Remove. A name already on the list links to it instead. Without `canAdd` the reader's
  * list could not be read, so nothing says whether the name is on it: there is no add and no link.
  */
-function SavedActions({ symbol, watching: onAccountList, mode, canAdd = true, ended = null }: { symbol: string; watching: boolean; mode: DashboardData['mode']; canAdd?: boolean; ended?: EndedListing | null }) {
+function SavedActions({ symbol, watching: onAccountList, mode, canAdd = true, ended = null, hasNote }: ActionsProps & { hasNote: () => boolean }) {
   const { watching, busy, problem, add, place, said } = useWatchlistAdd(symbol, onAccountList, mode);
   const [stillSaved, setStillSaved] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const remove = () => setStillSaved(!removeSaved(symbol));
   return (
     // No box of its own: it only marks where the add's button and link are, for focus to follow.
     <div ref={place} className="contents">
@@ -409,8 +423,21 @@ function SavedActions({ symbol, watching: onAccountList, mode, canAdd = true, en
         {[symbol, ended?.now].map((name) => (name ? <TextAction key={name} label={`Open ${name}`} href={`/tickers/${name}${ended ? '' : '/more?view=setup'}`} /> : null))}
         {/* A company that has gone can still be on the list, and there is nothing to add under its old letters. */}
         {!canAdd ? null : watching ? <TextAction label="On Watchlist" href="/watchlist" /> : ended ? null : <TextAction label="Add to Watchlist" onClick={add} disabled={busy} />}
-        <TextAction label="Remove" ariaLabel={`Remove ${symbol}`} danger onClick={() => setStillSaved(!removeSaved(symbol))} />
+        <TextAction label="Remove" ariaLabel={`Remove ${symbol}`} danger onClick={() => (hasNote() ? setAsking(true) : remove())} />
       </RowActions>
+      {/* On the page itself: an opened row is a layer of its own, and the sheet would sit under the bottom bar. */}
+      {asking ? createPortal(
+        <ConfirmSheet
+          open
+          title={`Remove ${symbol} from Saved?`}
+          loss={`Your note on ${symbol} is deleted from this device.`}
+          lines={['This cannot be undone.']}
+          confirmLabel={`Remove ${symbol} and its note`}
+          onClose={() => setAsking(false)}
+          onConfirm={() => { setAsking(false); remove(); }}
+        />,
+        document.body,
+      ) : null}
       {problem && <p role="alert" className="text-sm text-negative">{problem}</p>}
       {stillSaved ? <p role="alert" className="text-sm text-negative">{notStoredWords(true)}</p> : null}
       {/* For a screen reader: the button has just become a link. Always here, so the words are heard when they arrive. */}

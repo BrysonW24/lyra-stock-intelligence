@@ -501,6 +501,7 @@
         "src/lib/bar-basis.ts",
         "src/lib/portfolio-lines.ts",
         "src/lib/comparison-lines.ts",
+        "src/lib/comparison-company.ts",
         "src/lib/steps.ts",
         "src/lib/day-steps.ts"
       ],
@@ -511,6 +512,7 @@
     {
       "section": "Market-intel data libs",
       "paths": [
+        "src/lib/solo-host.ts",
         "src/lib/reads",
         "src/lib/price-context.ts",
         "src/lib/price-context-live.ts",
@@ -518,7 +520,6 @@
         "src/lib/calendar.ts",
         "src/lib/calendar-live.ts",
         "src/lib/calendar-public.ts",
-        "src/lib/solo-host.ts",
         "src/app/api/calendar",
         "src/lib/local-day.ts",
         "src/lib/local-day-server.ts",

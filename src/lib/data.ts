@@ -26,7 +26,7 @@ import { listingDay } from '@/lib/price-as-of';
 import { laterDate, readLevel, type SplitHistory } from '@/lib/level-splits';
 import { pickLatestRun } from '@/lib/latest-run';
 import { readUnscored } from '@/lib/no-score';
-import { readScanCoverage } from '@/lib/scan-coverage';
+import { latePrices, readScanCoverage } from '@/lib/scan-coverage';
 import { SAMPLE_LOTS, SAMPLE_WATCH } from '@/lib/sample-book';
 import { withPortfolioWeights } from '@/lib/portfolio-totals';
 import dashboardColumns from '@/lib/dashboard-columns.json';
@@ -239,14 +239,14 @@ export function withListings(rows: SignalRow[], tickers: readonly TickerSetting[
   return rows.map((row) => ({ ...row, ...listingOf(row.symbol, tickers) }));
 }
 
-/** The earlier scan the worker compared this one with (signal_engine.py, compared_with). Null when it kept none, or kept only its time and no trading day was missed. */
+/** The earlier scan the worker compared this one with (signal_engine.py, compared_with). Null when it kept none, or kept only its time and there is nothing to say of it. */
 function scanComparisonOf(record: SignalRecord): SignalRow['scanComparison'] {
   const kept = record.raw_payload?.compared_with as { at?: unknown; rules?: unknown; parts?: Record<string, unknown> | null } | null | undefined;
   if (typeof kept?.at !== 'string' || typeof kept.rules !== 'string') return null;
   const parts = kept.parts && typeof kept.parts === 'object' ? kept.parts : null;
   const followsOn = scansFollowOn(record.symbol, kept.at, record.candle_time);
-  // An old scan can have its time and not its parts. The time alone still says that a trading day was missed.
-  if (!parts && followsOn) return null;
+  // An old scan can have its time and not its parts. The time and the rules alone still say when the two are not to be compared.
+  if (!parts && followsOn && kept.rules === record.signal_type) return null;
   const part = (key: string) => nullableNumberFromPayload(parts, key);
   return {
     from: kept.at,
@@ -973,7 +973,6 @@ async function loadDashboardData(history?: DashboardPriceHistory): Promise<Dashb
     const tickers = mapTickers(universe.tickers.filter((ticker) => !endedListing(ticker.symbol)));
     const signals = latestSignals(universe.signals.filter((signal) => !endedListing(signal.symbol)), tickers);
     const pickedRun = pickLatestRun((runsResult.data ?? []) as unknown as RunRecord[]);
-    const latestRun = { ...mapRun(pickedRun.record), ...(pickedRun.scanning ? { scanning: true } : {}) };
     const alerts = mapAlerts((alertsResult.data ?? []) as unknown as AlertRecord[]);
 
     // Recompute the signal brain from live prices ONCE, up front, and thread the SAME array into
@@ -986,6 +985,8 @@ async function loadDashboardData(history?: DashboardPriceHistory): Promise<Dashb
     // them (2026-08-14 audit). Empty is the truth; surfaces carry the empty state.
     const liveSignals = await applyLiveSignals(signals, 'db', history);
     const signalsBySymbol = new Map(liveSignals.map((signal) => [signal.symbol, signal]));
+    const late = latePrices(pickedRun.record, universe.tickers.filter((ticker) => !endedListing(ticker.symbol)), liveSignals);
+    const latestRun = { ...mapRun(pickedRun.record), late, ...(pickedRun.scanning ? { scanning: true } : {}) };
 
     // Live path: signal changes are derived from live signals or honestly EMPTY. The old
     // demo-substitution here put fabricated "NVDA score dropped" rows into the Live Wire

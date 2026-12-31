@@ -89,6 +89,13 @@ describe('deals and funding in the list', () => {
 });
 
 describe('what the list reads', () => {
+  it('drops a contract its company\'s last search no longer returned', async () => {
+    const searched = (day: string, id: number, read_at: string) => award(day, id, { kind: 'contract', read_at });
+    const rows = [searched('2025-12-29', 1, '2026-12-21T13:00:28.069Z'), searched('2026-04-13', 2, '2026-12-26T13:01:05.226Z'), searched('2022-01-10', 3, '2026-12-26T13:01:05.226Z')];
+    const { items } = await eventsFor(database({ gov_awards: rows }), 'NWR', new Date('2026-12-27T01:00:00Z'));
+    expect(items.map((item) => item.day)).toEqual(['2026-04-13', '2022-01-10']);
+  });
+
   it('gives every kind, newest first, however old', async () => {
     const read = await eventsFor(database({ insider_buys: [buy('2026-12-10'), buy('2025-03-04')], gov_awards: [award('2019-05-30', 1), award('2026-01-15', 2)] }), 'nwr', NOW);
     expect(read.items.map((item) => [item.kind, item.day])).toEqual([['insider', '2026-12-10'], ['contract', '2026-01-15'], ['insider', '2025-03-04'], ['contract', '2019-05-30']]);
