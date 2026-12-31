@@ -114,7 +114,6 @@ export function PaperBotView({ isTour, guest = false, start }: {
   const stop = typedStop.symbol === symbol ? typedStop.price : '';
   const [reviewedPrice, setReviewedPrice] = useState<OrderPriceFrom | null>(null);
   const [liveQuote, setLiveQuote] = useState<MarketQuote | null>(null);
-  const [alertsOn, setAlertsOn] = useState(true);
   const [tour, setTour] = useState(false);
   const [form, setForm] = useState(Boolean(start));
   /** "Propose a practice trade" opens the ticket, which asks no AI. The form is for the tour and for a link that names a company. */
@@ -491,8 +490,8 @@ export function PaperBotView({ isTour, guest = false, start }: {
       {ended && <Notice kind="caution" headline={SIGNED_OUT.headline} lines={[notTheirs ? 'Sign in to see your practice account.' : 'These figures are from the last reading.']} link={SIGNED_OUT.link} />}
       {notTheirs ? <Action wide onClick={() => setTicket(true)}>Propose a practice trade</Action> : <PaperAccountPanel account={account} loading={loading} stale={stale} onPropose={() => setTicket(true)} onOpenOrder={openOrder} onReload={() => void loadAccount()} opened={opened} closing={closing}
         saleAnswer={closeError || soldOld ? <div ref={saleAnswer} className="scroll-mb-[96px] scroll-mt-[76px]">{closeError ? <Notice kind="trouble" headline={closeError} /> : <Notice kind="good" headline={soldOld} />}</div> : undefined} onClosePosition={closePosition}>
-        <OpeningRow name="Position alerts" icon={Bell} group="practice" second={alertsOn ? 'On' : 'Off'}>
-          <FlagsPanel flags={flags} channels={channels} alertsOn={alertsOn} onToggleAlerts={() => setAlertsOn(a => !a)} />
+        <OpeningRow name="Practice alerts" icon={Bell} group="practice" second={flags.length === 0 ? 'None to show' : flags.length === 1 ? '1 alert' : `${flags.length} alerts`}>
+          <FlagsPanel flags={flags} channels={channels} />
         </OpeningRow>
         {!typedInSheet && (
         <OpeningRow name="Command line" icon={Terminal} group="practice" second="For people who type commands">
