@@ -40,7 +40,7 @@ import { readGoalFor } from '@/lib/goal-size-read';
 import type { DashboardData } from '@/types/scanner';
 import { buildScoreHistory, type ScoreDay } from '@/lib/live-signals';
 import { getMarketContextLive } from '@/lib/market-context-live';
-import { currentAnnualFiling, researchFor, researchText } from '@/lib/ai/company-research';
+import { currentAnnualFiling, researchFor, researchLeftOut, researchText } from '@/lib/ai/company-research';
 import { sidesOf } from '@/lib/ai/both-sides';
 import { addStoredResearch, NO_ACCOUNTS } from '@/lib/ai/company-research-live';
 import { freeDaySpent } from '@/lib/ai/free-pool';
@@ -806,6 +806,7 @@ export async function POST(request: NextRequest) {
     // Prefer a typed name even when a different ticker is open. The previous question is useful for a follow-up.
     const current = askedNames(data.signals, questions.at(-1) ?? '', null);
     const entries = researchFor(data, current.length ? current : asked);
+    const leftOut = researchLeftOut(data, current.length ? current : asked);
     // A question about small companies, contracts, raisings, past results or a goal gets what Lyra's own stores hold for it.
     const plan = lookupPlan(questions, screen);
     const calendar = readCalendarForAi();
@@ -824,7 +825,7 @@ export async function POST(request: NextRequest) {
         tone: toneFor(profileForTone),
         limits: constraintsBlock,
         dashboard: buildGrounding(withoutSplitDoubt(data, card), new Date(), market, { cardOwnsBook: cardOwnsBook(card), screen, timeZone: readerZone, soloMode, closeSetups, fundMoves, fundStatus, ipoRead, calendarRead, economyRead, deviceNames: deviceBookNames(soloContext), asked, signedOut: !authenticated && !soloMode, shortlist: shortlistNeeded(questions, screen, plan), typed: questions.join('\n') }),
-        research: researchText(research),
+        research: researchText(research, leftOut),
         companies: companyEvidence(data.signals, research),
         sides: sidesOf(research),
         ...(lookups?.text ? { lookups: lookups.text } : {}),
@@ -955,6 +956,7 @@ export async function POST(request: NextRequest) {
           accountRead: data.mode === 'supabase' && !data.unavailable,
         }),
         research: research.map((entry) => entry.symbol),
+        researchLeftOut: leftOut,
         researchFailed: research.filter((entry) => entry.lines.some((line) => line.detail === NO_ACCOUNTS.failed || line.detail === NO_ACCOUNTS.pending)).map((entry) => entry.symbol),
         ...historyGiven(history),
         ...(lookups ? { lookups: { read: lookups.read, failed: lookups.failed } } : {}),
