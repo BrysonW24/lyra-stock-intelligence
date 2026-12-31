@@ -56,7 +56,7 @@ import { TradeCheckRow } from '@/components/portfolio/TradeCheckRow';
 import { TickerLogo } from '@/components/TickerLogo';
 import type { DashboardData, PortfolioHolding } from '@/types/scanner';
 import { formatSharePrice, formatNumber, formatPercent, formatSignedPercent, formatShares, formatWholeMoney, toneClass, scanTimeframe } from '@/lib/format';
-import { RISK_READ } from '@/lib/portfolio-actions';
+import { flagReason, RISK_READ } from '@/lib/portfolio-actions';
 import { CGT_SOURCE, cgtBadgeClass, cgtRuleLines, cgtStatusFor } from '@/lib/cgt';
 import { loadLocalHoldings, removeLocalHolding, PORTFOLIO_CHANGED_EVENT, type LocalHolding } from '@/lib/local-portfolio';
 import { buildLocalPortfolioHoldings } from '@/lib/local-dashboard';
@@ -712,11 +712,10 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
   }
   /** Its state in one notice. What a split did to the figures comes before the scan's state, which the list still tags. */
   function stateOf(holding: PortfolioHolding): HoldingState {
-    const note = holding.explanation.riskNotes[0];
     const ended = holding.retired ? endedListing(holding.symbol) : null;
     return holding.splitNote ? { headline: holding.splitUnclear ? 'Share count unclear' : splitSince, lines: [holding.splitNote], split: true }
       : ended ? { headline: ended.short, lines: [ended.sentence, ...holdingAdvice(ended)], source: ended.source }
-      : isFlagged(holding) ? { headline: RISK_READ[holding.riskState], lines: note ? [note] : [] }
+      : isFlagged(holding) ? { headline: RISK_READ[holding.riskState], lines: flagReason(holding) }
       : null;
   }
   /** Where the reader's own plan stands, with the bar to its level. With no plan the row says so only where it has no button. */
