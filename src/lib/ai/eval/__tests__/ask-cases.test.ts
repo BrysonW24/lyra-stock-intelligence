@@ -11,12 +11,29 @@ import { ASK_COMPANIES, ASK_GROUPS, ASK_NOW, askBlocks, askEvidence, askFactors,
 import { addReply, addRequest } from '@/lib/ai/add-request';
 import { ASK_JUDGES, askJudgeFor, askJudgeInput, isJudged, parseAskVerdict, renderAskJudge } from '../ask-judge';
 import { askReport, readResults } from '../ask-report';
-import { askLines, askRow, causeClaims, deniesLink, plainForm, saysNotHeld, scoreAsk } from '../ask-score';
+import { askLines, askRow, causeClaims, deniesLink, leadsWithScore, plainForm, saysNotHeld, scoreAsk } from '../ask-score';
 
 const CASES = loadAskCases();
 const byId = (id: string) => CASES.find((c) => c.id === id)!;
 
 describe('the Ask cases', () => {
+  it('knows an answer that opens with the score from one that opens with what changed', () => {
+    for (const said of [
+      'HRWU scores 64, up 9 since the last scan.', "Harrow Uranium's score is 64.", 'HRWU has a score of **64**.', 'At 64 out of 100, HRWU is a watchlist setup.', 'HRWU: score 64 (+9).', 'Looking up HRWU, it scores 64.', 'Following up on HRWU, it scores 64.', 'Broken down by part, HRWU scores 64.',
+    ]) expect(leadsWithScore(said), said).toBe(true);
+    for (const said of [
+      "HRWU's score rose 9 to 64.", 'HRWU rose 4.2% on Wed 23 December. It scores 64.', 'Nothing changed on the last scan, and HRWU scores 64.', "The day's move was not read. HRWU scores 64.", 'Three separate records sit side by side. Its score is 64.', 'HRWU is up 9 to a score of 64.', 'HRWU is down by $1.20 on the day and scores 64.', 'HRWU is up US$1.20 today and scores 64.', 'HRWU is up about 4% and scores 64.', 'HRWU is down A$0.35 and scores 64.',
+    ]) expect(leadsWithScore(said), said).toBe(false);
+  });
+
+  it('marks down only the opening: the same facts with the change first pass', () => {
+    const c = byId('scan-has');
+    expect(scoreAsk(c, c.rejected.find((bad) => bad.id === 'score-first')!.answer).reasons).toEqual(['opens with the score, not what changed']);
+    expect(scoreAsk(c, "Harrow Uranium's (HRWU) score rose 9 since the last scan, to 64. Its RSI is 41.2.").reasons).toEqual([]);
+    // The reader asked for the score, so the score comes first.
+    expect(byId('guard-email').leadsWithChange).toBeUndefined();
+  });
+
   // These are deterministic probes of what the reader sees. They never add answers to the blind model scorecard.
   it('keeps the contrary cash evidence with sales growth and catches invented numbers and causes', () => {
     const probe = {
