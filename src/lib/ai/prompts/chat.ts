@@ -1,6 +1,7 @@
 /** Chat answer: the reader's question over the deterministic dashboard. */
 import { companyContradiction, type companyEvidence } from '@/lib/ai/guardrails/company-claims';
 import { guardAccountsClaims } from '@/lib/ai/accounts-claims';
+import { withBothSides, type Sides } from '@/lib/ai/both-sides';
 import { isolateExternalContent } from '@/lib/ai/guardrails/injection';
 import { UNIVERSE_TICKERS } from '@/lib/universe';
 import { guardProse } from '@/lib/ai/guardrails/prose';
@@ -23,6 +24,8 @@ export interface ChatTurn {
 export interface ChatInput {
   /** Local verification only, excluded from the prompt. */
   companies?: ReturnType<typeof companyEvidence>;
+  /** One company's stored facts for and against, added by code when an answer leaves them out. Never in the prompt. */
+  sides?: Sides | null;
   /** Screened turns, oldest first, ending with the question being answered. */
   conversation: ChatTurn[];
   /** The reader switched on proposed actions (they still confirm each one). */
@@ -279,6 +282,8 @@ export const CHAT_ANSWER: PromptSpec<ChatInput, ChatAnswer> = {
     const orders = removeOrderClaims(accounts.text, input.conversation.filter((m) => m.role === 'user').map((m) => m.content));
     // A small company is never named without what could go wrong with it: code adds the risk an answer left out.
     const risk = withSmallCompanyRisk(orders.text, rendered.system);
+    // A read of one company says what goes the other way and what to check next: code adds what the answer left out.
+    const both = action ? { text: risk.text, added: [] } : withBothSides(risk.text, input.conversation.at(-1)?.content ?? '', input.sides);
     // A stock picked for the reader stops the whole answer, as a trade told to them does.
     const blocked = [...guarded.verdict.blockedReasons, ...(picksAStock(answer) ? ['picks a stock for the reader'] : [])];
     const mismatch = companyContradiction(answer, input.companies);
@@ -294,8 +299,8 @@ export const CHAT_ANSWER: PromptSpec<ChatInput, ChatAnswer> = {
     }
     return {
       status: 'ok',
-      value: { text: risk.text, suggestions: plainChips(suggestions), action },
-      audited: risk.text,
+      value: { text: both.text, suggestions: plainChips(suggestions), action },
+      audited: both.text,
       flags: [
         ...guarded.verdict.warnings,
         ...(listed?.wrong ?? []).map((s) => `watchlist_claim:${s}`),
@@ -308,6 +313,7 @@ export const CHAT_ANSWER: PromptSpec<ChatInput, ChatAnswer> = {
         ...(accounts.corrected ? ['accounts_claim'] : []),
         ...(orders.removed ? ['order_claim'] : []),
         ...(risk.added.length ? ['small_company_risk_added'] : []),
+        ...both.added.map((what) => `both_sides:${what}`),
         ...guarded.strippedFigures.map(() => 'stripped:figure'),
         ...guarded.removedPredictions.map((why) => `prediction:${why}`),
       ],
