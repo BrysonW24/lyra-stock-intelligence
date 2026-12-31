@@ -6,7 +6,7 @@ import type { FundamentalsRow } from '@/lib/sec/read';
 /** A company whose latest annual figures were read. */
 export type FiledRow = Extract<FundamentalsRow, { state: 'ok' }>;
 
-/** "$130.5B", "-$420M", "-". A filing's figures are in US dollars, which the page's source line says once. */
+/** "$130.5B", "-$420M", "-". A filing's figures are in US dollars, which the source line says, on the list and on an opened company. */
 export function usd(value: number | null): string {
   if (value === null) return '-';
   const size = Math.abs(value);

@@ -21,7 +21,7 @@ import { TightestCompanies } from '@/components/supply-chain/TightestCompanies';
 import { asSentence, averageOf, chainOf, companiesAt, companiesAtTightest } from '@/components/supply-chain/chain';
 import { tierWord } from '@/lib/chain-tier';
 import { plainThemeName, themeChipLabel } from '@/lib/small-caps-view';
-import { getNodesForTheme, getTheme, getThemeCompanies, getThemes, type ThemeCompany } from '@/lib/world-radar';
+import { getNodesForTheme, getTheme, getThemeCompanies, getThemes, themeTie, type ThemeCompany } from '@/lib/world-radar';
 
 beforeEach(() => {
   closesRead.mockReset();
@@ -36,6 +36,8 @@ const [first, second] = getThemes();
 const sub = () => screen.getByRole('heading', { level: 1 }).nextElementSibling?.textContent;
 /** The page's words: a line's last words are kept together with a no-break space. */
 const words = (node: Element | null) => (node?.textContent ?? '').replace(/\u00a0/g, ' ');
+/** A company's row, found by the stock it opens: the whole row is one link, so its name is all of its words. */
+const companyRow = (list: HTMLElement, symbol: string) => within(list).getAllByRole('link').find((link) => link.getAttribute('href') === `/tickers/${symbol}`)!;
 /** The bars drawn in ink, which mark the tightest link. */
 const inkBars = (box: ParentNode) => [...box.querySelectorAll('[data-range-fill].bg-ink-2')];
 /** Five days of closes, each a percent of 100. */
@@ -253,7 +255,11 @@ describe('a link opened as its own screen', () => {
     expect(within(list).getAllByRole('link').map((row) => row.getAttribute('href'))).toEqual(companies.map((c) => `/tickers/${c.symbol}`));
     expect(within(list).getByText(/does not establish a contract/)).toBeTruthy();
     expect(within(screen.getByRole('region', { name: 'How tight this link is' })).getByText(/Scored by hand in June 2026/)).toBeTruthy();
-    expect(within(list).getAllByText(/ · (Direct|Supplier|Second-order)$/)).toHaveLength(companies.length);
+    for (const company of companies) {
+      const row = companyRow(list, company.symbol);
+      expect(words(row), company.symbol).toContain(themeTie(company, plainThemeName(getTheme(company.theme)!.name)));
+    }
+    expect(words(list)).not.toMatch(/second-order/i);
   });
 
   it('lists every company the research puts at a link, from any theme, each once', () => {
@@ -276,9 +282,28 @@ describe('a link opened as its own screen', () => {
     const tsmc = getThemeCompanies().find((c) => c.symbol === 'TSM')!;
     const home = getTheme(tsmc.theme)!;
     expect(home.slug).not.toBe('semiconductors');
-    const word = { direct: 'Direct', supplier: 'Supplier', 'second-order': 'Second-order' }[tsmc.exposure];
     const list = screen.getByRole('region', { name: 'Companies at this link' });
-    expect(within(list).getByText(`${tsmc.name} · ${word} in ${plainThemeName(home.name)}`)).toBeTruthy();
+    expect(within(list).getByText(`${tsmc.name} · ${themeTie(tsmc, plainThemeName(home.name))}`)).toBeTruthy();
+  });
+
+  it('gives the research\'s own note on a company in place of the general words, with the theme it is about when that is another', () => {
+    let own = 0;
+    let other = 0;
+    for (const node of getThemes().flatMap((t) => getNodesForTheme(t.slug))) {
+      const noted = companiesAt(node.id, node.theme).filter((c) => c.themeTieNote);
+      if (noted.length === 0) continue;
+      render(<SupplyChainLink id={node.id} />);
+      const list = screen.getByRole('region', { name: 'Companies at this link' });
+      for (const company of noted) {
+        const away = company.theme !== node.theme;
+        const row = companyRow(list, company.symbol);
+        expect(words(row), `${company.symbol} at ${node.id}`).toContain(away ? `${plainThemeName(getTheme(company.theme)!.name)}: ${company.themeTieNote}` : company.themeTieNote);
+        if (away) other += 1; else own += 1;
+      }
+      cleanup();
+    }
+    expect(own).toBeGreaterThan(0);
+    expect(other).toBeGreaterThan(0);
   });
 
   it('keeps one row per company, its record under the link\'s own theme first', () => {
@@ -321,7 +346,8 @@ describe('How it works for the chain', () => {
     render(<SupplyChainReading theme={first} />);
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('How to read the chain');
     expect(screen.getByText('Each chain runs from demand down to the bottleneck.')).toBeTruthy();
-    expect(screen.getByText('Supplier: its products are inputs to the industry.')).toBeTruthy();
+    for (const exposure of ['direct', 'supplier', 'second-order'] as const) expect(words(document.body)).toContain(`${themeTie({ exposure })}: `);
+    expect(words(document.body)).not.toMatch(/second-order/i);
     // The order is a view of the industry, never a claim that one company here sells to the next.
     expect(words(document.body)).toContain('It does not show that one company sells to another.');
     expect(words(document.body)).not.toContain('feeds the one above');

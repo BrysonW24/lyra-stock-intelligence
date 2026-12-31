@@ -5,7 +5,7 @@
  * tools have no implementation at all, by design). Executed only through the fail-closed gate in
  * ./runtime so an agent can never call a tool it was not granted.
  */
-import { THEMES, THEME_COMPANIES, SUPPLY_CHAIN_NODES, getThemeCompanies } from '@/lib/world-radar';
+import { THEMES, THEME_COMPANIES, SUPPLY_CHAIN_NODES, getThemeCompanies, themeTie } from '@/lib/world-radar';
 import { roleSourceWords } from '@/lib/theme-library';
 import { FINANCE_FACTS } from '@/lib/finance-facts';
 import { EDUCATION_MODULES, getModuleCorpusText, getModuleHref } from '@/lib/education';
@@ -70,10 +70,12 @@ function withResearchMonth(item: EvidenceItem): EvidenceItem {
 
 const COMPANY_BY_ID = new Map(THEME_COMPANIES.map((c) => [`company:${c.symbol}`, c]));
 
-/** A company's role goes out with its source and day. Added after the search, so the words never decide what is found. */
+/** A company's role goes out in the app's words, with its source and day. Written after the search, so the words never decide what is found. */
 function withRoleSource(item: EvidenceItem): EvidenceItem {
   const company = COMPANY_BY_ID.get(item.id);
-  return company ? { ...item, text: `${item.text} ${roleSourceWords(company)}` } : item;
+  if (!company) return item;
+  const tie = `. Tie to the theme: ${themeTie(company).replace(/\.$/, '')}. `;
+  return { ...item, text: `${item.text.replace(`, ${company.exposure} exposure: `, () => tie)} ${roleSourceWords(company)}` };
 }
 
 /** Keyword search over the content layer. Deterministic, no embeddings. Symbol/id hits are boosted. */
