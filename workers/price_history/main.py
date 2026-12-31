@@ -7,6 +7,7 @@ night, to the source the scan already reads. Nothing a reader sees is changed.
   splits in the same answer. Two closes read months apart are then always on the same footing.
 - A day with no close says why. The exchange's own calendar gives the days it was open. Nobody traded is not the same as
   the source having lost the day, and a night the source was down is neither: that day is asked for again.
+- A company with no answer in the last three weeks, or none ever, is asked for everything since the start until it answers.
 - A company that leaves the scan is still followed, because the ranking may have picked it. One that was bought or failed
   is followed to the day before its ending in contracts/ended-listings.json.
 - `price_read_to` moves only over days where every followed company has a row, and never back.
@@ -44,13 +45,14 @@ START = "2026-12-01"
 # The funds the ranking is compared with, one an exchange: INDEX_FUND in src/lib/research/forward-test.ts.
 INDEX_FUNDS = {"US": "QQQ", "ASX": "STW.AX"}
 READ_BACK_DAYS = 21
-# The database refuses a change to an older close (price_closes_stand in migration 169).
-CORRECT_FOR_DAYS = 10
+# The database refuses a change after ten days (price_closes_stand in migration 169). One less here, as a run can cross midnight.
+CORRECT_FOR_DAYS = 9
 SETTLES_AFTER_SESSIONS = 5
 # An hour after the last trade in New York and Sydney, by the exchange's own clock.
 FINISHED_HOUR = 17
 SAME = 0.0005
 WRITE_BATCH = 500
+SYMBOLS_A_READ = 100
 TIME_LIMIT_SECONDS = 10 * 60
 
 
@@ -187,6 +189,14 @@ def record(
     }
 
     names = followed(scanned, kept, read_to)
+    # Nothing but gaps in the days just read: the days it owes may be older than those, so all of its rows are needed.
+    unanswered = [name for name in names if all(row["state"] == "missing" for row in kept.get(name, {}).values())]
+    if oldest > START:
+        for at in range(0, len(unanswered), SYMBOLS_A_READ):
+            some = unanswered[at : at + SYMBOLS_A_READ]
+            for row in every_row(lambda some=some: client.table("price_closes").select("symbol,day,close,state").in_("symbol", some).order("symbol").order("day")):
+                kept.setdefault(row["symbol"], {})[row["day"]] = row
+    ask_from = {name: since[exchange(name)] for name in names} | dict.fromkeys(unanswered, START)
     counts: Counter[str] = Counter(followed=len(names))
     answers: dict[str, Answer | None] = {}
     started, silent = clock(), 0
@@ -196,7 +206,7 @@ def record(
             counts["not_asked"] += 1
             continue
         try:
-            answers[name] = read(name, since[exchange(name)] if name in kept else START)
+            answers[name] = read(name, ask_from[name])
         except AnotherCompany:
             counts["another_company"] += 1
             continue
@@ -221,7 +231,7 @@ def record(
             # A company listed since the start has no days before its first one.
             first[name] = min([*old, *(answer.closes if answer else ())], default=START)
             have[name] = set(old)
-            asked = [day for day in sessions if max(first[name], since[place] if old else START) <= day < ended_day(name)]
+            asked = [day for day in sessions if max(first[name], ask_from[name]) <= day < ended_day(name)]
             for row in day_rows(name, answer, asked, settled, busy):
                 result = verdict(old.get(row["day"]), row, now.date())
                 counts[result] += 1
