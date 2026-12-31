@@ -1,5 +1,9 @@
-import { describe, expect, it } from 'vitest';
-import { comparedCompanies } from '@/lib/comparison-company';
+import { describe, expect, it, vi } from 'vitest';
+
+const kept = vi.hoisted(() => ({ values: vi.fn(), yearly: vi.fn() }));
+vi.mock('@/lib/sec/company-value', async (own) => ({ ...(await own<typeof import('@/lib/sec/company-value')>()), readCompanyValues: kept.values }));
+vi.mock('@/lib/sec/read', () => ({ keptYearly: kept.yearly }));
+import { comparedCompanies, readComparedCompanies } from '@/lib/comparison-company';
 import type { CompanyValueRow } from '@/lib/sec/company-value';
 import type { CompanyReading } from '@/lib/sec/read';
 
@@ -35,6 +39,16 @@ describe('the company figures on Compare', () => {
 
   it('finds a share class SEC writes with a dash', () => {
     expect(comparedCompanies([at('BRK.B')], {}, { 'BRK-B': reading() }, NOW)['BRK.B']?.salesGrowth).toBe(12);
+  });
+
+  it('tells a read that failed from one that kept nothing, and still gives the P/E', async () => {
+    kept.values.mockResolvedValue({ AAA: filed('AAA') });
+    kept.yearly.mockRejectedValueOnce(new Error('store down'));
+    const failed = await readComparedCompanies([at('AAA')], NOW);
+    expect(failed.yearlyFailed).toBe(true);
+    expect(failed.companies.AAA?.priceToProfit).toBe(25);
+    kept.yearly.mockResolvedValueOnce({ own: null, all: {} });
+    expect((await readComparedCompanies([at('AAA')], NOW)).yearlyFailed).toBe(false);
   });
 
   it('has no entry for a made-up row, a name with nothing kept, or one SEC does not tie to one company', () => {

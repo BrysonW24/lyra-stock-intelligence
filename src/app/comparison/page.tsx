@@ -14,7 +14,7 @@ const named = (name: string | string[] | undefined) => (typeof name === 'string'
 export default async function ComparisonPage({ searchParams }: { searchParams: Promise<{ name?: string | string[] }> }) {
   const start = named((await searchParams).name);
   const data = await getDashboardData();
-  const companies = data.unavailable ? {} : await readComparedCompanies(data.signals);
+  const filed = data.unavailable ? null : await readComparedCompanies(data.signals);
 
   return (
     <AppShell data={data}>
@@ -29,7 +29,7 @@ export default async function ComparisonPage({ searchParams }: { searchParams: P
             <SourceLine source="Scores: the latest scan" />
           </>
         ) : (
-          <ComparisonLab key={start ?? 'own'} data={data} start={start} companies={companies} />
+          <ComparisonLab key={start ?? 'own'} data={data} start={start} companies={filed?.companies} yearlyFailed={filed?.yearlyFailed} />
         )}
       </div>
     </AppShell>

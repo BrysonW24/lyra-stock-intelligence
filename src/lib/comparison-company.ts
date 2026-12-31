@@ -43,8 +43,8 @@ export function comparedCompanies(signals: readonly Priced[], values: Record<str
   return companies;
 }
 
-/** It never throws: a store that could not be read leaves its figures out, and the page is drawn without them. */
-export async function readComparedCompanies(signals: readonly Priced[], now = new Date()): Promise<ComparedCompanies> {
-  const [values, yearly] = await Promise.all([readCompanyValues(), keptYearly('', now.getTime()).then(({ all }) => all, () => ({}))]);
-  return comparedCompanies(signals, values, yearly, now);
+/** It never throws. `yearlyFailed` when sales growth and margin could not be read, which is not the same as none kept. */
+export async function readComparedCompanies(signals: readonly Priced[], now = new Date()): Promise<{ companies: ComparedCompanies; yearlyFailed: boolean }> {
+  const [values, yearly] = await Promise.all([readCompanyValues(), keptYearly('', now.getTime()).then(({ all }) => all, () => null)]);
+  return { companies: comparedCompanies(signals, values, yearly ?? {}, now), yearlyFailed: yearly === null };
 }

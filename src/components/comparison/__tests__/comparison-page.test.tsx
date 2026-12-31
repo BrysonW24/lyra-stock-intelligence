@@ -13,7 +13,7 @@ vi.mock('next/link', () => ({ default: ({ href, children, ...rest }: { href: str
 // The daily prices have not come back.
 vi.mock('@/lib/request-holding-closes', () => ({ requestHoldingCloses: () => new Promise(() => {}) }));
 vi.mock('@/lib/data', () => ({ getDashboardData: vi.fn() }));
-vi.mock('@/lib/comparison-company', () => ({ readComparedCompanies: vi.fn(async () => ({})) }));
+vi.mock('@/lib/comparison-company', () => ({ readComparedCompanies: vi.fn(async () => ({ companies: {}, yearlyFailed: false })) }));
 vi.mock('@/components/AppShell', () => ({ AppShell: ({ children }: { children: ReactNode }) => <>{children}</> }));
 
 import ComparisonPage from '@/app/comparison/page';
@@ -55,10 +55,11 @@ describe('/comparison', () => {
     const signals = demoDashboardData.signals.slice(0, 2).map((signal) => ({ ...signal, sample: false }));
     const [first, second] = signals;
     vi.mocked(getDashboardData).mockResolvedValue(visitor({ signals, portfolio: [first!, second!].map(({ symbol }) => ({ ...demoDashboardData.portfolio[0]!, symbol })) }));
-    vi.mocked(readComparedCompanies).mockResolvedValueOnce({ [first!.symbol]: { priceToProfit: 31.2, loss: false, salesGrowth: 12, operatingMargin: 24, yearTo: '2026-09-30' } });
+    vi.mocked(readComparedCompanies).mockResolvedValueOnce({ companies: { [first!.symbol]: { priceToProfit: 31.2, loss: false, salesGrowth: 12, operatingMargin: 24, yearTo: '2026-09-30' } }, yearlyFailed: true });
     render(await ComparisonPage(opened()));
     expect(vi.mocked(readComparedCompanies).mock.calls.at(-1)![0]).toBe(signals);
     expect(within(screen.getByRole('table', { name: /side by side/ })).getByText('31.2')).toBeTruthy();
+    expect(screen.getByText('Sales growth and margin did not load.')).toBeTruthy();
   });
 
   it.each(['NOTSCANNED', '<b>AMD</b>', ''])('chooses nothing for a link that names %j', async (name) => {

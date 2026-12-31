@@ -1,7 +1,8 @@
 'use client';
 
 import { ChevronDown, X } from 'lucide-react';
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { useEffect, useId, useMemo, useRef, useState, useTransition } from 'react';
 import { Action, CompareTable, HeadlineFigure, ICON, ListCard, Notice, SourceLine } from '@/components/ScreenKit';
 import { ChartOutline, LinesChart, seriesLook, type SeriesSlot } from '@/components/ScreenKitCharts';
 import { SpanSwitch, TextField } from '@/components/ScreenKitForms';
@@ -23,6 +24,7 @@ import type { ClosesBySymbol } from '@/lib/portfolio-lines';
 import { scoreDayWords } from '@/lib/mark-price';
 import { listingOf, priceDaysWords, sharedCloseDay } from '@/lib/price-as-of';
 import { byTicker } from '@/lib/score-words';
+import { secTicker } from '@/lib/sec/identity';
 import { formatListingPrice, formatNumber, formatSignedNumber, formatSignedPercent } from '@/lib/format';
 import { holdingsKey } from '@/lib/request-holding-actions';
 import { requestHoldingCloses } from '@/lib/request-holding-closes';
@@ -128,6 +130,17 @@ const companyFigures = (companies: ComparedCompanies): Measure[] => [
   { name: 'Sales growth', read: (s) => companies[s.symbol]?.salesGrowth ?? null, format: (v) => formatSignedPercent(v) },
   { name: 'Operating margin', read: (s) => companies[s.symbol]?.operatingMargin ?? null, format: (v) => `${formatNumber(v, 1)}%` },
 ];
+/** Asks the server again and keeps the names the reader picked, which a reload would lose. */
+function CompanyRetry() {
+  const router = useRouter();
+  const [asking, startAsking] = useTransition();
+  return (
+    <div aria-busy={asking || undefined} className="grid gap-[8px] border-t border-line py-[12px]">
+      <p role="status" className="text-sub text-ink-2">Sales growth and margin did not load.</p>
+      <Action quiet onClick={() => startAsking(() => router.refresh())}>Try again</Action>
+    </div>
+  );
+}
 /** Whose figures those are and the time they cover. Two companies' years can end on different days, and then it says so. */
 function companySource(names: SignalRow[], companies: ComparedCompanies): string[] {
   const read = names.flatMap((s) => companies[s.symbol] ?? []);
@@ -135,12 +148,12 @@ function companySource(names: SignalRow[], companies: ComparedCompanies): string
   const [only] = years;
   return [
     ...(read.some((company) => company.loss || company.priceToProfit !== null) ? ['P/E: SEC filings, last four quarters'] : []),
-    ...(only ? [years.size > 1 ? "Sales, margin: SEC, each one's latest year" : `Sales, margin: SEC, year to ${writtenDay(only)}`] : []),
+    ...(only ? [years.size > 1 ? 'Sales, margin: SEC, latest full years' : `Sales, margin: SEC, year to ${writtenDay(only)}`] : []),
   ];
 }
 
 /** `start` is the name a link brought the reader here for: it is chosen first, in place of their own names. */
-export function ComparisonLab({ data, start, companies = NO_COMPANIES }: { data: DashboardData; start?: string; companies?: ComparedCompanies }) {
+export function ComparisonLab({ data, start, companies = NO_COMPANIES, yearlyFailed = false }: { data: DashboardData; start?: string; companies?: ComparedCompanies; yearlyFailed?: boolean }) {
   const scanned = data.signals;
   const bySymbol = useMemo(() => new Map(scanned.map((s) => [s.symbol, s])), [scanned]);
   const industry = useMemo(() => new Map(data.tickers.map((t) => [t.symbol, t.industry])), [data.tickers]);
@@ -215,8 +228,10 @@ export function ComparisonLab({ data, start, companies = NO_COMPANIES }: { data:
   const slotOf = (symbol: string): SeriesSlot => picks.find((pick) => pick.symbol === symbol)?.slot ?? 'other';
 
   const OVER_PERIOD: Measure = { name: OVER, read: (s) => over.get(s.symbol)?.changePct ?? null, format: (v) => formatSignedPercent(v), signed: true };
-  // With no company figure for any chosen name there is no row of dashes. A sample row's price is made up, so it has none.
-  const filed = chosen.some((s) => companies[s.symbol]) ? companyFigures(companies) : [];
+  // A row is drawn once one chosen name has its figure, or a loss in place of a P/E: never a row of dashes.
+  const filed = companyFigures(companies).filter((m) => chosen.some((s) => known(m.read(s)) || Boolean(m.none?.(s))));
+  // Only a US company has these figures, so a failed read is not said of names that would have none.
+  const retryCompany = yearlyFailed && chosen.some((s) => !s.sample && secTicker(s.symbol) !== null);
   const figures = [DAY_MOVE, ...(charted ? [OVER_PERIOD] : []), ...FIGURES, ...filed];
   const measure = sort ? [...figures, ...SCORES].find((m) => m.name === sort.measure) : undefined;
   const ordered = sort && measure ? orderNames(chosen, measure, sort.direction) : chosen;
@@ -374,6 +389,7 @@ export function ComparisonLab({ data, start, companies = NO_COMPANIES }: { data:
           <div className="grid min-w-0 gap-[12px]">
             <section aria-label="Side by side" className={`${CARD} px-4`}>
               <CompareTable {...table(figures, 'side by side')} />
+              {retryCompany ? <CompanyRetry /> : null}
             </section>
             <section aria-label="Scores and signals" className={`${CARD} px-4`}>
               {/* On a phone the scores are one tap down. From 1280 both tables are open, under a plain heading. */}

@@ -12,6 +12,8 @@ import type { SignalRow } from '@/types/scanner';
 import { installMemoryStorage } from '../../../../tests/setup/memory-storage';
 
 vi.mock('next/link', () => ({ default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => <a href={href} {...rest}>{children}</a> }));
+const refresh = vi.hoisted(() => vi.fn());
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh }) }));
 const requestHoldingCloses = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/request-holding-closes', () => ({ requestHoldingCloses }));
 
@@ -96,10 +98,41 @@ describe('Compare names', () => {
     expect(columns()).toEqual(['AAA', 'BBB', 'CCC']);
   });
 
+  it('draws a row only when a chosen name has that figure', () => {
+    const company = { priceToProfit: 20, loss: false, salesGrowth: null, operatingMargin: null, yearTo: null };
+    render(<ComparisonLab data={data} companies={{ AAA: company }} />);
+    expect(heads(figures())).toContain('P/E');
+    expect(heads(figures())).not.toContain('Sales growth');
+    expect(heads(figures())).not.toContain('Operating margin');
+    cleanup();
+    render(<ComparisonLab data={data} companies={{ AAA: { ...company, priceToProfit: null, loss: true } }} />);
+    expect(heads(figures())).toContain('P/E');
+  });
+
+  it('says when sales growth and margin did not load, asks again on a tap and keeps the names picked', () => {
+    refresh.mockReset();
+    const { rerender } = render(<ComparisonLab data={data} yearlyFailed />);
+    fireEvent.click(screen.getByRole('button', { name: 'Remove CCC' }));
+    const table = screen.getByRole('region', { name: 'Side by side' });
+    expect(table.textContent).toContain('Sales growth and margin did not load.');
+    fireEvent.click(within(table).getByRole('button', { name: 'Try again' }));
+    expect(refresh).toHaveBeenCalledTimes(1);
+    rerender(<ComparisonLab data={data} />);
+    expect(table.textContent).not.toContain('did not load');
+    expect(columns()).toEqual(['AAA', 'BBB']);
+  });
+
+  it('does not say it of names that have no such figures: ASX companies', () => {
+    holds('CBA.AX', 'BHP.AX');
+    render(<ComparisonLab data={{ ...data, signals: [signal('CBA.AX', 40, 70), signal('BHP.AX', 50, 60)] }} yearlyFailed />);
+    expect(columns()).toEqual(['CBA.AX', 'BHP.AX']);
+    expect(screen.queryByText('Sales growth and margin did not load.')).toBeNull();
+  });
+
   it('says so when the companies\' years end on different days, and draws no company row when none has a figure', () => {
     const company = { priceToProfit: null, loss: false, salesGrowth: 12.5, operatingMargin: null, yearTo: '2026-09-30' };
     const { container, unmount } = render(<ComparisonLab data={data} companies={{ AAA: company, BBB: { ...company, yearTo: '2026-01-31' } }} />);
-    expect(container.textContent).toContain("Sales, margin: SEC, each one's latest year");
+    expect(container.textContent).toContain('Sales, margin: SEC, latest full years');
     expect(container.textContent).not.toContain('P/E: SEC');
     unmount();
     render(<ComparisonLab data={data} companies={{ DDD: company }} />);
