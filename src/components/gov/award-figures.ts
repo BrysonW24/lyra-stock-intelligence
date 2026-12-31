@@ -63,6 +63,25 @@ export function startWords(award: Pick<GovAward, 'date'>): string {
   return day ? `Work from ${awardDate(day)}` : 'Start date unavailable';
 }
 
+/**
+ * What every amount from the USAspending search is. Checked on 31 Dec 2026 against 15 awards' own records: it was the
+ * money committed so far (`total_obligation`) every time, and in 7 of them the contract could be worth more.
+ */
+export const AMOUNT_TYPE = 'Reported award amount';
+export const AMOUNT_MEANS = 'money committed so far';
+
+/** The type, and what it means where every award shown is a US one: no other country's records were checked. */
+export function amountSays(awards: Pick<GovAward, 'region'>[], after = ''): string {
+  return awards.length && awards.every((award) => award.region === 'US') ? `${AMOUNT_TYPE}${after}: ${AMOUNT_MEANS}` : `${AMOUNT_TYPE}${after}`;
+}
+
+/** The day its work is due to end, or null where the record gives none that can follow its start. */
+export function endWords(award: Pick<GovAward, 'date' | 'endDate'>): string | null {
+  const start = startDay(award);
+  if (!award.endDate || (start && award.endDate < start)) return null;
+  return awardDate(award.endDate);
+}
+
 export function countOf(count: number, one: string, many = `${one}s`): string {
   return `${count.toLocaleString('en-AU')} ${count === 1 ? one : many}`;
 }
@@ -135,8 +154,16 @@ export interface YearSales {
   yearTo: string;
 }
 
+/** Whether the record gives work lasting more than a year. Such an award is not one year of sales, whatever its size. */
+export function overAYear(award: Pick<GovAward, 'date' | 'endDate'>): boolean {
+  const from = Date.parse(`${award.date}T00:00:00Z`);
+  const to = Date.parse(`${award.endDate ?? ''}T00:00:00Z`);
+  return Number.isFinite(from) && Number.isFinite(to) && to - from > 366 * 86_400_000;
+}
+
 /** "2% of US$223M", and how much of the bar that fills. Null with no sales to set it against. */
 export function againstSales(award: GovAward, sales: YearSales | undefined): { words: string; share: number } | null {
+  if (overAYear(award)) return null;
   const amount = dollars(award);
   if (!sales || !(sales.usd > 0) || !(amount > 0) || !Number.isFinite(amount)) return null;
   const share = amount / sales.usd;
