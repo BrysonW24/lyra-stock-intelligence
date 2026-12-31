@@ -1,15 +1,16 @@
 'use client';
 
 import { useState } from 'react';
-import { HeadlineFigure } from '@/components/ScreenKit';
+import { HeadlineFigure, NOTICE_LINK } from '@/components/ScreenKit';
 import { AgainstIndexChart, ChartKeys, type ChartPin } from '@/components/ScreenKitCharts';
 import { Sentences } from '@/components/Sentences';
 import { Segmented, SpanSwitch } from '@/components/ScreenKitForms';
+import { safeSourceUrl } from '@/components/SourceLink';
 import { writtenDay } from '@/lib/local-day';
 import { CandleDetails, CandlesBody, CandlesUnread } from './CandleCards';
 import type { Candles } from './candles';
-import { useChartLook, type ChartLook } from './chart-choice';
-import type { DoingView, Span } from './how-it-is-doing';
+import { useChartLook, useKeptRange, type ChartLook } from './chart-choice';
+import { ADJUSTED, SPANS, type DoingView, type Span } from './how-it-is-doing';
 
 const LOOKS: Array<{ value: ChartLook; label: string }> = [{ value: 'line', label: 'Line' }, { value: 'candles', label: 'Candles' }];
 
@@ -25,7 +26,7 @@ const LOOKS: Array<{ value: ChartLook; label: string }> = [{ value: 'line', labe
  */
 export function HowItIsDoingCard({ symbol, indexName, views, pins = [], candles }: { symbol: string; indexName: string; views: DoingView[]; pins?: ChartPin[][]; candles?: Candles }) {
   const [look, setLook] = useChartLook();
-  const [span, setSpan] = useState<Span>(views[views.length - 1]?.span ?? '1M');
+  const [span, setSpan] = useKeptRange<Span>(`doing:${symbol}`, views[views.length - 1]?.span ?? '1M', SPANS);
   // The dot's own number, not its place: a shorter span shows fewer dots, and an open one that is still there stays open.
   const [openDot, setOpenDot] = useState<number | null>(null);
   const [bar, setBar] = useState<number | null>(null);
@@ -69,6 +70,8 @@ function LineBody({ symbol, indexName, views, pins, span, onSpan, openDot, onDot
   const shown = pins[views.indexOf(view)] ?? [];
   const open = shown.findIndex((pin) => pin.number === openDot);
   const first = shown[0]?.number;
+  const opened = shown[open];
+  const source = safeSourceUrl(opened?.href);
   return (
     <>
       <HeadlineFigure label={view.label} value={view.figure} note={view.against ?? undefined} />
@@ -77,7 +80,15 @@ function LineBody({ symbol, indexName, views, pins, span, onSpan, openDot, onDot
       ) : null}
       <AgainstIndexChart own={view.own} index={view.index} days={view.days} label={view.heard} pins={shown} openPin={open < 0 ? null : open} onPin={(place) => onDot(place === null ? null : shown[place]?.number ?? null)} />
       <ChartKeys label="Lines in the chart" keys={[{ name: symbol, slot: 'own' as const }, ...(view.index ? [{ name: indexName, slot: 'index' as const }] : []), ...(first === undefined ? [] : [{ name: 'Its row under What is new', slot: 'number' as const, number: first }])]} />
-      <p className="text-xs text-ink-3">Yahoo Finance daily closes, to {writtenDay(view.through)}</p>
+      {opened && source ? (
+        <p className="text-sub">
+          <a href={source} target="_blank" rel="noopener noreferrer" className={NOTICE_LINK}>Open the source for dot {opened.number}</a>
+        </p>
+      ) : null}
+      <p className="text-xs text-ink-3">
+        Yahoo Finance daily closes, to {writtenDay(view.through)}
+        <span className="block">{ADJUSTED}</span>
+      </p>
     </>
   );
 }
