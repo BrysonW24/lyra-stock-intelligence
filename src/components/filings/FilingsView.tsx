@@ -111,14 +111,15 @@ export function FilingsView({
   live,
   book,
   summarised,
+  compared,
   groups,
   read,
   prices,
-}: { live?: LiveFilingsBoard; book?: BriefingBook; summarised?: string[]; groups?: Record<string, string>; read?: string; prices?: Record<string, RowPrice> } = {}) {
+}: { live?: LiveFilingsBoard; book?: BriefingBook; summarised?: string[]; compared?: string[]; groups?: Record<string, string>; read?: string; prices?: Record<string, RowPrice> } = {}) {
   if (live) {
     return (
       <div className="space-y-[12px]">
-        <LiveFilingsSection board={live} book={book} summarised={summarised} groups={groups} read={read} prices={prices} />
+        <LiveFilingsSection board={live} book={book} summarised={summarised} compared={compared} groups={groups} read={read} prices={prices} />
         {TRANSCRIPTS_SAMPLE ? null : <TranscriptSection />}
       </div>
     );

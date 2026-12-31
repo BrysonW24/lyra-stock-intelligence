@@ -1,0 +1,5 @@
+{
+  "title": "A practice sale is saved whole",
+  "highlights": ["Selling all of a practice holding is now saved in one go, so a dropped connection can no longer leave it half sold."],
+  "bump": "patch"
+}

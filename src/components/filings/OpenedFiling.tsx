@@ -27,12 +27,14 @@ export function FiledPrice({ symbol, form, filed, covers }: Pick<LiveFiling, 'sy
   );
 }
 
-/** A filing opened beside its list, as the laptop frame draws it. Its checked summary, where one is stored, is a page of its own. */
-export function OpenedFiling({ filing, group, summary, onBack, view, className = '' }: {
+/** A filing opened beside its list, as the laptop frame draws it. Its checked summary and what changed in it, where stored, are pages of their own. */
+export function OpenedFiling({ filing, group, summary, changes, onBack, view, className = '' }: {
   filing: LiveFiling;
   group?: string;
   /** Where its summary is, when it has one. */
   summary?: string | null;
+  /** Where it is set against the report a year before, when it has been. */
+  changes?: string | null;
   onBack: () => void;
   view: Ref<HTMLDivElement>;
   className?: string;
@@ -42,6 +44,7 @@ export function OpenedFiling({ filing, group, summary, onBack, view, className =
       <SheetHead title={filingTitle(filing.form, filing.covers)} sub={[filing.symbol, companyLine(filing.name, group)].filter(Boolean).join(' · ')} onBack={onBack} />
       <FiledPrice symbol={filing.symbol} form={filing.form} filed={filing.filed} covers={filing.covers} />
       {summary ? <Action quiet wide href={summary}>Read the AI summary</Action> : null}
+      {changes ? <Action quiet wide href={changes}>See what changed</Action> : null}
       <Action wide external href={filing.url}>Open on SEC EDGAR</Action>
       <SourceLine source={COUNTED_FROM} />
     </div>

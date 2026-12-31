@@ -176,12 +176,12 @@ async function soldBy({ supabase, userId }: PaperWriter, id: string): Promise<Ar
   return error ? 'unread' : ((data ?? []) as unknown as Array<HeldBuy & { exit_price: number }>);
 }
 
-/** Save what the order sold. False: not yet, and the next visit tries again. `gone`: the shares were sold another way. */
-async function sell(writer: PaperWriter, row: SaleRow, fill: OrderFill, splitsOf: SplitsOf, now: Date): Promise<boolean | 'gone'> {
+/** Save what the order sold. False: not yet, and the next visit tries again. `gone`: the shares were sold another way. `done`: its own line was completed with it. */
+async function sell(writer: PaperWriter, row: SaleRow, fill: OrderFill, splitsOf: SplitsOf, now: Date): Promise<boolean | 'gone' | 'done'> {
   const price = pricedThatDay(row, fill, splitsOf, now);
   if (price === null) return false;
   const kept = await saveClose(writer, { symbol: row.symbol, exitPrice: price, exitFee: null, priceDay: fill.on, order: { id: row.id, placedAt: row.created_at, soldAt: closingOf(fill.on, row.symbol), atOpen: fill.at === 'open' } });
-  if (kept !== 'nothing_held') return typeof kept === 'object';
+  if (kept !== 'nothing_held') return typeof kept === 'object' && (kept.orderFilled ? 'done' : true);
   // Sold in full on an earlier visit that stopped before the order's own line was written, or sold by hand.
   const sold = await soldBy(writer, row.id);
   return sold === 'unread' ? false : sold.length > 0 || 'gone';
@@ -216,6 +216,7 @@ async function settleOne(writer: PaperWriter, row: OrderRow, now: Date, held: re
   if (row.sells) {
     const sold = await sell(writer, row, answer.fill, splitsOf, now);
     if (sold === 'gone') return mark(writer, row.id, { status: 'cancelled', filled_at: null });
+    if (sold === 'done') return true;
     return sold && mark(writer, row.id, { status: 'filled', filled_at: reachedAt });
   }
   const kept = await buy(writer, row, answer.fill, splitsOf, now);

@@ -48,7 +48,7 @@ interface HoldingSetupSlideProps {
 function readWords(signal: Pick<SignalRow, 'score' | 'scoreDelta' | 'scoredOn' | 'dailyComparison'>): string {
   if (!isKnown(signal.score)) return `with ${NO_SCORE_YET}.`;
   if (!isKnown(signal.scoreDelta)) return `at ${signal.score}/100, its ${FIRST_SCAN}.`;
-  if (comparedDelta(signal) === null) return `at ${signal.score}/100, with no previous trading day to compare it with.`;
+  if (comparedDelta(signal) === null) return `at ${signal.score}/100, with no score for the trading day before.`;
   if (Math.round(signal.scoreDelta) === 0) return `at ${signal.score}/100, with ${NO_CHANGE} since the previous read.`;
   return `at ${signal.score}/100, with a ${comparedText(signal)} point change since the previous read.`;
 }

@@ -270,7 +270,7 @@ export function SmallCapsList({ rows, themes: given, failed = false, fundNote, s
       ) : unread ? (
         <Notice kind="caution" icon={CircleAlert} headline="Prices could not be read just now" lines={['The list is in research order, without prices.']} />
       ) : null}
-      {again ? <Action quiet wide onClick={readPrices}>Try again<span className="sr-only"> to read the prices</span></Action> : null}
+      {again ? <Action quiet wide onClick={readPrices}>Try again{' '}<span className="sr-only">to read the prices</span></Action> : null}
       {/* On every theme the map's boxes are the choices. The chips are for a theme already chosen, and for a map with no prices. */}
       {choice !== ALL || unread ? <Chips label="Theme" value={choice} onChange={choose} options={options} oneRow /> : null}
       {inChoice.length === 0 ? (

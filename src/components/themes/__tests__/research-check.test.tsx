@@ -109,6 +109,22 @@ describe('dated evidence, separately from the research scores', () => {
     expect(closed('q-enablers')).toBe('Integration partnership · 30 Sep 2025');
   });
 
+  it('says a period is not stated only where the source was read for one, and only of a supply still to come', () => {
+    const all = [...chainReports, ...moreReports];
+    const said = all.filter((report) => 'noPeriod' in report && report.noPeriod);
+    expect(said.map(({ supplier }) => supplier).sort()).toEqual(['AeroVironment', 'Apptronik', 'Aurubis', 'BAE Systems', 'Boeing', 'Commonwealth Fusion Systems', 'Fujikura', 'GE Vernova', 'HENSOLDT', 'Hitachi Energy India', 'IonQ', 'KSAT', 'Landis+Gyr', 'MDA Space', 'Ouster', 'Pratt & Whitney', 'Raytheon', 'Systematic']);
+    for (const report of said) {
+      expect(report.stage).toBe('agreed');
+      expect(report.period).toBeUndefined();
+    }
+    const words = (id: string) => render(<RelationshipCheck id={id} inputs={[]} />).container.querySelector('summary')!.textContent;
+    expect(words('def-primes')).toMatch(/Agreed, delivery not shown · period not stated$/);
+    expect(words('nuc-reactors-smr')).toMatch(/Agreed, delivery not shown · due over six years$/);
+    expect(words('agi-hyperscalers')).toMatch(/Agreed, delivery not shown · due over five years$/);
+    // ASML's page could not be opened, so nothing is said of its period either way.
+    expect(words('agi-semicap-equipment')).toMatch(/Agreed, delivery not shown$/);
+  });
+
   it('adds further named supplies under a stage that already has a record, the newest first', () => {
     const nodes = getThemes().flatMap((theme) => getNodesForTheme(theme.slug));
     expect(new Set(moreReports.map(({ url }) => url)).size).toBe(moreReports.length);
@@ -125,8 +141,8 @@ describe('dated evidence, separately from the research scores', () => {
     }
     const view = render(<MoreRelationships id="space-launch-providers" />);
     expect([...view.container.querySelectorAll('summary')].map((row) => row.textContent)).toEqual([
-      'United Launch Alliance for AmazonLaunch agreement · 5 Apr 2022Agreed, delivery not shown',
-      'Blue Origin for AmazonLaunch agreement · 5 Apr 2022Agreed, delivery not shown',
+      'United Launch Alliance for AmazonLaunch agreement · 5 Apr 2022Agreed, delivery not shown · due over five years',
+      'Blue Origin for AmazonLaunch agreement · 5 Apr 2022Agreed, delivery not shown · due over five years',
       'SpaceX for PlanetLaunch · 13 Jan 2022Delivered',
     ]);
     expect(view.getByText(/Those are options, not orders/)).toBeTruthy();
@@ -146,7 +162,13 @@ describe('dated evidence, separately from the research scores', () => {
     expect(moreReports.every((report) => report.supplier)).toBe(true);
     const view = render(<MoreRelationships id="def-primes" />);
     // The F135 contract's source names no buyer, so none is said.
-    expect(view.container.querySelector('summary')!.textContent).toBe('Pratt & WhitneyEngine contract · 31 Mar 2026Agreed, delivery not shown');
+    expect(view.container.querySelector('summary')!.textContent).toBe('Pratt & WhitneyEngine contract · 31 Mar 2026Agreed, delivery not shown · period not stated');
+  });
+
+  it('holds at least 50 dated records, each from its own page', () => {
+    const all = [...chainReports, ...moreReports];
+    expect(all.length).toBeGreaterThanOrEqual(50);
+    expect(new Set(all.map(({ url }) => url)).size).toBe(all.length);
   });
 
   it('leaves a further record out before the day it was published', () => {
@@ -159,7 +181,10 @@ describe('dated evidence, separately from the research scores', () => {
   it.each([
     ['nuc-uranium-miners', /Agreed, delivery not shown · due through 2040$/],
     ['nuc-enrichment-fuel', /Delivered$/],
-    ['nuc-reactors-smr', /Agreed, delivery not shown$/],
+    ['nuc-reactors-smr', /Agreed, delivery not shown · due over six years$/],
+    ['min-rare-earth-producers', /Delivered$/],
+    ['space-satellites', /Agreed, delivery not shown · period not stated$/],
+    ['q-helium-isotopes', /Agreed, delivery not shown · due from 2028 to 2037$/],
   ] as const)('gives %s its first named supply', (id, stage) => {
     expect(render(<RelationshipCheck id={id} inputs={[]} />).container.querySelector('summary')!.textContent).toMatch(stage);
   });
