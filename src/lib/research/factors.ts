@@ -20,7 +20,9 @@
  * - chain: how far the other companies on its links of the AI supply chain have moved over about three months.
  * - theme: the same for the other companies in its wider themes. The company's own price is in neither.
  * - news: the average tone of its headlines over 30 days, as Lyra's own word count scored them.
- * - downside: the deepest fall from a high, on closing prices over a year. The smallest fall is best.
+ * - downside: the deepest fall from a high, on closing prices over 180 days. The smallest fall is best. No longer,
+ *   because the scanner puts only those days on today's shares after a split (LOOKBACK_PERIOD_DAYS in
+ *   workers/stock_scanner/config.py). An older close can be from before a split, and would read as a crash.
  *
  * NO VALUE IS NEVER NOUGHT. It comes with its reason, and `not-read` (the store did not answer) is kept apart from
  * `not-collected` (it answered, and Lyra holds none).
@@ -99,7 +101,8 @@ const DAY_MS = 86_400_000;
 /** What a nightly or hourly job may miss before its figure is too old: a week, as price-context-live.ts has it. */
 const NIGHTLY_DAYS = 7;
 const NEWS_DAYS = 30;
-const YEAR_DAYS = 365;
+/** The scanner's own lookback. Never more than it: see `downside` above. */
+const DOWNSIDE_DAYS = 180;
 /** Fewer companies than this is no average for a theme, as world/theme-ranks.ts has it. */
 const MIN_NAMES = 3;
 /** How old each kind may be, in days, for a screen that says a figure is past it. The rest have no limit in days. */
@@ -334,7 +337,7 @@ function downside({ closes }: StoredFactors, now: Date): Finder {
   const bySymbol = new Map<string, { at: number; close: number }[]>();
   for (const row of closes) {
     const [at, close] = [Date.parse(row.candle_time), num(row.close)];
-    if (Number.isFinite(at) && close !== null && close > 0) bySymbol.set(row.symbol, [...(bySymbol.get(row.symbol) ?? []), { at, close }]);
+    if (Number.isFinite(at) && at >= now.getTime() - DOWNSIDE_DAYS * DAY_MS && close !== null && close > 0) bySymbol.set(row.symbol, [...(bySymbol.get(row.symbol) ?? []), { at, close }]);
   }
   for (const bars of bySymbol.values()) bars.sort((a, b) => a.at - b.at);
   const start = [...bySymbol.values()].reduce((first, bars) => Math.min(first, bars[0]!.at), Infinity);
@@ -452,8 +455,8 @@ export async function readStoredFactors(
   const since = (days: number) => new Date(now.getTime() - days * DAY_MS).toISOString();
   const until = now.toISOString();
 
-  const yearOfCloses = async (): Promise<StoredFactors['closes']> => {
-    const bars = closingBars(now, YEAR_DAYS);
+  const storedCloses = async (): Promise<StoredFactors['closes']> => {
+    const bars = closingBars(now, DOWNSIDE_DAYS);
     const rows: NonNullable<StoredFactors['closes']>[number][] = [];
     for (let i = 0; i < bars.length; i += BARS_AT_ONCE) {
       const part = await all<(typeof rows)[number]>('stock_candles', 'symbol,candle_time,close', ['candle_time', 'symbol'], (q) => q.eq('timeframe', '1h').in('candle_time', bars.slice(i, i + BARS_AT_ONCE)));
@@ -476,7 +479,7 @@ export async function readStoredFactors(
     all<NonNullable<StoredFactors['insiders']>[number]>('company_facts', 'symbol,as_of,read_at,value', ['symbol'], (q) => q.eq('fact', 'insiders').lte('read_at', until)),
     all<NonNullable<StoredFactors['research']>[number]>('emerging_winner_predictions', 'symbol,predicted_at,market_cap:payload->market_cap,domains:payload->domains', ['predicted_at', 'symbol'], (q) => q.in('symbol', symbols).gte('predicted_at', since(FACT_DAYS * 2)).lte('predicted_at', until)),
     all<NonNullable<StoredFactors['news']>[number]>('ticker_news_map', 'ticker,published_at,created_at,sentiment_score', ['published_at', 'id'], (q) => q.gte('published_at', since(NEWS_DAYS)).lte('published_at', until)),
-    yearOfCloses(),
+    storedCloses(),
     storedSessions(),
   ]);
   return { symbols, scores, company, funds, insiders, research, sessions: series, news, closes };

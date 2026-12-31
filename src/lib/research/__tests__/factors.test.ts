@@ -142,11 +142,21 @@ describe('the nine factors', () => {
   it('downside: the smallest fall is best, and a shorter life is not compared', () => {
     expect(deepestFall([100, 50, 200, 120, 210])).toBeCloseTo(-50, 10);
     expect(deepestFall([1, 2, 3])).toBe(0);
-    const bars = (symbol: string, fall: number, first = '2026-01-02T20:30:00Z') => [100, 100 - fall, 300].map((close, i) => ({ symbol, close, candle_time: [first, '2026-12-28T20:30:00Z', '2026-12-30T20:30:00Z'][i]! }));
-    const closes = [...each([60, 50, 40, 30, 20, 10], bars).flat(), ...bars('G', 1, '2026-06-01T20:30:00Z')].reverse();
+    const bars = (symbol: string, fall: number, first = '2026-07-06T19:30:00Z') => [100, 100 - fall, 300].map((close, i) => ({ symbol, close, candle_time: [first, '2026-12-28T20:30:00Z', '2026-12-30T20:30:00Z'][i]! }));
+    const closes = [...each([60, 50, 40, 30, 20, 10], bars).flat(), ...bars('G', 1, '2026-10-01T19:30:00Z')].reverse();
     const read = readingsOf('downside', { symbols: [...SYMBOLS, 'G'], closes });
     expect(SYMBOLS.map((symbol) => read[symbol]!.value)).toEqual(LADDER.map((v) => expect.closeTo(v, 10)));
     expect(read.G).toMatchObject({ value: null, missing: 'not-applicable' });
+  });
+
+  it('downside: a split is not a fall, though closes from before the scanner\'s days are still on the old shares', () => {
+    const rising = (symbol: string) => [['2026-07-06T19:30:00Z', 100], ['2026-12-30T20:30:00Z', 110]].map(([candle_time, close]) => ({ symbol, candle_time: candle_time as string, close: close as number }));
+    // Ten new shares for one in August: the scanner rewrote its own days, and May keeps the old price.
+    const closes = [{ symbol: 'A', candle_time: '2026-05-04T19:30:00Z', close: 950 }, ...SYMBOLS.flatMap(rising)];
+    const read = readingsOf('downside', { closes });
+    expect(read.A).toMatchObject({ value: 0, figures: { deepestFallPct: 0 }, missing: null });
+    // The old close does not make the others look too new to compare, either.
+    expect(read.B).toMatchObject({ value: 0, missing: null });
   });
 
   it('dates insiders by the day filed, not the day read, and leaves unknown days empty', () => {
@@ -204,6 +214,8 @@ describe('readStoredFactors', () => {
     expect(db.asked).toContainEqual(['stock_tickers', 'eq', 'scan_enabled', true]);
     expect(db.asked).toContainEqual(['ticker_news_map', 'lte', 'published_at', NOW.toISOString()]);
     expect(db.asked).toContainEqual(['company_facts', 'lte', 'read_at', NOW.toISOString()]);
+    const bars = db.asked.filter(([table, step]) => table === 'stock_candles' && step === 'in').flatMap((call) => call[3] as string[]);
+    expect(Math.min(...bars.map((at) => Date.parse(at)))).toBeGreaterThanOrEqual(NOW.getTime() - 180 * 86_400_000);
   });
 
   it('keeps a failed part apart from the rest, and gives up only without the list', async () => {
