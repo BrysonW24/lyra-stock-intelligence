@@ -41,6 +41,9 @@ export const INDEX_DAYS = 1_150;
 const MAX_FILINGS = 48;
 const DAY_MS = 86_400_000;
 
+/** The last filing day outside the index at `nowMs`. */
+export const indexStart = (nowMs: number) => new Date(nowMs - INDEX_DAYS * DAY_MS).toISOString().slice(0, 10);
+
 const QUARTER_GAP = [77, 105] as const;
 /** A year, including 52 and 53 week years. */
 const YEAR_GAP = [350, 380] as const;
@@ -138,7 +141,7 @@ export function filingIndex(submissions: Submissions, nowMs: number): IndexedFil
 /** The same, with how far back the list is whole. */
 export function reachedIndex(submissions: Submissions, nowMs: number): ReachedIndex {
   const recent = submissions.filings?.recent;
-  const start = new Date(nowMs - INDEX_DAYS * DAY_MS).toISOString().slice(0, 10);
+  const start = indexStart(nowMs);
   // A filing dated after tomorrow is a fault in the list, not a filing.
   const end = new Date(nowMs + DAY_MS).toISOString().slice(0, 10);
 

@@ -12,8 +12,9 @@ import { cacheGet, cacheSet } from '@/lib/cache';
 import { SCANNED_NAMES } from './names';
 import { archiveUrl, secCikMap, secGetter, SecRefused, submissionsUrl, SPACING_MS, type Submissions } from './client';
 import { accessionFromUrl, isAccession, reconcileAccessions } from './filing-accession';
-import { acceptanceKey, isAcceptanceTime, isFilingDay, linkedReports, reachedIndex, type IndexedFiling } from './filing-index';
+import { acceptanceKey, indexStart, isAcceptanceTime, isFilingDay, linkedReports, reachedIndex, type IndexedFiling } from './filing-index';
 import { companyNumber, sameCompany } from './identity';
+import { joinOlder, olderFiles, olderFileUrl } from './older-filings';
 
 const CACHE_KEY = 'sec:filings:v1';
 /** One company's indexed reports. A key of its own per company: three years of reports for every name is too much for one value. */
@@ -323,6 +324,18 @@ async function pass({ budgetMs = 6_000, nowMs = Date.now(), fetchImpl = fetch, s
               kept[symbol] = same ? recentList(symbol, cik, submissions, nowMs, readAt) : { readAt, filings: [], unclear: true };
               // The same reply fills the report index, so no company is read twice for it. Another company's list leaves an empty one.
               await cacheSet(INDEX_KEY(symbol), { readAt, cik, ...(same ? reachedIndex(submissions, nowMs) : { filings: [], reach: null }) } satisfies CompanyFilingIndex, KEEP_SECONDS);
+              // A list cut inside the index's three years goes on in a further file. The index above stands if that read fails.
+              const files = same ? olderFiles(submissions, cik, indexStart(nowMs)) : null;
+              if (files?.length) {
+                const parts: unknown[] = [];
+                for (const file of files) {
+                  const answer = await get(olderFileUrl(file));
+                  if (!answer.ok) break;
+                  parts.push(await answer.json());
+                }
+                const whole = parts.length === files.length ? joinOlder(submissions, parts) : null;
+                if (whole) await cacheSet(INDEX_KEY(symbol), { readAt, cik, ...reachedIndex(whole, nowMs) } satisfies CompanyFilingIndex, KEEP_SECONDS);
+              }
             }
           } catch (error) {
             if (error instanceof SecRefused) refused = true;

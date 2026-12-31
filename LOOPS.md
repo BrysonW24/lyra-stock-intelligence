@@ -1163,6 +1163,7 @@ means no code reads it back. A pull request opened before this check is covered 
 | `feedback-digest.yml` | 12b | skipped until the repository variable ENABLE_FEEDBACK_DIGEST is true; a manual run rehearses unless told not to |
 | `rba-decision-alert.yml` | 6 |  |
 | `company-facts-measure.yml` | none | hand-started measure: prints counts of what SEC's free feeds say about each scanned company and stores nothing, so there is no loop to close |
+| `fifty-filings.yml` | none | hand-started: fetches the 50 real SEC filings of the hand check and leaves blank labels for a person; it stores nothing in the database, so there is no loop to close |
 | `investor-filings.yml` | 7 | weekdays; reads only when a manager has filed a new 13F; does nothing until migration 091 is applied |
 | `filing-summaries.yml` | 7 | nightly; summarises at most 12 new SEC filings from the scanned companies on open models, each line checked against its passage; does nothing until migration 117 is applied |
 | `company-facts.yml` | 7 | daily, at most 20 scanned US names, each about once a week; reads what a company does, who runs it, where it sits and its insiders' year from SEC, Wikidata and Wikimedia into `company_facts`; a sentence is written again only for a new annual report or a new version of the rules, and one refused in two reads is left alone (the run's counts say how many were kept and how many skipped); SEC's first refusal ends the run until the next day; does nothing until migration 129 is applied |
