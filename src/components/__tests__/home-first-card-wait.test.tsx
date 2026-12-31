@@ -73,7 +73,7 @@ afterEach(() => {
 });
 
 describe('the wait before Home draws its first card', () => {
-  it('times each read from the start, and gives the three that answered last', async () => {
+  it('times each read from the start, and gives every one, last to answer first', async () => {
     let clock = 1_000;
     const wait = homeWait(() => clock);
     const reads = [wait.read('fast', Promise.resolve('a')), wait.read('plain', 7)];
@@ -89,7 +89,7 @@ describe('the wait before Home draws its first card', () => {
     clock = 2_000;
     const lines: string[] = [];
     const told = wait.done('account', (line) => lines.push(line));
-    expect(told).toEqual({ reader: 'account', ms: 1_000, slowest: [['slow', 900], ['fast', 40], ['plain', 40]] });
+    expect(told).toEqual({ reader: 'account', ms: 1_000, reads: [['slow', 900], ['fast', 40], ['plain', 40], ['failed', 40]] });
     expect(lines.map((line) => JSON.parse(line))).toEqual([{ at: 'home', event: 'wait', ...told }]);
   });
 
@@ -97,10 +97,13 @@ describe('the wait before Home draws its first card', () => {
     await home();
     const lines = waitLines();
     expect(lines).toHaveLength(1);
-    expect(Object.keys(lines[0]!).sort()).toEqual(['at', 'event', 'ms', 'reader', 'slowest']);
+    expect(Object.keys(lines[0]!).sort()).toEqual(['at', 'event', 'ms', 'reader', 'reads']);
     expect(lines[0]).toMatchObject({ event: 'wait', reader: 'account' });
-    expect((lines[0]!.slowest as [string, number][]).length).toBe(3);
-    expect(JSON.stringify(lines[0])).not.toContain('reader"}');
+    // Every read is in it by its fixed name, a read that starts late beside the one it waited for (reasons, lists).
+    const names = (lines[0]!.reads as [string, number][]).map(([name]) => name);
+    expect(names).toEqual(expect.arrayContaining(['lists', 'reasons', 'who', 'goal', 'money']));
+    expect(names).not.toContain('macro');
+    for (const name of names) expect(name).toMatch(/^[a-z ]+$/);
     for (const holding of demoDashboardData.portfolio) expect(JSON.stringify(lines[0])).not.toContain(holding.symbol);
   });
 });
