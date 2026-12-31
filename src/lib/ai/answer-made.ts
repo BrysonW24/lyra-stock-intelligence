@@ -68,7 +68,7 @@ export type AnswerMadeInput = {
   research: string[];
   /** Names whose SEC accounts could not be read for this answer. */
   researchFailed: string[];
-  /** Names in the question past the most Lyra reads for one answer (company-research.ts). */
+  /** Names in the question past the most Lyra reads for one answer (company-research.ts). Every one is said. */
   researchLeftOut?: string[];
   trades: 'read' | 'failed' | 'none';
   alerts: 'read' | 'failed' | 'none';
@@ -127,7 +127,7 @@ export function answerMade(input: AnswerMadeInput): AnswerMade {
     ...(book.withheld ? ['Your holdings and watchlist, which you have not shared'] : []),
     ...(book.unread.length ? [`Your ${list(book.unread)}, which did not load`] : []),
     ...(input.researchFailed.length ? [`SEC accounts for ${some(input.researchFailed)}, which did not load`] : []),
-    ...(input.researchLeftOut?.length ? [`Accounts, news and filings for ${some(input.researchLeftOut)}: ask about ${input.researchLeftOut.length === 1 ? 'it' : 'them'} next`] : []),
+    ...(input.researchLeftOut?.length ? [`Accounts, news and filings for ${list(input.researchLeftOut)}: ask about ${input.researchLeftOut.length === 1 ? 'it' : 'them'} next`] : []),
     ...(input.lookups?.failed ?? []).map((name) => `${name}, which did not load`),
     ...(ownFailed.length ? [`Your ${list(ownFailed)}, which did not load`] : []),
     ...(input.funds === 'failed' ? ['Fund filings, which did not load'] : []),

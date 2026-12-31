@@ -138,6 +138,8 @@ describe('what was not checked', () => {
   it('names a company it had no room to read, and never lists it as read', () => {
     const answer = made({ research: ['NVDA', 'AMD', 'AVGO'], researchLeftOut: ['TSLA'] });
     expect(answer.notChecked[2]).toBe('Accounts, news and filings for TSLA: ask about it next');
+    // Five left out: every one is named, never 'and 1 more'.
+    expect(made({ research: ['NVDA', 'AMD', 'AVGO'], researchLeftOut: ['TSLA', 'INTC', 'CSCO', 'ADBE', 'ORCL'] }).notChecked[2]).toBe('Accounts, news and filings for TSLA, INTC, CSCO, ADBE and ORCL: ask about them next');
     expect(answer.read.join(' ')).not.toContain('TSLA');
   });
 
