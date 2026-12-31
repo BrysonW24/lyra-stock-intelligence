@@ -79,7 +79,8 @@ company ranking (`src/lib/research/rank.ts`).
 2. **A failed reading.** The monitor finds probabilities no better than the base rate, or the forward test
    says "behind". The monitor measures this by the Brier score against always saying the base rate, and the
    nightly job goes red. From that day it orders and recommends nothing until the owner decides. The result stays
-   on record.
+   on record. The job cannot stop the app by itself: whoever gets the red sets the model's `stopped` day in
+   `contracts/model-standing.json`, and from that deploy its list, or its ranking in Ask, says it is stopped.
 3. **Going back.** Return to the last version that passed a reading. If none has, there is nothing to go
    back to, and it comes off.
 4. **A challenger** gets its name and its rules in a commit first. Its count starts at the next saved day.

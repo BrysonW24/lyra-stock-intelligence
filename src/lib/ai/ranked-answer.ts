@@ -18,6 +18,7 @@
 import { adviceRefusal } from '@/lib/ai/advice-question';
 import { askedNames, writtenNames } from '@/lib/ai/asked-names';
 import { writtenDay } from '@/lib/local-day';
+import { stoppedModel } from '@/lib/models/standing';
 import { FACTORS, type CompanyFactors, type Factor, type FactorReading, type MissingReason } from '@/lib/research/factors';
 import { rank, type Ranked } from '@/lib/research/rank';
 import type { SignalRow } from '@/types/scanner';
@@ -353,7 +354,7 @@ export function rankingRefusal(why: RankingRefusal, question: string, withheldBo
       : 'Lyra has one ranking and cannot order companies by another measure.';
   return {
     text: [first, WHAT_IT_IS, 'It is research with untested weights, not advice.'].join(' '),
-    suggestions: ['Rank the companies over three years', 'Rank the companies over six months'],
+    suggestions: stoppedModel('company-ranking') ? [] : ['Rank the companies over three years', 'Rank the companies over six months'],
   };
 }
 
@@ -367,6 +368,14 @@ export const RANKING_UNREAD: RankedReply = {
  * never as an empty ranking. `scanned` gives each symbol its company name.
  */
 export function rankedReply(asked: RankingAsk, companies: readonly CompanyFactors[] | 'unread', scanned: readonly Named[]): RankedReply {
+  // A ranking that failed its own test puts no company in order, whatever was asked of it.
+  const stopped = stoppedModel('company-ranking');
+  if (stopped) {
+    return {
+      text: [`Lyra's company ranking failed its test against the market on ${writtenDay(stopped.on)}, so it puts no company in order.`, 'Nothing was worked out another way.'].join('\n\n'),
+      suggestions: [],
+    };
+  }
   // Only companies Lyra does not scan: that is the whole answer, whatever the read gave.
   if (asked.symbols.length === 0 && asked.notScanned.length > 0) {
     return {
