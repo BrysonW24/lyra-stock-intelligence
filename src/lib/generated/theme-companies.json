@@ -39,7 +39,7 @@
     "exposure": "direct",
     "whyItMatters": "Data centre sales show how much customers spend on NVIDIA infrastructure.",
     "evidence": 98,
-    "evidenceSummary": "NVIDIA reported US$41.1 billion in data centre revenue for the second quarter of fiscal 2026.",
+    "evidenceSummary": "NVIDIA reported US$107.6 billion in data centre revenue for the third quarter of fiscal 2027.",
     "financialQuality": 96,
     "liquidity": 100,
     "crowding": 97,
@@ -50,8 +50,9 @@
       "Custom silicon (TPU, Trainium, MTIA) eroding share over time",
       "Cyclical air pocket if AI capex digests"
     ],
-    "sourceDate": "2025-08-27",
-    "sourceUrl": "https://investor.nvidia.com/news/press-release-details/2025/NVIDIA-Announces-Financial-Results-for-Second-Quarter-Fiscal-2026/"
+    "sourceDate": "2026-11-17",
+    "sourceUrl": "https://investor.nvidia.com/news/press-release-details/2026/NVIDIA-Announces-Financial-Results-for-Third-Quarter-Fiscal-2027/",
+    "roleChecked": "2026-12-31"
   },
   {
     "symbol": "TSM",
@@ -65,7 +66,7 @@
     "exposure": "supplier",
     "whyItMatters": "Advanced chips depend on the manufacturing capacity of foundries like TSMC.",
     "evidence": 95,
-    "evidenceSummary": "In the third quarter of 2025, processes of 7 nanometres or smaller accounted for 74% of TSMC’s wafer revenue.",
+    "evidenceSummary": "In the third quarter of 2026, processes of 7 nanometres or smaller accounted for 79% of TSMC’s wafer revenue.",
     "financialQuality": 92,
     "liquidity": 96,
     "crowding": 86,
@@ -76,11 +77,12 @@
       "Capex intensity pressures free cash flow in down cycles",
       "Customer pressure on leading-edge pricing"
     ],
-    "sourceDate": "2025-10-16",
-    "sourceUrl": "https://pr.tsmc.com/english/news/3264",
+    "sourceDate": "2026-10-15",
+    "sourceUrl": "https://pr.tsmc.com/english/news/3346",
     "scoredAs": {
       "exposure": "direct"
-    }
+    },
+    "roleChecked": "2026-12-31"
   },
   {
     "symbol": "ASML",
@@ -120,7 +122,7 @@
     "exposure": "supplier",
     "whyItMatters": "Broadcom supplies parts of the computing and networking equipment used in AI clusters.",
     "evidence": 92,
-    "evidenceSummary": "Broadcom reported US$18.0 billion of company-wide revenue in the fourth quarter of fiscal 2025. That includes other businesses.",
+    "evidenceSummary": "Broadcom reported US$22.3 billion of AI chip revenue in the fourth quarter of fiscal 2026. Revenue across the whole company was US$35.4 billion.",
     "financialQuality": 82,
     "liquidity": 97,
     "crowding": 88,
@@ -131,11 +133,12 @@
       "Custom silicon programmes can be cancelled or insourced",
       "VMware integration execution risk"
     ],
-    "sourceDate": "2025-12-11",
-    "sourceUrl": "https://investors.broadcom.com/news-releases/news-release-details/broadcom-inc-announces-fourth-quarter-and-fiscal-year-2025",
+    "sourceDate": "2026-12-09",
+    "sourceUrl": "https://www.prnewswire.com/news-releases/broadcom-inc-announces-fourth-quarter-and-fiscal-year-2026-financial-results-and-quarterly-dividend-302962491.html",
     "scoredAs": {
       "exposure": "direct"
-    }
+    },
+    "roleChecked": "2026-12-31"
   },
   {
     "symbol": "ANET",
@@ -148,7 +151,7 @@
     "exposure": "direct",
     "whyItMatters": "AI clusters need fast connections between processors.",
     "evidence": 90,
-    "evidenceSummary": "Arista announced networking features designed to improve how those clusters use their connections.",
+    "evidenceSummary": "By November 2026, Arista had introduced Ethernet designs that connect up to 144 AI processors in one rack.",
     "financialQuality": 92,
     "liquidity": 92,
     "crowding": 83,
@@ -159,9 +162,10 @@
       "NVIDIA Spectrum-X competes directly for AI Ethernet",
       "White-box switching pressure on margins"
     ],
-    "sourceDate": "2025-03-12",
-    "sourceUrl": "https://investors.arista.com/Communications/Press-Releases-and-Events/Press-Release-Detail/2025/Arista-Introduces-Intelligent-Innovations-for-AI-Networking/default.aspx",
-    "openQuestion": "Arista makes Ethernet switches. No step here covers them yet."
+    "sourceDate": "2026-11-03",
+    "sourceUrl": "https://investors.arista.com/Communications/Press-Releases-and-Events/Press-Release-Detail/2026/Arista-Networks-Inc--Reports-Third-Quarter-2026-Financial-Results/default.aspx",
+    "openQuestion": "Arista makes Ethernet switches. No step here covers them yet.",
+    "roleChecked": "2026-12-31"
   },
   {
     "symbol": "VRT",
@@ -175,7 +179,7 @@
     "exposure": "direct",
     "whyItMatters": "Demand for power and cooling equipment can show up in orders before sales.",
     "evidence": 88,
-    "evidenceSummary": "Vertiv reported about 60% growth in organic orders from a year earlier and US$9.5 billion in backlog in the third quarter of 2025.",
+    "evidenceSummary": "Vertiv’s organic orders more than doubled from a year earlier in the third quarter of 2026. Its sales rose 61%.",
     "financialQuality": 78,
     "liquidity": 88,
     "crowding": 78,
@@ -186,8 +190,9 @@
       "Liquid cooling attracts heavy new competition",
       "Margin pressure if data-centre buildouts pause"
     ],
-    "sourceDate": "2025-10-22",
-    "sourceUrl": "https://investors.vertiv.com/news/news-details/2025/Vertiv-Reports-Strong-Third-Quarter-Results-including-Organic-Orders-60-Diluted-EPS-122-Adjusted-EPS-63-Raises-2025-Guidance/default.aspx"
+    "sourceDate": "2026-10-28",
+    "sourceUrl": "https://investors.vertiv.com/news/news-details/2026/Vertiv-Reports-Strong-Third-Quarter-2026-with-Net-Sales-Growth-of-61-Organic-Orders-Growth-over-100-and-Diluted-EPS-Growth-of-91-Adjusted-Diluted-EPS-Growth-of-78-Raises-Full-Year-2026-Guidance-Across-All-Key-Metrics/",
+    "roleChecked": "2026-12-31"
   },
   {
     "symbol": "ETN",
@@ -200,9 +205,9 @@
     ],
     "sizeBucket": "mega",
     "exposure": "direct",
-    "whyItMatters": "Eaton combines power and cooling equipment in a modular data centre.",
+    "whyItMatters": "Eaton makes electrical equipment used to power data centres.",
     "evidence": 85,
-    "evidenceSummary": "Its North American SmartRack launch described units that could handle up to 150 kilowatts of equipment.",
+    "evidenceSummary": "Eaton’s backlog of electrical work was 46% larger in September 2026 than a year earlier. It gave no separate figure for data centres.",
     "financialQuality": 88,
     "liquidity": 93,
     "crowding": 72,
@@ -213,11 +218,12 @@
       "Backlog conversion slower than orders imply",
       "Valuation already reflects electrification narrative"
     ],
-    "sourceDate": "2024-03-19",
-    "sourceUrl": "https://www.eaton.com/us/en-us/company/news-insights/news-releases/2024/eaton-launches-new-modular-data-center-solution.html",
+    "sourceDate": "2026-11-03",
+    "sourceUrl": "https://www.eaton.com/us/en-us/company/news-insights/news-releases/2026/eaton-reports-record-third-quarter-2026-results.html",
     "scoredAs": {
       "exposure": "supplier"
-    }
+    },
+    "roleChecked": "2026-12-31"
   },
   {
     "symbol": "GEV",
@@ -232,7 +238,7 @@
     "exposure": "direct",
     "whyItMatters": "Large computing sites need a reliable electricity supply.",
     "evidence": 86,
-    "evidenceSummary": "GE Vernova announced a deal to supply 29 gas turbines for Crusoe’s AI data centres. The announcement did not confirm delivery.",
+    "evidenceSummary": "GE Vernova took more than US$5 billion of data centre orders in the first half of 2026. That was over double its total for 2025.",
     "financialQuality": 75,
     "liquidity": 90,
     "crowding": 76,
@@ -243,11 +249,12 @@
       "Turbine capacity expansion could overshoot demand",
       "Execution risk on a young standalone company"
     ],
-    "sourceDate": "2025-07-22",
-    "sourceUrl": "https://www.gevernova.com/news/press-releases/ge-vernova-crusoe-announce-major-29-unit-aeroderivative-gas-turbine-deliver-ai-data-centers",
+    "sourceDate": "2026-07-22",
+    "sourceUrl": "https://www.gevernova.com/news/press-releases/ge-vernova-reports-second-quarter-2026-financial-results-raises-2026-financial",
     "scoredAs": {
       "exposure": "supplier"
-    }
+    },
+    "roleChecked": "2026-12-31"
   },
   {
     "symbol": "CEG",
@@ -318,7 +325,7 @@
     "exposure": "direct",
     "whyItMatters": "Cooling equipment is part of the cost of building an AI facility.",
     "evidence": 72,
-    "evidenceSummary": "Modine announced US$180 million in cooling orders from an unnamed AI infrastructure developer. The figure covers orders before delivery.",
+    "evidenceSummary": "Modine’s data centre sales reached US$439.7 million in the three months to September 2026, up 95% from a year earlier.",
     "financialQuality": 68,
     "liquidity": 70,
     "crowding": 56,
@@ -329,11 +336,12 @@
       "Competes with much larger HVAC incumbents",
       "Customer concentration in a few colocation builders"
     ],
-    "sourceDate": "2025-02-27",
-    "sourceUrl": "https://investors.modine.com/news/news-details/2025/Modine-Secures-180-Million-in-Orders-for-Data-Center-Cooling-Systems/default.aspx",
+    "sourceDate": "2026-11-03",
+    "sourceUrl": "https://investors.modine.com/news/news-details/2026/Modine-Reports-Second-Quarter-Fiscal-2027-Results/default.aspx",
     "scoredAs": {
       "exposure": "supplier"
-    }
+    },
+    "roleChecked": "2026-12-31"
   },
   {
     "symbol": "POWL",
@@ -374,7 +382,7 @@
     "exposure": "supplier",
     "whyItMatters": "Credo cables connect the equipment inside clusters of AI processors.",
     "evidence": 76,
-    "evidenceSummary": "Credo and XConn announced plans to demonstrate their equipment together. They gave no sales figure.",
+    "evidenceSummary": "Credo reported US$540.2 million of revenue in the three months to October 2026, about double a year earlier. It gave no separate figure for cables.",
     "financialQuality": 66,
     "liquidity": 62,
     "crowding": 68,
@@ -385,11 +393,12 @@
       "Connectivity standards can shift between GPU generations",
       "Valuation embeds flawless execution"
     ],
-    "sourceDate": "2025-03-18",
-    "sourceUrl": "https://investors.credosemi.com/news-events/news/news-details/2025/Credo-and-XConn-to-Showcase-Seamless-GPU-Cluster-at-NVIDIA-GTC/default.aspx",
+    "sourceDate": "2026-12-01",
+    "sourceUrl": "https://investors.credosemi.com/news-events/news/news-details/2026/Credo-Technology-Group-Holding-Ltd-Reports-Second-Quarter-of-Fiscal-Year-2027-Financial-Results/default.aspx",
     "scoredAs": {
       "exposure": "direct"
-    }
+    },
+    "roleChecked": "2026-12-31"
   },
   {
     "symbol": "ALAB",
@@ -402,7 +411,7 @@
     "exposure": "supplier",
     "whyItMatters": "Astera Labs designs connections between the processors in AI server racks.",
     "evidence": 74,
-    "evidenceSummary": "The company outlined plans to customise rack connections using NVIDIA’s NVLink Fusion technology.",
+    "evidenceSummary": "Its Scorpio switches, which connect AI processors, became its largest product family by revenue in the third quarter of 2026.",
     "financialQuality": 62,
     "liquidity": 60,
     "crowding": 76,
@@ -413,11 +422,12 @@
       "Post-IPO lockup and insider supply overhang",
       "Single product family drives most revenue"
     ],
-    "sourceDate": "2025-12-02",
-    "sourceUrl": "https://ir.asteralabs.com/news-releases/news-release-details/astera-labs-expands-connectivity-portfolio-custom-solutions",
+    "sourceDate": "2026-11-03",
+    "sourceUrl": "https://ir.asteralabs.com/news-releases/news-release-details/astera-labs-reports-third-quarter-2026-financial-results",
     "scoredAs": {
       "exposure": "direct"
-    }
+    },
+    "roleChecked": "2026-12-31"
   },
   {
     "symbol": "APLD",
@@ -485,7 +495,7 @@
     "exposure": "direct",
     "whyItMatters": "The number of missions gives a measure of how often Rocket Lab flies.",
     "evidence": 82,
-    "evidenceSummary": "Rocket Lab reported that Electron completed its 70th mission in August 2025.",
+    "evidenceSummary": "Rocket Lab flew its 105th mission in December 2026. It was the 26th that year.",
     "financialQuality": 50,
     "liquidity": 72,
     "crowding": 70,
@@ -496,8 +506,9 @@
       "Still free-cash-flow negative",
       "SpaceX price pressure on launch economics"
     ],
-    "sourceDate": "2025-08-23",
-    "sourceUrl": "https://investors.rocketlabcorp.com/news-releases/news-release-details/rocket-lab-successfully-launches-70th-electron-mission"
+    "sourceDate": "2026-12-27",
+    "sourceUrl": "https://investors.rocketlabcorp.com/news-releases/news-release-details/mission-success-rocket-lab-closes-out-record-breaking-2026-105th",
+    "roleChecked": "2026-12-31"
   },
   {
     "symbol": "LUNR",
@@ -696,7 +707,7 @@
     "exposure": "direct",
     "whyItMatters": "Fluence builds battery systems to store power for later use.",
     "evidence": 70,
-    "evidenceSummary": "Fluence reported about US$5.3 billion of work in its backlog for fiscal 2025. The delivery schedule affects when that work becomes sales.",
+    "evidenceSummary": "Fluence reported about US$8.9 billion of work in its backlog in September 2026, up from US$5.3 billion a year earlier. The delivery schedule affects when that work becomes sales.",
     "financialQuality": 40,
     "liquidity": 55,
     "crowding": 35,
@@ -707,8 +718,9 @@
       "Project margin volatility",
       "Tariff and domestic content rule changes"
     ],
-    "sourceDate": "2025-11-24",
-    "sourceUrl": "https://ir.fluenceenergy.com/news-releases/news-release-details/fluence-energy-inc-reports-2025-financial-results-and-initiates"
+    "sourceDate": "2026-11-23",
+    "sourceUrl": "https://ir.fluenceenergy.com/news-releases/news-release-details/fluence-energy-inc-reports-2026-financial-results",
+    "roleChecked": "2026-12-31"
   },
   {
     "symbol": "CCJ",
@@ -828,7 +840,7 @@
     "exposure": "direct",
     "whyItMatters": "The step from rare-earth metal to a finished magnet requires additional manufacturing.",
     "evidence": 85,
-    "evidenceSummary": "MP Materials reported commercial production of neodymium-praseodymium metal. Magnet production was at the trial stage.",
+    "evidenceSummary": "MP Materials said General Motors had approved magnets made at its Texas factory. It expected the first sales of them in the last quarter of 2026.",
     "financialQuality": 60,
     "liquidity": 70,
     "crowding": 66,
@@ -839,8 +851,9 @@
       "Magnet manufacturing ramp execution risk",
       "Policy support could shift with administrations"
     ],
-    "sourceDate": "2025-01-22",
-    "sourceUrl": "https://investors.mpmaterials.com/investor-news/news-details/2025/MP-Materials-Restores-U.S.-Rare-Earth-Magnet-Production/"
+    "sourceDate": "2026-11-05",
+    "sourceUrl": "https://investors.mpmaterials.com/investor-news/news-details/2026/MP-Materials-Reports-Third-Quarter-2026-Results/default.aspx",
+    "roleChecked": "2026-12-31"
   },
   {
     "symbol": "FCX",
@@ -853,7 +866,7 @@
     "exposure": "direct",
     "whyItMatters": "An interruption at a large mine can change how much copper reaches buyers.",
     "evidence": 88,
-    "evidenceSummary": "Freeport said production resumed in October 2025 at the unaffected Grasberg mines. That update covered only part of the complex.",
+    "evidenceSummary": "Freeport said its Grasberg complex processed ore at about 67% of its earlier rate in the third quarter of 2026. It expects to be near full capacity by the end of 2027.",
     "financialQuality": 75,
     "liquidity": 92,
     "crowding": 58,
@@ -864,8 +877,9 @@
       "Copper price cyclicality",
       "Declining ore grades raise unit costs"
     ],
-    "sourceDate": "2025-11-18",
-    "sourceUrl": "https://investors.fcx.com/investors/news-releases/news-release-details/2025/Freeport-Provides-Update-on-Restart-Plans-for-Grasberg-Minerals-District/default.aspx"
+    "sourceDate": "2026-10-02",
+    "sourceUrl": "https://investors.fcx.com/investors/news-releases/news-release-details/2026/Freeport-Provides-Third-Quarter-2026-Operational-Update/default.aspx",
+    "roleChecked": "2026-12-31"
   },
   {
     "symbol": "NB",
@@ -1150,9 +1164,9 @@
     ],
     "sizeBucket": "mid",
     "exposure": "direct",
-    "whyItMatters": "Lower error rates can help quantum computers run longer calculations.",
+    "whyItMatters": "Sales give an early indication of demand for quantum computers and related products.",
     "evidence": 45,
-    "evidenceSummary": "IonQ reported 99.99% fidelity for a two-qubit gate in its third-quarter 2025 update. That figure describes one type of operation.",
+    "evidenceSummary": "IonQ reported US$173.8 million of revenue in the third quarter of 2026. Nearly half came from its SkyWater chip factories.",
     "financialQuality": 30,
     "liquidity": 70,
     "crowding": 75,
@@ -1163,8 +1177,9 @@
       "Cash burn funded by repeated equity sales",
       "Retail-driven valuation detached from bookings"
     ],
-    "sourceDate": "2025-11-05",
-    "sourceUrl": "https://investors.ionq.com/news/news-details/2025/IonQ-Announces-Third-Quarter-2025-Financial-Results/default.aspx"
+    "sourceDate": "2026-11-05",
+    "sourceUrl": "https://investors.ionq.com/news/news-details/2026/IonQ-Announces-Record-3Q26-Revenues-and-Raises-FY2026-Guidance-to-505---515-Million-as-Backlog-Grows-to-1-2-Billion/default.aspx",
+    "roleChecked": "2026-12-31"
   },
   {
     "symbol": "RGTI",
@@ -1518,7 +1533,7 @@
     "exposure": "direct",
     "whyItMatters": "Eos makes batteries for storing electricity on the grid.",
     "evidence": 60,
-    "evidenceSummary": "Eos closed a US$303.5 million loan guaranteed by the US Department of Energy to support manufacturing.",
+    "evidenceSummary": "Eos reported US$765 million of battery work in its backlog in September 2026. Its revenue that quarter was US$82.7 million.",
     "financialQuality": 25,
     "liquidity": 60,
     "crowding": 55,
@@ -1529,8 +1544,9 @@
       "Manufacturing ramp and cost-down execution",
       "Competition from falling lithium cell prices"
     ],
-    "sourceDate": "2024-12-03",
-    "sourceUrl": "https://investors.eose.com/news-releases/news-release-details/eos-energy-closes-3035-million-loan-guaranteed-us-department/"
+    "sourceDate": "2026-11-05",
+    "sourceUrl": "https://investors.eose.com/news-releases/news-release-details/eos-energy-enterprises-reports-third-quarter-2026-revenue-827",
+    "roleChecked": "2026-12-31"
   },
   {
     "symbol": "AMSC",
@@ -1774,7 +1790,7 @@
     "exposure": "direct",
     "whyItMatters": "Apple designs its own chips. It is also a major customer of the factories that make them.",
     "evidence": 90,
-    "evidenceSummary": "Apple said TSMC’s Arizona factory was producing tens of millions of chips for it in 2025.",
+    "evidenceSummary": "Apple said it was on track to buy well over 100 million chips made at TSMC’s Arizona factory in 2026.",
     "financialQuality": 97,
     "liquidity": 100,
     "crowding": 92,
@@ -1785,11 +1801,12 @@
       "China concentration in both assembly and end demand",
       "AI feature monetisation lagging hardware refresh hopes"
     ],
-    "sourceDate": "2025-08-06",
-    "sourceUrl": "https://www.apple.com/newsroom/2025/08/apple-increases-us-commitment-to-600-billion-usd-announces-ambitious-program/",
+    "sourceDate": "2026-02-24",
+    "sourceUrl": "https://www.apple.com/newsroom/2026/02/apple-accelerates-us-manufacturing-with-mac-mini-production/",
     "scoredAs": {
       "exposure": "second-order"
-    }
+    },
+    "roleChecked": "2026-12-31"
   },
   {
     "symbol": "SNPS",
@@ -1938,7 +1955,7 @@
     "exposure": "supplier",
     "whyItMatters": "High-bandwidth memory must be tested before it goes into a finished product.",
     "evidence": 72,
-    "evidenceSummary": "In November 2024, FormFactor described its role as a supplier of probe cards to SK hynix for testing high-bandwidth memory.",
+    "evidenceSummary": "In October 2026, FormFactor opened a Texas factory to make more advanced probe cards. It named high-bandwidth memory as one reason demand is growing.",
     "financialQuality": 68,
     "liquidity": 55,
     "crowding": 40,
@@ -1949,8 +1966,9 @@
       "Customer concentration among a few DRAM makers",
       "Competition from Technoprobe and Japanese probe-card rivals"
     ],
-    "sourceDate": "2024-11-18",
-    "sourceUrl": "https://investors.formfactor.com/news-releases/news-release-details/formfactor-receives-sk-hynix-best-partner-award/"
+    "sourceDate": "2026-10-22",
+    "sourceUrl": "https://investors.formfactor.com/news-releases/news-release-details/formfactor-opens-farmers-branch-manufacturing-facility-support",
+    "roleChecked": "2026-12-31"
   },
   {
     "symbol": "MKSI",
@@ -2044,9 +2062,9 @@
     ],
     "sizeBucket": "mid",
     "exposure": "direct",
-    "whyItMatters": "Making prototype magnets tests a step in the rare-earth supply chain.",
+    "whyItMatters": "Selling a finished magnet is a later step than making a prototype.",
     "evidence": 30,
-    "evidenceSummary": "USA Rare Earth reported producing its first batch of sintered magnets at its Stillwater lab.",
+    "evidenceSummary": "USA Rare Earth sold the first magnets made at its Stillwater factory in September 2026. Revenue across the whole company was US$3.0 million that quarter.",
     "financialQuality": 15,
     "liquidity": 55,
     "crowding": 60,
@@ -2057,8 +2075,9 @@
       "Valuation ran far ahead of disclosed contracts in the 2025 rare earth rally",
       "Round Top requires separate, unfunded development"
     ],
-    "sourceDate": "2025-01-07",
-    "sourceUrl": "https://investors.usare.com/news-releases/news-release-details/usa-rare-earth-successfully-produces-its-first-sintered-rare"
+    "sourceDate": "2026-11-09",
+    "sourceUrl": "https://investors.usare.com/news-releases/news-release-details/usa-rare-earth-reports-third-quarter-2026-financial-results",
+    "roleChecked": "2026-12-31"
   },
   {
     "symbol": "NVX",
@@ -2123,7 +2142,7 @@
     "exposure": "direct",
     "whyItMatters": "The Thacker Pass project links a lithium developer with a carmaker.",
     "evidence": 65,
-    "evidenceSummary": "Lithium Americas said its joint venture with GM closed in December 2024. GM’s contribution included cash and a letter of credit.",
+    "evidenceSummary": "Lithium Americas had about 1,900 people working at Thacker Pass in September 2026. It now expects the first phase to cost US$3.83 billion, up from US$2.93 billion.",
     "financialQuality": 25,
     "liquidity": 60,
     "crowding": 55,
@@ -2134,8 +2153,9 @@
       "Lithium prices sit below feasibility-study assumptions",
       "Phase 2 will require further capital"
     ],
-    "sourceDate": "2024-12-23",
-    "sourceUrl": "https://www.lithiumamericas.com/news/news-details/2024/Lithium-Americas-Announces-Closing-of-Thacker-Pass-Joint-Venture-with-General-Motors/default.aspx"
+    "sourceDate": "2026-11-12",
+    "sourceUrl": "https://www.lithiumamericas.com/news/news-details/2026/Lithium-Americas-Reports-Third-Quarter-2026-Results/default.aspx",
+    "roleChecked": "2026-12-31"
   },
   {
     "symbol": "CAT",
