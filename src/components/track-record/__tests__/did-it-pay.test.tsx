@@ -347,7 +347,7 @@ describe('the idea', () => {
     expect(page()).toContain('Tried from your plan');
   });
 
-  it.each([['message', 'Test an idea'], ['ask', 'Ask'], ['goal_card', 'your goal card']])('names the page a trade kept as %s was tried on', (cameFrom, place) => {
+  it.each([['message', 'Test an idea'], ['message_link', 'a message'], ['ask', 'Ask'], ['goal_card', 'your goal card']])('names the page a trade kept as %s was tried on', (cameFrom, place) => {
     show(ready(TXN, { cameFrom }));
     expect(page()).toContain(`Tried from ${place}`);
   });
