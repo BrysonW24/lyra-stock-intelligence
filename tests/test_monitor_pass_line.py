@@ -78,6 +78,25 @@ def test_probabilities_no_better_than_the_base_rate_fail():
     assert "FAILED READING" in report["verdict"]
 
 
+def test_a_failed_reading_says_whether_the_model_was_only_too_sure():
+    # Every winner is in the top picks, and every probability is far too high.
+    report = health([(0.95 if i < 6 else 0.6, i < 6, calm(i)) for i in range(200)])
+    live = report["live"]
+    assert report["reading"] == "failed"
+    assert live["lift_at_k"] > 2 and live["ece"] > 0.5
+    assert f"Over 200 picks: lift {live['lift_at_k']}x with a low end of {live['lift_range']['p05']}" in report["verdict"]
+    assert f"calibration error {live['ece']:.3f}" in report["verdict"]
+
+
+def test_tied_picks_give_the_same_count_of_companies_in_any_order():
+    # Twenty picks tie for ten places: ten of one company, ten of ten others.
+    picks = [{"id": i, "symbol": "A" if i < 10 else f"B{i}", "probability": 1 if i < 20 else 0, "volatility": calm(i)} for i in range(200)]
+    results = [{"prediction_id": p["id"], "symbol": p["symbol"], "horizon_days": 252, "still_listed": True,
+                "liquidity_grew": True, "barrier_hit": "up_100" if p["id"] < 20 else "neither"} for p in picks]
+    counts = {monitor.model_health(picks[::step], results[::step])["live"]["top_companies"] for step in (1, -1)}
+    assert counts == {1}
+
+
 def test_a_missing_result_never_hides_a_failed_reading():
     report = health([(0.9, i < 20, calm(i)) for i in range(200)])
     monitor._set_incomplete(report)

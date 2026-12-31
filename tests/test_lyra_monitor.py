@@ -287,8 +287,9 @@ def test_older_predictions_have_a_bounded_projection(monkeypatch):
 
 @pytest.mark.parametrize("symbol", [None, "", "  ", " SYN ", "OTHER", 42])
 def test_missing_or_mismatched_company_identity_excludes_the_pair_and_blocks_recommendation(symbol):
-    valid = [{"id": i, "symbol": "SYN", "probability": int(i < 20), "volatility": 0.2 + i % 7 / 10} for i in range(200)]
-    known = [outcome(i, "SYN", i < 20) for i in range(200)]
+    valid = [{"id": i, "symbol": f"SYN{i}", "probability": int(i < 20), "volatility": 0.2 + i % 7 / 10} for i in range(200)]
+    known = [outcome(i, f"SYN{i}", i < 20) for i in range(200)]
+    assert "candidate" in monitor.model_health(valid, known)["verdict"]
     invalid = {"id": "missing", "symbol": symbol, "probability": 0.3}
     report = monitor.model_health(valid + [invalid], known + [outcome("missing", "SYN", False)])
     assert report["matured"] == 200

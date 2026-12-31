@@ -92,7 +92,8 @@ company ranking (`src/lib/research/rank.ts`).
    saved with each pick from this change on, so earlier picks cannot be compared, and the count is shown.
 6. **A failed reading can come from being too sure.** The model learned from a history where about 13 picks in 100
    won. If live picks win nearer 3 in 100, its probabilities are too high and the reading fails, however well it
-   orders them. The calibration error and the lift stand beside it, so the owner can see which it was.
+   orders them. The failed line gives the lift, the calibration error and the number of picks, so the owner can
+   see which it was.
 7. **"Ahead, could be luck" and "too early" change nothing.** They promote nothing and remove nothing.
 
 ---

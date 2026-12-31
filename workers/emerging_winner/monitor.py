@@ -224,7 +224,7 @@ def model_health(predictions: list[dict], outcomes: list[dict], k_frac: float = 
             "pr_auc": round(average_precision(y, p), 4),      # PRIMARY discrimination under imbalance
             "ece": round(expected_calibration_error(y, p), 4),  # adaptive (equal-mass) ECE
             "k": k,
-            "top_companies": len({row[2] for row in sorted(pairs, key=lambda row: -row[0])[:k]}),
+            "top_companies": len({row[2] for row in sorted(pairs, key=lambda row: (-row[0], row[2]))[:k]}),
             "calibration": calibration_bins(y, p),  # equal-mass reliability bins
             "lift_range": _symbol_bootstrap_ci(y, p, symbols, k_frac)["lift_at_k"],  # 90%, by company
             "brier": round(sum((a - b) ** 2 for a, b in zip(p, y)) / len(y), 6),
@@ -271,12 +271,14 @@ def _read(live: dict) -> tuple[str, str]:
     if not 0 < live["base_rate"] < 1:
         return "too early", "Every pick ended the same way, so nothing can be told apart. Stay shadow-live."
     ece = sum(abs(b["predicted"] - b["actual"]) * b["n"] for b in calib) / tot
-    # The record's failed reading: probabilities no better than saying the base rate every time.
+    lift, low = live["lift_at_k"], live["lift_range"]["p05"]
+    # The record's failed reading: probabilities no better than saying the base rate every time. The lift and the
+    # calibration error go with it: a good lift beside a large error is a model that is too sure, not one that orders badly.
     if live["brier"] >= live["base_rate_brier"]:
         return "failed", (f"FAILED READING: probabilities no better than the base rate (Brier {live['brier']} against "
-                          f"{live['base_rate_brier']}). It orders and recommends nothing until the owner decides "
-                          "(lyra-evals/MODEL-REGISTRY.md).")
-    lift, low = live["lift_at_k"], live["lift_range"]["p05"]
+                          f"{live['base_rate_brier']}). Over {live['n_matured_pairs']} picks: lift {lift}x with a low end "
+                          f"of {low}, calibration error {ece:.3f}. It orders and recommends nothing until the owner "
+                          "decides (lyra-evals/MODEL-REGISTRY.md).")
     against = live["against_volatility"]
     ahead = (against.get("lift_ahead_range") or {}).get("p05")
     short = []
