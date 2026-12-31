@@ -271,7 +271,9 @@ def build_corpus(
                    if date.fromisoformat(d).toordinal() <= last_maturable]
 
     rows: list[dict] = []
-    skipped = {"no_idx": 0, "thin_history": 0, "cheap": 0, "no_features": 0, "immature": 0, "no_label": 0}
+    skipped = {"no_idx": 0, "thin_history": 0, "cheap": 0, "no_features": 0, "immature": 0, "no_label": 0,
+               hs.PRICE_BELOW_ZERO: 0, hs.DIVIDEND_MISMATCH: 0}
+    dividends_not_checked = 0
     for sym, bars in series.items():
         candles = hs.bars_to_candles(sym, bars)
         snapshots = calculate_indicators(candles)
@@ -328,11 +330,13 @@ def build_corpus(
                 continue
             outcome = hs.label_forward(bars, idx, horizon=HORIZON_TRADING_DAYS, data_end=sym_data_end)
             if outcome is None:
-                skipped["no_label"] += 1
+                skipped[hs.price_fault(bars, idx, HORIZON_TRADING_DAYS) or "no_label"] += 1
                 continue
             if outcome.get("immature"):
                 skipped["immature"] += 1
                 continue
+            if not hs.dividends_checkable(bars, idx, HORIZON_TRADING_DAYS):
+                dividends_not_checked += 1
             rows.append({
                 "symbol": sym,
                 "predicted_at": t_entry,
@@ -372,6 +376,9 @@ def build_corpus(
         "n_winners": n_winners,
         "base_rate": round(n_winners / len(rows), 4) if rows else None,
         "skipped": skipped,
+        # Rows kept though their prices carry no dividends to check, and whose trading is on the adjusted price: Stooq's,
+        # and every price file kept before 31 Dec 2026. Fetch the prices again to bring this down.
+        "n_rows_dividends_not_checked": dividends_not_checked,
         "filters": {"min_price": min_price, "min_history_bars": min_history_bars},
         # Theme provenance: "sec_sic" = deterministic SIC-code map (outcome-independent, honest for
         # history). The value False means no theme at all; the CURATED map is banned from training.
@@ -1522,7 +1529,8 @@ def main(argv: Optional[list[str]] = None) -> int:
         meta = build_corpus(cache_dir, n_sample=args.sample, seed=args.seed,
                             max_symbols=args.max_symbols, prefer=args.prefer)
         print(json.dumps({k: meta[k] for k in ("n_rows", "n_rows_curated", "n_winners", "base_rate",
-                                               "n_symbols_priced", "skipped")}, indent=2))
+                                               "n_symbols_priced", "skipped",
+                                               "n_rows_dividends_not_checked")}, indent=2))
     elif args.command == "eval":
         extra = {"challenger_real_v1": CHALLENGER_ARTIFACT} if os.path.exists(CHALLENGER_ARTIFACT) else None
         report = run_eval(cache_dir, k_frac=args.k_frac, extra_models=extra, rows_filter="dev")
