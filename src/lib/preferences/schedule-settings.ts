@@ -155,7 +155,7 @@ export async function loadScheduleSettings(accounts: boolean, fetcher: Fetch = f
     }
 
     if (succeeded(profile)) {
-      // No row yet: what this device holds is the only choice the reader has made.
+      // No schedule on the account yet: what this device holds is the only choice the reader has made.
       if (profile.body!.stored) {
         schedule = normaliseSchedule((profile.body!.profile as { schedule?: unknown }).schedule);
         timesFrom = 'account';

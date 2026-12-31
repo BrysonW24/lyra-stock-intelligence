@@ -50,7 +50,7 @@ export function recordedCommodityFutures(): Array<{ name: string; symbol: string
 const WINDOW_DAYS = 10;
 
 export async function readCommodityPrices(
-  nowMs: number = Date.now(),
+  nowMs?: number,
   fetchImpl?: typeof fetch,
   url?: string,
   key?: string,
@@ -58,8 +58,10 @@ export async function readCommodityPrices(
   const futures = recordedCommodityFutures();
   if (futures.length === 0) return { status: 'none' };
   const symbols = futures.map((future) => future.symbol);
-  // Only the last argument differs from the reader's own defaults; undefined leaves each default in place.
-  const read = await readRecordedCloses(symbols, nowMs, fetchImpl, url, key, WINDOW_DAYS);
+  // Explicit as-of reads can straddle a new observation inside the normal live cache window.
+  const at = nowMs ?? Date.now();
+  const throughDay = new Date(at).toISOString().slice(0, 10);
+  const read = await readRecordedCloses(symbols, at, fetchImpl, url, key, WINDOW_DAYS, throughDay, nowMs === undefined ? 'recent' : 'exact');
   if (read.status === 'unconfigured') return { status: 'none' };
   if (read.status === 'failed') return { status: 'failed' };
   const prices: Record<string, CommodityPrice> = {};

@@ -60,6 +60,8 @@ export type GoalRoad =
   | { status: 'nothing'; lines: string[]; /** The words of the one button that would put it right. */ button: string };
 
 const CHANGE = 'Change your goal';
+/** The way to the monthly amount, wherever there is none. It says that a goal does not need one. */
+export const ADD_MONTHLY = 'Add a monthly amount (optional)';
 
 /** Two figures, so an amount to try reads as one a person would choose: 1.6 times 350 is 560. */
 function tidy(value: number): number {
@@ -103,7 +105,7 @@ export function goalRoad(
   if (goalAmount === null) return nothing(CHANGE, 'This goal could not be read.');
   if (away <= 0) return nothing('Choose a later date', `The date you set, ${formatDay(plan.targetDate)}, has passed.`, 'Choose a later one to see the road to it.');
   if (away < 12) return nothing(CHANGE, 'Your goal is less than a year away.', 'The road is only drawn for a year or more.');
-  if (amountNow <= 0 && plan.monthlyAddition <= 0) return nothing('Add a monthly amount', 'With nothing saved and nothing added each month, there is no road to draw.');
+  if (amountNow <= 0 && plan.monthlyAddition <= 0) return nothing(ADD_MONTHLY, 'With nothing saved and nothing added each month, there is no road to draw.');
 
   const whole = away <= LONGEST_RANGE_YEARS * 12;
   const facts = { goalAmount, monthlyAmount: plan.monthlyAddition, currency: plan.currency, startDay: today, endDay: plan.targetDate };

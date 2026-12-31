@@ -98,7 +98,7 @@ export const PARTS: Group[] = [
       { id: 'hidden-orders', name: 'Planted orders', state: 'working', today: ['Looks for instructions hidden in a question or a page.'] },
       { id: 'code-only', name: 'Code-only jobs', state: 'working', today: ['Code handles a price alert, a buy, a sale, a name to watch and "should I buy?", with no model asked.'] },
       { id: 'one-pick', name: 'One pick', state: 'partly', first: 'idea-record', today: ['On Test an idea, code picks one company with a reason and a risk, or none.', 'No model explains the pick.'], later: 'The model explains the pick' },
-      { id: 'what-if-sums', name: 'What-if sums', state: 'planned', first: 'what-if', today: ['Ask does not work out what a buy or a sale would do to your goal.'], later: 'Code works out each choice in money' },
+      { id: 'what-if-sums', name: 'What-if sums', state: 'partly', first: 'what-if', today: ['On Portfolio, code works out what selling some of a holding would come to.', 'Ask does not work out what a buy or a sale would do to your goal.'], later: 'Code works out each choice in money' },
       { id: 'draws-charts', name: 'Draws charts', state: 'partly', first: 'figure-source', today: ["Code draws one line under an answer: a name's score over 30 days."], later: 'Other charts, drawn from stored figures' },
     ],
   },

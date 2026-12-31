@@ -91,6 +91,7 @@ export type AnswerMadeInput = {
 };
 
 const MOST_NAMES = 4;
+export const NO_SCAN_READ = 'The scan, which was unavailable for this answer';
 
 const some = (names: string[]) => {
   const more = names.length - MOST_NAMES;
@@ -103,7 +104,7 @@ export function answerMade(input: AnswerMadeInput): AnswerMade {
   const own = [...(input.trades === 'read' ? ['trade log'] : []), ...(input.alerts === 'read' ? ['past alerts'] : [])];
   const ownFailed = [...(input.trades === 'failed' ? ['trade log'] : []), ...(input.alerts === 'failed' ? ['past alerts'] : [])];
   const read = [
-    `The scan of ${input.scanned} ${input.scanned === 1 ? 'name' : 'names'}${input.scanAge ? `, ${input.scanAge}` : ''}`,
+    ...(input.scanned > 0 ? [`The scan of ${input.scanned} ${input.scanned === 1 ? 'name' : 'names'}${input.scanAge ? `, ${input.scanAge}` : ''}`] : []),
     ...(book.where === 'account' ? [`Your ${list(book.given)}`] : []),
     ...(book.where === 'device' ? ['The holdings and watchlist kept on this device'] : []),
     ...(input.limits ? ['Your saved limits'] : []),
@@ -119,7 +120,7 @@ export function answerMade(input: AnswerMadeInput): AnswerMade {
     ...(input.guides ? ["Lyra's own guides"] : []),
   ];
   const notChecked = [
-    input.scanAge ? `Prices and news since the scan, ${input.scanAge}` : 'Prices and news since the last scan',
+    input.scanned === 0 ? NO_SCAN_READ : input.scanAge ? `Prices and news since the scan, ${input.scanAge}` : 'Prices and news since the last scan',
     'The web',
     ...(book.withheld ? ['Your holdings and watchlist, which you have not shared'] : []),
     ...(book.unread.length ? [`Your ${list(book.unread)}, which did not load`] : []),
@@ -132,7 +133,7 @@ export function answerMade(input: AnswerMadeInput): AnswerMade {
     ...(input.pageFigures === false ? ["The economy page's figures, which did not load"] : []),
   ];
   return {
-    read,
+    read: read.length ? read : ['Your question'],
     chose: 'The AI wrote the words and chose which names to talk about',
     filled: input.rows > 0
       ? 'Code filled in the scores in the rows, and the AI cannot change them'

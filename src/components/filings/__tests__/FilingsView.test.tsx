@@ -1,7 +1,12 @@
 // @vitest-environment jsdom
 /** Every filing and quote on this screen is an example, and the screen has to say so first. */
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
+
+vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(window.location.search) }));
+// A company the scan has no price for asks for its public closes: none answer here.
+vi.mock('@/lib/request-holding-closes', () => ({ requestHoldingCloses: async () => null }));
+
 import { FilingsView } from '@/components/filings/FilingsView';
 import { listFilings } from '@/lib/filings';
 
@@ -14,7 +19,7 @@ it('explains why invented rows are withheld', () => {
   expect(screen.queryAllByRole('link')).toHaveLength(0);
 });
 
-it('draws each filing as explore-filings.html does: a short title, the company and its group, the form as a tag, the row opening the filing', () => {
+it('draws each filing as explore-filings-v3.html does: the company first, then a short title and the form as a tag, the row opening the filing', () => {
   // An accession is 18 digits in the address: 0000006951-26-000001 is 000000695126000001.
   const url = (i: number) => `https://www.sec.gov/Archives/edgar/data/6951/00000069512600000${i}/amat-${i}.htm`;
   const rows = [
@@ -26,17 +31,17 @@ it('draws each filing as explore-filings.html does: a short title, the company a
   const summarised = ['0000006951-26-000001'];
   render(<FilingsView live={{ rows, read: 1, pending: 0, unavailable: false }} groups={{ AMAT: 'Semiconductors' }} summarised={summarised} />);
 
-  const annual = screen.getByRole('link', { name: /^Annual report/ });
-  expect(within(annual).getByText('AMAT · Applied Materials · Semiconductors')).toBeTruthy();
+  const annual = screen.getByRole('link', { name: /Annual report/ });
+  expect(annual.textContent).toMatch(/^AMAT.*Applied Materials.*Annual report.*10-K$/);
   expect(within(annual).getByText('10-K')).toBeTruthy();
   expect(annual.getAttribute('href')).toBe(url(0));
   expect(annual.getAttribute('target')).toBe('_blank');
 
-  const officer = screen.getByRole('link', { name: /^Director or officer change, vote/ });
+  const officer = screen.getByRole('link', { name: /Director or officer change, vote/ });
   expect(officer.getAttribute('href')).toBe('/filings/0000006951-26-000001');
   expect(officer.getAttribute('target')).toBeNull();
 
-  expect(screen.getByRole('link', { name: /^Foreign issuer report/ }).getAttribute('href')).toBe(url(2));
+  expect(screen.getByRole('link', { name: /Foreign issuer report/ }).getAttribute('href')).toBe(url(2));
   // The render has one row of chips: no chip for each form.
   expect(screen.queryByRole('button', { name: '10-K' })).toBeNull();
   expect(screen.queryByRole('group', { name: 'Filing type' })).toBeNull();
@@ -58,14 +63,15 @@ it('switches between results, annual filings and names in the account', () => {
   expect(screen.getByText('Annual report')).toBeTruthy();
   expect(screen.queryByText('Quarterly report')).toBeNull();
   choose('Results');
+  // The bar counts Results and Quarterly apart, so the chip lists what its key counts.
   expect(screen.queryByText('Annual report')).toBeNull();
-  expect(screen.getByText('Quarterly report')).toBeTruthy();
-  expect(screen.getByRole('link', { name: /^Results/ })).toBeTruthy();
-  choose('Your names');
   expect(screen.queryByText('Quarterly report')).toBeNull();
-  expect(screen.getByRole('link', { name: /^Results/ }).getAttribute('href')).toBe(rows[0].url);
+  expect(screen.getByRole('link', { name: /AMD.*Results/ })).toBeTruthy();
+  choose('Yours');
+  expect(screen.queryByText('Quarterly report')).toBeNull();
+  expect(screen.getByRole('link', { name: /AMD.*Results/ }).getAttribute('href')).toBe(rows[0].url);
   rerender(<FilingsView live={live} book={{ mode: 'none' }} />);
-  expect(screen.queryByRole('button', { name: 'Your names' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Yours' })).toBeNull();
   expect(screen.getByText('Annual report')).toBeTruthy();
 });
 
@@ -82,10 +88,26 @@ it('counts in a card with "Newest first", and says when more companies are still
   expect(card.textContent).toContain('Filed in the last 30 days');
   expect(card.textContent).toContain('Newest first');
   expect(card.textContent).not.toMatch(/checked/);
-  expect(screen.getByText('36 more companies are still being read from SEC.')).toBeTruthy();
+  expect(within(card).getByText(/36 pending/)).toBeTruthy();
   unmount();
   render(<FilingsView live={{ rows, read: 99, pending: 0, unavailable: false }} />);
-  expect(screen.queryByText(/still being read/)).toBeNull();
+  expect(screen.queryByText(/pending/)).toBeNull();
+});
+
+it('distinguishes a clear empty board, a disputed empty board, and a partial read', () => {
+  const clear = { rows: [], read: 63, pending: 0, unavailable: false };
+  const { rerender } = render(<FilingsView live={clear} />);
+  expect(screen.getByRole('heading', { name: 'No matching filings in the past 30 days' })).toBeTruthy();
+  fireEvent.click(screen.getByText('What’s included'));
+  expect(screen.getByText(/exclude amendments/)).toBeTruthy();
+
+  rerender(<FilingsView live={{ ...clear, conflicting: ['ADBE'] }} />);
+  expect(screen.getByRole('heading', { name: 'No confirmed filings in the past 30 days' })).toBeTruthy();
+  expect(screen.getByText(/conflicting SEC records for Adobe \(ADBE\)/)).toBeTruthy();
+
+  rerender(<FilingsView live={{ ...clear, pending: 3 }} />);
+  expect(screen.getByText(/3 pending/)).toBeTruthy();
+  expect(screen.getByText('Check again in a minute.')).toBeTruthy();
 });
 
 it('headlines the real number of filings, not the shortened list, and says how many are shown', () => {
@@ -99,8 +121,8 @@ it('headlines the real number of filings, not the shortened list, and says how m
 it('groups filings under a weekday, shows the newest fifteen with Show older, and ends on the source line with the time of the read', () => {
   const rows = Array.from({ length: 20 }, (_, i) => ({ ...filing(i), filed: i < 3 ? '2026-12-11' : '2026-12-10' }));
   render(<FilingsView live={{ rows, read: 99, pending: 0, unavailable: false }} read="5:35pm, 13 Dec" />);
-  expect(screen.getByRole('heading', { name: 'Friday 11 Dec' })).toBeTruthy();
-  expect(screen.getByRole('heading', { name: 'Thursday 10 Dec' })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: 'Fri 11 Dec' })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: 'Thu 10 Dec' })).toBeTruthy();
   expect(screen.queryByText('Item 19')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Show older' }));
   expect(screen.getByText('Item 19')).toBeTruthy();

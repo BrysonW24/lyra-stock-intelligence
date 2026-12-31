@@ -27,7 +27,7 @@ import { isRetired } from '@/lib/retired-symbols';
 import { macdStateOf, plainReadOf, trendStateOf } from '@/lib/engine-read';
 import { STRONG_SCORE, WATCH_SCORE } from '@/lib/score-bands';
 import { PRICE_HISTORY_DAYS } from '@/lib/price-range';
-import { exchangeOf, isTradingDayOn, tradingDaysSkipped } from '@/lib/market-calendar';
+import { adjacentSessions, exchangeOf, isTradingDayOn, tradingDaysSkipped } from '@/lib/market-calendar';
 
 // One source for the two lines: the wording on every screen is built from the same constants (board row 516, C5).
 const ALERT_THRESHOLD = STRONG_SCORE;
@@ -476,6 +476,12 @@ export async function buildLiveSignal(symbol: string, receiveHistory?: Dashboard
   // No previous bar to score: a first scan, so the change is null (never "+0"). The lifecycle still
   // reads it as no move, as before.
   const scoreDelta = prevScore ? score.final - prevScore.final : null;
+  const from = sessionDayOf(ohlcv, i - 1);
+  const to = sessionDayOf(ohlcv, i);
+  const exchange = exchangeOf(symbol);
+  // Two finished bars scored by this call only. Never mix a stored hourly scan or an older set of rules.
+  const dailyComparison = prevScore && from && to && adjacentSessions(from, to, exchange)
+    ? { symbol, from, to, before: prevScore } : null;
   const status = statusFor(score.final, prevScore ? prevScore.final : null);
   const prevStatus = prevScore ? statusFor(prevScore.final, prevPrevScore ? prevPrevScore.final : null) : null;
   const action = actionFor(status);
@@ -537,7 +543,8 @@ export async function buildLiveSignal(symbol: string, receiveHistory?: Dashboard
     ...(sessionFinal ? {} : { scoredThrough: sessionDayOf(ohlcv, i) }),
     ...(behind ? { priceBehind: true, scoredThrough: sessionDayOf(ohlcv, i) } : {}),
     // The exchange's own day of the bar every engine field was read from, for every path to name (row 639).
-    scoredDay: sessionDayOf(ohlcv, i),
+    scoredDay: to,
+    dailyComparison,
     priceDay: sessionDayOf(ohlcv, last),
     explanation: {
       ...explanationFor(snap, action),

@@ -67,3 +67,13 @@ describe('with CIRCLE_STORE unset', () => {
     expect((await new CircleStore(redis, columnsOnly()).getMember('42'))?.learning).toBe(true);
   });
 });
+
+it('rejects a mismatched database identity even when Redis has the correct member', async () => {
+  process.env.CIRCLE_STORE = 'postgres';
+  const db = columnsOnly();
+  const store = new CircleStore(fakeRedis().redis, db);
+  await store.saveMember(sam);
+  db.read = async () => new Map([[sam.chatId, { ...sam, chatId: 'other' }]]);
+  await expect(store.getMember(sam.chatId)).rejects.toThrow('identity mismatch');
+  await expect(store.members()).rejects.toThrow('identity mismatch');
+});

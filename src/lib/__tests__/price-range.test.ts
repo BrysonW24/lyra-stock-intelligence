@@ -18,6 +18,19 @@ describe('the price card ranges', () => {
     expect(pointsWithin(year, 366)).toHaveLength(365);
   });
 
+  it('uses dated order when holiday or missing-close input arrives unsorted', () => {
+    const closes = [
+      { date: '2026-03-16', value: 103 },
+      { date: '2026-03-12', value: 101 },
+      { date: '2026-03-13', value: 102 },
+    ];
+    expect(pointsWithin(closes, 7)).toEqual([closes[1], closes[2], closes[0]]);
+    expect(rangeRead({ currency: 'USD', points: closes }, 7)).toEqual({
+      kind: 'line', points: [closes[1], closes[2], closes[0]],
+    });
+    expect(pointsWithin([closes[0], closes[1]], 7)).toEqual([closes[1], closes[0]]);
+  });
+
   it('keeps the order and gives nothing for no closes', () => {
     const month = pointsWithin(year, 30);
     expect(month.at(-1)!.date).toBe('2026-12-31');

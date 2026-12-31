@@ -2,9 +2,12 @@
 /** The full list behind "Everything older": every kind Lyra stores, no cut-off by age, and a failed read said as one. */
 import { cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import EventsPage, { generateMetadata } from '@/app/tickers/[symbol]/events/page';
 import { EventList } from '../EventList';
 import { eventRows, eventsFor, eventsNow, MOST_OF_A_KIND } from '../read-events';
 
+vi.mock('@/components/AppShell', () => ({ AppShell: ({ children }: { children: React.ReactNode }) => children }));
+vi.mock('@/lib/data', () => ({ getDashboardData: async () => ({ signals: [], tickers: [] }) }));
 const kept = vi.hoisted(() => ({ quarters: vi.fn(), index: vi.fn(), filed: vi.fn() }));
 vi.mock('@/lib/sec/read', () => ({ keptQuarters: kept.quarters, quartersAreDue: () => false, readQuarters: vi.fn() }));
 vi.mock('@/lib/sec/filings-live', () => ({ keptFilingIndex: kept.index, keptFilingsOf: kept.filed }));
@@ -48,6 +51,21 @@ function database(tables: Record<string, Row[] | 'broken'>) {
 
 describe('deals and funding in the list', () => {
   const S3 = { form: 'S-3', filed: '2026-12-02', covers: 'Registration statement', url: 'https://www.sec.gov/Archives/edgar/data/1/s3.htm' };
+
+  it('keeps a partial history out of both the all-events and nothing-stored states', async () => {
+    kept.quarters.mockResolvedValue({ cik: 1, newestEnd: null, quarters: [] });
+    const props = { params: Promise.resolve({ symbol: 'nvda' }) };
+    server.db = database({});
+    try {
+      render(await EventsPage(props));
+      expect(await generateMetadata(props)).toEqual({ title: 'Events for NVDA' });
+      expect(screen.getByRole('heading', { level: 1, name: 'Events for NVDA' })).toBeTruthy();
+      expect(screen.getByText(/Deals and funding are missing here/)).toBeTruthy();
+      expect(screen.queryByText(/Nothing stored/)).toBeNull();
+    } finally {
+      server.db = null;
+    }
+  });
 
   it('lists them with the rest and says how far back they go', async () => {
     kept.filed.mockResolvedValue({ readAt: '2026-12-24T00:00:00Z', filings: [S3] });

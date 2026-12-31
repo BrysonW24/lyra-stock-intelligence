@@ -41,8 +41,8 @@ test('signed in: a goal, an idea, two taps and a result', async ({ page }, info)
     // What they have now is filled in from their own cash.
     await expect(goalBox(page, 'Have now')).toHaveValue('A$10,000');
     await goalBox(page, 'Target').fill('50000');
-    await goalBox(page, 'By').fill('Jun 2032');
-    await goalBox(page, 'Add each month').fill('500');
+    await goalBox(page, 'By').fill('2032-06-30');
+    await goalBox(page, 'Monthly (optional)').fill('500');
     // The growth it needs, before it is saved: A$43,000 put in by then leaves A$7,000 to grow.
     await expect(page.getByRole('region', { name: 'What it needs' }).getByText('4.5% a year', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Save goal' }).click();
@@ -126,8 +126,8 @@ test('signed in: the goal card\'s own idea, bought in two taps, and Did it pay n
     await page.goto('/goal/set');
     await started(goalBox(page, 'Target'));
     await goalBox(page, 'Target').fill('50000');
-    await goalBox(page, 'By').fill('Jun 2032');
-    await goalBox(page, 'Add each month').fill('500');
+    await goalBox(page, 'By').fill('2032-06-30');
+    await goalBox(page, 'Monthly (optional)').fill('500');
     await page.getByRole('button', { name: 'Save goal' }).click();
     await expect(page.locator('#goal').getByText(/^Towards .*50,000$/)).toBeVisible();
     await page.goto('/');
@@ -192,12 +192,12 @@ async function typeEarly(page: Page, amount: string) {
   });
   await page.goto('/goal/set', { waitUntil: 'commit' });
   await goalBox(page, 'Target').fill(amount);
-  await goalBox(page, 'By').fill('Jun 2032');
+  await goalBox(page, 'By').fill('2032-06-30');
   arrive();
   await started(goalBox(page, 'Target'));
-  // Both boxes keep what was typed: one must not put the other back.
-  await expect(goalBox(page, 'Target')).toHaveValue(amount);
-  await expect(goalBox(page, 'By')).toHaveValue('Jun 2032');
+  // Both boxes keep what was typed: one must not put the other back. The amount has its commas by then.
+  await expect(goalBox(page, 'Target')).toHaveValue(Number(amount).toLocaleString('en-US'));
+  await expect(goalBox(page, 'By')).toHaveValue('2032-06-30');
   await page.getByRole('button', { name: 'Save goal' }).click();
 }
 

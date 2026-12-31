@@ -8,7 +8,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {}, refresh:
 import { ThemeDossier } from '@/components/themes/ThemeDossier';
 import type { TickerPageState } from '@/lib/scan-coverage';
 import { STRONG_SCORE } from '@/lib/score-bands';
-import { getThemes, scoreCompany, STATE_WORDS, type ScoredCompany, type ThemeCompany } from '@/lib/world-radar';
+import { getThemeCompanies, getThemes, scoreCompany, STATE_WORDS, type ScoredCompany, type ThemeCompany } from '@/lib/world-radar';
 
 afterEach(cleanup);
 
@@ -33,10 +33,45 @@ function open(one: ScoredCompany, tickerPages?: Record<string, TickerPageState>)
 const beside = (opened: HTMLElement, label: string) => within(opened).getByText(label).nextElementSibling?.textContent;
 
 describe('a company opened inside a theme', () => {
+  it('shows the narrower supplier role for Howmet in the combined defence and drone theme', () => {
+    const howmet = getThemeCompanies('defence-drones').find((c) => c.symbol === 'HWM');
+    expect(howmet).toBeDefined();
+    const opened = open(company(howmet));
+    expect(beside(opened, 'Tie to the theme')).toBe('Defence aircraft parts supplier. No drone contract confirmed.');
+  });
+
   it('opens the stock page of a company Lyra scans, its symbol made safe for an address', () => {
     expect(within(open(company(), { ZZGRID: 'scanned' })).getByRole('link', { name: 'Open ZZGRID' }).getAttribute('href')).toBe('/tickers/ZZGRID');
     cleanup();
     expect(within(open(company({ symbol: 'ZZ/B' }), { 'ZZ/B': 'scanned' })).getByRole('link', { name: 'Open ZZ/B' }).getAttribute('href')).toBe('/tickers/ZZ%2FB');
+  });
+
+  it('distinguishes post-research, earlier and undated theme publications', () => {
+    const later = open(company({ sourceUrl: 'https://www.sec.gov/press/story', sourceDate: '2026-07-20' }));
+    expect(later.textContent).toContain('Original publication · 20 July 2026');
+    expect(later.textContent).toContain('Published after Lyra’s June 2026 role assessment. Review this later source separately.');
+    cleanup();
+    const earlier = open(company({ sourceUrl: 'https://www.sec.gov/press/story', sourceDate: '2026-05-20' }));
+    expect(earlier.textContent).toContain('Original publication · 20 May 2026');
+    expect(earlier.textContent).not.toContain('Published after Lyra');
+    cleanup();
+    const undated = open(company({ sourceUrl: 'https://www.sec.gov/press/story' }));
+    expect(undated.textContent).toContain('Lyra assessed this role in June 2026.');
+    expect(within(undated).queryByRole('link', { name: /Read original publication/ })).toBeNull();
+    expect(undated.textContent).not.toContain('Published after Lyra');
+  });
+
+  it('keeps authored and original dates distinct even when publication follows the research', () => {
+    const later = open(company({ sourceUrl: 'https://www.sec.gov/press/story', sourceDate: '2026-12-29' }));
+    expect(later.textContent).toContain('Lyra assessed this role in June 2026.');
+    expect(within(later).getByRole('link', { name: 'Read original publication for ZZGRID, 29 Dec 2026' })).toBeTruthy();
+    cleanup();
+    const undated = open(company({ sourceUrl: 'https://www.sec.gov/press/story' }));
+    expect(undated.textContent).toContain('Lyra assessed this role in June 2026.');
+    expect(within(undated).queryByRole('link', { name: /Read original publication/ })).toBeNull();
+    cleanup();
+    const prior = open(company({ sourceUrl: 'https://www.sec.gov/press/story', sourceDate: '2026-05-20' }));
+    expect(within(prior).getByRole('link', { name: 'Read original publication for ZZGRID, 20 May 2026' })).toBeTruthy();
   });
 
   it('says so, with no link, for a company Lyra does not scan, and does not guess when the scan was not read', () => {
@@ -48,6 +83,37 @@ describe('a company opened inside a theme', () => {
     expect(within(opened).queryByRole('link')).toBeNull();
     expect(opened.textContent).toContain('could not read its scan');
     expect(opened.textContent).not.toContain('does not scan');
+  });
+
+  it('links the named evidence to its exact document and rejects a slash-only path', () => {
+    const sourceDate = '2026-05-20';
+    const sourceUrl = 'https://www.sec.gov/press/document-a';
+    const opened = open(company({ sourceUrl, sourceDate, themeTieNote: 'Switchgear only.', evidenceSummary: 'Supplier named in document A.' }));
+    expect(beside(opened, 'Tie to the theme')).toBe('Switchgear only.');
+    expect(within(opened).getByText('Supplier named in document A.')).toBeTruthy();
+    const link = within(opened).getByRole('link', { name: 'Read original publication for ZZGRID, 20 May 2026' });
+    expect(link.getAttribute('href')).toBe(sourceUrl);
+    cleanup();
+    const empty = open(company({ sourceUrl: 'https://www.sec.gov//', sourceDate }));
+    expect(within(empty).queryByRole('link', { name: /Read original publication/ })).toBeNull();
+  });
+
+  it('keeps a future source from lending authority to an earlier assessment', () => {
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-30T12:00:00Z'));
+    try {
+      const opened = open(company({
+        sourceUrl: 'https://www.sec.gov/press/document-a', sourceDate: '2026-12-31',
+        evidenceSummary: 'Order confirmed only by tomorrow’s release.',
+      }));
+      expect(opened.textContent).toContain('Lyra assessed this role in June 2026.');
+      expect(opened.textContent).toContain('The cited publication is dated in the future.');
+      expect(opened.textContent).not.toContain('Order confirmed');
+      cleanup();
+      const blank = open(company({ sourceUrl: 'https://www.sec.gov/%20/', sourceDate: '2026-05-20' }));
+      expect(within(blank).queryByRole('link', { name: /Read original publication/ })).toBeNull();
+    } finally {
+      clock.mockRestore();
+    }
   });
 
   it('never calls a Lyra score strong below the strong line every other screen uses', () => {

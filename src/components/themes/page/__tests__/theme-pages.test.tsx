@@ -140,6 +140,15 @@ describe('one part opened', () => {
     expect(hacks.map((item) => item.textContent)).toEqual([expect.stringMatching(/^HACKASX.*A\$6\.70/), expect.stringMatching(/^HACKUS.*US\$6\.00/)]);
   });
 
+  it('counts only funds with data in both the link and the heading, and names the missing funds', async () => {
+    await openPart('funds');
+    expect(screen.getByRole('link', { name: '6 funds with data' }).getAttribute('href')).toBe('/themes/cybersecurity/funds/all');
+    cleanup();
+    await openAll('funds');
+    expect(screen.getByRole('heading', { level: 1, name: '6 funds with data' })).toBeTruthy();
+    expect(screen.getByText(/BUG, WCBR and PSWD also trade/)).toBeTruthy();
+  });
+
   it('shows initials and no photos', async () => {
     const { container } = await openAll('who-runs-them');
     // The list itself: on a laptop the ten parts beside it carry a small copy of two faces.

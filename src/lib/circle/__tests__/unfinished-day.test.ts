@@ -183,7 +183,7 @@ describe('figures that share a time', () => {
     const line = `${lead}: Gold 3,652 (+0.9%) · Crude oil 80.53 (-0.9%)`;
     expect(regionHtml(world.regions.find((region) => region.region === 'macro')!).split('\n')).toContain(line);
     const note = composeMorning('2026-12-25', Date.parse(at), quiet(world), APP)!.messages.map((html) => visibleText(html)).join('\n');
-    expect(note.split('\n')).toContain(line);
+    expect(note).toContain(`${lead}:\nGold 3,652 (+0.9%)\nCrude oil 80.53 (-0.9%)`);
     expect(note).toMatch(/VIX 18\.00 \(\+5\.9%\)/);
     expect(`${regionHtml(world.regions[0]!)}${note}`).not.toMatch(/\bnow\b/i);
   });

@@ -1,9 +1,0 @@
-{
-  "title": "Ask sets a company's records side by side",
-  "highlights": [
-    "Ask what Lyra holds on a company and it is asked to give the score and each outside record with its source and date, then what agrees and what does not.",
-    "If an answer says a company's accounts back up its score when they failed a check, Lyra's code names the failed check instead.",
-    "Ask for a price alert in words Lyra does not follow, and Ask is told to give you the sentence that works."
-  ],
-  "bump": "patch"
-}

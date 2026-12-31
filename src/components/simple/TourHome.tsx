@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState, type ComponentProps, type ReactNode } from 'react';
 import { HomeDate } from '@/components/HomeDate';
 import { comeAlong, TourBookSwitch, useTourBook } from '@/components/portfolio/TourBookSwitch';
+import { useDeviceCheckIns } from '@/components/portfolio/useCheckIns';
 import { NextForYou } from '@/components/simple/NextForYou';
 import { PRICE_WAIT_MS, SimpleBook } from '@/components/simple/SimpleBook';
 import { SimpleMoved } from '@/components/simple/SimpleMoved';
@@ -64,6 +65,7 @@ function DeviceNext({ data, ...shared }: { data: DashboardData } & NextShared) {
   const quotes = useSoloQuotes(data.signals, true);
   const limit = useOneNameLimit(null, true);
   const currency = useDeviceCurrency(true);
+  const checkIns = useDeviceCheckIns();
   const splitHistory = useSplitHistory((kept?.watched ?? []).filter((item) => item.targetBuyPrice).map((item) => item.symbol));
   useEffect(() => {
     const read = () => setKept({ held: loadLocalHoldings(), watched: loadLocalWatchlist(), riskComfort: loadOnboardingSummary()?.riskComfort ?? null });
@@ -94,6 +96,7 @@ function DeviceNext({ data, ...shared }: { data: DashboardData } & NextShared) {
       baseCurrency={currency ?? null}
       riskComfort={kept?.riskComfort ?? null}
       maxPositionPct={limit.own ? limit.pct : null}
+      checkIns={checkIns}
     />
   );
 }

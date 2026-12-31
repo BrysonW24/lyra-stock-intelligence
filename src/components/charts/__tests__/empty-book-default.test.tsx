@@ -5,6 +5,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {} }), usePathname: () => '/charts', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/supabase/client', async (original) => ({ ...(await original<typeof import('@/lib/supabase/client')>()), isSupabaseConfigured: () => true }));
+// The book's chart and tiles read prices of their own (book-charts.test.tsx). Here they read nothing, so no test asks the network.
+vi.mock('@/lib/request-portfolio-frame', () => ({ requestPortfolioFrame: vi.fn(async () => null), forgetPortfolioFrame: vi.fn() }));
+vi.mock('@/lib/request-holding-closes', () => ({ requestHoldingCloses: vi.fn(async () => null) }));
+vi.mock('@/lib/request-holding-actions', async (original) => ({ ...(await original<typeof import('@/lib/request-holding-actions')>()), requestHoldingActions: vi.fn(async () => null) }));
+vi.mock('@/lib/saved-sales-client', async (original) => ({ ...(await original<typeof import('@/lib/saved-sales-client')>()), readSales: vi.fn(async () => ({ state: 'failed' })) }));
 
 import { ChartsView } from '@/components/charts/ChartsView';
 import { ChartsTabs } from '@/components/charts/ChartsTabs';
@@ -60,6 +65,8 @@ describe('Charts first tab', () => {
       const words = (signals: ReturnType<typeof scored>[]) => {
         const { unmount } = render(<ChartsView data={{ ...demoDashboardData, mode: 'supabase', watchlist: [], portfolio: [held(first, 'NVDA', '2026-12-23'), held(second, 'BHP.AX', '2026-12-24')], signals }} />);
         const text = document.body.textContent!.replace(/\u00a0/g, ' ');
+        // The scores' day is a line of its own, never part of the prices' line.
+        expect(document.querySelector('[data-score-day]')?.textContent ?? '').toBe(text.match(/Scores: [^.]*\./)?.[0] ?? '');
         unmount();
         return text;
       };

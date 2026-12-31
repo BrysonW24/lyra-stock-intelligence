@@ -28,7 +28,7 @@ describe('/awards', () => {
     expect(screen.getByRole('link', { name: 'Back' }).getAttribute('href')).toBe('/');
     expect(screen.getByRole('status').textContent).toBe('Reading USAspending');
     expect(document.querySelectorAll('[data-skeleton]').length).toBeGreaterThan(8);
-    expect(screen.queryByText('No live awards yet')).toBeNull();
+    expect(screen.queryByText(/No live awards yet|No matching contracts for the small companies Lyra tracks/)).toBeNull();
   });
 
   it('is titled by its menu name, over what the page lists', async () => {
@@ -38,7 +38,7 @@ describe('/awards', () => {
     expect(screen.getByText('US contracts to companies Lyra follows')).toBeTruthy();
     // The view draws the header and the page under it; this read found nothing.
     expect(screen.getByRole('link', { name: 'Back' }).getAttribute('href')).toBe('/');
-    expect(screen.getByText('No live awards yet')).toBeTruthy();
+    expect(screen.getByText('No matching contracts for the small companies Lyra tracks.')).toBeTruthy();
   });
 
   it("shows no card for the week on a copy with no database, and says it did not load only where there is one", async () => {

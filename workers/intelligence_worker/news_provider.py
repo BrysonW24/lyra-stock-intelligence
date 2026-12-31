@@ -10,8 +10,9 @@ from __future__ import annotations
 import logging
 import os
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Protocol
 
 logger = logging.getLogger(__name__)
@@ -48,6 +49,19 @@ def clip_summary(text: object, limit: int = SUMMARY_LIMIT) -> str:
     return cut.rstrip(" \t\r\n,;:-\u2013\u2014") + "\u2026"
 
 
+# Finnhub sends at most about 250 stories a call, the newest of the days asked for: 12 companies came back with 245 to 250
+# on 22 and 23 Dec 2026. A reply this long is taken as cut.
+FULL_REPLY = 240
+
+
+class NewsCutShort(RuntimeError):
+    """A company's newest stories came, and a call for the days before them did not. `items` is what came."""
+
+    def __init__(self, items: list[NewsItem], reason: Exception) -> None:
+        super().__init__(f"{len(items)} stories came, but not the days before them: {reason}")
+        self.items = items
+
+
 class NewsProvider(Protocol):
     """Protocol for news providers."""
 
@@ -57,7 +71,7 @@ class NewsProvider(Protocol):
     is_live: bool
 
     def fetch_company_news(self, symbol: str, days: int = 7) -> list[NewsItem]:
-        """Fetch recent news for a symbol. Raises on a failed call."""
+        """Fetch every story of the last `days` days. Raises on a failed call, NewsCutShort when only the newest came."""
         ...
 
 
@@ -71,20 +85,42 @@ class FinnhubNewsProvider:
         self.base_url = "https://finnhub.io/api/v1"
 
     def fetch_company_news(self, symbol: str, days: int = 7) -> list[NewsItem]:
-        """Fetch news from Finnhub. A failed call raises; an empty list means no news."""
+        """Fetch news from Finnhub. A failed call raises; an empty list means no news.
+
+        A full reply is followed by a call for the days before it, so an answer is every day asked for. Each call ends
+        at least a day earlier than the last, so there are never more calls than days.
+        """
         from workers.finnhub_http import finnhub_get
 
-        # Calculate date range
-        now = datetime.now(timezone.utc)
-        from_date = (now - __import__("datetime").timedelta(days=days)).strftime("%Y-%m-%d")
-        to_date = now.strftime("%Y-%m-%d")
+        last = datetime.now(timezone.utc).date()
+        first = last - timedelta(days=days)
+        articles: dict[tuple, dict] = {}
+        while last >= first:
+            try:
+                reply = finnhub_get(
+                    "company-news", {"symbol": symbol, "from": first.isoformat(), "to": last.isoformat()}, self.api_key
+                )
+            except Exception as error:
+                if not articles:
+                    raise
+                raise NewsCutShort(self._items(symbol, articles.values()), error) from error
+            # The day a reply was cut in is asked for again, so some of its stories come twice.
+            # Two simultaneous bulletins from one desk can have identical titles. Keep both
+            # addresses until the storage layer can check whether it can represent them.
+            articles.update({(a.get("headline"), a.get("source"), a.get("datetime"), a.get("url")): a for a in reply})
+            stamps = [a["datetime"] for a in reply if isinstance(a.get("datetime"), int) and a["datetime"] > 0]
+            if len(reply) < FULL_REPLY or not stamps:
+                break
+            oldest = datetime.fromtimestamp(min(stamps), tz=timezone.utc).date()
+            if oldest >= last:
+                logger.warning(f"{symbol} had more stories on {last} than one reply holds, so that day is short")
+            last = min(oldest, last - timedelta(days=1))
+        return self._items(symbol, articles.values())
 
-        data = finnhub_get(
-            "company-news", {"symbol": symbol, "from": from_date, "to": to_date}, self.api_key
-        )
-
+    @staticmethod
+    def _items(symbol: str, articles: Iterable[dict]) -> list[NewsItem]:
         items = []
-        for article in data:
+        for article in articles:
             try:
                 published_ts = article.get("datetime", 0)
                 if isinstance(published_ts, int):

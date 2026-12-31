@@ -1,0 +1,122 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import checks from '@/lib/generated/theme-checks.json';
+import { localDayIso, writtenDay } from '@/lib/local-day';
+import chainReports from '@/lib/generated/chain-reports.json';
+
+type Check = (typeof checks)[number];
+
+// The article date, editorial review and price day have different meanings. A price refresh
+// must never advance the review, even for a page left open past the due date.
+function useSydneyDay() {
+  const [day, setDay] = useState('');
+  useEffect(() => {
+    const update = () => setDay(localDayIso(new Date()));
+    update();
+    const timer = window.setInterval(update, 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
+  return day;
+}
+
+function Publication({ check }: { check: Pick<Check, 'url' | 'publisher' | 'published'> }) {
+  return (
+    <a className="inline-flex min-h-[44px] items-center text-sub text-blue-info underline underline-offset-2"
+      href={check.url} target="_blank" rel="noopener noreferrer">
+      {check.publisher} · {writtenDay(check.published)}
+    </a>
+  );
+}
+
+function Evidence({ check, day }: { check: Check; day: string }) {
+  return (
+    <>
+      <Publication check={check} />
+      <p className="text-xs text-ink-3">
+        Checked {writtenDay(check.checked)} · {day > check.due ? 'Review overdue since' : 'Review due'} {writtenDay(check.due)}
+      </p>
+    </>
+  );
+}
+
+export function ResearchCheck({ slug }: { slug: string }) {
+  const day = useSydneyDay();
+  const check = checks.find((item) => item.slug === slug);
+  if (!check || (day && day < check.checked)) return null;
+  return (
+    <details className="terminal-panel rounded-card px-[16px]">
+      <summary className="min-h-[44px] cursor-pointer py-3 text-sub font-semibold text-ink">
+        Evidence for this idea{day > check.due ? ' · Review overdue' : ''}
+      </summary>
+      <div className="pb-3 text-sub text-ink-2">
+        <p>{check.finding}</p>
+        <p className="mt-2 font-semibold text-ink">What to question</p>
+        <p>{check.limit}</p>
+        <Evidence check={check} day={day} />
+      </div>
+    </details>
+  );
+}
+
+// Only attach a named relationship to the exact stage described by the source.
+// Companies which merely share this stage must never inherit the relationship.
+const examples: Record<string, { source: string; supplier: string; customer: string; basis: string; limit: string }> = {
+  'semi-foundries': {
+    source: 'agi-infrastructure', supplier: 'TSMC', customer: 'NVIDIA', basis: 'NVIDIA says its Vera Rubin chips use TSMC manufacturing.',
+    limit: 'A change of foundry for a later chip would break this link for that design.',
+  },
+  'agi-advanced-packaging': {
+    source: 'semiconductors', supplier: 'Amkor', customer: 'NVIDIA', basis: 'NVIDIA reported agreements to expand advanced packaging at Amkor.',
+    limit: 'A delay at a new plant could push back deliveries.',
+  },
+  'semi-packaging-test': {
+    source: 'semiconductors', supplier: 'Amkor', customer: 'NVIDIA', basis: 'NVIDIA reported agreements for packaging in Arizona and South Korea.',
+    limit: 'Reserved capacity can go unused if orders shift to another site.',
+  },
+};
+
+export function RelationshipCheck({ id, inputs }: { id: string; inputs: string[] }) {
+  const day = useSydneyDay();
+  // Past reports have a publication day only. Never borrow a theme's review date or imply a current contract.
+  const report = chainReports.find((item) => item.id === id);
+  if (report && day >= report.published) {
+    return (
+      <details className="terminal-panel rounded-card px-[16px]">
+        <summary className="min-h-[44px] cursor-pointer py-3 text-sub font-semibold text-ink">
+          {report.kind} · {writtenDay(report.published)}
+        </summary>
+        <div className="space-y-2 pb-3 text-sub text-ink-2">
+          <p>{report.finding}</p>
+          <p>{report.limit}</p>
+          <Publication check={report} />
+        </div>
+      </details>
+    );
+  }
+  const example = Object.hasOwn(examples, id) ? examples[id] : undefined;
+  const check = checks.find((item) => item.slug === example?.source);
+  if (!example || !check || (day && day < check.checked)) {
+    return (
+      <div className="text-sub text-ink-2">
+        {inputs.length > 0 && <p>Inputs for this stage include {inputs.join(', ')}.</p>}
+        <p>Lyra groups these companies by role.</p>
+        <p>Who buys from whom is unverified.</p>
+      </div>
+    );
+  }
+  return (
+    <details className="terminal-panel rounded-card px-[16px]">
+      <summary className="min-h-[44px] cursor-pointer py-3 text-sub font-semibold text-ink">
+        {day > check.due ? 'Past example · Review overdue' : 'Reported relationship'}
+      </summary>
+      <div className="pb-3 text-sub text-ink-2">
+        <p>Supplier · {example.supplier}</p>
+        <p>Customer · {example.customer}</p>
+        <p className="mt-2">{example.basis}</p>
+        <p>{example.limit}</p>
+        <Evidence check={check} day={day} />
+      </div>
+    </details>
+  );
+}

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * Row 525: an opened live story links to the article it came from; a sample links nowhere. The feed's
- * names, days and pages, as explore-intelligence.html draws them.
+ * names, days and pages, as explore-intelligence-v3.html draws them.
  */
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -29,12 +29,12 @@ describe('an opened story carries its source', () => {
     const read = screen.getByRole('link', { name: 'Read at Reuters' });
     expect(read.getAttribute('href')).toBe('https://www.reuters.com/a');
     expect(read.getAttribute('target')).toBe('_blank');
-    expect(document.body.textContent).toContain('Read 10 Dec, 1am · How it works');
+    expect(document.body.textContent).toMatch(/Read Thu 10 Dec, 1am · Research,\snot\sadvice · How it works/);
   });
   it('a live story with no stored address says so and links nothing', () => {
     render(<IntelligenceStory item={item({})} source="live" names={{}} zone="UTC" updatedAt="2026-12-10T01:00:00Z" />);
     expect(screen.queryByRole('link', { name: /Read at/ })).toBeNull();
-    expect(document.body.textContent).toContain('Read 10 Dec, 1am · No link stored for this story');
+    expect(document.body.textContent).toContain('Read Thu 10 Dec, 1am · No link stored for this story');
   });
   it('an address that is not a web address is never a link', () => {
     render(<IntelligenceStory item={item({ sourceUrl: 'javascript:alert(1)' })} source="live" names={{}} zone="UTC" />);
@@ -50,11 +50,11 @@ describe('an opened story carries its source', () => {
 
 it('shows the headline in full, how many names it is tagged to and its summary, with no tags of the worker\'s own', () => {
   render(<IntelligenceStory item={item({ headline: 'A long headline that the feed row cuts to two lines', summary: 'What the story says.', tickers: ['NVDA', 'AMD'] })}
-    source="live" names={{ NVDA: 'NVIDIA · Semiconductors' }} zone="UTC" />);
+    source="live" names={{ NVDA: 'NVIDIA' }} zone="UTC" />);
   expect(screen.getByRole('heading', { level: 2, name: 'A long headline that the feed row cuts to two lines' })).toBeTruthy();
   expect(screen.getByText('Tagged to 2 names Lyra scans.')).toBeTruthy();
   expect(screen.getByText('What the story says.')).toBeTruthy();
-  expect(screen.getByRole('link', { name: /NVDA.*NVIDIA · Semiconductors/ }).getAttribute('href')).toBe('/intelligence?name=NVDA');
+  expect(screen.getByRole('link', { name: /NVDA.*NVIDIA/ }).getAttribute('href')).toBe('/intelligence?name=NVDA');
   expect(document.body.textContent).not.toMatch(/Sentiment|Relevance:|Category:/);
 });
 
@@ -80,13 +80,14 @@ it('filters the live feed by account and by one name, and keeps samples imperson
   const book = { mode: 'account' as const, symbols: ['AMD'] };
   const hypeMap = { NVDA: { ticker: 'NVDA', recentCount: 4 } };
   const { rerender, unmount } = render(<IntelligenceFeed source="live" book={book} feed={feed} hypeMap={hypeMap} />);
-  fireEvent.click(screen.getByRole('button', { name: 'Your names' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Yours' }));
   expect(screen.getByText('Another foundry')).toBeTruthy();
   expect(screen.queryByText('Chip maker beats')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Most talked about' }));
-  expect(screen.getByRole('link', { name: /NVDA.*4.*stories, 7 days/ }).getAttribute('href')).toBe('/intelligence?name=NVDA');
+  expect(screen.getByRole('link', { name: /NVDA/ }).getAttribute('href')).toBe('/intelligence?name=NVDA');
+  expect(screen.getByText('4 stories in 7 days')).toBeTruthy();
   rerender(<IntelligenceFeed source="sample" book={book} feed={feed} hypeMap={hypeMap} />);
-  expect(screen.queryByRole('button', { name: 'Your names' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Yours' })).toBeNull();
   unmount();
 
   // The address names NVDA: its stories only, under its own chip; All goes back to the whole feed.
@@ -119,18 +120,18 @@ it('groups stories by day, each row opening its own page', () => {
     item({ id: 'd2', headline: 'Wednesday story', publishedAt: '2026-12-10T10:00:00Z' }),
   ];
   render(<IntelligenceFeed feed={feed} hypeMap={{}} source="live" />);
-  expect(screen.getByRole('heading', { name: 'Friday 11 Dec' })).toBeTruthy();
-  expect(screen.getByRole('heading', { name: 'Thursday 10 Dec' })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: 'Fri 11 Dec' })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: 'Thu 10 Dec' })).toBeTruthy();
   expect(screen.getByRole('link', { name: /Thursday story/ }).getAttribute('href')).toBe('/intelligence/d1');
 });
 
 it('puts a story on the reader\'s own day: late UTC on the 10th is the 11th in Sydney', () => {
   const feed = [item({ id: 'z1', headline: 'Late story', publishedAt: '2026-12-10T22:30:00Z' })];
   const { unmount } = render(<IntelligenceFeed feed={feed} hypeMap={{}} source="live" zone="Australia/Sydney" />);
-  expect(screen.getByRole('heading', { name: 'Friday 11 Dec' })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: 'Fri 11 Dec' })).toBeTruthy();
   unmount();
   render(<IntelligenceFeed feed={feed} hypeMap={{}} source="live" zone="UTC" />);
-  expect(screen.getByRole('heading', { name: 'Thursday 10 Dec' })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: 'Thu 10 Dec' })).toBeTruthy();
 });
 
 it('lists today before older high-relevance stories', () => {
@@ -140,7 +141,7 @@ it('lists today before older high-relevance stories', () => {
   ];
   render(<IntelligenceFeed feed={feed} hypeMap={{}} source="live" zone="UTC" />);
   const names = screen.getAllByRole('heading').map((h) => h.textContent);
-  expect(names.indexOf('Friday 11 Dec')).toBeLessThan(names.indexOf('Tuesday 8 Dec'));
+  expect(names.indexOf('Fri 11 Dec')).toBeLessThan(names.indexOf('Tue 8 Dec'));
 });
 
 it('opens on the newest stories and shows the rest a page at a time', () => {

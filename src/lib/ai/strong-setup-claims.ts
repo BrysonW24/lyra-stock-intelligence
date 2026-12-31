@@ -19,7 +19,8 @@ export function guardStrongSetupClaims(text: string, system: string, question: s
   const truth = names.length
     ? `The scan has ${names.length} strong ${names.length === 1 ? 'setup' : 'setups'}: ${names.join(', ')}.`
     : 'The scan has no strong setups right now.';
-  const pieces = text.match(/[^.!?\n]+(?:[.!?]+|$)|\n+/g) ?? [text];
+  // Every character lands in a piece, so a line with no full stop (a row of a list) is kept.
+  const pieces = text.match(/[^.!?\n]*[.!?]+|[^.!?\n]+|\n+/g) ?? [text];
   const out = pieces.map((sentence) => {
     const saysStrong = /\bstrong setups?\b/i.test(sentence);
     if (!saysStrong && !/\b(?:only|sole)\b/i.test(sentence)) return sentence;

@@ -7,7 +7,7 @@ import { LyraIdle } from '@/components/onboarding/LyraIdle';
 import { HOLD_QUESTION, HOLD_TIMES, HOLD_WORDS, holdTimeOf, withHoldTime } from '@/lib/hold-time';
 import { thresholdsForRisk } from '@/lib/portfolio-actions';
 import { HoldPicture } from './HoldPicture';
-import { AnswerRow } from './SetupAnswerFrame';
+import { AnswerRow } from './AnswerRow';
 
 interface OperatorProfileFormProps {
   profile: OperatorProfile;

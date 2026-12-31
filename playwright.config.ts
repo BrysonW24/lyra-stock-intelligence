@@ -42,6 +42,8 @@ export default defineConfig({
     {
       command: `npx next start -p ${PORT}`,
       url: `http://localhost:${PORT}/api/health`,
+      // Off for readers (.env.example). On here, so the page behind it is checked like every other.
+      env: { NEWS_COUNTS_ENABLED: '1', FAIR_VALUE_ENABLED: '1' },
       reuseExistingServer: !process.env.CI,
       timeout: 120_000,
     },

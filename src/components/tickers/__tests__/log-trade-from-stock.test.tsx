@@ -86,7 +86,7 @@ describe('Log a trade on a stock page', () => {
     const form = await screen.findByRole('dialog', { name: 'Log a trade' });
     expect(ticker(form)).toBe('KESTR');
     // The account's log takes buys only, so a sale is not offered, and How it works says where to record one.
-    expect(within(form).queryByRole('button', { name: 'Sold' })).toBeNull();
+    expect(within(form).queryByRole('radio', { name: 'Sold' })).toBeNull();
     expect(screen.getByText('change the holding').closest('a')!.getAttribute('href')).toBe('/holdings');
     logs = [{ id: 'log-9', symbol: 'KESTR', side: 'buy', status: 'applied', source: 'form', fill_price: 20.5, cash_delta: -61.5, quantity_delta: 3, currency: 'USD', created_at: '2026-12-18T00:00:00Z', undone_at: null }];
     await fillAndLog();
@@ -99,8 +99,9 @@ describe('Log a trade on a stock page', () => {
     // Kept in the account only: nothing is written to this device's log.
     expect(window.localStorage.getItem('lyra.trades.logs')).toBeNull();
     // Undo asks the account to take back this very trade.
-    fireEvent.click(await screen.findByRole('button', { name: 'Undo' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^BUY KESTR/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Undo trade' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
     await waitFor(() => expect(vi.mocked(fetch).mock.calls.filter(([, init]) => init?.method === 'DELETE').map(([url, init]) => [url, JSON.parse(String(init?.body))])).toEqual([['/api/trades', { id: 'log-9' }]]));
   });
 
@@ -226,7 +227,7 @@ describe('Log a trade on a stock page', () => {
     await follow({ lookAround: true });
     const form = await screen.findByRole('dialog', { name: 'Log a trade' });
     expect(ticker(form)).toBe('KESTR');
-    expect(within(form).getByRole('button', { name: 'Sold' })).toBeTruthy();
+    expect(within(form).getByRole('radio', { name: 'Sold' })).toBeTruthy();
     expect(within(form).queryByLabelText(new RegExp(`^${DAY}`))).toBeNull();
     expect(vi.mocked(fetch).mock.calls.map(([url]) => url)).not.toContain('/api/trades');
   });

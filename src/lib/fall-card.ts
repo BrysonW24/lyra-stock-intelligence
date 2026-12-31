@@ -27,7 +27,7 @@ const backWords = (pct: number) => `+${pct.toFixed(1)}%`;
 
 const yearOf = (day: string) => day.slice(0, 4);
 /** "12 Dec", with its year when that is not the last day's own. */
-const dayOf = (day: string, last: string) => (yearOf(day) === yearOf(last) ? dayWords(day).replace(/ \d{4}$/, '') : dayWords(day));
+export const dayOf = (day: string, last: string) => (yearOf(day) === yearOf(last) ? dayWords(day).replace(/ \d{4}$/, '') : dayWords(day));
 /** "Aug", with its year when that is not the last day's own. */
 const monthOf = (day: string, last: string) => dayOf(day, last).replace(/^\d+ /, '');
 
@@ -136,6 +136,8 @@ export interface FallCard {
   spoken: string[];
 }
 
+/** Lyra reads five years of closes at most. A month short still counts, as the first day can be a holiday or a week's end. */
+const isFiveYears = (from: string, to: string) => Date.parse(to) - Date.parse(from) >= (5 * 365 - 31) * 86_400_000;
 const DEEPEST_IN: Record<FallSpan, string> = {
   '6M': 'Deepest fall in six months',
   '1Y': 'Deepest fall in a year',
@@ -209,7 +211,9 @@ export function fallCard(held: HoldingsFall, span: FallSpan, limit: LimitRead, c
   const deepest = deepestSince(fall, start);
   // A book bought four months ago has no year to look back on, and one older than the prices read has no "since you bought".
   const whole = start === fall.days[0];
-  const label = DEEPEST_IN[whole ? (held.cutShort ? '5Y' : 'Held') : span];
+  // Prices that start after the first purchase can be five years of them, or far less: then the day they start is said.
+  const from = fall.days[0]!;
+  const label = whole && held.cutShort && !isFiveYears(from, last) ? `Deepest fall since ${dayOf(from, last)}` : DEEPEST_IN[whole ? (held.cutShort ? '5Y' : 'Held') : span];
   const value = fallPct(deepest?.pct ?? 0);
   const now = fall.now === 0 ? 'Now at its peak' : `Now ${downWords(fall.now)} below its peak of ${dayOf(fall.peakDay, last)}`;
   return {
@@ -285,6 +289,7 @@ export interface NameFall {
   picture: FallPicture;
   periods: boolean;
   peak: { day: string; price: string };
+  basis: string;
   toGetBack: string | null;
   facts: string[];
   spoken: string[];
@@ -306,6 +311,12 @@ export function nameFall(symbol: string, series: ClosesBySymbol[string], currenc
   const value = fallPct(fall.now);
   const stopped = stoppedBy(fall, today);
   const when = stopped ? 'at its last close' : 'now';
+  const facts = stopped ? [`No prices since ${dayWords(last)}.`] : fall.lastDayOpen ? ['The last point is today so far, not a close.'] : [];
+  // This panel keeps the high from the longer history. The stock risk card only sees the past year.
+  if (deepest && deepest.peakDay < start) {
+    const high = formatSharePrice(series.closes[series.dates.indexOf(deepest.peakDay)]!, currency);
+    facts.push(`The deepest fall shown starts from ${high} on ${dayWords(deepest.peakDay)}, before this period.`);
+  }
   return {
     label: `${fall.now === 0 ? 'At its peak' : 'Below its peak'} ${when}`,
     value,
@@ -313,8 +324,9 @@ export function nameFall(symbol: string, series: ClosesBySymbol[string], currenc
     picture: pictureOf(fall, start, few ? null : limitPct, !few),
     periods: !few,
     peak: { day: dayWords(fall.peakDay), price: formatSharePrice(series.closes[series.dates.indexOf(fall.peakDay)]!, currency) },
+    basis: `${fall.lastDayOpen ? 'Price so far' : 'Closing price'} on ${dayWords(last)} · ${formatSharePrice(series.closes[series.dates.lastIndexOf(last)]!, currency)}`,
     toGetBack: fall.now === 0 ? null : backWords(fall.toGetBackPct),
-    facts: stopped ? [`No prices since ${dayWords(last)}.`] : fall.lastDayOpen ? ['The last point is today so far, not a close.'] : [],
+    facts,
     spoken: [`${symbol} ${stopped ? 'was' : 'is'} ${fall.now === 0 ? 'at its peak' : `${downWords(fall.now)} below its peak of ${dayWords(fall.peakDay)}`}.`, `${sub}.`],
   };
 }

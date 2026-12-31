@@ -1,8 +1,6 @@
 'use client';
 
-import { Lightbulb } from 'lucide-react';
 import { FactSource } from '@/components/FactSource';
-import { SimpleSection } from '@/components/simple/SimpleSection';
 import { SOURCED_FACTS, type SourcedFact } from '@/lib/finance-facts';
 import { localDayIso } from '@/lib/local-day';
 import { splitSentences } from '@/lib/sentences';
@@ -24,24 +22,28 @@ export function tipFor(day: string, facts: readonly SourcedFact[] = SOURCED_FACT
 }
 
 /**
- * "Tip of the day" on Home (home-widgets-extras.html): one fact a day from the built-in list, whole, with the page
- * it was checked against as a link. Only a fact that has such a page is ever shown, and there is no "next": one a
- * day. A fact of two sentences keeps both, each on its own line; none is cut to fit.
+ * "Fact of the day" (learn-nudges-v3.html, frame 2): what Home's lesson card turns to once the day's lesson is done.
+ * One fact a day from the built-in list, whole, with the page it was checked against as a link. Only a fact that has
+ * such a page is ever shown, and there is no "next": one a day. A fact of two sentences keeps both, each on its own
+ * line; none is cut to fit. With no such fact there is no card.
  */
 export function SimpleTip() {
   const fact = tipFor(localDayIso(new Date()));
   if (!fact) return null;
   return (
-    <SimpleSection title="Tip of the day" icon={Lightbulb} group="learn">
-      <div data-tip className="space-y-1 text-body leading-snug text-ink">
-        {splitSentences(fact.body).map((sentence) => (
-          <p key={sentence}>{sentence}</p>
-        ))}
+    <section aria-label="Fact of the day" className="terminal-panel rounded-panel">
+      <h2 className="px-[16px] pb-[4px] pt-[12px] text-body font-[650] text-ink">Fact of the day</h2>
+      <div className="grid gap-[8px] px-[16px] pb-[16px] pt-[4px]">
+        <div data-tip className="space-y-1 text-body leading-snug text-ink">
+          {splitSentences(fact.body).map((sentence) => (
+            <p key={sentence}>{sentence}</p>
+          ))}
+        </div>
+        <p className="flex flex-wrap items-center gap-x-1 text-small text-ink-3">
+          <span>Source:</span>
+          <FactSource fact={fact} />
+        </p>
       </div>
-      <p className="flex flex-wrap items-center gap-x-1 text-sub text-ink-3">
-        <span>Source:</span>
-        <FactSource fact={fact} />
-      </p>
-    </SimpleSection>
+    </section>
   );
 }

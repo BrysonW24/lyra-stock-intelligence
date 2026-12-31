@@ -6,7 +6,9 @@
  *
  * Every date here is fixed: "today" is passed in, so the month drawn is December 2026 whenever this runs.
  */
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { hydrateRoot } from 'react-dom/client';
+import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CalendarView } from '@/components/calendar/CalendarView';
 import type { CalendarEvent } from '@/lib/calendar';
@@ -35,6 +37,36 @@ beforeEach(() => screenIs(true));
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('the month beside the list at laptop width', () => {
+  it.each([true, false])('keeps the same list through hydration with the month beside it only on a laptop (wide: %s)', async (wide) => {
+    screenIs(wide);
+    const view = <CalendarView signals={signals} events={events} source="sample" todayIso="2026-12-14" />;
+    const host = document.createElement('div');
+    host.innerHTML = renderToString(view);
+    const month = host.querySelector('table')!.closest('section')!;
+    const list = month.nextElementSibling!;
+    expect(host.querySelector('[data-week-card]')!.classList.contains('xl:hidden')).toBe(true);
+    expect(month.classList.contains('hidden')).toBe(true);
+    expect(month.classList.contains('xl:block')).toBe(true);
+    expect(month.parentElement!.className).toContain('xl:grid-cols-[minmax(560px,1.25fr)_minmax(0,1fr)]');
+    expect(list.classList.contains('xl:col-start-2')).toBe(true);
+    expect(list.textContent).toContain('US interest rate decision');
+
+    const errors: unknown[] = [];
+    let root!: ReturnType<typeof hydrateRoot>;
+    await act(async () => {
+      root = hydrateRoot(host, view, { onRecoverableError: (error) => errors.push(error) });
+    });
+    try {
+      expect(errors).toEqual([]);
+      expect(host.contains(list)).toBe(true);
+      expect(host.contains(month)).toBe(wide);
+      expect(list.classList.contains('xl:col-start-2')).toBe(wide);
+      expect(Boolean(host.querySelector('[data-week-card]'))).toBe(!wide);
+    } finally {
+      act(() => root.unmount());
+    }
+  });
+
   it('is on the page without a tap, beside the same days the list names', () => {
     view();
     expect(screen.getByRole('table')).toBeTruthy();
@@ -56,13 +88,13 @@ describe('the month beside the list at laptop width', () => {
     view();
     expect(columns().map((column) => column.getAttribute('aria-label'))).toEqual(['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']);
     expect(columns().map((column) => column.textContent)).toEqual(['M', 'T', 'W', 'T', 'F', 'S', 'S']);
-    // 1 December 2026 is a Tuesday: one empty day before it, and the 7th starts the next week.
-    expect(weeks()[0].slice(0, 3)).toEqual(['', '1', '2']);
+    // 1 December 2026 is a Tuesday: the last day of November before it, and the 7th starts the next week.
+    expect(weeks()[0].slice(0, 3)).toEqual(['30', '1', '2']);
     expect(weeks()[1][0]).toBe('7');
     // 1 January 2027 is a Friday.
     fireEvent.click(screen.getByRole('button', { name: 'Next month' }));
     expect(screen.getByRole('heading', { name: 'January 2027' })).toBeTruthy();
-    expect(weeks()[0].slice(3, 6)).toEqual(['', '1', '2']);
+    expect(weeks()[0].slice(3, 6)).toEqual(['31', '1', '2']);
   });
 
   it('names each day of the week on the column itself, with no hidden words inside the month', () => {

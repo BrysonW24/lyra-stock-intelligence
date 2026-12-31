@@ -91,12 +91,18 @@ export interface ThemeCompany {
   nodes: string[];
   sizeBucket: SizeBucket;
   exposure: ExposureType;
+  /** Optional researched scope of this company’s tie to the theme. */
+  themeTieNote?: string;
   whyItMatters: string;
   /** A few words on what the company does, taken from its own research text (the row's second line). Absent: the row falls back to the supply-chain link it sits on first. */
   whatItDoes?: string;
   /** 0-100: real contracts / revenue / capacity / government support on record. */
   evidence: number;
   evidenceSummary: string;
+  /** Original public publication for this evidence, when independently verified. */
+  sourceUrl?: string;
+  /** Publication day in YYYY-MM-DD, paired with sourceUrl. */
+  sourceDate?: string;
   financialQuality: number;
   liquidity: number;
   /** 0-100, higher = the trade is more crowded/obvious. */

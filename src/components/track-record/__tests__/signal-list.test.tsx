@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { renderToString } from 'react-dom/server';
 /**
  * "Every signal and what happened" on the track record: a row that reads the list only when it is opened,
  * shows each signal with what each holding period returned, says when the list is shorter than the count of
@@ -158,4 +159,12 @@ describe('Every signal and what happened', () => {
     await screen.findByText('By score band');
     expect(screen.queryByText('Every signal and what happened')).toBeNull();
   });
+});
+
+it('keeps the full laptop header width while the verdict is loading', () => {
+  const host = document.createElement('div');
+  host.innerHTML = renderToString(<TrackRecordView />);
+  const waiting = host.querySelector('section[aria-busy="true"]');
+  expect(waiting?.textContent).toContain('Measuring the record');
+  expect(waiting?.parentElement?.parentElement?.classList.contains('xl:max-w-none')).toBe(true);
 });

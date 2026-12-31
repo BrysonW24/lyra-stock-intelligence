@@ -9,14 +9,14 @@ Shape of the pipeline:
   1. The submissions bundle (submissions_source) carries the per-CIK Form 4 INDEX - filing dates +
      accession numbers - so we know exactly which documents exist without fetching any of them.
   2. For a window (trailing 90 days live; any [start, end] historically) we fetch ONLY those
-     documents, parse the non-derivative open-market transactions (codes P = purchase, S = sale),
-     and sum signed dollar value into `insider_net_buy_usd`.
+     documents, parse the non-derivative private or open-market transactions (codes P = purchase, S = sale),
+     and report signed dollar value in `insider_net_buy_usd` only for complete windows.
   3. Parsed documents are disk-cached forever (a filed Form 4 never changes), so the historical
      corpus fill is a one-time fetch job, and nightly live scans touch only new filings.
 
 Honesty notes:
   * A present index with NO filings in the window is a REAL zero (insiders reportably did nothing),
-    not missing data - it is emitted as 0.0. Only a missing bundle/index reads as unavailable.
+    not missing data - it is emitted as 0.0. An incomplete read has no net.
   * Grants, awards, option exercises and other non-discretionary codes are EXCLUDED - only open
     market P/S carry intent.
   * Point-in-time by `filed`: a backtest window uses filings FILED inside it, the same knowledge
@@ -25,6 +25,7 @@ Honesty notes:
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import urllib.request
@@ -36,8 +37,8 @@ from .universe_source import DEFAULT_UA
 
 FORM4_DOC_URL = "https://www.sec.gov/Archives/edgar/data/{cik}/{accession_nodash}/{doc}"
 
-# Only discretionary open-market codes carry intent; everything else (A grants, M exercises,
-# F tax withholding, G gifts...) is excluded from the net-buy read.
+# P/S can be private or open-market trades. Other codes (A grants, M exercises,
+# F tax withholding, G gifts...) are excluded from the net-buy read.
 _BUY_SELL_CODES = {"P", "S"}
 
 
@@ -56,7 +57,12 @@ def owner_role(root: ET.Element) -> Optional[dict]:
     director, or an owner of more than 10%. A joint filing names a person and their funds: the first
     owner stands for the one decision to trade. An officer who is also a director is an officer.
     None when no box is ticked or only "other" is: the page then says "Insider", never a guess."""
-    relation = root.find("reportingOwner/reportingOwnerRelationship")
+    owners = root.findall("reportingOwner")
+    # Transactions are not mapped to individual owners in this parser. A joint filing must not
+    # lend the first owner's role to every trade.
+    if len(owners) != 1:
+        return None
+    relation = owners[0].find("reportingOwnerRelationship")
     if relation is None:
         return None
     if _ticked(relation.findtext("isOfficer")):
@@ -67,6 +73,17 @@ def owner_role(root: ET.Element) -> Optional[dict]:
     if _ticked(relation.findtext("isTenPercentOwner")):
         return {"kind": "large owner"}
     return None
+
+
+def form4_issuer_matches(text: str, cik: int) -> bool:
+    """The issuer in the XML, not the reporting owner's CIK, must match the submissions CIK."""
+    try:
+        root = ET.fromstring(re.sub(r'xmlns="[^"]+"', '', text, count=1))
+    except ET.ParseError:
+        return False
+    issuers = root.findall('issuer/issuerCik')
+    issuer = (issuers[0].text or '').strip() if len(issuers) == 1 else ''
+    return type(cik) is int and cik > 0 and issuer.isascii() and issuer.isdecimal() and int(issuer) == cik
 
 
 def parse_form4_xml(text: str) -> dict:
@@ -98,18 +115,22 @@ def parse_form4_xml(text: str) -> dict:
         price = num(tx.find("transactionAmounts/transactionPricePerShare"))
         acq = (tx.findtext("transactionAmounts/transactionAcquiredDisposedCode/value")
                or tx.findtext("transactionAmounts/transactionAcquiredDisposedCode") or "").strip().upper()
-        if shares is None or price is None or acq not in ("A", "D"):
+        if (shares is None or not math.isfinite(shares) or shares <= 0
+                or price is None or not math.isfinite(price) or price < 0
+                or not ((code == "P" and acq == "A") or (code == "S" and acq == "D"))):
             continue
         usd = shares * price
+        if not math.isfinite(usd):
+            continue
         out["n_transactions"] += 1
         out["transactions"].append({
             "date": tx.findtext("transactionDate/value"),
-            "side": "buy" if acq == "A" else "sell",
+            "side": "buy" if code == "P" else "sell",
             "shares": shares,
             "price_usd": price,
             "value_usd": round(usd, 2),
         })
-        if acq == "A":
+        if code == "P":
             out["buy_usd"] += usd
             out["net_usd"] += usd
         else:
@@ -137,8 +158,13 @@ def fetch_form4_parsed(cik: int, accession: str, doc: str, cache_dir: str, *,
         try:
             with open(path, encoding="utf-8") as fh:
                 cached = json.load(fh)
-            if cached_only or "transactions" in cached:
+            identity = cached.get("identity") if isinstance(cached, dict) else None
+            expected = {"issuer_cik": int(cik), "accession": accession, "document": _strip_xsl(doc)}
+            if identity == expected and (cached_only or "transactions" in cached):
                 return cached
+            # Legacy and conflicting cache records stay unavailable. A routine live scan must not
+            # refetch every old document and exhaust the SEC request allowance.
+            return None
             # Older caches stored only totals; refresh the immutable filing to show trades.
         except Exception:  # noqa: BLE001 - bad cache -> refetch
             pass
@@ -148,10 +174,16 @@ def fetch_form4_parsed(cik: int, accession: str, doc: str, cache_dir: str, *,
     try:
         req = urllib.request.Request(url, headers={"User-Agent": ua or os.environ.get("SEC_USER_AGENT", DEFAULT_UA)})
         with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310 - fixed, trusted SEC host
+            # urllib follows redirects. A different SEC document is not proof for this accession.
+            if resp.geturl() != url:
+                return None
             text = resp.read().decode("utf-8", errors="replace")
     except Exception:  # noqa: BLE001 - transient fetch failure: do NOT cache as empty
         return None
+    if not form4_issuer_matches(text, cik):
+        return None
     parsed = parse_form4_xml(text)
+    parsed["identity"] = {"issuer_cik": int(cik), "accession": accession, "document": _strip_xsl(doc)}
     parsed["read_at"] = datetime.now(timezone.utc).isoformat()
     try:
         with open(path, "w", encoding="utf-8") as fh:
@@ -200,16 +232,20 @@ def sponsorship_features(cik: Optional[int], bundle: Optional[dict], cache_dir: 
                 return None
             net += parsed["net_usd"]
         return {"insider_net_buy_usd": round(net, 2), "form4_filings_90d": len(window)}
+    if max_docs <= 0:
+        return None
     truncated = len(window) > max_docs
     net = 0.0
     read = 0
     filings: list[dict] = []
     details_complete = True
+    missing_document = False
     for entry in window[:max_docs]:
         parsed = fetch_form4_parsed(cik, entry["accession"], entry.get("doc", ""), cache_dir, ua=ua)
         if parsed is None:
             details_complete = False
-            continue  # transient miss - skip, never fabricate
+            missing_document = True
+            continue  # Keep attempting the bounded window; withhold the incomplete net below.
         if "transactions" not in parsed:
             details_complete = False  # older cached summaries did not retain trade details
         net += parsed["net_usd"]
@@ -224,11 +260,14 @@ def sponsorship_features(cik: Optional[int], bundle: Optional[dict], cache_dir: 
                 # Filings parsed before the role was kept have none; the page then says "Insider".
                 **({"role": parsed["role"]} if parsed.get("role") else {}),
             })
-    if read == 0:
-        return None  # nothing could actually be read this run - unavailable beats a fake zero
-    out = {"insider_net_buy_usd": round(net, 2), "form4_filings_90d": len(window)}
+    if read == 0 or missing_document:
+        return None  # A partial net is not the window's net; unavailable beats an undercount.
+    out: dict = {"form4_filings_90d": len(window)}
     if details_complete:
         out["recent_filings"] = filings
     if truncated:
+        # An older sale outside this read could reverse the direction of the net.
         out["form4_read_truncated_to"] = max_docs
+    else:
+        out["insider_net_buy_usd"] = round(net, 2)
     return out

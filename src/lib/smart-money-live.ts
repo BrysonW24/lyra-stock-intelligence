@@ -48,7 +48,8 @@ function hasSource(news: FinnhubNews): boolean {
 type SourceHeadline = Pick<FinnhubNews, 'headline' | 'datetime' | 'url' | 'source'>;
 
 type SmartMoneyRead =
-  | { status: 'extracted'; items: SmartMoneyItem[]; readAt: string }
+  // `since` is the time of the oldest headline read, so the page can say how far back it looked. A read kept from before has none.
+  | { status: 'extracted'; items: SmartMoneyItem[]; readAt: string; since?: string }
   | { status: 'headlines'; headlines: SourceHeadline[]; readAt: string }
   | { status: 'unavailable' };
 
@@ -88,7 +89,8 @@ async function readSmartMoney(): Promise<SmartMoneyRead> {
     );
     if (reply.ok) {
       const items = stampFromFeed(reply.value, news);
-      if (items.length === reply.value.length) return { status: 'extracted', items, readAt };
+      const since = new Date(Math.min(...news.map((n) => n.datetime)) * 1000).toISOString();
+      if (items.length === reply.value.length) return { status: 'extracted', items, readAt, since };
     }
   } catch {
     // Provider and validation failures leave the sourced headlines intact.

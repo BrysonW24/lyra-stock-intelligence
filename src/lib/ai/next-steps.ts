@@ -72,7 +72,7 @@ export interface NextStepsInput extends ReaderInterests {
   answered?: string;
 }
 
-const same = (text: string) => text.trim().toLowerCase().replace(/[?.!\s]+$/, '');
+const same = (text: string) => text.trim().toLowerCase().replace(/(?<![?.!\s])[?.!\s]+$/, ''); // the look-behind reads a very long run of marks once
 
 /**
  * What each fixed step asks, as the other ways a reader asks it. A step whose question the reader has

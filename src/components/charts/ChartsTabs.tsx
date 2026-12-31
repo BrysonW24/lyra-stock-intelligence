@@ -12,7 +12,7 @@ import { Chips } from '@/components/ScreenKitForms';
 import type { SignalRow, SignalStatus } from '@/types/scanner';
 import type { EconomyIndicator } from '@/lib/economy/types';
 import { EconomyCharts, hasEconomyCharts } from '@/components/charts/EconomyCharts';
-import { StoredCharts } from '@/components/charts/StoredCharts';
+import { StoredCharts, type SeriesKind } from '@/components/charts/StoredCharts';
 import type { ChartedRead } from '@/lib/world/charted';
 import { formatSignedPercent, toneClass } from '@/lib/format';
 import { STATUS_WORD } from '@/lib/score-words';
@@ -147,19 +147,19 @@ function NoCharts({ tab, source = 'Nothing is drawn here until it is real data' 
  * failed says so and shows nothing; with nothing recorded (Solo has no record) the tab says what is not drawn.
  * `after` sits under the charts, above the source line.
  */
-function StoredTab({ tab, stored, more, after, source }: { tab: 'Markets' | 'Commodities'; stored?: ChartedRead; more: string; after?: ReactNode; source?: string }) {
+function StoredTab({ tab, stored, kind, after, source }: { tab: 'Markets' | 'Commodities'; stored?: ChartedRead; kind: SeriesKind; after?: ReactNode; source?: string }) {
   if (stored?.status === 'failed') {
     return (
       <>
         <Notice kind="trouble" headline="These charts did not load." lines={['Nothing is shown rather than something out of date.']} />
         <Action quiet wide onClick={() => window.location.reload()}>Try again</Action>
         {after}
-        <SourceLine words={source ?? "Closes come from Lyra's own record of each session"} />
+        <SourceLine words={source ?? 'Closes: Yahoo Finance, recorded by Lyra'} />
       </>
     );
   }
   const series = stored?.status === 'ok' ? stored.series.filter((one) => one.tab === tab) : [];
-  if (series.length > 0) return <StoredCharts series={series} more={more} after={after} />;
+  if (series.length > 0) return <StoredCharts series={series} kind={kind} after={after} />;
   return (
     <>
       {after}
@@ -211,7 +211,7 @@ export function ChartsTabs({ portfolio, signals = [], pageMode = 'demo', default
         <StoredTab
           tab="Markets"
           stored={stored}
-          more="More market charts"
+          kind={{ one: 'market', many: 'markets' }}
           after={scanned.length > 0 ? <ScanBreakdown scanned={scanned} /> : undefined}
           source={scanned.length > 0 ? "Setups: Lyra's own scan" : undefined}
         />
@@ -259,7 +259,7 @@ export function ChartsTabs({ portfolio, signals = [], pageMode = 'demo', default
         </section>
       )}
 
-      {tab === 'Commodities' && !showSampleBoards && <StoredTab tab="Commodities" stored={stored} more="More commodity charts" />}
+      {tab === 'Commodities' && !showSampleBoards && <StoredTab tab="Commodities" stored={stored} kind={{ one: 'commodity', many: 'commodities' }} />}
       {tab === 'Commodities' && showSampleBoards && (
         <section className="terminal-panel space-y-2 rounded-panel p-3">
           <Heading>Energy, metals & materials</Heading>

@@ -1,4 +1,5 @@
 /** Evidence about a named business, separate from the scanner's score and the reader's book. */
+import { MAX_AGE_DAYS, type AnnualFigures } from '@/lib/sec/parse';
 import { knownGroupName } from '@/lib/group-names';
 import { RESEARCH_AS_OF } from '@/lib/research-as-of';
 import { companyChainPosition } from '@/lib/value-chain';
@@ -10,6 +11,10 @@ import type { DashboardData, SignalRow } from '@/types/scanner';
 export interface ResearchLine {
   title: string;
   detail: string;
+  sinceResults?: boolean;
+  /** Short, dated lines drawn by Ask itself. Never parsed from a model's answer. */
+  business?: { change: string; context: string; source: string };
+  comparison?: { text: string; others?: string; source: string; othersSource?: string };
   /** Where this line's figures are from and their day, in words short enough to stand beside the closed list. */
   from?: string;
   more?: string[];
@@ -18,6 +23,20 @@ export interface ResearchLine {
 export interface CompanyResearch {
   symbol: string;
   lines: ResearchLine[];
+}
+
+const DAY = 86_400_000;
+export const FILING_DATES_UNVERIFIED = 'Lyra could not verify a current reporting period and filing date, so it skipped the financial health checks.';
+
+export function knownDay(day: string, now: number) {
+  const at = Date.parse(day);
+  return /^\d{4}-\d\d-\d\d$/.test(day) && at <= now && new Date(at).toISOString().slice(0, 10) === day;
+}
+
+/** The prompt, small-company risk notes and separately read health card all need an eligible annual filing. */
+export function currentAnnualFiling({ periodEnd, filed }: AnnualFigures, now: number): boolean {
+  return knownDay(periodEnd, now) && knownDay(filed, now) && filed >= periodEnd &&
+    now - Date.parse(periodEnd) <= MAX_AGE_DAYS * DAY;
 }
 
 const clean = (label: string) => label.replace(/\s+/g, ' ').trim();
@@ -48,7 +67,7 @@ function industry(value?: string) {
 function basis(row: SignalRow) {
   if (row.scoredOn === 'daily') {
     const day = row.scoredDay ?? row.scoredThrough;
-    return day && /^\d{4}-\d\d-\d\d$/.test(day) ? 'daily close ' + day : null;
+    return day && /^\d{4}-\d\d-\d\d$/.test(day) && Number.isFinite(Date.parse(day)) && new Date(day).toISOString().slice(0, 10) === day ? 'daily close ' + day : null;
   }
   return row.lastUpdated && Number.isFinite(Date.parse(row.lastUpdated)) ? 'hourly scan ' + new Date(row.lastUpdated).toISOString() : null;
 }
@@ -79,6 +98,12 @@ function peerLines(data: DashboardData, target: SignalRow): ResearchLine[] {
     rows.push({
       title: 'Score changes',
       detail: target.symbol + ' ' + signed(target.scoreDelta!) + ' points.',
+      // The comparison is of scan scores only. Neither a theme nor an editorial group identifies an industry.
+      ...(sector ? { comparison: {
+        text: `${target.symbol}'s scan score ${target.scoreDelta! > 0 ? 'rose' : target.scoreDelta! < 0 ? 'fell' : 'held steady'}.`,
+        others: `Among ${comparable.length} others in ${sector}, ${movers} rose, ${down} fell and ${flat} held steady.`,
+        source: 'Lyra ' + date,
+      } } : {}),
       more: [
         'Of ' + comparable.length + ' other names with comparable scores, ' +
           movers + ' rose, ' + down + ' fell and ' + flat + ' held steady.',

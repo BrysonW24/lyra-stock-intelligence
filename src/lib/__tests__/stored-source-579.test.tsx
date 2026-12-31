@@ -71,7 +71,7 @@ it('orders awards by unrounded dollars or date, then limits the results to a the
   expect(records()).toEqual(['Record 0', 'Record 1', 'Record 2', 'Record 3']);
   fireEvent.click(screen.getByRole('button', { name: 'Show all 5' }));
   expect(records()).toHaveLength(5);
-  fireEvent.click(screen.getByRole('button', { name: 'Newest' }));
+  fireEvent.click(screen.getByRole('radio', { name: 'Newest' }));
   expect(records()[0]).toBe('Record 4');
   fireEvent.click(screen.getByRole('button', { name: 'Network' }));
   expect(records()).toEqual(['Record 1']);

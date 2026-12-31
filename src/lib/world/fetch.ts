@@ -187,14 +187,14 @@ export async function readWorldSnapshot(
 }
 
 function complete(snapshot: WorldSnapshot): boolean {
-  const board = snapshot.moves.filter((move) => !move.themeOnly).length;
+  const board = new Set(snapshot.moves.filter((move) => !move.themeOnly).map((move) => move.symbol)).size;
   return board >= Math.ceil(BOARD_INSTRUMENTS.length * COMPLETE_SHARE);
 }
 
 /** Still good to serve at `nowMs`: ten minutes for a complete board, one for a partial one. */
 function fresh(snapshot: WorldSnapshot, nowMs: number): boolean {
   const age = nowMs - Date.parse(snapshot.asOf);
-  return Number.isFinite(age) && age < (complete(snapshot) ? FRESH_SECONDS : DEGRADED_FRESH_SECONDS) * 1000;
+  return Number.isFinite(age) && age >= 0 && age < (complete(snapshot) ? FRESH_SECONDS : DEGRADED_FRESH_SECONDS) * 1000;
 }
 
 /**

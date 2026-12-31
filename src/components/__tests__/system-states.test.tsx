@@ -1,14 +1,21 @@
 // @vitest-environment jsdom
 /**
- * The system states as system-states.html draws them: one plain line, one button, at most one quiet
- * link, nothing red, and no builder words ("render", "at the root", "surfaces").
+ * The system states as system-states-v3.html draws them: one plain line, one button, at most one quiet
+ * link, nothing red, nothing that moves, and no builder words ("render", "at the root", "surfaces").
  */
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { readFileSync } from 'node:fs';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }), usePathname: () => '/nope' }));
 vi.mock('@/lib/use-universe-search', () => ({ useUniverseSearch: () => [] }));
 vi.mock('@sentry/nextjs', () => ({ captureException: vi.fn() }));
+/** Set to make the bar's search throw as it draws. */
+const search = vi.hoisted(() => ({ broken: false }));
+vi.mock('@/components/TickerQuickSearch', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@/components/TickerQuickSearch')>();
+  return { TickerQuickSearch: (props: { daily?: boolean }) => { if (search.broken) throw new Error('the search broke'); return <real.TickerQuickSearch {...props} />; } };
+});
 
 import NotFound from '@/app/not-found';
 import ErrorBoundary from '@/app/error';
@@ -17,6 +24,7 @@ import { OfflineBanner } from '@/components/OfflineBanner';
 import { LoadingWatchdog, LOADING_PATIENCE_MS } from '@/components/LoadingWatchdog';
 
 afterEach(() => {
+  search.broken = false;
   cleanup();
   vi.useRealTimers();
   vi.restoreAllMocks();
@@ -50,6 +58,26 @@ describe('a page that hit a problem', () => {
     expect(screen.getByRole('link', { name: 'Back to Home' }).getAttribute('href')).toBe('/');
     expect(screen.getByText('Reference 4f2a91')).toBeTruthy();
     expect(document.body.textContent).not.toMatch(BUILDER_WORDS);
+  });
+
+  it('has the app\'s bar: Home, the ticker search and the account', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    render(<ErrorBoundary error={new Error('boom')} reset={() => {}} />);
+    const bar = within(screen.getByRole('banner'));
+    expect(bar.getByRole('link', { name: 'Lyra home' }).getAttribute('href')).toBe('/');
+    expect(bar.getByLabelText('Search a ticker')).toBeTruthy();
+    expect(bar.getByRole('link', { name: 'Your account' }).getAttribute('href')).toBe('/account');
+  });
+
+  it('still says what happened when the search in its bar breaks too', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    search.broken = true;
+    const reset = vi.fn();
+    render(<ErrorBoundary error={new Error('boom')} reset={reset} />);
+    expect(within(screen.getByRole('banner')).getByText('Lyra')).toBeTruthy();
+    expect(screen.queryByLabelText('Search a ticker')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(reset).toHaveBeenCalledTimes(1);
   });
 
   it('prints no reference when the error has none', () => {
@@ -88,9 +116,25 @@ describe('offline', () => {
     expect(screen.getByText('You are offline.')).toBeTruthy();
     expect(screen.getByText('Prices and scores will not update until you are back.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+    // The kit's amber notice, and Try again under it as a quiet button the width of the notice.
+    expect(screen.getByRole('status').className).toContain('bg-accent-tint');
+    expect(screen.getByRole('button', { name: 'Try again' }).className).toContain('w-full');
     online.mockReturnValue(true);
     act(() => void window.dispatchEvent(new Event('online')));
     expect(screen.queryByText('You are offline.')).toBeNull();
+  });
+});
+
+describe('the installed app opened with no connection', () => {
+  it('says Lyra is offline and Try again goes back to the live site, with nothing to fetch', () => {
+    const page = new DOMParser().parseFromString(readFileSync('native/shell/index.html', 'utf8'), 'text/html');
+    expect(page.querySelector('h1')?.textContent).toBe('Lyra is offline');
+    expect(page.querySelector('.card p')?.textContent).toBe('Lyra needs a connection to load.');
+    const button = page.querySelector('button')!;
+    expect(button.textContent?.trim()).toBe('Try again');
+    expect(button.getAttribute('onclick')).toBe("location.assign('https://lyra.vivacityai.com.au')");
+    // It opens with no network, so a picture, font or style from anywhere would be a hole in the page.
+    expect(page.querySelectorAll('img, link, script, [src], [href]')).toHaveLength(0);
   });
 });
 

@@ -196,6 +196,7 @@ export async function sendTelegramMessage(
     // formatting, so retry once as plain text rather than let a rendering bug swallow it.
     const isParseFailure =
       options.parseMode !== undefined &&
+      reply.saidNo &&
       reply.status === 400 &&
       /can't parse entities|unsupported start tag|unclosed|entity/i.test(reply.description);
     if (isParseFailure) {
@@ -204,8 +205,6 @@ export async function sendTelegramMessage(
         JSON.stringify({
           at: 'telegram.send',
           status: 'parse_mode_fallback',
-          idempotencyKey,
-          detail: redactBotToken(reply.description, token).slice(0, 200),
         }),
       );
       reply = await postMessage(token, { ...basePayload, text: clipText(options.parseMode === 'HTML' ? visibleText(text) : text) }, timeoutMs);

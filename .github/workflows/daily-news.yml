@@ -46,6 +46,7 @@ jobs:
       - name: Company news (Finnhub free tier -> news_items)
         env:
           ENABLE_NEWS_TAG_SNAPSHOT: ${{ vars.ENABLE_NEWS_TAG_SNAPSHOT }}
+          ENABLE_COMPANY_STORY_DAYS: ${{ vars.ENABLE_COMPANY_STORY_DAYS }}
         run: python -m workers.intelligence_worker.main
 
       # Runs even when the news step failed: the two sources are independent.

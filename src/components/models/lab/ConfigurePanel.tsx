@@ -10,7 +10,7 @@ import { Funnel, funnelCounts } from '@/components/models/lab/RunTimeline';
 import { LogoTile } from '@/components/LogoTile';
 import type { AiCompany } from '@/lib/ai/companies';
 import {
-  buildRun,
+  countQuestion,
   LAB_MODELS,
   UNIVERSES,
   MARKETS,
@@ -156,14 +156,14 @@ function SheetLabel({ children, clear }: { children: string; clear?: () => void 
 }
 
 /**
- * What is left at each point for this question, counted by the run itself over data already loaded, so it always
- * matches what Run then shows. A market no run covers yet, a question none of them fits, or one that cannot
- * be counted says which it is and draws no bars.
+ * What is left at each point for this question, counted by the run's own rules, so it matches what Run then shows.
+ * A market no run covers yet, a question none of them fits, or one that cannot be counted says which it is and
+ * draws no bars.
  */
 function QuestionFunnel({ config, data, model }: { config: LabConfig; data: RunData; model: LabModel }) {
   const summary = useMemo(() => {
     try {
-      return buildRun(config, data).summary;
+      return countQuestion(config, data);
     } catch {
       // Run says at which step it stops; here there is only nothing to draw.
       return null;
@@ -182,11 +182,15 @@ function QuestionFunnel({ config, data, model }: { config: LabConfig; data: RunD
   return <Funnel title={title} counts={funnelCounts(model.family, summary, () => true)} source={summary.source} />;
 }
 
+/** The Run button while the latest run's companies are on their way. */
+export const GETTING_RUN = 'Getting the latest run';
+
 export function ConfigurePanel({
   config,
   data,
   onChange,
   onRun,
+  asking = false,
   changing,
   onChanging,
   engineRan = false,
@@ -195,6 +199,8 @@ export function ConfigurePanel({
   data: RunData;
   onChange: (patch: Partial<LabConfig>) => void;
   onRun: () => void;
+  /** A run was asked for and its companies are on their way, so the button waits. */
+  asking?: boolean;
   /** The question's rows are open. The page holds this, so they are as they were left after a run. */
   changing: boolean;
   onChanging: (open: boolean) => void;
@@ -331,9 +337,9 @@ export function ConfigurePanel({
 
       {/* The one primary action, 44px as the render's .btn. Sticky above the phone's tab bar so it never scrolls away. */}
       <div className="sticky bottom-[calc(env(safe-area-inset-bottom)+4.75rem)] z-10 lg:static">
-        <Action wide onClick={onRun} disabled={!canRun} className={canRun ? '' : 'cursor-not-allowed opacity-60'}>
+        <Action wide onClick={onRun} disabled={!canRun || asking} className={canRun ? '' : 'cursor-not-allowed opacity-60'}>
           {canRun ? <Play aria-hidden size={ICON.small} strokeWidth={ICON.stroke} className="shrink-0" /> : null}
-          {outcome.runnable ? model.cta : 'Planned - not yet buildable'}
+          {asking ? GETTING_RUN : outcome.runnable ? model.cta : 'Planned - not yet buildable'}
         </Action>
       </div>
 

@@ -121,6 +121,12 @@ export function moveDayWords(sources: readonly MoveSource[], now?: Date): string
   return session.open ? 'today' : `on ${session.day}`;
 }
 
+/**
+ * A move and its day, short enough to sit beside a company's name on a phone: "+1.2% on Wednesday" is "+1.2% Wed", and
+ * "+1.2% on Tue 8 Dec" is "+1.2% Tue 8 Dec", so an older day keeps its date.
+ */
+export const besideAName = (move: string): string => move.replace(/ on (\w{3})\w*day$/, ' $1').replace(/ on /, ' ');
+
 /** What a row prints in place of one name's move when the day that move is from is not known. */
 export const DAY_NOT_KNOWN = 'Day not known';
 

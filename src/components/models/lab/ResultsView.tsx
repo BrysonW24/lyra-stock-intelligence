@@ -44,6 +44,7 @@ import { openLauncher } from '@/lib/launcher-events';
 import { askOnRecord } from '@/components/chat/card-questions';
 import { barPriceAsOf } from '@/lib/price-as-of';
 import { directionsKnown } from '@/lib/emerging-winner/explanation';
+import { subsignalWords } from '@/lib/emerging-winner/words';
 
 /**
  * Ranked names, as learn-model-lab-v3.html draws a run's list: a logo box, the name, what kind of company
@@ -619,7 +620,7 @@ export function inspectedSubsignals(domains: EWDomain[]): { label: string; value
         s.name === 'institutional_ownership_change_pct' && typeof s.value === 'number'
           ? `Institutional ownership change: ${s.value > 0 ? '+' : ''}${Number(s.value.toFixed(1))}% among the managers Lyra tracks (their largest listed positions only)`
           : undefined;
-      out.push({ label: s.name.replace(/_/g, ' '), value, score: s.score, ...(text ? { text } : {}) });
+      out.push({ label: subsignalWords(s.name), value, score: s.score, ...(text ? { text } : {}) });
     }
   }
   // Ten rows are shown. A row that carries its own sentence (the 13F figure with its basis) goes first: the
@@ -756,7 +757,7 @@ function EwDetail({ r, focus }: { r: EmergingWinnerResult; focus: string[] }) {
           {r.engine_version} · {sydneyDayTime(r.generated_at)}
         </p>
         <Link href="/emerging-winners" className="mt-1.5 inline-flex min-h-11 items-center gap-1 text-xs text-blue-info hover:underline">
-          Open the full card in Emerging Winners <ArrowRight size={12} />
+          Open the full card in Rising names <ArrowRight size={12} />
         </Link>
       </Section>
     </>

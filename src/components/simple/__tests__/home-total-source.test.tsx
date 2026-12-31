@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PortfolioAgainstIndex } from '@/components/simple/PortfolioAgainstIndex';
 import { SimpleBook } from '@/components/simple/SimpleBook';
 import { demoDashboardData } from '@/lib/demo-data';
+import { colourNote, goalColour } from '@/lib/goal-colour';
 import type { DashboardData, PortfolioHolding } from '@/types/scanner';
 
 vi.mock('@/lib/request-portfolio-frame', () => ({ requestPortfolioFrame: vi.fn(async () => null) }));
@@ -44,6 +45,28 @@ describe("where Home's total is from", () => {
   it('says so when a price came with no day, and never names one', () => {
     const { container } = render(<SimpleBook data={data([held('BHP.AX', 'AUD', { priceBarDay: undefined, priceAsOf: null })])} />);
     expect(line(container)?.textContent).toBe('Share prices: Yahoo Finance, the day was not read for every price.');
+  });
+
+  it('keeps its room before the prices are read, on the server', async () => {
+    const { renderToString } = await import('react-dom/server');
+    expect(renderToString(<SimpleBook data={data([held('BHP.AX', 'AUD')])} />)).toContain('data-total-source');
+  });
+
+  it('does not name the source of a holding left out of the total', () => {
+    const rows = [held('BHP.AX', 'AUD'), held('NVDA', 'USD', { priceBarDay: '2026-12-16', priceSource: 'EODHD · ASX' })];
+    const { container } = render(<SimpleBook data={data(rows, { fx: null })} />);
+    expect(container.textContent).toContain('1 of 2');
+    expect(container.textContent).toContain("Share prices: Yahoo Finance, Friday's close.");
+    expect(container.textContent).not.toContain('EODHD');
+  });
+
+  it('does not call a day still trading a close', () => {
+    vi.setSystemTime(new Date('2027-07-01T01:00:00Z'));
+    const days = Array.from({ length: 201 }, (_, i) => i);
+    const dates = days.map((i) => new Date(Date.UTC(2027, 6, 1) - (200 - i) * 86_400_000).toISOString().slice(0, 10));
+    const holding = held('BHP.AX', 'AUD', { purchaseDate: '2026-12-20', averagePrice: 100 });
+    const note = colourNote(goalColour([holding], { 'BHP.AX': { dates, closes: days.map((i) => 100 * 0.996 ** i), lastDayFinished: false } }, () => 1, '2027-07-01'));
+    expect(note?.meaning?.lines.at(-1)).toBe('Prices: Yahoo Finance, session open.');
   });
 
   it('claims no source for the demo figures', () => {

@@ -18,7 +18,7 @@ const guard = (text: string, question = c.question) => guardAccountsClaims(text,
 const TOLD = 'The accounts do not back up the score, which reads price and volume only. HLDN passes 4 of 5 checks on its SEC annual accounts for the year to 2026-06-30, and fails one: it did not bring in more cash than it spent.';
 
 const sound: AnnualFigures = {
-  ...({} as AnnualFigures), periodEnd: '2026-06-30', netIncome: 10, freeCashFlow: 5, longTermDebt: 4, cash: 20, revenueGrowth: 8, sharesGrowth: 1,
+  ...({} as AnnualFigures), periodEnd: '2026-06-30', filed: '2026-08-20', netIncome: 10, freeCashFlow: 5, longTermDebt: 4, cash: 20, revenueGrowth: 8, sharesGrowth: 1,
 };
 const block = (symbol: string, figures: AnnualFigures) => researchText([{
   symbol, lines: companyLines(symbol, Date.parse('2026-12-19T01:00:00Z'), { accounts: { symbol, state: 'ok', figures }, price: null, insiders: null } as unknown as CompanyFacts),

@@ -1,0 +1,27 @@
+/* Start with labelled, wrapping day tiles. A complete strip of up to ten days
+   can double as its own picker once each column gets at least 44px. */
+.compact {
+  container: newsDays / inline-size;
+}
+
+@container newsDays (min-width: 488px) {
+  .compact .days {
+    position: absolute;
+    inset: 0 48px auto 0;
+    height: 200px; /* 24px for number dots above the 176px plot */
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    gap: 0;
+  }
+
+  .compact .tileOnly {
+    display: none;
+  }
+
+  .compact .press,
+  .compact .press:hover {
+    border: 0;
+    background: transparent;
+  }
+}

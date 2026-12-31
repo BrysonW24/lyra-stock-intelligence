@@ -5,15 +5,20 @@ import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const q = vi.hoisted(() => ({ value: {} as Record<string, unknown> }));
+const shown = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/emerging-winner/load', () => ({ loadEmergingWinnerQueue: async () => q.value }));
 vi.mock('@/lib/data', () => ({ getDashboardData: async () => ({ signals: [], tickers: [] }) }));
 vi.mock('@/components/AppShell', () => ({ AppShell: ({ children }: { children: ReactNode }) => <>{children}</> }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
+vi.mock('@/components/emerging-winner/EmergingWinnerView', () => ({ EmergingWinnerView: (props: unknown) => { shown(props); return <section aria-label="Populated run">Run shown</section>; } }));
 vi.mock('next/link', () => ({ default: ({ href, children }: { href: string; children: ReactNode }) => <a href={href}>{children}</a> }));
 
-import Page from '@/app/emerging-winners/page';
+import Page from '@/app/emerging-winners/(list)/page';
+import Loading from '@/app/emerging-winners/(list)/loading';
+import { DEMO_QUEUE } from '@/lib/emerging-winner/demo';
 
 afterEach(cleanup);
+const links = () => screen.queryAllByRole('link').map((link) => link.getAttribute('href'));
 const empty = { queue: [], generated_at: null, engine_version: '', demo: false };
 
 describe('/emerging-winners empty states', () => {
@@ -31,7 +36,8 @@ describe('/emerging-winners empty states', () => {
     render(await Page());
     expect(screen.getByText(words)).toBeTruthy();
     expect(screen.queryByText(/run log/)).toBeNull();
-    expect(screen.queryByRole('link')).toBeNull();
+    // The way back is the page's only link.
+    expect(links()).toEqual(['/']);
   });
   it('says a failed read in the render\'s words under the page\'s own heading and line, with Try again and no list', async () => {
     q.value = { ...empty, unavailable: true };
@@ -41,7 +47,20 @@ describe('/emerging-winners empty states', () => {
     const frame = screen.getByRole('region', { name: 'Data unavailable' });
     expect(frame.textContent!.replace(/\s+/g, ' ')).toContain('Lyra could not read the Emerging Winner run. Nothing is shown in its place.');
     expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+    expect(links()).toEqual(['/']);
     expect(screen.queryByText('Not running here')).toBeNull();
     expect(screen.queryByText(/Ranked in this run|run log/)).toBeNull();
+  });
+  it('shows an accessible pending frame before the queue arrives', () => {
+    render(<Loading />);
+    expect(screen.getByText('Rising names')).toBeTruthy();
+    expect(screen.queryByText('Run shown')).toBeNull();
+  });
+  it('hands a completed queue to the populated view', async () => {
+    q.value = { ...DEMO_QUEUE, demo: false, queue: [DEMO_QUEUE.queue[0]], generated_at: '2026-12-28T01:00:00Z' };
+    render(await Page());
+    expect(screen.getByRole('region', { name: 'Populated run' })).toBeTruthy();
+    expect(shown).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText('Not running here')).toBeNull();
   });
 });

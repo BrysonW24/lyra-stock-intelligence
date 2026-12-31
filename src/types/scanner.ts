@@ -54,6 +54,8 @@ export interface SignalRow {
   lifecycleState: LifecycleState;
   signalType: string;
   scoreBreakdown: ScoreBreakdown;
+  /** Created only for adjacent sessions scored together in the same daily calculation. Never join stored scores. */
+  dailyComparison?: { symbol: string; from: string; to: string; before: ScoreBreakdown } | null;
   close: number;
   priceChange1h: number;
   /** The latest session's move in percent, against the session before it. NaN when that is not known, never 0. */
@@ -214,6 +216,8 @@ export interface PortfolioHolding {
   scanned?: boolean;
   /** Stamp of the newest bar or quote behind currentPrice (row 517); absent when there is none. */
   priceAsOf?: string | null;
+  /** The current price came from a point quote, independently of whether the name has a score. */
+  pointQuote?: boolean;
   priceBarDay?: string | null;
   priceFinal?: boolean;
   priceSessionDate?: string;
@@ -285,6 +289,8 @@ export interface WatchlistRow {
   scanned?: boolean;
   /** Stamp of the newest bar or quote behind currentPrice (row 517); absent when there is none. */
   priceAsOf?: string | null;
+  /** The current price came from a point quote, independently of whether the name has a score. */
+  pointQuote?: boolean;
   priceBarDay?: string | null;
   priceFinal?: boolean;
   priceSessionDate?: string;

@@ -38,6 +38,9 @@ function fill(symbol: string, shares: string, price: string) {
   fireEvent.change(screen.getByPlaceholderText('e.g. 120.50'), { target: { value: price } });
 }
 
+/** The three figures under the boxes and what they say of the saved cash. */
+const figures = () => document.querySelector('[data-trade-figures]')!.textContent;
+
 describe('the trade form, for a US name and cash saved in Australian dollars', () => {
   it('names US$ on the price and the preview, says what comes off the saved cash at which rate and day, and names it in the logged line', async () => {
     saveCash(10_000);
@@ -45,9 +48,9 @@ describe('the trade form, for a US name and cash saved in Australian dollars', (
     render(<LogTradeForm onLogged={onLogged} />);
     fill('AMD', '10', '100');
     expect(screen.getByText('In US dollars (US$), as AMD trades.')).toBeTruthy();
-    expect(screen.getByText(/Cash out/).textContent).toContain('US$1,000.00');
+    expect(figures()).toContain('Cash outUS$1,000');
     expect(await screen.findByText(/comes off your saved cash/)).toBeTruthy();
-    expect(screen.getByText(/Cash out/).textContent).toContain('A$1,523.40 comes off your saved cash, at 1.5234 AUD per USD (Yahoo Finance, Wed 16 Dec).');
+    expect(figures()).toContain('A$1,523.40 comes off your saved cash, at 1.5234 AUD per USD (Yahoo Finance, Wed 16 Dec).');
     // Nothing is logged or taken until the reader confirms.
     expect(loadLocalTradeLogs()).toHaveLength(0);
     expect(loadOnboardingSummary()?.capital?.cashAvailable).toBe(10_000);
@@ -64,16 +67,16 @@ describe('the trade form, for a US name and cash saved in Australian dollars', (
     render(<LogTradeForm onLogged={vi.fn()} />);
     fill('AMD', '10', '100');
     await screen.findByText(/comes off your saved cash/);
-    expect(screen.getByText(/Cash out/).textContent).toContain('at 1.5234 AUD per USD (source not known, Wed 16 Dec).');
+    expect(figures()).toContain('at 1.5234 AUD per USD (source not known, Wed 16 Dec).');
   });
 
   it('says a sale goes onto the saved cash', async () => {
     saveCash(10_000);
     render(<LogTradeForm />);
-    fireEvent.click(screen.getByRole('button', { name: 'Sold' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Sold' }));
     fill('AMD', '2', '100');
     expect(await screen.findByText(/goes onto your saved cash/)).toBeTruthy();
-    expect(screen.getByText(/Cash in/).textContent).toContain('A$304.68 goes onto your saved cash');
+    expect(figures()).toContain('A$304.68 goes onto your saved cash');
   });
 
   it('says beforehand that nothing comes off when no cash is saved, and keeps that reason on the log', async () => {
@@ -110,6 +113,8 @@ describe('the trade form, for a US name and cash saved in Australian dollars', (
     render(<LogTradeForm />);
     fill('VOD.L', '10', '100');
     expect(screen.getByText("Lyra can't tell which currency VOD.L trades in.")).toBeTruthy();
-    expect(screen.getByText(/Cash out/).textContent).toContain('1,000.00 (currency not known)');
+    // The line above says why there is no currency, so the figure stands alone and is never made a dollar.
+    expect(figures()).toContain('Cash out1,000.00');
+    expect(figures()).not.toContain('$');
   });
 });

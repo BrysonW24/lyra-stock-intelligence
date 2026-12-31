@@ -9,7 +9,7 @@ import type { WatchReason } from '@/lib/watch-reasons';
  * fallback, so Home never waits on a price source: the card is there at once, and the lines join it when
  * they are read. `readWatchLines` never throws, and a name that cannot be read has no line.
  */
-export async function SimpleSetupsLines({ data, sourced }: { data: DashboardData; sourced?: Record<string, readonly WatchReason[]> }) {
+export async function SimpleSetupsLines({ data, sourced, size }: { data: DashboardData; sourced?: Record<string, readonly WatchReason[]>; size?: readonly string[] | null }) {
   const lines = await readWatchLines(data);
-  return <SimpleSetups data={data} lines={lines} sourced={sourced} />;
+  return <SimpleSetups data={data} lines={lines} sourced={sourced} size={size} />;
 }

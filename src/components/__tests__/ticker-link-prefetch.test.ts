@@ -25,6 +25,16 @@ const OWN: Record<string, number> = {
   'app/tickers/[symbol]/more/page.tsx': 2,
   // Back on the full list of events returns to the name it is about.
   'app/tickers/[symbol]/events/page.tsx': 1,
+  // Back on how a fair-value estimate was worked out returns to the name it is about, and so does Back while it loads.
+  'app/tickers/[symbol]/fair-value/page.tsx': 1,
+  'components/tickers/FairValueHead.tsx': 1,
+  // Back on a name's news returns to it.
+  'app/tickers/[symbol]/news/page.tsx': 1,
+  // The same Back while that page loads.
+  'components/tickers/InTheNewsHead.tsx': 1,
+  // Back on All coverage, and the same Back while it loads.
+  'app/tickers/[symbol]/coverage/page.tsx': 1,
+  'components/tickers/CoverageHead.tsx': 1,
   // A story opened from the ticker page goes back to that name.
   'app/intelligence/[story]/page.tsx': 1,
   'components/TickerDetail.tsx': 1,
@@ -34,7 +44,7 @@ const OWN: Record<string, number> = {
   // The scanned companies a material touches. The scan list is the reader's to choose, so they can be their own names.
   'components/CommoditiesCard.tsx': 1,
   // Lists the reader's own names first, under Your book: an item's logo, and the opened item's other names.
-  'components/briefing/BriefingView.tsx': 2,
+  'components/briefing/BriefingView.tsx': 1,
   'components/GoalCockpit.tsx': 2,
   'components/HoldingsMomentumBoard.tsx': 1,
   'components/NextBestActions.tsx': 1,
@@ -82,10 +92,14 @@ const OWN: Record<string, number> = {
   // Updates as one read: the one setup, and the reader's own names.
   'components/updates/OneRead.tsx': 1,
   'components/updates/YourNames.tsx': 1,
+  // The reader's own names on /story, each a row with its price and its 30 days.
+  'components/market-story/StoryCards.tsx': 1,
 };
 
 /** The same list for everyone, so a prefetch says nothing about the reader. */
 const PUBLIC: Record<string, number> = {
+  // The names talked about more than usual, counted for everyone alike.
+  'components/simple/TalkedAbout.tsx': 1,
   // Lyra's own past signals, the same rows for everyone.
   'components/track-record/SignalList.tsx': 1,
   'components/track-record/StrongerFlags.tsx': 1,
@@ -98,11 +112,16 @@ const PUBLIC: Record<string, number> = {
   'components/FullSetupLink.tsx': 1,
   // The wire's rows are the universe's score changes and the news, the same for everyone.
   'components/LiveWire.tsx': 1,
+  // The company a government contract went to, from the public record.
+  'components/gov/ContractCards.tsx': 1,
   // The chain's companies are written research, the same for everyone.
   'components/supply-chain/SupplyChainGraph.tsx': 1,
+  'components/supply-chain/TightestCompanies.tsx': 1,
   // Open on a company inside a theme: the same written research.
   'components/themes/ThemeDossier.tsx': 1,
   'components/calendar/CalendarEventDrawer.tsx': 1,
+  // Open on a stored row's company: the page reads the same newest rows for everyone, with no account.
+  'components/data/StoredRowView.tsx': 1,
   'components/education/EducationHub.tsx': 1,
   'components/models/lab/ResultsView.tsx': 1,
   'components/strategy/StrategyLab.tsx': 2,
@@ -204,6 +223,7 @@ describe.each([
 describe.each([
   ['PlainRow', (href: string) => createElement(PlainRow, { name: 'More about NWR', href })],
   ['HeadlineRow', (href: string) => createElement(HeadlineRow, { title: 'Northwind wins a contract', href })],
+  ['HeadlineRow whose logo is the link', (href: string) => createElement(HeadlineRow, { title: 'Northwind wins a contract', symbol: 'NWR', symbolHref: href })],
   ['Notice', (href: string) => createElement(Notice, { headline: 'Example notice.', link: { label: 'Open', href } })],
   ['EmptyState', (href: string) => createElement(EmptyState, { line: 'Nothing here yet', link: { label: 'Open', href } })],
   ['SourceLine', (href: string) => createElement(SourceLine, { source: 'Example source', href })],

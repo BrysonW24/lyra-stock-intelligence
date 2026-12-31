@@ -23,7 +23,7 @@ const listed = (kinds: readonly string[]) => joined(kinds).replace(/^./, (c) => 
 /** Why the list has the deals and funding it has, or none. */
 const FILINGS_SAID = {
   read: 'Deals and funding are from SEC filings in the last 30 days only.',
-  unread: 'Deals and funding are missing here: Lyra has no list of its SEC filings to hand.',
+  unread: 'Deals and funding are missing here because the SEC filing list was unavailable.',
   never: "Lyra does not read this company's filings for deals or funding.",
 };
 
@@ -45,6 +45,7 @@ function Trouble({ headline, line, again = true }: { headline: string; line: str
  */
 export function EventList({ symbol, items, failed, old: oldKinds = [], cut, filings, resultsReadAt, resultsOld, waiting = false }: EventsRead & { symbol: string; waiting?: boolean }) {
   const sources = sourcesOf(items);
+  const filingNote = <p className="px-[4px] text-xs text-ink-3">{FILINGS_SAID[filings ?? 'never']}</p>;
   const missing = waiting ? failed.filter((kind) => kind !== 'results') : failed;
   const old = !waiting && resultsOld && resultsReadAt ? `The results here were read on ${dayWords(localDayIso(new Date(resultsReadAt)))}.` : null;
   // The results come last, so what is said of them alone goes under the list: a row is never pushed from under a finger.
@@ -58,7 +59,8 @@ export function EventList({ symbol, items, failed, old: oldKinds = [], cut, fili
       {onlyResults ? null : trouble}
       {oldDay && (missing.length === 0 || onlyResults) ? <LastGood headline={oldHeadline} day={dayWords(oldDay)} /> : null}
       {oldDay && missing.length > 0 && !onlyResults ? <p className="px-[4px] text-xs text-ink-3">{`${oldHeadline} The ones here were read on ${dayWords(oldDay)}.`}</p> : null}
-      {items.length === 0 && missing.length === 0 && !old && !oldDay && !waiting ? (
+      {filings === 'unread' ? filingNote : null}
+      {items.length === 0 && filings !== 'unread' && missing.length === 0 && !old && !oldDay && !waiting ? (
         <EmptyState line={`Nothing stored about ${symbol} yet`} second="Lyra lists insider purchases, US government contracts and results here." />
       ) : null}
       {byYear(items).map(({ year, items: rows }) => (
@@ -72,7 +74,7 @@ export function EventList({ symbol, items, failed, old: oldKinds = [], cut, fili
       {onlyResults ? trouble : null}
       {old && missing.length === 0 ? <Trouble headline="The newest results did not load." line={old} again={!oldDay} /> : null}
       {old && missing.length > 0 ? <p className="px-[4px] text-xs text-ink-3">{old}</p> : null}
-      <p className="px-[4px] text-xs text-ink-3">{FILINGS_SAID[filings ?? 'never']}</p>
+      {filings === 'unread' ? null : filingNote}
       {cut ? <p className="px-[4px] text-xs text-ink-3">Only the newest of each kind are listed.</p> : null}
       <SourceLine source={sources.length > 0 ? sources.join(' · ') : undefined} />
     </>

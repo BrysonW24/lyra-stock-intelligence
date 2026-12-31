@@ -176,3 +176,47 @@ export function undoneLine(change: MadeChange): string {
   if (change.kind === 'add_portfolio') return `${change.symbol} is off your portfolio.`;
   return `The ${change.symbol} trade is reversed.`;
 }
+
+/** The most dots one day gets on the month line. More would stand taller than the card has room for. */
+const DOTS_A_DAY = 3;
+/** A day's name sits under the line only this far from the last one drawn, and from both ends: a name is about 40px wide. */
+const NAMES_APART = 0.22;
+/** Nearer the end than this, a name has room only from 375px across: at 320 it would touch the last day's. */
+const END_ROOM_AT_320 = 0.27;
+
+export interface MonthOfChanges {
+  /** Changes confirmed this month, undone ones included: each was confirmed. */
+  count: number;
+  /** A dot for each change, at most three a day, 0 at the first of the month to 1 at its last day. */
+  dots: Array<{ name: string; at: number }>;
+  /** Day names under the line: the month's two ends, and each day with a change that has room. `wide` is one with room only from 375px across. */
+  ticks: Array<{ text: string; at: number; wide?: boolean }>;
+  /** What a screen reader hears in place of the picture. */
+  label: string;
+}
+
+/** This month's changes as a line of dots, as ai-changes-v3.html opens the page. Days are the reader's own, as the day headings are. */
+export function monthOfChanges(changes: readonly MadeChange[], now: Date = new Date()): MonthOfChanges {
+  const year = now.getFullYear();
+  const month = now.getMonth();
+  const last = new Date(year, month + 1, 0).getDate();
+  const name = (day: number) => new Date(year, month, day).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' });
+  const along = (day: number) => (last > 1 ? (day - 1) / (last - 1) : 0);
+  const days = new Map<number, number>();
+  for (const change of changes) {
+    const when = new Date(change.at);
+    if (when.getFullYear() === year && when.getMonth() === month) days.set(when.getDate(), (days.get(when.getDate()) ?? 0) + 1);
+  }
+  const inOrder = [...days].sort(([a], [b]) => a - b);
+  const count = inOrder.reduce((sum, [, made]) => sum + made, 0);
+  const dots = inOrder.flatMap(([day, made]) => Array.from({ length: Math.min(made, DOTS_A_DAY) }, () => ({ name: name(day), at: along(day) })));
+  const ticks: MonthOfChanges['ticks'] = [{ text: name(1), at: 0 }];
+  for (const [day] of inOrder) {
+    const at = along(day);
+    if (at - ticks[ticks.length - 1]!.at >= NAMES_APART && 1 - at >= NAMES_APART) ticks.push({ text: name(day), at, ...(1 - at < END_ROOM_AT_320 ? { wide: true } : {}) });
+  }
+  ticks.push({ text: name(last), at: 1 });
+  const on = inOrder.map(([day]) => name(day));
+  const daysSaid = on.length <= 1 ? on.join('') : `${on.slice(0, -1).join(', ')} and ${on[on.length - 1]}`;
+  return { count, dots, ticks, label: count === 0 ? 'No changes this month' : `${count} ${count === 1 ? 'change' : 'changes'} this month, on ${daysSaid}` };
+}

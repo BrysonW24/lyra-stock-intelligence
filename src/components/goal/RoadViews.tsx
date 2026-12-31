@@ -5,7 +5,7 @@ import { RoadFan } from '@/components/goal/RoadFan';
 import { monthWords, roundly } from '@/lib/goal-chart';
 import { HISTORY_CREDIT, MARKETS, PRICES_CREDIT } from '@/lib/goal-range';
 import { writtenDay } from '@/lib/local-day';
-import { FIRST_YEARS, lengthWords, type GoalRoad } from '@/lib/goal-road';
+import { ADD_MONTHLY, FIRST_YEARS, lengthWords, type GoalRoad } from '@/lib/goal-road';
 import { formatWholeMoney } from '@/lib/format';
 
 /** The parts of Road to your goal (chart-goal-fan-v3.html), shared by Home's card and the Your goal page. */
@@ -13,7 +13,6 @@ import { formatWholeMoney } from '@/lib/format';
 type ReadyRoad = Extract<GoalRoad, { status: 'ready' }>;
 export type DrawnRoad = Extract<GoalRoad, { status: 'ready' | 'too_few' }>;
 
-const ADD_MONTHLY = 'Add a monthly amount';
 const count = (value: number) => value.toLocaleString('en-US');
 const some = (value: number, one: string, many: string) => `${count(value)} ${value === 1 ? one : many}`;
 const addingWords = (road: DrawnRoad) => (road.monthlyAmount > 0 ? `adding ${formatWholeMoney(road.monthlyAmount, road.currency)} a month` : 'adding nothing more');

@@ -2,7 +2,7 @@ import { companyLine, groupsBySymbol } from '@/lib/group-names';
 
 /**
  * "Company · industry" for each name the scan list knows, for the Emerging Winner list and a name
- * opened. A run records no company name, so the rest show the model's own type.
+ * opened. The rest go by the company's name on file with the SEC, where the run kept it, and the model's own type.
  */
 export function emergingNames(
   signals: ReadonlyArray<{ symbol: string; companyName?: string | null }>,

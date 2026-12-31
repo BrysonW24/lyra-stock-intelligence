@@ -50,8 +50,6 @@ export interface EconomySeriesDef {
   id: string;
   label: string;
   unit: EconomyUnit;
-  /** Only these directions have a clear household interpretation on a tile. */
-  favourable?: 'up' | 'down';
   measures: string;
   sourceUrl: string;
   /** The headline series, exactly as published (e.g. the quarterly % change). */
@@ -103,7 +101,6 @@ export const ECONOMY_SERIES: EconomySeriesDef[] = [
   // --- Growth and what is driving it ------------------------------------------------
   {
     id: 'gdp',
-    favourable: 'up',
     label: 'Total output (GDP)',
     unit: 'percentChange',
     measures: 'Everything the country produced, inflation-adjusted. The headline is the change over the year; the quarter\u2019s own move is underneath.',
@@ -113,7 +110,6 @@ export const ECONOMY_SERIES: EconomySeriesDef[] = [
   },
   {
     id: 'gdpPerCapita',
-    favourable: 'up',
     label: 'Output per person',
     unit: 'percentChange',
     measures: 'The same output divided by the population - the share that grew for each of us.',
@@ -174,7 +170,6 @@ export const ECONOMY_SERIES: EconomySeriesDef[] = [
   // --- Whether people are getting better off ----------------------------------------
   {
     id: 'incomePerCapita',
-    favourable: 'up',
     label: 'Real income per person',
     unit: 'percentChange',
     measures:
@@ -185,7 +180,6 @@ export const ECONOMY_SERIES: EconomySeriesDef[] = [
   },
   {
     id: 'productivity',
-    favourable: 'up',
     label: 'Output per hour worked',
     unit: 'percentChange',
     measures:
@@ -205,7 +199,6 @@ export const ECONOMY_SERIES: EconomySeriesDef[] = [
   },
   {
     id: 'wages',
-    favourable: 'up',
     label: 'Wage growth',
     unit: 'percent',
     measures: 'Hourly pay rates across the economy, change over a year, before inflation.',
@@ -224,7 +217,6 @@ export const ECONOMY_SERIES: EconomySeriesDef[] = [
   // --- Inflation, jobs and rates -----------------------------------------------------
   {
     id: 'cpi',
-    favourable: 'down',
     label: 'Inflation (headline)',
     unit: 'percent',
     measures: 'How much prices rose over the past year. Falling inflation still means prices are rising, just slower.',
@@ -233,7 +225,6 @@ export const ECONOMY_SERIES: EconomySeriesDef[] = [
   },
   {
     id: 'cpiTrimmed',
-    favourable: 'down',
     label: 'Inflation (underlying)',
     unit: 'percent',
     measures: 'The trimmed mean - inflation with the wildest movers stripped out. The read the RBA watches.',
@@ -250,7 +241,6 @@ export const ECONOMY_SERIES: EconomySeriesDef[] = [
   },
   {
     id: 'unemployment',
-    favourable: 'down',
     label: 'Unemployment',
     unit: 'percent',
     measures: 'The share of people who want work, are available, and cannot find any.',
@@ -259,7 +249,6 @@ export const ECONOMY_SERIES: EconomySeriesDef[] = [
   },
   {
     id: 'underemployment',
-    favourable: 'down',
     label: 'Underemployment',
     unit: 'percent',
     measures: 'People who have a job but want more hours. Low unemployment can hide a high number here.',
@@ -324,7 +313,6 @@ const RBA_STATS = 'https://www.rba.gov.au/statistics/';
 export const CONTEXT_SERIES: EconomySeriesDef[] = [
   {
     id: 'jobsGrowth',
-    favourable: 'up',
     label: 'Jobs growth',
     unit: 'yearChange',
     measures: 'The change over the year in the number of people in work (employed persons, seasonally adjusted, ABS Labour Force).',

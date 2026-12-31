@@ -37,6 +37,8 @@ export interface AnnualFigures {
   revenueGrowth: number | null;
   grossMargin: number | null;
   operatingMargin: number | null;
+  /** Available only for a direct numerator and revenue from the identical annual filing and period. */
+  marginFiling?: { accession: string; periodEnd: string; filed: string; gross?: number; operating?: number };
   netIncome: number | null;
   freeCashFlow: number | null;
   cash: number | null;
@@ -80,6 +82,7 @@ export const days = (from: string, to: string) => (Date.parse(`${to}T00:00:00Z`)
 /** A concept's annual points, one per period end, oldest first. */
 export function annual(facts: CompanyFacts, concept: string, unit = 'USD'): Point[] {
   const byEnd = new Map<string, Point>();
+  const conflicted = new Set<string>();
   for (const row of facts.facts?.['us-gaap']?.[concept]?.units?.[unit] ?? []) {
     const { start, end, val, filed = '', form = '', accn } = row;
     if (!ANNUAL_FORMS.has(form) || row.fp !== 'FY' || !end || typeof val !== 'number' || !Number.isFinite(val)) continue;
@@ -88,9 +91,17 @@ export function annual(facts: CompanyFacts, concept: string, unit = 'USD'): Poin
       if (!(length >= 330 && length <= 400)) continue;
     }
     const kept = byEnd.get(end);
-    if (!kept || filed >= kept.filed) byEnd.set(end, { end, filed, form, val, ...(accn ? { accn } : {}) });
+    // Keep the winning date and form rank even in a dispute. Otherwise a late-arriving
+    // older row can silently replace a newer filing with conflicting amounts.
+    const amended = form.endsWith('/A');
+    if (!kept || filed > kept.filed || (filed === kept.filed && amended && !kept.form.endsWith('/A'))) {
+      byEnd.set(end, { end, filed, form, val, ...(accn ? { accn } : {}) });
+      conflicted.delete(end);
+    } else if (filed === kept.filed && amended === kept.form.endsWith('/A') && val !== kept.val) {
+      conflicted.add(end);
+    }
   }
-  return [...byEnd.values()].sort((a, b) => a.end.localeCompare(b.end));
+  return [...byEnd.values()].filter((point) => !conflicted.has(point.end)).sort((a, b) => a.end.localeCompare(b.end));
 }
 
 /** The concept that reaches the newest period - issuers move between tags; ties go to list order. */
@@ -116,17 +127,34 @@ export function isPart(facts: CompanyFacts, own: string, other: string): boolean
   return newest !== undefined && newest.val! > mine.get(id(newest))!;
 }
 
-/**
- * The sales tag that reaches the newest year, and of those that do, the one with the largest figure for it. None when
- * that tag is only a part of another, which stopped sooner: the total for the newest year is not known.
- */
+/** First select the latest report for this end across all sales tags. An amendment
+ * outranks the original on the same day, just as it does within one tag in annual(). */
+export function latestSalesRows(points: Array<Point | undefined>): Array<Point | null> {
+  const latest = points.reduce((day, point) => (point && point.filed > day ? point.filed : day), '');
+  const amended = points.some((point) => point?.filed === latest && point.form.endsWith('/A'));
+  return points.map((point) => point && point.filed === latest && (!amended || point.form.endsWith('/A')) ? point : null);
+}
+
+/** The newest total and its comparison year. A restatement can move the total to
+ * another tag and lower it. Compare sizes only after selecting the report. */
 function totalSales(facts: CompanyFacts): Point[] {
-  const all = REVENUE.map((concept) => ({ concept, series: annual(facts, concept) })).filter(({ series }) => series.length > 0);
-  const newest = all.map(({ series }) => series.at(-1)!.end).sort().at(-1);
+  const series = REVENUE.map((concept) => annual(facts, concept));
+  const newest = series.flat().map((point) => point.end).sort().at(-1);
   if (!newest) return [];
-  const current = all.filter(({ series }) => series.at(-1)!.end === newest);
-  const best = current.reduce((a, b) => (b.series.at(-1)!.val > a.series.at(-1)!.val ? b : a));
-  return all.some((entry) => !current.includes(entry) && isPart(facts, best.concept, entry.concept)) ? [] : best.series;
+  const totalAt = (end: string) => {
+    const rows = latestSalesRows(series.map((tag) => tag.find((point) => point.end === end)));
+    const best = rows.reduce<Point | null>((a, b) => (b && (!a || b.val > a.val) ? b : a), null);
+    if (!best) return null;
+    const index = rows.indexOf(best);
+    if (rows.some((row, i) => !row && series[i]!.length && isPart(facts, REVENUE[index]!, REVENUE[i]!))) return null;
+    return { point: best, index };
+  };
+  const current = totalAt(newest);
+  if (!current) return [];
+  // Keep the same-tag comparison window, but never use a superseded amount for that period.
+  const prior = series[current.index]!.find((point) => days(point.end, newest) >= 330 && days(point.end, newest) <= 430);
+  const before = prior && totalAt(prior.end);
+  return before ? [before.point, current.point] : [current.point];
 }
 
 /** The value for the fiscal year ending `end` (a few days' slack for 52/53-week calendars), or null. */
@@ -148,6 +176,41 @@ function sharesGrowth(facts: CompanyFacts, end: string): number | null {
   return now && before && before.val > 0 && now.filed === before.filed ? (now.val / before.val - 1) * 100 : null;
 }
 
+/**
+ * The company cards allow nearby fiscal end dates. A claim about a particular
+ * filing is stricter. Require a direct dollar figure and revenue with the same
+ * start, end, form, filing day and accession. Keep older cached rows unverified.
+ */
+function matchedMargins(facts: CompanyFacts, anchor: Point, now: number): AnnualFigures['marginFiling'] {
+  const { accn, end, filed, form, val: revenue } = anchor;
+  if (!accn || !/^\d{10}-\d{2}-\d{6}$/.test(accn) || revenue <= 0) return undefined;
+  const dated = (day: string) => {
+    const at = Date.parse(day);
+    return /^\d{4}-\d{2}-\d{2}$/.test(day) && at <= now && new Date(at).toISOString().slice(0, 10) === day;
+  };
+  if (!dated(end) || !dated(filed) || filed < end) return undefined;
+  const rows = (concept: string) => (facts.facts?.['us-gaap']?.[concept]?.units?.USD ?? []).filter(
+    (r) => r.accn === accn && r.form === form && r.filed === filed && r.end === end &&
+      r.fp === 'FY' && r.start && dated(r.start) && days(r.start, end) >= 330 && days(r.start, end) <= 400,
+  );
+  // Several sales tags can cover different parts of the business. Avoid
+  // attributing a margin to a filing when the denominator is ambiguous.
+  const sales = REVENUE.flatMap(rows);
+  if (!sales.length || sales.some((r) => r.val !== revenue || r.start !== sales[0]!.start)) return undefined;
+  const margin = (concept: string) => {
+    const values = rows(concept).filter((r) => r.start === sales[0]!.start);
+    const amount = values[0]?.val;
+    if (typeof amount !== 'number' || values.some((r) => r.val !== amount)) return undefined;
+    const pct = (amount / revenue) * 100;
+    return Number.isFinite(pct) ? pct : undefined;
+  };
+  const gross = margin('GrossProfit');
+  const operating = margin('OperatingIncomeLoss');
+  if (gross === undefined && operating === undefined) return undefined;
+  return { accession: accn, periodEnd: end, filed, ...(gross !== undefined ? { gross } : {}),
+    ...(operating !== undefined ? { operating } : {}) };
+}
+
 /** Null when there is no US-dollar annual figure recent enough to show. */
 export function parseCompanyFacts(facts: CompanyFacts, nowMs: number): AnnualFigures | null {
   const revenueSeries = totalSales(facts);
@@ -157,7 +220,8 @@ export function parseCompanyFacts(facts: CompanyFacts, nowMs: number): AnnualFig
   if (!anchor || (nowMs - Date.parse(`${anchor.end}T00:00:00Z`)) / DAY_MS > MAX_AGE_DAYS) return null;
 
   const revenue = anchorSeries === revenueSeries ? anchor.val : null;
-  const prior = revenue === null ? undefined : revenueSeries.find((point) => days(point.end, anchor.end) >= 330 && days(point.end, anchor.end) <= 430);
+  const marginFiling = revenue === null ? undefined : matchedMargins(facts, anchor, nowMs);
+  const prior = revenueSeries.at(-2);
   const cost = at(facts, COST, anchor.end);
   const gross = at(facts, ['GrossProfit'], anchor.end) ?? (revenue !== null && cost !== null ? revenue - cost : null);
   const operatingCash = at(facts, OPERATING_CASH, anchor.end);
@@ -172,6 +236,7 @@ export function parseCompanyFacts(facts: CompanyFacts, nowMs: number): AnnualFig
     revenue,
     revenueGrowth: prior && prior.val > 0 && revenue !== null ? (revenue / prior.val - 1) * 100 : null,
     grossMargin: share(gross, revenue),
+    ...(marginFiling ? { marginFiling } : {}),
     operatingMargin: share(at(facts, ['OperatingIncomeLoss'], anchor.end), revenue),
     netIncome: at(facts, NET_INCOME, anchor.end),
     freeCashFlow: operatingCash !== null && capex !== null ? operatingCash - capex : null,

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const refresh = vi.fn();
@@ -91,6 +91,94 @@ describe('HoldingsEditor', () => {
     render(<HoldingsEditor data={{ ...account([]), unavailable: true } as unknown as DashboardData} />);
     expect(await screen.findByText('Could not read your holdings.')).toBeTruthy();
     expect(screen.queryByText('No holdings yet.')).toBeNull();
+  });
+
+  it('retries a failed holdings read, reports another failed snapshot, and writes nothing', async () => {
+    refresh.mockReset();
+    const failed = { ...account([]), unavailable: true } as DashboardData;
+    const view = render(<HoldingsEditor data={failed} />);
+    press('Try again');
+    expect(refresh).toHaveBeenCalledTimes(1);
+    view.rerender(<HoldingsEditor data={{ ...account([]), unavailable: true } as DashboardData} />);
+    expect(await screen.findByText('Could not read your holdings again, but your edits are still here.')).toBeTruthy();
+    expect(calls).toEqual([]);
+  });
+
+  it('does not steal focus when the reader moves during a slow retry', async () => {
+    const view = render(<HoldingsEditor data={{ ...account([]), unavailable: true } as DashboardData} />);
+    const retry = screen.getByRole('button', { name: 'Try again' });
+    retry.focus();
+    press('Try again');
+    const next = screen.getByRole('button', { name: 'Add holding' });
+    next.focus();
+    view.rerender(<HoldingsEditor data={{ ...account([]), unavailable: true } as DashboardData} />);
+    expect(await screen.findByText('Could not read your holdings again, but your edits are still here.')).toBeTruthy();
+    expect(document.activeElement).toBe(next);
+    expect(calls).toEqual([]);
+  });
+
+  it('keeps the reader on Add holding when a slow retry finally succeeds', async () => {
+    const view = render(<HoldingsEditor data={{ ...account([]), unavailable: true } as DashboardData} />);
+    press('Try again');
+    const next = screen.getByRole('button', { name: 'Add holding' });
+    next.focus();
+    view.rerender(<HoldingsEditor data={account([])} />);
+    expect(await screen.findByText('Holdings read again.')).toBeTruthy();
+    expect(document.activeElement).toBe(next);
+    expect(calls).toEqual([]);
+  });
+
+  it('lets you retry when refresh never returns a new snapshot', () => {
+    vi.useFakeTimers();
+    try {
+      refresh.mockReset();
+      render(<HoldingsEditor data={{ ...account([]), unavailable: true } as DashboardData} />);
+      press('Try again');
+      act(() => { vi.advanceTimersByTime(8001); });
+      expect(screen.getByText(/Could not confirm a new read/)).toBeTruthy();
+      press('Try again');
+      expect(refresh).toHaveBeenCalledTimes(2);
+      expect(calls).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('retries and acknowledges a resolved snapshot without writing a holding', async () => {
+    refresh.mockReset();
+    const view = render(<HoldingsEditor data={{ ...account([]), unavailable: true } as DashboardData} />);
+    press('Try again');
+    view.rerender(<HoldingsEditor data={account([])} />);
+    expect(await screen.findByText('Holdings read again.')).toBeTruthy();
+    expect(screen.getByText('No holdings yet.')).toBeTruthy();
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(calls).toEqual([]);
+  });
+
+  it('keeps focus in an edit field if the reader moves before the open-frame focus handoff', () => {
+    const frames: FrameRequestCallback[] = [];
+    const frame = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => { frames.push(callback); return 1; });
+    try {
+      render(<HoldingsEditor data={account([{ id: 'a1', symbol: 'NVDA', quantity: 10, averagePrice: 100 }])} />);
+      press('NVDA details');
+      press('Edit NVDA');
+      const input = screen.getByLabelText(/quantity/i);
+      input.focus();
+      frames.forEach((callback) => callback(0));
+      expect(document.activeElement).toBe(input);
+      expect(calls).toEqual([]);
+    } finally { frame.mockRestore(); }
+  });
+
+  it('keeps a typed edit across a fresh account snapshot without saving it', async () => {
+    const row = { id: 'a1', symbol: 'NVDA', quantity: 10, averagePrice: 100 };
+    const view = render(<HoldingsEditor data={account([row])} />);
+    press('NVDA details');
+    press('Edit NVDA');
+    type(/quantity/i, '12');
+    view.rerender(<HoldingsEditor data={account([{ ...row }])} />);
+    expect((screen.getByLabelText(/quantity/i) as HTMLInputElement).value).toBe('12');
+    expect(calls).toEqual([]);
   });
 
   it('still says an account with nothing in it has no holdings yet', async () => {

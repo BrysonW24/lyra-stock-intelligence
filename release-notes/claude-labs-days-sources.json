@@ -1,8 +1,0 @@
-{
-  "title": "The labs say which days their figures are from",
-  "highlights": [
-    "Compare names and Test a rule now say the days their prices run between when they do not share one close.",
-    "Simulation says where a price filled in from your holding came from, and when Track Record's rate was measured."
-  ],
-  "bump": "patch"
-}

@@ -53,6 +53,21 @@ def test_a_quick_night_reads_every_name_and_its_awards(scan):
     assert all("government" in feats for _, feats in found)
 
 
+def test_each_name_keeps_the_company_its_one_sec_file_gives(scan, monkeypatch):
+    read: list[int] = []
+
+    def bundle(cik, *_a):
+        read.append(cik)
+        return {"name": f"COMPANY {cik}", "sic": 7372, "sic_description": "Services-Prepackaged Software", "exchanges": {f"N{cik}": "NYSE"}} if cik % 2 else None
+
+    monkeypatch.setattr(submissions_source, "load_submissions_bundle", bundle)
+    found = dict(ew_main.load_real_candidates(limit=40))
+    assert found["N1"]["company"] == {"name": "COMPANY 1", "sic": 7372, "industry": "Services-Prepackaged Software", "exchange": "NYSE"}
+    assert "company" not in found["N2"]
+    # One read a name, as before: nothing more is asked of the SEC for it.
+    assert read == list(range(1, 40))
+
+
 def test_slow_awards_are_given_up_on_and_every_name_is_still_scored(scan):
     clock, asked = scan
     clock.update(government=60.0, name=1.0)

@@ -10,6 +10,16 @@ const saved = (sale: Partial<FileSale>, savedAt = AT): SavedLot[] =>
 const read = (sale: Partial<FileSale>) => savedSales(saved(sale))[0];
 
 describe('a saved sale read back', () => {
+  it('distinguishes missing purchases, dates and costs from a known zero and mixed lots', () => {
+    const [known] = saved({});
+    const missing = { ...known, cost: null, boughtOn: null };
+    expect(savedSales([missing])[0].missingPurchase).toBe('both');
+    expect(savedSales([{ ...known, cost: null }])[0].missingPurchase).toBe('cost');
+    expect(savedSales([{ ...known, boughtOn: null }])[0].missingPurchase).toBe('date');
+    expect(savedSales([{ ...known, cost: 0 }])[0].missingPurchase).toBeUndefined();
+    expect(savedSales([known, { ...missing, id: 'second', piece: 2 }])[0].missingPurchase).toBe('partial');
+  });
+
   it('has the price and brokerage the file had', () => {
     expect(read({})).toMatchObject({ shares: 10, price: 250, brokerage: 10 });
     expect(read({ shares: 120000, price: 0.045, fee: 19.95 })).toMatchObject({ price: 0.045, brokerage: 19.95 });

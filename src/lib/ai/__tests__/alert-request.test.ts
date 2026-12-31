@@ -165,4 +165,13 @@ describe('what Lyra offers for it', () => {
     const reply = say('Tell me if AMD drops below $80');
     expect(reply).toMatchObject({ offer: null, text: 'Your AMD alert is already set at US$80.00.' });
   });
+
+  it('reads a very long run of marks once, and still knows the request in front of one', () => {
+    const marks = '.!?'.repeat(40_000);
+    const started = performance.now();
+    expect(alertRequest(`a${marks}a`)).toBeNull();
+    expect(alertRequest(`Tell me if AMD drops below $80${marks}`)).toEqual(alertRequest('Tell me if AMD drops below $80'));
+    expect(alertRequest('Tell me if AMD drops below $80')).not.toBeNull();
+    expect(performance.now() - started).toBeLessThan(1_000);
+  });
 });
