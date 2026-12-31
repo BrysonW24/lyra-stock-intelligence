@@ -22,6 +22,9 @@ export type OwnName = (typeof OWN_NAMES)[number];
 /** Which account the values still under a plain name belong to, once shown: its id, or 'several'. */
 const EARLIER = 'lyra.device.earlier';
 
+/** The account the earlier saved names go to: the first one here, or 'several' when something pointed to another. */
+const NAMES_FOR = 'lyra.device.saved-names';
+
 /** Earlier values that nobody here can be shown to own. Its being there says the browser was looked at once. */
 const ASIDE = 'lyra.device.set-aside';
 /** Only a signed-in person has these, so one of them says an account was used here before. */
@@ -138,8 +141,8 @@ function listKey(name: string): string | null {
 export const savedQuestionKey = (): string | null => listKey(SAVED_QUESTIONS);
 
 /**
- * Saved names and their notes. A list from before each account had its own goes to the one account shown to own what
- * was stored here then, and to no other. With no such account it is left where it is, untouched.
+ * Saved names and their notes. A list from before each account had its own goes to the account shown to own what was
+ * stored here then, or to the first account here when nothing points to another. Otherwise it is left where it is.
  */
 export function savedResearchKey(): string | null {
   const key = listKey(SAVED_RESEARCH);
@@ -155,7 +158,7 @@ function bringResearch(key: string, account: string): string {
   let place = key;
   try {
     const earlier = store.getItem(SAVED_RESEARCH);
-    if (earlier === null || store.getItem(EARLIER) !== account) return key;
+    if (earlier === null || (store.getItem(EARLIER) !== account && store.getItem(NAMES_FOR) !== account)) return key;
     const list = JSON.parse(earlier) as unknown;
     const kept = store.getItem(key);
     const own = JSON.parse(kept ?? '[]') as unknown;
@@ -226,6 +229,7 @@ function sortEarlier(account: Account | null): void {
   try {
     const store = window.localStorage;
     if (account) {
+      settleNames(account, store);
       bringStart(account);
       const seen = store.getItem(EARLIER);
       if (seen && seen !== account.id) store.setItem(EARLIER, 'several');
@@ -238,6 +242,32 @@ function sortEarlier(account: Account | null): void {
     setAside(account !== null);
   } catch {
     /* storage unavailable, or values nobody can read: the next load tries again */
+  }
+}
+
+/** True when anything stored here points to an account other than this one. */
+function another(account: Account, store: Storage): boolean {
+  const names = Array.from({ length: store.length }, (_, i) => store.key(i) ?? '');
+  const ids = names.map((name) => {
+    const own = OWN_NAMES.find((one) => name.startsWith(`${one}:`));
+    return own ? name.slice(own.length + 1) : /^lyra\.(?:(?:holding\.plans|trade\.reasons):|.+:account:)(.+)$/.exec(name)?.[1];
+  });
+  const earlier = store.getItem(EARLIER);
+  // 'several' is also written for one account whose email was never typed here, so it points to nobody.
+  if (earlier !== 'several') ids.push(earlier ?? undefined);
+  const aside = JSON.parse(store.getItem(ASIDE) ?? '{}') as Values;
+  const emails = [store.getItem('lyra.account.profile'), aside['lyra.account.profile'] ?? null].map(savedEmail);
+  return ids.some((id) => id && id !== account.id) || emails.some((email) => email && email !== plain(account.email));
+}
+
+/** Settled as the first page opens, before this account or a later one leaves anything of its own. */
+function settleNames(account: Account, store: Storage): void {
+  try {
+    if (store.getItem(SAVED_RESEARCH) === null || store.getItem(NAMES_FOR) !== null) return;
+    // Kept either way: what points to another account can be gone by the next page.
+    store.setItem(NAMES_FOR, another(account, store) ? 'several' : account.id);
+  } catch {
+    /* storage full, or values nobody can read: the names stay where they are, and the next load tries again */
   }
 }
 
