@@ -117,6 +117,36 @@ export function followedQuestions(questions: readonly string[], names: (question
   return lastTwo;
 }
 
+/** A word that stands for a company named earlier. "The stock market" is not one. */
+const STANDS_FOR_IT = /\b(?:its?|they|theirs?|them|that (?:one|company|stock|name)|the (?:company|stock|same))\b(?! market)/i;
+/** What a question is about when it is not that company: the reader's own book, the market, a list, a date. */
+const ANOTHER_SUBJECT = /\b(?:my|mine|portfolio|holdings?|watchlist|markets?|index|indices|economy|calendar|today|tomorrow|week|setups?|radar|scan|small (?:caps?|companies)|companies|stocks|sectors?|themes?|goal|tax)\b/i;
+/** A name with a capital inside the question. One that Lyra did not know is still another company, never the one before. */
+const A_NAME = /\S\s+(?!I\b)[A-Z][a-z]/;
+/** "And the score?", "what about debt?": no word stands for the company, so only a question about one of these is still about it. */
+const A_FIGURE_NEXT = /^\s*(?:and|also|what about|how about)\s+(?:(?:the|any|on|for|what about|how about)\s+)*(?:latest |last |recent )?(?:scores?|rsi|macd|volume|price|move|momentum|trend|signal|status|debts?|cash|revenue|sales|earnings|profits?|margins?|results?|fundamentals?|valuation|dividends?|insiders?|filings?|news|risks?|chart|peers?)\b/i;
+
+function stillAboutIt(question: string): boolean {
+  const at = question.search(STANDS_FOR_IT);
+  const before = at < 0 ? question : question.slice(0, at);
+  return (at >= 0 || A_FIGURE_NEXT.test(question)) && !ANOTHER_SUBJECT.test(before) && !A_NAME.test(before);
+}
+
+/**
+ * The companies a question that names none is still about: "What is Nvidia's RSI?", then "and what is its score?".
+ * Empty when it names one itself or speaks of something else first ("and my portfolio?", "what moved the market, and
+ * why did it fall?"). "Does it beat the market?" speaks of the company first. The search back stops at a change of
+ * subject. Stricter than a follow-up read for a model, which sees every question: here the figures printed are the answer.
+ */
+export function pointedAt(questions: readonly string[], names: (question: string) => readonly string[]): string[] {
+  if (names(questions.at(-1) ?? '').length > 0) return [];
+  for (let at = questions.length - 1; at > 0 && stillAboutIt(questions[at]!); at -= 1) {
+    const earlier = names(questions[at - 1]!);
+    if (earlier.length > 0) return [...earlier];
+  }
+  return [];
+}
+
 /** The newest question sets what it names beside something: "compare it with AMD", "vs AMD?", "how does AMD stack up?". */
 const SETS_BESIDE = /\bcompar(?:e|es|ed|ing|ison)\b|\bvs\b|\bversus\b|\bside by side\b|\bstacks? up\b|\bagainst\b/i;
 /** The same, said with a word that points back: "is AMD cheaper than it?", "AMD or that one?". "Than it was" points at no company. */

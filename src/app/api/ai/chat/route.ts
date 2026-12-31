@@ -21,7 +21,7 @@ import { watchReasons } from '@/lib/watch-reasons';
 import { deviceBookNames, sanitiseSoloContext } from '@/lib/ai/solo-context';
 import { readerInterests } from '@/lib/ai/reader-interests';
 import { withoutTradeTurns } from '@/lib/ai/trade-turns';
-import { figuresOnlyAnswer } from '@/lib/ai/figures-answer';
+import { figuresAbout, figuresOnlyAnswer } from '@/lib/ai/figures-answer';
 import { explicitlyAsked, isOfferable, offerText, tradeOfferText } from '@/lib/ai/action-offer';
 import { addReply, addRequest } from '@/lib/ai/add-request';
 import { asksWhereGoalIsSet, goalWayIn } from '@/lib/ai/goal-question';
@@ -565,6 +565,11 @@ export async function POST(request: NextRequest) {
     const figuresReply = async (data: Awaited<ReturnType<typeof getDashboardData>>, market: Awaited<ReturnType<typeof getMarketContextLive>> | null, usedUp = false) => {
       const ownSymbols = [...data.portfolio.map((holding) => holding.symbol), ...(soloContext?.holdings ?? []).map((holding) => holding.symbol)];
       const question = last?.role === 'user' ? last.content : '';
+      const earlier = screenedTurns.filter((turn) => turn.role === 'user' && turn !== last).map((turn) => turn.content);
+      const said = askedNames(data.signals, question, null);
+      // "And what is its score?" is about the company named before it, never one the reader holds.
+      const before = said.length ? [] : figuresAbout(question, data.signals, earlier);
+      const about = said.length ? said : data.signals.map((signal) => signal.symbol).filter((symbol) => before.includes(symbol.toUpperCase()));
       const text = figuresOnlyAnswer(
         question,
         data,
@@ -573,9 +578,10 @@ export async function POST(request: NextRequest) {
         usedUp ? 'used_up' : creds.source === 'none' ? 'not_configured' : 'unavailable',
         // The pool also says it is out after a short stumble, so the count itself is asked.
         usedUp && (await freeDaySpent()) ? `${nextUtcMidnightClock(new Date(), readerZone)} ${zonePlace(readerZone)} time` : null,
+        earlier,
       );
       const named = answerRows(text, data);
-      const research = researchFor(data, askedNames(data.signals, question, null)).filter((entry) => entry.lines.length);
+      const research = researchFor(data, about).filter((entry) => entry.lines.length);
       const watching = new Set([...data.watchlist.map((row) => row.symbol), ...(soloContext?.watchlist ?? []).map((row) => row.symbol)]);
       // Read here only when the bars would be drawn: it says which holdings may not count a share split.
       const own = authenticated && !soloContext && asksHowBookWent(question) ? await loadReaderCard(data.fx) : null;
@@ -588,7 +594,7 @@ export async function POST(request: NextRequest) {
         // The same Do and Go as a model's reply: a figures-only answer names stocks too.
         ...codeSteps(named.rows, watching, Boolean(agentActions)),
         ...(await answerPictures({
-          question, data: withoutSplitDoubt(data, own), market, ownBook: Boolean(own?.holdings), asked: askedNames(data.signals, question, null),
+          question, data: withoutSplitDoubt(data, own), market, ownBook: Boolean(own?.holdings), asked: about,
           rows: named.rows ?? [], others: false, scored: Boolean(named.rows?.length), zone: readerZone,
         })),
         figuresOnly: true,

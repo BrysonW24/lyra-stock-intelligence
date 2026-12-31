@@ -195,3 +195,45 @@ describe('figuresOnlyAnswer', () => {
     }
   });
 });
+
+describe('a follow-up that names no company', () => {
+  const HELD = ['MSFT'];
+  const after = (earlier: string[], question: string, own = HELD) => figuresOnlyAnswer(question, DATA, BRIEF, own, 'not_configured', null, earlier);
+
+  it.each([
+    'And what is its score?', 'what about its debt?', 'Is it oversold?', 'Should I sell it?', 'and the RSI?', 'what about debt?',
+    'Does it beat the market?', 'How does it compare with my holdings?',
+  ])('is about the company named before it, not one the reader holds: %s', (question) => {
+    const answer = after(["What is NVDA's RSI?"], question);
+    expect(answer).toContain('- NVDA: score 82');
+    expect(answer).not.toContain('MSFT');
+  });
+
+  it('is carried past other follow-ups, and says a debt is not in the scan', () => {
+    const answer = after(["What is NVDA's RSI?", 'And what is its score?'], 'what about its debt?');
+    expect(answer).toContain("cannot verify the company's business results");
+    expect(answer).toContain('- NVDA: score 82');
+  });
+
+  it('says so when that company is not in the scan', () => {
+    const answer = after(['Tell me about PLTR'], 'and what is its score?');
+    expect(answer).toContain('- PLTR: no live figures');
+    expect(answer).not.toContain('MSFT');
+  });
+
+  it.each(['And my portfolio?', 'What about my holdings?', 'How is my portfolio, is it down?'])("is the reader's own book when it asks for that: %s", (question) => {
+    const answer = after(["What is NVDA's RSI?"], question);
+    expect(answer).toContain('- MSFT: score 60');
+    expect(answer).not.toContain('NVDA');
+  });
+
+  it.each(['And the market?', 'What moved the market, and why did it fall?', 'And how is the stock market?', 'What about Rivian?', 'What about Rivian and its debt?', 'what happened today?'])(
+    'does not give the earlier company for another subject: %s', (question) => {
+      expect(after(["What is NVDA's RSI?"], question, [])).not.toContain('NVDA');
+    },
+  );
+
+  it('stops at a change of subject', () => {
+    expect(after(["What is NVDA's RSI?", 'what happened today?'], 'and what is its score?', [])).not.toContain('NVDA');
+  });
+});

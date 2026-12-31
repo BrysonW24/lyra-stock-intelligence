@@ -12,7 +12,8 @@
  *     when a live recompute fails (`SignalRow.sample`). Those rows are never printed here, and the
  *     day's brief is only used when its market backdrop is live.
  *   * ANSWER A DIFFERENT QUESTION. Asked about a ticker the scan has no live figures for, it says
- *     so. It does not offer the reader's book, or anything else, in its place.
+ *     so. It does not offer the reader's book, or anything else, in its place. A question that names no company and
+ *     points back at one ("and what is its score?") is about that one.
  *   * HAND OUT A SHORTLIST. With nothing specific to show it gives the count of setups by status -
  *     never "the highest scores right now", which reads like a list of picks.
  *
@@ -21,7 +22,7 @@
  */
 import type { DashboardData, SignalRow } from '@/types/scanner';
 import { scoreSource, type DailyBrief } from '@/lib/daily-brief';
-import { askedNames } from '@/lib/ai/asked-names';
+import { askedNames, pointedAt } from '@/lib/ai/asked-names';
 import { extractSymbols } from '@/lib/ai/question-signals';
 import { formatSignedPercent, formatVolumeRatio } from '@/lib/format';
 import { dayLabel } from '@/lib/local-day';
@@ -110,6 +111,26 @@ function countsLine(signals: SignalRow[]): string {
 }
 
 /**
+ * The tickers a question names, by ticker, company or usual name, as Ask reads a question for a model. A name the scan
+ * does not have is still a name: the reader's own book or the day's brief is never shown in its place.
+ */
+function namesIn(question: string, live: readonly SignalRow[]): string[] {
+  const scanned = askedNames(live.map((signal) => ({ symbol: signal.symbol, companyName: signal.companyName ?? signal.symbol })), question, null).map((symbol) => symbol.toUpperCase());
+  const has = new Set(live.map((signal) => signal.symbol.toUpperCase()));
+  // A share on another market is scanned as "BHP.AX" and typed as "BHP": that is one name, and the scan has it.
+  const typedShort = new Set(scanned.map((symbol) => symbol.split('.')[0]!));
+  const written = [...extractSymbols(question), ...tickersWritten(question)].filter((word) => has.has(word) || !typedShort.has(word));
+  return [...new Set([...written, ...scanned])];
+}
+
+/** The tickers a question is about: those it names, or those named before it when it points back at them. */
+export function figuresAbout(question: string, signals: readonly SignalRow[], earlier: readonly string[]): string[] {
+  const live = signals.filter((signal) => !signal.sample);
+  const said = namesIn(question, live);
+  return said.length > 0 ? said : pointedAt([...earlier, question], (each) => namesIn(each, live));
+}
+
+/**
  * The figures for a question. `ownSymbols` is the caller's book as the route knows it (the signed-in
  * portfolio, or the device-local holdings a no-account request carried) - used when the question
  * names no ticker of its own. `brief` is the day's brief, or null when its market backdrop is not
@@ -123,16 +144,12 @@ export function figuresOnlyAnswer(
   reason: FiguresReason = 'used_up',
   /** When written answers come back, only when the day's count is known to be spent. */
   backAt: string | null = null,
+  /** The questions before this one, oldest first: one that names no company may be about theirs. */
+  earlier: readonly string[] = [],
 ): string {
   const live = data.signals.filter((signal) => !signal.sample);
   const bySymbol = new Map(live.map((signal) => [signal.symbol.toUpperCase(), signal]));
-  // By ticker, company or usual name, as Ask reads a question for a model. A name the scan does not have is still a
-  // name: the reader's own book or the day's brief is never shown in its place.
-  const scanned = askedNames(live.map((signal) => ({ symbol: signal.symbol, companyName: signal.companyName ?? signal.symbol })), question, null);
-  // A share on another market is scanned as "BHP.AX" and typed as "BHP": that is one name, and the scan has it.
-  const typedShort = new Set(scanned.map((symbol) => symbol.toUpperCase().split('.')[0]!));
-  const written = [...extractSymbols(question), ...tickersWritten(question)].filter((word) => bySymbol.has(word) || !typedShort.has(word));
-  const named = [...new Set([...written, ...scanned.map((symbol) => symbol.toUpperCase())])];
+  const named = figuresAbout(question, live, earlier);
   const asked = named.filter((symbol) => bySymbol.has(symbol));
   const missing = named.filter((symbol) => !bySymbol.has(symbol)).slice(0, MAX_NAMES);
   // The reader's own book answers a question that named nothing - never one that named something else.
@@ -142,7 +159,7 @@ export function figuresOnlyAnswer(
   const lines: string[] = [FIGURES_ONLY_LEADS[reason]];
   const peerQuestion = /\bpeers?\b/i.test(question);
   const activityQuestion = /\bwhat does\b[^?]{0,90}\bdo\b|\bwhat (kind|type) of business\b/i.test(question);
-  const resultQuestion = /\b(revenue|sales|earnings|profit|margin|filing|report|results?|business|fundamentals?)\b/i.test(question);
+  const resultQuestion = /\b(revenue|sales|earnings|profit|margin|filing|report|results?|business|fundamentals?|debts?|cash|balance sheet)\b/i.test(question);
   const companyQuestion = peerQuestion || activityQuestion || resultQuestion;
   if (companyQuestion && wanted.length === 1) {
     const row = bySymbol.get(wanted[0]!);
