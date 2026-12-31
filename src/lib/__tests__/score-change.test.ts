@@ -129,7 +129,7 @@ describe('daily score attribution', () => {
     expect(whyNotSplit({ ...row, sample: true })).toBeNull();
     expect(whyNotSplit({ ...row, scoreDelta: null })).toContain('first score');
     expect(whyNotSplit({ ...row, dailyComparison: null })).toContain('trading day before');
-    expect(whyNotSplit({ ...row, scoreDelta: row.scoreDelta - 1 })).toContain('do not add up');
+    expect(whyNotSplit({ ...row, scoreDelta: row.scoreDelta - 1 })).toContain('different total');
   });
 
   it('splits a stored scan from the parts the worker kept, never across a gap in trading days', () => {

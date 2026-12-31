@@ -121,7 +121,7 @@ export function whyNotSplit(signal: ScoreChangeRow): string | null {
   if (!isKnown(signal.scoreDelta)) return 'This is the first score, so there is no earlier one to compare it with.';
   const pair = pairOf(signal);
   if (typeof pair === 'string') return pair;
-  return bridge(signal, pair) ? null : 'The parts of the two scores do not add up to this change, so they are not shown.';
+  return bridge(signal, pair) ? null : 'The parts of the two scores give a different total from this change, so they are not shown.';
 }
 
 /** ": Momentum +8, Trading volume -2", to follow a change in a sentence. Empty when it cannot be split or nothing moved. */
