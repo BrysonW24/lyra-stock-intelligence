@@ -115,6 +115,19 @@ describe('what it reads', () => {
     expect(on).toEqual(expect.arrayContaining(['EODHD', 'Finnhub', 'GDELT and Wikipedia', 'Yahoo Finance', 'SEC EDGAR', 'OpenFIGI', 'USAspending', 'US Treasury']));
   });
 
+  it('names in Solo only the price and company sources Solo reads itself', () => {
+    const named = (solo: boolean) => Object.fromEntries(sourceCards({ finnhub: true, asxFeed: false, worldEvents: false, solo }).map((card) => [card.id, card]));
+    const mine = named(true);
+    expect(mine.prices!.reads.map((read) => read.source)).toEqual(['Yahoo Finance']);
+    expect(mine.results!.reads.map((read) => read.source)).toEqual(['SEC EDGAR']);
+    expect(mine.results!.marks.map((mark) => mark.name)).toEqual(['SEC']);
+    // Its own key does read the headlines.
+    expect(mine.news!.reads.map((read) => read.source)).toContain('Finnhub');
+    const site = named(false);
+    expect(site.prices!.reads.map((read) => read.source)).toEqual(['Yahoo Finance', 'CoinGecko', 'Frankfurter']);
+    expect(site.results!.reads.map((read) => read.source)).toEqual(['Finnhub', 'SEC EDGAR']);
+  });
+
   it('leaves a feed that stores nothing off the wall', () => {
     const names = feedWall().map((mark) => mark.name);
     expect(names).toContain('CNBC');
